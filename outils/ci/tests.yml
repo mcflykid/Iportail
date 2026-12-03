@@ -1,0 +1,28 @@
+# Intégration continue sur main et les demandes de fusion.
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Contrôle des espaces parasites
+        env:
+          DEBUT: ${{ github.event.pull_request.base.sha || github.event.before }}
+          FIN: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash outils/verifier-diff.sh "$DEBUT" "$FIN"
+      - name: Suite de tests
+        run: npm test
+      - name: Registre des natures et des familles
+        run: node outils/verifier-registre.mjs || true

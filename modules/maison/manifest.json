@@ -1,0 +1,23 @@
+{
+  "id": "maison",
+  "nom": "Maison",
+  "portee": "privee",
+  "libelle": "Maison",
+  "categorie": "Maison",
+  "description": "Lumières, scènes, énergie et consommation du foyer.",
+  "prerequis": [
+    "Équipements ou compteur à relier pour voir des mesures"
+  ],
+  "widgets": [
+    "Énergie",
+    "Lumières"
+  ],
+  "sousTitre": "Éclairage, caméras et consommation",
+  "donnees": [
+    "Appareils, activité, vidéos et relevés d’énergie"
+  ],
+  "emplacementDonnees": "Appareils, fournisseurs et volume Iportail",
+  "accesReseau": [
+    "Appareils locaux et services configurés"
+  ]
+}

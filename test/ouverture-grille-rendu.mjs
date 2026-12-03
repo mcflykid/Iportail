@@ -1,0 +1,137 @@
+// Recette facultative, avec des données fictives et une écoute locale temporaire.
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { setTimeout as pause } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
+// Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
+const { chromium: CHROMIUM } = await exigerNavigateur('Ouverture de la grille', { chromium: true });
+
+const lire = (fichier) => readFile(new URL('../' + fichier, import.meta.url));
+const accueil = (await lire('web/public/index.html')).toString().replace('/app/main.js', '/recette.js')
+  .replace('</head>', '<link rel="stylesheet" href="/admin/app/editeur.css"></head>');
+const disposition = {
+  version: 3, rev: 1, apps: {}, dossiers: {}, piles: {}, reglages: { accessibilite: {}, multitache: { mode: 'fenetres' } },
+  dock: ['reglages'], widgets: { horloge: { type: 'horloge', label: 'Horloge', config: {} } },
+  pages: [{ id: 'publique', elements: [{ id: 'horloge', type: 'widget', col: 10, lig: 0, w: 2, h: 2 }] }],
+};
+const script = `
+  import { rendre } from '/app/affichage.js';
+  import { lireOuvertureApps, choisirOuvertureApps } from '/app/fenetres.js';
+  import { ouvrirReglagesVisiteur } from '/app/reglages-visiteur.js';
+  import { lancerEditeur } from '/admin/app/editeur.js';
+  const disposition = ${JSON.stringify(disposition)};
+  window.fetch = async (url, options) => {
+    if (url === '/admin/api/disposition' && options?.method === 'PUT') {
+      window.enregistrement = JSON.parse(options.body);
+      return Response.json(enregistrement);
+    }
+    return Response.json({ elements: [], icones: [], fonds: [] });
+  };
+  document.body.classList.add('pret', 'reduire-animations');
+  window.recette = {
+    rendre: () => rendre(disposition),
+    mode: lireOuvertureApps,
+    choisir: choisirOuvertureApps,
+    ouvrir: () => ouvrirReglagesVisiteur({ lireReglages: () => disposition.reglages }),
+    editer: () => lancerEditeur({ disposition, demarrerEnEdition: true, surFin() {}, verrouiller() {} }),
+  };
+`;
+
+const serveur = createServer(async (req, res) => {
+  try {
+    const chemin = req.url;
+    if (chemin === '/') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(accueil);
+    if (chemin === '/recette.js') return res.writeHead(200, { 'Content-Type': 'text/javascript' }).end(script);
+    const module = /^\/(admin\/)?app\/([a-z0-9-]+\.(js|css))$/.exec(chemin);
+    if (module) {
+      const contenu = await lire(`web/${module[1] ? 'admin' : 'public'}/${module[2]}`);
+      return res.writeHead(200, { 'Content-Type': module[3] === 'css' ? 'text/css' : 'text/javascript' }).end(contenu);
+    }
+    res.writeHead(404).end();
+  } catch { res.writeHead(404).end(); }
+});
+let profil, chrome;
+try {
+  await new Promise((resolve, reject) => { serveur.once('error', reject); serveur.listen(0, '127.0.0.1', resolve); });
+  const origine = 'http://127.0.0.1:' + serveur.address().port;
+  profil = await mkdtemp(fileURLToPath(new URL('./.recette-90-', import.meta.url)));
+  chrome = await ouvrirChromium(CHROMIUM, profil, origine);
+  const { appeler, evaluer } = chrome;
+  await appeler('Page.navigate', { url: origine + '/' });
+  async function attendre(condition) {
+    for (let i = 0; i < 50; i++) {
+      if (await evaluer(condition)) return;
+      await pause(50);
+    }
+    assert.fail(condition);
+  }
+  await attendre('Boolean(window.recette)');
+  const tailles = [[1920, 1080, 12], [2560, 1440, 12], [1366, 768, 12], [1280, 720, 12], [900, 1260, 8], [1080, 1920, 8]];
+  for (const [width, height, cols] of tailles) {
+    await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    const resultat = await evaluer(`(() => {
+      recette.rendre();
+      const page = document.querySelector('.page[data-p]'), item = page.querySelector('.element');
+      const zone = page.getBoundingClientRect(), cadre = item.getBoundingClientRect();
+      return [getComputedStyle(page).gridTemplateColumns.split(' ').length,
+        cadre.left >= zone.left && cadre.right <= zone.right && cadre.top >= zone.top && cadre.bottom <= zone.bottom];
+    })()`);
+    assert.deepEqual(resultat, [cols, true], width + '×' + height);
+  }
+  assert.equal(await evaluer('recette.mode()'), 'plein-ecran');
+  await evaluer('void recette.ouvrir()');
+  assert.deepEqual(await evaluer(`(() => {
+    const dialogue = document.querySelector('dialog[open]');
+    return [dialogue.offsetWidth, dialogue.offsetHeight,
+      getComputedStyle(dialogue.querySelector('.commandes-flottantes')).display];
+  })()`), [1080, 1920, 'none']);
+  await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await attendre('!document.querySelector(".fenetre-visiteur")');
+
+  await evaluer(`void recette.ouvrir(); document.querySelector('[data-destination="multitache"]').click();
+    document.querySelector('[name="ouverture-visiteur"][value="fenetres"]').click()`);
+  await attendre('recette.mode() === "fenetres" && !document.querySelector(".fenetre-visiteur")');
+  await evaluer(`localStorage.setItem('nexus-fenetre-reglages-visiteur', '{"x":10,"y":20,"w":600,"h":500}');
+    void recette.ouvrir(); document.querySelector('dialog[open] .capsule-fenetre').click()`);
+  assert.equal(await evaluer('document.querySelector("dialog[open]").offsetWidth'), 600);
+  assert.equal(await evaluer('document.querySelector(".commandes-fenetre").hidden'), false);
+  await evaluer('document.querySelector("[data-commande=agrandir]").click()');
+  assert.equal(await evaluer('document.querySelector("dialog[open]").offsetWidth'), 1080);
+  assert.equal(await evaluer('document.querySelector(".commandes-fenetre").hidden'), true);
+  await appeler('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 35, y: 80 });
+  assert.equal(await evaluer('getComputedStyle(document.querySelector(".capsule-fenetre")).opacity'), '0');
+  await appeler('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 35, y: 4 });
+  assert.equal(await evaluer('getComputedStyle(document.querySelector(".capsule-fenetre")).opacity'), '1');
+  assert.equal(await evaluer('recette.choisir("plein-ecran")'), true);
+
+  await evaluer('recette.editer()');
+  await attendre('document.body.classList.contains("edition")');
+  await evaluer(`document.querySelector('[data-id=horloge]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    document.querySelector('[aria-label="Taille du widget"] button:nth-child(2)').click();
+    [...document.querySelectorAll('#panneau button')].find(b => b.textContent === 'Appliquer').click()`);
+  await attendre('!document.querySelector("#panneau[open]")');
+  await evaluer(`for (let i = 0; i < 12; i++) {
+    document.querySelector('[data-id=horloge]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, cancelable: true }));
+  }
+  document.querySelector('#barre button[aria-label="Ajouter"]').click()`);
+  assert.equal(await evaluer('document.querySelector("[data-id=horloge]").style.gridRowStart'), '13');
+  await evaluer(`document.querySelector('.galerie-ligne[aria-label^="Horloge"]').click();
+    [...document.querySelectorAll('#panneau button')].find(b => b.textContent === 'Ajouter le widget').click();
+    document.querySelector('#panneau button[aria-label=Fermer]').click()`);
+  await attendre('!document.querySelector("#panneau[open]")');
+  await evaluer(`document.querySelector('#barre button[aria-label="Terminer"]').click()`);
+  await attendre('Boolean(window.enregistrement)');
+  const elements = await evaluer('window.enregistrement.pages[0].elements');
+  assert.equal(elements.length, 2);
+  const horloge = elements.find((it) => it.id === 'horloge');
+  assert.deepEqual([horloge.lig, horloge.w, horloge.h], [12, 4, 2]);
+  console.log('Recette Chromium 90 réussie.');
+} finally {
+  await chrome?.fermer();
+  if (serveur.listening) await new Promise((resolve) => serveur.close(resolve));
+  if (profil) await rm(profil, { recursive: true, force: true });
+}

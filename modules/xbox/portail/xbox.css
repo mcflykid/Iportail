@@ -1,0 +1,231 @@
+/* App Xbox d’iPortail : accent vert, hiérarchie profil → présence → activité.
+   Mise en page par requêtes de conteneur (téléphone, tablette, bureau) ; thèmes via body.sombre comme le reste du portail.
+   Identité (étude iportail-7) : vert sur le socle iOS commun. Neutres, police et rayon viennent des jetons ;
+   le bandeau de profil, presque noir, se distingue de celui de PlayStation même en niveaux de gris. */
+.xbox-fenetre {
+  --xb-fond: var(--fond-app);
+  --xb-surface: var(--surface);
+  --xb-texte: var(--texte-principal);
+  --xb-secondaire: var(--texte-secondaire);
+  --xb-filet: var(--filet-couleur);
+  --xb-accent: #32641d;
+  --xb-bouton: #32641d;
+  /* L’accent du socle reprend le vert de Xbox : actions de la barre d’app commune. */
+  --accent: var(--xb-accent);
+  --xb-bouton-texte: #fff;
+  --xb-relief: var(--remplissage);
+  --xb-attention: var(--attention);
+  --xb-erreur: var(--erreur);
+  --xb-hero-a: #0b2a0b;
+  --xb-hero-b: #12401a;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(1060px, 96vw);
+  height: min(820px, 94dvh);
+  max-width: 100%;
+  max-height: none;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid var(--xb-filet);
+  border-radius: var(--rayon-fenetre);
+  overflow: clip;
+  background: var(--xb-fond);
+  color: var(--xb-texte);
+  font-family: var(--police);
+  container: xbox / inline-size;
+}
+body.sombre .xbox-fenetre {
+  --xb-accent: #abdf95;
+  --xb-bouton: #3a7a22;
+  --xb-bouton-texte: #fff;
+  --xb-hero-a: #081f08;
+  --xb-hero-b: #0f3514;
+  color-scheme: dark;
+}
+.xbox-fenetre[open] { display: flex; flex-direction: column; }
+.xbox-fenetre::backdrop { background: #0a100a66; }
+.xbox-fenetre [hidden] { display: none !important; }
+.xbox-fenetre :is(button, a) { -webkit-tap-highlight-color: transparent; }
+body .xbox-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-visible { outline: none !important; box-shadow: none !important; }
+.xbox-fenetre :focus-visible { outline: 3px solid var(--xb-accent); outline-offset: 2px; border-radius: 10px; }
+.xbox-invisible { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Barre : titre centré, retour interne à gauche, actualisation à droite. Aucune croix : on quitte par la barre d’accueil. */
+.xbox-barre {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr);
+  align-items: center;
+  min-block-size: 56px;
+  padding-inline: 8px;
+  border-bottom: 1px solid var(--xb-filet);
+  background: color-mix(in srgb, var(--xb-fond) 88%, transparent);
+}
+.xbox-titre { margin: 0; font-size: 17px; font-weight: 650; text-align: center; outline: none; }
+.xbox-retour, .xbox-actualiser {
+  min-block-size: 44px; min-inline-size: 44px; padding: 0 10px;
+  display: inline-flex; align-items: center; gap: 2px;
+  border: 0; border-radius: 12px; background: transparent; color: var(--xb-accent); font: inherit; font-size: 17px; cursor: pointer;
+}
+.xbox-retour { grid-column: 1; justify-self: start; }
+.xbox-titre { grid-column: 2; }
+.xbox-actualiser { grid-column: 3; justify-self: end; justify-content: center; }
+.xbox-actualiser:disabled { opacity: .45; cursor: default; }
+.xbox-actualiser:not(:disabled):hover, .xbox-retour:hover { background: var(--xb-relief); }
+.xbox-actualiser:disabled .xbox-icone { animation: xbox-tour 1s linear infinite; }
+.xbox-icone { inline-size: 22px; block-size: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.xbox-corps {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 16px 72px;
+  padding-block-end: 64px;
+  outline: none;
+}
+
+/* Vignettes : l’image masque le pictogramme de repli, qui reste visible si elle ne charge pas. */
+.xbox-vignette {
+  position: relative; flex: none; display: grid; place-items: center; overflow: hidden;
+  background: linear-gradient(145deg, #0f5a0f, #123a14); color: #bff5b0;
+}
+.xbox-vignette img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+
+/* En-tête de profil */
+.xbox-accueil { display: grid; gap: 20px; padding: 16px; max-inline-size: 1000px; margin-inline: auto; }
+.xbox-colonne { display: grid; gap: 20px; align-content: start; min-inline-size: 0; }
+.xbox-hero {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; align-items: center; padding: 20px; border-radius: 22px; color: #fff;
+  background: linear-gradient(150deg, var(--xb-hero-a), var(--xb-hero-b));
+  box-shadow: 0 10px 28px -14px #052a07;
+}
+.xbox-avatar { inline-size: 76px; block-size: 76px; border-radius: 50%; border: 3px solid #ffffff55; }
+.xbox-avatar .xbox-icone { inline-size: 34px; block-size: 34px; }
+.xbox-identite { min-inline-size: 0; display: grid; gap: 6px; }
+.xbox-gamertag { margin: 0; font-size: 26px; line-height: 1.1; letter-spacing: -.02em; overflow-wrap: anywhere; outline: none; }
+.xbox-etat { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.xbox-etat small { color: #d3e6d3; font-size: 12px; }
+.xbox-presence {
+  display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px 4px 10px; border-radius: 99px; background: #ffffff24; font-size: 14px; font-weight: 600;
+}
+.xbox-presence i { inline-size: 9px; block-size: 9px; border-radius: 50%; background: #9aa89a; }
+.xbox-presence[data-ton="jeu"] i, .xbox-presence[data-ton="ligne"] i { background: #6dff6d; box-shadow: 0 0 0 3px #6dff6d40; }
+.xbox-presence[data-ton="absent"] i { background: #ffc247; }
+.xbox-g { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; font-weight: 650; }
+.xbox-g b { display: inline-grid; place-items: center; inline-size: 1.35em; block-size: 1.35em; border-radius: 50%; border: 1.5px solid currentColor; font-size: .7em; line-height: 1; }
+.xbox-g-grand { font-size: 40px; letter-spacing: -.02em; }   /* signature Xbox : le Gamerscore domine le profil */
+.xbox-badges { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.xbox-badge { padding: 5px 12px; border-radius: 99px; background: #ffffff1f; font-size: 13px; font-weight: 600; }
+.xbox-badge[data-actif="true"] { background: #6dff6d2e; box-shadow: inset 0 0 0 1px #6dff6d80; }
+
+.xbox-en-cours {
+  display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 18px;
+  background: var(--xb-surface); box-shadow: inset 0 0 0 2px var(--xb-bouton);
+}
+.xbox-en-cours > div { display: grid; gap: 2px; min-inline-size: 0; }
+.xbox-en-cours small { color: var(--xb-accent); font-weight: 650; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+.xbox-en-cours strong { font-size: 19px; line-height: 1.2; overflow-wrap: anywhere; }
+.xbox-pochette-grande { inline-size: 76px; block-size: 76px; border-radius: 14px; }
+
+/* Sections et listes */
+.xbox-section h2 { margin: 0 4px 8px; font-size: 20px; letter-spacing: -.01em; }
+.xbox-liste { margin: 0; padding: 0; list-style: none; border-radius: 18px; background: var(--xb-surface); overflow: clip; }
+.xbox-liste li + li { border-top: 1px solid var(--xb-filet); }
+.xbox-ligne {
+  inline-size: 100%; min-block-size: 64px; display: flex; align-items: center; gap: 14px; padding: 10px 14px; box-sizing: border-box;
+  border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.xbox-ligne:hover { background: var(--xb-relief); }
+.xbox-ligne:focus-visible { outline-offset: -3px; border-radius: 0; }
+.xbox-ligne-texte { flex: 1; min-inline-size: 0; display: grid; gap: 2px; }
+.xbox-ligne-texte strong { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.xbox-ligne-texte small { color: var(--xb-secondaire); font-size: 13px; }
+.xbox-chevron { inline-size: 16px; block-size: 16px; color: var(--xb-secondaire); }
+.xbox-pochette { inline-size: 48px; block-size: 48px; border-radius: 10px; }
+.xbox-succes-icone { inline-size: 48px; block-size: 48px; border-radius: 50%; }
+.xbox-vignette .xbox-icone { inline-size: 24px; block-size: 24px; }
+
+.xbox-stats { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.xbox-stats > div { display: flex; flex-direction: column-reverse; align-items: center; justify-content: center; gap: 2px; padding: 14px 6px; border-radius: 16px; background: var(--xb-surface); text-align: center; }
+.xbox-stats dd { margin: 0; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.xbox-stats dt { color: var(--xb-secondaire); font-size: 13px; }
+
+.xbox-note { margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--xb-surface); color: var(--xb-secondaire); font-size: 14px; line-height: 1.4; text-wrap: pretty; }
+.xbox-note[data-ton="attention"] { color: var(--xb-attention); box-shadow: inset 0 0 0 1px currentColor; }
+.xbox-maj { margin: 0; color: var(--xb-secondaire); font-size: 12px; text-align: center; }
+
+/* Pages de détail */
+.xbox-detail { display: grid; gap: 16px; justify-items: center; padding: 24px 16px; max-inline-size: 520px; margin-inline: auto; text-align: center; }
+.xbox-detail-image { inline-size: min(60%, 220px); aspect-ratio: 1; block-size: auto; border-radius: 28px; }
+.xbox-detail[data-type="succes"] .xbox-detail-image { border-radius: 50%; }
+.xbox-detail-image .xbox-icone { inline-size: 40%; block-size: 40%; }
+.xbox-detail-titre { margin: 0; font-size: 24px; line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; }
+.xbox-liste-infos { inline-size: 100%; text-align: start; }
+.xbox-liste-infos > div { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-block-size: 48px; padding: 10px 16px; }
+.xbox-liste-infos > div + div { border-top: 1px solid var(--xb-filet); }
+.xbox-liste-infos dt { color: var(--xb-secondaire); font-size: 15px; }
+.xbox-liste-infos dd { margin: 0; font-weight: 600; text-align: end; }
+
+/* États : compte à relier, session expirée, erreur */
+.xbox-etat-vide { display: grid; justify-items: center; gap: 12px; max-inline-size: 460px; margin: 28px auto; padding: 24px 20px; text-align: center; }
+.xbox-etat-vide h2 { margin: 0; font-size: 24px; outline: none; text-wrap: balance; }
+.xbox-etat-vide p { margin: 0; color: var(--xb-secondaire); line-height: 1.45; text-wrap: pretty; }
+.xbox-etat-icone { display: grid; place-items: center; inline-size: 72px; block-size: 72px; border-radius: 50%; background: linear-gradient(145deg, #0f5a0f, #123a14); color: #bff5b0; }
+.xbox-etat-icone .xbox-icone { inline-size: 34px; block-size: 34px; }
+.xbox-etat-vide[data-ton="erreur"] .xbox-etat-icone { background: #5a1420; color: #ffc1c9; }
+.xbox-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
+.xbox-bouton {
+  min-block-size: 44px; padding: 0 20px; display: inline-flex; align-items: center; justify-content: center; border-radius: 99px;
+  border: 1.5px solid var(--xb-accent); background: transparent; color: var(--xb-accent); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+.xbox-bouton-principal { background: var(--xb-bouton); border-color: var(--xb-bouton); color: var(--xb-bouton-texte); }
+.xbox-code { display: grid; justify-items: center; gap: 10px; inline-size: 100%; padding: 16px; border-radius: 18px; background: var(--xb-surface); }
+.xbox-code-valeur { font: 700 32px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .14em; user-select: all; -webkit-user-select: all; color: var(--xb-texte); overflow-wrap: anywhere; }
+.xbox-attente { font-size: 14px; }
+
+/* Chargement */
+.xbox-squelette { display: grid; gap: 12px; padding: 16px; max-inline-size: 1000px; margin-inline: auto; }
+.xbox-sq { display: block; border-radius: 16px; background: linear-gradient(90deg, var(--xb-relief), var(--xb-surface), var(--xb-relief)); background-size: 200% 100%; animation: xbox-lueur 1.4s ease-in-out infinite; }
+.sq-hero { block-size: 132px; border-radius: 22px; }
+.sq-ligne { block-size: 64px; }
+
+/* Tablette et bureau : deux colonnes (profil à gauche, activité à droite), jeux en tuiles. */
+@container xbox (min-width: 720px) {
+  .xbox-accueil { grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: 28px; padding: 24px 28px; }
+  .xbox-hero { grid-template-columns: 1fr; justify-items: start; padding: 24px; }
+  .xbox-avatar { inline-size: 96px; block-size: 96px; }
+  .xbox-hero .xbox-identite { margin-top: 10px; }
+  .xbox-section-jeux .xbox-liste { background: transparent; border-radius: 0; overflow: visible; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 14px; }
+  .xbox-section-jeux .xbox-liste li + li { border-top: 0; }
+  .xbox-section-jeux .xbox-ligne { flex-direction: column; align-items: stretch; padding: 10px 10px 14px; border-radius: 18px; background: var(--xb-surface); gap: 10px; min-block-size: 0; }
+  .xbox-section-jeux .xbox-pochette { inline-size: 100%; block-size: auto; aspect-ratio: 1; border-radius: 12px; }
+  .xbox-section-jeux .xbox-pochette .xbox-icone { inline-size: 36px; block-size: 36px; }
+  .xbox-section-jeux .xbox-chevron { display: none; }
+  .xbox-section-jeux .xbox-ligne-texte { padding-inline: 4px; }
+  .xbox-detail { padding-block: 40px; }
+}
+@container xbox (max-width: 380px) {
+  .xbox-g-grand { font-size: 28px; }
+  .xbox-gamertag { font-size: 22px; }
+  .xbox-hero { padding: 16px; }
+}
+
+@keyframes xbox-tour { to { transform: rotate(360deg); } }
+@keyframes xbox-lueur { to { background-position: -200% 0; } }
+@keyframes xbox-entree { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduire-animations) .xbox-detail, body:not(.reduire-animations) .xbox-accueil { animation: xbox-entree .22s ease-out; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xbox-sq, .xbox-actualiser:disabled .xbox-icone { animation: none; }
+}
+body.reduire-animations .xbox-sq, body.reduire-animations .xbox-actualiser:disabled .xbox-icone { animation: none; }
+@media (max-width: 640px) {
+  .xbox-fenetre:not(.fenetre-placee) { inline-size: 100vw; block-size: 100dvh; border: 0; border-radius: 0; }
+}
+@media (forced-colors: active) {
+  .xbox-presence i { forced-color-adjust: none; }
+  .xbox-ligne, .xbox-bouton { border: 1px solid ButtonText; }
+}

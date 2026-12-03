@@ -1,0 +1,71 @@
+{
+  "id": "healthchecks",
+  "nom": "Healthchecks",
+  "categorie": "Infrastructure",
+  "icone": "healthchecks",
+  "description": "État des vérifications du projet.",
+  "acces": [
+    {
+      "id": "cle",
+      "libelle": "Clé API",
+      "secret": true,
+      "aide": "Utiliser une clé de lecture seule."
+    }
+  ],
+  "connexion": {
+    "type": "entete-cle",
+    "champ": "cle",
+    "entete": "X-Api-Key"
+  },
+  "requetes": [
+    {
+      "id": "checks",
+      "chemin": "/api/v3/checks/"
+    }
+  ],
+  "champs": [
+    {
+      "libelle": "Vérifications",
+      "requete": "checks",
+      "calcul": {
+        "type": "compte",
+        "chemin": "checks"
+      },
+      "format": "nombre"
+    },
+    {
+      "libelle": "Opérationnelles",
+      "requete": "checks",
+      "calcul": {
+        "type": "compte-si",
+        "chemin": "checks",
+        "conditions": [
+          {
+            "chemin": "status",
+            "egal": "up"
+          }
+        ]
+      },
+      "format": "nombre"
+    },
+    {
+      "libelle": "En échec",
+      "requete": "checks",
+      "calcul": {
+        "type": "compte-si",
+        "chemin": "checks",
+        "conditions": [
+          {
+            "chemin": "status",
+            "egal": "down"
+          }
+        ]
+      },
+      "format": "nombre"
+    }
+  ],
+  "tailles": [
+    "moyen",
+    "grand"
+  ]
+}

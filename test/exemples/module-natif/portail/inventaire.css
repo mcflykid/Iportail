@@ -1,0 +1,41 @@
+:root {
+  color-scheme: light dark;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: Canvas;
+  color: CanvasText;
+}
+
+main {
+  max-inline-size: 36rem;
+  margin-inline: auto;
+  padding: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .5rem 1rem;
+  padding-block: 1rem;
+  border-block: 1px solid GrayText;
+}
+
+dd {
+  margin: 0;
+}
+
+a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  color: LinkText;
+}
+
+a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}

@@ -1,0 +1,12 @@
+{
+  "id": "notifications",
+  "nom": "Notifications",
+  "portee": "privee",
+  "sessionReelle": true,
+  "categorie": "Information",
+  "sousTitre": "Historique des alertes sur 7 jours",
+  "description": "Toutes les notifications du serveur pendant 7 jours : filtres, lu ou non lu, pause des envois Discord par source.",
+  "donnees": ["Notifications des 7 derniers jours, sans adresse IP", "Pauses des envois Discord"],
+  "emplacementDonnees": "Base de supervision Iportail (volume de données)",
+  "accesReseau": []
+}

@@ -1,0 +1,53 @@
+import { moduleDisponible } from './modules-apps.js';
+// Index des pages de Réglages pour la recherche rapide : chaque entrée garde son chemin (« Notifications › Salons Discord »).
+// Réservé à la session administrateur : les Réglages complets ne sont pas offerts aux visiteurs.
+// `section` et `sous` sont les identifiants compris par la fenêtre Réglages (voir web/admin/fenetre-reglages.js).
+// Les pages Sauvegardes, Fond d’écran et Actualités n'existent plus dans Réglages : leurs entrées faisaient planter la fenêtre
+// (relevé du 26 novembre 2026). Toute nouvelle entrée doit viser une page de `detail` dans fenetre-reglages.js.
+// Texte, Animation, Verre et Programmation ne sont plus des pages : `ANCIENNES_PAGES` (fenetre-reglages.js) ouvre leur rubrique.
+const CHEMINS = [
+  [['Général'], 'general', null, 'langue région date fuseau réinitialiser'],
+  [['Général', 'Informations'], 'informations', null, 'version conteneurs stockage'],
+  [['Général', 'Langue et région'], 'langue', null, 'heure 24 h 12 h format semaine premier jour lundi dimanche unités température celsius fahrenheit exemple'],
+  [['Général', 'Réinitialiser'], 'reinitialisation', null, 'réinitialiser pages publiques'],
+  [['Accessibilité'], 'accessibilite', null, 'contraste transparence étiquettes'],
+  [['Accessibilité', 'Taille du texte'], 'texte', null, 'gras taille police vision zoom'],
+  [['Accessibilité', 'Mouvement'], 'animation', null, 'réduire animation'],
+  [['Apparence'], 'apparence', null, 'clair sombre verre icônes style teinte'],
+  [['Apparence', 'Verre'], 'verre', null, 'transparence flou'],
+  [['Apparence', 'Apparence automatique'], 'programmation', null, 'clair sombre soleil horaires programme'],
+  [['Écran d’accueil'], 'accueil', null, 'icônes pastilles étiquettes bibliothèque'],
+  [['Écran d’accueil', 'Pages'], 'pages', null, 'pages privées publiques'],
+  [['Écran d’accueil', 'Dock'], 'dock', null, 'taille survol masquer bibliothèque'],
+  [['Multitâche et fenêtres'], 'multitache', null, 'plein écran double clic'],
+  [['Recherche'], 'recherche', null, 'Spotlight suggestions recherches récentes'],
+  [['Notifications'], 'notifications', null, 'alerte supervision bannière silence ne pas déranger'],
+  [['Notifications', 'Salons Discord'], 'notifications', 'discord', 'webhook salon alertes équipements'],
+  // Le parcours Réseau est dans l’app Freebox : le résultat y mène (voir `ouvrirReglages` dans main.js) et exige la session privée.
+  [['Freebox', 'Réseau'], 'reseau', null, 'appareils Wi-Fi Ethernet topologie'],
+  [['Activité'], 'activite', null, 'temps écran appareil lumières historique'],
+  [['Compte et sécurité'], 'securite', null, 'code mot de passe connexion double authentification administrateur compte session déconnexion coffre airvpn vpn'],
+  [['Compte et sécurité', 'Mot de passe'], 'motdepasse', null, 'changer demander code accès'],
+  [['Compte et sécurité', 'Coffre et transfert'], 'coffre', null, 'export import sauvegarde phrase archive restaurer'],
+  [['Compte et sécurité', 'Accès et échéances'], 'echeances', null, 'renouvellement certificat jeton domaine'],
+  [['Apps'], 'apps', null, 'applications placer retirer'],
+  [['Conteneurs'], 'conteneurs', null, 'docker services'],
+];
+
+const nettoyer = (texte) => texte.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’']/g, ' ').trim();
+
+export const REGLAGES_RECHERCHABLES = CHEMINS.map(([chemin, section, sous, mots]) => ({
+  type: 'Réglage', id: section + (sous ? '/' + sous : ''), label: chemin.at(-1), chemin, section, sous,
+  cle: nettoyer(chemin.join(' ') + ' ' + mots),
+}));
+
+// Entrées dont tous les mots de la requête figurent dans le chemin ou les mots-clés ; le titre exact passe en premier.
+// L’entrée « Freebox › Réseau » exige la session privée ET l’app Freebox : sinon elle fermerait la recherche sans rien ouvrir.
+export function reglagesCorrespondants(requete, { session = false, privees = true } = {}) {
+  if (!session) return [];
+  const mots = nettoyer(requete).split(/\s+/).filter(Boolean);
+  if (!mots.length) return [];
+  const cle = nettoyer(requete);
+  const rang = (r) => { const t = nettoyer(r.label); return t === cle ? 0 : t.startsWith(cle) ? 1 : r.chemin.length; };
+  return REGLAGES_RECHERCHABLES.filter((r) => ((privees && moduleDisponible('freebox')) || r.section !== 'reseau') && mots.every((mot) => r.cle.includes(mot))).sort((a, b) => rang(a) - rang(b));
+}

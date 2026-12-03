@@ -1,0 +1,177 @@
+/* App Notifications — Centre de notifications façon iPadOS, dans la DA d’Iportail (docs/direction-artistique.md).
+   Jetons du socle uniquement (web/public/jetons.css). Trois colonnes à partir de 761 px : filtres, historique (seule zone
+   qui défile, c’est un historique), détail. En compact, une colonne : la liste, puis le détail avec un retour nommé. */
+.notifications-fenetre {
+  --notif-rayon: var(--rayon-groupe);
+  --notif-secu-fond: color-mix(in srgb, var(--erreur-vif) 9%, var(--surface));
+  --notif-secu-bord: color-mix(in srgb, var(--erreur) 45%, transparent);
+  /* Texte posé sur une teinte d’état : blanc en clair ; en sombre les teintes s’éclaircissent, le texte devient foncé. */
+  --notif-sur-teinte: var(--sur-accent-plein);
+  position: fixed; inset: 3vh 3vw; display: none; width: auto; height: auto; max-width: none; max-height: 96dvh;
+  padding: 0; overflow: clip; border: var(--filet) solid var(--filet-couleur); border-radius: var(--rayon-fenetre);
+  color: var(--texte-principal); background: var(--fond-app); box-shadow: var(--ombre-flottante);
+  font: calc(15px * var(--echelle-texte, 1))/1.35 var(--police); -webkit-text-size-adjust: 100%;
+}
+.notifications-fenetre[open] { display: flex; flex-direction: column; }
+body.sombre .notifications-fenetre { --notif-sur-teinte: var(--fond-app); }
+.notifications-fenetre::backdrop { background: var(--voile); }
+.notifications-fenetre :is(button, input, [tabindex="-1"]):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.notifications-fenetre ::selection { background: var(--selection); }
+.notif-masque { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Barre d’app commune (56 px, titre centré, actions en icônes). */
+.notif-entete { border-bottom: var(--filet) solid var(--filet-couleur); background: var(--commande-verre);
+  -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande); }
+.notif-fermer { display: inline-grid; place-items: center; width: var(--cible); height: var(--cible); border: 0; border-radius: var(--rayon-pilule);
+  color: var(--texte-secondaire); background: transparent; font: inherit; font-size: 24px; line-height: 1; cursor: pointer; }
+.notif-picto { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.notif-corps { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(248px, 296px) minmax(0, 1fr) minmax(300px, 380px); }
+
+/* Barre latérale : recherche, affichage, gravité, sources. */
+.notif-laterale { display: flex; flex-direction: column; min-height: 0; padding: var(--espace-3) var(--espace-3) var(--espace-2);
+  border-right: var(--filet) solid var(--filet-couleur); background: var(--fond-navigation); overflow: hidden; }
+.notif-laterale h2, .notif-section h3 { margin: var(--espace-4) var(--espace-3) var(--espace-1); color: var(--texte-secondaire);
+  font-size: 13px; font-weight: 400; letter-spacing: .02em; text-transform: uppercase; }
+.notif-champ { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: 10px;
+  color: var(--texte-secondaire); background: var(--remplissage); }
+.notif-recherche { flex: 1; min-width: 0; height: 36px; border: 0; color: var(--texte-principal); background: transparent; font: inherit; font-size: 16px; }
+.notif-recherche:focus-visible { outline: none; }
+.notif-champ:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.notif-groupe { display: flex; flex-direction: column; }
+.notif-ligne { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 10px; border: 0; border-radius: 10px;
+  color: inherit; background: transparent; font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+.notif-ligne[aria-pressed="true"] { background: var(--selection); font-weight: 600; }
+.notif-ligne:active { background: var(--remplissage); }
+.notif-ligne-libelle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notif-ligne-valeur { color: var(--texte-secondaire); font-size: 15px; font-variant-numeric: tabular-nums; }
+.notif-badge { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; display: inline-grid; place-items: center;
+  color: var(--notif-sur-teinte); background: var(--erreur); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.notif-mini { width: 28px; height: 28px; flex: none; border-radius: var(--rayon-icone-app); }
+.notif-tuile { display: inline-grid; place-items: center; color: var(--notif-sur-teinte); }
+.notif-tuile[data-teinte="bleu"] { color: var(--sur-accent-plein); }
+.notif-tuile .notif-picto { width: 60%; height: 60%; }
+.notif-tuile[data-teinte="rouge"] { background: var(--erreur); }
+.notif-tuile[data-teinte="bleu"] { background: var(--accent-plein); }
+.notif-tuile[data-teinte="orange"] { background: var(--attention); }
+.notif-tuile[data-teinte="gris"] { background: var(--neutre); }
+/* Rail du segmenté : plus foncé que la barre latérale, dont le fond est presque celui d’un remplissage. */
+.notif-segmente { display: flex; padding: 2px; border-radius: 10px; background: color-mix(in srgb, var(--texte-tertiaire) 22%, transparent); }
+.notif-segmente button { flex: 1; min-height: var(--cible); padding: 0 4px; border: 0; border-radius: 8px; color: var(--texte-principal);
+  background: transparent; font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.notif-segmente button[aria-pressed="true"] { background: var(--surface-elevee); box-shadow: var(--ombre-carte); font-weight: 600; }
+.notif-conservation { margin: auto var(--espace-2) var(--espace-1); padding-top: var(--espace-3); color: var(--texte-secondaire); font-size: 13px; line-height: 1.38; }
+/* Réserver l’espace aux commandes quand le journal contient beaucoup de sources. */
+.notif-laterale:has(> .notif-groupe > .notif-ligne:nth-child(9)) h2 { margin-block-start: var(--espace-2); }
+.notif-laterale:has(> .notif-groupe > .notif-ligne:nth-child(9)) .notif-conservation { padding-top: var(--espace-1); }
+
+/* Historique : la seule zone qui défile. */
+.notif-liste { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--espace-4) var(--espace-6) var(--espace-6);
+  scrollbar-width: thin; scrollbar-color: var(--filet-couleur) transparent; }
+.notif-jour > h2 { position: sticky; top: calc(-1 * var(--espace-4)); z-index: 2; display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--espace-3); margin: 0 calc(-1 * var(--espace-6)) var(--espace-2); padding: var(--espace-3) var(--espace-6) var(--espace-2);
+  font-size: var(--texte-titre); line-height: var(--ligne-titre); font-weight: 700;
+  background: color-mix(in srgb, var(--fond-app) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.notif-jour > h2 small { color: var(--texte-secondaire); font-size: 15px; font-weight: 400; }
+.notif-jour { position: relative; z-index: 0; }
+.notif-carte { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--espace-3); width: 100%;
+  margin: 0 0 10px; padding: 12px 14px 10px; border: 0; border-radius: var(--notif-rayon); color: inherit; background: var(--surface);
+  box-shadow: var(--ombre-carte); font: inherit; text-align: left; cursor: pointer; }
+.notif-icone { width: 40px; height: 40px; border-radius: var(--rayon-icone-app); object-fit: cover; }
+.notif-carte-corps { display: flex; flex-direction: column; min-width: 0; }
+.notif-carte-entete { display: flex; align-items: center; gap: 6px; color: var(--texte-secondaire); font-size: 13px; }
+.notif-source { font-weight: 600; }
+.notif-carte-entete time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.notif-point { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--accent-vif); }
+.notif-titre { margin-top: 2px; font-size: 16px; line-height: 21px; font-weight: 600; }
+.notif-texte { font-size: 15px; line-height: 20px; overflow-wrap: anywhere; }
+.notif-carte-pied { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: var(--espace-2); color: var(--texte-secondaire); font-size: 13px; }
+.notif-gravite { display: inline-flex; align-items: center; gap: 5px; }
+.notif-gravite i { width: 8px; height: 8px; border-radius: 50%; background: var(--texte-tertiaire); }
+.notif-gravite[data-gravite="critique"] { color: var(--erreur); }
+.notif-gravite[data-gravite="critique"] i { background: var(--erreur-vif); }
+.notif-gravite[data-gravite="avertissement"] { color: var(--attention); }
+.notif-gravite[data-gravite="avertissement"] i { background: var(--attention-vif); }
+.notif-discord { display: inline-flex; align-items: center; gap: 5px; }
+.notif-discord .notif-picto { width: 14px; height: 14px; }
+.notif-discord[data-sort="pause"] { color: var(--attention); }
+.notif-autres { color: var(--texte-principal); font-weight: 600; }
+.notif-masquee { font-style: italic; }
+.notif-carte[data-non-lue] { box-shadow: var(--ombre-carte), inset 0 0 0 var(--filet) color-mix(in srgb, var(--accent-vif) 40%, transparent); }
+.notif-carte[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent-vif), var(--ombre-carte); }
+.notif-carte[data-masquee] { opacity: .72; }
+.notif-carte[data-securite] { background: var(--notif-secu-fond); box-shadow: inset 0 0 0 var(--filet) var(--notif-secu-bord), var(--ombre-carte); }
+.notif-carte[data-securite][data-non-lue] { box-shadow: inset 0 0 0 1.5px var(--erreur-vif), var(--ombre-carte); }
+.notif-carte[data-securite][aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent-vif), var(--ombre-carte); }
+.notif-carte[data-securite] .notif-source { color: var(--erreur); }
+.notif-verrou { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px 1px 5px; border-radius: 9px;
+  color: var(--erreur); background: color-mix(in srgb, var(--erreur-vif) 16%, transparent); font-size: 12px; font-weight: 600; }
+.notif-verrou .notif-picto { width: 12px; height: 12px; }
+/* Pile façon iPadOS : deux feuillets sous la carte d’un groupe répété. */
+.notif-carte[data-pile] { margin-bottom: 26px; }
+.notif-carte[data-pile]::before, .notif-carte[data-pile]::after { content: ''; position: absolute; z-index: -1; height: 24px; border-radius: 0 0 18px 18px;
+  background: color-mix(in srgb, var(--surface) 86%, var(--texte-tertiaire)); box-shadow: var(--ombre-carte); }
+.notif-carte[data-pile]::before { left: 12px; right: 12px; bottom: -9px; }
+.notif-carte[data-pile]::after { left: 26px; right: 26px; bottom: -17px; opacity: .7; }
+.notif-bandeau { display: flex; align-items: center; gap: var(--espace-3); margin-bottom: var(--espace-2); padding: 10px 12px 10px 14px; border-radius: 14px;
+  border: var(--filet) solid color-mix(in srgb, var(--attention-vif) 35%, transparent); background: color-mix(in srgb, var(--attention-vif) 14%, var(--surface)); }
+.notif-bandeau > .notif-picto { color: var(--attention); }
+.notif-bandeau p { flex: 1; margin: 0; }
+.notif-fin, .notif-etat { margin: var(--espace-4) var(--espace-1); color: var(--texte-secondaire); font-size: 13px; text-align: center; }
+.notif-etat[role="alert"] { display: grid; justify-items: center; gap: var(--espace-2); color: var(--texte-principal); font-size: 15px; }
+
+/* Détail du groupe choisi. */
+.notif-detail { display: flex; flex-direction: column; gap: var(--espace-3); min-height: 0; overflow: auto; padding: var(--espace-4);
+  border-left: var(--filet) solid var(--filet-couleur); }
+.notif-retour { display: none; }
+.notif-tete { display: flex; align-items: center; gap: var(--espace-3); }
+.notif-grande { width: 52px; height: 52px; }
+.notif-tete h2 { margin: 0; font-size: var(--texte-titre); line-height: var(--ligne-titre); }
+.notif-tete p { margin: 0; color: var(--texte-secondaire); }
+.notif-chrono { margin: 0; padding: 0; list-style: none; border-radius: var(--notif-rayon); background: var(--surface); }
+.notif-chrono li { display: grid; grid-template-columns: 44px 10px minmax(0, 1fr) auto; align-items: center; gap: var(--espace-2);
+  min-height: 52px; padding: 6px 14px; border-top: var(--filet) solid var(--filet-couleur); }
+.notif-chrono li:first-child { border-top: 0; }
+.notif-chrono time { color: var(--texte-secondaire); font-size: 14px; font-variant-numeric: tabular-nums; }
+.notif-chrono b { display: block; font-size: 15px; line-height: 19px; }
+.notif-chrono small { display: block; color: var(--texte-secondaire); font-size: 13px; line-height: 17px; }
+.notif-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--espace-2); }
+.notif-bouton { display: inline-flex; align-items: center; justify-content: center; min-height: var(--cible); padding: 0 16px; border: 0;
+  border-radius: var(--rayon-pilule); color: var(--accent); background: var(--remplissage); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.notif-plein { grid-column: 1 / -1; color: var(--sur-accent-plein); background: var(--accent-plein); }
+.notif-danger { color: var(--erreur); }
+.notif-actions > .notif-bouton:last-child:nth-child(2) { grid-column: 1 / -1; }
+.notif-bandeau .notif-bouton { min-height: 36px; background: var(--surface); }
+.notif-bouton:active, .notif-segmente button:active, .notif-carte:active { opacity: .7; }
+.notif-section h3 { margin-inline: 14px; }
+.notif-carton { display: grid; gap: var(--espace-2); padding: 12px 14px; border-radius: var(--notif-rayon); background: var(--surface); }
+.notif-carton p { margin: 0; }
+.notif-carton small, .notif-note { margin: 0; color: var(--texte-secondaire); font-size: 13px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduire-animations) :is(.notif-ligne, .notif-carte, .notif-bouton) { transition: background-color var(--duree-appui), box-shadow var(--duree-appui); }
+}
+@media (prefers-contrast: more) {
+  .notif-carte, .notif-chrono, .notif-carton { outline: var(--filet) solid var(--contour-fort); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .notif-entete, .notif-jour > h2 { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--fond-app); }
+}
+
+/* Compact (≤ 760 px) : filtres en rangées défilantes, puis la liste ; le détail remplace la liste avec un retour nommé. */
+@media (max-width: 760px) {
+  .notifications-fenetre { inset: 0; max-height: 100dvh; border: 0; border-radius: 0; }
+  .notif-corps { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .notif-laterale { border-right: 0; border-bottom: var(--filet) solid var(--filet-couleur); padding-bottom: var(--espace-2); gap: var(--espace-2); }
+  .notif-laterale h2, .notif-conservation { display: none; }
+  .notif-groupe { flex-direction: row; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .notif-ligne { flex: none; min-height: var(--cible); padding: 0 12px; border-radius: var(--rayon-pilule); background: var(--remplissage); font-size: 15px; }
+  .notif-ligne .notif-ligne-libelle { overflow: visible; }
+  .notif-liste { padding: var(--espace-2) var(--espace-3) var(--espace-6); }
+  .notif-jour > h2 { margin-inline: calc(-1 * var(--espace-3)); padding-inline: var(--espace-3); top: calc(-1 * var(--espace-2)); }
+  .notif-detail { display: none; border-left: 0; }
+  .notifications-fenetre[data-detail] .notif-detail { display: flex; grid-row: 1 / -1; }
+  .notifications-fenetre[data-detail] :is(.notif-laterale, .notif-liste) { display: none; }
+  .notif-retour { display: inline-flex; align-items: center; gap: 2px; align-self: start; min-height: var(--cible); padding: 0 8px 0 0;
+    border: 0; color: var(--accent); background: transparent; font: inherit; font-size: 17px; cursor: pointer; }
+}

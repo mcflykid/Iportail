@@ -1,0 +1,240 @@
+# Installer Iportail
+
+## Installer une image publiée
+
+Téléchargez `compose.yaml` dans les fichiers de la release et placez-le dans un dossier dédié. Ce fichier contient la référence exacte de l’image, digest compris. Utilisez Docker Compose 2.24 ou plus récent. Si le registre est privé, connectez-vous d’abord à ce registre avec un compte qui peut lire l’image.
+
+```sh
+docker compose pull
+docker compose up -d --no-build --pull never
+docker compose exec portail node outils/diagnostic-installation.mjs unique
+```
+
+Ouvrez l’administration sur `http://localhost:8081/admin/`, puis [terminez l’assistant et activez le second facteur](#saisir-le-code-et-activer-la-double-authentification). Pour apporter vos accès et réglages depuis une autre installation, [importez votre coffre](#réinstaller-depuis-un-export-du-coffre).
+
+Pour faire un essai à côté d’une installation existante, utilisez un autre dossier ou un autre nom de projet et renseignez un port disponible via `PORTAIL_PORT_ADMIN`. Ouvrez une instance via `localhost` et l’autre via `127.0.0.1` pour séparer leurs sessions. Le navigateur partage les cookies entre les ports d’un même hôte. Gardez le même dossier et le même projet lors des mises à jour de cette instance pour retrouver son volume.
+
+Le [gabarit `compose.image.yaml`](../compose.image.yaml) sert aussi à tester une image privée ou locale. Renseignez `IPORTAIL_IMAGE` avant son utilisation et précisez `-f compose.image.yaml` dans les commandes Compose.
+
+Pour autoriser des origines d’intégration sur cette instance, créez un fichier facultatif `iportail.env` à côté du Compose. Par exemple, `QBITTORRENT_URL_ORIGINES=https://qbittorrent.example.test` autorise cette adresse. Importez ensuite les accès dans le coffre. Gardez ce fichier dans le dossier privé de l’installation.
+
+## Démarrer sur cet ordinateur
+
+Préparez Docker avec la commande `docker compose` et une copie du dépôt. Depuis la racine du dépôt, lancez la construction et le service local.
+
+```sh
+docker compose up --build -d
+docker compose ps
+```
+
+Ouvrez [l’accueil local](http://127.0.0.1:8081/) puis [l’assistant d’administration](http://127.0.0.1:8081/admin/). Le port d’exemple est lié à la boucle locale. Le réseau local et Internet ne peuvent pas s’y connecter directement.
+
+### Vérifier l’installation avant de se connecter
+
+Depuis le poste qui exécute le service, lancez le diagnostic dans le conteneur après son démarrage.
+
+```sh
+docker compose exec portail node outils/diagnostic-installation.mjs unique
+```
+
+Le diagnostic contrôle l’accès au volume, la disponibilité sur boucle locale et le rôle effectivement servi. Le résultat indique quoi vérifier en cas d’échec. La commande renvoie 0 si tous les contrôles réussissent, 1 si un contrôle échoue et 2 si l’usage est incorrect. Elle ne modifie pas le volume. Depuis un lancement Node local, exécutez la même commande sans `docker compose exec portail`, avec le même environnement que le serveur.
+
+Pour le profil HTTPS, utilisez `docker compose -f compose.https.yaml exec portail node outils/diagnostic-installation.mjs prive`. Pour une installation séparée, lancez le diagnostic dans chaque service avec son rôle attendu. En rôle `public`, l’accès au volume est contrôlé en lecture et la sonde utilise le port public. Le rôle d’essai `tout` contrôle les deux écoutes. Le diagnostic local ne valide pas l’accès au portail depuis un autre appareil.
+
+### Consulter les journaux du conteneur
+
+Utilisez les mêmes options `-f` et le même projet Compose qu’au lancement du service.
+
+```sh
+docker compose logs --tail=100 portail
+docker compose logs --since=15m --follow portail
+```
+
+Les diagnostics techniques portent une date UTC et un niveau. Le journal de sécurité consultable dans Réglages garde son propre historique.
+
+| Événement | Que vérifier |
+| --- | --- |
+| `[demarrage]` | La version, le rôle et la confirmation de mise en service. |
+| `[volume]` | En cas de refus, vérifiez le montage, les droits du compte du conteneur et qu’aucune autre instance n’utilise le même volume en écriture. |
+| `[coffre]` | Si le coffre est indisponible, vérifiez la présence de la clé d’origine et l’intégrité du volume restauré. Conservez une copie avant toute opération de récupération. |
+| `mqtt_materiel_absent`, `mqtt_materiel_invalide` | Vérifiez l’installation du matériel client dans Atelier 3D ou le montage des fichiers MQTT. |
+| `mqtt_tls_refuse` | Le matériel a été chargé, mais la négociation a échoué. Vérifiez la date de l’hôte et le lot de certificats. |
+| `mqtt_broker_refuse` | Le broker a refusé la connexion ou les abonnements. Vérifiez l’association du compte et les accès de l’Atelier. |
+| `mqtt_telemetrie_perdue` | Lors d’une lecture Atelier, l’abonnement est actif et cinq minutes se sont écoulées sans rapport utile pendant une impression. Vérifiez que l’imprimante est en ligne et que le flux reprend. |
+
+Pour afficher aussi les étapes détaillées, définissez `IPORTAIL_LOG_DETAIL=1` dans l’environnement du processus. Avec Compose, ajoutez-le à la section `environment` du service `portail` dans votre surcharge locale et recréez le conteneur avec cette surcharge. Un fichier `.env` Compose sert à l’interpolation et ne transmet la valeur au processus que si la configuration l’utilise. Vous pouvez retirer la variable et recréer le service après le diagnostic. Les événements Atelier sont limités à une occurrence par code toutes les cinq minutes, même si le lecteur Python redémarre.
+
+Docker gère la rétention. Vous pouvez définir le pilote `local` et un plafond dans votre surcharge Compose, par exemple trois fichiers de 10 Mio par conteneur.
+
+```yaml
+services:
+  portail:
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+```
+
+Appliquez la surcharge en recréant le conteneur. Le volume de données reste monté et le nouveau pilote gère les journaux du nouveau conteneur. Consultez-les avec [`docker compose logs`](https://docs.docker.com/reference/cli/docker/compose/logs/) et réglez leur conservation selon la [documentation du pilote `local`](https://docs.docker.com/engine/logging/drivers/local/).
+
+### Créer le compte
+
+Récupérez le code temporaire sur l’ordinateur qui fait tourner Iportail. Suivez l’indication de l’écran d’installation.
+
+- Avec `npm run dev`, lisez le fichier `data/runtime/code-installation` ou le fichier `code-installation` dans le dossier défini par `DATA_DIR`.
+- Avec Docker Compose, lisez le fichier protégé dans le volume avec `docker compose exec portail cat /donnees/code-installation`. Sur les versions antérieures qui consignent le code au démarrage, utilisez `docker compose logs portail`.
+
+#### Saisir le code et activer la double authentification
+
+1. Recopiez le code temporaire, choisissez un nom d’utilisateur et un mot de passe de 12 caractères ou plus.
+2. Ajoutez la clé fournie par l’assistant à votre application d’authentification, puis saisissez le code à six chiffres. Conservez les codes de secours en lieu sûr. Chaque code de secours est utilisable une fois.
+3. Retournez à l’accueil, ouvrez Réglages, choisissez la carte Visiteur et connectez-vous. Configurez les intégrations nécessaires dans Réglages. Le portail fonctionne sur une machine dépourvue de NAS, de domotique et de lecteurs multimédias.
+
+Si l’installation ne s’ouvre pas, vérifiez l’URL, le port et la liste `HOTES_ADMIN`. Si le code a expiré ou si vous avez fermé l’assistant avant la confirmation du second facteur, relancez `npm run dev` ou redémarrez le conteneur avec `docker compose restart portail` pour renouveler le code. Évitez les captures de l’assistant pendant l’affichage de la clé et des codes de secours.
+
+### Conserver les données
+
+Compose conserve les données dans le volume nommé `donnees-portail`. Sauvegardez ce volume dans un emplacement protégé. Il contient les comptes, les réglages et les secrets des intégrations. Arrêtez la seule instance qui écrit pendant une sauvegarde à froid ou une restauration. `docker compose down` arrête le service et garde le volume. L’option `-v` supprime les données du volume.
+
+Pour sélectionner une intégration qui lit un dossier, déclarez un volume dédié et le chemin **dans** le conteneur. Les chemins de l’hôte et ceux du conteneur appartiennent à deux espaces distincts. Le service Fichiers a besoin de droits d’écriture dans son volume utilisateur. Pour une source de supervision, utiliser un montage en lecture seule limité aux données nécessaires.
+
+### Quota et réserve de Fichiers
+
+Fichiers limite les envois, les copies et les modifications de texte à une écriture volumineuse à la fois par instance. Le quota inclut la corbeille. `FICHIERS_QUOTA_OCTETS` fixe la taille totale des fichiers à 1 Tio par défaut. `FICHIERS_RESERVE_OCTETS` conserve 1 Gio libre par défaut sur le système de fichiers de destination. Les deux valeurs sont exprimées en octets. Quand une très grande arborescence dépasse la limite de mesure, le quota par défaut s’appuie sur la réserve de disque. Une limite personnalisée exige une mesure complète. Pour un volume utilisé aussi par d’autres applications ou instances, configurer un quota du système de fichiers à la source.
+
+## Réinstaller depuis un export du coffre
+
+1. Sur l’installation d’origine, ouvrez **Réglages → Sécurité → Coffre** depuis une session administrateur. Saisissez votre mot de passe actuel et choisissez une phrase de passe distincte, puis exportez le fichier `.ipcoffre`. Conservez le fichier et la phrase séparément.
+2. Préparez l’installation cible avec un nouveau volume. Reprenez dans sa configuration de confiance les origines exactes des services, les paramètres réseau et les montages qui lui sont nécessaires. Créez son compte administrateur et configurez la double authentification.
+3. Dans **Réglages → Sécurité → Coffre**, choisissez l’archive et saisissez le mot de passe de l’installation cible et la phrase de l’archive. Sélectionnez **Vérifier le fichier**. Vérifiez la liste des valeurs à restaurer.
+4. Si l’aperçu indique un conflit, corrigez la configuration cible ou utilisez un volume neuf. L’import protège les valeurs déjà configurées. Pour le catalogue, un état créé automatiquement au premier démarrage peut être remplacé. Pour confirmer, ressaisissez le mot de passe et la phrase, puis sélectionnez **Restaurer le coffre**. Redémarrez Iportail et vérifiez les intégrations restaurées.
+
+L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières, favoris, styles et liens Fichiers repris dans le coffre sont inclus, ainsi que la disposition courante et le texte des mentions légales. Réinstallez les modules nécessaires aux placements et rendez leurs montages disponibles. Remontez les médias Fichiers à la racine configurée sur la cible afin de retrouver les liens. L’export dans Réglages exclut le compte administrateur et l’import y garde le compte de l’installation cible. L’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
+
+Pour un connecteur personnalisé, autorisez l’origine exacte de son accès et, si elle existe, de son adresse par défaut avec `BOUTIQUE_<ID>_URL_ORIGINES`. Mettez l’identifiant en majuscules et remplacez les tirets par des tirets bas. Par exemple, pour `capteur-maison`, utilisez `BOUTIQUE_CAPTEUR_MAISON_URL_ORIGINES`. L’archive seule ne peut changer ni la définition associée à un accès déjà présent ni la vérification du certificat TLS. Une exception TLS locale doit être approuvée séparément sur le serveur de destination.
+
+Si l’Atelier 3D possède encore d’anciennes fiches de filament, démarrez-le avant l’export pour qu’il reprenne leurs réglages. Sur le volume neuf, ces réglages sont conservés dans le coffre même si l’Atelier reste désactivé. Les photos se rétablissent avec la sauvegarde du volume.
+
+
+L’archive utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières repris dans le coffre sont inclus. Les comptes du portail, l’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
+
+Si le coffre contient le profil client ou le lot de certificats et la clé MQTT de l’Atelier 3D, l’export produit une archive v2. Utilisez une image Iportail compatible v2 pour la restaurer. Les exports sans ce matériel restent en v1 et les archives v1 restent lisibles. Vous pouvez importer avec l’Atelier désactivé puis le réactiver et redémarrer pour qu’il retrouve le matériel. L’import signale un conflit si la cible contient un matériel différent, des fichiers historiques en attente de reprise ou des montages explicites de ce matériel. Les montages d’origine se reprennent séparément.
+
+### Compléter un export ancien avec ses accès d’environnement
+
+Cette préparation 0.2.38 s’effectue hors ligne, dans un répertoire privé. Pour reprendre une 0.2.35 arrêtée, préparez une copie privée du volume et de sa configuration. Utilisez l’image d’origine pour exporter le coffre depuis la copie, avec la clé locale du coffre selon le mode de stockage d’origine. Conservez la clé locale, le fichier d’environnement, les archives et la phrase de passe dans des emplacements protégés distincts. La phrase se fournit sur l’entrée standard par un canal privé sans écho.
+
+Depuis les outils de la 0.2.38, complétez ensuite l’export avec l’environnement effectif de la même installation. Faites résoudre le `.env` par Compose et conservez cette configuration dans un fichier JSON privé sous la forme d’un objet de chaînes. Le fichier résolu préserve les valeurs comprenant des caractères spéciaux. Évitez de le faire transiter par le terminal ou les journaux.
+
+```sh
+node outils/coffre-portable.mjs completer ancien.ipcoffre ancien-environnement.json reprise.ipcoffre
+```
+
+La commande crée une archive neuve et chiffrée. Les accès d’intégration reconnus manquants y sont ajoutés. Une valeur différente déjà présente ou une origine liée incohérente interrompt la préparation en indiquant uniquement les noms concernés. La clé locale du coffre et les références aux fichiers de secrets, les ports, hôtes d’administration, paramètres de proxy, chemins, montages et autorisations `*_ORIGINES` restent dans la configuration de l’hôte. L’archive préparée exclut le compte administrateur d’origine.
+
+Sur la cible, créez son compte et configurez la double authentification. Ouvrez **Réglages → Sécurité → Coffre**, choisissez l’archive préparée, puis sélectionnez **Vérifier le fichier**. Sur une cible sans origine configurée pour une adresse, l’aperçu peut proposer le protocole, l’hôte et le port à autoriser. Vérifiez la liste, cochez la confirmation, puis sélectionnez **Restaurer le coffre**. Les adresses déjà restreintes par une configuration explicite restent soumises à cette configuration. Une fois la reprise vérifiée, le coffre de la cible peut être exporté de nouveau. La cible suivante demandera sa propre approbation des origines.
+
+### Utiliser l’outil du conteneur
+
+Arrêtez l’instance qui écrit sur le volume. Lancez l’outil dans l’image Iportail avec l’utilisateur non privilégié de l’image, le volume privé monté en écriture et la même configuration serveur. Montez l’emplacement de l’archive séparément. Fournissez la phrase sur l’entrée standard, par un canal privé sans écho ni journalisation. Les arguments de l’outil contiennent uniquement des chemins et l’empreinte de l’aperçu.
+
+```sh
+DATA_DIR=/donnees node outils/coffre-portable.mjs exporter /transfert/coffre.ipcoffre
+DATA_DIR=/donnees node outils/coffre-portable.mjs apercu /transfert/coffre.ipcoffre
+DATA_DIR=/donnees node outils/coffre-portable.mjs importer /transfert/coffre.ipcoffre EMPREINTE_DE_L_APERCU
+```
+
+La commande d’export exige un nom de fichier neuf. La commande d’aperçu de la cible renvoie l’empreinte à passer à l’import. Relancez l’aperçu si la configuration a changé. Un nouvel import de la même archive après vérification retrouve les valeurs identiques et ne les réécrit pas.
+
+Pour reprendre le compte administrateur d’origine, exportez d’abord le coffre avec l’outil du conteneur sur l’installation d’origine arrêtée. Faites l’aperçu puis l’import hors ligne **avant le premier démarrage** de la destination. Le volume cible doit être vierge de tout compte. Gardez le mot de passe du compte d’origine et son application d’authentification. En production, la restauration accepte un compte dont le second facteur était déjà confirmé. Les sessions restent propres à l’installation et la première connexion exige une nouvelle authentification.
+
+## Construire une image allégée
+
+La commande d’installation ci-dessus construit l’image intégrale. Depuis la racine du dépôt, ces commandes créent des images locales distinctes pour les installations qui utilisent moins d’intégrations.
+
+```sh
+# Sans Apple TV, Atelier 3D ni PlayStation.
+docker build -t iportail:sans-python \
+  --build-arg AVEC_APPLETV=0 \
+  --build-arg AVEC_ATELIER3D=0 \
+  --build-arg AVEC_PLAYSTATION=0 .
+
+# Sans le relais go2rtc embarqué.
+docker build --target sans-go2rtc -t iportail:sans-go2rtc .
+
+# Combiner les deux choix.
+docker build --target sans-go2rtc -t iportail:allege \
+  --build-arg AVEC_APPLETV=0 \
+  --build-arg AVEC_ATELIER3D=0 \
+  --build-arg AVEC_PLAYSTATION=0 .
+```
+
+Chaque argument vaut `1` par défaut. Passez à `0` uniquement ceux des modules que vous voulez omettre avec leur environnement Python. Choisissez `sans-go2rtc` si votre installation se passe du relais embarqué. Cette cible ne fournit pas le direct qui dépend de ce relais. Les arguments de construction s’appliquent aux deux cibles. `MODULES_DESACTIVES` règle la disponibilité des modules à l’exécution.
+
+## Accès distant et séparation des rôles
+
+Pour accéder à l’administration depuis un autre appareil, configurez le profil HTTPS avant d’exposer l’adresse. Autorisez les valeurs `Host` effectivement transmises, port compris si le proxy le conserve. Activez le cookie Secure et la double authentification. Faites confiance uniquement aux adresses des relais contrôlés et gardez le port d’administration inaccessible directement depuis Internet. Voir [le suivi du profil HTTPS](https://github.com/mcflykid/Iportail/issues/115).
+
+`ROLE=unique` sert l’accueil et l’administration sur la même écoute. Pour une séparation physique, `ROLE=prive` sert l’administration et `ROLE=public` sert l’accueil en lecture seule. La configuration publique ne reçoit aucun accès aux services privés. Utilisez `ROLE=tout` pour les essais locaux avec deux écoutes. Consultez la référence avant de modifier les adresses d’écoute.
+
+Pour une supervision Docker facultative, utiliser la socket d’un proxy qui limite les méthodes et les routes de supervision. Voir [le suivi du proxy Docker](https://github.com/mcflykid/Iportail/issues/114).
+
+### Profil HTTPS avec Caddy
+
+Démarrer le profil avec `docker compose -f compose.https.yaml up --build -d`, puis ouvrir `https://localhost:8443/admin/`. Le proxy Caddy est le seul service publié, sur la boucle locale. Il émet un certificat via sa propre autorité. Importer le certificat public de cette autorité dans le magasin de confiance du poste client avant la première connexion. Il se trouve dans le conteneur Caddy à `/data/caddy/pki/authorities/local/root.crt`. Conserver le volume Caddy privé, car il contient aussi la clé de cette autorité.
+
+Le portail exige une double authentification et un cookie Secure. Il accepte les requêtes administratives de l’adresse du proxy sur le réseau de transit, avec le `Host` configuré, port inclus. Le contrôle utilise le pair TCP. Seule la sonde de santé peut passer par la boucle locale du portail. Pour employer un autre nom, renseigner `IPORTAIL_ADMIN_HOTE` avec le nom DNS attendu, sans port. Réserver la publication du proxy au réseau d’administration. Utiliser une instance `ROLE=public` distincte pour le site Internet.
+
+## Paramètres
+
+La [référence des variables d’environnement](variables-environnement.md) indique leur portée et leurs valeurs par défaut. L’image et les intégrations disponibles dépendent des modules livrés dans la copie du dépôt.
+
+## Reprendre les accès déjà fournis par le serveur
+
+Les accès d’intégration repris dans le coffre entrent dans le fichier portable. Vérifiez la restauration sur une cible d’essai avant de retirer les doublons de la configuration du conteneur. Conservez les montages et les listes d’origines autorisées dont les intégrations ont besoin. Pour la clé qBittorrent et les webhooks Discord, l’export du coffre reprend les valeurs fournies par le serveur, y compris les fichiers montés. Tant que la source serveur est configurée, elle reste active et la copie importée sert au retrait de cette source. Pour un salon Discord, une adresse enregistrée dans Réglages garde la priorité.
+
+Les abonnements et vues d’Actualités sont repris lors de la réactivation du module. Les articles et l’historique sont récupérables avec la sauvegarde du volume.
+
+## Pont Philips Hue en HTTPS
+
+Définir `HUE_URL` avec l’adresse HTTPS locale du pont et garder la clé d’application dans le coffre. Pour un certificat reconnu, le portail vérifie la chaîne de confiance et le nom du pont. Avec une autorité privée déjà approuvée, monter le fichier PEM en lecture seule et déclarer `HUE_CA_FICHIER`. Pour une connexion par IP, `HUE_NOM_TLS` indique le nom certifié du pont.
+
+Si la chaîne du pont est inconnue, l’administrateur peut approuver l’empreinte SHA‑256 du certificat présenté par son pont. Effectuer ce premier contrôle depuis un réseau local maîtrisé et confirmer l’identité du pont avant d’enregistrer l’empreinte. Comparer à une valeur obtenue par un canal de confiance quand elle est disponible. La commande suivante lit le certificat TLS sans transmettre de clé Hue. Remplacer l’adresse d’exemple et le port par ceux du pont local.
+
+```sh
+openssl s_client -connect pont-hue.example.test:443 -showcerts </dev/null |
+  openssl x509 -noout -subject -fingerprint -sha256
+```
+
+Recopier les 32 octets hexadécimaux de l’empreinte dans `HUE_CERT_SHA256` dans l’environnement du service `portail`. L’empreinte peut contenir des deux-points. Ce réglage donne la priorité à l’empreinte, même si `HUE_CA_FICHIER` est renseigné. Tant que le certificat présenté correspond et reste dans sa période de validité, Iportail peut utiliser le pont par IP. Si le certificat change, Iportail bloque les échanges avec le pont et signale le changement dans son journal. Vérifier la cause du changement avant d’approuver une nouvelle empreinte et de redémarrer Iportail.
+
+## Origines de l’imprimante et du direct de la caméra
+
+Si les adresses de ces services sont enregistrées dans le coffre, autoriser leurs origines exactes dans l’environnement du service `portail`. Reprendre le protocole, l’hôte et le port tel qu’il figure dans l’adresse, sans chemin, identifiant ni mot de passe. Si l’adresse omet le port, l’omettre aussi dans l’origine.
+
+- **Imprimante**. Déduire `IMPRIMANTE_URL_ORIGINES` de l’adresse `IMPRIMANTE_URL` existante, par exemple `http://imprimante.example.test:631`. Garder le réglage `HP_DESKJET_URL` si utilisé. Le complément HP et la collecte IPP doivent viser le même hôte.
+- **Direct de la caméra Chambre**. Déduire `CAMERA_CHAMBRE_RTSP_ORIGINES` de l’adresse du flux enregistrée, par exemple `rtsp://camera.example.test:554`. Si le flux utilise RTSPS, conserver `rtsps://` et son port. Garder `CAMERA_CHAMBRE_URL` pour l’aperçu et les identifiants du direct dans le coffre.
+
+## Lecture de Docker
+
+Le portail fonctionne sans accès à Docker. Pour activer les mesures et les fiches des conteneurs sur un hôte Linux, relever le GID de la socket du moteur avec `stat -c '%g' /var/run/docker.sock`, puis renseigner `DOCKER_SOCKET_GID`. Ajouter le fichier de composition du proxy au profil utilisé, par exemple `docker compose -f compose.yaml -f compose.docker.yaml up --build -d`.
+
+Monter la socket du moteur uniquement dans `proxy-docker`. Ce service sans réseau expose une seconde socket qui accepte la liste des conteneurs et des images, les statistiques ponctuelles et une inspection filtrée. Le portail vérifie que les réponses proviennent de ce protocole. Le montage en lecture seule d’une socket du moteur donne toujours les droits du moteur au processus qui l’ouvre. Réserver les deux volumes et le service proxy à cette installation.
+
+### Réutiliser un proxy Docker partagé
+
+Si l’installation dispose déjà d’un proxy Docker en lecture seule, monter son répertoire de socket en lecture seule dans Iportail. Dans l’environnement du service `portail`, définir `DOCKER_SOCKET` avec le chemin absolu de la socket du proxy dans le conteneur, par exemple `/docker-lecture/proxy.sock`, et `DOCKER_PROXY_PARTAGE=1`. Garder la socket du moteur accessible au proxy seul. Réserver au portail une politique qui refuse toutes les écritures et autorise uniquement les lectures nécessaires aux widgets et aux fiches.
+
+Au démarrage puis toutes les minutes, Iportail vérifie que le proxy répond `403` ou `405` à `POST /containers/json?all=true` sans corps. Cette adresse sert à lister les conteneurs. Docker n’y définit aucune opération `POST`, donc même la transmission de la sonde au moteur ne peut rien modifier. Une autre réponse ou un délai dépassé bloque les lectures Docker jusqu’à un contrôle réussi. Le journal d’Iportail indique alors de vérifier le proxy. La sonde contrôle cette requête et Iportail limite ses propres lectures aux routes de supervision. Vérifier également la politique du proxy sur l’ensemble de ses routes. [Routes du moteur Docker](https://github.com/moby/moby/blob/v28.5.2/api/server/router/container/container.go).
+
+Les suggestions de **Réglages → Conteneurs** utilisent la liste du proxy partagé. Sur un conteneur à proposer, définir les trois étiquettes suivantes. L’identifiant doit correspondre exactement au nom Docker du conteneur.
+
+```yaml
+labels:
+  org.iportail.service.id: atelier-demo
+  org.iportail.service.groupe: Utilitaires
+  org.iportail.service.nom: Atelier démo
+```
+
+Les groupes sont **Médias**, **Automatisation**, **Maison**, **Appareils**, **Serveur** et **Utilitaires**. Le nom affiché comporte au plus 40 caractères, avec des lettres, des chiffres, des espaces ou une ponctuation simple. Deux services peuvent porter le même nom affiché. Leur identifiant les distingue. Iportail ignore les autres étiquettes et attend une confirmation de l’administrateur avant d’ajouter un widget sur une page privée.

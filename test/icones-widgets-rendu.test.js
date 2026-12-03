@@ -1,0 +1,123 @@
+// Icône d’en-tête des widgets (choix du propriétaire, 1er décembre 2026 : proposition A) : la mini-icône de l’app en couleur devant
+// le titre, à la même taille partout, tirée des icônes du catalogue (URL versionnées) ; plus de pictogramme gris ni de logo désaturé.
+// Disposition fictive avec chaque type de widget ; relevés absents (les en-têtes ne dépendent pas des données).
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout as pause } from 'node:timers/promises';
+import { creerApplication } from './serveur-fixture.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
+
+const chromium = await chromiumPourTests();
+// [id, type, config, largeur, hauteur, app attendue (fichier d’icône)]
+const WIDGETS = [
+  ['w-horloge', 'horloge', { variante: 'ville', fuseau: 'Europe/Paris' }, 4, 2, 'horloge'],
+  ['w-sorties', 'sorties', {}, 4, 2, 'calendrier'],
+  ['w-actualites', 'actualites', {}, 4, 2, 'actualites'],
+  ['w-lecture', 'lecture', {}, 4, 2, 'plex'],
+  ['w-recents', 'media-recents', {}, 4, 2, 'plex'],
+  ['w-livres', 'media-livres', {}, 4, 2, 'kavita'],
+  ['w-classement', 'media-classement', {}, 4, 2, 'plex'],
+  ['w-historique', 'media-historique', {}, 4, 2, 'plex'],
+  ['w-disques', 'disques', {}, 4, 2, 'serveur'],
+  ['w-disques-nas', 'disques', { source: 'synology' }, 4, 2, 'synology'],
+  ['w-cpu', 'prive-stats-cpu', { fenetre: '24h' }, 4, 2, 'serveur'],
+  ['w-memoire', 'prive-stats-memoire', { fenetre: '24h' }, 4, 2, 'serveur'],
+  ['w-reseau', 'prive-stats-reseau', { fenetre: '24h' }, 4, 2, 'serveur'],
+  ['w-temperatures', 'prive-stats-temperatures', { fenetre: '24h' }, 4, 4, 'serveur'],
+  ['w-debits', 'prive-serveur', { variante: 'freebox-debits', machine: 'freebox' }, 4, 2, 'freebox'],
+  ['w-playstation', 'prive-appareil', { appareil: 'playstation' }, 4, 2, 'playstation'],
+  ['w-xbox', 'prive-appareil', { appareil: 'xbox' }, 4, 2, 'xbox'],
+  ['w-appletv', 'prive-appareil', { appareil: 'appletv' }, 4, 2, 'appletv'],
+  ['w-imprimante', 'prive-appareil', { appareil: 'imprimante' }, 4, 2, 'hp'],
+  ['w-electricite', 'prive-appareil', { appareil: 'enedis' }, 4, 2, 'maison'],
+  ['w-lumieres', 'prive-lumieres', {}, 4, 2, 'maison'],
+  ['w-camera', 'prive-camera', {}, 4, 2, 'maison'],
+  ['w-consommation', 'prive-consommation', {}, 4, 2, 'maison'],
+  ['w-services', 'prive-services', {}, 4, 2, 'serveur'],
+  ['w-sante', 'prive-conteneurs-sante', {}, 4, 2, 'serveur'],
+  ['w-plex', 'prive-conteneur', { conteneur: 'plex' }, 4, 2, 'plex'],
+  ['w-sonarr', 'prive-conteneur', { conteneur: 'sonarr' }, 4, 2, 'sonarr'],
+  // Conteneur sans icône connue : l’icône de Serveur, l’app native des conteneurs (repli prévu, jamais le cube générique).
+  ['w-inconnu', 'prive-conteneur', { conteneur: 'exemple-fictif' }, 4, 2, 'serveur'],
+];
+
+async function disposition() {
+  const base = JSON.parse(await readFile(new URL('./exemples/disposition-conteneurs.json', import.meta.url), 'utf8'));
+  base.widgets = Object.fromEntries(WIDGETS.map(([id, type, config]) => [id, { type, label: 'Exemple ' + id.slice(2), config }]));
+  // Rangement en étagères sur des pages de 8 colonnes et 6 rangées.
+  const pages = [];
+  let page = null, col = 0, lig = 0, hauteur = 0;
+  for (const [id, , , w, h] of WIDGETS) {
+    if (!page || col + w > 8) { col = 0; lig += hauteur; hauteur = 0; }
+    if (!page || lig + h > 6) { page = { id: 'page-' + pages.length, prive: true, elements: [] }; pages.push(page); col = 0; lig = 0; hauteur = 0; }
+    page.elements.push({ id, type: 'widget', col, lig, w, h });
+    col += w; hauteur = Math.max(hauteur, h);
+  }
+  base.pages = [...pages, { id: 'page-accueil', elements: [] }];
+  return base;
+}
+
+test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromium }, async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'icones-widgets-'));
+  await writeFile(join(dossier, 'disposition.json'), JSON.stringify(await disposition()));
+  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
+  let navigateur;
+  await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
+  t.after(async () => {
+    await navigateur?.fermer();
+    await app.arreterModules?.();
+    await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); });
+    await rm(dossier, { recursive: true, force: true });
+  });
+  const origine = 'http://127.0.0.1:' + app.admin.address().port;
+  navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
+  const { appeler, evaluer } = navigateur;
+  const session = app.auth.creerSession();
+  await appeler('Network.setCookie', { name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true });
+  await appeler('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
+  await appeler('Page.navigate', { url: origine + '/' });
+  for (let i = 0; i < 150 && !(await evaluer("document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')")); i++) await pause(40);
+  await pause(800);
+  // Le widget de lecture n’a d’en-tête qu’une fois ses données reçues : rendu avec des données fictives (aucune lecture en cours).
+  assert.equal(await evaluer(`(async () => { const { rendreLecture } = await import('/app/widget-lecture.js');
+    const corps = document.querySelector('#pages [data-id="w-lecture"] .lec-corps');
+    corps.replaceChildren(...rendreLecture({ lectures: [], demo: true }, 'moyen')); return !!corps.querySelector('header h3'); })()`), true);
+  for (const theme of ['clair', 'sombre']) {
+    await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
+    await pause(300);
+    const m = await evaluer(`(() => Object.fromEntries([...document.querySelectorAll('#pages [data-id^="w-"]')].map((n) => {
+      const h3 = n.querySelector('header h3');
+      if (!h3) return [n.dataset.id, null];
+      const avant = getComputedStyle(h3, '::before');
+      const fond = avant.content !== 'none' ? avant.backgroundImage : 'none';
+      const img = h3.querySelector('img.ctr-icone');
+      const visibles = [...h3.querySelectorAll('svg, img')].filter((x) => getComputedStyle(x).display !== 'none' && x.getBoundingClientRect().width > 0 && !x.closest('.nav, .appareil-etat'));
+      const s = img && getComputedStyle(img);
+      return [n.dataset.id, {
+        fond, avant: fond !== 'none' ? [Math.round(parseFloat(avant.width)), Math.round(parseFloat(avant.height))] : null,
+        img: img && getComputedStyle(img).display !== 'none' ? { src: img.currentSrc || img.src, filtre: s.filter, opacite: s.opacity, taille: [img.offsetWidth, img.offsetHeight] } : null,
+        visibles: visibles.map((x) => x.tagName + '.' + String(x.className.baseVal ?? x.className)),
+      }];
+    })))()`);
+    for (const [id, , , , , attendue] of WIDGETS) {
+      const r = m[id], ou = `${id} (${theme})`;
+      assert.ok(r, `${ou} : widget rendu avec un en-tête ${JSON.stringify(m[id])}`);
+      const source = r.img ? r.img.src : r.fond;
+      assert.match(source, new RegExp(`/assets/icons-v2/(apps|systeme)/${attendue}${theme === 'sombre' ? '-sombre' : ''}-180\\.png\\?v=`),
+        `${ou} : icône de « ${attendue} » en couleur, versionnée ${JSON.stringify(r)}`);
+      if (r.img) {
+        assert.equal(r.img.filtre, 'none', `${ou} : logo non désaturé`);
+        assert.equal(r.img.opacite, '1', `${ou} : logo à pleine opacité`);
+        assert.deepEqual(r.img.taille, [20, 20], `${ou} : 20 px ${JSON.stringify(r)}`);
+        assert.deepEqual(r.visibles.length, 1, `${ou} : une seule icône ${JSON.stringify(r.visibles)}`);
+      } else {
+        assert.deepEqual(r.avant, [20, 20], `${ou} : 20 px`);
+        assert.deepEqual(r.visibles, [], `${ou} : plus de pictogramme gris ${JSON.stringify(r.visibles)}`);
+      }
+    }
+  }
+});

@@ -1,0 +1,39 @@
+name: Signaler un bug
+description: Décrire un problème reproductible dans Iportail.
+labels: ["bug", "à confirmer", "priorité normale"]
+body:
+  - type: markdown
+    attributes:
+      value: Utilisez uniquement des exemples fictifs. Retirez les noms réels, adresses, identifiants, clés et données personnelles des captures et des journaux.
+  - type: input
+    id: environnement
+    attributes:
+      label: Où le problème apparaît
+      description: Indiquez la version d’Iportail, l’application ou le widget et, si utile, le navigateur, le format d’écran et le thème.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Étapes pour reproduire le problème avec des données fictives
+    validations:
+      required: true
+  - type: textarea
+    id: observe
+    attributes:
+      label: Résultat observé
+    validations:
+      required: true
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Résultat attendu
+    validations:
+      required: true
+  - type: textarea
+    id: regression
+    attributes:
+      label: Test de régression à ajouter
+      description: Décrivez le cas que le test doit rejouer et le résultat qu’il doit vérifier après la correction.
+    validations:
+      required: true

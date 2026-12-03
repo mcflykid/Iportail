@@ -1,0 +1,161 @@
+/* Styles propres à l’app PlayStation : tout est préfixé ps- ou limité à .ps-fenetre.
+   Identité (étude iportail-7) : bleu indigo sur le socle iOS commun. L’accent remplace celui du socle dans la fenêtre ;
+   le bandeau de profil reste d’un indigo moyen, plus lumineux que celui de Xbox, pour distinguer les consoles sans couleur. */
+.ps-fenetre {
+  --accent:#284ca0;
+  --accent-plein:#284ca0;
+  --focus:#284ca0;
+  --ps-hero-a:#284ca0;
+  --ps-hero-b:#3b62c4;
+  --ps-carte:#fff;
+  --ps-bleu-doux:#e6efff;
+  --ps-ok:#0d7a3e;
+  --ps-veille:#8a5a00;
+  --ps-platine:#4f6b8f;
+  --ps-or:#9a6a00;
+  --ps-argent:#5b6472;
+  --ps-bronze:#a0522d;
+  container:ps-app/inline-size;
+}
+
+body.sombre .ps-fenetre {
+  --accent:#adbeff;
+  --accent-plein:#4466cc;
+  --focus:#adbeff;
+  --ps-hero-a:#1d3a85;
+  --ps-hero-b:#2f55b0;
+  --ps-carte:#141d38;
+  --ps-bleu-doux:#1b2a55;
+  --ps-ok:#5fd68f;
+  --ps-veille:#f0c36a;
+  --ps-platine:#9fc0ee;
+  --ps-or:#f2c14e;
+  --ps-argent:#c3cad6;
+  --ps-bronze:#e09a6a;
+}
+
+.ps-fenetre .app-source-barre { background:var(--ps-carte); min-height: var(--entete-app); box-sizing:border-box; }
+.ps-fenetre .app-source-barre button:disabled { opacity:.5; cursor:default; }
+
+.ps-corps { flex:1; min-height:0; display:flex; flex-direction:column; }
+
+/* Contrôle segmenté, repris des réglages iOS sans copier l’app Sony. */
+.ps-onglets {
+  flex:none; display:flex; gap:2px; margin:12px 20px 0; padding:3px;
+  background:var(--ps-bleu-doux); border-radius:12px; align-self:flex-start;
+}
+.ps-onglets button {
+  border-radius:9px; padding:0 18px; min-height:44px; color:var(--app-texte); font-weight:500;
+}
+.ps-onglets [aria-selected=true] { background:var(--ps-carte); color:var(--app-accent); font-weight:650; box-shadow:0 1px 3px #0003; }
+
+.ps-contenu {
+  flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
+  padding:16px 20px 24px; display:flex; flex-direction:column; gap:14px; box-sizing:border-box;
+}
+.ps-contenu:focus-visible { outline-offset:-3px; }
+
+.ps-carte { background:var(--ps-carte); border:1px solid var(--app-filet); border-radius:16px; padding:14px 16px; min-width:0; }
+.ps-carte h3, .ps-message h2 { margin:0; }
+.ps-carte p { margin:6px 0 0; }
+.ps-carte small, .ps-note, .ps-vide { color:var(--app-secondaire); font-size:13px; }
+
+/* En-tête de profil : dégradé bleu distinctif, texte blanc assuré dans les deux thèmes. */
+.ps-profil {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:16px; align-items:center;
+  padding:20px; border-radius:20px; color:#fff;
+  background:linear-gradient(135deg,var(--ps-hero-a),var(--ps-hero-b));
+}
+.ps-identite h2 { margin:0; font-size:28px; letter-spacing:-.02em; overflow-wrap:anywhere; line-height:1.1; }
+.ps-identite p { margin:4px 0 0; opacity:.92; font-size:14px; }
+.ps-niveau { text-align:end; display:grid; gap:2px; justify-items:end; }
+.ps-niveau small { color:#dbe7ff; font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
+.ps-niveau b { font-size:34px; line-height:1; font-variant-numeric:tabular-nums; }
+.ps-profil .ps-jauge progress { accent-color:#fff; }
+.ps-profil .ps-jauge small { color:#fff; }
+
+.ps-avatar {
+  position:relative; display:grid; place-items:center; overflow:hidden; border-radius:50%;
+  width:44px; height:44px; flex:none; background:linear-gradient(135deg, var(--ps-hero-a), var(--ps-hero-b)); color:#fff; font-weight:700;
+}
+.ps-avatar-grand { width:72px; height:72px; font-size:30px; border:3px solid #ffffff66; }
+.ps-avatar svg { width:60%; height:60%; fill:none; stroke:#fff; stroke-width:1.8; stroke-linecap:round; }
+.ps-avatar img, .ps-jaquette img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+
+.ps-duo { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.ps-etat { display:grid; gap:6px; align-content:start; }
+.ps-puce { display:inline-flex; align-items:center; gap:8px; font-weight:650; font-size:16px; }
+.ps-puce i { width:10px; height:10px; border-radius:50%; background:var(--app-secondaire); flex:none; }
+.ps-puce[data-etat=en-ligne] { color:var(--ps-ok); }
+.ps-puce[data-etat=en-ligne] i { background:var(--ps-ok); }
+.ps-puce[data-etat=inconnu] { color:var(--ps-veille); }
+.ps-puce[data-etat=inconnu] i { background:var(--ps-veille); border-radius:2px; }
+.ps-puce[data-etat=hors-ligne] { color:var(--app-secondaire); }
+.ps-puce[data-etat=hors-ligne] i { background:transparent; border:2px solid var(--app-secondaire); box-sizing:border-box; }
+
+.ps-note { margin:0; padding:10px 14px; border-radius:12px; background:var(--ps-bleu-doux); color:var(--app-texte); }
+.ps-bandeau { margin:0; padding:10px 14px; border-radius:12px; font-size:13px; border:1px solid var(--app-filet); background:var(--ps-carte); }
+.ps-bandeau[data-ton=info] { background:var(--ps-bleu-doux); border-color:transparent; }
+.ps-bandeau[data-ton=attention] { border-color:var(--ps-veille); }
+
+.ps-jaquette {
+  --ps-teinte:220; position:relative; display:grid; place-items:center; overflow:hidden; flex:none;
+  width:64px; aspect-ratio:1; border-radius:14px; color:#fff;
+  background:linear-gradient(150deg,hsl(var(--ps-teinte) 70% 28%),hsl(var(--ps-teinte) 75% 52%));
+}
+.ps-jaquette-moyenne { width:88px; }
+.ps-jaquette-petite { width:48px; border-radius:12px; }
+.ps-jaquette svg { position:absolute; inset:0; width:100%; height:100%; }
+.ps-motif-a { fill:#ffffff2e; }
+.ps-motif-b { fill:#0000003d; }
+.ps-jaquette b { position:relative; font-size:24px; }
+
+.ps-jeu-actuel { display:flex; gap:14px; align-items:center; }
+.ps-jeu-actuel > div { min-width:0; display:grid; gap:4px; }
+.ps-jeu-actuel h3, .ps-jeu h3 { font-size:17px; overflow-wrap:anywhere; }
+
+.ps-liste { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:12px; }
+.ps-jeu { display:flex; gap:12px; align-items:center; }
+.ps-jeu > div { min-width:0; display:grid; gap:4px; flex:1; }
+
+.ps-jauge { display:flex; align-items:center; gap:8px; }
+.ps-jauge progress { flex:1; height:8px; accent-color:var(--app-accent); }
+.ps-jauge small { font-variant-numeric:tabular-nums; min-width:3ch; }
+
+.ps-total { font-size:15px; }
+.ps-total b { font-size:30px; font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
+.ps-metaux { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-top:12px; }
+.ps-metaux span { display:grid; justify-items:center; gap:2px; padding:10px 4px; border-radius:12px; background:var(--ps-bleu-doux); }
+.ps-metaux b { font-size:20px; font-variant-numeric:tabular-nums; }
+.ps-coupe { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.ps-metaux [data-metal=platine] { color:var(--ps-platine); }
+.ps-metaux [data-metal=or] { color:var(--ps-or); }
+.ps-metaux [data-metal=argent] { color:var(--ps-argent); }
+.ps-metaux [data-metal=bronze] { color:var(--ps-bronze); }
+.ps-metaux b, .ps-metaux small { color:var(--app-texte); }
+
+.ps-titre-vue { margin:0; font-size:28px; letter-spacing:-.025em; }
+.ps-sous-titre { margin:6px 0 0; font-size:17px; }
+.ps-vide { margin:0; text-align:center; padding:8px; }
+.ps-message { margin:auto; text-align:center; max-width:42ch; display:grid; gap:10px; justify-items:center; }
+.ps-message h2 { font-size:24px; }
+.ps-message p { margin:0; color:var(--app-secondaire); }
+/* Bouton plein (« Réessayer ») : paire du socle, plus forte que le fond transparent des boutons des apps sources. */
+.ps-fenetre .ps-bouton { background: var(--accent-plein); color: var(--sur-accent-plein); border-radius:12px; padding:0 22px; font-weight:600; }
+
+@container ps-app (max-width:640px) {
+  .ps-profil { grid-template-columns:auto minmax(0,1fr); padding:16px; }
+  .ps-niveau { grid-column:1 / -1; grid-template-columns:auto auto 1fr; align-items:center; justify-items:start; text-align:start; gap:10px; }
+  .ps-niveau b { font-size:26px; }
+  .ps-identite h2 { font-size:22px; }
+  .ps-onglets { margin:10px 12px 0; align-self:stretch; }
+  .ps-onglets button { flex:1; padding:0 8px; }
+  .ps-contenu { padding:12px; }
+  .ps-duo { grid-template-columns:1fr; }
+  .ps-liste { grid-template-columns:1fr; }
+  .ps-titre-vue { font-size:24px; }
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  .ps-onglets button { transition:background-color .15s, color .15s; }
+}

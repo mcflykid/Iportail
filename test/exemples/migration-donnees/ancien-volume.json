@@ -1,0 +1,9 @@
+{
+  "fichiers-reglages.json": {},
+  "maison/alias-lumieres.json": {},
+  "mentions-legales.json": {
+    "conditions": { "title": "Mentions fictives avant bascule", "blocks": [["p", ["Exemple"]]] }
+  },
+  "modules-catalogue.json": { "version": 1, "rev": 12, "installes": [], "desactives": ["meteo"], "migrations": ["hp-optionnel"] },
+  "document-inconnu.json": { "test": true }
+}

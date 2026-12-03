@@ -1,0 +1,381 @@
+.maison-contenu:has(> .maison-panneau:not([inert]) > .maison-energie) {
+  overflow: hidden;
+  padding-block-end: 0;
+}
+.maison-panneau:has(> .maison-energie) { height: 100%; min-height: 0; }
+.maison-energie {
+  --energie-accent: #2565ad;
+  --energie-filet: var(--bordure, #8e8e9338);
+  display: grid;
+  container: maison-energie / inline-size;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: start;
+  gap: clamp(8px, 1.5dvh, 14px);
+  height: 100%;
+  min-height: 0;
+}
+body.sombre .maison-energie { --energie-accent: #83b9ff; }
+.energie-onglets, .energie-periodes {
+  display: grid;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--energie-filet);
+  border-radius: 14px;
+  background: var(--fond-carte, Canvas);
+}
+.energie-onglets { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 2px; }
+.energie-periodes {
+  flex: 0 1 20rem;
+  min-inline-size: 0;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.energie-onglets button, .energie-periodes button {
+  padding: 5px 4px;
+  border: 0;
+  min-height: 34px;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(.75rem, 2.4vw, .9rem);
+  font-weight: 650;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .energie-onglets button { min-height: 44px; }
+}
+.energie-periodes button { text-align: center; overflow-wrap: anywhere; }
+.energie-onglets button[aria-selected="true"], .energie-periodes button[aria-pressed="true"] {
+  color: var(--energie-accent);
+  background: color-mix(in srgb, var(--energie-accent) 14%, transparent);
+}
+.energie-panneau {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px 2px 8px;
+  min-width: 0;
+}
+.energie-panneau > * { min-width: 0; }
+.energie-section, .electricite-contrat {
+  min-width: 0;
+  padding: clamp(10px, 2vw, 18px);
+  background: var(--fond-carte, Canvas);
+  border: 1px solid var(--energie-filet);
+  border-radius: 16px;
+}
+.energie-section h2, .electricite-contrat h2 { margin: 0 0 7px; font-size: 1rem; }
+.energie-note { margin: 0 0 8px; color: var(--texte-secondaire, var(--texte-2, currentColor)); font-size: .875rem; }
+.energie-panneau > .energie-note { padding-inline: 8px; }
+.energie-indicateurs, .energie-pied {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 94px), 1fr));
+  gap: 10px;
+  margin: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+.energie-indicateurs dt, .energie-pied dt {
+  color: var(--texte-secondaire, var(--texte-2, currentColor));
+  font-size: clamp(.75rem, 2.4vw, .875rem);
+}
+.energie-indicateurs dd, .energie-pied dd { margin: 2px 0 0; font-weight: 650; }
+.energie-indicateurs dd { font-size: clamp(.96rem, 3.5vw, 1.55rem); letter-spacing: -.02em; }
+.energie-indicateurs dd small { display: block; font-size: .75rem; letter-spacing: normal; font-weight: 400; }
+.energie-saisons { grid-template-columns: repeat(auto-fit, minmax(min(100%, 134px), 1fr)); }
+.energie-repartition dt::before {
+  display: inline-block;
+  content: '';
+  inline-size: .65em;
+  block-size: .65em;
+  margin-inline-end: .5em;
+  border-radius: 50%;
+  background: var(--energie-accent);
+}
+.energie-repartition > :last-child dt::before { background: #bd6b29; }
+.energie-figure {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 6px;
+  margin: 10px 0 0;
+  min-width: 0;
+}
+.energie-graphique {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px;
+  align-items: stretch;
+  min-width: 0;
+}
+.energie-figure > .energie-graphique { display: contents; }
+.energie-graphique-maison { grid-template-columns: max-content minmax(0, 1fr); }
+.energie-figure > .energie-graphique > .energie-echelle { grid-column: 1; grid-row: 1; }
+.energie-figure > .energie-graphique > svg { grid-column: 2; grid-row: 1; }
+.energie-figure > .energie-axe { grid-column: 2; }
+.energie-figure > .energie-resume { grid-column: 1 / -1; }
+.energie-figure .energie-graphique > svg {
+  display: block;
+  width: 100%;
+  height: clamp(76px, 19dvh, 170px);
+  overflow: visible;
+  border-block-end: 1px solid var(--energie-filet);
+}
+.energie-echelle {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-block: 1px;
+  color: var(--texte-secondaire, var(--texte-2, currentColor));
+  font-size: .68rem;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+.energie-grille { fill: none; stroke: currentColor; stroke-width: 1.25px; opacity: .2; vector-effect: non-scaling-stroke; }
+.energie-figure .energie-resume { margin: 5px 0 0; font-size: .78rem; font-variant-numeric: tabular-nums; }
+.energie-figure rect { fill: color-mix(in srgb, var(--energie-accent) 59%, transparent); }
+.energie-figure rect.dernier { fill: var(--energie-accent); }
+.energie-figure rect.energie-hc { fill: var(--energie-accent); }
+.energie-figure rect.energie-hp { fill: #bd6b29; }
+.energie-trace {
+  fill: none;
+  stroke-width: 1.25px;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.energie-trace-puissance { stroke: var(--energie-accent); }
+.energie-repere-puissance { stroke: currentColor; stroke-dasharray: 3 4; opacity: .5; }
+.energie-axe, .energie-legende {
+  display: flex;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: .75rem;
+  margin-block: 5px 0;
+  color: var(--texte-secondaire, var(--texte-2, currentColor));
+}
+.energie-axe { flex-direction: row; justify-content: space-between; }
+.energie-legende { padding: 0; list-style: none; }
+.energie-legende li { display: flex; align-items: center; gap: 5px; }
+.energie-legende svg { width: 16px; height: 8px; flex: none; }
+.energie-commandes, .energie-choix-mois {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: .875rem;
+}
+.energie-commandes { justify-content: space-between; margin-bottom: 6px; }
+.energie-commandes label { display: inline-flex; gap: 8px; align-items: center; }
+.energie-releve output { font-weight: 650; font-variant-numeric: tabular-nums; }
+.energie-panneau select {
+  max-inline-size: 100%;
+  min-block-size: 32px;
+  padding: 3px 5px;
+  font: inherit;
+  color: inherit;
+  background: var(--fond-carte, Canvas);
+  border: 1px solid var(--energie-filet);
+  border-radius: 7px;
+}
+@media (pointer: coarse) {
+  .energie-panneau select { min-block-size: 44px; }
+}
+.energie-facture {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.energie-lignes { margin: 5px 0 0; font-size: clamp(.8rem, 2.7vw, .93rem); }
+.energie-lignes > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  padding-block: 5px;
+  border-bottom: 1px solid var(--energie-filet);
+}
+.energie-lignes > div:last-child { border: 0; }
+.energie-lignes dd { margin: 0; text-align: end; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.energie-lignes + .energie-note { margin: 7px 0 0; }
+.energie-taxes { margin-top: 10px; font-size: .875rem; }
+.energie-taxes summary { min-height: 32px; align-content: center; cursor: pointer; }
+.energie-panneau .maison-mesure { padding: clamp(8px, 2vw, 14px); }
+.energie-panneau .maison-mesure h2 { margin-bottom: 4px; }
+.energie-panneau .maison-barres { height: clamp(55px, 10dvh, 108px); max-height: none; margin: 0; }
+.energie-panneau .maison-axe-energie { grid-column: 2; margin: 5px 0 0; }
+.energie-panneau .maison-mesure details ul { max-block-size: 8rem; overflow: auto; }
+.electricite-table-defilement { max-width: 100%; overflow: auto; border-radius: 8px; container-type: inline-size; }
+.electricite-comparaison { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.electricite-comparaison :is(th, td) {
+  padding: 6px clamp(4px, 1.5cqi, 12px);
+  text-align: right;
+  border-bottom: 1px solid var(--energie-filet);
+  white-space: nowrap;
+  font-size: clamp(.77rem, 2.5vw, .92rem);
+}
+.electricite-comparaison th:first-child { text-align: left; }
+.electricite-comparaison :is(.precedent, .courant) { width: 22%; }
+.electricite-comparaison svg { display: block; width: 100%; height: 3px; margin-top: 3px; fill: var(--energie-accent); }
+.electricite-comparaison .precedent svg { fill: #8e8e93; }
+.electricite-comparaison .hausse { color: #a52132; font-weight: 650; }
+.electricite-comparaison .baisse { color: #1b6745; font-weight: 650; }
+body.sombre .electricite-comparaison .hausse { color: #ff9a9e; }
+body.sombre .electricite-comparaison .baisse { color: #86dda8; }
+
+/* Maison · ambre pour l’énergie, bleu pour la part en heures creuses. */
+.maison-energie,
+body.sombre .maison-energie {
+  --energie-accent: light-dark(#8b4f1a, #ffc48c);
+  --energie-barre: light-dark(#b96d19, #d59a4c);
+  --energie-creuses: light-dark(#28618b, #8ac6ed);
+  --energie-filet: var(--ios-filet, var(--bordure));
+  font-variant-numeric: tabular-nums;
+}
+.maison-energie :is(.energie-onglets, .energie-periodes, .energie-section, .electricite-contrat, .maison-mesure) {
+  background: var(--ios-groupe, var(--fond-carte));
+  border-radius: var(--ios-rayon-groupe, 14px);
+}
+.maison-energie :is(button, select, summary) { min-block-size: var(--cible-tactile, 44px); min-inline-size: var(--cible-tactile, 44px); }
+.maison-energie :is(button, select, summary) { border-radius: var(--ios-rayon-controle, 10px); }
+.maison-energie .energie-periodes button:focus-visible {
+  outline: var(--ios-focus-largeur, 3px) solid var(--ios-accent-action, Highlight);
+  outline-offset: -3px;
+}
+.maison-energie :is(select, summary, .energie-action):focus-visible {
+  outline: var(--ios-focus-largeur, 3px) solid var(--ios-accent-action, Highlight);
+  outline-offset: 2px;
+}
+.maison-energie .energie-bilan {
+  background: color-mix(in srgb, var(--energie-barre) 10%, var(--ios-groupe, var(--fond-carte)));
+}
+.energie-bilan h2 { font-size: 1.25rem; }
+.energie-bilan .energie-indicateurs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.energie-bilan .energie-indicateurs > div:first-child dd { color: var(--energie-accent); }
+.energie-bilan dt { min-block-size: 1.15em; }
+.energie-bilan dd small, .energie-lignes dd small {
+  display: block;
+  line-height: 1.35;
+  margin-block-start: 3px;
+  color: var(--ios-secondaire, var(--texte-secondaire));
+}
+.energie-comparaison-mois { margin: 12px 0 0; font-size: .85rem; }
+.energie-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-inline: 5px;
+  color: var(--ios-secondaire, var(--texte-secondaire));
+  font-size: .8rem;
+}
+.energie-source > :first-child { color: var(--energie-accent); font-weight: 700; }
+.energie-source time { margin-inline-start: auto; }
+.energie-action {
+  margin-block-start: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--energie-filet);
+  background: var(--ios-groupe, var(--fond-carte));
+  color: var(--energie-accent);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.energie-etat p:first-child { margin-block: 0 5px; font-weight: 650; }
+.energie-filtres { gap: 8px; }
+.energie-figure > :is(.energie-cle, .energie-releve, .energie-valeurs, .energie-legendes-tempo, .energie-commandes-tempo) {
+  grid-column: 1 / -1;
+}
+.energie-figure .energie-graphique > svg { cursor: crosshair; }
+.energie-figure rect { fill: var(--energie-barre); }
+.energie-figure rect.energie-hc { fill: var(--energie-creuses); }
+.energie-figure rect.energie-hp { fill: var(--energie-barre); }
+.energie-figure rect.dernier { fill: var(--energie-barre); }
+.energie-repere-puissance { stroke-dasharray: none; }
+.energie-moyenne {
+  stroke: currentColor;
+  stroke-width: 1.25px;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+  opacity: .8;
+}
+.energie-cle { flex-wrap: wrap; margin-block: 8px 0; }
+.energie-cle li > span { inline-size: .9rem; flex: none; }
+.energie-cle-mesure, .energie-cle-creuses, .energie-cle-absent { block-size: .55rem; border-radius: 2px; }
+.energie-cle-mesure { background: var(--energie-barre); }
+.energie-cle-creuses { background: var(--energie-creuses); }
+.energie-cle-absent { border: 1px dashed currentColor; }
+.energie-cle-moyenne { border-block-start: 1.25px dashed currentColor; }
+.energie-releve {
+  justify-content: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 2px 6px;
+  margin: 6px 0 0;
+  min-width: 0;
+  border-block-start: 1px solid var(--energie-filet);
+}
+.energie-releve label, .energie-releve select { min-width: 0; max-width: 100%; }
+.energie-releve output { overflow-wrap: anywhere; font-size: .875rem; }
+.energie-valeurs { font-size: .875rem; }
+.energie-valeurs summary { align-content: center; cursor: pointer; }
+.energie-valeurs ul { margin-block: 0 .5rem; padding-inline-start: 1.5rem; }
+.energie-valeurs li { padding-block: 3px; }
+@container maison-energie (min-width: 40rem) {
+  .energie-facture {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "contrat graphique" "mois graphique";
+  }
+  .energie-facture > :nth-child(1) { grid-area: contrat; }
+  .energie-facture > :nth-child(2) { grid-area: graphique; }
+  .energie-facture > :nth-child(3) { grid-area: mois; }
+}
+@container maison-energie (min-width: 46rem) {
+  .energie-panneau[data-vue="bilan"] { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
+  .energie-panneau[data-vue="appareils"] { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .energie-panneau > :is(.energie-source, .energie-etat, .energie-commandes) { grid-column: 1 / -1; }
+  .energie-bilan .energie-indicateurs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .energie-panneau .energie-section { padding-block: 12px; }
+  .energie-panneau .energie-figure .energie-graphique > svg { block-size: clamp(95px, 14dvh, 150px); }
+  .energie-panneau[data-vue="appareils"] .maison-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :is(.energie-legendes-tempo, .energie-commandes-tempo) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 16px;
+  }
+  .energie-commandes-tempo { margin-block-start: 6px; border-block-start: 1px solid var(--energie-filet); }
+  .energie-commandes-tempo .energie-releve { margin: 0; border: 0; }
+}
+@container maison-energie (min-width: 53rem) {
+  .energie-facture {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-areas: "contrat graphique mois";
+  }
+}
+@media (max-width: 600px) {
+  .energie-bilan .energie-indicateurs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .energie-source time { margin-inline-start: 0; }
+  .energie-releve output { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduire-animations) .energie-onglets button { transition: background-color 140ms ease; }
+}
+.energie-barre-absente {
+  stroke: currentColor;
+  stroke-width: 1.5px;
+  stroke-dasharray: 2 2;
+  vector-effect: non-scaling-stroke;
+}
+@media (max-width: 600px) {
+  .energie-bilan .energie-indicateurs { gap: 7px 12px; }
+  .energie-bilan dd small { margin-block-start: 1px; }
+  .energie-figure .energie-graphique > svg { height: clamp(80px, 13dvh, 132px); }
+}
+.energie-repartition dt::before { background: var(--energie-creuses); }
+.energie-repartition > :last-child dt::before { background: var(--energie-barre); }

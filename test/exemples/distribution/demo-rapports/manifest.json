@@ -1,0 +1,11 @@
+{
+  "id": "demo-rapports",
+  "nom": "Rapports de démonstration",
+  "libelle": "Rapports",
+  "portee": "privee",
+  "categorie": "Utilitaires",
+  "description": "Module fictif de test qui dépend de Notes.",
+  "version": "1.0.0",
+  "dependances": ["demo-notes"],
+  "prerequis": ["Notes doit être actif"]
+}

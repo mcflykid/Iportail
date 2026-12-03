@@ -1,0 +1,24 @@
+{
+  "id": "meteo",
+  "indispensable": true,
+  "nom": "Météo",
+  "portee": "publique",
+  "libelle": "Météo",
+  "categorie": "Information",
+  "description": "Prévisions, vigilance et widgets météo.",
+  "prerequis": [
+    "Localisation à choisir"
+  ],
+  "widgets": [
+    "Météo",
+    "Vigilance"
+  ],
+  "sousTitre": "Prévisions et vigilance",
+  "donnees": [
+    "Ville et prévisions météo"
+  ],
+  "emplacementDonnees": "Sources météo et réglages Iportail",
+  "accesReseau": [
+    "Open-Meteo et sources de vigilance"
+  ]
+}

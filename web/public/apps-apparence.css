@@ -1,0 +1,126 @@
+/* Couche visuelle partagée des applications natives. Les fenêtres gardent
+   leurs mises en page et leurs couleurs d’état propres à chaque fonction. */
+:where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) {
+  font-family: var(--police);
+  color-scheme: light;
+  accent-color: var(--accent);
+}
+
+/* La spécificité de ces variables résiste aux feuilles de module chargées à
+   l’ouverture, tout en laissant les règles de mise en page dans chaque app.
+   Les valeurs viennent des rôles de jetons.css, qui basculent seuls en sombre. */
+html body :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre,
+  .fichiers-fenetre, .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) {
+  --app-fond: var(--fond-app);
+  --app-surface: var(--surface);
+  --app-texte: var(--texte-principal);
+  --app-secondaire: var(--texte-secondaire);
+  --app-filet: var(--filet-couleur);
+  --app-accent: var(--accent);
+
+  --actu-fond: var(--fond-app);
+  --actu-texte: var(--texte-principal);
+  --actu-discret: var(--texte-secondaire);
+  --actu-bord: var(--filet-couleur);
+  --actu-volet: var(--surface);
+  --actu-accent: var(--accent);
+  --actu-selection: var(--selection);
+  --actu-verre: var(--surface);
+
+  --cal-fond: var(--fond-app);
+  --cal-lateral: var(--surface);
+  --cal-texte: var(--texte-principal);
+  --cal-secondaire: var(--texte-secondaire);
+  --cal-filet: var(--filet-couleur);
+  --cal-appui: var(--selection);
+  --cal-focus: var(--focus);
+
+  /* L’accent de Freebox reste celui de sa feuille de module. */
+  --fb-fond: var(--fond-app);
+  --fb-surface: var(--surface);
+  --fb-encre: var(--texte-principal);
+  --fb-secondaire: var(--texte-secondaire);
+  --fb-filet: var(--filet-couleur);
+
+  --hp-fond: var(--fond-app);
+  --hp-surface: var(--surface);
+  --hp-texte: var(--texte-principal);
+  --hp-secondaire: var(--texte-secondaire);
+  --hp-filet: var(--filet-couleur);
+  --hp-accent: var(--accent);
+  --hp-soft: var(--selection);
+
+  --sy-fond: var(--fond-app);
+  --sy-surface: var(--surface);
+  --sy-texte: var(--texte-principal);
+  --sy-secondaire: var(--texte-secondaire);
+  /* L’accent sarcelle de Synology reste celui de sa feuille de module. */
+}
+
+html body.sombre :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre,
+  .fichiers-fenetre, .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) {
+  color-scheme: dark;
+}
+
+:where(.actualites-fenetre, .cal-fenetre, .freebox-fenetre, .hp-fenetre,
+  .synology-fenetre, .app-source-fenetre) :where(button, a, select, input) {
+  font-family: inherit;
+}
+
+html body :is(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) :focus-visible {
+  outline-color: var(--focus);
+}
+
+html body :is(.actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre) {
+  border-color: var(--app-filet);
+}
+/* En fenêtre, le rayon de fenêtre du socle ; en plein écran, l’app suit les coins de l’écran. */
+html body :is(.actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre):not(.fenetre-plein-ecran) {
+  border-radius: var(--rayon-fenetre);
+}
+
+@media (forced-colors: active) {
+  :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
+    .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, #reglages) :focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+/* Barre d’app commune (docs/direction-artistique.md, « Barre d’app ») : posée par equiperBarreApp (barre-app.js).
+   56 px ; début (retour) à gauche, titre centré sur toute la fenêtre, actions en icônes à droite, à l’accent de l’app.
+   La spécificité l’emporte sur les feuilles de module, chargées après ; la réserve de la capsule décale seulement le début. */
+html body .barre-fenetre.barre-app {
+  /* Côtés égaux tant que la place le permet (titre centré) ; jamais plus étroits que leur contenu : un titre long se réduit. */
+  display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); grid-template-rows: 100%;
+  align-items: center; gap: 8px; box-sizing: border-box; flex: none;
+  /* 56 px ; plus haute seulement si la page est réduite (iPad) : elle contient des cibles de 44 points à l’écran. */
+  --hauteur-barre-app: max(var(--entete-app), calc(var(--cible-tactile, var(--cible)) + 8px));
+  block-size: var(--hauteur-barre-app); min-block-size: var(--hauteur-barre-app); max-block-size: var(--hauteur-barre-app);
+  margin: 0; padding-block: 0; padding-inline: 8px;
+}
+html body .barre-app > .barre-app-debut {
+  grid-area: 1 / 1; justify-self: start; display: flex; align-items: center; gap: 4px; min-inline-size: 0;
+  margin-inline-start: var(--reserve-capsule, 0px);
+}
+html body .barre-app > :is(.barre-app-titre, .barre-app-centre) { grid-area: 1 / 2; justify-self: center; min-inline-size: 0; }
+html body .barre-app > .barre-app-titre {
+  margin: 0; padding: 0; font-family: var(--police); font-size: 17px; font-weight: 600; line-height: 1.25;
+  letter-spacing: normal; text-transform: none; text-align: center; white-space: nowrap; color: inherit;
+  max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+html body .barre-app > .barre-app-fin { grid-area: 1 / 3; justify-self: end; display: flex; align-items: center; gap: 4px; min-inline-size: 0; }
+html body .barre-app .barre-app-action {
+  position: static; flex: none; display: inline-grid; place-items: center; box-sizing: border-box;
+  inline-size: var(--cible-tactile, var(--cible)); block-size: var(--cible-tactile, var(--cible)); min-inline-size: var(--cible-tactile, var(--cible)); padding: 0; border: 0; border-radius: var(--rayon-commande); background: transparent;
+  color: var(--accent); font: inherit; cursor: pointer; text-decoration: none;
+}
+html body .barre-app .barre-app-action:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+html body .barre-app .barre-app-action:disabled { opacity: .45; cursor: default; }
+html body .barre-app .barre-app-action:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+html body .barre-app .barre-app-icone {
+  inline-size: 22px; block-size: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}

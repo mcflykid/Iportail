@@ -1,0 +1,570 @@
+import { cheminsDonnees } from '../../chemins-donnees.js';
+import { CADENCES } from '../../../web/public/cadences-sources.js';
+// Consommation électrique du compteur Linky, lue chez MyElectricalData (passerelle gratuite vers l'API Enedis Data-Connect),
+// comme le fait Home Assistant. Demande du propriétaire, 26 novembre 2026.
+// - Adresse fixe (pas de SSRF) ; le point de livraison (PDL) et le jeton viennent du coffre ou de l'environnement
+//   (ENEDIS_PDL, MYELECTRICALDATA_TOKEN) et ne sont jamais renvoyés au navigateur.
+// - Enedis ne publie que les données de la veille : on lit au plus toutes les 6 heures (2 appels), bien sous le quota
+//   de la passerelle (50 appels par jour), et on garde le dernier relevé sur disque pour survivre à un redémarrage.
+// - Variantes « /cache/ » de la passerelle : elle garde une copie chiffrée et rend la lecture plus rapide.
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { lireJsonNatif } from './natif-http.js';
+
+const BASE = 'https://www.myelectricaldata.fr';
+// Nouvelle version de la passerelle (v2, identifiants client_id / client_secret, OAuth2 « client credentials ») :
+// spécification publique https://www.v2.myelectricaldata.fr/api/openapi.json (lue le 26 novembre 2026).
+const BASE_V2 = 'https://www.v2.myelectricaldata.fr';
+const HEURE = 3_600_000;
+const RAFRAICHIR = 6 * HEURE;
+const REESSAI = HEURE / 2;           // après un échec, on attend avant de redemander
+const DELAI = 8000;                  // la passerelle interroge parfois Enedis en direct : quelques secondes
+const LIMITE = 2 * 1024 * 1024;
+const JOURS = 366;
+const HISTORIQUE = 1100;
+const PARIS = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const HEURE_RELEVE_ENEDIS = 12;
+function partiesParis(instant) {
+  return Object.fromEntries(PARIS.formatToParts(instant).filter((p) => p.type !== 'literal').map(({ type, value }) => [type, Number(value)]));
+}
+function instantParis(annee, mois, jour, heure) {
+  const cible = Date.UTC(annee, mois - 1, jour, heure);
+  let instant = cible;
+  // Corrige l'écart entre l'heure locale demandée et sa représentation UTC, quelle que soit la DST.
+  for (let n = 0; n < 3; n++) {
+    const p = partiesParis(instant);
+    instant += cible - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+  }
+  return instant;
+}
+function releveDuJour(maintenant, decalage = 0) {
+  const local = partiesParis(maintenant);
+  const date = new Date(Date.UTC(local.year, local.month - 1, local.day) + decalage * CADENCES.collecteEnedis);
+  return instantParis(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), HEURE_RELEVE_ENEDIS);
+}
+export function prochainReleveEnedis(maintenant = Date.now()) {
+  const midi = releveDuJour(maintenant);
+  return midi > maintenant ? midi : releveDuJour(maintenant, 1);
+}
+function dernierReleveEnedis(maintenant) {
+  const midi = releveDuJour(maintenant);
+  return midi <= maintenant ? midi : releveDuJour(maintenant, -1);
+}
+export function creerPlanificateurEnedis({ actualiser, initialiser = actualiser, configuree = () => true,
+  horloge = Date.now, programmer = setTimeout, annuler = clearTimeout } = {}) {
+  let actif = false, minuterie = null, travail = null;
+  // Lance une lecture (si Enedis est configuré) puis programme le créneau suivant, même après un échec.
+  function lancer(lecture) {
+    travail = Promise.resolve().then(() => configuree() ? lecture() : null)
+      .catch(() => {})
+      .finally(() => { travail = null; programmerSuite(); });
+    return travail;
+  }
+  function programmerSuite() {
+    if (!actif) return;
+    minuterie = programmer(() => {
+      minuterie = null;
+      lancer(actualiser);
+    }, Math.max(0, prochainReleveEnedis(horloge()) - horloge()));
+    minuterie?.unref?.();
+  }
+  return {
+    demarrer() {
+      if (actif) return travail ?? Promise.resolve();
+      actif = true;
+      return lancer(initialiser);
+    },
+    arreter() {
+      actif = false;
+      if (minuterie !== null) annuler(minuterie);
+      minuterie = null;
+      return travail ?? Promise.resolve();
+    },
+  };
+}
+// Barèmes documentés par énergie-info : 33,70 €/MWh de février à juillet 2025, 29,98 ensuite,
+// 30,85 de février à juillet 2026, puis 30,62 depuis août 2026. Janvier 2025 et les mois antérieurs ne sont pas ventilés.
+const acciseMwh = (mois) => mois < '2025-02' ? null : mois < '2025-08' ? 33.70 : mois < '2026-02' ? 29.98 : mois < '2026-08' ? 30.85 : 30.62;
+const tvaAbonnement = (mois) => mois < '2025-08' ? 0.055 : 0.20;
+const tvaEnergie = 0.20;
+const jourParis = new Intl.DateTimeFormat('fr-CA', { dateStyle: 'short', timeZone: 'Europe/Paris' });
+const jourDe = (t) => jourParis.format(t);
+const decaler = (jour, n) => new Date(Date.parse(jour + 'T12:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
+const decalerAnnees = (jour, n) => {
+  const [annee, mois, jourDuMois] = jour.split('-').map(Number);
+  return new Date(Date.UTC(annee + n, mois - 1, jourDuMois)).toISOString().slice(0, 10);
+};
+
+// Prix saisis dans Réglages (non secrets) : « 0,2142 » ou « 0.2142 » euros. Heures creuses : « 22:00-06:00;12:30-14:30 ».
+export const prixValide = (v) => typeof v === 'string' && /^\d{1,3}([.,]\d{1,5})?$/.test(v.trim());
+const prix = (v) => (prixValide(String(v ?? '')) ? Number(String(v).trim().replace(',', '.')) : null);
+export function plagesCreuses(texte) {
+  const plages = [];
+  for (const m of String(texte ?? '').matchAll(/(\d{1,2})\s*[Hh:]\s*(\d{2})\s*-\s*(\d{1,2})\s*[Hh:]\s*(\d{2})/g)) {
+    const [a, b, c, d] = m.slice(1).map(Number);
+    if (a < 24 && b < 60 && c <= 24 && d < 60) plages.push([a * 60 + b, c * 60 + d]);
+  }
+  return plages.slice(0, 6);
+}
+export const heuresCreusesValides = (v) => typeof v === 'string' && v.length <= 80 && plagesCreuses(v).length > 0;
+const dansPlage = (minute, [debut, fin]) => (debut <= fin ? minute >= debut && minute < fin : minute >= debut || minute < fin);
+// Cherche une clé dans la réponse « contrats » d'Enedis, quelle que soit sa profondeur.
+function chercherValeur(objet, cle, profondeur = 0) {
+  if (!objet || typeof objet !== 'object' || profondeur > 8) return undefined;
+  if (Object.hasOwn(objet, cle) && ['string', 'number'].includes(typeof objet[cle])) return objet[cle];
+  for (const v of Object.values(objet)) { const r = chercherValeur(v, cle, profondeur + 1); if (r !== undefined) return r; }
+  return undefined;
+}
+function puissanceSouscrite(v) {
+  if (typeof v === 'string') {
+    const k = /([\d.,]+)\s*kva/i.exec(v);
+    if (k) return `${String(Number(k[1].replace(',', '.'))).replace('.', ',')} kVA`;
+    const n = Number(v);
+    if (Number.isFinite(n)) v = n;
+    else return v.trim().slice(0, 20);
+  }
+  return Number.isFinite(v) && v > 0 ? `${String(Number((v >= 100 ? v / 1000 : v).toFixed(2))).replace('.', ',')} kVA` : null;
+}
+
+// Répartition heures creuses / pleines par jour, d'après la courbe par demi-heure (puissance moyenne en W → Wh = W / 2).
+// Chaque point est daté de la FIN de sa demi-heure.
+export function repartirCourbe(courbeBrute, plages) {
+  const jours = {};
+  if (!plages.length) return jours;
+  for (const { date, valeur, intervalleMinutes = 30 } of lectures(courbeBrute)) {
+    if (intervalleMinutes > 1440) continue;
+    const [jour, heure = '00:00'] = date.split(' ');
+    const [h, m] = heure.split(':').map(Number);
+    let debut = h * 60 + m - intervalleMinutes, jourDebut = jour.slice(0, 10);
+    while (debut < 0) { debut += 1440; jourDebut = decaler(jourDebut, -1); }
+    const parJour = new Map();
+    for (let n = 0; n < intervalleMinutes; n++) {
+      const absolu = debut + n, dateMesure = decaler(jourDebut, Math.floor(absolu / 1440));
+      const minute = absolu % 1440, d = parJour.get(dateMesure) ?? { hc: 0, hp: 0 };
+      d[plages.some((p) => dansPlage(minute, p)) ? 'hc' : 'hp'] += valeur / 60;
+      parJour.set(dateMesure, d);
+    }
+    for (const [dateMesure, r] of parJour) {
+      const d = jours[dateMesure] ??= { hc: 0, hp: 0 };
+      d.hc += r.hc; d.hp += r.hp;
+    }
+  }
+  for (const d of Object.values(jours)) { d.hc = Math.round(d.hc); d.hp = Math.round(d.hp); }
+  return jours;
+}
+
+// Coût en euros (TTC, selon les prix saisis) : hier exact si la courbe est connue, le mois estimé avec la part d'heures
+// creuses moyenne des jours connus. L'abonnement est compté au prorata des jours.
+export function calculerCout(jours, repartition, tarif) {
+  if (!tarif) return null;
+  const { hc, hp, abonnement } = tarif;
+  const dernier = jours.at(-1);
+  if (!dernier) return null;
+  const joursDansMois = (jour) => new Date(Date.UTC(Number(jour.slice(0, 4)), Number(jour.slice(5, 7)), 0)).getUTCDate();
+  const connus = Object.values(repartition).filter((r) => r.hc + r.hp > 0);
+  const partHc = connus.length ? connus.reduce((s, r) => s + r.hc, 0) / connus.reduce((s, r) => s + r.hc + r.hp, 0) : null;
+  const coutJour = (j) => {
+    const r = repartition[j.date];
+    const abonnementTtc = (abonnement ?? 0) / joursDansMois(j.date);
+    if (r && r.hc + r.hp > 0) {
+      const k = j.wh / (r.hc + r.hp);
+      return { energieTtc: (r.hc * k * hc + r.hp * k * hp) / 1000, abonnementTtc, estimee: false,
+        hcWh: Math.round(r.hc * k), hpWh: Math.round(r.hp * k) };
+    }
+    const tarifMoyen = partHc === null ? hp : partHc * hc + (1 - partHc) * hp;
+    const hcWh = partHc === null ? 0 : Math.round(j.wh * partHc);
+    return { energieTtc: j.wh * tarifMoyen / 1000, abonnementTtc, estimee: true,
+      hcWh, hpWh: j.wh - hcWh };
+  };
+  const duMois = jours.filter((j) => j.date.startsWith(dernier.date.slice(0, 7))).map(coutJour);
+  const arrondi = (v) => Math.round(v * 100) / 100;
+  const hier = coutJour(dernier), r = repartition[dernier.date];
+  const groupes = new Map();
+  for (const jour of jours) {
+    const mois = jour.date.slice(0, 7);
+    const bilan = groupes.get(mois) ?? { mois, wh: 0, hcWh: 0, hpWh: 0, energieTtc: 0, abonnementTtc: 0, estimee: false, joursConnus: 0 };
+    const cout = coutJour(jour);
+    bilan.wh += jour.wh;
+    bilan.hcWh += cout.hcWh;
+    bilan.hpWh += cout.hpWh;
+    bilan.energieTtc += cout.energieTtc;
+    bilan.abonnementTtc += cout.abonnementTtc;
+    bilan.joursConnus++;
+    bilan.estimee ||= cout.estimee;
+    groupes.set(mois, bilan);
+  }
+  const ventilateurTaxes = (m) => {
+    const rate = acciseMwh(m.mois);
+    if (rate === null) return null;
+    const tauxAbonnement = tvaAbonnement(m.mois);
+    const accise = m.wh * rate / 1_000_000;
+    const energieHt = Math.max(0, m.energieTtc / (1 + tvaEnergie) - accise);
+    const abonnementHt = m.abonnementTtc / (1 + tauxAbonnement);
+    const tva = (energieHt + accise) * tvaEnergie + abonnementHt * tauxAbonnement;
+    const [annee, numeroMois] = m.mois.split('-').map(Number);
+    const joursMois = new Date(Date.UTC(annee, numeroMois, 0)).getUTCDate();
+    return { energieHt: arrondi(energieHt), accise: arrondi(accise), abonnementHt: arrondi(abonnementHt),
+      tva: arrondi(tva), totalTtc: arrondi(energieHt + accise + abonnementHt + tva), estimee: true,
+      joursConnus: m.joursConnus, joursMois, partiel: m.joursConnus < joursMois,
+      tauxAcciseMwh: rate, tauxTvaAbonnement: tauxAbonnement, ctaIsolable: false };
+  };
+  const historique = [...groupes.values()].sort((a, b) => a.mois.localeCompare(b.mois)).map((m) => ({
+    ...m, energieTtc: arrondi(m.energieTtc), abonnementTtc: arrondi(m.abonnementTtc),
+    joursConnus: m.joursConnus, totalTtc: arrondi(m.energieTtc + m.abonnementTtc), taxes: ventilateurTaxes(m),
+  }));
+  return {
+    hier: { euros: arrondi(hier.energieTtc + hier.abonnementTtc), estimee: hier.estimee, ...(r ? { whCreuses: Math.round(r.hc), whPleines: Math.round(r.hp) } : {}) },
+    mois: { euros: arrondi(duMois.reduce((s, c) => s + c.energieTtc + c.abonnementTtc, 0)), estimee: duMois.some((c) => c.estimee),
+      joursConnus: duMois.length, joursCalendaires: joursDansMois(dernier.date), partiel: duMois.length < joursDansMois(dernier.date) },
+    historique,
+    taxesMois: historique.find((m) => m.mois === dernier.date.slice(0, 7))?.taxes ?? null,
+    partCreuses: partHc === null ? null : Math.round(partHc * 100),
+  };
+}
+
+export const pdlValide = (v) => typeof v === 'string' && /^\d{14}$/.test(v.trim());
+// Formats volontairement larges (26/11/2026) : la forme exacte des clés MyElectricalData n'est pas documentée et une vraie clé
+// du propriétaire était refusée. On exige seulement des caractères visibles, sans espace, et une longueur raisonnable.
+const VISIBLE = /^[\x21-\x7E]+$/;
+export const jetonValide = (v) => typeof v === 'string' && VISIBLE.test(v.trim()) && v.trim().length >= 16 && v.trim().length <= 300;
+export const clientIdValide = (v) => typeof v === 'string' && VISIBLE.test(v.trim()) && v.trim().length >= 6 && v.trim().length <= 200;
+export const clientSecretValide = (v) => typeof v === 'string' && VISIBLE.test(v.trim()) && v.trim().length >= 12 && v.trim().length <= 400;
+
+// Réponse Enedis brute : { meter_reading: { reading_type: { unit }, interval_reading: [{ value, date }] } }.
+function minutesIntervalle(v) {
+  if (Number.isFinite(Number(v)) && Number(v) > 0) return Number(v) >= 60 ? Number(v) / 60 : Number(v);
+  const iso = /^PT(?:(\d+)H)?(?:(\d+)M)?$/.exec(String(v ?? '').toUpperCase());
+  return iso ? (Number(iso[1] || 0) * 60 + Number(iso[2] || 0)) || null : null;
+}
+export function lectures(json) {
+  const m = json?.usage_point?.[0]?.meter_reading ?? json?.data?.usage_point?.[0]?.meter_reading
+    ?? json?.meter_reading ?? json?.data?.meter_reading ?? json;
+  const uniteBrute = String(m?.reading_type?.unit ?? '').toUpperCase();
+  const unite = uniteBrute === 'KVA' ? 'VA' : uniteBrute;
+  const facteur = ['KWH', 'KW', 'KVA'].includes(uniteBrute) ? 1000 : 1;
+  const liste = Array.isArray(m?.interval_reading) ? m.interval_reading.slice(0, 20_000) : [];
+  const valeurs = liste.map(({ value, date, interval_length } = {}) => ({ date: String(date ?? ''), valeur: Number(value) * facteur,
+    unite, intervalleMinutes: minutesIntervalle(interval_length ?? m?.reading_type?.interval_length) }))
+    .filter((x) => Number.isFinite(x.valeur) && x.valeur >= 0 && x.valeur < 1e9 && /^\d{4}-\d\d-\d\d/.test(x.date));
+  const instant = (date) => Date.parse(date.includes('T') ? date : date.replace(' ', 'T') + 'Z');
+  return valeurs.map((x, i) => {
+    if (x.intervalleMinutes) return x;
+    const suivant = valeurs[i + 1] && (instant(valeurs[i + 1].date) - instant(x.date)) / 60_000;
+    const precedent = valeurs[i - 1] && (instant(x.date) - instant(valeurs[i - 1].date)) / 60_000;
+    const intervalle = [suivant, precedent].find((n) => Number.isInteger(n) && n > 0 && n <= 1440);
+    return intervalle ? { ...x, intervalleMinutes: intervalle } : x;
+  });
+}
+
+// Les nouvelles mesures remplacent celles de même date sans effacer les anciennes journées.
+export function fusionnerCourbesEnedis(historique, recente) {
+  const points = new Map();
+  for (const valeur of [...lectures(historique), ...lectures(recente)]) points.set(valeur.date, valeur);
+  return { meter_reading: { reading_type: { unit: 'W' }, interval_reading: [...points.values()]
+    .sort((a, b) => a.date.localeCompare(b.date)).slice(-20_000)
+    .map(p => ({ date: p.date, value: String(p.valeur),
+      ...(p.intervalleMinutes ? { interval_length: 'PT' + p.intervalleMinutes + 'M' } : {}) })) } };
+}
+
+// Ce que voit le navigateur : des jours et des points, sans PDL ni jeton.
+export function presenterEnedis({ quotidien, courbe, maj, alerte = null, repartition = {}, tarif = null, contrat = null, puissanceMax = null }, demo = false) {
+  const jours = lectures(quotidien).map(({ date, valeur }) => ({ date: date.slice(0, 10), wh: Math.round(valeur) }))
+    .sort((a, b) => a.date.localeCompare(b.date)).slice(-HISTORIQUE);
+  const points = lectures(courbe).map(({ date, valeur, intervalleMinutes }) => ({ date: date.slice(0, 10), heure: date.slice(11, 16), w: Math.round(valeur), ...(intervalleMinutes ? { intervalleMinutes } : {}) }))
+    .filter((p) => /^\d\d:\d\d$/.test(p.heure));
+  // Courbe affichée : le dernier jour complet (les 48 demi-heures se terminent le lendemain à 00:00).
+  const parJour = new Map();
+  for (const p of points) {
+    const jour = p.heure === '00:00' ? decaler(p.date, -1) : p.date;
+    if (!parJour.has(jour)) parJour.set(jour, []);
+    parJour.get(jour).push({ heure: p.heure, w: p.w, ...(p.intervalleMinutes ? { intervalleMinutes: p.intervalleMinutes } : {}) });
+  }
+  const dernierJour = [...parJour.keys()].sort().at(-1);
+  // Les 7 derniers jours de courbe (carte de chaleur heure × jour, décision du propriétaire du 1er décembre 2026) : la courbe
+  // est déjà conservée dans le relevé du volume ; ici, 7 jours au plus, 144 points au plus par jour, heure et puissance seulement.
+  const semaine = [...parJour.keys()].sort().slice(-7)
+    .map((date) => ({ date, points: parJour.get(date).slice(0, 144).map(({ heure, w }) => ({ heure, w })) }));
+  const repartitionPublique = Object.fromEntries(Object.entries(repartition)
+    .filter(([date, valeurs]) => /^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(valeurs?.hc) && Number.isFinite(valeurs?.hp))
+    .sort(([a], [b]) => a.localeCompare(b)).slice(-HISTORIQUE)
+    .map(([date, valeurs]) => [date, { hcWh: Math.round(valeurs.hc), hpWh: Math.round(valeurs.hp) }]));
+  return { demo, maj, alerte, jours, contrat, repartition: repartitionPublique, semaine,
+    ...(Number.isFinite(tarif?.hc) && Number.isFinite(tarif?.hp) ? { tarifs: {
+      hc: tarif.hc, hp: tarif.hp, abonnement: Number.isFinite(tarif.abonnement) ? tarif.abonnement : null,
+    } } : {}),
+    puissanceMax: puissanceMax && (Number.isFinite(puissanceMax.va) || Number.isFinite(puissanceMax.w)) ? puissanceMax : null,
+    courbe: dernierJour ? { date: dernierJour, points: parJour.get(dernierJour),
+      intervalleMinutes: [...new Set(parJour.get(dernierJour).map((p) => p.intervalleMinutes).filter(Number.isFinite))].length === 1
+        ? parJour.get(dernierJour).find((p) => Number.isFinite(p.intervalleMinutes)).intervalleMinutes : null } : null,
+    cout: calculerCout(jours, repartition, tarif) };
+}
+
+// Démonstration : une année plausible (plus en hiver), stable d'un affichage à l'autre.
+export function demoEnedis(maintenant = Date.now()) {
+  const hier = decaler(jourDe(maintenant), -1);
+  const quotidien = { meter_reading: { reading_type: { unit: 'Wh' }, interval_reading: Array.from({ length: JOURS }, (_, i) => {
+    const date = decaler(hier, i - JOURS + 1);
+    const mois = Number(date.slice(5, 7));
+    const hiver = Math.cos(((mois - 1) / 12) * 2 * Math.PI);
+    const semaine = new Date(date + 'T12:00:00Z').getUTCDay() % 6 === 0 ? 1.15 : 1;
+    return { date, value: String(Math.round((9000 + 5000 * hiver) * semaine + ((i * 7919) % 2300))) };
+  }) } };
+  // Sept jours de démonstration (carte de chaleur) ; le dernier est « hier ».
+  const courbe = { meter_reading: { reading_type: { unit: 'W' }, interval_reading: Array.from({ length: 7 * 48 }, (_, n) => {
+    const k = Math.floor(n / 48), i = n % 48, jour = decaler(hier, k - 6);
+    const h = (i + 1) / 2;
+    const base = 220 + (h > 6.5 && h < 9 ? 1400 : 0) + (h > 18.5 && h < 22.5 ? 1900 : 0) + (h > 12 && h < 13.5 ? 900 : 0);
+    const heure = String(Math.floor(h) % 24).padStart(2, '0') + ':' + (i % 2 ? '00' : '30');
+    return { date: (i === 47 ? decaler(jour, 1) : jour) + ' ' + heure + ':00', value: String(base + ((i * 131 + k * 97) % 180)) };
+  }) } };
+  const tarif = { hc: 0.2, hp: 0.25, abonnement: 15 };
+  return presenterEnedis({ quotidien, courbe, maj: new Date(maintenant).toISOString(), tarif,
+    repartition: repartirCourbe(courbe, plagesCreuses('22:00-06:00')), contrat: { puissance: '6 kVA', creuses: '22:00-06:00' } }, true);
+}
+
+// Cherche un PDL (14 chiffres) dans la liste renvoyée par GET /api/pdl, en préférant un point actif.
+function tousPdl(liste) {
+  const trouves = new Set();
+  (function parcourir(x, profondeur = 0) {
+    if (!x || typeof x !== 'object' || profondeur > 6) return;
+    if (typeof x.usage_point_id === 'string' && /^\d{14}$/.test(x.usage_point_id)) trouves.add(x.usage_point_id);
+    for (const v of Object.values(x)) parcourir(v, profondeur + 1);
+  })(liste);
+  return trouves;
+}
+
+function premierPdl(liste) {
+  const trouves = [];
+  (function parcourir(x, profondeur = 0) {
+    if (!x || typeof x !== 'object' || profondeur > 6) return;
+    if (typeof x.usage_point_id === 'string' && /^\d{14}$/.test(x.usage_point_id)) trouves.push(x);
+    for (const v of Object.values(x)) parcourir(v, profondeur + 1);
+  })(liste);
+  return (trouves.find((x) => x.is_active !== false && x.active !== false) ?? trouves[0])?.usage_point_id ?? null;
+}
+
+// Client de la passerelle v2 : jeton d'accès demandé avec client_id / client_secret, gardé jusqu'à son expiration,
+// redemandé une fois si la passerelle répond 401. Les réponses sont enveloppées : { success, data, error }.
+function clientV2(clientIdSaisi, secret, appeler, horloge) {
+  let acces = null, expire = 0;
+  // Formes essayées : telle quelle, puis avec « cli_ » si elle n'y est pas ; la première acceptée est gardée.
+  const formes = /^cli_/i.test(clientIdSaisi) ? [clientIdSaisi] : [clientIdSaisi, 'cli_' + clientIdSaisi];
+  let clientId = formes[0];
+  async function jeton(forcer = false) {
+    if (!forcer && acces && horloge() < expire) return acces;
+    for (const [i, forme] of formes.entries()) {
+      clientId = forme;
+      try { return await jetonPour(); }
+      catch (e) { if (i === formes.length - 1 || e?.etape !== 'connexion') throw e; }
+    }
+  }
+  async function jetonPour() {
+    const corps = new URLSearchParams({ grant_type: 'client_credentials', client_id: clientId, client_secret: secret }).toString();
+    // Étape « connexion » distinguée de la lecture des données (26/11/2026) : un 401 ici veut dire Client ID ou Client Secret
+    // refusé par MyElectricalData, pas un problème de consentement Enedis. La raison donnée est gardée pour le journal.
+    let r;
+    try {
+      r = await lireJsonNatif(new URL('/api/accounts/token', BASE_V2), { method: 'POST', body: corps,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' } },
+        { appeler, delai: DELAI, limite: 64 * 1024, statutsAvecCorps: [400, 401, 403, 422] });
+    } catch (e) { throw Object.assign(e, { etape: 'connexion' }); }
+    if (typeof r?.access_token !== 'string' || !r.access_token || r.access_token.length > 8192) {
+      const detail = String(r?.detail ?? r?.error_description ?? r?.error ?? r?.message ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 160);
+      throw Object.assign(new Error('Jeton refusé'), { statutHttp: 401, etape: 'connexion', detail });
+    }
+    acces = r.access_token;
+    const duree = Number(r.expires_in);
+    expire = horloge() + (Number.isFinite(duree) && duree > 120 ? Math.min(duree, 86_400) - 60 : 1800) * 1000;
+    return acces;
+  }
+  return async function lire(chemin) {
+    // Les refus 400, 403, 404 et 422 gardent leur corps JSON : il dit pourquoi (consentement, PDL, dates…).
+    const appel = async (j) => {
+      const r = await lireJsonNatif(new URL('/api' + chemin, BASE_V2), { headers: { Authorization: 'Bearer ' + j, Accept: 'application/json' } },
+        { appeler, delai: DELAI, limite: LIMITE, statutsAvecCorps: [400, 403, 404, 422] });
+      if (r && r.success !== true && (r.detail !== undefined || r.error !== undefined)) {
+        const detail = typeof r.detail === 'string' ? r.detail : JSON.stringify(r.detail ?? r.error ?? '');
+        throw Object.assign(new Error('Requête refusée par la passerelle'), { statutHttp: /consentement|consent/i.test(detail) ? 403 : 400,
+          detail: detail.replace(/\d{6,}/g, '…').replace(/https?:\/\/\S+/g, '…').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160) });
+      }
+      return r;
+    };
+    let r;
+    try { r = await appel(await jeton()); }
+    catch (e) { if (e?.statutHttp !== 401) throw e; r = await appel(await jeton(true)); }
+    if (r && r.success === false) {
+      // Message de la passerelle gardé pour le journal (jamais pour le navigateur), sans chiffres longs (PDL) ni adresse.
+      const detail = String(r.error?.code ?? '') + ' ' + String(r.error?.message ?? r.error?.detail ?? '');
+      throw Object.assign(new Error('Requête refusée par la passerelle'), { statutHttp: 400,
+        detail: detail.replace(/\d{6,}/g, '…').replace(/https?:\/\/\S+/g, '…').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160) });
+    }
+    return r && Object.hasOwn(r, 'data') ? r.data : r;
+  };
+}
+
+export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier, journal = () => {}, rafraichirSurLecture = true } = {}) {
+  let pdl = String(env.ENEDIS_PDL ?? '').trim();
+  const jeton = String(env.MYELECTRICALDATA_TOKEN ?? '').trim();
+  // Le propriétaire colle l'identifiant tel que le site l'affiche ; la passerelle attend la forme « cli_… » (26/11/2026) :
+  // le préfixe est ajouté ici s'il manque, sans toucher à la valeur enregistrée.
+  // Correction du même jour : les identifiants régénérés sont des chiffres sans « cli_ » ; on essaie donc d'abord la valeur
+  // telle quelle, puis, si la passerelle la refuse, la forme « cli_… » (voir clientV2).
+  const clientId = String(env.MYELECTRICALDATA_CLIENT_ID ?? '').trim(), secret = String(env.MYELECTRICALDATA_CLIENT_SECRET ?? '').trim();
+  const v2 = clientIdValide(clientId) && clientSecretValide(secret);
+  if (!v2 && (!pdlValide(pdl) || !jetonValide(jeton))) return null;
+  if (!pdlValide(pdl)) pdl = '';
+  const lireV2 = v2 ? clientV2(clientId, secret, appeler, horloge) : null;
+  // Chemins des deux versions de la passerelle (v1 : jeton unique ; v2 : client_id / client_secret).
+  const chemins = {
+    quotidien: (debut, fin) => v2 ? `/enedis/consumption/daily/${pdl}?start=${debut}&end=${fin}&use_cache=true` : `/daily_consumption/${pdl}/start/${debut}/end/${fin}/cache/`,
+    courbe: (debut, fin, cache = true) => v2 ? `/enedis/consumption/detail/${pdl}?start=${debut}&end=${fin}&use_cache=${cache}` : `/consumption_load_curve/${pdl}/start/${debut}/end/${fin}/cache/`,
+    contrat: () => v2 ? `/enedis/contract/${pdl}?use_cache=true` : `/contracts/${pdl}/cache/`,
+    puissance: (debut, fin) => v2 ? `/enedis/power/${pdl}?start=${debut}&end=${fin}&use_cache=true` : null,
+  };
+  const fichier = dossier ? cheminsDonnees(dossier).enedis : null;
+  const tarifSaisi = () => {
+    const hc = prix(env.ENEDIS_PRIX_HC), hp = prix(env.ENEDIS_PRIX_HP);
+    return hc !== null && hp !== null ? { hc, hp, abonnement: prix(env.ENEDIS_ABONNEMENT) } : null;
+  };
+  let memoire = null, echec = -Infinity, enCours = null, charge = false, chargement = null, initialisee = false;
+
+  async function lireDisque() {
+    if (charge || !fichier) return;
+    chargement ??= (async () => {
+      try {
+        const d = JSON.parse(await readFile(fichier, 'utf8'));
+        if ((!pdl || d?.pdl === pdl) && pdlValide(d?.pdl ?? '') && Number.isSafeInteger(d.t)) { memoire = d; pdl ||= d.pdl; }   // un autre compteur : on repart de zéro
+      } catch { /* pas encore de relevé */ }
+      finally { charge = true; chargement = null; }
+    })();
+    await chargement;
+  }
+  async function ecrireDisque(d) {
+    if (!fichier) return;
+    try {
+      await mkdir(dossier, { recursive: true, mode: 0o700 });
+      await writeFile(fichier + '.tmp', JSON.stringify(d), { mode: 0o600 });
+      await rename(fichier + '.tmp', fichier);
+    } catch { /* disque indisponible : le relevé reste en mémoire */ }
+  }
+  const lire = (chemin) => (v2 ? lireV2(chemin) : lireJsonNatif(new URL(chemin, BASE), { headers: { Authorization: jeton, Accept: 'application/json' } },
+    { appeler, delai: DELAI, limite: LIMITE }));
+
+  let derniereRaison = null;   // 'connexion' (clés refusées), 'consentement' (Enedis refuse le compteur) ou 'indisponible'
+  async function recharger() {
+    const aujourdhui = jourDe(horloge());
+    try {
+      // v2 sans PDL saisi : le premier point de livraison du compte (consentement donné sur le site de la passerelle).
+      if (!pdl && v2) {
+        pdl = premierPdl(await lire('/pdl')) ?? '';
+        if (!pdl) throw Object.assign(new Error('Aucun point de livraison'), { statutHttp: 404 });
+      }
+      // L’API v2 accepte trois ans pour le quotidien et deux ans pour la courbe. Cette dernière sert aussi au tableau mensuel.
+      const quotidien = await lire(chemins.quotidien(v2 ? decalerAnnees(aujourdhui, -3) : decaler(aujourdhui, -JOURS), aujourdhui));
+      let courbe = memoire?.courbe ?? null;
+      try {
+        // La passerelle peut garder une ancienne réponse pour la plage annuelle.
+        // La plage récente garantit que la dernière journée est demandée à chaque collecte.
+        const recente = await lire(chemins.courbe(decaler(aujourdhui, -7), aujourdhui, false));
+        let historique = courbe;
+        if (!historique && v2) {
+          try { historique = await lire(chemins.courbe(decaler(aujourdhui, -365), aujourdhui)); }
+          catch { /* L’historique facultatif ne bloque pas le dernier relevé. */ }
+        }
+        courbe = fusionnerCourbesEnedis(historique, recente);
+      }
+      catch { /* Courbe non activée ou fournisseur indisponible : conserver le relevé existant. */ }
+      let mesuresPuissance = null;
+      if (v2) {
+        try { mesuresPuissance = await lire(chemins.puissance(decaler(aujourdhui, -365), aujourdhui)); }
+        catch { mesuresPuissance = memoire?.mesuresPuissance ?? null; }
+      }
+      // Contrat (puissance souscrite, heures creuses) : relu une fois par jour au plus.
+      let contrat = memoire?.contrat ?? null;
+      if (!contrat || horloge() - (memoire?.tContrat ?? 0) >= 24 * HEURE) {
+        try {
+          const c = await lire(chemins.contrat());
+          const heures = chercherValeur(c, 'offpeak_hours');
+          contrat = { puissance: puissanceSouscrite(chercherValeur(c, 'subscribed_power')),
+            creuses: typeof heures === 'string' ? heures.slice(0, 120) : null };
+        } catch { /* contrat facultatif */ }
+      }
+      memoire = { pdl, t: horloge(), tContrat: contrat === memoire?.contrat ? memoire?.tContrat ?? 0 : horloge(),
+        quotidien, courbe, mesuresPuissance, contrat, alerte: null, repartition: memoire?.repartition ?? {} };
+      echec = -Infinity;
+      await ecrireDisque(memoire);
+    } catch (e) {
+      echec = horloge();
+      // 403 : consentement Enedis expiré ou jeton refusé (à renouveler sur le site de la passerelle).
+      // 404 sur la passerelle : « Pas de consentement détecté sur le point de livraison » (constaté le 26 novembre 2026).
+      const alerte = [401, 403, 404].includes(e?.statutHttp) ? 'consentement' : 'indisponible';
+      // Refus Enedis avec la v2 : on regarde si le compte MyElectricalData connaît ce compteur (sans jamais écrire le numéro).
+      if (v2 && e?.etape !== 'connexion' && [403, 404].includes(e?.statutHttp)) {
+        try {
+          const connus = tousPdl(await lire('/pdl'));
+          journal(`[enedis] compte MyElectricalData : ${connus.size} compteur(s) déclaré(s) ; ${pdl ? (connus.has(pdl) ? 'le PDL saisi en fait partie (consentement Enedis à donner ou renouveler)' : 'le PDL saisi N’EN FAIT PAS partie (à ajouter sur le site MyElectricalData)') : 'aucun PDL saisi'}`);
+        } catch { /* la liste elle-même est refusée : rien de plus à dire */ }
+      }
+      derniereRaison = e?.etape === 'connexion' ? 'connexion' : alerte;
+      journal(e?.etape === 'connexion'
+        ? `[enedis] connexion à MyElectricalData refusée : Client ID ou Client Secret non acceptés${e?.statutHttp ? ' (HTTP ' + e.statutHttp + ')' : ''}`
+        : `[enedis] lecture impossible (${alerte}${e?.statutHttp ? ', HTTP ' + e.statutHttp : ''})`);
+      if (!memoire) throw Object.assign(new Error('Enedis indisponible'), { statut: 503, raison: derniereRaison });
+      memoire = { ...memoire, alerte };
+    }
+  }
+
+  // Une seule collecte à la fois : les lectures simultanées attendent la même promesse.
+  const rechargerUneFois = () => (enCours ??= recharger().finally(() => { enCours = null; }));
+
+  const reprisePossible = (t) => !Number.isFinite(echec) || (rafraichirSurLecture
+    ? t - echec >= REESSAI : dernierReleveEnedis(echec) < dernierReleveEnedis(t));
+
+  async function lireEnedis() {
+    await lireDisque();
+    const t = horloge();
+    const perime = !memoire || t - memoire.t >= RAFRAICHIR;
+    const premierTest = !initialisee;
+    initialisee = true;
+    if ((!memoire || premierTest || (rafraichirSurLecture && perime)) && reprisePossible(t)) {
+      rechargerUneFois();
+      if (!memoire) await enCours;
+      else await Promise.race([enCours, new Promise((r) => setTimeout(r, 50))]).catch(() => {});
+    }
+    if (!memoire) throw Object.assign(new Error('Enedis indisponible'), { statut: 503, raison: derniereRaison });
+    // Heures creuses : celles saisies dans Réglages, sinon celles du contrat Enedis.
+    const creuses = heuresCreusesValides(String(env.ENEDIS_HEURES_CREUSES ?? '')) ? env.ENEDIS_HEURES_CREUSES : memoire.contrat?.creuses;
+    const plages = plagesCreuses(creuses);
+    // Répartition gardée jour par jour (400 jours) : le coût du mois devient exact au fil des relevés.
+    const repartition = { ...(memoire.repartition ?? {}), ...repartirCourbe(memoire.courbe, plages) };
+    const garder = Object.keys(repartition).sort().slice(-400);
+    memoire.repartition = Object.fromEntries(garder.map((k) => [k, repartition[k]]));
+    const creusesTexte = plages.map(([a, b]) => [a, b].map((m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')).join('-')).join(' · ');
+    const mesuresPuissance = lectures(memoire.mesuresPuissance);
+    const maximum = mesuresPuissance.reduce((max, mesure) => {
+      const cle = mesure.unite === 'VA' ? 'va' : mesure.unite === 'W' ? 'w' : null;
+      return cle && (!max || mesure.valeur > max[cle]) ? { date: mesure.date.slice(0, 10), [cle]: Math.round(mesure.valeur) } : max;
+    }, null);
+    return presenterEnedis({ quotidien: memoire.quotidien, courbe: memoire.courbe, maj: new Date(memoire.t).toISOString(), alerte: memoire.alerte,
+      repartition: memoire.repartition, puissanceMax: maximum, tarif: plages.length || tarifSaisi() ? tarifSaisi() : null,
+      contrat: memoire.contrat ? { puissance: memoire.contrat.puissance, creuses: creusesTexte || null } : null });
+  }
+  lireEnedis.initialiser = async () => {
+    await lireDisque();
+    // Au redémarrage, rattrape le créneau déjà commencé si le disque n'a pas encore son relevé.
+    // Un cache écrit dans le créneau courant reste intact et n'engendre pas de nouvel appel.
+    if (memoire && memoire.t >= dernierReleveEnedis(horloge())) { initialisee = true; return lireEnedis(); }
+    return lireEnedis.actualiser();
+  };
+  // Le passage quotidien est partagé avec le démarrage et les lectures en cours.
+  lireEnedis.actualiser = async () => {
+    await lireDisque();
+    initialisee = true;
+    const t = horloge();
+    if (rafraichirSurLecture ||
+      (reprisePossible(t) && (!memoire || releveDuJour(memoire.t) < releveDuJour(t)))) {
+      await rechargerUneFois();
+    }
+    return lireEnedis();
+  };
+  return lireEnedis;
+}

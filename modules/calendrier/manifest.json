@@ -1,0 +1,23 @@
+{
+  "id": "calendrier",
+  "indispensable": true,
+  "nom": "Calendrier",
+  "portee": "publique",
+  "libelle": "Calendrier",
+  "categorie": "Information",
+  "description": "Vues Jour, Semaine et Mois et widgets d’agenda.",
+  "prerequis": [
+    "Un calendrier à relier pour afficher des événements"
+  ],
+  "widgets": [
+    "Calendrier (prochains événements)"
+  ],
+  "sousTitre": "Dates, sorties et échéances",
+  "donnees": [
+    "Dates de sortie et échéances Iportail"
+  ],
+  "emplacementDonnees": "Sources médias et supervision Iportail",
+  "accesReseau": [
+    "Services médias configurés"
+  ]
+}

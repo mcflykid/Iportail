@@ -1,0 +1,15 @@
+{
+  "name": "Serveur",
+  "short_name": "Serveur",
+  "description": "Iportail",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#7a8a8a",
+  "theme_color": "#7a8a8a",
+  "icons": [
+    { "src": "/assets/icons/portail.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

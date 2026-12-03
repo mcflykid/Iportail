@@ -1,0 +1,75 @@
+/* Feuille « Depuis votre dernière visite » : feuille iPadOS centrée (fond groupé, liste arrondie, deux actions).
+   Uniquement des jetons de web/public/jetons.css. Elle tient sur un écran d’iPad ou de bureau sans défilement. */
+.nouveautes-feuille {
+  box-sizing: border-box;
+  width: min(34rem, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 22px 20px 18px;
+  border: 0;
+  border-radius: var(--rayon-feuille);
+  background: var(--fond-app);
+  color: var(--texte-principal);
+  box-shadow: var(--ombre-flottante);
+  font-variant-numeric: tabular-nums;
+  overflow: auto;
+}
+.nouveautes-feuille[open] { display: grid; gap: 12px; }
+.nouveautes-feuille:modal { overscroll-behavior: contain; }
+.nouveautes-feuille::backdrop { background: var(--voile); overflow: hidden; overscroll-behavior: contain; }
+
+.nouveautes-feuille h1 { margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.3; text-align: center; text-wrap: balance; }
+.nouveautes-introduction { margin: 0; color: var(--texte-secondaire); font-size: var(--texte-secondaire-taille); line-height: var(--ligne-secondaire); text-align: center; text-wrap: pretty; }
+
+/* Alerte d’intégrité : bordure entière et fond teinté, le mot « altéré » porte le sens sans dépendre de la couleur. */
+.nouveautes-alerte {
+  padding: 10px 14px;
+  border: 1px solid var(--erreur);
+  border-radius: var(--rayon-commande);
+  background: color-mix(in srgb, var(--erreur) 9%, var(--surface));
+}
+.nouveautes-alerte[data-ton='attention'] { border-color: var(--attention); background: color-mix(in srgb, var(--attention) 9%, var(--surface)); }
+.nouveautes-alerte h2 { margin: 0 0 2px; font-size: 1rem; font-weight: 600; color: var(--erreur); }
+.nouveautes-alerte[data-ton='attention'] h2 { color: var(--attention); }
+.nouveautes-alerte p { margin: 0; font-size: var(--texte-secondaire-taille); line-height: var(--ligne-secondaire); }
+
+/* Liste groupée : lignes séparées par un filet qui commence à 16 px, comme les listes du socle. */
+.nouveautes-liste { margin: 0; padding: 0; list-style: none; border-radius: var(--rayon-commande); background: var(--surface); }
+.nouveaute { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; padding: 10px 16px; }
+.nouveaute + .nouveaute::before { content: ''; position: absolute; inset: 0 0 auto 16px; border-top: .5px solid var(--filet-couleur); }
+.nouveaute-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.nouveaute-titre { font-weight: 600; overflow-wrap: anywhere; }
+.nouveaute-date { grid-column: 2; grid-row: 1; color: var(--texte-secondaire); font-size: var(--texte-secondaire-taille); white-space: nowrap; }
+.nouveaute-details { grid-column: 1 / -1; margin: 0; color: var(--texte-secondaire); font-size: var(--texte-secondaire-taille); line-height: var(--ligne-secondaire); overflow-wrap: anywhere; }
+.nouveaute-etat { display: inline-flex; align-items: center; gap: 5px; font-size: var(--texte-secondaire-taille); color: var(--texte-secondaire); }
+.nouveaute-etat::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: var(--rayon-pilule); background: currentColor; }
+.nouveaute-etat[data-ton='ok'] { color: var(--succes); }
+.nouveaute-etat[data-ton='indisponible'] { color: var(--erreur); }
+.nouveaute-etat[data-ton='attention'] { color: var(--attention); }
+
+.nouveautes-reste { margin: 0; color: var(--texte-secondaire); font-size: var(--texte-secondaire-taille); text-align: center; }
+
+.nouveautes-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; }
+.nouveautes-actions button {
+  flex: 1 1 10rem;
+  min-height: max(44px, var(--cible-tactile, 44px));
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--rayon-commande);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nouveautes-principal { background: var(--accent-plein); color: var(--sur-accent-plein); }
+.nouveautes-secondaire { background: var(--remplissage); color: var(--accent); }
+.nouveautes-actions button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.nouveautes-feuille ::selection { background: var(--selection); }
+
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduire-animations) .nouveautes-feuille[open] { animation: nouveautes-entree var(--duree-feuille) var(--courbe-entree); }
+}
+@keyframes nouveautes-entree { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+
+@media (forced-colors: active) {
+  .nouveautes-alerte, .nouveautes-liste { border: 1px solid CanvasText; }
+}

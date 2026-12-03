@@ -1,0 +1,23 @@
+{
+  "id": "xbox",
+  "nom": "Xbox",
+  "portee": "privee",
+  "sessionReelle": true,
+  "libelle": "Xbox",
+  "categorie": "Jeux et médias",
+  "description": "Profil et activité de la console Xbox.",
+  "prerequis": [
+    "Compte Xbox à associer"
+  ],
+  "widgets": [
+    "Xbox"
+  ],
+  "sousTitre": "Votre profil, vos jeux et vos succès",
+  "donnees": [
+    "Profil, présence, jeux et succès"
+  ],
+  "emplacementDonnees": "Xbox et coffre Iportail",
+  "accesReseau": [
+    "Services Microsoft et Xbox"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "synology",
+  "nom": "Synology",
+  "portee": "privee",
+  "sessionReelle": true,
+  "libelle": "Synology",
+  "categorie": "Appareils",
+  "description": "NAS Synology : disques, santé et paquets.",
+  "prerequis": [
+    "NAS joignable depuis le serveur",
+    "Compte DSM à renseigner"
+  ],
+  "widgets": [
+    "Synology (disques, santé)"
+  ],
+  "sousTitre": "NAS, disques et sauvegardes",
+  "donnees": [
+    "État du stockage et des sauvegardes"
+  ],
+  "emplacementDonnees": "NAS et supervision Iportail",
+  "accesReseau": [
+    "Interface DSM sur le réseau configuré"
+  ]
+}

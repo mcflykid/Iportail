@@ -1,0 +1,24 @@
+{
+  "id": "guide",
+  "nom": "Guide iPortail",
+  "libelle": "Guide iPortail",
+  "portee": "privee",
+  "categorie": "Utilitaires",
+  "description": "Mode d’emploi intégré : catalogue d’apps, raccourcis, widgets et navigation d’iPortail.",
+  "version": "1.1.0",
+  "iportailMin": "0.2.22",
+  "prerequis": [],
+  "widgets": [],
+  "sousTitre": "Accueil, widgets et raccourcis",
+  "aLaUne": true,
+  "nouveautes": [
+    "Le guide présente les rubriques du nouvel App Store."
+  ],
+  "donnees": [
+    "Contenu du guide livré avec Iportail"
+  ],
+  "emplacementDonnees": "Image Iportail",
+  "accesReseau": [
+    "Aucun accès réseau requis"
+  ]
+}

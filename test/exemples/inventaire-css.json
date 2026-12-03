@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "fichiers": {
+    "admin/admin.css": {
+      "couleurs": 30,
+      "flous": 0,
+      "rayons": 6
+    },
+    "admin/atelier.css": {
+      "couleurs": 11,
+      "flous": 0,
+      "rayons": 1
+    },
+    "admin/editeur.css": {
+      "couleurs": 209,
+      "flous": 0,
+      "rayons": 54
+    },
+    "admin/fenetre-reglages.css": {
+      "couleurs": 238,
+      "flous": 1,
+      "rayons": 76
+    },
+    "public/app-source.css": {
+      "couleurs": 14,
+      "flous": 0,
+      "rayons": 3
+    },
+    "public/apps-apparence.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
+    "public/centre-controle.css": {
+      "couleurs": 4,
+      "flous": 0,
+      "rayons": 0
+    },
+    "public/ecran-verrouille.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
+    "public/electricite.css": {
+      "couleurs": 16,
+      "flous": 0,
+      "rayons": 8
+    },
+    "public/infobulles-disques.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
+    "public/maison.css": {
+      "couleurs": 152,
+      "flous": 1,
+      "rayons": 29
+    },
+    "public/partage.css": {
+      "couleurs": 18,
+      "flous": 0,
+      "rayons": 5
+    },
+    "public/style.css": {
+      "couleurs": 943,
+      "flous": 7,
+      "rayons": 178
+    },
+    "public/widget-lecture.css": {
+      "couleurs": 19,
+      "flous": 0,
+      "rayons": 7
+    }
+  }
+}

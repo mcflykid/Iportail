@@ -1,0 +1,246 @@
+/* App Serveur d’iPortail : identité « ardoise » (étude iportail-7, fiche 12) sur le socle iOS.
+   Hiérarchie état → ce qui tourne (processeur, mémoire, réception, émission) → détails.
+   Rubriques en contrôle segmenté, tuiles cliquables vers le détail ; thèmes via body.sombre ; tailles par requêtes de conteneur. */
+.serveur-fenetre {
+  --sv-fond: var(--fond-app);
+  --sv-surface: var(--surface);
+  --sv-texte: var(--texte-principal);
+  --sv-secondaire: var(--texte-secondaire);
+  --sv-filet: var(--filet-couleur);
+  --sv-relief: var(--remplissage);
+  --sv-accent: #435b68;
+  --sv-bouton: #435b68;
+  --sv-bouton-texte: #ffffff;
+  /* L’ardoise devient l’accent du socle dans la fenêtre : focus et cases la suivent. */
+  --accent: var(--sv-accent);
+  --focus: var(--sv-accent);
+  --sv-ok: #19703f;
+  --sv-attention: #8a5200;
+  --sv-erreur: #b3261e;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  inline-size: min(1060px, 96vw);
+  block-size: min(820px, 94dvh);
+  max-inline-size: 100%;
+  max-block-size: none;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid var(--sv-filet);
+  border-radius: var(--rayon-fenetre);
+  overflow: clip;
+  background: var(--sv-fond);
+  color: var(--sv-texte);
+  font-family: var(--police);
+  box-shadow: var(--ombre-flottante);
+  container: serveur / inline-size;
+}
+body.sombre .serveur-fenetre {
+  /* Fenêtre élevée, comme les autres apps en sombre. */
+  --sv-fond: #1c1c1e;
+  --sv-surface: #2c2c2e;
+  --sv-relief: #3a3a3c;
+  --sv-accent: #abd0e0;
+  --sv-bouton: #abd0e0;
+  --sv-bouton-texte: #14232b;
+  --accent: var(--sv-accent);
+  --focus: var(--sv-accent);
+  --sv-ok: #6fd79b;
+  --sv-attention: #ffc766;
+  --sv-erreur: #ff9a93;
+  color-scheme: dark;
+}
+.serveur-fenetre[open] { display: flex; flex-direction: column; }
+.serveur-fenetre::backdrop { background: var(--voile); }
+.serveur-fenetre [hidden] { display: none !important; }
+.serveur-fenetre :focus-visible { outline: 3px solid var(--sv-accent); outline-offset: 2px; border-radius: 10px; }
+body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-visible { outline: none !important; box-shadow: none !important; }
+.srv-invisible { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.srv-icone { inline-size: 22px; block-size: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Barre : retour interne à gauche, titre centré, actualisation à droite. Aucune croix : on quitte par la barre d’accueil. */
+.srv-barre { flex: none; display: grid; grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr); align-items: center; min-block-size: var(--entete-app); padding-inline: 8px; border-bottom: 1px solid var(--sv-filet); }
+.srv-titre { grid-column: 2; margin: 0; font-size: 17px; font-weight: 650; text-align: center; outline: none; }
+.srv-retour, .srv-actualiser { min-block-size: 44px; min-inline-size: 44px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: 12px; background: transparent; color: var(--sv-accent); font: inherit; font-size: 17px; cursor: pointer; }
+.srv-retour { grid-column: 1; justify-self: start; }
+.srv-actualiser { grid-column: 3; justify-self: end; }
+.srv-retour:hover, .srv-actualiser:not(:disabled):hover { background: var(--sv-relief); }
+.srv-actualiser:disabled { opacity: .5; cursor: default; }
+.srv-actualiser:disabled .srv-icone { animation: srv-tour 1s linear infinite; }
+@keyframes srv-tour { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .srv-actualiser:disabled .srv-icone { animation: none; } }
+
+.srv-corps { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; inline-size: 100%; max-inline-size: 1000px; margin-inline: auto; box-sizing: border-box; padding: 12px 16px 72px; outline: none; scrollbar-gutter: stable; }
+.srv-onglets { display: flex; gap: 4px; padding: 4px; margin-block-end: 8px; border-radius: 14px; background: var(--sv-relief); inline-size: fit-content; max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
+.srv-onglet { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-block-size: 44px; padding: 0 16px; border: 0; border-radius: 11px; background: transparent; color: var(--sv-secondaire); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.srv-onglet[aria-selected="true"] { background: var(--sv-surface); color: var(--sv-texte); box-shadow: 0 1px 3px #0003; }
+.srv-lecture { margin: 0 2px 12px; color: var(--sv-secondaire); font-size: 13px; }
+.srv-lecture[data-ton="attention"] { color: var(--sv-attention); font-weight: 600; }
+.srv-zone { display: grid; gap: 16px; align-content: start; }
+
+/* Synthèse de l’état */
+.srv-synthese { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 18px; border-radius: var(--rayon-groupe); color: #ffffff; background: #34474f; box-shadow: var(--ombre-carte); }
+/* Aplat d’ardoise : la couleur du bandeau vient de l’état seul, le texte reste blanc et lisible. */
+.srv-synthese[data-ton="inconnu"] { background: #4a5257; }
+.srv-synthese[data-ton="attention"] { background: #6b4707; }
+.srv-synthese[data-ton="erreur"] { background: #7d1a15; }
+.srv-synthese-icone { inline-size: 56px; block-size: 56px; display: grid; place-items: center; border-radius: 16px; background: #ffffff1f; }
+.srv-synthese-icone .srv-icone { inline-size: 30px; block-size: 30px; }
+.srv-synthese h2 { margin: 0 0 4px; font-size: 24px; letter-spacing: -.02em; outline: none; }
+.srv-synthese p, .srv-causes { margin: 0; color: #e8eef1; font-size: 14px; }
+.srv-causes { padding: 0; list-style: none; display: grid; gap: 2px; }
+.srv-cause { min-block-size: 32px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; text-align: start; cursor: pointer; }
+.srv-demo { padding: 4px 10px; border-radius: 99px; background: #ffffff26; font-size: 12px; font-weight: 700; }
+
+/* Tuiles d’indicateurs */
+.srv-tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 10px; }
+.srv-tuile { position: relative; display: grid; gap: 8px; padding: 14px 16px; border-radius: 18px; background: var(--sv-surface); border: 1px solid var(--sv-filet); color: inherit; font: inherit; text-align: start; min-inline-size: 0; }
+.srv-tuile-lien { cursor: pointer; padding-inline-end: 36px; }
+.srv-tuile-lien:hover { border-color: var(--sv-accent); }
+.srv-chevron { position: absolute; inset-block-start: 14px; inset-inline-end: 10px; inline-size: 18px; block-size: 18px; color: var(--sv-secondaire); }
+.srv-tuile-tete { display: flex; align-items: center; gap: 8px; color: var(--sv-secondaire); font-size: 14px; font-weight: 600; }
+.srv-tuile strong { font-size: 30px; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.srv-tuile strong[data-nd="true"] { font-size: 17px; color: var(--sv-secondaire); font-weight: 600; }
+.srv-tuile small, .srv-info small, .srv-volume small { color: var(--sv-secondaire); font-size: 13px; }
+.srv-tuile[data-ton="attention"] strong, .srv-volume[data-ton="attention"] .srv-volume-tete span { color: var(--sv-attention); }
+.srv-tuile[data-ton="erreur"] strong, .srv-volume[data-ton="erreur"] .srv-volume-tete span { color: var(--sv-erreur); }
+.srv-jauge { --niveau: 0%; block-size: 8px; border-radius: 99px; background: var(--sv-relief); overflow: hidden; }
+.srv-jauge i { display: block; block-size: 100%; inline-size: var(--niveau); border-radius: inherit; background: var(--sv-accent); }
+.srv-jauge[data-ton="attention"] i { background: var(--sv-attention); }
+.srv-jauge[data-ton="erreur"] i { background: var(--sv-erreur); }
+.srv-jauge[data-ton="inconnu"] i { background: repeating-linear-gradient(135deg, var(--sv-filet) 0 6px, transparent 0 12px); inline-size: 100%; }
+.srv-depuis { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--sv-secondaire); font-size: 14px; }
+.srv-aide { margin: 0 4px; color: var(--sv-secondaire); font-size: 13px; }
+
+/* Groupes de détail */
+.srv-groupe { display: grid; gap: 10px; }
+.srv-groupe h2 { margin: 0 4px; font-size: 20px; letter-spacing: -.02em; }
+.srv-infos { margin: 0; display: grid; border-radius: 18px; background: var(--sv-surface); border: 1px solid var(--sv-filet); overflow: hidden; }
+.srv-info { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 4px 16px; align-items: center; padding: 12px 16px; }
+.srv-info + .srv-info { border-block-start: 1px solid var(--sv-filet); }
+.srv-info dt { font-weight: 550; overflow-wrap: anywhere; }
+.srv-info dd { margin: 0; display: grid; justify-items: end; text-align: end; font-variant-numeric: tabular-nums; }
+.srv-nd { color: var(--sv-secondaire); }
+.srv-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.srv-volume { display: grid; gap: 8px; padding: 14px 16px; border-radius: 18px; background: var(--sv-surface); border: 1px solid var(--sv-filet); }
+.srv-volume-tete { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.srv-disque { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 18px; background: var(--sv-surface); border: 1px solid var(--sv-filet); }
+.srv-disque div { display: grid; min-inline-size: 0; }
+.srv-disque small { color: var(--sv-secondaire); overflow-wrap: anywhere; }
+.srv-disque-temp { font-variant-numeric: tabular-nums; color: var(--sv-secondaire); }
+.srv-pastille { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px 4px 10px; border-radius: 99px; background: var(--sv-relief); font-size: 14px; font-weight: 650; white-space: nowrap; }
+.srv-pastille i { inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--sv-secondaire); }
+.srv-pastille[data-ton="ok"] i { background: var(--sv-ok); }
+.srv-pastille[data-ton="attention"] i { background: var(--sv-attention); }
+.srv-pastille[data-ton="erreur"] i { background: var(--sv-erreur); }
+.srv-indisponible { margin: 0; padding: 14px 16px; border-radius: 16px; border: 1px dashed var(--sv-filet); color: var(--sv-secondaire); }
+.srv-etat { display: grid; justify-items: center; gap: 10px; padding: 48px 20px; text-align: center; border-radius: 22px; background: var(--sv-surface); border: 1px solid var(--sv-filet); }
+.srv-etat .srv-icone { inline-size: 40px; block-size: 40px; color: var(--sv-accent); }
+.srv-etat h2 { margin: 0; font-size: 22px; outline: none; }
+.srv-etat p { margin: 0; max-inline-size: 30rem; color: var(--sv-secondaire); }
+.srv-primaire { min-block-size: 48px; padding-inline: 24px; border: 0; border-radius: 14px; background: var(--sv-bouton); color: var(--sv-bouton-texte); font: inherit; font-weight: 700; cursor: pointer; }
+
+@container serveur (min-width: 760px) {
+  .srv-zone:has(.srv-tuiles) .srv-tuiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .srv-zone .srv-groupe .srv-tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Largeur intermédiaire : l'activité forme un carré 2 × 2 et l'annexe reprend les mêmes pistes, bords alignés. */
+@container serveur (min-width: 441px) and (max-width: 759px) {
+  .srv-activite, .srv-annexe { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container serveur (max-width: 440px) {
+  .srv-synthese { grid-template-columns: auto minmax(0, 1fr); padding: 14px; }
+  .srv-demo { grid-column: 1 / -1; justify-self: start; }
+  .srv-onglets { inline-size: 100%; }
+  .srv-tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .srv-tuile strong { font-size: 24px; }
+  .srv-disque { grid-template-columns: auto minmax(0, 1fr); }
+  .srv-disque > :nth-child(n+3) { grid-column: 2; justify-self: start; }
+}
+@media (max-width: 640px) {
+  .serveur-fenetre { inline-size: 100%; block-size: 100dvh; border-width: 0; border-radius: 0; }
+}
+@media (forced-colors: active) {
+  .srv-onglet[aria-selected="true"] { outline: 2px solid Highlight; }
+  .srv-synthese { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
+  .srv-jauge i { background: Highlight; }
+}
+
+.srv-capteurs {
+  min-inline-size: 0;
+  display: grid;
+  gap: var(--espace-2);
+  padding: var(--espace-3);
+  border: 1px solid var(--sv-filet);
+  border-radius: var(--rayon-groupe);
+  background: var(--sv-surface);
+}
+.srv-choix-capteurs { display: flex; flex-wrap: wrap; align-items: end; gap: var(--espace-2); }
+.srv-choix-capteurs label { display: grid; gap: var(--espace-1); min-inline-size: 0; color: var(--sv-secondaire); }
+.srv-choix-capteurs label:first-child { flex: 1 1 12rem; }
+.srv-choix-capteurs select {
+  min-inline-size: 0;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding-inline: var(--espace-2);
+  border: 1px solid var(--sv-filet);
+  border-radius: var(--rayon-commande);
+  background: var(--sv-surface);
+  color: var(--sv-texte);
+  font: inherit;
+}
+.srv-capteurs [role=status]:empty { position: absolute; clip-path: inset(50%); }
+.srv-trace-capteur:empty { display: none; }
+.srv-trace-capteur .stats-trace { block-size: clamp(8rem, 27vw, 18rem); }
+.srv-reperes-capteur { display: flex; justify-content: space-between; gap: var(--espace-2); }
+.srv-resume-capteur, .srv-reperes-capteur { margin: 0; color: var(--sv-secondaire); font-size: .875rem; }
+
+.srv-volume-tete strong { min-inline-size: 0; overflow-wrap: anywhere; }
+.srv-disque strong { overflow-wrap: anywhere; }
+.srv-info dt small { display: block; font-weight: 400; }
+
+@container serveur (min-width: 640px) {
+  .srv-corps { padding-block-start: 10px; padding-block-end: 44px; }
+  .srv-zone { gap: 12px 16px; }
+  .srv-zone[data-rubrique="systeme"],
+  .srv-zone[data-rubrique="materiel"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .srv-groupe { align-content: start; gap: 6px; min-inline-size: 0; }
+  .srv-groupe[aria-labelledby="srv-sys-charge"],
+  .srv-groupe[aria-labelledby="srv-mat-capteurs"] { grid-column: 1 / -1; }
+  .srv-zone[data-rubrique="stockage"] .srv-liste { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); gap: 6px; }
+  .srv-zone[data-rubrique="stockage"] .srv-info { padding: 8px 12px; }
+  .srv-volume { gap: 4px; padding: 7px 10px; }
+  .srv-volume-tete { gap: 6px; }
+  .srv-disque { grid-template-columns: auto minmax(0, 1fr) auto; gap: 3px 6px; padding: 6px 10px; }
+  .srv-disque > div { grid-column: 2 / -1; }
+  .srv-disque-temp { grid-area: 2 / 3; font-size: .8125rem; text-align: end; max-inline-size: 9ch; overflow-wrap: anywhere; }
+  .srv-disque .srv-pastille { grid-area: 2 / 1 / 3 / 3; justify-self: start; padding: 2px 6px; font-size: .8125rem; white-space: normal; }
+  .srv-zone[data-rubrique="materiel"] .srv-infos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .srv-zone[data-rubrique="materiel"] .srv-info { gap: 4px 8px; padding: 5px 9px; border-block-start: 0; font-size: .875rem; }
+  .srv-zone[data-rubrique="materiel"] .srv-info:nth-child(n+3) { border-block-start: 1px solid var(--sv-filet); }
+  .srv-zone[data-rubrique="materiel"] .srv-info:nth-child(even) { border-inline-start: 1px solid var(--sv-filet); }
+  .srv-inventaire-long { max-block-size: min(27dvh, 12rem); overflow: auto; overscroll-behavior: contain; }
+  .srv-trace-capteur .stats-trace { block-size: clamp(7rem, 16dvh, 12rem); }
+}
+
+@container serveur (min-width: 880px) {
+  .srv-zone:has(> [aria-labelledby="srv-mat-capteurs"]) { grid-template-columns: minmax(0, 3fr) minmax(0, 4fr); }
+  .srv-zone:has(> [aria-labelledby="srv-mat-capteurs"]) > .srv-groupe { grid-column: 2; }
+  .srv-zone > .srv-groupe[aria-labelledby="srv-mat-capteurs"] {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .srv-trace-capteur .stats-trace { block-size: clamp(9rem, 24dvh, 14rem); }
+}
+
+.srv-lien-synology {
+  min-block-size: var(--cible-tactile, 44px);
+  padding-inline: 14px;
+  border: 0;
+  border-radius: var(--rayon-commande);
+  background: var(--sv-relief);
+  color: var(--sv-texte);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

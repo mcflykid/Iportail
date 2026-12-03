@@ -1,0 +1,210 @@
+/* AirVPN — socle iOS/iPadOS d’iPortail (docs/direction-artistique.md), identité « ciel » tirée du logo officiel.
+   Barre d’app commune, listes groupées, états forme + mot, visualisations du socle ; un écran sans défilement sur iPad et bureau. */
+.airvpn-fenetre {
+  /* Bleu du logo AirVPN, assombri pour le texte : 5,3:1 sur le fond groupé clair, 6,5:1 au moins sur les surfaces sombres. */
+  --av-accent: #1667a8;
+  --accent: var(--av-accent); --accent-vif: var(--av-accent); --focus: var(--av-accent);
+  position: fixed;
+  inset: 3dvh 3vw;
+  display: none;
+  inline-size: min(1080px, 94vw);
+  block-size: fit-content;
+  max-block-size: 94dvh;
+  padding: 0;
+  overflow: auto;
+  container: airvpn / inline-size;
+  border: var(--filet) solid var(--filet-couleur);
+  border-radius: var(--rayon-fenetre);
+  background: var(--fond-app);
+  color: var(--texte-principal);
+  box-shadow: var(--ombre-flottante);
+  font: var(--texte-secondaire-taille) / var(--ligne-secondaire) var(--police);
+}
+body.sombre .airvpn-fenetre { --av-accent: #8ccbf7; }
+
+.airvpn-fenetre[open] { display: flex; flex-direction: column; }
+.airvpn-fenetre::backdrop { background: var(--voile); }
+
+/* Barre d’app : la forme vient du socle (apps-apparence.css) ; ici le verre, le filet et le logo du titre. */
+.airvpn-barre {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  border-block-end: var(--filet) solid var(--filet-couleur);
+  background: var(--commande-verre);
+  -webkit-backdrop-filter: var(--verre-commande);
+  backdrop-filter: var(--verre-commande);
+}
+.airvpn-barre h1 { display: inline-flex; align-items: center; gap: var(--espace-2); }
+.airvpn-logo { flex: none; inline-size: 28px; block-size: 28px; }
+.airvpn-fermer {
+  min-inline-size: var(--cible-tactile, var(--cible));
+  min-block-size: var(--cible-tactile, var(--cible));
+  padding: 0;
+  border: 0;
+  border-radius: var(--rayon-commande);
+  background: transparent;
+  color: var(--texte-principal);
+  font: inherit;
+  font-size: 23px;
+  cursor: pointer;
+}
+/* En plein écran, le portail ferme l’app par son propre geste (comme Synology et Freebox). */
+.airvpn-fenetre.app-plein-ecran .airvpn-fermer { display: none; }
+
+.airvpn-fenetre :is(button, a, summary):focus-visible {
+  outline: var(--focus-largeur, 3px) solid var(--focus);
+  outline-offset: var(--focus-decalage);
+}
+
+.airvpn-contenu {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--espace-3) var(--espace-4);
+  padding: var(--espace-3) var(--espace-4);
+  font-variant-numeric: tabular-nums;
+}
+/* Deux colonnes dès que la fenêtre dépasse 700 px (iPad mini en portrait compris) : tout tient sur un écran. */
+@container airvpn (min-width: 700px) {
+  .airvpn-contenu { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: var(--espace-6); }
+}
+.airvpn-colonne { display: grid; min-inline-size: 0; gap: var(--espace-3); }
+.airvpn-attente { margin: 0; color: var(--texte-secondaire); }
+
+/* Listes groupées : titre en petites capitales grises, liste arrondie, filet de 0,5 px qui commence à 16 px. */
+.airvpn-groupe { min-inline-size: 0; }
+.airvpn-groupe h2 {
+  margin: 0 0 var(--espace-1) var(--espace-4);
+  color: var(--texte-secondaire);
+  font-size: var(--meta-widget);
+  font-weight: 650;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.airvpn-liste { overflow: hidden; border-radius: var(--rayon-groupe); background: var(--surface); }
+.airvpn-liste > p { margin: 0; padding: var(--espace-3) var(--espace-4); color: var(--texte-secondaire); }
+.airvpn-liste dl { margin: 0; }
+.airvpn-rangee, .airvpn-debit, .airvpn-session, .airvpn-adresses { position: relative; }
+:is(.airvpn-rangee, .airvpn-debit, .airvpn-session) + :is(.airvpn-rangee, .airvpn-debit, .airvpn-session)::before,
+.airvpn-liste > dl + .airvpn-adresses::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto var(--espace-4);
+  border-block-start: var(--filet) solid var(--filet-couleur);
+}
+.airvpn-rangee {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--espace-3);
+  min-block-size: 40px;
+  padding: var(--espace-1) var(--espace-4);
+  box-sizing: border-box;
+}
+.airvpn-rangee:has(.airvpn-bouton) { padding-block: 0; }
+.airvpn-rangee :is(dt, dd) { margin: 0; min-inline-size: 0; }
+.airvpn-rangee dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--espace-1) var(--espace-2);
+  color: var(--texte-secondaire);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+/* États et charge : forme + mot (socle) ; la barre de charge reste courte pour laisser le chiffre lisible. */
+.airvpn-fenetre .viz-etat { font-size: inherit; }
+.airvpn-charge { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--espace-1) var(--espace-2); }
+.airvpn-charge .viz-capacite { flex: none; inline-size: 64px; block-size: 6px; }
+.airvpn-chiffre { color: var(--texte-principal); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.airvpn-bouton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: var(--cible-tactile, var(--cible));
+  min-block-size: var(--cible-tactile, var(--cible));
+  padding-inline: var(--espace-3);
+  border: 0;
+  border-radius: var(--rayon-pilule);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.airvpn-bouton:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* Le bouton s’aligne sur les valeurs de la colonne : son retrait intérieur déborde dans la marge de la ligne. */
+.airvpn-sortie .airvpn-bouton { margin-inline-end: calc(-1 * var(--espace-3)); }
+.airvpn-sortie { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--espace-1); }
+.airvpn-sortie > span { color: var(--texte-principal); overflow-wrap: anywhere; }
+
+.airvpn-adresses summary {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--cible-tactile, var(--cible));
+  padding-inline: var(--espace-4);
+  color: var(--accent);
+  list-style: none;
+  cursor: pointer;
+}
+/* Chevron dessiné en CSS (le marqueur natif disparaît avec display: flex) ; il pivote à l’ouverture. */
+.airvpn-adresses summary::-webkit-details-marker { display: none; }
+.airvpn-adresses summary::after {
+  content: '';
+  inline-size: 7px;
+  block-size: 7px;
+  margin-inline-start: auto;
+  border: solid var(--texte-tertiaire);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.airvpn-adresses[open] summary::after { transform: rotate(45deg); }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduire-animations) .airvpn-adresses summary::after { transition: transform var(--duree-appui, .15s) ease-out; }
+}
+.airvpn-adresses > dl { padding-block-end: var(--espace-1); }
+
+/* Débits : chiffre actuel et volume, puis la mini-courbe du socle dans l’accent AirVPN. */
+.airvpn-debit { display: grid; gap: var(--espace-1); padding: var(--espace-2) var(--espace-4); }
+.airvpn-debit-tete { display: flex; align-items: baseline; justify-content: space-between; gap: var(--espace-2); }
+
+/* Autres appareils : une ligne de liste par session (nom et charge, puis détails en texte secondaire). */
+.airvpn-sessions { display: grid; margin: 0; padding: 0; list-style: none; }
+.airvpn-session {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px var(--espace-3);
+  padding: var(--espace-2) var(--espace-4);
+}
+.airvpn-session-nom { font-weight: 600; overflow-wrap: anywhere; }
+.airvpn-session-details { grid-column: 1 / -1; color: var(--texte-secondaire); font-size: var(--texte-widget); overflow-wrap: anywhere; }
+
+.airvpn-erreur {
+  grid-column: 1 / -1;
+  display: grid;
+  justify-items: center;
+  gap: var(--espace-2);
+  padding: var(--espace-6) var(--espace-4);
+  text-align: center;
+}
+.airvpn-erreur p { margin: 0; }
+
+.airvpn-pied { padding: 0 var(--espace-6) var(--espace-3); }
+.airvpn-pied:has(.airvpn-releve:empty) { display: none; }
+.airvpn-releve { margin: 0; color: var(--texte-secondaire); font-size: var(--texte-widget); }
+
+@container airvpn (max-width: 600px) {
+  .airvpn-pied { padding-inline: var(--espace-4); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .airvpn-barre { background: var(--commande-opaque); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+body.transparence-reduite .airvpn-barre { background: var(--commande-opaque); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-contrast: more) {
+  .airvpn-fenetre { --filet-couleur: var(--contour-fort); }
+}

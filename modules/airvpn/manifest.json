@@ -1,0 +1,13 @@
+{
+  "id": "airvpn",
+  "nom": "AirVPN",
+  "portee": "privee",
+  "sessionReelle": true,
+  "categorie": "Utilitaires",
+  "sousTitre": "Tunnel Gluetun et compte AirVPN",
+  "description": "État du VPN, sessions actives, abonnement et charge des serveurs.",
+  "prerequis": ["Gluetun configuré pour le tunnel", "Clé d’API AirVPN pour les données du compte"],
+  "donnees": ["Adresse publique du tunnel", "Sessions actives et expiration de l’abonnement"],
+  "emplacementDonnees": "Gluetun, AirVPN et coffre chiffré Iportail",
+  "accesReseau": ["API de contrôle Gluetun sur le réseau local", "API officielle AirVPN en HTTPS"]
+}

@@ -1,0 +1,193 @@
+import { isIP } from 'node:net';
+import { creerClient } from '../medias/http.js';
+import { contexteCollecte, signalCollecte } from './annulation.js';
+import { noterReleve } from '../releve.js';
+
+export { signalCollecte };
+
+const DATE_PARIS = new Intl.DateTimeFormat('fr-CA', {
+  timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+export function jourParis(date = Date.now()) {
+  return DATE_PARIS.format(date);
+}
+
+export function decalerJour(jour, decalage) {
+  const date = new Date(jour + 'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate() + decalage);
+  return date.toISOString().slice(0, 10);
+}
+
+export function nombre(valeur) {
+  if (typeof valeur === 'string' && /^-?\d+(?:\.\d+)?$/.test(valeur.trim())) valeur = Number(valeur);
+  return typeof valeur === 'number' && Number.isFinite(valeur) ? valeur : null;
+}
+
+// Les deux tests ci-dessous remplacent deux morceaux de l'ancienne expression unique
+// (`\b[a-z][a-z0-9+.-]*:\/\/` et `\b[\w.-]+\.(?:local|internal|localhost|lan)\b`) avec EXACTEMENT le même résultat,
+// mais en temps linéaire : l'expression revenait en arrière depuis chaque début de mot, si bien qu'un titre
+// hostile de 128 000 caractères (« a.a.a… ») bloquait tout le portail plus de 10 secondes (revue du 26/11/2026).
+const MOT = /\w/;
+const SCHEMA = /[a-z0-9+.-]/i;
+const LETTRE = /[a-z]/i;
+
+// Vrai si un « schéma:// » précède un « :// » : une lettre en début de mot, puis des [a-z0-9+.-], puis « :// ».
+function contientSchema(texte) {
+  for (let i = texte.indexOf('://'); i !== -1; i = texte.indexOf('://', i + 1)) {
+    // On remonte la suite de caractères de schéma collée au « :// ». Ces suites ne se chevauchent pas
+    // (« : » n'en fait pas partie) : le parcours total reste linéaire.
+    for (let j = i - 1; j >= 0 && SCHEMA.test(texte[j]); j--) {
+      // Une lettre en début de mot (\b) : le caractère précédent n'est pas un caractère de mot.
+      if (LETTRE.test(texte[j]) && (j === 0 || !MOT.test(texte[j - 1]))) return true;
+    }
+  }
+  return false;
+}
+
+// Vrai si un mot fait de [\w.-] se termine par .local, .internal, .localhost ou .lan (avec un caractère de mot avant).
+const SUFFIXE_LOCAL = /\.(?:localhost|local|internal|lan)(?!\w)/i;
+function contientNomLocal(texte) {
+  for (const mot of texte.split(/[^\w.-]+/)) {
+    // Le début de mot (\b) exigé avant [\w.-]+ revient à : au moins un caractère de mot avant le suffixe.
+    const debut = mot.search(MOT);
+    if (debut !== -1 && SUFFIXE_LOCAL.test(mot.slice(debut + 1))) return true;
+  }
+  return false;
+}
+
+export function textePublic(valeur, secret) {
+  if (typeof valeur !== 'string') return '';
+  const texte = valeur.trim();
+  if (secret && (texte.includes(secret) || texte.includes(encodeURIComponent(secret)))) return '';
+  // Écarte une valeur entière si elle ressemble à une adresse ou à un chemin.
+  if (contientSchema(texte) || contientNomLocal(texte)
+      || /(?:^|\s)[./~]*\/|\\|(?:^|[\s(/])(?:localhost|[\w.-]+):\d+\b|\b(?:\d{1,3}\.){3}\d{1,3}\b/i.test(texte)) {
+    return '';
+  }
+  if ((texte.match(/[\da-f:.]+(?:%[\w.-]+)?/gi) ?? []).some((mot) => isIP(mot) === 6)) return '';
+  return texte.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 160);
+}
+
+export function clientConfigure(adresse, fichier, valeur, options = {}) {
+  if (!adresse && !fichier && !valeur?.trim()) return null;
+  const ouvrir = creerClient(adresse, fichier, valeur, options);
+  // Une configuration partielle doit apparaître comme une panne du service.
+  return ouvrir ?? (() => { throw new Error('Configuration incomplète'); });
+}
+
+// Cache partagé de toutes les sources de widgets (mécanisme commun, généralisé après #456).
+// - La dernière valeur connue est servie immédiatement, même expirée ; le renouvellement part en arrière-plan.
+// - Une seule collecte est en vol par source : les widgets qui se réveillent ensemble partagent la même requête.
+// - Le tout premier chargement est borné par `delaiMax` : au-delà, le widget reçoit 503 sans interrompre la collecte,
+//   dont le résultat servira à la requête suivante (délai borné, mais aucune collecte perdue).
+// - Au-delà de `ageMax` sans succès, la dernière valeur n'est plus servie : une panne durable donne 503, jamais un état périmé.
+// `enFond: false` conserve l'ancien comportement bloquant pour les rares sources qui exigent une valeur fraîche
+// (caméra, sonde VPN de supervision).
+const AGE_MAX_SUPPLEMENT = 10 * 60_000;
+const DELAI_MAX_PREMIER_RENDU = 10_000;
+
+// Cycle de vie des collectes. À la fermeture : `suspendreSources` empêche toute nouvelle collecte (un relevé
+// encore valable reste servi), `attendreSources` laisse finir celles en vol, puis `annulerSources` interrompt
+// celles qui restent. Une collecte annulée ne modifie plus le cache et ne journalise rien.
+// Chaque collecte s'exécute avec son signal d'annulation, lisible par `signalCollecte()` (clients HTTP, écritures),
+// sans changer la signature des sources.
+let collectesSuspendues = false;
+let controleurArret = new AbortController();
+const collectesEnVol = new Set();
+export function suspendreSources() { collectesSuspendues = true; }
+export function reprendreSources() {
+  collectesSuspendues = false;
+  if (controleurArret.signal.aborted) controleurArret = new AbortController();
+}
+export function annulerSources() {
+  collectesSuspendues = true;
+  controleurArret.abort(Object.assign(new Error('Source arrêtée'), { statut: 503 }));
+}
+export async function attendreSources(limite = 5_000) {
+  const fin = Date.now() + limite;
+  while (collectesEnVol.size && Date.now() < fin) {
+    await Promise.race([
+      Promise.allSettled([...collectesEnVol]),
+      new Promise((resoudre) => { const minuteur = setTimeout(resoudre, 50); minuteur?.unref?.(); }),
+    ]);
+  }
+}
+
+export function cacheSource(charger, signaler, {
+  enFond = true, duree = 30_000, ageMax = duree + AGE_MAX_SUPPLEMENT, reessai = duree, horloge = Date.now,
+  delaiMax = DELAI_MAX_PREMIER_RENDU,
+  erreurPublique = () => Object.assign(new Error('Source de widget indisponible'), { statut: 503 }),
+} = {}) {
+  let cache, enCours, erreur, expiration = -Infinity, mesure = -Infinity, prochainJournal = -Infinity;
+
+  function relire() {
+    if (enCours) return enCours;
+    if (collectesSuspendues) return null;
+    const signal = controleurArret.signal;
+    let surAnnulation;
+    const annulee = new Promise((_, rejeter) => {
+      surAnnulation = () => rejeter(signal.reason);
+      signal.addEventListener('abort', surAnnulation, { once: true });
+    });
+    const collecte = contexteCollecte.run(signal, () => Promise.resolve().then(charger));
+    const promesse = Promise.race([collecte, annulee]).then((valeur) => {
+      if (signal.aborted) return;
+      cache = valeur;
+      mesure = horloge();
+      expiration = mesure + duree;
+      erreur = undefined;
+    }).catch((cause) => {
+      if (signal.aborted) return;
+      const t = horloge();
+      erreur = erreurPublique(cause);
+      expiration = t + Math.max(duree, reessai, Number.isFinite(cause?.reessaiMs) ? cause.reessaiMs : 0);
+      if (t >= prochainJournal) {
+        prochainJournal = t + 600_000;
+        try { signaler?.(); } catch { /* Le journal ne change pas le résultat. */ }
+      }
+    }).finally(() => {
+      signal.removeEventListener('abort', surAnnulation);
+      enCours = null;
+      collectesEnVol.delete(promesse);
+    });
+    enCours = promesse;
+    collectesEnVol.add(promesse);
+    return promesse;
+  }
+
+  // Attente bornée : la collecte continue en fond et remplira le cache pour la requête suivante.
+  function attendreAuPlus(promesse) {
+    if (!Number.isFinite(delaiMax) || delaiMax <= 0) return promesse;
+    let minuteur;
+    const garde = new Promise((_, rejeter) => {
+      // `preparation` : la collecte continue ; la route invite le navigateur à revenir vite (#529).
+      minuteur = setTimeout(() => rejeter(Object.assign(new Error('Source de widget indisponible'),
+        { statut: 503, preparation: true })), delaiMax);
+      minuteur?.unref?.();
+    });
+    return Promise.race([promesse, garde]).finally(() => clearTimeout(minuteur));
+  }
+
+  // Chaque relevé servi est noté avec son âge et l'échec éventuel de la dernière collecte (voir server/releve.js).
+  const servir = () => {
+    noterReleve({ mesure, cycle: duree, echec: erreur != null }, horloge());
+    return cache;
+  };
+  const lire = async () => {
+    const t = horloge();
+    const servable = () => cache != null && (!erreur || (enFond && horloge() - mesure < ageMax));
+    if (t >= expiration) {
+      const lecture = relire();
+      if (enFond && servable()) return servir();
+      if (lecture) await attendreAuPlus(lecture);
+    }
+    if (servable()) return servir();
+    throw erreur ?? erreurPublique();
+  };
+  // Le diagnostic (et les rares appelants qui ont besoin d'un état frais) peut attendre la collecte en cours
+  // et savoir si la dernière tentative a échoué, sans relancer une requête supplémentaire.
+  lire.echec = () => erreur != null;
+  lire.attendre = () => enCours ?? Promise.resolve();
+  return lire;
+}

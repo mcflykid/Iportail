@@ -1,0 +1,52 @@
+{
+  "id": "seerr",
+  "nom": "Seerr",
+  "categorie": "Médias",
+  "icone": "seerr",
+  "description": "Demandes classées par état.",
+  "acces": [
+    {
+      "id": "cle",
+      "libelle": "Clé API",
+      "secret": true,
+      "aide": "Utiliser une clé de lecture seule."
+    }
+  ],
+  "connexion": {
+    "type": "entete-cle",
+    "champ": "cle",
+    "entete": "X-Api-Key"
+  },
+  "requetes": [
+    {
+      "id": "demandes",
+      "chemin": "/api/v1/request/count"
+    }
+  ],
+  "champs": [
+    {
+      "libelle": "En attente",
+      "requete": "demandes",
+      "chemin": "pending",
+      "format": "nombre"
+    },
+    {
+      "libelle": "Validées",
+      "requete": "demandes",
+      "chemin": "approved",
+      "format": "nombre"
+    },
+    {
+      "libelle": "Complétées",
+      "requete": "demandes",
+      "chemin": "completed",
+      "format": "nombre",
+      "cheminSecours": "available"
+    }
+  ],
+  "tailles": [
+    "moyen",
+    "grand"
+  ],
+  "port": 5055
+}

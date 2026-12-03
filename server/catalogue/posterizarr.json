@@ -1,0 +1,44 @@
+{
+  "id": "posterizarr",
+  "nom": "Posterizarr",
+  "categorie": "Médias",
+  "icone": "posterizarr",
+  "description": "Nombre d’affiches et de saisons gérées.",
+  "acces": [
+    {
+      "id": "cle",
+      "libelle": "Clé API",
+      "secret": true,
+      "aide": "Utiliser une clé de lecture seule."
+    }
+  ],
+  "connexion": {
+    "type": "entete-cle",
+    "champ": "cle",
+    "entete": "X-Api-Key"
+  },
+  "requetes": [
+    {
+      "id": "stockage",
+      "chemin": "/api/assets/stats"
+    }
+  ],
+  "champs": [
+    {
+      "libelle": "Affiches",
+      "requete": "stockage",
+      "chemin": "stats.posters",
+      "format": "nombre"
+    },
+    {
+      "libelle": "Saisons",
+      "requete": "stockage",
+      "chemin": "stats.seasons",
+      "format": "nombre"
+    }
+  ],
+  "tailles": [
+    "moyen",
+    "grand"
+  ]
+}

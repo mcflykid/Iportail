@@ -1,0 +1,59 @@
+# Crédits des icônes de services
+
+Les fichiers d’origine ont été récupérés auprès des projets et des marques. Le nettoyage des SVG retire les données d’éditeur et les références distantes. Les PNG ajoutent une marge et un fond de thème. Les couleurs et les proportions des signes officiels sont conservées.
+
+Les licences de dépôt ci-dessous documentent l’origine des images. Les marques restent la propriété de leurs titulaires. Les liens permettent de vérifier les règles propres à chaque projet avant une diffusion.
+
+| Service | Source du fichier | Licence ou conditions |
+| --- | --- | --- |
+| adguard-home | [favicon.svg](https://raw.githubusercontent.com/AdguardTeam/AdGuardHome/069dd70115cc8df8bc15c68dd692b2cef634a8c1/client_v2/public/assets/favicon.svg) | [GPL-3.0](https://github.com/AdguardTeam/AdGuardHome/blob/master/LICENSE.txt) |
+| agregarr | [os_icon.svg](https://raw.githubusercontent.com/agregarr/agregarr/4a101503a89ebfbb3d8ba63445f87053b11b991a/public/os_icon.svg) | [GPL-3.0](https://github.com/agregarr/agregarr/blob/develop/LICENSE) |
+| audiobookshelf | [icon.svg](https://raw.githubusercontent.com/advplyr/audiobookshelf/ebd03c908604ac042efe71b35dc03483cee8ac80/client/static/icon.svg) | [GPL-3.0](https://github.com/advplyr/audiobookshelf/blob/master/LICENSE) |
+| bazarr | [logo128.png](https://raw.githubusercontent.com/morpheus65535/bazarr/bfe4593b04caa16eb4a09c2a233777b0bd7723b6/frontend/public/images/logo128.png) | [GPL-3.0](https://github.com/morpheus65535/bazarr/blob/master/LICENSE) |
+| beszel | [icon.svg](https://raw.githubusercontent.com/henrygd/beszel/9305992e7c1fde03942f1a7992c61a6011b5e812/internal/site/public/static/icon.svg) | [MIT](https://github.com/henrygd/beszel/blob/main/LICENSE) |
+| filebrowser | [icon.svg](https://raw.githubusercontent.com/filebrowser/filebrowser/833d908884d5c801f30f5c098d7977177eb3a36b/branding/icon.svg) | [Apache-2.0](https://github.com/filebrowser/filebrowser/blob/master/LICENSE) |
+| freshrss | [icon.svg](https://raw.githubusercontent.com/FreshRSS/FreshRSS/0abfe20385b7e87eedad4198629b537ade245886/p/themes/icons/icon.svg) | [AGPL-3.0](https://github.com/FreshRSS/FreshRSS/blob/edge/LICENSE.txt) |
+| frigate | [favicon.svg](https://raw.githubusercontent.com/blakeblackshear/frigate/31038a9e14a61821420934ca8615c4f037bad21c/web/images/branding/favicon.svg) | [MIT](https://github.com/blakeblackshear/frigate/blob/dev/LICENSE) |
+| gluetun | [logo_256.png](https://raw.githubusercontent.com/passteque/gluetun/809600f56f2215e0fe8cddd85fc0874bba2e450c/doc/logo_256.png) | [MIT](https://github.com/passteque/gluetun/blob/master/LICENSE) |
+| cross-seed | [Favicon SVG officiel](https://github.com/cross-seed/cross-seed/blob/4f86d0a8cf5d3e8022ae3ac1717ba5a5eef9a032/cross-seed.org/static/img/favicon.svg) | [Apache-2.0](licences/cross-seed.txt). Pictogramme extrait du cadre du favicon. Les couleurs de la feuille de style sont reportées dans les formes. |
+| flaresolverr | [PNG officiel](https://github.com/FlareSolverr/FlareSolverr/blob/cc2224b21e31c09a713eb25690a8e8dcdf50d8d8/resources/flaresolverr_logo.png) | [MIT](licences/flaresolverr.txt). PNG réencodé avant production des variantes. |
+| imagemaid | [PNG officiel](https://github.com/Kometa-Team/ImageMaid/blob/fae0f502458152e63404471cde32372cf356b74b/.github/logo.png) | [MIT](licences/imagemaid.txt). PNG réencodé avant production des variantes. |
+| profilarr-parser | [Logo officiel Profilarr](https://github.com/Dictionarry-Hub/profilarr/blob/db69167b995cc60be277976dedebbd884a46eca7/src/lib/client/assets/logo-512.png) | [AGPL-3.0](licences/profilarr-parser.txt). Le Parser est un composant du même projet et utilise son logo. PNG réencodé avant production des variantes. |
+| healthchecks | [favicon.svg](https://raw.githubusercontent.com/healthchecks/healthchecks/9fc1695a25d2dfca8ae6b2f1948f297c3b26e1ac/static/img/favicon.svg) | [BSD-3-Clause](https://github.com/healthchecks/healthchecks/blob/master/LICENSE) |
+| immich | [immich-logo.svg](https://raw.githubusercontent.com/immich-app/immich/fdb3d017847ecca2eaaed331ecfc727379eb5275/design/immich-logo.svg) | [AGPL-3.0](https://github.com/immich-app/immich/blob/main/LICENSE) |
+| jellyfin | [jellyfin-icon--color-on-light.svg](https://raw.githubusercontent.com/jellyfin/jellyfin-ux/69a2b7b1237732a134dd501ff55b9404cf2d1601/logos/SVG/jellyfin-icon--color-on-light.svg), [jellyfin-icon--color-on-dark.svg](https://raw.githubusercontent.com/jellyfin/jellyfin-ux/69a2b7b1237732a134dd501ff55b9404cf2d1601/logos/SVG/jellyfin-icon--color-on-dark.svg) | Contributeurs Jellyfin. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Les exports reprennent cette licence. [Consignes de marque](https://jellyfin.org/docs/general/contributing/branding/). |
+| kavita | [kavita.svg](https://raw.githubusercontent.com/Kareadita/Kavita/7fcf1085a5355a8c592d17adcfbb28b69276ae40/Logo/kavita.svg) | [GPL-3.0](https://github.com/Kareadita/Kavita/blob/develop/LICENSE) |
+| komga | [komga-color.svg](https://raw.githubusercontent.com/gotson/komga/da85ce5dd8288f58c259932537f8acdce1216775/komga-tray/src/main/resources/icons/komga-color.svg) | [MIT](https://github.com/gotson/komga/blob/master/LICENSE) |
+| lidarr | [1024.png](https://raw.githubusercontent.com/Lidarr/Lidarr/fddd87f9a2eef3d5abfc6173d62cae15e41926ba/Logo/1024.png) | [GPL-3.0](https://github.com/Lidarr/Lidarr/blob/develop/LICENSE.md) |
+| nginx-proxy-manager | [logo-no-text.svg](https://raw.githubusercontent.com/NginxProxyManager/nginx-proxy-manager/ed29cccd26422e5cc7118251f87d707737ba856f/frontend/public/images/logo-no-text.svg) | [MIT](https://github.com/NginxProxyManager/nginx-proxy-manager/blob/develop/LICENSE) |
+| octoprint | [logo.png](https://raw.githubusercontent.com/OctoPrint/OctoPrint/fd4f94786385e48a55554a19c1e3054475fcd9c1/src/octoprint/static/img/logo.png) | [AGPL-3.0](https://github.com/OctoPrint/OctoPrint/blob/dev/LICENSE.txt) |
+| portainer | [logomark.svg](https://raw.githubusercontent.com/portainer/portainer/38342f636cda0547b2bb8e57cbc1639b5d9f1ba0/app/assets/ico/logomark.svg) | [Zlib](https://github.com/portainer/portainer/blob/release/2.45/LICENSE) |
+| posterizarr | [logo.png](https://raw.githubusercontent.com/fscorrupt/posterizarr/639b24966627895bc2bcf266dc715dde162f90b3/webui/frontend/public/logo.png) | [GPL-3.0](https://github.com/fscorrupt/posterizarr/blob/main/LICENSE) |
+| profilarr | [logo.svg](https://raw.githubusercontent.com/Dictionarry-Hub/profilarr/db69167b995cc60be277976dedebbd884a46eca7/src/lib/client/assets/logo.svg) | [AGPL-3.0](https://github.com/Dictionarry-Hub/profilarr/blob/develop/LICENSE) |
+| prometheus | [prometheus-logo.svg](https://raw.githubusercontent.com/prometheus/docs/9124693ff7c4fbd447c53af355dfd7c224a8f7c0/src/assets/prometheus-logo.svg) | [Apache-2.0](https://github.com/prometheus/docs/blob/main/LICENSE) |
+| prowlarr | [Prowlarr.svg](https://raw.githubusercontent.com/Prowlarr/Prowlarr/f09eaa820b68a95e950258909d684f74f20aa19a/Logo/Prowlarr.svg) | [GPL-3.0](https://github.com/Prowlarr/Prowlarr/blob/develop/LICENSE) |
+| qbittorrent | [qbittorrent.svg](https://raw.githubusercontent.com/qbittorrent/qBittorrent/7502f6cfa6d62579a8ec372d068bde0b947a28c8/dist/unix/menuicons/scalable/apps/qbittorrent.svg) | [Conditions du projet](https://github.com/qbittorrent/qBittorrent/blob/master/COPYING) |
+| radarr | [Radarr.svg](https://raw.githubusercontent.com/Radarr/Radarr/d20831d75aa22254b2b56575b8655c1e2c74aa7b/Logo/Radarr.svg) | [GPL-3.0](https://github.com/Radarr/Radarr/blob/develop/LICENSE) |
+| seerr | [os_icon.svg](https://raw.githubusercontent.com/seerr-team/seerr/0e6b5532640530dc1277bc571a94a8fd2fdf149d/public/os_icon.svg) | [MIT](https://github.com/seerr-team/seerr/blob/develop/LICENSE) |
+| sonarr | [Sonarr.svg](https://raw.githubusercontent.com/Sonarr/Sonarr/03f822c78293981e6e1459fbce59d11476b2107f/Logo/Sonarr.svg) | [GPL-3.0](https://github.com/Sonarr/Sonarr/blob/develop/LICENSE.md) |
+| syncthing | [logo-only.svg](https://raw.githubusercontent.com/syncthing/syncthing/76540b6d21c800b81bfd464459ee464b986a3bf3/assets/logo-only.svg) | [MPL-2.0](https://github.com/syncthing/syncthing/blob/main/LICENSE) |
+| tautulli | [logo-circle.svg](https://raw.githubusercontent.com/Tautulli/Tautulli/cbe1427062e249ddfefaa07ba85f99f1191778d0/data/interfaces/default/images/logo-circle.svg) | [GPL-3.0](https://github.com/Tautulli/Tautulli/blob/nightly/LICENSE) |
+| traefik | [traefikproxy-icon-color.png](https://raw.githubusercontent.com/traefik/traefik/8fcaa7cda47c139b76e02ab3d115c168d093ac04/docs/content/assets/img/traefikproxy-icon-color.png) | [MIT](https://github.com/traefik/traefik/blob/master/LICENSE.md) |
+| uptimekuma | [icon.svg](https://raw.githubusercontent.com/louislam/uptime-kuma/41b269030fa0a2c661492e8001bf2067535688d1/public/icon.svg) | [MIT](https://github.com/louislam/uptime-kuma/blob/master/LICENSE) |
+| Home Assistant | [Kit officiel](https://github.com/home-assistant/assets/tree/master/logo), versions couleur sur blanc et monochrome sur noir | Marque de l’Open Home Foundation. [Guide officiel](https://contributors.home-assistant.io/brand/name-and-logo/). L’usage commercial demande une autorisation écrite. |
+
+## Pictogrammes génériques depuis la 0.2.39
+
+Dockhand, Pi-hole et Gotify utilisent les dessins Iportail des familles Serveur, Automatisation et Utilitaires. Les liens suivants documentent la provenance des visuels officiels retirés.
+
+| Service | Source du précédent visuel | Licence ou conditions |
+| --- | --- | --- |
+| dockhand | [dockhand-mark.svg](https://raw.githubusercontent.com/Finsys/dockhand/d56b70ecebc0bee985355d8684717ae41ba60242/static/dockhand-mark.svg) | [Conditions du projet](https://github.com/Finsys/dockhand/blob/main/LICENSE.md) |
+| gotify | [logo.png](https://raw.githubusercontent.com/gotify/website/9a0af6109866fde80b46dd04ffcb025f4623298f/public/img/logo.png) | [Dépôt officiel](https://github.com/gotify/website), aucune licence distincte indiquée pour ce visuel. |
+| pihole | [logo.svg](https://raw.githubusercontent.com/pi-hole/web/fb699c4e3fd6965d1c9a5253250d8a9b3c6f7a0e/img/logo.svg) | [Conditions du projet](https://github.com/pi-hole/web/blob/master/LICENSE) |
+
+## Dessins Iportail
+
+Plex, Grafana, Nextcloud, Proxmox, Emby, Cloudflare Tunnel, Netgear et Speedtest utilisent des pictogrammes de l’étude. Pour Plex, le cercle et le triangle indiquent la lecture. Les conditions publiées par Plex demandent une autorisation écrite pour son logo. Les chartes Grafana, Nextcloud et Proxmox encadrent également l’utilisation du logo selon la destination du lien ou la nature de l’application.
+
+[Plex](https://www.plex.tv/press/brand/) · [Grafana](https://grafana.com/trademark-policy/) · [Nextcloud](https://nextcloud.com/trademarks/) · [Proxmox](https://proxmox.com/en/about/company-details/media-kit) · [Emby](https://emby.media/terms.html) · [Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) · [Netgear](https://support.netgear.com/support/product/gs308e) · [Speedtest](https://www.speedtest.net/)

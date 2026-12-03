@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#7a8a8a">
+  <title>Serveur</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Serveur">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" type="image/png" href="/assets/icons/portail.png">
+  <link rel="apple-touch-icon" href="/assets/icons/portail.png">
+  <link rel="stylesheet" href="/app/jetons.css">
+  <link rel="stylesheet" href="/app/style.css">
+  <link rel="stylesheet" href="/app/infobulles-disques.css">
+  <link rel="stylesheet" href="/app/widget-lecture.css">
+  <link rel="stylesheet" href="/app/centre-controle.css">
+  <link rel="stylesheet" href="/app/ecran-verrouille.css">
+  <link rel="stylesheet" href="/app/apps-apparence.css">
+  <script type="module" src="/app/main.js"></script>
+</head>
+<body>
+  <div id="ecran">
+    <div id="fond" aria-hidden="true"></div>
+    <div id="fond-prive" aria-hidden="true"></div>
+    <div id="statut" aria-hidden="true"><span id="st-heure"></span><span id="st-date"></span></div>
+    <button id="cadenas" type="button" hidden aria-label="Modifier l’écran d’accueil (déverrouiller)"></button>
+    <button id="ouvrir-recherche" type="button" aria-label="Rechercher dans le portail" aria-keyshortcuts="/ Control+Space Meta+Space" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg>
+    </button>
+    <main id="pages" tabindex="-1" aria-label="Iportail"></main>
+    <button id="page-precedente" class="page-fleche" type="button" aria-label="Page précédente" aria-controls="pages" hidden><span aria-hidden="true">‹</span></button>
+    <button id="page-suivante" class="page-fleche" type="button" aria-label="Page suivante" aria-controls="pages" hidden><span aria-hidden="true">›</span></button>
+    <nav id="points" aria-label="Pages"></nav>
+    <footer id="dock" aria-label="Dock"></footer>
+    <div id="dossier" hidden></div>
+  </div>
+  <div id="connexion" hidden></div>
+  <noscript><p class="sans-js">Ce portail a besoin de JavaScript.</p></noscript>
+</body>
+</html>

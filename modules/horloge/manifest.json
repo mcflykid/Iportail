@@ -1,0 +1,19 @@
+{
+  "id": "horloge",
+  "nom": "Horloge",
+  "portee": "publique",
+  "libelle": "Horloge",
+  "categorie": "Utilitaires",
+  "description": "Horloge, fuseaux horaires et minuteur.",
+  "widgets": [
+    "Horloge"
+  ],
+  "sousTitre": "Heures locales et fuseaux horaires",
+  "donnees": [
+    "Fuseaux et préférences d’affichage"
+  ],
+  "emplacementDonnees": "Disposition et navigateur",
+  "accesReseau": [
+    "Aucun accès réseau requis par l’app"
+  ]
+}

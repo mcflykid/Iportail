@@ -1,0 +1,23 @@
+{
+  "id": "actualites",
+  "indispensable": true,
+  "nom": "Actualités",
+  "portee": "publique",
+  "libelle": "Actualités",
+  "categorie": "Information",
+  "description": "Flux d’actualités du portail, avec lecture des articles et widgets d’aperçu.",
+  "prerequis": [
+    "Au moins une source d’actualités à ajouter dans l’app"
+  ],
+  "widgets": [
+    "Actualités (aperçu)"
+  ],
+  "sousTitre": "Vos flux, favoris et articles à lire",
+  "donnees": [
+    "Abonnements, articles et états de lecture"
+  ],
+  "emplacementDonnees": "Base Actualités dans le volume Iportail",
+  "accesReseau": [
+    "Sites des flux et de leurs images"
+  ]
+}

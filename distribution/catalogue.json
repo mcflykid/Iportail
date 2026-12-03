@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "paquets": [
+    {
+      "id": "guide",
+      "version": "1.1.0",
+      "sha256": "5c2695a11f0b81fedcc391bf174068a6865fee22ccab8487986543176de9a554"
+    },
+    {
+      "id": "hp",
+      "version": "1.0.0",
+      "sha256": "01e1964449c5d824604daf71540f9f436f764dcdb623bc91bf3fe9d346ac5e46"
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import paquet from '../package.json' with { type: 'json' };
+import modele from './exemples/catalogue.json' with { type: 'json' };
+import { valider, projectionPublique } from '../server/disposition.js';
+import { creerApplication } from './serveur-fixture.mjs';
+import { appsRecentes } from '../web/public/bibliotheque.js';
+
+test('les anciennes dispositions gardent leurs comportements après lecture et nouvelle sauvegarde', () => {
+  const resultat = valider(modele);
+  assert.equal(resultat.ok, true);
+  const d = resultat.disposition;
+  assert.deepEqual(d.reglages.recherche, { suggestions: 0, recentes: false, apps: true, serveur: true, pages: true });
+  assert.deepEqual(d.reglages.multitache, { mode: 'fenetres', doubleClic: false });
+  assert.equal(d.reglages.dock.recentes, false);
+  assert.equal(d.reglages.accueil.bibliothequeSeulement, false);
+  assert.deepEqual(valider(d).disposition, d);
+  assert.ok(!Object.hasOwn(projectionPublique(d), 'creditsReglages'));
+});
+
+test('chaque préférence est typée et les préférences d’affichage sont projetées', () => {
+  const valide = {
+    accueil: { bibliothequeSeulement: true },
+    dock: { bibliotheque: false, recentes: true, masquer: true },
+    icones: { pastillesBibliotheque: false },
+    recherche: { suggestions: 8, recentes: true, apps: false, serveur: false, pages: false },
+    multitache: { mode: 'plein-ecran', doubleClic: true },
+  };
+  const suite = (reglages) => valider({ ...modele, reglages: { ...modele.reglages, ...reglages } });
+  const resultat = suite(valide);
+  assert.equal(resultat.ok, true);
+  for (const [groupe, options] of Object.entries(valide)) {
+    for (const [cle, valeur] of Object.entries(options)) {
+      assert.equal(projectionPublique(resultat.disposition).reglages[groupe][cle], valeur);
+      assert.equal(suite({ [groupe]: { [cle]: 'invalide' } }).ok, false, cle);
+    }
+  }
+  for (const recherche of [null, [], { suggestions: -1 }, { suggestions: 9 }, { suggestions: 2.5 }]) {
+    assert.equal(suite({ recherche }).ok, false);
+  }
+});
+
+test('le Dock ignore les apps invisibles, supprimées et déjà épinglées', () => {
+  const recentes = ['privee', 'epinglee', 'supprimee', 'b', 'b', 'a', 'c'];
+  const autorisees = new Set(['a', 'b', 'c', 'epinglee']);
+  assert.deepEqual(appsRecentes(autorisees, ['epinglee'], recentes), ['b', 'a', 'c']);
+  assert.deepEqual(appsRecentes(new Set(), [], recentes), []);
+});
+
+// Appel du véritable routeur avec un transport mémoire, utilisable sans ouverture de port.
+function requete(serveur, url, cookie, method = 'GET') {
+  const req = { url, method, headers: { host: 'localhost', ...(cookie && { cookie }) }, socket: { remoteAddress: '127.0.0.1' } };
+  const entetes = {};
+  return new Promise((resolve, reject) => {
+    const res = {
+      setHeader(nom, valeur) { entetes[nom.toLowerCase()] = valeur; },
+      writeHead(statut, extra) {
+        this.statut = statut;
+        for (const [nom, valeur] of Object.entries(extra || {})) this.setHeader(nom, valeur);
+      },
+      end(corps) { resolve({ statut: this.statut, entetes, donnees: corps ? JSON.parse(corps) : null }); },
+    };
+    serveur.listeners('request')[0](req, res).catch(reject);
+  });
+}
+
+test('Informations exige un cookie valide et renvoie uniquement les données prévues', async (t) => {
+  const dossierDonnees = await mkdtemp(join(tmpdir(), 'portail-infos-'));
+  const app = creerApplication({ dossierDonnees, role: 'tout', env: { DEV: '1', AUTH_DESACTIVEE: '1' }, journal() {} });
+  t.after(async () => {
+    await app.supervision.arreter();
+    await rm(dossierDonnees, { force: true, recursive: true });
+  });
+  await writeFile(join(dossierDonnees, 'echantillon'), 'octets-fictifs');
+  await symlink('/dev/zero', join(dossierDonnees, 'lien-fictif'));
+  const chemin = '/admin/api/prive/informations';
+  const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;
+  const refus = await requete(app.admin, chemin);
+  assert.equal(refus.statut, 401);
+  assert.equal(refus.entetes['cache-control'], 'no-store');
+  assert.equal((await requete(app.publique, chemin, cookie)).statut, 404);
+  assert.equal((await requete(app.admin, chemin, cookie, 'HEAD')).statut, 404);
+  const rep = await requete(app.admin, chemin, cookie);
+  assert.equal(rep.statut, 200);
+  assert.equal(rep.entetes['cache-control'], 'no-store');
+  assert.match(rep.entetes['content-security-policy'], /style-src 'self'/);
+  assert.equal(rep.donnees.nom, 'Iportail');
+  assert.equal(rep.donnees.version, paquet.version);
+  assert.equal(rep.donnees.pages, modele.pages.length);
+  assert.equal(rep.donnees.apps, Object.keys(modele.apps).length);
+  assert.equal(rep.donnees.widgets, Object.keys(app.stockage.lire().widgets).length);
+  assert.equal(rep.donnees.conteneurs, null);
+  assert.ok(rep.donnees.stockage.utilise >= 14 && rep.donnees.stockage.disponible >= 0);
+  assert.equal(rep.donnees.credits.length, 2);
+  assert.match(rep.donnees.licencePolices, /Bitstream Vera Fonts Copyright/);
+  assert.doesNotMatch(JSON.stringify(rep.donnees), /echantillon|lien-fictif|portail-infos-|octets-fictifs/);
+});

@@ -1,0 +1,816 @@
+/* Éditeur visuel (chargé seulement après le code) : barre d'outils, panneau, mode « secousse ». */
+body.edition #fond { background-color: #8a9a98; }
+.espace { flex: 1; }
+.segment { display: inline-flex; background: #e5e5ea; border-radius: 10px; padding: 2px; }
+body.edition .element { cursor: grab; touch-action: none; user-select: none; }
+body.edition .element.glisse { animation: none; z-index: 8; opacity: .88; cursor: grabbing; transition: none; }
+/* Seul le contenu intérieur ignore la souris ; le widget lui-même reste « saisissable » pour le glisser. */
+body.edition .app .tuile, body.edition .carte > * { pointer-events: none; }
+body.edition .carte > .retirer { pointer-events: auto; }
+body.edition #dock [data-dock] { cursor: pointer; }
+@media (prefers-reduced-motion: no-preference) {
+  body.edition:not(.reduire-animations) :is(.element:is([data-type="app"], [data-type="dossier"], [data-type="systeme"]):not(.glisse), #dock [data-dock]:not(.glisse)) {
+    animation: tremble .24s ease-in-out infinite alternate;
+  }
+  /* Tremblement de ±1°, décalé d'une icône à l'autre (phase, durée et sens varient) comme sur iPadOS : jamais toutes les icônes en même temps. */
+  body.edition:not(.reduire-animations) :is(.element, #dock [data-dock]):nth-child(5n + 1) { animation-delay: -.05s; }
+  body.edition:not(.reduire-animations) :is(.element, #dock [data-dock]):nth-child(5n + 2) { animation-delay: -.17s; animation-duration: .27s; animation-direction: alternate-reverse; }
+  body.edition:not(.reduire-animations) :is(.element, #dock [data-dock]):nth-child(5n + 3) { animation-delay: -.11s; animation-duration: .23s; }
+  body.edition:not(.reduire-animations) :is(.element, #dock [data-dock]):nth-child(5n + 4) { animation-delay: -.22s; animation-duration: .26s; animation-direction: alternate-reverse; }
+  body.edition:not(.reduire-animations) :is(.element, #dock [data-dock]):nth-child(5n) { animation-delay: -.08s; animation-duration: .25s; }
+}
+.page { position: relative; }
+@keyframes tremble { from { transform: rotate(-1deg); } to { transform: rotate(1deg); } }
+.cible { border-radius: 20px; border: 2px dashed; pointer-events: none; }
+.cible.ok { border-color: #30d158; background: rgba(48, 209, 88, .2); }
+.cible.non { border-color: #ff453a; background: rgba(255, 69, 58, .2); }
+.retirer {
+  position: absolute; z-index: 20; top: -9px; left: -9px; width: 26px; height: 26px;
+  display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: rgb(208 208 215 / .78); color: #26262b; font: 650 19px/1 var(--police, system-ui);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .42), 0 1px 3px rgb(0 0 0 / .24);
+  backdrop-filter: var(--verre-commande); -webkit-backdrop-filter: var(--verre-commande);
+}
+#pages .page > .app > .retirer { left: calc(50% - min(calc(28px * var(--zoom-el, 1)), 50%) - 9px); }
+#pages .element:is([data-type="widget"], [data-type="pile"]) > .retirer {
+  width: calc(26px / var(--zoom-el, 1)); height: calc(26px / var(--zoom-el, 1));
+  top: calc(-9px / var(--zoom-el, 1)); left: calc(-9px / var(--zoom-el, 1)); font-size: calc(19px / var(--zoom-el, 1));
+}
+/* Champs des panneaux et du formulaire d’application dans Réglages. */
+.muet { color: var(--reg-secondaire, #66666c); font-size: 13px; }
+body.sombre .muet { color: #aaaab0; }
+.coches { max-height: 200px; overflow: auto; }
+
+/* Le cadre suit la carte, même lorsqu'un widget contient plusieurs vues. */
+body.edition #pages .element:is([data-type="widget"], [data-type="pile"]) {
+  outline: 2px solid rgb(255 255 255 / .62); outline-offset: 2px;
+}
+body.edition #pages .element:is([data-type="widget"], [data-type="pile"]):focus-visible {
+  outline-color: #0a84ff;
+}
+body.edition #pages .element > .redim-widget {
+  position: absolute; z-index: 10; inset: auto -4px -4px auto; display: grid; place-items: center;
+  width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: none;
+  pointer-events: auto; touch-action: none; cursor: nwse-resize;
+}
+.redim-widget::after {
+  content: ''; width: 18px; height: 18px; border: solid #fff; border-width: 0 3px 3px 0;
+  border-bottom-right-radius: 16px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .85));
+}
+
+/* Dock : on glisse les icônes vers une page et inversement ; « Réglages » reste fixe */
+body.edition #dock [data-dock]:not([data-dock-fixe]) { cursor: grab; touch-action: none; }
+.repere-dock { position: absolute; top: 10px; bottom: 10px; width: 4px; margin-left: -2px; border-radius: 2px; background: #30d158; box-shadow: 0 0 8px rgba(48, 209, 88, .8); pointer-events: none; z-index: 6; }
+.repere-dock.non { background: #ff453a; box-shadow: 0 0 8px rgba(255, 69, 58, .8); }
+.fantome { pointer-events: none; z-index: 50; margin: 0; opacity: .92; }
+
+/* ==========================================================================
+   Mode édition façon iPadOS : deux pastilles flottantes, plus de grande barre
+   ========================================================================== */
+body.edition #ecran { top: 0; }
+.barre-msg { position: fixed; bottom: clamp(140px, 9vw, 245px); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(92vw, 440px); padding: 5px 14px; border-radius: 14px; background: rgba(28, 28, 30, .82); color: #fff; font-size: 13px; text-align: center; pointer-events: none; }
+.barre-msg:empty { display: none; }
+/* Aucun changement de marge en modification : l'écran ne bouge pas quand on passe en mode édition (les pastilles flottent au-dessus). */
+/* Les boutons « − » dépassent du coin de la carte, comme sur iOS (ils ne masquent plus le contenu) */
+body.edition .carte { overflow: visible; }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduire-animations) .pastille-barre.droite { transform-origin: right center; animation: pastille-entree .22s ease both; }
+}
+@keyframes pastille-entree { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+
+/* Piles de widgets */
+.pile > .retirer { pointer-events: auto; }
+body.edition .pile .carte { overflow: hidden; }
+/* Autres panneaux de modification. */
+/* ---------- Galerie « Ajouter » ---------- */
+.ajout-recherche { margin-bottom: 8px; }
+.ajout-info { min-height: 18px; margin: 0 0 6px; font-size: 13px; color: #30b158; }
+.ajout-titre { margin: 12px 0 8px; font-size: 15px; }
+
+/* Cible d'un dépôt « sur » un élément (dossier ou pile) */
+body.edition .element.cible-empile { filter: grayscale(1) brightness(.68); }
+body.edition .dossier-cree .dossier-tuile { animation: fusion-dossier 1.15s ease-out; }
+@keyframes fusion-dossier {
+  0% { transform: scale(1.24); background-color: #eae0d3d9; }
+  45% { transform: scale(.91); }
+  75% { transform: scale(1.04); }
+  100% { transform: none; }
+}
+
+/* Glisser : l'élément se « soulève » avec un ressort et une ombre, comme sur iPad */
+body.edition .fantome { animation: leve .24s var(--ressort, cubic-bezier(.34, 1.4, .64, 1)) both; filter: drop-shadow(0 16px 26px rgba(0, 0, 0, .42)); }
+@keyframes leve { from { transform: scale(1); } to { transform: scale(1.08); } }
+
+/* Barre de pages pendant un glissement : déposer sur un numéro déplace l'élément sur cette page */
+
+/* Fiche d'un widget (galerie Ajouter) : aperçu à la taille choisie. */
+.ajout-retour { align-self: flex-start; margin: 0 0 4px; background: none; border: 0; color: #0a84ff; font-size: 15px; padding: 4px 0; }
+
+body.edition .carte, body.edition .pile, body.edition .pile .carte { overflow: visible; }
+
+/* ---------- Feuille de l’éditeur ---------- */
+#panneau {
+  --feuille-fond: rgb(249 249 252 / .82);
+  --feuille-liste: rgb(255 255 255 / .68);
+  --feuille-trait: rgb(58 58 65 / .18);
+  --feuille-texte: #1c1c1e;
+  --feuille-muet: #515159;
+  --feuille-accent: #005ebd;
+  --feuille-danger: #ad211e;
+  --feuille-avertissement: #874300;
+  --feuille-direction: 38px;
+  box-sizing: border-box;
+  position: fixed;
+  inset: 58px 12px 12px auto;
+  width: 340px;
+  height: fit-content;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 70px);
+  margin: 0;
+  padding: 15px 16px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--feuille-trait);
+  border-radius: 22px;
+  background: var(--feuille-fond);
+  color: var(--feuille-texte);
+  backdrop-filter: var(--verre-surface);
+  -webkit-backdrop-filter: var(--verre-surface);
+  box-shadow: 0 18px 46px #0004;
+}
+#panneau[open] { animation: feuille-entree .32s var(--ressort, cubic-bezier(.22,.9,.28,1)) both; }
+#panneau[data-bord="gauche"] { right: auto; left: 12px; --feuille-direction: -38px; }
+#panneau.sortie { animation: feuille-sortie .20s ease-in both; }
+#panneau::backdrop { background: #0002; overflow: hidden; overscroll-behavior: contain; }
+body.sombre #panneau {
+  color-scheme: dark;
+  --feuille-fond: rgb(33 35 43 / .84);
+  --feuille-liste: rgb(57 59 68 / .76);
+  --feuille-trait: rgb(235 235 245 / .19);
+  --feuille-texte: #f2f2f7;
+  --feuille-muet: #b9b9c3;
+  --feuille-accent: #91c9ff;
+  --feuille-danger: #ff918a;
+  --feuille-avertissement: #ffbd74;
+}
+body.transparence-reduite #panneau { --feuille-fond: #f5f5fa; backdrop-filter: none; }
+body.sombre.transparence-reduite #panneau { --feuille-fond: #21232b; }
+body.contraste #panneau { --feuille-trait: #62626b; }
+body.sombre.contraste #panneau { --feuille-trait: #aaaab4; }
+.panneau-tete { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; border-radius: 12px; background: var(--feuille-fond); }
+.panneau-tete h2 { margin: 0; font-size: 22px; letter-spacing: -.015em; }
+#panneau .fermer { flex: none; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--feuille-liste); color: var(--feuille-muet); font-size: 22px; line-height: 1; }
+.poignee-feuille { display: none; }
+@keyframes feuille-entree { from { opacity: 0; transform: translateX(var(--feuille-direction)); } }
+@keyframes feuille-sortie { to { opacity: 0; transform: translateX(var(--feuille-direction)); } }
+@media (max-width: 760px) {
+  #panneau, #panneau[data-bord="gauche"] {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    max-height: min(82dvh, 680px);
+    padding: 0 16px calc(20px + env(safe-area-inset-bottom));
+    border-radius: 23px 23px 0 0;
+    transform: translateY(var(--tirage-feuille, 0px));
+  }
+  #panneau[open] { animation-name: feuille-entree-bas; }
+  #panneau.sortie { animation-name: feuille-sortie-bas; }
+  .panneau-tete { top: 20px; }
+  .poignee-feuille { position: sticky; top: 0; z-index: 1; height: 20px; display: grid; place-items: center; touch-action: none; cursor: grab; }
+  .poignee-feuille::after { content: ''; width: 36px; height: 4px; border-radius: 99px; background: var(--feuille-trait); }
+  @keyframes feuille-entree-bas { from { opacity: 0; transform: translateY(36px); } }
+  @keyframes feuille-sortie-bas { to { opacity: 0; transform: translateY(36px); } }
+}
+body.reduire-animations #panneau[open] { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  #panneau[open] { animation: none; }
+}
+
+/* ---------- Rangées, formulaires et commandes de la feuille ---------- */
+#panneau :where(button) { border: 0; color: inherit; font: inherit; cursor: pointer; }
+#panneau button:focus-visible, #panneau :is(input, select):focus-visible { outline: 2px solid var(--feuille-accent); outline-offset: -2px; }
+#panneau .bloc { margin: 12px 0; }
+#panneau .ios-titre-groupe, #panneau .ajout-titre { margin: 12px 0 6px 10px; color: var(--feuille-muet); font-size: 11.5px; font-weight: 650; letter-spacing: .045em; text-transform: uppercase; }
+#panneau .ios-liste { border-radius: 14px; background: var(--feuille-liste); }
+#panneau .ios-ligne { min-height: 44px; padding: 6px 12px; background: transparent; color: inherit; font-size: 15px; }
+#panneau .ios-ligne + .ios-ligne::before { background: var(--feuille-trait); }
+#panneau :is(.ios-texte, .ios-titre) { min-width: 0; overflow-wrap: anywhere; }
+#panneau .ios-titre { white-space: normal; overflow: visible; text-overflow: clip; }
+#panneau :is(label.champ, label.case) { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 6px 12px; font-size: 15px; }
+#panneau :is(label.champ, label.case) + :is(label.champ, label.case, .ios-ligne),
+#panneau .ios-ligne + label.champ { border-top: 1px solid var(--feuille-trait); }
+#panneau label.champ > span:first-child { min-width: 0; max-width: 54%; overflow-wrap: anywhere; }
+#panneau :is(label.champ > input, label.champ select) {
+  flex: 1 1 0; min-width: 0; max-width: 100%; padding: 4px 2px; border: 0; border-radius: 4px;
+  background: transparent; color: var(--feuille-accent); font: inherit; text-align: right;
+}
+#panneau select { text-align-last: right; }
+#panneau .apercu-champ { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
+#panneau .apercu { width: 30px; height: 30px; flex: none; object-fit: contain; }
+#panneau button.principal { display: block; width: 100%; min-height: 44px; margin: 10px 0; border-radius: 13px; background: #0a68cf; color: white; font-weight: 650; }
+#panneau .ios-liste > button:not(.principal) { display: block; width: 100%; min-height: 44px; padding: 8px 12px; background: transparent; color: var(--feuille-accent); }
+#panneau .ios-liste > button.danger { color: var(--feuille-danger); }
+#panneau .ios-segmente { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--feuille-trait); }
+#panneau .ios-segmente button { flex: 1; min-width: 0; min-height: 36px; padding: 5px 4px; border-radius: 9px; background: transparent; font-size: 13px; overflow-wrap: anywhere; }
+#panneau .ios-segmente button.choisie { background: var(--feuille-fond); box-shadow: 0 1px 4px #0003; }
+#panneau .ajout-recherche { box-sizing: border-box; display: block; width: 100%; margin: 10px 0 4px; padding: 8px 12px; border: 1px solid var(--feuille-trait); border-radius: 10px; background: var(--feuille-liste); color: inherit; font: inherit; }
+.panneau-message { margin: 6px 10px 12px; color: var(--feuille-danger, #ad211e); font-size: 13px; }
+.panneau-message:empty { display: none; }
+.panneau-message.neutre { color: var(--feuille-muet, #515159); }
+.panneau-message.avertissement { color: var(--feuille-avertissement, #874300); }
+.ajout-info:empty { display: none; }
+#panneau .ajout-info.avertissement { color: var(--feuille-avertissement); }
+#panneau .muet { color: var(--feuille-muet); }
+#panneau .ajout-retour { border-radius: 10px; background: transparent; color: var(--feuille-accent); }
+body.edition .dossier-app { touch-action: none; user-select: none; cursor: grab; }
+.dossier-app .retirer { left: max(0px, calc(50% - 42px)); }
+.dossier-accueil .dossier-entete { padding-inline: 0; }
+.dossier-nom {
+  display: flex; align-items: center; gap: 4px; width: 100%;
+  padding: 4px 8px 4px 16px; border-radius: 999px; background: var(--surface-opaque);
+}
+.dossier-nom input { flex: 1; min-width: 0; width: auto; padding: 8px 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 650; }
+.dossier-nom button { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: #7f7f8c33; color: inherit; }
+.dossier-message:not(:empty) { margin: auto 0 0; padding-top: 12px; text-align: center; }
+.dossier-fantome { position: fixed; left: var(--x); top: var(--y); translate: -50% -50%; width: 68px; pointer-events: none; z-index: 1; }
+body.reduire-animations.edition :is(.element, #dock [data-dock], .dossier-cree .dossier-tuile) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  body.edition :is(.element, #dock [data-dock], .dossier-cree .dossier-tuile) { animation: none; }
+}
+
+.dossier-panneau.depot-dossier { opacity: .72; }
+
+/* Le menu conserve ses commandes clavier et reprend les rangées du panneau. */
+body.session-ouverte .menu-contextuel { border-radius: 22px; padding: 5px; backdrop-filter: var(--verre-surface); }
+body.session-ouverte .menu-contextuel button { padding: 10px 12px; min-height: 42px; font-size: 14px; }
+body.session-ouverte .menu-contextuel button + button { border-top: 1px solid rgb(127 127 140 / .17); }
+
+/* Plus d'étiquette « Page privée : visible seulement après le code » en haut des pages privées (décision du propriétaire, à ne pas rétablir). */
+body.edition .page.privee::before { content: none; display: none; }
+
+/* ===== Ajouter un widget : galerie façon iPadOS (liste d'apps, puis carrousel de leurs widgets) ===== */
+.galerie-liste { display: grid; margin-top: 6px; border-radius: 14px; overflow: hidden; background: var(--feuille-liste, rgb(120 120 128 / .14)); }
+#panneau .galerie-ligne { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0; padding: 10px 14px; border: 0; border-radius: 0; text-align: left; background: transparent; color: inherit; }
+#panneau .galerie-ligne + .galerie-ligne { border-top: .5px solid var(--feuille-trait, rgb(128 128 128 / .3)); }
+#panneau .galerie-ligne:hover { background: rgb(120 120 135 / .2); }
+.galerie-icone { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: #fff; font-size: 19px; font-weight: 700; background: #5d6b82; }
+.galerie-texte { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.galerie-texte b { font-size: 15px; font-weight: 600; } .galerie-texte small { font-size: 12.5px; color: var(--feuille-muet, #8e8e93); }
+.galerie-fleche { font-size: 22px; color: var(--feuille-muet, #8e8e93); }
+#panneau .galerie-titre { text-align: center; margin: 4px 0; }
+.galerie-carrousel { position: relative; }
+.galerie-piste { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: 18px; background: rgb(120 120 128 / .14); }
+.galerie-piste::-webkit-scrollbar { display: none; }
+.galerie-slide { flex: 0 0 100%; scroll-snap-align: center; display: grid; justify-items: center; gap: 4px; padding: 16px 8px 12px; box-sizing: border-box; }
+.galerie-scene { display: grid; place-items: center; min-height: 140px; width: 100%; }
+.galerie-nom { font-size: 14px; font-weight: 600; text-align: center; }
+/* « Variante 1, 2, 3… » au-dessus de l'aperçu (25 novembre 2026) : petit libellé discret, comme une légende. */
+.galerie-variante { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--feuille-muet); text-transform: none; }
+#panneau .galerie-fleche-g, #panneau .galerie-fleche-d { position: absolute; top: 50%; translate: 0 -50%; width: 30px; height: 30px; margin: 0; padding: 0; border-radius: 50%; border: 0; font-size: 20px; line-height: 1; background: rgb(60 60 67 / .55); color: #fff; }
+#panneau .galerie-fleche-g { left: 6px; } #panneau .galerie-fleche-d { right: 6px; }
+.galerie-points { display: flex; justify-content: center; gap: 6px; margin: 8px 0 2px; font-size: 12px; color: var(--feuille-muet, #8e8e93); }
+.galerie-points i { width: 7px; height: 7px; border-radius: 50%; background: rgb(128 128 128 / .45); } .galerie-points i.actif { background: currentColor; }
+.galerie-tailles { margin: 6px 0; }
+@media (prefers-reduced-motion: reduce) { .galerie-piste { scroll-behavior: auto; } }
+
+#panneau .panneau-aide { padding: 10px 20px; margin: 0; color: var(--feuille-muet); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+#panneau .panneau-choix { min-height: 44px; }
+#panneau .panneau-choix .ios-titre { white-space: normal; }
+.galerie-ligne img.galerie-icone { width: 36px; height: 36px; object-fit: contain; background: transparent; }
+.galerie-widget-apercu {
+  width: var(--largeur-apercu, 156px); height: var(--hauteur-apercu, 156px);
+  zoom: var(--zoom-apercu, .66); pointer-events: none;
+}
+.galerie-widget-apercu > .carte { width: 100%; height: 100%; box-sizing: border-box; overflow: hidden; }
+@media (max-width: 399px) {
+  .galerie-widget-apercu { zoom: min(var(--zoom-apercu, .66), .58); }
+}
+
+/* Les boutons servent aussi de cibles lorsqu'une icône est glissée. */
+body.glisse-pages #points { z-index: 31; }
+body.glisse-pages #points .point.survol { outline: 2px solid #fff; outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) {
+  body.glisse-pages:not(.reduire-animations) #points .point.survol { transform: scale(1.15); }
+}
+body:is(.transparence-reduite, .contraste) .retirer {
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+body:is(.transparence-reduite, .contraste) .retirer { background: #d0d0d7; }
+
+
+/* Retour de la galerie de widgets façon iPadOS : bouton rond de verre avec un simple chevron (plus de lien « ‹ Widgets »). */
+#panneau .ajout-retour {
+  align-self: flex-start; display: grid; place-items: center; width: 36px; height: 36px; margin: 0 0 6px; padding: 0 0 3px;
+  border: 0; border-radius: 50%; background: rgb(120 120 128 / .24); color: var(--feuille-texte, inherit); font-size: 24px; line-height: 1;
+}
+#panneau .ajout-retour:hover { background: rgb(120 120 128 / .4); }
+
+/* Commandes de modification. Chaque commande possède son propre fond. */
+#barre {
+  position: fixed; inset: 0 0 auto; z-index: 20; pointer-events: none;
+}
+#barre .pastille-barre {
+  position: absolute; top: max(12px, env(safe-area-inset-top)); display: flex; gap: 8px; pointer-events: auto;
+}
+body.edition #ecran #statut { top: max(12px, env(safe-area-inset-top)); height: 44px; }
+.pastille-barre.gauche { left: max(16px, env(safe-area-inset-left)); }
+.pastille-barre.droite { right: max(16px, env(safe-area-inset-right)); }
+.pb-verre, .menu-personnaliser {
+  color: #fff; background: rgb(35 35 44 / .70);
+  backdrop-filter: var(--verre-surface); -webkit-backdrop-filter: var(--verre-surface);
+  border: 1px solid rgb(255 255 255 / .28);
+  box-shadow: 0 3px 12px rgb(0 0 0 / .24);
+}
+.pb-verre {
+  display: inline-flex; justify-content: center; align-items: center; gap: 8px;
+  width: 44px; height: 44px; padding: 0; border-radius: 50%;
+}
+.pb-verre:hover, .pb-verre[aria-expanded="true"] { background: rgb(35 35 44 / .90); }
+.pb-verre[hidden] { display: none; }
+.pb-verre:is(.personnaliser, .texte) { width: auto; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 650; }
+.pb-verre svg, .menu-personnaliser svg, .mini-fleche svg, .coche-page svg, .badge-prive svg {
+  width: 22px; height: 22px; fill: none; stroke: currentColor;
+  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none;
+}
+.pb-verre.ok svg { stroke-width: 2.7; }
+.menu-personnaliser {
+  position: fixed; inset: max(64px, calc(env(safe-area-inset-top) + 52px)) auto auto max(16px, env(safe-area-inset-left));
+  margin: 0; width: min(265px, calc(100vw - 84px)); padding: 6px; border-radius: 22px; pointer-events: auto;
+}
+.menu-personnaliser button {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px;
+  text-align: left; font-size: 15px; color: inherit; background: none; border: 0; border-radius: 15px;
+}
+.menu-personnaliser button:hover, .menu-personnaliser button:focus-visible { background: rgb(255 255 255 / .14); }
+.menu-personnaliser svg { width: 19px; height: 19px; }
+@media (max-width: 540px) {
+  .pb-verre.personnaliser { width: 44px; padding: 0; border-radius: 50%; }
+  .personnaliser span { display: none; }
+  body.edition #ecran #statut { left: 72px; right: 72px; }
+  body.edition #st-date { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (orientation: portrait) {
+  #barre .pastille-barre { top: max(6px, env(safe-area-inset-top)); }
+  body.edition #ecran #statut { top: max(6px, env(safe-area-inset-top)); }
+}
+body:is(.transparence-reduite, .contraste) :is(.pb-verre, .menu-personnaliser) {
+  background: #303038; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+
+/* Points de pages : les pages privées restent en rouge aussi en mode modification (repère privé / public). */
+body.edition #points .point.prive:not(.point-bibliotheque, .nouvelle)::before { background: rgb(255 69 58 / .75); }
+body.edition #points .point.prive.actif:not(.point-bibliotheque)::before { background: #ff453a; }
+
+/* En modification, le point de la page courante est plus grand (repère de position, comme sur iPadOS). */
+body.edition #points .point.actif:not(.point-bibliotheque, .nouvelle)::before { width: 12px; height: 12px; transition: width .18s ease, height .18s ease; }
+body.reduire-animations.edition #points .point.actif::before { transition: none; }
+/* Gestionnaire de pages plein écran et vignette de l’accueil à l’échelle. */
+.dialogue-pages {
+  --pages-fond: #f2f2f7; --pages-texte: #1c1c1e; --pages-secondaire: #565661; --pages-ligne: #fff;
+  position: fixed; inset: 0; margin: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  padding: 0; border: 0; overflow: hidden; overscroll-behavior: contain; color: var(--pages-texte); background: rgb(242 242 247 / .96);
+}
+body.sombre .dialogue-pages {
+  --pages-fond: #202127; --pages-texte: #f5f5f7; --pages-secondaire: #c1c1cb; --pages-ligne: #2d2e36;
+  background: rgb(32 33 39 / .96);
+}
+.dialogue-pages[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.dialogue-pages::backdrop {
+  overflow: hidden; overscroll-behavior: contain; background: rgb(23 26 35 / .30);
+  backdrop-filter: var(--verre-surface); -webkit-backdrop-filter: var(--verre-surface);
+}
+body:is(.contraste, .transparence-reduite) .dialogue-pages { background: var(--pages-fond); }
+body:is(.contraste, .transparence-reduite) .dialogue-pages::backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.dialogue-pages-tete {
+  display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px;
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+}
+.dialogue-pages-tete h2 { grid-column: 2; text-align: center; font-size: clamp(20px, 3vw, 28px); line-height: 1.15; }
+.dialogue-pages-corps {
+  overflow: auto; overscroll-behavior: contain;
+  padding: 12px max(18px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+}
+.pages-aide, .pages-avis {
+  max-width: 620px; margin: 8px auto 0; color: var(--pages-secondaire, inherit);
+  font-size: 13px; line-height: 1.4;
+}
+.pages-avis { min-height: 1.4em; }
+.grille-pages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 16px; margin: 12px 0; }
+.dialogue-pages .grille-pages {
+  grid-template-columns: repeat(auto-fit, minmax(min(42%, 220px), 1fr));
+  gap: 26px clamp(16px, 3vw, 44px); max-width: 1240px; margin: 14px auto 0;
+}
+.carte-page {
+  position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  width: 100%; max-width: 340px; justify-self: center;
+}
+.mini-saisie { border-radius: 22px; touch-action: none; cursor: grab; user-select: none; }
+.mini-cadre {
+  position: relative; display: block; container-type: inline-size; width: 100%; overflow: hidden;
+  aspect-ratio: var(--ratio-mini, 4 / 3);
+  border-radius: 22px; background: #526170;
+  box-shadow: 0 5px 14px rgb(0 0 0 / .20);
+}
+.mini-toile {
+  position: absolute; inset: 0 auto auto 0; width: var(--largeur-mini); height: var(--hauteur-mini);
+  transform: scale(tan(atan2(100cqw, var(--largeur-mini)))); transform-origin: top left;
+}
+.mini-fond { position: absolute; inset: 0; background: center / cover no-repeat; }
+.mini-contenu { overflow: hidden; color: white; }
+.mini-contenu > .app .tuile { width: min(calc(56px * var(--zoom-el, 1)), 100%); }
+body.grandes-icones .mini-contenu > .app .tuile { width: min(calc(68px * var(--zoom-el, 1)), 100%); }
+.mini-contenu > .element:is([data-type="widget"], [data-type="pile"]) { zoom: var(--zoom-el, 1); }
+body.edition .mini-contenu .element { animation-name: none; }
+.mini-dock {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px;
+  padding: 10px 14px; border-radius: 28px; background: rgb(255 255 255 / .32);
+}
+.mini-dock .tuile { width: 48px; }
+.masquee .mini-cadre { opacity: .52; filter: saturate(.5); }
+.deplacee .mini-saisie { opacity: .4; cursor: grabbing; }
+.depot-page .mini-saisie { outline: 3px solid #0077e6; outline-offset: 3px; }
+.mini-bas { display: grid; grid-template-columns: 32px 1fr 32px; align-items: center; justify-items: center; min-height: 44px; }
+.mini-nom, .mini-privee { align-self: center; text-align: center; font-size: 13px; font-weight: 600; }
+.mini-privee { font-size: 14px; }
+.badge-prive {
+  position: absolute; top: 6px; right: 6px; display: grid; place-items: center;
+  width: 29px; height: 29px; border-radius: 50%; color: #fff; background: #b82026; pointer-events: none;
+}
+.badge-prive svg { width: 17px; height: 17px; }
+body .carte-page button:is(.mini-moins, .mini-fleche, .coche-page) {
+  border: 0; padding: 0; margin: 0; display: grid; place-items: center; border-radius: 50%;
+}
+body .carte-page button.mini-moins {
+  position: absolute; top: -5px; left: -5px; width: 30px; height: 30px;
+  background: #dedee4; color: #212127; font-size: 22px; font-weight: 650; box-shadow: 0 2px 5px #0004;
+}
+body .carte-page button.mini-fleche { width: 32px; height: 34px; background: none; color: inherit; }
+.mini-fleche svg { width: 15px; height: 15px; }
+.mini-fleche:disabled { opacity: .28; cursor: default; }
+body .carte-page button.coche-page { width: 36px; height: 36px; border: 2px solid #767683; background: transparent; color: #fff; }
+body .carte-page button.coche-page.oui { background: #006dd6; border-color: #006dd6; }
+body .carte-page.nouvelle {
+  border: 0; background: transparent; padding: 0; margin: 0; color: inherit; box-shadow: none;
+  gap: 12px; align-items: stretch; font-size: 14px; font-weight: 600;
+}
+.nouvelle .nouvelle-vide {
+  display: grid; place-items: center; color: inherit; background: rgb(128 128 148 / .15);
+  box-shadow: none; border: 1px dashed #767683; font-size: 52px; font-weight: 250;
+}
+body :is(.grille-pages button, .mini-saisie, .pb-verre, .menu-personnaliser button):focus-visible {
+  outline: 3px solid #0a84ff; outline-offset: 3px;
+}
+body.contraste :is(.mini-cadre) { outline: 1px solid currentColor; }
+@media (max-width: 540px) {
+  .dialogue-pages .carte-page { max-width: 180px; }
+  .dialogue-pages .grille-pages { gap: 20px 14px; }
+}
+
+/* Le fond reste en plein écran, même quand il est ouvert au-dessus de Réglages. */
+.dialogue-fond {
+  position: fixed; inset: 0; margin: 0; padding: 0; border: 0;
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  color: #f8f8fa; background: #09090b; color-scheme: dark;
+}
+.dialogue-fond[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.dialogue-fond::backdrop { background: #09090b; }
+.fond-en-tete {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px;
+  padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 10px max(18px, env(safe-area-inset-left));
+}
+.fond-en-tete h2 { margin: 0; font-size: 1.125rem; font-weight: 650; text-align: center; text-wrap: balance; }
+.fond-pilule {
+  min-height: 44px; padding: 0 17px; border-radius: 999px; border: 1px solid #ffffff25;
+  background: #ffffff1f; backdrop-filter: var(--verre-commande); color: inherit; font: inherit; font-weight: 650; cursor: pointer;
+}
+.fond-en-tete .fond-pilule { justify-self: start; }
+.fond-en-tete .fond-ok { justify-self: end; background: #e7efff; color: #142e58; min-width: 54px; }
+.fond-pilule:hover { border-color: #ffffff72; }
+/* Bulle d'information du premier passage dans l'éditeur de fond : carte de verre centrée sous l'en-tête. */
+.fond-bulle {
+  position: absolute; z-index: 3; left: 50%; top: 96px; translate: -50% 0; width: min(360px, calc(100% - 32px));
+  display: grid; gap: 8px; justify-items: center; padding: 20px 20px 16px; text-align: center;
+  border-radius: 22px; border: 1px solid #ffffff2e; background: #2c2c30e6; backdrop-filter: var(--verre-surface);
+  box-shadow: 0 18px 48px #0009;
+}
+.fond-bulle h3 { margin: 0; font-size: 1.0625rem; font-weight: 650; text-wrap: balance; }
+.fond-bulle p { margin: 0; font-size: .875rem; line-height: 1.4; color: #d6d6dc; text-wrap: pretty; }
+.fond-bulle-ok { margin-top: 6px; background: #e7efff; color: #142e58; min-width: 120px; }
+.fond-pilule:disabled { opacity: .55; cursor: default; }
+.dialogue-fond :focus-visible, .fond-choix input:focus-visible + .fond-rond { outline: 2px solid #9bcbff; outline-offset: 3px; }
+.fond-composition { min-height: 0; display: grid; grid-template-rows: minmax(min(30dvh, 220px), 1fr) auto; overflow: auto; }
+.fond-scene { min-height: 0; margin: 8px 16px; display: grid; place-items: center; }
+.fond-apercu { border-radius: 24px; outline: 1px solid #ffffff30; }
+.fond-apercu .mini-contenu { pointer-events: none; }
+.fond-pied {
+  width: min(100%, 760px); justify-self: center; min-width: 0;
+  padding: 8px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  display: grid; gap: 12px;
+}
+.fond-commandes, .fond-choix-groupe { display: flex; align-items: center; justify-content: center; gap: clamp(5px, 2.4vw, 24px); }
+.fond-choix {
+  display: grid; position: relative; justify-items: center; align-content: start; gap: 6px; min-width: 58px;
+  font: inherit; font-size: .8125rem; font-weight: 600; color: #f0f0f3; cursor: pointer;
+}
+.fond-choix input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.fond-rond {
+  width: 52px; height: 52px; border-radius: 50%; border: 1px solid #ffffff27;
+  display: grid; place-items: center; background: #242428; color: #f7f7f8;
+}
+.fond-rond svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.fond-choix input:checked + .fond-rond, .fond-interrupteur[aria-checked="true"] .fond-rond {
+  color: #d5e7ff; background: #193967; border-color: #88baff;
+}
+.fond-interrupteur {
+  background: none; border: 0; border-inline-start: 1px solid #ffffff34; border-radius: 0;
+  padding: 0 0 0 clamp(5px, 2.4vw, 24px);
+}
+.fond-options { display: grid; justify-items: center; gap: 10px; min-width: 0; }
+.fond-galerie {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
+  width: 100%; max-height: 126px; overflow: auto; padding: 5px;
+}
+.fond-galerie:empty, .fond-retour:empty { display: none; }
+.fond-echantillon {
+  position: relative; flex: 0 0 48px; height: 48px; padding: 0; border-radius: 14px; overflow: hidden;
+  border: 1px solid #ffffff42; background: #34343a center / cover no-repeat; cursor: pointer;
+}
+.fond-echantillon[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px #9bcbff; }
+/* Galerie des images livrées : vignettes avec leur nom, façon « Fond d'écran » d'iOS ; la sélection est cochée. */
+.fond-galerie-images {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 12px 10px;
+  max-height: min(36dvh, 232px); justify-content: stretch; align-content: start;
+}
+.fond-vignette {
+  display: grid; justify-items: center; gap: 5px; min-width: 0; padding: 0; border: 0; background: none;
+  font: inherit; font-size: .75rem; font-weight: 600; color: #e9e9ee; cursor: pointer; text-align: center;
+}
+.fond-vignette-image {
+  position: relative; width: 100%; aspect-ratio: 8 / 5; border-radius: 12px; overflow: hidden;
+  border: 1px solid #ffffff3d; background: #34343a;
+}
+.fond-vignette-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fond-vignette[aria-pressed="true"] .fond-vignette-image { border-color: #fff; box-shadow: 0 0 0 2px #9bcbff; }
+.fond-vignette[aria-pressed="true"] .fond-vignette-image::after {
+  content: ''; position: absolute; right: 5px; bottom: 5px; width: 18px; height: 18px; border-radius: 50%;
+  background: #2f80ff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='m5 9.3 2.7 2.7L13 6.5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat;
+}
+.fond-vignette-nom { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fond-curseurs, .fond-couleurs {
+  width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 18px;
+}
+.fond-curseurs[hidden] { display: none; }
+.fond-curseur {
+  flex: 1 1 150px; max-width: 275px; width: 100%; justify-self: center;
+  display: grid; gap: 3px; font-size: .8125rem;
+}
+.fond-curseur input { width: 100%; min-height: 26px; margin: 0; accent-color: #9bcbff; }
+.fond-couleurs label { display: flex; align-items: center; gap: 8px; font-size: .8125rem; }
+.fond-couleurs input { width: 44px; height: 36px; cursor: pointer; }
+.fond-retour { margin: 0; text-align: center; font-size: .875rem; }
+.fond-retour { color: #ffcbab; }
+body.contraste :is(.fond-pilule, .fond-rond, .fond-echantillon, .fond-vignette-image) { border-color: currentColor; }
+
+@media (max-width: 480px) {
+  .fond-en-tete { padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); }
+  .fond-en-tete h2 { font-size: 1rem; }
+  .fond-en-tete .fond-pilule { padding-inline: 12px; }
+  .fond-rond { width: 46px; height: 46px; }
+  .fond-choix { min-width: 49px; font-size: .75rem; }
+  .fond-echantillon { flex-basis: 44px; height: 44px; }
+  .fond-curseurs .fond-curseur { flex-basis: 115px; }
+}
+
+body.transparence-reduite .fond-pilule:not(.fond-ok) { background: #27272b; backdrop-filter: none; }
+@media (max-width: 360px) {
+  .fond-choix { min-width: 44px; }
+  .fond-rond { width: 44px; height: 44px; }
+}
+/* Une empreinte légère indique la destination pendant que les autres éléments glissent. */
+body.edition .cible.ok { position: relative; z-index: 2; border: 1px solid rgb(255 255 255 / .65); background: rgb(255 255 255 / .14); }
+body.edition .cible.non { position: relative; z-index: 2; border: 1px solid #ff453a; background: rgb(255 69 58 / .16); }
+body.edition :is(.element, #dock [data-dock], .galerie-widget-apercu).glisse { opacity: 0; }
+body.edition .fantome { opacity: .85; }
+body.edition .galerie-deposer { touch-action: none; }
+body.edition .fantome.galerie-widget-apercu { display: grid; zoom: 1; }
+body.edition .fantome.galerie-widget-apercu > * { width: 100%; height: 100%; }
+body.edition.glisser-en-cours #pages { scroll-behavior: auto; }
+@media (prefers-reduced-motion: reduce) {
+  body.edition .fantome { animation: none; }
+}
+
+/* Tâche 137 : variantes rapides, empilage par vignettes, feuille « Modifier la pile » */
+body.edition .element[data-type="widget"].cible-empile, body.edition .element[data-type="pile"].cible-empile {
+  filter: none; transform: scale(.94); outline: 3px solid var(--feuille-accent, #005ebd); outline-offset: 2px; transition: transform .18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  body.edition .element[data-type="widget"].cible-empile, body.edition .element[data-type="pile"].cible-empile { transition: none; }
+}
+#panneau .variantes-rapides { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
+#panneau .variantes-rapides button {
+  min-height: 40px; max-width: 100%; padding: 6px 12px; border-radius: 12px; background: var(--feuille-trait);
+  color: var(--feuille-texte); font-size: 13px; font-weight: 550; overflow-wrap: anywhere; text-align: center;
+}
+#panneau .variantes-rapides button[aria-checked="true"] { background: var(--feuille-accent); color: #fff; }
+#panneau .variantes-rapides button:disabled { opacity: .4; cursor: default; }
+#panneau .variantes-rapides button:focus-visible, #panneau .vignette-bouton:focus-visible, #panneau .moins-pile:focus-visible, #panneau .poignee-pile:focus-visible {
+  outline: 2px solid var(--feuille-accent); outline-offset: 2px;
+}
+#panneau .vignettes-empile { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px 10px; }
+#panneau .vignette-bouton { display: block; min-height: 64px; padding: 8px; border-radius: 14px; background: var(--feuille-trait); color: var(--feuille-texte); text-align: left; }
+#panneau .vignette-bouton:hover { background: rgb(120 120 135 / .3); }
+#panneau .vignette-widget { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#panneau .vignette-cadre {
+  position: relative; display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 11px;
+  background: var(--feuille-accent); color: #fff; font-size: 17px;
+}
+#panneau .vignette-prive-seulement { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 17px; height: 17px; border: 1px solid var(--feuille-fond); border-radius: 50%; background: #8e8e93; color: #fff; }
+#panneau .vignette-prive-seulement svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#panneau .vignette-widget.est-pile .vignette-cadre { box-shadow: 4px -4px 0 -1px var(--feuille-trait), 8px -8px 0 -2px var(--feuille-trait); }
+#panneau .vignette-texte { display: flex; flex-direction: column; min-width: 0; }
+#panneau .vignette-nom { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+#panneau .vignette-sous { overflow: hidden; color: var(--feuille-muet); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+#panneau .liste-pile { margin: 0; padding: 0; list-style: none; }
+#panneau .ligne-vignette {
+  position: relative; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 8px;
+  border-bottom: 1px solid var(--feuille-trait); background: var(--feuille-liste);
+  translate: 0 var(--decal, 0px); transition: translate .18s ease-out;
+}
+#panneau .ligne-vignette:last-child { border-bottom: 0; }
+#panneau .ligne-vignette.souleve { z-index: 2; box-shadow: 0 6px 18px #0004; transition: none; }
+#panneau .ligne-vignette .vignette-widget { flex: 1; }
+#panneau .moins-pile, #panneau .poignee-pile { display: grid; flex: none; place-items: center; min-width: 44px; min-height: 44px; padding: 0; border-radius: 50%; background: transparent; }
+#panneau .moins-pile::before { content: ''; grid-area: 1 / 1; width: 22px; height: 22px; border-radius: 50%; background: var(--feuille-danger); }
+#panneau .moins-pile { color: #fff; font-size: 0; position: relative; }
+#panneau .moins-pile::after { content: ''; position: absolute; inset: 0; margin: auto; width: 10px; height: 2px; background: #fff; border-radius: 1px; }
+#panneau .poignee-pile { cursor: grab; touch-action: none; color: var(--feuille-muet); }
+#panneau .poignee-pile svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#panneau .ligne-vignette.en-retrait { flex-wrap: wrap; }
+#panneau .retrait-texte { flex: 1 1 100%; font-size: 14px; font-weight: 600; }
+#panneau .retrait-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#panneau .retrait-actions button { min-height: 40px; padding: 6px 12px; border-radius: 10px; background: var(--feuille-trait); color: var(--feuille-accent); font-size: 13px; }
+#panneau .retrait-actions button.danger { color: var(--feuille-danger); }
+@media (prefers-reduced-motion: reduce) { #panneau .ligne-vignette { transition: none; } }
+
+/* ===== Galerie « Ajouter » : grande feuille centrée façon iPadOS (écran large) ===== */
+.galerie-formats { display: flex; align-items: flex-end; justify-content: center; gap: 18px; margin: 4px 0 10px; }
+.galerie-format { display: grid; justify-items: center; gap: 5px; color: var(--feuille-muet); cursor: pointer; }
+.galerie-format i {
+  display: block; box-sizing: border-box; border: 2px solid currentColor; border-radius: 6px; opacity: .6;
+  width: calc(var(--fw, 2) * 13px); height: calc(var(--fh, 2) * 13px);
+}
+.galerie-format small { font-size: 11.5px; font-weight: 600; }
+.galerie-format.actif { color: var(--feuille-accent); }
+.galerie-format.actif i { opacity: 1; background: rgb(10 132 255 / .14); }
+@media (min-width: 761px) {
+  #panneau[data-grande] {
+    inset: 0; margin: auto; width: min(1100px, calc(100vw - 48px)); height: min(780px, calc(100dvh - 24px)); max-height: none;
+    padding: 22px 28px 28px; border-radius: 34px; box-shadow: 0 30px 80px rgb(0 0 0 / .38);
+    --feuille-direction: 0px;
+  }
+  #panneau[data-grande][open] { animation-name: feuille-grande-entree; }
+  #panneau[data-grande].sortie { animation-name: feuille-grande-sortie; }
+  #panneau[data-grande]::backdrop { background: rgb(0 0 0 / .34); backdrop-filter: var(--verre-voile); -webkit-backdrop-filter: var(--verre-voile); }
+  @keyframes feuille-grande-entree { from { opacity: 0; transform: scale(.94); } }
+  @keyframes feuille-grande-sortie { to { opacity: 0; transform: scale(.96); } }
+  #panneau[data-grande] .panneau-tete h2 { font-size: 28px; }
+  #panneau[data-grande] .ios-segmente { max-width: 340px; margin-inline: auto; }
+  #panneau[data-grande] .ajout-recherche { margin: 14px 0 6px; padding: 10px 14px; border-radius: 12px; font-size: 16px; }
+  #panneau[data-grande] .galerie-liste {
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-top: 8px; border-radius: 0; overflow: visible; background: none;
+  }
+  #panneau[data-grande] .galerie-ligne { padding: 14px; border-radius: 18px; background: var(--feuille-liste); }
+  #panneau[data-grande] .galerie-ligne + .galerie-ligne { border-top: 0; }
+  #panneau[data-grande] .galerie-ligne:hover { background: rgb(120 120 135 / .24); }
+  #panneau[data-grande] .galerie-ligne img.galerie-icone { width: 44px; height: 44px; }
+  #panneau[data-grande] .galerie-scene { min-height: 220px; }
+  #panneau[data-grande] .galerie-slide { padding: 16px 12px 12px; }
+  #panneau[data-grande] .galerie-nom { font-size: 17px; }
+  #panneau[data-grande] .galerie-piste { border-radius: 24px; }
+  #panneau[data-grande] button.principal { width: min(100%, 360px); margin-inline: auto; border-radius: 999px; }
+}
+body.reduire-animations #panneau[data-grande][open] { animation: none; }
+body.transparence-reduite #panneau[data-grande]::backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* ===== Galerie de widgets, passe iPadOS du 25 novembre 2026 ===== */
+/* Description du widget sous son titre. */
+.galerie-description { margin: 0; max-width: 34ch; text-align: center; font-size: 13px; line-height: 1.35; color: var(--feuille-muet, #8e8e93); text-wrap: balance; }
+/* Bouton « Ajouter le widget » à la couleur de l'app (variable posée par le script, bleu par défaut). */
+#panneau button.principal.galerie-deposer { background: var(--couleur-ajout, #0a68cf); }
+@media (min-width: 761px) {
+  /* Grand écran : liste d'apps à gauche, détail du widget à droite. */
+  .galerie-large { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 8px; }
+  #panneau[data-grande] .galerie-liste.galerie-liste-laterale { grid-template-columns: 1fr; gap: 2px; margin-top: 0; max-height: 470px; overflow-y: auto; }
+  #panneau[data-grande] .galerie-liste-laterale .galerie-ligne { padding: 10px 12px; border-radius: 14px; background: transparent; }
+  #panneau[data-grande] .galerie-liste-laterale .galerie-ligne[aria-current="true"] { background: rgb(120 120 135 / .26); }
+  #panneau[data-grande] .galerie-liste-laterale .galerie-ligne img.galerie-icone { width: 34px; height: 34px; }
+  #panneau[data-grande] .galerie-liste-laterale .galerie-fleche { display: none; }
+  .galerie-detail { min-width: 0; }
+  /* Le détail partage la feuille avec la liste : aperçu plus bas, et le sélecteur de taille suffit (les miniatures de formats sont en double). */
+  #panneau[data-grande] .galerie-detail .galerie-scene { min-height: 190px; }
+  #panneau[data-grande] .galerie-detail .galerie-formats { display: none; }
+  #panneau[data-grande] .galerie-detail button.principal { width: min(100%, 320px); }
+}
+
+/* Historique pas à pas : deux boutons ronds à côté du pinceau (comme sur iPad). */
+.pastille-historique { display: flex; gap: 8px; }
+.pastille-historique[hidden] { display: none; }
+.pastille-historique .pb-verre:disabled { opacity: .45; cursor: default; }
+
+/* Feuille « Personnaliser » : flottante, en verre, posée en bas de l'écran d'accueil. L'écran reste visible et vivant derrière. */
+body.perso #barre { opacity: 0; pointer-events: none; transition: opacity .2s; }
+body.perso #pages, body.perso #dock { pointer-events: none; }
+body.perso #points { visibility: hidden; }
+body.perso.edition:not(.reduire-animations) :is(.element, #dock [data-dock]):not(.glisse) { animation: none; }
+body.perso.edition #pages .element > :is(.retirer, .redim-widget), body.perso.edition #pages .pile-points, body.perso.edition #dock .retirer { display: none; }
+body.perso.edition #pages .element:is([data-type="widget"], [data-type="pile"]) { outline: none; }
+.feuille-perso {
+  position: fixed; z-index: 30; left: 50%; bottom: max(116px, calc(env(safe-area-inset-bottom) + 110px)); translate: -50% 0;
+  width: min(372px, calc(100vw - 32px)); padding: 14px 18px 16px; border-radius: 28px;
+  display: flex; flex-direction: column; gap: 14px; color: #fff;
+  background: rgb(60 60 70 / .55); border: 1px solid rgb(255 255 255 / .28);
+  -webkit-backdrop-filter: var(--verre-surface); backdrop-filter: var(--verre-surface);
+  box-shadow: 0 14px 40px rgb(0 0 0 / .34);
+}
+body:not(.reduire-animations) .feuille-perso { animation: feuille-perso-entree .28s var(--ressort, cubic-bezier(.34, 1.3, .64, 1)) both; }
+@keyframes feuille-perso-entree { from { opacity: 0; transform: translateY(24px) scale(.96); } }
+.perso-entete { position: relative; display: flex; justify-content: center; align-items: center; min-height: 30px; }
+.perso-titre { margin: 0; font-size: 15px; font-weight: 650; }
+.perso-fermer {
+  position: absolute; right: -6px; top: -4px; width: 32px; height: 32px; display: grid; place-items: center; padding: 0;
+  color: inherit; background: rgb(255 255 255 / .16); border: 0; border-radius: 50%;
+}
+.perso-fermer svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.perso-fermer:hover { background: rgb(255 255 255 / .28); }
+.perso-styles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.perso-style { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0; color: inherit; background: none; border: 0; font-size: 12px; }
+.perso-miniature { display: grid; place-items: center; width: 54px; height: 54px; }
+.perso-miniature .tuile { width: 54px; height: 54px; border-radius: 13px; }
+.perso-style-nom { padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.perso-style.choisie .perso-style-nom { background: rgb(255 255 255 / .26); font-weight: 650; }
+.perso-style:focus-visible, .perso-curseur:focus-visible, .perso-palette-bouton:focus-within { outline: 2px solid #fff; outline-offset: 3px; border-radius: 12px; }
+.perso-teinte-reglages { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 10px; align-items: center; }
+.perso-teinte-reglages .perso-curseur { grid-column: 1; }
+.perso-palette { grid-column: 2; grid-row: 1 / span 2; }
+.perso-curseur { width: 100%; height: 22px; margin: 0; appearance: none; -webkit-appearance: none; border-radius: 999px; background: transparent; }
+.perso-curseur::-webkit-slider-runnable-track { height: 22px; border-radius: 999px; }
+.perso-curseur::-moz-range-track { height: 22px; border-radius: 999px; }
+.perso-teinte::-webkit-slider-runnable-track { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.perso-teinte::-moz-range-track { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.perso-luminosite::-webkit-slider-runnable-track { background: linear-gradient(90deg, #000, #fff); }
+.perso-luminosite::-moz-range-track { background: linear-gradient(90deg, #000, #fff); }
+.perso-curseur::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 24px; height: 24px; margin-top: -1px; border-radius: 50%; background: #fff; border: 1px solid rgb(0 0 0 / .25); box-shadow: 0 1px 4px rgb(0 0 0 / .35); }
+.perso-curseur::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 1px solid rgb(0 0 0 / .25); }
+.perso-palette-bouton { display: block; width: 44px; height: 44px; overflow: hidden; border-radius: 50%; border: 2px solid rgb(255 255 255 / .8); }
+.perso-couleur { width: 60px; height: 60px; margin: -8px; padding: 0; border: 0; background: none; cursor: pointer; }
+.perso-rangee { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.perso-etiquette { font-size: 13px; opacity: .85; }
+.perso-segment { display: flex; padding: 2px; gap: 2px; background: rgb(255 255 255 / .14); border-radius: 999px; }
+.perso-segment button { padding: 5px 12px; font-size: 12.5px; color: inherit; background: none; border: 0; border-radius: 999px; }
+.perso-segment .choisie, .perso-segment .actif { background: rgb(255 255 255 / .3); font-weight: 650; }
+.perso-aide { margin: 0; text-align: center; font-size: 11.5px; opacity: .72; }
+body:is(.transparence-reduite, .contraste) .feuille-perso { background: #303038; -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* Les vignettes de style doivent se distinguer clairement (les règles génériques du verre renforcé les uniformisent). */
+.feuille-perso .perso-miniature .tuile { border: 1px solid rgb(255 255 255 / .35); filter: none; }
+.feuille-perso .perso-miniature[data-style-apercu="automatique"] .tuile { background: #f5f5f8; }
+body.sombre .feuille-perso .perso-miniature[data-style-apercu="automatique"] .tuile { background: #3a3a44; }
+.feuille-perso .perso-miniature[data-style-apercu="sombre"] .tuile { background: #16161c; }
+.feuille-perso .perso-miniature[data-style-apercu="transparent"] .tuile { background: rgb(255 255 255 / .22); -webkit-backdrop-filter: var(--verre-voile); backdrop-filter: var(--verre-voile); }
+.feuille-perso .perso-miniature[data-style-apercu="teinte"] .tuile { background: var(--teinte-fond, color-mix(in srgb, var(--teinte-icone, #4179b4) 70%, #38383e)); }
+
+/* Boutons du haut en modification (pinceau et coche) : capsules larges et basses comme sur l'iPad
+   (relevé du 25 novembre 2026, iPad Air 13" : environ 60 × 26 pt, icône seule). La zone tactile reste
+   de 44 px grâce à un prolongement invisible. Tablettes et ordinateurs seulement. */
+@media (min-width: 541px) {
+  .pb-verre:is(.menu-pinceau, .ok) { position: relative; width: 62px; height: 34px; border-radius: 999px; }
+  .pb-verre:is(.menu-pinceau, .ok)::after { content: ''; position: absolute; inset: -5px -2px; }
+  .pb-verre:is(.menu-pinceau, .ok) svg { width: 20px; height: 20px; }
+}
+
+/* En modification, la date et l'heure du haut sont centrées sur la même ligne que les boutons (pinceau et coche) : 34 px de haut
+   au lieu de 44 px, elles ne touchent plus le haut des cartes (signalé le 25 novembre 2026 : texte de 3 px au-dessus de la première rangée). */
+body.edition #ecran #statut { height: 34px; }
+
+/* Barre d'édition plus compacte (signalé le 25 novembre 2026 : les boutons Annuler / Rétablir et le pinceau mordaient sur le premier widget).
+   Boutons de 30 px, capsules de 56 × 30 px : la barre (12 à 42 px) reste au-dessus de la grille, qui commence à 46 px. */
+body.edition #barre .pb-verre { width: 30px; height: 30px; }   /* même hauteur que les capsules (30 px) : tous les boutons de la barre s'alignent */
+body.edition #barre .pb-verre svg { width: 18px; height: 18px; }
+@media (min-width: 541px) {
+  body.edition #barre .pb-verre:is(.menu-pinceau, .ok) { width: 56px; height: 30px; }
+}
+body.edition #ecran #statut { height: 30px; }
+body.edition #barre .pb-verre { position: relative; }
+body.edition #barre .pb-verre::after { content: ''; position: absolute; inset: -6px; }   /* zone tactile de 44 px conservée */
+
+/* Fenêtre « Ajouter » élargie : la description d'un widget tient sur une seule ligne (elle repasse sur deux seulement si elle est très longue). */
+#panneau[data-grande] .galerie-description { max-width: none; text-wrap: pretty; }
+
+/* Fenêtre « Ajouter » : tout tient sans défilement à 800 px de haut (demande du propriétaire, 25 novembre 2026) : fenêtre un peu plus haute,
+   aperçu et marges resserrés, liste de gauche plus longue. */
+@media (min-width: 761px) {
+  #panneau[data-grande] .galerie-detail .galerie-scene { min-height: 150px; }
+  #panneau[data-grande] .galerie-slide { padding: 10px 12px 8px; gap: 2px; }
+  #panneau[data-grande] .galerie-liste.galerie-liste-laterale { max-height: 520px; }
+  #panneau[data-grande] .ajout-info:empty { display: none; }
+}

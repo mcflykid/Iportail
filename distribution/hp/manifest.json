@@ -1,0 +1,24 @@
+{
+  "id": "hp",
+  "version": "1.0.0",
+  "nom": "Imprimante",
+  "portee": "privee",
+  "sessionReelle": true,
+  "libelle": "Imprimante",
+  "categorie": "Appareils",
+  "description": "État de l’imprimante, niveaux d’encre et tableau de bord.",
+  "prerequis": [
+    "Imprimante HP déclarée dans la configuration du serveur"
+  ],
+  "widgets": [
+    "Imprimante HP"
+  ],
+  "sousTitre": "État et niveaux d’encre",
+  "donnees": [
+    "État de l’imprimante et dernier niveau d’encre connu"
+  ],
+  "emplacementDonnees": "Imprimante et cache partagé dans le volume Iportail",
+  "accesReseau": [
+    "Imprimante sur le réseau local"
+  ]
+}

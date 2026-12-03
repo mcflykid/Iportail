@@ -1,0 +1,145 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { creerOrdonnanceur, normaliserRythme } from '../web/public/rafraichissement.js';
+import { cacheSource } from '../server/sources/commun.js';
+
+test('le rythme accepte uniquement les quatre choix prévus', () => {
+  assert.deepEqual([undefined, null, '', '10', '30', 60, 2, NaN].map(normaliserRythme), [5, 5, 5, 10, 30, 60, 5, 5]);
+});
+
+test('les widgets visibles partagent une lecture et reprennent au retour', async () => {
+  let temps = 0, passages = 0, terminer;
+  const recu = [];
+  const o = creerOrdonnanceur({ maintenant: () => temps, reveiller: () => {}, minimum: () => 5_000 });
+  const lire = () => { passages++; return new Promise((ok) => { terminer = ok; }); };
+  const a = o.abonner('docker', lire, async (p) => recu.push(['a', await p]));
+  const b = o.abonner('docker', lire, async (p) => recu.push(['b', await p]));
+  await o.verifier();
+  assert.equal(passages, 0);
+  a.visible(true); b.visible(true);
+  const premier = o.verifier();
+  temps = 6_000;
+  await o.verifier();
+  assert.equal(passages, 1);
+  terminer(42); await premier;
+  assert.deepEqual(recu, [['a', 42], ['b', 42]]);
+  a.visible(false); b.visible(false);
+  temps = 15_000; await o.verifier();
+  assert.equal(passages, 1);
+  b.visible(true); o.ongletVisible(false); await o.verifier();
+  assert.equal(passages, 1);
+  o.ongletVisible(true);
+  const retour = o.verifier();
+  await Promise.resolve();
+  assert.equal(passages, 2);
+  terminer(43); await retour;
+  assert.deepEqual(recu.at(-1), ['b', 43]);
+  a.arreter(); b.arreter();
+});
+
+test('le minimum, la préférence et les échecs retardent chaque nouvelle lecture', async () => {
+  let temps = 0, appels = 0;
+  const o = creerOrdonnanceur({ maintenant: () => temps, reveiller: () => {}, minimum: () => 30_000 });
+  o.abonner('source', () => { appels++; if (appels <= 2) throw Error(); return 1; }, (p) => p.catch(() => {})).visible(true);
+  for (const [t, attendu] of [[0, 1], [59_999, 1], [60_000, 2], [179_999, 2], [180_000, 3], [209_999, 3]]) {
+    temps = t; await o.verifier(); assert.equal(appels, attendu);
+  }
+  o.regler(60);
+  temps = 210_000; await o.verifier(); assert.equal(appels, 3);
+  temps = 240_000; await o.verifier(); assert.equal(appels, 4);
+});
+
+test('le cache serveur partage aussi les échecs et respecte son minimum', async () => {
+  let temps = 0, appels = 0, journaux = 0;
+  const lire = cacheSource(() => { appels++; throw Error('secret'); }, () => { journaux++; }, {
+    duree: 60_000, horloge: () => temps,
+  });
+  const clients = () => Promise.allSettled(Array.from({ length: 30 }, () => lire()));
+  assert.ok((await clients()).every((r) => r.reason.statut === 503 && !r.reason.message.includes('secret')));
+  temps = 59_999; await clients();
+  assert.equal(appels, 1);
+  temps = 60_000; await clients();
+  assert.equal(appels, 2);
+  assert.equal(journaux, 1);
+});
+
+test('un délai demandé par la source survit à la reprise de l’onglet', async () => {
+  let temps = 0, appels = 0;
+  const o = creerOrdonnanceur({ maintenant: () => temps, reveiller: () => {}, minimum: () => 5_000 });
+  o.abonner('source', () => {
+    appels++;
+    if (appels === 1) throw Object.assign(new Error(), { reessaiMs: 120_000 });
+    return { ok: true };
+  }, (p) => p.catch(() => {})).visible(true);
+  await o.verifier();
+  o.ongletVisible(false);
+  temps = 119_999;
+  o.ongletVisible(true);
+  await o.verifier();
+  assert.equal(appels, 1);
+  temps++;
+  await o.verifier();
+  assert.equal(appels, 2);
+});
+
+test('la préparation garde son Retry-After à la reprise sans retarder les autres sources', async () => {
+  let temps = 0, appels = 0, appelsAutres = 0, terminer;
+  const o = creerOrdonnanceur({
+    maintenant: () => temps, reveiller() {}, minimum: (cle) => cle === 'en-preparation' ? 5_000 : 10_000,
+  });
+  o.regler(30);
+  const lire = () => {
+    if (++appels === 1) throw Object.assign(new Error('préparation fictive'), { preparation: true, reessaiMs: 15_000 });
+    if (temps < 15_000) return 'relance prématurée';
+    return new Promise((ok) => { terminer = ok; });
+  };
+  const a = o.abonner('en-preparation', lire, (p) => p.catch(() => {}));
+  const b = o.abonner('en-preparation', lire, (p) => p.catch(() => {}));
+  o.abonner('autre', () => ++appelsAutres, (p) => p).visible(true);
+  a.visible(true);
+  await o.verifier();
+  a.visible(false);
+  temps = 5_000;
+  b.visible(true);
+  await o.verifier();
+  assert.equal(appels, 1, 'le passage à une autre page ne relance pas avant échéance');
+
+  o.ongletVisible(false);
+  temps = 10_000;
+  o.ongletVisible(true);
+  await o.verifier();
+  assert.equal(appels, 1, 'la reprise de l’onglet ne relance pas avant échéance');
+  assert.equal(appelsAutres, 2, 'les autres sources peuvent reprendre');
+  await assert.rejects(o.lire('en-preparation', lire), { preparation: true });
+
+  temps = 14_999;
+  await o.verifier();
+  assert.equal(appels, 1);
+  temps++;
+  a.visible(true);
+  const reprise = o.verifier();
+  const ponctuelle = o.lire('en-preparation', lire);
+  await Promise.resolve();
+  assert.equal(appels, 2, 'les deux widgets et la lecture ponctuelle partagent la reprise');
+  terminer('relevé fictif');
+  await reprise;
+  assert.equal(await ponctuelle, 'relevé fictif');
+});
+
+test('la réduction des données et la fréquence d’une pastille ralentissent le minuteur', async () => {
+  let temps = 0, appels = 0;
+  const o = creerOrdonnanceur({ maintenant: () => temps, reveiller: () => {}, minimum: () => 15_000 });
+  const lire = () => ++appels;
+  o.regler(5, true);
+  o.abonner('source', lire, () => {}, 60_000).visible(true);
+  await o.verifier();
+  temps = 30_000; await o.verifier();
+  assert.equal(appels, 1);
+  o.abonner('source', lire, () => {}).visible(true);
+  await o.verifier();
+  assert.equal(appels, 2);
+  temps = 59_999; await o.verifier();
+  assert.equal(appels, 2);
+  temps = 60_000; await o.verifier();
+  assert.equal(appels, 3);
+});
