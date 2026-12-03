@@ -38,6 +38,10 @@ const elements = Array.from({ length: 13 }, (_, i) => ({
   nom: `fixture-conteneur-${i + 1}`, etat: 'running', sante: 'sain',
   cpu: 12 + i, memoire: 20_000_000, age: 3600, redemarrages: 0,
 }));
+const listeConteneurs = [...elements.slice(0, 10), ...['sonarr', 'radarr', 'qbittorrent'].map(nom => ({
+  ...elements[0], nom, cpu: 47,
+}))];
+const valeursQbit = [{ libelle: 'Débit descendant', valeur: 734, unite: 'kB/s' }];
 const hits = [];
 let meteoDemo = false;
 let meteoDemoLue = false;
@@ -61,12 +65,14 @@ try {
   page.on('pageerror', erreur => erreurs.push(erreur.message));
   await page.route('**/admin/api/prive/conteneurs', route => {
     hits.push('conteneurs');
-    return route.fulfill({ json: { elements, demo: false } });
+    return route.fulfill({ json: { elements: listeConteneurs, demo: false } });
   });
   await page.route('**/admin/api/prive/conteneurs-resume', route => {
     hits.push('conteneurs-resume');
-    return route.fulfill({ json: { elements } });
+    return route.fulfill({ json: { elements, nomServeur: 'Hôte de santé fictif' } });
   });
+  await page.route('**/admin/api/prive/service/qbittorrent', route =>
+    route.fulfill({ json: { demo: false, valeurs: valeursQbit, torrents: [] } }));
 
   await page.route('**/api/meteo', route => {
     hits.push('meteo');
@@ -214,11 +220,87 @@ try {
   await page.waitForTimeout(5_200);
   assert.equal(hits.filter(hit => hit === 'conteneurs-resume').length, lecturesAvantFermeture,
     'fermer le panneau arrête les lectures de l’aperçu');
+
+  const idPage = 'page-3-suite';
+  const bureau = page.locator(`[data-page-id="${idPage}"]`);
+  const ouvrirPage = async () => {
+    const index = await bureau.getAttribute('data-p');
+    await page.locator(`#points button[data-page-cible="${index}"]`).click();
+  };
+  await ouvrirPage();
+  await page.locator('.menu-pinceau').click();
+  await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
+  const ajouter = async cartePlacee => {
+    assert.equal(await cartePlacee.count(), 0, 'la carte est absente de la page avant l’ajout');
+    await panneau.getByRole('button', { name: 'Ajouter le widget', exact: true }).click();
+    // L’ajout d’un conteneur reconstruit la galerie et remplace son message de statut.
+    await cartePlacee.waitFor({ state: 'attached' });
+    const id = await cartePlacee.getAttribute('data-id');
+    assert.ok(id, 'la carte placée a un identifiant dans la disposition');
+    return id;
+  };
+  const releverSante = async carte => {
+    await carte.getByText('Docker · Hôte de santé fictif', { exact: true }).waitFor();
+    const lignes = carte.locator('.sante-liste li');
+    await lignes.first().getByText('fixture-conteneur-1 · Sain', { exact: true }).waitFor();
+    await lignes.first().getByText('Âge : 1 h', { exact: true }).waitFor();
+    await lignes.nth(12).waitFor();
+    const releve = await lignes.allTextContents();
+    assert.equal(releve.length, 13);
+    return { titre: await carte.locator('h3').textContent(), releve };
+  };
+  const releverQbit = async carte => {
+    const cpu = carte.locator('.mesures-conteneur .metrique-cpu');
+    const debit = carte.locator('.liste-api .metrique');
+    await cpu.getByText('47 %', { exact: true }).waitFor();
+    await debit.getByText('734 Ko/s', { exact: true }).waitFor();
+    assert.equal(await debit.locator('.lib').textContent(), 'Débit descendant');
+    return {
+      titre: await carte.locator('h3').textContent(),
+      docker: await carte.locator('.mesures-conteneur .metrique').allTextContents(),
+      service: await debit.allTextContents(),
+    };
+  };
+  await panneau.getByRole('button', { name: 'Conteneurs : 2 widgets', exact: true }).click();
+  await panneau.getByRole('button', { name: 'Widget suivant' }).click();
+  await choisirTaille('Énorme', '.sante-liste li:nth-child(13)');
+  const sante = await releverSante(actif.locator('.sante-conteneurs'));
+  const idSante = await ajouter(bureau.locator('.sante-conteneurs[data-type="widget"]'));
+
+  await panneau.getByRole('button', { name: /^qBittorrent :/ }).click();
+  await choisirTaille('Grand', '.liste-api');
+  const qbit = await releverQbit(actif.locator('.conteneur'));
+  const idQbit = await ajouter(bureau.locator('.conteneur[data-type="widget"][data-id^="ctr-qbittorrent"]'));
+  await panneau.getByRole('button', { name: 'Fermer', exact: true }).click();
+
+  const sauvegarde = page.waitForResponse(r =>
+    r.url() === origine + '/admin/api/disposition' && r.request().method() === 'PUT');
+  await page.locator('#barre').getByRole('button', { name: 'Terminer', exact: true }).click();
+  const reponse = await sauvegarde;
+  assert.equal(reponse.status(), 200, 'la disposition est enregistrée par le parcours ordinaire');
+  const enregistree = await reponse.json();
+  const placements = enregistree.pages.find(p => p.id === idPage).elements.filter(e => e.type === 'widget');
+  const santePlacee = placements.find(e => e.id === idSante);
+  const qbitPlace = placements.find(e => e.id === idQbit);
+  assert.deepEqual([santePlacee?.w, santePlacee?.h], [4, 6]);
+  assert.deepEqual([qbitPlace?.w, qbitPlace?.h], [4, 4]);
+  assert.equal(enregistree.widgets[idSante].type, 'prive-conteneurs-sante');
+  assert.equal(enregistree.widgets[idQbit].type, 'prive-conteneur');
+  assert.equal(enregistree.widgets[idQbit].config.conteneur, 'qbittorrent');
+  assert.equal(enregistree.widgets[idQbit].config.service, 'qbittorrent');
+
+  await page.locator('#barre').waitFor({ state: 'detached' });
+  await page.reload();
+  await page.locator('body.session-ouverte').waitFor();
+  await ouvrirPage();
+  const surBureau = id => bureau.locator(`[data-id="${id}"]`);
+  assert.deepEqual(await releverSante(surBureau(idSante)), sante, 'la Santé placée affiche le même relevé');
+  assert.deepEqual(await releverQbit(surBureau(idQbit)), qbit, 'le conteneur placé affiche les mêmes mesures Docker et API');
   assert.deepEqual(erreurs, [], 'aucune erreur navigateur');
 
   assert.equal((await fetch(publique + '/admin/api/prive/conteneurs-resume')).status, 404,
     'le rôle public ne reçoit pas les données privées de conteneurs');
-  console.log('OK · galerie Conteneurs, Xbox, Météo, Disques et Synology; données locales identifiables, démo/panne indisponibles, route privée absente du rôle public.');
+  console.log('OK · sources de la galerie et parité après placement et rechargement pour Santé des conteneurs et qBittorrent.');
 } finally {
   await navigateur.close();
   await Promise.all([new Promise(resolve => application.admin.close(resolve)), new Promise(resolve => application.publique.close(resolve))]);
