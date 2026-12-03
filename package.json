@@ -13,6 +13,7 @@
     "test": "node outils/tester-portail.mjs",
     "test:version": "IPORTAIL_EXIGER_NAVIGATEUR=1 node outils/tester-portail.mjs",
     "recettes": "node outils/lancer-recettes.mjs",
-    "recettes:version": "IPORTAIL_EXIGER_NAVIGATEUR=1 node outils/lancer-recettes.mjs"
+    "recettes:version": "IPORTAIL_EXIGER_NAVIGATEUR=1 node outils/lancer-recettes.mjs",
+    "qualite": "node outils/qualite/verifier.mjs"
   }
 }
