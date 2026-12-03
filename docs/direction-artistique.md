@@ -5,7 +5,7 @@ Audit établi par lecture du code et des recettes ; captures locales sur donnée
 
 Le [canevas interactif des apps et widgets](canevas-apps-widgets.html) compare deux applications, les états de leurs données et les six formats de widget avec les jetons du portail. Ouvrir le fichier depuis une copie du dépôt.
 
-Pour chaque application ou widget harmonisé, relever avant la modification ses actions, réglages, vues, mesures, unités, formats et interactions au clavier ou au toucher. Après la modification, rejouer les mêmes parcours sur la même disposition fictive. Conserver les préférences et placements après rechargement. Le calendrier garde sa grille, Fichiers ses vues et ses menus, et chaque widget ses mesures. Écrire « Relevé · 5 min » en pied de widget, ou « 5 min » sur une carte très étroite. Garder la date et l’heure complètes dans le détail accessible au clavier et au toucher. Un état périmé ou en échec reste identifiable.
+Pour chaque application ou widget harmonisé, relever avant la modification ses actions, réglages, vues, mesures, unités, formats et interactions au clavier ou au toucher. Après la modification, rejouer les mêmes parcours sur la même disposition fictive. Conserver les préférences et placements après rechargement. Le calendrier garde sa grille, Fichiers ses vues et ses menus, et chaque widget ses mesures. Le pied commun affiche uniquement une durée relative (« 5 min ») sur tous les formats; « Indisponible » est le seul texte quand aucun horodatage exploitable n’existe. Les états périmés et en échec restent distincts par une icône et un nom accessible relatif, sans heure ni date absolue.
 
 Iportail est un portail web de gestion. L’inspiration iOS guide l’espacement, la hiérarchie des titres et le confort tactile. Les liens, les formulaires, la sélection de texte, le zoom et la navigation clavier suivent les usages du Web. Une commande importante reste identifiable sans survol.
 
@@ -22,7 +22,7 @@ Pour les compteurs d’un widget, mettre le libellé en gras et la valeur en gra
 
 **Référence pour un conteneur moyen (4 × 2).** Reprendre la carte existante et son bloc Docker. En haut, garder l’identité du conteneur et son point d’état avec un libellé accessible. Grouper CPU, RAM, ↓ RX (réception) et ↑ TX (émission) avec leurs unités. Respecter le choix entre débits et cumuls. Si l’API du service fournit des informations, conserver ses libellés et valeurs, par exemple la file d’attente d’un service média. En bas, réserver une ligne lisible à l’âge du dernier relevé. Conserver les modes Docker seul, service seul et mixte, ainsi que l’exception des conteneurs en réseau hôte dépourvus de compteurs dédiés. Rejouer la carte sur les mêmes données avant et après toute retouche.
 
-Le relevé est une légende commune aux widgets. À la taille de texte normale, elle est plus petite que les numéros de baie, tient sur une ligne et laisse la hauteur disponible aux indicateurs. Si la marge basse le permet, une légende de 12 px utilise 6 px de cette marge. Son texte reste entier et suit le réglage de taille. Le toucher et le clavier donnent accès à la date et à l’heure exactes.
+Le relevé est une légende commune aux widgets. À la taille de texte normale, elle est plus petite que les numéros de baie, tient sur une ligne et laisse la hauteur disponible aux indicateurs. Si la marge basse le permet, une légende de 12 px utilise 6 px de cette marge. Son texte reste entier et suit le réglage de taille. Le pied est informatif et n’ajoute ni commande, ni infobulle, ni date absolue.
 
 ### Idées d’affichage à adapter
 

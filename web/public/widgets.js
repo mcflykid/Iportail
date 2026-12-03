@@ -820,14 +820,13 @@ function statsPrivees(w, it) {
   const ligneLegende = ({ s, i, valeur, afficherValeur }) => el('li', { classe: couleurStats(i) },
     compactSansNoms ? null : el('span', { texte: s.nom, title: s.nom }),
     afficherValeur ? el('b', { texte: valeurStats(valeur, s.unite) }) : null);
-  const ancien = el('p', { classe: 'stats-ancien', hidden: true, texte: 'Données anciennes' });
   const resume = el('p', { classe: 'stats-resume' });
   const tableau = el('table', { classe: 'sr-only' });
   const machine = ['disques', 'temperatures'].includes(metadonnees.suffixe) ? null : tenirSurUneLigne(el('span', { classe: 'stats-machine', hidden: historiqueAppareils, texte: 'Serveur' }), 8);
   const cartes = el('div', { classe: 'stats-cartes' });
   const noeud = carte('prive-stats ' + (grand ? 'stats-grand' : 'stats-moyen') + (compactSansNoms ? ' stats-sans-noms' : '') + (enorme ? ' stats-enorme' : ''),
     el('header', {}, titre, machine, el('span', { classe: 'stats-periode', texte: fenetresStats[periode] })),
-    graphique, cartes, el('div', { classe: 'stats-recapitulatif' }, legende, autres, resume), tableau, etat, ancien);
+    graphique, cartes, el('div', { classe: 'stats-recapitulatif' }, legende, autres, resume), tableau, etat);
   if (historiqueAppareils) noeud.classList.add('stats-historique');
   if (petit) noeud.classList.add('stats-petit');
   async function maj(lire) {
@@ -910,14 +909,12 @@ function statsPrivees(w, it) {
             miniCourbe(valeursDe(i), { libelle: s.nom, unite: unite(i), formater: valeurStats, min: bas, max: haut, largeur: 160, hauteur: 30 })))));
         }
       }
-      const age = Number.isFinite(d.ageSecondes) ? `Dernier relevé il y a ${Math.max(0, Math.floor(d.ageSecondes / 60))} min` : 'Aucun relevé';
-      etat.textContent = age;   // ni « N trous » ni « mesures partielles » : le détail reste dans les données
-      ancien.hidden = d.ancien !== true;
+      etat.textContent = '';   // l’âge est porté une seule fois par le pied commun des widgets
       noeud.classList.remove('hors-ligne');
     } catch {
       etat.textContent = 'Supervision indisponible.';
       if (autres) autres.hidden = true;
-      graphique.replaceChildren(); legende.replaceChildren(); resume.replaceChildren(); tableau.replaceChildren(); cartes.replaceChildren(); ancien.hidden = true;
+      graphique.replaceChildren(); legende.replaceChildren(); resume.replaceChildren(); tableau.replaceChildren(); cartes.replaceChildren();
       noeud.classList.add('hors-ligne');
     }
   }

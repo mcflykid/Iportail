@@ -75,15 +75,16 @@ async function verifierPlaceDesBaies(page) {
   for (const [index, nombre] of [[0, 9], [1, 8]]) {
     const carte = cartes.nth(index);
     await carte.locator('.baie').nth(nombre - 1).waitFor();
-    await carte.locator(':scope > .widget-releve button').waitFor();
-    // ResizeObserver adapte la légende après la première mise en page.
+    await carte.locator(':scope > time.widget-releve').waitFor();
+    assert.equal(await carte.locator(':scope > .widget-releve button').count(), 0, 'le pied de relevé n’ajoute pas de commande');
+    // ResizeObserver récupère uniquement la marge basse disponible.
     await carte.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const mesures = await carte.evaluate(c => {
-      const pied = c.querySelector(':scope > .widget-releve'), bouton = pied.querySelector('button');
+      const pied = c.querySelector(':scope > .widget-releve');
       const baie = c.querySelector('.baie'), numero = baie.querySelector('span') || baie;
       return { hauteur: pied.offsetHeight, emprise: pied.offsetHeight + parseFloat(getComputedStyle(pied).marginBlockEnd),
         basPied: pied.getBoundingClientRect().bottom, basCarte: c.getBoundingClientRect().bottom, baie: baie.offsetHeight, nombre: c.querySelectorAll('.baie').length,
-        texte: parseFloat(getComputedStyle(bouton).fontSize), numero: parseFloat(getComputedStyle(numero).fontSize),
+        texte: parseFloat(getComputedStyle(pied).fontSize), numero: parseFloat(getComputedStyle(numero).fontSize),
         basBaie: baie.getBoundingClientRect().bottom, hautPied: pied.getBoundingClientRect().top };
     });
     assert.equal(mesures.nombre, nombre);

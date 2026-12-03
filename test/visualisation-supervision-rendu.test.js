@@ -32,7 +32,7 @@ const FICTIF = `(() => {
       date: fin - (119 - i) * 10000, valeurs: i < 80 ? [9000000, 900000] : i === 119 ? [3200000, 410000] : [3000000 + i * 1000, 400000 + i * 50] })) }] },
   };
   window.fetch = async (url) => { const u = new URL(url, location.href); const r = reponses[u.pathname + u.search] ?? reponses[u.pathname];
-    return r ? Response.json(r) : new Response('{}', { status: 404 }); };
+    return r ? Response.json(r, { headers: r.ageSecondes === undefined ? {} : { 'X-Releve-Age': String(r.ageSecondes), 'X-Releve-Cycle': '300' } }) : new Response('{}', { status: 404 }); };
 })()`;
 
 const WIDGETS = [
@@ -105,8 +105,9 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
         assert.equal(m[id].ancienGraphique, 0, `${ou(id)} : plus de graphique à axes au petit et moyen format`);
       }
       for (const id of ['cpu-petit', 'memoire-petit', 'reseau-petit']) {
-        assert.match(m[id].releves.join(' '), /^Dernier relevé il y a /, `${ou(id)} : âge du relevé visible`);
-        assert.deepEqual(m[id].mentionsReleve, [], `${ou(id)} : une seule ligne d’âge, sans doublon`);
+        assert.ok(m[id].releves.every((texte) => texte === ''), `${ou(id)} : aucun libellé d’âge dupliqué dans le statut`);
+        assert.equal(m[id].mentionsReleve.length, 1, `${ou(id)} : âge du relevé dans le pied commun`);
+        assert.match(m[id].mentionsReleve[0], /^\d+ (?:s|min|h|j)$/, `${ou(id)} : durée relative seule`);
       }
       assert.match(m['cpu-moyen'].resume.join(' '), /Moyenne .+ · pic .+/, `${ou('cpu-moyen')} : moyenne et pic sur 24 h`);
       assert.deepEqual(m['memoire-moyen'].heros, ['61 %']);
@@ -132,7 +133,7 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
       for (const [id, r] of Object.entries(m)) assert.deepEqual(r.tronques, [], `${ou(id)} : chiffres et sens entiers`);
     }
     // Avant la première réponse du serveur : un état de chargement neutre, jamais de chiffre ni de courbe (aucune valeur inventée).
-    // Page neuve : aucun relevé déjà reçu dans cet onglet (les derniers vrais relevés sont sinon réaffichés, avec leur date).
+    // Page neuve : aucun relevé déjà reçu dans cet onglet (les derniers relevés disponibles sont sinon réaffichés).
     await appeler('Page.navigate', { url: origine + '/temoin-famille-1' });
     await pause(100);
     for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete"')); i++) await pause(30);

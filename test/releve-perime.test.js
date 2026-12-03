@@ -140,20 +140,16 @@ test('la mention indique l’âge du relevé, vieilli jusqu’à l’affichage',
   assert.equal(dureeDepuis(3 * 3_600_000), '3 h');
   const base = { age: 70_000, cycle: 30_000, recu: 1_000 };
   assert.equal(texteReleve({ ...base, etat: 'frais' }, 1_000), 'Dernier relevé il y a 1 min');
-  assert.equal(texteReleve({ ...base, etat: 'frais' }, 121_000, { court: true }), 'Relevé · 3 min');
-  assert.equal(texteReleve({ ...base, age: 0, etat: 'frais' }, 0, { court: true, serre: true }), '0 s');
-  assert.equal(texteReleve({ ...base, age: 300_000, etat: 'frais' }, 0, { court: true, serre: true }), '5 min');
-  assert.equal(texteReleve({ ...base, age: 30 * 24 * 3_600_000, etat: 'echec' }, 0, { court: true, serre: true }), 'Échec · 30 j');
+  assert.equal(texteReleve({ ...base, etat: 'frais' }, 121_000), 'Dernier relevé il y a 3 min');
+  assert.equal(dureeDepuis(0), '0 s');
+  assert.equal(dureeDepuis(300_000), '5 min');
+  assert.equal(texteReleve({ ...base, age: 30 * 24 * 3_600_000, etat: 'echec' }, 0), 'Échec de collecte · Dernier relevé il y a 30 j');
   assert.equal(texteReleve(null), '');
-  assert.equal(texteReleve({ ...base, etat: 'perime' }, 1_000), 'Périmé · relevé de il y a 1 min');
-  assert.equal(texteReleve({ ...base, etat: 'inconnu' }, 121_000), 'État inconnu · relevé de il y a 3 min');
-  assert.equal(texteReleve({ ...base, etat: 'echec', age: 40_000 }, 1_000), 'Échec de collecte · relevé de il y a 40 s');
-  assert.equal(texteReleve({ ...base, etat: 'echec', age: 40_000 }, 1_000, { court: true }), 'Échec · il y a 40 s');
-  assert.equal(texteReleve({ ...base, etat: 'inconnu' }, 1_000, { court: true }), 'Inconnu · il y a 1 min');
-  assert.equal(texteReleve({ ...base, etat: 'perime' }, 1_000, { court: true }), 'Périmé · il y a 1 min');
-  assert.equal(texteReleve({ ...base, etat: 'perime' }, 1_000, { court: true, serre: true }), 'Périmé · 1 min');
-  assert.equal(texteReleve({ ...base, etat: 'inconnu' }, 1_000, { court: true, serre: true }), 'Inconnu · 1 min');
-  assert.equal(texteReleve({ ...base, etat: 'echec' }, 1_000, { court: true, serre: true }), 'Échec · 1 min');
+  assert.equal(texteReleve({ ...base, etat: 'perime' }, 1_000), 'Relevé périmé · Dernier relevé il y a 1 min');
+  assert.equal(texteReleve({ ...base, etat: 'inconnu' }, 121_000), 'État inconnu · Dernier relevé il y a 3 min');
+  assert.equal(texteReleve({ ...base, etat: 'echec', age: 40_000 }, 1_000), 'Échec de collecte · Dernier relevé il y a 40 s');
+  assert.equal(texteReleve({ ...base, etat: 'inconnu' }, 1_000), 'État inconnu · Dernier relevé il y a 1 min');
+  assert.equal(texteReleve({ etat: 'echec' }), 'Indisponible');
 });
 
 test('l’ordonnanceur qualifie le relevé selon le rythme des widgets abonnés', async () => {
