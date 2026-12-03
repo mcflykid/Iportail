@@ -667,15 +667,17 @@ export function placerBulleStats(x, haut, bas, largeur, hauteur, vueLarge, vueHa
   };
 }
 
+function textePointStats(point, serie, i) {
+  const details = point.details?.[i];
+  return details
+    ? 'lecture ' + valeurStats(details.lecture, serie.unite) + ' · écriture ' + valeurStats(details.ecriture, serie.unite)
+    : valeurStats(point.valeurs[i], serie.unite);
+}
+
 export function lignesBulleStats(point, series) {
-  return series.map((serie, i) => {
-    const valeur = point.valeurs[i];
-    const details = point.details?.[i];
-    const texte = details
-      ? 'lecture ' + valeurStats(details.lecture, serie.unite) + ' · écriture ' + valeurStats(details.ecriture, serie.unite)
-      : valeurStats(valeur, serie.unite);
-    return { i, nom: serie.nom, valeur, texte };
-  }).sort((a, b) => (b.valeur ?? -Infinity) - (a.valeur ?? -Infinity));
+  return series.map((serie, i) => ({
+    i, nom: serie.nom, valeur: point.valeurs[i], texte: textePointStats(point, serie, i),
+  })).sort((a, b) => (b.valeur ?? -Infinity) - (a.valeur ?? -Infinity));
 }
 
 // Moyenne centrée sur trois mesures, sans franchir une interruption de collecte.
@@ -791,6 +793,126 @@ function remplirTableauStats(tableau, dernier, series) {
       el('td', { texte: valeurStats(dernier?.valeurs[i], s.unite) })))));
 }
 
+export function creerHistoriqueMini(cartes) {
+  const courbes = [];
+  let selection = null, survol = null, affiche = null;
+  const fermer = el('button', { type: 'button', classe: 'stats-mini-fermer', 'aria-label': 'Fermer le détail', texte: '×',
+    onclick: fermerDetail, onkeydown: fermerAvecEchap });
+  const heure = el('strong'), detail = el('span');
+  const bulle = el('div', { classe: 'stats-bulle stats-bulle-mini' }, heure, detail, fermer);
+
+  function rendre() {
+    const courant = survol ?? selection;
+    if (courant === affiche) return;
+    affiche?.courbe.repere.setAttribute('visibility', 'hidden');
+    affiche = courant;
+    if (!courant) { if (bulle.isConnected) bulle.remove(); return; }
+    const { courbe, k } = courant;
+    const { date, texte } = courbe.decrire(k);
+    const x = k / Math.max(1, courbe.points.length - 1) * 100;
+    courbe.repere.setAttribute('x1', x);
+    courbe.repere.setAttribute('x2', x);
+    courbe.repere.setAttribute('visibility', 'visible');
+    heure.textContent = date;
+    detail.textContent = courbe.serie.nom + ' : ' + texte;
+    fermer.hidden = !selection;
+    if (!bulle.isConnected) cartes.append(bulle);
+  }
+
+  function cacher() {
+    survol = selection = null;
+    rendre();
+  }
+
+  function fermerDetail() {
+    if (document.activeElement === fermer) selection?.courbe.curseur.focus({ preventScroll: true });
+    cacher();
+  }
+
+  function fermerAvecEchap(e) {
+    if (e.key !== 'Escape' || !affiche) return;
+    e.preventDefault();
+    e.stopPropagation();
+    fermerDetail();
+  }
+
+  function choisir(courbe, k, temporaire = false) {
+    if (temporaire ? survol?.courbe === courbe && survol.k === k : selection?.courbe === courbe && selection.k === k && !survol) return;
+    const point = { courbe, k };
+    if (temporaire) survol = point;
+    else {
+      courbe.curseur.value = String(k);
+      const { date, texte } = courbe.decrire(k);
+      courbe.curseur.setAttribute('aria-valuetext', date + ' · ' + texte);
+      selection = point;
+      survol = null;
+    }
+    rendre();
+  }
+
+  function equiper(mini, repere, points, serie, i) {
+    const decrire = (k) => ({
+      date: dateStats.format(points[k].date),
+      texte: textePointStats(points[k], serie, i),
+    });
+    const dernier = points.length - 1;
+    const curseur = el('input', { type: 'range', classe: 'sr-only', min: 0, max: dernier, value: dernier,
+      'aria-label': 'Historique · ' + serie.nom });
+    const courbe = { curseur, repere, points, serie, decrire };
+    courbes.push(courbe);
+    const initial = decrire(dernier);
+    curseur.setAttribute('aria-valuetext', initial.date + ' · ' + initial.texte);
+    const choisirAuPointeur = (e, temporaire) => {
+      const r = mini.getBoundingClientRect();
+      if (!r.width || !temporaire && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) return;
+      const k = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * dernier);
+      choisir(courbe, k, temporaire);
+    };
+    curseur.addEventListener('focus', () => choisir(courbe, Number(curseur.value)));
+    curseur.addEventListener('input', () => choisir(courbe, Number(curseur.value)));
+    curseur.addEventListener('keydown', (e) => {
+      fermerAvecEchap(e);
+      if (e.key?.startsWith('Arrow')) e.stopPropagation();
+    });
+    mini.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') choisirAuPointeur(e, true); });
+    mini.addEventListener('pointerup', (e) => {
+      if (e.isPrimary && e.pointerType !== 'mouse') choisirAuPointeur(e, false);
+    });
+    const quitter = () => {
+      if (survol?.courbe !== courbe) return;
+      survol = null;
+      rendre();
+    };
+    mini.addEventListener('pointerleave', quitter);
+    mini.addEventListener('pointercancel', quitter);
+    return el('div', { classe: 'stats-mini-interaction' }, curseur, mini);
+  }
+
+  function memoriser() {
+    const focus = courbes.find(c => c.curseur === document.activeElement);
+    const point = selection && {
+      nom: selection.courbe.serie.nom, date: selection.courbe.points[selection.k].date,
+    };
+    return { point, focus: focus?.serie.nom, fermer: document.activeElement === fermer };
+  }
+
+  function restaurer(etat) {
+    if (!etat) return;
+    const courbe = courbes.find(c => c.serie.nom === etat.point?.nom);
+    const k = courbe?.points.findIndex(p => p.date === etat.point.date);
+    const focus = courbes.find(c => c.serie.nom === etat.focus);
+    if (focus) {
+      // Un remplacement de données ne doit pas rouvrir le détail fermé avec Échap.
+      focus.curseur.focus({ preventScroll: true });
+      cacher();
+    }
+    if (k >= 0) choisir(courbe, k);
+    if (etat.fermer) (k >= 0 ? fermer : courbe?.curseur)?.focus({ preventScroll: true });
+  }
+
+  return { equiper, memoriser, restaurer };
+}
+
 function statsPrivees(w, it) {
   const metadonnees = STATS[w.type];
   const historiqueAppareils = metadonnees.suffixe === 'freebox';
@@ -840,6 +962,7 @@ function statsPrivees(w, it) {
     graphique, cartes, el('div', { classe: 'stats-recapitulatif' }, legende, autres, resume), tableau, etat);
   if (historiqueAppareils) noeud.classList.add('stats-historique');
   if (petit) noeud.classList.add('stats-petit');
+  let historique;
   async function maj(lire) {
     try {
       const d = await lire();
@@ -860,6 +983,8 @@ function statsPrivees(w, it) {
       legende.replaceChildren(...(temperatureGrand ? seriesCompletes.slice(0, 6) : seriesCompletes).map(ligneLegende));
       if (autres) { autres.hidden = series.length <= 6; autres.textContent = '+' + (series.length - 6) + ' autres'; }
       // Énorme : une carte par courbe (disque) = pastille de couleur, nom, valeur actuelle en grand, mini-courbe de la période et min–max.
+      const selection = historique?.memoriser();
+      historique = enorme && mesuresDisponibles ? creerHistoriqueMini(cartes) : null;
       cartes.replaceChildren(...(enorme && mesuresDisponibles ? series.map((s, i) => {
         const vals = points.map((pt) => pt.valeurs?.[i]);
         const reels = vals.filter(Number.isFinite);
@@ -872,29 +997,16 @@ function statsPrivees(w, it) {
           vals.forEach((v, k) => { if (!Number.isFinite(v)) { ouvert = false; return; } d += `${ouvert ? 'L' : 'M'}${(k / Math.max(1, vals.length - 1) * 100).toFixed(1)} ${(22 - ((v - bas) / ecart) * 20).toFixed(1)} `; ouvert = true; });
           mini.append(svg('path', { d: d.trim(), fill: 'none' }));
         }
-        // Infobulle au survol (souris) et au toucher : heure et valeur du point sous le curseur ; trait vertical sur la mini-courbe.
         const repere = svg('line', { x1: 0, x2: 0, y1: 0, y2: 24, class: 'stats-repere', visibility: 'hidden' });
         mini.append(repere);
-        const bulleMini = el('div', { classe: 'stats-bulle', role: 'tooltip' });
-        const montrer = (e) => {
-          const r = mini.getBoundingClientRect();
-          if (!r.width || !points.length) return;
-          const k = Math.max(0, Math.min(points.length - 1, Math.round(((e.clientX - r.left) / r.width) * (points.length - 1))));
-          const p = points[k], v = p.valeurs[i], det = p.details?.[i];
-          repere.setAttribute('x1', String(k / Math.max(1, points.length - 1) * 100)); repere.setAttribute('x2', repere.getAttribute('x1')); repere.setAttribute('visibility', 'visible');
-          bulleMini.replaceChildren(el('strong', { texte: dateStats.format(p.date) }), el('span', { texte: det ? `lecture ${valeurStats(det.lecture, u)} · écriture ${valeurStats(det.ecriture, u)}` : valeurStats(v, u) }));
-          // La bulle reste dans le widget, y compris après un zoom ou une actualisation.
-          if (!bulleMini.isConnected) cartes.append(bulleMini);
-        };
-        const cacher = () => { repere.setAttribute('visibility', 'hidden'); bulleMini.remove(); };
-        mini.addEventListener('pointermove', montrer); mini.addEventListener('pointerdown', montrer);
-        mini.addEventListener('pointerleave', cacher); mini.addEventListener('pointercancel', cacher);
+        const courbe = historique.equiper(mini, repere, points, { ...s, unite: u }, i);
         const chaud = u === '°C' && Number.isFinite(actuel) ? (actuel >= 70 ? ' tres-chaud' : actuel >= 55 ? ' chaud' : '') : '';
         return el('div', { classe: 'stats-carte ' + couleurStats(i) },
           el('span', { classe: 'stats-carte-tete' }, el('i', { classe: 'stats-carte-point' }), tenirSurUneLigne(el('span', { classe: 'stats-carte-nom', texte: s.nom }), 8)),
-          tenirSurUneLigne(el('b', { classe: 'stats-carte-valeur' + chaud, texte: valeurStats(actuel, u) }), 10), mini,
+          tenirSurUneLigne(el('b', { classe: 'stats-carte-valeur' + chaud, texte: valeurStats(actuel, u) }), 10), courbe,
           reels.length ? ((minMax) => tenirSurUneLigne(el('small', { texte: minMax }), 8))(`${valeurStats(Math.min(...reels), u)} – ${valeurStats(Math.max(...reels), u)}`) /* « min – max » sans les mots : la ligne était coupée (26/11/2026) */ : el('small', { texte: 'Pas encore de mesure' }));
       }) : []));
+      historique?.restaurer(selection);
       remplirTableauStats(tableau, dernier, series);
       resume.replaceChildren();   // plus de ligne « min · moy · max » sous la courbe (retirée à la demande du propriétaire) ; les valeurs restent dans l'infobulle
       if (vueChiffre) {
@@ -927,6 +1039,7 @@ function statsPrivees(w, it) {
       etat.textContent = 'Supervision indisponible.';
       if (autres) autres.hidden = true;
       graphique.replaceChildren(); legende.replaceChildren(); resume.replaceChildren(); tableau.replaceChildren(); cartes.replaceChildren();
+      historique = null;
       noeud.classList.add('hors-ligne');
     }
   }
