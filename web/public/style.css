@@ -4943,7 +4943,6 @@ body #cadenas { top: 12px; right: 26px; }
 body #ouvrir-recherche { top: 12px; right: 26px; }
 body.session-ouverte #ouvrir-recherche { right: 64px; }
 body #bouton-centre-controle { inset: 12px 102px auto auto; }
-body #bouton-notifications .badge-notifications { inset: 0 -6px auto auto; }
 
 /* Widgets serveur en grand : la place gagnée va aux courbes (elles s'étirent) au lieu de laisser du vide en bas (25 novembre 2026). */
 .serveur-variante[data-format="grand"] .serveur-corps { display: flex; flex-direction: column; }

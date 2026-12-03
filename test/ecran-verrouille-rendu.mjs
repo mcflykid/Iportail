@@ -53,7 +53,8 @@ try {
     page.on('pageerror', (e) => erreurs.push(String(e)));
     await page.goto(origine);
     await page.locator('#bouton-centre-controle:not([hidden])').waitFor();
-    await page.locator('#bouton-notifications .badge-notifications').waitFor();
+    await page.getByRole('button', { name: /Centre de notifications.*2 non lues/ }).waitFor();
+    assert.equal(await page.locator('#bouton-notifications .badge-notifications').count(), 0);
     return { ctx, page, erreurs };
   }
   const verrou = (page) => page.locator('#ecran-verrouille[open]');

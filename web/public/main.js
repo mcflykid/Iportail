@@ -70,7 +70,6 @@ async function installerCentres() {
   // La session peut avoir expiré pendant le téléchargement.
   if (!sessionPourCentres()) return;
   centreNotifications ??= installerCentreNotifications({
-    // La pastille des non lues est portée par le bouton date et heure (étape 2, partage convenu avec l'app Notifications).
     surCompte: (n) => gestesCentres?.compte(n),
     ouvrirIncident: ({ type, incident }, source, surFermeture) => {
       if (!autoriseFiche() || !/^service-[a-z]+$/.test(type) || !Number.isSafeInteger(incident) || incident < 1) return false;
