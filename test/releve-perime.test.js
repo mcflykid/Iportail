@@ -139,7 +139,9 @@ test('la mention indique l’âge du relevé, vieilli jusqu’à l’affichage',
   assert.equal(dureeDepuis(185_000), '3 min');
   assert.equal(dureeDepuis(3 * 3_600_000), '3 h');
   const base = { age: 70_000, cycle: 30_000, recu: 1_000 };
-  assert.equal(texteReleve({ ...base, etat: 'frais' }), '');
+  assert.equal(texteReleve({ ...base, etat: 'frais' }, 1_000), 'Dernier relevé il y a 1 min');
+  assert.equal(texteReleve({ ...base, etat: 'frais' }, 121_000, { court: true }), 'Relevé · 3 min');
+  assert.equal(texteReleve(null), '');
   assert.equal(texteReleve({ ...base, etat: 'perime' }, 1_000), 'Périmé · relevé de il y a 1 min');
   assert.equal(texteReleve({ ...base, etat: 'inconnu' }, 121_000), 'État inconnu · relevé de il y a 3 min');
   assert.equal(texteReleve({ ...base, etat: 'echec', age: 40_000 }, 1_000), 'Échec de collecte · relevé de il y a 40 s');

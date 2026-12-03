@@ -100,8 +100,11 @@ try {
           window.diagnosticsReleves = { incrustations: [], rendu: {} };
           new MutationObserver(() => {
             const diagnostic = window.diagnosticsReleves;
-            for (const mention of document.querySelectorAll('#pages :is(.widget-releve, .etat-releve-widget)')) {
-              if (['absolute', 'fixed'].includes(getComputedStyle(mention).position)) diagnostic.incrustations.push(mention.textContent);
+          for (const mention of document.querySelectorAll('#pages :is(.widget-releve, .etat-releve-widget)')) {
+              if (['absolute', 'fixed'].includes(getComputedStyle(mention).position)) {
+                const carte = mention.parentElement.getBoundingClientRect(), r = mention.getBoundingClientRect();
+                diagnostic.incrustations.push({ texte: mention.textContent, dedans: r.left >= carte.left && r.right <= carte.right && r.top >= carte.top && r.bottom <= carte.bottom });
+              }
             }
             for (const dd of document.querySelectorAll('#pages .vitrine dd')) {
               diagnostic.rendu[dd.textContent] ??= performance.now();
@@ -116,13 +119,20 @@ try {
         }));
         await carte(0).getByText('Mesure 0.1', { exact: true }).waitFor();
         await carte(1).getByText('Mesure 1.1', { exact: true }).waitFor();
+        await carte(0).locator(':scope > .widget-releve').waitFor();
+        await carte(1).locator(':scope > .widget-releve').waitFor();
+        assert.equal(await carte(0).locator(':scope > .widget-releve').count(), 1, 'une mention par carte');
+        assert.match(await carte(0).locator(':scope > .widget-releve').getAttribute('datetime'), /^\d{4}-\d\d-\d\dT/);
+        assert.match(await carte(0).locator(':scope > .widget-releve').innerText(), /^Relevé · /);
+        assert.equal(await carte(4).locator(':scope > .widget-releve').count(), 0, 'aucune date inventée en absence de mesure');
         const qualification = age > 45_000 ? 'inconnu' : 'perime';
         assert.equal(await carte(1).getAttribute('data-releve'), qualification);
-        if (!reference) await carte(1).getByText(qualification === 'inconnu' ? 'Ancien' : 'Périmé', { exact: true }).waitFor();
+        if (!reference) await carte(1).locator(':scope > .widget-releve').filter({ hasText: qualification === 'inconnu' ? 'Inconnu' : 'Périmé' }).waitFor();
         assert.equal(banc.collectes[0], 1, 'le cache frais ne redémarre pas la collecte');
         const avant = await mesurer(0, 1);
         await carte(1).getByText('Mesure 1.2', { exact: true }).waitFor({ timeout: 22_000 });
         assert.equal(await carte(1).getAttribute('data-releve'), null);
+        assert.equal(await carte(1).locator(':scope > .widget-releve').count(), 1, 'le libellé reste visible après collecte fraîche');
         assert.deepEqual(await mesurer(0, 1), avant, 'aucun déplacement ou redimensionnement à la livraison du relevé frais');
         assert.equal(banc.collectes[1], 2, 'renouvellement partagé après passage sur cache expiré');
         assert.equal(banc.lectures[2], 0, 'la page suivante est encore inactive');
@@ -143,7 +153,8 @@ try {
           assert.ok(mesures.incrustations.some((texte) => texte.startsWith('Inconnu')));
           assert.ok(mesures.incrustations.some((texte) => texte.startsWith('Échec')));
         } else {
-          assert.deepEqual(mesures.incrustations, [], 'aucune pastille en surimpression au chargement ou au changement de page');
+          assert.ok(mesures.incrustations.length >= 2, 'les cartes mesurées affichent leur âge');
+          assert.ok(mesures.incrustations.every((i) => i.dedans), 'les mentions restent dans les limites des cartes');
           await carte(3).getByText('Échec', { exact: true }).waitFor();
           await carte(4).getByText('Indisponible', { exact: true }).waitFor();
           for (const [i, attendu] of [[3, /^Échec de collecte/], [4, /^Collecte indisponible$/]]) {
@@ -155,17 +166,19 @@ try {
             const etats = await carte(2).evaluate(async (n) => {
               const { marquerReleve } = await import('/app/releve.js');
               const ancien = { age: 40_000, etat: 'perime' };
-              marquerReleve(n, ancien, Date.now(), 'a');
-              marquerReleve(n, { age: 1_000, etat: 'frais' }, Date.now(), 'b');
+              const recu = Date.now();
+              marquerReleve(n, { ...ancien, cycle: 30_000, recu }, recu, 'a');
+              marquerReleve(n, { age: 1_000, cycle: 30_000, etat: 'frais', recu }, recu, 'b');
               const apresFraicheur = n.dataset.releve;
               marquerReleve(n, { etat: 'echec' }, Date.now(), 'b');
               const apresEchec = n.dataset.releve;
+              const mentions = n.querySelectorAll(':scope > .widget-releve').length;
               marquerReleve(n, null, Date.now(), 'b');
               const apresRetrait = n.dataset.releve;
               marquerReleve(n, null, Date.now(), 'a');
-              return [apresFraicheur, apresEchec, apresRetrait, n.dataset.releve ?? null];
+              return [apresFraicheur, apresEchec, apresRetrait, n.dataset.releve ?? null, mentions, n.querySelectorAll(':scope > .widget-releve').length];
             });
-            assert.deepEqual(etats, ['perime', 'echec', 'perime', null], 'un autre relevé frais ne masque pas un relevé ancien ou en échec');
+            assert.deepEqual(etats, ['perime', 'echec', 'perime', null, 1, 0], 'une autre source fraîche ne masque pas un relevé ancien ou en échec; le libellé reste unique');
           }
         }
         console.log(JSON.stringify({ moteur, width, height, colorScheme,
