@@ -18,7 +18,7 @@
 .nouveautes-feuille:modal { overscroll-behavior: contain; }
 .nouveautes-feuille::backdrop { background: var(--voile); overflow: hidden; overscroll-behavior: contain; }
 
-.nouveautes-feuille h1 { margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.3; text-align: center; text-wrap: balance; }
+.nouveautes-feuille h1 { margin: 0; font-size: calc(1.0625rem * var(--echelle-titres, .92)); font-weight: 600; line-height: 1.3; text-align: center; text-wrap: balance; }
 .nouveautes-introduction { margin: 0; color: var(--texte-secondaire); font-size: var(--texte-secondaire-taille); line-height: var(--ligne-secondaire); text-align: center; text-wrap: pretty; }
 
 /* Alerte d’intégrité : bordure entière et fond teinté, le mot « altéré » porte le sens sans dépendre de la couleur. */
@@ -29,7 +29,7 @@
   background: color-mix(in srgb, var(--erreur) 9%, var(--surface));
 }
 .nouveautes-alerte[data-ton='attention'] { border-color: var(--attention); background: color-mix(in srgb, var(--attention) 9%, var(--surface)); }
-.nouveautes-alerte h2 { margin: 0 0 2px; font-size: 1rem; font-weight: 600; color: var(--erreur); }
+.nouveautes-alerte h2 { margin: 0 0 2px; font-size: calc(1rem * var(--echelle-titres, .92)); font-weight: 600; color: var(--erreur); }
 .nouveautes-alerte[data-ton='attention'] h2 { color: var(--attention); }
 .nouveautes-alerte p { margin: 0; font-size: var(--texte-secondaire-taille); line-height: var(--ligne-secondaire); }
 

@@ -68,7 +68,7 @@ body.sombre .maison-energie { --energie-accent: #83b9ff; }
   border: 1px solid var(--energie-filet);
   border-radius: 16px;
 }
-.energie-section h2, .electricite-contrat h2 { margin: 0 0 7px; font-size: 1rem; }
+.energie-section h2, .electricite-contrat h2 { margin: 0 0 7px; font-size: calc(1rem * var(--echelle-titres, .92)); }
 .energie-note { margin: 0 0 8px; color: var(--texte-secondaire, var(--texte-2, currentColor)); font-size: .875rem; }
 .energie-panneau > .energie-note { padding-inline: 8px; }
 .energie-indicateurs, .energie-pied {
@@ -254,7 +254,7 @@ body.sombre .maison-energie {
 .maison-energie .energie-bilan {
   background: color-mix(in srgb, var(--energie-barre) 10%, var(--ios-groupe, var(--fond-carte)));
 }
-.energie-bilan h2 { font-size: 1.25rem; }
+.energie-bilan h2 { font-size: calc(1.25rem * var(--echelle-titres, .92)); }
 .energie-bilan .energie-indicateurs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .energie-bilan .energie-indicateurs > div:first-child dd { color: var(--energie-accent); }
 .energie-bilan dt { min-block-size: 1.15em; }

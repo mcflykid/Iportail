@@ -133,6 +133,9 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
         return { onglet, capsules, deborde, signal, rangees: new Set(onglets).size, cibles: cibles[0], defilement: contenu.scrollHeight - contenu.clientHeight,
           bureau: bureau?.getAttribute('aria-label'), lectures: window.__lectures.filter(([methode]) => methode !== 'GET') };
       })()`);
+      const tailleRelativeTitre = await evaluer(`parseFloat(getComputedStyle(document.querySelector('.maison-accueil h2')).fontSize)
+        / parseFloat(getComputedStyle(document.documentElement).fontSize)`);
+      assert.ok(tailleRelativeTitre >= .9 && tailleRelativeTitre < 1, `${ou} : les titres des rubriques restent compacts`);
       assert.equal(m.onglet, 'Accueil', ou);
       assert.deepEqual(m.capsules.map((c) => c.split(' · ')[0]), ['Lumières', 'Énergie', 'Caméras', 'Activité', 'Appareils'], ou);
       assert.ok(m.capsules[0].includes('3 allumées sur 6'), `${ou} : ${m.capsules[0]}`);

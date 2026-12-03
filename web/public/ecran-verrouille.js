@@ -238,7 +238,7 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     vue.widgets.replaceChildren(...cartes.map((id) => {
       if (!donnees[id]) return el('li', { classe: 'ev-widget ev-widget-vide', 'aria-hidden': 'true' });
       return el('li', { classe: 'ev-widget', 'aria-label': WIDGETS.get(id) },
-        el('span', { classe: 'ev-widget-titre' }, contenu(id)),
+        el('span', { classe: id === 'actualites' ? 'ev-widget-titre ev-widget-libelle' : 'ev-widget-titre' }, contenu(id)),
         el('small', { texte: donnees[id][1], title: donnees[id][1] }));
     }));
     vue.widgets.hidden = !cartes.some((id) => donnees[id]);
