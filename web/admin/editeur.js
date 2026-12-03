@@ -1116,7 +1116,9 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   }
   // La galerie « Ajouter » s'ouvre en grande feuille centrée (comme sur iPadOS) ; les autres panneaux restent un volet latéral.
   let feuilleGrande = false;
+  let nettoyerApercuGalerie = () => {};
   function ouvrirPour(titre, ancre, ...contenu) {
+    nettoyerApercuGalerie();
     panneau.toggleAttribute('data-grande', feuilleGrande);
     feuilleGrande = false;
     const focus = panneau.contains(document.activeElement);
@@ -1673,6 +1675,13 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     ...(type === 'disques' ? { source: variante } : {}),
   });
   function panneauAjouter() {
+    let arreterApercuActif = () => {};
+    const nettoyerGalerie = () => {
+      panneau.removeEventListener('close', nettoyerGalerie);
+      arreterApercuActif();
+      arreterApercuActif = () => {};
+      if (nettoyerApercuGalerie === nettoyerGalerie) nettoyerApercuGalerie = () => {};
+    };
     const q = () => rechercheAjout.trim().toLowerCase();
     const filtre = (nom) => !q() || String(nom).toLowerCase().includes(q());
     const info = el('p', { classe: 'ajout-info', role: 'status' });
@@ -1719,6 +1728,9 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     // puis on passe au widget suivant. Titre, description, tailles, puis « Ajouter le widget » de la couleur de l'app.
     // `hote` : conteneur de la colonne de droite en grand écran (sans bouton retour ni titre d'app, la liste de gauche les remplace).
     function galerie(groupe, liste, hote = zone) {
+      nettoyerGalerie();
+      nettoyerApercuGalerie = nettoyerGalerie;
+      panneau.addEventListener('close', nettoyerGalerie, { once: true });
       const lateral = hote !== zone;
       const trier = (tailles) => tailles.toSorted((a, b) => a[0] * a[1] - b[0] * b[1]);
       const vues = liste.flatMap((e, i) => trier(e.tailles).map((t) => ({ e, i, t })));
@@ -1739,25 +1751,30 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         return { slide, apercu };
       });
       const zoneTailles = el('div', { classe: 'galerie-tailles' }), points = el('div', { classe: 'galerie-points', 'aria-hidden': 'true' }), legende = el('p', { classe: 'muet', role: 'status' });
-      const minuteurs = creerGroupeMinuteurs();
+      let apercuActif;
       function rendreApercu(k) {
         const { e, t: [w, h] } = vues[k], cadre = slides[k].apercu;
-        if (cadre.dataset.rendu === `${w}x${h}`) return;
-        cadre.dataset.rendu = `${w}x${h}`;
-        minuteurs.arreter();
+        if (apercuActif?.k === k) return;
+        arreterApercuActif();
+        apercuActif = { k, minuteurs: creerGroupeMinuteurs() };
+        arreterApercuActif = () => {
+          if (apercuActif?.k !== k) return;
+          apercuActif.minuteurs.arreter();
+          cadre.replaceChildren();
+          apercuActif = undefined;
+        };
         cadre.style.setProperty('--largeur-apercu', (84 * w - 12) + 'px');
         cadre.style.setProperty('--hauteur-apercu', (84 * h - 12) + 'px');
         const grande = matchMedia('(min-width: 761px)').matches;   // grande feuille : aperçus plus grands
         cadre.style.setProperty('--zoom-apercu', String(grande ? (h >= 6 ? 0.72 : h >= 4 ? 0.9 : w === 2 ? 1.15 : 0.95) : w === 2 ? 0.9 : h >= 4 ? 0.60 : 0.66));
-        const contenu = minuteurs.construire(() => fabriquerWidget({ type: e.type, label: e.nom, config: e.config }, { w, h, apercu: true, rafraichir: false }));
-        minuteurs.arreter();
+        const contenu = apercuActif.minuteurs.construire(() => fabriquerWidget({ type: e.type, label: e.nom, config: e.config }, { w, h, apercu: true, rafraichir: false }));
         cadre.replaceChildren(...(contenu ? [contenu] : []));
       }
       const aller = (k) => piste.scrollTo({ left: k * piste.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
       function majVue() {
         const { e, i, t } = vues[index];
         choix[i] = t;
-        for (const k of [index - 1, index, index + 1]) if (vues[k]) rendreApercu(k);   // l'aperçu voisin est prêt avant la fin du balayage
+        rendreApercu(index);
         slides.forEach(({ slide }, k) => slide.setAttribute('aria-hidden', String(k !== index)));
         legende.textContent = `${e.nom} · ${libelleTaille(t[0], t[1])} · ${t[0]} × ${t[1]} cases`;
         const tailles = trier(e.tailles);
@@ -1894,6 +1911,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       return [el('div', { classe: 'galerie-large' }, colonne, detail)];
     };
     const dessiner = () => {
+      nettoyerGalerie();
       zone.setAttribute('aria-label', 'Widgets');
       zone.replaceChildren(...widgetsOnglet().filter(Boolean));
     };
