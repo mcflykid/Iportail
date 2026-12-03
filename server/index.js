@@ -131,10 +131,10 @@ export function creerApplication(opts = {}) {
   opts.diagnosticDemarrage?.phase('application');
   const coffrePortable = portabiliteCoffre && portabiliteCoffre.creerPortabiliteCoffre(coffre, env, { dossier: dossierDonnees });
   let requeteCoffreEnCours = false;
-  const etatCatalogue = role === 'public' ? { installes: [], desactives: [] } : lireEtatCatalogue(dossierDonnees, journal, {
-    coffre, hpDeplace: existsSync(join(racineDistribution, 'hp', 'manifest.json')) && !existsSync(join(racineModules, 'hp', 'manifest.json')),
-  });
   const manifestes = lireManifestesModules(racineModules, journal);
+  const etatCatalogue = role === 'public' ? { installes: [], desactives: [] } : lireEtatCatalogue(dossierDonnees, journal, {
+    coffre, manifestes, hpDeplace: existsSync(join(racineDistribution, 'hp', 'manifest.json')) && !existsSync(join(racineModules, 'hp', 'manifest.json')),
+  });
   const distribues = role === 'public' ? new Map() : lireDistribution(racineDistribution, journal);
   const manifestesDistribues = role === 'public' ? new Map() : lireManifestesModules(racineDistribution);
   const versionWeb = createHash('sha1').update(empreinteWeb).update(iconesLivrees.revision)

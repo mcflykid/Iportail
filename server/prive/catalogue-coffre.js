@@ -3,6 +3,7 @@ import { lireSourcePrivee, reprendreFichierDansCoffre, synchroniserDossier } fro
 
 export const CLE_CATALOGUE = 'CATALOGUE_CHOIX_APPS';
 export const MIGRATION_HP = 'hp-optionnel';
+export const INITIALISATION_APPS = 'apps-au-choix';
 const LIMITE_CATALOGUE = 64 * 1024;
 const LIMITE_ENCODEE = Math.ceil(LIMITE_CATALOGUE / 3) * 4;
 const ID = /^[a-z][a-z0-9-]*$/;
@@ -30,8 +31,10 @@ export const CATALOGUE_COFFRE = Object.freeze({
   valider: lireCatalogueEncode,
   estDefaut(valeur) {
     const etat = lireCatalogueEncode(valeur);
-    return Boolean(etat && ((etat.rev ?? 0) <= 1) &&
-      !etat.installes?.length && !etat.desactives?.length && (etat.migrations ?? []).every(id => id === MIGRATION_HP));
+    const migrations = etat?.migrations ?? [];
+    return Boolean(etat && ((etat.rev ?? 0) <= 1) && !etat.installes?.length &&
+      (!etat.desactives?.length || migrations.includes(INITIALISATION_APPS)) &&
+      migrations.every(id => id === MIGRATION_HP || id === INITIALISATION_APPS));
   },
 });
 

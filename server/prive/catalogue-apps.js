@@ -11,7 +11,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { identifiantModuleValide, lireManifestesModules } from './modules.js';
-import { CLE_CATALOGUE, ecrireCatalogueCoffre, lireCatalogueEncode, MIGRATION_HP } from './catalogue-coffre.js';
+import { CLE_CATALOGUE, ecrireCatalogueCoffre, INITIALISATION_APPS, lireCatalogueEncode, MIGRATION_HP } from './catalogue-coffre.js';
 
 const LIMITE_FICHIERS = 2000;
 const LIMITE_OCTETS = 20 * 1024 * 1024;
@@ -83,16 +83,25 @@ function lireEtat(fichier, journal, coffre) {
 }
 
 // État lu au démarrage : permet à l’application de ne pas charger un module désactivé ou d’ajouter les paquets installés.
-export function lireEtatCatalogue(dossierDonnees, journal, { hpDeplace = false, coffre } = {}) {
+export function lireEtatCatalogue(dossierDonnees, journal, { hpDeplace = false, coffre, manifestes } = {}) {
   const { catalogueModules: fichier, disposition, auth, appareilsConfiance, modeLocal, supervision } = cheminsDonnees(dossierDonnees);
   const etat = lireEtat(fichier, journal, coffre);
-  if (!hpDeplace || etat.migrations.includes(MIGRATION_HP)) return etat;
-
-  // Au premier démarrage avec HP optionnel, un volume existant conserve l’ancienne app intégrée.
+  const migrerHp = hpDeplace && !etat.migrations.includes(MIGRATION_HP);
+  const choixEnregistres = coffre?.lire(CLE_CATALOGUE) !== undefined;
   const installationExistante = [fichier, disposition, auth, appareilsConfiance, modeLocal, supervision].some(chemin => existsSync(chemin));
+  const initialiser = manifestes && !installationExistante && !choixEnregistres;
+  if (!initialiser && !migrerHp) return etat;
+
+  // L’App Store doit rester ouvert pour permettre le choix des apps.
+  const desactives = initialiser ? [...manifestes].filter(([id, meta]) => id !== 'appstore' && !meta.fiche.indispensable)
+    .map(([id]) => id).sort() : etat.desactives;
+  const migrations = [...etat.migrations];
+  if (migrerHp) migrations.push(MIGRATION_HP);
+  if (initialiser) migrations.push(INITIALISATION_APPS);
   const suivant = {
-    ...etat, rev: etat.rev + 1, migrations: [...etat.migrations, MIGRATION_HP],
-    installes: installationExistante ? [...new Set([...etat.installes, 'hp'])] : etat.installes,
+    ...etat, rev: etat.rev + 1, migrations, desactives,
+    installes: migrerHp && installationExistante && !choixEnregistres
+      ? [...new Set([...etat.installes, 'hp'])] : etat.installes,
   };
   const temporaire = fichier + '.' + randomUUID() + '.tmp';
   try {
@@ -105,7 +114,7 @@ export function lireEtatCatalogue(dossierDonnees, journal, { hpDeplace = false, 
     writeFileSync(temporaire, JSON.stringify(suivant, null, 2), { flag: 'wx', mode: 0o600 });
     renameSync(temporaire, fichier);
   } catch {
-    journal('[catalogue] Migration HP : état non enregistré, réessai au prochain démarrage.');
+    journal('[catalogue] État initial ou migration non enregistré, réessai au prochain démarrage.');
   } finally {
     try { rmSync(temporaire, { force: true }); } catch { /* L’état actif reste au chemin standard. */ }
   }

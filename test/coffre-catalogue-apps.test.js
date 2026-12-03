@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { lireEtatCatalogue } from '../server/prive/catalogue-apps.js';
+import { lireManifestesModules } from '../server/prive/modules.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerPortabiliteCoffre } from '../server/prive/coffre-portable.js';
@@ -13,7 +15,7 @@ test('migre et restaure les choix d’apps sur un catalogue initialisé automati
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-catalogue-coffre-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
   const fichier = join(dossier, 'modules-catalogue.json');
-  const etat = { version: 1, rev: 12, installes: ['hp'], desactives: ['fichiers'], migrations: ['hp-optionnel'] };
+  const etat = { version: 1, rev: 12, installes: ['hp', 'app-inconnue'], desactives: ['fichiers'], migrations: ['hp-optionnel'] };
   await writeFile(fichier, JSON.stringify(etat), { mode: 0o600 });
   const ouvrir = () => creerCoffre({ dossier, env: {}, lectureStricte: true });
   assert.equal(migrerCatalogueApps(dossier, ouvrir), true);
@@ -24,7 +26,11 @@ test('migre et restaure les choix d’apps sur un catalogue initialisé automati
   const { archive } = await creerPortabiliteCoffre(ouvrir(), {}).exporter(phrase);
   const destination = join(dossier, 'cible');
   const coffre = creerCoffre({ dossier: destination, env: {} });
-  assert.deepEqual(lireEtatCatalogue(destination, () => {}, { coffre, hpDeplace: true }).installes, []);
+  const manifestes = lireManifestesModules(fileURLToPath(new URL('../modules', import.meta.url)));
+  const defaut = lireEtatCatalogue(destination, () => {}, { coffre, manifestes, hpDeplace: true });
+  assert.deepEqual(defaut.installes, []);
+  assert.ok(defaut.desactives.includes('maison'));
+  assert.ok(!defaut.desactives.includes('actualites') && !defaut.desactives.includes('appstore'));
   const outil = creerPortabiliteCoffre(coffre, { MODULES_DESACTIVES: 'hp' });
   const plan = await outil.apercu(archive, phrase);
   assert.deepEqual(plan.conflits, []);
@@ -40,7 +46,7 @@ test('migre et restaure les choix d’apps sur un catalogue initialisé automati
     headers: { Cookie: app.auth.nomCookie + '=' + jeton },
   }).then(r => r.json());
   assert.ok(actifs.modules.includes('actualites'));
-  assert.ok(!actifs.modules.includes('fichiers') && !actifs.modules.includes('hp'));
+  assert.ok(!actifs.modules.includes('fichiers') && !actifs.modules.includes('hp') && !actifs.modules.includes('app-inconnue'));
   const { ecrireCatalogueCoffre } = await import('../server/prive/catalogue-coffre.js');
   ecrireCatalogueCoffre(coffre, destination, { ...etat, installes: ['guide'] });
   const conflit = await outil.apercu(archive, phrase);
