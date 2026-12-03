@@ -165,7 +165,10 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
       await envoyer('Emulation.setTouchEmulationEnabled',{enabled:false});
       await evaluer("document.querySelector('#focus-retour-temoin').remove()");
       // Utiliser le moteur natif pour vérifier la capture, la destination et la remise en état du dialogue.
-      await envoyer('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+      await envoyer('Emulation.setEmulatedMedia', { features: [
+        { name: 'prefers-reduced-motion', value: 'no-preference' },
+        { name: 'prefers-reduced-transparency', value: 'no-preference' },
+      ] });
       assert.deepEqual(await evaluer(`(async()=>{
         const {depuisIcone}=await import('/app/transition-app.js');
         const icone=document.querySelector('[data-biblio-app] .tuile'), cible=document.createElement('dialog');

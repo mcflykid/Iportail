@@ -37,6 +37,10 @@ test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtre
     const origine = 'http://127.0.0.1:' + app.admin.address().port;
     navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
     const { appeler, evaluer } = navigateur;
+    const transparence = (value) => appeler('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-transparency', value }],
+    });
+    await transparence('no-preference');
     await appeler('Page.navigate', { url: origine + '/temoin-jetons' });
     for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete" && document.styleSheets.length === 5')); i++) await pause(30);
     // Valeurs calculées des variables pour un état de <body>.
@@ -84,6 +88,9 @@ test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtre
     const contraste = await lire('sombre contraste');
     assert.equal(contraste.focus, '3px');
     assert.equal(contraste.verre, 'none');
+
+    await transparence('reduce');
+    assert.equal((await lire('')).verre, 'none', 'la préférence système réduit aussi la transparence');
   } finally {
     await navigateur?.fermer?.();
     await app.arreterModules();
