@@ -171,6 +171,15 @@ test('la route admin peut modifier sur la même origine et supprimer le flux d�
   assert.equal((await modifier('')).statut, 200);
   assert.equal(chargerCoffre().lire(variable), undefined);
   assert.ok(!(await lireListe()).includes('garage'));
+
+  await app.arreterCamera();
+  const reprise = creerApplication({ dossierDonnees, env, sources: {}, journal() {}, creerGo2rtc: fauxGo2rtc([]) });
+  t.after(() => reprise.arreterCamera());
+  reprise.admin.emit('listening');
+  await new Promise(setImmediate);
+  const listeApresReprise = await requete(reprise.admin, '/liste', session(reprise));
+  assert.equal(listeApresReprise.statut, 200);
+  assert.ok(!JSON.parse(listeApresReprise.texte).cameras.includes('garage'));
 });
 
 test('la restauration d’un coffre met immédiatement en service les caméras importées', async t => {
