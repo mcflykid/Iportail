@@ -130,12 +130,17 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
             const r = n.getBoundingClientRect();
             return (r.left + r.right) / 2;
           });
-          return { barres: centres('svg rect'), etiquettes: centres('figcaption span') };
+          const dimensions = (selecteur) => {
+            const { x, width, height } = figure.querySelector(selecteur).getBoundingClientRect();
+            return [x, width, height];
+          };
+          return { barres: centres('svg rect'), etiquettes: centres('figcaption span'),
+            svg: dimensions('svg'), legende: dimensions('figcaption') };
         })()`);
         assert.equal(alignementCouts.barres.length, 2);
         assert.equal(alignementCouts.etiquettes.length, 2);
         assert.ok(alignementCouts.barres.every((x, i) => Math.abs(x - alignementCouts.etiquettes[i]) <= 1),
-          `Chaque mois doit être centré sous sa barre dans ${id}`);
+          `Chaque mois doit être centré sous sa barre dans ${id} (${largeur}×${hauteur}, ${sombre ? 'sombre' : 'clair'}) : ${JSON.stringify(alignementCouts)}`);
       }
     }
   }

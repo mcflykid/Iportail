@@ -5231,8 +5231,8 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 .enedis-ligne b { overflow: hidden; color: inherit; font-weight: 600; text-overflow: ellipsis; }
 .enedis-taxes-legende { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .enedis-barres-mensuelles figcaption, .enedis-barres-montants figcaption { grid-template-columns: repeat(var(--enedis-points, 12), minmax(0, 1fr)); }
-.enedis-barres-montants { box-sizing: border-box; width: 100%; min-width: 0; }
-.enedis-barres-montants > svg, .enedis-barres-montants > figcaption { box-sizing: border-box; width: 100%; }
+.enedis-barres-montants { display: grid; min-width: 0; gap: 0; grid-template-rows: minmax(1px, 1fr) auto; }
+.enedis-barres-montants > svg { height: 100%; }
 .widget-enedis[data-format="grand"] .enedis-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
 .widget-enedis[data-format="grand"] .enedis-taxes-legende { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .widget-enedis[data-format="grand"] .enedis-barres { min-height: 72px; }
