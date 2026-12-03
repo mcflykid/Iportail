@@ -32,6 +32,7 @@ test('le bundle publie les overlays réseau et proxy avec la même image épingl
   assert.doesNotMatch(proxy, /^\s*build:/m);
   assert.match(proxy, /network_mode: none/);
   assert.match(proxy, /docker-lecture:\/docker-lecture:ro/);
+  assert.match(proxy, /healthcheck:[\s\S]+connect\('\/docker-lecture\/proxy\.sock'\)/);
   const supervision = await readFile(join(dossier, 'compose.supervision-hote.yaml'), 'utf8');
   assert.match(supervision, /SUPERVISION_ACTIVE: "1"/);
   assert.match(supervision, /\/proc\/net\/dev:\/lecture\/supervision\/proc\/net\/dev:ro/);

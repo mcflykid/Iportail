@@ -17,7 +17,14 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      disable: true
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('node:net').connect('/docker-lecture/proxy.sock').once('connect', () => process.exit(0)).once('error', () => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 3
     volumes:
       - /var/run/docker.sock:/docker-moteur/docker.sock:ro
       - docker-lecture:/docker-lecture
