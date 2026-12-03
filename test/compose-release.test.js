@@ -1,42 +1,64 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 
 const outil = new URL('../outils/compose-release.mjs', import.meta.url);
+const racine = new URL('../', import.meta.url);
 const image = 'ghcr.io/exemple/iportail';
 const digest = 'sha256:' + 'a'.repeat(64);
 
-test('la release garde le Compose historique sur stdout quand aucun bundle est demandé', () => {
-  const resultat = spawnSync(process.execPath, [outil.pathname, image, digest], { encoding: 'utf8' });
-  assert.equal(resultat.status, 0, resultat.stderr);
-  assert.match(resultat.stdout, new RegExp(`image: "${image}\\@${digest}"`));
-});
-
-test('le bundle publie les overlays réseau et proxy avec la même image épinglée', async t => {
+test('la release fournit uniquement compose.yaml, identique à la sortie standard et épinglé', async t => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-compose-release-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
-  const resultat = spawnSync(process.execPath, [outil.pathname, image, digest, '--bundle', dossier], { encoding: 'utf8' });
-  assert.equal(resultat.status, 0, resultat.stderr);
-
+  const produire = (...args) => spawnSync(process.execPath, [outil.pathname, image, digest, ...args], { encoding: 'utf8' });
+  const lot = produire('--bundle', dossier);
+  assert.equal(lot.status, 0, lot.stderr);
+  assert.deepEqual(await readdir(dossier), ['compose.yaml']);
   const compose = await readFile(join(dossier, 'compose.yaml'), 'utf8');
-  const domaine = await readFile(join(dossier, 'compose.domaine.yaml'), 'utf8');
-  assert.equal(domaine, await readFile(new URL('../compose.domaine.yaml', import.meta.url), 'utf8'));
-  const reseau = await readFile(join(dossier, 'compose.reseau-media.yaml'), 'utf8');
-  const proxy = await readFile(join(dossier, 'compose.docker.yaml'), 'utf8');
-  assert.match(compose, new RegExp(`image: "${image}\\@${digest}"`));
-  assert.match(reseau, /default: \{\}/);
-  assert.match(reseau, /external: true/);
-  assert.match(reseau, /\$\{IPORTAIL_RESEAU_MEDIA:\?/);
-  assert.match(proxy, new RegExp(`image: "${image}\\@${digest}"`));
-  assert.doesNotMatch(proxy, /^\s*build:/m);
-  assert.match(proxy, /network_mode: none/);
-  assert.match(proxy, /docker-lecture:\/docker-lecture:ro/);
-  assert.match(proxy, /healthcheck:[\s\S]+connect\('\/docker-lecture\/proxy\.sock'\)/);
-  const supervision = await readFile(join(dossier, 'compose.supervision-hote.yaml'), 'utf8');
-  assert.match(supervision, /SUPERVISION_ACTIVE: "1"/);
-  assert.match(supervision, /\/proc\/net\/dev:\/lecture\/supervision\/proc\/net\/dev:ro/);
-  assert.match(supervision, /\/sys\/devices:\/lecture\/sys\/devices:ro/);
+  const standard = produire();
+  assert.equal(standard.status, 0, standard.stderr);
+  assert.equal(standard.stdout, compose);
+  assert.equal(compose.split(image + '@' + digest).length - 1, 2);
+  assert.doesNotMatch(compose, /IPORTAIL_IMAGE|^\s*build:/m);
+});
+
+test('le fichier unique garde les capacités et les restrictions de chaque combinaison de surcharges', {
+  skip: process.env.COMPOSE_BIN ? false : 'Renseigner COMPOSE_BIN pour vérifier avec Docker Compose.',
+}, async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-compose-options-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const fichier = join(dossier, 'compose.yaml');
+  const options = [['HTTPS', 'domaine'], ['MEDIA', 'reseau-media'], ['DOCKER', 'docker'], ['HOTE', 'supervision-hote']];
+  const produit = spawnSync(process.execPath, [outil.pathname, image, digest], { encoding: 'utf8' });
+  assert.equal(produit.status, 0, produit.stderr);
+  function config(fichiers, variables) {
+    const resultat = spawnSync(process.env.COMPOSE_BIN, ['--env-file', '/dev/null', '-p', 'recette', ...fichiers.flatMap(f => ['-f', f]),
+      'config', '--format', 'json'], { cwd: racine, encoding: 'utf8', env: { PATH: process.env.PATH, ...variables } });
+    assert.equal(resultat.status, 0, resultat.stderr);
+    return JSON.parse(resultat.stdout);
+  }
+  for (let masque = 0; masque < 1 << options.length; masque++) {
+    const choix = options.filter((_, indice) => masque & (1 << indice));
+    const variables = {};
+    let texte = produit.stdout;
+    for (const [option] of choix) {
+      texte = texte.replaceAll(new RegExp('^# ' + option + ' ', 'gm'), '');
+      if (option === 'HTTPS') variables.IPORTAIL_DOMAINE = 'portail.example.test';
+      if (option === 'MEDIA') variables.IPORTAIL_RESEAU_MEDIA = 'reseau-recette';
+      if (option === 'DOCKER') variables.DOCKER_SOCKET_GID = '42';
+    }
+    await writeFile(fichier, texte);
+    const actuel = config([fichier], variables);
+    const sources = ['compose.image.yaml', ...choix.map(([, nom]) => 'compose.' + nom + '.yaml')];
+    const attendu = config(sources, { ...variables, IPORTAIL_IMAGE: image + '@' + digest });
+    // Le proxy du dépôt est construit localement, la release réutilise l’image épinglée du portail.
+    if (attendu.services['proxy-docker']) {
+      delete attendu.services['proxy-docker'].build;
+      attendu.services['proxy-docker'].image = image + '@' + digest;
+    }
+    assert.deepEqual(actuel, attendu, choix.map(([nom]) => nom).join(', ') || 'standard');
+  }
 });

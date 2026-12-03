@@ -56,21 +56,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Vérifier les fichiers Compose distribués
-        env:
-          IPORTAIL_RESEAU_MEDIA: reseau-media-recette
-          DOCKER_SOCKET_GID: '0'
+      - name: Vérifier le Compose distribué et ses seize combinaisons
         run: |
           dossier="$RUNNER_TEMP/compose-release"
           ref="ghcr.io/exemple/iportail"
           digest="sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           node outils/compose-release.mjs "$ref" "$digest" --bundle "$dossier"
-          images=$(docker compose -f "$dossier/compose.yaml" -f "$dossier/compose.reseau-media.yaml" \
-            -f "$dossier/compose.docker.yaml" -f "$dossier/compose.supervision-hote.yaml" config --images | sort -u)
-          test "$images" = "$ref@$digest"
-          IPORTAIL_DOMAINE=portail.example.test docker compose -f "$dossier/compose.yaml" \
-            -f "$dossier/compose.domaine.yaml" -f "$dossier/compose.reseau-media.yaml" \
-            -f "$dossier/compose.docker.yaml" -f "$dossier/compose.supervision-hote.yaml" config --quiet
+          printf '#!/bin/sh\nexec docker compose "$@"\n' > "$RUNNER_TEMP/compose-cli"
+          chmod 700 "$RUNNER_TEMP/compose-cli"
+          COMPOSE_BIN="$RUNNER_TEMP/compose-cli" node --test test/compose-release.test.js
       - name: Construire l’image de qualification
         run: docker buildx build --platform linux/amd64 --load --tag iportail:qualification .
       - name: Rejouer l’installation et la recréation avec Compose
@@ -81,11 +75,14 @@ jobs:
           dossier="$RUNNER_TEMP/compose-release"
           # Même Compose que la release, avec l’image test construite sur le runner.
           sed -i -E "s#ghcr.io/exemple/iportail@sha256:[a-f0-9]{64}#$IPORTAIL_IMAGE#g" \
-            "$dossier/compose.yaml" "$dossier/compose.docker.yaml"
-          export COMPOSE_FILE="$dossier/compose.yaml:$dossier/compose.docker.yaml"
+            "$dossier/compose.yaml"
+          export COMPOSE_FILE="$dossier/compose.yaml"
           export DOCKER_SOCKET_GID="$(stat -c '%g' /var/run/docker.sock)"
           compose() { docker compose -p iportail-qualification "$@"; }
           trap 'compose down -v' EXIT
+          compose up -d
+          test "$(compose ps --services --status running)" = portail
+          sed -i 's/^# DOCKER //' "$COMPOSE_FILE"
           compose up -d --no-build --pull never --wait --wait-timeout 90
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
