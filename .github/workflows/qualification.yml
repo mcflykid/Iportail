@@ -1,0 +1,81 @@
+name: Qualification Iportail
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: qualification-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Vérifier les sources
+        run: |
+          git diff --check HEAD^ HEAD
+          node outils/verifier-publication.mjs
+      - name: Préparer les navigateurs de recette
+        run: |
+          navigateur="$RUNNER_TEMP/iportail-playwright"
+          npm install --prefix "$navigateur" --no-audit --no-fund @playwright/test@1.65.2
+          export PLAYWRIGHT_BROWSERS_PATH="$navigateur/navigateurs"
+          "$navigateur/node_modules/.bin/playwright" install --with-deps chromium webkit
+          chromium=$(find "$PLAYWRIGHT_BROWSERS_PATH" -path '*/chrome-linux64/chrome' -type f -print -quit)
+          test -x "$chromium"
+          printf '%s\n' "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" \
+            "PLAYWRIGHT_MODULE=$navigateur/node_modules/@playwright/test/index.mjs" \
+            "CHROMIUM_BIN=$chromium" >> "$GITHUB_ENV"
+      - name: Qualifier les tests et les parcours modifiés
+        run: |
+          npm run test:version -- --test-concurrency=2
+          npm run recettes:version -- coffre-installation centre-notifications-rendu fiche-service-navigateur widgets-prechauffage-rendu widgets-releves-rendu widgets-services-rendu
+      - name: Construire l’image de qualification
+        run: docker buildx build --platform linux/amd64 --load --tag iportail:qualification .
+      - name: Rejouer l’installation et la recréation avec Compose
+        env:
+          IPORTAIL_IMAGE: iportail:qualification
+          PORTAIL_PORT_ADMIN: '18081'
+        run: |
+          compose() { docker compose -p iportail-qualification -f compose.image.yaml "$@"; }
+          trap 'compose down -v' EXIT
+          compose up -d --no-build --pull never --wait --wait-timeout 90
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { totpCode } from './server/auth.js';
+
+          const origine = 'http://127.0.0.1:' + process.env.PORTAIL_PORT_ADMIN;
+          const lire = async chemin => (await fetch(origine + chemin)).json();
+          const poster = (chemin, data) => fetch(origine + '/admin/api/' + chemin, {
+            method: 'POST', headers: { Origin: origine, 'Content-Type': 'application/json' },
+            body: JSON.stringify(data),
+          });
+          const compose = (...args) => execFileSync('docker',
+            ['compose', '-p', 'iportail-qualification', '-f', 'compose.image.yaml', ...args],
+            { encoding: 'utf8' });
+          assert.deepEqual(await lire('/health'), { ok: true });
+          assert.equal((await lire('/admin/api/etat')).configure, false);
+          const code = compose('exec', '-T', 'portail', 'cat', '/donnees/code-installation').trim();
+          const identifiants = { utilisateur: 'recette-compose', motDePasse: 'mot-de-passe-de-recette-compose' };
+          const installation = await poster('installer', { code, ...identifiants, confirmationMotDePasse: identifiants.motDePasse });
+          assert.equal(installation.status, 200);
+          const { totp } = await installation.json();
+          const confirmation = await poster('installer/confirmer', {
+            code, codeTotp: totpCode(totp.secret, Math.floor(Date.now() / 30_000)),
+          });
+          assert.equal(confirmation.status, 200);
+          const { secours } = await confirmation.json();
+          compose('up', '-d', '--no-build', '--pull', 'never', '--force-recreate', '--wait', '--wait-timeout', '90');
+          assert.equal((await lire('/admin/api/etat')).configure, true);
+          assert.equal((await poster('connexion', identifiants)).status, 401);
+          assert.equal((await poster('connexion', { ...identifiants, code2fa: secours[0] })).status, 200);
+          JS
