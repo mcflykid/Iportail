@@ -28,6 +28,12 @@ sh outils/iportail-compose.sh developpement "$SHA_GIT"
 
 Ouvrez `http://localhost:8082/admin/`. Le contenu de l’image vient de l’archive du commit sélectionné. Les changements locaux du clone ne font pas partie de cette archive. Les versions anciennes qui contiennent les motifs `[._-]` compatibles avec la règle historique reçoivent leur écriture équivalente dans le contexte temporaire pour le constructeur classique.
 
+### Nommer un lot de développement
+
+Une image de développement destinée à être essayée sur un hôte Docker porte le nom `iportail:<version-cible>-dev.<numéro-de-lot>`. Par exemple, `iportail:0.2.41-dev.1` désigne le premier lot testé avant la 0.2.41. Attribuez un nouveau numéro à chaque contenu différent et conservez le SHA complet dans le relevé de test. L’étiquette `iportail:developpement` permet de retrouver le dernier lot installé dans le moteur local.
+
+Construisez l’image de test sur le moteur qui l’utilisera. L’action `build` ci-dessous crée une image locale sans démarrer le service et sans lancer GitHub Actions. Pour tester un lot dans un Compose existant, renseignez le nom précis de l’image dans `image:` ou dans la variable déjà utilisée par ce Compose. Démarrez avec `docker compose up -d --pull never` pour employer l’image chargée dans ce moteur. Pour une installation stable depuis la dernière release, utilisez le [guide d’installation](installation.md).
+
 ## Construire, vérifier et retirer une instance
 
 Ajoutez le nom d’une action à la commande du canal choisi.
