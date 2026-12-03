@@ -81,10 +81,13 @@ import { viderSourcesPrivees } from '/app/rafraichissement.js';
 const services = ${JSON.stringify(services)};
 const zone = document.querySelector('#atelier-corps');
 const cartes = [];
+const policeLinux = await new FontFace('Recette Linux', 'url(${url('assets/polices/DejaVuSans-Bold.ttf')})', { weight: '650' }).load();
+document.fonts.add(policeLinux);
 const tailles = [[2, 2], [4, 2], [4, 4]];
 const nomService = (section) => section.querySelector('h2').textContent.split(' · ').at(-1);
 function ajouter(zone, widget, w, h, cellule) {
   const cadre = el('div', { classe: 'atelier-cadre' }, fabriquerWidget(widget, { w, h }));
+  if (cellule === 62 && widget.config.service === 'seerr') cadre.style.fontFamily = '"Recette Linux", system-ui';
   cadre.style.width = (w * cellule + (w - 1) * 12) + 'px';
   cadre.style.height = (h * cellule + (h - 1) * 12) + 'px';
   zone.append(cadre);
@@ -168,7 +171,7 @@ for (const theme of ['clair', 'sombre']) {
       verifie(r.width > 0 && r.height > 0 && r.bottom <= limites.bottom - 5 && r.right <= limites.right + 1,
         contexte + ' · débordement ' + mesure.textContent);
       if (mesure.matches('.metrique > *')) {
-        verifie(mesure.scrollWidth <= mesure.clientWidth + 1, contexte + ' · texte coupé ' + mesure.textContent);
+        verifie(mesure.scrollWidth <= mesure.clientWidth + 1, contexte + ' · texte coupé ' + mesure.textContent + ' (' + mesure.scrollWidth + ' dans ' + mesure.clientWidth + ' px)');
         if (mesure.matches('b')) verifie(parseFloat(getComputedStyle(mesure).fontSize) >= 12, contexte + ' · texte sous 12 px');
       }
     }

@@ -2068,6 +2068,9 @@ button.notification-annonce { align-items: start; }
    écrasées) ; des tuiles moins rembourrées laissent « Disponibles » et « Problèmes » entiers en cellules de 62 px. */
 .riche-seerr .riche-ligne { flex: 0 0 auto; }
 .riche-ligne[hidden] { display: none; }
+.prive-carte.conteneur.carte-riche .riche-seerr > .metriques.metriques-service.riche-mesures {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.2fr) minmax(0, 1.1fr);
+}
 .prive-carte.conteneur.carte-riche .riche-seerr > .metriques.metriques-service.riche-mesures > .metrique { padding-inline: 1px; }
 .prive-carte.conteneur.large.haut .riche-seerr > .metriques-service > .metrique > .lib { font-size: 10px; }
 .carte-riche:not(.haut) .riche-seerr > .riche-mesures { flex: 1 1 auto; }
