@@ -34,7 +34,11 @@ const donnees = {
 
 test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair et sombre', { skip: !chrome }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-enedis-rendu-'));
-  t.after(() => rm(dossier, { recursive: true, force: true }));
+  let navigateur;
+  t.after(async () => {
+    await navigateur?.fermer();
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
   const serveur = createServer(async (req, res) => {
     if (new URL(req.url, 'http://localhost').pathname === '/temoin') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><style>body{margin:16px}.enedis-temoin{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,364px));gap:12px;justify-content:center}.widget-enedis{width:100%;max-width:100%}</style><body><main id="grille"></main><script type="module">
@@ -69,8 +73,7 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
   await new Promise((resolve) => serveur.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve) => serveur.close(resolve)));
   const origine = `http://127.0.0.1:${serveur.address().port}`;
-  const navigateur = await ouvrirChromium(chrome, join(dossier, 'chrome'), origine);
-  t.after(() => navigateur.fermer());
+  navigateur = await ouvrirChromium(chrome, join(dossier, 'chrome'), origine);
   await navigateur.appeler('Page.navigate', { url: origine + '/temoin' });
   for (let i = 0; i < 100 && !(await navigateur.evaluer('document.querySelectorAll(".widget-enedis").length === 8')); i++) await new Promise((r) => setTimeout(r, 30));
   for (const [largeur, hauteur] of [[1280, 800], [1920, 1080], [834, 1194], [430, 932], [390, 844]]) {
