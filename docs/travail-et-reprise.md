@@ -74,7 +74,7 @@ Dans l’environnement où ces outils sont déjà configurés, les choix actuels
 
 ## Préparer une version et son retour arrière
 
-La décision de déployer relève de l’autorisation d’exploitation. Avant toute bascule autorisée, vérifier le commit exact, l’image correspondante identifiée par son digest et le runtime prévu en production. Qualifier l’image et son démarrage hors production avec des données fictives et des conditions représentatives. Pour une release, suivre les contrôles du [modèle de publication](../outils/ci/release.yml), qui cible un tag stable issu de `main`.
+La décision de déployer relève de l’autorisation d’exploitation. Avant toute bascule autorisée, vérifier le commit exact, l’image correspondante identifiée par son digest et le runtime prévu en production. Qualifier l’image et son démarrage hors production avec des données fictives et des conditions représentatives. Pour une release, suivre les contrôles du [modèle de publication](../.github/workflows/release.yml), qui cible un tag stable issu de `main`.
 
 Vérifier la séparation des rôles public et privé et le fonctionnement du proxy. Prévoir la conservation des volumes, comptes, de la double authentification et des intégrations. S’appuyer sur les guides [d’installation](installation.md), [de sauvegarde et restauration](sauvegarde-volume.md) et [de migration](migration-volume.md). Répéter hors production le retour à l’image d’origine et la restauration des données concernées avant d’autoriser la bascule. Une migration irréversible ou une intervention sur un autre service exige un accord distinct.
 

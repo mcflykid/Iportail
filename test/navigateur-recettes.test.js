@@ -139,7 +139,7 @@ test('aucune recette navigateur du dépôt ne sort en code 0 sans navigateur', a
 
 test('la suite de version exige le navigateur pour npm test, et la commande des recettes exigées reste disponible', async () => {
   const { readFile } = await import('node:fs/promises');
-  const release = await readFile(join(racine, 'outils/ci/release.yml'), 'utf8');
+  const release = await readFile(join(racine, '.github/workflows/release.yml'), 'utf8');
   assert.match(release, /- name: Suite de tests\n(?:\s+#[^\n]*\n)?\s+env:\n\s+IPORTAIL_EXIGER_NAVIGATEUR: '1'\n\s+run: npm test/);
   const { scripts } = JSON.parse(await readFile(join(racine, 'package.json'), 'utf8'));
   assert.match(scripts['test:version'], /^IPORTAIL_EXIGER_NAVIGATEUR=1 node outils\/tester-portail\.mjs/);

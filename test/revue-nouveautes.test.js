@@ -92,7 +92,7 @@ test('garanties observées dans le Dockerfile et les workflows', async () => {
   const ci = await lire('outils/ci/tests.yml');
   assert.match(ci, /^permissions:\n  contents: read$/m);
   assert.doesNotMatch(ci, /pull_request_target\s*:/);
-  const release = await lire('outils/ci/release.yml');
+  const release = await lire('.github/workflows/release.yml');
   assert.doesNotMatch(release, /^\s*run:\s*.*\$\{\{\s*github\.(?:ref|head_ref|event)/m);
 });
 
@@ -173,8 +173,8 @@ test('T66-3 : l’atelier et ses ressources sont réservés à une session d’e
 });
 
 test('T66-4 : la CI sépare les droits, vérifie la référence et les workflows utilisent des actions figées', async (t) => {
-  for (const fichier of ['tests.yml', 'release.yml']) {
-    const code = await lire('outils/ci/' + fichier);
+  for (const fichier of ['outils/ci/tests.yml', '.github/workflows/release.yml', '.github/workflows/qualification.yml']) {
+    const code = await lire(fichier);
     const refs = [...code.matchAll(/\buses:\s+[^\s@]+@([^\s#]+)/g)].map((m) => m[1]);
     assert.ok(refs.length && refs.every((r) => /^[a-f0-9]{40}$/.test(r)), fichier);
     assert.equal((code.match(/uses: actions\/checkout@/g) ?? []).length, (code.match(/persist-credentials:\s*false/g) ?? []).length);
@@ -182,7 +182,7 @@ test('T66-4 : la CI sépare les droits, vérifie la référence et les workflows
   const ci = await lire('outils/ci/tests.yml');
   assert.match(ci, /verifier-diff\.sh/);
   assert.doesNotMatch(ci, /verifier-diff\.sh.*\|\| true/);
-  const release = await lire('outils/ci/release.yml');
+  const release = await lire('.github/workflows/release.yml');
   assert.match(release, /tests:[\s\S]+verifier-release\.sh[\s\S]+verifier-publication\.mjs[\s\S]+image:\n    needs: tests/);
   assert.match(release, /attestation:\n    needs: image[\s\S]+attestations: write/);
 

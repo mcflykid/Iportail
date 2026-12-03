@@ -2,7 +2,7 @@
 
 ## Installer une image publiée
 
-Téléchargez `compose.yaml` dans les fichiers de la release et placez-le dans un dossier dédié. Ce fichier contient la référence exacte de l’image, digest compris. Utilisez Docker Compose 2.24 ou plus récent. Si le registre est privé, connectez-vous d’abord à ce registre avec un compte qui peut lire l’image.
+Téléchargez `compose.yaml` dans les fichiers de la release et placez-le dans un dossier dédié. Ce fichier contient la référence exacte de l’image, digest compris. Utilisez Docker Compose 2.24 ou plus récent. Si le registre est privé, connectez-vous d’abord à ce registre avec un compte qui peut lire l’image. La release fournit aussi deux surcharges facultatives : `compose.reseau-media.yaml` pour joindre un réseau Docker existant, et `compose.docker.yaml` pour activer le proxy Docker dédié. Le proxy utilise la même image et le même digest que le portail ; aucun Dockerfile local n’est nécessaire.
 
 ```sh
 docker compose pull
@@ -13,6 +13,24 @@ docker compose exec portail node outils/diagnostic-installation.mjs unique
 Ouvrez l’administration sur `http://localhost:8081/admin/`, puis [terminez l’assistant et activez le second facteur](#saisir-le-code-et-activer-la-double-authentification). Pour apporter vos accès et réglages depuis une autre installation, [importez votre coffre](#réinstaller-depuis-un-export-du-coffre).
 
 Pour faire un essai à côté d’une installation existante, utilisez un autre dossier ou un autre nom de projet et renseignez un port disponible via `PORTAIL_PORT_ADMIN`. Ouvrez une instance via `localhost` et l’autre via `127.0.0.1` pour séparer leurs sessions. Le navigateur partage les cookies entre les ports d’un même hôte. Gardez le même dossier et le même projet lors des mises à jour de cette instance pour retrouver son volume.
+
+### Réinstaller avec un réseau média existant
+
+Une réinstallation standard conserve le réseau Compose par défaut. Si Iportail doit aussi joindre les conteneurs média, placez `compose.reseau-media.yaml` à côté du Compose de la release et créez un fichier `.env` local contenant le nom exact du réseau externe :
+
+```dotenv
+IPORTAIL_RESEAU_MEDIA=reseau-media
+```
+
+Le réseau doit déjà exister. Vérifiez la configuration fusionnée, puis démarrez l’instance avec les deux fichiers :
+
+```sh
+docker compose -f compose.yaml -f compose.reseau-media.yaml config --quiet
+docker compose -f compose.yaml -f compose.reseau-media.yaml pull
+docker compose -f compose.yaml -f compose.reseau-media.yaml up -d --no-build --pull never
+```
+
+L’overlay conserve explicitement `default` et ajoute uniquement le réseau externe indiqué par `IPORTAIL_RESEAU_MEDIA`. Sans cette surcharge, l’installation garde le réseau Compose standard.
 
 Le [gabarit `compose.image.yaml`](../compose.image.yaml) sert aussi à tester une image privée ou locale. Renseignez `IPORTAIL_IMAGE` avant son utilisation et précisez `-f compose.image.yaml` dans les commandes Compose.
 
@@ -243,9 +261,23 @@ networks:
 
 Utilisez les mêmes fichiers de composition pour vérifier la configuration et recréer le service. Le nom importé doit être un alias disponible sur le réseau choisi. [Réseaux Compose](https://docs.docker.com/reference/compose-file/networks/)
 
+## Lire les mesures de l’hôte Linux
+
+Ajoutez le fichier `compose.supervision-hote.yaml` de la release aux fichiers Compose utilisés pour démarrer Iportail. Il active la collecte et monte en lecture seule les sources Linux nécessaires au CPU, à la mémoire, au réseau et aux disques. Les historiques sont accumulés dans le volume Iportail. La première mesure de débit nécessite deux relevés.
+
+Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans le fichier local `iportail.env` pour sélectionner une interface ou un disque précis. Les capteurs disponibles, le RAID et les volumes supplémentaires dépendent de l’hôte. Déclarez séparément les montages nécessaires à ces mesures.
+
 ## Lecture de Docker
 
-Le portail fonctionne sans accès à Docker. Pour activer les mesures et les fiches des conteneurs sur un hôte Linux, relever le GID de la socket du moteur avec `stat -c '%g' /var/run/docker.sock`, puis renseigner `DOCKER_SOCKET_GID`. Ajouter le fichier de composition du proxy au profil utilisé, par exemple `docker compose -f compose.yaml -f compose.docker.yaml up --build -d`.
+Le portail fonctionne sans accès à Docker. Pour activer les mesures et les fiches des conteneurs sur un hôte Linux, relever le GID de la socket du moteur avec `stat -c '%g' /var/run/docker.sock`, puis renseigner `DOCKER_SOCKET_GID` dans le `.env` local. Avec les fichiers de la release, vérifier puis démarrer le proxy dédié ainsi :
+
+```sh
+docker compose -f compose.yaml -f compose.docker.yaml config --quiet
+docker compose -f compose.yaml -f compose.docker.yaml pull
+docker compose -f compose.yaml -f compose.docker.yaml up -d --no-build --pull never
+```
+
+Le Compose source du dépôt garde sa construction locale : depuis la racine du dépôt, `docker compose -f compose.yaml -f compose.docker.yaml up --build -d` reste le parcours de développement.
 
 Monter la socket du moteur uniquement dans `proxy-docker`. Ce service sans réseau expose une seconde socket qui accepte la liste des conteneurs et des images, les statistiques ponctuelles et une inspection filtrée. Le portail vérifie que les réponses proviennent de ce protocole. Le montage en lecture seule d’une socket du moteur donne toujours les droits du moteur au processus qui l’ouvre. Réserver les deux volumes et le service proxy à cette installation.
 

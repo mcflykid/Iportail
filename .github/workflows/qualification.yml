@@ -23,21 +23,23 @@ jobs:
         run: |
           git diff --check HEAD^ HEAD
           node outils/verifier-publication.mjs
-      - name: Préparer les navigateurs de recette
-        run: |
-          navigateur="$RUNNER_TEMP/iportail-playwright"
-          npm install --prefix "$navigateur" --no-audit --no-fund @playwright/test@1.65.2
-          export PLAYWRIGHT_BROWSERS_PATH="$navigateur/navigateurs"
-          "$navigateur/node_modules/.bin/playwright" install --with-deps chromium webkit
-          chromium=$(find "$PLAYWRIGHT_BROWSERS_PATH" -path '*/chrome-linux64/chrome' -type f -print -quit)
-          test -x "$chromium"
-          printf '%s\n' "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" \
-            "PLAYWRIGHT_MODULE=$navigateur/node_modules/@playwright/test/index.mjs" \
-            "CHROMIUM_BIN=$chromium" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/navigateurs
       - name: Qualifier les tests et les parcours modifiés
         run: |
           npm run test:version -- --test-concurrency=2
           npm run recettes:version -- coffre-installation centre-notifications-rendu fiche-service-navigateur widgets-prechauffage-rendu widgets-releves-rendu widgets-services-rendu
+      - name: Vérifier les fichiers Compose distribués
+        env:
+          IPORTAIL_RESEAU_MEDIA: reseau-media-recette
+          DOCKER_SOCKET_GID: '0'
+        run: |
+          dossier="$RUNNER_TEMP/compose-release"
+          ref="ghcr.io/exemple/iportail"
+          digest="sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          node outils/compose-release.mjs "$ref" "$digest" --bundle "$dossier"
+          images=$(docker compose -f "$dossier/compose.yaml" -f "$dossier/compose.reseau-media.yaml" \
+            -f "$dossier/compose.docker.yaml" -f "$dossier/compose.supervision-hote.yaml" config --images | sort -u)
+          test "$images" = "$ref@$digest"
       - name: Construire l’image de qualification
         run: docker buildx build --platform linux/amd64 --load --tag iportail:qualification .
       - name: Rejouer l’installation et la recréation avec Compose

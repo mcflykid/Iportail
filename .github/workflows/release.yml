@@ -21,11 +21,12 @@ jobs:
           node-version: '22'
       - name: Vérifier les fichiers suivis avant publication
         run: node outils/verifier-publication.mjs
+      - uses: ./.github/actions/navigateurs
       - name: Suite de tests
         # Les tests de rendu échouent au lieu d’être ignorés si Chromium manque (outils/navigateur.mjs).
         env:
           IPORTAIL_EXIGER_NAVIGATEUR: '1'
-        run: npm test
+        run: npm test -- --test-concurrency=2
       - name: Vérifier le contenu de l’image sans publier
         run: docker buildx build --platform linux/amd64 --load --tag portail:controle-ci .
   image:
@@ -108,7 +109,11 @@ jobs:
         run: |
           bash outils/verifier-release.sh
           test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
-          fichier="$RUNNER_TEMP/compose.yaml"
-          node outils/compose-release.mjs "$REFERENCE_IMAGE" "$DIGEST_IMAGE" > "$fichier"
-          docker compose -f "$fichier" config --images | grep -Fx "$REFERENCE_IMAGE@$DIGEST_IMAGE"
-          gh release upload "$GITHUB_REF_NAME" "$fichier" --clobber
+          dossier="$RUNNER_TEMP/compose-release"
+          node outils/compose-release.mjs "$REFERENCE_IMAGE" "$DIGEST_IMAGE" --bundle "$dossier"
+          images=$(IPORTAIL_RESEAU_MEDIA=reseau-media-recette DOCKER_SOCKET_GID=0 \
+            docker compose -f "$dossier/compose.yaml" -f "$dossier/compose.reseau-media.yaml" \
+              -f "$dossier/compose.docker.yaml" -f "$dossier/compose.supervision-hote.yaml" config --images | sort -u)
+          test "$images" = "$REFERENCE_IMAGE@$DIGEST_IMAGE"
+          gh release upload "$GITHUB_REF_NAME" "$dossier/compose.yaml" "$dossier/compose.reseau-media.yaml" \
+            "$dossier/compose.docker.yaml" "$dossier/compose.supervision-hote.yaml" --clobber
