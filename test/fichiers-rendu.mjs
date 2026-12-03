@@ -53,8 +53,8 @@ window.fetch = async (adresse, options = {}) => {
   }
   if (action === 'etat') return api({ actif: true, connecte: true, csrf: 'essai-local' });
   if (action === 'reglages') return api({ favoris: [], styles: {} });
-  if (action === 'liste') return api({ chemin, elements: [...elements].filter(([rel]) => parentDe(rel) === chemin).map(([, e]) => e) });
-  if (action === 'corbeille') return api({ elements: [...supprimes.values()].map(({ e, entree, rel }) => ({ ...e, entree, origine: parentDe(rel), supprime: Date.now() })) });
+  if (action === 'liste') return api({ chemin, elements: [...elements].filter(([rel]) => parentDe(rel) === chemin).map(([, e]) => e), tronque: params.has('tronque') });
+  if (action === 'corbeille') return api({ elements: [...supprimes.values()].map(({ e, entree, rel }) => ({ ...e, entree, origine: parentDe(rel), supprime: Date.now() })), tronque: params.has('tronque') });
   if (action === 'partages') return api({ partages: liens, urlPublique: '' });
   if (action === 'partager') {
     const id = String(++numero);
@@ -120,6 +120,20 @@ async function tester(fenetre) {
   verifier(chercher('.fi-commandes').scrollWidth === chercher('.fi-commandes').clientWidth, 'Débordement de la barre');
   verifier(getComputedStyle(fenetre).fontSize === (16 * Number(params.get('echelle') || 1)) + 'px', 'Échelle de texte');
   verifier(getComputedStyle(fenetre).colorScheme === (params.get('theme') === 'sombre' ? 'dark' : 'light'), 'Couleurs système');
+  if (params.has('tronque')) {
+    const messageTronque = chercher('.fi-message');
+    verifier(messageTronque.textContent === 'Liste tronquée : certains éléments ne sont pas affichés.' &&
+      messageTronque.getAttribute('role') === 'status' && messageTronque.getClientRects().length > 0,
+    'Avertissement visible et accessible de liste ordinaire tronquée');
+    cliquer('Autres actions');
+    cliquer('Suppressions récentes', chercher('.fi-menu[open]'));
+    await attendre(() => chercher('h1').textContent === 'Suppressions récentes', 'Vue de récupération tronquée');
+    const messageCorbeilleTronquee = chercher('.fi-message');
+    verifier(messageCorbeilleTronquee.textContent === 'Liste tronquée : certains éléments ne sont pas affichés.' &&
+      messageCorbeilleTronquee.getAttribute('role') === 'status' && messageCorbeilleTronquee.getClientRects().length > 0,
+    'Avertissement visible et accessible de suppressions récentes tronquées');
+    return;
+  }
   const commandes = chercher('.fi-commandes');
   const lateral = chercher('.fi-lateral');
   const actions = bouton('Autres actions');
@@ -293,7 +307,7 @@ ${css.map((feuille) => '<style>' + feuille + '</style>').join('\n')}
 await writeFile(new URL('index.html', dossier), `<!doctype html><html lang="fr"><meta charset="utf-8"><title>Recette Fichiers</title>
 <p>Recette Fichiers · données fictives</p>
 <output id="portrait">Portrait en cours…</output> · <output id="paysage">Paysage en cours…</output>
-<p><a href="fichiers.html?manuel">Ouvrir la recette manuelle</a></p>
+<p><a href="fichiers.html?manuel">Ouvrir la recette manuelle</a> · <a href="fichiers.html?tronque">Vérifier les avertissements de listes tronquées</a></p>
 <iframe title="Portrait" width="1080" height="1920" src="fichiers.html?theme=sombre&echelle=1.25"></iframe>
 <iframe title="Paysage" width="1920" height="1080" src="fichiers.html?theme=clair"></iframe>
 <script>

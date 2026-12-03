@@ -21,6 +21,7 @@ const QUOTA_DEFAUT = 1024 ** 4, RESERVE_DEFAUT = 1024 ** 3;
 const MAX_ENTREES_QUOTA = 200_000, MAX_PROFONDEUR_QUOTA = 64, DUREE_MESURE_QUOTA = 30_000;
 const MAX_FAVORIS = 30, MAX_STYLES = 300;
 const MAX_ELEMENTS = 3000, MAX_COPIE = 20000, MAX_TEXTE = 512 * 1024;
+const TAILLE_LOT_LISTE = 64;
 // Ouverture d'un fichier : jamais par un lien (dernier élément), jamais bloquante (tube nommé), puis on contrôle le type SUR le descripteur ouvert.
 const OUVERTURE = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 // Limites d'une archive : éléments visités (dossiers compris), profondeur, octets au total.
@@ -55,6 +56,20 @@ export function segments(rel) {
 
 const joinRel = (dossier, nom) => (dossier ? dossier + '/' : '') + nom;
 const parentRel = (rel) => rel.split('/').slice(0, -1).join('/');
+
+// Une entrée affichable de plus suffit à prouver la troncature. Lire les métadonnées par lots.
+async function listerAuSeuil(candidats, decrire) {
+  const elements = [];
+  for (let i = 0; i < candidats.length; i += TAILLE_LOT_LISTE) {
+    const lot = await Promise.all(candidats.slice(i, i + TAILLE_LOT_LISTE).map(decrire));
+    for (const element of lot) {
+      if (!element) continue;
+      if (elements.length === MAX_ELEMENTS) return { elements, tronque: true };
+      elements.push(element);
+    }
+  }
+  return { elements, tronque: false };
+}
 
 export async function synchroniserDossier(dossier) {
   const fh = await open(dossier, constants.O_RDONLY | constants.O_DIRECTORY);
@@ -248,18 +263,16 @@ export function creerFichiers({ racine, dossierDonnees, coffre, journal = () => 
     catch (e) { if (e.code === 'ENOENT') return true; throw e; }
   };
 
-  // Liste le contenu d'un dossier réel. `dans` dit si un chemin réel reste dans le périmètre autorisé (racine, ou dossier partagé).
   async function listerReel(reel, chemin) {
     if (!(await stat(reel)).isDirectory()) throw erreur(400, 'Ce n’est pas un dossier.');
-    const noms = (await readdir(reel)).filter((n) => n !== CORBEILLE && !n.startsWith('.envoi-') && nomValide(n)).slice(0, MAX_ELEMENTS);
-    const elements = (await Promise.all(noms.map(async (nom) => {
-      try {
-        const infos = await lstat(join(reel, nom));
-        if (!infos.isDirectory() && (!infos.isFile() || infos.nlink !== 1)) return null;   // tube nommé, socket, périphérique : jamais montrés
-        return { nom, type: infos.isDirectory() ? 'dossier' : 'fichier', taille: infos.isDirectory() ? null : infos.size, modifie: Math.floor(infos.mtimeMs) };
-      } catch { return null; }
-    }))).filter(Boolean).sort((a, b) => (a.type === b.type ? 0 : a.type === 'dossier' ? -1 : 1) || a.nom.localeCompare(b.nom, 'fr', { numeric: true }));
-    return { chemin, elements, tronque: noms.length >= MAX_ELEMENTS };
+    const noms = (await readdir(reel)).filter(nomValide);
+    const { elements, tronque } = await listerAuSeuil(noms, async nom => {
+      const infos = await lstat(join(reel, nom)).catch(() => null);
+      if (!infos || (!infos.isDirectory() && (!infos.isFile() || infos.nlink !== 1))) return null;
+      return { nom, type: infos.isDirectory() ? 'dossier' : 'fichier', taille: infos.isDirectory() ? null : infos.size, modifie: Math.floor(infos.mtimeMs) };
+    });
+    elements.sort((a, b) => (a.type === b.type ? 0 : a.type === 'dossier' ? -1 : 1) || a.nom.localeCompare(b.nom, 'fr', { numeric: true }));
+    return { chemin, elements, tronque };
   }
   async function lister(rel) {
     const { reel } = await existant(rel);
@@ -435,20 +448,23 @@ export function creerFichiers({ racine, dossierDonnees, coffre, journal = () => 
   }
   async function listerCorbeille() {
     const corbeille = await dossierCorbeille();
-    if (!corbeille) return { elements: [] };
-    const noms = await readdir(corbeille);
+    if (!corbeille) return { elements: [], tronque: false };
+    const candidats = [];
+    for (const entree of await readdir(corbeille)) {
+      const morceaux = ENTREE_CORBEILLE.exec(entree);
+      if (!morceaux) continue;
+      const date = Date.parse(morceaux[1].replace(/T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z/, 'T$1:$2:$3.$4Z'));
+      candidats.push({ entree, nom: morceaux[2], supprime: Number.isFinite(date) ? date : null });
+    }
+    candidats.sort((a, b) => (b.supprime ?? 0) - (a.supprime ?? 0));
     const index = await lireIndexCorbeille(corbeille);
-    const elements = (await Promise.all(noms.filter((n) => ENTREE_CORBEILLE.test(n)).slice(0, MAX_ELEMENTS).map(async (entree) => {
-      try {
-        const infos = await lstat(join(corbeille, entree)), m = ENTREE_CORBEILLE.exec(entree);
-        if (!infos.isDirectory() && !infos.isFile()) return null;
-        const origine = index[entree];
-        const date = Date.parse(m[1].replace(/T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z/, 'T$1:$2:$3.$4Z'));
-        return { entree, nom: origine ? basename(origine) : m[2], type: infos.isDirectory() ? 'dossier' : 'fichier', taille: infos.isFile() ? infos.size : null,
-          supprime: Number.isFinite(date) ? date : null, origine: origine ? parentRel(origine) : '' };
-      } catch { return null; }
-    }))).filter(Boolean).sort((a, b) => (b.supprime ?? 0) - (a.supprime ?? 0));
-    return { elements };
+    return listerAuSeuil(candidats, async ({ entree, nom, supprime }) => {
+      const infos = await lstat(join(corbeille, entree)).catch(() => null);
+      if (!infos || (!infos.isDirectory() && !infos.isFile())) return null;
+      const origine = index[entree];
+      return { entree, nom: origine ? basename(origine) : nom, type: infos.isDirectory() ? 'dossier' : 'fichier',
+        taille: infos.isFile() ? infos.size : null, supprime, origine: origine ? parentRel(origine) : '' };
+    });
   }
   async function entreeCorbeille(entree) {
     const morceaux = typeof entree === 'string' && ENTREE_CORBEILLE.exec(entree);
