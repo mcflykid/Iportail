@@ -383,10 +383,18 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       for (const [nom, brut] of Object.entries(source)) {
         const camera = CAMERA.test(nom);
         if (!camera && !VARIABLES_TRANSPORTABLES.has(nom)) continue;
-        const valeur = typeof brut === 'string' ? brut.trim() : '';
-        if (!valeur) continue;
+        const texte = typeof brut === 'string' ? brut.trim() : '';
+        if (!texte) continue;
+        const aiDot = nom === 'AIDOT_ADRESSES';
+        const valeur = aiDot ? compacterAdressesAiDot(texte) : texte;
+        if (valeur === undefined) {
+          divergences.add(nom);
+          continue;
+        }
         if (Object.hasOwn(valeurs, nom)) {
-          if (valeurs[nom] !== valeur) divergences.add(nom);
+          const precedente = aiDot ? compacterAdressesAiDot(valeurs[nom]) : valeurs[nom];
+          if (precedente !== valeur) divergences.add(nom);
+          else if (aiDot) valeurs[nom] = valeur;
         } else {
           if (camera) {
             try { adresseRtsp(valeur); } catch { divergences.add(nom); }

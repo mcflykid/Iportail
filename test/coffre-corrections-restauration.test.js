@@ -126,3 +126,29 @@ test('reprend et compare le JSON AiDot multiligne provenant d’une variable ou 
   const outil = creerPortabiliteCoffre(ouvrir('cible-differente').coffre, { AIDOT_ADRESSES: different });
   assert.deepEqual((await outil.apercu(archive, phrase)).conflits, ['AIDOT_ADRESSES']);
 });
+
+test('la préparation hors ligne compacte le JSON AiDot avant de comparer ou d’ajouter les adresses', async t => {
+  const { ouvrir } = await laboratoire(t);
+  const variable = 'AIDOT_ADRESSES';
+  const compact = '{"appareil-fictif":"192.168.10.5","autre-fictif":"192.168.10.6"}';
+  const multiligne = JSON.stringify({ 'autre-fictif': '192.168.10.6', 'appareil-fictif': '192.168.10.5' }, null, 2);
+  const source = ouvrir('source').coffre;
+  source.ecrire('AIDOT_COUNTRY', 'France');
+  const exporteur = creerPortabiliteCoffre(source, {});
+  const sansAdresses = await exporteur.exporter(phrase);
+  source.ecrire(variable, compact);
+  const avecAdresses = await exporteur.exporter(phrase);
+  const cible = ouvrir('cible').coffre;
+  const outil = creerPortabiliteCoffre(cible, {});
+  assert.equal((await outil.completerDepuisEnv(avecAdresses.archive, phrase, { [variable]: multiligne })).nombre,
+    avecAdresses.nombre);
+  await assert.rejects(outil.completerDepuisEnv(avecAdresses.archive, phrase, {
+    [variable]: multiligne.replace('192.168.10.6', '192.168.10.7'),
+  }), /AIDOT_ADRESSES/);
+  await assert.rejects(outil.completerDepuisEnv(sansAdresses.archive, phrase, { [variable]: '{' }), /AIDOT_ADRESSES/);
+  const complete = await outil.completerDepuisEnv(sansAdresses.archive, phrase, { [variable]: multiligne });
+  const plan = await outil.apercu(complete.archive, phrase);
+  assert.ok(plan.ajouts.includes(variable));
+  await outil.importer(complete.archive, phrase, plan.empreinte);
+  assert.equal(cible.lire(variable), compact);
+});
