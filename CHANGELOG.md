@@ -1,5 +1,9 @@
 # Notes de version
 
+## 0.2.39
+
+- Les exemples réseau emploient des données fictives. Les fonds livrés et trois pictogrammes de service utilisent des visuels génériques.
+
 ## 0.2.38
 
 - **Reprise du coffre.** Sur une installation neuve, l’aperçu présente les origines de service à approuver avant la restauration. Le compte et la double authentification de la cible sont conservés. Une préparation hors ligne peut compléter un ancien export avec les accès d’intégration de son fichier d’environnement. (#634)

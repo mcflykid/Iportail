@@ -38,6 +38,33 @@ test('Gluetun garde ses deux formats de widget et reste écarté des raccourcis 
   assert.equal(disposition.apps.gluetun, undefined);
 });
 
+test('Dockhand, Pi-hole et Gotify conservent leurs chemins avec des dessins génériques', () => {
+  for (const [service, famille, extension] of [
+    ['dockhand', 'serveur', 'svg'],
+    ['pihole', 'automatisation', 'svg'],
+    ['gotify', 'utilitaires', 'png'],
+  ]) {
+    const nom = service + '.' + extension;
+    const cheminSource = extension === 'svg'
+      ? `assets/icons-v2/familles/${famille}.svg`
+      : `outils/icones/sources-services/${nom}`;
+    const source = readFileSync(new URL(cheminSource, racine));
+    for (const dossier of ['assets/icons', 'assets/icons-v2']) {
+      assert.deepEqual(readFileSync(new URL(`${dossier}/${nom}`, racine)), source, dossier + '/' + nom);
+    }
+    if (extension === 'svg') {
+      assert.deepEqual(readFileSync(new URL(`outils/icones/sources-services/${nom}`, racine)), source, nom);
+    }
+    for (const suffixe of ['', '-180', '-sombre', '-sombre-180']) {
+      const icone = readFileSync(new URL(`assets/icons-v2/apps/${service}${suffixe}.png`, racine));
+      const dessin = readFileSync(new URL(`assets/icons-v2/familles/${famille}${suffixe}.png`, racine));
+      assert.deepEqual(icone, dessin, service + suffixe);
+    }
+    assert.equal(cheminIconeApp('/assets/icons/' + nom, false, service), `/assets/icons-v2/apps/${service}-180.png`);
+    assert.equal(cheminIconeApp('/assets/icons/' + nom, true, service), `/assets/icons-v2/apps/${service}-sombre-180.png`);
+  }
+});
+
 test('les SVG de service sont compacts et leurs références pointent dans le fichier', () => {
   const sources = new URL('outils/icones/sources-services/', racine);
   for (const nom of readdirSync(sources).filter(nom => nom.endsWith('.svg'))) {

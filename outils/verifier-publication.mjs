@@ -18,8 +18,8 @@ const MOTIFS = [
 
 // Dossiers de tests : la racine test/ et les tests propres à chaque module.
 const DOSSIER_TESTS = /^(?:test|modules\/[a-z][a-z0-9-]*\/tests)\//;
-// Plans privés fictifs admis dans les dossiers de tests. Aucun ne correspond au réseau réel (192.168.0.x),
-// qui reste signalé partout. Un nouveau plan s'ajoute ici, après vérification, plutôt qu'au cas par cas.
+// Seuls les plans privés fictifs ci-dessous sont admis dans les dossiers de tests.
+// Les autres adresses privées restent signalées, y compris dans les tests.
 const PLANS_FICTIFS = /^(?:10\.0\.0|10\.20\.30|10\.99\.\d{1,3}|192\.168\.(?:1|10|42|99))\.\d{1,3}$/;
 // Domaines réservés par les RFC 2606 et 6761 : aucune boîte réelle ne peut y exister.
 const DOMAINE_RESERVE = /@(?:[a-z0-9-]+\.)*(?:(?:test|example|invalid|localhost)|example\.(?:com|net|org))$/i;

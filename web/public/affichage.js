@@ -91,7 +91,7 @@ export function appliquerDock(o = {}) {
 }
 
 export function varianteNuit(chemin) {
-  if (chemin === '/assets/fond/prive.jpg?v=12b5f81f') return '/assets/fonds/prive-nuit.jpg?v=54e6b2be';
+  if (/^\/assets\/fond\/prive\.jpg\?v=[a-f0-9]{8}$/.test(chemin)) return '/assets/fonds/prive-nuit.jpg?v=4abe9840';
   if (chemin === '/assets/fond/prive.svg') return '/assets/fonds/prive-svg-nuit.jpg';
   if (chemin === '/assets/fond/prive.jpg') return '/assets/fonds/prive-nuit.jpg';
   return null;
