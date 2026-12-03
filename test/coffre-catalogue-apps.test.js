@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lireEtatCatalogue } from '../server/prive/catalogue-apps.js';
+import { ecrireCatalogueCoffre } from '../server/prive/catalogue-coffre.js';
 import { lireManifestesModules } from '../server/prive/modules.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { creerApplication } from './serveur-fixture.mjs';
@@ -47,8 +48,28 @@ test('migre et restaure les choix d’apps sur un catalogue initialisé automati
   }).then(r => r.json());
   assert.ok(actifs.modules.includes('actualites'));
   assert.ok(!actifs.modules.includes('fichiers') && !actifs.modules.includes('hp') && !actifs.modules.includes('app-inconnue'));
-  const { ecrireCatalogueCoffre } = await import('../server/prive/catalogue-coffre.js');
   ecrireCatalogueCoffre(coffre, destination, { ...etat, installes: ['guide'] });
   const conflit = await outil.apercu(archive, phrase);
   assert.deepEqual(conflit.conflits, ['CATALOGUE_CHOIX_APPS']);
+});
+
+test('un ancien catalogue automatique vide garde ses apps actives après export et restauration', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-catalogue-ancien-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const source = join(dossier, 'source');
+  const destination = join(dossier, 'destination');
+  const ancien = { version: 1, rev: 1, installes: [], desactives: [], migrations: ['hp-optionnel'] };
+  const coffreSource = creerCoffre({ dossier: source, env: {} });
+  ecrireCatalogueCoffre(coffreSource, source, ancien);
+  const phrase = 'Phrase fictive pour le catalogue';
+  const { archive } = await creerPortabiliteCoffre(coffreSource, {}).exporter(phrase);
+  const coffre = creerCoffre({ dossier: destination, env: {} });
+  const manifestes = lireManifestesModules(fileURLToPath(new URL('../modules', import.meta.url)));
+  const options = { coffre, manifestes, hpDeplace: true };
+  assert.ok(lireEtatCatalogue(destination, () => {}, options).desactives.includes('horloge'));
+  const outil = creerPortabiliteCoffre(coffre, {});
+  const plan = await outil.apercu(archive, phrase);
+  assert.deepEqual(plan.ajouts, ['CATALOGUE_CHOIX_APPS']);
+  await outil.importer(archive, phrase, plan.empreinte);
+  assert.deepEqual(lireEtatCatalogue(destination, () => {}, options), ancien);
 });

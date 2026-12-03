@@ -33,7 +33,7 @@ export const CATALOGUE_COFFRE = Object.freeze({
     const etat = lireCatalogueEncode(valeur);
     const migrations = etat?.migrations ?? [];
     return Boolean(etat && ((etat.rev ?? 0) <= 1) && !etat.installes?.length &&
-      (!etat.desactives?.length || migrations.includes(INITIALISATION_APPS)) &&
+      migrations.includes(INITIALISATION_APPS) &&
       migrations.every(id => id === MIGRATION_HP || id === INITIALISATION_APPS));
   },
 });
