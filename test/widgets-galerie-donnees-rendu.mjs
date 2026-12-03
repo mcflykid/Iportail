@@ -6,8 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 
-const moteurs = await import(process.env.PLAYWRIGHT_MODULE);
-const moteur = moteurs[process.env.IPORTAIL_MOTEUR_NAVI ?? 'chromium'];
+import { argumentsChromium, exigerNavigateur } from '../outils/navigateur.mjs';
+
+const { playwright } = await exigerNavigateur('Données de la galerie', { playwright: true });
+const nomMoteur = process.env.PLAYWRIGHT_BROWSER ?? process.env.IPORTAIL_MOTEUR_NAVI ?? 'chromium';
+const moteur = playwright[nomMoteur];
 assert.ok(moteur, 'le moteur Playwright demandé existe');
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-galerie-conteneurs-'));
 const motDePasse = 'mot-de-passe-fixture';
@@ -37,7 +40,7 @@ const elements = Array.from({ length: 13 }, (_, i) => ({
 }));
 const hits = [];
 const [origine, publique] = await Promise.all([ecouter(application.admin), ecouter(application.publique)]);
-const navigateur = await moteur.launch({ headless: true });
+const navigateur = await moteur.launch(nomMoteur === 'chromium' ? { headless: true, args: argumentsChromium() } : { headless: true });
 try {
   const page = await navigateur.newPage({ viewport: { width: 1280, height: 900 } });
   page.setDefaultTimeout(7_000);
