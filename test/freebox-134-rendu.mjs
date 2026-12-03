@@ -143,10 +143,11 @@ try {
         await page.locator('#points button.point:not(.nouvelle)').nth(1).click();
         assert.deepEqual(await page.evaluate(async () => Promise.all(['serveur/freebox', 'freebox/details'].map(async chemin =>
           (await fetch('/admin/api/prive/' + chemin)).status))), [200, 200]);
-        for (const [variante, contenu] of [['freebox-debits', 'Fibre'], ['freebox-thermique', 'Températures'],
+        for (const [variante, contenu] of [['freebox-debits', 'Fibre : signal coupé'], ['freebox-thermique', 'Températures'],
           ['freebox-stockage', 'Manqué · C. F. · •••• 78'], ['freebox-appareils', 'Wi-Fi 6 GHz · borne 2']]) {
           const carte = page.locator('.serveur-variante[data-variante="' + variante + '"]');
           await carte.getByText(contenu, { exact: true }).waitFor();
+          if (variante === 'freebox-debits') assert.equal(await carte.locator('.viz-duo .viz-courbe').count(), 2);
           assert.doesNotMatch(await carte.textContent(), /0612345678|Contact fictif|203\.0\.113|192\.168\.99/);
           assert.equal(await carte.locator('.serveur-corps').evaluate((n) => n.scrollWidth <= n.clientWidth + 1), true);
         }

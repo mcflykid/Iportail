@@ -5064,6 +5064,15 @@ body #points .point.prive.actif:not(.point-bibliotheque, .nouvelle)::before { ba
 }
 .serveur-variante[data-format="moyen"]:not([data-variante="synology-sante"], [data-variante="freebox-thermique"]) .serveur-courbe > svg { min-height: 24px; flex-basis: 24px; }
 
+/* Les deux courbes de Freebox Débits partagent leur rangée ; en moyen, compacter leurs chiffres permet de garder visible l'état fibre. */
+.serveur-variante[data-format="moyen"][data-variante="freebox-debits"] .serveur-corps { gap: 4px; }
+.serveur-variante[data-format="moyen"][data-variante="freebox-debits"] .viz-chiffre { gap: 2px; }
+.serveur-variante[data-format="moyen"][data-variante="freebox-debits"] .viz-heros-libelle { font-size: 10px; }
+.serveur-variante[data-format="moyen"][data-variante="freebox-debits"] .viz-heros-valeur { font-size: 18px; }
+.serveur-variante[data-format="moyen"][data-variante="freebox-debits"] .viz-courbe { block-size: 16px; }
+.serveur-variante[data-format="moyen"][data-variante="freebox-debits"] .viz-etat { gap: 4px; font-size: 11px; }
+.serveur-variante[data-format="moyen"][data-variante="freebox-debits"] .viz-forme { inline-size: 12px; block-size: 12px; }
+
 /* La loupe avait un minimum de 36 px (règle de base) : elle dépassait les trois autres boutons du coin (30 px). Même taille pour les quatre. */
 body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle) { min-width: 30px; min-height: 30px; }
 
