@@ -15,7 +15,7 @@ import { lireCapacitesVolumes } from './supervision/collecte.js';
 import { temperatureFreebox } from './prive/sources/freebox-native.js';
 import {
   choixNotification, creerCentreNotifications, decrireApplicationsNotifications, decrireSourcesNotifications, decrireThemesNotifications, echeancePause, enSilence, RETENTION_CENTRE,
-  graviteNotification, presenterNotifications, sortDiscord, sourceNotification, SOURCES_NOTIFICATIONS, texteNotification, entreeAuCentre, detailNotification, texteDetailConnexion,
+  graviteNotification, presenterNotifications, sortDiscord, sourceNotification, SOURCE_ANYCUBIC, SOURCES_NOTIFICATIONS, texteNotification, entreeAuCentre, detailNotification, texteDetailConnexion,
 } from './supervision/centre-notifications.js';
 import { creerLecteurHoteSupervision } from './supervision/hote.js';
 import { noterJournal } from './supervision/journal.js';
@@ -253,7 +253,7 @@ export async function collecterMesuresAppareils(privees, mesures, indisponibilit
 
 export function creerCycleSupervision({
   env, envSources = env, cameras, dossierDonnees, lireReglages, lireConfiguration, destinations, journal, appeler, notifieur,
-  horloge = Date.now, mesurer, lireVpn, lireActiviteBilan, privees, releverActivite, lireConteneursAttendus = () => [], lireLectures,
+  horloge = Date.now, mesurer, lireVpn, lireActiviteBilan, privees, releverActivite, lireConteneursAttendus = () => [], lireLectures, atelierDisponible = () => false,
 }) {
   const actif = env.SUPERVISION_ACTIVE === '1';
   const racine = env.SUPERVISION_RACINE || '/lecture/supervision';
@@ -338,6 +338,9 @@ export function creerCycleSupervision({
       for (const type of lireAppareils()) types.add(type);
     }
     for (const type of SOURCES_NOTIFICATIONS.securite.types) types.add(type);
+    if (atelierDisponible()) {
+      for (const type of SOURCES_NOTIFICATIONS[SOURCE_ANYCUBIC].types) types.add(type);
+    }
     return types;
   }
 
@@ -535,6 +538,11 @@ export function creerCycleSupervision({
   }
 
   return {
+    importerNotificationsAtelier(evenements) {
+      if (!Array.isArray(evenements) || !evenements.length) return;
+      try { avecCentre((centre) => centre.importerAnycubic(evenements, horloge(), configuration())); }
+      catch { avertir(); }
+    },
     demarrer() {
       if (demarre || fermeture || !actif) return;
       if (!collecter || ECRIVAINS.has(fichier)) { avertir(); return; }
@@ -591,9 +599,9 @@ export function creerCycleSupervision({
       return [...lirePauses()].filter(([, jusqua]) => jusqua > date).map(([source, jusqua]) => ({ source, jusqua }))
         .sort((a, b) => a.source.localeCompare(b.source));
     },
-    // Renvoie l’échéance, ou null si la source ou la durée est refusée (la sécurité ne se met jamais en pause).
+    // Renvoie l’échéance, ou null si la source ne peut pas être mise en pause ou si la durée est refusée.
     mettreEnPause(source, duree, date = horloge()) {
-      if (typeof source !== 'string' || !Object.hasOwn(SOURCES_NOTIFICATIONS, source) || source === 'securite') return null;
+      if (typeof source !== 'string' || !Object.hasOwn(SOURCES_NOTIFICATIONS, source) || source === 'securite' || source === SOURCE_ANYCUBIC) return null;
       const jusqua = echeancePause(duree, date);
       if (jusqua === null) return null;
       avecBase((db) => {

@@ -178,6 +178,7 @@ export function creerApplication(opts = {}) {
       mettreEnPause: (source, duree) => supervision.mettreEnPause(source, duree),
       reprendre: (source) => supervision.reprendre(source),
     },
+    importerNotificationsAtelier: (evenements) => supervision.importerNotificationsAtelier(evenements),
     coffreAtelier3d: coffre?.materielAtelier3d,
     coffreCompteAtelier3d: compteDansCoffre ? coffre?.compteAtelier3d : null,
     coffreFilaments: coffre?.fichesFilament,
@@ -378,6 +379,7 @@ export function creerApplication(opts = {}) {
   const supervision = role === 'public' ? null : creerCycleSupervision({
     env, envSources, cameras, dossierDonnees, destinations, journal, appeler: opts.appelerSupervision,
     horloge: opts.horlogeSupervision,
+    atelierDisponible: () => modules.has('atelier3d'),
     mesurer: mesurerAvecFreebox({ env, envSources, dossierDonnees, mesurer: opts.mesurerSupervision,
       lire: () => privees.lireFreeboxNative?.('alertes') }),
     lireConfiguration: () => stockage.lire().reglages, notifieur,

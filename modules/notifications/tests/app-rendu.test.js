@@ -20,6 +20,8 @@ function semer(dossier, maintenant) {
   try {
     const depot = creerCentreNotifications(db);
     const ajouter = (type, gravite, decalage, extra = {}) => depot.ajouter({ type, variante: 'incident', gravite, date: maintenant - decalage, banniere: false, ...extra });
+    depot.importerAnycubic([{ cle: 'a'.repeat(64), resultat: 'terminee',
+      date: new Date(maintenant - 4 * MINUTE).toISOString() }], maintenant, {});
     ajouter('refus', 'avertissement', 8 * MINUTE, { discord: 'nexus' });
     ajouter('synology', 'avertissement', 28 * MINUTE, { discord: 'pause' });
     ajouter('synology', 'avertissement', 50 * MINUTE, { discord: 'nexus' });
@@ -122,6 +124,10 @@ test('l’app Notifications tient sur un écran en tablette et bureau, et se par
   await pause(200);
   assert.equal(await evaluer("document.querySelectorAll('.notif-detail [data-focus^=\"pause-\"]').length"), 4);
   assert.equal(await evaluer("document.activeElement?.dataset.focus?.startsWith('pile-')"), true, 'le focus reste sur la carte choisie');
+  await evaluer("[...document.querySelectorAll('.notif-carte')].find((c) => c.textContent.includes('Impression terminée')).click()");
+  await attendre("document.querySelector('.notif-detail h2')?.textContent === 'Anycubic'", 'détail Anycubic');
+  assert.equal(await evaluer("!!document.querySelector('.notif-detail [data-focus=effacer]')"), true);
+  assert.equal(await evaluer("!!document.querySelector('#notif-titre-pause')"), false);
   // Filtre « Sécurité » : seules les alertes de sécurité restent.
   await evaluer("document.querySelector('[data-focus=\"affichage-securite\"]').click()");
   await pause(150);

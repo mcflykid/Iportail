@@ -2,6 +2,8 @@ import { VARIANTES_FREEBOX } from './freebox.js';
 import { SERVICES_SUIVIS, SOURCES_SAUVEGARDES } from './services-types.js';
 import { ACCES_SUIVIS, VARIANTES_ECHEANCE } from './echeances-types.js';
 
+export const SOURCE_ANYCUBIC = 'impressions-3d';
+
 // Les textes et intitulés sont définis ici. Seul le réseau fournit un nom d’appareil validé.
 export const SOURCES_NOTIFICATIONS = Object.freeze({
   serveur: { nom: 'Serveur', couleur: 'bleu', types: ['raid', 'temperature', 'espace', 'memoire', 'systemd', 'montages'] },
@@ -11,6 +13,7 @@ export const SOURCES_NOTIFICATIONS = Object.freeze({
   stockage: { nom: 'Stockage', couleur: 'orange', types: ['synology'] },
   maintenance: { nom: 'Maintenance', couleur: 'gris', types: ['maintenance'] },
   appareils: { nom: 'Appareils', couleur: 'vert', types: ['freebox', 'imprimante', 'camera'] },
+  [SOURCE_ANYCUBIC]: { nom: 'Anycubic', couleur: 'vert', types: ['anycubic-terminee', 'anycubic-arretee', 'anycubic-echec', 'anycubic-pause', 'anycubic-info'] },
   bilans: { nom: 'Bilans', couleur: 'bleu', types: ['bilan08', 'bilan21'] },
   meteo: { nom: 'Météo', couleur: 'orange', types: ['vigilance'] },
   echeances: { nom: 'Accès et échéances', couleur: 'rouge', types: [...Object.keys(ACCES_SUIVIS).map((id) => 'echeance-' + id), 'aidot-mot-de-passe', 'aidot-mode-local'] },
@@ -76,6 +79,7 @@ export const THEMES_NOTIFICATIONS = Object.freeze({
   misesajour: { nom: 'Mises à jour', types: ['misesajour', 'maintenance'], groupe: 'nexus' },
   maison: { nom: 'Maison et appareils', types: ['camera', 'imprimante', ...accesMaison], groupe: 'nexus' },
   reseau: { nom: 'Réseau et nouveaux appareils', types: ['vpn', 'freebox', 'nouvel-appareil'], groupe: 'nexus' },
+  'impressions-3d': { nom: 'Anycubic', couleur: 'vert', types: ['anycubic-terminee', 'anycubic-arretee', 'anycubic-echec', 'anycubic-pause', 'anycubic-info'] },
   bilans: { nom: 'Bilans du matin et du soir', types: ['bilan08', 'bilan21'], groupe: 'nexus' },
   meteo: { nom: 'Vigilance météo', types: ['vigilance'], groupe: 'nexus' },
 });
@@ -104,7 +108,15 @@ export function decrireThemesNotifications() {
 }
 
 // Titre, incident, rétablissement, gravité de l’incident, app et information facultative.
+const TYPES_ANYCUBIC = {
+  'anycubic-terminee': ['Impression terminée', 'Anycubic signale une impression terminée.', '', 'info'],
+  'anycubic-arretee': ['Impression arrêtée', 'Anycubic signale une impression arrêtée.', '', 'avertissement'],
+  'anycubic-echec': ['Échec d’impression', 'Anycubic signale un échec d’impression.', '', 'avertissement'],
+  'anycubic-pause': ['Impression en pause', 'Anycubic signale une impression en pause.', '', 'info'],
+  'anycubic-info': ['Notification Anycubic', 'Un message est disponible dans la boîte de l’Atelier 3D.', '', 'info'],
+};
 const TYPES = {
+  ...TYPES_ANYCUBIC,
   ...Object.fromEntries(Object.entries(SERVICES_SUIVIS).map(([id, nom]) =>
     ['service-' + id, [nom, nom + ' est indisponible.', nom + ' répond de nouveau.', 'avertissement']])),
   ...Object.fromEntries(Object.entries(SOURCES_SAUVEGARDES).map(([id, nom]) =>
@@ -576,6 +588,11 @@ export function creerCentreNotifications(db) {
     END`);
   }
   const incidentValide = (type, id) => type.startsWith('service-') && Number.isSafeInteger(id) && id > 0;
+  db.exec(`CREATE TABLE IF NOT EXISTS centre_anycubic_vus (cle TEXT PRIMARY KEY, date INTEGER NOT NULL) STRICT;
+    CREATE INDEX IF NOT EXISTS centre_anycubic_vus_date ON centre_anycubic_vus (date)`);
+  // Garder la trace jusqu’à expiration même après un effacement manuel dans le Centre.
+  const oublierAnycubic = db.prepare('DELETE FROM centre_anycubic_vus WHERE date <= ?');
+  const noterAnycubic = db.prepare('INSERT OR IGNORE INTO centre_anycubic_vus (cle, date) VALUES (?, ?)');
   const vif = db.prepare('DELETE FROM centre_notifications WHERE date <= ?');
   const ajouter = db.prepare('INSERT INTO centre_notifications (type, variante, gravite, date, banniere, nom_appareil, incident, masquee, discord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
   const tout = db.prepare('SELECT * FROM centre_notifications ORDER BY date DESC, id DESC LIMIT ?');
@@ -586,7 +603,10 @@ export function creerCentreNotifications(db) {
   // Les alertes de sécurité ne partent qu’avec la purge des 7 jours, jamais par un effacement manuel.
   const effacer = db.prepare('DELETE FROM centre_notifications WHERE id<=? AND type NOT IN (SELECT value FROM json_each(?))');
   const effacerSelection = db.prepare('DELETE FROM centre_notifications WHERE id IN (SELECT value FROM json_each(?)) AND type NOT IN (SELECT value FROM json_each(?))');
-  const purger = (date) => vif.run(date - RETENTION);
+  const purger = (date) => {
+    oublierAnycubic.run(date - RETENTION);
+    return vif.run(date - RETENTION);
+  };
   // Le détail relu est validé de nouveau : une base modifiée à la main n’affiche rien d’inattendu.
   function convertir({ id, type, variante, gravite, date, banniere, lu, nom_appareil: nomAppareil, incident }) {
     if (!Object.hasOwn(TYPES, type) || !varianteValide(type, variante) || !GRAVITES.includes(gravite)) return null;
@@ -607,6 +627,31 @@ export function creerCentreNotifications(db) {
         incidentValide(type, incident) ? incident : null, Number(masquee === true), sortDiscordValide(discord));
       return Number(lastInsertRowid);
     },
+    importerAnycubic(evenements, maintenant, reglages) {
+      if (!Array.isArray(evenements) || !evenements.length || evenements.length > 20) return;
+      db.exec('SAVEPOINT import_anycubic');
+      try {
+        purger(maintenant);
+        for (const evenement of evenements) {
+          if (typeof evenement?.cle !== 'string' || !/^[a-f0-9]{64}$/.test(evenement.cle) ||
+              typeof evenement.resultat !== 'string' || typeof evenement.date !== 'string') continue;
+          const type = 'anycubic-' + evenement.resultat;
+          const date = Date.parse(evenement.date);
+          if (!Object.hasOwn(TYPES_ANYCUBIC, type) || !Number.isSafeInteger(date) ||
+              date <= maintenant - RETENTION || date > maintenant) continue;
+          if (!noterAnycubic.run(evenement.cle, date).changes) continue;
+          const gravite = TYPES_ANYCUBIC[type][3];
+          const choix = choixNotification(reglages, type, {}, { gravite, date: maintenant });
+          ajouter.run(type, 'incident', gravite, date, Number(choix.banniere), null, null,
+            Number(!entreeAuCentre(choix)), null);
+        }
+      } catch (erreur) {
+        db.exec('ROLLBACK TO import_anycubic');
+        throw erreur;
+      } finally {
+        db.exec('RELEASE import_anycubic');
+      }
+    },
     lire(date) {
       purger(date);
       return liste.all().flatMap((ligne) => {
@@ -622,7 +667,7 @@ export function creerCentreNotifications(db) {
         if (!entree) return [];
         const source = SOURCE_PAR_TYPE[ligne.type];
         return [{ ...entree, source, nomSource: SOURCES_NOTIFICATIONS[source].nom, securite: source === 'securite', masquee: ligne.masquee === 1,
-          discord: sortDiscordValide(ligne.discord) }];
+          discord: sortDiscordValide(ligne.discord), ...(source === SOURCE_ANYCUBIC && { discordDisponible: false }) }];
       });
     },
     noterDiscord: (type, date, sort) => {

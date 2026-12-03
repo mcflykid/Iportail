@@ -61,6 +61,9 @@ body.sombre .notifications-fenetre { --notif-sur-teinte: var(--fond-app); }
   background: transparent; font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .notif-segmente button[aria-pressed="true"] { background: var(--surface-elevee); box-shadow: var(--ombre-carte); font-weight: 600; }
 .notif-conservation { margin: auto var(--espace-2) var(--espace-1); padding-top: var(--espace-3); color: var(--texte-secondaire); font-size: 13px; line-height: 1.38; }
+/* Réserver l’espace aux commandes quand le journal contient beaucoup de sources. */
+.notif-laterale:has(> .notif-groupe > .notif-ligne:nth-child(9)) h2 { margin-block-start: var(--espace-2); }
+.notif-laterale:has(> .notif-groupe > .notif-ligne:nth-child(9)) .notif-conservation { padding-top: var(--espace-1); }
 
 /* Historique : la seule zone qui défile. */
 .notif-liste { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--espace-4) var(--espace-6) var(--espace-6);

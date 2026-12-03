@@ -219,6 +219,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
         onclick: () => void effacer(pile) }));
     const pause = pauseDe(pile.source);
     const sectionPause = pile.securite ? el('p', { classe: 'notif-note', texte: 'Les alertes de sécurité ne se mettent jamais en pause et restent 7 jours, sans effacement manuel.' })
+      : derniere.discordDisponible === false ? null
       : el('section', { classe: 'notif-section', 'aria-labelledby': 'notif-titre-pause' },
         el('h3', { id: 'notif-titre-pause', texte: 'Pause des envois Discord' }),
         el('div', { classe: 'notif-carton' },

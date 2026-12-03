@@ -1,7 +1,9 @@
 import asyncio
 import unittest
+from types import SimpleNamespace
 
 from boite_notifications import BoiteNotifications
+from lecteur import Suivi
 
 # Données fictives : le transport est simulé, rien n’est envoyé au Cloud Anycubic.
 LISTE = {"code": 1, "pageData": {"total": 2}, "data": [
@@ -58,6 +60,33 @@ def creer(reponses, contexte=("compte-a",)):
 
 def lancer(coro):
     return asyncio.run(coro)
+
+
+class Centre(unittest.IsolatedAsyncioTestCase):
+    async def test_collecte_minimale_et_changement_de_compte(self):
+        suivi = Suivi.__new__(Suivi)
+        suivi.client = SimpleNamespace(anycubic_auth=SimpleNamespace(api_user_id=9001))
+        suivi.selection = "a" * 32
+        suivi.imprimantes = {"a": {"id": 12, "name": "Atelier fictif"}}
+        transport = Transport({"/farm/message/list": LISTE,
+                               "/farm/message/statistics": {"code": 1, "data": {"unread_total": 2}}})
+        suivi.notifications = BoiteNotifications(transport, suivi.contexte_notifications)
+        evenements = await suivi.lire_notifications_centre()
+        self.assertEqual(len(evenements), 2)
+        self.assertEqual(set(evenements[0]), {"cle", "date", "resultat"})
+        self.assertRegex(evenements[0]["cle"], r"^[a-f0-9]{64}$")
+        self.assertEqual(evenements[0]["resultat"], "terminee")
+        boite = await suivi.lire_notifications(suivi.selection, 1)
+        self.assertEqual(boite["notifications"][0]["imprimante"], "Atelier fictif")
+        self.assertEqual(len(transport.appels), 2)
+
+        suivi.notifications.vider()
+        self.assertEqual(await suivi.lire_notifications_centre(), evenements)
+        suivi.notifications.vider()
+        transport.pendant = lambda: setattr(suivi, "client", None)
+        self.assertEqual(await suivi.lire_notifications_centre(), [])
+        self.assertTrue(all(chemin in {"/farm/message/list", "/farm/message/statistics"}
+                            for chemin, _ in transport.appels))
 
 
 class Lecture(unittest.TestCase):

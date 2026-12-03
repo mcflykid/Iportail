@@ -967,6 +967,26 @@ class Suivi:
                 noms[numero] = texte_cloud(objet(imprimante).get("name"), 100)
         return await self.notifications.lire(page, noms)
 
+    async def lire_notifications_centre(self):
+        contexte = self.contexte_notifications()
+        if contexte is None:
+            return []
+        compte = self.compte_thermique(contexte[0])
+        if not identifiant(compte):
+            return []
+        page = await self.lire_notifications(contexte[1], 1)
+        if contexte != self.contexte_notifications() or page.get("etat") != "disponible":
+            return []
+        evenements = []
+        for entree in page["notifications"]:
+            reference = self.notifications.cles.resoudre([entree["cle"]])
+            if reference is None:
+                continue
+            source, (numero,) = reference
+            cle = hashlib.sha256(f"{compte}:{source}:{numero}".encode()).hexdigest()
+            evenements.append({"cle": cle, "date": entree["date"], "resultat": entree["resultat"]})
+        return evenements
+
     async def lire_tendances(self, ref, jours):
         contexte = self.contexte_historique()
         if not contexte or ref != self.selection:
@@ -2304,6 +2324,9 @@ async def application():
             raise web.HTTPBadRequest()
         return web.json_response(await suivi.lire_notifications(ref, page))
 
+    async def notifications_centre(req):
+        return web.json_response(await suivi.lire_notifications_centre())
+
     async def tendances(req):
         ref = req.query.get("imprimante", "")
         jours = chiffre(req.query.get("jours"))
@@ -2580,6 +2603,7 @@ async def application():
     app.router.add_get("/historique", impressions, allow_head=False)
     app.router.add_get("/tendances", tendances, allow_head=False)
     app.router.add_get("/notifications", notifications, allow_head=False)
+    app.router.add_get("/notifications-centre", notifications_centre, allow_head=False)
     app.router.add_get("/historique/detail", detail_impression, allow_head=False)
     app.router.add_get("/entretien", servir_entretien, allow_head=False)
     app.router.add_post("/entretien/modifier", servir_entretien)

@@ -2,7 +2,7 @@
 // et l’app Notifications : une même notification ouvre la même app depuis les deux.
 export const APP_PAR_SOURCE = {
   serveur: 'nexus', conteneurs: 'dockhand', reseau: 'gluetun', stockage: 'synology',
-  maintenance: 'nexus', bilans: 'nexus', sauvegardes: 'fichiers', securite: 'reglages', echeances: 'reglages',
+  'impressions-3d': 'atelier3d', maintenance: 'nexus', bilans: 'nexus', sauvegardes: 'fichiers', securite: 'reglages', echeances: 'reglages',
 };
 export const APP_PAR_TYPE = {
   montages: 'synology', freebox: 'freebox', imprimante: 'hp', camera: 'maison',
