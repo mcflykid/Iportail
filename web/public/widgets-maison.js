@@ -1,8 +1,9 @@
+import { marquerReleve } from './releve.js';
 import { lireSource, surveillerSource } from './rafraichissement.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
 import { equiperFenetre, restaurerFenetre } from './fenetres.js';
 import { moduleDisponible } from './modules-apps.js';
-import { el, svg, jsonGet, tenirSurUneLigne, lienSur } from './dom.js';
+import { el, svg, jsonGet, tenirSurUneLigne, lienSur, RELEVE } from './dom.js';
 import { etat as etatVisuel } from './visualisation.js';
 
 const dates = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });   // court : « 22 nov. » tient dans une tuile
@@ -215,7 +216,7 @@ export function equipementActualites(w, it) {
   const libelle = w.label || 'Actualités';
   const titre = el('span', { texte: libelle });
   const boutonApp = el('button', { type: 'button', classe: 'actu-app', 'aria-label': 'Ouvrir l’app Actualités', texte: libelle, hidden: true });
-  const noeud = el('article', { classe: 'carte actu' }, el('header', {}, el('h3', {},
+  const noeud = el('article', { classe: 'carte actu avec-age-collecte' }, el('header', {}, el('h3', {},
     iconeSvg(['M5 4h12v16H7a2 2 0 01-2-2z', 'M17 8h2v10a2 2 0 01-2 2', 'M8 8h6M8 12h6M8 16h4']),
     titre, boutonApp), onglets), liste, etat);
   // La page privée est rendue uniquement pour une session ouverte.
@@ -279,8 +280,12 @@ export function equipementActualites(w, it) {
     titre.hidden = lecturePrivee;
     try {
       donnees = await lireDonnees();
-      if (!lecturePrivee || prive()) dessiner();
+      if (!lecturePrivee || prive()) {
+        if (it.rafraichir === false) marquerReleve(noeud, donnees?.[RELEVE]);
+        dessiner();
+      }
     } catch {
+      if (it.rafraichir === false) marquerReleve(noeud);
       liste.replaceChildren();
       onglets?.replaceChildren();
       etat.hidden = false;

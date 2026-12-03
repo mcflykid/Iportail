@@ -5527,3 +5527,17 @@ html.transition-app::view-transition { pointer-events: none; }
   .enedis-mesure > span, .freebox-debits small, .console-score > span, .hp-widget-cartouche > span) { font-weight: 650; }
 .carte :is(.metrique > b, .serveur-mesures dd, .viz-heros-valeur, .stats-carte-valeur,
   .enedis-mesure > b, .freebox-debits b, .console-score b, .hp-widget-cartouche > strong) { font-weight: 400; }
+
+.carte.avec-age-collecte > .widget-releve {
+  position: static;
+  flex: none;
+  align-self: center;
+  max-inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: calc(.625rem * var(--echelle-texte, 1));
+  line-height: 1.2;
+}

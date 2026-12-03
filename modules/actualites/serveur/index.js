@@ -1,8 +1,9 @@
+import { noterReleve } from '../../../server/releve.js';
 import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { randomUUID } from 'node:crypto';
 import { decouvrirFlux } from './decouverte.js';
 import { analyserOpml, exporterOpml, lireDocumentFlux } from './formats.js';
-import { creerPublication, reglesPubliques } from './publication.js';
+import { creerPublication, mesureCollecteActualites, reglesPubliques } from './publication.js';
 import { telechargerFlux, telechargerLogo as telechargerLogoParDefaut, telechargerMiniature, telechargerPageArticle } from './reseau.js';
 import { erreur, ouvrirStockage } from './stockage.js';
 
@@ -137,7 +138,10 @@ export function creerMoteur({ dossier, coffre, horloge = Date.now, telecharger =
     marquer: base.marquer, marquerTout: base.marquerTout, compter: base.compter,
     exporter: () => exporterOpml(base.reglages().sources),
     widget() {
-      if (!base.reglages().sources.length) return null;
+      const { sources } = base.reglages();
+      if (!sources.length) return null;
+      const visibles = sources.filter(source => source.visible && !source.categorieMasquee);
+      noterReleve({ mesure: mesureCollecteActualites(visibles), cycle: INTERVALLE }, horloge());
       return { demo: false, sections: [['non-lus', 'Non lus'], ['favoris', 'Favoris'], ['recents', 'Récents']].map(([id, titre]) => ({
         // « Récents » : les derniers articles, lus ou non (repli quand il n'y a rien de non lu).
         id, titre, elements: base.lister({ filtre: id === 'recents' ? 'tous' : id }, 12, 0).map((a) =>

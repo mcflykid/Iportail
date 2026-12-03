@@ -1,7 +1,7 @@
 import { carteVarianteServeur } from './widgets-serveurs.js';
 import { lireSource, surveillerSource } from './rafraichissement.js';
 import { CADENCES } from './cadences-sources.js';
-import { infoReleveDepuisDate } from './releve.js';
+import { infoReleveDepuisDate, marquerReleve } from './releve.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
 import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
@@ -246,6 +246,7 @@ function media(sorte, titre) {
     const noeud = carte('media', el('header', {},
       el('h3', {}, iconeMono(sorte === 'livres' ? 'livre' : 'plex'), el('span', { texte: w.label || titre, title: w.label || titre })),
       el('span', { classe: 'espace' }), demo, prec, suiv), piste, etat);
+    noeud.classList.add('avec-age-collecte');
     noeud.dataset.format = format;
     let elements = [], page = 0;
     function dessiner() {
@@ -261,15 +262,21 @@ function media(sorte, titre) {
     async function maj(lire) {
       try {
         const r = await lire();
+        if (it.rafraichir === false) marquerReleve(noeud, r?.[RELEVE]);
         elements = r.elements;
         demo.hidden = !r.demo;
         etat.textContent = elements.length ? '' : 'Aucun ajout récent';
         etat.hidden = elements.length > 0;
         piste.hidden = !elements.length;
         dessiner();
-      } catch { etat.hidden = false; etat.textContent = 'Indisponible pour le moment'; }
+      } catch {
+        if (it.rafraichir === false) marquerReleve(noeud);
+        etat.hidden = false;
+        etat.textContent = 'Indisponible pour le moment';
+      }
     }
-    surveillerSource(noeud, cheminListe, maj);
+    if (it.rafraichir === false) void maj(() => lireSource(cheminListe));
+    else surveillerSource(noeud, cheminListe, maj);
     return noeud;
   };
 }

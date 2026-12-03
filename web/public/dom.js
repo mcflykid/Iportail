@@ -124,7 +124,9 @@ export function joindreReleve(donnees, entetes) {
 // donc invisible pour les widgets qui parcourent ou recopient la donnée. `recu` sert à vieillir l'âge à l'affichage.
 export const RELEVE = Symbol('releve');
 export function lireEnteteReleve(entetes, maintenant = Date.now()) {
-  const age = Number(entetes?.get?.('X-Releve-Age'));
+  const enteteAge = entetes?.get?.('X-Releve-Age');
+  if (!enteteAge?.trim()) return null;
+  const age = Number(enteteAge);
   const cycle = Number(entetes?.get?.('X-Releve-Cycle'));
   if (!Number.isFinite(age) || age < 0 || !(cycle > 0)) return null;
   return { age: age * 1000, cycle: cycle * 1000, echec: entetes.get('X-Releve-Echec') === '1', recu: maintenant,

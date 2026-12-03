@@ -109,8 +109,31 @@ function afficherMention(mention, texte, texteAccessible, date) {
 }
 
 // Une date par widget : sur une carte alimentée par plusieurs sources, la mesure la plus ancienne l'emporte.
+function afficherAgeCollecte(carte, info, maintenant) {
+  const date = new Date(info?.recu - info?.age);
+  const dateConnue = info?.age >= 0 && Number.isFinite(date.getTime());
+  const balise = dateConnue ? 'time' : 'span';
+  let pied = carte.querySelector(':scope > .widget-releve');
+  if (pied?.localName !== balise) {
+    const suivant = el(balise, { classe: 'widget-releve' });
+    if (pied) pied.replaceWith(suivant);
+    else carte.append(suivant);
+    pied = suivant;
+  }
+  if (dateConnue) {
+    const age = dureeDepuis(info.age + Math.max(0, maintenant - info.recu));
+    pied.textContent = age;
+    pied.setAttribute('datetime', date.toISOString());
+    pied.setAttribute('aria-label', 'Collecte il y a ' + age);
+  } else {
+    pied.textContent = 'Indisponible';
+  }
+}
+
+
 export function marquerReleve(noeud, info, maintenant = Date.now(), source) {
   if (!noeud?.querySelector || noeud === globalThis.document?.body || noeud === globalThis.document?.documentElement) return;
+  if (noeud.matches?.('.avec-age-collecte')) return afficherAgeCollecte(noeud, info, maintenant);
   // Les cartes de courbes gardent leurs dates de points dans leurs détails; le pied commun porte l'âge de collecte.
   let releves = relevesWidgets.get(noeud);
   if (!releves) relevesWidgets.set(noeud, releves = new Map());
