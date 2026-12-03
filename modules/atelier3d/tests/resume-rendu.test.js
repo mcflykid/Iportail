@@ -92,6 +92,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
     await evaluer(`dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))`);
     await attendre("document.querySelector('.atelier3d-grille')?.getAttribute('aria-busy') === 'false' && !!document.querySelector('.atelier3d-bandeau progress')", `résumé chargé (${cas})`);
     if (avecAlerte) await attendre("!document.querySelector('.atelier3d-alerte-machine:not(.atelier3d-alertes-thermiques)').hidden", `alerte affichée (${cas})`);
+    await attendre("!!document.querySelector('.atelier3d-apercu-file li:first-child bdi')", `file d’attente chargée (${cas})`);
     await evaluer(`document.body.classList.toggle('sombre', ${sombre})`);
     await pause(250);
     const m = await evaluer(`(() => {
