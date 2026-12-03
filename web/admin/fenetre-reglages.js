@@ -223,7 +223,7 @@ export function creerFenetre(ctx) {
   };
   // Panneaux faits de listes groupées : les groupes se répartissent en colonnes quand la place le permet (voir le CSS).
   const EN_COLONNES = new Set(['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche', 'securite',
-    'motdepasse', 'coffre']);
+    'motdepasse']);
   // Pastilles d’origine d’un réglage : enregistré dans ce navigateur, ou imposé par le serveur (raison en infobulle).
   // Une seule source pour la raison : un texte masqué à l’écran, lu avec la pastille. Pas de title natif (ni clavier, ni toucher,
   // illisible aux bords) ; la raison visible est dans la note du groupe concerné.
@@ -273,8 +273,12 @@ export function creerFenetre(ctx) {
     if (!d) return [groupe('Portail', [ligne({ titre: rep.erreur ? 'Informations indisponibles' : 'Chargement…' })]), mentions];
     const nombre = (n) => n ?? '?';
     // L’inventaire tient en une ligne : nombres et libellés lisibles d’un coup d’œil.
+    const inventaireDocker = d.etatConteneurs === 'non_configure' ? 'Docker non raccordé'
+      : d.etatConteneurs === 'indisponible' ? 'Inventaire Docker indisponible'
+        : d.conteneurs === 0 ? 'aucun conteneur détecté'
+          : `${d.conteneurs} conteneur${d.conteneurs > 1 ? 's' : ''} détecté${d.conteneurs > 1 ? 's' : ''}`;
     const inventaire = `${nombre(d.pages)} pages, dont ${ctx.modele().pages.filter((p) => p.prive).length} privées ; ${nombre(d.apps)} apps ; `
-      + `${nombre(d.widgets)} widgets ; ${d.conteneurs ?? 'aucun'} conteneur${d.conteneurs > 1 ? 's' : ''} détecté${d.conteneurs > 1 ? 's' : ''}`;
+      + `${nombre(d.widgets)} widgets ; ${inventaireDocker}`;
     return [
       // Valeurs liées réunies sur une ligne (révision sous la date, disponible sous l’utilisé) : Général tient sans défiler.
       groupe('Portail', [champ('Nom', d.nom), champ('Version', d.version),
@@ -1354,18 +1358,20 @@ export function creerFenetre(ctx) {
       const actuel = el('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Mot de passe actuel', placeholder: 'Requis' });
       const phrase = el('input', { type: 'password', autocomplete: 'off', placeholder: '12 caractères minimum' });
       const fichier = el('input', { type: 'file', accept: '.ipcoffre' });
-      const bilan = el('p', { classe: 'ios-pied', role: 'status' });
+      const nomFichier = el('p', { classe: 'ios-pied coffre-nom-fichier', id: 'coffre-nom-fichier', hidden: true });
+      fichier.setAttribute('aria-describedby', nomFichier.id);
+      const bilan = el('p', { classe: 'ios-pied coffre-bilan', role: 'status', tabindex: '-1' });
       let selection;
       let enCours = false;
       const exporter = ligne({ titre: 'Exporter le coffre', accent: true, onclick: () => agir('exporter') });
       const apercu = ligne({ titre: 'Vérifier le fichier', accent: true, onclick: () => agir('apercu') });
       const importer = ligne({ titre: 'Restaurer le coffre', accent: true, onclick: () => agir('importer') });
-      const boutons = { exporter, apercu, importer };
       const confirmation = el('input', { type: 'checkbox' });
-      const origines = el('div', { classe: 'ios-pied' });
+      const origines = el('div', { classe: 'ios-pied', hidden: true });
       const reinitialiserApercu = () => {
         selection = undefined;
         confirmation.checked = false;
+        origines.hidden = true;
         origines.replaceChildren();
       };
       const nombreValeurs = nombre => nombre + (nombre > 1 ? ' valeurs' : ' valeur');
@@ -1378,6 +1384,8 @@ export function creerFenetre(ctx) {
       confirmation.addEventListener('change', actualiser);
       fichier.addEventListener('change', () => {
         reinitialiserApercu();
+        nomFichier.textContent = fichier.files[0]?.name ?? '';
+        nomFichier.hidden = !nomFichier.textContent;
         bilan.textContent = '';
         actualiser();
       });
@@ -1397,6 +1405,7 @@ export function creerFenetre(ctx) {
           fichier.focus();
           return;
         }
+        const focusAvant = document.activeElement;
         enCours = true;
         actualiser();
         fichier.disabled = true; // raison-78: coffre-en-cours
@@ -1427,7 +1436,8 @@ export function creerFenetre(ctx) {
             const { ajouts, identiques, conflits, conserves, originesAApprouver } = r.donnees;
             if (!conflits.length) {
               selection = r.donnees;
-              if (originesAApprouver?.length) origines.replaceChildren(
+              origines.hidden = !originesAApprouver?.length;
+              if (!origines.hidden) origines.replaceChildren(
                 el('p', { texte: 'Origines à approuver pour la restauration' }),
                 el('ul', {}, ...originesAApprouver.map(({ variable, origine }) => el('li', { texte: variable + ' · ' + origine }))),
                 el('label', { classe: 'ios-ligne' }, confirmation, ' J’autorise Iportail à utiliser ces origines.'),
@@ -1440,25 +1450,29 @@ export function creerFenetre(ctx) {
               conflits.length ? 'Import bloqué. Conflits (' + conflits.join(', ') + ')' : '',
             ].filter(Boolean).join('. ') + '.';
           } else {
-            bilan.textContent = nombreValeurs(r.donnees.ajouts) + ' importée' + (r.donnees.ajouts > 1 ? 's' : '') + '. Redémarrez Iportail pour les intégrations chargées au démarrage.';
+            const { ajouts } = r.donnees;
+            const resultat = ajouts === 0 ? 'Toutes les valeurs étaient déjà présentes.' :
+              nombreValeurs(ajouts) + ' importée' + (ajouts > 1 ? 's' : '') + '.';
+            bilan.textContent = 'Restauration terminée. ' + resultat + ' Vous pouvez vérifier le fichier à nouveau. Redémarrez Iportail si une intégration le demande.';
           }
         } catch { bilan.textContent = 'Opération impossible.'; }
         finally {
           enCours = false;
           fichier.disabled = false;
           actualiser();
-          if (bilan.isConnected && !racine.contains(document.activeElement)) {
-            (boutons[action].disabled ? phrase : boutons[action]).focus();
+          if (bilan.isConnected && (document.activeElement === focusAvant || !racine.contains(document.activeElement))) {
+            bilan.focus();
           }
         }
       }
       actualiser();
       const commandesCoffre = [
         champLigne('Phrase de passe de l’archive', phrase), exporter,
-        champLigne('Archive à restaurer', fichier), apercu, origines, importer, bilan,
+        champLigne('Archive à restaurer', fichier), nomFichier, apercu, origines, importer,
       ];
-      const sauvegarde = groupe('Coffre', [champLigne('Mot de passe actuel', actuel), ...commandesCoffre],
-        'Le mot de passe actuel et la phrase de passe sont demandés avant chaque opération.');
+      const aide = el('p', { classe: 'ios-pied', texte: 'Saisissez le mot de passe actuel et la phrase de passe avant chaque opération.' });
+      const sauvegarde = groupe('Coffre', [aide, champLigne('Mot de passe actuel', actuel), ...commandesCoffre], bilan);
+      sauvegarde.classList.add('coffre-transfert');
       const indisponible = el('p', { classe: 'ios-pied', role: 'status', hidden: true,
         texte: 'Le coffre demande une session protégée par un mot de passe.' });
       sauvegarde.hidden = true;
@@ -1625,7 +1639,8 @@ export function creerFenetre(ctx) {
     informationsLegales = null;
     const titre = titreCourant();
     const contenu = el('div', { classe: 'ios-detail-contenu' + (EN_COLONNES.has(courante) ? ' colonnes' : '')
-      + (courante === 'accueil' ? ' ios-accueil' : '') + (animerDetail ? ' pousse' : '') },
+      + (courante === 'accueil' ? ' ios-accueil' : '') + (courante === 'coffre' ? ' ios-coffre' : '')
+      + (animerDetail ? ' pousse' : '') },
       ...blocsDetail(courante));
     const sous = Boolean(PARENTS[courante] || courante === 'notifications' && notificationCourante || courante === 'apps' && appCourante || courante === 'conteneurs' && conteneurOuvert || courante === 'activite' && appareilActivite);
     const parent = notificationParente ? titreNotification(notificationParente, infosSupervision)

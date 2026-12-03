@@ -429,7 +429,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
         section.append(el('span', { classe: 'cc-pastille' }, icone('lecture')), textes('Lecture en cours', libelle));
         return section;
       }
-      const image = l.imageId ? el('img', { classe: 'cc-affiche', src: '/api/image/' + l.imageId, alt: '', loading: 'lazy', decoding: 'async' })
+      const image = l.imageId ? el('img', { classe: 'cc-affiche', src: '/admin/api/prive/widget-image/' + l.imageId, alt: '', loading: 'lazy', decoding: 'async' })
         : el('span', { classe: 'cc-affiche cc-affiche-vide' }, icone('lecture'));
       image.addEventListener?.('error', () => image.replaceWith(el('span', { classe: 'cc-affiche cc-affiche-vide' }, icone('lecture'))), { once: true });
       section.append(

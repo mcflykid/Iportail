@@ -4,11 +4,39 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as attendre } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { creerApplication } from './serveur-fixture.mjs';
 import { cheminsDonnees } from '../server/chemins-donnees.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { CLE_COMPTE_ATELIER3D, migrerCompteAtelier3d } from '../server/prive/coffre-compte-atelier3d.js';
+import { CLE_CATALOGUE } from '../server/prive/catalogue-coffre.js';
+import { lireManifestesModules } from '../server/prive/modules.js';
 import { dissocierCompte, etatDissociation } from '../server/stockage/dissociation-atelier3d.js';
+
+async function activerAtelierPourTest(dossier, coffre = null) {
+  const chemins = cheminsDonnees(dossier);
+  const lireCatalogueExistant = async () => {
+    try { await readFile(chemins.catalogueModules); return true; }
+    catch (erreur) { if (erreur.code !== 'ENOENT') throw erreur; return false; }
+  };
+  const catalogueFichier = await lireCatalogueExistant();
+  const catalogueCoffre = coffre?.lire(CLE_CATALOGUE) !== undefined;
+  if (!catalogueFichier && !catalogueCoffre) {
+    const manifestes = lireManifestesModules(fileURLToPath(new URL('../modules/', import.meta.url)));
+    const desactives = [...manifestes].filter(([id, meta]) => id !== 'atelier3d' && !meta.fiche.indispensable).map(([id]) => id);
+    await mkdir(dirname(chemins.catalogueModules), { recursive: true, mode: 0o700 });
+    await writeFile(chemins.catalogueModules, JSON.stringify({ version: 1, rev: 0, installes: [], desactives, migrations: [] }),
+      { flag: 'wx', mode: 0o600 });
+  }
+  // La disposition marque une installation existante : l’initialisation #645 ne remplace
+  // jamais le choix explicite ci-dessus, et un état déjà importé reste intact.
+  try { await readFile(chemins.disposition); }
+  catch (erreur) {
+    if (erreur.code !== 'ENOENT') throw erreur;
+    await mkdir(dirname(chemins.disposition), { recursive: true, mode: 0o700 });
+    await writeFile(chemins.disposition, await readFile(new URL('./exemples/catalogue.json', import.meta.url)), { flag: 'wx', mode: 0o600 });
+  }
+}
 
 test('la dissociation attend l’arrêt, reprend la purge et préserve le reste du coffre et du volume', async t => {
   const dossier = await mkdtemp(join(tmpdir(), 'atelier-dissociation-'));
@@ -66,7 +94,8 @@ for (const mode of ['coffre', 'fichier']) {
     if (mode === 'fichier') await writeFile(atelierCompte, contenu, { mode: 0o600 });
     const ouvrir = () => creerCoffre({ dossier, env: {}, lectureStricte: true });
     ouvrir().compteAtelier3d.ecrire(Buffer.from(contenu).toString('base64'));
-    const app = creerApplication({ dossierDonnees: dossier, role: 'tout', journal() {},
+    await activerAtelierPourTest(dossier, ouvrir());
+    const app = creerApplication({ dossierDonnees: dossier, modulesActifs: ['atelier3d'], role: 'tout', journal() {},
       env: { DEV: '1', AUTH_DESACTIVEE: '1', ATELIER3D_COMMANDES: '0', ATELIER3D_PYTHON: '/lecteur-fictif' } });
     const serveurs = [app.admin, app.publique];
     await Promise.all(serveurs.map(s => new Promise(ok => s.listen(0, '127.0.0.1', ok))));
@@ -150,7 +179,8 @@ test('arrête le lecteur avant la purge, coupe la réponse A et associe B après
       } else res.writeHead(404).end('{}');
     }).listen(process.argv[2]);
   `);
-  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', journal() {},
+  await activerAtelierPourTest(dossier);
+  const app = creerApplication({ dossierDonnees: dossier, modulesActifs: ['atelier3d'], role: 'prive', journal() {},
     env: { DEV: '1', ATELIER3D_COMMANDES: '1', ATELIER3D_PYTHON: lanceur } });
   await new Promise(ok => app.admin.listen(0, '127.0.0.1', ok));
   t.after(async () => {
@@ -207,12 +237,13 @@ test('le démarrage reprend une purge interrompue sans lancer le lecteur', async
   await writeFile(atelierCompte, contenu);
   const ouvrir = () => creerCoffre({ dossier, env: {}, lectureStricte: true });
   ouvrir().compteAtelier3d.ecrire(Buffer.from(contenu).toString('base64'));
+  await activerAtelierPourTest(dossier, ouvrir());
   await assert.rejects(dissocierCompte(dossier, {
     async arreter() { throw new Error('interruption fictive'); },
     effacerCoffre() { assert.fail('L’arrêt doit précéder la purge.'); },
   }), /interruption fictive/);
   const journaux = [];
-  const app = creerApplication({ dossierDonnees: dossier, role: 'prive',
+  const app = creerApplication({ dossierDonnees: dossier, modulesActifs: ['atelier3d'], role: 'prive',
     env: { DEV: '1', ATELIER3D_PYTHON: '/lecteur-fictif-absent' }, journal: ligne => journaux.push(ligne) });
   t.after(async () => {
     await app.arreterModules();

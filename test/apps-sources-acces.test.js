@@ -12,7 +12,7 @@ test('les nouvelles apps privées exigent une session et restent désactivables'
   try {
     for (const desactivee of [null, 'freebox', ...PRIVEES]) {
       const app = creerApplication({ role: 'tout', dossierDonnees: dossier,
-        env: { DEV: '1', MODULES_DESACTIVES: desactivee || '' }, journal() {} });
+        modulesActifs: ['freebox', 'horloge', ...PRIVEES], env: { DEV: '1', MODULES_DESACTIVES: desactivee || '' }, journal() {} });
       await new Promise(ok => app.admin.listen(0, '127.0.0.1', ok));
       const origine = 'http://127.0.0.1:' + app.admin.address().port;
       const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;

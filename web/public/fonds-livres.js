@@ -15,8 +15,8 @@ export const FONDS_LIVRES = [
 ].map((fond) => ({ ...fond, repli: fond.repli ?? fond.chemin, miniature: `/assets/fond/miniatures/${fond.id}.webp` }));
 
 // Fond unique des pages privées : jamais proposé dans la galerie, jamais remplacé par un réglage, un thème ou un profil.
-// Le visuel violet d’origine est conservé, avec sa propre variante sombre.
-const PRIVE_URL = '/assets/fond/prive.jpg?v=12b5f81f';
+// L’illustration synthétique livrée a sa propre variante sombre.
+const PRIVE_URL = '/assets/fond/prive.jpg?v=6518a582';
 export const FOND_PRIVE = Object.freeze({ mode: 'image', chemin: PRIVE_URL, repli: PRIVE_URL, x: 50, y: 50, flou: 0 });
 
 // Anciens fichiers du fond privé : un fond public d'ancienne disposition peut les citer ; ils restent affichés tels quels

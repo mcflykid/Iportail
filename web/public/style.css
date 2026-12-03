@@ -443,7 +443,7 @@ body[data-icones="sombre"] :where(#pages) .stats-ancien { color: #ffb340; }
 
 /* Fond dédié aux pages privées : fixe (non modifiable), il apparaît en fondu quand la page affichée est privée. */
 #fond-prive { position: absolute; inset: 0; background: #0b1220 center / cover no-repeat; opacity: 0; transition: opacity .5s; z-index: 0; pointer-events: none; }
-#fond-prive.fond-jour-demande { background-image: url('/assets/fond/prive.jpg?v=12b5f81f'); }
+#fond-prive.fond-jour-demande { background-image: url('/assets/fond/prive.jpg?v=6518a582'); }
 body.page-privee #fond-prive { opacity: 1; }
 body.reduire-animations #fond-prive { transition: none; }
 /* Cadenas en haut à droite : déverrouille la modification (taille des widgets, déplacement des icônes). */
@@ -1583,7 +1583,7 @@ body:not(.edition) #points .point.prive.actif::before { background: #ff453a; }
 }
 /* WebKit peut perdre le rendu de l’image si un deuxième filtre est appliqué sur le voile. */
 #fond { --image-nuit: linear-gradient(rgb(0 0 0 / .38), rgb(0 0 0 / .38)); }
-#fond-prive.fond-nuit-demande { --image-nuit: url('/assets/fonds/prive-nuit.jpg?v=54e6b2be'); }
+#fond-prive.fond-nuit-demande { --image-nuit: url('/assets/fonds/prive-nuit.jpg?v=4abe9840'); }
 body.sombre :is(#fond, #fond-prive)::after { opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2063,6 +2063,14 @@ button.notification-annonce { align-items: start; }
 .prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .prive-carte.conteneur.carte-riche.petit .riche-mesures > :nth-child(3):last-child { grid-column: 1 / -1; }
 .prive-carte.conteneur.carte-riche .metriques.metriques-service.riche-mesures[data-grille="six"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* Dans un grand widget étroit, la hauteur permet trois rangées sans écourter les mesures. */
+@container (max-width: 264px) {
+  .prive-carte.conteneur.carte-riche.haut .metriques.metriques-service.riche-mesures[data-grille="six"],
+  .prive-carte.conteneur.large.haut .liste-api > .metriques-service {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures[data-grille="compteur"] { grid-template-columns: minmax(0, 1fr); }
 .prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures[data-grille="compteur"] .metrique > b { font-size: 33px; }
 .prive-carte.conteneur.carte-riche .metriques.metriques-service.riche-mesures > .metrique { padding: 3px 4px; }
@@ -4165,6 +4173,7 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multime
 .synology-petit .equipement-mesures .metrique { background: transparent; }
 /* Disponibilité des services et fraîcheur des sauvegardes */
 .suivi-services-widget { display: flex; flex-direction: column; gap: 6px; }
+.suivi-services-widget .suivi-services-bilan > .viz-etat { gap: 4px; font-size: calc(12px * var(--echelle-texte, 1)); }
 .suivi-services-widget h3 { display: flex; align-items: center; min-width: 0; gap: 6px; }
 .suivi-services-widget h3 button {
   padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit;
@@ -5188,7 +5197,7 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 .enedis-mesure[data-sens="hausse"] > small { color: #e5484d; }
 .enedis-mesure[data-sens="baisse"] > small { color: var(--enedis-texte); }
 .enedis-barres { flex: 1 1 0; min-height: 24px; margin: 0; display: flex; flex-direction: column; gap: 2px; }
-.enedis-barres svg { flex: 1; width: 100%; min-height: 0; }
+.enedis-barres svg { display: block; flex: 1; width: 100%; min-height: 0; }
 .enedis-taxes-barre { flex: none; width: 100%; height: 10px; min-height: 10px; margin: 0; }
 .enedis-taxes-barre svg { display: block; width: 100%; height: 10px; }
 .enedis-barres rect { fill: color-mix(in srgb, var(--enedis) 45%, transparent); }
@@ -5222,6 +5231,8 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 .enedis-ligne b { overflow: hidden; color: inherit; font-weight: 600; text-overflow: ellipsis; }
 .enedis-taxes-legende { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .enedis-barres-mensuelles figcaption, .enedis-barres-montants figcaption { grid-template-columns: repeat(var(--enedis-points, 12), minmax(0, 1fr)); }
+.enedis-barres-montants { display: grid; min-width: 0; gap: 0; grid-template-rows: minmax(1px, 1fr) auto; }
+.enedis-barres-montants > svg { height: 100%; }
 .widget-enedis[data-format="grand"] .enedis-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
 .widget-enedis[data-format="grand"] .enedis-taxes-legende { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .widget-enedis[data-format="grand"] .enedis-barres { min-height: 72px; }

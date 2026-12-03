@@ -1,0 +1,25 @@
+name: Navigateurs de recette
+description: Installe Chromium et WebKit avec la version Playwright des recettes de release.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        navigateur="$RUNNER_TEMP/iportail-playwright"
+        npm install --prefix "$navigateur" --no-audit --no-fund @playwright/test@1.65.2
+        export PLAYWRIGHT_BROWSERS_PATH="$navigateur/navigateurs"
+        options=()
+        if [[ "$RUNNER_OS" == Linux ]]; then options+=(--with-deps); fi
+        "$navigateur/node_modules/.bin/playwright" install "${options[@]}" chromium webkit
+        chromium=$(node -p 'require(process.argv[1]).chromium.executablePath()' "$navigateur/node_modules/@playwright/test")
+        test -x "$chromium"
+        lanceur="$chromium"
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          # Même mode que Playwright dans le runner éphémère pour les lancements directs.
+          lanceur="$navigateur/chromium-ci"
+          printf '#!/usr/bin/env bash\nexec %q --no-sandbox "$@"\n' "$chromium" > "$lanceur"
+          chmod 700 "$lanceur"
+        fi
+        printf '%s\n' "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" \
+          "PLAYWRIGHT_MODULE=$navigateur/node_modules/@playwright/test/index.mjs" \
+          "CHROMIUM_BIN=$lanceur" >> "$GITHUB_ENV"

@@ -21,7 +21,7 @@ import { socketInstallation } from '../installation-locale.mjs';
 const assets = '/app/modules/atelier3d/';
 const route = '/admin/api/prive/atelier3d/';
 
-async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fictif/python', env = {}, initialiser, dossier,
+async function demarrer(t, { desactive = '', omis = false, modulesActifs = omis ? undefined : ['atelier3d'], python = '/chemin-fictif/python', env = {}, initialiser, dossier,
   journal = () => {} } = {}) {
   const dossierDonnees = dossier ?? await mkdtemp(join(tmpdir(), 'nx-test-3d-'));
   await initialiser?.(dossierDonnees);
@@ -30,7 +30,7 @@ async function demarrer(t, { desactive = '', omis = false, python = '/chemin-fic
     await mkdir(racineModules);
     await cp(new URL('../../meteo/', import.meta.url), join(racineModules, 'meteo'), { recursive: true });
   }
-  const app = creerApplication({ dossierDonnees, racineModules, role: 'tout', journal, env: {
+  const app = creerApplication({ dossierDonnees, racineModules, modulesActifs, role: 'tout', journal, env: {
     DEV: '1', MODULES_DESACTIVES: desactive, ATELIER3D_PYTHON: python, ...env,
   } });
   const serveurs = [app.publique, app.admin];
@@ -664,7 +664,7 @@ test('un téléchargement en cours ne remplace pas le matériel restauré entre-
   });
   const utilisateur = 'test-mqtt-restauration', motDePasse = 'Mot de passe fictif administratif MQTT';
   const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journal.join('\n'))?.[1];
-  assert.equal((await post('installer', { code, utilisateur, motDePasse })).status, 200);
+  assert.equal((await post('installer', { code, utilisateur, motDePasse, confirmationMotDePasse: motDePasse })).status, 200);
   const connexion = await post('connexion', { utilisateur, motDePasse });
   assert.equal(connexion.status, 200);
   const session = { cookie: connexion.headers.get('set-cookie').split(';')[0], 'x-csrf': (await connexion.json()).csrf };

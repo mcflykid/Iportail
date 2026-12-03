@@ -1,4 +1,4 @@
-import { lireSource, surveillerSource } from './rafraichissement.js';
+import { surveillerSource } from './rafraichissement.js';
 // Widget « En cours de lecture » (Plex) : grande image de fond, pastilles (définition, lecture directe ou transcodage, débit),
 // titre, année, barre de progression avec temps restant, utilisateur et appareil. Tous les champs sont facultatifs :
 // un champ absent n'est simplement pas affiché (la vue publique ne reçoit ni utilisateur ni appareil).
@@ -9,10 +9,10 @@ const dureeRestante = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${String(
 const debitTexte = (kbps) => (Number.isFinite(kbps) && kbps > 0 ? (kbps >= 10000 ? Math.round(kbps / 1000) : (kbps / 1000).toFixed(1).replace('.', ',')) + ' Mbit/s' : null);
 
 // Un flux de lecture. `taille` : 'petit' (2×2), 'moyen' (4×2) ou 'grand' (4×4).
-export function blocFlux(l, taille) {
+export function blocFlux(l, taille, cheminImage = '/api/image/') {
   const bloc = el('div', { classe: 'lec-flux' + (l.etat === 'pause' ? ' pause' : '') });
   bloc.style.setProperty('--t', String(teinte(l.titre)));
-  if (l.fond || l.imageId) bloc.append(el('img', { classe: 'lec-fond', src: '/api/image/' + (l.fond || l.imageId), alt: '', loading: 'lazy', decoding: 'async' }));
+  if (l.fond || l.imageId) bloc.append(el('img', { classe: 'lec-fond', src: cheminImage + (l.fond || l.imageId), alt: '', loading: 'lazy', decoding: 'async' }));
   const pastilles = [l.resolution, l.mode === 'transcodage' ? 'Transcodage' : l.mode === 'direct' ? 'Lecture directe' : null, debitTexte(l.debit), l.etat === 'pause' ? 'En pause' : null].filter(Boolean);
   const progression = Math.max(0, Math.min(100, Number(l.progression) || 0));
   const barre = el('div', { classe: 'lec-barre', role: 'progressbar', 'aria-valuenow': Math.round(progression), 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Progression de la lecture' });
@@ -31,7 +31,7 @@ export function blocFlux(l, taille) {
 }
 
 // Contenu complet du widget pour des données données (séparé de la récupération pour pouvoir être testé).
-export function rendreLecture(d, taille, index = 0, changer = null) {
+export function rendreLecture(d, taille, index = 0, changer = null, cheminImage) {
   const lectures = Array.isArray(d.lectures) ? d.lectures : [];
   const flux = Number.isFinite(d.flux) ? d.flux : lectures.length;
   const total = lectures.length ? [`${flux} flux`, debitTexte(d.debitTotal)].filter(Boolean).join(' · ') : '';
@@ -43,7 +43,7 @@ export function rendreLecture(d, taille, index = 0, changer = null) {
     el('button', { type: 'button', 'aria-label': 'Flux suivant', texte: '›', disabled: i >= lectures.length - 1, onclick: (e) => { e.stopPropagation(); changer(i + 1); } })) : null;
   const tete = el('header', { classe: 'lec-tete' }, el('h3', {}, iconeMono('plex'), el('span', { texte: 'Plex activé', title: 'Plex activé' })), total ? el('span', { classe: 'lec-total', texte: total }) : null, nav);
   if (!lectures.length) return [tete, el('div', { classe: 'lec-repos' }, el('p', { texte: 'Aucune lecture en cours' }), d.demo ? el('small', { texte: 'Données de démonstration' }) : null)];
-  return [tete, blocFlux(lectures[i], taille), lectures.length > 1 && taille === 'petit' && !nav ? el('span', { classe: 'lec-autres', texte: `+ ${lectures.length - 1}` }) : null].filter(Boolean);
+  return [tete, blocFlux(lectures[i], taille, cheminImage), lectures.length > 1 && taille === 'petit' && !nav ? el('span', { classe: 'lec-autres', texte: `+ ${lectures.length - 1}` }) : null].filter(Boolean);
 }
 
 export function lectureIOS(w, it) {
@@ -51,6 +51,8 @@ export function lectureIOS(w, it) {
   // Le contenu vit dans un conteneur interne : l'éditeur ajoute à `noeud` la poignée de taille et le bouton « − », qu'un rafraîchissement ne doit jamais effacer.
   const corps = el('div', { classe: 'lec-corps' });
   const noeud = el('article', { classe: 'carte lecture-ios t-' + taille, 'aria-label': w.label }, corps);
+  const prive = it.sourcesPrivees;
+  const cheminImage = prive ? '/admin/api/prive/widget-image/' : '/api/image/';
   let derniere = null, index = 0, cle = null;
   // Le flux regardé est retenu par son contenu (et non par son numéro) : si Plex renvoie les flux dans un autre ordre, l'affichage ne saute pas de l'un à l'autre.
   const cleDe = (l) => [l?.titre, l?.sousTitre, l?.utilisateur, l?.appareil].join('|');
@@ -67,19 +69,14 @@ export function lectureIOS(w, it) {
     if (trouve >= 0) index = trouve;
     index = Math.max(0, Math.min(liste.length - 1, index));
     cle = liste.length ? cleDe(liste[index]) : null;
-    corps.replaceChildren(...rendreLecture(derniere, taille, index, (n) => { const avant = index; index = n; cle = null; dessiner(n > avant ? 'Flux suivant' : 'Flux précédent'); }));
+    corps.replaceChildren(...rendreLecture(derniere, taille, index, (n) => { const avant = index; index = n; cle = null; dessiner(n > avant ? 'Flux suivant' : 'Flux précédent'); }, cheminImage));
     ajusterTitres();
     // Après un clic sur une flèche, le focus reste sur une flèche (sinon un utilisateur au clavier le perd à chaque changement).
     if (focus) { const b = corps.querySelector(`.lec-nav button[aria-label="${focus}"]:not(:disabled)`) ?? corps.querySelector('.lec-nav button:not(:disabled)'); b?.focus(); }
   };
-  const prive = document.body.classList.contains('session-ouverte');
   async function maj(lire) {
-    // Session ouverte : route privée (avec utilisateur et appareil) ; sinon route publique (sans eux). Si la route privée échoue, repli sur la publique.
     try {
-      let d;
-      try { d = await lire(); }
-      catch (erreur) { if (!prive) throw erreur; d = await lireSource('/api/widget/lecture'); }
-      derniere = d; dessiner(); noeud.classList.remove('hors-ligne');
+      derniere = await lire(); dessiner(); noeud.classList.remove('hors-ligne');
     } catch {
       noeud.classList.add('hors-ligne');
       // Jamais de données : titre « Plex activé » gardé (il vit dans le corps) et « Indisponible » centré dessous.

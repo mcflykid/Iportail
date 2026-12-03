@@ -40,7 +40,7 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
   if (disposition) await copyFile(disposition, join(dossier, 'disposition.json'));
   const utilisateur = 'recette-ui', motDePasse = randomBytes(24).toString('hex');
   let code, scenario = 'complet';
-  const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: { DEV: '1', EXIGER_2FA: '0' },
+  const app = creerApplication({ dossierDonnees: dossier, modulesActifs: ['serveur'], role: 'tout', env: { DEV: '1', EXIGER_2FA: '0' },
     journal(msg) { code ??= String(msg).match(/Code d'installation .* : ([A-Z0-9-]+)$/)?.[1]; } });
   assert.ok((await app.auth.installer(code, motDePasse, utilisateur)).ok);
   const gerer = app.admin.listeners('request')[0];

@@ -48,7 +48,7 @@ async function avecAdmin(demarrer, dossier, utiliser, env = variables) {
     const installer = async utilisateur => {
       const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(traces.join('\n'))?.[1];
       assert.ok(code);
-      const r = await post('installer', { code, utilisateur, motDePasse });
+      const r = await post('installer', { code, utilisateur, motDePasse, confirmationMotDePasse: motDePasse });
       assert.equal(r.status, 200);
       const { totp } = await r.json();
       const p = pas();

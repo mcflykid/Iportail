@@ -25,7 +25,7 @@ const FICHIERS = Array.from({ length: 20 }, (_, i) => ({ reference: ref(i + 40),
   octets: 120_000 + i * 53_000, gcode_associe: true, apercu: i % 3 === 0, telechargeable: true, ajoute_le: iso(i * 5) }));
 test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur bureau', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'atelier3d-rubriques-'));
-  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
+  const app = creerApplication({ dossierDonnees: dossier, modulesActifs: ['atelier3d'], role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
   const [servir] = app.admin.listeners('request');
   app.admin.off('request', servir);
   app.admin.on('request', (req, res) => {

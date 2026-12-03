@@ -115,7 +115,7 @@ test('connexion : le plafond global et la limite de l’adresse ne bloquent pas 
   const MDP = 'un-mot-de-passe-de-test-solide';
   const post = (corps, extra = {}) => fetch(adm + '/admin/api/connexion', { method: 'POST', headers: { 'content-type': 'application/json', 'CF-Connecting-IP': '203.0.113.50', ...extra }, body: JSON.stringify(corps) });
   const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
-  assert.equal((await fetch(adm + '/admin/api/installer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, utilisateur: 'proprietaire', motDePasse: MDP }) })).status, 200);
+  assert.equal((await fetch(adm + '/admin/api/installer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, utilisateur: 'proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP }) })).status, 200);
 
   // Première connexion réussie : le navigateur reçoit le cookie d'appareil de confiance (signé, HttpOnly, limité à cette route).
   const ok = await post({ utilisateur: 'proprietaire', motDePasse: MDP });

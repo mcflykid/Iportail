@@ -14,7 +14,7 @@ const dossierDonnees = await mkdtemp(join(tmpdir(), 'atelier3d-reglages-'));
 if (process.env.ATELIER3D_DISPOSITION_TEST) {
   await copyFile(process.env.ATELIER3D_DISPOSITION_TEST, join(dossierDonnees, 'disposition.json'));
 }
-const app = creerApplication({ dossierDonnees, role: 'tout', env: { DEV: '1' }, journal() {} });
+const app = creerApplication({ dossierDonnees, modulesActifs: ['atelier3d'], role: 'tout', env: { DEV: '1' }, journal() {} });
 const session = app.auth.creerSession();
 const cookie = app.auth.nomCookie + '=' + session.jeton;
 const csrf = app.auth.session({ headers: { cookie } }).csrf;

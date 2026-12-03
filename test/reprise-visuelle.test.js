@@ -15,7 +15,7 @@ const tailles = [[1920,1080],[1280,800],[1024,768],[1080,1920],[768,1024],[699,1
 const chrome = await chromiumPourTests();
 test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { skip: !chrome }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'portail-ecran-'));
-  const app = creerApplication({ dossierDonnees: dossier, env: { AUTH_DESACTIVEE: '1' }, role: 'prive', annoncesLan: {lire:()=>['imprimante'], arreter(){}}, journal() {} });
+  const app = creerApplication({ modulesActifs: ['airvpn', 'freebox', 'synology', 'serveur'], dossierDonnees: dossier, env: { AUTH_DESACTIVEE: '1' }, role: 'prive', annoncesLan: {lire:()=>['imprimante'], arreter(){}}, journal() {} });
   const gerer = app.admin.listeners('request')[0];
   app.admin.removeListener('request', gerer);
   const series = ['SanDisk', 'Disque de secours', 'Disque de travail', 'Archive'].map(nom => ({ nom, unite: 'o/s' }));
@@ -165,7 +165,10 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
       await envoyer('Emulation.setTouchEmulationEnabled',{enabled:false});
       await evaluer("document.querySelector('#focus-retour-temoin').remove()");
       // Utiliser le moteur natif pour vérifier la capture, la destination et la remise en état du dialogue.
-      await envoyer('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+      await envoyer('Emulation.setEmulatedMedia', { features: [
+        { name: 'prefers-reduced-motion', value: 'no-preference' },
+        { name: 'prefers-reduced-transparency', value: 'no-preference' },
+      ] });
       assert.deepEqual(await evaluer(`(async()=>{
         const {depuisIcone}=await import('/app/transition-app.js');
         const icone=document.querySelector('[data-biblio-app] .tuile'), cible=document.createElement('dialog');

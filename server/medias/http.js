@@ -41,7 +41,7 @@ async function recevoir(appeler, url, options, signal, types, limite) {
     });
     const type = reponse.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
     if (!reponse.ok || !types.includes(type) || Number(reponse.headers.get('content-length')) > limite) {
-      throw new Error('Réponse du service refusée');
+      throw Object.assign(new Error('Réponse du service refusée'), { statutHttp: reponse.status });
     }
 
     const morceaux = [];

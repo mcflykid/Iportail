@@ -35,7 +35,7 @@ const html = '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="v
 let navigateur;
 try {
   assert.equal((await viaMemoire(app.admin, '/admin/api/installer', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...compte, code }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...compte, code, confirmationMotDePasse: compte.motDePasse }),
   })).statut, 200);
   if (captures) await mkdir(captures, { recursive: true });
   navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN, args: [...argumentsChromium(), '--disable-breakpad', '--disable-gpu'] });

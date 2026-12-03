@@ -38,7 +38,7 @@ test('une erreur asynchrone pendant la recette donne une sortie non nulle', asyn
   t.after(() => rm(dossier, { recursive: true, force: true }));
   // Faux navigateur qui ne répond jamais sur le tube DevTools : la recette rencontre « Délai Chromium ».
   const faux = join(dossier, 'faux-chromium.sh');
-  await writeFile(faux, '#!/bin/sh\nexec sleep 30\n');
+  await writeFile(faux, '#!/usr/bin/env node\nsetInterval(() => {}, 1000);\n');
   await chmod(faux, 0o700);
   // TMPDIR dans le dossier du test : le compte fictif créé par la recette est supprimé avec lui.
   const r = await lancer({ CHROMIUM_BIN: faux, TMPDIR: dossier });

@@ -245,7 +245,7 @@ test('les routes privées restaurent un accès et le matériel MQTT avec un modu
   });
   const motDePasse = 'Mot de passe fictif administratif';
   const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
-  const installer = await post('installer', { code, utilisateur: 'test-portable', motDePasse });
+  const installer = await post('installer', { code, utilisateur: 'test-portable', motDePasse, confirmationMotDePasse: motDePasse });
   assert.equal(installer.status, 200);
   const { totp } = await installer.json();
   const pas = Math.floor(Date.now() / 30_000);

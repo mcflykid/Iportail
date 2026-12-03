@@ -13,9 +13,9 @@ import { creerCentreNotifications } from '../../../server/supervision/centre-not
 const HISTORIQUE = '/admin/api/prive/notifications/historique';
 const PAUSES = '/admin/api/prive/notifications/pauses';
 
-async function montage(t, env = {}, role) {
+async function montage(t, env = {}, role, modulesActifs = ['notifications']) {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-module-notifications-'));
-  const app = creerApplication({ dossierDonnees: dossier, journal() {}, ...(role && { role }), env: { SUPERVISION_ACTIVE: '1', ...env } });
+  const app = creerApplication({ dossierDonnees: dossier, modulesActifs, journal() {}, ...(role && { role }), env: { SUPERVISION_ACTIVE: '1', ...env } });
   t.after(async () => { await app.supervision?.arreter(); await app.arreterModules?.(); await rm(dossier, { recursive: true, force: true }); });
   if (!app.auth) return { app, dossier };
   const session = app.auth.creerSession();
@@ -68,7 +68,7 @@ test('les routes exigent une vraie session et restent absentes du rôle public',
 });
 
 test('MODULES_DESACTIVES retire l’app sans toucher au centre', async (t) => {
-  const { app, cookie } = await montage(t, { MODULES_DESACTIVES: 'notifications' });
+  const { app, cookie } = await montage(t, { MODULES_DESACTIVES: 'notifications' }, undefined, []);
   assert.equal((await requete(app.admin, HISTORIQUE, { cookie })).statut, 404);
   assert.equal((await requete(app.admin, '/admin/api/prive/notifications/non-lues', { cookie })).statut, 200);
 });

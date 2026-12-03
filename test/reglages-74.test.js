@@ -29,7 +29,7 @@ async function demarrer(t, env = {}) {
   const admin = (url, options) => requete(app.admin, url, options);
   const publique = (url, options) => requete(app.publique, url, options);
   const post = (chemin, corps, headers) => admin(chemin, { method: 'POST', headers, corps });
-  const installer = () => post('/admin/api/installer', { ...COMPTE, code });
+  const installer = () => post('/admin/api/installer', { ...COMPTE, code, confirmationMotDePasse: COMPTE.motDePasse });
   const confirmerInstallation = (codeTotp) => post('/admin/api/installer/confirmer', { code, codeTotp });
   return { admin, publique, post, installer, confirmerInstallation };
 }

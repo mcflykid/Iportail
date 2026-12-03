@@ -100,7 +100,7 @@ if (omis) {
   await mkdir(racineModules);
   await cp(new URL('../../maison/', import.meta.url), join(racineModules, 'maison'), { recursive: true });
 }
-const app = creerApplication({ dossierDonnees, role: 'tout',
+const app = creerApplication({ dossierDonnees, modulesActifs: ['atelier3d'], role: 'tout',
   racineModules, env: { DEV: '1', ...(desactive && { MODULES_DESACTIVES: 'atelier3d' }) }, journal() {} });
 const session = app.auth.creerSession();
 try {

@@ -10,6 +10,7 @@ test('les relevés Wi-Fi détaillés exigent une vraie session et une lecture sa
   const dossierDonnees = await mkdtemp(join(tmpdir(), 'freebox-wifi-'));
   const lectures = [];
   const app = creerApplication({
+    modulesActifs: ['freebox'],
     env: { DEV: '1', AUTH_DESACTIVEE: '1' }, dossierDonnees, journal() {},
     sourcesPrivees: { lireFreeboxNative(cle) {
       lectures.push(cle);

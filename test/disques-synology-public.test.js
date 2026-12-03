@@ -86,7 +86,7 @@ test('route publique : dernier relevé servi 10 minutes pendant une panne DSM, p
   assert.equal(stale.status, 200);
   assert.equal((await stale.json()).baies.length, 3);
   await new Promise((resoudre) => setTimeout(resoudre, 20));
-  assert.ok(journal.some((m) => /Source Synology indisponible/.test(m)));
+  assert.ok(journal.some((m) => /Synology · widget_indisponible/.test(m)));
   assert.ok(!journal.join('\n').includes('mot-fictif'));
   maintenant += 11 * 60_000;   // plus de 10 minutes sans relevé valide : jamais d'état périmé
   assert.equal((await fetch(base + '/api/widget/disques/synology')).status, 503);

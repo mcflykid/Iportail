@@ -13,7 +13,7 @@
 ## Contraintes globales
 
 - Rétention : `7 * 86_400_000` ms. Budgets par heure : 400 visites et 200 échecs détaillés, puis regroupement par tranche de 5 minutes. Plafond : 150 000 lignes, sans suppression (regroupement horaire et événement `saturation`).
-- Données fictives seulement : IP 192.0.2.x, 198.51.100.x, 203.0.113.x ou 10.20.30.x. Jamais 192.168.0.x.
+- Données fictives seulement : IP 192.0.2.x, 198.51.100.x, 203.0.113.x ou 10.20.30.x. Jamais le plan du réseau réel.
 - Aucun secret, jeton ou cookie dans les réponses, les journaux ou les tests.
 - Les écritures authentifiées exigent une vraie session, l’origine exacte et `X-CSRF`.
 - Les tâches lourdes passent par `sh /tmp/iportail-lourd.sh <commande>`.

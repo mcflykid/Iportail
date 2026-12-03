@@ -73,8 +73,9 @@ try {
       if (verifierActualisation) await page.clock.install();
       const erreurs = [];
       page.on('pageerror', (erreur) => erreurs.push(erreur.message));
-      // Chaque contexte simule un nouvel appareil. Le journal est couvert par sa propre recette.
-      await page.route(origine + '/admin/api/prive/securite/nouveautes', (r) => r.fulfill({ json: { lignes: [] } }));
+      // La recette du Centre vérifie la feuille de connexion. Ici elle peut fermer
+      // le menu de la Fiche service entre le raccourci clavier et son activation.
+      await page.route(origine + '/admin/api/prive/securite/nouveautes', route => route.fulfill({ status: 404 }));
       // Garder le même incident fictif pour les formats suivants. Le dernier vérifie la vraie disparition de l’aperçu.
       if (!verifierActualisation) {
         await page.route(origine + '/admin/api/prive/notifications/centre/lire', (route) => route.fulfill({ json: {} }));

@@ -11,7 +11,7 @@ import { exigerNavigateur } from '../../../outils/navigateur.mjs';
 const { playwright: { chromium, webkit } } = await exigerNavigateur('Consignes de l’Atelier', { playwright: true });
 const navigateur = await (process.env.MOTEUR === 'webkit' ? webkit : chromium).launch();
 const dossierDonnees = await mkdtemp(join(tmpdir(), 'atelier3d-chauffe-'));
-const app = creerApplication({ dossierDonnees, role: 'tout', env: { DEV: '1' }, journal() {} });
+const app = creerApplication({ dossierDonnees, modulesActifs: ['atelier3d'], role: 'tout', env: { DEV: '1' }, journal() {} });
 const session = app.auth.creerSession();
 const id = 'a'.repeat(32);
 // Captures facultatives, hors du dépôt : ATELIER3D_CAPTURES=/chemin/temporaire.

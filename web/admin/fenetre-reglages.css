@@ -1120,6 +1120,30 @@ span.cat-bouton { display: inline-flex; align-items: center; }
   min-height: max(52px, var(--cible-tactile, 44px));
 }
 
+.ios-fenetre .ios-detail-contenu.ios-coffre { max-width: none; }
+.ios-fenetre .coffre-transfert .ios-ligne.champ {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  padding-block: 10px;
+}
+.ios-fenetre .coffre-transfert .ios-ligne.champ input:not(.ios-switch) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  text-align: start;
+}
+.ios-fenetre .coffre-transfert .ios-pied { overflow-wrap: anywhere; }
+.ios-fenetre .coffre-transfert .coffre-bilan:not(:empty) {
+  padding: 10px 12px;
+  margin-inline: 0;
+  border-radius: var(--rayon-commande);
+  background: var(--reg-carte);
+}
+.ios-fenetre .coffre-transfert :is(input, .coffre-bilan):focus-visible {
+  outline: 2px solid var(--reg-accent);
+  outline-offset: 2px;
+}
+
 /* Refonte, étape 2 : panneaux sans défilement sur iPad et bureau.
    La colonne de détail est un conteneur : à partir de 760 px utiles, les groupes d’un panneau
    se répartissent sur deux colonnes (comme le pilote Synology), dans une enveloppe de hauteur automatique.

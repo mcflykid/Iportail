@@ -2799,7 +2799,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     if (r.ok) ressources = r.donnees;
     api('prive/conteneurs').then((c) => {
       if (quitte) return;
-      if (c.ok) {
+      if (c.ok && !c.donnees?.demo) {
         const elements = c.donnees.elements.filter((e) => typeof e.nom === 'string');
         conteneursConnus = elements.map((e) => e.nom);
         conteneursInfos = elements.map((e) => ({ nom: e.nom, etat: String(e.etat || '') }));

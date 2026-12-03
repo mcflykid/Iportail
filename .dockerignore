@@ -88,6 +88,8 @@ docs
 
 # Avis de redistribution des composants embarqués.
 !modules/*/THIRD_PARTY_NOTICES.md
+!assets/icons-v2/apps/CREDITS-NATIVES.md
+!assets/icons-v2/apps/CREDITS-SERVICES.md
 **/anycubic-widgets.json
 
 # États privés et variantes de sauvegarde.

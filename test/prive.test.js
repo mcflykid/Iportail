@@ -46,7 +46,7 @@ test('le site public ne révèle rien des pages privées', async () => {
     for (const chemin of cheminsPrives) assert.equal((await fetch(adm + chemin)).status, 401, chemin);
 
     // Avec le code : les pages se débloquent.
-    assert.equal((await fetch(adm + '/admin/api/installer', json({ code, utilisateur: 'proprietaire', motDePasse: MDP }))).status, 200);
+    assert.equal((await fetch(adm + '/admin/api/installer', json({ code, utilisateur: 'proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP }))).status, 200);
     const c = await fetch(adm + '/admin/api/connexion', json({ utilisateur: 'proprietaire', motDePasse: MDP }));
     const h = { cookie: c.headers.get('set-cookie').split(';')[0] };
     const dot = await fetch(adm + '/admin/api/prive/appareil/freebox', { headers: h });

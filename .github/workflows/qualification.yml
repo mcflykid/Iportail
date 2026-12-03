@@ -1,0 +1,129 @@
+name: Qualification Iportail
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: qualification-iportail-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    name: Suite Node et rendu macOS
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Vérifier les sources
+        run: |
+          git diff --check HEAD^ HEAD
+          node outils/verifier-publication.mjs
+      - uses: ./.github/actions/navigateurs
+      - name: Exécuter la suite complète
+        run: npm run test:version -- --test-concurrency=2
+  recettes:
+    name: Recettes navigateur et widgets Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - uses: ./.github/actions/navigateurs
+      - name: Vérifier les widgets sur Linux
+        env:
+          IPORTAIL_EXIGER_NAVIGATEUR: '1'
+        run: node --test --test-concurrency=2 test/visualisation-etats-rendu.test.js test/widgets-enedis-rendu.test.js test/widgets-docker-reseau.test.js test/widgets-stats.test.js
+      - name: Vérifier les parcours modifiés
+        run: npm run recettes:version -- coffre-installation centre-notifications-rendu fiche-service-navigateur widgets-prechauffage-rendu widgets-releves-rendu widgets-services-rendu
+  image:
+    name: Image et installation Compose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Vérifier les fichiers Compose distribués
+        env:
+          IPORTAIL_RESEAU_MEDIA: reseau-media-recette
+          DOCKER_SOCKET_GID: '0'
+        run: |
+          dossier="$RUNNER_TEMP/compose-release"
+          ref="ghcr.io/exemple/iportail"
+          digest="sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          node outils/compose-release.mjs "$ref" "$digest" --bundle "$dossier"
+          images=$(docker compose -f "$dossier/compose.yaml" -f "$dossier/compose.reseau-media.yaml" \
+            -f "$dossier/compose.docker.yaml" -f "$dossier/compose.supervision-hote.yaml" config --images | sort -u)
+          test "$images" = "$ref@$digest"
+      - name: Construire l’image de qualification
+        run: docker buildx build --platform linux/amd64 --load --tag iportail:qualification .
+      - name: Rejouer l’installation et la recréation avec Compose
+        env:
+          IPORTAIL_IMAGE: iportail:qualification
+          PORTAIL_PORT_ADMIN: '18081'
+        run: |
+          dossier="$RUNNER_TEMP/compose-release"
+          # Même Compose que la release, avec l’image test construite sur le runner.
+          sed -i -E "s#ghcr.io/exemple/iportail@sha256:[a-f0-9]{64}#$IPORTAIL_IMAGE#g" \
+            "$dossier/compose.yaml" "$dossier/compose.docker.yaml"
+          export COMPOSE_FILE="$dossier/compose.yaml:$dossier/compose.docker.yaml"
+          export DOCKER_SOCKET_GID="$(stat -c '%g' /var/run/docker.sock)"
+          compose() { docker compose -p iportail-qualification "$@"; }
+          trap 'compose down -v' EXIT
+          compose up -d --no-build --pull never --wait --wait-timeout 90
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { totpCode } from './server/auth.js';
+
+          const origine = 'http://127.0.0.1:' + process.env.PORTAIL_PORT_ADMIN;
+          // La recréation de Docker invalide les connexions HTTP ouvertes par la recette.
+          const requete = (chemin, options = {}) => fetch(origine + chemin, {
+            ...options, signal: AbortSignal.timeout(10_000),
+            headers: { ...options.headers, Connection: 'close' },
+          });
+          const lire = async chemin => (await requete(chemin)).json();
+          const poster = (chemin, data) => requete('/admin/api/' + chemin, {
+            method: 'POST', headers: { Origin: origine, 'Content-Type': 'application/json' },
+            body: JSON.stringify(data),
+          });
+          const compose = (...args) => execFileSync('docker',
+            ['compose', '-p', 'iportail-qualification', ...args],
+            { encoding: 'utf8' });
+          assert.deepEqual(await lire('/health'), { ok: true });
+          assert.equal((await lire('/admin/api/etat')).configure, false);
+          const code = compose('exec', '-T', 'portail', 'cat', '/donnees/code-installation').trim();
+          const identifiants = { utilisateur: 'recette-compose', motDePasse: 'mot-de-passe-de-recette-compose' };
+          const installation = await poster('installer', { code, ...identifiants, confirmationMotDePasse: identifiants.motDePasse });
+          assert.equal(installation.status, 200);
+          const { totp } = await installation.json();
+          const confirmation = await poster('installer/confirmer', {
+            code, codeTotp: totpCode(totp.secret, Math.floor(Date.now() / 30_000)),
+          });
+          assert.equal(confirmation.status, 200);
+          const { secours } = await confirmation.json();
+          compose('up', '-d', '--no-build', '--pull', 'never', '--force-recreate', '--wait', '--wait-timeout', '90');
+          assert.equal((await lire('/admin/api/etat')).configure, true);
+          assert.equal((await poster('connexion', identifiants)).status, 401);
+          const connexion = await poster('connexion', { ...identifiants, code2fa: secours[0] });
+          assert.equal(connexion.status, 200);
+          const cookie = connexion.headers.getSetCookie().map(valeur => valeur.split(';', 1)[0]).join('; ');
+          const reponse = await requete('/admin/api/prive/conteneurs', { headers: { Cookie: cookie } });
+          assert.equal(reponse.status, 200);
+          const conteneurs = await reponse.json();
+          assert.equal(conteneurs.demo, false);
+          assert.ok(conteneurs.elements.some(({ nom }) => nom === 'iportail-qualification-portail-1'));
+          JS

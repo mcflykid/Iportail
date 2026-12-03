@@ -54,6 +54,39 @@ test('la démonstration reste disponible par source et les noms inconnus sont re
   assert.equal(await sources.image('f'.repeat(24)), null);
 });
 
+test('Lecture Plex relit les accès après leur ajout et oublie le cache après leur retrait', async (t) => {
+  const plex = await fauxService(t, () => ({
+    MediaContainer: { Metadata: [{ title: 'Lecture fictive', Player: { state: 'playing' } }] },
+  }));
+  const env = {};
+  const sources = creerSources({ env });
+  assert.equal((await sources.lireLecturePrivee()).demo, true);
+  Object.assign(env, { PLEX_URL: plex.adresse, PLEX_TOKEN_FILE: plex.fichier });
+  const lecture = await sources.lireLecturePrivee();
+  assert.equal(lecture.demo, false);
+  assert.equal(lecture.lectures[0].titre, 'Lecture fictive');
+  assert.equal((await sources.lire('lecture')).lectures[0].titre, 'Lecture fictive');
+  assert.equal(plex.appels.length, 1);
+  delete env.PLEX_URL;
+  delete env.PLEX_TOKEN_FILE;
+  assert.equal((await sources.lireLecturePrivee()).demo, true);
+});
+
+test('une panne DNS est reconnaissable dans le journal sans exposer l’adresse ni le jeton', async (t) => {
+  const parasite = 'secret-et-adresse-fictifs';
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw new TypeError(parasite, { cause: Object.assign(new Error(parasite), { code: 'ENOTFOUND' }) });
+  });
+  const messages = [];
+  const sources = creerSources({ env: { PLEX_URL: 'http://plex.example.test', PLEX_TOKEN: parasite },
+    journal: message => messages.push(message) });
+  await assert.rejects(sources.lireLecturePrivee(), { statut: 503 });
+  await assert.rejects(sources.lireLecturePrivee(), { statut: 503 });
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /widget_dns/);
+  assert.doesNotMatch(messages[0], /secret-et-adresse-fictifs|example\.test/);
+});
+
 test('Plex borne les données publiques et réutilise lectures et miniatures en cache', async (t) => {
   const plex = await fauxService(t, (url, res) => {
     if (url.pathname === '/photo/:/transcode') {

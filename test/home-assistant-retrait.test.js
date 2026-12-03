@@ -104,7 +104,7 @@ test('un portail mis à niveau démarre et sert Maison sans l’ancienne passere
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
   const { createServer } = await import('node:http');
-  const { creerApplication } = await import('../server/index.js');
+  const { creerApplication } = await import('./serveur-fixture.mjs');
   const { creerSondesServices } = await import('../server/prive/sources/supervision-services.js');
   const dossier = await mkdtemp(join(tmpdir(), 'portail-sans-passerelle-'));
   let consultations = 0;
@@ -122,7 +122,7 @@ test('un portail mis à niveau démarre et sert Maison sans l’ancienne passere
     destinations.push(new URL(url).hostname);
     throw new Error('Source de recette hors ligne');
   };
-  const app = creerApplication({ dossierDonnees: dossier, role: 'unique', env, appelerHttp, journal() {} });
+  const app = creerApplication({ modulesActifs: ['maison'], dossierDonnees: dossier, role: 'unique', env, appelerHttp, journal() {} });
   await new Promise(resolve => app.admin.listen(0, '127.0.0.1', resolve));
   t.after(async () => {
     app.admin.closeAllConnections();

@@ -37,8 +37,7 @@ test('Ardoise est le fond public d’une installation neuve', () => {
   assert.equal(fondLivre(defaut.fondRepli)?.id, 'ardoise');
 });
 
-// Le contenu de l'image privée n'est pas figé ici : l'original que le propriétaire a fourni peut remplacer le fichier
-// (même chemin) sans toucher au code. Seuls le chemin, le format et la mécanique de fond fixe sont vérifiés.
+// Les fichiers livrés sont des fonds synthétiques. Le chemin fixe et les variantes restent compatibles.
 test('le fond privé est un fichier JPEG à chemin fixe, avec une variante nuit, hors de la galerie publique', () => {
   assert.equal(FOND_PRIVE.chemin.split('?')[0], '/assets/fond/prive.jpg');
   assert.equal(readFileSync(lire('/assets/fonds/prive-nuit.jpg')).readUInt16BE(0), 0xffd8);
@@ -62,8 +61,8 @@ test('les deux variantes du motif privé restent disponibles à la demande', () 
   const calque = css.match(/#fond-prive \{([^}]+)\}/);
   assert.ok(calque);
   assert.doesNotMatch(calque[1], /url\(/);
-  assert.match(css, /#fond-prive\.fond-jour-demande \{[^}]*url\('\/assets\/fond\/prive\.jpg\?v=12b5f81f'\)/);
-  assert.match(css, /#fond-prive\.fond-nuit-demande \{[^}]*url\('\/assets\/fonds\/prive-nuit\.jpg\?v=54e6b2be'\)/);
+  assert.match(css, /#fond-prive\.fond-jour-demande \{[^}]*url\('\/assets\/fond\/prive\.jpg\?v=6518a582'\)/);
+  assert.match(css, /#fond-prive\.fond-nuit-demande \{[^}]*url\('\/assets\/fonds\/prive-nuit\.jpg\?v=4abe9840'\)/);
 });
 
 test('la miniature reprend le fond privé correspondant à l’apparence de l’accueil', () => {
@@ -71,7 +70,7 @@ test('la miniature reprend le fond privé correspondant à l’apparence de l’
   const lagon = FONDS_LIVRES.find((f) => f.id === 'lagon');
   peindreApercuFond(couche, { mode: 'image', chemin: lagon.chemin, x: 40, y: 50 }, { sombre: true });
   assert.equal(couche.style.filter, 'brightness(0.62) blur(0px)');
-  for (const [sombre, chemin] of [[false, FOND_PRIVE.chemin], [true, '/assets/fonds/prive-nuit.jpg?v=54e6b2be']]) {
+  for (const [sombre, chemin] of [[false, FOND_PRIVE.chemin], [true, '/assets/fonds/prive-nuit.jpg?v=4abe9840']]) {
     peindreApercuFond(couche, FOND_PRIVE, { sombre });
     assert.equal(couche.style.backgroundImage, `url("${chemin}")`);
     assert.equal(couche.style.filter, 'brightness(1) blur(0px)');

@@ -47,8 +47,12 @@ async function verifierRendu(t, preference) {
     execFileSync('open', ['-a', 'Safari', origine]);
   } else {
     const dossier = await mkdtemp(join(tmpdir(), 'iportail-docker-reseau-'));
-    const navigateur = await ouvrirChromium(chrome, join(dossier, 'chrome'), origine);
-    t.after(async () => { await navigateur.fermer(); await rm(dossier, { recursive: true, force: true }); });
+    let navigateur;
+    t.after(async () => {
+      await navigateur?.fermer();
+      await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    });
+    navigateur = await ouvrirChromium(chrome, join(dossier, 'chrome'), origine);
     await navigateur.appeler('Emulation.setEmulatedMedia', { features: [
       { name: 'prefers-reduced-transparency', value: preference },
     ] });

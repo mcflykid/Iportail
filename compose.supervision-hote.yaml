@@ -1,0 +1,17 @@
+services:
+  portail:
+    # Mesures d’un hôte Docker Linux. Chaque source est montée en lecture seule.
+    environment:
+      SUPERVISION_ACTIVE: "1"
+      SUPERVISION_RACINE: /lecture/supervision
+      DISQUES_SYS: /lecture/sys
+    volumes:
+      - /proc/stat:/lecture/supervision/proc/stat:ro
+      - /proc/meminfo:/lecture/supervision/proc/meminfo:ro
+      - /proc/net/dev:/lecture/supervision/proc/net/dev:ro
+      - /proc/diskstats:/lecture/supervision/proc/diskstats:ro
+      - /proc/uptime:/lecture/supervision/proc/uptime:ro
+      - /proc/loadavg:/lecture/supervision/proc/loadavg:ro
+      - /sys/block:/lecture/sys/block:ro
+      - /sys/class/hwmon:/lecture/sys/class/hwmon:ro
+      - /sys/devices:/lecture/sys/devices:ro

@@ -67,10 +67,10 @@ test('nom d’utilisateur : exigé à l’installation, vérifié à la connexio
   const post = (u, corps) => fetch(base + u, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify(corps) });
   try {
     const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
-    assert.equal((await post('/admin/api/installer', { code, motDePasse: MDP })).status, 400, 'nom manquant');
-    assert.equal((await post('/admin/api/installer', { code, utilisateur: 'a', motDePasse: MDP })).status, 400, 'nom trop court');
-    assert.equal((await post('/admin/api/installer', { code, utilisateur: 'Aïcha!', motDePasse: MDP })).status, 400, 'caractères interdits');
-    assert.equal((await post('/admin/api/installer', { code, utilisateur: 'Proprietaire', motDePasse: MDP })).status, 200);
+    assert.equal((await post('/admin/api/installer', { code, motDePasse: MDP, confirmationMotDePasse: MDP })).status, 400, 'nom manquant');
+    assert.equal((await post('/admin/api/installer', { code, utilisateur: 'a', motDePasse: MDP, confirmationMotDePasse: MDP })).status, 400, 'nom trop court');
+    assert.equal((await post('/admin/api/installer', { code, utilisateur: 'Aïcha!', motDePasse: MDP, confirmationMotDePasse: MDP })).status, 400, 'caractères interdits');
+    assert.equal((await post('/admin/api/installer', { code, utilisateur: 'Proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP })).status, 200);
     assert.equal((await (await fetch(base + '/admin/api/etat')).json()).utilisateur, true);
     const faux = await post('/admin/api/connexion', { utilisateur: 'autre', motDePasse: MDP });
     assert.equal(faux.status, 401);
@@ -94,7 +94,7 @@ test('session de 7 jours : conservée après un redémarrage, jamais écrite en 
   try {
     const a = await demarrerApp();
     const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(a.journaux.join('\n'))?.[1];
-    assert.equal((await post(a.base, '/admin/api/installer', { code, utilisateur: 'proprietaire', motDePasse: MDP })).status, 200);
+    assert.equal((await post(a.base, '/admin/api/installer', { code, utilisateur: 'proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP })).status, 200);
     const c = await post(a.base, '/admin/api/connexion', { utilisateur: 'proprietaire', motDePasse: MDP });
     const cookieBrut = c.headers.get('set-cookie');
     assert.match(cookieBrut, /Max-Age=604800/, 'cookie valable 7 jours');

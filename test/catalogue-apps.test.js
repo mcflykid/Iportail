@@ -37,7 +37,7 @@ async function demarrer({ dossier = mkdtempSync(join(tmpdir(), 'portail-catalogu
   return { app, base, code, dossier, distribution, journaux, fin };
 }
 async function connecter(t) {
-  if (t.code) assert.equal((await post(t.base + '/admin/api/installer', { code: t.code, utilisateur: 'proprietaire', motDePasse: MDP })).status, 200);
+  if (t.code) assert.equal((await post(t.base + '/admin/api/installer', { code: t.code, utilisateur: 'proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP })).status, 200);
   const r = await post(t.base + '/admin/api/connexion', { utilisateur: 'proprietaire', motDePasse: MDP });
   assert.equal(r.status, 200);
   return { cookie: r.headers.get('set-cookie').split(';')[0], csrf: (await r.json()).csrf };

@@ -16,7 +16,7 @@ const CAMERA = '/admin/api/prive/camera/chambre/flux';
 
 async function montage(t, options = {}) {
   const dossier = options.dossierDonnees ?? await mkdtemp(join(tmpdir(), 'iportail-verrou-session-'));
-  const app = creerApplication({ role: 'prive', journal() {}, ...options, dossierDonnees: dossier, env: options.env ?? {} });
+  const app = creerApplication({ role: 'prive', modulesActifs: ['notifications'], journal() {}, ...options, dossierDonnees: dossier, env: options.env ?? {} });
   const origine = await new Promise(resolve => app.admin.listen(0, '127.0.0.1', () =>
     resolve('http://127.0.0.1:' + app.admin.address().port)));
   const fermer = async () => {

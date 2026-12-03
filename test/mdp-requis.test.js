@@ -25,7 +25,7 @@ async function demarrer(env = {}, dossier = mkdtempSync(join(tmpdir(), 'portail-
 async function connecter(t, extra = {}) {
   let code2fa;
   if (t.code) {
-    const installation = await post(t.base + '/admin/api/installer', { code: t.code, utilisateur: 'proprietaire', motDePasse: MDP }, extra);
+    const installation = await post(t.base + '/admin/api/installer', { code: t.code, utilisateur: 'proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP }, extra);
     assert.equal(installation.status, 200);
     const { totp } = await installation.json();
     if (totp) {

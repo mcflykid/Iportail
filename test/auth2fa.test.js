@@ -26,7 +26,7 @@ async function demarrer(env = {}, { avecPartages = false } = {}) {
 }
 
 async function installer(t) {
-  const a = await post(t.base + '/admin/api/installer', { code: t.code, utilisateur: 'proprietaire', motDePasse: MDP });
+  const a = await post(t.base + '/admin/api/installer', { code: t.code, utilisateur: 'proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP });
   assert.equal(a.status, 200);
   const { totp } = await a.json();
   const b = await post(t.base + '/admin/api/installer/confirmer', { code: t.code, codeTotp: totpCode(totp.secret, pas()) });
@@ -34,11 +34,28 @@ async function installer(t) {
   return { secret: totp.secret, secours: (await b.json()).secours };
 }
 
+test('une confirmation absente ou différente empêche la création du premier compte', async () => {
+  const t = await demarrer();
+  const identifiants = { code: t.code, utilisateur: 'proprietaire', motDePasse: MDP };
+  try {
+    for (const confirmation of [undefined, MDP + ' ']) {
+      const r = await post(t.base + '/admin/api/installer', { ...identifiants, confirmationMotDePasse: confirmation });
+      assert.equal(r.status, 400);
+      assert.deepEqual(await r.json(), { erreur: 'Les mots de passe ne correspondent pas' });
+      assert.equal((await (await fetch(t.base + '/admin/api/etat')).json()).configure, false);
+    }
+    const r = await post(t.base + '/admin/api/installer', { ...identifiants, confirmationMotDePasse: MDP });
+    assert.equal(r.status, 200);
+    assert.ok((await r.json()).totp);
+    assert.ok(t.journaux.every(ligne => !ligne.includes(MDP)));
+  } finally { t.fin(); }
+});
+
 test('installation en deux étapes : mot de passe puis code TOTP, avec codes de secours', async () => {
   const t = await demarrer();
   try {
-    assert.equal((await post(t.base + '/admin/api/installer', { code: 'AAAA-AAAA', utilisateur: 'proprietaire', motDePasse: MDP })).status, 400, 'mauvais code d’installation');
-    const a = await (await post(t.base + '/admin/api/installer', { code: t.code, utilisateur: 'proprietaire', motDePasse: MDP })).json();
+    assert.equal((await post(t.base + '/admin/api/installer', { code: 'AAAA-AAAA', utilisateur: 'proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP })).status, 400, 'mauvais code d’installation');
+    const a = await (await post(t.base + '/admin/api/installer', { code: t.code, utilisateur: 'proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP })).json();
     assert.match(a.totp.secret, /^[A-Z2-7]{32}$/);
     assert.match(a.totp.uri, /^otpauth:\/\/totp\//);
     let etat = await (await fetch(t.base + '/admin/api/etat')).json();

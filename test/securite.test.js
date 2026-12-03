@@ -123,15 +123,15 @@ test('les erreurs des fournisseurs publics gardent leurs détails hors des répo
 
 test('installation : mauvais code et mot de passe trop court refusés', async () => {
   assert.ok(code, 'le code d’installation doit être dans le journal');
-  assert.equal((await fetch(adm + '/admin/api/installer', json({ code: 'AAAA-AAAA', utilisateur: 'proprietaire', motDePasse: MDP }))).status, 400);
-  assert.equal((await fetch(adm + '/admin/api/installer', json({ code, utilisateur: 'proprietaire', motDePasse: 'court' }))).status, 400);
+  assert.equal((await fetch(adm + '/admin/api/installer', json({ code: 'AAAA-AAAA', utilisateur: 'proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP }))).status, 400);
+  assert.equal((await fetch(adm + '/admin/api/installer', json({ code, utilisateur: 'proprietaire', motDePasse: 'court', confirmationMotDePasse: 'court' }))).status, 400);
   assert.equal((await fetch(adm + '/admin/api/etat').then((r) => r.json())).configure, false);
 });
 
 let cookie, csrf;
 test('installation puis connexion : cookie HttpOnly + SameSite=Strict', async () => {
-  assert.equal((await fetch(adm + '/admin/api/installer', json({ code, utilisateur: 'proprietaire', motDePasse: MDP }))).status, 200);
-  assert.equal((await fetch(adm + '/admin/api/installer', json({ code, utilisateur: 'proprietaire', motDePasse: MDP }))).status, 400, 'pas de deuxième installation');
+  assert.equal((await fetch(adm + '/admin/api/installer', json({ code, utilisateur: 'proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP }))).status, 200);
+  assert.equal((await fetch(adm + '/admin/api/installer', json({ code, utilisateur: 'proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP }))).status, 400, 'pas de deuxième installation');
   const r = await fetch(adm + '/admin/api/connexion', json({ utilisateur: 'proprietaire', motDePasse: MDP }));
   assert.equal(r.status, 200);
   const sc = r.headers.get('set-cookie');

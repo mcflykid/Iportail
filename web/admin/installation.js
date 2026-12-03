@@ -12,13 +12,34 @@ function formulaireInstallation() {
   const code = el('input', { id: 'installation-code', type: 'text', autocomplete: 'one-time-code', autocapitalize: 'characters', maxlength: '9', required: true });
   const nom = el('input', { id: 'installation-nom', type: 'text', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', minlength: '3', maxlength: '40', required: true });
   const mdp = el('input', { id: 'installation-mdp', type: 'password', autocomplete: 'new-password', minlength: '12', maxlength: '200', required: true });
+  const confirmation = el('input', { id: 'installation-mdp-confirmation', type: 'password',
+    autocomplete: 'new-password', maxlength: '200', required: true,
+    'aria-describedby': 'installation-mdp-erreur' });
+  const erreurConfirmation = el('p', { id: 'installation-mdp-erreur', role: 'alert' });
+  for (const champ of [mdp, confirmation]) {
+    champ.addEventListener('input', () => {
+      confirmation.removeAttribute('aria-invalid');
+      erreurConfirmation.textContent = '';
+    });
+  }
   const zone = el('div');
   const bouton = el('button', { type: 'submit', texte: 'Continuer' });
   const f = el('form', { classe: 'carte', onsubmit: async (e) => {
-    e.preventDefault(); bouton.disabled = true; zone.replaceChildren();
+    e.preventDefault();
+    zone.replaceChildren();
+    if (mdp.value !== confirmation.value) {
+      confirmation.setAttribute('aria-invalid', 'true');
+      erreurConfirmation.textContent = 'Les mots de passe ne correspondent pas';
+      confirmation.focus();
+      return;
+    }
+    bouton.disabled = true;
     const codeInstall = code.value;
-    const r = await api('installer', { method: 'POST', corps: { code: codeInstall, utilisateur: nom.value, motDePasse: mdp.value } });
+    const r = await api('installer', { method: 'POST', corps: {
+      code: codeInstall, utilisateur: nom.value, motDePasse: mdp.value, confirmationMotDePasse: confirmation.value,
+    } });
     mdp.value = '';
+    confirmation.value = '';
     if (r.ok) return r.donnees.totp ? etapeDoubleAuth(codeInstall, r.donnees.totp) : terminer();
     zone.replaceChildren(message('erreur', r.statut === 429 ? 'Trop de tentatives. Réessayez plus tard.' : (r.donnees?.erreur || 'Échec.')));
     bouton.disabled = false; code.focus();
@@ -30,6 +51,7 @@ function formulaireInstallation() {
   el('label', { for: 'installation-code', texte: 'Code d’installation' }), code,
   el('label', { for: 'installation-nom', texte: 'Nom d’utilisateur (3 à 40 caractères)' }), nom,
   el('label', { for: 'installation-mdp', texte: 'Nouveau mot de passe (12 caractères minimum)' }), mdp,
+  el('label', { for: confirmation.id, texte: 'Confirmer le mot de passe' }), confirmation, erreurConfirmation,
   el('div', { classe: 'ligne' }, bouton), zone);
   ecran(f);
 }

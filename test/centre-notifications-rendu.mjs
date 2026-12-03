@@ -137,12 +137,9 @@ try {
         await dialogue.waitFor();
       };
       const capturer = (suffixe = '') => page.screenshot({ animations: 'disabled', path: join(images, nom + suffixe + '.png') });
-      // Feuille « Depuis votre dernière visite » (journal, #532) ouverte après la connexion : on la referme d’abord.
-      const nouveautes = page.locator('dialog.nouveautes-feuille[open]');
-      if (await nouveautes.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
-        await nouveautes.getByRole('button', { name: 'J’ai vu' }).click();
-        await nouveautes.waitFor({ state: 'detached' });
-      }
+      // Fermer aussi la feuille si elle arrive après le premier affichage.
+      await page.addLocatorHandler(page.locator('dialog.nouveautes-feuille[open]'),
+        feuille => feuille.getByRole('button', { name: 'J’ai vu' }).click());
       await afficher();
       await page.getByText('Chargement…', { exact: true }).waitFor();
       if (nom === '430x932-light') await capturer('-chargement');

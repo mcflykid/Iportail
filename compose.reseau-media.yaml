@@ -1,0 +1,10 @@
+services:
+  portail:
+    networks:
+      default: {}
+      medias: {}
+
+networks:
+  medias:
+    external: true
+    name: ${IPORTAIL_RESEAU_MEDIA:?Renseigner le nom du réseau Docker existant}

@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { creerMedias } from '../server/medias/index.js';
+import { creerCoffre } from '../server/prive/coffre.js';
+import { creerPortabiliteCoffre } from '../server/prive/coffre-portable.js';
+import { totpCode } from '../server/auth.js';
+import { creerApplication } from './serveur-fixture.mjs';
 
 const JETON_FICTIF = 'jeton-fictif-medias';
 const CHEMIN_PLEX = '/library/metadata/42/thumb/12345';
@@ -77,7 +82,7 @@ async function monterService(t, fournisseur, traiter) {
   const env = fournisseur === 'plex'
     ? { PLEX_URL: base, PLEX_TOKEN_FILE: cheminSecret }
     : { KAVITA_URL: base, KAVITA_KEY_FILE: cheminSecret };
-  return { medias: creerMedias({ env, journal: (message) => messages.push(message) }), appels, messages };
+  return { base, medias: creerMedias({ env, journal: (message) => messages.push(message) }), appels, messages };
 }
 
 test('les services non configurés conservent la démonstration et refusent les sortes inconnues', async () => {
@@ -178,7 +183,8 @@ test('un 500 respecte la cadence des listes sans exposer le jeton', async (t) =>
   heure += 1;
   await assert.rejects(medias.lister('recents'), verifier);
   assert.equal(appels.length, 2);
-  assert.deepEqual(messages, ['Liste plex indisponible']);
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /plex · widget_indisponible/);
 });
 
 test('une redirection ne déclenche aucun appel vers sa destination', async (t) => {
@@ -290,4 +296,144 @@ test('une liste expirée est servie tout de suite pendant son renouvellement et 
     await new Promise((r2) => setTimeout(r2, 5));
   }
   assert.equal((await medias.lister('recents')).elements[0].titre, 'Nouveau visuel fictif');
+});
+
+test('les médias d’un coffre importé à chaud sont réservés à une vraie session, affiches comprises', async t => {
+  const film = 'Film privé de la fixture Plex';
+  const livre = 'Livre privé de la fixture Kavita';
+  const plex = await monterService(t, 'plex', ({ url }) => {
+    if (url.pathname === '/photo/:/transcode') return png();
+    if (url.pathname === '/library/recentlyAdded') {
+      return affiches({ title: film + ' ' + JETON_FICTIF, thumb: CHEMIN_PLEX, year: 2026 });
+    }
+    if (url.pathname === '/status/sessions') {
+      return affiches({ title: film, thumb: CHEMIN_PLEX, User: { title: 'Profil fictif' }, Player: { state: 'playing' } });
+    }
+    return { statut: 404 };
+  });
+  const kavita = await monterService(t, 'kavita', ({ url }) => {
+    if (url.pathname === '/api/Series/on-deck') return json([{ id: 19, name: livre }]);
+    if (url.pathname === '/api/Series/metadata') return json({ writers: [{ name: 'Auteur fictif' }] });
+    if (url.pathname === '/api/Image/series-cover') return png();
+    return { statut: 404 };
+  });
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-medias-coffre-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const coffre = creerCoffre({ dossier: join(dossier, 'source'), env: {} });
+  coffre.ecrireLot([
+    ['PLEX_URL', plex.base], ['PLEX_TOKEN', JETON_FICTIF],
+    ['KAVITA_URL', kavita.base], ['KAVITA_KEY', JETON_FICTIF],
+  ]);
+  const phrase = 'Phrase fictive pour la recette média';
+  const { archive } = await creerPortabiliteCoffre(coffre, {}).exporter(phrase);
+  const journaux = [];
+  const app = creerApplication({
+    dossierDonnees: join(dossier, 'cible'), role: 'tout', env: { MODULES_DESACTIVES: 'atelier3d', IPORTAIL_LOG_DETAIL: '1' },
+    journal: message => journaux.push(message),
+  });
+  t.after(() => app.fermer({ ecoutes: [app.publique, app.admin] }));
+  async function ecouter(serveur) {
+    serveur.listen(0, '127.0.0.1');
+    await once(serveur, 'listening');
+    return 'http://127.0.0.1:' + serveur.address().port;
+  }
+  const admin = await ecouter(app.admin);
+  const publicSeulement = await ecouter(app.publique);
+  const prive = '/admin/api/prive/medias/';
+  const post = (chemin, corps, session) => fetch(admin + '/admin/api/' + chemin, {
+    method: 'POST', headers: { origin: admin, 'content-type': 'application/json', ...session },
+    body: JSON.stringify(corps),
+  });
+
+  const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
+  const utilisateur = 'recette-medias';
+  const motDePasse = 'Mot de passe fictif administratif';
+  const installation = await post('installer', { code, utilisateur, motDePasse, confirmationMotDePasse: motDePasse });
+  assert.equal(installation.status, 200);
+  const { totp } = await installation.json();
+  const pas = Math.floor(Date.now() / 30_000);
+  const confirmation = await post('installer/confirmer', { code, codeTotp: totpCode(totp.secret, pas) });
+  assert.equal(confirmation.status, 200);
+  const connexion = await post('connexion', { utilisateur, motDePasse, code2fa: (await confirmation.json()).secours[0] });
+  assert.equal(connexion.status, 200);
+  const session = { cookie: connexion.headers.get('set-cookie').split(';')[0], 'x-csrf': (await connexion.json()).csrf };
+
+  assert.equal((await (await fetch(admin + '/api/medias/recents')).json()).demo, true);
+  const avantImport = await fetch(admin + prive + 'recents', { headers: session });
+  assert.equal(avantImport.status, 200);
+  assert.equal((await avantImport.json()).demo, true);
+  const requete = { archive, phrase, motDePasse };
+  const apercu = await post('prive/coffre/apercu', requete, session);
+  assert.equal(apercu.status, 200);
+  const { empreinte, originesAApprouver } = await apercu.json();
+  assert.deepEqual(originesAApprouver, [
+    { variable: 'KAVITA_URL', origine: kavita.base }, { variable: 'PLEX_URL', origine: plex.base },
+  ]);
+  const importation = await post('prive/coffre/importer', { ...requete, empreinte, originesApprouvees: true }, session);
+  assert.equal(importation.status, 200);
+  assert.deepEqual(journaux.flatMap(message => message.match(/coffre_(?:verification|application|import_applique)/g) ?? []),
+    ['coffre_verification', 'coffre_application', 'coffre_import_applique']);
+  assert.ok(journaux.every(message => ![phrase, motDePasse, plex.base, kavita.base].some(valeur => message.includes(valeur))));
+
+
+  const lecturePrivee = '/admin/api/prive/lecture';
+  assert.equal((await fetch(admin + lecturePrivee)).status, 401);
+  assert.equal((await fetch(publicSeulement + lecturePrivee, { headers: session })).status, 404);
+  const lecturePublique = await (await fetch(admin + '/api/widget/lecture', { headers: session })).json();
+  assert.equal(lecturePublique.demo, true);
+  assert.ok(lecturePublique.lectures.every(element => element.titre !== film));
+  const lecture = await (await fetch(admin + lecturePrivee, { headers: session })).json();
+  assert.equal(lecture.demo, false);
+  assert.equal(lecture.lectures[0].titre, film);
+  const miniatureLecture = lecture.lectures[0].imageId;
+  assert.match(miniatureLecture, /^[a-f0-9]{24}$/);
+  assert.equal((await fetch(admin + '/api/image/' + miniatureLecture)).status, 404);
+  const imageLecture = '/admin/api/prive/widget-image/' + miniatureLecture;
+  assert.equal((await fetch(admin + imageLecture)).status, 401);
+  const image = await fetch(admin + imageLecture, { headers: session });
+  assert.equal(image.status, 200);
+  assert.match(image.headers.get('cache-control'), /no-store/);
+
+  const references = [];
+  for (const [sorte, titre] of [['recents', film], ['livres', livre]]) {
+    for (const base of [admin, publicSeulement]) {
+      const anonyme = await fetch(base + '/api/medias/' + sorte);
+      assert.equal(anonyme.status, 200);
+      const texte = await anonyme.text();
+      assert.equal(JSON.parse(texte).demo, true);
+      assert.ok([film, livre, JETON_FICTIF, plex.base, kavita.base].every(valeur => !texte.includes(valeur)));
+    }
+    assert.equal((await fetch(admin + prive + sorte)).status, 401);
+    assert.equal((await fetch(publicSeulement + prive + sorte, { headers: session })).status, 404);
+    const reponse = await fetch(admin + prive + sorte, { headers: session });
+    assert.equal(reponse.status, 200);
+    assert.match(reponse.headers.get('cache-control'), /no-store/);
+    const texte = await reponse.text();
+    assert.ok([JETON_FICTIF, plex.base, kavita.base, CHEMIN_PLEX].every(valeur => !texte.includes(valeur)));
+    const liste = JSON.parse(texte);
+    assert.equal(liste.demo, false);
+    assert.equal(liste.elements[0].titre, titre);
+    const { imageId } = liste.elements[0];
+    assert.match(imageId, /^[a-f0-9]{24}$/);
+    references.push(imageId);
+    const image = await fetch(admin + prive + 'image/' + imageId, { headers: session });
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get('content-type'), 'image/png');
+    assert.match(image.headers.get('cache-control'), /no-store/);
+    assert.match(image.headers.get('content-security-policy'), /img-src 'self'/);
+    assert.deepEqual(Buffer.from(await image.arrayBuffer()), PNG);
+  }
+  assert.ok(plex.appels.every(({ headers }) => headers.get('x-plex-token') === JETON_FICTIF));
+  assert.ok(kavita.appels.every(({ headers }) => headers.get('x-api-key') === JETON_FICTIF));
+  const nombreAppels = plex.appels.length + kavita.appels.length;
+  for (const id of references) {
+    assert.equal((await fetch(admin + '/api/image/' + id)).status, 404);
+    assert.equal((await fetch(admin + prive + 'image/' + id)).status, 401);
+    assert.equal((await fetch(publicSeulement + prive + 'image/' + id, { headers: session })).status, 404);
+  }
+  assert.equal(plex.appels.length + kavita.appels.length, nombreAppels);
+
+  assert.equal((await post('prive/securite/verrouiller', {}, session)).status, 200);
+  assert.equal((await fetch(admin + prive + 'recents', { headers: session })).status, 423);
+  assert.equal((await fetch(admin + prive + 'image/' + references[0], { headers: session })).status, 423);
 });

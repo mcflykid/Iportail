@@ -33,3 +33,24 @@ export function creerJournalDemarrage(env, journal = journalStandard) {
     },
   };
 }
+
+// Le diagnostic ne reprend jamais le message d'une dépendance ou l'adresse du service.
+export function diagnosticPanneWidget(erreur) {
+  const code = erreur?.cause?.code ?? erreur?.code;
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') {
+    return 'widget_dns · Vérifiez la résolution du nom et les réseaux du conteneur.';
+  }
+  if (code === 'CERT_HAS_EXPIRED') return 'widget_tls_expire · Vérifiez le certificat du service et l’horloge.';
+  if (['SELF_SIGNED_CERT_IN_CHAIN', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+    'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'ERR_TLS_CERT_ALTNAME_INVALID'].includes(code)) {
+    return 'widget_tls_refuse · Vérifiez le nom certifié, la chaîne de confiance et le réglage TLS du service.';
+  }
+  if (code === 'ECONNREFUSED' || code === 'EHOSTUNREACH' || code === 'ENETUNREACH') {
+    return 'widget_reseau · Vérifiez que le service écoute et que son port est accessible depuis le conteneur.';
+  }
+  if (erreur?.name === 'TimeoutError' || code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT') {
+    return 'widget_delai · Vérifiez le réseau et le temps de réponse du service.';
+  }
+  if ([401, 403].includes(erreur?.statutHttp)) return 'widget_acces_refuse · Vérifiez l’accès de l’intégration.';
+  return 'widget_indisponible · Vérifiez la configuration et l’état du service.';
+}

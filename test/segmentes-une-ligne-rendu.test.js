@@ -28,7 +28,7 @@ test('les contrôles segmentés restent sur une ligne', { skip: !chromium }, asy
   const racine = join(dossier, 'partage');
   await mkdir(join(racine, 'Albums'), { recursive: true });
   await writeFile(join(racine, 'Notes.txt'), 'exemple');
-  const app = creerApplication({ dossierDonnees: join(dossier, 'donnees'), role: 'prive', env: { SUPERVISION_ACTIVE: '0', FICHIERS_RACINE: racine }, journal() {} });
+  const app = creerApplication({ modulesActifs: GROUPES.map(([id]) => id), dossierDonnees: join(dossier, 'donnees'), role: 'prive', env: { SUPERVISION_ACTIVE: '0', FICHIERS_RACINE: racine }, journal() {} });
   let navigateur;
   await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
   t.after(async () => {

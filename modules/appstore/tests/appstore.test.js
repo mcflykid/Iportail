@@ -52,7 +52,7 @@ test('les ressources de l’App Store exigent une vraie session et l’app reste
   try {
     for (const desactivee of ['', 'appstore']) {
       const app = creerApplication({ role: 'tout', dossierDonnees: dossier,
-        env: { DEV: '1', MODULES_DESACTIVES: desactivee }, journal() {} });
+        modulesActifs: ['appstore', 'horloge', 'synology'], env: { DEV: '1', MODULES_DESACTIVES: desactivee }, journal() {} });
       await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
       const origine = 'http://127.0.0.1:' + app.admin.address().port;
       const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;

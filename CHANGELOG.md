@@ -1,5 +1,15 @@
 # Notes de version
 
+## 0.2.40
+
+- Plex, Kavita, Lecture, Sorties, Activité Plex et Disques relisent les accès restaurés depuis le coffre.
+- Le formulaire du Coffre utilise la largeur en paysage et affiche le nom de l’archive ainsi que le résultat de la restauration. Le premier mot de passe administrateur est confirmé avant le second facteur.
+- L’inventaire indique si Docker est raccordé ou indisponible. Les journaux du conteneur précisent les causes de collecte et les étapes de restauration.
+
+## 0.2.39
+
+- Les exemples réseau emploient des données fictives. Les fonds livrés et trois pictogrammes de service utilisent des visuels génériques.
+
 ## 0.2.38
 
 - **Reprise du coffre.** Sur une installation neuve, l’aperçu présente les origines de service à approuver avant la restauration. Le compte et la double authentification de la cible sont conservés. Une préparation hors ligne peut compléter un ancien export avec les accès d’intégration de son fichier d’environnement. (#634)

@@ -8,6 +8,7 @@ import { ouvrirDialogueDossier } from './dossiers.js';
 import { calculerGrille, projeterPage } from './grille-accueil.js';
 import { dockFixe, iconesDock, pagesSelonProfil } from './accueil-modele.js';
 import { el, svg, lienSur, arreterMinuteurs } from './dom.js';
+import { lireCsrf } from './connexion.js';
 import { ouvrirAppAnimee } from './ouverture-app.js';
 import { coordonneesMeteo, sombreMaintenant } from './heure-apparence.js';
 import { appsRecentes, appsVisibles, bibliotheque, compterOuverture, noterAppRecente } from './bibliotheque.js';
@@ -90,7 +91,7 @@ export function appliquerDock(o = {}) {
 }
 
 export function varianteNuit(chemin) {
-  if (chemin === '/assets/fond/prive.jpg?v=12b5f81f') return '/assets/fonds/prive-nuit.jpg?v=54e6b2be';
+  if (/^\/assets\/fond\/prive\.jpg\?v=[a-f0-9]{8}$/.test(chemin)) return '/assets/fonds/prive-nuit.jpg?v=4abe9840';
   if (chemin === '/assets/fond/prive.svg') return '/assets/fonds/prive-svg-nuit.jpg';
   if (chemin === '/assets/fond/prive.jpg') return '/assets/fonds/prive-nuit.jpg';
   return null;
@@ -527,6 +528,8 @@ function mesurerContenuPage(page) {
 
 export function rendre(d, { privees = false, session = privees, profil = 'tout', placerApp = null, edition = false, masquees = lirePagesMasquees() } = {}) {
   const dispositionVue = redirigerReseauHistorique(redirigerElectriciteHistorique(d));
+  const csrf = lireCsrf();
+  const sourcesPrivees = session && Boolean(csrf) && csrf !== 'essai';
   nomSynology = session && privees ? d.reglages.equipements?.synology ?? '' : '';
   arreterMinuteurs();                                   // les widgets de la vue précédente cessent d'interroger le serveur
   definirApps(dispositionVue.apps, session);
@@ -550,7 +553,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     const placee = grillePleine() && elements.every((it) => it.col + it.w <= cols);
     for (const it of elements) {
       if (it.type === 'systeme' && (!moduleDisponible(it.id) || (['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) || APPS_SOURCES[it.id]?.sessionReelle) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
-      const noeud = fabriquerElementPage(dispositionVue, { ...it, pagePrivee: Boolean(p.prive) });
+      const noeud = fabriquerElementPage(dispositionVue, { ...it, pagePrivee: Boolean(p.prive), sourcesPrivees });
       if (!noeud) continue;
       noeud.classList.add('element'); noeud.style.setProperty('--i', String(page.childElementCount));
       if ((it.type === 'widget' || it.type === 'pile') && noeud.tabIndex < 0 && !noeud.querySelector('.sorties-ouvrir')) noeud.tabIndex = 0;

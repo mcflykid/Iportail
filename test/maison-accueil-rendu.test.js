@@ -58,6 +58,7 @@ const installerFixtures = `(() => {
   window.__lectures = [];
   window.fetch = (entree, options) => {
     const url = new URL(typeof entree === 'string' ? entree : entree.url, location.href);
+    if (url.pathname === '/api/meteo') return Promise.resolve(new Response('{}', { headers: { 'content-type': 'application/json' } }));
     const cle = url.pathname.replace(/^\\/admin\\/api\\/prive\\//, '');
     if (cle === 'lumieres/commande' && options?.method === 'POST') {
       window.__commandes.push(JSON.parse(options.body));
@@ -77,7 +78,7 @@ const installerFixtures = `(() => {
 
 test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'maison-accueil-'));
-  const app = creerApplication({ dossierDonnees: join(dossier, 'donnees'), role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
+  const app = creerApplication({ modulesActifs: ['maison'], dossierDonnees: join(dossier, 'donnees'), role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
   let navigateur;
   await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
   t.after(async () => {

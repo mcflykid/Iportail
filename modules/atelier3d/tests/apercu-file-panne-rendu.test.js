@@ -18,7 +18,7 @@ const FILE = ['Boîte à vis.gcode', 'Clip de câble ×8.gcode'].map((nom, i) =>
 
 test('une panne du lecteur vide l’aperçu de la file, même face à une réponse tardive ou une relecture', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'atelier3d-file-panne-'));
-  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
+  const app = creerApplication({ dossierDonnees: dossier, modulesActifs: ['atelier3d'], role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
   let panne = false, retenir = false, lecturesFile = 0, navigateur;
   const retenues = [];
   const [servir] = app.admin.listeners('request');

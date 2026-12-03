@@ -1,6 +1,7 @@
 import { CADENCES } from '../../web/public/cadences-sources.js';
 import { jourCivil } from '../../web/public/region.js';
 import { FUSEAU_DEFAUT } from '../../web/public/widgets-variantes.js';
+import { diagnosticPanneWidget } from '../journal-technique.js';
 import { noterReleve } from '../releve.js';
 import { cacheSource, decalerJour, jourParis, reprendreSources } from './commun.js';
 import { creerDisques } from './disques.js';
@@ -58,17 +59,46 @@ const DEMO = {
 // Âge maximal de l'agrégat de la veille servi pendant la collecte du jour (#529) : au-delà, on attend la nouvelle collecte.
 const AGE_MAX_PRECEDENT = 26 * 3_600_000;
 
+const VARIABLES_SOURCES = [
+  'PLEX_URL', 'PLEX_TOKEN', 'TAUTULLI_URL', 'TAUTULLI_API_KEY',
+  'SONARR_URL', 'SONARR_API_KEY', 'RADARR_URL', 'RADARR_API_KEY',
+  'SYNOLOGY_URL', 'SYNOLOGY_USERNAME', 'SYNOLOGY_PASSWORD', 'SYNOLOGY_CERT_SHA256',
+  'SECRETS_PRIVE_DIR', 'DISQUES_SYS', 'BESZEL_DB',
+].flatMap(nom => [nom, nom + '_FILE']);
+
+export function creerSources({ env = process.env, ...options } = {}) {
+  reprendreSources();
+  let valeurs, lecteurs;
+  function courants() {
+    const configuration = VARIABLES_SOURCES.map(nom => env[nom]);
+    // Les accès du coffre peuvent changer après le démarrage. Toute référence d'image
+    // et toute mesure du lecteur précédent expirent alors avec ce lecteur.
+    if (!valeurs || configuration.some((valeur, i) => valeur !== valeurs[i])) {
+      const acces = Object.fromEntries(VARIABLES_SOURCES.map((nom, i) => [nom, configuration[i]]));
+      lecteurs = creerLecteursSources({ ...options, env: acces });
+      valeurs = configuration;
+    }
+    return lecteurs;
+  }
+  return {
+    lire: (nom, arg) => courants().lire(nom, arg),
+    lireLecturePrivee: () => courants().lireLecturePrivee(),
+    cacheWidget: (nom, arg) => courants().cacheWidget(nom, arg),
+    prechauffer: (choix) => courants().prechauffer(choix),
+    image: (id) => courants().image(id),
+  };
+}
+
 // « appelerDsm », « delaisDsm », « delaisTautulli » et « horloge » ne servent qu'aux tests
 // (transport simulé, délais courts, temps maîtrisé).
-export function creerSources({ env = process.env, journal = console.log, appelerDsm, delaisDsm, delaisTautulli,
+function creerLecteursSources({ env, journal = console.log, appelerDsm, delaisDsm, delaisTautulli,
   horloge = () => Date.now(), lireFuseau = () => FUSEAU_DEFAUT } = {}) {
-  reprendreSources();
   const plex = creerPlex(env);
   const images = creerImages(plex);
   const disques = creerDisques(env, appelerDsm, delaisDsm);
   const tautulli = creerTautulli(env, images.referencer, delaisTautulli);
   const cacher = (nom, charger, options = {}) => charger && cacheSource(charger,
-    () => journal('Source ' + nom + ' indisponible'), {
+    cause => journal(`[AVERTISSEMENT] [sources] ${nom} · ${diagnosticPanneWidget(cause)}`), {
       // Même contrat que les sources privées : dernier relevé servi pendant le renouvellement en arrière-plan.
       enFond: true, ageMax: (options.duree ?? 30_000) + CADENCES.historique, ...options,
     });
@@ -83,7 +113,7 @@ export function creerSources({ env = process.env, journal = console.log, appeler
     if (cle !== cleTautulli) {
       cleTautulli = cle;
       cacheTautulli = cacheSource(() => tautulli(jourHistorique, jourPortail, fuseau),
-        () => journal('Source Tautulli indisponible'), { enFond: true, duree: CADENCES.historique, horloge });
+        cause => journal(`[AVERTISSEMENT] [sources] Tautulli · ${diagnosticPanneWidget(cause)}`), { enFond: true, duree: CADENCES.historique, horloge });
     }
     const cache = cacheTautulli;
     const lecture = cache().then((valeur) => {

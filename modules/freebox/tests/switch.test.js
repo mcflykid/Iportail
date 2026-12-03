@@ -10,6 +10,7 @@ test('la route Switch est privée et ne transmet que la période et le numéro v
   const dossierDonnees = await mkdtemp(join(tmpdir(), 'freebox-switch-'));
   const appels = [];
   const app = creerApplication({
+    modulesActifs: ['freebox'],
     env: { DEV: '1', AUTH_DESACTIVEE: '1' }, dossierDonnees, journal() {},
     sourcesPrivees: { lireFreeboxNative(cle, options) {
       appels.push([cle, options]);
