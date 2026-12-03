@@ -2002,6 +2002,7 @@ export function ouvrirApp({ source, autorise }) {
 
   const fenetre = equiperFenetre(dialogue, barre, {
     id: 'atelier3d', titre: 'Atelier 3D', systeme: 'atelier3d', source, autorise, privee: true, ouvrir: false,
+    focusInitial: retourSuivi,
     surVisibilite(affichee) {
       visible = affichee;
       if (!visible) {

@@ -281,7 +281,8 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
   }
 
   const lanceur = source ?? document.activeElement;
-  equiperFenetre(dialogue, barre, { id: 'appstore', titre: 'App Store', systeme: 'appstore', privee: true, autorise, source: lanceur });
+  equiperFenetre(dialogue, barre, { id: 'appstore', titre: 'App Store', systeme: 'appstore', privee: true, autorise, source: lanceur,
+    focusInitial: liens.get('decouvrir') });
   dialogue.addEventListener('close', () => {
     // Une installation redessine l’accueil : l’icône qui a ouvert l’App Store a pu être remplacée. Le focus revient à la nouvelle.
     if (!lanceur?.isConnected && !dialogue.open) {
@@ -289,7 +290,6 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     }
     dialogue.remove();
   }, { once: true });
-  dialogue.showModal();
   void charger();
   return dialogue;
 }
