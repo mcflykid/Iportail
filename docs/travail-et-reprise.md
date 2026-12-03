@@ -100,7 +100,8 @@ Pour valider un changement en local, choisir le parcours qui le couvre.
 | --- | --- |
 | `npm run verifier:projet` | Registre, empreintes, publication, modules, coffre et installation. Les deux derniers incluent un parcours dans le navigateur. |
 | `npm run verifier:projet -- coffre installation` | Seulement les profils demandés. Les autres profils sont `socle`, `modules`, `python` et `interface`. |
-| `npm run verifier:projet -- complet` | Suite Node entière, tests Python de l’Atelier, installation neuve, restauration et recette visuelle ciblée. |
+| `npm run verifier:projet -- migration` | [Reprise depuis 0.2.35](migration-volume.md#préparer-une-mise-à-jour-depuis-la-0235) sur des volumes neufs. Nécessite un clone contenant la révision 0.2.35. |
+| `npm run verifier:projet -- complet` | Suite Node entière, tests Python de l’Atelier, installation neuve, restauration, migration depuis 0.2.35 et recette visuelle ciblée. |
 | `npm run canevas:actualiser` | Actualise les deux captures du widget de référence après avoir vérifié son rendu. |
 
 Ajouter `--plan` à `verifier:projet` affiche les étapes sans les lancer. Le compte rendu identifie le SHA et chaque étape en échec. Utiliser Node 22, les navigateurs de recette et Docker Compose. Le profil `complet` utilise aussi Caddy pour vérifier HTTPS. Pour Python, activer l’environnement de l’Atelier ou désigner son interpréteur avec `PYTHON`. Qualifier ensuite les intégrations réelles sur l’installation choisie.

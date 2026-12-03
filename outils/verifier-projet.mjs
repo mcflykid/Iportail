@@ -16,6 +16,7 @@ const etapes = {
   installation: tests('test/installation-propre.test.js', 'test/compose-release.test.js', 'test/diagnostic-installation.test.js'),
   parcoursInstallation: [node, 'outils/recette/installation-neuve-rendu.mjs'],
   parcoursCoffre: [node, 'test/coffre-installation-navigateur.mjs'],
+  reprise0235: tests('test/exemples/coffre-portable/reprise-0235.mjs'),
   python: [process.env.PYTHON || 'python3', '-B', '-m', 'unittest', 'discover', '-s', 'modules/atelier3d/tests', '-p', 'test_*.py'],
   interface: [node, 'outils/recetter-widgets.mjs'],
   node: [node, 'outils/tester-portail.mjs', '--test-concurrency=2'],
@@ -23,8 +24,8 @@ const etapes = {
 const socle = ['registre', 'empreintes', 'publication'];
 const profils = {
   socle, modules: [...socle, 'modules'], coffre: ['coffre', 'parcoursCoffre'],
-  installation: ['installation', 'parcoursInstallation'], python: ['python'], interface: ['interface'],
-  complet: [...socle, 'node', 'python', 'parcoursInstallation', 'parcoursCoffre', 'interface'],
+  migration: ['reprise0235'], installation: ['installation', 'parcoursInstallation'], python: ['python'], interface: ['interface'],
+  complet: [...socle, 'node', 'python', 'parcoursInstallation', 'parcoursCoffre', 'reprise0235', 'interface'],
 };
 const options = process.argv.slice(2);
 const noms = options.filter(n => n !== '--plan');
