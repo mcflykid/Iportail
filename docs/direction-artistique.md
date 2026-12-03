@@ -9,6 +9,8 @@ Pour chaque application ou widget harmonisé, relever avant la modification ses 
 
 Iportail est un portail web de gestion. L’inspiration iOS guide l’espacement, la hiérarchie des titres et le confort tactile. Les liens, les formulaires, la sélection de texte, le zoom et la navigation clavier suivent les usages du Web. Une commande importante reste identifiable sans survol.
 
+Pour les compteurs d’un widget, mettre le libellé en gras et la valeur en graisse normale avec des chiffres tabulaires. En moyen, préserver les quatre mesures du conteneur et les compteurs du service au-dessus du pied. Dans « Ajouter un widget », utiliser les sources du portail et afficher « Indisponible » lorsqu’aucune donnée réelle ne peut être présentée. Rejouer ces cas en local avec `npm run recettes:widgets`. La commande utilise des fixtures et exige Chromium et WebKit.
+
 ### Contrat de présentation pour les développements futurs
 
 - **Accueil et widgets.** Montrer d’abord le nom, la valeur ou l’état principal et son unité. Une tendance, un âge ou une anomalie a sa place s’il change l’interprétation du relevé. Donner accès à la vue détaillée correspondante. Dans un widget Serveur, par exemple, lire immédiatement la charge CPU et l’âge du relevé.

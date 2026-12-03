@@ -12,6 +12,7 @@
     "dev": "DEV=1 node server/index.js",
     "test": "node outils/tester-portail.mjs",
     "test:version": "IPORTAIL_EXIGER_NAVIGATEUR=1 node outils/tester-portail.mjs",
+    "recettes:widgets": "node outils/recetter-widgets.mjs",
     "recettes": "node outils/lancer-recettes.mjs",
     "recettes:version": "IPORTAIL_EXIGER_NAVIGATEUR=1 node outils/lancer-recettes.mjs"
   }
