@@ -152,27 +152,28 @@ export function repartirCourbe(courbeBrute, plages) {
   return jours;
 }
 
-// Coût en euros (TTC, selon les prix saisis) : hier exact si la courbe est connue, le mois estimé avec la part d'heures
-// creuses moyenne des jours connus. L'abonnement est compté au prorata des jours.
+// Le solde sans mesure est estimé selon la part d'heures creuses des jours complets.
+// L'abonnement est compté au prorata des jours.
 export function calculerCout(jours, repartition, tarif) {
   if (!tarif) return null;
   const { hc, hp, abonnement } = tarif;
   const dernier = jours.at(-1);
   if (!dernier) return null;
   const joursDansMois = (jour) => new Date(Date.UTC(Number(jour.slice(0, 4)), Number(jour.slice(5, 7)), 0)).getUTCDate();
-  const connus = Object.values(repartition).filter((r) => r.hc + r.hp > 0);
+  const couvreJour = (j, r) => r && r.hc + r.hp > 0 && r.hc + r.hp >= j.wh;
+  const connus = jours.filter((j) => couvreJour(j, repartition[j.date])).map((j) => repartition[j.date]);
   const partHc = connus.length ? connus.reduce((s, r) => s + r.hc, 0) / connus.reduce((s, r) => s + r.hc + r.hp, 0) : null;
   const coutJour = (j) => {
     const r = repartition[j.date];
     const abonnementTtc = (abonnement ?? 0) / joursDansMois(j.date);
-    if (r && r.hc + r.hp > 0) {
-      const k = j.wh / (r.hc + r.hp);
-      return { energieTtc: (r.hc * k * hc + r.hp * k * hp) / 1000, abonnementTtc, estimee: false,
-        hcWh: Math.round(r.hc * k), hpWh: Math.round(r.hp * k) };
-    }
-    const tarifMoyen = partHc === null ? hp : partHc * hc + (1 - partHc) * hp;
-    const hcWh = partHc === null ? 0 : Math.round(j.wh * partHc);
-    return { energieTtc: j.wh * tarifMoyen / 1000, abonnementTtc, estimee: true,
+    const mesureHc = r?.hc ?? 0;
+    const totalMesure = mesureHc + (r?.hp ?? 0);
+    const estimee = totalMesure < j.wh;
+    const whHc = estimee
+      ? mesureHc + (j.wh - totalMesure) * (partHc ?? 0)
+      : totalMesure > 0 ? mesureHc * j.wh / totalMesure : 0;
+    const hcWh = Math.round(whHc);
+    return { energieTtc: (whHc * hc + (j.wh - whHc) * hp) / 1000, abonnementTtc, estimee,
       hcWh, hpWh: j.wh - hcWh };
   };
   const duMois = jours.filter((j) => j.date.startsWith(dernier.date.slice(0, 7))).map(coutJour);

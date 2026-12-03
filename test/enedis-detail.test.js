@@ -99,6 +99,39 @@ test('coûts historiques : tableau mensuel avec consommation, répartition et ab
   assert.ok(Math.abs(result.taxesMois.totalTtc - result.mois.euros) < 0.01);
 });
 
+test('une courbe partielle conserve les Wh mesurés et estime seulement le solde', () => {
+  const date = '2026-02-26';
+  const jours = [{ date, wh: 10_000 }];
+  const tarif = { hc: 0.1, hp: 0.2, abonnement: 0 };
+  const cas = [
+    { repartition: { hc: 300, hp: 0 }, estimee: true, euros: 1.97, hcWh: 300, hpWh: 9700 },
+    { repartition: { hc: 4000, hp: 6000 }, estimee: false, euros: 1.60, hcWh: 4000, hpWh: 6000 },
+  ];
+  for (const { repartition, estimee, euros, hcWh, hpWh } of cas) {
+    const cout = calculerCout(jours, { [date]: repartition }, tarif);
+    assert.deepEqual(cout.hier, { euros, estimee, whCreuses: repartition.hc, whPleines: repartition.hp });
+    assert.equal(cout.mois.euros, euros);
+    assert.equal(cout.mois.estimee, estimee);
+    const bilan = cout.historique[0];
+    assert.deepEqual({ wh: bilan.wh, hcWh: bilan.hcWh, hpWh: bilan.hpWh, total: bilan.totalTtc, estimee: bilan.estimee },
+      { wh: 10_000, hcWh, hpWh, total: euros, estimee });
+  }
+});
+
+test('la part habituelle issue des jours complets estime le solde des jours partiels', () => {
+  const cout = calculerCout([
+    { date: '2026-02-25', wh: 10_000 }, { date: '2026-02-26', wh: 10_000 },
+  ], {
+    '2026-02-25': { hc: 4000, hp: 6000 }, '2026-02-26': { hc: 300, hp: 0 },
+  }, { hc: 0.1, hp: 0.2, abonnement: 0 });
+  assert.equal(cout.partCreuses, 40);
+  assert.equal(cout.hier.euros, 1.58);
+  assert.equal(cout.mois.euros, 3.18);
+  assert.equal(cout.mois.estimee, true);
+  assert.equal(cout.historique[0].hcWh, 8180);
+  assert.equal(cout.historique[0].hpWh, 11820);
+});
+
 test('barèmes de taxes datés : accise, TVA abonnement et limite documentée', () => {
   const result = calculerCout(['2024-12-31','2025-01-01','2025-02-01','2025-07-31','2025-08-01','2026-01-31','2026-02-01','2026-07-31','2026-08-01'].map((date) => ({ date, wh: 1000 })), {},
     { hc: 0.30, hp: 0.30, abonnement: 31 });
