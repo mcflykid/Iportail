@@ -101,7 +101,7 @@ try {
           new MutationObserver(() => {
             const diagnostic = window.diagnosticsReleves;
           for (const mention of document.querySelectorAll('#pages :is(.widget-releve, .etat-releve-widget)')) {
-              if (['absolute', 'fixed'].includes(getComputedStyle(mention).position)) {
+              if (mention.getClientRects().length && ['absolute', 'fixed'].includes(getComputedStyle(mention).position)) {
                 const carte = mention.parentElement.getBoundingClientRect(), r = mention.getBoundingClientRect();
                 diagnostic.incrustations.push({ texte: mention.textContent, dedans: r.left >= carte.left && r.right <= carte.right && r.top >= carte.top && r.bottom <= carte.bottom });
               }
@@ -155,8 +155,8 @@ try {
         } else {
           assert.ok(mesures.incrustations.length >= 2, 'les cartes mesurées affichent leur âge');
           assert.ok(mesures.incrustations.every((i) => i.dedans), 'les mentions restent dans les limites des cartes');
-          await carte(3).getByText('Échec', { exact: true }).waitFor();
-          await carte(4).getByText('Indisponible', { exact: true }).waitFor();
+          await carte(3).locator(':scope > .widget-releve').filter({ hasText: /^Échec/ }).waitFor();
+          await carte(4).locator(':scope > .widget-releve').filter({ hasText: /^Collecte indisponible$/ }).waitFor();
           for (const [i, attendu] of [[3, /^Échec de collecte/], [4, /^Collecte indisponible$/]]) {
             const description = await carte(i).evaluate((n) => n.getAttribute('aria-describedby').split(' ')
               .map((id) => document.getElementById(id)?.textContent).join(' '));

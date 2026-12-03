@@ -133,7 +133,7 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
    Fond clair opaque et texte foncé, lisibles en thème clair comme sombre ; texte complet en infobulle. */
 .widget-releve { margin: 4px 0 0; font-size: 10.5px; line-height: 1.3; color: #3c3c43; }
 .carte > .widget-releve, .prive-carte > .widget-releve { position: absolute; z-index: 2; inset-inline-end: 8px; inset-block-end: 6px; max-width: calc(100% - 16px); margin: 0;
-  padding: 2px 6px; border-radius: 6px; background: rgba(255, 255, 255, .9); color: #3c3c43;
+  box-sizing: border-box; padding: 2px 6px; border-radius: 6px; background: rgba(255, 255, 255, .9); color: #3c3c43;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; }
 .widget-releve[data-releve='frais'] { border-color: transparent; font-weight: 500; }
 /* Trois signaux par état, lisibles sans distinguer les couleurs : un symbole, un mot et un contour.
@@ -1325,7 +1325,8 @@ body.edition #statut { justify-content: center; text-align: center; }
 
 /* Petit format (2×2) des mesures du serveur : la valeur actuelle en grand et une mini-courbe */
 .carte.prive-stats.stats-petit { gap: 4px; padding: 10px 12px; }
-.stats-petit .stats-machine, .stats-petit .stats-periode, .stats-petit .stats-recapitulatif, .stats-petit .stats-cartes, .stats-petit .stats-etat, .stats-petit .stats-ancien { display: none; }
+.stats-petit .stats-machine, .stats-petit .stats-periode, .stats-petit .stats-recapitulatif, .stats-petit .stats-cartes, .stats-petit .stats-ancien { display: none; }
+.stats-petit .stats-etat { display: block; flex: 0 0 auto; margin: 0; overflow: hidden; font-size: 9px; line-height: 1.2; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 /* En échec, le petit format affiche aussi son message d’état au lieu d’une carte vide. */
 .stats-petit.hors-ligne .stats-etat { display: block; }
 .stats-petit .stats-zone { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; place-items: stretch; gap: 6px; }
@@ -5215,7 +5216,7 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 /* Appareil dont la source ne répond pas : le corps prend toute la place libre pour centrer le message. */
 .carte .appareil-corps.appareil-corps-vide { flex: 1 1 auto; display: flex; flex-direction: column; border: 0; }
 /* Widget sans aucune donnée (source en panne dès le départ) : seul l'en-tête reste, le message occupe le reste, centré. */
-html body .carte.sans-donnees.sans-donnees > :not(header, .lec-tete, .widget-indisponible, button.sorties-ouvrir) { display: none; }
+html body .carte.sans-donnees.sans-donnees > :not(header, .lec-tete, .widget-indisponible, .widget-releve, .description-releve-widget, button.sorties-ouvrir) { display: none; }
 .carte.sans-donnees .mois-nav { display: none; }
 .carte.sans-donnees { display: flex; flex-direction: column; }
 .carte > .widget-indisponible { flex: 1 1 auto; display: grid; place-items: center; min-height: 2.5em; margin: 0;

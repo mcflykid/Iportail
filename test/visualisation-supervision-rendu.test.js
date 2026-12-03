@@ -89,6 +89,8 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
           libelles: visibles('.viz-heros-libelle').map((x) => x.textContent.trim()),
           courbes: visibles('.viz-courbe').map((x) => ({ nom: x.getAttribute('aria-label'), vue: x.getAttribute('viewBox'), min: x.dataset.min, max: x.dataset.max })),
           resume: visibles('.viz-resume').map((x) => x.textContent.trim()),
+          releves: visibles('.stats-etat').map((x) => x.textContent.trim()),
+          mentionsReleve: visibles('.widget-releve').map((x) => x.textContent.trim()),
           etats: visibles('.viz-etat').map((x) => x.textContent.trim()),
           ancienGraphique: visibles('.stats-zone svg:not(.viz-courbe), .serveur-courbe').length,
           deborde: [...n.querySelectorAll('*')].filter((x) => x.getClientRects().length && !x.closest('.sr-only, [hidden]')
@@ -101,6 +103,10 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
         assert.equal(m[id].courbes.length, 1, `${ou(id)} : mini-courbe du socle`);
         assert.match(m[id].courbes[0].nom, /23 %/);
         assert.equal(m[id].ancienGraphique, 0, `${ou(id)} : plus de graphique à axes au petit et moyen format`);
+      }
+      for (const id of ['cpu-petit', 'memoire-petit', 'reseau-petit']) {
+        assert.match(m[id].releves.join(' '), /^Dernier relevé il y a /, `${ou(id)} : âge du relevé visible`);
+        assert.deepEqual(m[id].mentionsReleve, [], `${ou(id)} : une seule ligne d’âge, sans doublon`);
       }
       assert.match(m['cpu-moyen'].resume.join(' '), /Moyenne .+ · pic .+/, `${ou('cpu-moyen')} : moyenne et pic sur 24 h`);
       assert.deepEqual(m['memoire-moyen'].heros, ['61 %']);
