@@ -10,6 +10,7 @@ import { identifiantMaison } from '../server/prive/sources/energie-maison.js';
 import { creerJournalMaison } from '../server/prive/sources/activite-maison.js';
 import { creerApplication } from './serveur-fixture.mjs';
 import { viaMemoire } from './maison-http-memoire.mjs';
+import { creerLampesMaison, creerEnergieMaisonRecette, observerLampesMaison } from './exemples/maison-recette.mjs';
 const { grouperEvenementsMaison } = await chargerInterface('maison', 'maison-activite.js');
 import { capacitesAiDot } from '../server/prive/sources/aidot-capacites.js';
 import { installerAppuiLong } from '../web/public/maison-lampe.js';
@@ -163,5 +164,53 @@ test('route Cet appareil : vraie session, identifiant exact et réponse privée 
   assert.equal(reponse.entetes['cache-control'], 'no-store');
   assert.deepEqual(JSON.parse(reponse.corps).evenements.map(({ texte, qualite }) => [texte, qualite]), [
     ['Apple TV : inconnu', 'absent'], ['Apple TV : allumé', 'mesure'],
+  ]);
+});
+
+test('la Veilleuse de la recette partage le même identifiant dans les lumières, l’énergie et le journal', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'maison-recette-identite-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const lampes = creerLampesMaison();
+  const [veilleuse] = lampes;
+  const date = Date.now() - 3_000;
+  const activite = creerActivite({ fichierSupervision: join(dossier, 'supervision.sqlite'), env: {} });
+  try {
+    const lireSource = async () => null;
+    lireSource.lireTableaux = async () => ({ dateLampes: date, lampes });
+    await activite.relever(lireSource, date);
+    lireSource.lireTableaux = async () => ({
+      dateLampes: date + 1_000, lampes: [{ ...veilleuse, etat: 'on' }, lampes[1]],
+    });
+    await activite.relever(lireSource, date + 1_000);
+  } finally { activite.fermer(); }
+
+  const app = creerApplication({
+    dossierDonnees: dossier, env: { DEV: '1' }, journal() {},
+    sourcesPrivees: {
+      energieMaison: creerEnergieMaisonRecette(identifiantMaison(veilleuse.id)),
+      async lire(nom) {
+        assert.equal(nom, 'lumieres');
+        return { elements: observerLampesMaison(lampes) };
+      },
+    },
+  });
+  t.after(() => { app.admin.close(); app.publique.close(); });
+  const session = app.auth.creerSession();
+  const options = { headers: { cookie: app.auth.nomCookie + '=' + session.jeton } };
+  async function lire(chemin) {
+    const reponse = await viaMemoire(app.admin, '/admin/api/prive/' + chemin, options);
+    assert.equal(reponse.statut, 200, chemin);
+    return JSON.parse(reponse.corps);
+  }
+
+  const { elements } = await lire('lumieres');
+  const lampe = elements.find(({ nom }) => nom === veilleuse.nom);
+  assert.match(lampe.id, /^[a-f0-9]{24}$/);
+  assert.ok(lampe.observeLe > date + 1_000, 'la lecture fournit une observation fraîche');
+  const energie = await lire('maison/energie');
+  assert.equal(energie.lampes[0].id, lampe.id);
+  const historique = await lire('maison/activite?appareil=' + lampe.id);
+  assert.deepEqual(historique.evenements.map(({ texte, qualite }) => [texte, qualite]), [
+    ['Veilleuse : allumage', 'mesure'],
   ]);
 });
