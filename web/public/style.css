@@ -864,6 +864,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 }
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service > .metrique { display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service > .metrique { order: 0; grid-column: auto; padding: 5px 5px; }
+.prive-carte.conteneur.large.avec-mesures-conteneur:not(.haut) .metriques-service > .metrique > .lib { font-size: var(--lib-taille); }
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service > .metrique > b { font-size: var(--val-taille); }
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service .metrique.valeur-longue > b,
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service .metrique-ip > b { font-size: 12.5px; }
