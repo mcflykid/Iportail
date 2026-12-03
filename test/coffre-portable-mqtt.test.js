@@ -3,10 +3,15 @@ import assert from 'node:assert/strict';
 import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { Duplex } from 'node:stream';
 import { cheminsDonnees } from '../server/chemins-donnees.js';
+import { CLE_COMPTE_ATELIER3D } from '../server/prive/coffre-compte-atelier3d.js';
 import { creerCoffre } from '../server/prive/coffre.js';
-import { CLE_MATERIEL_ATELIER3D } from '../server/prive/coffre-materiel-atelier3d.js';
+import { CERTIFICATS_MQTT, CLE_MATERIEL_ATELIER3D } from '../server/prive/coffre-materiel-atelier3d.js';
 import { creerPortabiliteCoffre } from '../server/prive/coffre-portable.js';
+import { connecterCompteLecteur } from '../modules/atelier3d/serveur/canal-compte.mjs';
+import { cheminsMateriel, materialiserPourLecteur } from '../modules/atelier3d/materiel-client.mjs';
+import { qualifierEtat } from '../modules/atelier3d/module.mjs';
 import { materielMqttFictif as materiel, secretProfilFictif as secretProfil } from './exemples/coffre-portable/materiel-mqtt.mjs';
 
 const PHRASE = 'phrase fictive du transfert MQTT';
@@ -57,6 +62,68 @@ test('transfère le profil et le lot MQTT en une écriture et sans charger l’A
   for (const texte of [archive, brut, JSON.stringify(plan), ...journal]) {
     assert.ok(!texte.includes(secretProfil) && !texte.includes(materiel.mqtt.cle.base64) && !texte.includes(PHRASE));
   }
+});
+
+test('parcours complet fictif : compte Atelier, redémarrage, matériel v2, lecteur et Maison', async t => {
+  const racine = await mkdtemp(join(tmpdir(), 'iportail-parcours-atelier-v2-'));
+  t.after(() => rm(racine, { recursive: true, force: true }));
+  const phrase = 'Phrase fictive pour le parcours Atelier complet';
+  const dossierSource = join(racine, 'source');
+  const ouvrir = dossier => creerCoffre({ dossier, env: {}, lectureStricte: true });
+  const source = ouvrir(dossierSource);
+  const compte = Buffer.from(JSON.stringify({ email: 'compte-fictif@example.invalid', password: 'mot-de-passe-fictif' }) + '\n')
+    .toString('base64');
+  const messages = [];
+  const canal = new Duplex({ read() {}, write(bloc, _, finir) { messages.push(JSON.parse(bloc)); finir(); } });
+  connecterCompteLecteur(canal, {
+    lire: () => source.compteAtelier3d.lire(),
+    ecrire: valeur => source.compteAtelier3d.ecrire(valeur),
+  });
+  canal.emit('data', Buffer.from(JSON.stringify({ compte }) + '\n'));
+  assert.deepEqual(messages[1], { ok: true });
+  canal.destroy();
+
+  // Le matériel fictif représente les fichiers fournis par l’utilisateur, sans appel constructeur.
+  source.materielAtelier3d.ecrire(materiel);
+  const relanceSource = ouvrir(dossierSource);
+  assert.equal(relanceSource.compteAtelier3d.lire(), compte);
+  assert.deepEqual(relanceSource.materielAtelier3d.relire(), materiel);
+
+  const { archive } = await creerPortabiliteCoffre(relanceSource, {}).exporter(phrase);
+  assert.equal(JSON.parse(archive).version, 2);
+  const dossierCible = join(racine, 'volume-neuf');
+  const env = { MODULES_DESACTIVES: 'atelier3d' };
+  const transfert = creerPortabiliteCoffre(creerCoffre({ dossier: dossierCible, env }), env);
+  const plan = await transfert.apercu(archive, phrase);
+  assert.deepEqual(plan.conflits, []);
+  assert.deepEqual(plan.ajouts, [CLE_COMPTE_ATELIER3D, CLE_MATERIEL_ATELIER3D]);
+  await transfert.importer(archive, phrase, plan.empreinte);
+
+  // La réouverture sans MODULES_DESACTIVES simule la réactivation après restauration.
+  const apresImport = ouvrir(dossierCible);
+  assert.equal(apresImport.compteAtelier3d.lire(), compte);
+  assert.deepEqual(apresImport.materielAtelier3d.relire(), materiel);
+  const chemins = cheminsMateriel(dossierCible, {});
+  const dossierLecteur = join(racine, 'lecteur');
+  await mkdir(dossierLecteur, { mode: 0o700 });
+  const envLecteur = await materialiserPourLecteur(dossierLecteur, apresImport.materielAtelier3d.relire(), chemins);
+  assert.equal(JSON.parse(await readFile(envLecteur.ANYCUBIC_CLIENT_FILE, 'utf8')).app_secret,
+    JSON.parse(Buffer.from(materiel.profil.base64, 'base64').toString('utf8')).app_secret);
+  for (const [cle, nom] of Object.entries(CERTIFICATS_MQTT)) {
+    assert.deepEqual(await readFile(join(envLecteur.ANYCUBIC_MQTT_DIR, nom)),
+      Buffer.from(materiel.mqtt[cle].base64, 'base64'));
+  }
+  assert.equal((await lstat(envLecteur.ANYCUBIC_MQTT_DIR)).mode & 0o777, 0o700);
+
+  // Maison lit ces champs sur atelier3d/etat; le statut est une réponse synthétique du lecteur.
+  const etatMaison = qualifierEtat({ etat: 'disponible', mqtt: 'mqtt_connecte', profil: 'profil_disponible',
+    imprimante: 'imprimante-fictive', camera_disponible: true, machine: {}, ace: { boitiers: [] } });
+  assert.equal(etatMaison.imprimante, 'imprimante-fictive');
+  assert.equal(etatMaison.camera_disponible, true);
+  assert.equal(etatMaison.mqtt, 'mqtt_connecte');
+  const coffreBrut = await readFile(chemins.coffre, 'utf8');
+  assert.doesNotMatch(coffreBrut, /profil-fictif-transfert-mqtt|octets-mqtt-fictifs|mot-de-passe-fictif/);
+  assert.doesNotMatch(archive, /profil-fictif-transfert-mqtt|octets-mqtt-fictifs|mot-de-passe-fictif/);
 });
 
 test('refuse la fausse phrase et la modification de la version authentifiée', async t => {
