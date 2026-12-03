@@ -1454,7 +1454,7 @@ export function creerApplication(opts = {}) {
       try {
         const image = await cameras.lire(camera);
         if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
-        res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': image.length, 'Cache-Control': 'no-store, private', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' });
+        res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': image.length, 'Cache-Control': 'no-store, private', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', ...entetesReleve() });
         return res.end(image);
       } catch (e) { return repondreErreur(res, e.statut === 404 ? 404 : 503); }
     }

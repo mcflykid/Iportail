@@ -129,25 +129,28 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 .sans-js { position: fixed; z-index: 20; top: 40%; left: 0; right: 0; text-align: center; color: #fff; font-size: 18px; text-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
 /* ---------- Widgets alimentés par les sources ---------- */
 .hors-ligne::after { content: 'Données indisponibles'; position: absolute; right: 10px; top: 8px; font-size: 10.5px; color: #b3261e; background: rgba(255, 255, 255, .85); padding: 2px 6px; border-radius: 6px; }
-/* Relevé qui n'est plus frais (#493) : mention compacte en surimpression, sans changer la hauteur de la carte.
-   Fond clair opaque et texte foncé, lisibles en thème clair comme sombre ; texte complet en infobulle. */
-.widget-releve { margin: 4px 0 0; font-size: 10.5px; line-height: 1.3; color: #3c3c43; }
-.carte > .widget-releve, .prive-carte > .widget-releve { position: absolute; z-index: 2; inset-inline-end: 8px; inset-block-end: 6px; max-width: calc(100% - 16px); margin: 0;
-  box-sizing: border-box; padding: 2px 6px; border-radius: 6px; background: rgba(255, 255, 255, .9); color: #3c3c43;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; }
-.widget-releve[data-releve='frais'] { border-color: transparent; font-weight: 500; }
-/* Trois signaux par état, lisibles sans distinguer les couleurs : un symbole, un mot et un contour.
-   Périmé : horloge, contour plein gris. Inconnu : point d'interrogation, contour pointillé ambre.
-   Échec : point d'exclamation, contour double rouge, texte gras. Jamais de vert. */
-.widget-releve { border: 1px solid transparent; }
-.widget-releve::before { display: inline-block; margin-right: 4px; font-weight: 700; }
-.widget-releve[data-releve='perime'] { border-color: #8e8e93; }
-.widget-releve[data-releve='perime']::before { content: '\25F7'; content: '\25F7' / ''; }
-.widget-releve[data-releve='inconnu'] { color: #8a5300; border: 1px dashed #8a5300; }
-.widget-releve[data-releve='inconnu']::before { content: '?'; content: '?' / ''; }
-.widget-releve[data-releve='echec'] { color: #b3261e; font-weight: 600; border: 3px double #b3261e; }
-.widget-releve[data-releve='echec']::before { content: '!'; content: '!' / ''; }
-/* À l’accueil, la qualification tient dans la ligne du titre et conserve la taille des cartes. */
+/* Le relevé occupe sa propre ligne sous les données, comme dans les cartes Disque et Température. */
+.carte > .widget-releve {
+  display: block;
+  flex: 0 0 auto;
+  align-self: stretch;
+  grid-column: 1 / -1;
+  margin: auto 0 0;
+  min-inline-size: 0;
+  color: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.carte.vitrine:has(> .widget-releve), .carte.camera:has(> .widget-releve) {
+  display: flex;
+  flex-direction: column;
+}
+.carte.camera > .widget-releve { padding-block: 4px; }
+.meteo:not(.haut):has(> .widget-releve) { flex-wrap: wrap; }
+.meteo:not(.haut) > .widget-releve { flex-basis: 100%; }
 #pages .carte[data-releve='echec'].hors-ligne::after { content: none; }
 /* Relevé périmé, inconnu ou en échec : les valeurs restent visibles mais atténuées, pour ne pas passer pour actuelles. */
 .carte:is([data-releve='perime'], [data-releve='inconnu'], [data-releve='echec']) > :not(header, h3, .widget-releve, .description-releve-widget) { opacity: .62; }
@@ -1326,7 +1329,7 @@ body.edition #statut { justify-content: center; text-align: center; }
 /* Petit format (2×2) des mesures du serveur : la valeur actuelle en grand et une mini-courbe */
 .carte.prive-stats.stats-petit { gap: 4px; padding: 10px 12px; }
 .stats-petit .stats-machine, .stats-petit .stats-periode, .stats-petit .stats-recapitulatif, .stats-petit .stats-cartes, .stats-petit .stats-ancien { display: none; }
-.stats-petit .stats-etat { display: block; flex: 0 0 auto; margin: 0; overflow: hidden; font-size: 9px; line-height: 1.2; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.stats-petit .stats-etat { display: block; flex: 0 0 auto; margin: 0; overflow: hidden; font-size: 11px; line-height: 1.2; text-align: center; text-wrap: balance; }
 /* En échec, le petit format affiche aussi son message d’état au lieu d’une carte vide. */
 .stats-petit.hors-ligne .stats-etat { display: block; }
 .stats-petit .stats-zone { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; place-items: stretch; gap: 6px; }
@@ -5215,6 +5218,24 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
   font-size: 13px; font-weight: 500; opacity: .72; }
 /* Appareil dont la source ne répond pas : le corps prend toute la place libre pour centrer le message. */
 .carte .appareil-corps.appareil-corps-vide { flex: 1 1 auto; display: flex; flex-direction: column; border: 0; }
+/* Gabarits moyens dont les rangées étaient dimensionnées avant l’ajout d’un pied. */
+.carte.sorties:not(.sorties-semaine):has(> .widget-releve) { gap: 2px; padding-block-end: 8px; }
+.carte.sorties:not(.sorties-semaine):has(> .widget-releve) :is(.quand, .quoi strong, .quoi span) { line-height: 1.05; }
+.carte.sorties:not(.sorties-semaine):has(> .widget-releve) .sortie { flex: 1 1 0; min-height: 0; }
+.carte.sorties:not(.sorties-semaine):has(> .widget-releve) .sortie .trait { margin-block: 2px; }
+.prive-carte.conteneur.large.avec-mesures-conteneur:not(.carte-riche, .haut):has(> .widget-releve) { gap: 3px; padding-block-end: 8px; }
+.prive-carte.conteneur.large.avec-mesures-conteneur:not(.carte-riche, .haut):has(> .widget-releve) > .metriques-service {
+  flex: 1 1 0; margin-block: 2px 0;
+}
+.carte.widget-imprimante:has(> .widget-releve) { gap: 4px; padding-block-end: 8px; }
+.widget-imprimante:has(> .widget-releve) .hp-widget-encres { min-height: 0; }
+.widget-imprimante:has(> .widget-releve) .hp-widget-cartouche { gap: 1px; }
+.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) { gap: 3px; padding-block-end: 8px; }
+.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps { row-gap: 2px; }
+.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .console-compteur { padding-block: 0; }
+.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .console-score b { font-size: clamp(20px, 8cqi, 29px); }
+
+
 /* Widget sans aucune donnée (source en panne dès le départ) : seul l'en-tête reste, le message occupe le reste, centré. */
 html body .carte.sans-donnees.sans-donnees > :not(header, .lec-tete, .widget-indisponible, .widget-releve, .description-releve-widget, button.sorties-ouvrir) { display: none; }
 .carte.sans-donnees .mois-nav { display: none; }

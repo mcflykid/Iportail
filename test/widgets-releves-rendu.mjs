@@ -97,13 +97,13 @@ try {
         const page = await contexte.newPage();
         await page.route('**/*', (r) => new URL(r.request().url()).origin === origine ? r.continue() : r.abort());
         await page.addInitScript(() => {
-          window.diagnosticsReleves = { incrustations: [], rendu: {} };
+          window.diagnosticsReleves = { mentions: [], rendu: {} };
           new MutationObserver(() => {
             const diagnostic = window.diagnosticsReleves;
-          for (const mention of document.querySelectorAll('#pages :is(.widget-releve, .etat-releve-widget)')) {
-              if (mention.getClientRects().length && ['absolute', 'fixed'].includes(getComputedStyle(mention).position)) {
+            for (const mention of document.querySelectorAll('#pages :is(.widget-releve, .etat-releve-widget)')) {
+              if (mention.getClientRects().length) {
                 const carte = mention.parentElement.getBoundingClientRect(), r = mention.getBoundingClientRect();
-                diagnostic.incrustations.push({ texte: mention.textContent, dedans: r.left >= carte.left && r.right <= carte.right && r.top >= carte.top && r.bottom <= carte.bottom });
+                diagnostic.mentions.push({ texte: mention.textContent, dedans: r.left >= carte.left && r.right <= carte.right && r.top >= carte.top && r.bottom <= carte.bottom });
               }
             }
             for (const dd of document.querySelectorAll('#pages .vitrine dd')) {
@@ -123,7 +123,35 @@ try {
         await carte(1).locator(':scope > .widget-releve').waitFor();
         assert.equal(await carte(0).locator(':scope > .widget-releve').count(), 1, 'une mention par carte');
         assert.match(await carte(0).locator(':scope > .widget-releve').getAttribute('datetime'), /^\d{4}-\d\d-\d\dT/);
-        assert.match(await carte(0).locator(':scope > .widget-releve').innerText(), /^Relevé · /);
+        const pied = await carte(0).locator(':scope > .widget-releve').evaluate((n) => {
+          const carte = n.parentElement, style = getComputedStyle(n), r = n.getBoundingClientRect(), c = carte.getBoundingClientRect();
+          const contenu = [...carte.querySelectorAll('.vitrine dd')].filter((x) => x.getClientRects().length)
+            .map((x) => x.getBoundingClientRect().bottom);
+          const rgb = (texte) => {
+            const m = texte.match(/[\d.]+/g)?.map(Number);
+            return m?.length >= 3 ? m.slice(0, 3).map((v) => v / 255 <= .04045 ? v / 255 / 12.92 : ((v / 255 + .055) / 1.055) ** 2.4) : null;
+          };
+          const temoin = document.createElement('i'); temoin.style.cssText = 'position:fixed;visibility:hidden;color:var(--surface)';
+          document.body.append(temoin);
+          const avant = rgb(style.color), fond = rgb(getComputedStyle(temoin).color);
+          temoin.remove();
+          const contraste = avant && fond
+            ? (() => { const l = ([r, g, b]) => .2126 * r + .7152 * g + .0722 * b; const [a, b] = [l(avant), l(fond)].sort((x, y) => y - x); return (a + .05) / (b + .05); })()
+            : 0;
+          return { texte: n.textContent.trim(), position: style.position, alignement: style.textAlign,
+            fond: style.backgroundColor, bordures: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth],
+            centre: Math.abs((r.left + r.right) / 2 - (c.left + c.right) / 2), margeBasse: c.bottom - r.bottom,
+            contenus: contenu.length, contenuBas: Math.max(0, ...contenu), piedHaut: r.top, contraste };
+        });
+        assert.match(pied.texte, /^Dernier relevé il y a /, 'le texte frais annonce le dernier relevé');
+        assert.ok(!['absolute', 'fixed'].includes(pied.position), 'le pied reste dans le flux et ne se superpose pas');
+        assert.equal(pied.alignement, 'center', 'le pied est centré');
+        assert.match(pied.fond, /rgba\([^)]*,\s*0\)$/i, 'le pied garde un fond transparent');
+        assert.ok(pied.bordures.every((largeur) => parseFloat(largeur) === 0), 'le pied est sans cadre');
+        assert.ok(pied.centre <= 1, 'le pied est centré sur la carte');
+        assert.ok(pied.margeBasse >= -1 && pied.margeBasse <= 12, 'le pied reste en bas de la carte');
+        assert.ok(pied.contenus > 0 && pied.contenuBas <= pied.piedHaut + 1, 'les données de la vitrine précèdent le pied');
+        assert.ok(pied.contraste >= 4.5, `le texte garde un contraste lisible en ${colorScheme} (${pied.contraste.toFixed(2)}:1)`);
         assert.equal(await carte(4).locator(':scope > .widget-releve').count(), 0, 'aucune date inventée en absence de mesure');
         const qualification = age > 45_000 ? 'inconnu' : 'perime';
         assert.equal(await carte(1).getAttribute('data-releve'), qualification);
@@ -150,18 +178,17 @@ try {
             .map((e) => [e.name.split('/').at(-1), Math.round(e.duration)]),
         }));
         if (reference) {
-          assert.ok(mesures.incrustations.some((texte) => texte.startsWith('Inconnu')));
-          assert.ok(mesures.incrustations.some((texte) => texte.startsWith('Échec')));
+          assert.ok(mesures.mentions.some(({ texte }) => texte.startsWith('Inconnu')));
+          assert.ok(mesures.mentions.some(({ texte }) => texte.startsWith('Échec')));
         } else {
-          assert.ok(mesures.incrustations.length >= 2, 'les cartes mesurées affichent leur âge');
-          assert.ok(mesures.incrustations.every((i) => i.dedans), 'les mentions restent dans les limites des cartes');
+          assert.ok(mesures.mentions.length >= 2, 'les cartes mesurées affichent leur âge');
+          assert.ok(mesures.mentions.every((i) => i.dedans), 'les mentions restent dans les limites des cartes');
           await carte(3).locator(':scope > .widget-releve').filter({ hasText: /^Échec/ }).waitFor();
-          await carte(4).locator(':scope > .widget-releve').filter({ hasText: /^Collecte indisponible$/ }).waitFor();
-          for (const [i, attendu] of [[3, /^Échec de collecte/], [4, /^Collecte indisponible$/]]) {
-            const description = await carte(i).evaluate((n) => n.getAttribute('aria-describedby').split(' ')
-              .map((id) => document.getElementById(id)?.textContent).join(' '));
-            assert.match(description, attendu);
-          }
+          await carte(4).locator(':scope > .widget-indisponible').waitFor();
+          assert.equal(await carte(4).locator(':scope > .widget-releve').count(), 0, 'le message sans mesure reste seul');
+          const description = await carte(3).evaluate((n) => n.getAttribute('aria-describedby').split(' ')
+            .map((id) => document.getElementById(id)?.textContent).join(' '));
+          assert.match(description, /^Échec de collecte/);
           if (width === 390 && colorScheme === 'light') {
             const etats = await carte(2).evaluate(async (n) => {
               const { marquerReleve } = await import('/app/releve.js');

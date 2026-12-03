@@ -111,8 +111,11 @@ export async function jsonGet(chemin, { signal } = {}) {
     if (r.status === 503 && r.headers?.get('X-Source-Preparation') === '1') erreur.preparation = true;
     throw erreur;
   }
-  const donnees = await r.json();
-  const releve = lireEnteteReleve(r.headers);
+  return joindreReleve(await r.json(), r.headers);
+}
+
+export function joindreReleve(donnees, entetes) {
+  const releve = lireEnteteReleve(entetes);
   if (releve && donnees && typeof donnees === 'object') Object.defineProperty(donnees, RELEVE, { value: releve, configurable: true });
   return donnees;
 }

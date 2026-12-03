@@ -1,3 +1,4 @@
+import { CADENCES } from './cadences-sources.js';
 import { el, RELEVE } from './dom.js';
 
 // Fraîcheur des relevés affichés par les widgets (#493, suite de #496).
@@ -40,7 +41,7 @@ export function dureeDepuis(ms) {
   return h < 48 ? `${h} h` : `${Math.round(h / 24)} j`;
 }
 
-// Texte complet (infobulle) et forme courte visible, qui tient dans un widget 2 × 2.
+// Texte du relevé et libellé court pour un état dégradé.
 export function texteReleve(info, maintenant = Date.now(), { court = false } = {}) {
   if (!info || !info.etat) return '';
   if (!Number.isFinite(info.age)) return 'Collecte indisponible';
@@ -94,7 +95,7 @@ export function marquerReleve(noeud, info, maintenant = Date.now(), source) {
   else releves.delete(cle);
   const releve = choisirReleve(releves, maintenant);
   let mention = noeud.querySelector(':scope > .widget-releve');
-  if (!releve) {
+  if (!releve || !Number.isFinite(releve.age) && noeud.classList?.contains('sans-donnees')) {
     mention?.remove();
     const description = noeud.querySelector(':scope > .description-releve-widget');
     if (description) {
@@ -114,7 +115,7 @@ export function marquerReleve(noeud, info, maintenant = Date.now(), source) {
   const date = dateConnue ? new Date(releve.recu - releve.age) : null;
   const texte = texteReleve(releve, maintenant);
   const valeurVisible = dateConnue
-    ? texteReleve(releve, maintenant, { court: true }) || `Relevé · ${dureeDepuis(releve.age + Math.max(0, maintenant - releve.recu))}`
+    ? texteReleve(releve, maintenant, { court: releve.etat !== 'frais' }) || `Dernier relevé il y a ${dureeDepuis(releve.age + Math.max(0, maintenant - releve.recu))}`
     : texte || 'Collecte indisponible';
   const dateLisible = dateConnue ? dateReleve.format(date) : '';
   const balise = dateConnue ? 'time' : 'span';
@@ -147,13 +148,13 @@ export function marquerReleve(noeud, info, maintenant = Date.now(), source) {
         const texte = texteReleve(dernier, t);
         if (!Number.isFinite(dernier.age) || !Number.isFinite(dernier.recu)) continue;
         const date = new Date(dernier.recu - dernier.age);
-        temps.textContent = texteReleve(dernier, t, { court: true }) || `Relevé · ${dureeDepuis(age)}`;
+        temps.textContent = texteReleve(dernier, t, { court: dernier.etat !== 'frais' }) || `Dernier relevé il y a ${dureeDepuis(age)}`;
         temps.title = `${texte || 'Dernier relevé'} · ${dateReleve.format(date)}`;
         temps.setAttribute('aria-label', `${texte || `Dernier relevé il y a ${dureeDepuis(age)}`} · ${dateReleve.format(date)}`);
         ajouterDescription(carte, dernier, t, date);
       }
       if (!widgetsAvecReleve.size && minuteurReleves) { clearInterval(minuteurReleves); minuteurReleves = undefined; }
-    }, 15_000);
+    }, CADENCES.rapide);
     minuteurReleves?.unref?.();
   }
 }

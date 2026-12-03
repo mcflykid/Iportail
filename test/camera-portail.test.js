@@ -91,7 +91,9 @@ test('caméra embarquée : session, JPEG prioritaire, HLS et MP4 privés, rempla
   }
   assert.deepEqual(evenements, ['démarré']);
   assert.deepEqual(JSON.parse((await lire('/liste')).texte), { cameras: ['chambre', 'entree'] });
-  assert.equal((await lire('')).texte, 'image embarquée');
+  const apercu = await lire('');
+  assert.equal(apercu.texte, 'image embarquée');
+  assert.match(String(apercu.entetes['X-Releve-Age']), /^\d+(?:\.\d+)?$/, 'le JPEG donne l’âge réel de l’image');
   assert.equal((await lire('/entree')).texte, 'JPEG configuré');
   const mp4 = await lire('/chambre/flux');
   assert.equal(mp4.texte, 'mp4 simulé');

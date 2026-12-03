@@ -16,7 +16,7 @@ import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
 import { barreCapacite, chiffreHeros, etat, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
-import { auNettoyage, el, svg, lireReponsePortail, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
+import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
 import { equipementSynology, valeur as valeurEquipement, equipementActualites, equipementActivite } from './widgets-maison.js';
 import { ouvrirDetailMeteo, texteVigilance } from './meteo-detail.js';
 import { lectureIOS } from './widget-lecture.js';
@@ -1819,7 +1819,7 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
   const chargerImage = async () => {
     const r = await lireReponsePortail(chemin, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8_000) });
     if (!r.ok) throw new Error('Caméra indisponible');
-    return r.blob();
+    return joindreReleve(await r.blob(), r.headers);
   };
   const actualiserApercu = async (lire) => {
     if (signal?.aborted || document.hidden || (!signal && dialogueCamera?.open)) return;
