@@ -13,6 +13,8 @@ Le démarrage standard utilise un volume pour les données et le port local 8081
 
 Ouvrez l’administration sur `http://localhost:8081/admin/`, puis [terminez l’assistant et activez le second facteur](#saisir-le-code-et-activer-la-double-authentification). Pour apporter vos accès et réglages depuis une autre installation, [importez votre coffre](#réinstaller-depuis-un-export-du-coffre).
 
+Avec `COOKIE_SECURE=1`, l’assistant exige HTTPS. Ouvrez `/admin/` sur l’[adresse HTTPS de votre profil](#profil-https-avec-caddy). Sur HTTP, Iportail affiche le prérequis et le lien du profil HTTPS fourni. Avec un proxy personnalisé, vérifiez l’adresse du proxy autorisé et la transmission du protocole HTTPS.
+
 Pour faire un essai à côté d’une installation existante, utilisez un autre dossier ou un autre nom de projet et renseignez un port disponible via `PORTAIL_PORT_ADMIN`. Ouvrez une instance via `localhost` et l’autre via `127.0.0.1` pour séparer leurs sessions. Le navigateur partage les cookies entre les ports d’un même hôte. Gardez le même dossier et le même projet lors des mises à jour de cette instance pour retrouver son volume.
 
 ### Réinstaller avec un réseau média existant
@@ -125,10 +127,12 @@ Appliquez ce réglage avec `docker compose up -d`. Le volume de données reste m
 
 ### Créer le compte
 
-Récupérez le code temporaire sur l’ordinateur qui fait tourner Iportail. Suivez l’indication de l’écran d’installation.
+Sur un volume neuf, l’opérateur autorise la création du premier compte en récupérant le code temporaire sur l’ordinateur qui fait tourner Iportail. Le fichier est privé et les journaux de production ne contiennent pas le code.
 
 - Avec `npm run dev`, lisez le fichier `data/runtime/code-installation` ou le fichier `code-installation` dans le dossier défini par `DATA_DIR`.
-- Avec Docker Compose, lisez le fichier protégé dans le volume avec `docker compose exec portail cat /donnees/code-installation`. Sur les versions antérieures qui consignent le code au démarrage, utilisez `docker compose logs portail`.
+- Avec Docker Compose, lisez le fichier protégé dans le volume avec `docker compose exec portail cat /donnees/code-installation`. Avec le profil Caddy du dépôt, utilisez `docker compose -f compose.https.yaml exec portail cat /donnees/code-installation`.
+
+Un seul code est valide à la fois, pendant 15 minutes. Après expiration, la première tentative de saisie renouvelle le fichier. Relisez-le pour récupérer le nouveau code. La confirmation du second facteur invalide le code d’installation et retire son fichier.
 
 #### Saisir le code et activer la double authentification
 
@@ -136,7 +140,7 @@ Récupérez le code temporaire sur l’ordinateur qui fait tourner Iportail. Sui
 2. Ajoutez la clé fournie par l’assistant à votre application d’authentification, puis saisissez le code à six chiffres. Conservez les codes de secours en lieu sûr. Chaque code de secours est utilisable une fois.
 3. Retournez à l’accueil, ouvrez Réglages, choisissez la carte Visiteur et connectez-vous. Configurez les intégrations nécessaires dans Réglages. Le portail fonctionne sur une machine dépourvue de NAS, de domotique et de lecteurs multimédias.
 
-Si l’installation ne s’ouvre pas, vérifiez l’URL, le port et la liste `HOTES_ADMIN`. Si le code a expiré ou si vous avez fermé l’assistant avant la confirmation du second facteur, relancez `npm run dev` ou redémarrez le conteneur avec `docker compose restart portail` pour renouveler le code. Évitez les captures de l’assistant pendant l’affichage de la clé et des codes de secours.
+Si l’installation ne s’ouvre pas, vérifiez l’URL, le port et la liste `HOTES_ADMIN`. Si vous avez fermé l’assistant avant la confirmation du second facteur, relancez `npm run dev` ou redémarrez le conteneur avec `docker compose restart portail`, puis relisez le code. Évitez les captures de l’assistant pendant l’affichage de la clé et des codes de secours.
 
 ### Conserver les données
 
@@ -249,6 +253,8 @@ Pour une supervision Docker facultative, utiliser la socket d’un proxy qui lim
 Démarrer le profil avec `docker compose -f compose.https.yaml up --build -d`, puis ouvrir `https://localhost:8443/admin/`. Le proxy Caddy est le seul service publié, sur la boucle locale. Il émet un certificat via sa propre autorité. Importer le certificat public de cette autorité dans le magasin de confiance du poste client avant la première connexion. Il se trouve dans le conteneur Caddy à `/data/caddy/pki/authorities/local/root.crt`. Conserver le volume Caddy privé, car il contient aussi la clé de cette autorité.
 
 Le portail exige une double authentification et un cookie Secure. Il accepte les requêtes administratives de l’adresse du proxy sur le réseau de transit, avec le `Host` configuré, port inclus. Le contrôle utilise le pair TCP. Seule la sonde de santé peut passer par la boucle locale du portail. Pour employer un autre nom, renseigner `IPORTAIL_ADMIN_HOTE` avec le nom DNS attendu, sans port. Réserver la publication du proxy au réseau d’administration. Utiliser une instance `ROLE=public` distincte pour le site Internet.
+
+Si l’assistant affiche « HTTPS requis » alors que l’adresse commence par `https://`, vérifiez que le proxy transmet `X-Forwarded-Proto: https` après terminaison TLS et que son adresse figure dans `PROXY_AUTORISES` avec `TRUST_PROXY=1`. Le proxy doit fixer cet en-tête d’après la connexion qu’il reçoit.
 
 ## Paramètres
 

@@ -269,6 +269,9 @@ export function creerApplication(opts = {}) {
   const accesLocalSansMotDePasse = (req, ecriture = false) => modeLocalPermis(req, ecriture) && !choixVisiteurLocal(req);
   const proxyFiable = env.TRUST_PROXY === '1';
   const autorises = listeAutorisee(env.PROXY_AUTORISES);
+  const installationSurHttps = (req) => Boolean(req.socket.encrypted)
+    || (proxyFiable && autorises.has(String(req.socket.remoteAddress || '').toLowerCase().replace(/^::ffff:/, ''))
+      && req.headers['x-forwarded-proto'] === 'https');
   // Sans liste d'adresses de confiance (comportement voulu, testé), l'adresse transmise est ignorée : à corriger en production, sinon 5 échecs de n'importe qui bloquent aussi le propriétaire.
   if (proxyFiable && autorises.size === 0) journal('[admin] ATTENTION : TRUST_PROXY=1 sans PROXY_AUTORISES : l’adresse transmise par le tunnel est ignorée (renseignez PROXY_AUTORISES, sinon les échecs de connexion d’Internet bloquent aussi le propriétaire).');
   configurerHsts(cookieSecurise);
@@ -885,6 +888,14 @@ export function creerApplication(opts = {}) {
     const ipComplete = ipClient(req, { proxyFiable, autorises });        // pour le journal et les alertes
     const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
     const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
+    const soumissionInstallation = req.method === 'POST'
+      && ['/admin/api/installer', '/admin/api/installer/confirmer'].includes(chemin);
+    if (soumissionInstallation && cookieSecurise) {
+      if (!installationSurHttps(req)) return repondreJson(res, 403, {
+        erreur: 'HTTPS requis. Ouvrez /admin/ à l’adresse HTTPS de votre installation.',
+      }, { 'Cache-Control': 'no-store' });
+      if (req.headers.origin !== origineAdmin(req)) return repondreErreur(res, 403);
+    }
     const apiPrivee = chemin.startsWith('/admin/api/prive/');
     const changementVerrou = /^\/admin\/api\/prive\/securite\/(verrouiller|deverrouiller)$/.exec(chemin)?.[1];
     const sessionReelle = auth.session(req, {
@@ -1996,7 +2007,8 @@ export function creerApplication(opts = {}) {
           const installation = !session && !ouvert && !auth.configure();
           if (chemin === '/admin/') {
             if (installation || session || ouvert) noterVisite(req, 'Administration', admin);
-            if (installation) return servirAdminWeb(req, res, 'installation.html');
+            if (installation) return servirAdminWeb(req, res,
+              cookieSecurise && !installationSurHttps(req) ? 'installation-https.html' : 'installation.html');
             if (session || ouvert) return servirAdminWeb(req, res, 'index.html', session ? cspAccueilEditeur : cspCamera);
             res.writeHead(303, { Location: '/' });
             return res.end();
