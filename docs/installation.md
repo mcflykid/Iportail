@@ -2,7 +2,7 @@
 
 ## Installer une image publiée
 
-Téléchargez `compose.yaml` dans les fichiers de la release et placez-le dans un dossier dédié. Ce fichier contient la référence exacte de l’image, digest compris. Utilisez Docker Compose 2.24 ou plus récent. Si le registre est privé, connectez-vous d’abord à ce registre avec un compte qui peut lire l’image. La release fournit aussi deux surcharges facultatives : `compose.reseau-media.yaml` pour joindre un réseau Docker existant, et `compose.docker.yaml` pour activer le proxy Docker dédié. Le proxy utilise la même image et le même digest que le portail ; aucun Dockerfile local n’est nécessaire.
+Téléchargez `compose.yaml` dans les fichiers de la release et placez-le dans un dossier dédié. Ce fichier contient la référence exacte de l’image, digest compris. Utilisez Docker Compose 2.24 ou plus récent. Si le registre est privé, connectez-vous d’abord à ce registre avec un compte qui peut lire l’image. Choisissez les surcharges de la release selon votre installation. `compose.domaine.yaml` configure le domaine HTTPS, `compose.reseau-media.yaml` raccorde le portail au réseau média, `compose.docker.yaml` active le proxy Docker et `compose.supervision-hote.yaml` donne accès aux métriques de l’hôte Linux. Le proxy utilise la même image et le même digest que le portail ; aucun Dockerfile local n’est nécessaire.
 
 ```sh
 docker compose pull
@@ -38,7 +38,7 @@ Pour autoriser des origines d’intégration sur cette instance, créez un fichi
 
 ### Installer avec un domaine HTTPS
 
-Placez [`compose.domaine.yaml`](../compose.domaine.yaml) à côté du `compose.yaml` de la release. Renseignez `IPORTAIL_DOMAINE=portail.example.test` dans le fichier `.env` de Compose, avec votre nom DNS complet et sans schéma ni port. Le nom doit pointer vers le serveur Docker et les ports TCP 80 et 443 doivent être disponibles et accessibles pour que Caddy obtienne et renouvelle le certificat public. Utilisez Docker Compose 2.24.4 ou plus récent et Docker Engine 28 ou plus récent avec la publication de ports standard, afin de réserver le port opérateur à la boucle locale. [Documentation Docker sur la publication des ports](https://docs.docker.com/engine/network/port-publishing/).
+Téléchargez `compose.domaine.yaml` et `compose.yaml` depuis la même release et placez-les dans le même dossier. Renseignez `IPORTAIL_DOMAINE=portail.example.test` dans le fichier `.env` de Compose, avec votre nom DNS complet et sans schéma ni port. Le nom doit pointer vers le serveur Docker et les ports TCP 80 et 443 doivent être disponibles et accessibles pour que Caddy obtienne et renouvelle le certificat public. Utilisez Docker Compose 2.24.4 ou plus récent et Docker Engine 28 ou plus récent avec la publication de ports standard, afin de réserver le port opérateur à la boucle locale. [Documentation Docker sur la publication des ports](https://docs.docker.com/engine/network/port-publishing/).
 
 ```sh
 docker compose -f compose.yaml -f compose.domaine.yaml config --quiet

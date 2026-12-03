@@ -22,6 +22,8 @@ test('le bundle publie les overlays réseau et proxy avec la même image épingl
   assert.equal(resultat.status, 0, resultat.stderr);
 
   const compose = await readFile(join(dossier, 'compose.yaml'), 'utf8');
+  const domaine = await readFile(join(dossier, 'compose.domaine.yaml'), 'utf8');
+  assert.equal(domaine, await readFile(new URL('../compose.domaine.yaml', import.meta.url), 'utf8'));
   const reseau = await readFile(join(dossier, 'compose.reseau-media.yaml'), 'utf8');
   const proxy = await readFile(join(dossier, 'compose.docker.yaml'), 'utf8');
   assert.match(compose, new RegExp(`image: "${image}\\@${digest}"`));

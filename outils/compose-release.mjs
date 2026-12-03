@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 
 const args = process.argv.slice(2);
@@ -42,6 +42,7 @@ if (dossierSortie) {
   const sortie = resolve(dossierSortie);
   mkdirSync(sortie, { recursive: true });
   writeFileSync(join(sortie, 'compose.yaml'), composePublie);
+  copyFileSync(new URL('../compose.domaine.yaml', import.meta.url), join(sortie, 'compose.domaine.yaml'));
   writeFileSync(join(sortie, 'compose.reseau-media.yaml'), reseau);
   writeFileSync(join(sortie, 'compose.docker.yaml'), proxyPublie);
   writeFileSync(join(sortie, 'compose.supervision-hote.yaml'), supervision);

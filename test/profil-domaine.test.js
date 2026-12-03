@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:https';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -108,7 +108,7 @@ test('le domaine HTTPS permet la connexion et r√©serve le bootstrap au canal op√
   const cheminCaddy = join(tmp, 'Caddyfile');
   const configCaddy = compose.configs['caddy-domaine'].content
     .replaceAll('$$', '$')
-    .replace('admin off', 'admin off\n\tlocal_certs\n\tauto_https disable_redirects')
+    .replace('admin off', 'admin off\n\tdefault_bind 127.0.0.1\n\tlocal_certs\n\tauto_https disable_redirects')
     .replace('https://{$IPORTAIL_DOMAINE}:443', `https://{$IPORTAIL_DOMAINE}:${publicPort}`)
     .replace('https://localhost:8443', `https://localhost:${operateurPort}`)
     .replaceAll('portail:8081', `127.0.0.1:${premier.port}`);
@@ -145,7 +145,9 @@ test('le domaine HTTPS permet la connexion et r√©serve le bootstrap au canal op√
   const code = (await readFile(join(premier.dossierDonnees, 'code-installation'), 'utf8')).trim();
   const utilisateur = 'recette-domaine';
   const motDePasse = 'mot-de-passe-de-recette-fictif';
-  const installation = await operateur('/admin/api/installer', { corps: { code, utilisateur, motDePasse } });
+  const installation = await operateur('/admin/api/installer', {
+    corps: { code, utilisateur, motDePasse, confirmationMotDePasse: motDePasse },
+  });
   assert.equal(installation.statut, 200);
   const { totp } = JSON.parse(installation.texte);
   const confirmation = await operateur('/admin/api/installer/confirmer', {
@@ -168,9 +170,19 @@ test('le domaine HTTPS permet la connexion et r√©serve le bootstrap au canal op√
   assert.equal((await publicHttps('/admin/app/installation.js', { cookie })).statut, 403);
 
   await app.fermer({ ecoutes: [app.admin] });
+  await cp(premier.dossierDonnees, join(tmp, 'restaure'), { recursive: true });
   await demarrer('premier', premier.port);
   assert.equal(JSON.parse((await publicHttps('/admin/api/etat')).texte).configure, true);
   await assert.rejects(readFile(join(premier.dossierDonnees, 'code-installation')), { code: 'ENOENT' });
+
+  await app.fermer({ ecoutes: [app.admin] });
+  const restaure = await demarrer('restaure', premier.port);
+  assert.equal(JSON.parse((await publicHttps('/admin/api/etat')).texte).configure, true);
+  await assert.rejects(readFile(join(restaure.dossierDonnees, 'code-installation')), { code: 'ENOENT' });
+  assert.equal((await publicHttps('/admin/api/connexion', { corps: { utilisateur, motDePasse } })).statut, 401);
+  // Utiliser le pas suivant accept√© pour √©viter de rejouer le code de confirmation.
+  const code2fa = totpCode(totp.secret, Math.floor(Date.now() / 30_000) + 1);
+  assert.equal((await publicHttps('/admin/api/connexion', { corps: { utilisateur, motDePasse, code2fa } })).statut, 200);
 
   await app.fermer({ ecoutes: [app.admin] });
   await demarrer('volume-neuf', premier.port);

@@ -68,6 +68,9 @@ jobs:
           images=$(docker compose -f "$dossier/compose.yaml" -f "$dossier/compose.reseau-media.yaml" \
             -f "$dossier/compose.docker.yaml" -f "$dossier/compose.supervision-hote.yaml" config --images | sort -u)
           test "$images" = "$ref@$digest"
+          IPORTAIL_DOMAINE=portail.example.test docker compose -f "$dossier/compose.yaml" \
+            -f "$dossier/compose.domaine.yaml" -f "$dossier/compose.reseau-media.yaml" \
+            -f "$dossier/compose.docker.yaml" -f "$dossier/compose.supervision-hote.yaml" config --quiet
       - name: Construire l’image de qualification
         run: docker buildx build --platform linux/amd64 --load --tag iportail:qualification .
       - name: Rejouer l’installation et la recréation avec Compose

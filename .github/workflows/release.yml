@@ -122,8 +122,10 @@ jobs:
             docker compose -f "$dossier/compose.yaml" -f "$dossier/compose.reseau-media.yaml" \
               -f "$dossier/compose.docker.yaml" -f "$dossier/compose.supervision-hote.yaml" config --images | sort -u)
           test "$images" = "$REFERENCE_IMAGE@$DIGEST_IMAGE"
+          IPORTAIL_DOMAINE=portail.example.test docker compose -f "$dossier/compose.yaml" \
+            -f "$dossier/compose.domaine.yaml" config --quiet
           gh release upload "$GITHUB_REF_NAME" "$dossier/compose.yaml" "$dossier/compose.reseau-media.yaml" \
-            "$dossier/compose.docker.yaml" "$dossier/compose.supervision-hote.yaml" --clobber
+            "$dossier/compose.docker.yaml" "$dossier/compose.supervision-hote.yaml" "$dossier/compose.domaine.yaml" --clobber
 
   promotion:
     needs: [image, compose-release]
