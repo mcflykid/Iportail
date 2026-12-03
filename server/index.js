@@ -116,7 +116,7 @@ export function creerApplication(opts = {}) {
   const racineDistribution = opts.racineDistribution ?? join(RACINE, 'distribution');
   const empreinteWeb = empreinteDossiers([join(RACINE, 'web', 'public'), join(RACINE, 'web', 'admin'), ...dossiersInterfaces(racineModules)]);
   // Coffre de clés : adresses et clés saisies dans l'interface, chiffrées dans le dossier de données (jamais dans le rôle public).
-  const camerasEmbarquees = role === 'prive';
+  const camerasEmbarquees = ['prive', 'tout'].includes(role);
   const camerasConfigurees = camerasEmbarquees ? nomsCameras(env, { inclureReserves: true }) : [];
   const portabiliteCoffre = role !== 'public' && charger('./prive/coffre-portable.js');
   if (role !== 'public') opts.diagnosticDemarrage?.phase('coffre');

@@ -239,11 +239,12 @@ test('sans flux embarqué, aucun repli externe, et le rôle public ignore la con
   assert.equal((await requete(publicSeul.publique, '/hls/stream.m3u8', connexion)).statut, 404);
   const essai = creerApplication({ dossierDonnees: join(dossierDonnees, 'essai'), role: 'tout', sources: {},
     env: { GO2RTC_EMBARQUE: '1', CAMERA_CHAMBRE_RTSP: RTSP }, journal() {},
-    creerGo2rtc() { evenements.push('processus en rôle tout'); } });
+    creerGo2rtc: fauxGo2rtc(evenements) });
   t.after(() => essai.arreterCamera());
   essai.admin.emit('listening');
-  assert.equal((await requete(essai.admin, '/flux', session(essai))).statut, 503);
-  assert.deepEqual(evenements, []);
+  await new Promise(setImmediate);
+  assert.equal((await requete(essai.admin, '/chambre', session(essai))).statut, 200);
+  assert.deepEqual(evenements, ['démarré']);
 });
 
 test('la fermeture administrative attend la sortie du sous-processus et le nettoyage de sa configuration', { timeout: 5000 }, async (t) => {
