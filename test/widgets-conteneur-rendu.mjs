@@ -101,8 +101,9 @@ try {
           let etat = null;
           if (point) {
             const p = point.getBoundingClientRect(), lock = carte.querySelector(':scope > .widget-verrou-prive')?.getBoundingClientRect();
+            const stylePoint = getComputedStyle(point); // Taille CSS avant le zoom de la grille.
             etat = { dedans: p.left >= r.left && p.right <= r.right && p.top >= r.top && p.bottom <= r.bottom,
-              petit: p.width <= 11 && p.height <= 11, aria: Boolean(point.getAttribute('aria-label')),
+              petit: parseFloat(stylePoint.width) <= 11 && parseFloat(stylePoint.height) <= 11, aria: Boolean(point.getAttribute('aria-label')),
               chevaucheVerrou: Boolean(lock && p.left < lock.right && p.right > lock.left && p.top < lock.bottom && p.bottom > lock.top) };
           }
           return { nom: carte.querySelector('h3')?.textContent.trim(), taille: `${Math.round(r.width)}×${Math.round(r.height)}`, cellules: cellules.length, rangees,
