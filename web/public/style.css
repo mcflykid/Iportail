@@ -2063,6 +2063,14 @@ button.notification-annonce { align-items: start; }
 .prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .prive-carte.conteneur.carte-riche.petit .riche-mesures > :nth-child(3):last-child { grid-column: 1 / -1; }
 .prive-carte.conteneur.carte-riche .metriques.metriques-service.riche-mesures[data-grille="six"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* Dans un grand widget étroit, la hauteur permet trois rangées sans écourter les mesures. */
+@container (max-width: 264px) {
+  .prive-carte.conteneur.carte-riche.haut .metriques.metriques-service.riche-mesures[data-grille="six"],
+  .prive-carte.conteneur.large.haut .liste-api > .metriques-service {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures[data-grille="compteur"] { grid-template-columns: minmax(0, 1fr); }
 .prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures[data-grille="compteur"] .metrique > b { font-size: 33px; }
 .prive-carte.conteneur.carte-riche .metriques.metriques-service.riche-mesures > .metrique { padding: 3px 4px; }

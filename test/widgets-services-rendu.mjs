@@ -140,6 +140,14 @@ for (const theme of ['clair', 'sombre']) {
     if (service === 'seerr' && h === 4) {
       verifie(n.querySelector('.riche-ligne:not([hidden])'), contexte + ' · demandes lisibles');
     }
+    if (h >= 4 && ['prowlarr', 'qbittorrent'].includes(service)) {
+      const grille = serviceVisible(n);
+      const colonnes = grille ? getComputedStyle(grille).gridTemplateColumns.split(' ').length : 0;
+      const estProwlarr = service === 'prowlarr';
+      verifie(colonnes === (cellule === 62 ? 2 : estProwlarr ? 3 : 4), contexte + ' · colonnes des mesures');
+      verifie(grille?.querySelectorAll('.metrique:not([hidden])').length === (estProwlarr ? 6 : 4),
+        contexte + ' · toutes les mesures visibles');
+    }
     const limites = n.getBoundingClientRect();
     for (const mesure of n.querySelectorAll('.metrique > *, .riche-ligne > *, .telechargement, .riche-pages, .pages-liste')) {
       if (mesure.closest('[hidden]')) continue;
