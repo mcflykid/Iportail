@@ -22,6 +22,9 @@ import { CLE_MENTIONS, LIMITE_MENTIONS_ENCODEES, lireMentionsLocales, mentionsEn
 import { CLE_CONNECTEURS, LIMITE_CONNECTEURS_ENCODES, connecteursValides, lireConnecteursLocaux } from './coffre-connecteurs.js';
 import { CLE_FICHES_FILAMENT, LIMITE_FICHES_ENCODEES, fichesFilamentValides } from './coffre-filaments.js';
 
+import { origineService } from './sources/destinations.js';
+
+const CLE_ORIGINES_IMPORTEES = 'ORIGINES_COFFRE_INTERNES';
 const NOM = /^[A-Z][A-Z0-9_]{2,63}$/;
 const FLUX_CAMERA = /^CAMERA_(?!LISTE_RTSP$|FLUX_RTSP$)[A-Z][A-Z0-9_]{0,23}_RTSP$/;
 const SUFFIXES = /_(URL|API_KEY|KEY|TOKEN|USERNAME|PASSWORD|ACCOUNT_ID|TUNNEL_ID)$/;
@@ -36,7 +39,7 @@ export const MAX_VALEURS_HORS_COMPTE = 200;
 function verifierPlace(valeurs, nom) {
   const placeCompte = Number(nom === CLE_COMPTE_ADMIN || valeurs.has(CLE_COMPTE_ADMIN));
   const placeDisposition = Number(nom === CLE_DISPOSITION || valeurs.has(CLE_DISPOSITION));
-  if (!valeurs.has(nom) && valeurs.size >= MAX_VALEURS_HORS_COMPTE + placeCompte + placeDisposition) {
+  if (!valeurs.has(nom) && valeurs.size - Number(valeurs.has(CLE_ORIGINES_IMPORTEES)) >= MAX_VALEURS_HORS_COMPTE + placeCompte + placeDisposition) {
     throw new Error('Coffre plein');
   }
 }
@@ -108,7 +111,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
   const autorisees = new Set(variablesAutorisees);
   const revisions = new Map(variablesVersionnees.map(nom => [nom, 0]));
   const valide = (nom) => typeof nom === 'string' && NOM.test(nom) && !variableRetiree(nom) &&
-    nom !== CONTEXTE_AIDOT && nom !== CLE_MATERIEL_ATELIER3D && !STOCKAGE_AIDOT.has(nom) && !STOCKAGE_JOURNAL.has(nom) &&
+    nom !== CONTEXTE_AIDOT && nom !== CLE_MATERIEL_ATELIER3D && nom !== CLE_ORIGINES_IMPORTEES && !STOCKAGE_AIDOT.has(nom) && !STOCKAGE_JOURNAL.has(nom) &&
     (SUFFIXES.test(nom) || FLUX_CAMERA.test(nom) || Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) || autorisees.has(nom));
   const chemins = cheminsDonnees(dossier);
   const { coffre: fichier, coffreIllisible, atelierCompte, disposition, atelier } = chemins;
@@ -161,7 +164,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
     valeurs = new Map();
   }
 
-  function ecrireLot(entrees, { interne = false, materiel } = {}) {
+  function ecrireLot(entrees, { interne = false, materiel, origines = [] } = {}) {
     const prochaines = new Map(valeurs);
     let aEcrire = false;
     for (const [nom, valeur] of entrees) {
@@ -182,6 +185,22 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
       } else if (prochaines.delete(nom)) {
         aEcrire = true;
       }
+    }
+    if (origines.length) {
+      const fusion = new Map(Object.entries(valeurs.get(CLE_ORIGINES_IMPORTEES) ?? {}));
+      for (const { variable, origine } of origines) {
+        const camera = FLUX_CAMERA.test(variable);
+        const protocoles = camera ? ['rtsp:', 'rtsps:'] : undefined;
+        if (!valide(variable) || (!camera && !variable.endsWith('_URL')) || typeof origine !== 'string' ||
+            origineService(origine, protocoles) !== origine || origineService(prochaines.get(variable), protocoles) !== origine) {
+          throw new Error('Origine importée invalide');
+        }
+        if (fusion.has(variable) && fusion.get(variable) !== origine) throw new Error('Origine déjà approuvée');
+        fusion.set(variable, origine);
+      }
+      if (fusion.size > MAX_VALEURS_HORS_COMPTE) throw new Error('Trop d’origines importées');
+      prochaines.set(CLE_ORIGINES_IMPORTEES, Object.fromEntries(fusion));
+      aEcrire = true;
     }
     if (materiel !== undefined) {
       validerMaterielAtelier3d(materiel);
@@ -227,10 +246,10 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
       ecrireLot([], { materiel });
     },
     etatImport: etatImportMateriel,
-    importer(entrees, materiel) {
+    importer(entrees, materiel, origines) {
       validerMaterielAtelier3d(materiel);
       if (etatImportMateriel(materiel) !== 'ajouts') throw new Error('Matériel client déjà configuré');
-      ecrireLot(entrees, { materiel });
+      ecrireLot(entrees, { materiel, origines });
     },
   });
   const contexteHistorique = nom => {
@@ -278,7 +297,7 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
       synchroniserDossier(fichier);
     },
   });
-  const interne = nom => nom === CLE_MATERIEL_ATELIER3D || STOCKAGE_AIDOT.has(nom) || STOCKAGE_JOURNAL.has(nom);
+  const interne = nom => nom === CLE_MATERIEL_ATELIER3D || nom === CLE_ORIGINES_IMPORTEES || STOCKAGE_AIDOT.has(nom) || STOCKAGE_JOURNAL.has(nom);
   return {
     nomValide: valide,
     relireReglage: (nom) => Object.hasOwn(REGLAGES_PRIVES_COFFRE, nom) ? lireValeurs().get(nom) : undefined,
@@ -318,5 +337,10 @@ export function creerCoffre({ dossier, env = process.env, journal = () => {}, va
       ecrireLot([[nom, valeur]]);
     },
     ecrireLot: (entrees) => ecrireLot(entrees),
+    importerLot: (entrees, origines) => ecrireLot(entrees, { origines }),
+    origineImportee: nom => {
+      const origines = valeurs.get(CLE_ORIGINES_IMPORTEES);
+      return origines && Object.hasOwn(origines, nom) ? origines[nom] : undefined;
+    },
   };
 }

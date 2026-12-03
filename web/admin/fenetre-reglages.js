@@ -1361,19 +1361,28 @@ export function creerFenetre(ctx) {
       const apercu = ligne({ titre: 'Vérifier le fichier', accent: true, onclick: () => agir('apercu') });
       const importer = ligne({ titre: 'Restaurer le coffre', accent: true, onclick: () => agir('importer') });
       const boutons = { exporter, apercu, importer };
+      const confirmation = el('input', { type: 'checkbox' });
+      const origines = el('div', { classe: 'ios-pied' });
+      const reinitialiserApercu = () => {
+        selection = undefined;
+        confirmation.checked = false;
+        origines.replaceChildren();
+      };
       const nombreValeurs = nombre => nombre + (nombre > 1 ? ' valeurs' : ' valeur');
       const actualiser = () => {
         exporter.disabled = enCours; // raison-78: coffre-en-cours
         apercu.disabled = enCours || !fichier.files.length; // raison-78: coffre-fichier-requis
-        importer.disabled = enCours || !selection; // raison-78: coffre-apercu-requis
+        const attendApprobation = Boolean(selection?.originesAApprouver?.length) && !confirmation.checked;
+        importer.disabled = enCours || !selection || attendApprobation; // raison-78: coffre-apercu-requis
       };
+      confirmation.addEventListener('change', actualiser);
       fichier.addEventListener('change', () => {
-        selection = undefined;
+        reinitialiserApercu();
         bilan.textContent = '';
         actualiser();
       });
       async function agir(action) {
-        if (enCours) return;
+        if (enCours || (action === 'importer' && importer.disabled)) return;
         const motDePasse = actuel.value;
         const saisie = phrase.value;
         if (!motDePasse || [...saisie].length < 12) {
@@ -1396,8 +1405,11 @@ export function creerFenetre(ctx) {
         try {
           const corps = { motDePasse, phrase: saisie };
           if (action !== 'exporter') corps.archive = await choisi.text();
-          if (action === 'importer') corps.empreinte = selection.empreinte;
-          selection = undefined;
+          if (action === 'importer') {
+            corps.empreinte = selection.empreinte;
+            corps.originesApprouvees = confirmation.checked;
+          }
+          reinitialiserApercu();
           const r = await api('prive/coffre/' + action, { method: 'POST', corps });
           if (!r.ok) {
             bilan.textContent = r.donnees?.erreur || (r.statut === 429 ? 'Trop de tentatives. Réessayez plus tard.' : 'Opération impossible.');
@@ -1412,8 +1424,15 @@ export function creerFenetre(ctx) {
             const livres = nombreValeurs(r.donnees.nombre) + ' dans le fichier. Conservez la phrase de passe séparément.';
             bilan.textContent = omissions ? livres + ` Connecteurs laissés sur cette installation : ${omissions.definitions} définition(s), ${omissions.acces} accès.` : livres;
           } else if (action === 'apercu') {
-            const { ajouts, identiques, conflits, conserves } = r.donnees;
-            if (!conflits.length) selection = r.donnees;
+            const { ajouts, identiques, conflits, conserves, originesAApprouver } = r.donnees;
+            if (!conflits.length) {
+              selection = r.donnees;
+              if (originesAApprouver?.length) origines.replaceChildren(
+                el('p', { texte: 'Origines à approuver pour la restauration' }),
+                el('ul', {}, ...originesAApprouver.map(({ variable, origine }) => el('li', { texte: variable + ' · ' + origine }))),
+                el('label', { classe: 'ios-ligne' }, confirmation, ' J’autorise Iportail à utiliser ces origines.'),
+              );
+            }
             bilan.textContent = [
               ajouts.length + ' à restaurer' + (ajouts.length ? ' (' + ajouts.join(', ') + ')' : ''),
               identiques.length + ' déjà présentes',
@@ -1436,7 +1455,7 @@ export function creerFenetre(ctx) {
       actualiser();
       const commandesCoffre = [
         champLigne('Phrase de passe de l’archive', phrase), exporter,
-        champLigne('Archive à restaurer', fichier), apercu, importer, bilan,
+        champLigne('Archive à restaurer', fichier), apercu, origines, importer, bilan,
       ];
       const sauvegarde = groupe('Coffre', [champLigne('Mot de passe actuel', actuel), ...commandesCoffre],
         'Le mot de passe actuel et la phrase de passe sont demandés avant chaque opération.');

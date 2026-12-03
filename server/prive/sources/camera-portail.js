@@ -93,7 +93,7 @@ export function creerCamerasPortail({ env, envImages = env, coffre, cameras, emb
       try { adresse = valeur.trim() ? adresseRtsp(valeur) : ''; }
       catch { return 400; }
       const cle = cleRtsp(nom);
-      if (adresse && !origineAutorisee(env, cle, adresse, ['rtsp:', 'rtsps:'])) return 400;
+      if (adresse && !origineAutorisee(env, cle, adresse, ['rtsp:', 'rtsps:'], coffre.origineImportee?.(cle))) return 400;
       const precedente = lireRtsp(nom);
       const effective = adresse || env[cle];
       if (effective && camerasConnues.filter((id) => id !== nom && lireRtsp(id)).length >= 8) return 400;

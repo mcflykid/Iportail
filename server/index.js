@@ -1660,7 +1660,7 @@ export function creerApplication(opts = {}) {
             return repondreJson(res, 200, await coffrePortable.apercu(c.archive, c.phrase, secret), entetes);
           }
           const { ajouts, identiques } = await coffrePortable.importer(c.archive, c.phrase, c.empreinte, secret,
-            () => sessionDeverrouillee(req));
+            () => sessionDeverrouillee(req), c.originesApprouvees);
           journal('[admin] coffre importé (' + ajouts.length + ' ajouts).');
           return repondreJson(res, 200, { ajouts: ajouts.length, identiques: identiques.length }, entetes);
         } catch (e) {

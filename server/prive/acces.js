@@ -2,7 +2,7 @@
 // Les clés ne sortent jamais : l'interface voit seulement « enregistrée dans le coffre », « fournie par le serveur » ou « absente ».
 import { VARIABLES_SALONS_DISCORD } from '../supervision/webhooks.js';
 export { VARIABLES_SALONS_DISCORD };
-import { origineAutorisee, origineService } from './sources/destinations.js';
+import { origineAutorisee, origineFixee, origineService } from './sources/destinations.js';
 import { CLE_LIAISON_XBOX, modeXbox } from './sources/xbox-native.js';
 import { LIMITE_JETON_LIAISON_XBOX } from './coffre.js';
 import { familleAdresseAppleTv, portAppleTv } from './sources/appletv-native.js';
@@ -92,12 +92,16 @@ export function creerEnvironnementPrive(env, coffre) {
   if (!coffre) return env;
   return new Proxy(env, { get(cible, cle) {
     if (typeof cle !== 'string') return cible[cle];
+    if (cle.endsWith('_ORIGINES')) {
+      const variable = cle.slice(0, -'_ORIGINES'.length);
+      if (!origineFixee(cible, variable)) return coffre.origineImportee?.(variable) ?? cible[cle];
+    }
     if (nomSecretServeur(cle, cible)) return cible[cle];
     const valeur = coffre.lire(cle);
     if (cle === 'QBITTORRENT_URL' && nomSecretServeur('QBITTORRENT_API_KEY', cible) && cible.QBITTORRENT_URL && valeur !== undefined &&
         origineService(cible.QBITTORRENT_URL) !== origineService(valeur)) return undefined;
     if (valeur === undefined) return cible[cle];
-    if (VARIABLES_ADRESSES.has(cle) && !origineAutorisee(cible, cle, valeur)) return undefined;
+    if (VARIABLES_ADRESSES.has(cle) && !origineAutorisee(cible, cle, valeur, undefined, coffre.origineImportee?.(cle))) return undefined;
     return valeur;
   } });
 }
@@ -214,7 +218,7 @@ export function creerAcces({ coffre, env = process.env }) {
       const final = new Map(entrees);                              // dernière valeur de chaque variable (une suppression l'emporte)
       const nouvelle = defUrl && final.get(defUrl.variable);
       if (nouvelle) {
-        if (!origineAutorisee(env, defUrl.variable, nouvelle)) throw refus('Origine non autorisée pour ce service par le serveur.');
+        if (!origineAutorisee(env, defUrl.variable, nouvelle, undefined, coffre.origineImportee?.(defUrl.variable))) throw refus('Origine non autorisée pour ce service par le serveur.');
         const ancienne = coffre.lire(defUrl.variable) ?? env[defUrl.variable];
         if (!ancienne || origine(ancienne) !== origine(nouvelle)) {
           for (const d of secretsLies(defs)) {

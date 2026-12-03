@@ -138,7 +138,7 @@ export function creerGo2rtcPortail({ env = process.env, coffre, cameras, journal
     if (!NOM.test(nom)) throw note(503);
     const cle = 'CAMERA_' + nom.toUpperCase() + '_RTSP';
     const adresse = coffre?.lire(cle) ?? env[cle];
-    return [nom, origineAutorisee(env, cle, adresse, ['rtsp:', 'rtsps:']) ? adresse : undefined];
+    return [nom, origineAutorisee(env, cle, adresse, ['rtsp:', 'rtsps:'], coffre?.origineImportee?.(cle)) ? adresse : undefined];
   }).filter(([, adresse]) => adresse));
   if (!Object.keys(sources).length) return null;
   // Le binaire amont suit les réponses RTSP 301/302 et peut retransmettre les identifiants.
