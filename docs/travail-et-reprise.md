@@ -7,7 +7,7 @@
 - Iportail est en alpha privée avec des versions `0.x`. Le dépôt et le tableau restent privés. Les releases GitHub de cette phase sont marquées comme préversions lorsqu’elles sont publiées. La bêta intervient lorsque l’ouverture approche et que l’installation, la recette et le retour arrière ont été éprouvés. La première ouverture publique correspond à la version `1.0.0` et relève d’une décision explicite du propriétaire.
 - Les canaux stable et développement définissent comment installer une version. Le stade alpha, bêta ou public définit la maturité du projet. Nexus suit le canal développement seulement après qualification de la version et autorisation d’exploitation. Publier aux étapes utiles, à une cadence compatible avec les offres gratuites. Éviter la publication à chaque commit et les automatisations qui entraînent des frais.
 - Travailler sur une branche dédiée et proposer une PR à `main`. Vérifier les tests et la revue sur le même SHA publié. Un commit intégré sur `main` est à signaler comme tel. Annoncer une version déployée après vérification sur l’instance autorisée.
-- Consolider les bugs et tickets dans l’issue de référence. Relier les doublons, conserver leurs éléments de preuve utiles et indiquer la raison de leur clôture. Garder les tickets fermés dans l’historique. Le propriétaire organise le tableau privé.
+- Le propriétaire organise le tableau privé.
 
 ## Cadrer une mission d’agent
 
@@ -33,7 +33,6 @@ Garder la visibilité privée du dépôt, du tableau et des preuves. Les accès,
 ## Utiliser GitHub
 
 - Depuis [#595](https://github.com/mcflykid/Iportail/issues/595), ouvrir le tableau privé et filtrer par **Chantier** et **État**. Dans **Issues**, lire le jalon, les labels, le statut, les dépendances et la discussion. Dans **Pull requests**, lire les commits et relever le SHA de tête. Parcourir **Conversation**, **Files changed** et **Checks** pour retrouver les décisions, les fils de revue et les résultats de CI.
-- Chercher une issue existante avant d’en ouvrir une. Ouvrir ou compléter l’issue depuis **Issues** avec une reproduction fictive, le résultat attendu et une preuve expurgée. Relier la PR avec le numéro de l’issue dans sa description et y consigner le SHA testé, les commandes, les résultats et la relecture. Employer la clôture automatique uniquement quand les critères vérifiés seront remplis par la fusion. Garder l’issue ouverte si une recette ou une preuve manque.
 - Pour une mise à jour confiée par le propriétaire, renseigner **Chantier** et **État** dans le tableau. Passer en relecture avec le lien de la PR et son SHA publié. Passer à **Prêt à intégrer** quand tests, revue et protections sont vérifiés sur ce SHA. Consigner le passage **Sur main · à vérifier** après une fusion constatée si une recette reste attendue. Passer à **Terminé** quand les critères de l’issue sont vérifiés et préciser l’état du déploiement et de la recette réelle.
 
 L’interface, un connecteur autorisé ou la CLI peuvent servir au même suivi. Depuis le dépôt, ces commandes `gh` donnent les détails visibles dans les issues, les PR et le tableau. Renseigner les variables du projet et de la PR avec leurs références GitHub.
@@ -45,6 +44,14 @@ gh project item-list "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --limit 100 --fo
 ````
 
 L’accès à GitHub Projects se gère séparément de l’accès au dépôt. Utiliser les droits minimaux, en lecture pour consulter et en écriture pour les mises à jour confiées. Garder jetons et secrets hors des commandes partagées, documents et journaux. Si le tableau est inaccessible, consigner le suivi dans le ticket ou la PR autorisée et signaler la mise à jour manquante.
+
+## Rédiger les issues, les PR et les jalons
+
+- **Issue.** Chercher une issue existante. Nommer la zone et le symptôme ou le résultat, par exemple « Réglages · retrouver la taille du Dock ». Indiquer le contexte et la version si elle est connue, le résultat observé et attendu, les étapes reproductibles sur données fictives, les critères vérifiables et la preuve disponible. Pour une amélioration, remplacer la reproduction par le parcours à vérifier. Utiliser un extrait expurgé, une commande reproductible ou un lien vers un test. Garder données réelles, secrets, adresses, détails d’installation et liens privés hors du texte, des captures et des journaux joints.
+- **Tri.** Dans Issues, utiliser l’état ouvert ou fermé et les labels existants `à confirmer`, `bloqué` ou `sur main` lorsque ces états s’appliquent. Filtrer la priorité avec un seul label parmi `priorité haute`, `priorité normale` et `priorité basse`. Ajouter le type et le domaine avec les labels existants. Attribuer le jalon de livraison convenu lorsque la cible est établie.
+- **PR.** Nommer le changement observable et lier l’issue de référence dans le corps. Décrire le changement, les impacts sur le comportement, les données ou l’installation selon le cas, et le périmètre à relire. Donner le SHA complet testé, les commandes, résultats et contrôles restants, puis les relectures sur ce SHA. Réserver `Closes #…` aux critères couverts par la fusion. Garder l’issue ouverte si une recette ou une preuve reste attendue.
+- **Jalon.** Examiner les jalons existants avant de proposer un jalon de version ou de stade. Nommer la cible et préciser dans sa description les critères d’entrée et de sortie. À l’entrée, les issues retenues ont un périmètre, des dépendances et une preuve attendue. À la sortie, vérifier leurs critères et consigner le SHA intégré, les tests et la revue. Pour l’alpha, indiquer les parcours retenus et leurs limites. Pour la bêta, vérifier l’installation, la recette et le retour arrière. Pour `1.0.0`, vérifier les critères d’ouverture et consigner la décision du propriétaire. Toute issue reportée garde sa justification et rejoint une cible existante lorsqu’elle est convenue.
+- **Doublon.** Reporter dans l’issue de référence le constat, les critères, les décisions et les preuves encore utiles, avec le numéro d’origine. Conserver les liens entrants en gardant le ticket source accessible. Lui ajouter le label `doublon`, le fermer avec un renvoi explicite vers l’issue de référence et y laisser sa discussion.
 
 ## Répartir le travail et les relectures
 
