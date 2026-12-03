@@ -23,8 +23,7 @@ const types = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
 
 // 364 jours fictifs se terminant aujourd'hui (Paris), valeurs reproductibles.
 function agregat() {
-  const jour = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date());
-  const fin = new Date(jour + 'T00:00:00Z');
+  const fin = new Date('2026-12-02T00:00:00Z');
   const jours = Array.from({ length: 364 }, (_, i) => {
     const d = new Date(fin); d.setUTCDate(d.getUTCDate() - 363 + i);
     const lectures = (i * 7) % 5;
@@ -33,7 +32,7 @@ function agregat() {
   return { demo: false, total: jours.reduce((t, j) => t + j.lectures, 0), jours };
 }
 
-// Une configuration par moteur passe par une vraie réponse « en préparation » (503 + Retry-After), relue après 5 s.
+// Une configuration par moteur vérifie l'attente de 15 s (#608) et la mention de panne dans le titre (#596).
 const PREPARATION = 'tablette-clair';
 let rendus = 0;
 for (const moteur of [chromium, webkit]) {
@@ -44,6 +43,7 @@ for (const moteur of [chromium, webkit]) {
         const contexte = [moteur.name(), ecran, theme].join('-');
         const preparation = ecran + '-' + theme === PREPARATION;
         const page = await navigateur.newPage({ viewport: { width, height }, colorScheme, hasTouch: ecran !== 'bureau' });
+        await page.clock.install({ time: new Date('2026-12-02T12:00:00Z') });
         const erreurs = [];
         page.on('pageerror', (erreur) => erreurs.push(erreur.message));
         let liberer, appels = 0;
@@ -56,12 +56,12 @@ for (const moteur of [chromium, webkit]) {
           if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body:
             '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">'
             + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><body class="' + (theme === 'sombre' ? 'sombre' : '') + '">'
-            + '<main style="position:relative;display:grid;justify-items:start;gap:12px;padding:12px"></main></body></html>' });
+            + '<main id="pages" style="position:relative;display:grid;justify-items:start;gap:12px;padding:12px"></main></body></html>' });
           if (url.pathname.startsWith('/api/widget/classement')) {
             appelsClassement.push(url.pathname);
             if (preparation && appelsClassement.length === 1) {
               return route.fulfill({ status: 503, json: { erreur: 'Indisponible' },
-                headers: { 'Retry-After': '1', 'X-Source-Preparation': '1', 'Cache-Control': 'no-store' } });
+                headers: { 'Retry-After': '15', 'X-Source-Preparation': '1', 'Cache-Control': 'no-store' } });
             }
             await retenue;
             return route.fulfill({ json: classementFictif(url.pathname.endsWith('/11') ? 11 : 12) });
@@ -70,10 +70,12 @@ for (const moteur of [chromium, webkit]) {
             appels++;
             if (preparation && appels === 1) {
               return route.fulfill({ status: 503, json: { erreur: 'Indisponible' },
-                headers: { 'Retry-After': '1', 'X-Source-Preparation': '1', 'Cache-Control': 'no-store' } });
+                headers: { 'Retry-After': '15', 'X-Source-Preparation': '1', 'Cache-Control': 'no-store' } });
             }
             await retenue;   // premier chargement lent : la réponse attend la capture de l'état neutre
-            return route.fulfill({ json: agregat() });
+            const headers = { 'X-Releve-Age': '0', 'X-Releve-Cycle': '600' };
+            if (preparation && appels === 3) Object.assign(headers, { 'X-Releve-Echec': '1', 'X-Releve-Age': '660' });
+            return route.fulfill({ json: agregat(), headers });
           }
           const prefixe = Object.keys(chemins).find((p) => url.pathname.startsWith(p));
           if (prefixe && /^\/[a-z/.-]+\.(js|css|svg)$/.test(url.pathname)) {
@@ -84,6 +86,8 @@ for (const moteur of [chromium, webkit]) {
           return route.fulfill({ status: 404 });
         });
         await page.goto(origine);
+        const premiereReponse = preparation && Promise.all(['/historique', '/classement'].map((suffixe) =>
+          page.waitForResponse((rep) => rep.status() === 503 && rep.url().endsWith(suffixe))));
         await page.evaluate(async ({ tailles, cellule }) => {
           const { fabriquerWidget } = await import('/app/widgets.js');
           for (const [w, h, nom, type] of tailles) {
@@ -102,9 +106,18 @@ for (const moteur of [chromium, webkit]) {
           }
         }, { tailles, cellule });
         if (preparation) {
-          await page.waitForFunction(() => document.querySelector('.carte.historique') && performance.now() > 0);
-          for (let i = 0; i < 50 && appels < 1; i++) await page.waitForTimeout(50);
-          await page.waitForTimeout(200);   // la réponse 503 « en préparation » est traitée
+          await premiereReponse;
+          await page.clock.runFor(6_000);
+          await page.evaluate(() => {
+            for (const hidden of [true, false]) {
+              Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+              document.dispatchEvent(new Event('visibilitychange'));
+            }
+            delete document.hidden;
+          });
+          await page.clock.runFor(500);
+          assert.equal(appels, 1, contexte + ' · aucune relance anticipée');
+          assert.equal(await page.locator('.carte.historique[data-releve="echec"]').count(), 0, contexte);
         }
 
         // 1. État neutre : « Chargement… » dans chaque carte, ni grille, ni légende, ni alerte.
@@ -122,7 +135,8 @@ for (const moteur of [chromium, webkit]) {
 
         // 2. Agrégat reçu : 52 semaines, légende visible, plus de « Chargement… ».
         liberer();
-        await page.locator('.chaleur i').nth(51).waitFor({ timeout: preparation ? 12_000 : 5_000 });
+        if (preparation) await page.clock.runFor(10_000);
+        await page.locator('.chaleur i').nth(51).waitFor({ timeout: 5_000 });
         await page.locator('.plex-semaine .plex-barre').first().waitFor();
         await page.locator('.carte.classement .rangs li').first().waitFor();
         // Flèche « mois précédent » : une seule lecture du mois choisi, rendu sans état vide intermédiaire.
@@ -147,7 +161,18 @@ for (const moteur of [chromium, webkit]) {
         for (const carte of rendu.slice(1)) assert.equal(carte.chargement, false, contexte);
         assert.equal(await page.locator('.carte.classement .rangs li').count(), 5, contexte + ' · classement (5 rangs en 4 × 4)');
         assert.equal(await page.locator('.carte.classement.hors-ligne').count(), 0, contexte);
-        if (preparation) assert.equal(appels, 2, contexte + ' · relue après la préparation, une seule fois');
+        if (preparation) {
+          assert.equal(appels, 2, contexte + ' · relue après la préparation, une seule fois');
+          await page.clock.fastForward(601_000);
+          const carte = page.locator('.carte.historique').first();
+          const mention = carte.locator('header h3 .etat-releve-widget');
+          await mention.waitFor();
+          assert.equal(await mention.textContent(), 'Échec', contexte);
+          assert.equal(await carte.locator('.description-releve-widget').textContent(), 'Échec de collecte · relevé de il y a 11 min', contexte);
+          assert.equal(await carte.locator('.chaleur i').count(), 52, contexte);
+          assert.equal(await carte.locator('.chaleur-legende').isVisible(), true, contexte);
+          assert.equal(await carte.locator('.widget-releve').count(), 0, contexte + ' · pas de pastille superposée');
+        }
         if (dossier) await page.locator('main').screenshot({ path: join(dossier, contexte + '.png') });
         assert.deepEqual(erreurs, [], contexte);
         // Vue publique : le widget ne lit que les routes publiques de widgets, jamais une route privée.
