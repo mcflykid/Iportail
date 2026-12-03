@@ -157,18 +157,30 @@ try {
         await expect(consoleMoyen.locator('.appareil-profil')).toContainText('Joueur de démo');
         await expect(consoleMoyen.locator('.console-infos')).toContainText('Aujourd’hui');
         await expect(consoleMoyen.locator('.appareil-details time').first()).toHaveAttribute('aria-label', /Dernière connexion/);
-        await expect(consoleMoyen.locator('.console-logo')).toBeVisible();
+        await expect(consoleMoyen.locator('header h3')).toHaveText('PlayStation');
+        const iconePlayStation = await consoleMoyen.locator('header h3').evaluate((e) => {
+          const icone = getComputedStyle(e, '::before');
+          return { largeur: icone.width, hauteur: icone.height, image: icone.backgroundImage };
+        });
+        assert.ok(Math.abs(parseFloat(iconePlayStation.largeur) - 18) < .1
+          && Math.abs(parseFloat(iconePlayStation.hauteur) - 18) < .1 && iconePlayStation.image !== 'none',
+          'le titre conserve le nom accessible avec l’icône couleur de PlayStation: ' + JSON.stringify(iconePlayStation));
         await expect(page.locator('[data-id="xbox"] .appareil-historique')).toBeVisible();
         await expect(page.locator('[data-id="tv"] .appareil-titre')).toHaveText('Vidéo de démonstration');
         for (const carte of [consoleMoyen]) {
           const mesure = await carte.evaluate((e) => ({
             titre: getComputedStyle(e.querySelector('h3')).fontSize,
-            logo: getComputedStyle(e.querySelector('.console-logo')).filter,
+            icone: (() => {
+              const style = getComputedStyle(e.querySelector('h3'), '::before');
+              return { largeur: style.width, hauteur: style.height, image: style.backgroundImage };
+            })(),
             contenu: e.querySelector('.appareil-corps').getBoundingClientRect().bottom,
             limite: e.getBoundingClientRect().bottom,
           }));
           assert.ok(parseFloat(mesure.titre) >= 11 && parseFloat(mesure.titre) <= 15);
-          assert.equal(mesure.logo, 'none');
+          assert.ok(Math.abs(parseFloat(mesure.icone.largeur) - 18) < .1
+            && Math.abs(parseFloat(mesure.icone.hauteur) - 18) < .1, JSON.stringify(mesure.icone));
+          assert.notEqual(mesure.icone.image, 'none');
           assert.ok(mesure.contenu <= mesure.limite, JSON.stringify(mesure));
         }
         await page.screenshot({ animations: 'disabled', path: join(images, nom + '-appareils.png') });
