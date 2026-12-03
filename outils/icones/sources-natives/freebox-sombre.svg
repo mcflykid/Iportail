@@ -1,6 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Pictogramme recadré et réencodé depuis la source créditée. -->
   <defs><linearGradient id="fond" x2="0" y2="1"><stop stop-color="#602626"/><stop offset="1" stop-color="#351515"/></linearGradient></defs>
   <rect width="1024" height="1024" fill="url(#fond)"/>
-  <g id="pictogramme-freebox"/>
+  <g id="routeur" fill="none" stroke="#fff4ef" stroke-width="42" stroke-linecap="round">
+    <path d="M383 378a183 183 0 0 1 258 0M443 438a98 98 0 0 1 138 0"/>
+    <path d="M302 512h420a54 54 0 0 1 54 54v74a54 54 0 0 1-54 54H302a54 54 0 0 1-54-54v-74a54 54 0 0 1 54-54z"/>
+    <path d="M333 603h88m70 0h44"/>
+    <path d="M707 603a22 22 0 1 1-44 0 22 22 0 1 1 44 0z" fill="#fff4ef" stroke="none"/>
+  </g>
 </svg>
