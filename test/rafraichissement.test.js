@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { cadenceService, minimumSource } from '../web/public/cadences-sources.js';
 import { creerOrdonnanceur, normaliserRythme } from '../web/public/rafraichissement.js';
 import { cacheSource } from '../server/sources/commun.js';
 import { avecReleves, entetesReleve } from '../server/releve.js';
@@ -7,6 +8,16 @@ import { lireEnteteReleve, RELEVE } from '../web/public/dom.js';
 
 test('le rythme accepte uniquement les quatre choix prévus', () => {
   assert.deepEqual([undefined, null, '', '10', '30', 60, 2, NaN].map(normaliserRythme), [5, 5, 5, 10, 30, 60, 5, 5]);
+});
+
+test('Tautulli et qBittorrent ont la même cadence rapide côté serveur et dans les widgets', () => {
+  for (const nom of ['tautulli', 'qbittorrent']) {
+    assert.equal(cadenceService(nom), 5_000);
+    assert.equal(minimumSource('/admin/api/prive/service/' + nom), 5_000);
+    assert.equal(minimumSource('/admin/api/prive/service-riche/' + nom), 5_000);
+  }
+  assert.equal(cadenceService('playstation'), 120_000);
+  assert.equal(minimumSource('/api/meteo'), 600_000);
 });
 
 test('les widgets visibles partagent une lecture et reprennent au retour', async () => {

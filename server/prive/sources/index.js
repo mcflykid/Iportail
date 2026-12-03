@@ -340,7 +340,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     if (!charger) return null;
     // Ce cache appartient au lecteur DSM et disparaît quand les réglages du coffre changent.
     const baies = cacheSource(() => charger(true), journalSynology, {
-      duree: CADENCES.serveur, enFond: true, ageMax: CADENCES.historique, horloge: horlogeDsm,
+      duree: CADENCES.rapide, enFond: true, ageMax: CADENCES.historique, horloge: horlogeDsm,
     });
     return (baiesSeules) => baiesSeules ? baies() : charger();
   };

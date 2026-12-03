@@ -149,7 +149,7 @@ async function lireDisquesCarteSynology(json, stockage) {
 export async function lireCarteSynology(json, _env, horloge = Date.now, sensibles = [], baiesSeules = false) {
   const lire = (url, cache) => lireDsmOptionnel(json, url, cache);
   const informationEnCours = lire(DETAILS_DSM.info, CADENCES.serveur);
-  const stockageEnCours = lire(DETAILS_DSM.stockage, CADENCES.serveur);
+  const stockageEnCours = lire(DETAILS_DSM.stockage, CADENCES.rapide);
   const lireSysteme = (lireAvecDelai = lire) =>
     lireAvecDelai(DETAILS_DSM.systeme).then((rep) => rep ?? lireAvecDelai(DETAILS_DSM.ancien));
   const nom = (info) => texteAppareil(info?.model ?? info?.model_name, [...sensibles, info?.serial]) ?? NOMS.synology;
