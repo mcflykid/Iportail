@@ -224,12 +224,12 @@ export function installerEcranVerrouille({ lireNonLues = () => 0, avantVerrouill
         title: ligne === 'calendrier' || ligne === 'actualites' ? resumeLigne : null }),
     ] : []));
     vue.widgets.replaceChildren(...cartes.map((id) => {
-      if (!donnees[id]) return null;
-      return el('li', { classe: 'ev-widget' },
+      if (!donnees[id]) return el('li', { classe: 'ev-widget ev-widget-vide', 'aria-hidden': 'true' });
+      return el('li', { classe: 'ev-widget', 'aria-label': WIDGETS.get(id) },
         el('span', { classe: 'ev-widget-titre' }, contenu(id)),
         el('small', { texte: donnees[id][1], title: donnees[id][1] }));
-    }).filter(Boolean));
-    vue.widgets.hidden = !vue.widgets.children.length;
+    }));
+    vue.widgets.hidden = !cartes.some((id) => donnees[id]);
   }
 
   function fermerVue() {
