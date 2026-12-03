@@ -9,7 +9,7 @@ docker compose up -d
 docker compose exec portail node outils/diagnostic-installation.mjs unique
 ```
 
-Le démarrage standard utilise un volume pour les données et le port local 8081. Les options HTTPS, réseau média, supervision Linux et lecture Docker sont commentées dans ce même fichier. Pour en activer une, ouvrez le fichier dans un éditeur et supprimez le préfixe correspondant **au début de toutes ses lignes**, espace suivant le mot compris. Conservez l’indentation après ce préfixe. Plusieurs options peuvent être activées ensemble. Avant de mettre à jour une installation personnalisée, repérez les options actives et réactivez-les dans le fichier de la nouvelle version, dans le même dossier. Pour configurer le partage Fichiers, copiez `iportail.env.exemple` en `.env` et renseignez uniquement `IPORTAIL_DOSSIER_FICHIERS` avec le chemin d’un dossier dédié existant. Laissez cette variable vide si vous n’utilisez pas ce partage.
+Le démarrage standard utilise un volume pour les données et le port local 8081. Les options HTTPS, réseau média, supervision Linux et lecture Docker sont commentées dans ce même fichier. Pour en activer une, ouvrez le fichier dans un éditeur et supprimez le préfixe correspondant **au début de toutes ses lignes**, espace suivant le mot compris. Conservez l’indentation après ce préfixe. Plusieurs options peuvent être activées ensemble. Avant de mettre à jour une installation personnalisée, repérez les options actives et réactivez-les dans le fichier de la nouvelle version, dans le même dossier. Le [raccordement de Fichiers](#raccorder-le-dossier-de-lapp-fichiers) se configure dans le `.env` du projet.
 
 Ouvrez l’administration sur `http://localhost:8081/admin/`, puis [terminez l’assistant et activez le second facteur](#saisir-le-code-et-activer-la-double-authentification). Pour apporter vos accès et réglages depuis une autre installation, [importez votre coffre](#réinstaller-depuis-un-export-du-coffre).
 
@@ -148,7 +148,9 @@ Pour sélectionner une intégration qui lit un dossier, déclarez un volume déd
 
 Choisissez sur l’hôte le dossier que Fichiers doit ouvrir. Pour retrouver les fichiers d’une ancienne installation, utilisez son dossier partagé d’origine. Pour démarrer avec un partage vide, créez un dossier `partage` à côté de `compose.yaml` avec `mkdir -p partage`. Le processus du portail (UID et GID 1000 dans l’image) doit pouvoir y lire, créer et renommer des fichiers.
 
-Copiez `iportail.env.exemple` en `.env` dans le dossier du Compose et renseignez `IPORTAIL_DOSSIER_FICHIERS` avec le chemin d’un dossier partagé déjà existant. Choisissez un dossier dédié : ne renseignez pas la racine du système de fichiers de l’hôte. Laissez la variable vide pour garder l’installation sans partage. Le modèle sélectionne alors automatiquement le complément livré `compose.fichiers.yaml`. Le montage refuse un chemin absent et ne crée pas de dossier à sa place.
+Pour une première installation, copiez `iportail.env.exemple` en `.env` dans le dossier du Compose. Renseignez `IPORTAIL_DOSSIER_FICHIERS` avec le chemin du dossier partagé dédié. Une valeur vide démarre le portail sans partage. Avec un chemin renseigné, le modèle charge `compose.fichiers.yaml`. Le montage exige que ce dossier existe déjà.
+
+Si votre `.env` existe déjà, conservez-le et ajoutez les lignes du modèle qui lui manquent. Si vous avez déjà défini `COMPOSE_FILE`, gardez votre liste de fichiers et votre séparateur, puis ajoutez `compose.fichiers.yaml` en dernier lorsque vous activez le partage. Si vous sélectionnez vos fichiers avec `-f` en ligne de commande, ajoutez de même `-f compose.fichiers.yaml` à vos commandes de validation et de démarrage.
 
 ```sh
 docker compose config --quiet
