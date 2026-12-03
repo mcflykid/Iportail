@@ -31,6 +31,7 @@ test('la release fournit le Compose standard et le raccordement optionnel Fichie
   assert.doesNotMatch(fragment, /\/Users\/|\/home\/|\/Volumes\//);
   const env = await readFile(join(dossier, 'iportail.env.exemple'), 'utf8');
   assert.match(env, /^IPORTAIL_DOSSIER_FICHIERS=\s*$/m);
+  assert.match(env, /^COMPOSE_PATH_SEPARATOR=:\s*$/m);
   assert.match(env, /^COMPOSE_FILE=compose\.yaml\$\{IPORTAIL_DOSSIER_FICHIERS:\+\:compose\.fichiers\.yaml\}$/m);
 });
 
