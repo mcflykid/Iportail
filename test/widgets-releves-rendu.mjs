@@ -96,7 +96,8 @@ try {
       try {
         const page = await contexte.newPage();
         await page.route('**/*', (r) => new URL(r.request().url()).origin === origine ? r.continue() : r.abort());
-        await page.addInitScript(() => {
+        await page.addInitScript((sansPopover) => {
+          if (sansPopover) delete HTMLElement.prototype.popover;
           window.diagnosticsReleves = { mentions: [], rendu: {} };
           new MutationObserver(() => {
             const diagnostic = window.diagnosticsReleves;
@@ -110,8 +111,11 @@ try {
               diagnostic.rendu[dd.textContent] ??= performance.now();
             }
           }).observe(document, { subtree: true, childList: true, attributes: true });
-        });
+        }, process.env.RELEVE_SANS_POPOVER === '1');
         await page.goto(origine);
+        if (process.env.RELEVE_SANS_POPOVER === '1') {
+          assert.equal(await page.evaluate(() => 'popover' in HTMLElement.prototype), false, 'la fixture retire bien Popover API');
+        }
         const carte = (i) => page.locator(`#pages [data-id="test-${i}"]`);
         const mesurer = async (...indices) => Promise.all(indices.map(async (i) => {
           const { x, y, width, height } = await carte(i).boundingBox();
@@ -143,7 +147,47 @@ try {
             centre: Math.abs((r.left + r.right) / 2 - (c.left + c.right) / 2), margeBasse: c.bottom - r.bottom,
             contenus: contenu.length, contenuBas: Math.max(0, ...contenu), piedHaut: r.top, contraste };
         });
-        assert.match(pied.texte, /^Dernier relevé il y a /, 'le texte frais annonce le dernier relevé');
+        assert.match(pied.texte, /^Relevé · /, 'le texte frais reste compact sur la carte');
+        const boutonDate = carte(0).locator(':scope > .widget-releve button');
+        assert.equal(await boutonDate.count(), 1, 'la date exacte dispose d’un contrôle tactile et clavier');
+        assert.match(await boutonDate.getAttribute('aria-label'), /heure exacte/i);
+        const libelleAccessible = await carte(0).locator(':scope > .widget-releve').getAttribute('aria-label');
+        assert.match(libelleAccessible, /^Dernier relevé il y a /, 'le nom accessible conserve le contexte complet de fraîcheur');
+        const dateExacteAccessible = await carte(0).locator(':scope > .widget-releve').evaluate((n) =>
+          new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(n.dateTime)));
+        assert.ok(libelleAccessible.includes(dateExacteAccessible), 'le nom accessible inclut la date et l’heure exactes');
+        await carte(0).evaluate((n) => { window.clicsCarte = 0; n.addEventListener('click', () => window.clicsCarte++); });
+        for (const largeur of [108, 80]) {
+          await boutonDate.evaluate((b, w) => { b.style.inlineSize = `${w}px`; b.style.fontSize = '22px'; }, largeur);
+          await page.waitForFunction(([i]) => {
+            const bouton = document.querySelector(`#pages [data-id="test-${i}"] > .widget-releve button`);
+            return /^\d+ (?:s|min|h|j)$/.test(bouton?.textContent ?? '');
+          }, [0]);
+          const renduEtroit = await boutonDate.evaluate((b) => ({ largeur: b.getBoundingClientRect().width, texte: b.textContent, rects: (() => {
+            const r = document.createRange(); r.selectNodeContents(b); return r.getClientRects().length;
+          })() }));
+          assert.ok(renduEtroit.largeur <= largeur + 1, 'la mesure cible la largeur CSS demandée');
+          assert.match(renduEtroit.texte, /^\d+ (?:s|min|h|j)$/, 'à 108px ou moins le relevé frais n’affiche que son âge');
+          assert.ok(renduEtroit.rects <= 1, 'le libellé ultra-compact tient sur une ligne à 200%');
+        }
+        await boutonDate.evaluate((b) => { b.style.removeProperty('inline-size'); b.style.removeProperty('font-size'); });
+        await page.waitForFunction(() => document.querySelector('#pages [data-id="test-0"] > .widget-releve button')?.textContent.startsWith('Relevé ·'));
+        await boutonDate.click();
+        assert.equal(await page.evaluate(() => window.clicsCarte), 0, 'consulter la date ne déclenche pas l’action primaire');
+        const dateVisible = carte(0).locator(':scope > .widget-releve .widget-releve-date');
+        await dateVisible.waitFor();
+        assert.equal(await dateVisible.isVisible(), true, 'la date exacte est consultable après activation');
+        assert.match(await dateVisible.textContent(), /\d{4}/, 'la date exacte complète est affichée');
+        await boutonDate.focus();
+        await boutonDate.press('Enter');
+        assert.equal(await dateVisible.isVisible(), false, 'la fermeture reste pilotable au clavier');
+        await boutonDate.press('Space');
+        assert.equal(await dateVisible.isVisible(), true, 'la date exacte est aussi consultable au clavier');
+        if (process.env.RELEVE_SANS_POPOVER === '1') {
+          await boutonDate.press('Escape');
+          assert.equal(await dateVisible.isVisible(), false, 'le repli se ferme avec Échap');
+        } else await boutonDate.press('Enter');
+        await dateVisible.waitFor({ state: 'hidden' });
         assert.ok(!['absolute', 'fixed'].includes(pied.position), 'le pied reste dans le flux et ne se superpose pas');
         assert.equal(pied.alignement, 'center', 'le pied est centré');
         assert.match(pied.fond, /rgba\([^)]*,\s*0\)$/i, 'le pied garde un fond transparent');
