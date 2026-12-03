@@ -238,29 +238,36 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
             }
             return problemes;
           })()`);
-          for(const rubrique of ['apps','conteneurs']) {
-            await evaluer('fenetreTemoin.ouvrir('+JSON.stringify(rubrique)+')');
-            await attendre('!!document.querySelector("#reglages[open] .ios-index button")');
-            if (rubrique === 'conteneurs') await attendre("document.querySelector('.ios-detail-contenu').textContent.includes('Nouvel appareil détecté')");
-            const pb = await evaluer(`(() => {
-              const zone=document.querySelector('.ios-detail-contenu'),index=zone.querySelector('.ios-index');
-              const champ=zone.querySelector(':scope > :first-child input[type=search]'), actif=index.querySelector('button'), vide=index.querySelector('span');
-              const erreurs=[];
-              if(!champ || document.querySelector('.ios-onglets-ac')) erreurs.push('Recherche en tête');
-              if(getComputedStyle(index).overflowY==='auto' || getComputedStyle(index).overflowY==='scroll') erreurs.push('Double défilement');
-              if(getComputedStyle(zone).scrollbarWidth!=='thin') erreurs.push('Barre épaisse');
-              const limite=zone.getBoundingClientRect().left+zone.clientLeft+zone.clientWidth;
-              if(index.getBoundingClientRect().right>limite+1) erreurs.push('Index dans la barre de défilement');
-              if(getComputedStyle(actif).color===getComputedStyle(vide).color) erreurs.push('Couleurs de l’index');
-              if(champ){champ.value='zzzz';champ.dispatchEvent(new Event('input',{bubbles:true}));if(zone.querySelector('.ios-index')) erreurs.push('Filtrage');}
-              if(champ){champ.value='';champ.dispatchEvent(new Event('input',{bubbles:true}));}
-              const dernier=zone.querySelector('.ios-index button:last-of-type'); dernier?.click();
-              if(dernier && document.activeElement.id!==dernier.getAttribute('aria-controls')) erreurs.push('Saut à la lettre');
-              return erreurs;
-            })()`);
-            anomalies.push(...pb.map(v=>rubrique+' : '+v));
-            await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
-          }
+          await evaluer("fenetreTemoin.ouvrir('apps')");
+          await attendre('!!document.querySelector("#reglages[open] .ios-gestion-apps")');
+          const appsSansRubriques = await evaluer(`(() => {
+            const zone = document.querySelector('.ios-gestion-apps');
+            const champ = zone.querySelector('input[type=search]');
+            return champ && !zone.querySelector('.ios-index, [data-vue-catalogue]');
+          })()`);
+          if (!appsSansRubriques) anomalies.push('Apps : recherche et liste de gestion simples');
+          await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
+          await evaluer("fenetreTemoin.ouvrir('conteneurs')");
+          await attendre('!!document.querySelector("#reglages[open] .ios-index button")');
+          await attendre("document.querySelector('.ios-detail-contenu').textContent.includes('Nouvel appareil détecté')");
+          const pb = await evaluer(`(() => {
+            const zone=document.querySelector('.ios-detail-contenu'),index=zone.querySelector('.ios-index');
+            const champ=zone.querySelector(':scope > :first-child input[type=search]'), actif=index.querySelector('button'), vide=index.querySelector('span');
+            const erreurs=[];
+            if(!champ || document.querySelector('.ios-onglets-ac')) erreurs.push('Recherche en tête');
+            if(getComputedStyle(index).overflowY==='auto' || getComputedStyle(index).overflowY==='scroll') erreurs.push('Double défilement');
+            if(getComputedStyle(zone).scrollbarWidth!=='thin') erreurs.push('Barre épaisse');
+            const limite=zone.getBoundingClientRect().left+zone.clientLeft+zone.clientWidth;
+            if(index.getBoundingClientRect().right>limite+1) erreurs.push('Index dans la barre de défilement');
+            if(getComputedStyle(actif).color===getComputedStyle(vide).color) erreurs.push('Couleurs de l’index');
+            if(champ){champ.value='zzzz';champ.dispatchEvent(new Event('input',{bubbles:true}));if(zone.querySelector('.ios-index')) erreurs.push('Filtrage');}
+            if(champ){champ.value='';champ.dispatchEvent(new Event('input',{bubbles:true}));}
+            const dernier=zone.querySelector('.ios-index button:last-of-type'); dernier?.click();
+            if(dernier && document.activeElement.id!==dernier.getAttribute('aria-controls')) erreurs.push('Saut à la lettre');
+            return erreurs;
+          })()`);
+          anomalies.push(...pb.map(v=>'conteneurs : '+v));
+          await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
           await evaluer("fenetreTemoin.ouvrir('langue')");
           await attendre(`!!document.querySelector('#reglages[open] select[aria-label="Fuseau horaire"]')`);
           const region = await evaluer(`(() => {

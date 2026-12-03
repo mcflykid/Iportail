@@ -5,7 +5,7 @@
 import { el, svg } from '/app/dom.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { equiperBarreApp } from '/app/barre-app.js';
-import { groupe, rangee, segmente } from '/admin/app/composants-ios.js';
+import { groupe, rangee } from '/admin/app/composants-ios.js';
 import { creerCatalogue, filtrerCatalogue, libelleEtat, PREFIXE_FICHE } from '/admin/app/catalogue-apps.js';
 
 const RUBRIQUES = [
@@ -64,7 +64,7 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
   dialogue.append(barre, el('div', { classe: 'appstore-corps' }, el('div', { classe: 'appstore-zone' }, contenu, statut)), resultats);
   document.body.append(dialogue);
 
-  const catalogue = creerCatalogue({ ligne: rangee, groupe, segmente, modele: () => ({ apps: {} }),
+  const catalogue = creerCatalogue({ ligne: rangee, groupe, modele: () => ({ apps: {} }),
     libelleInstaller: 'Obtenir', raccourcis: false, ouvrable: (e) => e.id !== 'appstore',
     rafraichir: () => { const focus = cibleFocus(); dessiner(); restaurerFocus(focus); },
     ouvrirPlacement: () => {},

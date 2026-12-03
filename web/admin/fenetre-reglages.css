@@ -1072,17 +1072,6 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 .ios-fenetre .compte-deconnexion { background: var(--reg-carte); }
 
 /* Catalogue d'apps (Réglages > Apps) */
-.ios-fenetre .cat-segmente {
-  display: flex; flex-wrap: wrap; gap: 2px;
-  padding: 3px; border-radius: 12px; align-self: start; background: rgba(118, 118, 128, .16);
-}
-.ios-fenetre .cat-segmente button {
-  flex: 1 1 auto; min-width: var(--cible-tactile, 44px); max-width: 100%; min-height: var(--cible-tactile, 44px); padding: 5px 8px; border: 0; border-radius: 9px;
-  background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; overflow-wrap: anywhere;
-}
-.ios-fenetre .cat-segmente button.choisie { background: #fff; color: #000; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
-body.sombre .ios-fenetre .cat-segmente button.choisie { background: #636366; color: #fff; }
-.ios-fenetre .cat-segmente button:focus-visible { outline: 3px solid #0a84ff; outline-offset: 1px; }
 .ios-fenetre .cat-hero { justify-items: start; }
 .ios-fenetre .cat-icone-native { overflow: hidden; }
 .ios-fenetre .cat-hero .ios-pict { width: 76px; height: 76px; border-radius: 18px; }
@@ -1098,31 +1087,28 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 .ios-fenetre .cat-statut { min-height: 1.35em; margin: 0 16px 18px; }
 .ios-fenetre .cat-statut:empty { margin: 0; min-height: 0; }
 
-.ios-fenetre .cat-boutique { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.cat-corps { min-width: 0; }
-.cat-vedette {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px;
-  padding: clamp(16px, 3vw, 30px); border-radius: 22px; margin-block-end: 22px;
-  background: linear-gradient(135deg, var(--reg-carte), var(--verre-commande));
-  border: 1px solid color-mix(in srgb, var(--reg-secondaire), transparent 70%);
+.ios-gestion-apps { display: grid; align-items: start; gap: 18px; }
+.ios-apps-outils, .ios-apps-resultats { min-inline-size: 0; }
+.ios-apps-outils { display: grid; gap: 12px; }
+.ios-fenetre :is(.ios-apps-outils, .ios-apps-resultats) > .ios-groupe { margin-block: 0; }
+.ios-fenetre .ios-apps-outils .ios-recherche-detail { margin: 0; padding-block: 0; }
+.ios-apps-outils .ios-recherche { min-block-size: var(--cible-tactile, 44px); }
+.ios-fenetre .ios-gestion-apps .ios-ligne { min-height: max(52px, var(--cible-tactile, 44px)); }
+.ios-fenetre .ios-apps-resultats > .ios-groupe + .ios-groupe { margin-block-start: 18px; }
+.ios-apps-resultats > .ios-groupe .ios-pied { margin-block: 0; padding-block: 12px; }
+@media (orientation: landscape) {
+  @container detail (min-width: 760px) {
+    .ios-gestion-apps { grid-template-columns: minmax(0, 3fr) minmax(0, 7fr); gap: 24px; }
+    .ios-apps-outils { position: sticky; inset-block-start: 0; padding-block-end: 8px; background: var(--reg-fond); }
+  }
 }
-.cat-vedette h3 { margin: 0; font-size: calc(23px * var(--echelle-texte, 1)); line-height: 1.15; }
-.cat-vedette p { margin: 8px 0 0; }
-.ios-fenetre .cat-vedette .ios-pict { width: clamp(54px, 10vw, 108px); height: clamp(54px, 10vw, 108px); border-radius: 20%; }
-.cat-vedette .ios-pict svg { width: 50%; height: 50%; }
-.cat-categories { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 16px; }
-.cat-categories select { min-height: var(--cible-tactile, 44px); max-width: 100%; padding: 6px 12px; font: inherit; color: inherit; background: var(--reg-carte); border: 1px solid color-mix(in srgb, var(--reg-secondaire), transparent 70%); border-radius: 10px; }
 .ios-fenetre .cat-intro { margin-block-end: 18px; }
 .cat-note { padding: 4px 16px 12px; margin: 0; overflow-wrap: anywhere; }
 .ios-fenetre .cat-ligne .ios-valeur, .ios-fenetre .cat-info .ios-valeur { white-space: normal; overflow-wrap: anywhere; text-align: end; max-width: 44%; }
 .cat-confirmation:modal, .cat-confirmation::backdrop { overscroll-behavior: contain; }
 .cat-confirmation::backdrop { overflow: hidden; }
 .cat-confirmation button { min-height: var(--cible-tactile, 44px); }
-@media (min-width: 1000px) {
-  .ios-fenetre .cat-boutique { grid-template-columns: minmax(122px, .7fr) minmax(0, 3fr); gap: 18px; }
-  .ios-fenetre .cat-segmente { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .ios-fenetre .cat-segmente button { text-align: start; }
-}
+
 
 .ios-fenetre:has(.cat-hero) .ios-retour {
   min-width: var(--cible-tactile, 44px);

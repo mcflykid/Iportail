@@ -160,9 +160,8 @@ try {
           assert.equal(await evaluer(`getComputedStyle(document.querySelector('.ios-liste-col .ios-ligne:not(.choisie)')).backgroundColor`),
             'rgba(0, 0, 0, 0)');
           if (id === 'apps') {
-            // La liste alphabétique occupe l’essentiel de la colonne de détail, quelle que soit sa largeur (colonnes depuis #509).
-            assert.ok(m.lettres[2] >= m.detail[2] * 0.6 && m.index[2] === 32 && m.index[0] > m.lettres[0] && m.index[1] === m.lettres[1],JSON.stringify(m));
-            assert.equal(await evaluer(`!!document.querySelector('.ios-detail-contenu > .ios-recherche-detail input[type=search]')`),true);
+            assert.equal(await evaluer(`!!document.querySelector('.ios-apps-outils .ios-recherche-detail input[type=search]')
+              && !document.querySelector('.ios-gestion-apps .ios-index')`), true);
           }
           if (id === 'apparence') {
             // Refonte, étape 3a : en une colonne (panneau de moins de 760 px), les aperçus rapetissent pour tenir sans défiler.
@@ -185,13 +184,11 @@ try {
       }
     }
     await rubrique('apps');
-    await clic('.ios-index button:last-of-type');
-    assert.ok(await evaluer(`document.activeElement.matches('.ios-lettre')`));
     const recherche = await evaluer(`(() => {
-      const champ = document.querySelector('.ios-detail-contenu > .ios-recherche-detail input[type=search]');
+      const champ = document.querySelector('.ios-apps-outils .ios-recherche-detail input[type=search]');
       champ.value = 'Aucune app de ce nom';
       champ.dispatchEvent(new Event('input'));
-      return document.querySelector('.ios-detail-contenu').textContent.includes('Aucune app à afficher.');
+      return document.querySelector('.ios-detail-contenu').textContent.includes('Aucun résultat.');
     })()`);
     assert.ok(recherche);
     await rubrique('general');
