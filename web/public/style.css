@@ -5231,7 +5231,16 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 .widget-imprimante:has(> .widget-releve) .hp-widget-encres { min-height: 0; }
 .widget-imprimante:has(> .widget-releve) .hp-widget-cartouche { gap: 1px; }
 .appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) { gap: 3px; padding-block-end: 8px; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps { row-gap: 2px; }
+.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps {
+  row-gap: 2px;
+}
+.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps:has(> .console-entete + .console-score-ligne) {
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+  align-items: center;
+}
+.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps > :not(.console-entete, .console-score-ligne) {
+  grid-column: 1 / -1;
+}
 .appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .console-compteur { padding-block: 0; }
 .appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .console-score b { font-size: clamp(20px, 8cqi, 29px); }
 
