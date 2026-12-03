@@ -145,6 +145,12 @@ try {
         await page.evaluate(() => sessionStorage.setItem('nexus-privees', '1'));
         await page.goto(origine);
         await expect(page.locator('body')).toHaveClass(/session-ouverte/);
+        const nouveautes = page.locator('dialog.nouveautes-feuille[open]');
+        await nouveautes.waitFor({ state: 'visible', timeout: 2000 }).catch(() => {});
+        if (await nouveautes.count()) {
+          await nouveautes.getByRole('button', { name: 'J’ai vu' }).click();
+          await expect(nouveautes).toHaveCount(0);
+        }
         assert.equal(await page.locator('body').evaluate((e) => e.classList.contains('sombre')), colorScheme === 'dark');
         await expect(page.locator('.horloge-villes[data-variante="mondiale"] time')).toHaveCount(4);
         await expect(page.locator('.horloge-villes[data-variante="ville"] h3')).toHaveText('Tokyo');
@@ -212,45 +218,56 @@ try {
         await page.locator('#barre').getByRole('button', { name: 'Modifier l’écran d’accueil', exact: true }).click();
         await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
         const galeriePrivee = page.locator('#panneau');
-        await galeriePrivee.getByRole('button', { name: /Appareils :/ }).click();
+        await galeriePrivee.getByRole('button', { name: /^Freebox :/ }).click();
         const apercuActif = galeriePrivee.locator('.galerie-slide[aria-hidden="false"]');
-        await expect(apercuActif.locator('.galerie-nom')).toHaveText('Freebox');
+        await expect(apercuActif.locator('.galerie-nom')).toHaveText('Débits Freebox');
+        await galeriePrivee.getByRole('button', { name: 'Widget suivant' }).click();
+        await expect(apercuActif.locator('.galerie-nom')).toHaveText('Débits');
+        await expect(apercuActif.locator('.galerie-widget-apercu > *')).toHaveCount(1);
         await galeriePrivee.getByRole('button', { name: 'Moyen' }).click();
-        await expect(apercuActif.locator('.freebox-courbe h4')).toHaveText('Débits · 5 min');
+        const miniDebits = apercuActif.locator('.galerie-widget-apercu .viz-duo .viz-courbe');
+        await expect(miniDebits).toHaveCount(2);
+        assert.match(await miniDebits.nth(0).getAttribute('aria-label'), /Descendant/);
+        assert.match(await miniDebits.nth(1).getAttribute('aria-label'), /Montant/);
         await galeriePrivee.getByRole('button', { name: 'Grand' }).click();
-        await expect(apercuActif.locator('.freebox-courbe h4')).toHaveText('Débits · 1 h');
-        for (const appareil of ['Synology', 'Imprimante HP', 'PlayStation', 'Xbox']) {
-          await galeriePrivee.getByRole('button', { name: 'Widget suivant' }).click();
-          await expect(apercuActif.locator('.galerie-nom')).toHaveText(appareil);
-          const taille = { Xbox: 'Énorme' }[appareil];
+        await expect(apercuActif.locator('.serveur-courbe h4')).toHaveText('Trafic · 1 h');
+        for (const [groupe, titre, taille] of [['Synology', 'Résumé'], ['Imprimante', 'Imprimante'],
+          ['PlayStation', 'PlayStation'], ['Xbox', 'Xbox', 'Énorme']]) {
+          await galeriePrivee.getByRole('button', { name: new RegExp('^' + groupe + ' :') }).click();
+          await expect(apercuActif.locator('.galerie-widget-apercu > *')).toHaveCount(1);
+          await expect(apercuActif.locator('.galerie-nom')).toHaveText(titre);
+          if (groupe === 'PlayStation') await expect(apercuActif.locator('.appareil-multimedia')).toHaveAttribute('data-format', 'moyen');
           if (taille) {
+            await galeriePrivee.getByRole('button', { name: 'Moyen', exact: true }).click();
+            await expect(apercuActif.locator('.appareil-multimedia')).toHaveAttribute('data-format', 'moyen');
             await galeriePrivee.getByRole('button', { name: taille, exact: true }).click();
             await expect(apercuActif.locator('.appareil-multimedia')).toHaveAttribute('data-format', 'vertical');
-            await page.screenshot({ animations: 'disabled', path: join(images, nom + '-' + appareil + '.png') });
+            await page.screenshot({ animations: 'disabled', path: join(images, nom + '-' + groupe + '.png') });
           }
         }
         await galeriePrivee.getByRole('button', { name: 'Fermer', exact: true }).click();
         await page.locator('#barre').getByRole('button', { name: 'Terminer' }).click();
         await page.locator('#points button').first().click();
         await page.locator('#cadenas').click();
-        await page.locator('#barre').getByRole('button', { name: 'Ajouter', exact: true }).click();
+        await page.locator('#barre').getByRole('button', { name: 'Modifier l’écran d’accueil', exact: true }).click();
+        await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
         const galerie = page.locator('#panneau');
         const actif = galerie.locator('.galerie-slide[aria-hidden="false"]');
-        await expect(galerie.getByRole('button', { name: /Appareils :/ })).toHaveCount(0);
+        await expect(galerie.getByRole('button', { name: /^Appareils :/ })).toHaveCount(0);
+        await expect(galerie.getByRole('button', { name: /^Freebox :/ })).toHaveCount(1);
+        await expect(galerie.getByRole('button', { name: /^PlayStation :/ })).toHaveCount(1);
         await galerie.getByRole('button', { name: /Météo :/ }).click();
         await expect(actif.locator('.meteo')).toHaveAttribute('data-variante', 'actuelle');
         await galerie.getByRole('button', { name: 'Widget suivant' }).click();
         await expect(actif.locator('.m-heure')).toHaveCount(4);
         await galerie.getByRole('button', { name: 'Widget suivant' }).click();
         await expect(actif.locator('.m-jour')).toHaveCount(5);
-        await galerie.getByRole('button', { name: 'Retour aux widgets' }).click();
         await galerie.getByRole('button', { name: /Disques :/ }).click();
         await expect(actif.locator('.galerie-nom')).toHaveText('Disques du serveur');
         await galerie.getByRole('button', { name: 'Widget suivant' }).click();
         await expect(actif.locator('.galerie-nom')).toHaveText('Disques Synology');
-        await galerie.getByRole('button', { name: 'Retour aux widgets' }).click();
         await galerie.getByRole('button', { name: /Horloge :/ }).click();
-        for (const variante of ['Cadran clair', 'Cadran sombre', 'Horloge numérique', 'Heure d’une ville', 'Horloge mondiale']) {
+        for (const variante of ['Cadran clair', 'Cadran sombre', 'Heure d’une ville', 'Horloge mondiale']) {
           await expect(actif.locator('.galerie-nom')).toHaveText(variante);
           if (variante !== 'Horloge mondiale') await galerie.getByRole('button', { name: 'Widget suivant' }).click();
         }
