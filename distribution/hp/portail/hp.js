@@ -79,12 +79,9 @@ export async function ouvrirHP({ autorise = () => document.body.classList.contai
     const requete = new AbortController(); lecture = requete;
     statut.textContent = 'Actualisation…';
     try {
-      const [service, appareil] = await Promise.all([
-        jsonGet('/admin/api/prive/service/imprimante', { signal: requete.signal }),
-        jsonGet('/admin/api/prive/appareil/hp', { signal: requete.signal }),
-      ]);
+      const service = await jsonGet('/admin/api/prive/service/imprimante', { signal: requete.signal });
       if (requete.signal.aborted || !dialogue.open || !autorise()) return;
-      afficher(Array.isArray(service.valeurs) ? service.valeurs : [], { ...service, appareil });
+      afficher(Array.isArray(service.valeurs) ? service.valeurs : [], service);
     } catch {
       if (!requete.signal.aborted && dialogue.open) afficher([], { erreur: true });
     }

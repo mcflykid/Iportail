@@ -67,6 +67,13 @@ try {
       `l’écran tient sans défilement à ${width} × ${height}`);
     assert.equal(await dialogue.evaluate((e) => e.getBoundingClientRect().right <= innerWidth + 1 && e.getBoundingClientRect().bottom <= innerHeight + 1), true,
       `la fenêtre tient dans le viewport à ${width} × ${height}`);
+    await page.route('**/admin/api/prive/appareil/hp', (route) => route.fulfill({ status: 503, json: {} }));
+    const mesure = page.waitForResponse((reponse) => reponse.url().endsWith('/admin/api/prive/service/imprimante'));
+    await dialogue.getByRole('button', { name: 'Actualiser l’état de l’imprimante' }).click();
+    assert.equal((await mesure).status(), 200);
+    await page.waitForFunction(() => document.querySelector('.hp-statut')?.textContent !== 'Actualisation…');
+    assert.equal(await dialogue.locator('.hp-statut').textContent(), '');
+    assert.deepEqual(await dialogue.locator('progress').evaluateAll((jauges) => jauges.map((jauge) => jauge.value)), [87, 52]);
     await page.close();
   }
   const hors = await navigateur.newPage({ viewport: { width: 390, height: 844 } });
