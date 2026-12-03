@@ -834,7 +834,8 @@ body.sombre .ios-notif-hero { --notif-vert: #5bd37c; }
 .ios-notif-point[data-etat='erreur'] { background: #ff3b30; }
 .ios-notif-point[data-etat='pause'] { background: #ff9500; }
 .ios-notif-point[data-etat='info'] { display: none; }
-.ios-notif-puces { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
+/* Les pastilles occupent leur propre rangée sur toute la grille. */
+.ios-notif-hero > .ios-notif-puces { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
 .ios-notif-puce, .ios-notif-groupe, .ios-notif-pastille {
   display: inline-flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box; min-height: 28px;
   padding: 3px 12px; border-radius: 14px; font-size: calc(13px * var(--echelle-texte, 1)); font-weight: 600; line-height: 1.2; white-space: nowrap;
@@ -847,7 +848,7 @@ body.sombre .ios-notif-hero { --notif-vert: #5bd37c; }
   margin-inline: auto 4px; min-height: 24px; padding-inline: 10px; font-size: calc(12px * var(--echelle-texte, 1));
   background: color-mix(in srgb, var(--reg-secondaire), transparent 84%); color: var(--reg-secondaire);
 }
-.ios-notif-hero .ios-notif-groupe { margin: 8px 0 0; }
+.ios-notif-hero > .ios-notif-groupe { grid-column: 1 / -1; margin: 8px 0 0; }
 .ios-notif-groupe::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #6c86a8; }
 .ios-notif-groupe[data-groupe='orange']::before { background: #ff9500; }
 .ios-notif-groupe[data-groupe='vert']::before { background: #34c759; }

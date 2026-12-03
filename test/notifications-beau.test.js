@@ -62,3 +62,10 @@ test('Réglages > Notifications ferme sa fenêtre avant d’ouvrir le Centre his
   await ouvrirHistoriqueDepuisReglages(async () => { ordre.push('réglages fermé'); }, () => ordre.push('centre ouvert'));
   assert.deepEqual(ordre, ['réglages fermé', 'centre ouvert']);
 });
+
+test('les pastilles et le groupe Discord ne dimensionnent pas la colonne du pictogramme', () => {
+  for (const classe of ['ios-notif-puces', 'ios-notif-groupe']) {
+    const regle = ajout.split('.ios-notif-hero > .' + classe + ' {')[1]?.split('}')[0];
+    assert.match(regle ?? '', /grid-column: 1 \/ -1;/, classe);
+  }
+});
