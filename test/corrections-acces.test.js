@@ -2,13 +2,14 @@
 // une clé déjà enregistrée (coffre ou .env) à la nouvelle adresse.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerAcces } from '../server/prive/acces.js';
 import { creerBoutique } from '../server/prive/boutique.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { cleCoffreBoutique } from '../server/catalogue/services-retires.js';
+import { creerApplication } from './serveur-fixture.mjs';
 
 const CLE = 'cle-enregistree-0123456789abcdef';
 
@@ -17,6 +18,59 @@ async function dossierTemporaire(t) {
   t.after(() => rm(dossier, { recursive: true, force: true }));
   return dossier;
 }
+
+test('Réglages : configure le tunnel Cloudflare avec un jeton masqué et une destination fixe', async t => {
+  const coffre = creerCoffre({ dossier: await dossierTemporaire(t), env: {} });
+  const acces = creerAcces({ coffre, env: {} });
+  const compte = '1'.repeat(32);
+  const tunnel = '22222222-2222-2222-2222-222222222222';
+  for (const champs of [{ compte: 'invalide' }, { tunnel: 'invalide' }, { cle: 'ligne\nsuivante' }, { url: 'https://ailleurs.example.test' }]) {
+    assert.throws(() => acces.ecrire('cloudflared', champs), { statut: 400 });
+  }
+  const champs = acces.ecrire('cloudflared', { compte, tunnel, cle: CLE });
+  assert.deepEqual(champs.map(({ id, etat }) => [id, etat]), [['compte', 'coffre'], ['tunnel', 'coffre'], ['cle', 'coffre']]);
+  assert.equal(coffre.lire('CLOUDFLARED_TOKEN'), CLE);
+  assert.ok(!JSON.stringify(champs).includes(CLE));
+  assert.equal(acces.reveler('cloudflared', 'cle'), null);
+});
+
+test('Réglages Cloudflare : la saisie exige une vraie session, son origine et son jeton CSRF', async t => {
+  const dossierDonnees = await mkdtemp(join(tmpdir(), 'iportail-cloudflared-reglages-'));
+  let app;
+  t.after(async () => {
+    await app?.arreterModules();
+    if (app?.admin.listening) await new Promise(resolve => { app.admin.close(resolve); app.admin.closeAllConnections(); });
+    await rm(dossierDonnees, { recursive: true, force: true });
+  });
+  await writeFile(join(dossierDonnees, 'sans-mot-de-passe.json'), JSON.stringify({ actif: true }));
+  let code;
+  app = creerApplication({ dossierDonnees, role: 'prive', env: { DEV: '1', EXIGER_2FA: '0' },
+    journal(message) { code ??= message.match(/Code d'installation .* : ([A-Z0-9-]+)$/)?.[1]; },
+  });
+  const motDePasse = 'Mot de passe fictif Cloudflare';
+  assert.ok((await app.auth.installer(code, motDePasse, 'essai-cloudflared')).ok);
+  await new Promise(resolve => app.admin.listen(0, '127.0.0.1', resolve));
+  const origine = 'http://127.0.0.1:' + app.admin.address().port;
+  const url = origine + '/admin/api/prive/acces/cloudflared';
+  const post = headers => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify({ champs: { cle: CLE }, motDePasse }),
+  });
+  const local = await fetch(origine + '/admin/api/etat').then(r => r.json());
+  assert.equal(local.sansAuth, true);
+  const etatAcces = await fetch(origine + '/admin/api/prive/acces').then(r => r.json());
+  assert.equal(etatAcces.services.cloudflared, undefined);
+  assert.equal((await post({ origin: origine, 'x-csrf': local.csrf })).status, 401);
+  const session = app.auth.creerSession();
+  const cookie = `${app.auth.nomCookie}=${session.jeton}`;
+  const { csrf } = await fetch(origine + '/admin/api/etat', { headers: { cookie } }).then(r => r.json());
+  const avecSession = { cookie, 'x-csrf': csrf };
+  assert.equal((await post(avecSession)).status, 403);
+  assert.equal((await post({ ...avecSession, origin: 'https://ailleurs.example.test' })).status, 403);
+  assert.equal((await post({ ...avecSession, origin: origine, 'x-csrf': 'invalide' })).status, 403);
+  const ecriture = await post({ ...avecSession, origin: origine });
+  assert.equal(ecriture.status, 200);
+  assert.ok(!(await ecriture.text()).includes(CLE));
+});
 
 test('Boutique : une clé faite d’espaces ne contourne pas la ressaisie des secrets quand l’origine change', async (t) => {
   const dossier = await dossierTemporaire(t);

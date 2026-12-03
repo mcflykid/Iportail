@@ -348,9 +348,11 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
   return {
     async exporter(phrase, { inclureCompte = false } = {}) {
       const fournis = [...VARIABLES_TRANSPORTABLES].filter(nom => nomSecretServeur(nom, env));
+      // L’export en ligne de commande n’exécute pas la reprise des accès au démarrage.
+      const tunnel = ACCES.cloudflared.filter(({ variable, secret }) => !secret && env[variable]).map(({ variable }) => variable);
       const stockes = coffre.noms();
       const replis = VARIABLES_SALONS_DISCORD.filter(nom => stockes.includes(nomRepliSalon(nom)));
-      const noms = [...new Set([...stockes, ...fournis, ...replis])].sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
+      const noms = [...new Set([...stockes, ...fournis, ...tunnel, ...replis])].sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
         (nom !== CLE_COMPTE_ADMIN || inclureCompte)).filter(nom => {
         const reglage = REGLAGES_PRIVES_COFFRE[nom];
         return !(reglage?.omettreExport ?? reglage?.estDefaut)?.(coffre.lire(nom));

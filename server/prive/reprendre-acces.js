@@ -1,5 +1,5 @@
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from 'node:fs';
-import { ACCES, nomSecretServeur, VARIABLES_SALONS_DISCORD } from './acces.js';
+import { ACCES, fichierSecretServeur, nomSecretServeur, VARIABLES_SALONS_DISCORD } from './acces.js';
 import { limiteValeurCoffre } from './coffre.js';
 
 export const ACCES_FOURNIS_PAR_SERVEUR = Object.freeze([
@@ -30,7 +30,8 @@ function lireFichierConfigure(chemin, limite) {
 }
 
 function lireValeurConfiguree(nom, env, limite) {
-  const brut = env[nom] || (env[nom + '_FILE'] && lireFichierConfigure(env[nom + '_FILE'], limite * 4 + 8));
+  const fichier = fichierSecretServeur(nom, env);
+  const brut = env[nom] || (fichier && lireFichierConfigure(fichier, limite * 4 + 8));
   return typeof brut === 'string' ? brut.trim() : '';
 }
 

@@ -502,7 +502,8 @@ export function creerFenetre(ctx) {
             if (reveler) masquer();
           });
         }) }));
-      const test = champs.length && service !== 'airvpn' ? groupe(null, [ligne({ titre: 'Tester la connexion', onclick: () => void tester() })], resultatTest) : null;
+      const test = champs.length && service !== 'airvpn' && service !== 'cloudflared'
+        ? groupe(null, [ligne({ titre: 'Tester la connexion', onclick: () => void tester() })], resultatTest) : null;
       zone.replaceChildren(...(champs.length ? [groupe('Accès à l’API', boutons, 'Ces accès sont enregistrés dans le coffre du serveur. Modifier ou effacer une clé demande le mot de passe administrateur.'), ...(test ? [test] : [])] : []), droits);
       if (test && focus && !champs.find(c => c.id === focus)?.cablage) void tester();
       if (focus) boutons[champs.findIndex(({ id }) => id === focus) + (visibles.length ? 1 : 0)]?.focus({ preventScroll: true });

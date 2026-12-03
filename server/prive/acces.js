@@ -1,5 +1,6 @@
 // Accès aux services (adresse + clé) saisis depuis l'interface. Liste fermée : on ne peut renseigner que ces champs.
 // Les clés ne sortent jamais : l'interface voit seulement « enregistrée dans le coffre », « fournie par le serveur » ou « absente ».
+import { existsSync } from 'node:fs';
 import { VARIABLES_SALONS_DISCORD } from '../supervision/webhooks.js';
 export { VARIABLES_SALONS_DISCORD };
 import { origineAutorisee, origineFixee, origineService } from './sources/destinations.js';
@@ -11,6 +12,7 @@ import { lireIdentifiants } from './sources/appletv-hap.js';
 import { adressePlayerValide, codePlayerValide } from './sources/freebox-player.js';
 import { lirePortsAgregation } from './sources/freebox-complements.js';
 import { clientIdValide, clientSecretValide, heuresCreusesValides, jetonValide, pdlValide, prixValide } from './sources/enedis.js';
+import { configurerSecret } from './sources/http.js';
 
 const url = (variable) => ({ id: 'url', libelle: 'Adresse du service', variable, secret: false });
 const secret = (id, libelle, variable) => ({ id, libelle, variable, secret: true });
@@ -72,18 +74,32 @@ export const ACCES = Object.freeze({
   hue: [url('HUE_URL')],
   aidot: [secret('utilisateur', 'Compte AiDot', 'AIDOT_USERNAME'), secret('motdepasse', 'Mot de passe AiDot', 'AIDOT_PASSWORD')],
   dockhand: [url('DOCKHAND_URL'), secret('utilisateur', 'Utilisateur', 'DOCKHAND_USERNAME'), secret('motdepasse', 'Mot de passe', 'DOCKHAND_PASSWORD')],
+  cloudflared: [
+    { ...parametre('compte', 'Identifiant du compte Cloudflare', 'CLOUDFLARED_ACCOUNT_ID'), longueurMax: 32 },
+    { ...parametre('tunnel', 'Identifiant du tunnel Cloudflare', 'CLOUDFLARED_TUNNEL_ID'), longueurMax: 36 },
+    { ...secret('cle', 'Jeton d’API Cloudflare', 'CLOUDFLARED_TOKEN'), revelable: false },
+  ],
   // Synology DSM : un compte dédié en lecture (sans double authentification) suffit pour les disques.
   synology: [url('SYNOLOGY_URL'), secret('utilisateur', 'Utilisateur', 'SYNOLOGY_USERNAME'), secret('motdepasse', 'Mot de passe', 'SYNOLOGY_PASSWORD')],
 });
 
 const VARIABLES_ADRESSES = new Set(Object.values(ACCES).flat().filter(champ => champ.id === 'url').map(champ => champ.variable));
 
-const SECRETS_SERVEUR = new Set(['QBITTORRENT_API_KEY', 'DISCORD_WEBHOOK',
+const SECRETS_SERVEUR = new Set(['QBITTORRENT_API_KEY', 'DISCORD_WEBHOOK', 'CLOUDFLARED_TOKEN',
   ...VARIABLES_SALONS_DISCORD.filter(nom => !nom.endsWith('_NOM'))]);
+
+export function fichierSecretServeur(nom, env) {
+  if (nom === 'CLOUDFLARED_TOKEN') return configurerSecret(env, nom, 'cloudflared-token').fichier;
+  return env[nom + '_FILE'];
+}
 
 export function nomSecretServeur(nom, env) {
   if (!SECRETS_SERVEUR.has(nom)) return undefined;
   if (env[nom] || env[nom + '_FILE']) return nom;
+  if (nom === 'CLOUDFLARED_TOKEN') {
+    const fichier = fichierSecretServeur(nom, env);
+    if (fichier && existsSync(fichier)) return nom;
+  }
   const ancien = 'SUPERVISION_WEBHOOK_JOURNAUX_SYNOLOGY';
   if (nom === 'SUPERVISION_WEBHOOK_SYNOLOGY_LOGS' && (env[ancien] || env[ancien + '_FILE'])) return ancien;
 }
@@ -130,8 +146,9 @@ export function creerAcces({ coffre, env = process.env }) {
   // SECRETS_PRIVE_DIR (on ne connaît pas le nom du fichier ici : par prudence, on le compte comme présent).
   const secretPresent = (variable) => coffre.existe(variable) || Boolean(env[variable] || env[variable + '_FILE'] || env.SECRETS_PRIVE_DIR);
   const etatChamp = (c) => {
-    const dansCoffre = coffre.existe(c.variable);
-    const serveur = !c.coffreSeulement && Boolean(env[c.variable] || env[c.variable + '_FILE']);
+    const jetonCloudflaredServeur = c.variable === 'CLOUDFLARED_TOKEN' && Boolean(nomSecretServeur(c.variable, env));
+    const dansCoffre = !jetonCloudflaredServeur && coffre.existe(c.variable);
+    const serveur = !c.coffreSeulement && (jetonCloudflaredServeur || Boolean(env[c.variable] || env[c.variable + '_FILE']));
     return {
       id: c.id, libelle: c.libelle, secret: c.secret,
       ...(c.choix ? { choix: c.choix } : {}),
@@ -181,6 +198,14 @@ export function creerAcces({ coffre, env = process.env }) {
         if (d.variable === 'ENEDIS_HEURES_CREUSES' && !heuresCreusesValides(valeur.trim())) throw Object.assign(new Error('Heures creuses invalides (ex. 22:00-06:00).'), { statut: 400 });
         if (d.variable === 'PSN_NPSSO' && !/^[A-Za-z0-9_-]{64}$/.test(valeur.trim())) throw Object.assign(new Error('Le jeton NPSSO doit contenir 64 caractères.'), { statut: 400 });
         let v = valeur.trim();
+        if (d.variable === 'CLOUDFLARED_ACCOUNT_ID' && !/^[a-f0-9]{32}$/i.test(v)) throw refus('Identifiant de compte Cloudflare invalide.');
+        if (d.variable === 'CLOUDFLARED_TUNNEL_ID' && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v)) {
+          throw refus('Identifiant de tunnel Cloudflare invalide.');
+        }
+        if (d.variable === 'CLOUDFLARED_TOKEN') {
+          if (nomSecretServeur(d.variable, env)) throw refus('Le jeton d’API Cloudflare est fourni par le serveur.');
+          if (!/^[\x21-\x7e]{1,2048}$/.test(v)) throw refus('Jeton d’API Cloudflare invalide.');
+        }
         if (d.variable === 'AIRVPN_API_KEY' && !/^[!-~]{1,256}$/.test(v)) throw refus('Clé AirVPN invalide.');
         if (d.variable === 'AIRVPN_APPAREIL' && !/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,59}$/u.test(v)) {
           throw refus('Nom d’appareil invalide.');

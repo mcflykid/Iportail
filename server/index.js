@@ -1675,7 +1675,10 @@ export function creerApplication(opts = {}) {
     if (chemin === '/admin/api/prive/acces' && req.method === 'GET') {
       if (!acces) return repondreErreur(res, 404);
       const services = acces.etat();
-      if (!sessionReelle) services.freebox = services.freebox.filter(c => !c.cablage);
+      if (!sessionReelle) {
+        services.freebox = services.freebox.filter(c => !c.cablage);
+        delete services.cloudflared;
+      }
       if (!sessionReelle || !modules.has('airvpn')) delete services.airvpn;
       return repondreJson(res, 200, { services }, { 'Cache-Control': 'no-store' });
     }
@@ -1735,6 +1738,10 @@ export function creerApplication(opts = {}) {
     const accesService = /^\/admin\/api\/prive\/acces\/([a-z]+)$/.exec(chemin);
     if (accesService && req.method === 'POST') {
       if (!acces) return repondreErreur(res, 404);
+      if (accesService[1] === 'cloudflared') {
+        if (!sessionReelle) return repondreErreur(res, 401);
+        if (req.headers.origin !== origineAdmin(req)) return repondreErreur(res, 403);
+      }
       if (accesService[1] === 'airvpn') {
         if (!modules.has('airvpn')) return repondreErreur(res, 404);
         if (!sessionReelle) return repondreErreur(res, 401);
