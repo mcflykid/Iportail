@@ -179,6 +179,11 @@ export function carteServiceMoyen(w, it, outils, exemple) {
   const planifierAjustement = () => requestAnimationFrame(ajuster);
   if (typeof ResizeObserver === 'function') new ResizeObserver(planifierAjustement).observe(carte.noeud);
   const afficher = (donnees) => {
+    if (service === 'cloudflared' && donnees.demo && !exemple) {
+      grille = null;
+      carte.remplir({}, message('API Cloudflare à configurer'));
+      return;
+    }
     // Gluetun : « Port ouvert » n'est plus affiché (demande du propriétaire, 25 novembre 2026) ; le serveur continue de le fournir.
     // Cloudflare : « Connexions » n'est plus affiché non plus (demande du propriétaire, 25 novembre 2026).
     const vpnMoyen = service === 'gluetun' && it.h <= 2;
