@@ -84,6 +84,7 @@ try {
         const m = await carte.evaluate((carte) => {
           const grille = carte.querySelector(':scope > .mesures-conteneur');
           const visible = (n) => n && getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().height > 0;
+          const point = carte.querySelector(':scope > .badge-etat');
           // Seules les cartes où les mesures du conteneur sont tout le contenu sous le titre (petit format, ou sans service).
           const autres = [...carte.children].filter((n) => n !== grille && n.tagName !== 'HEADER' && !n.classList.contains('badge-etat') && visible(n));
           if (!visible(grille) || autres.length || carte.getBoundingClientRect().width < 20) return null;
@@ -97,14 +98,22 @@ try {
           const encre = (n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
           const valeurs = [...grille.querySelectorAll(':scope > .metrique > b')].map(encre);
           const ecart = Math.min(Infinity, ...valeurs.flatMap((a) => valeurs.filter((b) => Math.abs(b.top - a.top) < 4 && b.left > a.left).map((b) => b.left - a.right)));
+          let etat = null;
+          if (point) {
+            const p = point.getBoundingClientRect(), lock = carte.querySelector(':scope > .widget-verrou-prive')?.getBoundingClientRect();
+            etat = { dedans: p.left >= r.left && p.right <= r.right && p.top >= r.top && p.bottom <= r.bottom,
+              petit: p.width <= 11 && p.height <= 11, aria: Boolean(point.getAttribute('aria-label')),
+              chevaucheVerrou: Boolean(lock && p.left < lock.right && p.right > lock.left && p.top < lock.bottom && p.bottom > lock.top) };
+          }
           return { nom: carte.querySelector('h3')?.textContent.trim(), taille: `${Math.round(r.width)}×${Math.round(r.height)}`, cellules: cellules.length, rangees,
-            part: (fin - debut) / (bas - haut), videHaut: debut - haut, videBas: bas - fin, tronques, ecart };
+            part: (fin - debut) / (bas - haut), videHaut: debut - haut, videBas: bas - fin, tronques, ecart, etat };
         });
         if (!m) continue;
         const ou = `${m.nom} (${m.taille}, ${schema}, échelle ${echelle})`;
         assert.ok(m.cellules >= 2, `${ou} : mesures affichées`);
         assert.deepEqual(m.tronques, [], `${ou} : aucune mesure tronquée`);
         assert.ok(m.ecart >= 6, `${ou} : ${Math.round(m.ecart)} px entre deux valeurs voisines (6 px au moins)`);
+        if (m.etat) assert.deepEqual(m.etat, { dedans: true, petit: true, aria: true, chevaucheVerrou: false }, `${ou} : point d’état intérieur, compact, accessible et dégagé du verrou`);
         assert.ok(Math.abs(m.videHaut - m.videBas) <= 8, `${ou} : mesures centrées sous le titre (vide ${Math.round(m.videHaut)} px en haut, ${Math.round(m.videBas)} px en bas)`);
         if (m.rangees >= 2) assert.ok(m.part >= .7, `${ou} : ${m.rangees} rangées qui occupent ${Math.round(m.part * 100)} % de la hauteur sous le titre (70 % au moins)`);
         verifies++;

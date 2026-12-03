@@ -1280,13 +1280,10 @@ body[data-icones="sombre"] :is(.icone-app-widget > header, .icone-app-widget > .
 
 .carte.sorties .sortie[hidden] { display: none; }
 
-/* Pastille d'état : collée au coin de la tuile (et non de la case, plus large que la tuile). */
-
-/* Ping des widgets (conteneur, appareil) : pastille de coin façon notification iOS, au même endroit que sur les icônes. */
+/* Point d'état dans le coin intérieur des widgets : couleurs et libellé ARIA portés par le badge existant. */
 .prive-carte.conteneur, .prive-carte:has(> .badge-etat) { overflow: visible; }
-/* Le centre de la pastille est posé sur l'arc du coin arrondi (à 45°, 29,3 % du rayon depuis chaque bord) : elle chevauche la courbe, comme un badge iOS. */
-.prive-carte > .badge-etat { --diam: 17px; width: var(--diam); height: var(--diam); border-width: 2.5px;
-  top: calc(var(--rayon-widget, 22px) * .2929 - var(--diam) / 2); right: calc(var(--rayon-widget, 22px) * .2929 - var(--diam) / 2); }
+:is(.carte, .prive-carte) > .badge-etat { inset-block-start: 11px; inset-inline-end: 11px; width: 10px; height: 10px; border: 0; box-shadow: none; }
+.widget-prive-verrouille > .badge-etat { inset-inline-end: 39px; }
 .badge-etat.bleu { background: #0a84ff; } .badge-etat.orange { background: #ff9f0a; } .badge-etat.gris { background: #8e8e93; }
 
 /* Réglages > Icônes : pastilles d'état désactivées (comme « Pastille d'app » sur iOS). */
