@@ -72,4 +72,15 @@ test('un ancien catalogue automatique vide garde ses apps actives après export 
   assert.deepEqual(plan.ajouts, ['CATALOGUE_CHOIX_APPS']);
   await outil.importer(archive, phrase, plan.empreinte);
   assert.deepEqual(lireEtatCatalogue(destination, () => {}, options), ancien);
+
+  const dossierAncien = join(dossier, 'cible-ancienne');
+  const coffreAncien = creerCoffre({ dossier: dossierAncien, env: {} });
+  ecrireCatalogueCoffre(coffreAncien, dossierAncien, ancien);
+  ecrireCatalogueCoffre(coffreSource, source, { ...ancien, rev: 2, desactives: ['horloge'] });
+  const aRestaurer = await creerPortabiliteCoffre(coffreSource, {}).exporter(phrase);
+  const outilAncien = creerPortabiliteCoffre(coffreAncien, {});
+  const planAncien = await outilAncien.apercu(aRestaurer.archive, phrase);
+  assert.deepEqual(planAncien.conflits, []);
+  await outilAncien.importer(aRestaurer.archive, phrase, planAncien.empreinte);
+  assert.deepEqual(lireEtatCatalogue(dossierAncien, () => {}, { coffre: coffreAncien }).desactives, ['horloge']);
 });

@@ -26,16 +26,19 @@ export function lireCatalogueEncode(valeur) {
   if (contenu.length <= LIMITE_CATALOGUE && contenu.toString('base64') === valeur) return analyser(contenu);
 }
 
+function etatAutomatique(valeur, exportation = false) {
+  const etat = lireCatalogueEncode(valeur);
+  const migrations = etat?.migrations ?? [];
+  return Boolean(etat && ((etat.rev ?? 0) <= 1) && !etat.installes?.length &&
+    (migrations.includes(INITIALISATION_APPS) || (!exportation && !etat.desactives?.length)) &&
+    migrations.every(id => id === MIGRATION_HP || id === INITIALISATION_APPS));
+}
+
 export const CATALOGUE_COFFRE = Object.freeze({
   limite: LIMITE_ENCODEE,
   valider: lireCatalogueEncode,
-  estDefaut(valeur) {
-    const etat = lireCatalogueEncode(valeur);
-    const migrations = etat?.migrations ?? [];
-    return Boolean(etat && ((etat.rev ?? 0) <= 1) && !etat.installes?.length &&
-      migrations.includes(INITIALISATION_APPS) &&
-      migrations.every(id => id === MIGRATION_HP || id === INITIALISATION_APPS));
-  },
+  estDefaut: valeur => etatAutomatique(valeur),
+  omettreExport: valeur => etatAutomatique(valeur, true),
 });
 
 export function catalogueHistoriqueEnConflit(dossier, fichier, valeur) {
