@@ -1,7 +1,7 @@
 // Écran verrouillé (étape 3a) : fonctions pures. Données fictives uniquement.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { prochaineSortie, resumeMeteoVerrou } from '../web/public/ecran-verrouille.js';
+import { lireWidgetsVerrou, memoriserWidgetsVerrou, prochaineSortie, resumeMeteoVerrou } from '../web/public/ecran-verrouille.js';
 
 test('la météo publique se résume en température, ciel et minimum / maximum', () => {
   const degres = (v) => v;   // unités métriques
@@ -25,4 +25,19 @@ test('le calendrier public donne la prochaine sortie, jamais la démonstration',
   assert.equal(prochaineSortie(d, '2026-12-10'), null);
   assert.equal(prochaineSortie({ ...d, demo: true }, '2026-12-02'), null);
   assert.equal(prochaineSortie({ elements: [{ date: 'pas-une-date', titre: 'x' }] }, '2026-12-02'), null);
+});
+
+test('les cinq emplacements restent propres au navigateur et limités aux widgets publics', () => {
+  let valeur;
+  const memoire = { getItem: () => valeur, setItem: (_, v) => { valeur = v; } };
+  const defaut = ['meteo', 'meteo', 'calendrier', '', ''];
+  assert.deepEqual(lireWidgetsVerrou(memoire), defaut);
+  valeur = '{';
+  assert.deepEqual(lireWidgetsVerrou(memoire), defaut);
+  assert.deepEqual(memoriserWidgetsVerrou(memoire, ['horloge', 'actualites', 'maison', '', 'calendrier', 'meteo']),
+    ['horloge', 'actualites', '', '', 'calendrier']);
+  assert.deepEqual(lireWidgetsVerrou(memoire), ['horloge', 'actualites', '', '', 'calendrier']);
+  memoriserWidgetsVerrou(memoire, ['', '', '', '', '']);
+  assert.deepEqual(lireWidgetsVerrou(memoire), ['', '', '', '', '']);
+  assert.deepEqual(lireWidgetsVerrou({ getItem() { throw new Error('refus'); } }), defaut);
 });
