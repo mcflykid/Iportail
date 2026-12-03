@@ -265,7 +265,7 @@ class AccountAuth:
         os.chmod(dossier, 0o700)
         self._ecrire_prive(self.credentials, contenu)
 
-    async def configure(self, session, email, password):
+    async def configure(self, session, email, password, *, avant_enregistrement=None):
         """Vérifie un compte soumis, puis enregistre ses identifiants et jetons sans fuite ni écrasement sur refus."""
         if (
             not isinstance(email, str)
@@ -285,24 +285,25 @@ class AccountAuth:
             self.manual_attempt = maintenant
             try:
                 resultat = await self._login_result(session, candidat)
+                if not self.valid(resultat.get("access_token", "")):
+                    raise RuntimeError("Jeton Anycubic non valide")
                 ancien_etat = self.state.copy()
                 ancien_fichier = self.path.read_bytes() if self.path.is_file() else None
-                if self.coffre is None:
-                    self.save(resultat, nouveau_compte=True)
-                else:
-                    if not self.valid(resultat.get("access_token", "")):
-                        raise RuntimeError("Jeton Anycubic non valide")
-                    # Même si le lecteur s’arrête pendant l’écriture, sa relance ne doit pas
-                    # associer l’ancienne session au compte désormais présent dans le coffre.
-                    self.path.unlink(missing_ok=True)
-                    if ancien_fichier is not None:
-                        dossier = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-                        try:
-                            os.fsync(dossier)
-                        finally:
-                            os.close(dossier)
-                    self.state = {}
+                retablir = avant_enregistrement() if avant_enregistrement is not None else None
                 try:
+                    if self.coffre is None:
+                        self.save(resultat, nouveau_compte=True)
+                    else:
+                        # Même si le lecteur s’arrête pendant l’écriture, sa relance ne doit pas
+                        # associer l’ancienne session au compte désormais présent dans le coffre.
+                        self.path.unlink(missing_ok=True)
+                        if ancien_fichier is not None:
+                            dossier = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                            try:
+                                os.fsync(dossier)
+                            finally:
+                                os.close(dossier)
+                        self.state = {}
                     self._ecrire_identifiants(contenu)
                 except ConfirmationCompteIndeterminee:
                     raise
@@ -313,6 +314,8 @@ class AccountAuth:
                     else:
                         self._ecrire_prive(self.path, ancien_fichier)
                         self.state = ancien_etat
+                    if retablir is not None:
+                        retablir()
                     raise
                 if self.coffre is not None:
                     self.save(resultat, nouveau_compte=True)

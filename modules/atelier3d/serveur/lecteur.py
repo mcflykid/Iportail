@@ -14,6 +14,7 @@ import time
 from collections import Counter
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from urllib.parse import quote, unquote
 from uuid import uuid4
 
@@ -31,6 +32,7 @@ except (OSError, ValueError, TypeError, AttributeError):
     PROFIL = "profil_invalide"
 
 from anycubic.account_auth import AccountAuth
+from atelier import selection as preference_selection
 from atelier.identifiants_coffre import IdentifiantsCoffre
 from anycubic.http_transport import (
     AnycubicHTTPUnauthorized, AnycubicRateLimited, CloudHTTPTransport,
@@ -147,7 +149,8 @@ def contexte_tls():
 
 
 class Suivi:
-    def __init__(self, session, archives_thermiques=None, fiches_filament=None, file_attente=None, *, coffre_compte=None):
+    def __init__(self, session, archives_thermiques=None, fiches_filament=None, file_attente=None, *,
+                 coffre_compte=None, dossier_selection=None):
         self.session = session
         self.fiches_filament = fiches_filament
         self.archives_thermiques = archives_thermiques
@@ -177,6 +180,8 @@ class Suivi:
         self.parc = ParcMachines()
         self.catalogue_parc_dispo = False
         self.selection = None
+        self.dossier_selection = dossier_selection
+        self.compte_catalogue = None
         self.sel_catalogue = secrets.token_bytes(32)
         self.prochaine_mqtt = 0
         self.pages_impressions = {}
@@ -403,18 +408,13 @@ class Suivi:
             raise
 
     async def renouveler(self):
-        self.jeton = await self.compte.renew_after_rejection(self.session)
-        return self.jeton
+        jeton = await self.compte.renew_after_rejection(self.session)
+        if jeton != self.jeton:
+            # Le nouveau jeton doit repasser par la vérification d’identité.
+            self.jeton = None
+        return jeton
 
-    async def lecture_cloud(self):
-        jeton = await self.token()
-        if not jeton:
-            if self.camera:
-                await self.camera.fermer_courante()
-            self.parc = ParcMachines()
-            self.etat = "compte_absent"
-            await self.arreter_mqtt()
-            return
+    async def client_cloud(self, jeton):
         client = self.client
         if client is None or self.jeton != jeton:
             if self.camera:
@@ -432,10 +432,32 @@ class Suivi:
                 await self.archiver_temperatures()
                 self.changer_releves()
             self.client, self.jeton = client, jeton
-        revision = client.revision
-        catalogue = await client.lire(API_ENDPOINT.printer_get_printers)
+        return client
+
+    async def lecture_cloud(self):
+        for _ in range(2):
+            jeton = await self.token()
+            if not jeton:
+                if self.camera:
+                    await self.camera.fermer_courante()
+                self.parc = ParcMachines()
+                self.etat = "compte_absent"
+                await self.arreter_mqtt()
+                return
+            client = await self.client_cloud(jeton)
+            revision = client.revision
+            catalogue = await client.lire(API_ENDPOINT.printer_get_printers)
+            if self.jeton == jeton:
+                break
+        else:
+            raise ValueError("Identité du catalogue instable")
         if not isinstance(catalogue, list):
             raise ValueError("Catalogue invalide")
+        compte = self.compte_thermique(client)
+        if self.compte_catalogue != compte:
+            self.compte_catalogue = compte
+            self.selection = None
+            self.sel_catalogue = secrets.token_bytes(32)
         kobras = [r for r in catalogue if isinstance(r, dict) and
                   str(r.get("model", "")).strip().casefold().removeprefix("anycubic ") in MODELES_KOBRA]
         identifiants = Counter(chiffre(entree.get("id")) for entree in kobras)
@@ -447,7 +469,14 @@ class Suivi:
         self.derniere_actualisation = date()
         self.parc.noter(self.imprimantes, self.derniere_actualisation, time.monotonic())
         self.catalogue_parc_dispo = True
-        if self.selection not in self.imprimantes:
+        restauree = None
+        if self.dossier_selection is not None and identifiant(compte):
+            ambigues = [numero for numero, nombre in identifiants.items() if nombre > 1 and identifiant(numero)]
+            with suppress(OSError, ValueError):
+                restauree = preference_selection.restaurer(self.dossier_selection, compte, self.imprimantes, ambigues)
+        if restauree is not None:
+            self.selection = restauree
+        elif self.selection not in self.imprimantes:
             self.selection = next(iter(self.imprimantes)) if len(self.imprimantes) == 1 else None
         if self.selection is None:
             if self.camera:
@@ -1905,6 +1934,7 @@ class Suivi:
         await self.arreter_mqtt()
         await self.archiver_temperatures()
         self.client = self.jeton = self.cible = self.selection = None
+        self.compte_catalogue = None
         self.envois_cloud.clear()
         self.bibliotheque_cloud = None
         self.gestion_fichiers.tickets.clear()
@@ -1932,8 +1962,11 @@ class Suivi:
         async with self.lock:
             if PROFIL != "profil_disponible":
                 return False
+            invalider = None
+            if self.dossier_selection is not None:
+                invalider = partial(preference_selection.suspendre, self.dossier_selection)
             try:
-                await self.compte.configure(self.session, email, password)
+                await self.compte.configure(self.session, email, password, avant_enregistrement=invalider)
             except ValueError:
                 return False
             await self.reinitialiser_session()
@@ -1949,9 +1982,10 @@ class Suivi:
             except ValueError:
                 return False
             # La reconnexion porte sur le compte, quelle que soit la cible précédente.
-            selection = self.selection
+            compte, selection = self.compte_catalogue, self.selection
             await self.reinitialiser_session()
-            self.selection = selection
+            if identifiant(compte):
+                self.compte_catalogue, self.selection = compte, selection
             return True
 
     async def selectionner(self, ref):
@@ -1959,6 +1993,11 @@ class Suivi:
             if (not isinstance(ref, str) or ref not in self.imprimantes or
                 self.etat not in ("disponible", "detail_indisponible", "kobra_ambigue")):
                 return False
+            if self.dossier_selection is not None:
+                if not identifiant(self.compte_catalogue):
+                    raise OSError("Compte de la préférence non identifié")
+                preference_selection.enregistrer(
+                    self.dossier_selection, self.compte_catalogue, chiffre(self.imprimantes[ref]["id"]))
             if ref != self.selection:
                 if self.camera:
                     await self.camera.fermer_courante()
@@ -1981,7 +2020,8 @@ async def application():
     dossier_prive = donnees("private")
     coffre_fiches = ouvrir_canal_filaments()
     fiches = FichesFilament(dossier_prive, coffre=coffre_fiches)
-    suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches, FileAttente(dossier_prive), coffre_compte=coffre_compte)
+    suivi = Suivi(session, ArchivesThermiques(dossier_prive), fiches, FileAttente(dossier_prive),
+                  coffre_compte=coffre_compte, dossier_selection=dossier_prive)
     originaux = ArchiveOriginaux(dossier_prive)
     carnet = CarnetEntretien(dossier_prive)
     app = web.Application(client_max_size=TAILLE_REQUETE)
@@ -2477,7 +2517,10 @@ async def application():
 
     async def imprimante(req):
         data = objet(await req.json())
-        ok = await suivi.selectionner(data.get("id"))
+        try:
+            ok = await suivi.selectionner(data.get("id"))
+        except OSError:
+            return web.json_response({"ok": False}, status=503)
         return web.json_response({"ok": ok}, status=200 if ok else 422)
 
     async def conserver_temperatures(_):
