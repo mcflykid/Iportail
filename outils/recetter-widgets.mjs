@@ -18,7 +18,7 @@ const tests = spawnSync(process.execPath, ['--test', '--test-concurrency=1', 'te
 let echec = tests.status !== 0;
 for (const moteur of ['chromium', 'webkit']) {
   console.log('Galerie, compteurs, fraîcheur et infobulles · ' + moteur);
-  const fichiers = moteur === 'chromium' ? [...recettesCommunes, 'test/widgets-services-rendu.mjs'] : recettesCommunes;
+  const fichiers = moteur === 'chromium' ? [...recettesCommunes, 'test/widgets-services-rendu.mjs', 'test/widgets-variantes-rendu.mjs'] : recettesCommunes;
   const resultat = await lancerRecettes({ fichiers, env: { ...env, PLAYWRIGHT_BROWSER: moteur } });
   if (resultat.code !== 0) echec = true;
 }

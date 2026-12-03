@@ -95,10 +95,19 @@ await writeFile(join(dossier, 'disposition.json'), JSON.stringify(d));
 const sources = creerSourcesPrivees({ env: {} });
 const lire = sources.lire;
 sources.lire = async (type, id) => {
-  const valeur = await lire(type, id);
+  if (type === 'serveur' && id === 'freebox') {
+    return { demo: false, nom: 'Freebox témoin', mesures: [
+      { libelle: 'Débit ↓', valeur: 3_750_000, unite: 'o/s' },
+      { libelle: 'Débit ↑', valeur: 44_000, unite: 'o/s' },
+    ], complements: { fibre: { signal: true } } };
+  }
   if (type === 'service' && id === 'freebox') {
     const fin = Date.now();
-    return { ...valeur, valeurs: [...valeur.valeurs,
+    return { demo: false, valeurs: [
+      { libelle: 'État', valeur: 'En ligne' },
+      { libelle: 'Débit ↓', valeur: 3_750_000, unite: 'o/s' },
+      { libelle: 'Débit ↑', valeur: 44_000, unite: 'o/s' },
+      { libelle: 'Manqués', valeur: 2 },
       { libelle: 'Depuis', valeur: 3720 },
       { libelle: 'Appareils actifs', valeur: [{ nom: 'Tablette', descendant: 900_000 }, { nom: 'Portable' }] },
       { libelle: 'Historique des débits', valeur: Array.from({ length: 61 }, (_, i) => ({
@@ -106,6 +115,7 @@ sources.lire = async (type, id) => {
       })) },
     ] };
   }
+  const valeur = await lire(type, id);
   if (type !== 'service' || !['playstation', 'xbox'].includes(id)) return valeur;
   return { ...valeur, pochetteId: valeur.imageId, minutesAujourdhui: 66, minutesParJour: [44, 0, 82, 28, 40, 95, 66],
     jeuxRecents: [{ titre: 'Course de démonstration', minutes: 95 },
@@ -137,6 +147,11 @@ try {
         page.setDefaultTimeout(8000);
         page.on('pageerror', (e) => erreurs.push(e.message));
         await page.route('**/*', (r) => r.request().url().startsWith(origine + '/') ? sansPort ? repondreSansPort(r) : r.continue() : r.abort());
+        await page.route('**/api/meteo', route => route.fulfill({ json: {
+          ville: 'Ville témoin', temperature: 17, min: 12, max: 21, code: 1, jour: true,
+          heures: Array.from({ length: 4 }, (_, i) => ({ h: 12 + i, temperature: 17 + i, code: 1 })),
+          jours: Array.from({ length: 5 }, (_, i) => ({ date: '2026-03-1' + i, min: 12 + i, max: 20 + i, code: 1 })),
+        } }));
         await page.goto(origine);
         const statut = await page.evaluate(async (data) => (await fetch('/admin/api/connexion', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
