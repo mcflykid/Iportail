@@ -29,7 +29,7 @@ test('chaque requête reçoit l’âge et le cycle du relevé le plus en retard,
   await avecReleves(async () => {
     await rapide();
     await lente(); // Sert le relevé de t = 0 pendant le renouvellement.
-    assert.deepEqual(entetesReleve(), { 'X-Releve-Age': '25', 'X-Releve-Cycle': '10' });
+    assert.deepEqual(entetesReleve(), { 'X-Releve-Age': '25', 'X-Releve-Cycle': '10', 'X-Releve-Actualisation': '1' });
   });
   await new Promise((r) => setImmediate(r));
   panne = true;

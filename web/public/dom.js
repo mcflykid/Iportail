@@ -124,7 +124,8 @@ export function lireEnteteReleve(entetes, maintenant = Date.now()) {
   const age = Number(entetes?.get?.('X-Releve-Age'));
   const cycle = Number(entetes?.get?.('X-Releve-Cycle'));
   if (!Number.isFinite(age) || age < 0 || !(cycle > 0)) return null;
-  return { age: age * 1000, cycle: cycle * 1000, echec: entetes.get('X-Releve-Echec') === '1', recu: maintenant };
+  return { age: age * 1000, cycle: cycle * 1000, echec: entetes.get('X-Releve-Echec') === '1', recu: maintenant,
+    ...(entetes.get('X-Releve-Actualisation') === '1' ? { actualisation: true } : {}) };
 }
 
 // Convention des widgets : un titre ou un libellé reste sur UNE ligne. La police se réduit (10 px au minimum) jusqu'à ce que le texte tienne.

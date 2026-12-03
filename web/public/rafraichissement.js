@@ -49,8 +49,13 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
     const lecture = Promise.resolve().then(source.charger);
     source.enCours = lecture.then(
       (valeur) => {
-        source.reponse = Promise.resolve(qualifierReleve(valeur, cycleClient(source)));
-        source.echecs = 0; source.attente = null; source.preparation = false;
+        const qualifie = qualifierReleve(valeur, cycleClient(source));
+        source.reponse = Promise.resolve(qualifie);
+        // Un ancien relevé reste visible, mais le serveur prépare déjà sa mise à jour.
+        const info = qualifie?.[RELEVE];
+        source.preparation = info?.actualisation === true && ['perime', 'inconnu'].includes(info.etat);
+        source.attente = source.preparation ? CADENCES.rapide : null;
+        source.echecs = 0;
       },
       (erreur) => {
         source.reponse = Promise.reject(erreur);

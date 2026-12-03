@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { creerOrdonnanceur, normaliserRythme } from '../web/public/rafraichissement.js';
 import { cacheSource } from '../server/sources/commun.js';
+import { avecReleves, entetesReleve } from '../server/releve.js';
+import { lireEnteteReleve, RELEVE } from '../web/public/dom.js';
 
 test('le rythme accepte uniquement les quatre choix prévus', () => {
   assert.deepEqual([undefined, null, '', '10', '30', 60, 2, NaN].map(normaliserRythme), [5, 5, 5, 10, 30, 60, 5, 5]);
@@ -142,4 +144,41 @@ test('la réduction des données et la fréquence d’une pastille ralentissent 
   assert.equal(appels, 2);
   temps = 60_000; await o.verifier();
   assert.equal(appels, 3);
+});
+
+
+test('un widget périmé affiche le nouveau relevé cinq secondes après avoir déclenché la collecte', async () => {
+  let temps = 0, appels = 0, terminer;
+  const donnees = cacheSource(() => {
+    if (++appels === 1) return { valeur: 'ancien' };
+    return new Promise((ok) => { terminer = ok; });
+  }, null, { duree: 30_000, horloge: () => temps });
+  await donnees();
+  temps = 120_000;
+
+  const lire = () => avecReleves(async () => {
+    const resultat = { ...await donnees() };
+    const entetes = new Headers(entetesReleve());
+    Object.defineProperty(resultat, RELEVE, { value: lireEnteteReleve(entetes, temps), configurable: true });
+    return resultat;
+  });
+  const recu = [];
+  const o = creerOrdonnanceur({ maintenant: () => temps, reveiller() {}, minimum: () => 30_000 });
+  o.abonner('tautulli', lire, async (p) => { const r = await p; recu.push([r.valeur, r[RELEVE].etat]); }).visible(true);
+  await o.verifier();
+  assert.deepEqual(recu, [['ancien', 'inconnu']]);
+  assert.equal(appels, 2);
+
+  terminer({ valeur: 'nouveau' });
+  await donnees.attendre();
+  temps += 4_999;
+  await o.verifier();
+  assert.equal(recu.length, 1);
+  temps++;
+  await o.verifier();
+  assert.deepEqual(recu.at(-1), ['nouveau', 'frais']);
+  assert.equal(appels, 2, 'le navigateur relit le cache sans déclencher de collecte');
+  temps += 5_000;
+  await o.verifier();
+  assert.equal(recu.length, 2, 'une donnée fraîche reprend sa cadence normale');
 });

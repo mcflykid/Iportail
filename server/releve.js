@@ -11,10 +11,10 @@ export function avecReleves(action) {
   return contexte.run([], action);
 }
 
-export function noterReleve({ mesure, cycle, echec = false }, maintenant = Date.now()) {
+export function noterReleve({ mesure, cycle, echec = false, actualisation = false }, maintenant = Date.now()) {
   const releves = contexte.getStore();
   if (!releves || !Number.isFinite(mesure) || !(cycle > 0)) return;
-  releves.push({ age: Math.max(0, maintenant - mesure), cycle, echec: Boolean(echec) });
+  releves.push({ age: Math.max(0, maintenant - mesure), cycle, echec: Boolean(echec), actualisation });
 }
 
 // En-têtes de la réponse : le relevé le plus en retard (rapporté à son cycle) l'emporte, et un seul échec suffit.
@@ -27,5 +27,6 @@ export function entetesReleve() {
     'X-Releve-Age': String(Math.floor(pire.age / 1000)),
     'X-Releve-Cycle': String(Math.max(1, Math.round(pire.cycle / 1000))),
     ...(releves.some((r) => r.echec) ? { 'X-Releve-Echec': '1' } : {}),
+    ...(releves.some((r) => r.actualisation) ? { 'X-Releve-Actualisation': '1' } : {}),
   };
 }

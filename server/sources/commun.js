@@ -171,7 +171,7 @@ export function cacheSource(charger, signaler, {
 
   // Chaque relevé servi est noté avec son âge et l'échec éventuel de la dernière collecte (voir server/releve.js).
   const servir = () => {
-    noterReleve({ mesure, cycle: duree, echec: erreur != null }, horloge());
+    noterReleve({ mesure, cycle: duree, echec: erreur != null, actualisation: enCours != null }, horloge());
     return cache;
   };
   const lire = async () => {
