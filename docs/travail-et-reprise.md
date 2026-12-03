@@ -53,6 +53,26 @@ L’accès à GitHub Projects se gère séparément de l’accès au dépôt. Ut
 - **Jalon.** Examiner les jalons existants avant de proposer un jalon de version ou de stade. Nommer la cible et préciser dans sa description les critères d’entrée et de sortie. À l’entrée, les issues retenues ont un périmètre, des dépendances et une preuve attendue. À la sortie, vérifier leurs critères et consigner le SHA intégré, les tests et la revue. Pour l’alpha, indiquer les parcours retenus et leurs limites. Pour la bêta, vérifier l’installation, la recette et le retour arrière. Pour `1.0.0`, vérifier les critères d’ouverture et consigner la décision du propriétaire. Toute issue reportée garde sa justification et rejoint une cible existante lorsqu’elle est convenue.
 - **Doublon.** Reporter dans l’issue de référence le constat, les critères, les décisions et les preuves encore utiles, avec le numéro d’origine. Conserver les liens entrants en gardant le ticket source accessible. Lui ajouter le label `doublon`, le fermer avec un renvoi explicite vers l’issue de référence et y laisser sa discussion.
 
+## Entretenir le dépôt
+
+Au moment de clore un jalon, faire le tri ci-dessous. Consigner dans le suivi de livraison les éléments nettoyés et les éléments qui demandent un examen. Garder les liens vers les vérifications utilisées pour publier ou déployer une version.
+
+- **Jalons.** Rattacher chaque issue encore ouverte à sa prochaine version quand elle est connue. Fermer le jalon terminé et conserver son historique. Garder un seul jalon par version préparée.
+- **Labels.** Réutiliser les labels de type, de domaine et de priorité. Avant de retirer un label, vérifier ses usages dans les issues et PR ouvertes ou closes, les filtres des tableaux, les formulaires et les workflows. Pour retirer des labels en lot, enregistrer leurs noms, descriptions et couleurs, puis obtenir l’accord sur la liste.
+- **Branches.** Actualiser `origin/main`, vérifier les PR ouvertes et relever le dernier SHA de chaque branche candidate. Une branche dont le dernier commit est un ancêtre de `origin/main` peut être proposée à la suppression. Pour une fusion par squash, vérifier séparément la PR et les changements intégrés. Avant une suppression en lot, faire valider la liste et vérifier que chaque SHA distant correspond toujours à celui examiné.
+- **Actions.** Vérifier les workflows présents sur `main` et les exécutions en cours. Désactiver les recettes ponctuelles qui ont quitté `main` et terminé leurs exécutions. Conserver les journaux liés aux qualifications, aux publications et aux investigations ouvertes selon la rétention du dépôt.
+
+Depuis le dépôt, ces commandes préparent l’inventaire sans modifier GitHub.
+
+```sh
+gh api 'repos/{owner}/{repo}/milestones?state=open'
+gh label list --limit 100
+git fetch origin
+git branch -r --merged origin/main
+gh workflow list --all
+gh run list --limit 40
+```
+
 ## Répartir le travail et les relectures
 
 L’agent d’implémentation réalise le changement et ses tests. Le relecteur natif examine le diff et les preuves. La relecture croisée apporte un regard indépendant sur le même SHA complet. Consigner le verdict et les fils bloquants sur la PR. Ces rôles restent utilisables avec d’autres outils disponibles et autorisés.
