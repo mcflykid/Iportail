@@ -144,6 +144,32 @@ Compose conserve les données dans le volume nommé `donnees-portail`. Sauvegard
 
 Pour sélectionner une intégration qui lit un dossier, déclarez un volume dédié et le chemin **dans** le conteneur. Les chemins de l’hôte et ceux du conteneur appartiennent à deux espaces distincts. Le service Fichiers a besoin de droits d’écriture dans son volume utilisateur. Pour une source de supervision, utiliser un montage en lecture seule limité aux données nécessaires.
 
+### Raccorder le dossier de l’app Fichiers
+
+Choisissez sur l’hôte le dossier que Fichiers doit ouvrir. Pour retrouver les fichiers d’une ancienne installation, utilisez son dossier partagé d’origine. Pour démarrer avec un partage vide, créez un dossier `partage` à côté de `compose.yaml` avec `mkdir -p partage`. Le processus du portail (UID et GID 1000 dans l’image) doit pouvoir y lire, créer et renommer des fichiers.
+
+Dans le même répertoire, enregistrez ce complément sous `compose.fichiers.local.yaml`. Adaptez `source` si votre dossier existe ailleurs. L’option `create_host_path: false` permet de détecter un chemin inexistant au démarrage.
+
+```yaml
+services:
+  portail:
+    environment:
+      FICHIERS_RACINE: /fichiers
+    volumes:
+      - type: bind
+        source: ./partage
+        target: /fichiers
+        bind:
+          create_host_path: false
+```
+
+```sh
+docker compose -f compose.yaml -f compose.fichiers.local.yaml config --quiet
+docker compose -f compose.yaml -f compose.fichiers.local.yaml up -d
+```
+
+Ouvrez **Fichiers → Partage**. Un partage vide affiche **« Partage » est vide** et propose la création d’un dossier. Avec un dossier existant, vérifiez qu’un fichier connu est visible. Gardez ce complément dans vos commandes de mise à jour et sauvegardez le dossier partagé séparément du coffre et du volume du portail.
+
 ### Quota et réserve de Fichiers
 
 Fichiers limite les envois, les copies et les modifications de texte à une écriture volumineuse à la fois par instance. Le quota inclut la corbeille. `FICHIERS_QUOTA_OCTETS` fixe la taille totale des fichiers à 1 Tio par défaut. `FICHIERS_RESERVE_OCTETS` conserve 1 Gio libre par défaut sur le système de fichiers de destination. Les deux valeurs sont exprimées en octets. Quand une très grande arborescence dépasse la limite de mesure, le quota par défaut s’appuie sur la réserve de disque. Une limite personnalisée exige une mesure complète. Pour un volume utilisé aussi par d’autres applications ou instances, configurer un quota du système de fichiers à la source.
