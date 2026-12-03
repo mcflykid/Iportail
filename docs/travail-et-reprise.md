@@ -100,6 +100,14 @@ Dans l’environnement où ces outils sont déjà configurés, les choix actuels
 4. Avant de construire une release, télécharger les APK référencés par les deux verrous et contrôler leurs empreintes. Si le miroir ne sert plus une version, employer la procédure ci-dessous. Relancer la construction sur le même commit que les tests, pour les architectures prévues.
 5. Envoyer un candidat qui regroupe les corrections vérifiées. Indiquer les essais qui restent à faire sur GitHub si le système, le moteur ou l’architecture manque en local. Après un échec distant, examiner le job et rejouer le cas localement quand c’est possible. Réutiliser les jobs déjà réussis lors d’une relance sur le même commit.
 
+### Vérifier qu’une intégration se retrouve sur un autre appareil
+
+Toute intégration qui enregistre un accès ou un réglage nécessaire à la reconnexion doit prévoir sa conservation chiffrée et son passage dans l’export portable. Vérifier ce contrat lors de l’ajout ou de la modification de l’intégration.
+
+Sur données fictives, configurer le service depuis son écran habituel, redémarrer le portail, exporter le coffre puis l’importer sur un volume neuf avec une nouvelle clé locale. Ouvrir le module et vérifier une donnée fournie par la source. Pour un équipement doté de plusieurs fonctions, contrôler chaque fonction séparément, par exemple la télémétrie de l’imprimante, les emplacements de l’ACE et la caméra dans Maison.
+
+Documenter les éléments à raccorder sur la nouvelle machine, notamment les dossiers de fichiers et les autorisations propres à un appareil. Quand un fournisseur exige une nouvelle association, l’interface doit indiquer laquelle. Les sessions du portail et les jetons temporaires suivent leur propre cycle de vie. Utiliser uniquement des identifiants fictifs dans les tests et comptes rendus publics.
+
 ### Verrouillage des dépendances de l’image
 
 La construction utilise des verrous distincts pour Linux `amd64` et `arm64`. Les installateurs vérifient les empreintes des roues CPython 3.14 et des APK Alpine 3.24. Les fichiers `requirements.txt` servent à déclarer les dépendances des modules. Lors d’une mise à jour, régénérer les deux verrous des roues et des APK concernés ensemble. Le miroir Alpine peut retirer une ancienne révision. Si cela arrive, vérifier le miroir puis lancer `python3 outils/regenerer-verrous-alpine.py` pour régénérer les deux listes APK et leurs empreintes. Vérifier également la version Python avant de reconstruire les verrous de roues. Les inventaires de paquets se trouvent dans `/usr/share/iportail/inventaires/` dans l’image.
