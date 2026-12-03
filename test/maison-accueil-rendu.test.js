@@ -91,6 +91,8 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
   const origine = 'http://127.0.0.1:' + app.admin.address().port;
   navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
   const { appeler, evaluer, erreurs } = navigateur;
+  // Les premiers widgets peuvent lire la météo dès le démarrage du portail.
+  await appeler('Page.addScriptToEvaluateOnNewDocument', { source: installerFixtures });
   const session = app.auth.creerSession();
   await appeler('Network.setCookie', { name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true });
   const attendre = async (expression, quoi) => {
@@ -105,7 +107,6 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
       await appeler('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: sombre ? 'dark' : 'light' }] });
       await appeler('Page.navigate', { url: origine + '/' });
       await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail prêt ' + ou);
-      await evaluer(installerFixtures);
       await evaluer("import('/app/modules/maison/maison.js').then((m) => m.ouvrirMaison()).then(() => true)");
       await attendre("[...document.querySelectorAll('.maison-capsule')].length === 5 && !document.querySelector('.maison-capsule[aria-busy=\"true\"]')", 'capsules ' + ou);
       await attendre("document.querySelectorAll('.maison-accueil-piece').length === 4 && document.querySelectorAll('.maison-accueil-evenement').length === 3", 'pièces et activité ' + ou);
