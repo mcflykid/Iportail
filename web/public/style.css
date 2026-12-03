@@ -5241,6 +5241,14 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 .appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps > :not(.console-entete, .console-score-ligne) {
   grid-column: 1 / -1;
 }
+.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps:has(> .console-infos + .console-dates) > .console-infos {
+  grid-column: 1;
+}
+.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps:has(> .console-infos + .console-dates) > .console-dates {
+  grid-column: 2;
+  justify-content: flex-end;
+}
+.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps { overflow-y: auto; }
 .appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .console-compteur { padding-block: 0; }
 .appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .console-score b { font-size: clamp(20px, 8cqi, 29px); }
 
