@@ -11,6 +11,10 @@ runs:
         "$navigateur/node_modules/.bin/playwright" install --with-deps chromium webkit
         chromium=$(find "$PLAYWRIGHT_BROWSERS_PATH" -path '*/chrome-linux64/chrome' -type f -print -quit)
         test -x "$chromium"
+        # Même mode que Playwright dans le runner éphémère, pour les tests qui lancent Chromium directement.
+        lanceur="$navigateur/chromium-ci"
+        printf '#!/usr/bin/env bash\nexec %q --no-sandbox "$@"\n' "$chromium" > "$lanceur"
+        chmod 700 "$lanceur"
         printf '%s\n' "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" \
           "PLAYWRIGHT_MODULE=$navigateur/node_modules/@playwright/test/index.mjs" \
-          "CHROMIUM_BIN=$chromium" >> "$GITHUB_ENV"
+          "CHROMIUM_BIN=$lanceur" >> "$GITHUB_ENV"
