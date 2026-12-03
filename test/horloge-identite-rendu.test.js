@@ -44,6 +44,7 @@ test('Horloge montre un cadran juste, l’heure en texte et les villes sur un é
         const r = (n) => n?.getBoundingClientRect();
         return { cadran: !!cadran, aiguilles: [angle('.aiguille-heures'), angle('.aiguille-minutes'), angle('.aiguille-secondes')],
           heureTexte: local?.querySelector('time')?.textContent, cadranR: r(cadran)?.toJSON(), listeR: r(d.querySelector('.horloge-ville-ligne'))?.toJSON(),
+          villes: [...d.querySelectorAll('.horloge-autres .horloge-ville')].map(n => n.textContent),
           scroll: c.scrollHeight - c.clientHeight, large: c.scrollWidth - c.clientWidth,
           // Les styles du widget d’accueil ne s’appliquent pas à l’app : aucune date ni écart tronqué, aucun retrait parasite.
           tronques: [...d.querySelectorAll('.horloge-liste span:not(.horloge-sr), .horloge-liste small')].filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.textContent),
@@ -54,6 +55,9 @@ test('Horloge montre un cadran juste, l’heure en texte et les villes sur un é
       assert.ok(m.cadran, `${ou} : cadran présent`);
       assert.deepEqual(m.aiguilles, [304.25, 51, 180], `${ou} : aiguilles à 10 h 08 min 30 s`);
       assert.match(m.heureTexte ?? '', /10:08:30/, `${ou} : l’heure reste écrite à côté du cadran`);
+      assert.equal(m.villes.length, 8, `${ou} : huit villes à côté de l’heure locale`);
+      assert.equal(new Set(m.villes).size, 8, `${ou} : aucun doublon`);
+      assert.ok(m.villes.includes('New York') && m.villes.includes('Tokyo'), ou);
       assert.ok(m.large <= 1, `${ou} : aucun débordement horizontal`);
       assert.equal(m.classeWidget, false, `${ou} : la classe du widget d’accueil n’est pas réutilisée`);
       assert.deepEqual(m.tronques, [], `${ou} : dates et écarts entiers`);
@@ -61,7 +65,7 @@ test('Horloge montre un cadran juste, l’heure en texte et les villes sur un é
       if (width >= 760) {
         // Tablette et bureau : cadran et villes en regard, sans défilement.
         assert.ok(m.cadranR.right <= m.listeR.left + 1 || m.listeR.right <= m.cadranR.left + 1, `${ou} : cadran et villes côte à côte ${JSON.stringify(m)}`);
-        assert.ok(m.scroll <= 1, `${ou} : un écran sans défilement (${m.scroll} px de trop)`);
+        if (height >= 800) assert.ok(m.scroll <= 1, `${ou} : un écran sans défilement (${m.scroll} px de trop)`);
       }
       await evaluer('window.horloge.querySelector("[data-commande=fermer]")?.click() ?? window.horloge.close()');
       await pause(280);

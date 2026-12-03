@@ -1,6 +1,6 @@
 import { el, svg } from '/app/dom.js';
 import { fuseauReglages, localeReglages, formaterHeure } from '/app/region.js';
-import { VILLES_DEFAUT, villeDuFuseau } from '/app/widgets-variantes.js';
+import { villeDuFuseau } from '/app/widgets-variantes.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { equiperBarreApp } from '/app/barre-app.js';
 import { anglesAiguilles, fuseauxHorloge, decalageMinutes, ecartJours, libelleDecalage, frise } from './horloge-modele.js';
@@ -19,6 +19,11 @@ function notesBascule(cases, ville) {
   return [sautees.length && `${heures(sautees)} n’existe pas aujourd’hui à ${ville} (case hachurée).`,
     repetees.length && `${heures(repetees)} a lieu deux fois aujourd’hui à ${ville} (première occurrence affichée).`].filter(Boolean).join(' ');
 }
+
+const VILLES_HORLOGE = [
+  'America/New_York', 'Asia/Tokyo', 'America/Los_Angeles', 'Europe/London',
+  'Asia/Dubai', 'Asia/Kolkata', 'Asia/Singapore', 'Australia/Sydney', 'Europe/Paris',
+];
 
 const majuscule = (texte) => texte.replace(/^./, (c) => c.toLocaleUpperCase());
 
@@ -43,7 +48,7 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
   if (restaurerFenetre('horloge')) return document.querySelector('[data-app-horloge]');
   chargerFeuille('/app/app-source.css', 'data-app-source-style');
   chargerFeuille('/app/modules/horloge/horloge.css', 'data-horloge-style');
-  const fuseaux = fuseauxHorloge(fuseauReglages(), VILLES_DEFAUT);
+  const fuseaux = fuseauxHorloge(fuseauReglages(), VILLES_HORLOGE).slice(0, 9);
   const reference = fuseaux[0];
   const locale = localeReglages();
   const jourRelatif = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
@@ -71,12 +76,12 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
     el('div', { classe: 'horloge-disposition' },
       el('section', { classe: 'horloge-principale', 'aria-label': 'Heure locale' }, aiguilles.noeud,
         el('ul', { classe: 'horloge-liste' }, local.ligne)),
-      autres.length ? el('ul', { classe: 'horloge-liste horloge-autres', 'aria-label': 'Heure dans les villes configurées' }, ...autres.map((l) => l.ligne)) : null),
+      autres.length ? el('ul', { classe: 'horloge-liste horloge-autres', 'aria-label': 'Heures dans les autres villes' }, ...autres.map((l) => l.ligne)) : null),
     note,
     el('p', { classe: 'horloge-legende', texte: `Frises : les 24 heures de ${villeReference}, clair pour le jour (6 h–20 h) dans chaque ville ; le repère marque l’heure actuelle.` }));
   const dialogue = el('dialog', { classe: 'app-source-fenetre', 'data-app-horloge': '', 'aria-label': 'Horloge' },
     el('header', { classe: 'app-source-barre' }, el('h1', { texte: 'Horloge' })), contenu,
-    el('p', { classe: 'app-source-statut', role: 'status', texte: 'Les heures suivent les fuseaux configurés.' }));
+    el('p', { classe: 'app-source-statut', role: 'status', texte: 'Les heures sont affichées dans le fuseau de chaque ville.' }));
   function actualiser() {
     const t = maintenant();
     aiguilles.regler(anglesAiguilles(t, reference));
