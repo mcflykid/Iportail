@@ -23,6 +23,7 @@ services:
       <<:
         HOTES_ADMIN: "localhost:${PORTAIL_PORT_ADMIN:-8081},127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}"
       ROLE: unique
+      IPORTAIL_CANAL: stable
       NODE_ENV: production
       DATA_DIR: /donnees
       PORT_ADMIN: "8081"

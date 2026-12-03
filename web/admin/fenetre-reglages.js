@@ -281,7 +281,7 @@ export function creerFenetre(ctx) {
       + `${nombre(d.widgets)} widgets ; ${inventaireDocker}`;
     return [
       // Valeurs liées réunies sur une ligne (révision sous la date, disponible sous l’utilisé) : Général tient sans défiler.
-      groupe('Portail', [champ('Nom', d.nom), champ('Version', d.version),
+      groupe('Portail', [champ('Nom', d.nom), champ('Version', `${d.version ?? 'Indisponible'} · ${d.canalVersion ?? 'Version de construction inconnue'}`),
         ligne({ titre: 'Dernier enregistrement', sousTitre: `Révision de la disposition : ${ctx.modele().rev ?? '?'}`, valeur: date }),
         ligne({ titre: 'Inventaire', sousTitre: inventaire }),
         ligne({ titre: 'Utilisé par le dossier', sousTitre: `Disponible sur le volume : ${octets(d.stockage?.disponible) ?? 'Indisponible'}`,

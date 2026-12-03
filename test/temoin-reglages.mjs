@@ -13,9 +13,9 @@ const TEMOIN = '<!doctype html><html lang="fr"><meta name="viewport" content="wi
   + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><body></body></html>';
 
 // Ouvre Réglages sur `section` au format donné ; renvoie { evaluer, attendre, ouvrir, fermer }.
-export async function temoinReglages() {
+export async function temoinReglages({ env = {} } = {}) {
   const dossier = await mkdtemp(join(tmpdir(), 'reglages-temoin-'));
-  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { AUTH_DESACTIVEE: '1' }, journal() {} });
+  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { AUTH_DESACTIVEE: '1', ...env }, journal() {} });
   const servir = app.admin.listeners('request')[0];
   app.admin.removeListener('request', servir);
   app.admin.on('request', (req, res) => req.url === '/temoin'

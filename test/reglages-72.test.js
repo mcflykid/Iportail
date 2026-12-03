@@ -69,7 +69,8 @@ function requete(serveur, url, cookie, method = 'GET') {
 
 test('Informations exige un cookie valide et renvoie uniquement les données prévues', async (t) => {
   const dossierDonnees = await mkdtemp(join(tmpdir(), 'portail-infos-'));
-  const app = creerApplication({ dossierDonnees, role: 'tout', env: { DEV: '1', AUTH_DESACTIVEE: '1' }, journal() {} });
+  const app = creerApplication({ dossierDonnees, role: 'tout',
+    env: { DEV: '1', AUTH_DESACTIVEE: '1', IPORTAIL_VERSION_DEVELOPPEMENT: `${paquet.version}-dev.9` }, journal() {} });
   t.after(async () => {
     await app.supervision.arreter();
     await rm(dossierDonnees, { force: true, recursive: true });
@@ -88,7 +89,10 @@ test('Informations exige un cookie valide et renvoie uniquement les données pr�
   assert.equal(rep.entetes['cache-control'], 'no-store');
   assert.match(rep.entetes['content-security-policy'], /style-src 'self'/);
   assert.equal(rep.donnees.nom, 'Iportail');
-  assert.equal(rep.donnees.version, paquet.version);
+  assert.equal(rep.donnees.version, `${paquet.version}-dev.9`);
+  assert.equal(rep.donnees.canalVersion, 'Développement');
+  assert.equal(rep.donnees.versionDeclaree, paquet.version);
+  assert.equal(rep.donnees.versionCompatibilite, paquet.version);
   assert.equal(rep.donnees.pages, modele.pages.length);
   assert.equal(rep.donnees.apps, Object.keys(modele.apps).length);
   assert.equal(rep.donnees.widgets, Object.keys(app.stockage.lire().widgets).length);
@@ -98,6 +102,66 @@ test('Informations exige un cookie valide et renvoie uniquement les données pr�
   assert.equal(rep.donnees.credits.length, 2);
   assert.match(rep.donnees.licencePolices, /Bitstream Vera Fonts Copyright/);
   assert.doesNotMatch(JSON.stringify(rep.donnees), /echantillon|lien-fictif|portail-infos-|octets-fictifs/);
+});
+
+test('Informations ignore une métadonnée de build invalide et conserve la version déclarée', async (t) => {
+  const dossierDonnees = await mkdtemp(join(tmpdir(), 'portail-version-invalide-'));
+  const app = creerApplication({ dossierDonnees, role: 'tout',
+    env: { DEV: '1', AUTH_DESACTIVEE: '1', IPORTAIL_VERSION_DEVELOPPEMENT: '0.2.41-dev.009' }, journal() {} });
+  t.after(async () => {
+    await app.supervision.arreter();
+    await rm(dossierDonnees, { force: true, recursive: true });
+  });
+  const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;
+  const rep = await requete(app.admin, '/admin/api/prive/informations', cookie);
+  assert.equal(rep.statut, 200);
+  assert.equal(rep.donnees.version, paquet.version);
+  assert.equal(rep.donnees.canalVersion, 'Version de construction inconnue');
+  assert.equal(rep.donnees.versionDeclaree, paquet.version);
+  assert.equal(rep.donnees.versionCompatibilite, paquet.version);
+});
+
+test('Informations marque inconnue une construction sans métadonnées', async (t) => {
+  const dossierDonnees = await mkdtemp(join(tmpdir(), 'portail-version-sans-metadata-'));
+  const app = creerApplication({ dossierDonnees, role: 'tout', env: { DEV: '1', AUTH_DESACTIVEE: '1' }, journal() {} });
+  t.after(async () => {
+    await app.supervision.arreter();
+    await rm(dossierDonnees, { force: true, recursive: true });
+  });
+  const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;
+  const rep = await requete(app.admin, '/admin/api/prive/informations', cookie);
+  assert.equal(rep.donnees.version, paquet.version);
+  assert.equal(rep.donnees.canalVersion, 'Version de construction inconnue');
+});
+
+test('Informations ne marque Stable que lorsque le canal est explicitement déclaré', async (t) => {
+  const dossierDonnees = await mkdtemp(join(tmpdir(), 'portail-version-stable-'));
+  const app = creerApplication({ dossierDonnees, role: 'tout',
+    env: { DEV: '1', AUTH_DESACTIVEE: '1', IPORTAIL_CANAL: 'stable' }, journal() {} });
+  t.after(async () => {
+    await app.supervision.arreter();
+    await rm(dossierDonnees, { force: true, recursive: true });
+  });
+  const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;
+  const rep = await requete(app.admin, '/admin/api/prive/informations', cookie);
+  assert.equal(rep.donnees.version, paquet.version);
+  assert.equal(rep.donnees.canalVersion, 'Stable');
+});
+
+test('Informations refuse un suffixe dev dont la base ne correspond pas au paquet', async (t) => {
+  const dossierDonnees = await mkdtemp(join(tmpdir(), 'portail-version-dev-incoherente-'));
+  const [major, minor, patch] = paquet.version.split('.').map(Number);
+  const app = creerApplication({ dossierDonnees, role: 'tout',
+    env: { DEV: '1', AUTH_DESACTIVEE: '1', IPORTAIL_CANAL: 'developpement',
+      IPORTAIL_VERSION_DEVELOPPEMENT: `${major}.${minor}.${patch + 1}-dev.9` }, journal() {} });
+  t.after(async () => {
+    await app.supervision.arreter();
+    await rm(dossierDonnees, { force: true, recursive: true });
+  });
+  const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;
+  const rep = await requete(app.admin, '/admin/api/prive/informations', cookie);
+  assert.equal(rep.donnees.version, paquet.version);
+  assert.equal(rep.donnees.canalVersion, 'Version de construction inconnue');
 });
 
 test('Informations distingue une panne Docker d’un inventaire réellement vide ou peuplé', async (t) => {

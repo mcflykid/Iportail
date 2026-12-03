@@ -23,6 +23,7 @@ test('la release fournit uniquement compose.yaml, identique à la sortie standar
   assert.equal(standard.stdout, compose);
   assert.equal(compose.split(image + '@' + digest).length - 1, 2);
   assert.doesNotMatch(compose, /IPORTAIL_IMAGE|^\s*build:/m);
+  assert.match(compose, /^      IPORTAIL_CANAL: stable$/m);
 });
 
 test('les deux compositions de supervision lisent le réseau de l’hôte', async t => {

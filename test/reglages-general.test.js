@@ -1,6 +1,7 @@
 // Général (refonte, étape 3b) : Informations, Langue et région et Réinitialiser sur un seul panneau.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import paquet from '../package.json' with { type: 'json' };
 import { chromium, temoinReglages } from './temoin-reglages.mjs';
 
 const TITRE = 'document.querySelector("#reglages .ios-titre-barre")?.textContent';
@@ -75,6 +76,32 @@ test('Général réunit le portail, la langue et la région et la réinitialisat
         await ouvrir('general', largeur, hauteur, sombre);
         await attendre(`${LIGNES}.includes('Version')`);
         assert.ok(await evaluer(DEBORDE) <= 1, `Général à ${largeur} × ${hauteur}${sombre ? ' sombre' : ''} : ${await evaluer(DEBORDE)} px de trop`);
+      }
+    }
+    assert.deepEqual([...temoin.erreurs], [], 'aucune erreur navigateur');
+  } finally {
+    await temoin.fermer();
+  }
+});
+
+test('Général affiche la version exacte du build et son canal en téléphone, tablette et bureau', { skip: !chromium }, async () => {
+  const versionDev = paquet.version + '-dev.9';
+  const temoin = await temoinReglages({ env: { IPORTAIL_VERSION_DEVELOPPEMENT: versionDev } });
+  try {
+    for (const [largeur, hauteur] of [[390, 844], [820, 1180], [1280, 900]]) {
+      for (const sombre of [false, true]) {
+        await temoin.ouvrir('general', largeur, hauteur, sombre);
+        if (largeur < 600) await temoin.evaluer(`document.querySelector('#ios-groupes [data-destination="general"]')?.click()`);
+        await temoin.attendre(`document.querySelector('#reglages .ios-detail-contenu')?.innerText.includes(${JSON.stringify(versionDev + ' · Développement')})`);
+        const rendu = await temoin.evaluer(`(() => {
+          const racine = document.querySelector('#reglages .ios-detail-contenu');
+          const titre = [...racine.querySelectorAll('.ios-titre')].find(n => n.textContent === 'Version' && n.getClientRects().length);
+          const ligne = titre?.closest('.ios-ligne');
+          return { texte: ligne?.innerText, visible: Boolean(ligne?.getClientRects().length), debordement: document.documentElement.scrollWidth > innerWidth };
+        })()`);
+        assert.ok(rendu.texte.includes(versionDev + ' · Développement'));
+        assert.equal(rendu.visible, true);
+        assert.equal(rendu.debordement, false, `pas de débordement à ${largeur}px${sombre ? ' sombre' : ' clair'}`);
       }
     }
     assert.deepEqual([...temoin.erreurs], [], 'aucune erreur navigateur');

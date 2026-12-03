@@ -53,6 +53,22 @@ const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const iconesLivrees = creerVersionsIcones(join(RACINE, 'assets'));
 const ROBOTS = 'User-agent: *\nDisallow: /\nContent-Signal: search=no, ai-input=no, ai-train=no\n';
 const SORTES = new Set(['recents', 'livres']);
+const VERSION_DEVELOPPEMENT = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-dev\.(?:0|[1-9]\d*)$/;
+
+function versionImage(env, versionDeclaree) {
+  const candidate = env.IPORTAIL_VERSION_DEVELOPPEMENT;
+  if (candidate !== undefined) {
+    const morceaux = typeof candidate === 'string' && VERSION_DEVELOPPEMENT.exec(candidate);
+    const baseDeclaree = /^((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))/.exec(versionDeclaree)?.[1];
+    if (morceaux && morceaux.slice(1, 4).join('.') === baseDeclaree) {
+      return { version: candidate, canal: 'Développement' };
+    }
+    return { version: versionDeclaree, canal: 'Version de construction inconnue' };
+  }
+  return env.IPORTAIL_CANAL === 'stable'
+    ? { version: versionDeclaree, canal: 'Stable' }
+    : { version: versionDeclaree, canal: 'Version de construction inconnue' };
+}
 const WIDGETS_SOURCES = new Set(['lecture', 'sorties', 'classement', 'historique']);
 const DISQUES = new Set(['nexus', 'synology']);
 // Extension de la réponse privée existante. Seuls des états bornés sortent de la base en lecture seule.
@@ -87,6 +103,7 @@ export function creerApplication(opts = {}) {
   // Une nouvelle application réactive les collectes partagées, qu'une fermeture précédente avait suspendues.
   reprendreSources();
   const env = opts.env || process.env;
+  const { version: versionExecution, canal: canalVersion } = versionImage(env, paquet.version);
   // Rôle du conteneur : 'unique' (tout le site dans un seul conteneur), ou, si on sépare un jour en deux : 'public' (affichage seul, lecture seule,
   // sans administration) et 'prive' (administration + gestion + pages privées). 'tout' = essai local.
   // 'unique' : un seul conteneur qui sert tout le site (pages publiques + pages privées débloquées par le code) = choix du propriétaire.
@@ -1074,7 +1091,8 @@ export function creerApplication(opts = {}) {
           privees.lire('conteneurs').catch(() => null),
         ]);
         return repondreJson(res, 200, {
-          nom: 'Iportail', version: paquet.version,
+          nom: 'Iportail', version: versionExecution, canalVersion,
+          versionDeclaree: paquet.version, versionCompatibilite: paquet.version,
           dernierEnregistrement: stockage.dernierEnregistrement(),
           pages: d.pages.length, apps: Object.keys(d.apps).length, widgets: Object.keys(d.widgets).length,
           etatConteneurs: docker?.demo ? 'non_configure' : docker ? 'disponible' : 'indisponible',
