@@ -42,6 +42,47 @@ test('répartition horaire respectée et créneau traversant la frontière HC ve
   assert.equal(lectures(courbe)[0].intervalleMinutes, 60);
 });
 
+const courbeDemiHeure = (...dates) => ({ meter_reading: {
+  reading_type: { unit: 'W' },
+  interval_reading: dates.map((date) => ({ date, value: '600', interval_length: 'PT30M' })),
+} });
+
+test('GH-659 : espace et T donnent les mêmes Wh par jour et par plage', () => {
+  const plages = [[1320, 360]];
+  for (const separateur of [' ', 'T']) {
+    assert.deepEqual(repartirCourbe(courbeDemiHeure('2026-02-26' + separateur + '13:30:00'), plages),
+      { '2026-02-26': { hc: 0, hp: 300 } });
+    assert.deepEqual(repartirCourbe(courbeDemiHeure('2026-02-26' + separateur + '00:00:00'), plages),
+      { '2026-02-25': { hc: 300, hp: 0 } });
+    assert.deepEqual(repartirCourbe(courbeDemiHeure('2026-02-26' + separateur + '00:15:00'), plages),
+      { '2026-02-25': { hc: 150, hp: 0 }, '2026-02-26': { hc: 150, hp: 0 } });
+  }
+});
+
+test('GH-659 : les dates impossibles sont écartées sans perdre le 29 février valide', () => {
+  const courbe = courbeDemiHeure('2026-02-29 13:30', '2026-13-01 01:00', '2028-02-29 13:30');
+  assert.deepEqual(repartirCourbe(courbe, [[1320, 360]]), { '2028-02-29': { hc: 0, hp: 300 } });
+  assert.deepEqual(lectures(courbe).map(({ date }) => date), ['2028-02-29 13:30']);
+});
+
+test('GH-659 : les deux demi-heures de l’heure répétée conservent leurs Wh et leur tarif', () => {
+  const plages = [[120, 135], [1320, 0]];
+  // À Paris, les deux relevés de 02 h 30 sont séparés d’une heure réelle.
+  for (const separateur of [' ', 'T']) {
+    const horodatage = `2026-10-25${separateur}02:30:00`;
+    const minuit = `2026-10-26${separateur}00:00:00`;
+    for (const dates of [
+      [horodatage + '+02:00', horodatage + '+01:00'],
+      [horodatage, horodatage],
+    ]) {
+      const courbe = courbeDemiHeure(...dates, minuit);
+      courbe.meter_reading.interval_reading[1].value = '1200';
+      const jours = repartirCourbe(courbe, plages);
+      assert.deepEqual(jours, { '2026-10-25': { hc: 750, hp: 450 } });
+    }
+  }
+});
+
 test('coût : exact avec la répartition, estimé sinon, abonnement au prorata', () => {
   const tarif = { hc: 0.1589, hp: 0.2142, abonnement: 15.86 };
   const jours = [{ date: '2026-11-23', wh: 10_000 }, { date: '2026-11-24', wh: 10_000 }];

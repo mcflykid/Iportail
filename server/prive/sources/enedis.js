@@ -132,9 +132,9 @@ export function repartirCourbe(courbeBrute, plages) {
   if (!plages.length) return jours;
   for (const { date, valeur, intervalleMinutes = 30 } of lectures(courbeBrute)) {
     if (intervalleMinutes > 1440) continue;
-    const [jour, heure = '00:00'] = date.split(' ');
-    const [h, m] = heure.split(':').map(Number);
-    let debut = h * 60 + m - intervalleMinutes, jourDebut = jour.slice(0, 10);
+    const heure = /^[ T]([01]\d|2[0-3]):([0-5]\d)/.exec(date.slice(10));
+    if (!heure) continue;
+    let debut = Number(heure[1]) * 60 + Number(heure[2]) - intervalleMinutes, jourDebut = date.slice(0, 10);
     while (debut < 0) { debut += 1440; jourDebut = decaler(jourDebut, -1); }
     const parJour = new Map();
     for (let n = 0; n < intervalleMinutes; n++) {
@@ -235,6 +235,14 @@ function minutesIntervalle(v) {
   const iso = /^PT(?:(\d+)H)?(?:(\d+)M)?$/.exec(String(v ?? '').toUpperCase());
   return iso ? (Number(iso[1] || 0) * 60 + Number(iso[2] || 0)) || null : null;
 }
+function jourReleveValide(date) {
+  const jour = date.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(jour)) return false;
+  const minuit = new Date(jour + 'T00:00:00Z');
+  // Date peut reporter un jour impossible au mois suivant.
+  return Number.isFinite(minuit.getTime()) && minuit.toISOString().slice(0, 10) === jour;
+}
+
 export function lectures(json) {
   const m = json?.usage_point?.[0]?.meter_reading ?? json?.data?.usage_point?.[0]?.meter_reading
     ?? json?.meter_reading ?? json?.data?.meter_reading ?? json;
@@ -244,7 +252,7 @@ export function lectures(json) {
   const liste = Array.isArray(m?.interval_reading) ? m.interval_reading.slice(0, 20_000) : [];
   const valeurs = liste.map(({ value, date, interval_length } = {}) => ({ date: String(date ?? ''), valeur: Number(value) * facteur,
     unite, intervalleMinutes: minutesIntervalle(interval_length ?? m?.reading_type?.interval_length) }))
-    .filter((x) => Number.isFinite(x.valeur) && x.valeur >= 0 && x.valeur < 1e9 && /^\d{4}-\d\d-\d\d/.test(x.date));
+    .filter((x) => Number.isFinite(x.valeur) && x.valeur >= 0 && x.valeur < 1e9 && jourReleveValide(x.date));
   const instant = (date) => Date.parse(date.includes('T') ? date : date.replace(' ', 'T') + 'Z');
   return valeurs.map((x, i) => {
     if (x.intervalleMinutes) return x;
