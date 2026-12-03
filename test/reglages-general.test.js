@@ -33,11 +33,20 @@ test('Général réunit le portail, la langue et la région et la réinitialisat
       };
       document.querySelector('#ios-groupes [data-destination="general"]').click();   // recharge les informations
     })()`);
-    await attendre(`!!document.querySelector('#reglages select[aria-label="Fuseau horaire"]')`);
-    await evaluer(`window.fuseauAvant = document.querySelector('#reglages select[aria-label="Fuseau horaire"]'); window.fuseauAvant.focus()`);
+    await attendre(`!!document.querySelector('#reglages button[aria-label^="Fuseau horaire : "]')`);
+    await evaluer(`window.fuseauAvant = document.querySelector('#reglages button[aria-label^="Fuseau horaire : "]'); window.fuseauAvant.focus()`);
     await attendre(`${LIGNES}.includes('Version')`);
     assert.equal(await evaluer(`document.activeElement === window.fuseauAvant && window.fuseauAvant.isConnected`), true,
       'le menu Fuseau horaire garde le focus quand les informations arrivent');
+
+    // Le même composant que Langue des formats conserve les fuseaux et permet de les rechercher.
+    assert.equal(await evaluer(`window.fuseauAvant.className === document.querySelector('#reglages button[aria-label^="Langue des formats : "]').className`), true);
+    await evaluer('window.fuseauAvant.click()');
+    await attendre(`!!document.querySelector('dialog[aria-label="Fuseau horaire"][open] input[aria-label="Rechercher un fuseau horaire"]')`);
+    await evaluer(`(() => { const filtre = document.querySelector('dialog[aria-label="Fuseau horaire"] input');
+      filtre.value = 'New York'; filtre.dispatchEvent(new Event('input', { bubbles: true }));
+      [...filtre.closest('dialog').querySelectorAll('button')].find((bouton) => bouton.textContent.includes('America/New York')).click(); })()`);
+    await attendre(`!!document.querySelector('#reglages button[aria-label="Fuseau horaire : America/New York"]')`);
 
     // Mentions légales reste une sous-page de Général ; Retour y ramène avec le focus sur le lien.
     await evaluer(`document.querySelector('#reglages [data-destination="mentions"]').click()`);
@@ -56,7 +65,7 @@ test('Général réunit le portail, la langue et la région et la réinitialisat
     // Sur téléphone, un ancien lien direct (« langue ») ouvre bien le panneau Général, pas la liste des rubriques.
     for (const ancien of ['langue', 'informations', 'reinitialisation']) {
       await ouvrir(ancien, 420, 900);
-      assert.ok(await evaluer(`(document.querySelector('#reglages select[aria-label="Fuseau horaire"]')?.getBoundingClientRect().width ?? 0) > 0`),
+      assert.ok(await evaluer(`(document.querySelector('#reglages button[aria-label^="Fuseau horaire : "]')?.getBoundingClientRect().width ?? 0) > 0`),
         `ouvrir('${ancien}') sur téléphone montre Général`);
     }
 

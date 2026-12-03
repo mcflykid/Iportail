@@ -45,7 +45,7 @@ export async function temoinReglages() {
       let privees = true;
       window.fenetre = module.creerFenetre({ modele: () => modele, privees: () => privees, setPrivees: (v) => { privees = v; },
         ressources: () => ({ icones: [] }), conteneursInfos: () => [], conteneursConnus: () => [], pageActuelle: () => 0,
-        modifie: () => false, apresFermeture() {}, nomAdministrateur: 'administrateur-fictif', verrouiller: async () => null,
+        modifie: () => false, marquer() {}, redessiner() {}, apresFermeture() {}, nomAdministrateur: 'administrateur-fictif', verrouiller: async () => null,
         contenuPages: () => document.createTextNode('') });
       window.fenetre.ouvrir(${JSON.stringify(section)});
     })()`);

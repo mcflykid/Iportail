@@ -302,10 +302,10 @@ export function creerFenetre(ctx) {
     const langue = menuChoix('Langue des formats', Object.entries({ auto: 'Automatique', ...LOCALES_FORMAT }).map(([id, nom]) => ({ id, nom })),
       g.locale ?? 'fr-FR', (v) => change('locale', v));
     const fuseaux = [...new Set(['UTC', 'Europe/Paris', ...Intl.supportedValuesOf('timeZone')])];
-    const fuseau = el('select', { 'aria-label': 'Fuseau horaire', onchange: (event) => change('fuseau', event.target.value) },
-      el('option', { value: 'auto', selected: g.fuseau === 'auto', texte: 'Automatique (appareil)' }),
-      ...fuseaux.map((id) => el('option', { value: id, selected: id === (g.fuseau ?? 'Europe/Paris'), texte: id.replaceAll('_', ' ') })));
-    return groupe('Langue et région', [ligne({ titre: 'Langue des formats', controle: langue.bouton }), ligne({ titre: 'Fuseau horaire', controle: fuseau }),
+    const fuseau = menuChoix('Fuseau horaire', [{ id: 'auto', nom: 'Automatique (appareil)' },
+      ...fuseaux.map((id) => ({ id, nom: id.replaceAll('_', ' ') }))],
+      g.fuseau ?? 'Europe/Paris', (v) => change('fuseau', v), { recherche: 'Rechercher un fuseau horaire' });
+    return groupe('Langue et région', [ligne({ titre: 'Langue des formats', controle: langue.bouton }), ligne({ titre: 'Fuseau horaire', controle: fuseau.bouton }),
       champLigne('Format 24 h', interrupteur(g.heures !== '12', (v) => change('heures', v ? '24' : '12'))),
       ligne({ titre: 'Premier jour de la semaine', controle: semaine.bouton }), ligne({ titre: 'Température', controle: unites.bouton })],
     `Exemple : ${ex.heure}, ${ex.date}, ${ex.nombre}, ${ex.temperature}. Le calendrier et la météo suivent ces choix.`);
