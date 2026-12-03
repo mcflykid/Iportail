@@ -59,19 +59,20 @@ export function synchroniserDossier(fichier) {
 }
 
 // Pendant cette opération l'appelant détient le verrou exclusif du volume.
-export function reprendreFichierDansCoffre({ dossier, fichier, fichierCoffre, ouvrirCoffre, nom, limite, valider }) {
+export function reprendreFichierDansCoffre({ dossier, fichier, fichierCoffre, ouvrirCoffre, nom, limite, valider, encoder }) {
   const initial = preparerSourcePrivee(dossier, fichier, limite);
   if (!initial) return false;
   const { contenu } = initial;
   try {
     if (!valider(contenu)) throw new Error('Source privée invalide.');
-    const valeur = contenu.toString('base64');
+    const origine = contenu.toString('base64');
+    const valeur = encoder ? encoder(contenu) : origine;
     const coffre = ouvrirCoffre();
     const avant = coffre.lire(nom);
-    if (avant !== undefined && avant !== valeur) throw new Error('Conflit avec le coffre.');
-    if (avant === undefined) coffre.ecrire(nom, valeur);
+    if (avant !== undefined && avant !== valeur && avant !== origine) throw new Error('Conflit avec le coffre.');
+    if (avant !== valeur) coffre.ecrire(nom, valeur);
     const relu = ouvrirCoffre().lire(nom);
-    if (typeof relu !== 'string' || empreinte(Buffer.from(relu, 'base64')) !== empreinte(contenu)) {
+    if (relu !== valeur) {
       throw new Error('Empreinte du coffre différente.');
     }
     synchroniserDossier(fichierCoffre);

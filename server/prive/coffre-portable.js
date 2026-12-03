@@ -351,7 +351,10 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       const stockes = coffre.noms();
       const replis = VARIABLES_SALONS_DISCORD.filter(nom => stockes.includes(nomRepliSalon(nom)));
       const noms = [...new Set([...stockes, ...fournis, ...replis])].sort().filter(nom => transportable(nom) && coffre.nomValide(nom) &&
-        (nom !== CLE_COMPTE_ADMIN || inclureCompte) && !REGLAGES_PRIVES_COFFRE[nom]?.estDefaut?.(coffre.lire(nom)));
+        (nom !== CLE_COMPTE_ADMIN || inclureCompte)).filter(nom => {
+        const reglage = REGLAGES_PRIVES_COFFRE[nom];
+        return !(reglage?.omettreExport ?? reglage?.estDefaut)?.(coffre.lire(nom));
+      });
       const valeurs = Object.fromEntries(noms.map(nom => [nom, lire(nom)]));
       if (noms.some(nom => valeurs[nom] === '')) throw erreur('Un secret fourni par le serveur est indisponible. Vérifiez sa configuration avant l’export.');
       if (Object.hasOwn(valeurs, 'QBITTORRENT_API_KEY') && secretQbittorrentEnConflit(lire('QBITTORRENT_URL'))) {

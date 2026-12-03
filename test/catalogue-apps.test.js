@@ -10,7 +10,7 @@ import { creerApplication } from './serveur-fixture.mjs';
 import { empreinteDossierSync, versionAuMoins } from '../server/prive/catalogue-apps.js';
 import { construireCatalogue } from '../outils/empreintes-distribution.mjs';
 import { creerCoffre } from '../server/prive/coffre.js';
-import { lireCatalogueEncode, CLE_CATALOGUE } from '../server/prive/catalogue-coffre.js';
+import { lireCatalogueEncode, CLE_CATALOGUE, ecrireCatalogueCoffre } from '../server/prive/catalogue-coffre.js';
 
 const MDP = 'un-mot-de-passe-de-test-solide';
 const EXEMPLES = fileURLToPath(new URL('./exemples/distribution/', import.meta.url));
@@ -75,8 +75,15 @@ test('la liste distingue intégrées, disponibles et indisponibles avec leur mot
     const s = await connecter(t);
     const apps = await liste(t, s);
     const par = Object.fromEntries(apps.map((a) => [a.id, a]));
-    assert.equal(par.horloge.statut, 'active'); assert.equal(par.horloge.origine, 'integre');
-    assert.deepEqual(par.horloge.actions.sort(), ['desactiver', 'ouvrir']);
+    assert.equal(par.horloge.statut, 'desactivee'); assert.equal(par.horloge.origine, 'integre');
+    assert.deepEqual(par.horloge.actions, ['activer']);
+    for (const id of ['actualites', 'calendrier', 'fichiers', 'meteo']) {
+      assert.equal(par[id].statut, 'active', id);
+      assert.equal(par[id].indispensable, true, id);
+      assert.deepEqual(par[id].actions, ['ouvrir'], id);
+    }
+    assert.equal(par.appstore.statut, 'active');
+    assert.equal((await operer(t, s, 'actualites', 'desactiver')).status, 409);
     assert.equal(par['demo-notes'].statut, 'disponible'); assert.deepEqual(par['demo-notes'].actions, ['installer']);
     assert.equal(par['demo-futur'].statut, 'indisponible'); assert.equal(par['demo-futur'].motif.code, 'incompatible');
     assert.equal(par['demo-altere'].motif.code, 'integrite');
@@ -270,18 +277,20 @@ test('le Guide iPortail livré est proposé au départ, s’installe, puis sert 
 
 test('une app publique désactivée puis réactivée quitte puis rejoint /api/modules et /api/disposition', async () => {
   const dossier = mkdtempSync(join(tmpdir(), 'portail-catalogue-'));
+  ecrireCatalogueCoffre(creerCoffre({ dossier, env: {} }), dossier,
+    { version: 1, rev: 2, installes: [], desactives: [], migrations: ['hp-optionnel'] });
   const t = await demarrer({ dossier });
   try {
     const s = await connecter(t);
     const publics = async () => ({ modules: (await (await fetch(t.base + '/api/modules')).json()).modules,
       actifs: (await (await fetch(t.base + '/api/disposition')).json()).modulesActifs });
-    assert.ok((await publics()).modules.includes('meteo') && (await publics()).actifs.includes('meteo'));
-    assert.equal((await operer(t, s, 'meteo', 'desactiver')).status, 200);
+    assert.ok((await publics()).modules.includes('horloge') && (await publics()).actifs.includes('horloge'));
+    assert.equal((await operer(t, s, 'horloge', 'desactiver')).status, 200);
     const off = await publics();
-    assert.ok(!off.modules.includes('meteo') && !off.actifs.includes('meteo'));
-    assert.equal((await operer(t, s, 'meteo', 'activer')).status, 200);
+    assert.ok(!off.modules.includes('horloge') && !off.actifs.includes('horloge'));
+    assert.equal((await operer(t, s, 'horloge', 'activer')).status, 200);
     const on = await publics();
-    assert.ok(on.modules.includes('meteo') && on.actifs.includes('meteo'), 'réactivation à chaud');
+    assert.ok(on.modules.includes('horloge') && on.actifs.includes('horloge'), 'réactivation à chaud');
   } finally { t.fin(); }
 });
 

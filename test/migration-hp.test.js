@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { CLE_DISPOSITION } from '../server/prive/disposition-coffre.js';
+import { CLE_CATALOGUE, lireCatalogueEncode, migrerCatalogueApps } from '../server/prive/catalogue-coffre.js';
 
 const disposition = new URL('./exemples/catalogue.json', import.meta.url);
 const ancienEtat = new URL('./exemples/migration-hp/ancien-catalogue.json', import.meta.url);
@@ -84,6 +85,22 @@ test('HP reste disponible sur un portail neuf après ses premiers réglages', as
   await premiere.fermer();
   await cp(disposition, join(dossier, 'disposition.json'));
   assert.equal((await demarrer(t, dossier)).hp.statut, 'disponible');
+});
+
+test('le transfert du catalogue historique dans le coffre conserve HP et sa désactivation', async (t) => {
+  const dossier = await dossierTemporaire(t);
+  const fichier = join(dossier, 'modules-catalogue.json');
+  const ancien = JSON.parse(await readFile(ancienEtat, 'utf8'));
+  await writeFile(fichier, JSON.stringify({ ...ancien, desactives: ['hp'] }));
+  const ouvrir = () => creerCoffre({ dossier, env: {}, lectureStricte: true });
+
+  assert.equal(migrerCatalogueApps(dossier, ouvrir, { hpDeplace: true }), true);
+  assert.equal(migrerCatalogueApps(dossier, ouvrir, { hpDeplace: true }), false);
+  const choix = lireCatalogueEncode(ouvrir().lire(CLE_CATALOGUE));
+  assert.deepEqual(choix.installes, ['guide', 'hp']);
+  assert.deepEqual(choix.desactives, ['hp']);
+  assert.ok(choix.migrations.includes('hp-optionnel'));
+  assert.equal((await demarrer(t, dossier)).hp.statut, 'desactivee');
 });
 
 test('la migration conserve une désactivation enregistrée et respecte le réglage serveur', async (t) => {

@@ -1,5 +1,6 @@
 {
   "id": "actualites",
+  "indispensable": true,
   "nom": "Actualités",
   "portee": "publique",
   "libelle": "Actualités",

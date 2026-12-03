@@ -3,6 +3,7 @@ import { lireSourcePrivee, reprendreFichierDansCoffre, synchroniserDossier } fro
 
 export const CLE_CATALOGUE = 'CATALOGUE_CHOIX_APPS';
 export const MIGRATION_HP = 'hp-optionnel';
+export const INITIALISATION_APPS = 'apps-au-choix';
 const LIMITE_CATALOGUE = 64 * 1024;
 const LIMITE_ENCODEE = Math.ceil(LIMITE_CATALOGUE / 3) * 4;
 const ID = /^[a-z][a-z0-9-]*$/;
@@ -25,14 +26,19 @@ export function lireCatalogueEncode(valeur) {
   if (contenu.length <= LIMITE_CATALOGUE && contenu.toString('base64') === valeur) return analyser(contenu);
 }
 
+function etatAutomatique(valeur, exportation = false) {
+  const etat = lireCatalogueEncode(valeur);
+  const migrations = etat?.migrations ?? [];
+  return Boolean(etat && ((etat.rev ?? 0) <= 1) && !etat.installes?.length &&
+    (migrations.includes(INITIALISATION_APPS) || (!exportation && !etat.desactives?.length)) &&
+    migrations.every(id => id === MIGRATION_HP || id === INITIALISATION_APPS));
+}
+
 export const CATALOGUE_COFFRE = Object.freeze({
   limite: LIMITE_ENCODEE,
   valider: lireCatalogueEncode,
-  estDefaut(valeur) {
-    const etat = lireCatalogueEncode(valeur);
-    return Boolean(etat && ((etat.rev ?? 0) <= 1) &&
-      !etat.installes?.length && !etat.desactives?.length && (etat.migrations ?? []).every(id => id === MIGRATION_HP));
-  },
+  estDefaut: valeur => etatAutomatique(valeur),
+  omettreExport: valeur => etatAutomatique(valeur, true),
 });
 
 export function catalogueHistoriqueEnConflit(dossier, fichier, valeur) {
@@ -44,10 +50,22 @@ export function catalogueHistoriqueEnConflit(dossier, fichier, valeur) {
   finally { contenu?.fill(0); }
 }
 
-export function migrerCatalogueApps(dossier, ouvrirCoffre) {
+export function migrerCatalogueApps(dossier, ouvrirCoffre, { hpDeplace = false } = {}) {
   const { catalogueModules: fichier, coffre: fichierCoffre } = cheminsDonnees(dossier);
+  const encoder = hpDeplace ? contenu => {
+    const etat = analyser(contenu);
+    const migrations = etat.migrations ?? [];
+    if (migrations.includes(MIGRATION_HP)) return contenu.toString('base64');
+    const suivant = {
+      ...etat,
+      rev: (etat.rev ?? 0) + 1,
+      installes: [...new Set([...(etat.installes ?? []), 'hp'])],
+      migrations: [...migrations, MIGRATION_HP],
+    };
+    return Buffer.from(JSON.stringify(suivant)).toString('base64');
+  } : undefined;
   return reprendreFichierDansCoffre({ dossier, fichier, fichierCoffre, ouvrirCoffre,
-    nom: CLE_CATALOGUE, limite: LIMITE_CATALOGUE, valider: contenu => Boolean(analyser(contenu)) });
+    nom: CLE_CATALOGUE, limite: LIMITE_CATALOGUE, valider: contenu => Boolean(analyser(contenu)), encoder });
 }
 
 export function ecrireCatalogueCoffre(coffre, dossier, etat) {
