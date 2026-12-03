@@ -497,8 +497,17 @@ export function creerFichiers({ racine, dossierDonnees, coffre, journal = () => 
   async function nomVariante(dossier, nom, mot) {
     const ext = extname(nom), base = ext ? nom.slice(0, -ext.length) : nom;
     for (let n = 1; n < 1000; n++) {
-      const candidat = `${base}${mot}${n > 1 ? ' ' + n : ''}${ext}`;
-      if (candidat.length <= MAX_NOM && (await libre(join(dossier, candidat)))) return candidat;
+      const suffixe = `${mot}${n > 1 ? ' ' + n : ''}${ext}`;
+      const limiteCaracteres = MAX_NOM - suffixe.length, limiteOctets = 255 - Buffer.byteLength(suffixe);
+      let prefixe = '', octets = 0;
+      for (const caractere of base) {
+        const taille = Buffer.byteLength(caractere);
+        if (prefixe.length + caractere.length > limiteCaracteres || octets + taille > limiteOctets) break;
+        prefixe += caractere;
+        octets += taille;
+      }
+      const candidat = prefixe + suffixe;
+      if (prefixe && (await libre(join(dossier, candidat)))) return candidat;
     }
     throw erreur(409, 'Trop de copies du même nom.');
   }

@@ -227,6 +227,32 @@ test('fichiers : nouveau fichier et modification de texte avec contrôle de vers
   assert.deepEqual(await readdir(join(racine, 'Films')), ['idees.md']);                                          // aucun fichier temporaire oublié
 });
 
+test('fichiers : les variantes gardent un nom de 200 caractères valide en duplication et restauration', async (t) => {
+  const { f, racine } = await prepare(t);
+  const nom = 'a'.repeat(196) + '.txt';
+  await writeFile(join(racine, 'Films', nom), 'original');
+  assert.deepEqual(await f.copier('Films/' + nom, 'Films'), { nom: 'a'.repeat(190) + ' copie.txt' });
+  assert.equal(await readFile(join(racine, 'Films', 'a'.repeat(190) + ' copie.txt'), 'utf8'), 'original');
+  await f.supprimer('Films/' + nom);
+  await writeFile(join(racine, 'Films', nom), 'homonyme');
+  const entree = (await f.listerCorbeille()).elements[0].entree;
+  assert.deepEqual(await f.restaurer(entree), { chemin: 'Films/' + 'a'.repeat(187) + ' restauré.txt' });
+  assert.equal(await readFile(join(racine, 'Films', 'a'.repeat(187) + ' restauré.txt'), 'utf8'), 'original');
+  assert.equal(await readFile(join(racine, 'Films', nom), 'utf8'), 'homonyme');
+
+  const multioctet = 'é'.repeat(123) + '.txt';
+  await mkdir(join(racine, 'Films', 'multioctet'));
+  await writeFile(join(racine, 'Films', 'multioctet', multioctet), 'utf8');
+  const copie = (await f.copier('Films/multioctet/' + multioctet, 'Films/multioctet')).nom;
+  assert.equal(copie, 'é'.repeat(122) + ' copie.txt');
+  await f.supprimer('Films/multioctet/' + multioctet);
+  await writeFile(join(racine, 'Films', 'multioctet', multioctet), 'homonyme');
+  const corbeille = await f.listerCorbeille();
+  const restauree = (await f.restaurer(corbeille.elements.find((e) => e.nom === multioctet).entree)).chemin;
+  assert.equal(restauree, 'Films/multioctet/' + 'é'.repeat(120) + ' restauré.txt');
+  assert.equal(await readFile(join(racine, restauree), 'utf8'), 'utf8');
+});
+
 test('fichiers : la corbeille se lit, se restaure à l’emplacement d’origine et se purge élément par élément', async (t) => {
   const { f, racine } = await prepare(t);
   await writeFile(join(racine, 'Films', 'film.txt'), 'f');
