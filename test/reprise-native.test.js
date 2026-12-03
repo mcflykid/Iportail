@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { X509Certificate } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -162,6 +162,44 @@ test('DSM vérifie le certificat avant le premier octet HTTP et lit les identifi
   await assert.rejects(creerLecteurDsm({ ...env, SYNOLOGY_CERT_SHA256: '0'.repeat(64) }, projeter)(), /Connexion DSM indisponible/);
   assert.equal(requetes, 0);
   assert.equal((await creerLecteurDsm({ ...env, SYNOLOGY_CERT_SHA256: empreinte }, projeter)()).data.ok, true);
+  assert.equal(requetes, 2);
+});
+
+test('DSM conserve la vérification TLS avec un nom DNS distinct de l’URL IP', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'portail-dsm-sni-test-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const cle = join(dossier, 'cle.pem'), certificat = join(dossier, 'certificat.pem');
+  const fabrication = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=nas.exemple.test', '-addext', 'subjectAltName=DNS:nas.exemple.test', '-keyout', cle, '-out', certificat], { stdio: 'ignore' });
+  if (fabrication.error?.code === 'ENOENT') return t.skip('OpenSSL absent');
+  assert.equal(fabrication.status, 0);
+  const nomsTls = [];
+  let requetes = 0;
+  const serveur = createServer({ cert: await readFile(certificat), key: await readFile(cle) }, (req, res) => {
+    requetes++;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(req.url.endsWith('/auth.cgi') ? { success: true, data: { sid: 'session-dns-test' } } : { success: true, data: { ok: true } }));
+  }).listen(0, '127.0.0.1');
+  serveur.on('secureConnection', socket => nomsTls.push(socket.servername));
+  t.after(() => { serveur.closeAllConnections(); return new Promise(resolve => serveur.close(resolve)); });
+  await once(serveur, 'listening');
+
+  const source = `import { creerLecteurDsm } from ${JSON.stringify(new URL('../server/prive/sources/synology-native.js', import.meta.url).href)};\n` +
+    `const lecteur = creerLecteurDsm(process.env, lire => lire('/webapi/entry.cgi'));\n` +
+    `try { await lecteur(); } catch (e) { let c=e; while(c && c.code!=='ERR_TLS_CERT_ALTNAME_INVALID') c=c.cause; process.exitCode = c ? 11 : 12; }`;
+  async function lancer(nom) {
+    const enfant = spawn(process.execPath, ['--input-type=module', '-e', source], { stdio: 'ignore', env: {
+      PATH: process.env.PATH, NODE_EXTRA_CA_CERTS: certificat,
+      SYNOLOGY_URL: 'https://127.0.0.1:' + serveur.address().port + '/nas',
+      SYNOLOGY_NOM_TLS: nom, SYNOLOGY_USERNAME: 'compte-factice', SYNOLOGY_PASSWORD: 'mot-de-passe-factice',
+    } });
+    const [code] = await once(enfant, 'exit');
+    return code;
+  }
+  assert.equal(await lancer('autre.exemple.test'), 11, 'un SAN différent est refusé après vérification TLS');
+  assert.equal(requetes, 0, 'aucune requête HTTP avant la validation du nom');
+  assert.equal(await lancer('nas.exemple.test'), 0, 'le nom TLS approuvé permet la lecture');
+  assert.equal(nomsTls.at(-1), 'nas.exemple.test', 'la connexion réussie envoie le nom SAN déclaré en SNI');
   assert.equal(requetes, 2);
 });
 

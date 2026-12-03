@@ -34,6 +34,17 @@ test('Réglages : configure le tunnel Cloudflare avec un jeton masqué et une de
   assert.equal(acces.reveler('cloudflared', 'cle'), null);
 });
 
+test('Réglages Synology : accepte un nom DNS TLS et refuse IP ou noms invalides', async t => {
+  const coffre = creerCoffre({ dossier: await dossierTemporaire(t), env: {}, variablesAutorisees: ['SYNOLOGY_NOM_TLS'] });
+  const acces = creerAcces({ coffre, env: {} });
+  for (const nom of ['127.0.0.1', '-nas.exemple.test', 'nas-.exemple.test', 'nas..exemple.test', 'nas.exemple.test:5001']) {
+    assert.throws(() => acces.ecrire('synology', { 'nom-tls': nom }), { statut: 400 });
+  }
+  const champs = acces.ecrire('synology', { 'nom-tls': 'NAS.exemple.test' });
+  assert.equal(coffre.lire('SYNOLOGY_NOM_TLS'), 'nas.exemple.test');
+  assert.equal(champs.find(({ id }) => id === 'nom-tls').valeur, 'nas.exemple.test');
+});
+
 test('Réglages Cloudflare : la saisie exige une vraie session, son origine et son jeton CSRF', async t => {
   const dossierDonnees = await mkdtemp(join(tmpdir(), 'iportail-cloudflared-reglages-'));
   let app;

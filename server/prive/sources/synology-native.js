@@ -11,15 +11,16 @@ import { adresseNative, lireJsonNatif } from './natif-http.js';
 // D’après home-assistant/core, intégration synology_dsm (Apache-2.0),
 // et py-synologydsm-api pour la session DSM et les champs en lecture.
 // Diagnostic TLS seul : fermeture après le certificat, sans requête HTTP ni identifiant.
-export async function sonderCertificatDsm(adresse, empreinte, connecter = connect) {
+export async function sonderCertificatDsm(adresse, empreinte, connecter = connect, nomTls) {
   const url = adresseNative(adresse);
   if (url.protocol !== 'https:') throw new Error('Adresse HTTPS DSM requise');
   const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (nomTls && !nomTlsDsmValide(nomTls)) throw new Error('Nom TLS DSM invalide');
   const destination = connecter === connect ? await epinglerDestination(url, { boucleLocale: true }) : { address: host };
   const pin = empreinte?.replaceAll(':', '').toLowerCase();
   return new Promise((resoudre, rejeter) => {
     const socket = connecter({ host: destination.address, port: Number(url.port || 443), minVersion: 'TLSv1.2',
-      rejectUnauthorized: false, ...(isIP(host) ? {} : { servername: host }) });
+      rejectUnauthorized: false, ...((nomTls || !isIP(host)) ? { servername: nomTls || host } : {}) });
     const minuterie = setTimeout(() => terminer(null), 4000);
     function terminer(resultat) {
       clearTimeout(minuterie);
@@ -38,15 +39,24 @@ export async function sonderCertificatDsm(adresse, empreinte, connecter = connec
   });
 }
 
-function creerTransportTls(empreinte) {
+export function nomTlsDsmValide(nom) {
+  if (typeof nom !== 'string' || nom.length > 253 || isIP(nom)) return false;
+  const etiquettes = nom.split('.');
+  return etiquettes.every((etiquette) => etiquette.length >= 1 && etiquette.length <= 63 &&
+    /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(etiquette));
+}
+
+function creerTransportTls(empreinte, nomTls) {
   return async (url, options) => {
     const { signal, method, headers, body } = options;
     const pin = await epinglerDestination(url, { signal, boucleLocale: true });
     return new Promise((resoudre, rejeter) => {
-      const agent = new Agent({ keepAlive: false, maxCachedSessions: 0 });
+      const agent = new Agent({ keepAlive: false, maxCachedSessions: 0, ...(nomTls ? { servername: nomTls } : {}) });
+      if (!empreinte && nomTls) agent.createConnection = (adresse, fait) => connect({ ...adresse,
+        lookup: pin.lookup, minVersion: 'TLSv1.2', rejectUnauthorized: true, servername: nomTls }, fait);
       if (empreinte) agent.createConnection = (adresse, fait) => {
         const socket = connect({ ...adresse, minVersion: 'TLSv1.2', rejectUnauthorized: false,
-          servername: isIP(adresse.host) ? undefined : adresse.host });
+          ...((nomTls || !isIP(adresse.host)) ? { servername: nomTls || adresse.host } : {}) });
         const couper = () => socket.destroy(new Error('Connexion DSM interrompue'));
         signal.addEventListener('abort', couper, { once: true });
         const echec = (e) => { signal.removeEventListener('abort', couper); fait(e); };
@@ -89,8 +99,10 @@ export function creerLecteurDsm(env, projection, appeler, horloge = Date.now, { 
   const racine = base.href.replace(/\/$/, '');
   const entree = new URL(racine + '/webapi/entry.cgi');
   const pin = env.SYNOLOGY_CERT_SHA256?.replaceAll(':', '').toLowerCase();
+  const nomTls = env.SYNOLOGY_NOM_TLS?.trim().toLowerCase();
+  if (nomTls && !nomTlsDsmValide(nomTls)) throw new Error('Nom TLS DSM invalide');
   if (pin !== undefined && !/^[a-f0-9]{64}$/.test(pin)) throw new Error('Empreinte DSM invalide');
-  const transport = appeler ?? creerTransportTls(pin);
+  const transport = appeler ?? creerTransportTls(pin, nomTls);
   // Un nom de session par lecteur : plusieurs lecteurs DSM (disques publics, mesures, interfaces) se connectent avec le même compte ;
   // avec le même nom de session, chaque connexion invalidait la session des autres (baies « indisponibles » par intermittence).
   const nomSession = 'Portail' + randomBytes(3).toString('hex');

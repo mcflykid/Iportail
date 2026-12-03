@@ -1,6 +1,7 @@
 // Accès aux services (adresse + clé) saisis depuis l'interface. Liste fermée : on ne peut renseigner que ces champs.
 // Les clés ne sortent jamais : l'interface voit seulement « enregistrée dans le coffre », « fournie par le serveur » ou « absente ».
 import { existsSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { VARIABLES_SALONS_DISCORD } from '../supervision/webhooks.js';
 export { VARIABLES_SALONS_DISCORD };
 import { origineAutorisee, origineFixee, origineService } from './sources/destinations.js';
@@ -80,7 +81,8 @@ export const ACCES = Object.freeze({
     { ...secret('cle', 'Jeton d’API Cloudflare', 'CLOUDFLARED_TOKEN'), revelable: false },
   ],
   // Synology DSM : un compte dédié en lecture (sans double authentification) suffit pour les disques.
-  synology: [url('SYNOLOGY_URL'), secret('utilisateur', 'Utilisateur', 'SYNOLOGY_USERNAME'), secret('motdepasse', 'Mot de passe', 'SYNOLOGY_PASSWORD')],
+  synology: [url('SYNOLOGY_URL'), { ...parametre('nom-tls', 'Nom DNS du certificat TLS', 'SYNOLOGY_NOM_TLS'), facultatif: true, longueurMax: 253 },
+    secret('utilisateur', 'Utilisateur', 'SYNOLOGY_USERNAME'), secret('motdepasse', 'Mot de passe', 'SYNOLOGY_PASSWORD')],
 });
 
 const VARIABLES_ADRESSES = new Set(Object.values(ACCES).flat().filter(champ => champ.id === 'url').map(champ => champ.variable));
@@ -181,7 +183,17 @@ export function creerAcces({ coffre, env = process.env }) {
         const d = defs.find((x) => x.id === id);
         if (!d) throw Object.assign(new Error('Champ inconnu'), { statut: 400 });
         if (typeof valeur !== 'string' || !valeur.trim()) continue;
+        let v = valeur.trim();
         if (d.id === 'url' && !adresseValide(valeur.trim())) throw Object.assign(new Error('Adresse invalide (http ou https, sans identifiant)'), { statut: 400 });
+        if (d.variable === 'SYNOLOGY_NOM_TLS') {
+          const nom = valeur.trim().toLowerCase();
+          const etiquettes = nom.split('.');
+          if (nom.length > 253 || isIP(nom) || etiquettes.some((etiquette) => etiquette.length > 63 ||
+            !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(etiquette))) {
+            throw Object.assign(new Error('Nom DNS du certificat DSM invalide.'), { statut: 400 });
+          }
+          v = nom;
+        }
         if (d.choix && !d.choix.some(([id]) => id === valeur.trim())) throw Object.assign(new Error('Source invalide'), { statut: 400 });
         if (d.variable === 'RESEAU_ALIAS') {
           let alias;
@@ -197,7 +209,6 @@ export function creerAcces({ coffre, env = process.env }) {
         if (['ENEDIS_PRIX_HC', 'ENEDIS_PRIX_HP', 'ENEDIS_ABONNEMENT'].includes(d.variable) && !prixValide(valeur)) throw Object.assign(new Error('Prix invalide (ex. 0,2142).'), { statut: 400 });
         if (d.variable === 'ENEDIS_HEURES_CREUSES' && !heuresCreusesValides(valeur.trim())) throw Object.assign(new Error('Heures creuses invalides (ex. 22:00-06:00).'), { statut: 400 });
         if (d.variable === 'PSN_NPSSO' && !/^[A-Za-z0-9_-]{64}$/.test(valeur.trim())) throw Object.assign(new Error('Le jeton NPSSO doit contenir 64 caractères.'), { statut: 400 });
-        let v = valeur.trim();
         if (d.variable === 'CLOUDFLARED_ACCOUNT_ID' && !/^[a-f0-9]{32}$/i.test(v)) throw refus('Identifiant de compte Cloudflare invalide.');
         if (d.variable === 'CLOUDFLARED_TUNNEL_ID' && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v)) {
           throw refus('Identifiant de tunnel Cloudflare invalide.');

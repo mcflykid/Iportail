@@ -93,7 +93,7 @@ export function creerLecteurSauvegardes({ env, dossierDonnees, appeler, delaisDs
   let dsm, configurationDsm;
   return async () => {
     // Recréer la session DSM quand les paramètres du coffre changent.
-    const configuration = [env.SYNOLOGY_URL, env.SYNOLOGY_USERNAME, env.SYNOLOGY_PASSWORD, env.SYNOLOGY_CERT_SHA256,
+    const configuration = [env.SYNOLOGY_URL, env.SYNOLOGY_NOM_TLS, env.SYNOLOGY_USERNAME, env.SYNOLOGY_PASSWORD, env.SYNOLOGY_CERT_SHA256,
       env.SYNOLOGY_SAUVEGARDES_FUSEAU, env.SYNOLOGY_USERNAME_FILE, env.SYNOLOGY_PASSWORD_FILE];
     if (!configurationDsm || configuration.some((v, i) => v !== configurationDsm[i])) {
       configurationDsm = configuration;
