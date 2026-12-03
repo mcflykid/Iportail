@@ -41,6 +41,43 @@ Le diagnostic contrôle l’accès au volume, la disponibilité sur boucle local
 
 Pour le profil HTTPS, utilisez `docker compose -f compose.https.yaml exec portail node outils/diagnostic-installation.mjs prive`. Pour une installation séparée, lancez le diagnostic dans chaque service avec son rôle attendu. En rôle `public`, l’accès au volume est contrôlé en lecture et la sonde utilise le port public. Le rôle d’essai `tout` contrôle les deux écoutes. Le diagnostic local ne valide pas l’accès au portail depuis un autre appareil.
 
+### Consulter les journaux du conteneur
+
+Utilisez les mêmes options `-f` et le même projet Compose qu’au lancement du service.
+
+```sh
+docker compose logs --tail=100 portail
+docker compose logs --since=15m --follow portail
+```
+
+Les diagnostics techniques portent une date UTC et un niveau. Le journal de sécurité consultable dans Réglages garde son propre historique.
+
+| Événement | Que vérifier |
+| --- | --- |
+| `[demarrage]` | La version, le rôle et la confirmation de mise en service. |
+| `[volume]` | En cas de refus, vérifiez le montage, les droits du compte du conteneur et qu’aucune autre instance n’utilise le même volume en écriture. |
+| `[coffre]` | Si le coffre est indisponible, vérifiez la présence de la clé d’origine et l’intégrité du volume restauré. Conservez une copie avant toute opération de récupération. |
+| `mqtt_materiel_absent`, `mqtt_materiel_invalide` | Vérifiez l’installation du matériel client dans Atelier 3D ou le montage des fichiers MQTT. |
+| `mqtt_tls_refuse` | Le matériel a été chargé, mais la négociation a échoué. Vérifiez la date de l’hôte et le lot de certificats. |
+| `mqtt_broker_refuse` | Le broker a refusé la connexion ou les abonnements. Vérifiez l’association du compte et les accès de l’Atelier. |
+| `mqtt_telemetrie_perdue` | Lors d’une lecture Atelier, l’abonnement est actif et cinq minutes se sont écoulées sans rapport utile pendant une impression. Vérifiez que l’imprimante est en ligne et que le flux reprend. |
+
+Pour afficher aussi les étapes détaillées, définissez `IPORTAIL_LOG_DETAIL=1` dans l’environnement du processus. Avec Compose, ajoutez-le à la section `environment` du service `portail` dans votre surcharge locale et recréez le conteneur avec cette surcharge. Un fichier `.env` Compose sert à l’interpolation et ne transmet la valeur au processus que si la configuration l’utilise. Vous pouvez retirer la variable et recréer le service après le diagnostic. Les événements Atelier sont limités à une occurrence par code toutes les cinq minutes, même si le lecteur Python redémarre.
+
+Docker gère la rétention. Vous pouvez définir le pilote `local` et un plafond dans votre surcharge Compose, par exemple trois fichiers de 10 Mio par conteneur.
+
+```yaml
+services:
+  portail:
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+```
+
+Appliquez la surcharge en recréant le conteneur. Le volume de données reste monté et le nouveau pilote gère les journaux du nouveau conteneur. Consultez-les avec [`docker compose logs`](https://docs.docker.com/reference/cli/docker/compose/logs/) et réglez leur conservation selon la [documentation du pilote `local`](https://docs.docker.com/engine/logging/drivers/local/).
+
 ### Créer le compte
 
 Récupérez le code temporaire sur l’ordinateur qui fait tourner Iportail. Suivez l’indication de l’écran d’installation.

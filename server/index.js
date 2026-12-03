@@ -1,3 +1,4 @@
+import { creerJournalDemarrage, journalStandard } from './journal-technique.js';
 import { cheminsDonnees, dossierDonneesConfigure, verifierRangementDemarrage } from './chemins-donnees.js';
 import { CADENCES } from '../web/public/cadences-sources.js';
 // Iportail : Node porte les deux écoutes et supervise les modules locaux.
@@ -105,7 +106,7 @@ export function creerApplication(opts = {}) {
     creerBoutique, creerCycleSupervision, creerNotifieur, destinationsSupervision, creerLecteurMachines,
     creerCoffre, creerAcces, creerEnvironnementPrive, ACCES, avecAppsServices,
   } = role === 'public' ? {} : charger('./prive/demarrage.js');
-  const journal = opts.journal || ((m) => console.log(new Date().toISOString() + ' ' + m));
+  const journal = opts.journal || journalStandard;
   const chemins = cheminsDonnees(dossierDonnees);
   if (role !== 'public') mkdirSync(dossierDonnees, { recursive: true, mode: 0o700 });
 
@@ -117,6 +118,7 @@ export function creerApplication(opts = {}) {
   const camerasEmbarquees = role === 'prive';
   const camerasConfigurees = camerasEmbarquees ? nomsCameras(env, { inclureReserves: true }) : [];
   const portabiliteCoffre = role !== 'public' && charger('./prive/coffre-portable.js');
+  if (role !== 'public') opts.diagnosticDemarrage?.phase('coffre');
   const coffre = role === 'public' ? null : creerCoffre({ dossier: dossierDonnees, env, journal, lectureStricte: true,
     notifierAiDot(db, centre, evenement) {
       const { type, gravite, date } = evenement;
@@ -125,6 +127,8 @@ export function creerApplication(opts = {}) {
       supervision.noterDiscord(db, evenement);
     },
     variablesAutorisees: portabiliteCoffre.VARIABLES_COFFRE, variablesVersionnees: ['AIRVPN_API_KEY'] });
+  if (coffre) opts.diagnosticDemarrage?.info('coffre', 'Coffre disponible.');
+  opts.diagnosticDemarrage?.phase('application');
   const coffrePortable = portabiliteCoffre && portabiliteCoffre.creerPortabiliteCoffre(coffre, env, { dossier: dossierDonnees });
   let requeteCoffreEnCours = false;
   const etatCatalogue = role === 'public' ? { installes: [], desactives: [] } : lireEtatCatalogue(dossierDonnees, journal, {
@@ -267,7 +271,7 @@ export function creerApplication(opts = {}) {
   if (coffre) {
     const { reprendreAccesServeur } = charger('./prive/reprendre-acces.js');
     const nombre = reprendreAccesServeur(coffre, env);
-    if (nombre) journal(`[coffre] ${nombre} accès repris depuis la configuration du conteneur`);
+    if (nombre) journal(`[INFO] [coffre] ${nombre} accès repris depuis la configuration du conteneur`);
   }
   // Les sources du portail réutilisent les accès configurés dans le coffre.
   const appleTv = coffre && creerAppleTvCompanion(envSources, { connecter: opts.connecterAppleTv, horloge: opts.horlogeTelecommande });
@@ -2052,16 +2056,26 @@ export function creerApplication(opts = {}) {
 }
 
 // Démarrage direct : `node server/index.js`
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const env = process.env;
+function demarrerDirectement(env, diagnostic) {
   let repriseMentionsTentee = false;
   const role = env.ROLE || 'tout';
+  if (!['public', 'prive', 'unique', 'tout'].includes(role)) throw new Error('ROLE invalide.');
+  diagnostic.info('demarrage', `Iportail ${paquet.version} · rôle ${role}.`);
+  diagnostic.phase('ecoute');
+  const hotePublic = env.HOTE_PUBLIC || (env.DEV ? '127.0.0.1' : '0.0.0.0'), hoteAdmin = env.HOTE_ADMIN || (env.DEV ? '127.0.0.1' : '0.0.0.0');
+  const portPublic = Number(env.PORT_PUBLIC || 8080), portAdmin = Number(env.PORT_ADMIN || 8081);
+  const portsActifs = role === 'tout' ? [portPublic, portAdmin] : [role === 'public' ? portPublic : portAdmin];
+  if (portsActifs.some(port => !Number.isInteger(port) || port < 0 || port > 65_535)) {
+    throw new RangeError('Port hors plage.');
+  }
+  diagnostic.phase('volume');
   const volume = dossierDonneesConfigure(env);
   verifierRangementDemarrage(env, role, volume);
   if (role !== 'public') {
     const { reserverVolume } = charger('./stockage/verrou-volume.js');
     const { auth: fichierCompte, maisonAlias, catalogueModules, fichiersReglages, fichiersPartages, atelierCompte, disposition, sauvegardes, mentions, catalogueSources } = cheminsDonnees(volume);
     const compteAncien = existsSync(fichierCompte);
+    diagnostic.phase('migration');
     const reprises = [
       { fichiers: [maisonAlias], module: './prive/sources/maison-alias.js', migrer: 'migrerAliasLumieres', nom: 'des alias Maison' },
       { fichiers: [catalogueModules], module: './prive/catalogue-coffre.js', migrer: 'migrerCatalogueApps', nom: 'du catalogue' },
@@ -2083,10 +2097,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         try {
           const { reprendreConnecteurs } = charger('./prive/coffre-connecteurs.js');
           const { creerCoffre } = charger('./prive/coffre.js');
-          reprendreConnecteurs(volume, creerCoffre({ dossier: volume, env, lectureStricte: true }));
+          const nombre = reprendreConnecteurs(volume, creerCoffre({ dossier: volume, env, lectureStricte: true }));
+          diagnostic.detail('coffre', nombre
+            ? `Définitions de connecteurs vérifiées dans le coffre (${nombre}).`
+            : 'Aucune définition locale admissible à reprendre.');
         } finally { exclusif.close(); }
       } catch {
-        console.error('[coffre] Reprise des définitions de connecteurs interrompue. Vérifiez le volume et le coffre.');
+        diagnostic.avertir('coffre', 'Reprise des définitions de connecteurs interrompue. Vérifiez le volume et le coffre.');
       }
     }
     if (existsSync(mentions)) {
@@ -2095,46 +2112,74 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         const exclusif = reserverVolume(volume, true);
         try {
           const { creerCoffre } = charger('./prive/coffre.js');
-          creerMentions(volume, { coffre: creerCoffre({ dossier: volume, env, lectureStricte: true }), journal: message => console.error(message) });
+          creerMentions(volume, { coffre: creerCoffre({ dossier: volume, env, lectureStricte: true }), journal: message => journalStandard('[AVERTISSEMENT] ' + message) });
         } finally { exclusif.close(); }
       } catch {
-        console.error('[coffre] Reprise des mentions légales indisponible. Le texte local reste en service.');
+        diagnostic.avertir('coffre', 'Reprise des mentions légales indisponible. Le texte local reste en service.');
       }
     }
     if (compteAncien || reprises.length) {
       let exclusif;
-      const signaler = nom => console.error(`[coffre] Reprise ${nom} interrompue. Vérifiez le volume et le coffre.`);
+      const signaler = nom => diagnostic.avertir('coffre', `Reprise ${nom} interrompue. Vérifiez le volume et le coffre.`);
       try {
         exclusif = reserverVolume(volume, true);
         const { creerCoffre } = charger('./prive/coffre.js');
         const ouvrir = () => creerCoffre({ dossier: volume, env, lectureStricte: true });
-        if (compteAncien) charger('./prive/compte-coffre.js').migrerCompteAdmin(volume, ouvrir);
+        if (compteAncien) {
+          const repris = charger('./prive/compte-coffre.js').migrerCompteAdmin(volume, ouvrir);
+          diagnostic.detail('coffre', repris ? 'Reprise du compte administrateur vérifiée.' : 'Reprise du compte administrateur ignorée.');
+        }
         for (const reprise of reprises) {
-          try { charger(reprise.module)[reprise.migrer](volume, ouvrir); }
-          catch { signaler(reprise.nom); }
+          try {
+            const repris = charger(reprise.module)[reprise.migrer](volume, ouvrir);
+            diagnostic.detail('coffre', repris ? `Reprise ${reprise.nom} vérifiée.` : `Reprise ${reprise.nom} ignorée.`);
+          } catch { signaler(reprise.nom); }
         }
       } catch {
         if (compteAncien) throw new Error('Reprise du compte interrompue. Vérifiez le coffre et le volume.');
         for (const reprise of reprises) signaler(reprise.nom);
       } finally { exclusif?.close(); }
     }
+    diagnostic.phase('volume');
     const verrou = reserverVolume(volume);
     process.once('exit', () => verrou.close());
+    diagnostic.info('volume', 'Volume accessible en écriture, verrou acquis.');
   }
-  const app = creerApplication({ env, reprendreMentions: !repriseMentionsTentee, reprendreConnecteurs: false });
-  const hotePublic = env.HOTE_PUBLIC || (env.DEV ? '127.0.0.1' : '0.0.0.0'), hoteAdmin = env.HOTE_ADMIN || (env.DEV ? '127.0.0.1' : '0.0.0.0');
-  const portPublic = Number(env.PORT_PUBLIC || 8080), portAdmin = Number(env.PORT_ADMIN || 8081);
-  console.log(`Rôle : ${app.role}`);
-  if (app.publique) app.publique.listen(portPublic, hotePublic, () => console.log(`Portail public : http://${hotePublic}:${portPublic}`));
-  if (app.admin) app.admin.listen(portAdmin, hoteAdmin, () => console.log(`Portail + administration : http://${hoteAdmin}:${portAdmin}/admin/`));
+  diagnostic.detail('volume', role === 'public' ? 'Rôle public en lecture seule.' : 'Contrôles préalables du volume terminés.');
+  diagnostic.phase('application');
+  const app = creerApplication({ env, reprendreMentions: !repriseMentionsTentee, reprendreConnecteurs: false,
+    diagnosticDemarrage: diagnostic });
+  if (app.auth) diagnostic.detail('demarrage', app.auth.configure()
+    ? 'Configuration administrateur présente.' : 'Assistant de première installation disponible.');
   let arretEnCours = false;
-  const arret = async () => {
+  const arret = async (statut = 0) => {
     if (arretEnCours) return;
     arretEnCours = true;
     // Même ordre que `fermer()` ; filet de sécurité avant le SIGKILL de Docker (10 s).
-    setTimeout(() => process.exit(0), 9_000).unref();
+    setTimeout(() => process.exit(statut), 9_000).unref();
     await app.fermer({ ecoutes: [app.publique, app.admin] });
-    process.exit(0);
+    process.exit(statut);
   };
-  process.on('SIGTERM', arret); process.on('SIGINT', arret);
+  const ecouter = (serveur, port, hote, libelle) => {
+    serveur?.once('error', () => {
+      if (arretEnCours) return;
+      diagnostic.phase('ecoute');
+      diagnostic.echec();
+      void arret(1);
+    });
+    serveur?.listen(port, hote, () => diagnostic.info('demarrage', libelle));
+  };
+  diagnostic.phase('ecoute');
+  ecouter(app.publique, portPublic, hotePublic, 'Portail public disponible.');
+  ecouter(app.admin, portAdmin, hoteAdmin, 'Portail + administration disponibles.');
+  process.on('SIGTERM', () => arret()); process.on('SIGINT', () => arret());
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const diagnostic = creerJournalDemarrage(process.env);
+  try { demarrerDirectement(process.env, diagnostic); }
+  catch (erreur) {
+    diagnostic.echec(erreur);
+    process.exitCode = 1;
+  }
 }
