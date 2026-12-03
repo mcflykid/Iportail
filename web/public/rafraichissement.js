@@ -197,7 +197,7 @@ export function lireSource(chemin, charger = () => json(chemin)) {
 export function viderSourcesPrivees() { ordonnanceur?.viderPrive(); }
 
 export function surveillerSource(noeud, chemin, actualiser, {
-  charger = () => json(chemin), global = false, gererCycle = true, intervalle = 0,
+  charger = () => json(chemin), global = false, gererCycle = true, intervalle = 0, lireReleve = (valeur) => valeur?.[RELEVE],
 } = {}) {
   let actif = true;
   const signaler = signalerSource;
@@ -209,7 +209,7 @@ export function surveillerSource(noeud, chemin, actualiser, {
       if (!global && actif && noeud.isConnected !== false) {
         const accueil = noeud.matches?.('#pages .carte');
         await lecture.then((v) => {
-          const info = v?.[RELEVE];
+          const info = lireReleve(v);
           // Une carte qui diffère son rendu (par exemple pendant le focus) garde son signal de fraîcheur.
           if (!accueil || lue || info?.etat && info.etat !== 'frais') marquerReleve(noeud, info, undefined, abonne);
         }, (e) => {

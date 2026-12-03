@@ -41,6 +41,13 @@ export function dureeDepuis(ms) {
   return h < 48 ? `${h} h` : `${Math.round(h / 24)} j`;
 }
 
+// Certaines routes n'ont pas d'en-tête de cache : leur JSON fournit la date réelle du dernier relevé.
+export function infoReleveDepuisDate(date, cycle, maintenant = Date.now()) {
+  const mesure = typeof date === 'number' ? date : typeof date === 'string' ? Date.parse(date) : NaN;
+  if (!Number.isFinite(mesure) || !Number.isFinite(cycle) || cycle <= 0) return { etat: 'inconnu' };
+  return { age: Math.max(0, maintenant - mesure), recu: maintenant, cycle };
+}
+
 // Nom accessible du relevé, avec son état et son âge relatifs.
 export function texteReleve(info, maintenant = Date.now()) {
   if (!info || !info.etat) return '';
@@ -105,7 +112,7 @@ export function marquerReleve(noeud, info, maintenant = Date.now(), source) {
   const cle = source ?? noeud;
   if (Number.isFinite(info?.age) && Number.isFinite(info?.recu)) releves.set(cle, info);
   else if (info?.etat === 'echec' && releves.has(cle)) releves.set(cle, { ...releves.get(cle), etat: 'echec' });
-  else if (info?.etat === 'echec') releves.set(cle, { etat: 'echec' });
+  else if (info?.etat) releves.set(cle, { etat: info.etat });
   else releves.delete(cle);
   const releve = choisirReleve(releves, maintenant);
   let mention = noeud.querySelector(':scope > .widget-releve');

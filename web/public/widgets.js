@@ -1,5 +1,7 @@
 import { carteVarianteServeur } from './widgets-serveurs.js';
 import { lireSource, surveillerSource } from './rafraichissement.js';
+import { CADENCES } from './cadences-sources.js';
+import { infoReleveDepuisDate } from './releve.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
 import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
@@ -16,7 +18,7 @@ import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
 import { barreCapacite, chiffreHeros, etat, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
-import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
+import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur, RELEVE } from './dom.js';
 import { equipementSynology, valeur as valeurEquipement, equipementActualites, equipementActivite } from './widgets-maison.js';
 import { ouvrirDetailMeteo, texteVigilance } from './meteo-detail.js';
 import { lectureIOS } from './widget-lecture.js';
@@ -837,6 +839,7 @@ function statsPrivees(w, it) {
       const points = Array.isArray(d.points) ? d.points : [];
       const dernier = points.findLast((point) => point.valeurs.some(Number.isFinite));
       const mesuresDisponibles = Boolean(dernier);
+      noeud.classList.toggle('sans-donnees', !mesuresDisponibles);
       if (metadonnees.suffixe === 'reseau') machine.textContent = 'interface ' + (d.interface || 'inconnue');
       if (enorme && mesuresDisponibles) graphique.replaceChildren();
       else if (!vueChiffre) graphique.replaceChildren(mesuresDisponibles && series.length ? graphiqueStats({ points, series, lisser: metadonnees.suffixe === 'temperatures', escalier: metadonnees.suffixe === 'buse', historique: historiqueAppareils && periode === '24h', palette: historiqueAppareils, ratio: graphique.clientHeight > 40 ? graphique.clientWidth / graphique.clientHeight : 0 }, metadonnees.titre) :
@@ -918,7 +921,12 @@ function statsPrivees(w, it) {
       noeud.classList.add('hors-ligne');
     }
   }
-  surveillerSource(noeud, `/admin/api/prive/supervision/${metadonnees.suffixe}?fenetre=${encodeURIComponent(periode)}`, maj);
+  surveillerSource(noeud, `/admin/api/prive/supervision/${metadonnees.suffixe}?fenetre=${encodeURIComponent(periode)}`, maj, {
+    lireReleve: (donnees) => {
+      const date = infoReleveDepuisDate(donnees?.dateDernierReleve, donnees?.pasMs ?? CADENCES.supervision);
+      return Number.isFinite(date.age) ? date : donnees?.[RELEVE] ?? date;
+    },
+  });
   return noeud;
 }
 
@@ -1382,11 +1390,17 @@ function consommationWidget(w) {
         Number.isFinite(lampes.wh) ? celluleMetrique(lampes.estimee ? 'Lampes · estimée' : 'Lampes · mesurée', formatWh(lampes.wh)) : null,
         Number.isFinite(maison?.wh) ? celluleMetrique('Maison · mesurée', formatWh(maison.wh)) : null,
       ].filter(Boolean);
+      noeud.classList.toggle('sans-donnees', lignes.length === 0);
       corps.replaceChildren(...(lignes.length ? lignes : [el('small', { texte: 'Aucun relevé aujourd’hui' })]));
     } catch { corps.textContent = 'Consommation indisponible'; }
   }
   if (atelierMaison()) void actualiser(() => DEMO_ENERGIE);
-  else surveillerSource(noeud, '/admin/api/prive/maison/energie', actualiser);
+  else surveillerSource(noeud, '/admin/api/prive/maison/energie', actualiser, {
+    lireReleve: (donnees) => {
+      const date = infoReleveDepuisDate(donnees?.dateDernierReleve, CADENCES.energieMaison);
+      return Number.isFinite(date.age) ? date : donnees?.[RELEVE] ?? date;
+    },
+  });
   return noeud;
 }
 

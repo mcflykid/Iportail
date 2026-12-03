@@ -4,6 +4,9 @@ import { surveillerSource } from './rafraichissement.js';
 // Le résumé donne le dernier total, la courbe montre la puissance et la tendance rassemble les 30 jours.
 import { el, svg, iconeMono, tenirSurUneLigne } from './dom.js';
 import { bilansTempo, comparaisonMois, courbesTempo, moisElectricite } from './electricite-modele.js';
+import { CADENCES } from './cadences-sources.js';
+import { infoReleveDepuisDate } from './releve.js';
+import { RELEVE } from './dom.js';
 
 const unDecimal = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const entier = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
@@ -189,7 +192,8 @@ export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.n
     etat.title = d.alerte === 'consentement' ? 'Renouvelez votre consentement sur myelectricaldata.fr' : '';
     const aujourdhui = new Intl.DateTimeFormat('fr-CA', { dateStyle: 'short', timeZone: 'Europe/Paris' }).format(maintenant());
     const b = bilanEnedis(d.jours, aujourdhui);
-    if (!b.dernier) { corps.replaceChildren(el('p', { classe: 'enedis-vide', texte: 'Aucun relevé pour le moment.' })); return; }
+    if (!b.dernier) { carte.classList.add('sans-donnees'); corps.replaceChildren(el('p', { classe: 'enedis-vide', texte: 'Aucun relevé pour le moment.' })); return; }
+    carte.classList.remove('sans-donnees');
     const libelleJour = b.estHier ? 'Hier' : jourCourt.format(dateUtc(b.dernier.date));
     const ecart = b.variation === null ? null : `${b.variation > 0 ? '▲' : b.variation < 0 ? '▼' : '='} ${Math.abs(b.variation)} % / veille`;
     const ecartCompact = b.variation === null ? null : `${b.variation > 0 ? '▲' : b.variation < 0 ? '▼' : '='} ${Math.abs(b.variation)} %`;
@@ -332,9 +336,12 @@ export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.n
 
   async function maj(lireDonnees) {
     try { afficher(await lireDonnees()); }
-    catch { if (!corps.querySelector('.enedis-mesures, .enedis-courbe, .enedis-hchp, .enedis-taxes-barre')) corps.replaceChildren(el('p', { classe: 'enedis-vide', texte: 'Consommation indisponible.' })); }
+    catch { carte.classList.add('sans-donnees'); if (!corps.querySelector('.enedis-mesures, .enedis-courbe, .enedis-hchp, .enedis-taxes-barre')) corps.replaceChildren(el('p', { classe: 'enedis-vide', texte: 'Consommation indisponible.' })); }
   }
   if (format.apercu && format.exemple) afficher(format.exemple);
-  else surveillerSource(carte, '/admin/api/prive/enedis', maj, { charger: lire });
+  else surveillerSource(carte, '/admin/api/prive/enedis', maj, { charger: lire, lireReleve: (donnees) => {
+    const date = infoReleveDepuisDate(donnees?.maj, CADENCES.collecteEnedis);
+    return Number.isFinite(date.age) ? date : donnees?.[RELEVE] ?? date;
+  } });
   return carte;
 }

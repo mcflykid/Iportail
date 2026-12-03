@@ -6,11 +6,20 @@ import test from 'node:test';
 import { cacheSource } from '../server/sources/commun.js';
 import { avecReleves, entetesReleve } from '../server/releve.js';
 import { RELEVE, lireEnteteReleve } from '../web/public/dom.js';
-import { dureeDepuis, etatReleve, qualifierReleve, texteReleve } from '../web/public/releve.js';
+import { dureeDepuis, etatReleve, infoReleveDepuisDate, qualifierReleve, texteReleve } from '../web/public/releve.js';
 import { creerOrdonnanceur } from '../web/public/rafraichissement.js';
 
 // Relevés périmés (#493, suite de #496) : âge et échec de collecte remontent jusqu'au widget,
 // qui n'affiche jamais un état « ok » périmé. Données et délais fictifs.
+
+test('la date métier produit un âge sans dépendre des en-têtes HTTP', () => {
+  const maintenant = Date.parse('2026-12-03T12:05:00Z');
+  assert.deepEqual(infoReleveDepuisDate(maintenant - 60_000, 300_000, maintenant),
+    { age: 60_000, recu: maintenant, cycle: 300_000 });
+  assert.deepEqual(infoReleveDepuisDate('2026-12-03T12:04:00Z', 300_000, maintenant),
+    { age: 60_000, recu: maintenant, cycle: 300_000 });
+  assert.deepEqual(infoReleveDepuisDate(null, 300_000, maintenant), { etat: 'inconnu' });
+});
 
 test('hors requête, une source servie ne produit aucun en-tête', async () => {
   const lire = cacheSource(async () => ({ etat: 'ok' }), null, { duree: 1_000 });
