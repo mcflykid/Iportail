@@ -313,19 +313,23 @@ export function creerPortabiliteCoffre(coffre, env, { dossier, compteHistorique 
       const etat = coffre.materielAtelier3d.etatImport(materielAtelier3d);
       plan[etat].push(CLE_MATERIEL_ATELIER3D);
     }
-    const ajoutsCamera = ajouts.filter(nom => CAMERA.test(nom));
-    if (ajoutsCamera.length) {
-      const cameraActives = new Set([...Object.keys(env), ...coffre.noms(), ...ajoutsCamera].filter(nom => CAMERA.test(nom)));
+    const nouveauxFlux = new Set(ajouts.filter(nom => CAMERA.test(nom)));
+    for (const nom of identiques) {
+      if (CAMERA.test(nom) && propositions.has(nom)) nouveauxFlux.add(nom);
+    }
+    if (nouveauxFlux.size) {
+      const cameras = new Set([...Object.keys(env), ...coffre.noms(), ...nouveauxFlux].filter(nom => CAMERA.test(nom)));
       const protocoles = ['rtsp:', 'rtsps:'];
-      const nombres = [...cameraActives].filter(nom => {
-        if (propositions.has(nom) && ajoutsCamera.includes(nom)) return true;
-        const adresse = ajoutsCamera.includes(nom) ? valeurs[nom] : lire(nom);
+      const actives = [...cameras].filter(nom => {
+        if (nouveauxFlux.has(nom) && propositions.has(nom)) return true;
+        const adresse = nouveauxFlux.has(nom) ? valeurs[nom] : lire(nom);
         return origineAutorisee(env, nom, adresse, protocoles, coffre.origineImportee?.(nom));
-      }).length;
-      if (nombres > MAX_FLUX_RTSP) {
-        for (const nom of ajoutsCamera) {
+      });
+      if (actives.length > MAX_FLUX_RTSP) {
+        for (const nom of nouveauxFlux) {
           conflits.push(nom);
-          ajouts.splice(ajouts.indexOf(nom), 1);
+          const liste = ajouts.includes(nom) ? ajouts : identiques;
+          liste.splice(liste.indexOf(nom), 1);
         }
       }
     }

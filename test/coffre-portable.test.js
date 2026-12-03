@@ -464,6 +464,11 @@ test('un neuvième flux est signalé avant toute écriture et supprimer une adre
   const refus = await outil.apercu(suivante, phrase, session);
   assert.deepEqual(refus.conflits, ['CAMERA_C8_RTSP']);
   await assert.rejects(outil.importer(suivante, phrase, refus.empreinte, session, () => true, true), /conflit/i);
+  cible.ecrire('CAMERA_C8_RTSP', 'rtsps://autre.invalid/flux');
+  const reactivation = await outil.apercu(suivante, phrase, session);
+  assert.deepEqual(reactivation.conflits, ['CAMERA_C8_RTSP']);
+  assert.equal(reactivation.originesAApprouver, undefined);
+  assert.equal(cible.origineImportee('CAMERA_C8_RTSP'), undefined);
   cible.ecrire('CAMERA_C0_RTSP', '');
   assert.equal(creer('cible').origineImportee('CAMERA_C0_RTSP'), undefined);
   const disponible = await outil.apercu(suivante, phrase, session);
