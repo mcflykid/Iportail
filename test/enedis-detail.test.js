@@ -60,6 +60,43 @@ test('lecture enrichie v2 : trois ans de jours, un an de courbe et puissance max
   assert.ok(!JSON.stringify(donnees).includes('secret-local-test'), 'le secret ne sort pas de la source privée');
 });
 
+test('le diagnostic de la courbe détaillée conserve le quotidien et filtre les détails du fournisseur', async (t) => {
+  const releves = (unit, interval_reading) => ({ meter_reading: { reading_type: { unit }, interval_reading } });
+  const point = mesure('2026-11-26 23:00:00', 800);
+  const sentinelle = 'detail-fournisseur-' + PDL;
+  const cas = [
+    { nom: 'courbe disponible', statut: 200, points: [point], attendu: [] },
+    { nom: 'courbe vide', statut: 200, points: [], attendu: ['[enedis] courbe détaillée vide'] },
+    { nom: 'refus du fournisseur', statut: 403, attendu: ['[enedis] courbe détaillée refusée (HTTP 403)'] },
+    { nom: 'fournisseur indisponible', statut: 503, attendu: ['[enedis] courbe détaillée indisponible (HTTP 503)'] },
+  ];
+  for (const { nom, statut, points, attendu } of cas) await t.test(nom, async () => {
+    const journal = [];
+    const lire = creerEnedis({
+      ENEDIS_PDL: PDL,
+      MYELECTRICALDATA_CLIENT_ID: 'identifiant-client-test',
+      MYELECTRICALDATA_CLIENT_SECRET: 'secret-local-test-abcdefghijkl',
+    }, { journal: (ligne) => journal.push(ligne), horloge: () => Date.parse('2026-11-27T12:00:00Z'),
+      appeler: async ({ pathname }) => {
+        if (pathname === '/api/accounts/token') return json({ access_token: 'jeton-local-de-test', expires_in: 3600 });
+        if (pathname.includes('/consumption/daily/')) return json(releves('Wh', [mesure('2026-11-26', 10000)]));
+        if (pathname.includes('/consumption/detail/')) {
+          if (statut === 200) return json(releves('W', points));
+          return new Response(JSON.stringify({ detail: sentinelle }), { status: statut, headers: { 'Content-Type': 'application/json' } });
+        }
+        if (pathname.includes('/power/')) return json(releves('VA', []));
+        if (pathname.includes('/contract/')) return json({});
+        throw new Error('Route fictive inattendue');
+      },
+    });
+    const donnees = await lire();
+    assert.deepEqual(donnees.jours, [{ date: '2026-11-26', wh: 10000 }]);
+    assert.equal(donnees.alerte, null);
+    assert.equal(donnees.courbe?.points.length ?? 0, points?.length ?? 0);
+    assert.deepEqual(journal, attendu);
+  });
+});
+
 test('coûts historiques : tableau mensuel avec consommation, répartition et abonnement', () => {
   const result = calculerCout([
     { date: '2026-10-31', wh: 10_000 },

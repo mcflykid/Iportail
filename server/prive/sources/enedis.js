@@ -377,13 +377,15 @@ function clientV2(clientIdSaisi, secret, appeler, horloge) {
     return acces;
   }
   return async function lire(chemin) {
-    // Les refus 400, 403, 404 et 422 gardent leur corps JSON : il dit pourquoi (consentement, PDL, dates…).
+    // La courbe facultative remonte le statut HTTP sans interpréter le corps d’un refus.
+    const courbeDetaillee = chemin.startsWith('/enedis/consumption/detail/');
     const appel = async (j) => {
       const r = await lireJsonNatif(new URL('/api' + chemin, BASE_V2), { headers: { Authorization: 'Bearer ' + j, Accept: 'application/json' } },
-        { appeler, delai: DELAI, limite: LIMITE, statutsAvecCorps: [400, 403, 404, 422] });
+        { appeler, delai: DELAI, limite: LIMITE, statutsAvecCorps: courbeDetaillee ? [] : [400, 403, 404, 422] });
       if (r && r.success !== true && (r.detail !== undefined || r.error !== undefined)) {
         const detail = typeof r.detail === 'string' ? r.detail : JSON.stringify(r.detail ?? r.error ?? '');
-        throw Object.assign(new Error('Requête refusée par la passerelle'), { statutHttp: /consentement|consent/i.test(detail) ? 403 : 400,
+        throw Object.assign(new Error('Requête refusée par la passerelle'), {
+          statutHttp: courbeDetaillee ? undefined : /consentement|consent/i.test(detail) ? 403 : 400, refusApplicatif: true,
           detail: detail.replace(/\d{6,}/g, '…').replace(/https?:\/\/\S+/g, '…').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160) });
       }
       return r;
@@ -394,7 +396,8 @@ function clientV2(clientIdSaisi, secret, appeler, horloge) {
     if (r && r.success === false) {
       // Message de la passerelle gardé pour le journal (jamais pour le navigateur), sans chiffres longs (PDL) ni adresse.
       const detail = String(r.error?.code ?? '') + ' ' + String(r.error?.message ?? r.error?.detail ?? '');
-      throw Object.assign(new Error('Requête refusée par la passerelle'), { statutHttp: 400,
+      throw Object.assign(new Error('Requête refusée par la passerelle'), {
+        statutHttp: courbeDetaillee ? undefined : 400, refusApplicatif: true,
         detail: detail.replace(/\d{6,}/g, '…').replace(/https?:\/\/\S+/g, '…').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160) });
     }
     return r && Object.hasOwn(r, 'data') ? r.data : r;
@@ -471,8 +474,13 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
           catch { /* L’historique facultatif ne bloque pas le dernier relevé. */ }
         }
         courbe = fusionnerCourbesEnedis(historique, recente);
+        if (!courbe.meter_reading.interval_reading.length) journal('[enedis] courbe détaillée vide');
+      } catch (e) {
+        const statut = Number.isInteger(e?.statutHttp) && e.statutHttp >= 400 && e.statutHttp <= 599 ? e.statutHttp : null;
+        const refusee = e?.refusApplicatif === true || [401, 403, 404].includes(statut);
+        // Une panne de la courbe ne retire ni les journées ni la courbe déjà acquise.
+        journal(`[enedis] courbe détaillée ${refusee ? 'refusée' : 'indisponible'}${statut ? ` (HTTP ${statut})` : ''}`);
       }
-      catch { /* Courbe non activée ou fournisseur indisponible : conserver le relevé existant. */ }
       let mesuresPuissance = null;
       if (v2) {
         try { mesuresPuissance = await lire(chemins.puissance(decaler(aujourdhui, -365), aujourdhui)); }
