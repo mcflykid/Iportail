@@ -84,7 +84,7 @@ export function clientConfigure(adresse, fichier, valeur, options = {}) {
 // - Au-delà de `ageMax` sans succès, la dernière valeur n'est plus servie : une panne durable donne 503, jamais un état périmé.
 // `enFond: false` conserve l'ancien comportement bloquant pour les rares sources qui exigent une valeur fraîche
 // (caméra, sonde VPN de supervision).
-const AGE_MAX_SUPPLEMENT = 10 * 60_000;
+const AGE_MAX_RELEVE = 10 * 60_000;
 const DELAI_MAX_PREMIER_RENDU = 10_000;
 
 // Cycle de vie des collectes. À la fermeture : `suspendreSources` empêche toute nouvelle collecte (un relevé
@@ -115,7 +115,9 @@ export async function attendreSources(limite = 5_000) {
 }
 
 export function cacheSource(charger, signaler, {
-  enFond = true, duree = 30_000, ageMax = duree + AGE_MAX_SUPPLEMENT, reessai = duree, horloge = Date.now,
+  enFond = true, duree = 30_000,
+  // Les sources lentes conservent leur fenêtre de secours après expiration.
+  ageMax = duree > AGE_MAX_RELEVE ? duree + AGE_MAX_RELEVE : AGE_MAX_RELEVE, reessai = duree, horloge = Date.now,
   delaiMax = DELAI_MAX_PREMIER_RENDU, observer,
   erreurPublique = () => Object.assign(new Error('Source de widget indisponible'), { statut: 503 }),
 } = {}) {
@@ -182,13 +184,16 @@ export function cacheSource(charger, signaler, {
   };
   const lire = async () => {
     const t = horloge();
-    const servable = () => cache != null && (!erreur || (enFond && horloge() - mesure < ageMax));
+    const servablePerime = () => enFond && cache != null && horloge() - mesure < ageMax;
     if (t >= expiration) {
       const lecture = relire();
-      if (enFond && servable()) return servir();
-      if (lecture) await attendreAuPlus(lecture);
+      if (servablePerime()) return servir();
+      if (lecture) {
+        await attendreAuPlus(lecture);
+        if (cache != null && !erreur) return servir();
+      }
     }
-    if (servable()) return servir();
+    if ((cache != null && !erreur && horloge() < expiration) || servablePerime()) return servir();
     throw erreur ?? erreurPublique();
   };
   // Le diagnostic (et les rares appelants qui ont besoin d'un état frais) peut attendre la collecte en cours

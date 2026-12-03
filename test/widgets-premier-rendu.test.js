@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { attendreAvant } from './fixtures/attente-bornee.mjs';
 import { creerOrdonnanceur } from '../web/public/rafraichissement.js';
 import { cacheSource } from '../server/sources/commun.js';
+import { creerSources } from '../server/sources/index.js';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 
 const CLE = 'valeur-fictive-test';
@@ -145,6 +147,72 @@ test('une source privée rend son dernier relevé pendant la collecte en arrièr
   assert.equal(appels, 2 * parCollecte);
   t.mock.timers.tick(1);
   assert.equal((await sources.lire('service', 'gluetun')).valeurs.find((v) => v.libelle === 'IP publique')?.valeur, '192.0.2.3');
+});
+
+test('la source privée Gluetun refuse un relevé de dix minutes après un échec', async (t) => {
+  const repertoire = await mkdtemp(join(tmpdir(), 'iportail-age-releve-'));
+  t.after(() => rm(repertoire, { force: true, recursive: true }));
+  await writeFile(join(repertoire, 'gluetun-key'), CLE);
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  let panne = false;
+  const sources = creerSourcesPrivees({
+    env: { GLUETUN_URL: 'http://service.invalid', SECRETS_PRIVE_DIR: repertoire },
+    journal() {},
+    appelerHttp: async () => panne ? new Response(null, { status: 503 })
+      : Response.json({ status: 'running', public_ip: '192.0.2.2', region: 'Fictif', country: 'France' }),
+  });
+  const lire = () => sources.lire('service', 'gluetun');
+  const releve = await lire();
+  assert.equal(releve.etat, 'ok');
+  panne = true;
+  t.mock.timers.tick(600_000);
+  await assert.rejects(lire(), { statut: 503 });
+});
+
+test('la source publique des disques sert le relevé expiré jusqu’à dix minutes d’âge total', async (t) => {
+  const repertoire = await mkdtemp(join(tmpdir(), 'iportail-age-disques-'));
+  t.after(() => rm(repertoire, { force: true, recursive: true }));
+  const fichier = join(repertoire, 'beszel.db');
+  const db = new DatabaseSync(fichier);
+  db.exec(`
+    CREATE TABLE systems (id TEXT, status TEXT);
+    CREATE TABLE smart_devices (id TEXT, system TEXT, type TEXT, state TEXT, temp REAL);
+    INSERT INTO systems VALUES ('fictif', 'up');
+    INSERT INTO smart_devices VALUES ('disque-fictif', 'fictif', 'sat', 'PASSED', 35);
+  `);
+  db.close();
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const sources = creerSources({ env: { BESZEL_DB: fichier }, journal() {} });
+  const lire = () => sources.lire('disques', 'nexus');
+  const releve = await lire();
+  assert.equal(releve.baies[0].temperature, 35);
+  await rm(fichier);
+  t.mock.timers.tick(599_999);
+  assert.deepEqual(await lire(), releve);
+  const cache = sources.cacheWidget('disques', 'nexus');
+  await cache.attendre();
+  assert.equal(cache.echec(), true);
+  t.mock.timers.tick(1);
+  await assert.rejects(lire(), { statut: 503 });
+});
+
+test('une source à cadence longue garde sa durée de fraîcheur et sa marge de panne', async () => {
+  const h = horlogeFactice();
+  let appels = 0;
+  const lire = cacheSource(() => {
+    if (++appels === 1) return 'agrégat';
+    throw new Error('panne fictive');
+  }, null, { duree: 900_000, horloge: h.lire });
+  assert.equal(await lire(), 'agrégat');
+  h.avancer(899_999);
+  assert.equal(await lire(), 'agrégat');
+  assert.equal(appels, 1);
+  h.avancer(1);
+  assert.equal(await lire(), 'agrégat');
+  await lire.attendre();
+  assert.equal(lire.echec(), true);
+  h.avancer(600_000);
+  await assert.rejects(lire(), { statut: 503 });
 });
 
 test('le premier chargement des widgets visibles part en parallèle, sans attendre le plus lent', async () => {

@@ -113,13 +113,10 @@ function presenterService(nom, mesures, demo, avatarDemo = null) {
     ...(nom === 'tautulli' ? { sessions: demo ? DEMO_LECTURES : (sessions || []) } : {}) };
 }
 
-function memoriser(charger, duree, journaliser, { perime = CADENCES.historique, observer,
+function memoriser(charger, duree, journaliser, { ageMax, observer,
   projeterErreur = (erreur) => erreur instanceof ErreurSessionXbox ? erreur : null } = {}) {
-  // Toutes les sources de widgets suivent le même contrat : dernier relevé servi immédiatement, renouvellement
-  // en arrière-plan, une seule collecte en vol, premier chargement borné. Au-delà de `duree + perime`, la
-  // valeur n'est plus servie (une panne durable donne 503, jamais un état périmé).
   return charger && cacheSource(charger, journaliser, {
-    duree, enFond: true, ageMax: duree + perime, observer,
+    duree, ageMax, observer,
     erreurPublique: (erreur) => projeterErreur(erreur) ?? Object.assign(new Error('Source privée indisponible'), { statut: 503 }),
   });
 }
@@ -264,7 +261,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       const cle = fenetre.debut + '/' + fenetre.fin;
       let lire = cacheCalendrier.get(cle);
       if (!lire) lire = memoriser(() => lecture('calendrier', fenetre), CADENCES.historique,
-        () => journal('Calendrier privé ' + nom + ' indisponible'), { perime: 6 * 3_600_000 });
+        () => journal('Calendrier privé ' + nom + ' indisponible'), { ageMax: CADENCES.historique + 6 * 3_600_000 });
       cacheCalendrier.delete(cle);
       cacheCalendrier.set(cle, lire);
       if (cacheCalendrier.size > 32) cacheCalendrier.delete(cacheCalendrier.keys().next().value);

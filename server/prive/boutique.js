@@ -1,5 +1,5 @@
 import { cheminsDonnees } from '../chemins-donnees.js';
-import { CADENCES, cadenceService } from '../../web/public/cadences-sources.js';
+import { cadenceService } from '../../web/public/cadences-sources.js';
 import { cacheSource } from '../sources/commun.js';
 import { ACCES } from './acces.js';
 import { SERVICES_PRIVES } from '../disposition.js';
@@ -204,7 +204,7 @@ export function creerBoutique({ dossier, coffre, acces, privees, journal = () =>
     let e = cache.get(id);
     if (e?.version !== version) {
       e = { version, lire: cacheSource(() => moteur.lire(id, { adresse: cfg.url, acces: cfg }).then(presenter),
-        null, { duree: cadenceService(id), enFond: true, ageMax: cadenceService(id) + CADENCES.historique,
+        null, { duree: cadenceService(id),
           erreurPublique: (erreur) => erreur }) };
       cache.set(id, e);
     }

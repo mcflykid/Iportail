@@ -101,7 +101,7 @@ function creerLecteursSources({ env, journal = console.log, appelerDsm, delaisDs
     cause => journal(`[AVERTISSEMENT] [sources] ${nom} · ${diagnosticPanneWidget(cause)}`), {
       // Même contrat que les sources privées : dernier relevé servi pendant le renouvellement en arrière-plan.
       observer: (etat, cause) => observerIntegration?.(nom, etat, cause),
-      enFond: true, ageMax: (options.duree ?? 30_000) + CADENCES.historique, ...options,
+      ...options,
     });
   let cacheTautulli;
   let cleTautulli;
