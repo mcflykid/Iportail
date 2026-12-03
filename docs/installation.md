@@ -36,6 +36,28 @@ Le [gabarit `compose.image.yaml`](../compose.image.yaml) sert aussi à tester un
 
 Pour autoriser des origines d’intégration sur cette instance, créez un fichier facultatif `iportail.env` à côté du Compose. Par exemple, `QBITTORRENT_URL_ORIGINES=https://qbittorrent.example.test` autorise cette adresse. Importez ensuite les accès dans le coffre. Gardez ce fichier dans le dossier privé de l’installation.
 
+### Installer avec un domaine HTTPS
+
+Placez [`compose.domaine.yaml`](../compose.domaine.yaml) à côté du `compose.yaml` de la release. Renseignez `IPORTAIL_DOMAINE=portail.example.test` dans le fichier `.env` de Compose, avec votre nom DNS complet et sans schéma ni port. Le nom doit pointer vers le serveur Docker et les ports TCP 80 et 443 doivent être disponibles et accessibles pour que Caddy obtienne et renouvelle le certificat public. Utilisez Docker Compose 2.24.4 ou plus récent et Docker Engine 28 ou plus récent avec la publication de ports standard, afin de réserver le port opérateur à la boucle locale. [Documentation Docker sur la publication des ports](https://docs.docker.com/engine/network/port-publishing/).
+
+```sh
+docker compose -f compose.yaml -f compose.domaine.yaml config --quiet
+docker compose -f compose.yaml -f compose.domaine.yaml pull
+docker compose -f compose.yaml -f compose.domaine.yaml up -d --no-build
+```
+
+Sur l’ordinateur qui exécute Docker, ouvrez `https://localhost:8443/admin/`. Le canal opérateur est publié sur la boucle locale et utilise l’autorité locale de Caddy. Importez son certificat public dans le magasin de confiance du navigateur de l’opérateur. Il se trouve dans le conteneur `proxy` à `/data/caddy/pki/authorities/local/root.crt`. Récupérez le code par `docker compose -f compose.yaml -f compose.domaine.yaml exec portail cat /donnees/code-installation`, puis confirmez le second facteur dans l’assistant.
+
+Dès la confirmation, visitez votre domaine HTTPS et connectez-vous depuis **Réglages** et la carte **Visiteur**. L’accueil reste accessible sans compte aux autres visiteurs. Le proxy vérifie la session avant de servir l’interface d’administration sur le domaine et réserve l’assistant et ses actions au canal opérateur, y compris si le volume est réinitialisé. Utilisez les deux fichiers Compose pour les commandes suivantes afin de conserver cette configuration.
+
+| Symptôme | Vérification |
+| --- | --- |
+| Compose indique `Renseigner le nom DNS HTTPS dans .env` | Ajoutez la variable `IPORTAIL_DOMAINE` dans le dossier de l’installation. |
+| Le service `proxy` s’arrête avec un message sur le nom DNS | Retirez le schéma, le port ou le chemin de `IPORTAIL_DOMAINE`. |
+| Le navigateur refuse le certificat du domaine | Vérifiez le DNS et l’accès aux ports 80 et 443, puis consultez les journaux de `proxy`. Pour le nom local `localhost:8443`, vérifiez la confiance dans l’autorité locale. |
+| `GET /admin/api/etat` sur le domaine répond `403` ou `502` | Un `403` invite à vérifier le `Host` et le pair du proxy vus par Iportail. Un `502` invite à vérifier que `portail` écoute et reste joignable sur le réseau de transit. |
+| `/admin/` sur le domaine répond `401` | Ouvrez d’abord l’accueil `/` et connectez-vous. Sur un volume vierge, utilisez l’URL opérateur en HTTPS. |
+
 ## Démarrer sur cet ordinateur
 
 Préparez Docker avec la commande `docker compose` et une copie du dépôt. Depuis la racine du dépôt, lancez la construction et le service local.
