@@ -35,7 +35,6 @@ import { surveillerVigilance } from './supervision/vigilance.js';
 import { creerMeteo, creerVigilance } from './meteo.js';
 import { creerLecteurMediasPrives, creerMedias } from './medias/index.js';
 import { creerSources } from './sources/index.js';
-import { texteAppareil } from './prive/sources/appareils-riches.js';
 import { suspendreSources, reprendreSources, attendreSources, annulerSources } from './sources/commun.js';
 import { prechaufferWidgets } from './prechauffage-widgets.js';
 import { fuseauRegional, jourCivil } from '../web/public/region.js';
@@ -119,7 +118,7 @@ export function creerApplication(opts = {}) {
     etatLumiereActuel, causeLumiere, LIBELLES_CAUSES, creerReglagesAiDot,
     creerSondesServices, creerLecteurSauvegardes, creerInventaireReseau, TYPE_NOTIFICATION_RESEAU,
     creerSondesEcheances, creerSondeVpn, creerSourcesPrivees, creerFreeboxPlayer,
-    creerAppleTvCompanion, toucheAppleTvValide, texteAppleTvValide, presenterAppleTvCompanion,
+    creerAppleTvCompanion, toucheAppleTvValide, texteAppleTvValide, presenterAppleTvCompanion, texteAppareil,
     ErreurSessionXbox, periodeCalendrier, nomConteneurDetailValide, creerActivite,
     creerBoutique, creerCycleSupervision, creerNotifieur, destinationsSupervision, creerLecteurMachines,
     creerCoffre, creerAcces, creerEnvironnementPrive, ACCES, avecAppsServices,

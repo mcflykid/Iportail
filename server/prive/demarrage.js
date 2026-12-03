@@ -12,7 +12,7 @@ export { creerSondeVpn } from './sources/vpn.js';
 export { creerSourcesPrivees } from './sources/index.js';
 export { creerFreeboxPlayer } from './sources/freebox-player.js';
 export { creerAppleTvCompanion, toucheAppleTvValide, texteAppleTvValide } from './sources/appletv-native.js';
-export { presenterAppleTvCompanion } from './sources/appareils-riches.js';
+export { presenterAppleTvCompanion, texteAppareil } from './sources/appareils-riches.js';
 export { ErreurSessionXbox } from './sources/xbox-native.js';
 export { periodeCalendrier } from './sources/services-riches.js';
 export { nomConteneurDetailValide } from './sources/docker.js';
