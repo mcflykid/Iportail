@@ -183,7 +183,9 @@ test('T66-4 : la CI sépare les droits, vérifie la référence et les workflows
   assert.match(ci, /verifier-diff\.sh/);
   assert.doesNotMatch(ci, /verifier-diff\.sh.*\|\| true/);
   const release = await lire('.github/workflows/release.yml');
-  assert.match(release, /tests:[\s\S]+verifier-release\.sh[\s\S]+verifier-publication\.mjs[\s\S]+image:\n    needs: tests/);
+  assert.match(release, /tests:[\s\S]+verifier-release\.sh[\s\S]+verifier-publication\.mjs/);
+  assert.match(release, /validation-image:[\s\S]+verifier-release\.sh[\s\S]+--load[\s\S]+image:\n    needs: \[tests, validation-image\]/);
+  assert.match(release, /promotion:\n    needs: \[image, compose-release\]/);
   assert.match(release, /attestation:\n    needs: image[\s\S]+attestations: write/);
 
   const dossier = await mkdtemp(join(tmpdir(), 'portail-ci-'));
