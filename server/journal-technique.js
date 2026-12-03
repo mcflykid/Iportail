@@ -34,7 +34,8 @@ const EVENEMENTS = Object.freeze({
   coffre_operation_refusee: ['AVERTISSEMENT', 'coffre', 'Consultez le résultat dans Réglages.'],
   application_indisponible: ['ERREUR', 'application', 'Initialisation du portail interrompue. Vérifiez les réglages du service.'],
   demarrage: ['INFO', 'demarrage', 'Démarrage d’Iportail.'],
-  installation_attendue: ['INFO', 'application', 'Assistant de première installation disponible.'],
+  installation_attendue: ['INFO', 'application', 'Assistant de première installation disponible. Lire le code dans le fichier protégé code-installation.'],
+  installation_code_retrait_echec: ['AVERTISSEMENT', 'application', 'Le fichier protégé code-installation n’a pas pu être retiré. Supprimez-le du volume de données.'],
   administrateur_configure: ['DETAIL', 'application', 'Configuration administrateur présente.'],
   ecoute_indisponible: ['ERREUR', 'ecoute', 'Écoute indisponible. Vérifiez la configuration réseau et les ports du service.'],
   ecoute_attendue: ['INFO', 'ecoute', 'Ouverture des écoutes en cours.'],
@@ -46,6 +47,9 @@ const EVENEMENTS = Object.freeze({
   arret_echec: ['AVERTISSEMENT', 'arret', 'La fermeture a été interrompue.'],
   requete_echec: ['AVERTISSEMENT', 'application', 'Une requête a échoué. Vérifiez l’état du portail et des intégrations.'],
   widget_lecture: ['DETAIL', 'integration', 'État du relevé du widget.'],
+  enedis_courbe_vide: ['INFO', 'integration', 'Courbe détaillée sans points.'],
+  enedis_courbe_refusee: ['AVERTISSEMENT', 'integration', 'Collecte détaillée refusée.'],
+  enedis_courbe_indisponible: ['AVERTISSEMENT', 'integration', 'Collecte détaillée indisponible.'],
 });
 
 const ECHECS = Object.freeze({
@@ -62,7 +66,7 @@ const RAISONS = Object.freeze({
 const INTEGRATIONS = new Set([
   'Plex', 'Tautulli', 'Synology', 'disques Serveur', 'calendriers', 'docker',
   'plex', 'kavita', 'tautulli', 'gluetun', 'qbittorrent', 'prowlarr', 'sonarr', 'radarr', 'seerr',
-  'posterizarr', 'filebrowser', 'dockhand', 'cloudflared', 'beszel', 'synology', 'freebox',
+  'posterizarr', 'filebrowser', 'dockhand', 'cloudflared', 'beszel', 'synology', 'freebox', 'enedis',
   'imprimante', 'playstation', 'xbox', 'appletv', 'crossseed',
 ]);
 
@@ -104,6 +108,15 @@ export function creerJournalDemarrage(env, journal = (ligne, niveau) => {
   return {
     phase(composant) { if (Object.hasOwn(ECHECS, composant)) phase = composant; },
     evenement,
+    enedisCourbe(etat, statutHttp) {
+      const identifiants = { vide: 'enedis_courbe_vide', refusee: 'enedis_courbe_refusee',
+        indisponible: 'enedis_courbe_indisponible' };
+      const id = identifiants[etat];
+      if (!id) return;
+      const details = Number.isInteger(statutHttp) && statutHttp >= 400 && statutHttp <= 599
+        ? { statutHttp } : undefined;
+      publier(id, EVENEMENTS[id][0], 'integration', EVENEMENTS[id][2], 60_000, 'enedis', details);
+    },
     widgetLecture(source, niveau, dureeMs, etat, ageSecondes, cause) {
       if (!/^[a-z][a-z0-9-]{0,40}$/.test(source) || !['DETAIL', 'AVERTISSEMENT'].includes(niveau)) return;
       if (!['collecte-en-cours', 'échec', 'démonstration', 'cache-en-actualisation', 'sans-relevé', 'cache-périmé', 'cache-frais'].includes(etat)) return;

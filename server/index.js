@@ -282,6 +282,7 @@ export function creerApplication(opts = {}) {
   const production = env.NODE_ENV === 'production';
   const codeDansFichier = production || !opts.journal;
   const auth = role === 'public' ? null : creerAuth({ dossierDonnees, coffre, journal,
+    diagnosticInstallation: opts.diagnosticDemarrage ? etat => etat === 'code_retrait_echec' && diagnostic.evenement('installation_code_retrait_echec') : null,
     exiger2fa: production || env.EXIGER_2FA !== '0', secure: cookieSecurise, codeDansFichier });
   const meteo = creerMeteo({ lireDisposition: () => stockage.lire(), appeler: opts.appelerHttp || fetch, journal });
   const vigilance = role === 'public' ? null : creerVigilance({ cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
@@ -313,7 +314,7 @@ export function creerApplication(opts = {}) {
   if (!opts.sources) (sourcesWidgetsPrives ?? sources).prechauffer({ synology: role !== 'public' });
   let activite = null;
   const privees = role === 'public' ? null : (opts.sourcesPrivees || creerSourcesPrivees({
-    env, journal, coffre, dossierDonnees, observerIntegration: diagnostic.integration, releverLampes: (lampes, date) => activite?.releverTableaux({ lampes }, date),
+    env, journal, coffre, dossierDonnees, observerIntegration: diagnostic.integration, diagnosticDemarrage: diagnostic, releverLampes: (lampes, date) => activite?.releverTableaux({ lampes }, date),
     lireFriseLampes: (fin) => activite?.lireFriseLampes(fin),
   }));
   // Le rôle public ne charge ni le moteur de flux ni son stockage.

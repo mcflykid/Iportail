@@ -124,7 +124,9 @@ function memoriser(charger, duree, journaliser, { perime = CADENCES.historique, 
   });
 }
 
-export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, observerIntegration, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees, executerPlayStation, horlogeDsm = Date.now } = {}) {
+export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, observerIntegration,
+  diagnosticDemarrage, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees,
+  executerPlayStation, horlogeDsm = Date.now } = {}) {
   reprendreSources();
   const observer = nom => (etat, cause) => observerIntegration?.(nom, etat, cause);
   // Les valeurs du coffre (saisies dans l'interface) passent avant le .env ; elles sont relues à chaque changement, sans redémarrage.
@@ -398,7 +400,8 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
   // Lecteur Enedis recréé quand le coffre change (PDL ou jeton saisi dans Réglages), sans redémarrage.
   function lecteurEnedisCourant() {
     const version = coffre?.version() ?? 0;
-    if (version !== enedisVersion) { enedisVersion = version; lecteurEnedis = creerEnedis(env, { appeler: appelerNatif, dossier: dossierDonnees, journal, rafraichirSurLecture: false }); }
+    if (version !== enedisVersion) { enedisVersion = version; lecteurEnedis = creerEnedis(env, { appeler: appelerNatif, dossier: dossierDonnees, journal,
+      diagnosticCourbe: diagnosticDemarrage?.enedisCourbe, rafraichirSurLecture: false }); }
     return lecteurEnedis;
   }
   const planificateurEnedis = creerPlanificateurEnedis({

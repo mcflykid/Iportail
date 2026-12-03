@@ -404,7 +404,8 @@ function clientV2(clientIdSaisi, secret, appeler, horloge) {
   };
 }
 
-export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier, journal = () => {}, rafraichirSurLecture = true } = {}) {
+export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier, journal = () => {},
+  diagnosticCourbe = null, rafraichirSurLecture = true } = {}) {
   let pdl = String(env.ENEDIS_PDL ?? '').trim();
   const jeton = String(env.MYELECTRICALDATA_TOKEN ?? '').trim();
   // Le propriétaire colle l'identifiant tel que le site l'affiche ; la passerelle attend la forme « cli_… » (26/11/2026) :
@@ -453,6 +454,13 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
     { appeler, delai: DELAI, limite: LIMITE }));
 
   let derniereRaison = null;   // 'connexion' (clés refusées), 'consentement' (Enedis refuse le compteur) ou 'indisponible'
+  function journaliserCourbe(etat, statutHttp) {
+    if (diagnosticCourbe) {
+      try { diagnosticCourbe(etat, statutHttp); } catch { /* Le diagnostic ne change pas la collecte. */ }
+      return;
+    }
+    journal(`[enedis] courbe détaillée ${etat === 'vide' ? 'vide' : etat === 'refusee' ? 'refusée' : 'indisponible'}${statutHttp ? ` (HTTP ${statutHttp})` : ''}`);
+  }
   async function recharger() {
     const aujourdhui = jourDe(horloge());
     try {
@@ -474,12 +482,12 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
           catch { /* L’historique facultatif ne bloque pas le dernier relevé. */ }
         }
         courbe = fusionnerCourbesEnedis(historique, recente);
-        if (!courbe.meter_reading.interval_reading.length) journal('[enedis] courbe détaillée vide');
+        if (!courbe.meter_reading.interval_reading.length) journaliserCourbe('vide');
       } catch (e) {
         const statut = Number.isInteger(e?.statutHttp) && e.statutHttp >= 400 && e.statutHttp <= 599 ? e.statutHttp : null;
         const refusee = e?.refusApplicatif === true || [401, 403, 404].includes(statut);
         // Une panne de la courbe ne retire ni les journées ni la courbe déjà acquise.
-        journal(`[enedis] courbe détaillée ${refusee ? 'refusée' : 'indisponible'}${statut ? ` (HTTP ${statut})` : ''}`);
+        journaliserCourbe(refusee ? 'refusee' : 'indisponible', statut);
       }
       let mesuresPuissance = null;
       if (v2) {
