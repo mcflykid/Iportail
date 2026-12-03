@@ -114,6 +114,10 @@ const sansDocker = cas('sonarr', { conteneur: undefined }, 'prive-catalogue');
 const erreurs = [];
 const verifie = (ok, message) => { if (!ok) erreurs.push(message); };
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function attendre(condition) {
+  for (let i = 0; i < 20 && !condition(); i++) await pause(20);
+  return Boolean(condition());
+}
 await document.fonts.ready;
 await pause(120);
 
@@ -187,15 +191,17 @@ arreterMinuteurs();
 viderSourcesPrivees();
 pannes.docker = true;
 const sansDockerTemporaire = cas('sonarr', {});
-await pause(60);
-verifie(bloc(sansDockerTemporaire)?.textContent.includes('—') && Boolean(serviceVisible(sansDockerTemporaire)), 'Panne Docker isolée');
+verifie(await attendre(() => sansDockerTemporaire.querySelector('.badge-etat')?.getAttribute('aria-label') === 'Docker indisponible'
+  && valeurs(sansDockerTemporaire).join('|') === '—|—|—|—'
+  && [...sansDockerTemporaire.querySelectorAll('.riche-mesures b')].some((n) => /[0-9]/.test(n.textContent))), 'Panne Docker isolée');
 arreterMinuteurs();
 viderSourcesPrivees();
 pannes.docker = false;
 pannes.service = true;
 const sansService = cas('sonarr', {});
-await pause(60);
-verifie(bloc(sansService)?.children.length === 4 && [...sansService.querySelectorAll('.riche-mesures b')].map((n) => n.textContent).join('|') === '—|—|—|—', 'Panne du service isolée');
+verifie(await attendre(() => sansService.querySelector('.badge-etat')?.getAttribute('aria-label') === 'Sain'
+  && valeurs(sansService).slice(0, 2).join('|') === '1,1 %|410 Mo'
+  && [...sansService.querySelectorAll('.riche-mesures b')].map((n) => n.textContent).join('|') === '—|—|—|—'), 'Panne du service isolée');
 arreterMinuteurs();
 viderSourcesPrivees();
 
