@@ -69,6 +69,10 @@ test('Gluetun en 4 × 2 et 4 × 4 garde ses valeurs entières, la région compri
       for (const [id, r] of Object.entries(m)) {
         const ou = `${id} (${theme})`;
         assert.ok(r.valeurs.includes('203.0.113.11'), `${ou} : l’IP publique reste affichée ${JSON.stringify(r)}`);
+        if (id.startsWith('4×2')) {
+          assert.deepEqual(r.tuiles, ['Pays', 'IP publique'], `${ou} : pays du serveur avant l’IP ${JSON.stringify(r)}`);
+          assert.ok(r.valeurs.includes('Pays-Bas'), `${ou} : pays du serveur affiché ${JSON.stringify(r)}`);
+        }
         if (id.startsWith('4×4')) {
           assert.deepEqual(r.tuiles, ['IP publique', 'Région', 'Pays'], `${ou} : IP, région et pays ${JSON.stringify(r)}`);
           assert.ok(r.valeurs.includes('Hollande-Septentrionale'), `${ou} : région affichée ${JSON.stringify(r)}`);

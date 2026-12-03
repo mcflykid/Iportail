@@ -181,8 +181,10 @@ export function carteServiceMoyen(w, it, outils, exemple) {
   const afficher = (donnees) => {
     // Gluetun : « Port ouvert » n'est plus affiché (demande du propriétaire, 25 novembre 2026) ; le serveur continue de le fournir.
     // Cloudflare : « Connexions » n'est plus affiché non plus (demande du propriétaire, 25 novembre 2026).
-    // Gluetun en 4 × 2 : seule l'IP publique tient sous les mesures du conteneur ; Région et Pays débordaient (revue visuelle du 26/11/2026).
-    const valeurs = donnees.valeurs.filter(({ libelle }) => !(service === 'gluetun' && (libelle === 'Port ouvert' || (it.h <= 2 && ['Région', 'Pays'].includes(libelle))))
+    const vpnMoyen = service === 'gluetun' && it.h <= 2;
+    const mesures = vpnMoyen ? ['Pays', 'IP publique'].flatMap(libelle => donnees.valeurs.filter(mesure => mesure.libelle === libelle))
+      : donnees.valeurs;
+    const valeurs = mesures.filter(({ libelle }) => !(service === 'gluetun' && libelle === 'Port ouvert')
       && !(/^cloudflared?$/.test(service) && libelle === 'Connexions'))
       .map(({ libelle, valeur, unite }) => [libelle, libelle === 'Statut' ? statutEnFrancais(valeur) : valeur, unite]);
     if (service === 'qbittorrent') {
