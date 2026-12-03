@@ -864,7 +864,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 }
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service > .metrique { display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service > .metrique { order: 0; grid-column: auto; padding: 5px 5px; }
-.prive-carte.conteneur.large.avec-mesures-conteneur:not(.haut) .metriques-service > .metrique > .lib { font-size: var(--lib-taille); }
+.prive-carte.conteneur.large.avec-mesures-conteneur:not(.haut) .metriques-service:not(.riche-seerr > *) > .metrique > .lib { font-size: var(--lib-taille); }
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service > .metrique > b { font-size: var(--val-taille); }
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service .metrique.valeur-longue > b,
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service .metrique-ip > b { font-size: 12.5px; }
@@ -5541,3 +5541,6 @@ html.transition-app::view-transition { pointer-events: none; }
   font-size: calc(.625rem * var(--echelle-texte, 1));
   line-height: 1.2;
 }
+
+/* Trois articles et leur âge restent visibles dans le format moyen. */
+.carte.actu-moyen.avec-age-collecte { gap: 2px; padding-block: 4px; }

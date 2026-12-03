@@ -129,19 +129,19 @@ test('les fiches, les placements Accueil et le Dock résolvent l’identité des
         body.dataset.icones = theme;
         for (const notifier of observateurs) notifier();
         const dossier = ['actualites', 'calendrier', 'maison', 'fichiers'].includes(id) ? 'systeme' : 'apps';
-        const attendu = id === 'airvpn' ? '/app/modules/airvpn/airvpn-logo.png'
-          : `/assets/icons-v2/${dossier}/${id}${theme === 'sombre' ? '-sombre' : ''}-180.png`;
-        const fichier = attendu.startsWith('/app/modules/')
-          ? 'modules/airvpn/portail/airvpn-logo.png' : attendu.slice(1);
+        const attendu = `/assets/icons-v2/${dossier}/${id}${theme === 'sombre' ? '-sombre' : ''}-180.png`;
         for (const [nomSurface, noeud] of [['Boutique', fiche], [surface, lanceur]]) {
           const contexte = `${id} · ${nomSurface} · ${theme}`;
+          if (id === 'calendrier') {
+            assert.ok(noeud.querySelector('.cal-icone'), contexte);
+            assert.equal(noeud.querySelector('img'), null, contexte);
+            continue;
+          }
           const image = noeud.querySelector('img');
           assert.equal(image?.src ?? image?.attributs.src, attendu, contexte);
-          const png = lireRessource(fichier, contexte);
-          if (id !== 'airvpn') {
-            assert.equal(png.toString('ascii', 12, 16), 'IHDR', contexte);
-            assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [180, 180], contexte);
-          }
+          const png = lireRessource(attendu.slice(1), contexte);
+          assert.equal(png.toString('ascii', 12, 16), 'IHDR', contexte);
+          assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [180, 180], contexte);
         }
       }
       if (id === 'calendrier') {

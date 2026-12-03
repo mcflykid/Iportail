@@ -180,6 +180,8 @@ class Noeud extends EventTarget {
     };
     this.style = { setProperty() {} };
   }
+  hasAttribute(nom) { return Object.hasOwn(this.attributs, nom); }
+  removeAttribute(nom) { delete this.attributs[nom]; }
   setAttribute(nom, valeur) {
     this.attributs[nom] = valeur;
     if (nom === 'id') this.id = valeur;

@@ -31,7 +31,7 @@ test('chemins de chargement : thème et dossier, ancien identifiant « electrici
 });
 
 test('le registre natif utilise les identifiants attendus et exclut Plex', () => {
-  const attendus = ['reglages', 'bibliotheque', 'fichiers', 'maison', 'freebox', 'synology', 'hp', 'guide', 'appstore', 'calendrier', 'notifications', ...HUIT].sort();
+  const attendus = ['reglages', 'bibliotheque', 'fichiers', 'maison', 'freebox', 'synology', 'hp', 'guide', 'appstore', 'calendrier', 'notifications', 'airvpn', ...HUIT].sort();
   assert.deepEqual(Object.keys(ICONES_SYSTEME).sort(), attendus);
   assert.equal(ICONES_SYSTEME.plex, undefined);
   // Les identifiants des apps natives du registre restent ceux de toujours.
