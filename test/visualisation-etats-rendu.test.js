@@ -18,8 +18,10 @@ const conteneur = (nom, etat, sante, redemarrages = 0) => ({ nom, etat, sante, r
 const service = (nom, disponible) => ({ nom, disponible, disponibilite24h: disponible ? 100 : 62.5, date: 1_764_590_400_000,
   historique: [{ date: 1_764_590_400_000, reussites: disponible ? 4 : 1, observations: 4 }], disponibilite7j: 98, observations7j: 600, observations24h: 96 });
 const sauvegarde = (nom, ancienne) => ({ nom, ancienne, date: 1_764_500_000_000, ageMs: ancienne ? 9 * 86_400_000 : 3_600_000, seuilJours: 2, observe: 1_764_590_400_000 });
+const DOCKER = { demo: false, elements: [{ ...conteneur('deunhealth', 'running', 'healthy'), cpu: 1.5, memoire: 16_000_000, rx: 1000, tx: 2000 }] };
 const SITUATIONS = {
   degradee: {
+    '/admin/api/prive/conteneurs': DOCKER,
     '/admin/api/prive/conteneurs-resume': { elements: [conteneur('portail', 'running', 'sain'), conteneur('plex', 'running', 'aucune'),
       conteneur('radarr', 'exited', 'aucune'), conteneur('bazarr', 'running', 'defaillant'), conteneur('sonarr', 'running', 'sain', 4),
       conteneur('kavita', 'running', 'sain')] },
@@ -29,6 +31,7 @@ const SITUATIONS = {
       volumes: [{ position: 1, nom: 'Volume 1', total: 21e12, utilise: 10e12, libre: 11e12, etat: 'attention', raid: 'RAID 6' }] },
   },
   saine: {
+    '/admin/api/prive/conteneurs': DOCKER,
     '/admin/api/prive/conteneurs-resume': { elements: [conteneur('portail', 'running', 'sain'), conteneur('plex', 'running', 'aucune'),
       conteneur('kavita', 'running', 'sain')] },
     '/admin/api/prive/services-supervises': { services: [service('Portail', true), service('Plex', true)], sauvegardes: [sauvegarde('Coffre', false)] },
@@ -46,6 +49,7 @@ const WIDGETS = [
   ['sante-grand', SANTE, 4, 4],
   ['services-petit', SERVICES, 2, 2],
   ['services-moyen', SERVICES, 4, 2],
+  ['conteneur', { type: 'prive-conteneur', label: 'Deunhealth', config: { conteneur: 'deunhealth' } }, 4, 2],
   ['volumes-moyen', { type: 'prive-appareil', label: 'Volumes', config: { appareil: 'synology', variante: 'synology-volumes' } }, 4, 2],
   ['resume-moyen', { type: 'prive-appareil', label: 'Résumé', config: { appareil: 'synology', variante: 'synology-resume' } }, 4, 2],
 ];
@@ -89,6 +93,8 @@ test('famille 3 : chaque état en forme + mot, un seul résumé quand tout va bi
       return evaluer(`(() => Object.fromEntries([...document.querySelectorAll('[data-test]')].map((n) => {
         const visibles = (sel) => [...n.querySelectorAll(sel)].filter((x) => x.getClientRects().length && !x.closest('[hidden]'));
         return [n.dataset.test, {
+          mesuresDocker: n.querySelector('.mesures-conteneur')?.textContent ?? '',
+          actionsDetails: n.querySelectorAll('button[aria-haspopup="dialog"], [role="button"][aria-haspopup="dialog"]').length,
           etats: visibles('.viz-etat').map((x) => x.textContent.trim()),
           heros: visibles('.viz-heros-valeur').map((x) => x.textContent.trim()),
           // Une valeur d’état écrite sans forme (ancienne grille de mesures « RAID : Dégradé », texte « Indisponible » seul).
@@ -111,6 +117,8 @@ test('famille 3 : chaque état en forme + mot, un seul résumé quand tout va bi
         `${ou('sante-moyen', 'dégradée')} : seulement les conteneurs en défaut ${JSON.stringify(d['sante-moyen'])}`);
       assert.equal(d['sante-grand'].etats.length, 6, `${ou('sante-grand', 'dégradée')} : chaque conteneur porte sa forme`);
       assert.ok(d['sante-grand'].etats.includes('✓portail · Sain') && d['sante-grand'].etats.includes('×radarr · Arrêté'));
+      assert.match(d.conteneur.mesuresDocker, /CPU.*1,5 %.*RAM/, 'mesures Docker conservées hors démonstration');
+      assert.equal(d.conteneur.actionsDetails, 0, 'le titre Docker n’ouvre aucune fiche hors démonstration');
       // Services surveillés et sauvegardes.
       assert.deepEqual(d['services-moyen'].etats, ['×1 / 2 disponibles', '!Coffre · sauvegarde ancienne', '×Plex · Indisponible'],
         `${ou('services-moyen', 'dégradée')} : bilan, sauvegarde et service en défaut ${JSON.stringify(d['services-moyen'])}`);
@@ -128,6 +136,9 @@ test('famille 3 : chaque état en forme + mot, un seul résumé quand tout va bi
       for (const id of ['volumes-moyen', 'resume-moyen']) assert.ok(s[id].etats.includes('✓RAID normal'), `${ou(id, 'saine')} : RAID normal ${JSON.stringify(s[id])}`);
       for (const [situation, m] of [['dégradée', d], ['saine', s]]) {
         for (const [id, r] of Object.entries(m)) {
+          if (id.startsWith('sante-') || id.startsWith('services-')) {
+            assert.equal(r.actionsDetails, 0, `${ou(id, situation)} : aucun lanceur de fiche dans le widget`);
+          }
           assert.deepEqual(r.sansForme, [], `${ou(id, situation)} : aucun état écrit sans sa forme`);
           assert.deepEqual(r.deborde, [], `${ou(id, situation)} : rien ne déborde de la carte`);
           assert.deepEqual(r.tronques, [], `${ou(id, situation)} : états et chiffres entiers`);

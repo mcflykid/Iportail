@@ -292,7 +292,7 @@ function nettoyerVuePrivee() {
   gestesCentres?.actualiser(false);
   fermerFenetresPrivees();
   for (const dialogue of document.querySelectorAll(
-    '.cal-fenetre[open], .maison-fenetre[open], .fichiers-fenetre[open], .actualites-fenetre[open], .dossier-carte[open], .act-dialogue[open], .conteneur-detail[open], .camera-direct[open]',
+    '.cal-fenetre[open], .maison-fenetre[open], .fichiers-fenetre[open], .actualites-fenetre[open], .dossier-carte[open], .act-dialogue[open], .camera-direct[open]',
   )) dialogue.close();
   fermerMenu();
   recherche?.fermer();
@@ -544,7 +544,9 @@ async function demarrer() {
         const tailles = taillesContextuelles(d, cible);
         const idCarte = cible.type === 'widget' ? cible.id : cible.widgetActif;
         const emplacement = d.pages[cible.p]?.elements.find((it) => it.type === cible.type && it.id === cible.id);
-        const service = serviceDeCarte(d.widgets[idCarte], emplacement);
+        const widget = d.widgets[idCarte];
+        const conteneurOuCatalogue = ['prive-conteneur', 'prive-catalogue'].includes(widget?.type);
+        const service = conteneurOuCatalogue ? null : serviceDeCarte(widget, emplacement);
         const etatService = service && autoriseFiche() ? () => ouvrirEtatService(service, { source: n }) : null;
         return actionsContextuelles({ session, ouvrir, type: cible.type, tailles, fenetres,
           etatService,

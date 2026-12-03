@@ -23,7 +23,7 @@ import { lectureIOS } from './widget-lecture.js';
 import { formaterHeure, partiesHeure, fuseauReglages, localeReglages, temperature as enTemperature } from './region.js';
 import { api } from './connexion.js';
 import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
-import { actionDetailConteneur, ageConteneur, aSurveiller, enService, niveauConteneur, statutSante } from './widgets-sante.js';
+import { ageConteneur, aSurveiller, enService, niveauConteneur, statutSante } from './widgets-sante.js';
 import { widgetReservePrive } from './widgets-visibilite.js';
 
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
@@ -571,17 +571,15 @@ function conteneurs(w) {
   vivant(noeud, '/admin/api/prive/conteneurs', (d) => {
     const ok = d.elements.filter((c) => c.etat === 'running' && c.sante !== 'unhealthy').length;
     resume.textContent = `${ok} / ${d.elements.length} en bonne santé` + (d.demo ? ' · démo' : '');   // court : le titre du widget ne doit pas être tronqué
-    if (liste.matches(':focus-within') || noeud.querySelector('dialog[open]')) return;
+    if (liste.matches(':focus-within')) return;
     liste.replaceChildren(...trierConteneursParCpu(d.elements).map((c) => {
       const [couleur, libelle] = etatConteneur(c);
       const probleme = couleur === 'orange' || couleur === 'rouge';
-      const bouton = actionDetailConteneur(c.nom, [
+      return el('li', { classe: 'conteneur-ligne' + (probleme ? ' souci' : '') },
         el('i', { classe: 'pastille ' + couleur, title: libelle, role: 'img', 'aria-label': libelle }),
         el('span', { classe: 'nom', texte: c.nom }),
         el('span', { classe: 'mesure', texte: c.cpu == null ? '–' : c.cpu.toFixed(1).replace('.', ',') + ' %' }),
-        el('span', { classe: 'mesure', texte: fmtMem(c.memoire) }),
-      ], { classe: 'conteneur-ligne', mesures: () => ({ ...c, demo: d.demo }), formater: formatMesure });
-      return el('li', { classe: probleme ? 'souci' : '' }, bouton);
+        el('span', { classe: 'mesure', texte: fmtMem(c.memoire) }));
     }));
   });
   return noeud;
@@ -936,7 +934,7 @@ function conteneursSante(w, it) {
   async function maj(lire) {
     try {
       const d = await lire();
-      if (contenu.matches(':focus-within') || noeud.querySelector('dialog[open]')) return;
+      if (contenu.matches(':focus-within')) return;
       // Idée 7 (choix du propriétaire, 1er décembre 2026) : chaque état en forme + mot ; si tout va bien, un seul résumé,
       // sinon seulement les conteneurs en défaut (le grand format garde la liste complète, chacun avec sa forme).
       const surveiller = d.elements.filter(aSurveiller);
@@ -959,15 +957,13 @@ function conteneursSante(w, it) {
         const redemarrages = 'Redémarrages : ' + (c.redemarrages ?? 'inconnue');
         const infos = detaille ? el('span', { classe: 'sante-infos' },
           el('small', { texte: age, title: age }), el('small', { texte: redemarrages, title: redemarrages })) : null;
-        const bouton = actionDetailConteneur(c.nom, [el('span', { classe: 'sante-ligne' }, ligne), infos],
-          { classe: 'sante-tuile', formater: formatMesure });
-        liste.append(el('li', {}, bouton));
+        liste.append(el('li', { classe: 'sante-tuile' }, el('span', { classe: 'sante-ligne' }, ligne), infos));
       }
       const defilement = contenu.firstElementChild?.scrollTop;
       contenu.replaceChildren(elements.length ? liste : message('Aucun conteneur'));
       if (defilement) liste.scrollTop = defilement;
     } catch {
-      if (!contenu.matches(':focus-within') && !noeud.querySelector('dialog[open]')) {
+      if (!contenu.matches(':focus-within')) {
         contenu.replaceChildren(message('Santé indisponible'));
       }
     }
@@ -1086,7 +1082,7 @@ function blocDocker(w, it) {
     role: 'group', 'aria-label': 'Mesures du conteneur' });
   const pastille = el('i', { classe: 'badge-etat gris', role: 'img', 'aria-label': 'Chargement…' });
   const etat = el('span', { classe: 'resume' });
-  let dernieresMesures, recu = false;
+  let recu = false;
 
   function afficherMesures(c) {
     const mesures = [celluleCpu(c?.cpu, indisponible), celluleMetrique('RAM', c?.memoire == null ? indisponible : fmtMem(c.memoire), 12)];
@@ -1119,18 +1115,16 @@ function blocDocker(w, it) {
     try {
       const d = await lire();
       const c = d.elements.find((e) => e.nom === nom);
-      dernieresMesures = { ...c, demo: d.demo };
       recu = true;
       grille.classList.remove('grille-indisponible');
       afficher(c, d.demo);
     } catch {
-      dernieresMesures = undefined;
       afficher(null, false, true);
       // Convention « pas de données » : jamais reçu de mesures → « Indisponible » centré au lieu d'une rangée de tirets.
       if (!recu && !avecService && !quatreMesures) { grille.classList.add('grille-indisponible'); grille.replaceChildren(el('p', { classe: 'equipement-message', texte: 'Indisponible' })); }
     }
   }
-  return { grille, pastille, etat, mesures: () => dernieresMesures,
+  return { grille, pastille, etat,
     suivre: (noeud) => surveillerSource(noeud, '/admin/api/prive/conteneurs', maj) };
 }
 
@@ -1191,9 +1185,7 @@ function conteneurWidget(w, it) {
   const noeud = carte('prive-carte conteneur' + (it.w >= 4 ? ' large' : '') + (it.h >= 4 ? ' haut' : '')
     + (extra ? (docker ? ' avec-mesures-conteneur' : ' service-seul') : ' sans-extra') + (sansDocker ? ' synology' : '')
     + (sansApiMaison ? ' conteneur-maison' : ''),
-    el('header', {}, el('h3', {}, docker
-      ? actionDetailConteneur(nomC, titreConteneur, { classe: 'conteneur-titre', titre, mesures: docker.mesures, formater: formatMesure })
-      : titreConteneur), etat), docker?.grille, extra, docker?.pastille);
+    el('header', {}, el('h3', { classe: 'conteneur-titre' }, titreConteneur), etat), docker?.grille, extra, docker?.pastille);
 
   async function majService(lire) {
     try {

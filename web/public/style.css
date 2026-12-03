@@ -223,7 +223,7 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 .pastille { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #8e8e93; }
 .pastille.vert { background: #30d158; } .pastille.rouge { background: #ff453a; } .pastille.gris { background: #636366; }
 .conteneurs { list-style: none; padding: 0; margin: 4px 0 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; }
-.conteneurs li { display: grid; grid-template-columns: 12px 1fr 58px 64px; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 8px; font-size: 12.5px; }
+.conteneurs li { display: grid; grid-template-columns: 12px minmax(0, 1fr) 58px 64px; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 8px; font-size: 12.5px; }
 .conteneurs li.souci { background: rgba(255, 69, 58, .14); }
 .conteneurs .nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conteneurs .mesure { text-align: right; color: var(--verre-texte-2); font-variant-numeric: tabular-nums; }
@@ -1381,35 +1381,11 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
 .meteo[data-ciel='nuageux'] { background: linear-gradient(180deg, #4f6f96 0%, #7d94b0 100%); }
 .meteo[data-ciel='neige'] { background: linear-gradient(180deg, #5f7f9f 0%, #8fa6c0 100%); }
 
-/* Santé Docker et fiche de détail. */
-.conteneur-action {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.conteneur-action:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -2px;
-}
-.conteneurs li:has(> .conteneur-ligne) { display: block; padding: 0; }
-.conteneur-ligne {
-  display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) 58px 64px;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 5px 4px;
-  border-radius: inherit;
-}
-.conteneur-ligne:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
+/* Santé Docker. */
 .conteneurs .mesure { white-space: nowrap; }
 .conteneur-titre { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0; }
 .conteneur-titre > span,
-.sante-conteneurs :is(h3 > span, small),
-.conteneur-detail :is(h2, dt, dd) {
+.sante-conteneurs :is(h3 > span, small) {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -1454,7 +1430,6 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
   border-radius: var(--tuile-rayon);
   background: var(--tuile-fond);
 }
-.sante-tuile:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
 .sante-ligne, .sante-infos {
   display: flex;
   align-items: baseline;
@@ -1465,49 +1440,6 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
 .sante-tuile small { color: var(--verre-texte-2); font-size: 11px; }
 /* Liste complète : un conteneur sain garde sa forme verte, son texte reste neutre ; seuls les défauts ressortent. */
 .sante-liste .viz-etat[data-niveau="ok"] { color: inherit; font-weight: 500; }
-
-.conteneur-detail {
-  position: fixed;
-  inset: 0;
-  margin: auto;
-  box-sizing: border-box;
-  width: min(500px, calc(100% - 32px));
-  max-height: min(80vh, 100% - 32px);
-  padding: 20px;
-  border: 1px solid var(--filet-couleur);
-  border-radius: var(--rayon-feuille);
-  color: var(--texte-principal);
-  background: var(--commande-verre);   /* feuille de détail : matière des commandes du thème */
-  backdrop-filter: var(--verre-surface);
-  overflow: auto;
-}
-.conteneur-detail::backdrop { background: rgb(0 0 0 / .45); }
-.conteneur-detail h2 { margin: 0 0 12px; font-size: 20px; }
-.conteneur-detail-note, .conteneur-detail dt { color: var(--texte-secondaire); }
-.conteneur-detail-note { margin: 0 0 10px; font-size: 12px; }
-.conteneur-detail dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  margin: 0 0 14px;
-}
-.conteneur-detail dl > div {
-  min-width: 0;
-  padding: 6px 9px;
-  border-radius: 10px;
-  background: rgb(255 255 255 / .08);
-}
-.conteneur-detail dt { font-size: 11px; }
-.conteneur-detail dd { margin: 2px 0 0; font-size: 13px; font-weight: 650; }
-.conteneur-detail > button {
-  padding: 7px 16px;
-  border: 1px solid rgb(255 255 255 / .25);
-  border-radius: 999px;
-  color: inherit;
-  background: rgb(255 255 255 / .10);
-  font: inherit;
-  cursor: pointer;
-}
 
 #dock .dock-apps-recentes:not([hidden]) {
   display: flex;
@@ -3232,7 +3164,7 @@ body:not(.sombre):is(.contraste, .transparence-reduite) .carte.lecture-ios {
 body:is(.contraste, .transparence-reduite) .carte.meteo { --opaque-carte: #20579d; --opaque-lisere: rgb(255 255 255 / .6); }
 body:is(.contraste, .transparence-reduite) .carte.meteo.nuit { --opaque-carte: #222e55; }
 body:is(.contraste, .transparence-reduite) :is(.carte, #dock, #cadenas, .dossier-panneau, .recherche-rapide,
-    .connexion-carte, .act-dialogue, .conteneur-detail, .choix-ios-dialogue, #panneau, #centre-notifications, .notification-banniere) {
+    .connexion-carte, .act-dialogue, .choix-ios-dialogue, #panneau, #centre-notifications, .notification-banniere) {
   background: var(--opaque-surface, var(--surface-opaque));
   border: 1px solid var(--opaque-lisere);
   box-shadow: none;
@@ -3241,7 +3173,6 @@ body:is(.contraste, .transparence-reduite) :is(.carte, #dock, #cadenas, .dossier
 }
 body:is(.contraste, .transparence-reduite) .carte { --opaque-surface: var(--opaque-carte); }
 body:is(.contraste, .transparence-reduite) #dock { --opaque-surface: var(--opaque-dock); }
-body:is(.contraste, .transparence-reduite) .conteneur-detail { --opaque-surface: var(--commande-opaque); }
 body:is(.contraste, .transparence-reduite) .notification-banniere[data-gravite="critique"] { box-shadow: inset 3px 0 #ff453a; }
 body.transparence-reduite dialog::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
 body:is(.contraste, .transparence-reduite) #pages > .bibliotheque { background: var(--opaque-biblio); }
@@ -4175,10 +4106,6 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multime
 .suivi-services-widget { display: flex; flex-direction: column; gap: 6px; }
 .suivi-services-widget .suivi-services-bilan > .viz-etat { gap: 4px; font-size: calc(12px * var(--echelle-texte, 1)); }
 .suivi-services-widget h3 { display: flex; align-items: center; min-width: 0; gap: 6px; }
-.suivi-services-widget h3 button {
-  padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit;
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
 .suivi-services-bilan { margin: 2px 0 0; font-size: 12px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .suivi-services-liste { list-style: none; display: grid; gap: 3px; min-height: 0; margin: 0; padding: 0; overflow: auto; }
 .suivi-services-liste li { display: flex; align-items: center; gap: 8px; font-size: 11px; white-space: nowrap; }
@@ -4846,8 +4773,7 @@ body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] 
 .media header .nav::after, .carte.classement header .nav::after, .mois-nav .nav::after { content: ''; position: absolute; inset: -9px; }
 .actu .actu-liste li[hidden] { display: none; }
 
-/* Zones tactiles à 44 px sans changer la mise en page : titre cliquable des widgets de conteneur, raccourci télécommande Apple TV. */
-.carte header .conteneur-action { min-height: 44px; margin-block: -13px; }
+/* Zone tactile de 44 px pour le raccourci télécommande Apple TV. */
 .appareil-multimedia header .telecommande-raccourci { min-width: 44px; min-height: 44px; margin-block: -13px; }
 
 /* Appareil réseau simple (NetGear…) : l'état reste complet sous le titre et peut se replier sur plusieurs lignes. */
@@ -4859,11 +4785,8 @@ body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] 
   font-size: clamp(11px, 8cqi, 14px); font-weight: 650; line-height: 1.25; text-align: center;
   white-space: normal; overflow-wrap: anywhere;
 }
-/* Cibles tactiles : le bouton du titre d'un widget de conteneur (22 px) et les flèches de pagination (24 px) gardent leur apparence,
-   leur zone d'appui est élargie à 44 px par un pseudo-élément (les lignes de liste, déjà pleine largeur, ne sont pas concernées). */
-/* Variante Serveur Disques en 4×4 : neuf disques réels dépassaient de 8 px ; des lignes de 16 px suffisent. */
-header .conteneur-action, .tele-fleche { position: relative; }
-header .conteneur-action::after { content: ''; position: absolute; inset: -11px -6px; }
+/* Le pseudo-élément élargit la surface tactile des flèches de pagination. */
+.tele-fleche { position: relative; }
 .tele-fleche::after { content: ''; position: absolute; inset: -10px -8px; }
 
 /* Noms des catégories de la bibliothèque : lisibles même sur un fond d'écran clair (constaté le 25 novembre
