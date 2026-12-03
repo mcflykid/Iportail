@@ -79,7 +79,7 @@ export const THEMES_NOTIFICATIONS = Object.freeze({
   misesajour: { nom: 'Mises à jour', types: ['misesajour', 'maintenance'], groupe: 'nexus' },
   maison: { nom: 'Maison et appareils', types: ['camera', 'imprimante', ...accesMaison], groupe: 'nexus' },
   reseau: { nom: 'Réseau et nouveaux appareils', types: ['vpn', 'freebox', 'nouvel-appareil'], groupe: 'nexus' },
-  'impressions-3d': { nom: 'Anycubic', couleur: 'vert', types: ['anycubic-terminee', 'anycubic-arretee', 'anycubic-echec', 'anycubic-pause', 'anycubic-info'] },
+  [SOURCE_ANYCUBIC]: { nom: 'Anycubic', types: SOURCES_NOTIFICATIONS[SOURCE_ANYCUBIC].types, discordDisponible: false },
   bilans: { nom: 'Bilans du matin et du soir', types: ['bilan08', 'bilan21'], groupe: 'nexus' },
   meteo: { nom: 'Vigilance météo', types: ['vigilance'], groupe: 'nexus' },
 });
@@ -94,10 +94,10 @@ export function salonParDefaut(type, gravite) {
 }
 
 export function decrireThemesNotifications() {
-  return Object.entries(THEMES_NOTIFICATIONS).map(([id, { nom, groupe, types }]) => ({
-    id, nom, groupe, types,
+  return Object.entries(THEMES_NOTIFICATIONS).map(([id, { nom, groupe, types, discordDisponible }]) => ({
+    id, nom, groupe, types, ...(discordDisponible === false && { discordDisponible }),
     sources: [...new Set(types.map((type) => SOURCE_PAR_TYPE[type]))],
-    salons: [...new Set(types.flatMap((type) => {
+    salons: discordDisponible === false ? [] : [...new Set(types.flatMap((type) => {
       if (type.startsWith('bilan')) return ['nexus-logs', 'synology-logs'];
       if (['misesajour', 'maintenance', 'nouvel-appareil', 'connexion', 'aidot-mode-local'].includes(type)) {
         return [salonParDefaut(type, 'info')];
@@ -451,7 +451,7 @@ export function validerAlertesPortail(brut, erreur, aliasAutorises) {
       (choix.regroupement === undefined || REGROUPEMENTS.includes(choix.regroupement)) &&
       (choix.gravite === undefined || GRAVITES.includes(choix.gravite)) &&
       (alias === null || typeof alias === 'string' && ALIAS.test(alias) && (!aliasAutorises || aliasAutorises.includes(alias))) &&
-      (!['securite', 'nouveaux-appareils'].includes(id) || alias === null && choix.discord == null) &&
+      (!['securite', 'nouveaux-appareils', SOURCE_ANYCUBIC].includes(id) || alias === null && choix.discord == null) &&
       (choix.discord !== true || alias !== null));
     return [id, {
       autoriser: choix.autoriser !== false, banniere: choix.banniere !== false, pastille: choix.pastille !== false,
@@ -460,10 +460,11 @@ export function validerAlertesPortail(brut, erreur, aliasAutorises) {
   }));
   const themes = v.themes ?? {};
   verifier(v.themes === undefined || objet(v.themes, [...Object.keys(THEMES_NOTIFICATIONS), ...THEMES_RETIRES]));
-  for (const choix of Object.values(themes)) {
+  for (const [id, choix] of Object.entries(themes)) {
     verifier(objet(choix, ['autoriser', 'discord', 'gravite', 'alias']) &&
       booleen(choix.autoriser) && booleen(choix.discord) &&
       (choix.gravite === undefined || GRAVITES.includes(choix.gravite)) &&
+      (THEMES_NOTIFICATIONS[id]?.discordDisponible !== false || choix.discord === undefined && choix.alias == null) &&
       (choix.alias === undefined || choix.alias === null || typeof choix.alias === 'string' && ALIAS.test(choix.alias)));
   }
   const applications = v.applications ?? {};
@@ -503,7 +504,8 @@ export function choixNotification(reglages, type, destinations, { gravite = 'inf
   if (!Object.hasOwn(SOURCE_PAR_TYPE, type)) return { active: false, centre: false, banniere: false, pastille: false, alias: null };
   const pref = reglages.alertesPortail;
   const choix = pref?.sources?.[SOURCE_PAR_TYPE[type]] ?? reglageDefaut;
-  const theme = pref?.themes?.[THEME_PAR_TYPE[type]];
+  const idTheme = THEME_PAR_TYPE[type];
+  const theme = pref?.themes?.[idTheme];
   const active = pref?.autoriser !== false && (theme?.autoriser ?? choix.autoriser) &&
     (test || GRAVITES.indexOf(gravite) >= GRAVITES.indexOf(theme?.gravite ?? choix.gravite));
   const silence = !ignorerSilence && enSilence(reglages, date, gravite);
@@ -524,7 +526,8 @@ export function choixNotification(reglages, type, destinations, { gravite = 'inf
   return { active: Boolean(active), centre: Boolean(autoriseApp && app?.centre !== false && pref?.centre !== false),
     banniere: Boolean(autoriseApp && app?.banniere !== false && choix.banniere && pref?.bannieres !== false && !silence),
     pastille: Boolean(autoriseApp && application && (app?.pastille ?? (choix.pastille && pref?.centre !== false))),
-    alias: active && permis && pref?.discord !== false && !silence && Object.hasOwn(destinations, alias) ? alias : null, silence };
+    alias: active && THEMES_NOTIFICATIONS[idTheme]?.discordDisponible !== false && permis && pref?.discord !== false &&
+      !silence && Object.hasOwn(destinations, alias) ? alias : null, silence };
 }
 
 export function presenterNotifications(entrees, reglages, date = Date.now()) {

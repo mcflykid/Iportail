@@ -88,6 +88,7 @@ from sechage_ace import ETATS_AVANT_SECHAGE, prevol_sechage
 from tendances import PERIODES, lire_jours
 
 SILENCE_MQTT_S = 300
+ATTENTE_RELEVE_NOTIFICATIONS = 3
 LANCEMENTS_STOCKAGE = {"lancer-interne": "interne", "lancer-usb": "usb"}
 LANCEMENT_FILE_ATTENTE = "lancer-file-attente"
 LANCEMENTS_SOURCES = (*LANCEMENTS_STOCKAGE, "reimprimer", LANCEMENT_FILE_ATTENTE)
@@ -220,6 +221,8 @@ class Suivi:
         self.gestion_fichiers = GestionFichiers()
         # Boîte de notifications du compte (#227) : le contexte est relu après chaque attente.
         self.notifications = BoiteNotifications(self.transport_notifications, self.contexte_notifications)
+        self.notifications_centre = BoiteNotifications(
+            self.transport_notifications, self.contexte_notifications_centre, compteurs=False)
         self.modification_cloud_en_cours = False
         self.derniere_modification_cloud = float("-inf")
         self.envois_cloud = {}
@@ -940,8 +943,12 @@ class Suivi:
             self.pages_impressions[self.contexte_historique()[1:], page] = (time.monotonic() + 60, resultat, self.client)
             return resultat
 
+    def contexte_notifications_centre(self):
+        return (self.client, self.generation_session) if self.client is not None else None
+
     def contexte_notifications(self):
-        return (self.client, self.selection) if self.client is not None and self.selection else None
+        compte = self.contexte_notifications_centre()
+        return (*compte, self.selection) if compte is not None and self.selection else None
 
     async def transport_notifications(self, chemin, corps):
         client = self.client
@@ -958,7 +965,7 @@ class Suivi:
             raise
 
     async def lire_notifications(self, ref, page):
-        if ref != self.selection:
+        if self.selection is None or ref != self.selection:
             return {"etat": "selection_indisponible"}
         noms = {}
         for imprimante in self.imprimantes.values():
@@ -968,24 +975,37 @@ class Suivi:
         return await self.notifications.lire(page, noms)
 
     async def lire_notifications_centre(self):
-        contexte = self.contexte_notifications()
-        if contexte is None:
+        contexte = self.contexte_notifications_centre()
+        if contexte is None or self.notifications.verrou.locked():
             return []
         compte = self.compte_thermique(contexte[0])
         if not identifiant(compte):
             return []
-        page = await self.lire_notifications(contexte[1], 1)
-        if contexte != self.contexte_notifications() or page.get("etat") != "disponible":
+        page = await self.notifications_centre.lire(1)
+        if contexte != self.contexte_notifications_centre() or page.get("etat") != "disponible":
             return []
         evenements = []
         for entree in page["notifications"]:
-            reference = self.notifications.cles.resoudre([entree["cle"]])
+            reference = self.notifications_centre.cles.resoudre([entree["cle"]])
             if reference is None:
                 continue
             source, (numero,) = reference
             cle = hashlib.sha256(f"{compte}:{source}:{numero}".encode()).hexdigest()
             evenements.append({"cle": cle, "date": entree["date"], "resultat": entree["resultat"]})
         return evenements
+
+    async def mutation_notifications(self, muter, *args):
+        contexte = self.contexte_notifications()
+        if contexte is None:
+            return "rejetee"
+        # Une écriture arrivée pendant le relevé peut patienter, sans reprendre un ancien contexte.
+        try:
+            async with asyncio.timeout(ATTENTE_RELEVE_NOTIFICATIONS), self.notifications_centre.verrou:
+                if contexte != self.contexte_notifications():
+                    return "rejetee"
+        except TimeoutError:
+            return "occupee"
+        return await muter(*args)
 
     async def lire_tendances(self, ref, jours):
         contexte = self.contexte_historique()
@@ -2010,6 +2030,7 @@ class Suivi:
         self.prochaine = self.prochaine_mqtt = 0
         self.derniere_lecture = self.derniere_actualisation = None
         self.notifications.vider()
+        self.notifications_centre.vider()
 
     async def associer(self, email, password):
         async with self.lock:
@@ -2273,7 +2294,8 @@ async def application():
             corps = objet(await req.json())
             if set(corps) != {"session", "cles"}:
                 return web.json_response({"etat": "rejetee"}, status=400)
-            return web.json_response({"etat": await suivi.notifications.marquer_lues(corps["cles"], journal)})
+            etat = await suivi.mutation_notifications(suivi.notifications.marquer_lues, corps["cles"], journal)
+            return web.json_response({"etat": etat})
 
         async def preparer_effacement_notifications(req):
             corps = objet(await req.json())
@@ -2288,8 +2310,9 @@ async def application():
             corps = objet(await req.json())
             if set(corps) != {"session", "jeton", "saisie"}:
                 return web.json_response({"etat": "rejetee"}, status=400)
-            return web.json_response({"etat": await suivi.notifications.confirmer_effacement(
-                corps["session"], corps["jeton"], corps["saisie"], journal)})
+            etat = await suivi.mutation_notifications(suivi.notifications.confirmer_effacement,
+                corps["session"], corps["jeton"], corps["saisie"], journal)
+            return web.json_response({"etat": etat})
 
         app.router.add_post("/notifications/lire", marquer_notifications)
         app.router.add_post("/notifications/effacer/preparer", preparer_effacement_notifications)

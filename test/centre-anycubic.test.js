@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { creerCentreNotifications, RETENTION_CENTRE } from '../server/supervision/centre-notifications.js';
+import { choixNotification, creerCentreNotifications, decrireThemesNotifications, RETENTION_CENTRE } from '../server/supervision/centre-notifications.js';
 
 test('le Centre importe des événements Anycubic typés, sans doublons après lecture ou effacement local', () => {
   const db = new DatabaseSync(':memory:');
@@ -35,4 +35,14 @@ test('le Centre importe des événements Anycubic typés, sans doublons après l
     importer(rouvert);
     assert.deepEqual(rouvert.historique(maintenant), []);
   } finally { db.close(); }
+});
+
+test('le thème Anycubic est décrit et acheminé uniquement dans Iportail', () => {
+  const theme = decrireThemesNotifications().find(({ id }) => id === 'impressions-3d');
+  assert.equal(theme.discordDisponible, false);
+  assert.deepEqual(theme.salons, []);
+  const reglages = { alertesPortail: { themes: { 'impressions-3d': { discord: true, alias: 'fictif' } } } };
+  const choix = choixNotification(reglages, 'anycubic-echec', { fictif: {} }, { gravite: 'avertissement', date: Date.now() });
+  assert.equal(choix.centre, true);
+  assert.equal(choix.alias, null);
 });

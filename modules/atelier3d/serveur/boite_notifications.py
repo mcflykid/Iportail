@@ -37,10 +37,11 @@ class ContexteChange(Exception):
 
 
 class BoiteNotifications:
-    def __init__(self, transport, lire_contexte, *, horloge=time.monotonic):
+    def __init__(self, transport, lire_contexte, *, horloge=time.monotonic, compteurs=True):
         self.transport = transport
         self.lire_contexte = lire_contexte
         self.horloge = horloge
+        self.compteurs = compteurs
         self.verrou = asyncio.Lock()
         self.vider()
 
@@ -89,22 +90,25 @@ class BoiteNotifications:
         except Exception:
             slicer = None
         if slicer is not None and (slicer["notifications"] or numero > 1):
-            try:
-                statistiques = await self._appeler(contexte, STATISTIQUES_SLICER, {"aggregate_mode": 0})
-                slicer["non_lus"] = non_lus_slicer(statistiques)
-            except ContexteChange:
-                raise
-            except Exception:
-                slicer["non_lus"] = None
+            if self.compteurs:
+                try:
+                    statistiques = await self._appeler(contexte, STATISTIQUES_SLICER, {"aggregate_mode": 0})
+                    slicer["non_lus"] = non_lus_slicer(statistiques)
+                except ContexteChange:
+                    raise
+                except Exception:
+                    slicer["non_lus"] = None
             return {"etat": "disponible", **slicer}
         try:
             reponse = await self._appeler(contexte, LISTE_HISTORIQUE, {"type": 1, "page": numero, "limit": 20})
-            try:
-                total, non_lus = compteurs_historique(await self._appeler(contexte, COMPTEUR_HISTORIQUE, {}))
-            except ContexteChange:
-                raise
-            except Exception:
-                total = non_lus = None
+            total = non_lus = None
+            if self.compteurs:
+                try:
+                    total, non_lus = compteurs_historique(await self._appeler(contexte, COMPTEUR_HISTORIQUE, {}))
+                except ContexteChange:
+                    raise
+                except Exception:
+                    pass
             historique = page_normalisee("historique", reponse, numero, self.cles, imprimantes, non_lus, total)
         except ContexteChange:
             raise
