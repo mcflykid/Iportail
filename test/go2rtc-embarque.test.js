@@ -10,7 +10,9 @@ test('le processus prototype utilise une configuration privée et un arrêt norm
   assert.equal(api.listen,'127.0.0.1:1986');
   assert.equal(rtsp.listen,'');
   assert.equal(webrtc.listen,'');
-  assert.ok(!app.modules.includes('exec'));
+  assert.ok(app.modules.includes('exec'));
+  assert.ok(app.modules.includes('ffmpeg'));
+  assert.deepEqual(JSON.parse(configGo2rtcEmbarque(sources)).exec.allow_paths, ['ffmpeg']);
   assert.deepEqual(streams,sources);
   const enfant=new EventEmitter();
   enfant.kill=(signal)=>{assert.equal(signal,'SIGTERM'); queueMicrotask(()=>enfant.emit('exit')); };

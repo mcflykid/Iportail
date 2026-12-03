@@ -36,6 +36,8 @@ test('la cible sans go2rtc précède les compilations et la cible intégrale res
   const complet = dockerfile.split('FROM sans-go2rtc AS complet\n')[1];
   assert.match(complet, /^COPY --from=compilation-go2rtc \/go2rtc-portail /m);
   assert.match(complet, /^COPY --from=compilation-go2rtc \/licences-go2rtc\//m);
+  assert.match(complet, /^RUN sh \.\/outils\/installer-apk-image\.sh camera$/m);
+  assert.match(complet, /^COPY licences\/ffmpeg\/ \/usr\/share\/licenses\/ffmpeg\/$/m);
 });
 
 test('la construction vérifie les empreintes des roues Python de chaque module', async () => {
@@ -46,6 +48,16 @@ test('la construction vérifie les empreintes des roues Python de chaque module'
       const verrou = await lire(`modules/${module}/requirements-${architecture}.lock`);
       assert.match(verrou, /==[^\s]+\s+\\\n\s+--hash=sha256:[0-9a-f]{64}/);
     }
+  }
+});
+
+test('ffmpeg et ses dépendances sont verrouillés pour les deux architectures', async () => {
+  const generateur = await lire('outils/regenerer-verrous-alpine.py');
+  assert.match(generateur, /'camera': \('ffmpeg',\)/);
+  for (const architecture of ['x86_64', 'aarch64']) {
+    const lignes = (await lire(`outils/verrous/alpine-${architecture}.lock`)).split(/\r?\n/);
+    assert.ok(lignes.some(ligne => /^([0-9a-f]{64}) community ffmpeg-[^ ]+\.apk camera$/.test(ligne)), architecture);
+    assert.ok(lignes.filter(ligne => ligne.endsWith('camera') || ligne.includes(',camera')).every(ligne => /^[0-9a-f]{64} (?:main|community) [^ ]+\.apk /.test(ligne)), architecture);
   }
 });
 
@@ -78,4 +90,11 @@ printf '%s' "$CONTENU_APK_FICTIF" > "$5"
   const accepte = installer(attendu);
   assert.equal(accepte.status, 0, accepte.stderr);
   assert.match(accepte.stdout, /installation demandée/);
+  const verrouCamera = join(dossier, 'verrous', 'alpine-x86_64.lock');
+  await writeFile(verrouCamera, `${empreinte} main ffmpeg-fictif.apk camera\n`);
+  const camera = spawnSync('sh', [script, 'camera'], {
+    env: { ...process.env, PATH: dossier + delimiter + process.env.PATH, CONTENU_APK_FICTIF: attendu },
+    encoding: 'utf8', timeout: 5000,
+  });
+  assert.equal(camera.status, 0, camera.stderr);
 });
