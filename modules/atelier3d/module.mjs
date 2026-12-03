@@ -224,7 +224,7 @@ async function relayerEnvoi(socketPath, req, res, nom, taille, chemin = '/' + EN
   } finally { retirerAnnulation(); }
 }
 
-export function creerModule({ env, dossierDonnees, journal, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d }) {
+export function creerModule({ env, dossierDonnees, journal, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, importerNotificationsAtelier }) {
   const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
   const commandesActives = env.ATELIER3D_COMMANDES === '1';
   const diagnostic = creerJournalAtelier(journal, { detail: env.IPORTAIL_LOG_DETAIL === '1' });
@@ -237,7 +237,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
   let relance, canalInstallation, cameraContactee = false, refusMigration = null;
   const contexteRequete = new AsyncLocalStorage();
   const requetesActives = new Set();
-  let generationCompte = 0, operationCompte;
+  let generationCompte = 0, operationCompte, minuteurNotifications;
 
   function verifierContexte() {
     const courante = contexteRequete.getStore();
@@ -382,6 +382,26 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
     } finally { relance = null; }
   }
 
+  // Suivre le lecteur actif sans le démarrer pour le Centre seul.
+  function programmerNotifications(proc, socket) {
+    if (!importerNotificationsAtelier || ferme || enfant !== proc) return;
+    minuteurNotifications = setTimeout(async function releverNotificationsAtelier() {
+      const generation = generationCompte;
+      try {
+        if (ferme || enfant !== proc || operationCompte || installation) return;
+        const { statut, donnees } = await appeler(socket, '/notifications-centre');
+        if (statut === 200 && !ferme && enfant === proc && generation === generationCompte && !operationCompte) {
+          importerNotificationsAtelier(donnees);
+        }
+      } catch {
+        // Le prochain relevé reprend après une erreur locale ou du lecteur.
+      } finally {
+        programmerNotifications(proc, socket);
+      }
+    }, 60_000);
+    minuteurNotifications.unref();
+  }
+
   async function lancer() {
     migrer();
     const prefixe = join(tmpdir(), 'atelier3d-');
@@ -434,13 +454,18 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
       proc.once('close', ok);
     });
     fin = fermeture.finally(async () => {
+      clearTimeout(minuteurNotifications);
       enfant = null;
       demarrage = null;
       reessai = canalInterrompu ? 0 : Date.now() + 10_000;
       await rm(tmp, { recursive: true, force: true });
     });
     for (let i = 0; i < 80 && enfant === proc && !ferme; i++) {
-      try { await access(socket); return socket; }
+      try {
+        await access(socket);
+        programmerNotifications(proc, socket);
+        return socket;
+      }
       catch { await attendre(75); }
     }
     proc.kill();
@@ -753,6 +778,7 @@ export function creerModule({ env, dossierDonnees, journal, versionPortail, coff
 
   async function arreter() {
     ferme = true;
+    clearTimeout(minuteurNotifications);
     if (installation) await installation.catch(() => {});
     const fermerCanal = await canalInstallation;
     canalInstallation = null;

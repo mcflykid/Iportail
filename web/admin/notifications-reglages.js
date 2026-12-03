@@ -370,9 +370,9 @@ function etatTheme(theme, r, info) {
   const salons = [choix?.alias, ...sources.map((s) => s.alias), ...anciensDiscord.filter((s) => s.active).map((s) => s.alias), ...theme.salons];
   const present = salons.some((id) => info.salonsConnus?.includes(id)) || theme.id === 'securite' && info.discordSecurite;
   const autoriser = choix?.autoriser ?? (!sources.length || sources.some((s) => s.autoriser));
-  const discord = choix?.discord ?? (sources.some((s) => s.discord === true)
+  const discord = theme.discordDisponible !== false && (choix?.discord ?? (sources.some((s) => s.discord === true)
     || (!sources.length || sources.some((s) => s.discord === null))
-      && (anciensDiscord.length === 0 || anciensDiscord.some((s) => s.active)));
+      && (anciensDiscord.length === 0 || anciensDiscord.some((s) => s.active))));
   const gravite = choix?.gravite ?? (sources.length && sources.every((s) => s.gravite === sources[0].gravite) ? sources[0].gravite : 'info');
   return { autoriser, discord, gravite, present };
 }
@@ -466,12 +466,13 @@ export function reglagesNotifications({ ctx, info, page, ouvrir, ouvrirHistoriqu
   const theme = info?.themes?.find(({ id }) => id === page);
   if (theme) {
     const etat = etatTheme(theme, r, info);
+    const avecDiscord = theme.discordDisponible !== false;
     const [trace, couleur] = ICONES_THEMES[theme.id] ?? ['info', 'gris'];
     const [nomGroupe, couleurGroupe] = GROUPES[theme.groupe] ?? GROUPES.nexus;
     const h = entete({ icone: pict(trace, couleur), titre: theme.nom, texte: '' });
     h.maj(!pref.autoriser ? 'pause' : etat.autoriser ? 'ok' : 'attente',
       !pref.autoriser ? 'Toutes les notifications sont en pause.' : etat.autoriser ? 'Actif · ' + resumeTheme(etat) : 'Désactivé');
-    h.noeud.append(el('span', { classe: 'ios-notif-groupe', 'data-groupe': couleurGroupe, texte: 'Salons ' + nomGroupe }));
+    if (avecDiscord) h.noeud.append(el('span', { classe: 'ios-notif-groupe', 'data-groupe': couleurGroupe, texte: 'Salons ' + nomGroupe }));
     const changer = (cle, valeur, reafficher = false) => {
       modifier(pref.themes[theme.id] ??= {}, cle, valeur);
       if (reafficher) rafraichir(cle);
@@ -483,10 +484,10 @@ export function reglagesNotifications({ ctx, info, page, ouvrir, ouvrirHistoriqu
         ...(etat.autoriser ? [
           choixListe('Me prévenir', [['info', 'Tout'], ...ancien, ['critique', 'Seulement les problèmes graves']],
             etat.gravite, (v) => changer('gravite', v), 'gravite'),
-          bascule('Envoyer sur Discord', etat.discord, (v) => changer('discord', v), 'discord'),
+          ...(avecDiscord ? [bascule('Envoyer sur Discord', etat.discord, (v) => changer('discord', v), 'discord')] : []),
         ] : [])], 'Ces réglages s’appliquent à ce thème.'),
-      ...(etat.autoriser && !etat.present ? [bloc(null, [bouton(ABSENT, 'discord', null, pict('discord', 'indigo'))])] : []),
-      ...(etat.autoriser ? [personnaliser(pref.themes[theme.id]?.alias, info.salonsConnus, (id) => changer('alias', id))] : []),
+      ...(avecDiscord && etat.autoriser && !etat.present ? [bloc(null, [bouton(ABSENT, 'discord', null, pict('discord', 'indigo'))])] : []),
+      ...(avecDiscord && etat.autoriser ? [personnaliser(pref.themes[theme.id]?.alias, info.salonsConnus, (id) => changer('alias', id))] : []),
     ];
   }
 

@@ -201,10 +201,16 @@ export function creerNotificationsAnycubic(autorise, signalerNonLus, lireImprima
     statutConfirmation.textContent = 'Envoi de la demande…';
     const r = await api(CHEMIN + '/effacer', { method: 'POST', corps: { jeton, saisie: SAISIE } });
     envoi = false;
-    jeton = null;
     annuler.disabled = false;
     if (tour !== ouverture) return;
     const message = resultat(r);
+    // Le lecteur refuse avant d’envoyer la mutation et garde le jeton pour un nouvel essai.
+    if (dialogue.open && r.ok && r.donnees?.etat === 'occupee') {
+      statutConfirmation.textContent = message;
+      confirmer.disabled = !modifiable() || saisie.value !== SAISIE;
+      return;
+    }
+    jeton = null;
     if (dialogue.open) dialogue.close();
     await lire(page);
     statut.textContent = message ?? 'Notifications effacées et confirmées par Anycubic.';

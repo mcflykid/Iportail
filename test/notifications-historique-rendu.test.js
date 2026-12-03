@@ -51,6 +51,14 @@ test('Réglages > Notifications ouvre le journal détaillé regroupé sans barre
     await evaluer('document.querySelector("#reglages [data-destination=notifications]")?.click()');
     await attendre('document.querySelector("#reglages .ios-titre-barre")?.textContent === "Notifications"', 'la rubrique Notifications');
     await attendre('Boolean(document.querySelector("#reglages [data-destination=notif-historique]"))', 'l’entrée Historique détaillé');
+    await attendre('Boolean(document.querySelector("#reglages [data-destination=notif-impressions-3d]"))', 'le thème Anycubic');
+    await evaluer('document.querySelector("#reglages [data-destination=notif-impressions-3d]").click()');
+    await attendre('document.querySelector("#reglages .ios-titre-barre")?.textContent === "Anycubic"', 'les réglages Anycubic');
+    const theme = await evaluer('document.querySelector("#reglages .ios-detail-contenu").innerText');
+    assert.match(theme, /Me prévenir/);
+    assert.doesNotMatch(theme, /Discord|Avancé|Salons/);
+    await evaluer(`document.querySelector('#reglages [aria-label="Retour à Notifications"]').click()`);
+    await attendre('Boolean(document.querySelector("#reglages [data-destination=notif-historique]"))', 'le retour aux Notifications');
     await evaluer('document.querySelector("#reglages [data-destination=notif-historique]")?.click()');
     await attendre('Boolean(document.querySelector("#centre-notifications[open] .notification-carte"))', 'le Centre ouvert après fermeture de Réglages');
 

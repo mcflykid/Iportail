@@ -1,7 +1,10 @@
 import asyncio
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from boite_notifications import BoiteNotifications
+from lecteur import Suivi
 
 # Données fictives : le transport est simulé, rien n’est envoyé au Cloud Anycubic.
 LISTE = {"code": 1, "pageData": {"total": 2}, "data": [
@@ -58,6 +61,109 @@ def creer(reponses, contexte=("compte-a",)):
 
 def lancer(coro):
     return asyncio.run(coro)
+
+
+class Centre(unittest.IsolatedAsyncioTestCase):
+    def suivi(self, transport):
+        with patch.object(Suivi, "transport_notifications", staticmethod(transport)):
+            suivi = Suivi(None)
+        suivi.client = SimpleNamespace(anycubic_auth=SimpleNamespace(api_user_id=9001))
+        suivi.imprimantes = {"a" * 32: {"id": 12, "name": "Atelier fictif"},
+                            "b" * 32: {"id": 13, "name": "Seconde imprimante"}}
+        return suivi
+
+    async def test_collecte_sans_selection_et_changement_de_session(self):
+        transport = Transport({"/farm/message/list": LISTE})
+        suivi = self.suivi(transport)
+        self.assertIsNone(suivi.selection)
+        evenements = await suivi.lire_notifications_centre()
+        self.assertEqual(len(evenements), 2)
+        self.assertEqual(set(evenements[0]), {"cle", "date", "resultat"})
+        self.assertRegex(evenements[0]["cle"], r"^[a-f0-9]{64}$")
+        self.assertEqual(evenements[0]["resultat"], "terminee")
+        self.assertEqual(await suivi.lire_notifications("a" * 32, 1), {"etat": "selection_indisponible"})
+        self.assertEqual([chemin for chemin, _ in transport.appels], ["/farm/message/list"])
+
+        suivi.notifications_centre.vider()
+        self.assertEqual(await suivi.lire_notifications_centre(), evenements)
+        suivi.notifications_centre.vider()
+        transport.pendant = lambda: setattr(suivi, "generation_session", 1)
+        self.assertEqual(await suivi.lire_notifications_centre(), [])
+
+    async def test_mutation_apres_releve_et_revalidation_du_contexte(self):
+        for changement, attendu in ((None, "acceptee"), ("selection", "rejetee"), ("session", "rejetee")):
+            with self.subTest(changement=changement):
+                entre = asyncio.Event()
+                finir = asyncio.Event()
+                bloquer = False
+                transport = Transport({
+                    "/farm/message/list": LISTE,
+                    "/farm/message/statistics": {"code": 1, "data": {"unread_total": 2}},
+                    "/farm/message/bulkDelete": {"code": 1},
+                })
+
+                async def transporter(chemin, corps):
+                    if bloquer and chemin == "/farm/message/list":
+                        entre.set()
+                        await finir.wait()
+                    return await transport(chemin, corps)
+
+                suivi = self.suivi(transporter)
+                suivi.selection = "a" * 32
+                page = await suivi.lire_notifications(suivi.selection, 1)
+                jeton = suivi.notifications.preparer_effacement("session", [page["notifications"][0]["cle"]])["jeton"]
+                bloquer = True
+                async with asyncio.TaskGroup() as groupe:
+                    groupe.create_task(suivi.lire_notifications_centre())
+                    await asyncio.wait_for(entre.wait(), 1)
+                    mutation = groupe.create_task(suivi.mutation_notifications(
+                        suivi.notifications.confirmer_effacement, "session", jeton, "EFFACER", Journal()))
+                    await asyncio.sleep(0)
+                    self.assertFalse(mutation.done())
+                    if changement == "selection":
+                        suivi.selection = "b" * 32
+                    if changement == "session":
+                        suivi.generation_session += 1
+                    finir.set()
+                self.assertEqual(mutation.result(), attendu)
+                self.assertEqual(sum(chemin == "/farm/message/bulkDelete" for chemin, _ in transport.appels),
+                                 attendu == "acceptee")
+
+    async def test_le_releve_bloque_jusqu_a_l_echeance_et_le_jeton_reste_valide(self):
+        transport = Transport({"/farm/message/list": LISTE, "/farm/message/bulkDelete": {"code": 1}})
+        suivi = self.suivi(transport)
+        suivi.selection = "a" * 32
+        page = await suivi.lire_notifications(suivi.selection, 1)
+        jeton = suivi.notifications.preparer_effacement("session", [page["notifications"][0]["cle"]])["jeton"]
+        journal = Journal()
+
+        async def confirmer():
+            return await suivi.mutation_notifications(suivi.notifications.confirmer_effacement,
+                                                     "session", jeton, "EFFACER", journal)
+
+        with patch("lecteur.ATTENTE_RELEVE_NOTIFICATIONS", 0):
+            async with suivi.notifications_centre.verrou:
+                self.assertEqual(await confirmer(), "occupee")
+        self.assertNotIn("/farm/message/bulkDelete", [chemin for chemin, _ in transport.appels])
+        self.assertEqual(await confirmer(), "acceptee")
+        self.assertEqual(await confirmer(), "occupee")
+        self.assertEqual(sum(chemin == "/farm/message/bulkDelete" for chemin, _ in transport.appels), 1)
+
+    async def test_changement_de_session_pendant_la_journalisation(self):
+        transport = Transport({"/farm/message/list": LISTE, "/farm/message/read": {"code": 1}})
+        suivi = self.suivi(transport)
+        suivi.selection = "a" * 32
+        page = await suivi.lire_notifications(suivi.selection, 1)
+
+        class JournalChangement(Journal):
+            def noter(self, entree):
+                super().noter(entree)
+                if entree["resultat"] == "en_cours":
+                    suivi.generation_session += 1
+
+        await suivi.mutation_notifications(suivi.notifications.marquer_lues,
+                                           [page["notifications"][0]["cle"]], JournalChangement())
+        self.assertNotIn("/farm/message/read", [chemin for chemin, _ in transport.appels])
 
 
 class Lecture(unittest.TestCase):

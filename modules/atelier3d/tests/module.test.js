@@ -1039,6 +1039,15 @@ test('la boîte de notifications est privée, et ses écritures exigent l’acti
 });
 
 test('la boîte de notifications relaie la session côté serveur et projette des états fermés (#227)', async t => {
+  const programmer = globalThis.setTimeout;
+  let releverCentre;
+  t.mock.method(globalThis, 'setTimeout', (rappel, delai, ...args) => {
+    if (delai === 60_000 && rappel.name === 'releverNotificationsAtelier') {
+      releverCentre = rappel;
+      return programmer(() => {}, delai);
+    }
+    return programmer(rappel, delai, ...args);
+  });
   const temporaire = await mkdtemp('/tmp/atelier-notifications-');
   t.after(() => rm(temporaire, { recursive: true, force: true }));
   const moteur = join(temporaire, 'moteur.cjs'), lanceur = join(temporaire, 'lanceur');
@@ -1047,6 +1056,11 @@ test('la boîte de notifications relaie la session côté serveur et projette de
     let lectures = 0;
     require('node:http').createServer(async (req, res) => {
       if (req.url === '/etat') return res.end('{}');
+      if (req.url === '/notifications-centre') {
+        assert.equal(req.method, 'GET');
+        return res.end(JSON.stringify([{ cle: 'a'.repeat(64), resultat: 'terminee',
+          date: new Date(Date.now() - 1000).toISOString() }]));
+      }
       if (req.method === 'GET') {
         assert.equal(req.url, '/notifications?page=2&imprimante=' + 'a'.repeat(32));
         return res.end(JSON.stringify({ etat: 'disponible', source: 'slicer', page: 2, notifications: [], non_lus: 0, suite: false }));
@@ -1070,11 +1084,30 @@ test('la boîte de notifications relaie la session côté serveur et projette de
     }).listen(process.argv[2]);
   `);
   await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
-  const { admin, headers, csrf } = await demarrer(t, { python: lanceur, env: { ATELIER3D_COMMANDES: '1' } });
+  const { admin, publique, headers, csrf } = await demarrer(t, { python: lanceur, env: { ATELIER3D_COMMANDES: '1' } });
   const page = await fetch(admin + route + 'notifications?page=2&imprimante=' + 'a'.repeat(32), { headers });
   assert.equal(page.status, 200);
   assert.equal(page.headers.get('cache-control'), 'private, no-store');
   assert.equal((await page.json()).etat, 'disponible');
+  assert.equal((await fetch(admin + route + 'notifications-centre', { headers })).status, 404);
+  const centre = '/admin/api/prive/notifications/centre';
+  assert.equal((await fetch(publique + centre, { headers })).status, 404);
+  assert.equal((await fetch(admin + centre)).status, 401);
+  assert.equal(typeof releverCentre, 'function');
+  await releverCentre();
+  const lireCentre = async () => (await (await fetch(admin + centre, { headers })).json()).entrees;
+  const [avis] = await lireCentre();
+  assert.equal(avis.type, 'anycubic-terminee');
+  assert.equal(avis.lu, false);
+  for (const [action, corps] of [['lire', { id: avis.id }], ['effacer', { ids: [avis.id] }]]) {
+    const reponse = await fetch(admin + centre + '/' + action, {
+      method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' },
+      body: JSON.stringify(corps),
+    });
+    assert.equal(reponse.status, 200);
+  }
+  await releverCentre();
+  assert.deepEqual(await lireCentre(), []);
   const envoyer = (action, corps) => fetch(admin + route + 'notifications/' + action, {
     method: 'POST', headers: { ...headers, Origin: admin, 'X-CSRF': csrf, 'Content-Type': 'application/json' },
     body: JSON.stringify(corps),

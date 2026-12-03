@@ -75,6 +75,9 @@ try {
           if (action === 'notifications/effacer/preparer') return route.fulfill({ json: { jeton: 'e'.repeat(32), nombre: corps.cles.length } });
           if (action === 'notifications/effacer') {
             assert.deepEqual(corps, { jeton: 'e'.repeat(32), saisie: 'EFFACER' });
+            if (ecritures.filter(([a]) => a === 'notifications/effacer').length === 1) {
+              return route.fulfill({ json: { etat: 'occupee' } });
+            }
             liste = liste.filter(n => n.cle !== cle(3));
             return route.fulfill({ json: { etat: 'acceptee' } });
           }
@@ -130,7 +133,7 @@ try {
         await page.locator('#pastille').filter({ hasText: 'Notifications, 1 non lue' }).waitFor();
         assert.deepEqual(ecritures.at(-1), ['notifications/lire', { cles: [cle(1)] }]);
 
-        // Effacement : préparation, saisie exacte, puis envoi unique.
+        // Effacement : saisie exacte et réessai avec le même jeton si le lecteur est occupé.
         await section.getByRole('checkbox', { name: /support-/ }).check();
         if (captures) await page.screenshot({ path: join(captures, `notifications-liste-${process.env.MOTEUR ?? 'chromium'}-${width}-${colorScheme}.png`) });
         await section.getByRole('button', { name: 'Effacer…', exact: true }).click();
@@ -154,8 +157,12 @@ try {
         await dialogue.waitFor();
         await saisie.fill('EFFACER');
         await confirmer.click();
+        await dialogue.getByText('Une autre opération est en cours. Réessayez dans quelques secondes.').waitFor();
+        assert.equal(await saisie.inputValue(), 'EFFACER', 'la saisie survit à la réponse occupée');
+        assert.equal(await confirmer.isEnabled(), true, 'réessai possible avec le même jeton');
+        await confirmer.click();
         await section.getByText('Notifications effacées et confirmées par Anycubic.', { exact: true }).waitFor();
-        assert.equal(ecritures.filter(([a]) => a === 'notifications/effacer').length, 1);
+        assert.equal(ecritures.filter(([a]) => a === 'notifications/effacer').length, 2);
         assert.equal(ecritures.filter(([a]) => a === 'notifications/effacer/preparer').length, 2);
         assert.equal(await items.count(), 2);
         assert.equal(await page.locator('#pastille').textContent(), 'Notifications');
