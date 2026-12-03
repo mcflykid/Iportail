@@ -273,8 +273,12 @@ export function creerFenetre(ctx) {
     if (!d) return [groupe('Portail', [ligne({ titre: rep.erreur ? 'Informations indisponibles' : 'Chargement…' })]), mentions];
     const nombre = (n) => n ?? '?';
     // L’inventaire tient en une ligne : nombres et libellés lisibles d’un coup d’œil.
+    const inventaireDocker = d.etatConteneurs === 'non_configure' ? 'Docker non raccordé'
+      : d.etatConteneurs === 'indisponible' ? 'Inventaire Docker indisponible'
+        : d.conteneurs === 0 ? 'aucun conteneur détecté'
+          : `${d.conteneurs} conteneur${d.conteneurs > 1 ? 's' : ''} détecté${d.conteneurs > 1 ? 's' : ''}`;
     const inventaire = `${nombre(d.pages)} pages, dont ${ctx.modele().pages.filter((p) => p.prive).length} privées ; ${nombre(d.apps)} apps ; `
-      + `${nombre(d.widgets)} widgets ; ${d.conteneurs ?? 'aucun'} conteneur${d.conteneurs > 1 ? 's' : ''} détecté${d.conteneurs > 1 ? 's' : ''}`;
+      + `${nombre(d.widgets)} widgets ; ${inventaireDocker}`;
     return [
       // Valeurs liées réunies sur une ligne (révision sous la date, disponible sous l’utilisé) : Général tient sans défiler.
       groupe('Portail', [champ('Nom', d.nom), champ('Version', d.version),

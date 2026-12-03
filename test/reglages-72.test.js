@@ -93,8 +93,35 @@ test('Informations exige un cookie valide et renvoie uniquement les données pr�
   assert.equal(rep.donnees.apps, Object.keys(modele.apps).length);
   assert.equal(rep.donnees.widgets, Object.keys(app.stockage.lire().widgets).length);
   assert.equal(rep.donnees.conteneurs, null);
+  assert.equal(rep.donnees.etatConteneurs, 'non_configure');
   assert.ok(rep.donnees.stockage.utilise >= 14 && rep.donnees.stockage.disponible >= 0);
   assert.equal(rep.donnees.credits.length, 2);
   assert.match(rep.donnees.licencePolices, /Bitstream Vera Fonts Copyright/);
   assert.doesNotMatch(JSON.stringify(rep.donnees), /echantillon|lien-fictif|portail-infos-|octets-fictifs/);
+});
+
+test('Informations distingue une panne Docker d’un inventaire réellement vide ou peuplé', async (t) => {
+  const dossierDonnees = await mkdtemp(join(tmpdir(), 'portail-inventaire-'));
+  let docker;
+  const app = creerApplication({
+    dossierDonnees, role: 'tout', env: { DEV: '1' }, journal() {},
+    sourcesPrivees: { async lire(nom) {
+      if (nom !== 'conteneurs' || !docker) throw new Error('Source de recette indisponible');
+      return docker;
+    } },
+  });
+  t.after(async () => {
+    await app.fermer();
+    await rm(dossierDonnees, { force: true, recursive: true });
+  });
+  const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;
+  const lire = async () => {
+    const { donnees } = await requete(app.admin, '/admin/api/prive/informations', cookie);
+    return [donnees.etatConteneurs, donnees.conteneurs];
+  };
+  assert.deepEqual(await lire(), ['indisponible', null]);
+  docker = { demo: false, elements: [] };
+  assert.deepEqual(await lire(), ['disponible', 0]);
+  docker = { demo: false, elements: [{ nom: 'conteneur-fictif' }] };
+  assert.deepEqual(await lire(), ['disponible', 1]);
 });

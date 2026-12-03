@@ -1061,6 +1061,7 @@ export function creerApplication(opts = {}) {
           nom: 'Iportail', version: paquet.version,
           dernierEnregistrement: stockage.dernierEnregistrement(),
           pages: d.pages.length, apps: Object.keys(d.apps).length, widgets: Object.keys(d.widgets).length,
+          etatConteneurs: docker?.demo ? 'non_configure' : docker ? 'disponible' : 'indisponible',
           conteneurs: docker && !docker.demo ? docker.elements.length : null,
           stockage: stockageDonnees, credits: donneesDefaut.creditsReglages, licencePolices,
         }, cache);
