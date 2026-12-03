@@ -5,6 +5,8 @@ import { ICONES_APPS, imageIconeApp } from './icones-apps.js';
 import { formaterDateNotification } from './notifications-filtre.js';
 import { ALIAS_APPS, appLiee, destination, sourceEffective } from './notifications-apps.js';
 import { moduleDisponible } from './modules-apps.js';
+import { CADENCES } from './cadences-sources.js';
+import { surveillerSource } from './rafraichissement.js';
 
 // Aperçu rapide (décision du propriétaire, 1er décembre 2026) : le volet ne montre que les trois dernières non lues ;
 // l’historique complet, les filtres et l’effacement groupé vivent dans l’app Notifications.
@@ -14,6 +16,7 @@ export function apercuNonLues(entrees, taille = TAILLE_APERCU) {
 }
 
 const ROUTE = 'prive/notifications/centre';
+const SOURCE_DOCKHAND = '/admin/api/prive/boutique/service/dockhand';
 const formatLocal = (date, options) =>
   formatDate('fr-FR', { ...options, timeZone: fuseauReglages() }).format(date);
 // Date courte de l’écran verrouillé : « mer. 25 nov. », comme sur iPadOS.
@@ -143,9 +146,13 @@ export function creerBanniere(entree, fermer, ouvrir) {
   return { noeud, annuler };
 }
 
-function pastille(nombre) {
-  return el('span', { classe: 'badge-notifications', role: 'img',
-    'aria-label': nombre === 1 ? '1 notification non lue' : nombre + ' notifications non lues', texte: nombre > 99 ? '99+' : nombre });
+function pastille(nombre, libelle, id) {
+  return el('span', { id, classe: 'badge-notifications', role: 'img', 'aria-label': libelle, texte: nombre > 99 ? '99+' : nombre });
+}
+
+function iconesAvecPastille(id) {
+  const cle = CSS.escape(id);
+  return document.querySelectorAll(`.app[data-type="app"][data-id="${cle}"], [data-biblio-app="${cle}"], [data-dock="${cle}"], [data-notification-app="${cle}"], .app[data-systeme="${cle}"]`);
 }
 
 // Plus de cloche dans la barre d'état (décision du propriétaire, 25 novembre 2026) : le centre s'ouvre depuis la tuile
@@ -182,6 +189,7 @@ export function installerCentreNotifications({ surCompte, ouvrirIncident } = {})
   document.body.append(panneau, annonces);
   let actif = false, minuteur, generation = 0, chargement, mutation, charge = false, plusRecente = 0, entrees = [];
   let erreur = '', banniere, derniereMinute, dernierJour, dernierFuseau, comptesApps = new Map();
+  let misesAJourDockhand = null, arreterDockhand;
   const deplies = new Set();
   let confirmation, carteOuverte;
 
@@ -209,15 +217,53 @@ export function installerCentreNotifications({ surCompte, ouvrirIncident } = {})
     }
   }
 
+  function suivreDockhand(present) {
+    if (!present) {
+      arreterDockhand?.();
+      arreterDockhand = undefined;
+      misesAJourDockhand = null;
+    } else if (!arreterDockhand) {
+      const arreter = surveillerSource(document.body, SOURCE_DOCKHAND, async (lireSource) => {
+        const releve = await lireSource().catch(() => null);
+        if (arreterDockhand !== arreter) return;
+        const nombre = releve?.demo === false && releve.etat === 'ok' && Array.isArray(releve.valeurs)
+          ? releve.valeurs.find((mesure) => mesure?.libelle === 'Mises à jour en attente')?.valeur : null;
+        const valeur = Number.isSafeInteger(nombre) && nombre >= 0 ? nombre : null;
+        if (valeur === misesAJourDockhand) return;
+        misesAJourDockhand = valeur;
+        actualiserPastilles();
+      }, { global: true, intervalle: CADENCES.pastilles });
+      arreterDockhand = arreter;
+    }
+  }
+
   function actualiserPastilles() {
-    for (const n of document.querySelectorAll('.tuile > .badge-notifications')) n.remove();
+    for (const n of document.querySelectorAll('.tuile > .badge-notifications')) {
+      const icone = n.parentElement.parentElement;
+      if (n.id && icone?.getAttribute('aria-describedby') === n.id) icone.removeAttribute('aria-describedby');
+      n.remove();
+    }
+    const iconesDockhand = actif ? iconesAvecPastille('dockhand') : [];
+    suivreDockhand(iconesDockhand.length > 0);
     if (!actif) { surCompte?.(0); return; }
     const nonLues = entrees.filter((e) => !e.lu);
     surCompte?.(nonLues.length);
-    for (const [id, nombre] of comptesApps) {
-      const cle = CSS.escape(id);
-      for (const n of document.querySelectorAll(`.app[data-type="app"][data-id="${cle}"], [data-biblio-app="${cle}"], [data-dock="${cle}"], [data-notification-app="${cle}"], .app[data-systeme="${cle}"]`)) {
-        n.querySelector(':scope > .tuile')?.append(pastille(nombre));
+    let indiceDockhand = 0;
+    const comptes = new Map(comptesApps);
+    if (misesAJourDockhand > 0) comptes.set('dockhand', misesAJourDockhand);
+    for (const [id, nombre] of comptes) {
+      for (const n of id === 'dockhand' ? iconesDockhand : iconesAvecPastille(id)) {
+        const tuile = n.querySelector(':scope > .tuile');
+        if (!tuile) continue;
+        if (id === 'dockhand') {
+          if (n.matches('body.sans-pastilles .app, body.sans-pastilles-biblio .bibliotheque *')) continue;
+          const libelle = nombre === 1 ? '1 mise à jour de conteneur disponible' : nombre + ' mises à jour de conteneurs disponibles';
+          const description = 'pastille-dockhand-' + ++indiceDockhand;
+          tuile.append(pastille(nombre, libelle, description));
+          n.setAttribute('aria-describedby', description);
+        } else {
+          tuile.append(pastille(nombre, nombre === 1 ? '1 notification non lue' : nombre + ' notifications non lues'));
+        }
       }
     }
   }
@@ -357,6 +403,7 @@ export function installerCentreNotifications({ surCompte, ouvrirIncident } = {})
     for (const { app, lu } of nouvelles) {
       if (!app || lu) continue;
       const id = ALIAS_APPS[app] ?? app;
+      if (id === 'dockhand') continue;
       comptes.set(id, (comptes.get(id) ?? 0) + 1);
     }
     const pastillesModifiees = comptesApps.size !== comptes.size || [...comptes].some(([id, nombre]) => comptesApps.get(id) !== nombre);
@@ -410,6 +457,7 @@ export function installerCentreNotifications({ surCompte, ouvrirIncident } = {})
     actif = autorise; generation++;
     if (actif) {
       void lire();
+      actualiserPastilles();
       minuteur = setInterval(() => {
         if (document.hidden) return;
         if (panneau.open) {
