@@ -10,9 +10,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { creerCentreNotifications } from '../../../server/supervision/centre-notifications.js';
-import { ouvrirChromium, trouverChromium } from '../../../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../../../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../../../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 const MINUTE = 60_000, HEURE = 60 * MINUTE;
 
 function semer(dossier, maintenant) {
