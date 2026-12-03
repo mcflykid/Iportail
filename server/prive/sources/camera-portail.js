@@ -87,7 +87,7 @@ export function creerCamerasPortail({ env, envImages = env, coffre, cameras, emb
       return courant.hls ? courant.hls(nom, fichier, parametres, res, erreur) : indisponible(res, erreur);
     },
     async enregistrer(nom, valeur) {
-      if (!embarquer || !cameras.includes(nom)) return 404;
+      if (!embarquer || !camerasConnues.includes(nom)) return 404;
       if (typeof valeur !== 'string') return 400;
       let adresse;
       try { adresse = valeur.trim() ? adresseRtsp(valeur) : ''; }
