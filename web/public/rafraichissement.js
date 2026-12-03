@@ -20,6 +20,8 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
   // Cycle vu par le navigateur : rythme réel des abonnés visibles, ou rythme général pour une lecture ponctuelle.
   const cycleClient = (source) => (actifs(source).length ? delai(source) : Math.max(source.minimum, rythme));
   const repriseImmediate = (source) => source.echecs === 0 && (!source.preparation || source.attente === null);
+  // Le recul diffère la collecte. Un abonné qui découvre ce rejet peut le recevoir immédiatement.
+  const rejetALivrer = (a, source) => source.echecs > 0 && !source.preparation && a.derniereReponse !== source.reponse;
   const prochaineLecture = (source) => {
     const base = delai(source);
     // En préparation (#529), Retry-After reste une borne minimale, même si le cycle normal est plus court.
@@ -31,7 +33,7 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
     for (const source of sources.values()) {
       if (source.enCours) continue;
       for (const a of actifs(source)) {
-        const date = a.reprise && repriseImmediate(source)
+        const date = a.reprise && (repriseImmediate(source) || rejetALivrer(a, source))
           ? maintenant() : prochaineLecture(source);
         prochaine = Math.min(prochaine, date);
       }
@@ -69,9 +71,11 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
     return source.enCours;
   }
   function livrer(a, source) {
+    const reponse = source.reponse;
+    a.derniereReponse = reponse;
     a.reprise = false;
     a.occupe = true;
-    return Promise.resolve().then(() => a.recevoir(source.reponse)).catch(() => {})
+    return Promise.resolve().then(() => a.recevoir(reponse)).catch(() => {})
       .finally(() => { a.occupe = false; reveil(); });
   }
   return {
@@ -117,8 +121,10 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
         if (t >= prochaineLecture(source) ||
           (repriseImmediate(source) && t >= source.mesure + source.minimum && abonnes.some((a) => a.reprise))) {
           lancements.push([source, lancer(source)]);
-        } else if (source.echecs === 0) {
-          for (const a of abonnes.filter((a) => a.reprise)) taches.push(livrer(a, source));
+        } else {
+          for (const a of abonnes.filter((a) => a.reprise && (source.echecs === 0 || rejetALivrer(a, source)))) {
+            taches.push(livrer(a, source));
+          }
         }
       }
       for (const [source, lecture] of lancements) {

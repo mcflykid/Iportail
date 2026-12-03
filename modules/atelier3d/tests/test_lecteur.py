@@ -306,6 +306,20 @@ class Transport(unittest.IsolatedAsyncioTestCase):
         compte.token.return_value = "jeton-fictif"
         return compte
 
+    async def test_compte_relu_sans_profil_ne_tente_pas_le_cloud(self):
+        suivi = Suivi(AsyncMock())
+        suivi.compte = self.compte_fictif()
+        with patch("lecteur.PROFIL", "materiel_client_absent"), patch.object(suivi, "lecture_cloud") as cloud:
+            etat = await suivi.actualiser()
+        cloud.assert_not_awaited()
+        self.assertTrue(etat["compte_associe"])
+        self.assertEqual(etat["etat"], "materiel_client_absent")
+        self.assertEqual(etat["connexion"], {"certificats": "non_verifies", "compte": "non_verifie",
+                                             "flux": "indisponible", "dernier_rapport_mqtt": None})
+        self.assertIsNone(etat["imprimante"])
+        self.assertFalse(etat["camera_disponible"])
+        self.assertEqual(etat["ace"]["boitiers"], [])
+
     async def test_dialogue_fictif_et_refus_archivable(self):
         suivi = Suivi(AsyncMock())
         suivi.compte = self.compte_fictif()
@@ -317,6 +331,8 @@ class Transport(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([appel.args[0] for appel in faux_client.lire.await_args_list],
                              [API_ENDPOINT.printer_get_printers, API_ENDPOINT.printer_info])
             self.assertEqual(premier["etat"], "disponible")
+            self.assertTrue(premier["compte_associe"])
+            self.assertEqual(premier["connexion"]["compte"], "session_obtenue")
             self.assertEqual(len(premier["ace"]["boitiers"]), 1)
             self.assertNotIn("fictive", json.dumps(premier))
             self.assertNotIn("jeton", json.dumps(premier))

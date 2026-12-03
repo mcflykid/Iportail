@@ -4,10 +4,18 @@ import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { verifierGeometrieWidgets } from './widgets-galerie-geometrie.mjs';
+import { creerReponsesWidgetsEditoriaux } from './exemples/widgets-sources-editoriales.mjs';
 import { creerApplication } from './serveur-fixture.mjs';
 
 import { argumentsChromium, exigerNavigateur } from '../outils/navigateur.mjs';
 
+const editoriauxSeuls = process.env.IPORTAIL_WIDGETS_EDITORIAUX === '1';
+const geometrie = editoriauxSeuls || process.env.IPORTAIL_GEOMETRIE_WIDGETS === '1';
+const phases = editoriauxSeuls ? ['disponible', 'panne', 'reprise'] : ['disponible'];
+const phaseDemandee = process.env.IPORTAIL_WIDGETS_PHASE;
+assert.ok(!phaseDemandee || geometrie && phases.includes(phaseDemandee), 'phase de recette autorisée');
+const phasesAExecuter = phaseDemandee ? [phaseDemandee] : phases;
 const { playwright } = await exigerNavigateur('Données de la galerie', { playwright: true });
 const nomMoteur = process.env.PLAYWRIGHT_BROWSER ?? process.env.IPORTAIL_MOTEUR_NAVI ?? 'chromium';
 const moteur = playwright[nomMoteur];
@@ -16,6 +24,12 @@ const dossier = await mkdtemp(join(tmpdir(), 'iportail-galerie-conteneurs-'));
 const motDePasse = 'mot-de-passe-fixture';
 let codeInstallation;
 const disposition = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
+if (geometrie) {
+  const pageActualites = disposition.pages.find(page => page.id === 'page-3');
+  const lig = Math.max(0, ...pageActualites.elements.map(element => element.lig + (element.h ?? 1)));
+  disposition.widgets['actualites-fixture'] = { type: 'actualites', label: 'Actualités', config: {} };
+  pageActualites.elements.push({ type: 'widget', id: 'actualites-fixture', col: 0, lig, w: 4, h: 4 });
+}
 await writeFile(join(dossier, 'disposition.json'), JSON.stringify(disposition));
 
 const application = creerApplication({
@@ -34,8 +48,10 @@ async function ecouter(serveur) {
   return `http://127.0.0.1:${serveur.address().port}`;
 }
 
+const servicesPrioritaires = geometrie
+  ? ['posterizarr', 'profilarr-parser', 'imagemaid', 'flaresolverr', 'prowlarr', 'seerr', 'radarr'] : [];
 const elements = Array.from({ length: 13 }, (_, i) => ({
-  nom: `fixture-conteneur-${i + 1}`, etat: 'running', sante: 'sain',
+  nom: servicesPrioritaires[i - 1] ?? `fixture-conteneur-${i + 1}`, etat: 'running', sante: 'sain',
   cpu: 12 + i, memoire: 20_000_000, age: 3600, redemarrages: 0,
 }));
 const listeConteneurs = [...elements.slice(0, 10), ...['sonarr', 'radarr', 'qbittorrent'].map(nom => ({
@@ -47,7 +63,10 @@ let meteoDemo = false;
 let meteoDemoLue = false;
 const meteoFixture = {
   ville: 'Paris', temperature: 17, code: 1, jour: true, min: 12, max: 19,
-  heures: [], jours: [],
+  heures: Array.from({ length: 6 }, (_, index) => ({ h: 12 + index, code: 1, temperature: 17 + index })),
+  jours: Array.from({ length: 5 }, (_, index) => ({
+    date: `2026-12-0${index + 1}`, code: 1, min: 12, max: 19 + index,
+  })),
 };
 const disquesFixture = {
   demo: false, nom: 'Serveur de test',
@@ -59,17 +78,54 @@ const disquesFixture = {
 const [origine, publique] = await Promise.all([ecouter(application.admin), ecouter(application.publique)]);
 const navigateur = await moteur.launch(nomMoteur === 'chromium' ? { headless: true, args: argumentsChromium() } : { headless: true });
 try {
-  const page = await navigateur.newPage({ viewport: { width: 1280, height: 900 } });
+  const viewport = geometrie ? {
+    width: Number(process.env.IPORTAIL_LARGEUR ?? 1280),
+    height: Number(process.env.IPORTAIL_HAUTEUR ?? 900),
+  } : { width: 1280, height: 900 };
+  const colorScheme = geometrie ? process.env.IPORTAIL_THEME ?? 'light' : 'light';
+  const page = await navigateur.newPage({ viewport, colorScheme, reducedMotion: geometrie ? 'reduce' : 'no-preference', serviceWorkers: geometrie ? 'block' : 'allow' });
+  const reponse = (route, json) => route.fulfill({
+    json, headers: { 'X-Releve-Age': '300', 'X-Releve-Cycle': '600' },
+  });
+  const sourcesNonSimulees = new Set();
+  let phase = phasesAExecuter[0];
+  const requetesEditoriales = new Map();
+  let maintenant = Date.now();
+  const preparerReponsesEditoriales = () => creerReponsesWidgetsEditoriaux({
+    maintenant, panne: phase === 'panne', reprise: phase === 'reprise',
+  });
+  let reponsesEditoriales = preparerReponsesEditoriales();
+  if (geometrie) {
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origine) return route.abort();
+      const reponseEditoriale = reponsesEditoriales(url, route.request().method());
+      if (reponseEditoriale) {
+        requetesEditoriales.set(url.pathname, reponseEditoriale.status);
+        return route.fulfill({
+          ...reponseEditoriale,
+          headers: reponseEditoriale.status === 200
+            ? { ...reponseEditoriale.headers, 'X-Releve-Age': '300', 'X-Releve-Cycle': '600' }
+            : reponseEditoriale.headers,
+        });
+      }
+      if (route.request().method() === 'GET' && /^(?:\/admin\/api\/prive\/|\/api\/(?:meteo|medias|widget|vitrine|sorties|actualites)(?:\/|$))/.test(url.pathname)) {
+        sourcesNonSimulees.add(url.pathname);
+        return route.fulfill({ status: 503, json: { erreur: 'Source non simulée' } });
+      }
+      return route.continue();
+    });
+  }
   page.setDefaultTimeout(7_000);
   const erreurs = [];
   page.on('pageerror', erreur => erreurs.push(erreur.message));
   await page.route('**/admin/api/prive/conteneurs', route => {
     hits.push('conteneurs');
-    return route.fulfill({ json: { elements: listeConteneurs, demo: false } });
+    return reponse(route, { elements: listeConteneurs, demo: false });
   });
   await page.route('**/admin/api/prive/conteneurs-resume', route => {
     hits.push('conteneurs-resume');
-    return route.fulfill({ json: { elements, nomServeur: 'Hôte de santé fictif' } });
+    return reponse(route, { elements, nomServeur: 'Hôte de santé fictif' });
   });
   await page.route('**/admin/api/prive/service/qbittorrent', route =>
     route.fulfill({ json: { demo: false, valeurs: valeursQbit, torrents: [] } }));
@@ -80,25 +136,25 @@ try {
       meteoDemoLue = true;
       return route.fulfill({ json: { ...meteoFixture, ville: 'Source de démonstration', temperature: 99, demo: true } });
     }
-    return route.fulfill({ json: meteoFixture });
+    return reponse(route, meteoFixture);
   });
   await page.route('**/admin/api/prive/widget/disques/nexus*', route => {
     hits.push('disques-nexus');
-    return route.fulfill({ json: disquesFixture });
+    return reponse(route, disquesFixture);
   });
   await page.route('**/admin/api/prive/serveur/synology', route => {
     hits.push('synology-resume');
-    return route.fulfill({ json: { demo: false, mesures: [{ libelle: 'Processeur', valeur: 37, unite: '%' }] } });
+    return reponse(route, { demo: false, mesures: [{ libelle: 'Processeur', valeur: 37, unite: '%' }] });
   });
   await page.route('**/admin/api/prive/serveur/synology/baies', route => {
     hits.push('synology-baies');
-    return route.fulfill({ json: { nom: 'NAS de test', demo: false, disques: [
+    return reponse(route, { nom: 'NAS de test', demo: false, disques: [
       { position: 2, etat: 'attention', modele: 'Disque témoin', temperature: 36 },
-    ] } });
+    ] });
   });
   await page.route('**/admin/api/prive/service/xbox', route => {
     hits.push('xbox');
-    return route.fulfill({ json: { demo: false, pseudo: 'Profil de la source', valeurs: [{ libelle: 'Gamerscore', valeur: 731 }] } });
+    return reponse(route, { demo: false, pseudo: 'Profil de la source', valeurs: [{ libelle: 'Gamerscore', valeur: 731 }] });
   });
   await page.route('**/admin/api/prive/service/playstation', route => route.fulfill({ json: {
     demo: true, pseudo: 'Profil inventé par la source', valeurs: [{ libelle: 'Statut', valeur: 'En ligne' }],
@@ -109,198 +165,227 @@ try {
       body: JSON.stringify({ utilisateur: 'fixture-conteneurs', motDePasse }) });
     sessionStorage.setItem('nexus-privees', '1');
   }, motDePasse);
-  await page.goto(origine);
-  await page.locator('body.session-ouverte').waitFor();
-  await page.locator('#points button.point:not(.nouvelle)').nth(2).click();
-  await page.locator('#cadenas').click();
-  await page.locator('.menu-pinceau').waitFor({ state: 'visible' });
-  await page.locator('.menu-pinceau').click();
-  await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
-
-  const panneau = page.locator('#panneau');
-  await panneau.getByRole('button', { name: 'Conteneurs : 2 widgets', exact: true }).click();
-  const slides = panneau.locator('.galerie-slide');
-  assert.equal(await slides.count(), 5, 'la galerie expose un format Conteneurs et quatre formats Santé des conteneurs');
-  const piste = panneau.locator('.galerie-piste');
-  await piste.evaluate((element) => element.scrollTo({ left: element.clientWidth, behavior: 'instant' }));
-  const actif = panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-widget-apercu');
-  await actif.getByText('13 / 13', { exact: true }).waitFor({ timeout: 7_000 });
-  assert.deepEqual(hits.filter(hit => hit === 'conteneurs-resume').length, 1,
-    'la lecture partagée des quatre formats santé ne démarre qu’une fois');
-
-  const choisirTaille = async (taille, attente, texte = false) => {
-    await panneau.getByRole('button', { name: taille, exact: true }).click();
-    const slide = panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-widget-apercu');
-    await (texte ? slide.getByText(attente, { exact: true }) : slide.locator(attente)).waitFor({ timeout: 7_000 });
-  };
-  await choisirTaille('Moyen', 'Tout est en service', true);
-  await choisirTaille('Grand', '.sante-liste li:nth-child(13)');
-  await assert.equal(await panneau.locator('.galerie-slide[aria-hidden="false"] .sante-liste li').count(), 13);
-  await choisirTaille('Énorme', '.sante-liste li:nth-child(13)');
-  await assert.equal(await panneau.locator('.galerie-slide[aria-hidden="false"] .sante-liste li').count(), 13);
-  assert.equal(hits.filter(hit => hit === 'conteneurs-resume').length, 1,
-    'les changements de taille réutilisent le relevé récent');
-
-  await panneau.getByRole('button', { name: /^Xbox :/ }).click();
-  await actif.getByText('Profil de la source', { exact: true }).waitFor();
-  assert.ok(hits.includes('xbox'), 'le profil Xbox provient de la route du compte');
-  for (const taille of ['Moyen', 'Grand', 'Énorme']) {
-    await choisirTaille(taille, '731', true);
-    assert.doesNotMatch(await actif.innerText(), /démo|circuit nocturne/i);
+  async function chargerAccueil(charger) {
+    const inventaire = geometrie ? page.waitForResponse(reponse => {
+      return new URL(reponse.url()).pathname === '/admin/api/prive/conteneurs' && reponse.ok();
+    }, { timeout: 15_000 }).then(reponse => reponse.finished(), erreur => erreur) : null;
+    await charger();
+    await page.locator('body.session-ouverte').waitFor();
+    return { inventaire };
   }
-  await panneau.getByRole('button', { name: /^PlayStation :/ }).click();
-  const slideConsole = panneau.locator('.galerie-slide[aria-hidden="false"]');
-  await slideConsole.locator('[role=status]').filter({ hasText: /^Indisponible$/ }).waitFor();
-  assert.doesNotMatch(await slideConsole.innerText(), /inventé|joueur de démo|circuit nocturne/i,
-    'la galerie écarte aussi une démonstration renvoyée par une API');
-  await panneau.getByRole('button', { name: /^Météo :/ }).click();
-  const slideMeteo = panneau.locator('.galerie-slide[aria-hidden="false"]');
-  await slideMeteo.locator('.m-temp').filter({ hasText: '17°' }).waitFor();
-  assert.ok(hits.includes('meteo'), 'la Météo de la galerie lit une réponse identifiable de sa source');
-  assert.equal(await slideMeteo.locator('.m-ville-nom').innerText(), 'Paris');
-  await panneau.getByRole('button', { name: /^Disques :/ }).click();
-  const slideDisques = panneau.locator('.galerie-slide[aria-hidden="false"]');
-  await slideDisques.locator('.baies .baie').nth(7).waitFor();
-  assert.equal(await slideDisques.locator('.baies .baie').count(), 8, 'les huit baies sont rendues');
-  assert.match(await slideDisques.locator('.baies .baie').nth(7).getAttribute('aria-label'), /Erreur/,
-    'la baie fictive en panne reste identifiable au clavier');
-  assert.ok(hits.includes('disques-nexus'), 'les baies du widget Disques proviennent de sa route privée avec des données fictives');
+  let { inventaire } = await chargerAccueil(() => page.goto(origine));
+  if (geometrie) {
+    const echecs = [];
+    for (const etape of phasesAExecuter) {
+      if (etape !== phase) {
+        phase = etape;
+        requetesEditoriales.clear();
+        // Le rechargement élimine le cache en mémoire du portail entre les phases.
+        maintenant = Date.now();
+        reponsesEditoriales = preparerReponsesEditoriales();
+        ({ inventaire } = await chargerAccueil(() => page.reload()));
+      }
+      try {
+        await verifierGeometrieWidgets({ page, viewport, colorScheme, nomMoteur, hits, sourcesNonSimulees,
+          inventaire, disposition, editoriauxSeuls, phase, requetesEditoriales, maintenant });
+      } catch (erreur) {
+        echecs.push(erreur);
+        console.error(`Phase ${phase}`, erreur);
+      }
+    }
+    assert.equal(echecs.length, 0, 'aucune phase de géométrie en échec');
+  } else {
+    await page.locator('#points button.point:not(.nouvelle)').nth(2).click();
+    await page.locator('#cadenas').click();
+    await page.locator('.menu-pinceau').waitFor({ state: 'visible' });
+    await page.locator('.menu-pinceau').click();
+    await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
 
-  await panneau.getByRole('button', { name: 'Widget suivant' }).click();
-  await slideDisques.getByText('Disques Synology', { exact: true }).first().waitFor();
-  const baiesNas = slideDisques.locator('.synology-baies');
-  await baiesNas.locator('.baie.attention').waitFor();
-  assert.ok(hits.includes('synology-baies'));
-  assert.equal(await baiesNas.locator('.baie.vide').count(), 7);
-  assert.match(await baiesNas.locator('.baie.attention').getAttribute('aria-label'), /Disque témoin/);
-  assert.match(await baiesNas.locator('.baie.attention').getAttribute('aria-label'), /36 °C/);
+    const panneau = page.locator('#panneau');
+    await panneau.getByRole('button', { name: 'Conteneurs : 2 widgets', exact: true }).click();
+    const slides = panneau.locator('.galerie-slide');
+    assert.equal(await slides.count(), 5, 'la galerie expose un format Conteneurs et quatre formats Santé des conteneurs');
+    const piste = panneau.locator('.galerie-piste');
+    await piste.evaluate((element) => element.scrollTo({ left: element.clientWidth, behavior: 'instant' }));
+    const actif = panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-widget-apercu');
+    await actif.getByText('13 / 13', { exact: true }).waitFor({ timeout: 7_000 });
+    assert.deepEqual(hits.filter(hit => hit === 'conteneurs-resume').length, 1,
+      'la lecture partagée des quatre formats santé ne démarre qu’une fois');
 
-  await panneau.getByRole('button', { name: /^Synology :/ }).click();
-  const resumeNas = slideDisques.locator('[data-variante="synology-resume"]');
-  await resumeNas.locator('dd').filter({ hasText: /37\s*%/ }).waitFor();
-  assert.ok(hits.includes('synology-resume'), 'le résumé du NAS affiche les mesures de sa propre route');
-
-  await panneau.getByRole('button', { name: 'Fermer' }).click();
-  meteoDemo = true;
-  await page.evaluate(async () => {
-    await Promise.all((await navigator.serviceWorker.getRegistrations()).map(registration => registration.unregister()));
-    await Promise.all((await caches.keys()).map(key => caches.delete(key)));
-  });
-  await page.reload();
-  await page.locator('body.session-ouverte').waitFor();
-  await page.locator('#points button.point:not(.nouvelle)').nth(2).click();
-  await page.locator('#cadenas').click();
-  await page.locator('.menu-pinceau').click();
-  await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
-  await panneau.getByRole('button', { name: /^Météo :/ }).click();
-  const slideMeteoDemo = panneau.locator('.galerie-slide[aria-hidden="false"]');
-  await slideMeteoDemo.locator('[role=status]').filter({ hasText: /^Indisponible$/ }).waitFor();
-  assert.ok(meteoDemoLue, 'la fixture de démonstration a bien été demandée');
-  assert.doesNotMatch(await slideMeteoDemo.innerText(), /Source de démonstration|99°/,
-    'la Météo de démonstration est écartée sans exposer de fausses valeurs');
-  meteoDemo = false;
-
-  const lignesActuelles = panneau.locator('.galerie-ligne');
-  const nomsActuels = await lignesActuelles.allTextContents();
-  const autreGroupe = nomsActuels.findIndex(nom => !nom.includes('Conteneurs'));
-  assert.notEqual(autreGroupe, -1, 'un autre groupe permet de vérifier le nettoyage');
-  const lecturesAvantChangement = hits.filter(hit => hit === 'conteneurs-resume').length;
-  await lignesActuelles.nth(autreGroupe).click();
-  await page.waitForTimeout(5_200);
-  assert.equal(hits.filter(hit => hit === 'conteneurs-resume').length, lecturesAvantChangement,
-    'changer de groupe arrête toute nouvelle lecture de l’aperçu conteneurs');
-
-  const groupeConteneurs = nomsActuels.findIndex(nom => nom.includes('Conteneurs'));
-  await lignesActuelles.nth(groupeConteneurs).click();
-  await panneau.locator('.galerie-piste').evaluate(element => element.scrollTo({ left: element.clientWidth, behavior: 'instant' }));
-  await panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-widget-apercu')
-    .getByText('13 / 13', { exact: true }).waitFor({ timeout: 7_000 });
-  const lecturesAvantFermeture = hits.filter(hit => hit === 'conteneurs-resume').length;
-  await panneau.getByRole('button', { name: 'Fermer' }).click();
-  await page.waitForTimeout(5_200);
-  assert.equal(hits.filter(hit => hit === 'conteneurs-resume').length, lecturesAvantFermeture,
-    'fermer le panneau arrête les lectures de l’aperçu');
-
-  const idPage = 'page-3-suite';
-  const bureau = page.locator(`[data-page-id="${idPage}"]`);
-  const ouvrirPage = async () => {
-    const index = await bureau.getAttribute('data-p');
-    await page.locator(`#points button[data-page-cible="${index}"]`).click();
-  };
-  await ouvrirPage();
-  await page.locator('.menu-pinceau').click();
-  await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
-  const ajouter = async cartePlacee => {
-    assert.equal(await cartePlacee.count(), 0, 'la carte est absente de la page avant l’ajout');
-    await panneau.getByRole('button', { name: 'Ajouter le widget', exact: true }).click();
-    // L’ajout d’un conteneur reconstruit la galerie et remplace son message de statut.
-    await cartePlacee.waitFor({ state: 'attached' });
-    const id = await cartePlacee.getAttribute('data-id');
-    assert.ok(id, 'la carte placée a un identifiant dans la disposition');
-    return id;
-  };
-  const releverSante = async carte => {
-    await carte.getByText('Docker · Hôte de santé fictif', { exact: true }).waitFor();
-    const lignes = carte.locator('.sante-liste li');
-    await lignes.first().getByText('fixture-conteneur-1 · Sain', { exact: true }).waitFor();
-    await lignes.first().getByText('Âge : 1 h', { exact: true }).waitFor();
-    await lignes.nth(12).waitFor();
-    const releve = await lignes.allTextContents();
-    assert.equal(releve.length, 13);
-    return { titre: await carte.locator('h3').textContent(), releve };
-  };
-  const releverQbit = async carte => {
-    const cpu = carte.locator('.mesures-conteneur .metrique-cpu');
-    const debit = carte.locator('.liste-api .metrique');
-    await cpu.getByText('47 %', { exact: true }).waitFor();
-    await debit.getByText('734 Ko/s', { exact: true }).waitFor();
-    assert.equal(await debit.locator('.lib').textContent(), 'Débit descendant');
-    return {
-      titre: await carte.locator('h3').textContent(),
-      docker: await carte.locator('.mesures-conteneur .metrique').allTextContents(),
-      service: await debit.allTextContents(),
+    const choisirTaille = async (taille, attente, texte = false) => {
+      await panneau.getByRole('button', { name: taille, exact: true }).click();
+      const slide = panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-widget-apercu');
+      await (texte ? slide.getByText(attente, { exact: true }) : slide.locator(attente)).waitFor({ timeout: 7_000 });
     };
-  };
-  await panneau.getByRole('button', { name: 'Conteneurs : 2 widgets', exact: true }).click();
-  await panneau.getByRole('button', { name: 'Widget suivant' }).click();
-  await choisirTaille('Énorme', '.sante-liste li:nth-child(13)');
-  const sante = await releverSante(actif.locator('.sante-conteneurs'));
-  const idSante = await ajouter(bureau.locator('.sante-conteneurs[data-type="widget"]'));
+    await choisirTaille('Moyen', 'Tout est en service', true);
+    await choisirTaille('Grand', '.sante-liste li:nth-child(13)');
+    await assert.equal(await panneau.locator('.galerie-slide[aria-hidden="false"] .sante-liste li').count(), 13);
+    await choisirTaille('Énorme', '.sante-liste li:nth-child(13)');
+    await assert.equal(await panneau.locator('.galerie-slide[aria-hidden="false"] .sante-liste li').count(), 13);
+    assert.equal(hits.filter(hit => hit === 'conteneurs-resume').length, 1,
+      'les changements de taille réutilisent le relevé récent');
 
-  await panneau.getByRole('button', { name: /^qBittorrent :/ }).click();
-  await choisirTaille('Grand', '.liste-api');
-  const qbit = await releverQbit(actif.locator('.conteneur'));
-  const idQbit = await ajouter(bureau.locator('.conteneur[data-type="widget"][data-id^="ctr-qbittorrent"]'));
-  await panneau.getByRole('button', { name: 'Fermer', exact: true }).click();
+    await panneau.getByRole('button', { name: /^Xbox :/ }).click();
+    await actif.getByText('Profil de la source', { exact: true }).waitFor();
+    assert.ok(hits.includes('xbox'), 'le profil Xbox provient de la route du compte');
+    for (const taille of ['Moyen', 'Grand', 'Énorme']) {
+      await choisirTaille(taille, '731', true);
+      assert.doesNotMatch(await actif.innerText(), /démo|circuit nocturne/i);
+    }
+    await panneau.getByRole('button', { name: /^PlayStation :/ }).click();
+    const slideConsole = panneau.locator('.galerie-slide[aria-hidden="false"]');
+    await slideConsole.locator('[role=status]').filter({ hasText: /^Indisponible$/ }).waitFor();
+    assert.doesNotMatch(await slideConsole.innerText(), /inventé|joueur de démo|circuit nocturne/i,
+      'la galerie écarte aussi une démonstration renvoyée par une API');
+    await panneau.getByRole('button', { name: /^Météo :/ }).click();
+    const slideMeteo = panneau.locator('.galerie-slide[aria-hidden="false"]');
+    await slideMeteo.locator('.m-temp').filter({ hasText: '17°' }).waitFor();
+    assert.ok(hits.includes('meteo'), 'la Météo de la galerie lit une réponse identifiable de sa source');
+    assert.equal(await slideMeteo.locator('.m-ville-nom').innerText(), 'Paris');
+    await panneau.getByRole('button', { name: /^Disques :/ }).click();
+    const slideDisques = panneau.locator('.galerie-slide[aria-hidden="false"]');
+    await slideDisques.locator('.baies .baie').nth(7).waitFor();
+    assert.equal(await slideDisques.locator('.baies .baie').count(), 8, 'les huit baies sont rendues');
+    assert.match(await slideDisques.locator('.baies .baie').nth(7).getAttribute('aria-label'), /Erreur/,
+      'la baie fictive en panne reste identifiable au clavier');
+    assert.ok(hits.includes('disques-nexus'), 'les baies du widget Disques proviennent de sa route privée avec des données fictives');
 
-  const sauvegarde = page.waitForResponse(r =>
-    r.url() === origine + '/admin/api/disposition' && r.request().method() === 'PUT');
-  await page.locator('#barre').getByRole('button', { name: 'Terminer', exact: true }).click();
-  const reponse = await sauvegarde;
-  assert.equal(reponse.status(), 200, 'la disposition est enregistrée par le parcours ordinaire');
-  const enregistree = await reponse.json();
-  const placements = enregistree.pages.find(p => p.id === idPage).elements.filter(e => e.type === 'widget');
-  const santePlacee = placements.find(e => e.id === idSante);
-  const qbitPlace = placements.find(e => e.id === idQbit);
-  assert.deepEqual([santePlacee?.w, santePlacee?.h], [4, 6]);
-  assert.deepEqual([qbitPlace?.w, qbitPlace?.h], [4, 4]);
-  assert.equal(enregistree.widgets[idSante].type, 'prive-conteneurs-sante');
-  assert.equal(enregistree.widgets[idQbit].type, 'prive-conteneur');
-  assert.equal(enregistree.widgets[idQbit].config.conteneur, 'qbittorrent');
-  assert.equal(enregistree.widgets[idQbit].config.service, 'qbittorrent');
+    await panneau.getByRole('button', { name: 'Widget suivant' }).click();
+    await slideDisques.getByText('Disques Synology', { exact: true }).first().waitFor();
+    const baiesNas = slideDisques.locator('.synology-baies');
+    await baiesNas.locator('.baie.attention').waitFor();
+    assert.ok(hits.includes('synology-baies'));
+    assert.equal(await baiesNas.locator('.baie.vide').count(), 7);
+    assert.match(await baiesNas.locator('.baie.attention').getAttribute('aria-label'), /Disque témoin/);
+    assert.match(await baiesNas.locator('.baie.attention').getAttribute('aria-label'), /36 °C/);
 
-  await page.locator('#barre').waitFor({ state: 'detached' });
-  await page.reload();
-  await page.locator('body.session-ouverte').waitFor();
-  await ouvrirPage();
-  const surBureau = id => bureau.locator(`[data-id="${id}"]`);
-  assert.deepEqual(await releverSante(surBureau(idSante)), sante, 'la Santé placée affiche le même relevé');
-  assert.deepEqual(await releverQbit(surBureau(idQbit)), qbit, 'le conteneur placé affiche les mêmes mesures Docker et API');
+    await panneau.getByRole('button', { name: /^Synology :/ }).click();
+    const resumeNas = slideDisques.locator('[data-variante="synology-resume"]');
+    await resumeNas.locator('dd').filter({ hasText: /37\s*%/ }).waitFor();
+    assert.ok(hits.includes('synology-resume'), 'le résumé du NAS affiche les mesures de sa propre route');
+
+    await panneau.getByRole('button', { name: 'Fermer' }).click();
+    meteoDemo = true;
+    await page.evaluate(async () => {
+      await Promise.all((await navigator.serviceWorker.getRegistrations()).map(registration => registration.unregister()));
+      await Promise.all((await caches.keys()).map(key => caches.delete(key)));
+    });
+    await page.reload();
+    await page.locator('body.session-ouverte').waitFor();
+    await page.locator('#points button.point:not(.nouvelle)').nth(2).click();
+    await page.locator('#cadenas').click();
+    await page.locator('.menu-pinceau').click();
+    await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
+    await panneau.getByRole('button', { name: /^Météo :/ }).click();
+    const slideMeteoDemo = panneau.locator('.galerie-slide[aria-hidden="false"]');
+    await slideMeteoDemo.locator('[role=status]').filter({ hasText: /^Indisponible$/ }).waitFor();
+    assert.ok(meteoDemoLue, 'la fixture de démonstration a bien été demandée');
+    assert.doesNotMatch(await slideMeteoDemo.innerText(), /Source de démonstration|99°/,
+      'la Météo de démonstration est écartée sans exposer de fausses valeurs');
+    meteoDemo = false;
+
+    const lignesActuelles = panneau.locator('.galerie-ligne');
+    const nomsActuels = await lignesActuelles.allTextContents();
+    const autreGroupe = nomsActuels.findIndex(nom => !nom.includes('Conteneurs'));
+    assert.notEqual(autreGroupe, -1, 'un autre groupe permet de vérifier le nettoyage');
+    const lecturesAvantChangement = hits.filter(hit => hit === 'conteneurs-resume').length;
+    await lignesActuelles.nth(autreGroupe).click();
+    await page.waitForTimeout(5_200);
+    assert.equal(hits.filter(hit => hit === 'conteneurs-resume').length, lecturesAvantChangement,
+      'changer de groupe arrête toute nouvelle lecture de l’aperçu conteneurs');
+
+    const groupeConteneurs = nomsActuels.findIndex(nom => nom.includes('Conteneurs'));
+    await lignesActuelles.nth(groupeConteneurs).click();
+    await panneau.locator('.galerie-piste').evaluate(element => element.scrollTo({ left: element.clientWidth, behavior: 'instant' }));
+    await panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-widget-apercu')
+      .getByText('13 / 13', { exact: true }).waitFor({ timeout: 7_000 });
+    const lecturesAvantFermeture = hits.filter(hit => hit === 'conteneurs-resume').length;
+    await panneau.getByRole('button', { name: 'Fermer' }).click();
+    await page.waitForTimeout(5_200);
+    assert.equal(hits.filter(hit => hit === 'conteneurs-resume').length, lecturesAvantFermeture,
+      'fermer le panneau arrête les lectures de l’aperçu');
+
+    const idPage = 'page-3-suite';
+    const bureau = page.locator(`[data-page-id="${idPage}"]`);
+    const ouvrirPage = async () => {
+      const index = await bureau.getAttribute('data-p');
+      await page.locator(`#points button[data-page-cible="${index}"]`).click();
+    };
+    await ouvrirPage();
+    await page.locator('.menu-pinceau').click();
+    await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
+    const ajouter = async cartePlacee => {
+      assert.equal(await cartePlacee.count(), 0, 'la carte est absente de la page avant l’ajout');
+      await panneau.getByRole('button', { name: 'Ajouter le widget', exact: true }).click();
+      // L’ajout d’un conteneur reconstruit la galerie et remplace son message de statut.
+      await cartePlacee.waitFor({ state: 'attached' });
+      const id = await cartePlacee.getAttribute('data-id');
+      assert.ok(id, 'la carte placée a un identifiant dans la disposition');
+      return id;
+    };
+    const releverSante = async carte => {
+      await carte.getByText('Docker · Hôte de santé fictif', { exact: true }).waitFor();
+      const lignes = carte.locator('.sante-liste li');
+      await lignes.first().getByText('fixture-conteneur-1 · Sain', { exact: true }).waitFor();
+      await lignes.first().getByText('Âge : 1 h', { exact: true }).waitFor();
+      await lignes.nth(12).waitFor();
+      const releve = await lignes.allTextContents();
+      assert.equal(releve.length, 13);
+      return { titre: await carte.locator('h3').textContent(), releve };
+    };
+    const releverQbit = async carte => {
+      const cpu = carte.locator('.mesures-conteneur .metrique-cpu');
+      const debit = carte.locator('.liste-api .metrique');
+      await cpu.getByText('47 %', { exact: true }).waitFor();
+      await debit.getByText('734 Ko/s', { exact: true }).waitFor();
+      assert.equal(await debit.locator('.lib').textContent(), 'Débit descendant');
+      return {
+        titre: await carte.locator('h3').textContent(),
+        docker: await carte.locator('.mesures-conteneur .metrique').allTextContents(),
+        service: await debit.allTextContents(),
+      };
+    };
+    await panneau.getByRole('button', { name: 'Conteneurs : 2 widgets', exact: true }).click();
+    await panneau.getByRole('button', { name: 'Widget suivant' }).click();
+    await choisirTaille('Énorme', '.sante-liste li:nth-child(13)');
+    const sante = await releverSante(actif.locator('.sante-conteneurs'));
+    const idSante = await ajouter(bureau.locator('.sante-conteneurs[data-type="widget"]'));
+
+    await panneau.getByRole('button', { name: /^qBittorrent :/ }).click();
+    await choisirTaille('Grand', '.liste-api');
+    const qbit = await releverQbit(actif.locator('.conteneur'));
+    const idQbit = await ajouter(bureau.locator('.conteneur[data-type="widget"][data-id^="ctr-qbittorrent"]'));
+    await panneau.getByRole('button', { name: 'Fermer', exact: true }).click();
+
+    const sauvegarde = page.waitForResponse(r =>
+      r.url() === origine + '/admin/api/disposition' && r.request().method() === 'PUT');
+    await page.locator('#barre').getByRole('button', { name: 'Terminer', exact: true }).click();
+    const reponse = await sauvegarde;
+    assert.equal(reponse.status(), 200, 'la disposition est enregistrée par le parcours ordinaire');
+    const enregistree = await reponse.json();
+    const placements = enregistree.pages.find(p => p.id === idPage).elements.filter(e => e.type === 'widget');
+    const santePlacee = placements.find(e => e.id === idSante);
+    const qbitPlace = placements.find(e => e.id === idQbit);
+    assert.deepEqual([santePlacee?.w, santePlacee?.h], [4, 6]);
+    assert.deepEqual([qbitPlace?.w, qbitPlace?.h], [4, 4]);
+    assert.equal(enregistree.widgets[idSante].type, 'prive-conteneurs-sante');
+    assert.equal(enregistree.widgets[idQbit].type, 'prive-conteneur');
+    assert.equal(enregistree.widgets[idQbit].config.conteneur, 'qbittorrent');
+    assert.equal(enregistree.widgets[idQbit].config.service, 'qbittorrent');
+
+    await page.locator('#barre').waitFor({ state: 'detached' });
+    await page.reload();
+    await page.locator('body.session-ouverte').waitFor();
+    await ouvrirPage();
+    const surBureau = id => bureau.locator(`[data-id="${id}"]`);
+    assert.deepEqual(await releverSante(surBureau(idSante)), sante, 'la Santé placée affiche le même relevé');
+    assert.deepEqual(await releverQbit(surBureau(idQbit)), qbit, 'le conteneur placé affiche les mêmes mesures Docker et API');
+  }
   assert.deepEqual(erreurs, [], 'aucune erreur navigateur');
 
   assert.equal((await fetch(publique + '/admin/api/prive/conteneurs-resume')).status, 404,
     'le rôle public ne reçoit pas les données privées de conteneurs');
-  console.log('OK · sources de la galerie et parité après placement et rechargement pour Santé des conteneurs et qBittorrent.');
+  if (!geometrie) console.log('OK · sources de la galerie et parité après placement et rechargement pour Santé des conteneurs et qBittorrent.');
 } finally {
   await navigateur.close();
   await Promise.all([new Promise(resolve => application.admin.close(resolve)), new Promise(resolve => application.publique.close(resolve))]);

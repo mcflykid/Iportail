@@ -10,8 +10,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { creerCentreNotifications } from '../../../server/supervision/centre-notifications.js';
+import { jourCivil } from '../../../web/public/region.js';
 import { ouvrirChromium } from '../../../outils/banc/chromium.mjs';
 import { chromiumPourTests } from '../../../outils/navigateur.mjs';
+import { grouper } from '../portail/notifications-modele.js';
 
 const chromium = await chromiumPourTests();
 const MINUTE = 60_000, HEURE = 60 * MINUTE;
@@ -20,13 +22,19 @@ function semer(dossier, maintenant) {
   const db = new DatabaseSync(join(dossier, 'supervision.sqlite'));
   try {
     const depot = creerCentreNotifications(db);
+    // Midi UTC de la veille laisse les deux piles dans le même jour civil à Paris.
+    const hier = new Date(`${jourCivil(maintenant, 'Europe/Paris')}T12:00:00Z`);
+    hier.setUTCDate(hier.getUTCDate() - 1);
     const ajouter = (type, gravite, decalage, extra = {}) => depot.ajouter({ type, variante: 'incident', gravite, date: maintenant - decalage, banniere: false, ...extra });
     depot.importerAnycubic([{ cle: 'a'.repeat(64), resultat: 'terminee',
-      date: new Date(maintenant - 4 * MINUTE).toISOString() }], maintenant, {});
+      date: new Date(maintenant).toISOString() }], maintenant, {});
     ajouter('refus', 'avertissement', 8 * MINUTE, { discord: 'nexus' });
-    ajouter('synology', 'avertissement', 28 * MINUTE, { discord: 'pause' });
-    ajouter('synology', 'avertissement', 50 * MINUTE, { discord: 'nexus' });
-    for (const [i, gravite] of ['info', 'critique', 'info', 'avertissement'].entries()) ajouter('conteneurs', gravite, (44 + i * 90) * MINUTE, { discord: 'nexus-logs' });
+    const decalageHier = maintenant - hier.getTime();
+    ajouter('synology', 'avertissement', decalageHier + 28 * MINUTE, { discord: 'pause' });
+    ajouter('synology', 'avertissement', decalageHier + 50 * MINUTE, { discord: 'nexus' });
+    for (const [i, gravite] of ['info', 'critique', 'info', 'avertissement'].entries()) {
+      ajouter('conteneurs', gravite, decalageHier + (44 + i * 90) * MINUTE, { discord: 'nexus-logs' });
+    }
     ajouter('vpn', 'info', 4 * HEURE, { variante: 'retabli', discord: 'nexus-logs' });
     ajouter('vigilance', 'avertissement', 8 * HEURE, { discord: 'nexus' });
     ajouter('memoire', 'avertissement', 9 * HEURE, { masquee: true, discord: 'aucun' });
@@ -39,6 +47,23 @@ function semer(dossier, maintenant) {
     db.prepare('INSERT OR REPLACE INTO pauses_notifications VALUES (?, ?)').run('stockage', maintenant + 2 * HEURE);
   } finally { db.close(); }
 }
+
+test('la fixture Notifications peuple aujourd’hui et hier, même à 00 h 01 à Paris', async (t) => {
+  for (const heure of ['00:01', '14:30']) {
+    await t.test(heure, async (t) => {
+      const maintenant = Date.parse(`2026-12-04T${heure}:00+01:00`);
+      const dossier = await mkdtemp(join(tmpdir(), 'notifications-fixture-'));
+      t.after(() => rm(dossier, { recursive: true, force: true }));
+      semer(dossier, maintenant);
+      const db = new DatabaseSync(join(dossier, 'supervision.sqlite'));
+      try {
+        const jours = grouper(creerCentreNotifications(db).historique(maintenant), maintenant, 'Europe/Paris');
+        assert.deepEqual(jours.slice(0, 2).map((jour) => jour.titre), ['Aujourd’hui', 'Hier']);
+        assert.ok(jours.flatMap((jour) => jour.piles).filter((pile) => pile.entrees.length > 1).length >= 2);
+      } finally { db.close(); }
+    });
+  }
+});
 
 test('l’app Notifications tient sur un écran en tablette et bureau, et se parcourt en compact', { skip: !chromium, timeout: 120_000 }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'notifications-rendu-'));

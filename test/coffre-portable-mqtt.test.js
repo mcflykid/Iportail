@@ -64,7 +64,7 @@ test('transfère le profil et le lot MQTT en une écriture et sans charger l’A
   }
 });
 
-test('parcours complet fictif : compte Atelier, redémarrage, matériel v2, lecteur et Maison', async t => {
+test('restauration fictive du compte Atelier puis du compte avec matériel MQTT', async t => {
   const racine = await mkdtemp(join(tmpdir(), 'iportail-parcours-atelier-v2-'));
   t.after(() => rm(racine, { recursive: true, force: true }));
   const phrase = 'Phrase fictive pour le parcours Atelier complet';
@@ -82,6 +82,37 @@ test('parcours complet fictif : compte Atelier, redémarrage, matériel v2, lect
   canal.emit('data', Buffer.from(JSON.stringify({ compte }) + '\n'));
   assert.deepEqual(messages[1], { ok: true });
   canal.destroy();
+
+  await t.test('compte seul : enregistré, connexion non vérifiée', async () => {
+    const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase);
+    const volume = join(racine, 'volume-compte-seul');
+    const transfert = creerPortabiliteCoffre(ouvrir(volume), {});
+    const plan = await transfert.apercu(archive, phrase);
+    assert.deepEqual(plan.ajouts, [CLE_COMPTE_ATELIER3D]);
+    await transfert.importer(archive, phrase, plan.empreinte);
+
+    const relu = ouvrir(volume);
+    assert.equal(relu.compteAtelier3d.lire(), compte);
+    assert.equal(relu.materielAtelier3d.relire(), null);
+    const envLecteur = await materialiserPourLecteur(racine, relu.materielAtelier3d.relire(), cheminsMateriel(volume, {}));
+    await assert.rejects(lstat(envLecteur.ANYCUBIC_CLIENT_FILE), { code: 'ENOENT' });
+    await assert.rejects(lstat(envLecteur.ANYCUBIC_MQTT_DIR), { code: 'ENOENT' });
+
+    const etat = qualifierEtat({
+      compte_associe: Boolean(relu.compteAtelier3d.lire()), profil: 'materiel_client_absent',
+      etat: 'materiel_client_absent', mqtt: 'non_tente',
+      connexion: { compte: 'non_verifie', flux: 'indisponible', dernier_rapport_mqtt: null },
+      imprimante: null, camera_disponible: false, machine: {}, ace: { boitiers: [] },
+    });
+    assert.equal(etat.compte_associe, true);
+    assert.equal(etat.connexion.compte, 'non_verifie');
+    assert.equal(etat.etat, 'materiel_client_absent');
+    assert.equal(etat.connexion.dernier_rapport_mqtt, null);
+    assert.equal(etat.imprimante, null);
+    assert.equal(etat.camera_disponible, false);
+    assert.deepEqual(etat.machine, {});
+    assert.deepEqual(etat.ace.boitiers, []);
+  });
 
   // Le matériel fictif représente les fichiers fournis par l’utilisateur, sans appel constructeur.
   source.materielAtelier3d.ecrire(materiel);
@@ -115,12 +146,44 @@ test('parcours complet fictif : compte Atelier, redémarrage, matériel v2, lect
   }
   assert.equal((await lstat(envLecteur.ANYCUBIC_MQTT_DIR)).mode & 0o777, 0o700);
 
-  // Maison lit ces champs sur atelier3d/etat; le statut est une réponse synthétique du lecteur.
-  const etatMaison = qualifierEtat({ etat: 'disponible', mqtt: 'mqtt_connecte', profil: 'profil_disponible',
-    imprimante: 'imprimante-fictive', camera_disponible: true, machine: {}, ace: { boitiers: [] } });
-  assert.equal(etatMaison.imprimante, 'imprimante-fictive');
-  assert.equal(etatMaison.camera_disponible, true);
-  assert.equal(etatMaison.mqtt, 'mqtt_connecte');
+  // Réponse synthétique du lecteur après un relevé Cloud et un rapport MQTT partiel.
+  const instant = '2026-11-30T12:05:00.000Z';
+  const mqtt = valeur => ({ valeur, source: 'cloud_mqtt', horodatage: instant });
+  const brut = {
+    compte_associe: Boolean(apresImport.compteAtelier3d.lire()),
+    etat: 'disponible', mqtt: 'mqtt_connecte', profil: 'profil_disponible',
+    connexion: { compte: 'session_obtenue', flux: 'actif', dernier_rapport_mqtt: instant },
+    imprimante: 'imprimante-fictive', camera_disponible: true,
+    machine: { buse_c: { valeur: 22, source: 'cloud_http', horodatage: instant } },
+    ace: { boitiers: [{ modele: 'ACE 2 Pro', mesures: { humidite_pct: mqtt(0) }, emplacements: [
+      { numero: 1, mesures: { quantite_pct: mqtt(0) } },
+      { numero: 2, mesures: { matiere: mqtt('PETG') } },
+      { numero: 3, mesures: { matiere: { ...mqtt('ASA'), horodatage: '2026-11-30T11:55:00.000Z' } } },
+      { numero: 4, mesures: {} },
+    ] }] },
+  };
+  const maintenant = Date.parse(instant);
+  const etat = qualifierEtat(brut, maintenant);
+  assert.equal(etat.compte_associe, true);
+  assert.equal(etat.connexion.compte, 'session_obtenue');
+  assert.equal(etat.connexion.dernier_rapport_mqtt, instant);
+  assert.equal(etat.imprimante, 'imprimante-fictive');
+  assert.equal(etat.camera_disponible, true);
+  assert.equal(etat.mqtt, 'mqtt_connecte');
+  assert.equal(etat.machine.buse_c.fraicheur, 'fraiche');
+  const [ace] = etat.ace.boitiers;
+  assert.equal(ace.modele, 'ACE 2 Pro');
+  assert.deepEqual(ace.mesures.humidite_pct, { ...mqtt(0), age_s: 0, fraicheur: 'fraiche' });
+  assert.deepEqual(ace.emplacements.map(slot => slot.numero), [1, 2, 3, 4]);
+  const [premier, deuxieme, troisieme, quatrieme] = ace.emplacements;
+  assert.equal(premier.mesures.quantite_pct.valeur, 0);
+  assert.equal(premier.mesures.quantite_pct.fraicheur, 'fraiche');
+  assert.equal(deuxieme.mesures.matiere.fraicheur, 'fraiche');
+  assert.equal(Object.hasOwn(deuxieme.mesures, 'quantite_pct'), false);
+  assert.equal(troisieme.mesures.matiere.fraicheur, 'ancienne');
+  assert.deepEqual(quatrieme.mesures, {});
+  const coupe = qualifierEtat({ ...brut, mqtt: 'mqtt_refuse' }, maintenant);
+  assert.equal(coupe.ace.boitiers[0].emplacements[0].mesures.quantite_pct.fraicheur, 'archive');
   const coffreBrut = await readFile(chemins.coffre, 'utf8');
   assert.doesNotMatch(coffreBrut, /profil-fictif-transfert-mqtt|octets-mqtt-fictifs|mot-de-passe-fictif/);
   assert.doesNotMatch(archive, /profil-fictif-transfert-mqtt|octets-mqtt-fictifs|mot-de-passe-fictif/);

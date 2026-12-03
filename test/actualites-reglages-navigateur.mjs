@@ -121,6 +121,7 @@ try {
   const origine = 'http://127.0.0.1:' + (application.admin.address()?.port ?? 8081);
   const scenarios = [
     [1920, 1080, 'light'], [1920, 1080, 'dark'], [1080, 1920, 'light'], [1080, 1920, 'dark'],
+    [820, 1180, 'light'], [820, 1180, 'dark'],
     [390, 844, 'light'], [390, 844, 'dark'],
   ];
   for (const [largeur, hauteur, theme] of scenarios) {
@@ -129,7 +130,7 @@ try {
       ? chromium.launch({ executablePath: process.env.CHROMIUM_BIN, args: argumentsChromium() })
       : webkit.launch());
     const contexte = await navigateur.newContext({
-      viewport: { width: largeur, height: hauteur }, colorScheme: theme, reducedMotion: 'reduce', hasTouch: largeur < 600,
+      viewport: { width: largeur, height: hauteur }, colorScheme: theme, reducedMotion: 'reduce', hasTouch: largeur <= 820,
     });
     try {
       const page = await contexte.newPage();
@@ -208,8 +209,37 @@ try {
       assert.equal(await body.evaluate((e) => e.classList.contains('sombre')), theme === 'dark');
       await lancer();
       await expect(article).toBeVisible();
-      await rubriques();
-      await app.getByRole('navigation').getByRole('button', { name: 'Nature' }).click();
+      const navigation = app.getByRole('navigation', { name: 'Navigation des actualités' });
+      const nature = navigation.getByRole('button', { name: 'Nature', exact: true });
+      if (largeur <= 820) {
+        const declencheur = app.getByRole('button', { name: '‹ Rubriques', exact: true });
+        const titreListe = app.getByRole('heading', { name: 'Nature', exact: true });
+        const requeteNature = (url) => url.pathname === urlAPI + 'articles' && url.searchParams.get('categorie') === 'Nature';
+        await page.route(requeteNature, (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
+
+        await declencheur.press('Enter');
+        await expect(navigation.getByRole('button', { name: 'Aujourd’hui', pressed: true })).toBeFocused();
+        await nature.press('Enter');
+        await expect(app.getByRole('status')).toHaveText('Articles indisponibles.');
+        await app.getByRole('button', { name: 'Réessayer', exact: true }).press('Enter');
+        await expect(titreListe).toBeFocused();
+        await expect(article).toBeVisible();
+
+        await article.press('Enter');
+        await expect(lecteur.getByRole('heading', { name: 'Balades sur le littoral' })).toBeFocused();
+        await lecteur.getByRole('button', { name: 'Retour aux articles', exact: true }).press('Enter');
+        await expect(titreListe).toBeVisible();
+        await expect(article).toBeFocused();
+        await declencheur.press('Enter');
+        await expect(nature).toHaveAttribute('aria-pressed', 'true');
+        await expect(nature).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(navigation).toBeHidden();
+        await expect(declencheur).toBeFocused();
+      } else {
+        await rubriques();
+        await nature.click();
+      }
       await rubriques();
       await app.getByRole('navigation').getByRole('button', { name: 'Littoral' }).click();
       await rubriques();
