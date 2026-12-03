@@ -269,12 +269,12 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
           anomalies.push(...pb.map(v=>'conteneurs : '+v));
           await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
           await evaluer("fenetreTemoin.ouvrir('langue')");
-          await attendre(`!!document.querySelector('#reglages[open] select[aria-label="Fuseau horaire"]')`);
+          await attendre(`!!document.querySelector('#reglages[open] button[aria-label="Fuseau horaire : Europe/Paris"]')`);
           const region = await evaluer(`(() => {
-            const select=document.querySelector('#reglages select[aria-label="Fuseau horaire"]');
-            const dialogue=document.querySelector('#reglages');
-            const rect=select.getBoundingClientRect(), zone=dialogue.getBoundingClientRect();
-            return select.value==='Europe/Paris' && rect.width>0 && rect.right<=zone.right+1;
+            const bouton = document.querySelector('#reglages button[aria-label="Fuseau horaire : Europe/Paris"]');
+            const dialogue = document.querySelector('#reglages');
+            const rect = bouton.getBoundingClientRect(), zone = dialogue.getBoundingClientRect();
+            return rect.width > 0 && rect.right <= zone.right + 1;
           })()`);
           if (!region) anomalies.push('Réglages de langue et fuseau');
           await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
