@@ -21,11 +21,13 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
   const series = ['SanDisk', 'Disque de secours', 'Disque de travail', 'Archive'].map(nom => ({ nom, unite: 'o/s' }));
   const points = Array.from({ length: 8 }, (_, i) => ({ date: Date.UTC(2026,10,24,i), valeurs: [23841,454322,89999999,675432].map(v => v * (i + 1)) }));
   let lecturesEtat = 0;
+  let synologyEnPanne = false;
   app.admin.on('request', (req, res) => {
     const json = data => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
     if (req.url === '/temoin') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
       '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/infobulles-disques.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><body><main id="temoin"></main></body></html>');
     if (req.url === '/api/vitrine/' + 'a'.repeat(24)) return json(presenterVitrine({type:'prive-conteneur'}, {cpuPct:18,memoirePct:24}));
+    if (synologyEnPanne && req.url === '/admin/api/prive/serveur/synology/baies') return res.writeHead(503).end();
     if (req.url.startsWith('/admin/api/prive/serveur/synology')) return json({
       titre:'Synology DS1813+', mesures:[], disques:[
         {position:1,modele:'WD Red Plus',etat:'ok',temperature:35},
@@ -330,6 +332,33 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
           assert.deepEqual([...anomalies,...erreurs,...echecs],[],width+'×'+height+' '+theme);
         }
       }
+      synologyEnPanne = true;
+      await evaluer(`(async () => {
+        const url = performance.getEntriesByType('resource').find((r) => new URL(r.name).pathname === '/app/rafraichissement.js').name;
+        (await import(url)).viderSourcesPrivees();
+        const { equipementSynology } = await import('/app/widgets-maison.js');
+        const pages = document.createElement('main');
+        pages.id = 'pages';
+        const carte = equipementSynology({ label: 'Disques · Synology', config: { source: 'synology' } }, { w: 4, h: 2 });
+        carte.id = 'synology-en-panne';
+        carte.style.cssText = 'position:fixed;left:8px;top:8px;width:364px;height:172px';
+        document.body.append(pages);
+        pages.append(carte);
+      })()`);
+      await attendre("document.querySelector('#synology-en-panne [role=status]')?.textContent === 'Indisponible'");
+      const message = await evaluer(`(() => {
+        const carte = document.querySelector('#synology-en-panne');
+        const zone = carte.getBoundingClientRect();
+        const titre = carte.querySelector('header').getBoundingClientRect();
+        const texte = document.createRange();
+        texte.selectNodeContents(carte.querySelector('[role=status]'));
+        const r = texte.getBoundingClientRect();
+        return {
+          doublon: carte.querySelector('header').textContent.includes('Indisponible'),
+          decentre: Math.abs((r.left + r.right - zone.left - zone.right) / 2) > 2 || Math.abs((r.top + r.bottom - titre.bottom - zone.bottom) / 2) > 8,
+        };
+      })()`);
+      assert.deepEqual(message, { doublon: false, decentre: false }, 'Synology indisponible ne montre qu’un message centré');
       if (process.env.MESURE_CSS) {
         const { ruleUsage } = await envoyer('CSS.stopRuleUsageTracking');
         const utilisees = new Set(ruleUsage.filter(regle => regle.used).map(r => [r.styleSheetId, r.startOffset, r.endOffset].join(':'))).size;

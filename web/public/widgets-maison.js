@@ -62,7 +62,7 @@ function mesures(lignes) {
 }
 
 function cadre(label, chemin, afficher, {
-  titreRecu = false, diagnostic = null, messageErreur = null, lire = null, conserverRendu = false,
+  titreRecu = false, diagnostic = null, messageErreur = null, lire = null, conserverRendu = false, centrerEtatVide = false,
 } = {}) {
   const etat = el('p', { classe: 'equipement-message', role: 'status', texte: 'Chargement…' });
   const interieur = el('div', { classe: 'equipement-interieur', role: 'region', 'aria-label': label, tabindex: '0' });
@@ -71,6 +71,13 @@ function cadre(label, chemin, afficher, {
     svg('path', { d: 'M5 4h14v6H5zM5 14h14v6H5zM8 7h1M8 17h1' }));
   const noeud = el('article', { classe: 'carte prive-carte conteneur equipement-carte' },
     el('header', {}, el('h3', {}, icone, titre)), interieur, etat);
+  function positionnerEtatVide() {
+    if (!centrerEtatVide) return;
+    const vide = !interieur.childElementCount;
+    noeud.classList.toggle('sans-donnees', vide);
+    etat.classList.toggle('widget-indisponible', vide);
+  }
+  positionnerEtatVide();
   let dernierReleve;
   async function actualiser(lireDonnees) {
     try {
@@ -83,6 +90,7 @@ function cadre(label, chemin, afficher, {
         const details = interieur.querySelector('details');
         if (details) details.open = ouvert;
         dernierReleve = releve;
+        positionnerEtatVide();
       }
       etat.textContent = donnees.demo ? 'Démonstration' : '';
       etat.hidden = !donnees.demo;
@@ -176,7 +184,7 @@ export function equipementSynology(w, it) {
       ...disques,
     ];
     return contenu.length ? contenu : [el('p', { texte: 'Aucun relevé disponible' })];
-  }, { titreRecu: true, conserverRendu: compact });
+  }, { titreRecu: true, conserverRendu: compact, centrerEtatVide: true });
   noeud.classList.add('equipement-synology');
   if (petit) noeud.classList.add('synology-petit');
   else noeud.classList.add('equipement-ligne');
