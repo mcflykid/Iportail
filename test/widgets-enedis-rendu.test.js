@@ -7,6 +7,7 @@ import test from 'node:test';
 import { ouvrirChromium } from '../outils/banc/chromium.mjs';
 import { contraste } from '../outils/banc/mesure-atelier.mjs';
 import { chromiumPourTests } from '../outils/navigateur.mjs';
+import { casCollecteEnedis, creerLecteurEnedisFictif, maintenantEnedis } from './exemples/enedis-detail.mjs';
 
 const chrome = await chromiumPourTests();
 const racine = resolve(new URL('..', import.meta.url).pathname);
@@ -76,6 +77,29 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
   navigateur = await ouvrirChromium(chrome, join(dossier, 'chrome'), origine);
   await navigateur.appeler('Page.navigate', { url: origine + '/temoin' });
   for (let i = 0; i < 100 && !(await navigateur.evaluer('document.querySelectorAll(".widget-enedis").length === 8')); i++) await new Promise((r) => setTimeout(r, 30));
+  await t.test('la sortie du lecteur conserve le Résumé quand la courbe détaillée manque', async (t) => {
+    for (const cas of casCollecteEnedis) await t.test(`HTTP ${cas.statut} · ${cas.nom}`, async () => {
+      const donneesLues = await creerLecteurEnedisFictif(cas)();
+      const rendu = await navigateur.evaluer(`(async () => {
+        const { carteEnedis } = await import('/app/widget-enedis.js');
+        const donnees = ${JSON.stringify(donneesLues)};
+        const format = { w: 4, h: 4, apercu: true, exemple: donnees };
+        const maintenant = () => ${maintenantEnedis};
+        const resume = carteEnedis('Électricité', format, { variante: 'enedis-resume', maintenant });
+        const puissance = carteEnedis('Électricité', format, { variante: 'enedis-courbe', maintenant });
+        return {
+          consommation: resume.querySelector('.enedis-mesure.principale > b')?.textContent,
+          resumeVide: Boolean(resume.querySelector('.enedis-vide')),
+          courbe: Boolean(puissance.querySelector('.enedis-courbe svg path.trait')),
+          messagePuissance: puissance.querySelector('.enedis-corps .enedis-vide')?.textContent ?? null,
+        };
+      })()`);
+      assert.equal(rendu.consommation, '10,0 kWh');
+      assert.equal(rendu.resumeVide, false);
+      assert.equal(rendu.courbe, cas.courbeVisible);
+      assert.equal(rendu.messagePuissance, cas.courbeVisible ? null : 'Courbe horaire indisponible (à activer chez Enedis).');
+    });
+  });
   for (const [largeur, hauteur] of [[1280, 800], [1920, 1080], [834, 1194], [430, 932], [390, 844]]) {
     await navigateur.appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: hauteur, deviceScaleFactor: 1, mobile: largeur < 600 });
     for (let i = 0; i < 100 && !(await navigateur.evaluer('document.querySelectorAll(".widget-enedis").length === 8')); i++) await new Promise((r) => setTimeout(r, 30));
