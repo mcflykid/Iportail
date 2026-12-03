@@ -41,7 +41,7 @@ export function rendreLecture(d, taille, index = 0, changer = null, cheminImage)
     el('button', { type: 'button', 'aria-label': 'Flux précédent', texte: '‹', disabled: i === 0, onclick: (e) => { e.stopPropagation(); changer(i - 1); } }),
     el('span', { classe: 'lec-compteur', role: 'status', 'aria-label': `Flux ${i + 1} sur ${lectures.length}`, texte: `${i + 1} / ${lectures.length}` }),
     el('button', { type: 'button', 'aria-label': 'Flux suivant', texte: '›', disabled: i >= lectures.length - 1, onclick: (e) => { e.stopPropagation(); changer(i + 1); } })) : null;
-  const tete = el('header', { classe: 'lec-tete' }, el('h3', {}, iconeMono('plex'), el('span', { texte: 'Plex activé', title: 'Plex activé' })), total ? el('span', { classe: 'lec-total', texte: total }) : null, nav);
+  const tete = el('header', { classe: 'lec-tete' }, el('h3', {}, iconeMono('plex'), el('span', { texte: 'Plex', title: 'Plex' })), total ? el('span', { classe: 'lec-total', texte: total }) : null, nav);
   if (!lectures.length) return [tete, el('div', { classe: 'lec-repos' }, el('p', { texte: 'Aucune lecture en cours' }), d.demo ? el('small', { texte: 'Données de démonstration' }) : null)];
   return [tete, blocFlux(lectures[i], taille, cheminImage), lectures.length > 1 && taille === 'petit' && !nav ? el('span', { classe: 'lec-autres', texte: `+ ${lectures.length - 1}` }) : null].filter(Boolean);
 }
@@ -79,7 +79,7 @@ export function lectureIOS(w, it) {
       derniere = await lire(); dessiner(); noeud.classList.remove('hors-ligne');
     } catch {
       noeud.classList.add('hors-ligne');
-      // Jamais de données : titre « Plex activé » gardé (il vit dans le corps) et « Indisponible » centré dessous.
+      // Jamais de données : titre « Plex » gardé (il vit dans le corps) et « Indisponible » centré dessous.
       if (!derniere) corps.replaceChildren(rendreLecture({ lectures: [] }, taille, 0, () => {})[0], el('p', { classe: 'equipement-message', texte: 'Indisponible' }));
     }
   }

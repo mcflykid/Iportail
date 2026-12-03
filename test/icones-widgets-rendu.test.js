@@ -85,7 +85,30 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
   // Le widget de lecture n’a d’en-tête qu’une fois ses données reçues : rendu avec des données fictives (aucune lecture en cours).
   assert.equal(await evaluer(`(async () => { const { rendreLecture } = await import('/app/widget-lecture.js');
     const corps = document.querySelector('#pages [data-id="w-lecture"] .lec-corps');
-    corps.replaceChildren(...rendreLecture({ lectures: [], demo: true }, 'moyen')); return !!corps.querySelector('header h3'); })()`), true);
+    corps.replaceChildren(...rendreLecture({ lectures: [], demo: true }, 'moyen')); return corps.querySelector('header h3 span')?.textContent; })()`), 'Plex');
+  await evaluer(`(async () => {
+    const { carteAppareilMultimedia } = await import('/app/widgets-appareils.js');
+    const entreeConnexion = performance.getEntriesByType('resource').find((r) => r.name.includes('/app/connexion.js'));
+    const { setCsrf } = await import(entreeConnexion?.name ?? '/app/connexion.js');
+    const etat = await (await fetch('/admin/api/etat')).json();
+    setCsrf(etat.csrf);
+    const charger = window.fetch;
+    window.fetch = (...args) => String(args[0]).endsWith('/admin/api/prive/service/appletv')
+      ? Promise.resolve(Response.json({ demo: false, telecommande: true, valeurs: [{ libelle: 'État', valeur: 'Veille' }] }))
+      : charger(...args);
+    const carte = carteAppareilMultimedia('Apple TV', 'appletv', { w: 4, h: 2 }, null, '/admin/api/prive/service/appletv');
+    carte.id = 'temoin-appletv';
+    carte.style.cssText = 'position:fixed;inset:10px auto auto 10px;width:280px;height:140px';
+    document.body.prepend(carte);
+  })()`);
+  for (let i = 0; i < 50 && !(await evaluer(`!!document.querySelector('#temoin-appletv .telecommande-raccourci')`)); i++) await pause(40);
+  assert.equal(await evaluer(`(() => {
+    const entete = document.querySelector('#temoin-appletv > header');
+    const bouton = entete.querySelector('.telecommande-raccourci');
+    const etat = entete.querySelector('.appareil-etat');
+    return !!bouton && etat === entete.lastElementChild && bouton.getBoundingClientRect().right <= etat.getBoundingClientRect().left;
+  })()`), true, 'la pastille Apple TV est à droite du bouton de télécommande');
+  await evaluer(`document.querySelector('#temoin-appletv').remove()`);
   for (const theme of ['clair', 'sombre']) {
     await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
     await pause(300);

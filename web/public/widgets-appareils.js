@@ -164,7 +164,7 @@ export function carteAppareilMultimedia(nom, appareil, format, logo, chemin) {
     const titre = texte('En cours', 'Lecture', 'App');
     if (appleTv && !format.apercu && donnees.telecommande === true && !telecommande) {
       telecommande = boutonTelecommande('appletv', { compact: true });
-      if (telecommande) entete.append(telecommande);
+      if (telecommande) entete.insertBefore(telecommande, pastille);
     }
     pastille.dataset.etat = ['En ligne', 'En jeu', 'Console en ligne', 'Allumée', 'Lecture'].includes(statut) ? 'actif'
       : ['Hors ligne', 'Console hors ligne', 'Éteinte'].includes(statut) ? 'hors-ligne'
