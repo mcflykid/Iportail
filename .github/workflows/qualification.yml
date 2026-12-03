@@ -80,8 +80,13 @@ jobs:
           import { totpCode } from './server/auth.js';
 
           const origine = 'http://127.0.0.1:' + process.env.PORTAIL_PORT_ADMIN;
-          const lire = async chemin => (await fetch(origine + chemin)).json();
-          const poster = (chemin, data) => fetch(origine + '/admin/api/' + chemin, {
+          // La recréation de Docker invalide les connexions HTTP ouvertes par la recette.
+          const requete = (chemin, options = {}) => fetch(origine + chemin, {
+            ...options, signal: AbortSignal.timeout(10_000),
+            headers: { ...options.headers, Connection: 'close' },
+          });
+          const lire = async chemin => (await requete(chemin)).json();
+          const poster = (chemin, data) => requete('/admin/api/' + chemin, {
             method: 'POST', headers: { Origin: origine, 'Content-Type': 'application/json' },
             body: JSON.stringify(data),
           });
