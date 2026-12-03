@@ -126,7 +126,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
       el('label', { classe: 'notif-champ' }, picto('loupe'), recherche),
       el('h2', { texte: 'Affichage' }), el('div', { classe: 'notif-groupe' }, affichage),
       el('h2', { texte: 'Gravité' }), niveaux,
-      sources.length ? el('h2', { texte: 'Sources' }) : null, sources.length ? el('div', { classe: 'notif-groupe' }, sources) : null,
+      ...(sources.length ? [el('h2', { texte: 'Sources' }), el('div', { classe: 'notif-groupe' }, sources)] : []),
       el('p', { classe: 'notif-conservation', texte: Number.isFinite(plusAncienne)
         ? `Historique de 7 jours. La plus ancienne notification date du ${dateLongue(plusAncienne)} et sera supprimée le ${dateLongue(plusAncienne + etat.retention)}.`
         : 'Historique de 7 jours : chaque notification est supprimée automatiquement 7 jours après son arrivée.' }));

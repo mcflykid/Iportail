@@ -70,9 +70,13 @@ test('l’app Notifications tient sur un écran en tablette et bureau, et se par
   semer(dossier, Date.now());
   const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
   const gerer = app.admin.listeners('request')[0];
+  let historiqueVide = false;
   app.admin.removeListener('request', gerer);
   app.admin.on('request', (req, res) => {
     if (req.url === '/api/meteo') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    if (historiqueVide && req.url === '/admin/api/prive/notifications/historique') {
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"entrees":[],"pauses":[]}');
+    }
     return gerer(req, res);
   });
   let navigateur;
@@ -99,15 +103,34 @@ test('l’app Notifications tient sur un écran en tablette et bureau, et se par
     const { data } = await appeler('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(captures, nom + '.png'), Buffer.from(data, 'base64'));
   };
-  const ouvrir = async (width, height, theme) => {
+  const ouvrir = async (width, height, theme, avecHistorique = true) => {
     await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: width <= 760 ? 2 : 1, mobile: width <= 760 });
     await appeler('Page.navigate', { url: origine + '/' });
     await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail prêt');
     await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
     await evaluer("dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'notifications' } }))");
-    await attendre("document.querySelectorAll('.notifications-fenetre[open] .notif-carte').length > 0", 'historique');
+    await attendre(avecHistorique
+      ? "document.querySelectorAll('.notifications-fenetre[open] .notif-carte').length > 0"
+      : "!!document.querySelector('.notifications-fenetre[open] .notif-liste[aria-busy=false] .notif-etat')", 'historique');
     await pause(300);
   };
+
+  for (const [width, height, theme] of [[390, 844, 'clair'], [1280, 840, 'sombre']]) {
+    historiqueVide = true;
+    await ouvrir(width, height, theme, false);
+    const filtres = '.notifications-fenetre[open] .notif-laterale';
+    assert.doesNotMatch(await evaluer(`document.querySelector('${filtres}').innerText`), /null/);
+    assert.equal(await evaluer(`document.querySelector('${filtres} [aria-label="Gravité"]').innerText.includes('Critiques')`), true);
+    assert.equal(await evaluer(`document.querySelector('${filtres}').textContent.includes('Sources')`), false);
+    assert.equal(await evaluer("document.querySelector('.notif-liste .notif-etat').innerText"), 'Aucune notification ces 7 derniers jours.');
+
+    historiqueVide = false;
+    await evaluer("document.dispatchEvent(new Event('visibilitychange'))");
+    await attendre("document.querySelector('.notifications-fenetre[open] .notif-carte') !== null", 'historique alimenté');
+    assert.equal(await evaluer(`[...document.querySelectorAll('${filtres} h2')].some((h) => h.textContent === 'Sources')`), true);
+    assert.ok(await evaluer(`document.querySelector('${filtres} [data-focus^="source-"]').innerText`));
+  }
+
   const mesurer = () => evaluer(`(() => {
     const d = document.querySelector('.notifications-fenetre[open]');
     const depasse = (s) => { const n = d.querySelector(s); return n && getComputedStyle(n).display !== 'none' ? n.scrollHeight - n.clientHeight : 0; };
