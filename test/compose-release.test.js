@@ -92,6 +92,8 @@ test('le modèle sélectionne le fragment Fichiers seulement quand un dossier es
   const produit = spawnSync(process.execPath, [outil.pathname, image, digest, '--bundle', dossier], { encoding: 'utf8' });
   assert.equal(produit.status, 0, produit.stderr);
 
+  assert.match(await readFile(join(dossier, 'compose.fichiers.yaml'), 'utf8'), /create_host_path:\s*false/);
+
   async function config(chemin) {
     const env = (await readFile(join(dossier, 'iportail.env.exemple'), 'utf8'))
       .replace('IPORTAIL_DOSSIER_FICHIERS=', `IPORTAIL_DOSSIER_FICHIERS=${chemin}`);
@@ -115,11 +117,11 @@ test('le modèle sélectionne le fragment Fichiers seulement quand un dossier es
   assert.equal(valide.services.portail.environment.FICHIERS_RACINE, '/fichiers');
   assert.deepEqual(valide.services.portail.volumes.map(({ target }) => target), ['/donnees', '/fichiers']);
   assert.equal(valide.services.portail.volumes[1].source, partage);
-  assert.equal(valide.services.portail.volumes[1].bind.create_host_path, false);
+  assert.equal(valide.services.portail.volumes[1].bind?.create_host_path ?? false, false);
 
   const cheminAbsent = join(dossier, 'chemin-inexistant');
   const absent = await config(cheminAbsent);
   assert.equal(absent.services.portail.volumes[1].source, cheminAbsent);
-  assert.equal(absent.services.portail.volumes[1].bind.create_host_path, false);
+  assert.equal(absent.services.portail.volumes[1].bind?.create_host_path ?? false, false);
   await assert.rejects(access(cheminAbsent));
 });
