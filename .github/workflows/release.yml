@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   tests:
-    runs-on: ubuntu-24.04
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -27,10 +27,19 @@ jobs:
         env:
           IPORTAIL_EXIGER_NAVIGATEUR: '1'
         run: npm test -- --test-concurrency=2
+  validation-image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Vérifier le tag et son origine
+        run: bash outils/verifier-release.sh
       - name: Vérifier le contenu de l’image sans publier
         run: docker buildx build --platform linux/amd64 --load --tag portail:controle-ci .
   image:
-    needs: tests
+    needs: [tests, validation-image]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

@@ -9,8 +9,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   tests:
-    name: Suite Node avec navigateur
-    runs-on: ubuntu-24.04
+    name: Suite Node et rendu macOS
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -28,7 +28,7 @@ jobs:
       - name: Exécuter la suite complète
         run: npm run test:version -- --test-concurrency=2
   recettes:
-    name: Recettes navigateur modifiées
+    name: Recettes navigateur et widgets Linux
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -41,6 +41,10 @@ jobs:
       - uses: ./.github/actions/navigateurs
       - name: Vérifier les parcours modifiés
         run: npm run recettes:version -- coffre-installation centre-notifications-rendu fiche-service-navigateur widgets-prechauffage-rendu widgets-releves-rendu widgets-services-rendu
+      - name: Vérifier les widgets sur Linux
+        env:
+          IPORTAIL_EXIGER_NAVIGATEUR: '1'
+        run: node --test --test-concurrency=2 test/visualisation-etats-rendu.test.js test/widgets-enedis-rendu.test.js test/widgets-docker-reseau.test.js test/widgets-stats.test.js
   image:
     name: Image et installation Compose
     runs-on: ubuntu-24.04

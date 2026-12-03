@@ -8,13 +8,18 @@ runs:
         navigateur="$RUNNER_TEMP/iportail-playwright"
         npm install --prefix "$navigateur" --no-audit --no-fund @playwright/test@1.65.2
         export PLAYWRIGHT_BROWSERS_PATH="$navigateur/navigateurs"
-        "$navigateur/node_modules/.bin/playwright" install --with-deps chromium webkit
-        chromium=$(find "$PLAYWRIGHT_BROWSERS_PATH" -path '*/chrome-linux64/chrome' -type f -print -quit)
+        options=()
+        if [[ "$RUNNER_OS" == Linux ]]; then options+=(--with-deps); fi
+        "$navigateur/node_modules/.bin/playwright" install "${options[@]}" chromium webkit
+        chromium=$(node -p 'require(process.argv[1]).chromium.executablePath()' "$navigateur/node_modules/@playwright/test")
         test -x "$chromium"
-        # Même mode que Playwright dans le runner éphémère, pour les tests qui lancent Chromium directement.
-        lanceur="$navigateur/chromium-ci"
-        printf '#!/usr/bin/env bash\nexec %q --no-sandbox "$@"\n' "$chromium" > "$lanceur"
-        chmod 700 "$lanceur"
+        lanceur="$chromium"
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          # Même mode que Playwright dans le runner éphémère pour les lancements directs.
+          lanceur="$navigateur/chromium-ci"
+          printf '#!/usr/bin/env bash\nexec %q --no-sandbox "$@"\n' "$chromium" > "$lanceur"
+          chmod 700 "$lanceur"
+        fi
         printf '%s\n' "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" \
           "PLAYWRIGHT_MODULE=$navigateur/node_modules/@playwright/test/index.mjs" \
           "CHROMIUM_BIN=$lanceur" >> "$GITHUB_ENV"
