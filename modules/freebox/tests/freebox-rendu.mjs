@@ -108,6 +108,16 @@ export function svg(tag, attrs = {}, ...children) {
   return node;
 }
 export function lienSur(url) { return url; }
+let generationSession = 0;
+export function invaliderReponsesPrivees() { generationSession++; }
+export async function lireReponsePortail(chemin, options) {
+  const generation = generationSession;
+  const reponse = await fetch(chemin, options);
+  if (reponse.status === 423 && generation === generationSession && chemin.startsWith('/admin/')) {
+    globalThis.dispatchEvent?.(new Event('session-verrouillee'));
+  }
+  return reponse;
+}
 export async function jsonGet(path) {
   const response = await fetch(path + (location.search.includes('offline') ? '?offline=1' : ''), { headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error('HTTP ' + response.status);
