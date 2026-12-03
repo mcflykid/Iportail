@@ -15,9 +15,16 @@ import { creerOrdonnanceur } from '../web/public/rafraichissement.js';
 test('la date métier produit un âge sans dépendre des en-têtes HTTP', () => {
   const maintenant = Date.parse('2026-12-03T12:05:00Z');
   assert.deepEqual(infoReleveDepuisDate(maintenant - 60_000, 300_000, maintenant),
-    { age: 60_000, recu: maintenant, cycle: 300_000 });
+    { age: 60_000, recu: maintenant, cycle: 300_000, etat: 'frais' });
   assert.deepEqual(infoReleveDepuisDate('2026-12-03T12:04:00Z', 300_000, maintenant),
-    { age: 60_000, recu: maintenant, cycle: 300_000 });
+    { age: 60_000, recu: maintenant, cycle: 300_000, etat: 'frais' });
+  assert.equal(infoReleveDepuisDate(maintenant - 11 * 60_000, 300_000, maintenant).etat, 'perime');
+  assert.equal(infoReleveDepuisDate(maintenant - 60_000, 300_000, maintenant,
+    { age: 12 * 60_000, cycle: 300_000, etat: 'echec', echec: true, recu: maintenant }).etat, 'echec',
+  'une collecte en échec n’est pas écrasée par une date métier récente');
+  assert.equal(infoReleveDepuisDate(maintenant - 60_000, 300_000, maintenant,
+    { age: 12 * 60_000, cycle: 300_000, etat: 'perime', recu: maintenant }).etat, 'perime',
+  'un état de fraîcheur explicite de la source est conservé');
   assert.deepEqual(infoReleveDepuisDate(null, 300_000, maintenant), { etat: 'inconnu' });
 });
 

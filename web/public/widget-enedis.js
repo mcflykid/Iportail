@@ -340,8 +340,7 @@ export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.n
   }
   if (format.apercu && format.exemple) afficher(format.exemple);
   else surveillerSource(carte, '/admin/api/prive/enedis', maj, { charger: lire, lireReleve: (donnees) => {
-    const date = infoReleveDepuisDate(donnees?.maj, CADENCES.collecteEnedis);
-    return Number.isFinite(date.age) ? date : donnees?.[RELEVE] ?? date;
+    return infoReleveDepuisDate(donnees?.maj, CADENCES.collecteEnedis, Date.now(), donnees?.[RELEVE]);
   } });
   return carte;
 }

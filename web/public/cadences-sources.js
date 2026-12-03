@@ -23,6 +23,7 @@ export const CADENCES = Object.freeze({
   camera: 15_000,
   medias: 90_000,
   disques: 120_000,
+  supervisionCollecte: 300_000,
   sorties: 300_000,
   supervision: 60_000,
   historique: 600_000,

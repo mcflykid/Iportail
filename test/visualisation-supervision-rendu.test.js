@@ -22,7 +22,9 @@ const FICTIF = `(() => {
     '/admin/api/prive/supervision/cpu?fenetre=24h': { pasMs: PAS, dateDernierReleve: fin, series: [{ nom: 'CPU', unite: '%' }], points: serie(288, (i) => [i === 287 ? 23 : 10 + (i % 30)]) },
     '/admin/api/prive/supervision/memoire?fenetre=24h': { pasMs: PAS, dateDernierReleve: fin, series: [{ nom: 'Mémoire', unite: '%' }], points: serie(288, (i) => [i === 287 ? 61 : 55 + (i % 7)]) },
     '/admin/api/prive/supervision/memoire?fenetre=7j': { pasMs: PAS, series: [{ nom: 'Mémoire', unite: '%' }], points: serie(12, (i) => [i === 11 ? 61 : 55 + (i % 7)]) },
-    '/admin/api/prive/supervision/memoire?fenetre=30j': { pasMs: PAS, series: [{ nom: 'Mémoire', unite: '%' }], points: serie(24, () => [null]) },
+    '/admin/api/prive/supervision/memoire?fenetre=30j': { pasMs: 180 * 60 * 1000, dateDernierReleve: fin - 11 * 60 * 1000,
+      series: [{ nom: 'Mémoire', unite: '%' }], points: serie(24, (i) => [i === 23 ? 61 : 55 + (i % 7)]) },
+    '/admin/api/prive/supervision/cpu?fenetre=7j': { pasMs: 60 * 60 * 1000, series: [{ nom: 'CPU', unite: '%' }], points: serie(168, () => [null]) },
     '/admin/api/prive/supervision/reseau?fenetre=24h': { interface: 'eno1', series: [{ nom: 'Réception', unite: 'o/s' }, { nom: 'Émission', unite: 'o/s' }],
       pasMs: PAS, dateDernierReleve: fin, points: serie(288, (i) => [i === 287 ? 2800000 : 1000000 + (i % 40) * 50000, i === 287 ? 82000 : 50000 + (i % 20) * 2000]) },
     '/admin/api/prive/supervision/freebox?fenetre=24h': { series: [{ nom: 'Descendant', unite: 'kB/s' }, { nom: 'Montant', unite: 'kB/s' }],
@@ -44,7 +46,8 @@ const WIDGETS = [
   ['memoire-petit', { type: 'prive-stats-memoire', config: { fenetre: '24h' } }, 2, 2],
   ['memoire-moyen', { type: 'prive-stats-memoire', config: { fenetre: '24h' } }, 4, 2],
   ['memoire-date-absente', { type: 'prive-stats-memoire', config: { fenetre: '7j' } }, 2, 2],
-  ['memoire-sans-donnees', { type: 'prive-stats-memoire', config: { fenetre: '30j' } }, 2, 2],
+  ['memoire-perimee', { type: 'prive-stats-memoire', config: { fenetre: '30j' } }, 2, 2],
+  ['cpu-sans-donnees', { type: 'prive-stats-cpu', config: { fenetre: '7j' } }, 2, 2],
   ['reseau-petit', { type: 'prive-stats-reseau', config: { fenetre: '24h' } }, 2, 2],
   ['reseau-moyen', { type: 'prive-stats-reseau', config: { fenetre: '24h' } }, 4, 2],
   ['freebox-petit', { type: 'prive-stats-freebox', config: { fenetre: '24h' } }, 2, 2],
@@ -95,6 +98,8 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
           resume: visibles('.viz-resume').map((x) => x.textContent.trim()),
           releves: visibles('.stats-etat').map((x) => x.textContent.trim()),
           mentionsReleve: visibles('.widget-releve').map((x) => x.textContent.trim()),
+          mentionsReleveEtat: visibles('.widget-releve').map((x) => x.dataset.releve),
+          mentionsReleveAria: visibles('.widget-releve').map((x) => x.getAttribute('aria-label')),
           etats: visibles('.viz-etat').map((x) => x.textContent.trim()),
           ancienGraphique: visibles('.stats-zone svg:not(.viz-courbe), .serveur-courbe').length,
           deborde: [...n.querySelectorAll('*')].filter((x) => x.getClientRects().length && !x.closest('.sr-only, [hidden]')
@@ -112,9 +117,14 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
         assert.ok(m[id].releves.every((texte) => texte === ''), `${ou(id)} : aucun libellé d’âge dupliqué dans le statut`);
         assert.equal(m[id].mentionsReleve.length, 1, `${ou(id)} : âge du relevé dans le pied commun`);
         assert.match(m[id].mentionsReleve[0], /^\d+ (?:s|min|h|j)$/, `${ou(id)} : durée relative seule`);
+        assert.deepEqual(m[id].mentionsReleveEtat, ['frais']);
+        assert.match(m[id].mentionsReleveAria[0], /^Dernier relevé il y a /, `${ou(id)} : âge accessible`);
       }
-      assert.deepEqual(m['memoire-date-absente'].mentionsReleve, ['Indisponible'], `${ou('memoire-date-absente')} : date absente annoncée sans inventer un âge ${JSON.stringify(m['memoire-date-absente'])}`);
-      assert.deepEqual(m['memoire-sans-donnees'].mentionsReleve, [], `${ou('memoire-sans-donnees')} : aucun pied ne double le message sans données`);
+      assert.deepEqual(m['memoire-date-absente'].mentionsReleve, ['Indisponible'], `${ou('memoire-date-absente')} : date absente annoncée sans inventer un âge`);
+      assert.deepEqual(m['memoire-date-absente'].mentionsReleveAria, ['Indisponible']);
+      assert.deepEqual(m['memoire-perimee'].mentionsReleveEtat, ['perime'], `${ou('memoire-perimee')} : âge supérieur à deux cycles classé périmé`);
+      assert.match(m['memoire-perimee'].mentionsReleveAria[0], /^Relevé périmé · Dernier relevé il y a /);
+      assert.deepEqual(m['cpu-sans-donnees'].mentionsReleve, [], `${ou('cpu-sans-donnees')} : aucun pied ne double le message sans données`);
       assert.match(m['cpu-moyen'].resume.join(' '), /Moyenne .+ · pic .+/, `${ou('cpu-moyen')} : moyenne et pic sur 24 h`);
       assert.deepEqual(m['memoire-moyen'].heros, ['61 %']);
       assert.deepEqual(m['memoire-petit'].heros, ['61 %'], `${ou('memoire-petit')} : valeur actuelle en grand`);

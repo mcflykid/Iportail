@@ -33,6 +33,28 @@ test('les relevés survivent au redémarrage et ne prolongent pas une panne', as
   assert.doesNotMatch(await readFile(join(dossier, 'maison', 'allumage.json'), 'utf8'), /identifiant-fictif/);
 });
 
+test('un état AiDot non confirmé sans mesure énergétique ne rafraîchit pas la date du relevé', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'maison-sans-mesure-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const maintenant = debut + min;
+  const source = creerEnergieMaison({ dossier, env: {}, horloge: () => maintenant,
+    lireLampes: async () => [{ id: 'aidot:factice', aidot: 'aidot:factice', nom: 'Lampe', etat: 'indisponible',
+      observeLe: maintenant, etatConfirme: () => 'indisponible' }] });
+  await source.relever();
+  assert.equal(source.lire().dateDernierReleve, null);
+});
+
+test('un capteur énergie fournit une date même si l’état de la lampe est inconnu', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'maison-mesure-capteur-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const maintenant = debut + min;
+  const source = creerEnergieMaison({ dossier, env: {}, horloge: () => maintenant,
+    lireLampes: async () => [{ id: 'prise:factice', nom: 'Prise', etat: 'indisponible',
+      capteur: { cle: 'puissance-factice', type: 'w', valeur: 42 } }] });
+  await source.relever();
+  assert.equal(source.lire().dateDernierReleve, maintenant);
+});
+
 test('la veille pendant une journée de 24 heures produit 12 Wh', async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'maison-veille-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));

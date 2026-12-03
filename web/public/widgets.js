@@ -923,8 +923,7 @@ function statsPrivees(w, it) {
   }
   surveillerSource(noeud, `/admin/api/prive/supervision/${metadonnees.suffixe}?fenetre=${encodeURIComponent(periode)}`, maj, {
     lireReleve: (donnees) => {
-      const date = infoReleveDepuisDate(donnees?.dateDernierReleve, donnees?.pasMs ?? CADENCES.supervision);
-      return Number.isFinite(date.age) ? date : donnees?.[RELEVE] ?? date;
+      return infoReleveDepuisDate(donnees?.dateDernierReleve, CADENCES.supervisionCollecte, Date.now(), donnees?.[RELEVE]);
     },
   });
   return noeud;
@@ -1397,8 +1396,7 @@ function consommationWidget(w) {
   if (atelierMaison()) void actualiser(() => DEMO_ENERGIE);
   else surveillerSource(noeud, '/admin/api/prive/maison/energie', actualiser, {
     lireReleve: (donnees) => {
-      const date = infoReleveDepuisDate(donnees?.dateDernierReleve, CADENCES.energieMaison);
-      return Number.isFinite(date.age) ? date : donnees?.[RELEVE] ?? date;
+      return infoReleveDepuisDate(donnees?.dateDernierReleve, CADENCES.energieMaison, Date.now(), donnees?.[RELEVE]);
     },
   });
   return noeud;

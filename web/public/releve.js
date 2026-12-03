@@ -42,10 +42,15 @@ export function dureeDepuis(ms) {
 }
 
 // Certaines routes n'ont pas d'en-tête de cache : leur JSON fournit la date réelle du dernier relevé.
-export function infoReleveDepuisDate(date, cycle, maintenant = Date.now()) {
+export function infoReleveDepuisDate(date, cycle, maintenant = Date.now(), source) {
   const mesure = typeof date === 'number' ? date : typeof date === 'string' ? Date.parse(date) : NaN;
-  if (!Number.isFinite(mesure) || !Number.isFinite(cycle) || cycle <= 0) return { etat: 'inconnu' };
-  return { age: Math.max(0, maintenant - mesure), recu: maintenant, cycle };
+  if (!Number.isFinite(mesure) || !Number.isFinite(cycle) || cycle <= 0) return source ?? { etat: 'inconnu' };
+  const age = Math.max(0, maintenant - mesure);
+  const info = { age, recu: maintenant, cycle, etat: etatReleve({ age, cycle }) };
+  const etatSource = source?.etat ?? (source ? etatReleve(source) : null);
+  if ((priorites[etatSource] ?? 0) > (priorites[info.etat] ?? 0)) info.etat = etatSource;
+  if (source?.actualisation) info.actualisation = true;
+  return info;
 }
 
 // Nom accessible du relevé, avec son état et son âge relatifs.
