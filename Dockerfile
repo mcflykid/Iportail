@@ -88,7 +88,7 @@ FROM sans-go2rtc AS complet
 # Les instantanés JPEG go2rtc doivent décoder les caméras H.264/H.265.
 USER 0
 RUN sh ./outils/installer-apk-image.sh camera
-COPY licences/ffmpeg/ /usr/share/licenses/ffmpeg/
+COPY licences/ffmpeg/COPYING.GPLv2 licences/ffmpeg/COPYING.LGPLv2.1 /usr/share/licenses/ffmpeg/
 COPY --from=compilation-go2rtc /go2rtc-portail /usr/local/bin/go2rtc-portail
 COPY --from=compilation-go2rtc /licences-go2rtc/ /usr/share/licenses/go2rtc/
 USER 1000:1000
