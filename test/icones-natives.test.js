@@ -127,3 +127,11 @@ test('les SVG natifs de l’étude sont locaux, bornés et conçus sur un carré
     }
   }
 });
+
+test('le calendrier natif contient une page, des attaches et une grille de dates dans les deux thèmes', () => {
+  const sources = new URL('outils/icones/sources-natives/', racine);
+  for (const ton of ['clair', 'sombre']) {
+    const svg = readFileSync(new URL(`calendrier-${ton}.svg`, sources), 'utf8');
+    for (const role of ['page', 'attaches', 'grille']) assert.match(svg, new RegExp(`id="${role}"`), ton);
+  }
+});

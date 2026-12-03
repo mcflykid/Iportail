@@ -1,3 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 <defs><linearGradient id="fond" x2="0" y2="1"><stop stop-color="#3b1822"/><stop offset="1" stop-color="#1c0c11"/></linearGradient></defs>
-<path fill="url(#fond)" d="M0 0H1024V1024H0Z"/><path d="M288 52v82m448-82v82" stroke="#ffabbc" stroke-width="36" stroke-linecap="round"/></svg>
+<path fill="url(#fond)" d="M0 0H1024V1024H0Z"/>
+<g transform="translate(215.04 215.04) scale(5.9392)" fill="none" stroke="#ffabbc" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+  <rect id="page" x="16" y="17" width="68" height="70" rx="8"/>
+  <path id="attaches" d="M33 12v15M67 12v15M17 38h66"/>
+  <path id="grille" d="M32 52h.1M50 52h.1M68 52h.1M32 70h.1M50 70h.1M68 70h.1" stroke-width="8"/>
+</g></svg>

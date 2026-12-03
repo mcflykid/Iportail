@@ -165,7 +165,7 @@ const TRACES_ICONES = {
   freebox: ['M12 4.5c.9 0 1.7.5 2.3 1.4l4.5 6.5c.7 1 .1 2.4-1.1 2.4H6.3c-1.2 0-1.8-1.4-1.1-2.4l4.5-6.5c.6-.9 1.4-1.4 2.3-1.4z', 'M4.5 17.5h15', 'M9 20h.01M12 20h.01M15 20h.01'],
   disques: ['M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z', 'M4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7'],
   activite: ['M3 12h4l3-8 4 16 3-8h4'], classement: ['M8 4h8v5a4 4 0 01-8 0z', 'M8 6H5v2a3 3 0 003 3', 'M16 6h3v2a3 3 0 01-3 3', 'M12 13v4', 'M9 20h6'],
-  liste: ['M4 6h16M4 12h16M4 18h16'], appareil: ['M3 6h18v10H3z', 'M8 20h8'], sorties: ['M4 6h16v14H4z', 'M4 10h16', 'M8 3v4M16 3v4'],
+  liste: ['M4 6h16M4 12h16M4 18h16'], appareil: ['M3 6h18v10H3z', 'M8 20h8'], sorties: ['M5 5.5h14a1.5 1.5 0 011.5 1.5v13a1.5 1.5 0 01-1.5 1.5h-14A1.5 1.5 0 013.5 20V7A1.5 1.5 0 015 5.5z', 'M3.5 10h17', 'M8 3v5M16 3v5', 'M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01'],
 };
 export function iconeMono(cle) {
   return svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut icone-mono' + (cle === 'plex' ? ' icone-plex' : ''), 'aria-hidden': 'true' },
