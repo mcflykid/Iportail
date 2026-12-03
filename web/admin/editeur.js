@@ -1759,9 +1759,11 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         const { e, t: [w, h] } = vues[k], cadre = slides[k].apercu;
         if (apercuActif?.k === k) return;
         arreterApercuActif();
+        const controle = new AbortController();
         apercuActif = { k, minuteurs: creerGroupeMinuteurs() };
         arreterApercuActif = () => {
           if (apercuActif?.k !== k) return;
+          controle.abort();
           apercuActif.minuteurs.arreter();
           cadre.replaceChildren();
           apercuActif = undefined;
@@ -1782,7 +1784,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         cadre.classList.remove('galerie-source-absente');
         indisponible.hidden = true;
         const csrf = lireCsrf();
-        const format = { w, h, pagePrivee: pageEstPrivee(pageReelle()) || widgetExigePrive(e),
+        const format = { w, h, signal: controle.signal, pagePrivee: pageEstPrivee(pageReelle()) || widgetExigePrive(e),
           sourcesPrivees: Boolean(csrf) && csrf !== 'essai' };
         const contenu = actif.minuteurs.construire(() => construireAvecSourcesReelles(
           () => fabriquerWidget({ type: e.type, label: e.nom, config: e.config }, format), signaler));
