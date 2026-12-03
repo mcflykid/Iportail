@@ -124,7 +124,7 @@ function dessinerBilan(zone, { bilan, sessionsOuvertes, sessionDepuis, diagnosti
       : null,
   ]));
   if (diagnostics?.atelier3d === 'droits_dossier') {
-    zone.prepend(groupe('Atelier 3D', [rangee({
+    zone.append(groupe('Atelier 3D', [rangee({
       titre: 'Droits du dossier trop ouverts', sousTitre: 'Matériel MQTT historique non repris.',
     })]));
   }
@@ -140,99 +140,102 @@ export function journalConnexions() {
   const filtres = el('form', { classe: 'journal-filtres' },
     el('label', {}, 'Période', periode), el('label', {}, 'Événement', type),
     el('div', { classe: 'journal-recherche' }, recherche, chercher));
-  const bilan = el('div');
+  const bilan = el('aside', { classe: 'journal-apercu', 'aria-label': 'Aperçu du journal' });
   const statut = el('p', { role: 'status', classe: 'ios-pied journal-statut' });
-  const liste = el('ol', { classe: 'ios-liste journal-lignes', role: 'list' });
-  const reessayer = el('button', { type: 'button', classe: 'journal-reessayer', hidden: true, texte: 'Réessayer' });
-  const precedent = el('button', { type: 'button', texte: 'Plus récents' });
-  const suivant = el('button', { type: 'button', texte: 'Plus anciens' });
-  const numero = el('span');
-  const navigation = el('nav', { classe: 'journal-pagination', 'aria-label': 'Pages du journal', hidden: true },
-    precedent, numero, suivant);
+  const liste = el('ol', { classe: 'ios-liste journal-lignes', role: 'list', 'aria-label': 'Événements du journal' });
+  const reessayer = el('button', { type: 'button', classe: 'journal-action', hidden: true, texte: 'Réessayer' });
+  const suivant = el('button', { type: 'button', classe: 'journal-action', hidden: true, texte: 'Charger les événements plus anciens' });
+  const defilement = el('div', { classe: 'journal-defilement' }, liste);
+  const commandes = el('div', { classe: 'journal-commandes' }, suivant, reessayer);
   const cadre = el('section', { classe: 'journal-prive', 'aria-label': 'Journal des connexions' },
-    bilan, filtres, statut, reessayer, liste, navigation,
+    bilan,
+    el('section', { classe: 'journal-evenements', 'aria-label': 'Événements' },
+      groupe('Filtres', filtres),
+      el('h3', { classe: 'ios-titre-groupe', texte: 'Événements' }), statut, defilement, commandes),
     el('p', { classe: 'ios-pied', texte: 'Heure de Paris. Conservé 7 jours, sans effacement possible. Les appareils sont estimés. Les limitations passées peuvent avoir expiré.' }));
-  let demande = 0, page = 0, curseurs = [0], filtresAppliques;
-  let chargerEnCours = false, essai;
+  let demande = 0, curseurSuivant = 0, essai = null, filtresAppliques;
+  let chargerEnCours = false;
 
-  async function charger(index, curseur, origine) {
+  async function charger(curseur = 0, origine) {
     const id = ++demande;
     const params = new URLSearchParams(filtresAppliques);
     if (curseur) params.set('avant', String(curseur));
-    essai = [index, curseur];
     chargerEnCours = true;
-    precedent.setAttribute('aria-disabled', 'true');
     suivant.setAttribute('aria-disabled', 'true');
     reessayer.setAttribute('aria-disabled', 'true');
     statut.textContent = 'Chargement…';
     liste.setAttribute('aria-busy', 'true');
-    const r = await api('prive/journal-connexions?' + params);
+    const r = await api('prive/journal-connexions?' + params, { signal: AbortSignal.timeout(8000) });
     if (id !== demande || !cadre.isConnected) return;
     chargerEnCours = false;
     liste.setAttribute('aria-busy', 'false');
     reessayer.removeAttribute('aria-disabled');
+    const restituerFocus = origine && document.activeElement === origine;
     if (!r.ok) {
-      const restituerFocus = document.activeElement === origine && navigation.contains(origine);
-      navigation.hidden = liste.hidden = true;
-      bilan.replaceChildren();
-      liste.replaceChildren();
-      statut.textContent = r.statut === 401 ? 'Reconnectez-vous pour consulter le journal.' : 'Journal indisponible.';
-      reessayer.hidden = r.statut === 401;
-      if (restituerFocus) (reessayer.hidden ? chercher : reessayer).focus({ preventScroll: true });
+      const sessionExpiree = r.statut === 401;
+      if (sessionExpiree || !curseur) {
+        bilan.replaceChildren();
+        liste.replaceChildren();
+        liste.hidden = true;
+      }
+      curseurSuivant = 0;
+      essai = sessionExpiree ? null : curseur;
+      statut.textContent = sessionExpiree ? 'Reconnectez-vous pour consulter le journal.'
+        : curseur ? 'Impossible de charger les événements plus anciens.' : 'Journal indisponible.';
+      suivant.hidden = true;
+      reessayer.hidden = sessionExpiree;
+      if (restituerFocus) (sessionExpiree ? chercher : reessayer).focus({ preventScroll: true });
       return;
     }
+
     const { lignes, suite, totaux } = r.donnees;
-    if (index && !lignes.length) { curseurs = [0]; return charger(0, 0, origine); }
-    page = index;
-    curseurs[index] = curseur;
-    if (suite) curseurs[index + 1] = lignes.at(-1).id;
     const maintenant = Date.now();
-    const effectif = Object.values(totaux).reduce((s, n) => s + n, 0);
-    dessinerBilan(bilan, r.donnees);
-    liste.hidden = !lignes.length;
-    liste.replaceChildren(...lignes.map(ligne => {
+    const nouvelles = lignes.map(ligne => {
       const bouton = rangee({ titre: TYPES[ligne.evenement][0], classe: 'journal-ligne', chevron: true,
         sousTitre: [dateRelative(ligne.date, maintenant), CONSTATS.has(ligne.evenement) || ligne.evenement === 'reglage' ? ligne.entree : ligne.navigateur].filter(Boolean).join(' · '),
-        controle: pastille(ligne), onclick: () => {
-          if (!chargerEnCours) ouvrirFiche(ligne, bouton, Date.now());
-        } });
+        controle: pastille(ligne), onclick: () => ouvrirFiche(ligne, bouton, Date.now()) });
       bouton.setAttribute('aria-haspopup', 'dialog');
       return el('li', {}, bouton);
-    }));
-    numero.textContent = 'Page ' + nombres.format(page + 1);
-    precedent.setAttribute('aria-disabled', String(page === 0));
-    suivant.setAttribute('aria-disabled', String(!suite));
-    const focusActif = origine && document.activeElement === origine;
-    navigation.hidden = !page && !suite;
-    if (focusActif && navigation.contains(origine)) {
-      if (navigation.hidden) chercher.focus({ preventScroll: true });
-      else if (origine.getAttribute('aria-disabled') === 'true')
-        (origine === suivant ? precedent : suivant).focus({ preventScroll: true });
-    }
-    if (focusActif && origine === reessayer) chercher.focus({ preventScroll: true });
+    });
+    if (curseur) liste.append(...nouvelles);
+    else liste.replaceChildren(...nouvelles);
+    dessinerBilan(bilan, r.donnees);
+    liste.hidden = !liste.childElementCount;
+    const dernierId = lignes.at(-1)?.id;
+    curseurSuivant = suite && dernierId && (!curseur || dernierId < curseur) ? dernierId : 0;
+    suivant.hidden = !curseurSuivant;
+    suivant.removeAttribute('aria-disabled');
     reessayer.hidden = true;
-    statut.textContent = effectif ? pluriel(effectif, 'événement', 'événements') + ' · ' + numero.textContent
+    essai = null;
+    const total = Object.values(totaux).reduce((s, n) => s + n, 0);
+    const affichees = liste.childElementCount;
+    statut.textContent = total
+      ? [pluriel(total, 'événement', 'événements'), affichees < total ? pluriel(affichees, 'ligne affichée', 'lignes affichées') : null].filter(Boolean).join(' · ')
       : 'Aucun événement pour ces filtres.';
+    if (restituerFocus) {
+      // Depuis le bouton de chargement, reprendre au début du lot qui vient d’être ajouté.
+      const evenement = curseur ? nouvelles[0]?.firstElementChild : null;
+      if (evenement) evenement.focus();
+      else chercher.focus({ preventScroll: true });
+    }
   }
 
   function appliquerFiltres(e) {
     e?.preventDefault();
-    filtresAppliques = { jours: periode.value, type: type.value, q: recherche.value.trim(), limite: '3' };
-    curseurs = [0];
+    filtresAppliques = { jours: periode.value, type: type.value, q: recherche.value.trim(), limite: '10' };
+    curseurSuivant = 0;
+    essai = null;
     liste.replaceChildren();
-    navigation.hidden = true;
-    void charger(0, 0);
+    liste.hidden = suivant.hidden = reessayer.hidden = true;
+    defilement.scrollTop = 0;
+    void charger();
   }
 
-  precedent.onclick = () => {
-    if (!chargerEnCours && page) void charger(page - 1, curseurs[page - 1], precedent);
-  };
   suivant.onclick = () => {
-    if (!chargerEnCours && suivant.getAttribute('aria-disabled') === 'false')
-      void charger(page + 1, curseurs[page + 1], suivant);
+    if (!chargerEnCours && curseurSuivant) void charger(curseurSuivant, suivant);
   };
   reessayer.onclick = () => {
-    if (!chargerEnCours && essai) void charger(...essai, reessayer);
+    if (!chargerEnCours && essai !== null) void charger(essai, reessayer);
   };
   filtres.addEventListener('submit', appliquerFiltres);
   periode.addEventListener('change', appliquerFiltres);

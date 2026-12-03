@@ -969,7 +969,20 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
   .ios-surface .ios-fenetre .ios-liste-col .ios-chevron { display: none; }   /* comme sur iPad : pas de flèche en deux colonnes */
 }
 
-.journal-prive { display: grid; gap: 8px; min-width: 0; font-variant-numeric: tabular-nums; }
+.journal-prive { display: grid; gap: 16px; min-width: 0; font-variant-numeric: tabular-nums; }
+.journal-apercu { display: grid; align-content: start; gap: 16px; }
+.journal-evenements { display: flex; flex-direction: column; gap: 8px; min-block-size: 0; min-inline-size: 0; }
+.journal-evenements > .ios-titre-groupe { margin-block: 4px 0; }
+.journal-defilement { min-block-size: 0; }
+@container detail (min-width: 760px) {
+  .ios-fenetre .ios-detail-contenu:has(> .journal-prive) { max-width: none; padding-block-end: 20px; }
+  .journal-prive {
+    block-size: 100%; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-rows: minmax(0, 1fr) auto; gap: 12px 24px;
+  }
+  .journal-apercu, .journal-defilement { overflow: auto; overscroll-behavior: contain; }
+  .journal-prive > .ios-pied { grid-column: 1 / -1; }
+}
 .ios-fenetre .ios-detail-contenu .journal-prive .ios-groupe, .journal-prive .ios-pied { margin-block: 0; }
 .journal-prive [hidden] { display: none; }
 .journal-bilan { width: 100%; border-collapse: collapse; }
@@ -983,13 +996,14 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 }
 .journal-derniere { margin: 0; padding: 5px 12px; overflow-wrap: anywhere; }
 .journal-filtres, .journal-recherche { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; min-width: 0; }
+.journal-filtres { padding: 10px 12px; }
 .journal-filtres label { display: grid; gap: 3px; flex: 1 1 8rem; min-width: 0; }
 /* Un libellé d’événement long ne doit pas élargir le menu au-delà de sa colonne (téléphone). */
 .journal-filtres select { width: 100%; min-width: 0; text-overflow: ellipsis; }
 .journal-recherche { flex: 2 1 14rem; flex-wrap: nowrap; }
 .journal-recherche input { flex: 1 1 auto; min-width: 0; appearance: none; }
 .journal-filtres :is(input, select) { height: max(44px, var(--cible-tactile, 44px), 2.4em); }
-.journal-filtres :is(input, select, button), .journal-pagination button, .journal-reessayer, .journal-fiche header button {
+.journal-filtres :is(input, select, button), .journal-action, .journal-fiche header button {
   max-width: 100%; min-height: max(44px, var(--cible-tactile, 44px));
   border: 1px solid var(--opaque-lisere); border-radius: 12px;
   background: var(--reg-carte); color: var(--reg-encre); padding: 4px 9px; font: inherit;
@@ -1010,9 +1024,7 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 .journal-lignes .ios-etat { flex-shrink: 0; }
 .journal-lignes .ios-texte { min-width: 0; }
 .journal-lignes .ios-sous { white-space: normal; overflow-wrap: anywhere; }
-.journal-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
-.journal-pagination span { color: var(--reg-secondaire); }
-.journal-reessayer { justify-self: start; }
+.journal-commandes:not(:has(> :not([hidden]))) { display: none; }
 /* Alerte d’intégrité du journal, en tête de Surveillance : le titre porte le sens, la pastille le confirme. */
 .journal-alerte .ios-titre { color: var(--erreur); font-weight: 600; }
 .journal-alerte:has([data-etat='attention']) .ios-titre, .ios-fenetre .ios-etat[data-etat='attention'] { color: var(--attention); }
