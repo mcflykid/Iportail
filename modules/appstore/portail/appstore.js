@@ -131,7 +131,8 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     if (e.key === 'Escape' && ficheOuverte && !e.target.closest('dialog.cat-confirmation')) { e.preventDefault(); fermerFiche(); }
   });
 
-  const premiereCategorie = () => [...new Set(catalogue.apps().map((a) => a.categorie))].sort((a, b) => a.localeCompare(b, 'fr'))[0] ?? '';
+  const appsVisibles = () => catalogue.apps().filter((app) => app.id !== 'appstore');
+  const premiereCategorie = () => [...new Set(appsVisibles().map((a) => a.categorie))].sort((a, b) => a.localeCompare(b, 'fr'))[0] ?? '';
 
   // ---------- briques ----------
   // Une même app peut figurer à la une et dans un rayon : l’emplacement distingue ses pastilles pour le retour du focus.
@@ -230,7 +231,7 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
       if (id === rubrique && !ficheOuverte) bouton.setAttribute('aria-current', 'page'); else bouton.removeAttribute('aria-current');
       bouton.classList.toggle('choisie', id === rubrique);
     }
-    const apps = catalogue.apps();
+    const apps = appsVisibles();
     dialogue.classList.toggle('appstore-avec-fiche', Boolean(ficheOuverte));
     const message = catalogue.message();
     statut.textContent = !ficheOuverte && message ? message.texte : '';

@@ -169,6 +169,7 @@ try {
             }
 
             // 2. Catégories : tuiles bascules, rayon filtré.
+            await expect(store.locator('.appstore-app[data-app=appstore]')).toHaveCount(0);
             await activer(rubrique('Catégories'));
             await expect(rubrique('Catégories')).toHaveAttribute('aria-current', 'page');
             const utilitaires = store.locator('[data-destination="categorie-Utilitaires"]');
@@ -189,6 +190,7 @@ try {
 
             // 4. Installées puis Nouveautés.
             await activer(rubrique('Installées'));
+            await expect(store.locator('.appstore-app[data-app=appstore]')).toHaveCount(0);
             await expect(store.locator('.appstore-app[data-app="guide"]')).toHaveCount(0);
             await expect(store.locator('.appstore-app[data-app="horloge"]')).toBeVisible();
             await photographier(page, moteur.name(), ecran.nom, theme, '4-installees');
