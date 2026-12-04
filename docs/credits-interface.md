@@ -31,6 +31,11 @@ Cette courbe est une proposition à tester. La [documentation Apple sur les cour
 
 | Référence | Ce qu’on en retient |
 | --- | --- |
+| [Bento Grid](https://magicui.design/docs/components/bento-grid) · Magic UI | Comparer les tuiles de dimensions différentes pour les tableaux de bord et les états de chargement des vues à cartes. |
+| [App Layout](https://framework7.io/docs/app-layout.html) · Framework7 | Comparer la structure générale de l’app et le passage d’une colonne à plusieurs volets. |
+| [UI Components](https://ionicframework.com/docs/components) · Ionic | Comparer les volets, listes, barres d’outils et états compacts. |
+| [TailwindFlex](https://tailwindflex.com/) | Explorer les compositions de listes et de panneaux, à adapter au canevas Iportail. |
+| [Application UI](https://flowbite.com/application-ui/demo/) · Flowbite | Comparer la hiérarchie des interfaces de gestion, les états sélectionnés et les panneaux de détail. |
 | [Framework7](https://framework7.io/) | Listes groupées, commandes secondaires dans des panneaux et organisation des réglages. |
 | [Konsta UI](https://konstaui.com/) | Hiérarchie des libellés, état actif des contrôles segmentés et lisibilité en clair et sombre. |
 | [iPhone Simulator](https://github.com/chhavi-garg/iphone-simulator) · chhavi-garg | Comparer les espacements et la présentation des panneaux. |
@@ -165,6 +170,10 @@ Les deux démos sandrotonal déjà créditées, Glassmorphic Control Center et A
 Le gabarit proposé par le propriétaire combine une barre latérale fixe et une grille de contenu défilante. Iportail prévoit déjà une barre latérale sur écran large et une navigation compacte sur écran étroit. Prendre Synology comme point de comparaison pour la structure d’une app et garder l’Accueil comme référence pour la grille de widgets. Comparer les résultats en portrait et paysage, en clair et sombre, et avec la transparence réduite. Les rubriques et les cartes interactives utilisent les commandes natives du portail et restent accessibles au clavier.
 
 Pour le chantier des petites cartes, comparer CPU, RAM, LAN et DOCKER avec les mêmes données fictives. Vérifier la lisibilité du titre, de la valeur et de l’unité, la place de l’historique court lorsque la source le fournit, et les états de chargement, de donnée ancienne et d’indisponibilité. Le [tag iOS sur CodePen](https://codepen.io/tag/ios) sert de point de recherche pour les autres démos iPadOS.
+
+### Fichiers en trois volets
+
+Le gabarit proposé combine navigation, liste et détail. En fenêtre large, comparer les trois volets disponibles simultanément. En fenêtre étroite, comparer la liste seule puis l’ouverture du détail avec retour nommé. Utiliser la largeur de la fenêtre pour décider quels volets afficher et préserver le dossier, la sélection et le focus pendant le redimensionnement. La grille Bento s’applique aux vues à cartes et au tableau de bord.
 
 ### Gabarit de widgets et pile manuelle
 
