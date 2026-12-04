@@ -38,6 +38,37 @@ Cette courbe est une proposition à tester. La [documentation Apple sur les cour
 | [iOS 26 Web Clone](https://blink.new/p/ios-26-clone-r94mxsvt) · Blink | Référence visuelle pour la transparence et la hiérarchie. |
 | [Safari-Proxy-WebClone](https://github.com/rmellis/Safari-Proxy-WebClone) · rmellis | Restauration du contexte au retour dans une vue et réessai dans la vue qui a échoué. |
 
+## Composants 21st.dev
+
+Les démos servent à comparer les interactions avec celles d’Iportail. Les fiches 21st.dev consultées présentent principalement des composants React avec Tailwind. Avant toute reprise de code, relever la licence du composant précis, de ses ressources et de ses dépendances.
+
+| Référence et auteur | Adaptation envisagée dans Iportail |
+| --- | --- |
+| [macOS Dock](https://21st.dev/@dhmnpunit/components/mac-os-dock) · dhmnpunit | Pour [#706](https://github.com/mcflykid/Iportail/issues/706), comparer l’amplitude du grossissement et sa décroissance sur les icônes voisines. |
+| [Floating Dock Navigation](https://21st.dev/@erikvalencia1/components/floating-dock-navigation) · erikvalencia1 | Comparer la disposition de la barre flottante et ses cibles sur écran étroit. |
+| [Dock](https://21st.dev/@anurag-mishra22/components/dock-two) · anurag-mishra22 | Comparer le mouvement à l’entrée et à la sortie du pointeur dans le Dock existant. |
+| [Dynamic Action](https://21st.dev/@ln-dev7/components/dynamic-action) · ln-dev7 | Étudier une barre d’actions qui suit la sélection dans Fichiers ou le contexte dans Actualités. |
+| [Apple Color Picker](https://21st.dev/@pulseawan/components/apple-color-picker) · pulseawan | Comparer grille de couleurs, spectre, curseurs et couleurs récentes pour Personnaliser. |
+| [Badge Delta](https://21st.dev/@serafimcloud/components/badge-delta/solid) · serafimcloud | Pour les variations de consommation, associer la direction à une valeur signée et à un libellé. |
+| [Status Dot](https://21st.dev/@edwinvakayil/components/status-dot) · edwinvakayil | Étudier les pastilles de service. Réserver l’animation à une opération en cours et associer la couleur à un état lisible. |
+| [Dashboard with Collapsible Sidebar](https://21st.dev/@uniquesonu/components/dashboard-with-collapsible-sidebar) · uniquesonu | Comparer une colonne de navigation repliable pour Fichiers et Réglages en mode Fenêtres. |
+| [Animated Sidebar](https://21st.dev/@sarmaasis/components/animated-sidebar) · sarmaasis | Étudier le passage entre libellés et icônes avec des noms accessibles lorsque la barre est repliée. |
+| [App Dashboard Shell](https://21st.dev/@isaiahbjork/components/app-dashboard-shell) · isaiahbjork | Référence à confirmer pour comparer l’organisation de la navigation et du contenu. |
+| [Range Calendar with Presets](https://21st.dev/@originui/components/calendar/range-calendar-with-presets) · Origin UI | Pour les historiques, comparer les périodes prédéfinies et la sélection explicite d’une plage. |
+| [Sidebar Dashboard Skeleton](https://21st.dev/@cnippet-dev/components/v-skeleton-8) · cnippet-dev | Pour la galerie et le chargement des widgets, conserver le gabarit final pendant la première collecte. |
+| [Numbers Stats Grid](https://21st.dev/@shadcnui-blocks/components/stats-06) · shadcnui-blocks | Comparer la hiérarchie des valeurs, des unités et des libellés entre cartes de supervision. |
+| [Command Palette](https://21st.dev/@vovalopuh13/components/command-palette) · vovalopuh13 | Comparer les résultats groupés et la navigation clavier dans la recherche existante du portail. |
+
+## Menus, notifications et contrôles
+
+| Référence et auteur | Adaptation envisagée dans Iportail |
+| --- | --- |
+| [iOS-style Context Menu](https://codepen.io/AnalyzePlatypus/pen/dyWjYpb) · AnalyzePlatypus | Comparer l’ouverture du menu contextuel et la relation visuelle avec la carte ou l’icône d’origine. |
+| [iOS Notification Fold Toggle](https://codepen.io/alphardex/pen/vYGJzXY) · alphardex | Pour [#699](https://github.com/mcflykid/Iportail/issues/699), comparer le dépliage de la pile et son mouvement inverse. |
+| [Pure CSS iOS Toggle Button](https://codepen.io/alvarotrigo/pen/gOXZxNZ) · alvarotrigo | Comparer le déplacement du curseur et la lisibilité des états dans les interrupteurs de Réglages. |
+| [Bouton CSS moody-bobcat-52](https://uiverse.io/Santosh-DJ/moody-bobcat-52) · Santosh-DJ | Référence CSS pour comparer le retour visuel d’un bouton. |
+| [Bouton CSS curly-shrimp-52](https://uiverse.io/zanina-yassine/curly-shrimp-52) · zanina-yassine | Référence CSS pour comparer les états de survol et d’activation. |
+
 ## Démonstrations CodePen
 
 La [documentation de CodePen](https://blog.codepen.io/documentation/licensing/) indique que les Pens publics sont proposés sous licence MIT. Avant d’intégrer un extrait, relever la notice de l’export et vérifier les droits des médias et dépendances externes de la démo. Les liens dont le contenu ou la visibilité reste à vérifier sont des références de travail locales.
