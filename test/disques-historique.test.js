@@ -5,6 +5,8 @@ import * as widgets from '../web/public/widgets.js';
 class Noeud extends EventTarget {
   enfants = [];
   attributs = {};
+  style = { setProperty() {} };
+  showPopover() {}
   setAttribute(nom, valeur) {
     this.attributs[nom] = String(valeur);
     if (nom === 'value') this.value = String(valeur);
@@ -26,7 +28,13 @@ class Noeud extends EventTarget {
 
 test('deux séries de quatre points partagent le détail et le repère au survol, au toucher et au clavier', (t) => {
   globalThis.document = { createElement: () => new Noeud(), createElementNS: () => new Noeud() };
-  t.after(() => { delete globalThis.document; });
+  globalThis.innerWidth = 1000;
+  globalThis.innerHeight = 800;
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.innerWidth;
+    delete globalThis.innerHeight;
+  });
   const cartes = new Noeud();
   const points = [0, 1, 2, 3].map(i => ({
     date: Date.UTC(2026, 11, 3, 10 + i), valeurs: [11 + i, 21 + i],

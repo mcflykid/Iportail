@@ -19,16 +19,16 @@ export const FAMILLES = Object.freeze(['Médias', 'Automatisation', 'Maison', 'A
 
 export const FORMATS_MACHINES = [[4, 2], [4, 4], [4, 6]];
 const FORMATS_APPAREIL = [[2, 2], [4, 2]];
-const FORMATS_APPAREIL_GRAND = [...FORMATS_APPAREIL, [4, 4]];
 export const APPAREILS_MULTIMEDIAS = Object.freeze(['playstation', 'xbox', 'appletv']);
 export const formatsAppareil = (id) => Object.hasOwn(FORMATS_APPAREILS_SIGNEES, id) ? FORMATS_APPAREILS_SIGNEES[id]
-  : id === 'appletv' ? FORMATS_APPAREIL_GRAND : FORMATS_APPAREIL;
-// Sonarr et Radarr : plus d'Énorme (4 × 6) depuis le 25 novembre 2026 ; les anciens 4 × 6 sont ramenés à 4 × 4 (server/disposition.js).
-const FORMATS_ARR = [[2, 2], [4, 2], [4, 4]];
+  : FORMATS_APPAREIL;
+export const conteneurPetitUniquement = ({ service, conteneur }) => service === 'crossseed'
+  || /^(?:cross-?seed|deunhealth|flare-?solverr?|image-?maid|iportail|profilarr(?:-parser)?|proxy-(?:portail|serveur))$/i.test(conteneur ?? '');
 export const FORMATS_SERVICES = Object.freeze({
-  sonarr: FORMATS_ARR, radarr: FORMATS_ARR, prowlarr: [[2, 2], [4, 2]],
+  sonarr: [[2, 2], [4, 2]], radarr: [[2, 2], [4, 2], [4, 4]], prowlarr: [[2, 2], [4, 2]],
   seerr: [[2, 2], [4, 2], [4, 4]], qbittorrent: [[4, 2], [4, 4], [4, 6]],
-  gluetun: [[2, 2], [4, 2]], cloudflared: [[4, 2]],   // Gluetun : Petit ajouté le 25 novembre 2026
+  plex: [[4, 2], [2, 2]],
+  gluetun: [[2, 2], [4, 2]], cloudflared: [[4, 2], [2, 2]],   // Gluetun : Petit ajouté le 25 novembre 2026
 });
 // Services sans format propre qui existent aussi en Petit depuis le 25 novembre 2026 (demande du propriétaire), comme les autres
 // widgets de conteneur : en petit, le widget montre les mesures du conteneur (processeur, mémoire, réseau).

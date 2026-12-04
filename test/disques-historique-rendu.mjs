@@ -66,6 +66,9 @@ async function verifier(page, i, k) {
   assert.equal(await reperes.nth(1 - i).getAttribute('visibility'), 'hidden');
   const cadre = await bulle.boundingBox();
   const vue = page.viewportSize();
+  const graphe = await page.locator('.stats-mini').nth(i).boundingBox();
+  assert.ok(cadre && graphe && (cadre.y + cadre.height <= graphe.y || cadre.y >= graphe.y + graphe.height),
+    'le détail laisse visible la courbe sélectionnée : ' + JSON.stringify({ cadre, graphe, position: await bulle.evaluate(n => [n.style.getPropertyValue('--mini-bulle-haut'), getComputedStyle(n).top, getComputedStyle(n).bottom, n.parentElement.getBoundingClientRect().toJSON()]) }));
   assert.ok(cadre && cadre.x >= 0 && cadre.y >= 0 && cadre.x + cadre.width <= vue.width
     && cadre.y + cadre.height <= vue.height);
 }

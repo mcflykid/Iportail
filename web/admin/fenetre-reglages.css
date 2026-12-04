@@ -1200,6 +1200,8 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 /* Panneaux en une colonne (iPad portrait) : la marge de fin et les aperçus laissent la place au contenu. */
 @container detail (max-width: 759px) {
   .ios-fenetre .ios-accessibilite { padding-block-end: 24px; }
+  /* Le panneau réserve déjà l’espace sous le dernier groupe. */
+  .ios-fenetre .ios-accessibilite .ios-colonnes > .ios-groupe:last-child { margin-block-end: 0; }
   .ios-fenetre .ios-choix-apparence .ios-choix-visuel > .ios-echantillon { width: 76px; }
   .ios-fenetre .ios-choix-visuels.ios-choix-apparence { padding-block: 14px 10px; }
 }

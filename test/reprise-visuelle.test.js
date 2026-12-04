@@ -293,10 +293,10 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
               const mini=carte.querySelector('svg'),r=mini.getBoundingClientRect();
               if(!dans(r,carte.getBoundingClientRect()) || !r.width || !r.height) problemes.push('Courbe hors carte');
               mini.dispatchEvent(new PointerEvent('pointermove',{clientX:r.left+r.width/2,pointerType:'mouse'}));
-              const bulle=document.querySelector('.stats-bulle:not([popover])');
-              if(!bulle || !dans(bulle.getBoundingClientRect(),carte.closest('.prive-stats').getBoundingClientRect())) problemes.push('Bulle hors widget');
+              const bulle=document.querySelector('.stats-bulle-mini');
+              if(!bulle || !dans(bulle.getBoundingClientRect(),{left:0,top:0,right:innerWidth,bottom:innerHeight})) problemes.push('Bulle hors écran');
               mini.dispatchEvent(new PointerEvent('pointerleave'));
-              if(document.querySelector('.stats-bulle:not([popover])')) problemes.push('Bulle persistante');
+              if(document.querySelector('.stats-bulle-mini')) problemes.push('Bulle persistante');
             }
             for (const tuile of document.querySelectorAll('[data-biblio-app] > .tuile')) {
               for(const px of [36,48,56,68,76]) {

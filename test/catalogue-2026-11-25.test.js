@@ -22,6 +22,7 @@ test('widget Conteneurs : du plus gros processeur au plus petit, puis sans mesur
 
 test('tailles : Sonarr et Radarr sans Énorme, Petit pour Gluetun et quatre autres services', () => {
   for (const s of ['sonarr', 'radarr']) assert.ok(!FORMATS_SERVICES[s].some(([w, h]) => w === 4 && h === 6));
+  assert.deepEqual(FORMATS_SERVICES.sonarr, [[2, 2], [4, 2]]);
   assert.ok(FORMATS_SERVICES.gluetun.some(([w, h]) => w === 2 && h === 2));
   assert.deepEqual([...SERVICES_PETIT_ET_MOYEN].sort(), ['dockhand', 'kavita', 'posterizarr', 'tautulli']);
 });
@@ -47,13 +48,13 @@ function disposition() {
   };
 }
 
-test('migration : Conteneurs ramené en Grand, Sonarr 4 × 6 en 4 × 4, Home Assistant et NetGear retirés, voisins intacts', () => {
+test('migration : Conteneurs ramené en Grand, Sonarr 4 × 6 en 4 × 2, Home Assistant et NetGear retirés, voisins intacts', () => {
   for (const lectureHistorique of [true, false]) {
     const v = valider(disposition(), { lectureHistorique });
     assert.ok(v.ok, v.erreurs?.join(' | '));
     const place = (id) => v.disposition.pages.flatMap((p) => p.elements).find((e) => e.id === id);
     assert.deepEqual([place('conteneurs').w, place('conteneurs').h, place('conteneurs').col, place('conteneurs').lig], [4, 4, 0, 0]);
-    assert.deepEqual([place('sonarr').w, place('sonarr').h], [4, 4]);
+    assert.deepEqual([place('sonarr').w, place('sonarr').h], [4, 2]);
     assert.equal(place('ha'), undefined);
     assert.equal(place('switch'), undefined);
     assert.equal(v.disposition.widgets.ha, undefined);

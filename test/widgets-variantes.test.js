@@ -6,23 +6,41 @@ import { formatsAppareil } from '../web/public/services-modele.js';
 import { creerPlayStationNative } from '../server/prive/sources/playstation-native.js';
 
 const defaut = JSON.parse(readFileSync(new URL('./exemples/catalogue.json', import.meta.url)));
-function avecWidget(type, config, w = 4, h = 2) {
+function avecWidget(type, config, w = 4, h = 2, options) {
   const d = structuredClone(defaut);
   d.widgets.essai = { type, label: 'Essai', config };
   d.pages.push({ id: 'essai', prive: true, elements: [{ type: 'widget', id: 'essai', col: 0, lig: 0, w, h }] });
-  return valider(d);
+  return valider(d, options);
 }
 
-test('Xbox et Apple TV acceptent le grand format côté client et serveur ; PlayStation n’a que le format moyen', () => {
+test('Xbox accepte le grand format côté client et serveur ; PlayStation n’a que le format moyen', () => {
   assert.deepEqual(formatsAppareil('playstation'), [[4, 2]]);
   assert.equal(avecWidget('prive-appareil', { appareil: 'playstation' }, 4, 4).ok, false);
   assert.equal(avecWidget('prive-appareil', { appareil: 'playstation' }, 4, 2).ok, true);
-  for (const appareil of ['xbox', 'appletv']) {
-    assert.deepEqual(formatsAppareil(appareil).slice(0, 3), [[2, 2], [4, 2], [4, 4]]);
-    assert.equal(avecWidget('prive-appareil', { appareil }, 4, 4).ok, true);
-  }
+  assert.deepEqual(formatsAppareil('xbox').slice(0, 3), [[2, 2], [4, 2], [4, 4]]);
+  assert.equal(avecWidget('prive-appareil', { appareil: 'xbox' }, 4, 4).ok, true);
+  assert.deepEqual(formatsAppareil('appletv'), [[2, 2], [4, 2]]);
   assert.equal(avecWidget('prive-appareil', { appareil: 'imprimante' }, 4, 4).ok, false);
   assert.equal(avecWidget('prive-appareil', { appareil: 'freebox' }, 4, 4).ok, true);
+});
+
+test('les formats retirés se réduisent sur place à la lecture des dispositions', () => {
+  for (const [type, config, hauteur, taille] of [
+    ['prive-appareil', { appareil: 'appletv' }, 4, [4, 2]],
+    ['sorties', {}, 6, [4, 4]],
+    ['prive-conteneur', { conteneur: 'sonarr', service: 'sonarr' }, 4, [4, 2]],
+    ['prive-catalogue', { service: 'sonarr' }, 4, [4, 2]],
+    ['prive-camera', {}, 4, [4, 2]],
+    ...['cross-seed', 'deunhealth', 'flaresolverr', 'imagemaid', 'iportail', 'profilarr', 'profilarr-parser', 'proxy-portail', 'proxy-serveur'].map((conteneur) =>
+      ['prive-conteneur', { conteneur }, 2, [2, 2]]),
+  ]) {
+    assert.equal(avecWidget(type, config, 4, hauteur).ok, false);
+    const resultat = avecWidget(type, config, 4, hauteur, { lectureHistorique: true });
+    assert.ok(resultat.ok, JSON.stringify(resultat.erreurs));
+    const { col, lig, w, h } = resultat.disposition.pages.at(-1).elements[0];
+    assert.deepEqual([col, lig, w, h], [0, 0, ...taille]);
+    assert.ok(valider(resultat.disposition).ok);
+  }
 });
 
 test('horloge : variantes et fuseaux stricts, et conservation des anciennes horloges', () => {

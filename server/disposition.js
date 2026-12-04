@@ -7,7 +7,7 @@ import { fuseauIanaValide, fuseauValide, LOCALES_FORMAT } from '../web/public/re
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, readdirSync, unlinkSync, copyFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { validerAlertesPortail } from './supervision/centre-notifications.js';
-import { serviceSansDocker, FORMATS_MACHINES, formatsAppareil, MESURES_WIDGET, SERVICES_RETIRES_DU_PORTAIL, SOURCES_PASTILLES, adresseLocale } from '../web/public/services-modele.js';
+import { serviceSansDocker, FORMATS_MACHINES, FORMATS_SERVICES, conteneurPetitUniquement, formatsAppareil, MESURES_WIDGET, SERVICES_RETIRES_DU_PORTAIL, SOURCES_PASTILLES, adresseLocale } from '../web/public/services-modele.js';
 import { dockFixe, ICONES_PROFILS, PROFIL_TOUT, widgetsAujourdHui } from '../web/public/accueil-modele.js';
 import { grilleMoyenne, creerPlan } from './grille-moyenne.js';
 import { identifiantVitrine, libelleVitrine, widgetsPosesPublics } from './vitrine.js';
@@ -50,15 +50,24 @@ const FORMATS_SPECIFIQUES = {
   'prive-catalogue': [[2, 2], [4, 2], [4, 4], [4, 6]],
   ...Object.fromEntries(Object.entries(FORMATS_WIDGETS).filter(([type]) => type.startsWith('prive-'))),
   'prive-consommation': [[2, 2], [4, 2]],
+  sorties: FORMATS_WIDGETS.sorties,
   actualites: [[2, 2], [4, 2], [4, 4], [4, 6]], 'prive-activite': [[4, 2], [4, 4], [4, 6]],
 };
+const estWidgetSonarr = (w) => ['prive-conteneur', 'prive-catalogue'].includes(w.type) && w.config.service === 'sonarr';
 // Formats permis d'un widget (undefined : pas de liste imposée côté serveur).
 const formatsDuWidget = (widget) => varianteWidget(widget.type, widget.config.variante)?.tailles ??
-  (widget.type === 'prive-appareil' ? formatsAppareil(widget.config.appareil) : FORMATS_SPECIFIQUES[widget.type]);
-// Tailles retirées le 25 novembre 2026 (décisions du propriétaire) : elles étaient permises, un fichier enregistré avant peut donc
+  (widget.type === 'prive-appareil' ? formatsAppareil(widget.config.appareil)
+    : ['prive-conteneur', 'prive-catalogue'].includes(widget.type) && conteneurPetitUniquement(widget.config)
+      ? [[2, 2]] : estWidgetSonarr(widget) ? FORMATS_SERVICES.sonarr : FORMATS_SPECIFIQUES[widget.type]);
+// Tailles retirées du catalogue : elles étaient permises, un fichier enregistré avant peut donc
 // les contenir. Au chargement seulement (lectureHistorique), elles sont ramenées à la taille permise la plus proche ; à l'écriture,
 // elles restent refusées. Une taille jamais permise (fichier abîmé) reste refusée dans les deux cas.
 const TAILLES_RETIREES = [
+  { vise: estWidgetSonarr, tailles: [[4, 4], [4, 6]] },
+  { vise: (w) => w.type === 'prive-camera', tailles: [[4, 4]] },
+  { vise: (w) => w.type === 'sorties', tailles: [[4, 6]] },
+  { vise: (w) => w.type === 'prive-appareil' && w.config.appareil === 'appletv', tailles: [[4, 4]] },
+  { vise: (w) => ['prive-conteneur', 'prive-catalogue'].includes(w.type) && conteneurPetitUniquement(w.config), tailles: [[4, 2]] },
   // Disques du serveur et Synology : plus de Grand (4 × 4).
   { vise: (w) => w.type === 'disques' && ['nexus', 'synology'].includes(w.config.variante), tailles: [[4, 4]] },
   // Horloges à cadran, numérique et « Heure d'une ville » : plus de Moyen (4 × 2).
@@ -669,11 +678,14 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
         && sortie.widgets[id].config.service === 'prowlarr' && w === 4 && [4, 6].includes(it.h);
       let h = ancienProwlarr ? 2 : redim ? entier(it.h, 1, GRILLE.lignes) : 1;
       // Tailles retirées le 25 novembre 2026 (demande du propriétaire), ramenées sans perte, au chargement comme à l'écriture :
-      // le widget Conteneurs n'existe plus qu'en Grand (4 × 4) ; Sonarr et Radarr perdent l'Énorme (4 × 6 devient 4 × 4).
+      // le widget Conteneurs n'existe plus qu'en Grand (4 × 4) ; les anciens formats Énorme de Sonarr et Radarr passent respectivement en Moyen et Grand.
       // Réduire ne peut ni sortir de la grille ni chevaucher un voisin : la case reste dans l'emprise d'origine.
       const widgetPlace = type === 'widget' ? sortie.widgets[id] : null;
       if (w !== null && h !== null && widgetPlace?.type === 'prive-conteneurs' && w >= 4 && h >= 4 && (w !== 4 || h !== 4)) { w = 4; h = 4; }
-      if (w === 4 && h === 6 && widgetPlace?.type === 'prive-conteneur' && ['sonarr', 'radarr'].includes(widgetPlace.config.service)) { h = 4; }
+      if (w === 4 && h === 6 && widgetPlace?.type === 'prive-conteneur') {
+        if (widgetPlace.config.service === 'sonarr') h = 2;
+        if (widgetPlace.config.service === 'radarr') h = 4;
+      }
       const col = entier(it.col, 0, GRILLE.colonnes - 1), lig = entier(it.lig, 0, GRILLE.lignes - 1);
       if (w === null || h === null || col === null || lig === null || col + w > GRILLE.colonnes || lig + h > GRILLE.lignes) { e(`Page ${i + 1} : ${id} hors grille.`); continue; }
       const stats = type === 'widget' && TYPES_STATS.has(sortie.widgets[id].type)

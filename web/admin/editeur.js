@@ -7,7 +7,7 @@ import { fabriquerWidget } from '/app/widgets.js';
 import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/app/widgets-variantes.js';
 import { widgetReservePrive } from '/app/widgets-visibilite.js';
 import { configPourVariante, tailleAdaptee, variantesDuWidget } from '/app/variantes-widgets.js';
-import { serviceSansDocker, FORMATS_MACHINES, FORMATS_SERVICES, SERVICES_PETIT_ET_MOYEN, formatsAppareil,
+import { serviceSansDocker, FORMATS_MACHINES, FORMATS_SERVICES, SERVICES_PETIT_ET_MOYEN, conteneurPetitUniquement, formatsAppareil,
   MESURES_WIDGET, MESURES_WIDGET_DEFAUT, SERVICES_DOCKER_SEUL, SERVICES_RETIRES_DU_PORTAIL, adresseLocale, modeReseauWidget } from '/app/services-modele.js';
 import { calculerPoussee, placementsValides } from './poussee.js';
 import { couleurDuGroupe, descriptionWidget } from './galerie-widgets.js';
@@ -97,15 +97,17 @@ const taillesPour = (type, courante, formats = TAILLES_AUTORISEES[type] || [[2, 
 // Les services enrichis ont leurs propres formats. Les autres servent de synthèse Docker ou API.
 const SANS_API = new Set(['beszel', 'crossseed', 'filebrowser', 'homeassistant']);
 const serviceDuConteneur = (nom) => nom === 'cloudflare' ? 'cloudflared' : SERVICES.includes(nom) ? nom : '';
-const taillesConteneur = (service) => Object.hasOwn(FORMATS_SERVICES, service) ? FORMATS_SERVICES[service]
+const taillesConteneur = (service, conteneur) => conteneurPetitUniquement({ service, conteneur }) ? [[2, 2]]
+  : Object.hasOwn(FORMATS_SERVICES, service) ? FORMATS_SERVICES[service]
   : !service || SANS_API.has(service) || serviceSansDocker(service) || SERVICES_PETIT_ET_MOYEN.includes(service) ? [[2, 2], [4, 2]] : [[4, 2]];
-const taillePourConteneur = (service, courante) => taillesConteneur(service).find(([w, h]) => courante && w === courante.w && h === courante.h) || taillesConteneur(service)[0];
+const taillePourConteneur = (service, courante, conteneur) => taillesConteneur(service, conteneur).find(([w, h]) => courante && w === courante.w && h === courante.h) || taillesConteneur(service, conteneur)[0];
 const taillesWidget = (w, courante) => {
   const variante = varianteWidget(w.type, w.config?.variante);
   if (variante) return taillesPour(w.type, courante, variante.tailles);
   if (w.type === 'prive-appareil') return taillesPour(w.type, courante, formatsAppareil(w.config.appareil));
-  if (w.type === 'prive-conteneur' || w.type === 'prive-catalogue' && Object.hasOwn(FORMATS_SERVICES, w.config.service)) {
-    const liste = taillesConteneur(w.config.service);
+  if (w.type === 'prive-conteneur' || w.type === 'prive-catalogue'
+    && (Object.hasOwn(FORMATS_SERVICES, w.config.service) || conteneurPetitUniquement(w.config))) {
+    const liste = taillesConteneur(w.config.service, w.config.conteneur);
     // Un ancien widget qui n'a pas une taille permise garde sa taille actuelle en plus, pour pouvoir le ramener à une taille permise.
     return courante && !liste.some(([a, b]) => a === courante.w && b === courante.h) ? [...liste, [courante.w, courante.h]] : liste;
   }
@@ -391,7 +393,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     for (let q = 0; q < F().pages.length; q++) {
       const e = F().pages[q].elements.find((x) => x.type === 'widget' && x.id === k);
       if (!e) continue;
-      const [rw, rh] = taillePourConteneur(service, e);   // on garde la taille actuelle si elle reste permise
+      const [rw, rh] = taillePourConteneur(service, e, nom);   // on garde la taille actuelle si elle reste permise
       if (e.w === rw && e.h === rh) continue;
       const pg = F().pages[q], reste = pg.elements.filter((x) => x !== e);
       const pos = libre(q, e.col, e.lig, rw, rh, e) ? { col: e.col, lig: e.lig } : (() => { const tmp = pg.elements; pg.elements = reste; const r = premierLibre(q, rw, rh); pg.elements = tmp; return r; })();
@@ -447,7 +449,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     if (Object.values(modele.widgets).some((w) => w.type === 'prive-conteneur' && w.config.conteneur === nom)) return 'Ce conteneur a déjà un widget.';
 
     return placerWidgetDetecte(idUnique('ctr-' + slug(nom), modele.widgets),
-      { type: 'prive-conteneur', label, config: { conteneur: nom, ...(service ? { service } : {}) } }, taillesConteneur(service)[0]);
+      { type: 'prive-conteneur', label, config: { conteneur: nom, ...(service ? { service } : {}) } }, taillesConteneur(service, nom)[0]);
   }
 
   function ajouterAppareilDetecte(id) {
@@ -1846,7 +1848,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       // « Activité des appareils » (Maison, variante 4) n'est pas proposée (décision propriétaire, 26/11/2026).
       const types = Object.keys(TAILLES).filter((t) => !['prive-appareil', 'prive-catalogue', 'prive-conteneur', 'prive-activite'].includes(t));
       // Horloge numérique retirée de la galerie : elle faisait double emploi avec l'horloge par défaut (26/11/2026).
-      const VARIANTES_MASQUEES = new Set(['horloge:numerique']);
+      const VARIANTES_MASQUEES = new Set(['horloge:numerique', 'disques:synology']);
       // Home Assistant n'a plus de widget (demande du propriétaire, 25 novembre 2026) ; son conteneur reste dans le widget Conteneurs.
       const sansWidget = conteneursConnus.filter((n) => !/^home-?assistant\d*$/i.test(n) && filtre(n));
       // Toutes les possibilités, rangées par « app » (service) comme dans la galerie de widgets d'iPadOS : liste d'apps, puis carrousel de ses widgets.
@@ -1891,7 +1893,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       for (const n of sansWidget) {
         const service = serviceDuConteneur(n);
         const config = { conteneur: n, ...(service ? { service } : {}) };
-        ajoutE(service ? nomGroupe(service) : n, n, 'prive-conteneur', taillesConteneur(service), (w, h, cible) => {
+        ajoutE(service ? nomGroupe(service) : n, n, 'prive-conteneur', taillesConteneur(service, n), (w, h, cible) => {
           const k = idUnique('ctr-' + slug(n), modele.widgets);
           modele.widgets[k] = { type: 'prive-conteneur', label: n, config };
           const ok = ajouterWidget(k, w, h, cible);
@@ -2810,7 +2812,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       for (const e of pg.elements) {
         const w = e.type === 'widget' ? modele.widgets[e.id] : null;
         if (!w || w.type !== 'prive-conteneur') continue;
-        const [rw, rh] = taillePourConteneur(w.config.service, e);
+        const [rw, rh] = taillePourConteneur(w.config.service, e, w.config.conteneur);
         if (e.w === rw && e.h === rh) continue;
         const pos = libre(q, e.col, e.lig, rw, rh, e) ? { col: e.col, lig: e.lig } : (() => { const tmp = pg.elements; pg.elements = tmp.filter((x) => x !== e); const r = premierLibre(q, rw, rh); pg.elements = tmp; return r; })();
         if (pos) { Object.assign(e, { w: rw, h: rh, ...pos }); change = true; }

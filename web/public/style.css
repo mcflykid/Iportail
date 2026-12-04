@@ -1202,8 +1202,9 @@ body.reduire-animations .lumiere { transition: none; }
 .stats-mini { display: block; pointer-events: all; cursor: crosshair; }
 .stats-repere { stroke: rgb(255 255 255 / .55); stroke-width: 1; vector-effect: non-scaling-stroke; }
 /* La bulle de la petite courbe partage le repère des cartes, même en portrait réduit. */
-.stats-cartes > .stats-bulle { position: absolute; inset: auto 4px 4px; max-width: none; z-index: 2; display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border-radius: 10px; background: rgb(18 18 22 / .94); color: #fff; font-size: 12px; white-space: nowrap; pointer-events: none; box-shadow: 0 6px 20px rgb(0 0 0 / .4); }
-.stats-cartes > .stats-bulle-mini { overflow: visible; }
+.stats-cartes > .stats-bulle:not(.stats-bulle-mini) { position: absolute; inset: auto 4px 4px; max-width: none; z-index: 2; display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border-radius: 10px; background: rgb(18 18 22 / .94); color: #fff; font-size: 12px; white-space: nowrap; pointer-events: none; box-shadow: 0 6px 20px rgb(0 0 0 / .4); }
+.stats-bulle.stats-bulle-mini { position: fixed; inset: var(--stats-y, 0) auto auto var(--stats-x, 0);
+  max-width: min(320px, calc(100vw - 16px)); }
 .stats-bulle-mini:has(.stats-mini-fermer:not([hidden])) { padding-inline-end: 48px; }
 .stats-bulle-mini > span { white-space: normal; overflow-wrap: anywhere; }
 .stats-mini-fermer {
@@ -2972,13 +2973,13 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
   min-height: 44px;
 }
 .actualites-panneau-ligne:not([hidden]) {
-  inset-block: .4rem;
+  inset-block-start: calc(.4rem + 44px + .25rem);
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: .25rem;
   max-inline-size: calc(100% - .8rem);
-  padding: 2.9rem .35rem .35rem;
+  padding: .35rem;
 }
 .actualites-panneau-ligne button { min-height: 44px; }
 .actualites-visuel {
@@ -3419,6 +3420,7 @@ html:not([data-entree='pointeur']) .lumiere:focus-visible { outline: none; box-s
 /* Comme sur iPadOS : au retour d'une app (ou d'un widget) le focus clavier ne dessine aucun cadre sur l'accueil ; l'élément s'éclaircit simplement. */
 .app:focus-visible, .pile:focus-visible, .carte.cliquable:focus-visible,
 .element:is([data-type="widget"], [data-type="pile"]):focus-visible { outline: none; }
+body:not(.contraste, .edition) #ecran #pages .app:focus-visible { outline: none; box-shadow: none; }
 html:not([data-entree='pointeur']) :is(.app:focus-visible .tuile, .pile:focus-visible, .carte.cliquable:focus-visible) { filter: brightness(1.14); }
 /* Caméra : la fenêtre s'ouvre à moitié de l'ancienne taille ; le bouton plein écran met la caméra seule en plein écran (fond noir, image entière). */
 .camera-direct-scene:fullscreen { display: grid; place-items: center; border-radius: 0; background: #000; }
