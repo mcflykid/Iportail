@@ -328,7 +328,7 @@ test('Tautulli parcourt les pages une seule fois pour les deux widgets et agrèg
       { date: secondes('2026-11-23T13:00:00Z'), duration: 60, media_type: 'movie', title: CLE }],
   ];
   const tautulli = await fauxService(t, (url, res) => {
-    if (url.pathname !== '/api/v2/') return res.writeHead(404).end();
+    if (url.pathname !== '/api/v2/') { res.writeHead(404).end(); return; }
     return { response: { result: 'success', data: { recordsFiltered: 5, data: pages[Number(url.searchParams.get('start')) / 2] } } };
   });
   const plex = await fauxService(t, (_url, res) => {
@@ -781,7 +781,7 @@ test('rôle public : l’activité Plex ne sort que des compteurs par jour, avec
 
 test('Tautulli mémorise le chemin sans barre finale si un proxy refuse le chemin canonique', async (t) => {
   const tautulli = await fauxService(t, (url, res) => {
-    if (url.pathname !== '/api/v2') return res.writeHead(404).end();
+    if (url.pathname !== '/api/v2') { res.writeHead(404).end(); return; }
     const start = Number(url.searchParams.get('start'));
     return { response: { result: 'success', data: { recordsFiltered: 2,
       data: [{ date: 1_798_000_000 + start, duration: 300, media_type: 'movie', title: 'Film fictif' }] } } };
