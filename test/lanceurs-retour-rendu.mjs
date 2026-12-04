@@ -19,6 +19,7 @@ const parcours = [
   { fermeture: 'Échap', ouverture: 'clic', mode: 'fenetres' },
   { fermeture: 'Fermer', ouverture: 'clic', mode: 'fenetres' },
   { fermeture: 'Fermer', ouverture: 'toucher', mode: 'fenetres' },
+  { fermeture: 'Échap', ouverture: 'clavier', mode: 'plein-ecran' },
   { fermeture: 'Accueil', ouverture: 'clic', mode: 'plein-ecran' },
   { fermeture: 'Accueil', ouverture: 'toucher', mode: 'plein-ecran' },
   { fermeture: 'Accueil', ouverture: 'clavier', mode: 'plein-ecran' },
@@ -27,7 +28,7 @@ const parcours = [
 const observer = (bouton) => {
   const decrire = (noeud) => {
     const { outlineStyle, outlineWidth, boxShadow, filter } = getComputedStyle(noeud);
-    return { outlineStyle, outlineWidth, boxShadow, filter };
+    return { outlineStyle, outlineWidth: outlineStyle === 'none' ? '0px' : outlineWidth, boxShadow, filter };
   };
   const actif = document.activeElement;
   return {
@@ -108,16 +109,20 @@ try {
             }
             // L’attribut open disparaît après l’animation et le retour synchrone du focus.
             await dialogue.waitFor({ state: 'detached' });
+            if (!tactile && ouverture !== 'clavier') await page.mouse.move(1, 1);
             const apres = await lanceur.evaluate(observer);
             const cas = [moteur.name(), nom, mode, ouverture, fermeture].join(' / ');
             console.log(cas, JSON.stringify({ avant, apres }));
 
             const clavier = ouverture === 'clavier';
+            const indicateurClavier = apres.bouton.outlineStyle !== 'none' ||
+              apres.bouton.boxShadow !== avant.bouton.boxShadow ||
+              (apres.tuile.filter !== avant.tuile.filter && apres.tuile.filter === 'brightness(1.14)');
             const styleIdentique = ['bouton', 'tuile', 'grille'].every(cible =>
               Object.keys(avant[cible]).every(propriete => apres[cible][propriete] === avant[cible][propriete]));
             const attendu = clavier
               ? apres.modalite === 'clavier' && apres.lanceurActif && apres.focusVisible &&
-                (apres.bouton.outlineStyle !== 'none' || apres.bouton.boxShadow !== avant.bouton.boxShadow)
+                indicateurClavier
               : apres.modalite === 'pointeur' && styleIdentique;
             if (!attendu) anomalies.push(cas);
           }
