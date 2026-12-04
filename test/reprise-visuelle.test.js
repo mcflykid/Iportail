@@ -39,7 +39,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
     if (req.url === '/admin/api/prive/conteneurs-resume') return json({ demo: true, elements: [], nomServeur: 'Orion' });
     if (req.url.startsWith('/admin/api/prive/appareil/')) {
       lecturesEtat++;
-      return json({ etat: req.url.endsWith('/freebox') ? 'ok' : 'hors' });
+      return json({ etat: req.url.endsWith('/freebox') ? 'ok' : 'hors-ligne' });
     }
     return gerer(req,res);
   });

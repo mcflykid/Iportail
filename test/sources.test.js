@@ -777,3 +777,16 @@ test('rôle public : l’activité Plex ne sort que des compteurs par jour, avec
   }
   assert.equal(tautulli.appels.length, 1);
 });
+
+
+test('Tautulli mémorise le chemin sans barre finale si un proxy refuse le chemin canonique', async (t) => {
+  const tautulli = await fauxService(t, (url, res) => {
+    if (url.pathname !== '/api/v2') return res.writeHead(404).end();
+    const start = Number(url.searchParams.get('start'));
+    return { response: { result: 'success', data: { recordsFiltered: 2,
+      data: [{ date: 1_798_000_000 + start, duration: 300, media_type: 'movie', title: 'Film fictif' }] } } };
+  });
+  const sources = creerSources({ env: { TAUTULLI_URL: tautulli.adresse, TAUTULLI_API_KEY_FILE: tautulli.fichier } });
+  await Promise.all([sources.lire('classement'), sources.lire('historique')]);
+  assert.deepEqual(tautulli.appels.map(({ url }) => url.pathname), ['/api/v2/', '/api/v2', '/api/v2']);
+});
