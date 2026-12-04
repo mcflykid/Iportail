@@ -72,3 +72,25 @@ Les deux références prioritaires du Dock sont Liquid Glass Dock pour l’appar
 | [Apple Store cards animation in HTML - CSS - JS](https://codepen.io/danieledesantis/pen/qBdoXdZ) · Daniele De Santis | Autre piste pour la continuité carte et détail sans changer de pile technique. |
 | [iOS 14 Homescreen (SCSS)](https://codepen.io/kaiquezimerer/pen/eYEQeMJ) · kaiquezimerer | Référence de rythme et d’espacement pour une grille de raccourcis. |
 | [iOS 14 widgets](https://codepen.io/Markshall/pen/rNOgYPN) · Markshall | Référence visuelle pour la lisibilité et la hiérarchie des petits widgets. |
+
+### Pages de widgets et structure des apps
+
+| Exemple | Apport envisagé |
+| --- | --- |
+| [iOS Widget Scroll](https://codepen.io/andrenevesgomes/pen/EaPbYJq) · andrenevesgomes | Priorité pour l’Accueil. Comparer le geste horizontal et la synchronisation des points au défilement natif par page déjà en place dans Iportail. Garder l’accès direct aux pages. |
+| [Working iOS Clock App](https://codepen.io/kylelavery88/pen/xwNRdp) · Kyle Lavery | Comparer la lisibilité du cadran et de ses aiguilles aux formats Horloge actuels. |
+| [iOS 18 Native Settings Menu UI & Spring Toggles](https://codepen.io/editor/sandrotonal/pen/019fcf02-0faa-7ab6-9df5-0dea921c048f) · sandrotonal | Comparer la densité des listes de Réglages, leurs états et le retour visuel des interrupteurs existants. |
+| [Liquid Glass Slider](https://codepen.io/editor/FGAMER768/pen/019edf16-aae2-7d2a-b849-c6243eae8ca7) · FGAMER768 | Variante de rendu pour le remplissage et l’appui du curseur de [#701](https://github.com/mcflykid/Iportail/issues/701). |
+| [iOS Skeleton List Loader](https://codepen.io/craftcodestudio/pen/RNRWEoq) · Craft & Code Studio | Comparer un aperçu de chargement à dimensions stables pour le premier chargement d’une liste dépourvue de données. Le mouvement reste facultatif. |
+| [iOS System Design Roadmap (Lite)](https://codepen.io/g1joshi/pen/LEZGNzo) · g1joshi | Inventaire visuel à utiliser lors de la comparaison des composants communs. |
+| [iOS Segmented Control](https://codepen.io/craftcodestudio/pen/emzpbXe) · Craft & Code Studio | Comparer le repère du segment actif et sa transition aux commandes de Calendrier et du catalogue. |
+| [iOS Toggle Switch](https://codepen.io/craftcodestudio/pen/EayVGGE) · Craft & Code Studio | Étudier le retour visuel de l’interrupteur avec le contrôle natif, son libellé et son état accessibles. |
+
+| Brique | Base Iportail | Comparaison ciblée |
+| --- | --- | --- |
+| Listes groupées | Réglages et les listes du [guide d’interface](direction-artistique.md). | Comparer l’espacement, la lisibilité des séparateurs et le retour visuel sur un réglage existant. |
+| Onglets inférieurs | Barre latérale en largeur et contrôles segmentés en compact. Le Dock ouvre les apps. | Tester une barre basse sur une app compacte avec quelques rubriques si le gain de navigation est vérifiable. |
+| Feuilles basses | Feuilles et dialogues du portail, dont Calendrier. | Comparer le geste et la poignée sur une feuille existante, avec une commande de fermeture accessible et le retour au déclencheur. |
+| Grand titre rétractable | La barre commune utilise un titre centré et les jetons comprennent un grand titre de 32 px. | Faire un essai sur une vue réellement défilante et vérifier qu’un seul titre accessible identifie la vue. |
+
+Les deux démos sandrotonal déjà créditées, Glassmorphic Control Center et Apple Home Control Center, restent les références pour comparer les panneaux de commandes et Maison.
