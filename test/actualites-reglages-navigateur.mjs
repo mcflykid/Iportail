@@ -146,7 +146,8 @@ try {
       const lancer = () => page.locator('#pages .element[data-systeme="actualites"]').click();
       const rubriques = () => largeur < hauteur ? app.getByRole('button', { name: '‹ Rubriques' }).click() : Promise.resolve();
       const accueillir = () => app.getByRole('navigation').getByRole('button', { name: 'Aujourd’hui' }).click();
-      const article = app.getByRole('button', { name: /Balades sur le littoral/ });
+      const carteLittoral = page.locator('.actualites-article').filter({ hasText: 'Balades sur le littoral' });
+      const article = app.locator(carteLittoral);
       await lancer();
       await expect(article).toBeVisible();
       await expect(app.getByRole('heading', { name: 'Aujourd’hui' })).toBeVisible();
@@ -210,6 +211,75 @@ try {
       await lancer();
       await expect(article).toBeVisible();
       const navigation = app.getByRole('navigation', { name: 'Navigation des actualités' });
+      if (largeur < 600) {
+        const actions = app.getByRole('button', { name: 'Actions pour Balades sur le littoral' });
+        const autres = app.getByRole('button', { name: 'Actions pour Les oiseaux de la rade' });
+        const oiseau = app.locator('.actualites-article').filter({ hasText: 'Les oiseaux de la rade' });
+        const ecritures = [];
+        const compter = (requete) => {
+          if (requete.method() === 'POST' && new URL(requete.url()).pathname.startsWith(urlAPI + 'article/')) {
+            ecritures.push(requete);
+          }
+        };
+        page.on('request', compter);
+        const geste = async (cible, clientX, clientY, fin = 'pointerup') => {
+          const base = { pointerType: 'touch', isPrimary: true, pointerId: 1, bubbles: true };
+          await cible.dispatchEvent('pointerdown', { ...base, clientX: 120, clientY: 10 });
+          await cible.dispatchEvent(fin, { ...base, clientX, clientY });
+        };
+        await geste(article, 110, 110);
+        await geste(article, 25, 10, 'pointercancel');
+        await expect(actions).toHaveAttribute('aria-expanded', 'false');
+        await geste(article, 25, 10);
+        await expect(actions).toHaveAttribute('aria-expanded', 'true');
+        await article.dispatchEvent('click', { detail: 1, bubbles: true, cancelable: true });
+        await expect(lecteur).toBeHidden();
+        await geste(oiseau, 25, 10);
+        await expect(actions).toHaveAttribute('aria-expanded', 'false');
+        await expect(autres).toHaveAttribute('aria-expanded', 'true');
+        assert.equal(ecritures.length, 0);
+
+        await actions.press('Enter');
+        const ligne = app.locator('.actualites-ligne').filter({ has: carteLittoral });
+        const favori = ligne.getByRole('button', { name: /^(?:☆|★) Favori$/ });
+        await expect(actions).toHaveAttribute('aria-expanded', 'true');
+        await expect(favori).toBeVisible();
+        await expect(favori).toHaveAttribute('aria-pressed', 'false');
+        await favori.focus({ timeout: 5000 });
+        await page.keyboard.press('Escape');
+        await expect(actions).toBeFocused();
+        await expect(favori).toBeHidden();
+        await actions.press('Enter');
+        await expect(favori).toBeVisible();
+        await favori.press('Enter');
+        await expect(actions).toBeFocused();
+        await expect(actions).toHaveAttribute('aria-expanded', 'false');
+        assert.equal(ecritures.length, 1);
+
+        await rubriques();
+        await navigation.getByRole('button', { name: 'Favoris', exact: true }).click();
+        await expect(article).toBeVisible();
+        await actions.press('Enter');
+        await expect(favori).toHaveAttribute('aria-pressed', 'true');
+        await favori.press('Enter');
+        await expect(article).toHaveCount(0);
+        await expect(app.getByRole('heading', { name: 'Favoris' })).toBeFocused();
+        await rubriques();
+        await navigation.getByRole('button', { name: 'Non lus', exact: true }).click();
+        await expect(article).toBeVisible();
+        await actions.press('Enter');
+        await ligne.getByRole('button', { name: 'Marquer comme lu', exact: true }).press('Enter');
+        await expect(article).toHaveCount(0);
+        await expect(app.getByRole('heading', { name: 'Non lus' })).toBeFocused();
+        await rubriques();
+        await accueillir();
+        await expect(article).toHaveAttribute('data-lu', 'true');
+        await actions.press('Enter');
+        await ligne.getByRole('button', { name: 'Marquer comme non lu', exact: true }).press('Enter');
+        await expect(article).toHaveAttribute('data-lu', 'false');
+        assert.equal(ecritures.length, 4);
+        page.off('request', compter);
+      }
       const nature = navigation.getByRole('button', { name: 'Nature', exact: true });
       if (largeur <= 820) {
         const declencheur = app.getByRole('button', { name: '‹ Rubriques', exact: true });
@@ -225,11 +295,23 @@ try {
         await expect(titreListe).toBeFocused();
         await expect(article).toBeVisible();
 
+        const zoneDefilement = app.locator('.actualites-contenu');
+        await article.evaluate((carte) => {
+          const zone = carte.closest('.actualites-contenu');
+          zone.scrollTop = 120;
+          // La mise au point de la carte peut déplacer la liste avant le clic.
+          carte.addEventListener('click', () => {
+            zone.dataset.positionActivation = String(zone.scrollTop);
+          }, { capture: true, once: true });
+        });
         await article.press('Enter');
         await expect(lecteur.getByRole('heading', { name: 'Balades sur le littoral' })).toBeFocused();
+        const positionActivation = await zoneDefilement.getAttribute('data-position-activation');
+        assert.notEqual(positionActivation, null);
         await lecteur.getByRole('button', { name: 'Retour aux articles', exact: true }).press('Enter');
         await expect(titreListe).toBeVisible();
         await expect(article).toBeFocused();
+        await expect.poll(() => zoneDefilement.evaluate((zone) => zone.scrollTop)).toBe(Number(positionActivation));
         await declencheur.press('Enter');
         await expect(nature).toHaveAttribute('aria-pressed', 'true');
         await expect(nature).toBeFocused();
@@ -245,7 +327,7 @@ try {
       await rubriques();
       await app.getByRole('navigation').getByRole('button', { name: 'Non lus' }).click();
       await recherche.fill('OISEAUX');
-      await expect(app.getByRole('button', { name: /Les oiseaux de la rade/ })).toBeVisible();
+      await expect(app.locator('.actualites-article').filter({ hasText: 'Les oiseaux de la rade' })).toBeVisible();
       await expect(article).toHaveCount(0);
       const enregistrerVue = app.getByRole('button', { name: 'Enregistrer cette vue' });
       if (largeur < 600) await enregistrerVue.tap();
@@ -270,7 +352,7 @@ try {
       const groupeVues = app.getByRole('group', { name: 'Vues enregistrées' });
       await groupeVues.getByRole('button', { name: 'Veille littoral' }).click();
       await expect(recherche).toHaveValue('OISEAUX');
-      await expect(app.getByRole('button', { name: /Les oiseaux de la rade/ })).toBeVisible();
+      await expect(app.locator('.actualites-article').filter({ hasText: 'Les oiseaux de la rade' })).toBeVisible();
       await expect(article).toHaveCount(0);
       await app.getByRole('button', { name: 'Renommer la vue' }).click();
       const renommer = app.getByRole('dialog', { name: 'Renommer la vue' });

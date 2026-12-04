@@ -10,6 +10,45 @@ const COMMANDES = `[...document.querySelectorAll('#reglages .ios-detail-contenu 
   .map((i) => i.getAttribute('aria-label') || i.closest('label')?.textContent.trim()).filter(Boolean)`;
 const VERS = `[...document.querySelectorAll('#reglages .ios-detail-contenu [data-destination]')].map((n) => n.dataset.destination)`;
 
+test('la réfraction du panneau Verre se compose avec le filtre du fond', { skip: !chromium }, async () => {
+  const { evaluer, ouvrir, fermer } = await temoinReglages();
+  try {
+    await ouvrir('apparence', 1180, 820);
+    const styles = `(() => {
+      const panneau = document.querySelector('.ios-verre-apercu');
+      const refraction = panneau.querySelector(':scope > .ios-apercu-refraction');
+      const fond = refraction.querySelector(':scope > .ios-apercu-fond');
+      const voile = getComputedStyle(panneau.querySelector(':scope > span'));
+      const pixel = document.createElement('canvas').getContext('2d');
+      pixel.fillStyle = voile.backgroundColor;
+      pixel.fillRect(0, 0, 1, 1);
+      return {
+        refraction: getComputedStyle(refraction).filter,
+        fond: getComputedStyle(fond).filter,
+        flou: voile.backdropFilter,
+        opaque: pixel.getImageData(0, 0, 1, 1).data[3] === 255,
+      };
+    })()`;
+    const normal = await evaluer(styles);
+    assert.match(normal.refraction, /verre-apercu\.svg#refraction/);
+    assert.match(normal.fond, /^brightness\([^)]+\) blur\([^)]+\)$/);
+    const statut = await evaluer("fetch('/admin/app/verre-apercu.svg').then((r) => r.status)");
+    assert.equal(statut, 200, 'la ressource du filtre est servie par le portail');
+
+    for (const classe of ['transparence-reduite', 'contraste']) {
+      const repli = await evaluer(`(() => {
+        const avait = document.body.classList.contains('${classe}');
+        document.body.classList.add('${classe}');
+        try { return ${styles}; }
+        finally { document.body.classList.toggle('${classe}', avait); }
+      })()`);
+      assert.deepEqual(repli, { refraction: 'none', fond: normal.fond, flou: 'none', opaque: true }, classe);
+    }
+  } finally {
+    await fermer();
+  }
+});
+
 test('Accessibilité et Apparence regroupent leurs réglages sans doublon ni sous-page d’une ligne', { skip: !chromium }, async () => {
   const temoin = await temoinReglages();
   const { evaluer, ouvrir } = temoin;

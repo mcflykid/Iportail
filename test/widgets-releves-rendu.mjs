@@ -182,13 +182,18 @@ try {
         assert.equal(await carte(1).locator(':scope > .widget-releve').count(), 1, 'le libellé reste visible après collecte fraîche');
         assert.deepEqual(await mesurer(0, 1), avant, 'aucun déplacement ou redimensionnement à la livraison du relevé frais');
         assert.equal(banc.collectes[1], 2, 'renouvellement partagé après passage sur cache expiré');
-        assert.equal(banc.lectures[2], 0, 'la page suivante est encore inactive');
+        const lecturesAvant = banc.lectures.slice();
+        assert.deepEqual(lecturesAvant.slice(2), [0, 0, 0], 'aucune lecture HTTP des trois cartes avant ouverture de la page voisine');
         const changement = await page.evaluate(() => performance.now());
         await page.locator('#points button.point:not(.nouvelle)').nth(1).click();
         await carte(3).getByText('Mesure 3.1', { exact: true }).waitFor();
         const pendant = await mesurer(2, 3);
         assert.equal(await carte(3).getAttribute('data-releve'), 'echec');
         await carte(2).getByText('Mesure 2.1', { exact: true }).waitFor();
+        await carte(4).locator(':scope > .widget-indisponible').waitFor();
+        const lecturesApres = banc.lectures.slice();
+        assert.ok(lecturesApres.slice(2).every(nombre => nombre > 0),
+          'chaque carte de la page voisine a demandé sa source après ouverture');
         assert.deepEqual(await mesurer(2, 3), pendant, 'aucun déplacement ou redimensionnement au chargement à froid');
         assert.equal(banc.collectes[2], 1, 'première visite à froid : une seule collecte');
         const mesures = await page.evaluate(() => ({
@@ -235,6 +240,7 @@ try {
         }
         console.log(JSON.stringify({ moteur, width, height, colorScheme,
           collecte: banc.dureesCollecte, http: mesures.http,
+          lecturesAvant, lecturesApres,
           renduInitial: [mesures.rendu['Mesure 0.1'], mesures.rendu['Mesure 1.1'], mesures.rendu['Mesure 1.2']].map(Math.round),
           renduPageSuivante: [mesures.rendu['Mesure 3.1'] - changement, mesures.rendu['Mesure 2.1'] - changement].map(Math.round) }));
       } finally {

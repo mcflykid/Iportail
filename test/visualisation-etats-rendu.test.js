@@ -85,7 +85,8 @@ test('famille 3 : chaque état en forme + mot, un seul résumé quand tout va bi
         const grille = document.querySelector('#grille');
         for (const [id, w, l, h] of ${JSON.stringify(WIDGETS)}) {
           const n = fabriquerWidget({ ...w }, { w: l, h, rafraichir: false });
-          n.dataset.test = id; n.style.inlineSize = (l === 2 ? 172 : 364) + 'px'; n.style.blockSize = (h === 2 ? 172 : 364) + 'px';
+          const largeur = id === 'sante-petit' ? 132 : l === 2 ? 172 : 364;
+          n.dataset.test = id; n.style.inlineSize = largeur + 'px'; n.style.blockSize = (h === 2 ? 172 : 364) + 'px';
           grille.append(n);
         }
       })()`);
@@ -97,6 +98,8 @@ test('famille 3 : chaque état en forme + mot, un seul résumé quand tout va bi
           actionsDetails: n.querySelectorAll('button[aria-haspopup="dialog"], [role="button"][aria-haspopup="dialog"]').length,
           etats: visibles('.viz-etat').map((x) => x.textContent.trim()),
           heros: visibles('.viz-heros-valeur').map((x) => x.textContent.trim()),
+          herosTronques: visibles('.sante-contenu .viz-heros-valeur')
+            .filter(x => x.scrollWidth > x.clientWidth + 1).map(x => x.textContent),
           herosCentre: visibles('.sante-contenu .viz-heros-valeur').every(x => {
             const chiffre = x.getBoundingClientRect();
             const carte = n.getBoundingClientRect();
@@ -121,6 +124,7 @@ test('famille 3 : chaque état en forme + mot, un seul résumé quand tout va bi
       assert.deepEqual(d['sante-petit'].etats, []);
       assert.deepEqual(d['sante-petit'].libellesHeros, []);
       assert.equal(d['sante-petit'].herosCentre, true);
+      assert.deepEqual(d['sante-petit'].herosTronques, []);
       assert.deepEqual(d['sante-moyen'].etats, ['×radarr · Arrêté', '×bazarr · Défaillant', '!sonarr · Redémarrages répétés'],
         `${ou('sante-moyen', 'dégradée')} : seulement les conteneurs en défaut ${JSON.stringify(d['sante-moyen'])}`);
       assert.equal(d['sante-grand'].etats.length, 6, `${ou('sante-grand', 'dégradée')} : chaque conteneur porte sa forme`);

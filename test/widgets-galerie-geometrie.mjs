@@ -32,7 +32,18 @@ function temoinEditorial(type, format, maintenant, phase) {
   return { ...temoin, texte, pied: type !== 'actualites', editorial: true, verifierDates: type === 'actualites' && /×[46]$/.test(format), maintenant };
 }
 
-function temoin(groupe, nom, format) {
+function temoinSupervision(type, format) {
+  if (type === 'prive-stats-cpu') return {
+    selecteur: format === '4×4' ? '.stats-legende b' : '.viz-heros-valeur', texte: /^63\s*%$/, pied: true,
+  };
+  if (type === 'prive-stats-disques') return {
+    selecteur: format === '4×6' ? '.stats-carte-valeur' : '.stats-legende b', texte: /^2,5\s*Mo\/s$/, pied: true,
+  };
+  return null;
+}
+
+function temoin(groupe, nom, format, type) {
+  if (groupe === 'Serveur') return temoinSupervision(type, format);
   if (groupe === 'Horloge') return { selecteur: '.cad-zone, .heure, .horloge-villes-liste li', local: true };
   if (groupe === 'Météo') {
     const prevision = nom === 'Prévisions horaires' ? '.m-heure:nth-child(4)'
@@ -295,7 +306,7 @@ export async function verifierGeometrieWidgets({ page, viewport, colorScheme, no
         formats.add(format);
         formatsEditoriaux.set(identite.type, formats);
       }
-      const attendu = editorial ?? temoin(groupe, nom, format);
+      const attendu = editorial ?? temoin(groupe, nom, format, identite.type);
       const carte = slide.locator(SELECTEUR_CARTE);
       await relever({ surface: 'galerie', groupe, nom, varianteGalerie: variante, ...identite, libelle, format, piedAttendu: phase !== 'panne' && attendu?.pied === true }, async () => {
         await carte.waitFor({ state: 'attached', timeout: DELAI });
@@ -344,6 +355,8 @@ export async function verifierGeometrieWidgets({ page, viewport, colorScheme, no
     ['page-2', 'disques-nexus', { selecteur: '.baies .baie:nth-child(8)', pied: true }],
     ['page-2', 'disques-synology', { selecteur: '.synology-baies .baie.attention', pied: true }],
     ['page-4', 'app-xbox', { texte: 'Profil de la source', pied: true }],
+    ['page-8', 'stats-cpu', temoinSupervision('prive-stats-cpu', '4×2')],
+    ['page-8', 'stats-disques-fixture', temoinSupervision('prive-stats-disques', '4×6')],
   ];
   const placementsEditoriaux = [
     ['page-1', 'recents'], ['page-1', 'livres'], ['page-2', 'classement'], ['page-3', 'actualites-fixture'],
@@ -380,6 +393,17 @@ export async function verifierGeometrieWidgets({ page, viewport, colorScheme, no
   assert.equal(inventaireApercus.size, total, 'chaque aperçu visité est unique');
   assert.ok(total >= variantes && variantes >= groupes.length, 'chaque groupe, variante et format est comptabilisé');
   assert.deepEqual(anomalies, [], 'anomalies du parcours géométrique');
+  if (!editoriauxSeuls && !filtrePlacement && (!filtreGroupe || filtreGroupe === 'Serveur')) {
+    for (const [type, nom] of [['prive-stats-cpu', 'CPU'], ['prive-stats-disques', 'Disque E/S']]) {
+      for (const taille of registre.TAILLES_AUTORISEES[type]) {
+        assert.ok([...inventaireApercus].some(cle => {
+          const [groupe, , widget, format] = JSON.parse(cle);
+          return groupe === 'Serveur' && widget === nom && format === taille.join('×');
+        }), `aperçu évalué : ${nom} ${taille.join('×')}`);
+      }
+    }
+    assert.ok(hits.includes('supervision-cpu') && hits.includes('supervision-disques'), 'les deux routes de supervision ont fourni leurs fixtures');
+  }
   if (editoriauxSeuls) {
     const statut = phase === 'panne' ? 503 : 200;
     assert.equal(placements.length, 4, 'quatre placements éditoriaux par phase');
