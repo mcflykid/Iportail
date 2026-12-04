@@ -9,6 +9,7 @@ Ces références documentent les idées étudiées pour Iportail. Les adaptation
 | [iOS Notifications stack](https://motion.dev/examples/react-notifications-stack) · BKMN | Donner une vraie transition à la pile existante de Notifications. À l’ouverture, la carte de tête garde sa place pendant que les autres se déplient. À la fermeture, elle redevient le point de retour. Garder le compteur de non-lus et le bouton de groupe utilisables. |
 | [Swipe actions](https://motion.dev/examples/react-swipe-actions) · BKMN | Dans Actualités, révéler progressivement les actions existantes d’une ligne, par exemple Favori ou Marquer comme lu. Garder une commande accessible au clavier. Le geste révèle l’action et l’activation explicite l’exécute. |
 | [AnimateView: App Store](https://motion.dev/examples/react-animate-view-app-store) · Matt Perry | Faire passer l’image et le titre de la carte au détail dans Actualités, puis revenir à la carte d’origine. Appliquer le même principe au catalogue si la fiche et sa carte partagent une identité stable. |
+| [iOS App Store: Layout animation](https://motion.dev/examples/js-app-store-layout) · Matt Perry | Référence JavaScript pour l’ouverture d’une carte vers un détail et le mouvement inverse à la fermeture. Le repère commun suit la carte, l’image et le titre. |
 | [iOS App Store](https://motion.dev/examples/react-app-store) · Matt Perry | Étudier le rythme d’ouverture et de fermeture d’une fiche du catalogue. Rattacher la transition au même bouton, y compris après filtrage. |
 | [iOS slider](https://motion.dev/examples/js-ios-slider) · Matt Perry | Sur un curseur existant, afficher la progression pendant le geste et la valeur exacte pendant le réglage. Garder le contrôle natif au clavier. |
 | [Carousel: iOS exposure slider](https://motion.dev/examples/react-carousel-ios-exposure-slider) · Matt Perry | Marquer clairement la valeur sélectionnée sur un contrôle qui possède déjà des crans. |
@@ -17,6 +18,14 @@ Ces références documentent les idées étudiées pour Iportail. Les adaptation
 | [iOS pointer animation](https://motion.dev/examples/react-ios-pointer) · Matt Perry | Référence pour le retour visuel au survol. La lisibilité de l’état et le focus visible restent prioritaires. |
 
 Le premier pilote d’animation s’appuie sur le retour d’Actualités suivi dans [#101](https://github.com/mcflykid/Iportail/issues/101). Vérifier d’abord la restauration du filtre, de la position de défilement et du focus. Ensuite, vérifier que l’ouverture et le retour gardent un repère visuel commun, avec une navigation immédiate lorsque les mouvements sont réduits ou que la transition n’est pas disponible. Rejouer sur téléphone, tablette et bureau, en clair et sombre, sous Chromium et WebKit. Sur les fenêtres, comparer les modes Plein écran et Fenêtres.
+
+## Courbes et ressorts
+
+[React Spring](https://www.react-spring.dev/) documente les animations à ressort pour React. Le principe à comparer dans Iportail est la continuité d’un mouvement lorsqu’on change de direction, notamment pour le balayage et la fermeture avant la fin d’une ouverture.
+
+La variante CSS proposée pour les essais utilise `cubic-bezier(0.32, 0.72, 0, 1)` sur `450 ms`. La comparer à l’ouverture actuelle depuis une icône (`280 ms`, `cubic-bezier(.2, .75, .25, 1)`). Pour le retour tactile, tester séparément `scale(0.92)` sur une icône. Garder la réponse à l’appui courte et réserver la transition plus longue au passage entre deux vues. Vérifier le retour inverse et l’activation rapide répétée. En mouvements réduits, conserver l’état visuel et passer directement à la vue finale.
+
+Cette courbe est une proposition à tester. La [documentation Apple sur les courbes personnalisées](https://developer.apple.com/documentation/swiftui/animation/timingcurve(_:_:_:_:duration:)) décrit les points de contrôle d’une courbe, sans identifier celle-ci comme courbe par défaut d’iOS.
 
 ## Composants et démonstrations
 
