@@ -141,6 +141,51 @@ function lierZoomDock(dock) {
   annulerEcouteZoomDock = () => mouvementReduit?.removeEventListener('change', changementMouvement);
 }
 
+// Variante de recette, à activer sur la racine du document avant le premier rendu.
+export function lierZoomDockPrototype(dock, navigateur = globalThis) {
+  const mouvement = navigateur.matchMedia('(prefers-reduced-motion: no-preference)');
+  let frame = 0;
+  let pointeurX;
+  const tuilesActives = new Set();
+  const effacer = () => {
+    if (frame) navigateur.cancelAnimationFrame(frame);
+    frame = 0;
+    for (const tuile of tuilesActives) tuile.style.removeProperty('--dock-influence');
+    tuilesActives.clear();
+  };
+  const zoomPermis = () => mouvement.matches && dock.matches(
+    'body:not(.dock-sans-zoom, .reduire-animations, .edition) #dock');
+  dock.onpointermove = (event) => {
+    if (event.pointerType !== 'mouse' || !zoomPermis()) {
+      effacer();
+      return;
+    }
+    pointeurX = event.clientX;
+    if (frame) return;
+    frame = navigateur.requestAnimationFrame(() => {
+      frame = 0;
+      if (!zoomPermis()) {
+        effacer();
+        return;
+      }
+      // Reprend la décroissance de dev.3 en mesurant la commande, dont la tuile est l’enfant animé.
+      const mesures = [...dock.querySelectorAll('.app')].map((app) => ({
+        tuile: app.querySelector('.tuile'),
+        rect: app.getBoundingClientRect(),
+      }));
+      effacer();
+      for (const { tuile, rect } of mesures) {
+        if (!tuile || !rect.width) continue;
+        const influence = intensiteZoomDock(pointeurX - rect.left - rect.width / 2);
+        tuile.style.setProperty('--dock-influence', String(influence));
+        tuilesActives.add(tuile);
+      }
+    });
+  };
+  dock.onpointerleave = effacer;
+  dock.onpointercancel = effacer;
+}
+
 export function varianteNuit(chemin) {
   if (/^\/assets\/fond\/prive\.jpg\?v=[a-f0-9]{8}$/.test(chemin)) return '/assets/fonds/prive-nuit.jpg?v=4abe9840';
   if (chemin === '/assets/fond/prive.svg') return '/assets/fonds/prive-svg-nuit.jpg';
@@ -685,7 +730,8 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     dock.append(bibli);
   }
   dock.hidden = false;
-  lierZoomDock(dock);
+  if (document.documentElement.dataset.prototypeDock === 'zoom') lierZoomDockPrototype(dock);
+  else lierZoomDock(dock);
   actualiserFenetresReduites();
   const points = $('points');
   points.hidden = false;
