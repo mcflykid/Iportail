@@ -48,9 +48,9 @@ La [documentation de CodePen](https://blog.codepen.io/documentation/licensing/) 
 | [iOS Liquid Glass](https://codepen.io/Sachin-Kizhakkepurath/details/VYPpWvB) · Sachin Kizhakkepurath | Le titre annonce une réfraction CSS et SVG. Comparer à l’apparence translucide existante sur une seule surface, après lecture du code et vérification du contraste et du réglage de transparence réduite. |
 | [CSS Interactive iPhone 12 iOS 14](https://codepen.io/JorgeAguilar/pen/MWeXVZg) · Jorge Aguilar | Référence visuelle pour les états de présentation d’un panneau compact et de son contenu. |
 | [iPhone 14 Pro Dynamic Island](https://codepen.io/deepak_kharah/pen/MWGpBdM) · deepak_kharah | Étudier le passage d’un indicateur compact à un détail. Dans Iportail, le déclencheur doit rester une commande explicite utilisable au clavier et au toucher. |
-| [Pen qERagQM](https://codepen.io/artalytics/pen/qERagQM) · artalytics | Titre, visibilité et contenu à vérifier dans l’export. |
-| [Pen 019fd172](https://codepen.io/editor/sandrotonal/pen/019fd172-9d70-7864-9fa9-2bc777f4b035) · sandrotonal | Lien d’éditeur. Titre, visibilité et contenu à vérifier dans l’export. |
-| [Pen 019fcef5](https://codepen.io/editor/sandrotonal/pen/019fcef5-8f8b-78f5-a695-b676be7fceeb) · sandrotonal | Lien d’éditeur. Titre, visibilité et contenu à vérifier dans l’export. |
-| [Pen 019fcf07](https://codepen.io/editor/sandrotonal/pen/019fcf07-7075-7b8f-b6c7-8f09e4bfc5e9) · sandrotonal | Lien d’éditeur. Titre, visibilité et contenu à vérifier dans l’export. |
-| [Pen 019fceda](https://codepen.io/editor/sandrotonal/pen/019fceda-45d7-73f6-88e6-0c39bb0c5cda) · sandrotonal | Lien d’éditeur. Titre, visibilité et contenu à vérifier dans l’export. |
-| [Pen QorXgv](https://codepen.io/yasinroshani/pen/QorXgv) · yasinroshani | Titre, visibilité et contenu à vérifier dans l’export. |
+| [Pure CSS Glassmorphism Liquid Glass UI kit](https://codepen.io/artalytics/pen/qERagQM) · artalytics | Jetons de thème, repli CSS et mouvements réduits. Éditeurs HTML, CSS et JavaScript visibles. |
+| [iOS 18 Lock Screen & Dynamic Island](https://codepen.io/editor/sandrotonal/pen/019fd172-9d70-7864-9fa9-2bc777f4b035) · sandrotonal | Référence de présentation compacte pour l’écran verrouillé. |
+| [iOS 18 Glassmorphic Control Center UI](https://codepen.io/editor/sandrotonal/pen/019fcef5-8f8b-78f5-a695-b676be7fceeb) · sandrotonal | Référence pour les groupes de commandes et la transparence. |
+| [iOS 18 Interactive Dynamic Island & Live Activities](https://codepen.io/editor/sandrotonal/pen/019fcf07-7075-7b8f-b6c7-8f09e4bfc5e9) · sandrotonal | Référence pour l’indicateur d’activité dépliable. |
+| [Apple Home iOS 18 Control Center](https://codepen.io/editor/sandrotonal/pen/019fceda-45d7-73f6-88e6-0c39bb0c5cda) · sandrotonal | Référence de densité et de regroupement pour Maison. |
+| [JavaScript iPhone Calculator](https://codepen.io/yasinroshani/pen/QorXgv) · yasinroshani | Référence pour les états d’appui et la disposition d’un pavé tactile. |
