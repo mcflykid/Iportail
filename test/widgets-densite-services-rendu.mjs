@@ -51,7 +51,7 @@ try {
           grille.append(carte);
         }
       }, services);
-      let reference;
+      let reference, referenceValeurs;
       for (const { id, requis } of services) {
         const carte = page.locator('[data-temoin="' + id + '"]');
         const contexte = [moteur, width, theme, id].join(' · ');
@@ -60,7 +60,7 @@ try {
         await carte.locator('.metriques-service .metrique').nth(requis.length - 1).waitFor();
         await carte.locator('.widget-releve').waitFor();
         await carte.evaluate(c => c.scrollIntoView({ block: 'nearest' }));
-        const { mesures, poidsPied } = await carte.evaluate(c => {
+        const { mesures, poidsPied, margeIcone } = await carte.evaluate(c => {
           const cadre = c.getBoundingClientRect();
           const mention = c.querySelector('.widget-releve');
           const pied = mention.getBoundingClientRect();
@@ -87,7 +87,12 @@ try {
               visible: r.width > 0 && r.height > 0 && r.left >= left - 1.5 && r.right <= right + 1.5
                 && r.top >= top - 1.5 && r.bottom <= bottom + 1.5 && !sousPied };
           });
-          return { mesures, poidsPied: Number(getComputedStyle(mention).fontWeight) };
+          const entete = c.querySelector('header h3');
+          const image = [...entete.querySelectorAll('svg, img')].find(e => e.getBoundingClientRect().height > 0);
+          const hauteurIcone = parseFloat(getComputedStyle(entete, '::before').height);
+          const barre = entete.getBoundingClientRect();
+          const hautIcone = image ? image.getBoundingClientRect().top : (barre.top + barre.bottom - hauteurIcone) / 2;
+          return { mesures, poidsPied: Number(getComputedStyle(mention).fontWeight), margeIcone: hautIcone - cadre.top };
         });
         const libelles = mesures.filter(m => m.libelle);
         assert.deepEqual(libelles.filter(m => m.docker).map(m => m.texte), docker, contexte);
@@ -97,7 +102,11 @@ try {
         for (const { texte, typo } of libelles) assert.deepEqual(typo, reference, contexte + ' · ' + texte);
         assert.ok(Number(reference[1]) >= 600, contexte + ' · libellés en gras');
         assert.ok(poidsPied < Number(reference[1]), contexte + ' · pied discret');
-        assert.ok(mesures.filter(m => !m.libelle).every(m => m.typo[1] === '400'), contexte + ' · valeurs en graisse normale');
+        const valeurs = mesures.filter(m => !m.libelle);
+        referenceValeurs ??= valeurs[0].typo;
+        for (const { texte, typo } of valeurs) assert.deepEqual(typo, referenceValeurs, contexte + ' · ' + texte);
+        assert.equal(referenceValeurs[1], '400', contexte + ' · valeurs en graisse normale');
+        assert.ok(margeIcone >= 2, contexte + ' · marge haute de l’icône : ' + margeIcone);
         assert.deepEqual(mesures.filter(m => !m.visible).map(m => m.texte), [], contexte + ' · textes coupés');
       }
     }

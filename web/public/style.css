@@ -864,7 +864,6 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 }
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service > .metrique { display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service > .metrique { order: 0; grid-column: auto; padding: 5px 5px; }
-.prive-carte.conteneur.large.avec-mesures-conteneur:not(.haut) .metriques-service:not(.riche-seerr > *) > .metrique > .lib { font-size: var(--lib-taille); }
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service > .metrique > b { font-size: var(--val-taille); }
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service .metrique.valeur-longue > b,
 .prive-carte.conteneur.large:not(.haut) .metriques.metriques-service .metrique-ip > b { font-size: 12.5px; }
@@ -1223,13 +1222,17 @@ body.reduire-animations .lumiere { transition: none; }
 .carte.prive-stats.stats-grand, .carte.prive-stats.stats-moyen, .carte.prive-stats.stats-enorme { padding-block-start: var(--widget-marge-bloc); padding-inline: var(--widget-marge-laterale); }
 
 /* Convention des flèches d'en-tête (Ajouts récents, Classement…) : rondes, 26 px, comme dans l'en-tête du Classement. */
-.media header .nav { width: 26px; height: 26px; border-radius: 50%; font-size: 17px; background: rgba(120, 120, 140, .22); color: inherit; }
-.media header .nav + .nav { margin-left: -4px; }
+.media > header .nav, .carte.classement > header .nav { width: 22px; height: 22px; flex: none; border-radius: 50%; font-size: 15px; background: rgba(120, 120, 140, .22); color: inherit; }
 
 /* Convention d'en-tête, identique pour TOUS les widgets : même hauteur d'en-tête (18 px), donc titre au même endroit quelle que soit la taille ;
    les boutons ronds dépassent sans pousser le titre. */
 .carte > header, .prive-carte > header { height: 20px; min-height: 20px; box-sizing: border-box; align-items: center; }
 .carte > header .nav, .mois-nav .nav { margin-block: -4px; }
+:is(.carte.media:not([data-format="petit"]), .carte.classement) > header {
+  min-block-size: 26px;
+  padding-inline: 4px;
+}
+:is(.carte.media, .carte.classement) > header .nav { margin-block: 0; }
 .carte.sorties, .carte.lecture-ios { padding-block-start: var(--widget-marge-bloc); padding-inline: var(--widget-marge-laterale); }
 .carte.sorties { padding-bottom: var(--widget-marge-bloc); }                   /* même marge en bas qu'en haut : la dernière ligne ne touche plus le bord */
 
@@ -2060,7 +2063,6 @@ button.notification-annonce { align-items: start; }
 .prive-carte.conteneur.carte-riche.large:not(.haut) { row-gap: var(--espace-1); }
 .prive-carte.conteneur.carte-riche.large:not(.haut) .metriques.metriques-service.riche-mesures { row-gap: var(--espace-1); }
 .prive-carte.conteneur.carte-riche.large:not(.haut) .metriques.metriques-service.riche-mesures > .metrique { gap: 1px; padding: 0 1px; }
-.prive-carte.conteneur.carte-riche.large:not(.haut) .metriques.metriques-service.riche-mesures > .metrique > b { font-size: .75rem; line-height: 1.1; }
 .prive-carte.conteneur.carte-riche.haut .metriques.metriques-service.riche-mesures > .metrique > b { font-size: 16px; }
 .prive-carte.conteneur.carte-sonarr.haut .metriques.metriques-service.riche-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
@@ -5097,13 +5099,13 @@ body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle) { min-width: 30px
 .carte.classement .rangs > li .affiche { width: auto; height: 100%; max-height: 57px; aspect-ratio: 2 / 3; flex: none; }
 .carte.classement-podium .rangs > li .affiche { flex-shrink: 1; min-height: 0; }
 
-/* Titre des widgets remonté de 4 px (demande du propriétaire, 25 novembre 2026) : seul l'en-tête monte, le contenu ne bouge pas. */
-.carte:not(.camera) > header, .prive-carte:not(.camera) > header { position: relative; top: -4px; }
+/* L’icône et le titre suivent la marge interne de la carte. */
+.carte:not(.camera) > header, .prive-carte:not(.camera) > header { position: relative; }
 .carte.camera > header { top: 9px; }
 
 /* Média en petit (2 × 2) : les flèches ne se battent plus avec le titre dans l'en-tête ; elles se posent sur les bords de l'affiche,
    à mi-hauteur, en ronds translucides (demande du propriétaire, 25 novembre 2026). Le titre retrouve toute la largeur. */
-.media[data-format="petit"] > header { position: static; top: auto; margin-top: -4px; margin-bottom: 4px; }
+.media[data-format="petit"] > header { position: static; }
 .media[data-format="petit"] > header .nav {
   position: absolute; top: calc(50% + 10px); z-index: 2; width: 22px; height: 22px; margin: 0; padding: 0; border-radius: 50%;
   font-size: 15px; line-height: 1; display: grid; place-items: center;
@@ -5553,3 +5555,16 @@ html.transition-app::view-transition { pointer-events: none; }
 
 /* Trois articles et leur âge restent visibles dans le format moyen. */
 .carte.actu-moyen.avec-age-collecte { gap: 2px; padding-block: 4px; }
+
+/* Même échelle pour les mesures du conteneur et les compteurs d’un service. */
+.prive-carte.conteneur:not(.synology) { --lib-taille: 10px; --val-taille: 12px; }
+.prive-carte.conteneur:not(.synology) .metriques .metrique > .lib {
+  font-size: var(--lib-taille);
+  line-height: 1.15;
+}
+.prive-carte.conteneur:not(.synology) .metriques .metrique > b,
+.prive-carte.conteneur.carte-riche .riche-corps .metriques.riche-mesures > .metrique > b {
+  font-size: var(--val-taille);
+  font-weight: 400;
+  line-height: 1.15;
+}

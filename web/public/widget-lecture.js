@@ -22,7 +22,7 @@ export function blocFlux(l, taille, cheminImage = '/api/image/') {
   const sous = [l.annee, l.sousTitre].filter(Boolean).join(' · ');
   const qui = [l.utilisateur, l.appareil].filter(Boolean).join(' sur ');
   bloc.append(el('div', { classe: 'lec-voile' }), el('div', { classe: 'lec-contenu' },
-    pastilles.length ? el('div', { classe: 'lec-pastilles' }, pastilles.map((t) => el('span', { classe: 'lec-pastille', texte: t }))) : null,
+    pastilles.length ? el('div', { classe: 'lec-pastilles' }, pastilles.map((t) => el('span', { classe: 'lec-pastille', texte: t, title: t }))) : null,
     el('strong', { classe: 'lec-titre', texte: l.titre, title: l.titre }),
     sous ? el('span', { classe: 'lec-sous', texte: sous }) : null,
     el('div', { classe: 'lec-progres' }, barre, Number.isFinite(l.restant) ? el('span', { classe: 'lec-restant', texte: dureeRestante(l.restant) }) : null),

@@ -80,6 +80,10 @@ try {
       if (!verifierActualisation) {
         await page.route(origine + '/admin/api/prive/notifications/centre/lire', (route) => route.fulfill({ json: {} }));
       }
+      await page.route(/\/(?:api\/widget|admin\/api\/prive)\/lecture$/, route => route.fulfill({ json: { lectures: [{
+        titre: 'Une lecture fictive', resolution: '1080p', mode: 'transcodage',
+        debit: 4200, etat: 'pause', progression: 40,
+      }] } }));
       await page.goto(origine);
       const connexion = await page.evaluate(async (data) => (await fetch('/admin/api/connexion', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
@@ -89,6 +93,13 @@ try {
       await expect(page.locator('body')).toHaveClass(/session-ouverte/);
       const carte = page.locator('#pages [data-type="widget"][data-id="' + widget + '"]');
       await expect(carte).toBeVisible();
+      const pastilles = carte.locator('.lec-pastille');
+      await expect(pastilles).toHaveText(['1080p', 'Transcodage', '4,2 Mbit/s', 'En pause']);
+      assert.ok(await pastilles.evaluateAll((elements) => {
+        const lignes = elements.map(element => element.getBoundingClientRect());
+        const cadre = elements[0].parentElement.getBoundingClientRect();
+        return lignes.every(rect => rect.top === lignes[0].top && rect.right <= cadre.right + 1);
+      }), 'les quatre pastilles Plex tiennent sur la même ligne');
       const commande = page.getByRole('menuitem', { name: 'État du service' });
       if (width < 600) {
         const { x, y, width: largeur, height: hauteur } = await carte.boundingBox();

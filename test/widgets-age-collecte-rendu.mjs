@@ -99,6 +99,21 @@ try {
                   });
                   assert.deepEqual(mesures, { visible: true, ligne: true }, contexte);
                   if (!apercu && type !== 'actualites') {
+                    if (w >= 4) {
+                      const limites = await carte.evaluate(c => {
+                        const cadre = c.getBoundingClientRect();
+                        return [...c.querySelectorAll('header .nav')].map(b => {
+                          const r = b.getBoundingClientRect();
+                          return {
+                            contenue: r.top >= cadre.top + 2 && r.right <= cadre.right - 2,
+                            largeur: b.offsetWidth,
+                            ecartHaut: r.top - cadre.top,
+                            ecartDroite: cadre.right - r.right,
+                          };
+                        });
+                      });
+                      assert.ok(limites.length === 2 && limites.every(limite => limite.contenue && limite.largeur === 22), contexte + ' · flèches dans la carte ' + JSON.stringify(limites));
+                    }
                     await carte.getByRole('button', { name: 'Suivant' }).click();
                     assert.notEqual(await contenu.locator('strong').textContent(), medias[0].titre, contexte);
                     assert.equal(await pied.count(), 1, contexte);
