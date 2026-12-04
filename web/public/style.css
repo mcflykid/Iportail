@@ -3445,6 +3445,15 @@ html:not([data-entree='pointeur']) :is(.app:focus-visible .tuile, .pile:focus-vi
 .actu-moyen .actu-lien { row-gap: 0; }
 .actu-moyen .actu-source { line-height: 1.05; }
 .actu-moyen .actu-titre { line-height: 1.12; }
+.actu-attente .actu-lien { grid-template-columns: minmax(0, 1fr); }
+.actu-attente :is(.actu-source, .actu-titre) {
+  border-radius: var(--rayon-pilule);
+  background: currentColor;
+  color: var(--texte-2);
+  opacity: .20;
+}
+.actu-attente .actu-source { inline-size: 40%; }
+.actu-attente .actu-titre { inline-size: 80%; }
 .actu-moyen .actu-lien:has(.actu-miniature) { grid-template-columns: minmax(0, 1fr) 25px; }
 .actu-moyen .actu-miniature { width: 25px; height: 25px; }
 .actu-petit .actu-lien:has(.actu-miniature) { grid-template-columns: minmax(0, 1fr); }
