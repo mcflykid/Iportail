@@ -94,3 +94,27 @@ Les deux références prioritaires du Dock sont Liquid Glass Dock pour l’appar
 | Grand titre rétractable | La barre commune utilise un titre centré et les jetons comprennent un grand titre de 32 px. | Faire un essai sur une vue réellement défilante et vérifier qu’un seul titre accessible identifie la vue. |
 
 Les deux démos sandrotonal déjà créditées, Glassmorphic Control Center et Apple Home Control Center, restent les références pour comparer les panneaux de commandes et Maison.
+
+### Icônes, Calendrier et lecteur musical
+
+| Exemple | Apport envisagé |
+| --- | --- |
+| [iOS 26 Concept 2](https://codepen.io/k3ch0o/pen/QwbQbPB) · k3ch0o | Prioritaire pour les icônes. La démo déplace une loupe en fonction du pointeur. Tester un effet optique sur une seule icône Iportail, sans déplacement de la cible ni changement de son libellé. |
+| [iOS 14 Calendar & Clock](https://codepen.io/tt512/pen/powvLMR) · tt512 | Prioritaire pour comparer le cadran et le calendrier aux apps et widgets existants. Préserver la lisibilité de l’heure, de la date, de la sélection et des fuseaux. |
+| [Simple Music App UI Design](https://codepen.io/TurkAysenur/pen/povVmwO) · Aysenur Turk | Référence pour un lecteur de bibliothèque musicale Plex. La démo montre la présentation et une commande audio locale. La navigation dans Plex et la lecture autorisée relèvent d’un pilote séparé. |
+| [Apple News+ Hero Article](https://codepen.io/caseysinclair/pen/oNVjYyM) · caseysinclair | En-tête d’article et continuité de l’image, à comparer avec [#698](https://github.com/mcflykid/Iportail/issues/698). |
+| [Apple Weather App Recreation](https://codepen.io/krautgti/pen/xxNWOjv) · krautgti | Hiérarchie de la météo actuelle, des prévisions et des détails. |
+| [IOS Styling Attempt](https://codepen.io/mealeyst/pen/wBKxPPX) · mealeyst | Référence visuelle pour la cohérence des surfaces et des espacements. |
+| [iOS Like Expanding Icons](https://codepen.io/mullojo-the-bashful/pen/rNoOXBN) · mullojo-the-bashful | Étudier le passage d’une icône à un panneau et le retour à l’icône d’origine. |
+| [My Favourites Homepage](https://codepen.io/Thomasbrockmans/pen/VwEpMLm) · Thomas Brockmans | Densité et repérage des raccourcis sur l’Accueil. |
+| [Slot Machine Date Picker](https://codepen.io/equinusocio/pen/RwBRXzX) · equinusocio | Comparer un sélecteur déroulant à une commande de date existante si le gain au toucher est vérifiable. |
+| [Apple iOS Text Message Notifications](https://codepen.io/codepenicillin/pen/bGKyezb) · codepenicillin | Présentation compacte et arrivée des notifications, à rapprocher de [#699](https://github.com/mcflykid/Iportail/issues/699). |
+| [Loading animation bar](https://codepen.io/norbertburlik/pen/JjvOXEX) · norbertburlik | Référence d’indicateur de chargement lorsque l’attente est perceptible. |
+| [Toggle Switch CSS iOS](https://codepen.io/sabin42/pen/qBorYQZ) · sabin42 | Retour visuel des interrupteurs existants. |
+| [025 iOS Icons](https://codepen.io/emacampa/pen/PoOLRjw) · emacampa | Comparer la lisibilité des pictogrammes aux petites tailles. |
+| [iPadOS 13.4 Cursor](https://codepen.io/cezzre/pen/poJxLEM) · cezzre | Référence de retour au survol, avec vérification distincte au toucher et au clavier. |
+| [Apple Homepage ScrollTrigger](https://codepen.io/braydoncoyer/pen/rNxwgjq) · Braydon Coyer | Référence de transition liée au défilement pour un en-tête éditorial. |
+| [Apple IOS Type Hover Animation](https://codepen.io/icodeayush/pen/qBRQqEP) · icodeayush | Comparer la réponse au survol et l’appui sur une tuile. |
+| [Custom context menu](https://codepen.io/gas-prod/pen/jOyJRgz) · gas-prod | Comparer le placement du menu contextuel existant près des bords et la fermeture par Échap. |
+| [iOS Parallax Hero, Pen YzzQMpG](https://codepen.io/Everybodyknows/pen/YzzQMpG) · Everybodyknows | Référence CSS pour un en-tête d’article, avec mouvement réduit. |
+| [Full Parallax for iOS, Pen abbyLOZ](https://codepen.io/Everybodyknows/pen/abbyLOZ) · Everybodyknows | Variante de défilement à comparer avec un en-tête mobile statique. |
