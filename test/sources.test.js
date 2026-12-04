@@ -327,9 +327,10 @@ test('Tautulli parcourt les pages une seule fois pour les deux widgets et agrèg
         grandparent_rating_key: '75', user: 'utilisateur privé' },
       { date: secondes('2026-11-23T13:00:00Z'), duration: 60, media_type: 'movie', title: CLE }],
   ];
-  const tautulli = await fauxService(t, (url) => ({
-    response: { result: 'success', data: { recordsFiltered: 5, data: pages[Number(url.searchParams.get('start')) / 2] } },
-  }));
+  const tautulli = await fauxService(t, (url, res) => {
+    if (url.pathname !== '/api/v2/') return res.writeHead(404).end();
+    return { response: { result: 'success', data: { recordsFiltered: 5, data: pages[Number(url.searchParams.get('start')) / 2] } } };
+  });
   const plex = await fauxService(t, (_url, res) => {
     res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(IMAGE);
   });

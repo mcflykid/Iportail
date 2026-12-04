@@ -101,7 +101,7 @@ export function creerTautulli(env, referencerImage, delais = DELAIS_TAUTULLI) {
         after: decalerJour(debut, -1), order_column: 'date', order_dir: 'asc',
         start: String(position), length: String(TAILLE_PAGE),
       });
-      const { response } = await client.json('/api/v2?' + params, {
+      const { response } = await client.json('/api/v2/?' + params, {
         headers: { 'X-Api-Key': client.secret },
       }, AbortSignal.any([borne, AbortSignal.timeout(delais.page)]));
       const page = response?.data;
