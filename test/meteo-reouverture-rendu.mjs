@@ -28,7 +28,109 @@ const METEO = { ville: 'Villefictive', temperature: 14, code: 2, jour: true, min
   details: { humidite: 72, vent: 18, rafales: 41, uv: 2, lever: '08:21', coucher: '16:56', pression: 1018 } };
 const TEMOIN = '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
   + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/apps-apparence.css">'
-  + '<body><main id="pages"></main></body></html>';
+  + '<body><main id="pages"><button id="lanceur-meteo" type="button">Météo</button></main></body></html>';
+
+async function ouvrirTemoinMeteo(page, origine, mode) {
+  await page.goto(origine + '/temoin-meteo');
+  await page.evaluate(async mode => {
+    localStorage.setItem('nexus-ouverture-apps', mode);
+    const { ouvrirApp } = await import('/app/modules/meteo/meteo.js');
+    const source = document.querySelector('#lanceur-meteo');
+    source.addEventListener('click', () => ouvrirApp({ source }));
+  }, mode);
+  return page.locator('#lanceur-meteo');
+}
+
+async function verifierDefilementClavier(navigateur, origine, nomMoteur, mode) {
+  const contexte = await navigateur.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  try {
+    const page = await contexte.newPage();
+    const lanceur = await ouvrirTemoinMeteo(page, origine, mode);
+    // Le premier Tab du document témoin dépend des réglages clavier du moteur.
+    // On part du lanceur pour tester uniquement la navigation à partir de l’ouverture.
+    await lanceur.focus();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'lanceur-meteo');
+    await page.keyboard.press('Enter');
+    const dialogue = page.locator('#meteo-detail[open]');
+    const defile = dialogue.locator('.md-defile');
+    await defile.waitFor({ timeout: 5000 });
+    const cas = `${nomMoteur} · ${mode}`;
+    assert.equal(await dialogue.evaluate(fiche => fiche.classList.contains('app-plein-ecran')),
+      mode === 'plein-ecran', `${cas} · mode demandé`);
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const position = () => defile.evaluate(zone => ({
+      focus: document.activeElement === zone,
+      haut: zone.scrollTop,
+      maximum: zone.scrollHeight - zone.clientHeight,
+    }));
+    const depart = await position();
+    assert.ok(depart.maximum > 1, `${cas} · la fiche compacte déborde`);
+    assert.equal(depart.haut, 0, `${cas} · départ en haut`);
+    for (let i = 0; i < 6 && !(await position()).focus; i++) await page.keyboard.press('Tab');
+    assert.ok((await position()).focus, `${cas} · les prévisions sont accessibles au clavier`);
+    await page.keyboard.press('ArrowDown');
+    await page.waitForFunction(() => document.querySelector('.md-defile').scrollTop > 0, null, { timeout: 3000 });
+    const apresFleche = await position();
+    assert.ok(apresFleche.haut < apresFleche.maximum - 1, `${cas} · il reste du contenu pour Page suivante`);
+    const nombrePages = Math.ceil(depart.maximum / 200) + 2;
+    for (let i = 0; i < nombrePages; i++) {
+      if (i > 0 && (await position()).haut >= depart.maximum - 1) break;
+      await page.keyboard.press('PageDown');
+    }
+    await page.waitForFunction(() => {
+      const zone = document.querySelector('.md-defile');
+      return zone.scrollHeight - zone.clientHeight - zone.scrollTop <= 1;
+    }, null, { timeout: 3000 });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('#meteo-detail')
+      && document.activeElement.id === 'lanceur-meteo', null, { timeout: 5000 });
+    console.log(`${cas} · Météo 390 × 844 : défilement clavier et retour au lanceur`);
+  } finally { await contexte.close(); }
+}
+
+async function verifierMeteoTactileWebKit(navigateur, origine) {
+  const contexte = await navigateur.newContext({
+    viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce',
+  });
+  try {
+    const page = await contexte.newPage();
+    page.setDefaultTimeout(5000);
+    const lanceur = await ouvrirTemoinMeteo(page, origine, 'plein-ecran');
+    await lanceur.tap();
+    const panneau = page.locator('#meteo-detail[open] .md-defile');
+    await panneau.waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const depart = await panneau.evaluate(zone => zone.scrollHeight - zone.clientHeight);
+    assert.ok(depart > 1, 'WebKit compact · la fiche déborde');
+    assert.equal(await panneau.evaluate(zone => zone.scrollTop), 0);
+
+    // Le contexte tactile de bureau permet de vérifier le tap et le défilement natif à la molette.
+    const cadre = await panneau.boundingBox();
+    assert.ok(cadre, 'WebKit compact · le panneau possède une surface visible');
+    await page.mouse.move(cadre.x + cadre.width / 2, cadre.y + cadre.height / 2);
+    await page.mouse.wheel(0, depart + 100);
+    await page.waitForFunction(() => {
+      const zone = document.querySelector('#meteo-detail[open] .md-defile');
+      return zone.scrollTop > 0 && zone.scrollHeight - zone.clientHeight - zone.scrollTop <= 1;
+    }, null, { timeout: 5000 });
+    const derniere = await panneau.locator(':scope > .md-source').evaluate(source => {
+      const ligne = source.getBoundingClientRect();
+      const zone = source.closest('.md-defile').getBoundingClientRect();
+      return { haut: ligne.top, bas: ligne.bottom, zoneHaut: zone.top, zoneBas: zone.bottom, ecran: innerHeight };
+    });
+    assert.ok(derniere.bas > derniere.haut && derniere.haut >= Math.max(0, derniere.zoneHaut) - 1
+      && derniere.bas <= Math.min(derniere.ecran, derniere.zoneBas) + 1,
+    'WebKit compact · pied de la fiche visible ' + JSON.stringify(derniere));
+
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('#meteo-detail')
+      && document.activeElement.id === 'lanceur-meteo', null, { timeout: 5000 });
+    await page.keyboard.press('Enter');
+    await panneau.waitFor();
+    assert.equal(await panneau.evaluate(zone => zone.scrollTop), 0, 'WebKit compact · réouverture en haut');
+    console.log('webkit compact 390 × 844 · ouverture tactile, défilement à la molette et réouverture clavier');
+  } finally { await contexte.close(); }
+}
 
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-meteo-reouverture-'));
 const app = creerApplication({ dossierDonnees: dossier, role: 'public', env: { DEV: '1' }, journal() {} });
@@ -44,8 +146,21 @@ let navigateur;
 try {
   await new Promise((ok) => app.publique.listen(0, '127.0.0.1', ok));
   const origine = 'http://127.0.0.1:' + app.publique.address().port;
-  for (const [nomMoteur, moteur] of [['chromium', chromium], ['webkit', webkit]]) {
+  const mobileSeulement = process.argv.includes('--webkit-mobile');
+  const defilementSeulement = process.argv.includes('--defilement');
+  const moteurs = mobileSeulement ? [['webkit', webkit]] : [['chromium', chromium], ['webkit', webkit]];
+  for (const [nomMoteur, moteur] of moteurs) {
     navigateur = await moteur.launch(nomMoteur === 'chromium' && process.env.CHROMIUM_BIN ? { executablePath: process.env.CHROMIUM_BIN } : {});
+    if (nomMoteur === 'webkit') await verifierMeteoTactileWebKit(navigateur, origine);
+    if (mobileSeulement) break;
+    for (const mode of ['fenetres', 'plein-ecran']) {
+      await verifierDefilementClavier(navigateur, origine, nomMoteur, mode);
+    }
+    if (defilementSeulement) {
+      await navigateur.close();
+      navigateur = undefined;
+      continue;
+    }
     for (const mouvement of ['normal', 'réduit']) {
       const contexte = await navigateur.newContext({ viewport: { width: 1180, height: 820 }, reducedMotion: mouvement === 'réduit' ? 'reduce' : 'no-preference' });
       try {
