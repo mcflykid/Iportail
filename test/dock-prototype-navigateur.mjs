@@ -62,11 +62,9 @@ try {
               await page.route('**/*', (route) => route.request().url().startsWith(origine + '/') ? route.continue() : route.abort());
               await page.addLocatorHandler(page.locator('dialog.nouveautes-feuille[open]'),
                 (feuille) => feuille.getByRole('button', { name: 'J’ai vu' }).click());
+              await contexte.addCookies([{ name: app.auth.nomCookie, value: app.auth.creerSession().jeton,
+                url: origine, httpOnly: true }]);
               await page.goto(origine);
-              const connexion = await page.request.post(origine + '/admin/api/connexion', { data: { utilisateur, motDePasse },
-                headers: { Origin: origine } });
-              assert.equal(connexion.status(), 200);
-              await page.reload();
               await page.locator('body.session-ouverte').waitFor();
               assert.equal(await page.locator('body').evaluate((n) => n.classList.contains('sombre')), colorScheme === 'dark');
               const dock = page.locator('#dock');
