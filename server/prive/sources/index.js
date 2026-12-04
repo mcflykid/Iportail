@@ -578,7 +578,16 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
         const elements = await lumieres();
         return { demo: false, elements, problemes: elements.problemes ?? [] };
       }
-      if (nom === 'appareil' && appareils.has(arg)) return appareils.get(arg)();
+      if (nom === 'appareil' && appareils.has(arg)) {
+        if (arg === 'hp') {
+          const { charger } = obtenirService('imprimante');
+          const mesures = charger ? await charger().catch(() => null) : null;
+          if (mesures?.some(([libelle, valeur]) => libelle === 'Connexion' && valeur === 'En ligne')) {
+            return { etat: 'ok', ms: null };
+          }
+        }
+        return appareils.get(arg)();
+      }
       throw Object.assign(new Error('Source inconnue'), { statut: 404 });
     },
   };

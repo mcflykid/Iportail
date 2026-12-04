@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerImprimanteIPP, decoderLectureIPP } from '../server/prive/sources/ipp.js';
+import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 
 function attribut(tag, nom, valeur) {
   const cle = Buffer.from(nom);
@@ -128,4 +129,20 @@ test('IPP : le modèle déclaré par une autre imprimante est utilisable sans ad
   const valeurs = await creerImprimanteIPP(CONFIG, async () => ipp(trameHP({ modele: 'Laser Quartz 42' })))();
   assert.ok(valeurs.some(([nom, modele]) => nom === 'Modèle' && modele === 'Laser Quartz 42'));
   assert.doesNotMatch(JSON.stringify(valeurs), /192\.168/);
+});
+
+test('la pastille HP réutilise le relevé imprimante quand l’interface Web ne répond pas', async () => {
+  let ippLus = 0, webLus = 0;
+  const sources = creerSourcesPrivees({
+    env: { IMPRIMANTE_URL: 'http://imprimante.invalid:631/ipp/print', HP_DESKJET_URL: 'http://site-imprimante.invalid/' },
+    appelerHttp: async (url) => {
+      if (new URL(url).port === '631') { ippLus++; return ipp(trameHP()); }
+      webLus++;
+      return new Response(null, { status: 503 });
+    },
+  });
+  assert.equal((await sources.lire('service', 'imprimante')).demo, false);
+  assert.deepEqual(await sources.lire('appareil', 'hp'), { etat: 'ok', ms: null });
+  assert.equal(ippLus, 1, 'l’état de l’imprimante est partagé avec le widget');
+  assert.equal(webLus, 0, 'une interface Web indisponible ne rend pas le relevé IPP invalide');
 });
