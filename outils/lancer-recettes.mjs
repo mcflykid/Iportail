@@ -24,6 +24,14 @@ export function recettesNavigateur(racine = RACINE) {
   });
 }
 
+export function selectionnerRecettes(filtres, fichiers = recettesNavigateur()) {
+  const correspond = (fichier, filtre) => filtre.length > 0 && fichier.includes(filtre);
+  return {
+    fichiers: fichiers.filter((fichier) => !filtres.length || filtres.some((filtre) => correspond(fichier, filtre))),
+    filtresSansCorrespondance: filtres.filter((filtre) => !fichiers.some((fichier) => correspond(fichier, filtre))),
+  };
+}
+
 function executer(fichier, env, delai) {
   return new Promise((resolve) => {
     const debut = Date.now();
@@ -68,7 +76,10 @@ export async function lancerRecettes({ fichiers = recettesNavigateur(), env = pr
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const filtres = process.argv.slice(2);
-  const fichiers = recettesNavigateur().filter((f) => !filtres.length || filtres.some((x) => f.includes(x)));
+  const { fichiers, filtresSansCorrespondance } = selectionnerRecettes(filtres);
+  for (const filtre of filtresSansCorrespondance) {
+    process.stderr.write(`ÉCHEC · filtre de recette sans correspondance « ${filtre || '(vide)'} »\n`);
+  }
   const { code } = await lancerRecettes({ fichiers });
-  process.exitCode = code;
+  process.exitCode = filtresSansCorrespondance.length ? 1 : code;
 }

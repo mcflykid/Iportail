@@ -1,6 +1,8 @@
 import { FORMATS_WIDGETS } from '/app/formats-widgets.js';
 import { definirModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from '/app/modules-apps.js';
 import { FONDS_LIVRES, FOND_ARDOISE, FOND_PRIVE, estFondPrive, fondLivre } from '/app/fonds-livres.js';
+import { construireAvecSourcesReelles } from '/app/rafraichissement.js';
+import { lireCsrf } from '/app/connexion.js';
 import { fabriquerWidget } from '/app/widgets.js';
 import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/app/widgets-variantes.js';
 import { widgetReservePrive } from '/app/widgets-visibilite.js';
@@ -55,9 +57,9 @@ export const NOMS_TYPES = { horloge: 'Horloge', meteo: 'Météo', lecture: 'En c
   'media-recents': 'Ajouts récents Plex', 'media-livres': 'Ajouts récents Kavita', 'media-classement': 'Classement annuel', 'media-historique': 'Activité Plex',
   'prive-machines': 'Machines',
   'prive-conteneurs': 'Conteneurs', 'prive-conteneurs-sante': 'Santé des conteneurs', 'prive-consommation': 'Consommation', 'prive-lumieres': 'Lumières', 'prive-camera': 'Caméra', 'prive-conteneur': 'Conteneur', 'prive-appareil': 'Appareil réseau',
-  'prive-stats-cpu': 'CPU du serveur', 'prive-stats-memoire': 'Mémoire du serveur',
-  'prive-stats-reseau': 'Statistiques réseau', 'prive-stats-disques': 'Statistiques disques',
-  'prive-stats-temperatures': 'Statistiques températures',
+  'prive-stats-cpu': 'CPU', 'prive-stats-memoire': 'RAM',
+  'prive-stats-reseau': 'LAN', 'prive-stats-disques': 'Disque',
+  'prive-stats-temperatures': 'Température',
   actualites: 'Actualités', 'prive-activite': 'Activité des appareils',
   'prive-stats-freebox': 'Débits Freebox',
 };
@@ -1116,7 +1118,9 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   }
   // La galerie « Ajouter » s'ouvre en grande feuille centrée (comme sur iPadOS) ; les autres panneaux restent un volet latéral.
   let feuilleGrande = false;
+  let nettoyerApercuGalerie = () => {};
   function ouvrirPour(titre, ancre, ...contenu) {
+    nettoyerApercuGalerie();
     panneau.toggleAttribute('data-grande', feuilleGrande);
     feuilleGrande = false;
     const focus = panneau.contains(document.activeElement);
@@ -1673,6 +1677,13 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     ...(type === 'disques' ? { source: variante } : {}),
   });
   function panneauAjouter() {
+    let arreterApercuActif = () => {};
+    const nettoyerGalerie = () => {
+      panneau.removeEventListener('close', nettoyerGalerie);
+      arreterApercuActif();
+      arreterApercuActif = () => {};
+      if (nettoyerApercuGalerie === nettoyerGalerie) nettoyerApercuGalerie = () => {};
+    };
     const q = () => rechercheAjout.trim().toLowerCase();
     const filtre = (nom) => !q() || String(nom).toLowerCase().includes(q());
     const info = el('p', { classe: 'ajout-info', role: 'status' });
@@ -1719,6 +1730,9 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     // puis on passe au widget suivant. Titre, description, tailles, puis « Ajouter le widget » de la couleur de l'app.
     // `hote` : conteneur de la colonne de droite en grand écran (sans bouton retour ni titre d'app, la liste de gauche les remplace).
     function galerie(groupe, liste, hote = zone) {
+      nettoyerGalerie();
+      nettoyerApercuGalerie = nettoyerGalerie;
+      panneau.addEventListener('close', nettoyerGalerie, { once: true });
       const lateral = hote !== zone;
       const trier = (tailles) => tailles.toSorted((a, b) => a[0] * a[1] - b[0] * b[1]);
       const vues = liste.flatMap((e, i) => trier(e.tailles).map((t) => ({ e, i, t })));
@@ -1731,33 +1745,56 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         // « Variante 1, 2, 3… » au-dessus de l'aperçu (demande du propriétaire, 25 novembre 2026) : le numéro suit l'ordre des widgets
         // de l'app dans la galerie, le même pour toutes ses tailles. Seulement dans la galerie, jamais sur un widget posé.
         const variante = liste.length > 1 ? el('span', { classe: 'galerie-variante', texte: 'Variante ' + (i + 1) }) : null;
+        const indisponible = el('p', { classe: 'galerie-etat-source', role: 'status', hidden: true, texte: 'Indisponible' });
         const slide = el('div', { classe: 'galerie-slide', role: 'group', 'aria-roledescription': 'aperçu',
           'aria-label': `${variante ? 'Variante ' + (i + 1) + ' · ' : ''}${e.nom} · ${libelleTaille(...vues[k].t)} · ${k + 1} sur ${vues.length}`, 'aria-hidden': String(k !== index) },
-        variante, el('div', { classe: 'galerie-scene' }, apercu), el('b', { classe: 'galerie-nom', texte: e.nom }),
+        variante, el('div', { classe: 'galerie-scene' }, apercu, indisponible), el('b', { classe: 'galerie-nom', texte: e.nom }),
         el('p', { classe: 'galerie-description', texte: e.config?.appareil === 'enedis' ? 'Votre consommation électrique (compteur Linky) : hier, le mois, en kWh et en euros.' : descriptionWidget(e.type) }));
         piste.append(slide);
-        return { slide, apercu };
+        return { slide, apercu, indisponible };
       });
       const zoneTailles = el('div', { classe: 'galerie-tailles' }), points = el('div', { classe: 'galerie-points', 'aria-hidden': 'true' }), legende = el('p', { classe: 'muet', role: 'status' });
-      const minuteurs = creerGroupeMinuteurs();
+      let apercuActif;
       function rendreApercu(k) {
         const { e, t: [w, h] } = vues[k], cadre = slides[k].apercu;
-        if (cadre.dataset.rendu === `${w}x${h}`) return;
-        cadre.dataset.rendu = `${w}x${h}`;
-        minuteurs.arreter();
+        if (apercuActif?.k === k) return;
+        arreterApercuActif();
+        const controle = new AbortController();
+        apercuActif = { k, minuteurs: creerGroupeMinuteurs() };
+        arreterApercuActif = () => {
+          if (apercuActif?.k !== k) return;
+          controle.abort();
+          apercuActif.minuteurs.arreter();
+          cadre.replaceChildren();
+          apercuActif = undefined;
+        };
         cadre.style.setProperty('--largeur-apercu', (84 * w - 12) + 'px');
         cadre.style.setProperty('--hauteur-apercu', (84 * h - 12) + 'px');
         const grande = matchMedia('(min-width: 761px)').matches;   // grande feuille : aperçus plus grands
         cadre.style.setProperty('--zoom-apercu', String(grande ? (h >= 6 ? 0.72 : h >= 4 ? 0.9 : w === 2 ? 1.15 : 0.95) : w === 2 ? 0.9 : h >= 4 ? 0.60 : 0.66));
-        const contenu = minuteurs.construire(() => fabriquerWidget({ type: e.type, label: e.nom, config: e.config }, { w, h, apercu: true, rafraichir: false }));
-        minuteurs.arreter();
+        const actif = apercuActif, { indisponible } = slides[k];
+        const sources = new Map();
+        const signaler = (chemin, disponible) => {
+          if (apercuActif !== actif) return;
+          sources.set(chemin, disponible);
+          const sansSource = ![...sources.values()].some(Boolean);
+          cadre.classList.toggle('galerie-source-absente', sansSource);
+          indisponible.hidden = !sansSource;
+        };
+        cadre.classList.remove('galerie-source-absente');
+        indisponible.hidden = true;
+        const csrf = lireCsrf();
+        const format = { w, h, signal: controle.signal, pagePrivee: pageEstPrivee(pageReelle()) || widgetExigePrive(e),
+          sourcesPrivees: Boolean(csrf) && csrf !== 'essai' };
+        const contenu = actif.minuteurs.construire(() => construireAvecSourcesReelles(
+          () => fabriquerWidget({ type: e.type, label: e.nom, config: e.config }, format), signaler));
         cadre.replaceChildren(...(contenu ? [contenu] : []));
       }
       const aller = (k) => piste.scrollTo({ left: k * piste.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
       function majVue() {
         const { e, i, t } = vues[index];
         choix[i] = t;
-        for (const k of [index - 1, index, index + 1]) if (vues[k]) rendreApercu(k);   // l'aperçu voisin est prêt avant la fin du balayage
+        rendreApercu(index);
         slides.forEach(({ slide }, k) => slide.setAttribute('aria-hidden', String(k !== index)));
         legende.textContent = `${e.nom} · ${libelleTaille(t[0], t[1])} · ${t[0]} × ${t[1]} cases`;
         const tailles = trier(e.tailles);
@@ -1894,6 +1931,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       return [el('div', { classe: 'galerie-large' }, colonne, detail)];
     };
     const dessiner = () => {
+      nettoyerGalerie();
       zone.setAttribute('aria-label', 'Widgets');
       zone.replaceChildren(...widgetsOnglet().filter(Boolean));
     };

@@ -1,7 +1,7 @@
 // Gestes et raccourcis des deux centres, comme sur iPadOS (partage convenu avec l'app Notifications, 1er décembre 2026) :
 //  - glissement vers le bas depuis le bord supérieur : deux tiers gauches = Centre de notifications, tiers droit = Centre de contrôle
 //    (ce dernier geste vit dans centre-controle.js, qui lit la même zone) ;
-//  - bouton date et heure de la barre d'état : ouvre le Centre de notifications et porte la pastille des non lues ;
+//  - bouton date et heure de la barre d'état : ouvre le Centre de notifications et annonce les non-lues ;
 //  - raccourcis à une touche sur l'accueil, hors saisie : N = notifications, C = Centre de contrôle. Ils se coupent dans
 //    Réglages > Accessibilité (WCAG 2.1.4, préférence de cet appareil). V verrouille le portail (écran verrouillé, étape 3a).
 // Réservé à la vraie session, comme les centres eux-mêmes ; aucune donnée n'est lue ici.
@@ -62,8 +62,6 @@ export function installerGestesCentres({ ouvrirNotifications, ouvrirControle, au
 
   function compte(n) {
     nonLues = session ? Math.max(0, Number(n) || 0) : 0;
-    bouton.querySelector('.badge-notifications')?.remove();
-    if (nonLues) bouton.append(el('span', { classe: 'badge-notifications', 'aria-hidden': 'true', texte: nonLues > 99 ? '99+' : String(nonLues) }));
     etiquette();
   }
 

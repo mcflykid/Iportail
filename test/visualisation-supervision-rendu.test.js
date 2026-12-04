@@ -16,15 +16,19 @@ const chromium = await chromiumPourTests();
 
 // Réponses fictives : 288 relevés de 5 minutes, valeur actuelle connue.
 const FICTIF = `(() => {
-  const fin = Date.parse('2026-12-01T12:00:00Z'), PAS = 300000;
+  const fin = Date.now() - 60000, PAS = 300000;
   const serie = (n, f) => Array.from({ length: n }, (_, i) => ({ date: fin - (n - 1 - i) * PAS, valeurs: f(i) }));
   const reponses = {
-    '/admin/api/prive/supervision/cpu?fenetre=24h': { series: [{ nom: 'CPU', unite: '%' }], points: serie(288, (i) => [i === 287 ? 23 : 10 + (i % 30)]), ageSecondes: 60 },
-    '/admin/api/prive/supervision/memoire?fenetre=24h': { series: [{ nom: 'Mémoire', unite: '%' }], points: serie(288, (i) => [i === 287 ? 61 : 55 + (i % 7)]), ageSecondes: 60 },
+    '/admin/api/prive/supervision/cpu?fenetre=24h': { pasMs: PAS, dateDernierReleve: fin, series: [{ nom: 'CPU', unite: '%' }], points: serie(288, (i) => [i === 287 ? 23 : 10 + (i % 30)]) },
+    '/admin/api/prive/supervision/memoire?fenetre=24h': { pasMs: PAS, dateDernierReleve: fin, series: [{ nom: 'Mémoire', unite: '%' }], points: serie(288, (i) => [i === 287 ? 61 : 55 + (i % 7)]) },
+    '/admin/api/prive/supervision/memoire?fenetre=7j': { pasMs: PAS, series: [{ nom: 'Mémoire', unite: '%' }], points: serie(12, (i) => [i === 11 ? 61 : 55 + (i % 7)]) },
+    '/admin/api/prive/supervision/memoire?fenetre=30j': { pasMs: 180 * 60 * 1000, dateDernierReleve: fin - 11 * 60 * 1000,
+      series: [{ nom: 'Mémoire', unite: '%' }], points: serie(24, (i) => [i === 23 ? 61 : 55 + (i % 7)]) },
+    '/admin/api/prive/supervision/cpu?fenetre=7j': { pasMs: 60 * 60 * 1000, series: [{ nom: 'CPU', unite: '%' }], points: serie(168, () => [null]) },
     '/admin/api/prive/supervision/reseau?fenetre=24h': { interface: 'eno1', series: [{ nom: 'Réception', unite: 'o/s' }, { nom: 'Émission', unite: 'o/s' }],
-      points: serie(288, (i) => [i === 287 ? 2800000 : 1000000 + (i % 40) * 50000, i === 287 ? 82000 : 50000 + (i % 20) * 2000]), ageSecondes: 60 },
+      pasMs: PAS, dateDernierReleve: fin, points: serie(288, (i) => [i === 287 ? 2800000 : 1000000 + (i % 40) * 50000, i === 287 ? 82000 : 50000 + (i % 20) * 2000]) },
     '/admin/api/prive/supervision/freebox?fenetre=24h': { series: [{ nom: 'Descendant', unite: 'kB/s' }, { nom: 'Montant', unite: 'kB/s' }],
-      points: serie(288, (i) => [i === 287 ? 2800 : 1500 + (i % 50) * 20, i === 287 ? 80 : 40 + (i % 9)]), ageSecondes: 60 },
+      pasMs: PAS, dateDernierReleve: fin, points: serie(288, (i) => [i === 287 ? 2800 : 1500 + (i % 50) * 20, i === 287 ? 80 : 40 + (i % 9)]) },
     '/admin/api/prive/serveur/freebox': { demo: false, mesures: [{ libelle: 'Débit ↓', valeur: 3700000, unite: 'o/s' }, { libelle: 'Débit ↑', valeur: 420000, unite: 'o/s' }],
       complements: { fibre: { signal: true } } },
     // Historique natif de la Freebox : 20 minutes au pas de 10 s ; avant les 5 dernières minutes, un pic à 9 Mo/s qui doit sortir de la courbe.
@@ -41,6 +45,9 @@ const WIDGETS = [
   ['cpu-grand', { type: 'prive-stats-cpu', config: { fenetre: '24h' } }, 4, 4],
   ['memoire-petit', { type: 'prive-stats-memoire', config: { fenetre: '24h' } }, 2, 2],
   ['memoire-moyen', { type: 'prive-stats-memoire', config: { fenetre: '24h' } }, 4, 2],
+  ['memoire-date-absente', { type: 'prive-stats-memoire', config: { fenetre: '7j' } }, 2, 2],
+  ['memoire-perimee', { type: 'prive-stats-memoire', config: { fenetre: '30j' } }, 2, 2],
+  ['cpu-sans-donnees', { type: 'prive-stats-cpu', config: { fenetre: '7j' } }, 2, 2],
   ['reseau-petit', { type: 'prive-stats-reseau', config: { fenetre: '24h' } }, 2, 2],
   ['reseau-moyen', { type: 'prive-stats-reseau', config: { fenetre: '24h' } }, 4, 2],
   ['freebox-petit', { type: 'prive-stats-freebox', config: { fenetre: '24h' } }, 2, 2],
@@ -89,6 +96,10 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
           libelles: visibles('.viz-heros-libelle').map((x) => x.textContent.trim()),
           courbes: visibles('.viz-courbe').map((x) => ({ nom: x.getAttribute('aria-label'), vue: x.getAttribute('viewBox'), min: x.dataset.min, max: x.dataset.max })),
           resume: visibles('.viz-resume').map((x) => x.textContent.trim()),
+          releves: visibles('.stats-etat').map((x) => x.textContent.trim()),
+          mentionsReleve: visibles('.widget-releve').map((x) => x.textContent.trim()),
+          mentionsReleveEtat: visibles('.widget-releve').map((x) => x.dataset.releve),
+          mentionsReleveAria: visibles('.widget-releve').map((x) => x.getAttribute('aria-label')),
           etats: visibles('.viz-etat').map((x) => x.textContent.trim()),
           ancienGraphique: visibles('.stats-zone svg:not(.viz-courbe), .serveur-courbe').length,
           deborde: [...n.querySelectorAll('*')].filter((x) => x.getClientRects().length && !x.closest('.sr-only, [hidden]')
@@ -102,6 +113,18 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
         assert.match(m[id].courbes[0].nom, /23 %/);
         assert.equal(m[id].ancienGraphique, 0, `${ou(id)} : plus de graphique à axes au petit et moyen format`);
       }
+      for (const id of ['cpu-petit', 'memoire-petit', 'reseau-petit']) {
+        assert.ok(m[id].releves.every((texte) => texte === ''), `${ou(id)} : aucun libellé d’âge dupliqué dans le statut`);
+        assert.equal(m[id].mentionsReleve.length, 1, `${ou(id)} : âge du relevé dans le pied commun`);
+        assert.match(m[id].mentionsReleve[0], /^\d+ (?:s|min|h|j)$/, `${ou(id)} : durée relative seule`);
+        assert.deepEqual(m[id].mentionsReleveEtat, ['frais']);
+        assert.match(m[id].mentionsReleveAria[0], /^Dernier relevé il y a /, `${ou(id)} : âge accessible`);
+      }
+      assert.deepEqual(m['memoire-date-absente'].mentionsReleve, ['Indisponible'], `${ou('memoire-date-absente')} : date absente annoncée sans inventer un âge`);
+      assert.deepEqual(m['memoire-date-absente'].mentionsReleveAria, ['Indisponible']);
+      assert.deepEqual(m['memoire-perimee'].mentionsReleveEtat, ['perime'], `${ou('memoire-perimee')} : âge supérieur à deux cycles classé périmé`);
+      assert.match(m['memoire-perimee'].mentionsReleveAria[0], /^Relevé périmé · Dernier relevé il y a /);
+      assert.deepEqual(m['cpu-sans-donnees'].mentionsReleve, [], `${ou('cpu-sans-donnees')} : aucun pied ne double le message sans données`);
       assert.match(m['cpu-moyen'].resume.join(' '), /Moyenne .+ · pic .+/, `${ou('cpu-moyen')} : moyenne et pic sur 24 h`);
       assert.deepEqual(m['memoire-moyen'].heros, ['61 %']);
       assert.deepEqual(m['memoire-petit'].heros, ['61 %'], `${ou('memoire-petit')} : valeur actuelle en grand`);
@@ -126,7 +149,7 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
       for (const [id, r] of Object.entries(m)) assert.deepEqual(r.tronques, [], `${ou(id)} : chiffres et sens entiers`);
     }
     // Avant la première réponse du serveur : un état de chargement neutre, jamais de chiffre ni de courbe (aucune valeur inventée).
-    // Page neuve : aucun relevé déjà reçu dans cet onglet (les derniers vrais relevés sont sinon réaffichés, avec leur date).
+    // Page neuve : aucun relevé déjà reçu dans cet onglet (les derniers relevés disponibles sont sinon réaffichés).
     await appeler('Page.navigate', { url: origine + '/temoin-famille-1' });
     await pause(100);
     for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete"')); i++) await pause(30);

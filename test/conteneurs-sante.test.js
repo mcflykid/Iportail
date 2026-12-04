@@ -111,27 +111,23 @@ test('l’atelier rend les quatre formats aux quatre échelles dans les deux th�
     assert.deepEqual(await chrome.evaluer(`[...document.querySelectorAll('.sante-moyen .sante-ligne')].map(n => n.textContent.split(' · ')[0].replace(/^[✓!×]/, ''))`),
       ['indexeur-demo', 'sauvegarde-demo']);
     assert.equal(await chrome.evaluer(`document.querySelectorAll('.sante-infos').length`), 3);
-    await chrome.evaluer(`document.querySelector('.sante-moyen button').click()`);
-    await attendre(chrome, `document.querySelector('dialog[open] dl')`);
-    assert.match(await chrome.evaluer(`document.querySelector('dialog').textContent`), /indexeur-demo.*Défaillant.*bibliotheque:stable.*Redémarrages4.*inconnue/);
-    await chrome.evaluer(`document.querySelector('dialog .trait-accueil').click()`);
-    await attendre(chrome, `!document.querySelector('dialog')`);
-    assert.equal(await chrome.evaluer(`document.activeElement === document.querySelector('.sante-moyen button')`), true);
+    assert.equal(await chrome.evaluer(`document.querySelectorAll('.sante-contenu button, .sante-contenu [role="button"]').length`), 0);
+    await chrome.evaluer(`document.querySelector('.sante-moyen .sante-ligne').click()`);
+    assert.equal(await chrome.evaluer(`!!document.querySelector('dialog.conteneur-detail[open]')`), false);
   }
 
-  for (const [filtre, selecteur] of [['prive-conteneurs', '.conteneur-ligne'], ['prive-conteneur', '.conteneur-titre']]) {
+  for (const [filtre, selecteur] of [['prive-conteneurs', '.conteneur-ligne'], ['prive-conteneur', '.conteneur > header h3']]) {
     const url = origine + '/admin/app/atelier.html?q=' + filtre;
     await chrome.appeler('Page.navigate', { url });
     await attendre(chrome, `location.href === ${JSON.stringify(url)} && document.querySelector(${JSON.stringify(selecteur)})`);
     if (filtre === 'prive-conteneur') {
-      const carte = `document.querySelector('.conteneur-titre').closest('.conteneur')`;
+      const carte = `document.querySelector('.conteneur > header h3').closest('.conteneur')`;
       await chrome.evaluer(`${carte}.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })`);
       await attendre(chrome, `${carte}.querySelector('.badge-etat.vert')`);
     }
+    assert.equal(await chrome.evaluer(`!!document.querySelector(${JSON.stringify(selecteur)}).closest('button, [role="button"], a')`), false);
     await chrome.evaluer(`document.querySelector(${JSON.stringify(selecteur)}).click()`);
-    await attendre(chrome, `document.querySelector('dialog[open] dl')`);
-    assert.equal(await chrome.evaluer(`document.querySelector('dialog h2').textContent`), 'plex');
-    assert.match(await chrome.evaluer(`document.querySelector('dialog').textContent`), /Imageinconnue/);
+    assert.equal(await chrome.evaluer(`!!document.querySelector('dialog.conteneur-detail[open]')`), false);
   }
   assert.deepEqual([...chrome.erreurs], []);
 });

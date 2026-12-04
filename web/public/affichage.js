@@ -12,7 +12,7 @@ import { lireCsrf } from './connexion.js';
 import { ouvrirAppAnimee } from './ouverture-app.js';
 import { coordonneesMeteo, sombreMaintenant } from './heure-apparence.js';
 import { appsRecentes, appsVisibles, bibliotheque, compterOuverture, noterAppRecente } from './bibliotheque.js';
-import { ICONES_SYSTEME, cheminIconeSysteme, imageIconeApp } from './icones-apps.js';
+import { ICONES_SYSTEME, imageIconeSysteme, imageIconeApp } from './icones-apps.js';
 import { fabriquerWidget, fabriquerPile, definirApps } from './widgets.js';
 import { fuseauReglages, localeReglages } from './region.js';
 
@@ -239,7 +239,6 @@ function rouePrincipale() {
     svg('circle', { cx: 30, cy: 30, r: 17, class: 'roue-corps' }), svg('circle', { cx: 30, cy: 30, r: 8.5, class: 'roue-trou' }), svg('circle', { cx: 30, cy: 30, r: 5, class: 'roue-centre' }));
 }
 
-let observateurIconesSysteme;
 function tuileSysteme(id, classe, dessin) {
   const tuile = el('span', { classe: 'tuile' + (classe ? ' ' + classe : ''), 'aria-hidden': 'true' }, dessin);
   const iconeModule = SYSTEME[id]?.icone;
@@ -249,30 +248,11 @@ function tuileSysteme(id, classe, dessin) {
     return tuile;
   }
   if (!Object.hasOwn(ICONES_SYSTEME, id)) return tuile;
-  const image = el('img', {
-    classe: 'image-systeme', 'data-icone-systeme': id, alt: '', width: 180, height: 180, draggable: 'false', decoding: 'async',
+  tuile.append(imageIconeSysteme(id, {
+    classe: 'image-systeme',
     onload: () => tuile.classList.add('tuile-generee'),
     onerror: () => tuile.classList.remove('tuile-generee'),
-  });
-  const modeSombre = () => document.body.dataset.icones === 'sombre' ||
-    (document.body.dataset.icones !== 'clair' && document.body.classList.contains('sombre'));
-  const sombre = modeSombre();
-  image.src = cheminIconeSysteme(id, sombre);
-  tuile.append(image);
-
-  // Le thème peut changer sans reconstruire l’accueil, le dock ou la bibliothèque.
-  if (!observateurIconesSysteme) {
-    let dernierTheme = sombre;
-    observateurIconesSysteme = new MutationObserver(() => {
-      const sombre = modeSombre();
-      if (sombre === dernierTheme) return;
-      dernierTheme = sombre;
-      for (const img of document.querySelectorAll('img[data-icone-systeme]')) {
-        img.src = cheminIconeSysteme(img.dataset.iconeSysteme, sombre);
-      }
-    });
-    observateurIconesSysteme.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-icones'] });
-  }
+  }));
   return tuile;
 }
 
@@ -284,11 +264,11 @@ export function iconeSysteme(id, { dansDock = false, action } = {}) {
     const jour = new Date();
     const options = { timeZone: fuseauReglages() }, locale = localeReglages();
     const semaine = jour.toLocaleDateString(locale, { ...options, weekday: 'short' });
-    const tuile = tuileSysteme(id, '', [
+    const date = el('span', { classe: 'cal-date' },
       el('small', { texte: semaine.replace(/^./, (lettre) => lettre.toLocaleUpperCase(locale)) }),
       el('b', { texte: jour.toLocaleDateString(locale, { ...options, day: 'numeric' }) }),
-    ]);
-    tuile.classList.add('cal-icone');
+    );
+    const tuile = el('span', { classe: 'tuile cal-icone', 'aria-hidden': 'true' }, date);
     return el('button', attributs, tuile, dansDock ? null : el('span', { classe: 'etiquette', texte: libelle }));
   }
   const dessin = id === 'reglages' ? rouePrincipale() : svg('svg', { viewBox: '0 0 24 24', class: 'ico-systeme', 'aria-hidden': 'true' }, d.chemins.map((c) => svg('path', { d: c })));

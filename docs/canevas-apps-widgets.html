@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Canevas des apps et des widgets · Iportail</title>
+  <link rel="stylesheet" href="../web/public/jetons.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--fond-app); color: var(--texte-principal); font: 1rem/1.45 var(--police); }
+    main { max-width: 68rem; margin-inline: auto; padding: clamp(16px, 4vw, 56px); }
+    h1, h2, h3, p, dl, dd { margin: 0; }
+    h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); letter-spacing: -.035em; line-height: 1.1; }
+    h2 { font-size: var(--texte-titre); }
+    small, figcaption, .secondaire { color: var(--texte-secondaire); }
+    .entete { display: grid; gap: var(--espace-2); }
+    .commandes { display: flex; flex-wrap: wrap; gap: var(--espace-3); margin-block: var(--espace-6); }
+    label { display: grid; gap: var(--espace-1); font-size: var(--meta-widget); color: var(--texte-secondaire); }
+    button, select, summary { font: inherit; color: var(--texte-principal); }
+    button, select { min-block-size: var(--cible); padding: 6px 12px; background: var(--surface); border: 1px solid var(--filet-couleur); border-radius: var(--rayon-commande); }
+    select {
+      appearance: none;
+      min-height: var(--cible);
+      font-size: 1rem;
+      padding-inline-end: 2rem;
+      background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+      background-size: 5px 5px;
+      background-position: right 17px center, right 12px center;
+      background-repeat: no-repeat;
+    }
+    @media (forced-colors: active) { select { appearance: auto; } }
+    button, summary { cursor: pointer; }
+    :focus-visible { outline: var(--focus-largeur) solid var(--focus); outline-offset: var(--focus-decalage); }
+    section > h2 { margin-block: var(--espace-8) var(--espace-3); }
+    .fenetre { background: var(--surface); border: 1px solid var(--filet-couleur); border-radius: var(--rayon-fenetre); overflow: clip; }
+    .barre { display: grid; grid-template-columns: minmax(var(--cible),1fr) auto minmax(var(--cible),1fr); align-items: center; gap: var(--espace-1); padding-inline: var(--espace-3); min-height: var(--entete-app); border-bottom: 1px solid var(--filet-couleur); }
+    .barre h3 { font: 600 var(--texte-corps)/var(--ligne-corps) var(--police); text-align: center; }
+    .icone { border: 0; color: var(--accent); background: transparent; padding: 0; width: var(--cible); font-size: 1.45rem; line-height: 1; }
+    .icone:last-child { justify-self: end; }
+    .app-contenu { padding: clamp(16px, 3vw, 32px); }
+    .etat { display: inline-flex; gap: var(--espace-2); align-items: center; font-weight: 600; }
+    .etat::before { content: ''; width: .56em; height: .56em; border-radius: 50%; background: var(--succes); }
+    [data-etat="cache"] .etat::before { background: var(--attention); }
+    [data-etat="panne"] .etat::before { background: var(--erreur); }
+    [data-etat="chargement"] .etat::before { background: var(--neutre); }
+    dl { margin-block-start: var(--espace-4); }
+    dl div { display: flex; justify-content: space-between; align-items: center; gap: var(--espace-3); min-height: var(--ligne-liste); border-top: 1px solid var(--filet-couleur); }
+    dt { font-weight: 650; }
+    dd { font-weight: 400; font-variant-numeric: tabular-nums; }
+    .widgets { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--espace-4); }
+    figure { margin: 0; max-width: 100%; }
+    .exemples { display: grid; gap: var(--espace-4); }
+    .exemples img { display: block; max-width: 100%; height: auto; border-radius: var(--rayon-commande); }
+    figcaption { margin-top: var(--espace-2); font-size: var(--meta-widget); }
+    .widget { display: flex; flex-direction: column; min-height: 10.75rem; width: 172px; max-width: 100%; padding: 16px 19.5px; gap: var(--espace-2); background: var(--carte-opaque, var(--surface)); color: var(--texte-principal); border-radius: var(--rayon-widget); box-shadow: var(--ombre-carte); }
+    .widget.compact { width: 140px; padding-inline: 16px; }
+    .variable { width: var(--largeur, 352px); min-height: var(--hauteur, 172px); }
+    .select-format { width: fit-content; margin-bottom: var(--espace-4); }
+    .details-widget { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--espace-1); margin: 0; color: var(--texte-secondaire); font-size: var(--meta-widget); }
+    .details-widget dd { min-width: 0; max-width: 100%; overflow-wrap: anywhere; color: var(--texte-principal); }
+    .details-widget div { flex-wrap: wrap; row-gap: 0; min-height: 0; padding-block: 4px; border: 0; }
+    .widget h3 { font: 650 .75rem/1.2 var(--police); overflow-wrap: anywhere; }
+    .mesure { margin-block: auto; font-size: 1.65rem; font-weight: 400; line-height: 1.15; font-variant-numeric: tabular-nums; }
+    .widget .secondaire { font-size: var(--meta-widget); overflow-wrap: anywhere; }
+    .releve { text-align: center; margin-top: auto; color: var(--texte-secondaire); font-size: var(--taille-releve-widget); line-height: 1.2; }
+    .releve time, .releve .sans-releve { display: block; white-space: nowrap; }
+    .explication { margin-block-start: var(--espace-6); max-width: 65ch; }
+    summary { min-height: var(--cible); padding-block: 10px; font-weight: 600; }
+    details p { margin-block: var(--espace-2); }
+    details a { color: var(--accent); }
+    [hidden] { display: none !important; }
+    @media (max-width: 400px) { .commandes label { flex: 1 1 8rem; } select { width: 100%; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="entete"><h1>Canevas des apps et des widgets</h1>
+      <p class="secondaire">Deux applications et leurs widgets sur des données de démonstration.</p></header>
+    <div class="commandes">
+      <label>Application<select id="app"><option>Serveur</option><option>Synology</option></select></label>
+      <label>État des données<select id="etat">
+        <option value="frais">À jour</option><option value="chargement">Chargement initial</option>
+        <option value="cache">Source indisponible avec cache</option><option value="panne">Source indisponible sans cache</option>
+      </select></label>
+      <label>Apparence<select id="theme"><option value="auto">Système</option><option value="clair">Clair</option><option value="sombre">Sombre</option></select></label>
+    </div>
+    <section aria-labelledby="titre-app"><h2 id="titre-app">Fenêtre d’application</h2>
+      <button id="rouvrir" type="button" hidden>Rouvrir l’aperçu</button>
+      <article class="fenetre" id="fenetre">
+        <header class="barre"><button class="icone" id="fermer" type="button" aria-label="Fermer l’aperçu" title="Fermer l’aperçu">×</button>
+          <h3 id="app-nom">Serveur</h3><button class="icone" id="actualiser" type="button" aria-label="Actualiser l’aperçu" title="Actualiser l’aperçu">↻</button></header>
+        <div class="app-contenu"><p class="etat" id="statut" role="status"></p><dl id="mesures"></dl></div>
+      </article>
+    </section>
+    <section aria-labelledby="titre-widgets"><h2 id="titre-widgets">Widgets</h2>
+      <label class="select-format">Format du second widget<select id="format">
+        <option value="4,2">Moyen · 4 × 2</option><option value="2,2">Petit · 2 × 2</option><option value="2,4">Étroit · 2 × 4</option>
+        <option value="4,4">Grand · 4 × 4</option><option value="4,6">Vertical · 4 × 6</option><option value="6,4">Large · 6 × 4</option>
+      </select></label>
+      <div class="widgets" id="widgets"></div>
+    </section>
+    <section class="exemples" aria-labelledby="titre-conteneur">
+      <h2 id="titre-conteneur">Conteneur moyen · 4 × 2</h2>
+      <figure><img id="carte-conteneur" src="captures/canevas/conteneur-moyen-clair.png" width="364" height="148"
+          alt="Prowlarr sur données fictives. CPU, RAM, RX et TX sur la première rangée, puis six compteurs sur deux rangées.">
+        <figcaption>Carte Prowlarr produite par le widget du portail. La recette vérifie que les libellés et les chiffres tiennent au-dessus du pied. Pour actualiser les deux images après un changement, lancer <code>npm run canevas:actualiser</code>.</figcaption></figure>
+    </section>
+    <details class="explication"><summary>Voir les écrans de référence d’Iportail</summary>
+      <div class="exemples">
+        <figure><img src="captures/appstore/apres-ipad-light-0-accueil.jpg" width="1194" height="834" loading="lazy"
+          alt="Les widgets Plex, Kavita et Tautulli affichent CPU, RAM, RX et TX sur la même rangée, puis les valeurs propres à chaque service.">
+          <figcaption>Accueil sur tablette. Comparer les mêmes mesures d’un conteneur à l’autre.</figcaption></figure>
+        <figure><img src="captures/appstore/apres-bureau-dark-2-categories.jpg" width="1440" height="900" loading="lazy"
+          alt="La catégorie Utilitaires présente chaque app avec son icône, son usage et l’action Ouvrir ou Obtenir.">
+          <figcaption>App Store. Reconnaître une application et voir immédiatement l’action disponible.</figcaption></figure>
+      </div>
+    </details>
+    <details class="explication"><summary>Appliquer le canevas à une autre app</summary>
+      <p>La barre commune réserve une cible d’au moins 44 px au retour et à chaque action. Le titre reste centré quand le nombre d’actions change. La zone centrale accueille les vues et commandes propres à l’app.</p>
+      <p>Le widget réserve le haut au titre, le centre à la mesure et le bas à l’âge du relevé. Afficher uniquement « 5 min » si l’âge est connu, ou « Indisponible ». Les libellés des mesures sont en gras et les valeurs en graisse normale. Une mesure conservée reste lisible quand la source tombe en panne.</p>
+      <p>Comparer téléphone, tablette et bureau dans les deux thèmes, au clavier et avec le texte agrandi. Vérifier les exceptions de navigation dans la <a href="direction-artistique.md">direction artistique</a>.</p>
+    </details>
+  </main>
+  <template id="modele-widget"><figure><article class="widget"><h3></h3><p class="mesure"></p><p class="secondaire"></p>
+    <dl class="details-widget" hidden><div><dt>Source</dt><dd></dd></div><div><dt>État</dt><dd></dd></div></dl>
+    <footer class="releve"><time></time><span class="sans-releve" hidden>Indisponible</span></footer>
+    </article><figcaption></figcaption></figure></template>
+  <script>
+    const parId = id => document.getElementById(id);
+    const applications = {
+      Serveur: [['Processeur', '26 %'], ['Mémoire', '48 %']],
+      Synology: [['Volume', '62 %'], ['Disques', '4 sur 4']]
+    };
+    const etats = {
+      frais: { titre: 'Données à jour', age: '2 min', instant: '2026-01-15T10:13:00Z' },
+      cache: { titre: 'Dernières données conservées', age: '38 min', instant: '2026-01-15T09:37:00Z' },
+      chargement: { titre: 'Chargement des mesures…' }, panne: { titre: 'Source indisponible' }
+    };
+    function dessiner() {
+      const app = parId('app').value;
+      const cle = parId('etat').value;
+      const etat = etats[cle];
+      const mesures = applications[app];
+      document.body.dataset.etat = cle;
+      parId('app-nom').textContent = app;
+      for (const [id, verbe] of [['fermer', 'Fermer'], ['actualiser', 'Actualiser']]) {
+        const bouton = parId(id);
+        bouton.title = verbe + ' ' + app;
+        bouton.setAttribute('aria-label', bouton.title);
+      }
+      parId('statut').textContent = etat.titre;
+      parId('mesures').replaceChildren(...mesures.map(([nom, valeur]) => {
+        const ligne = document.createElement('div');
+        const titre = document.createElement('dt'), donnee = document.createElement('dd');
+        titre.textContent = nom; donnee.textContent = etat.age ? valeur : '—';
+        ligne.append(titre, donnee); return ligne;
+      }));
+      const formatChoisi = parId('format');
+      const [colonnes, lignes] = formatChoisi.value.split(',').map(Number);
+      parId('widgets').replaceChildren(...['Petit · 2 × 2', formatChoisi.selectedOptions[0].textContent].map((format, i) => {
+        const carte = parId('modele-widget').content.cloneNode(true);
+        const [nom, valeur] = mesures[i];
+        const exemple = carte.querySelector('article');
+        if (i === 0) exemple.classList.add('compact');
+        if (i === 1) {
+          exemple.classList.add('variable');
+          exemple.style.setProperty('--largeur', (colonnes * 90 - 8) + 'px');
+          exemple.style.setProperty('--hauteur', (lignes * 90 - 8) + 'px');
+          const detail = carte.querySelector('.details-widget');
+          detail.hidden = lignes < 4;
+          const valeurs = detail.querySelectorAll('dd');
+          valeurs[0].textContent = app;
+          valeurs[1].textContent = etat.titre;
+        }
+        carte.querySelector('h3').textContent = nom;
+        carte.querySelector('.mesure').textContent = etat.age ? valeur : '—';
+        carte.querySelector('.secondaire').textContent = cle === 'frais' ? app : etat.titre;
+        carte.querySelector('figcaption').textContent = format;
+        const temps = carte.querySelector('time'), vide = carte.querySelector('.sans-releve');
+        temps.hidden = !etat.age; vide.hidden = Boolean(etat.age);
+        if (etat.age) {
+          temps.dateTime = etat.instant;
+          temps.setAttribute('aria-label', 'Dernier relevé il y a ' + etat.age);
+          temps.textContent = etat.age.replace(' ', '\u202f');
+        }
+        return carte;
+      }));
+
+    }
+    const preference = matchMedia('(prefers-color-scheme: dark)');
+    function appliquerTheme() {
+      const theme = parId('theme').value;
+      const sombre = theme === 'sombre' || (theme === 'auto' && preference.matches);
+      document.body.classList.toggle('sombre', sombre);
+      parId('carte-conteneur').src = 'captures/canevas/conteneur-moyen-' + (sombre ? 'sombre' : 'clair') + '.png';
+    }
+    parId('theme').addEventListener('change', appliquerTheme);
+    preference.addEventListener('change', appliquerTheme);
+    let relance;
+    function afficherChoix() { clearTimeout(relance); dessiner(); }
+    parId('app').addEventListener('change', afficherChoix);
+    parId('format').addEventListener('change', dessiner);
+    parId('etat').addEventListener('change', afficherChoix);
+    parId('actualiser').addEventListener('click', () => {
+      clearTimeout(relance); parId('etat').value = 'chargement'; dessiner();
+      relance = setTimeout(() => { parId('etat').value = 'frais'; dessiner(); }, 750);
+    });
+    function afficherFenetre(visible) {
+      parId('fenetre').hidden = !visible; parId('rouvrir').hidden = visible;
+      (visible ? parId('fermer') : parId('rouvrir')).focus();
+    }
+    parId('fermer').addEventListener('click', () => afficherFenetre(false));
+    parId('rouvrir').addEventListener('click', () => afficherFenetre(true));
+    appliquerTheme(); dessiner();
+  </script>
+</body>
+</html>

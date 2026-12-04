@@ -371,8 +371,8 @@ test('les médias d’un coffre importé à chaud sont réservés à une vraie s
   ]);
   const importation = await post('prive/coffre/importer', { ...requete, empreinte, originesApprouvees: true }, session);
   assert.equal(importation.status, 200);
-  assert.deepEqual(journaux.flatMap(message => message.match(/coffre_(?:verification|application|import_applique)/g) ?? []),
-    ['coffre_verification', 'coffre_application', 'coffre_import_applique']);
+  assert.deepEqual(journaux.flatMap(message => message.match(/\bcoffre_(?:verification(?:_terminee)?|application|import_applique)\b/g) ?? []),
+    ['coffre_verification', 'coffre_verification_terminee', 'coffre_application', 'coffre_import_applique']);
   assert.ok(journaux.every(message => ![phrase, motDePasse, plex.base, kavita.base].some(valeur => message.includes(valeur))));
 
 

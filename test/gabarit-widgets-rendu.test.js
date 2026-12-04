@@ -76,6 +76,8 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
             resume: getComputedStyle(carte.querySelector('.resume')).color };
         };
         const lib = getComputedStyle(document.querySelector('#prive .lib')).color;
+        const titreWidget = getComputedStyle(document.querySelector('#public header h3')).fontSize;
+        const valeurWidget = getComputedStyle(document.querySelector('#prive .metrique b')).fontSize;
         const camera = getComputedStyle(document.querySelector('#camera .camera-etat'));
         const santeEtat = getComputedStyle(document.querySelector('#sante .sante-tuile small')).color;
         const etat = getComputedStyle(document.querySelector('#stats .stats-etat')).display;
@@ -86,7 +88,7 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
         const jauge = document.querySelector('#imprimante .viz-capacite');
         const encre = { valeur: getComputedStyle(jauge.firstElementChild).backgroundColor, rail: getComputedStyle(jauge).backgroundColor };
         const baies = [...document.querySelectorAll('#serveur .serveur-baies > *')].map((b) => getComputedStyle(b).borderTopColor);
-        return JSON.stringify({ secondaire, attention, erreur, voile, baies, lumieres, encre, camera: { texte: camera.color, fond: camera.backgroundColor }, santeEtat, sante: lire('sante'), serveur: lire('serveur'), public: lire('public'), prive: lire('prive'), disques: lire('disques'), stats: lire('stats'), lib, etat });
+        return JSON.stringify({ secondaire, attention, erreur, voile, baies, lumieres, encre, camera: { texte: camera.color, fond: camera.backgroundColor }, santeEtat, sante: lire('sante'), serveur: lire('serveur'), public: lire('public'), prive: lire('prive'), disques: lire('disques'), stats: lire('stats'), lib, titreWidget, valeurWidget, etat });
       })()`));
       // Transparent et Teinté écrivent tous les textes en blanc sur le fond, comme les widgets teintés d’iPadOS.
       const secondaire = ['transparent', 'teinte'].includes(icones) ? 'rgb(255, 255, 255)' : mesures.secondaire;
@@ -97,6 +99,8 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
         if (id !== 'disques') assert.equal(mesures[id].resume, secondaire, `${nom} : texte secondaire de #${id}`);
       }
       assert.equal(mesures.lib, secondaire, `${nom} : libellé de mesure`);
+      assert.equal(mesures.titreWidget, '12px', `${nom} : titre de widget compact`);
+      assert.equal(mesures.valeurWidget, '13px', `${nom} : valeur conservée`);
       // Baies d’un serveur : le filet d’état suit les jetons sémantiques du thème, lisibles sur la matière commune.
       assert.deepEqual(mesures.baies, [mesures.attention, mesures.erreur], `${nom} : filets d’état des baies`);
       // Transparent et Teinté écrivent le texte en blanc sur la teinte : les repères d’état prennent la paire sombre, lisible à côté.
@@ -118,6 +122,13 @@ test('toutes les cartes de widget partagent la matière et les couleurs du thèm
       if (!['transparent', 'teinte'].includes(icones)) assert.equal(mesures.lumieres.message, mesures.public.texte, `${nom} : message des Lumières`);
       assert.notEqual(mesures.etat, 'none', `${nom} : message d’état visible en petit format`);
     }
+    await evaluer('document.documentElement.style.setProperty("--echelle-texte", "1.4")');
+    const zoom = JSON.parse(await evaluer(`JSON.stringify({
+      titre: getComputedStyle(document.querySelector('#public header h3')).fontSize,
+      valeur: getComputedStyle(document.querySelector('#prive .metrique b')).fontSize
+    })`));
+    assert.equal(zoom.titre, '16.8px', 'le titre de widget suit le zoom de texte');
+    assert.equal(zoom.valeur, '13px', 'la valeur mesurée n’est pas réduite');
   } finally {
     await navigateur?.fermer?.();
     await app.arreterModules();

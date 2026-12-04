@@ -221,6 +221,18 @@ class Transport(unittest.IsolatedAsyncioTestCase):
             self.assertIs(refus.exception, erreur)
         journal.assert_called_once_with("mqtt_tls_refuse")
 
+    def test_negociation_tls_classe_le_code_openssl(self):
+        client = ClientMqtt(CallbackAPIVersion.VERSION2)
+        for code, evenement in [(9, "mqtt_tls_pas_encore_valide"), (10, "mqtt_tls_expire"),
+                                (20, "mqtt_tls_chaine"), (62, "mqtt_tls_nom"), (0, "mqtt_tls_refuse")]:
+            erreur = ssl.SSLCertVerificationError("fixture-certificat-prive")
+            erreur.verify_code = code
+            with self.subTest(code=code), patch("lecteur.mqtt.Client.reconnect", side_effect=erreur), \
+                    patch("lecteur.journal_mqtt") as journal:
+                with self.assertRaises(ssl.SSLCertVerificationError):
+                    client.reconnect()
+                journal.assert_called_once_with(evenement)
+
     @patch("lecteur.journal_mqtt")
     async def test_certificats_absents_ou_invalides_avant_toute_connexion(self, journal):
         suivi = Suivi(AsyncMock())
@@ -294,6 +306,20 @@ class Transport(unittest.IsolatedAsyncioTestCase):
         compte.token.return_value = "jeton-fictif"
         return compte
 
+    async def test_compte_relu_sans_profil_ne_tente_pas_le_cloud(self):
+        suivi = Suivi(AsyncMock())
+        suivi.compte = self.compte_fictif()
+        with patch("lecteur.PROFIL", "materiel_client_absent"), patch.object(suivi, "lecture_cloud") as cloud:
+            etat = await suivi.actualiser()
+        cloud.assert_not_awaited()
+        self.assertTrue(etat["compte_associe"])
+        self.assertEqual(etat["etat"], "materiel_client_absent")
+        self.assertEqual(etat["connexion"], {"certificats": "non_verifies", "compte": "non_verifie",
+                                             "flux": "indisponible", "dernier_rapport_mqtt": None})
+        self.assertIsNone(etat["imprimante"])
+        self.assertFalse(etat["camera_disponible"])
+        self.assertEqual(etat["ace"]["boitiers"], [])
+
     async def test_dialogue_fictif_et_refus_archivable(self):
         suivi = Suivi(AsyncMock())
         suivi.compte = self.compte_fictif()
@@ -305,6 +331,8 @@ class Transport(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([appel.args[0] for appel in faux_client.lire.await_args_list],
                              [API_ENDPOINT.printer_get_printers, API_ENDPOINT.printer_info])
             self.assertEqual(premier["etat"], "disponible")
+            self.assertTrue(premier["compte_associe"])
+            self.assertEqual(premier["connexion"]["compte"], "session_obtenue")
             self.assertEqual(len(premier["ace"]["boitiers"]), 1)
             self.assertNotIn("fictive", json.dumps(premier))
             self.assertNotIn("jeton", json.dumps(premier))

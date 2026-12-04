@@ -126,7 +126,8 @@ test('Hue autorise seulement le certificat épinglé avant les lectures et l’a
   const options = { journal: message => messages.push(message),
     appelerLocal: (url, options, tls) => appelerReseauLocal(url, options, { ...tls, boucleLocale: true }) };
   const configurationCa = { ...env, HUE_CA_FICHIER: premier.fichier, HUE_NOM_TLS: 'pont.example.test' };
-  await assert.rejects(creerHue({ ...configurationCa, HUE_CERT_SHA256: autreEmpreinte }, undefined, options).verifierAcces(), /Pont Hue indisponible/);
+  await assert.rejects(creerHue({ ...configurationCa, HUE_CERT_SHA256: autreEmpreinte }, undefined, options).verifierAcces(),
+    erreur => erreur.message === 'Pont Hue indisponible' && erreur.causeHue === 'hue-certificat');
   await assert.rejects(creerHue(env, undefined, options).verifierAcces(), /Pont Hue indisponible/);
   await assert.rejects(creerHue({ ...env, HUE_CERT_SHA256: 'invalide' }, undefined, options).verifierAcces(), /Pont Hue indisponible/);
   assert.deepEqual(appels, []);

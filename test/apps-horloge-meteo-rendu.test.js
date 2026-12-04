@@ -64,11 +64,11 @@ test('Horloge et Météo sont consultables depuis leurs modules publics', { skip
       const contexte = `${width}×${height} ${theme}`;
       assert.equal(clock.open, true, contexte);
       assert.equal(clock.title, 'Horloge', contexte);
-      assert.equal(clock.count, 3, contexte);
-      assert.equal(clock.dates, 3, contexte);
+      assert.equal(clock.count, 9, contexte);
+      assert.equal(clock.dates, 9, contexte);
       assert.ok(clock.values.every((x) => /\d{2}:\d{2}:\d{2}/.test(x)), `${contexte} ${JSON.stringify(clock)}`);
       assert.ok(clock.rect[0] >= -1 && clock.rect[1] >= -1 && clock.rect[2] <= width + 1 && clock.rect[3] <= height + 1, `${contexte} ${JSON.stringify(clock)}`);
-      assert.ok(clock.scroll.every((x) => x <= 1), `${contexte} ${JSON.stringify(clock)}`);
+      assert.ok(clock.scroll[0] <= 1 && (width < 700 || clock.scroll[1] <= 1), `${contexte} ${JSON.stringify(clock)}`);
       assert.equal(clock.bg, theme === 'sombre' ? '#1c1c1e' : '#f2f2f7', contexte);
       assert.equal(clock.scheme, theme === 'sombre' ? 'dark' : 'light', contexte);
       await evaluer('window.horloge.querySelector("[data-commande=fermer]").click()');

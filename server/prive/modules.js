@@ -56,7 +56,7 @@ export function lireManifestesModules(racine, journal = () => {}) {
   return manifestes;
 }
 
-export function creerModules({ racine, env, dossierDonnees, journal, versionWeb, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, lireAdresseFreebox,
+export function creerModules({ racine, env, dossierDonnees, journal, journalAtelier, versionWeb, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, lireAdresseFreebox,
   lireAdresseGluetun, lireCleGluetun, accesAirvpn, accesNotifications, importerNotificationsAtelier, publicSeulement = false,
   manifestes = lireManifestesModules(racine, journal), desactives = new Set() }) {
   const ignores = new Set([...(env.MODULES_DESACTIVES || '').split(',').map(id => id.trim()), ...desactives]);
@@ -68,7 +68,7 @@ export function creerModules({ racine, env, dossierDonnees, journal, versionWeb,
     for (const [id, meta] of enAttente) {
       if ((meta.fiche?.dependances ?? []).some(dependance => !modules.has(dependance))) continue;
       enAttente.delete(id);
-      const instance = creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, versionPortail,
+      const instance = creerModule(id, meta, { racine, env, dossierDonnees, journal, journalAtelier, versionWeb, versionPortail,
         coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, lireAdresseFreebox, lireAdresseGluetun, lireCleGluetun, accesAirvpn, accesNotifications, importerNotificationsAtelier, publicSeulement });
       if (instance) modules.set(id, instance);
     }
@@ -79,7 +79,7 @@ export function creerModules({ racine, env, dossierDonnees, journal, versionWeb,
 }
 
 // Instancie un seul module. Le dossier vient du manifeste : intégré (modules/) ou distribué avec l’image.
-export function creerModule(id, meta, { racine, env, dossierDonnees, journal, versionWeb, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, lireAdresseFreebox,
+export function creerModule(id, meta, { racine, env, dossierDonnees, journal, journalAtelier, versionWeb, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, lireAdresseFreebox,
   lireAdresseGluetun, lireCleGluetun, accesAirvpn, accesNotifications, importerNotificationsAtelier, publicSeulement = false }) {
   const dossier = meta.dossier ?? join(racine, id);
   try {
@@ -87,7 +87,7 @@ export function creerModule(id, meta, { racine, env, dossierDonnees, journal, ve
     if (!publicSeulement && existsSync(join(dossier, 'module.mjs'))) {
       const api = charger(join(dossier, 'module.mjs'));
       instance = api.creerModule ? api.creerModule({ env, dossierDonnees, journal, versionPortail,
-        ...(id === 'atelier3d' && { coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, importerNotificationsAtelier }),
+        ...(id === 'atelier3d' && { journalAtelier, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, importerNotificationsAtelier }),
         ...(id === 'freebox' && { lireAdresseFreebox }),
         ...(id === 'airvpn' && { lireAdresseGluetun, lireCleGluetun, accesAirvpn }),
         ...(id === 'notifications' && { accesNotifications }) }) : api;

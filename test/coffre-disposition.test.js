@@ -9,6 +9,8 @@ import { cheminsDonnees, DOSSIER_V1, emplacementVersionne } from '../server/chem
 import { creerStockage, projectionPublique } from '../server/disposition.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { creerPortabiliteCoffre } from '../server/prive/coffre-portable.js';
+import { lireEtatCatalogue } from '../server/prive/catalogue-apps.js';
+import { ecrireCatalogueCoffre } from '../server/prive/catalogue-coffre.js';
 import { creerApplication } from '../server/index.js';
 import { creerMeteo } from '../server/meteo.js';
 import { sauvegarderVolume, restaurerVolume } from '../server/stockage/sauvegarde-volume.js';
@@ -92,6 +94,39 @@ test('la reprise retire le nom privé du disque partagé et de ses copies, sans 
   assert.equal(destination.lire().reglages.maison.tarifKwh, 0.18);
   assert.doesNotMatch(readFileSync(cible.chemins.disposition, 'utf8'), new RegExp(alias));
   assert.deepEqual((await portable.apercu(archive, phrase)).identiques, [nom]);
+});
+
+test('le coffre préserve le placement HP désactivé sur un volume neuf et après réactivation', async t => {
+  const source = volume(t);
+  const coffre = source.ouvrir();
+  const configuration = { version: 1, rev: 1, installes: ['hp'], desactives: ['hp'], migrations: ['hp-optionnel'] };
+  ecrireCatalogueCoffre(coffre, source.dossier, configuration);
+  const document = JSON.parse(readFileSync(defaut));
+  const placement = { type: 'widget', id: 'hp-factice', col: 2, lig: 3, w: 4, h: 2 };
+  document.widgets[placement.id] = { type: 'prive-appareil', label: 'Imprimante fictive', config: { appareil: 'hp' } };
+  document.pages.push({ id: 'imprimante-factice', prive: true, elements: [placement] });
+  writeFileSync(source.chemins.disposition, JSON.stringify(document), { mode: 0o600 });
+  creerStockage({ dossierDonnees: source.dossier, fichierDefaut: defaut, coffre });
+  const { archive } = await creerPortabiliteCoffre(source.ouvrir(), {}).exporter(phrase);
+
+  const cible = volume(t);
+  const options = { dossierDonnees: cible.dossier, fichierDefaut: defaut, coffre: cible.ouvrir() };
+  const portable = creerPortabiliteCoffre(options.coffre, {});
+  const plan = await portable.apercu(archive, phrase);
+  await portable.importer(archive, phrase, plan.empreinte);
+  const verifierPlacement = (desactives) => {
+    const coffreRestaure = cible.ouvrir();
+    const catalogue = lireEtatCatalogue(cible.dossier, () => {}, { coffre: coffreRestaure });
+    assert.deepEqual(catalogue.installes, ['hp']);
+    assert.deepEqual(catalogue.desactives, desactives);
+    const disposition = creerStockage({ ...options, coffre: coffreRestaure }).lire();
+    assert.deepEqual(disposition.pages.find(page => page.id === 'imprimante-factice')?.elements, [placement]);
+    assert.equal(disposition.widgets[placement.id].config.appareil, 'imprimante');
+    assert.equal(projectionPublique(disposition).widgets[placement.id], undefined);
+  };
+  verifierPlacement(['hp']);
+  ecrireCatalogueCoffre(cible.ouvrir(), cible.dossier, { ...configuration, rev: 2, desactives: [] });
+  verifierPlacement([]);
 });
 
 test('les anciennes dispositions de plus de 512 Kio gardent leurs octets dans le coffre et dans leurs révisions', async t => {

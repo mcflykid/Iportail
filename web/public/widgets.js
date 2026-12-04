@@ -1,5 +1,7 @@
 import { carteVarianteServeur } from './widgets-serveurs.js';
 import { lireSource, surveillerSource } from './rafraichissement.js';
+import { CADENCES } from './cadences-sources.js';
+import { infoReleveDepuisDate, marquerReleve } from './releve.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
 import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
@@ -16,14 +18,14 @@ import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
 import { barreCapacite, chiffreHeros, etat, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
-import { auNettoyage, el, svg, lireReponsePortail, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur } from './dom.js';
+import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur, RELEVE } from './dom.js';
 import { equipementSynology, valeur as valeurEquipement, equipementActualites, equipementActivite } from './widgets-maison.js';
 import { ouvrirDetailMeteo, texteVigilance } from './meteo-detail.js';
 import { lectureIOS } from './widget-lecture.js';
 import { formaterHeure, partiesHeure, fuseauReglages, localeReglages, temperature as enTemperature } from './region.js';
 import { api } from './connexion.js';
 import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
-import { actionDetailConteneur, ageConteneur, aSurveiller, enService, niveauConteneur, statutSante } from './widgets-sante.js';
+import { ageConteneur, aSurveiller, niveauConteneur, statutSante } from './widgets-sante.js';
 import { widgetReservePrive } from './widgets-visibilite.js';
 
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
@@ -205,7 +207,9 @@ function meteo(w, it) {
     }
   }
   if (it.apercu) void maj();
-  else surveillerSource(noeud, '/api/meteo', maj);
+  else surveillerSource(noeud, '/api/meteo', maj, {
+    lireReleve: (valeur) => valeur?.[RELEVE] ?? { etat: 'inconnu' },
+  });
   return noeud;
 }
 
@@ -242,6 +246,7 @@ function media(sorte, titre) {
     const noeud = carte('media', el('header', {},
       el('h3', {}, iconeMono(sorte === 'livres' ? 'livre' : 'plex'), el('span', { texte: w.label || titre, title: w.label || titre })),
       el('span', { classe: 'espace' }), demo, prec, suiv), piste, etat);
+    noeud.classList.add('avec-age-collecte');
     noeud.dataset.format = format;
     let elements = [], page = 0;
     function dessiner() {
@@ -257,15 +262,21 @@ function media(sorte, titre) {
     async function maj(lire) {
       try {
         const r = await lire();
+        if (it.rafraichir === false) marquerReleve(noeud, r?.[RELEVE]);
         elements = r.elements;
         demo.hidden = !r.demo;
         etat.textContent = elements.length ? '' : 'Aucun ajout récent';
         etat.hidden = elements.length > 0;
         piste.hidden = !elements.length;
         dessiner();
-      } catch { etat.hidden = false; etat.textContent = 'Indisponible pour le moment'; }
+      } catch {
+        if (it.rafraichir === false) marquerReleve(noeud);
+        etat.hidden = false;
+        etat.textContent = 'Indisponible pour le moment';
+      }
     }
-    surveillerSource(noeud, cheminListe, maj);
+    if (it.rafraichir === false) void maj(() => lireSource(cheminListe));
+    else surveillerSource(noeud, cheminListe, maj);
     return noeud;
   };
 }
@@ -490,7 +501,7 @@ function historique(w, it) {
   const legende = el('div', { classe: 'chaleur-legende', 'aria-hidden': 'true', hidden: true }, el('span', { texte: 'Moins' }),
     ...['0', '1', '2', '3', '4'].map((n) => { const c = el('i'); c.dataset.n = n; return c; }), el('span', { texte: 'Plus de lecture' }));
   const bulle = el('div', { classe: 'chaleur-bulle', role: 'tooltip', hidden: true });
-  const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), grille, legende, total);
+  const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), legende, grille, total);
   const SEMAINE = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
   let courant = null;
   // Infobulle immédiate : le jour et le nombre de lectures (rien d'autre).
@@ -571,17 +582,15 @@ function conteneurs(w) {
   vivant(noeud, '/admin/api/prive/conteneurs', (d) => {
     const ok = d.elements.filter((c) => c.etat === 'running' && c.sante !== 'unhealthy').length;
     resume.textContent = `${ok} / ${d.elements.length} en bonne santé` + (d.demo ? ' · démo' : '');   // court : le titre du widget ne doit pas être tronqué
-    if (liste.matches(':focus-within') || noeud.querySelector('dialog[open]')) return;
+    if (liste.matches(':focus-within')) return;
     liste.replaceChildren(...trierConteneursParCpu(d.elements).map((c) => {
       const [couleur, libelle] = etatConteneur(c);
       const probleme = couleur === 'orange' || couleur === 'rouge';
-      const bouton = actionDetailConteneur(c.nom, [
+      return el('li', { classe: 'conteneur-ligne' + (probleme ? ' souci' : '') },
         el('i', { classe: 'pastille ' + couleur, title: libelle, role: 'img', 'aria-label': libelle }),
         el('span', { classe: 'nom', texte: c.nom }),
         el('span', { classe: 'mesure', texte: c.cpu == null ? '–' : c.cpu.toFixed(1).replace('.', ',') + ' %' }),
-        el('span', { classe: 'mesure', texte: fmtMem(c.memoire) }),
-      ], { classe: 'conteneur-ligne', mesures: () => ({ ...c, demo: d.demo }), formater: formatMesure });
-      return el('li', { classe: probleme ? 'souci' : '' }, bouton);
+        el('span', { classe: 'mesure', texte: fmtMem(c.memoire) }));
     }));
   });
   return noeud;
@@ -613,6 +622,32 @@ const STATS = {
   'prive-stats-freebox': { suffixe: 'freebox', titre: 'Débits Freebox', unite: 'kB/s' },
   'prive-stats-temperatures': { suffixe: 'temperatures', titre: 'Températures', unite: '°C' },
 };
+const TITRES_SERVEUR = {
+  cpu: 'CPU', memoire: 'RAM', reseau: 'LAN', disques: 'Disque', temperatures: 'Température', docker: 'Docker',
+};
+
+const LIBELLES_SERVEUR_DEFAUT = {
+  cpu: ['CPU', 'CPU du serveur'], memoire: ['RAM', 'Mémoire du serveur'],
+  reseau: ['LAN', 'Réseau du serveur', 'Statistiques réseau'],
+  disques: ['Disque', 'Disques', 'Statistiques disques'],
+  temperatures: ['Température', 'Températures', 'Températures du serveur', 'Statistiques températures'],
+  docker: ['Docker', 'Santé des conteneurs'],
+};
+
+function libelleServeur(ressource, nomServeur, enregistre) {
+  const titre = TITRES_SERVEUR[ressource];
+  const libelle = typeof enregistre === 'string' ? enregistre.trim() : '';
+  const ancien = new RegExp(`^${titre}\\s+-\\s+Serveur\\s+(.+)$`, 'iu').exec(libelle);
+  if (ancien) return `${titre} · ${ancien[1]}`;
+  if (libelle && !LIBELLES_SERVEUR_DEFAUT[ressource]?.includes(libelle)) return libelle;
+  const hote = typeof nomServeur === 'string' ? nomServeur.trim() : '';
+  return hote && hote !== 'Serveur' ? `${titre} · ${hote}` : titre;
+}
+
+function titreServeur(texte) {
+  return el('span', { classe: 'titre-serveur', texte });
+}
+
 const fenetresStats = { '24h': '24 h', '7j': '7 jours', '30j': '30 jours' };
 const dateStats = new Intl.DateTimeFormat('fr-FR', {
   timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short',
@@ -632,15 +667,17 @@ export function placerBulleStats(x, haut, bas, largeur, hauteur, vueLarge, vueHa
   };
 }
 
+function textePointStats(point, serie, i) {
+  const details = point.details?.[i];
+  return details
+    ? 'lecture ' + valeurStats(details.lecture, serie.unite) + ' · écriture ' + valeurStats(details.ecriture, serie.unite)
+    : valeurStats(point.valeurs[i], serie.unite);
+}
+
 export function lignesBulleStats(point, series) {
-  return series.map((serie, i) => {
-    const valeur = point.valeurs[i];
-    const details = point.details?.[i];
-    const texte = details
-      ? 'lecture ' + valeurStats(details.lecture, serie.unite) + ' · écriture ' + valeurStats(details.ecriture, serie.unite)
-      : valeurStats(valeur, serie.unite);
-    return { i, nom: serie.nom, valeur, texte };
-  }).sort((a, b) => (b.valeur ?? -Infinity) - (a.valeur ?? -Infinity));
+  return series.map((serie, i) => ({
+    i, nom: serie.nom, valeur: point.valeurs[i], texte: textePointStats(point, serie, i),
+  })).sort((a, b) => (b.valeur ?? -Infinity) - (a.valeur ?? -Infinity));
 }
 
 // Moyenne centrée sur trois mesures, sans franchir une interruption de collecte.
@@ -756,6 +793,126 @@ function remplirTableauStats(tableau, dernier, series) {
       el('td', { texte: valeurStats(dernier?.valeurs[i], s.unite) })))));
 }
 
+export function creerHistoriqueMini(cartes) {
+  const courbes = [];
+  let selection = null, survol = null, affiche = null;
+  const fermer = el('button', { type: 'button', classe: 'stats-mini-fermer', 'aria-label': 'Fermer le détail', texte: '×',
+    onclick: fermerDetail, onkeydown: fermerAvecEchap });
+  const heure = el('strong'), detail = el('span');
+  const bulle = el('div', { classe: 'stats-bulle stats-bulle-mini' }, heure, detail, fermer);
+
+  function rendre() {
+    const courant = survol ?? selection;
+    if (courant === affiche) return;
+    affiche?.courbe.repere.setAttribute('visibility', 'hidden');
+    affiche = courant;
+    if (!courant) { if (bulle.isConnected) bulle.remove(); return; }
+    const { courbe, k } = courant;
+    const { date, texte } = courbe.decrire(k);
+    const x = k / Math.max(1, courbe.points.length - 1) * 100;
+    courbe.repere.setAttribute('x1', x);
+    courbe.repere.setAttribute('x2', x);
+    courbe.repere.setAttribute('visibility', 'visible');
+    heure.textContent = date;
+    detail.textContent = courbe.serie.nom + ' : ' + texte;
+    fermer.hidden = !selection;
+    if (!bulle.isConnected) cartes.append(bulle);
+  }
+
+  function cacher() {
+    survol = selection = null;
+    rendre();
+  }
+
+  function fermerDetail() {
+    if (document.activeElement === fermer) selection?.courbe.curseur.focus({ preventScroll: true });
+    cacher();
+  }
+
+  function fermerAvecEchap(e) {
+    if (e.key !== 'Escape' || !affiche) return;
+    e.preventDefault();
+    e.stopPropagation();
+    fermerDetail();
+  }
+
+  function choisir(courbe, k, temporaire = false) {
+    if (temporaire ? survol?.courbe === courbe && survol.k === k : selection?.courbe === courbe && selection.k === k && !survol) return;
+    const point = { courbe, k };
+    if (temporaire) survol = point;
+    else {
+      courbe.curseur.value = String(k);
+      const { date, texte } = courbe.decrire(k);
+      courbe.curseur.setAttribute('aria-valuetext', date + ' · ' + texte);
+      selection = point;
+      survol = null;
+    }
+    rendre();
+  }
+
+  function equiper(mini, repere, points, serie, i) {
+    const decrire = (k) => ({
+      date: dateStats.format(points[k].date),
+      texte: textePointStats(points[k], serie, i),
+    });
+    const dernier = points.length - 1;
+    const curseur = el('input', { type: 'range', classe: 'sr-only', min: 0, max: dernier, value: dernier,
+      'aria-label': 'Historique · ' + serie.nom });
+    const courbe = { curseur, repere, points, serie, decrire };
+    courbes.push(courbe);
+    const initial = decrire(dernier);
+    curseur.setAttribute('aria-valuetext', initial.date + ' · ' + initial.texte);
+    const choisirAuPointeur = (e, temporaire) => {
+      const r = mini.getBoundingClientRect();
+      if (!r.width || !temporaire && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) return;
+      const k = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * dernier);
+      choisir(courbe, k, temporaire);
+    };
+    curseur.addEventListener('focus', () => choisir(courbe, Number(curseur.value)));
+    curseur.addEventListener('input', () => choisir(courbe, Number(curseur.value)));
+    curseur.addEventListener('keydown', (e) => {
+      fermerAvecEchap(e);
+      if (e.key?.startsWith('Arrow')) e.stopPropagation();
+    });
+    mini.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') choisirAuPointeur(e, true); });
+    mini.addEventListener('pointerup', (e) => {
+      if (e.isPrimary && e.pointerType !== 'mouse') choisirAuPointeur(e, false);
+    });
+    const quitter = () => {
+      if (survol?.courbe !== courbe) return;
+      survol = null;
+      rendre();
+    };
+    mini.addEventListener('pointerleave', quitter);
+    mini.addEventListener('pointercancel', quitter);
+    return el('div', { classe: 'stats-mini-interaction' }, curseur, mini);
+  }
+
+  function memoriser() {
+    const focus = courbes.find(c => c.curseur === document.activeElement);
+    const point = selection && {
+      nom: selection.courbe.serie.nom, date: selection.courbe.points[selection.k].date,
+    };
+    return { point, focus: focus?.serie.nom, fermer: document.activeElement === fermer };
+  }
+
+  function restaurer(etat) {
+    if (!etat) return;
+    const courbe = courbes.find(c => c.serie.nom === etat.point?.nom);
+    const k = courbe?.points.findIndex(p => p.date === etat.point.date);
+    const focus = courbes.find(c => c.serie.nom === etat.focus);
+    if (focus) {
+      // Un remplacement de données ne doit pas rouvrir le détail fermé avec Échap.
+      focus.curseur.focus({ preventScroll: true });
+      cacher();
+    }
+    if (k >= 0) choisir(courbe, k);
+    if (etat.fermer) (k >= 0 ? fermer : courbe?.curseur)?.focus({ preventScroll: true });
+  }
+
+  return { equiper, memoriser, restaurer };
+}
+
 function statsPrivees(w, it) {
   const metadonnees = STATS[w.type];
   const historiqueAppareils = metadonnees.suffixe === 'freebox';
@@ -774,8 +931,10 @@ function statsPrivees(w, it) {
   const traces = TRACES[metadonnees.suffixe]
     ?? (metadonnees.suffixe === 'freebox' ? TRACES.reseau : metadonnees.unite === '°C' ? TRACES.temperatures : ['M12 3c2 4 5 7 5 11a5 5 0 01-10 0c0-4 3-7 5-11z']);
   const icone = svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut stats-icone', 'aria-hidden': 'true' }, traces.map((d) => svg('path', { d })));
-  const titreTexte = metadonnees.suffixe === 'reseau' ? 'Réseau du serveur' : metadonnees.suffixe === 'memoire' ? 'Mémoire du serveur' : metadonnees.suffixe === 'cpu' ? 'CPU du serveur' : w.label || metadonnees.titre;
-  const titre = el('h3', {}, icone, tenirSurUneLigne(el('span', { texte: titreTexte })));
+  const ressourceServeur = Object.hasOwn(TITRES_SERVEUR, metadonnees.suffixe);
+  const titreTexte = ressourceServeur ? libelleServeur(metadonnees.suffixe, null, w.label) : w.label || metadonnees.titre;
+  const texteTitre = ressourceServeur ? titreServeur(titreTexte) : tenirSurUneLigne(el('span', { texte: titreTexte }));
+  const titre = el('h3', {}, icone, texteTitre);
   const etat = el('p', { classe: 'stats-etat', role: 'status', texte: 'Chargement…' });
   const graphique = el('div', { classe: 'stats-zone' });
   const temperatureGrand = grand && !enorme && metadonnees.suffixe === 'temperatures';
@@ -794,23 +953,25 @@ function statsPrivees(w, it) {
   const ligneLegende = ({ s, i, valeur, afficherValeur }) => el('li', { classe: couleurStats(i) },
     compactSansNoms ? null : el('span', { texte: s.nom, title: s.nom }),
     afficherValeur ? el('b', { texte: valeurStats(valeur, s.unite) }) : null);
-  const ancien = el('p', { classe: 'stats-ancien', hidden: true, texte: 'Données anciennes' });
   const resume = el('p', { classe: 'stats-resume' });
   const tableau = el('table', { classe: 'sr-only' });
-  const machine = tenirSurUneLigne(el('span', { classe: 'stats-machine', hidden: historiqueAppareils, texte: 'Serveur' }), 8);
+  const machine = ['disques', 'temperatures'].includes(metadonnees.suffixe) ? null : tenirSurUneLigne(el('span', { classe: 'stats-machine', hidden: historiqueAppareils, texte: 'Serveur' }), 8);
   const cartes = el('div', { classe: 'stats-cartes' });
   const noeud = carte('prive-stats ' + (grand ? 'stats-grand' : 'stats-moyen') + (compactSansNoms ? ' stats-sans-noms' : '') + (enorme ? ' stats-enorme' : ''),
     el('header', {}, titre, machine, el('span', { classe: 'stats-periode', texte: fenetresStats[periode] })),
-    graphique, cartes, el('div', { classe: 'stats-recapitulatif' }, legende, autres, resume), tableau, etat, ancien);
+    graphique, cartes, el('div', { classe: 'stats-recapitulatif' }, legende, autres, resume), tableau, etat);
   if (historiqueAppareils) noeud.classList.add('stats-historique');
   if (petit) noeud.classList.add('stats-petit');
+  let historique;
   async function maj(lire) {
     try {
       const d = await lire();
+      if (ressourceServeur) texteTitre.textContent = libelleServeur(metadonnees.suffixe, d.nomServeur, w.label);
       const series = Array.isArray(d.series) ? d.series : [];
       const points = Array.isArray(d.points) ? d.points : [];
       const dernier = points.findLast((point) => point.valeurs.some(Number.isFinite));
       const mesuresDisponibles = Boolean(dernier);
+      noeud.classList.toggle('sans-donnees', !mesuresDisponibles);
       if (metadonnees.suffixe === 'reseau') machine.textContent = 'interface ' + (d.interface || 'inconnue');
       if (enorme && mesuresDisponibles) graphique.replaceChildren();
       else if (!vueChiffre) graphique.replaceChildren(mesuresDisponibles && series.length ? graphiqueStats({ points, series, lisser: metadonnees.suffixe === 'temperatures', escalier: metadonnees.suffixe === 'buse', historique: historiqueAppareils && periode === '24h', palette: historiqueAppareils, ratio: graphique.clientHeight > 40 ? graphique.clientWidth / graphique.clientHeight : 0 }, metadonnees.titre) :
@@ -822,6 +983,8 @@ function statsPrivees(w, it) {
       legende.replaceChildren(...(temperatureGrand ? seriesCompletes.slice(0, 6) : seriesCompletes).map(ligneLegende));
       if (autres) { autres.hidden = series.length <= 6; autres.textContent = '+' + (series.length - 6) + ' autres'; }
       // Énorme : une carte par courbe (disque) = pastille de couleur, nom, valeur actuelle en grand, mini-courbe de la période et min–max.
+      const selection = historique?.memoriser();
+      historique = enorme && mesuresDisponibles ? creerHistoriqueMini(cartes) : null;
       cartes.replaceChildren(...(enorme && mesuresDisponibles ? series.map((s, i) => {
         const vals = points.map((pt) => pt.valeurs?.[i]);
         const reels = vals.filter(Number.isFinite);
@@ -834,29 +997,16 @@ function statsPrivees(w, it) {
           vals.forEach((v, k) => { if (!Number.isFinite(v)) { ouvert = false; return; } d += `${ouvert ? 'L' : 'M'}${(k / Math.max(1, vals.length - 1) * 100).toFixed(1)} ${(22 - ((v - bas) / ecart) * 20).toFixed(1)} `; ouvert = true; });
           mini.append(svg('path', { d: d.trim(), fill: 'none' }));
         }
-        // Infobulle au survol (souris) et au toucher : heure et valeur du point sous le curseur ; trait vertical sur la mini-courbe.
         const repere = svg('line', { x1: 0, x2: 0, y1: 0, y2: 24, class: 'stats-repere', visibility: 'hidden' });
         mini.append(repere);
-        const bulleMini = el('div', { classe: 'stats-bulle', role: 'tooltip' });
-        const montrer = (e) => {
-          const r = mini.getBoundingClientRect();
-          if (!r.width || !points.length) return;
-          const k = Math.max(0, Math.min(points.length - 1, Math.round(((e.clientX - r.left) / r.width) * (points.length - 1))));
-          const p = points[k], v = p.valeurs[i], det = p.details?.[i];
-          repere.setAttribute('x1', String(k / Math.max(1, points.length - 1) * 100)); repere.setAttribute('x2', repere.getAttribute('x1')); repere.setAttribute('visibility', 'visible');
-          bulleMini.replaceChildren(el('strong', { texte: dateStats.format(p.date) }), el('span', { texte: det ? `lecture ${valeurStats(det.lecture, u)} · écriture ${valeurStats(det.ecriture, u)}` : valeurStats(v, u) }));
-          // La bulle reste dans le widget, y compris après un zoom ou une actualisation.
-          if (!bulleMini.isConnected) cartes.append(bulleMini);
-        };
-        const cacher = () => { repere.setAttribute('visibility', 'hidden'); bulleMini.remove(); };
-        mini.addEventListener('pointermove', montrer); mini.addEventListener('pointerdown', montrer);
-        mini.addEventListener('pointerleave', cacher); mini.addEventListener('pointercancel', cacher);
+        const courbe = historique.equiper(mini, repere, points, { ...s, unite: u }, i);
         const chaud = u === '°C' && Number.isFinite(actuel) ? (actuel >= 70 ? ' tres-chaud' : actuel >= 55 ? ' chaud' : '') : '';
         return el('div', { classe: 'stats-carte ' + couleurStats(i) },
           el('span', { classe: 'stats-carte-tete' }, el('i', { classe: 'stats-carte-point' }), tenirSurUneLigne(el('span', { classe: 'stats-carte-nom', texte: s.nom }), 8)),
-          tenirSurUneLigne(el('b', { classe: 'stats-carte-valeur' + chaud, texte: valeurStats(actuel, u) }), 10), mini,
+          tenirSurUneLigne(el('b', { classe: 'stats-carte-valeur' + chaud, texte: valeurStats(actuel, u) }), 10), courbe,
           reels.length ? ((minMax) => tenirSurUneLigne(el('small', { texte: minMax }), 8))(`${valeurStats(Math.min(...reels), u)} – ${valeurStats(Math.max(...reels), u)}`) /* « min – max » sans les mots : la ligne était coupée (26/11/2026) */ : el('small', { texte: 'Pas encore de mesure' }));
       }) : []));
+      historique?.restaurer(selection);
       remplirTableauStats(tableau, dernier, series);
       resume.replaceChildren();   // plus de ligne « min · moy · max » sous la courbe (retirée à la demande du propriétaire) ; les valeurs restent dans l'infobulle
       if (vueChiffre) {
@@ -883,18 +1033,21 @@ function statsPrivees(w, it) {
             miniCourbe(valeursDe(i), { libelle: s.nom, unite: unite(i), formater: valeurStats, min: bas, max: haut, largeur: 160, hauteur: 30 })))));
         }
       }
-      const age = Number.isFinite(d.ageSecondes) ? `Dernier relevé il y a ${Math.max(0, Math.floor(d.ageSecondes / 60))} min` : 'Aucun relevé';
-      etat.textContent = age;   // ni « N trous » ni « mesures partielles » : le détail reste dans les données
-      ancien.hidden = d.ancien !== true;
+      etat.textContent = '';   // l’âge est porté une seule fois par le pied commun des widgets
       noeud.classList.remove('hors-ligne');
     } catch {
       etat.textContent = 'Supervision indisponible.';
       if (autres) autres.hidden = true;
-      graphique.replaceChildren(); legende.replaceChildren(); resume.replaceChildren(); tableau.replaceChildren(); cartes.replaceChildren(); ancien.hidden = true;
+      graphique.replaceChildren(); legende.replaceChildren(); resume.replaceChildren(); tableau.replaceChildren(); cartes.replaceChildren();
+      historique = null;
       noeud.classList.add('hors-ligne');
     }
   }
-  surveillerSource(noeud, `/admin/api/prive/supervision/${metadonnees.suffixe}?fenetre=${encodeURIComponent(periode)}`, maj);
+  surveillerSource(noeud, `/admin/api/prive/supervision/${metadonnees.suffixe}?fenetre=${encodeURIComponent(periode)}`, maj, {
+    lireReleve: (donnees) => {
+      return infoReleveDepuisDate(donnees?.dateDernierReleve, CADENCES.supervisionCollecte, Date.now(), donnees?.[RELEVE]);
+    },
+  });
   return noeud;
 }
 
@@ -926,29 +1079,35 @@ function tuilesCatalogue(valeurs, limite, minimumValeur) {
 
 function conteneursSante(w, it) {
   const petit = it.w === 2, moyen = it.h === 2 && !petit, detaille = it.h >= 6;
-  const titre = el('h3', {}, iconeMono('activite'), el('span', { texte: w.label, title: w.label }));
+  const texteTitre = titreServeur(libelleServeur('docker', null, w.label));
+  const titre = el('h3', {}, iconeMono('activite'), texteTitre);
   const contenu = el('div', { classe: 'sante-contenu' });
   const noeud = carte('prive-carte conteneur sante-conteneurs',
     el('header', {}, titre), contenu);
   noeud.classList.toggle('sante-moyen', moyen);
+  noeud.classList.toggle('sante-petit', petit);
   const message = (texte) => el('p', { classe: 'sante-message', role: 'status', texte });
   contenu.append(message('Chargement…'));
   async function maj(lire) {
     try {
       const d = await lire();
-      if (contenu.matches(':focus-within') || noeud.querySelector('dialog[open]')) return;
+      texteTitre.textContent = libelleServeur('docker', d.nomServeur, w.label);
+      if (contenu.matches(':focus-within')) return;
       // Idée 7 (choix du propriétaire, 1er décembre 2026) : chaque état en forme + mot ; si tout va bien, un seul résumé,
       // sinon seulement les conteneurs en défaut (le grand format garde la liste complète, chacun avec sa forme).
       const surveiller = d.elements.filter(aSurveiller);
-      const pire = surveiller.some((c) => niveauConteneur(c) === 'critique') ? 'critique' : 'attention';
-      // En 2 × 2, le résumé court tient aussi dans Safari (« Tout est en service » y était coupé).
-      const resume = d.elements.length && !surveiller.length ? etat('ok', petit ? 'Aucune panne' : 'Tout est en service') : null;
       if (petit) {
-        contenu.replaceChildren(chiffreHeros(d.elements.filter(enService).length + ' / ' + d.elements.length, 'En service'),
-          resume ?? (surveiller.length ? etat(pire, surveiller.length + ' à surveiller') : message('Aucun conteneur')));
+        const total = d.elements.length;
+        const disponibles = total - surveiller.length;
+        const compteur = chiffreHeros(disponibles + ' / ' + total);
+        compteur.prepend(el('span', { classe: 'sr-only', texte: 'Conteneurs opérationnels : ' }));
+        contenu.replaceChildren(compteur);
         return;
       }
-      if (moyen && resume) { contenu.replaceChildren(resume); return; }
+      if (moyen && d.elements.length && !surveiller.length) {
+        contenu.replaceChildren(etat('ok', 'Tout est en service'));
+        return;
+      }
       const elements = moyen ? surveiller.slice(0, 3) : d.elements;
       const liste = el('ul', { classe: 'sante-liste', 'aria-label': moyen ? 'Conteneurs à surveiller' : 'Santé des conteneurs' });
       for (const c of elements) {
@@ -959,15 +1118,13 @@ function conteneursSante(w, it) {
         const redemarrages = 'Redémarrages : ' + (c.redemarrages ?? 'inconnue');
         const infos = detaille ? el('span', { classe: 'sante-infos' },
           el('small', { texte: age, title: age }), el('small', { texte: redemarrages, title: redemarrages })) : null;
-        const bouton = actionDetailConteneur(c.nom, [el('span', { classe: 'sante-ligne' }, ligne), infos],
-          { classe: 'sante-tuile', formater: formatMesure });
-        liste.append(el('li', {}, bouton));
+        liste.append(el('li', { classe: 'sante-tuile' }, el('span', { classe: 'sante-ligne' }, ligne), infos));
       }
       const defilement = contenu.firstElementChild?.scrollTop;
       contenu.replaceChildren(elements.length ? liste : message('Aucun conteneur'));
       if (defilement) liste.scrollTop = defilement;
     } catch {
-      if (!contenu.matches(':focus-within') && !noeud.querySelector('dialog[open]')) {
+      if (!contenu.matches(':focus-within')) {
         contenu.replaceChildren(message('Santé indisponible'));
       }
     }
@@ -1015,7 +1172,8 @@ function widgetCatalogue(w, it) {
   if (avecDocker && w.config.mesures !== 'service') {
     const docker = blocDocker(w, it);
     c.noeud.classList.add('avec-mesures-conteneur');
-    c.noeud.append(docker.grille, docker.pastille);
+    c.noeud.querySelector('header').append(docker.pastille);
+    c.noeud.append(docker.grille);
     docker.suivre(c.noeud);
   }
   const maj = async (lire) => {
@@ -1086,7 +1244,7 @@ function blocDocker(w, it) {
     role: 'group', 'aria-label': 'Mesures du conteneur' });
   const pastille = el('i', { classe: 'badge-etat gris', role: 'img', 'aria-label': 'Chargement…' });
   const etat = el('span', { classe: 'resume' });
-  let dernieresMesures, recu = false;
+  let recu = false;
 
   function afficherMesures(c) {
     const mesures = [celluleCpu(c?.cpu, indisponible), celluleMetrique('RAM', c?.memoire == null ? indisponible : fmtMem(c.memoire), 12)];
@@ -1119,18 +1277,16 @@ function blocDocker(w, it) {
     try {
       const d = await lire();
       const c = d.elements.find((e) => e.nom === nom);
-      dernieresMesures = { ...c, demo: d.demo };
       recu = true;
       grille.classList.remove('grille-indisponible');
       afficher(c, d.demo);
     } catch {
-      dernieresMesures = undefined;
       afficher(null, false, true);
       // Convention « pas de données » : jamais reçu de mesures → « Indisponible » centré au lieu d'une rangée de tirets.
       if (!recu && !avecService && !quatreMesures) { grille.classList.add('grille-indisponible'); grille.replaceChildren(el('p', { classe: 'equipement-message', texte: 'Indisponible' })); }
     }
   }
-  return { grille, pastille, etat, mesures: () => dernieresMesures,
+  return { grille, pastille, etat,
     suivre: (noeud) => surveillerSource(noeud, '/admin/api/prive/conteneurs', maj) };
 }
 
@@ -1191,9 +1347,7 @@ function conteneurWidget(w, it) {
   const noeud = carte('prive-carte conteneur' + (it.w >= 4 ? ' large' : '') + (it.h >= 4 ? ' haut' : '')
     + (extra ? (docker ? ' avec-mesures-conteneur' : ' service-seul') : ' sans-extra') + (sansDocker ? ' synology' : '')
     + (sansApiMaison ? ' conteneur-maison' : ''),
-    el('header', {}, el('h3', {}, docker
-      ? actionDetailConteneur(nomC, titreConteneur, { classe: 'conteneur-titre', titre, mesures: docker.mesures, formater: formatMesure })
-      : titreConteneur), etat), docker?.grille, extra, docker?.pastille);
+    el('header', {}, el('h3', { classe: 'conteneur-titre' }, titreConteneur), etat, docker?.pastille), docker?.grille, extra);
 
   async function majService(lire) {
     try {
@@ -1282,7 +1436,7 @@ function appareilWidget(w, it) {
   const pastille = el('i', { classe: 'badge-etat gris', role: 'img', 'aria-label': 'État inconnu' });
   // L'état s'écrit aussi en toutes lettres : une simple pastille n'était pas reconnaissable (audit du 25/11/2026).
   const libelleEtat = el('p', { classe: 'appareil-simple-etat', role: 'status', texte: 'Chargement…' });
-  const noeud = carte('prive-carte appareil-simple', el('header', {}, el('h3', {}, iconeMono('appareil'), el('span', { texte: w.label || APPAREILS[id], title: w.label || APPAREILS[id] }))), libelleEtat, pastille);
+  const noeud = carte('prive-carte appareil-simple', el('header', {}, el('h3', {}, iconeMono('appareil'), el('span', { texte: w.label || APPAREILS[id], title: w.label || APPAREILS[id] })), pastille), libelleEtat);
   function afficher(etat, ms) {
     const etatValide = Object.hasOwn(ETATS_APPAREILS, etat) ? etat : 'inconnu';
     const [couleur, texte] = ETATS_APPAREILS[etatValide];
@@ -1358,11 +1512,16 @@ function consommationWidget(w) {
         Number.isFinite(lampes.wh) ? celluleMetrique(lampes.estimee ? 'Lampes · estimée' : 'Lampes · mesurée', formatWh(lampes.wh)) : null,
         Number.isFinite(maison?.wh) ? celluleMetrique('Maison · mesurée', formatWh(maison.wh)) : null,
       ].filter(Boolean);
+      noeud.classList.toggle('sans-donnees', lignes.length === 0);
       corps.replaceChildren(...(lignes.length ? lignes : [el('small', { texte: 'Aucun relevé aujourd’hui' })]));
     } catch { corps.textContent = 'Consommation indisponible'; }
   }
   if (atelierMaison()) void actualiser(() => DEMO_ENERGIE);
-  else surveillerSource(noeud, '/admin/api/prive/maison/energie', actualiser);
+  else surveillerSource(noeud, '/admin/api/prive/maison/energie', actualiser, {
+    lireReleve: (donnees) => {
+      return infoReleveDepuisDate(donnees?.dateDernierReleve, CADENCES.energieMaison, Date.now(), donnees?.[RELEVE]);
+    },
+  });
   return noeud;
 }
 
@@ -1808,7 +1967,7 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
   const chargerImage = async () => {
     const r = await lireReponsePortail(chemin, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8_000) });
     if (!r.ok) throw new Error('Caméra indisponible');
-    return r.blob();
+    return joindreReleve(await r.blob(), r.headers);
   };
   const actualiserApercu = async (lire) => {
     if (signal?.aborted || document.hidden || (!signal && dialogueCamera?.open)) return;

@@ -18,6 +18,7 @@ const dossier = await mkdtemp(join(tmpdir(), 'nexus-117-rendu-'));
 const origine = 'http://localhost:8081';
 const publique = 'http://localhost:8080';
 const disposition = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url)));
+const creditsAttendus = JSON.parse(await readFile(new URL('../data/disposition.defaut.json', import.meta.url))).creditsReglages.length;
 disposition.reglages.apparence = 'automatique';
 disposition.reglages.apparenceAuto = { mode: 'systeme' };
 await writeFile(join(dossier, 'disposition.json'), JSON.stringify(disposition));
@@ -146,7 +147,7 @@ try {
         assert.ok(await focus(`[data-destination="${id}"]`));
       }
       await destination('credits', '.informations-rubriques');
-      assert.equal(await evaluer('document.querySelectorAll(".informations-credit").length'), 5);
+      assert.equal(await evaluer('document.querySelectorAll(".informations-credit").length'), creditsAttendus);
       await capturer(prefixe + '-credits');
       await destination('licence', '.informations-credit');
       assert.match(await evaluer('document.querySelector(".informations-document pre").textContent'), /Bitstream Vera Fonts Copyright/);
@@ -177,9 +178,9 @@ try {
           await cliquer(dock);
           const racine = contexte === 'admin' ? '#reglages' : '.fenetre-visiteur';
           await attendre(`!!document.querySelector('${racine}[open]')`);
-          await destination('general', racine);
-          await destination('informations', racine);
-          await destination('mentions', racine);
+          // Dans Réglages admin les mentions sont directement sous Général ; la fenêtre visiteur garde l’étape Informations.
+          const parcours = contexte === 'admin' ? ['general', 'mentions'] : ['general', 'informations', 'mentions'];
+          for (const id of parcours) await destination(id, racine);
           const nom = `${width}x${height}-${sombre ? 'sombre' : 'clair'}-${contexte}`;
           await verifierPanneau(nom);
           await retour();
@@ -193,7 +194,10 @@ try {
       }
     }
 
-    // La dernière boucle laisse les Réglages visiteur ouverts sur la liste des informations (plus de bouton « ? »).
+    // Revenir au Général visiteur, puis rouvrir Mentions légales pour le contrôle d’accessibilité.
+    await cliquer('.fenetre-visiteur .visiteur-retour');
+    await destination('informations', '.fenetre-visiteur');
+    await destination('mentions', '.fenetre-visiteur');
     await attendre('!!document.querySelector(".informations-rubriques")');
     await destination('confidentialite', '.informations-rubriques');
     await envoyer('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });

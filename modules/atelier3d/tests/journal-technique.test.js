@@ -31,3 +31,18 @@ test('la lecture du matériel apparaît uniquement en mode détaillé explicite'
   journal.lire(new PassThrough()).end('atelier:mqtt_materiel_charge\n');
   assert.match(traces[0], /DETAIL.*mqtt_materiel_charge/);
 });
+
+test('une panne TLS répétée conserve sa cause et annonce la reconnexion', () => {
+  const traces = [];
+  const journal = creerJournalAtelier(() => assert.fail('sortie libre'), {
+    detail: true, horloge: () => 0, publier: (...event) => traces.push(event),
+  });
+  const enfant = journal.lire(new PassThrough());
+  enfant.end('atelier:mqtt_connecte\natelier:mqtt_tls_expire\natelier:mqtt_tls_expire\n'
+    + 'atelier:mqtt_tls_chaine fixture-erreur-imbriquee\natelier:mqtt_connecte\natelier:mqtt_connecte\n');
+  assert.deepEqual(traces.map(([id, niveau]) => [id, niveau]), [
+    ['mqtt_connecte', 'INFO'], ['mqtt_tls_expire', 'AVERTISSEMENT'], ['mqtt_connexion_retablie', 'INFO'],
+  ]);
+  assert.match(traces[1][2], /horloge/);
+  assert.doesNotMatch(JSON.stringify(traces), /fixture-/);
+});

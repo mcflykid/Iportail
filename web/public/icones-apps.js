@@ -13,7 +13,7 @@ export const ICONES_SYSTEME = Object.freeze({
   reglages: 'systeme', bibliotheque: 'systeme', fichiers: 'systeme', maison: 'systeme', actualites: 'systeme', calendrier: 'systeme',
   freebox: 'apps', synology: 'apps', hp: 'apps', guide: 'apps', appstore: 'apps',
   appletv: 'apps', atelier3d: 'apps', playstation: 'apps', serveur: 'apps', xbox: 'apps', meteo: 'apps', horloge: 'apps',
-  notifications: 'apps',
+  notifications: 'apps', airvpn: 'apps',
 });
 
 export function cheminIconeSysteme(id, sombre) {
@@ -146,6 +146,30 @@ export function cheminIconeApp(chemin, sombre, id) {
 
 const modeSombre = () => document.body.dataset.icones === 'sombre' ||
   (document.body.dataset.icones !== 'clair' && document.body.classList.contains('sombre'));
+let observateurIconesSysteme;
+
+export function imageIconeSysteme(id, attributs = {}) {
+  const image = el('img', {
+    'data-icone-systeme': id, alt: '', width: 180, height: 180, draggable: 'false', decoding: 'async', ...attributs,
+  });
+  const sombre = modeSombre();
+  image.src = cheminIconeSysteme(id, sombre);
+  if (!observateurIconesSysteme) {
+    // Le thème peut changer sans reconstruire les lanceurs ni les fenêtres ouvertes.
+    let dernierTheme = sombre;
+    observateurIconesSysteme = new MutationObserver(() => {
+      const sombre = modeSombre();
+      if (sombre === dernierTheme) return;
+      dernierTheme = sombre;
+      for (const img of document.querySelectorAll('img[data-icone-systeme]')) {
+        img.src = cheminIconeSysteme(img.dataset.iconeSysteme, sombre);
+      }
+    });
+    observateurIconesSysteme.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-icones'] });
+  }
+  return image;
+}
+
 const rendus = new WeakMap();
 let observateur;
 

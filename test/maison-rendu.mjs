@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { avecChromium } from './chromium-94.mjs';
+import { creerLampesMaison, creerEnergieMaisonRecette, observerLampesMaison } from './exemples/maison-recette.mjs';
 import { viaMemoire } from './maison-http-memoire.mjs';
 import { exigerNavigateur } from '../outils/navigateur.mjs';
 // Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
@@ -15,19 +16,14 @@ const [racine = '.', captures = '', mode] = process.argv.slice(2);
 const avant = mode === 'avant';
 const navigateur = CHROMIUM;
 const { creerApplication } = await import(pathToFileURL(resolve(racine, 'server/index.js')));
-const { empreinteDossiers, versionner } = await import(pathToFileURL(resolve(racine, 'server/statique.js')));
-const version = empreinteDossiers(['web/public', 'web/admin'].map((d) => resolve(racine, d)));
+const { versionner } = await import(pathToFileURL(resolve(racine, 'server/statique.js')));
 const dossier = await mkdtemp(join(tmpdir(), 'nexus-maison-103-'));
 const origine = 'http://127.0.0.1:18081';
 const compte = { utilisateur: 'recette', motDePasse: 'mot-de-passe-factice-103' };
-const lampes = [
-  { id: 'aidot:veilleuse', nom: 'Veilleuse', piece: 'Chambre', etat: 'off', luminosite: 45, teinte: { h: 20, s: 100 },
-    capacites: { luminosite: true, couleur: true, blanc: true }, kelvin: { min: 2200, max: 6500, actuel: 3500 } },
-  { id: 'aidot:lampadaire', nom: 'Lampadaire', piece: 'Salon', etat: 'on', luminosite: null, capacites: {} },
-];
-const energieMaison = { lire: () => ({ aujourdhui: '2026-11-24', lampes: [
-  { id: 'veilleuse', nom: 'Veilleuse', jours: [{ date: '2026-11-24', minutes: 55, wh: 8.25, estimee: true }] },
-], maison: { watts: 102, jours: [{ date: '2026-11-24', wh: 504 }] } }) };
+// La route réelle présente des identifiants opaques. La source simulée comporte la même résolution que l'adaptateur.
+const { identifiantMaison } = await import(pathToFileURL(resolve(racine, 'server/prive/sources/energie-maison.js')));
+const lampes = creerLampesMaison();
+const energieMaison = creerEnergieMaisonRecette(identifiantMaison(lampes[0].id));
 let code, commandes = [], enVol = 0, pic = 0, refus = false;
 const compteurs = new Map();
 if (!avant) {
@@ -53,7 +49,7 @@ const app = creerApplication({
   sourcesPrivees: {
     energieMaison,
     async lire(nom, ordre) {
-      if (nom === 'lumieres') return { elements: lampes };
+      if (nom === 'lumieres') return { elements: observerLampesMaison(lampes) };
       if (nom === 'historique-lumieres') return { debut: 0, fin: 1, lampes: [] };
       if (nom === 'scenes') return { elements: [{ id: 'lecture', nom: 'Lecture' }] };
       if (nom === 'scenes-activer') { await pause(2100); return { ok: true }; }
@@ -68,9 +64,9 @@ const app = creerApplication({
           const { action, valeur } = ordre;
           if (action === 'basculer') lampe.etat = lampe.etat === 'on' ? 'off' : 'on';
           else if (action === 'allumer' || action === 'eteindre') lampe.etat = action === 'allumer' ? 'on' : 'off';
-          else if (action === 'couleur') lampe.teinte = valeur;
-          else if (action === 'blanc') lampe.kelvin.actuel = valeur;
-          else lampe[action] = valeur;
+          else if (action === 'couleur') { lampe.teinte = valeur; lampe.etat = 'on'; }
+          else if (action === 'blanc') { lampe.kelvin.actuel = valeur; lampe.etat = 'on'; }
+          else { lampe[action] = valeur; if (['luminosite', 'teinte'].includes(action)) lampe.etat = 'on'; }
           return { ok: true };
         } finally { enVol--; }
       }
@@ -78,8 +74,6 @@ const app = creerApplication({
     },
   },
 });
-// La route réelle présente des identifiants opaques. La source simulée comporte la même résolution que l'adaptateur.
-const { identifiantMaison } = await import(pathToFileURL(resolve(racine, 'server/prive/sources/energie-maison.js')));
 const html = Buffer.from(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Recette Maison</title><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><body class="session-ouverte"><main id="ecran"></main></body></html>`);
 const apercu = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#585d6e"/><rect x="235" width="160" height="310" fill="#827463"/><circle cx="440" cy="245" r="80" fill="#c6b4a3"/></svg>');
@@ -95,6 +89,11 @@ try {
     assert.equal((await viaMemoire(app.admin, '/admin/api/prive/maison/activite')).statut, 401);
     assert.equal((await viaMemoire(app.publique, '/admin/api/prive/maison/activite')).statut, 404);
   }
+  // Les imports de la recette doivent partager la même instance de connexion que Maison.
+  const accueil = await viaMemoire(app.publique, '/');
+  assert.equal(accueil.statut, 200);
+  const version = /\/app\/main\.js\?v=([a-f0-9]+)/.exec(accueil.corps.toString())?.[1];
+  assert.ok(version, 'La page du portail fournit la version de ses modules');
   if (captures) await mkdir(captures, { recursive: true });
   await avecChromium(navigateur, join(dossier, 'profil'), async (cdp, sur) => {
     let erreurRoute;
@@ -155,7 +154,7 @@ try {
       if (!connexion.ok) throw Error('Connexion d’essai refusée : ' + connexion.statut);
       setCsrf(connexion.donnees.csrf);
       const { ouvrirMaison } = await import('/app/modules/maison/maison.js');
-      const maison = await ouvrirMaison();
+      const maison = await ouvrirMaison({ onglet: 'Lumières' });
       window.recette = {
         maison,
         onglet: (nom) => [...maison.querySelectorAll('[role=tab]')].find((b) => b.textContent === nom),
@@ -256,6 +255,7 @@ try {
       await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, x: 18, y: 178 });
       await attendre('!' + feuille);
     }
+    if (!avant) await attendre(bascule + '?.getAttribute("aria-disabled") !== "true"');
     const avantInterrupteur = await evaluer(bascule + '.getAttribute("aria-pressed")');
     await mesurer('Interrupteur', bascule + '.click()', bascule + '?.getAttribute("aria-pressed") !== ' + JSON.stringify(avantInterrupteur));
     await pause(2700);
@@ -290,6 +290,7 @@ try {
       assert.equal(await evaluer(`${bascule} === recette.lampe`), true, 'La lampe conserve son bouton');
       assert(await evaluer('Boolean(' + chercher('.maison-lumiere-attente:not([hidden])') + ')'), 'Une tuile signale l’ordre en cours');
       await pause(2600);
+      await attendre('recette.lampe?.getAttribute("aria-disabled") !== "true"');
       assert.equal(commandes.length, 1, 'Trois bascules rapides fusionnent en une commande');
       assert.equal(pic, 1);
       const confirme = await evaluer('recette.lampe.getAttribute("aria-pressed")');

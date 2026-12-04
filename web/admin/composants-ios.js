@@ -201,7 +201,8 @@ export function menuChoix(titre, options, valeur, changer = () => {}, { recherch
   bouton.addEventListener('click', () => {
     const liste = el('div', { classe: 'choix-ios-liste' });
     const fermer = el('button', { type: 'button', 'aria-label': 'Fermer', texte: '×', onclick: () => dialogue.close() });
-    const filtre = recherche ? el('input', { type: 'search', placeholder: 'Rechercher un service', 'aria-label': 'Rechercher un service' }) : null;
+    const libelleRecherche = typeof recherche === 'string' ? recherche : 'Rechercher un service';
+    const filtre = recherche ? el('input', { type: 'search', placeholder: libelleRecherche, 'aria-label': libelleRecherche }) : null;
     const dialogue = el('dialog', { classe: 'choix-ios-dialogue', 'aria-label': titre },
       el('header', {}, el('strong', { texte: titre }), fermer), filtre, liste);
     const cle = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();

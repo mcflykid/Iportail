@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { mock } from 'node:test';
+import { creerSorties } from '../../../server/sources/sorties.js';
 import { trouverChromium } from '../../../outils/banc/chromium.mjs';
 import { exigerNavigateur } from '../../../outils/navigateur.mjs';
 // Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
@@ -21,8 +23,26 @@ const donnees = [
   { date: '2026-12-02', heure: '', titre: 'Sortie future', detail: '', type: 'film', source: 'radarr', etat: 'en-cours' },
   { date: '2026-11-30', heure: '', titre: 'Sortie du dernier lundi', detail: '', type: 'serie', source: 'sonarr', etat: 'manquant' },
 ];
+const jourRecette = '2026-11-28';
+const episodesSonarr = [
+  { airDateUtc: jourRecette + 'T12:00:00Z', seasonNumber: 1, episodeNumber: 1, series: { title: 'Série à treize heures' } },
+  { airDateUtc: jourRecette + 'T12:30:00Z', seasonNumber: 1, episodeNumber: 2, series: { title: 'Série à treize heures trente' } },
+];
+const filmsRadarr = [{ title: 'Film sans horaire', inCinemas: jourRecette }];
+const cleFictive = 'cle-fictive-recette-calendrier';
+let projectionPublique;
+
+function repondreJson(res, donnees) {
+  res.writeHead(200, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(donnees));
+}
+
 const serveur = createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/sonarr/api/v3/calendar' && req.headers['x-api-key'] === cleFictive
+      && url.searchParams.get('includeSeries') === 'true') return repondreJson(res, episodesSonarr);
+  if (url.pathname === '/radarr/api/v3/calendar' && req.headers['x-api-key'] === cleFictive) return repondreJson(res, filmsRadarr);
+  if (url.pathname === '/api/widget/sorties' && req.method === 'GET') return repondreJson(res, projectionPublique);
   if (url.pathname === '/') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"><title>Recette Calendrier</title><body id="ecran" class="${url.searchParams.get('theme') === 'sombre' ? 'sombre' : ''}"><div id="pages"></div><script type="module" src="/boot.js?${url.searchParams.toString()}"></script></body></html>`);
@@ -30,11 +50,13 @@ const serveur = createServer((req, res) => {
   if (url.pathname === '/style.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(css); }
   if (url.pathname === '/boot.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
+    const publicSeulement = url.searchParams.get('audience') === 'publique';
     const elements = url.searchParams.get('donnees') === 'chargees' ? donnees : [];
+    const lecturePrivee = publicSeulement ? '' : `, lire:async()=>({demo:false,elements:${JSON.stringify(elements)},indisponibles:[]})`;
     return res.end(`localStorage.setItem('nexus-ouverture-apps','plein-ecran');
       const { ouvrirCalendrier } = await import('/app/modules/calendrier/calendrier.js');
-      window.calendrier = await ouvrirCalendrier({ prive:true, maintenant:new Date('${/^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('maintenant') ?? '') ? url.searchParams.get('maintenant') : '2026-11-28'}T12:00:00Z'),
-        autorise:()=>true, lire:async()=>({demo:false,elements:${JSON.stringify(elements)},indisponibles:[]}) });`);
+      window.calendrier = await ouvrirCalendrier({ prive:${publicSeulement ? 'false' : 'true'}, maintenant:new Date('${/^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('maintenant') ?? '') ? url.searchParams.get('maintenant') : '2026-11-28'}T12:00:00Z'),
+        autorise:()=>true${lecturePrivee} });`);
   }
   if (url.pathname === '/app/modules/calendrier/calendrier.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(js); }
   if (url.pathname === '/app/contexte-app.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(contexte); }
@@ -58,9 +80,18 @@ const serveur = createServer((req, res) => {
 });
 await new Promise((ok) => serveur.listen(0, '127.0.0.1', ok));
 const origine = `http://127.0.0.1:${serveur.address().port}`;
-const navigateur = await chromium.launch({ headless: true, executablePath: await trouverChromium() });
+let navigateur;
 const formats = [[1366, 1024], [1024, 1366], [768, 1024], [390, 844]];
 try {
+  const lireSorties = creerSorties({
+    SONARR_URL: origine + '/sonarr', SONARR_API_KEY: cleFictive,
+    RADARR_URL: origine + '/radarr', RADARR_API_KEY: cleFictive,
+  });
+  mock.timers.enable({ apis: ['Date'], now: new Date(jourRecette + 'T08:00:00Z') });
+  try {
+    projectionPublique = { demo: false, ...await lireSorties() };
+  } finally { mock.timers.reset(); }
+  navigateur = await chromium.launch({ headless: true, executablePath: await trouverChromium() });
   for (const [largeur, hauteur] of formats) for (const theme of ['clair', 'sombre']) for (const etat of ['vides', 'chargees']) {
     const page = await navigateur.newPage({ viewport: { width: largeur, height: hauteur }, colorScheme: theme === 'sombre' ? 'dark' : 'light', hasTouch: largeur < 600 });
     await page.goto(`${origine}?theme=${theme}&donnees=${etat}`);
@@ -80,7 +111,7 @@ try {
           joursEntete:plan&&[...plan.querySelectorAll('.cal-planning-jour')].map((n)=>({texte:n.textContent,rect:n.getBoundingClientRect().toJSON(),display:getComputedStyle(n).display})),
           moisCases:z.querySelectorAll('.cal-grille .cal-jour').length,
           touteJournee:plan&&plan.querySelector('.cal-planning-toute-journee .cal-planning-evenement')!==null,
-          heureReelle:plan&&plan.querySelector('.cal-planning-evenement[data-heure="10:30"]')!==null,
+          heureReelle:plan&&plan.querySelector('.cal-planning-heure[data-heure="10"] .cal-planning-cellule[data-jour="2026-11-28"] .cal-planning-evenement[data-heure="10:30"] small')?.textContent,
           titresSorties:plan&&[...plan.querySelectorAll('.cal-planning-evenement strong')].map((n)=>n.textContent),
           policesEvenements:[...d.querySelectorAll('.cal-titre-evt, .cal-planning-evenement strong')]
             .filter(n=>n.getBoundingClientRect().width>0).map(n=>parseFloat(getComputedStyle(n).fontSize)),
@@ -95,11 +126,11 @@ try {
         assert.ok(mesures.joursEntete.every((n) => n.texte), `${vue} donne le nom et le numéro des jours`);
         assert.ok(mesures.g.h >= mesures.z.h - 12, `${vue} doit occuper la hauteur disponible: ${JSON.stringify(mesures)}`);
         assert.equal(mesures.planningVide, etat === 'vides', `${vue} état vide structuré: ${JSON.stringify(mesures)}`);
-        if (etat === 'chargees' && vue === 'Jour') {
-          assert.ok(mesures.touteJournee, 'la sortie sans heure reste dans Toute la journée');
-          assert.ok(mesures.heureReelle, 'la sortie chronométrée reste à son heure réelle');
+        if (etat === 'chargees' && ['Jour', 'Semaine'].includes(vue)) {
+          assert.ok(mesures.touteJournee, 'la sortie privée sans heure reste dans Toute la journée');
+          assert.equal(mesures.heureReelle, '10:30', 'la sortie privée HH:mm reste dans la ligne 10 et conserve son libellé');
           assert.ok(mesures.titresSorties.includes('Journée complète') && mesures.titresSorties.includes('Sortie à dix heures'),
-            'le planning montre les titres des sorties');
+            'le planning montre les titres des sorties privées');
         }
       }
       if (vue === 'Mois') {
@@ -120,6 +151,28 @@ try {
     }
     await page.close();
   }
+
+  const pagePublique = await navigateur.newPage({ viewport: { width: 1366, height: 900 }, colorScheme: 'light' });
+  try {
+    const reponseSorties = pagePublique.waitForResponse(reponse => reponse.url() === origine + '/api/widget/sorties'
+      && reponse.request().method() === 'GET');
+    await pagePublique.goto(`${origine}?theme=clair&maintenant=${jourRecette}&audience=publique`);
+    const fenetre = pagePublique.locator('.cal-fenetre');
+    await fenetre.waitFor({ state: 'visible' });
+    assert.equal((await reponseSorties).status(), 200, 'le Calendrier public lit la route widget publique');
+    for (const vue of ['Jour', 'Semaine']) {
+      await fenetre.getByRole('button', { name: vue, exact: true }).click();
+      const cellule = fenetre.locator(`.cal-planning-heure[data-heure="13"] .cal-planning-cellule[data-jour="${jourRecette}"]`);
+      for (const [heure, titre] of [['13 h', 'Série à treize heures'], ['13 h 30', 'Série à treize heures trente']]) {
+        const evenement = cellule.locator(`.cal-planning-evenement[data-heure="${heure}"]`);
+        await evenement.waitFor();
+        assert.equal(await evenement.locator('strong').textContent(), titre, `${vue} place ${heure} dans l’heure 13`);
+        assert.equal(await evenement.locator('small').textContent(), heure, `${vue} conserve l’heure affichée`);
+      }
+      assert.deepEqual(await fenetre.locator('.cal-planning-toute-journee .cal-planning-evenement strong').allTextContents(),
+        ['Film sans horaire'], `${vue} garde uniquement le film sans horaire dans Toute la journée`);
+    }
+  } finally { await pagePublique.close(); }
 
   // Signalé sur la 0.2.31 : six semaines pleines dans tous les mois, et pastille du jour ronde et centrée dans chaque vue.
   // Aujourd’hui = 1er décembre 2026 ; novembre (6 semaines), décembre (5) et février 2027 (4) ; tablette et bureau ; texte normal et agrandi.
@@ -209,4 +262,7 @@ try {
     await page.close();
   }
   console.log('Calendrier : six semaines pleines (mois de 6, 5 et 4 semaines) et pastille du jour ronde et centrée dans Jour, Semaine, Mois et Année.');
-} finally { await navigateur.close(); await new Promise((ok) => serveur.close(ok)); }
+} finally {
+  try { await navigateur?.close(); }
+  finally { await new Promise((ok) => serveur.close(ok)); }
+}

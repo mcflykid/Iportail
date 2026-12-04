@@ -1,4 +1,4 @@
-// App Store de Réglages : découverte, fiches et administration des modules de l’image.
+// Catalogue partagé par Réglages et l’App Store : fiches et administration des modules de l’image.
 // Le serveur reste la source de vérité : l’écran n’annonce un résultat qu’après la réponse confirmée de l’opération.
 import { el } from '/app/dom.js';
 import { api } from '/app/connexion.js';
@@ -12,10 +12,6 @@ export const PREFIXE_FICHE = 'module:';
 const COULEURS = { Appareils: 'bleu', Maison: 'orange', Information: 'cyan', Utilitaires: 'gris', Autres: 'gris' };
 const CHEMIN_DEFAUT = ['M4 4h7v7H4z', 'M13 4h7v7h-7z', 'M4 13h7v7H4z', 'M13 13h7v7h-7z'];
 
-const VUES = [
-  ['decouvrir', 'Découvrir'], ['categories', 'Catégories'], ['recherche', 'Recherche'],
-  ['installees', 'Installées'], ['nouveautes', 'Nouveautés'],
-];
 const ETATS_OPERATION = {
   installer: 'installation', activer: 'activation', desactiver: 'desactivation',
   desinstaller: 'desinstallation', 'supprimer-donnees': 'effacement',
@@ -41,9 +37,9 @@ export function filtrerCatalogue(apps, { vue = 'decouvrir', recherche = '', cate
 
 // Options de présentation : l’App Store dit « Obtenir » (vocabulaire des boutiques d’apps), n’affiche pas les raccourcis,
 // qui se règlent dans Réglages, et ne propose pas de s’ouvrir lui-même (`ouvrable`). Les opérations et leurs contrôles restent les mêmes partout.
-export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlacement, fermerReglages, modele, changerModules,
+export function creerCatalogue({ ligne, groupe, rafraichir, ouvrirPlacement, fermerReglages, modele, changerModules,
   libelleInstaller = 'Installer', raccourcis = true, ouvrable = () => true }) {
-  let apps = [], etat = 'attente', vue = 'decouvrir', categorie = '', message = null, enCours = null;
+  let apps = [], etat = 'attente', categorie = '', message = null, enCours = null;
 
   async function charger() {
     etat = 'chargement';
@@ -132,8 +128,6 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
 
   // Changement de rubrique sans passer par le segmenté (barre latérale de l’App Store).
   function choisirVue(v, cat = '') {
-    if (!VUES.some(([id]) => id === v)) return;
-    vue = v;
     categorie = v === 'categories' ? cat : '';
   }
 
@@ -141,34 +135,6 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
   function ligneApp(e, ouvrir, sousTitre = e.sousTitre) {
     return ligne({ icone: icone(e), titre: e.nom, sousTitre: sousTitre || e.categorie, valeur: libelleEtat(e), chevron: true,
       destination: 'app-' + e.id, onclick: () => ouvrir(PREFIXE_FICHE + e.id, 'app-' + e.id), classe: 'cat-ligne' });
-  }
-
-  function controles(changer) {
-    const commandes = segmente('Rubriques de l’App Store', VUES, vue, (v) => {
-      vue = v;
-      categorie = '';
-      changer(v);
-    }, { classe: 'cat-segmente' });
-    [...commandes.children].forEach((bouton, index) => { bouton.dataset.vueCatalogue = VUES[index][0]; });
-    return commandes;
-  }
-
-  function miseEnAvant(entrees, ouvrir) {
-    const app = entrees.find((e) => e.aLaUne && e.statut !== 'indisponible');
-    if (!app) return null;
-    return el('section', { classe: 'cat-vedette', 'aria-label': 'À découvrir' }, el('div', {},
-      el('h3', { texte: app.nom }),
-      el('p', { texte: app.sousTitre || app.description }),
-      el('button', { type: 'button', classe: 'cat-bouton', 'data-destination': 'vedette-' + app.id, texte: 'Voir la fiche',
-        onclick: () => ouvrir(PREFIXE_FICHE + app.id, 'vedette-' + app.id) })), icone(app));
-  }
-
-  function choisirCategorie(entrees, changer) {
-    const noms = [...new Set(entrees.map((e) => e.categorie))].sort((a, b) => a.localeCompare(b, 'fr'));
-    return el('label', { classe: 'cat-categories' }, el('span', { texte: 'Catégorie' }),
-      el('select', { 'aria-label': 'Catégorie', 'data-destination': 'categorie-module', onchange: (e) => { categorie = e.target.value; changer(); } },
-        [['', 'Toutes les catégories'], ...noms.map((nom) => [nom, nom])].map(([value, texte]) =>
-          el('option', { value, texte, selected: value === categorie }))));
   }
 
   function version(e) {
@@ -274,6 +240,6 @@ export function creerCatalogue({ ligne, groupe, segmente, rafraichir, ouvrirPlac
     return blocs;
   }
 
-  return { charger, fiche, ligneApp, controles, trouver, miseEnAvant, choisirCategorie, nouvelles, actionPrincipale, choisirVue, icone,
-    etat: () => etat, apps: () => apps, vue: () => vue, categorie: () => categorie, enCours: () => enCours !== null, message: () => message };
+  return { charger, fiche, ligneApp, trouver, nouvelles, actionPrincipale, choisirVue, icone,
+    etat: () => etat, apps: () => apps, categorie: () => categorie, enCours: () => enCours !== null, message: () => message };
 }

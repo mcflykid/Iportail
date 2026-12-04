@@ -53,6 +53,42 @@ test('mesures Linux bornées : écarts, données manquantes et compteurs réinit
   }
 });
 
+test('température hôte : priorité au fichier monté, puis capteur CPU reconnu seulement', async (t) => {
+  const racine = await bac(t);
+  const sys = join(racine, 'hote-sys');
+  const capteur = (puce, nom, etiquettes) => Promise.all([
+    ecrire(sys, `class/hwmon/${puce}/name`, `${nom}\n`),
+    ...etiquettes.map(([indice, etiquette, valeur]) => Promise.all([
+      ecrire(sys, `class/hwmon/${puce}/temp${indice}_label`, `${etiquette}\n`),
+      ecrire(sys, `class/hwmon/${puce}/temp${indice}_input`, `${valeur}\n`),
+    ])),
+  ]);
+  await Promise.all([
+    ecrire(racine, 'proc/stat', 'cpu 100 0 0 200 0 0 0 0\n'),
+    ecrire(racine, 'proc/meminfo', 'MemAvailable: 1000 kB\nMemTotal: 2000 kB\n'),
+    ecrire(racine, 'proc/net/dev', ''), ecrire(racine, 'proc/diskstats', ''),
+    ecrire(racine, 'proc/uptime', '100 0\n'), ecrire(racine, 'proc/mdstat', ''),
+    ecrire(racine, 'sys/raid/degraded', '0\n'), ecrire(racine, 'sys/temperature', '64000\n'),
+    capteur('hwmon0', 'amdgpu', [[1, 'edge', 99000]]),
+    capteur('hwmon1', 'coretemp', [[1, 'Core 0', 88000], [2, 'Package id 0', 54000]]),
+  ]);
+  const lire = creerCollecteur({ racine, racineSys: sys, interfaceReseau: 'eth0' });
+  assert.equal((await lire(1000)).temperature, 64);
+
+  await rm(join(racine, 'sys/temperature'));
+  assert.equal((await lire(2000)).temperature, 54);
+
+  await rm(join(sys, 'class/hwmon/hwmon1'), { recursive: true });
+  await capteur('hwmon2', 'k10temp', [[1, 'Tctl', 71000], [2, 'Tdie', 53000]]);
+  assert.equal((await lire(3000)).temperature, 53);
+  await ecrire(sys, 'class/hwmon/hwmon2/temp2_input', 'invalide\n');
+  assert.equal((await lire(4000)).temperature, 71);
+
+  await rm(join(sys, 'class/hwmon/hwmon2'), { recursive: true });
+  await capteur('hwmon3', 'amdgpu', [[1, 'edge', 99000]]);
+  assert.equal((await lire(5000)).temperature, null);
+});
+
 test('deux relevés distincts, hystérésis et rétablissement après redémarrage', async (t) => {
   const fichier = join(await bac(t), 'supervision.sqlite');
   let maintenant = Date.parse('2026-11-23T11:00:00Z');

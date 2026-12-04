@@ -4,6 +4,16 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 
 const calendrier = await chargerInterface('calendrier', 'calendrier.js');
+const { heurePlanning } = calendrier;
+
+test('les heures publiques typographiques et privées HH:mm sont comprises par le planning', () => {
+  assert.deepEqual(heurePlanning('13 h'), { heure: 13, minute: 0 });
+  assert.deepEqual(heurePlanning('13 h 30'), { heure: 13, minute: 30 });
+  assert.deepEqual(heurePlanning('13:30'), { heure: 13, minute: 30 });
+  assert.deepEqual(heurePlanning('00:00'), { heure: 0, minute: 0 });
+  assert.equal(heurePlanning(''), null);
+  assert.equal(heurePlanning('25 h'), null);
+});
 
 test('les flèches du calendrier avancent selon la vue et respectent les fins de mois', () => {
   const avancer = calendrier.decalerPeriodeCalendrier;

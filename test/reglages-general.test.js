@@ -1,6 +1,7 @@
 // Général (refonte, étape 3b) : Informations, Langue et région et Réinitialiser sur un seul panneau.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import paquet from '../package.json' with { type: 'json' };
 import { chromium, temoinReglages } from './temoin-reglages.mjs';
 
 const TITRE = 'document.querySelector("#reglages .ios-titre-barre")?.textContent';
@@ -33,11 +34,20 @@ test('Général réunit le portail, la langue et la région et la réinitialisat
       };
       document.querySelector('#ios-groupes [data-destination="general"]').click();   // recharge les informations
     })()`);
-    await attendre(`!!document.querySelector('#reglages select[aria-label="Fuseau horaire"]')`);
-    await evaluer(`window.fuseauAvant = document.querySelector('#reglages select[aria-label="Fuseau horaire"]'); window.fuseauAvant.focus()`);
+    await attendre(`!!document.querySelector('#reglages button[aria-label^="Fuseau horaire : "]')`);
+    await evaluer(`window.fuseauAvant = document.querySelector('#reglages button[aria-label^="Fuseau horaire : "]'); window.fuseauAvant.focus()`);
     await attendre(`${LIGNES}.includes('Version')`);
     assert.equal(await evaluer(`document.activeElement === window.fuseauAvant && window.fuseauAvant.isConnected`), true,
       'le menu Fuseau horaire garde le focus quand les informations arrivent');
+
+    // Le même composant que Langue des formats conserve les fuseaux et permet de les rechercher.
+    assert.equal(await evaluer(`window.fuseauAvant.className === document.querySelector('#reglages button[aria-label^="Langue des formats : "]').className`), true);
+    await evaluer('window.fuseauAvant.click()');
+    await attendre(`!!document.querySelector('dialog[aria-label="Fuseau horaire"][open] input[aria-label="Rechercher un fuseau horaire"]')`);
+    await evaluer(`(() => { const filtre = document.querySelector('dialog[aria-label="Fuseau horaire"] input');
+      filtre.value = 'New York'; filtre.dispatchEvent(new Event('input', { bubbles: true }));
+      [...filtre.closest('dialog').querySelectorAll('button')].find((bouton) => bouton.textContent.includes('America/New York')).click(); })()`);
+    await attendre(`!!document.querySelector('#reglages button[aria-label="Fuseau horaire : America/New York"]')`);
 
     // Mentions légales reste une sous-page de Général ; Retour y ramène avec le focus sur le lien.
     await evaluer(`document.querySelector('#reglages [data-destination="mentions"]').click()`);
@@ -56,7 +66,7 @@ test('Général réunit le portail, la langue et la région et la réinitialisat
     // Sur téléphone, un ancien lien direct (« langue ») ouvre bien le panneau Général, pas la liste des rubriques.
     for (const ancien of ['langue', 'informations', 'reinitialisation']) {
       await ouvrir(ancien, 420, 900);
-      assert.ok(await evaluer(`(document.querySelector('#reglages select[aria-label="Fuseau horaire"]')?.getBoundingClientRect().width ?? 0) > 0`),
+      assert.ok(await evaluer(`(document.querySelector('#reglages button[aria-label^="Fuseau horaire : "]')?.getBoundingClientRect().width ?? 0) > 0`),
         `ouvrir('${ancien}') sur téléphone montre Général`);
     }
 
@@ -66,6 +76,32 @@ test('Général réunit le portail, la langue et la région et la réinitialisat
         await ouvrir('general', largeur, hauteur, sombre);
         await attendre(`${LIGNES}.includes('Version')`);
         assert.ok(await evaluer(DEBORDE) <= 1, `Général à ${largeur} × ${hauteur}${sombre ? ' sombre' : ''} : ${await evaluer(DEBORDE)} px de trop`);
+      }
+    }
+    assert.deepEqual([...temoin.erreurs], [], 'aucune erreur navigateur');
+  } finally {
+    await temoin.fermer();
+  }
+});
+
+test('Général affiche la version exacte du build et son canal en téléphone, tablette et bureau', { skip: !chromium }, async () => {
+  const versionDev = paquet.version + '-dev.9';
+  const temoin = await temoinReglages({ env: { IPORTAIL_VERSION_DEVELOPPEMENT: versionDev } });
+  try {
+    for (const [largeur, hauteur] of [[390, 844], [820, 1180], [1280, 900]]) {
+      for (const sombre of [false, true]) {
+        await temoin.ouvrir('general', largeur, hauteur, sombre);
+        if (largeur < 600) await temoin.evaluer(`document.querySelector('#ios-groupes [data-destination="general"]')?.click()`);
+        await temoin.attendre(`document.querySelector('#reglages .ios-detail-contenu')?.innerText.includes(${JSON.stringify(versionDev + ' · Développement')})`);
+        const rendu = await temoin.evaluer(`(() => {
+          const racine = document.querySelector('#reglages .ios-detail-contenu');
+          const titre = [...racine.querySelectorAll('.ios-titre')].find(n => n.textContent === 'Version' && n.getClientRects().length);
+          const ligne = titre?.closest('.ios-ligne');
+          return { texte: ligne?.innerText, visible: Boolean(ligne?.getClientRects().length), debordement: document.documentElement.scrollWidth > innerWidth };
+        })()`);
+        assert.ok(rendu.texte.includes(versionDev + ' · Développement'));
+        assert.equal(rendu.visible, true);
+        assert.equal(rendu.debordement, false, `pas de débordement à ${largeur}px${sombre ? ' sombre' : ' clair'}`);
       }
     }
     assert.deepEqual([...temoin.erreurs], [], 'aucune erreur navigateur');

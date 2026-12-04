@@ -15,27 +15,31 @@ const tailles = [[1920,1080],[1280,800],[1024,768],[1080,1920],[768,1024],[699,1
 const chrome = await chromiumPourTests();
 test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { skip: !chrome }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'portail-ecran-'));
-  const app = creerApplication({ modulesActifs: ['airvpn', 'freebox', 'synology', 'serveur'], dossierDonnees: dossier, env: { AUTH_DESACTIVEE: '1' }, role: 'prive', annoncesLan: {lire:()=>['imprimante'], arreter(){}}, journal() {} });
+  const app = creerApplication({ modulesActifs: ['airvpn', 'freebox', 'synology', 'serveur'], dossierDonnees: dossier, env: { AUTH_DESACTIVEE: '1', SERVEUR_NOM: 'Orion' }, role: 'prive', annoncesLan: {lire:()=>['imprimante'], arreter(){}}, journal() {} });
   const gerer = app.admin.listeners('request')[0];
   app.admin.removeListener('request', gerer);
   const series = ['SanDisk', 'Disque de secours', 'Disque de travail', 'Archive'].map(nom => ({ nom, unite: 'o/s' }));
   const points = Array.from({ length: 8 }, (_, i) => ({ date: Date.UTC(2026,10,24,i), valeurs: [23841,454322,89999999,675432].map(v => v * (i + 1)) }));
   let lecturesEtat = 0;
+  let synologyEnPanne = false;
   app.admin.on('request', (req, res) => {
     const json = data => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
     if (req.url === '/temoin') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
       '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/infobulles-disques.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><body><main id="temoin"></main></body></html>');
     if (req.url === '/api/vitrine/' + 'a'.repeat(24)) return json(presenterVitrine({type:'prive-conteneur'}, {cpuPct:18,memoirePct:24}));
+    if (synologyEnPanne && req.url === '/admin/api/prive/serveur/synology/baies') return res.writeHead(503).end();
     if (req.url.startsWith('/admin/api/prive/serveur/synology')) return json({
       titre:'Synology DS1813+', mesures:[], disques:[
         {position:1,modele:'WD Red Plus',etat:'ok',temperature:35},
         {position:2,modele:'IronWolf',etat:'attention',temperature:0},
         {position:3,modele:'',etat:'inconnu',temperature:null}]});
     if (req.url === '/admin/api/prive/diagnostic') return json({ sources: {} });
-    if (req.url.startsWith('/admin/api/prive/supervision/disques')) return json({ series, points });
+    if (req.url.startsWith('/admin/api/prive/supervision/disques')) return json({ series, points, nomServeur: 'Orion' });
+    if (req.url.startsWith('/admin/api/prive/supervision/')) return json({ series: [], points: [], nomServeur: 'Orion' });
+    if (req.url === '/admin/api/prive/conteneurs-resume') return json({ demo: true, elements: [], nomServeur: 'Orion' });
     if (req.url.startsWith('/admin/api/prive/appareil/')) {
       lecturesEtat++;
-      return json({ etat: req.url.endsWith('/freebox') ? 'ok' : 'hors' });
+      return json({ etat: req.url.endsWith('/freebox') ? 'ok' : 'hors-ligne' });
     }
     return gerer(req,res);
   });
@@ -92,6 +96,77 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         window.nResize=0; addEventListener('resize',e=>{if(e.isTrusted) nResize++});
       })()`);
       await attendre('!!document.querySelector(".stats-mini path") && !!document.querySelector(".badge-etat.rouge") && !!document.querySelector(".badge-etat.vert")');
+      assert.deepEqual(await evaluer(`(() => {
+        const logo = document.createElement('article');
+        logo.className = 'carte';
+        logo.innerHTML = '<header><h3><img class="ctr-icone" alt=""></h3></header>';
+        document.body.append(logo);
+        const tailles = {
+          mesureSvg: getComputedStyle(document.querySelector('.stats-icone')).width,
+          logoImage: getComputedStyle(logo.querySelector('img')).width,
+          iconeApp: getComputedStyle(document.querySelector('.vitrine h3'), '::before').width,
+        };
+        logo.remove();
+        return tailles;
+      })()`), { mesureSvg: '16px', logoImage: '18px', iconeApp: '18px' },
+      'les petits glyphes et logos d’en-tête rétrécissent sans toucher au gabarit du widget');
+      assert.deepEqual(await evaluer(`(async () => {
+        const { fabriquerWidget } = await import('/app/widgets.js');
+        return ['disques', 'temperatures', 'cpu', 'memoire', 'conteneurs-sante', 'reseau'].map((suffixe, i) => {
+          const type = i === 4 ? 'prive-' + suffixe : 'prive-stats-' + suffixe;
+          const label = ['Disques', 'Températures du serveur', 'CPU du serveur', 'Mémoire du serveur', 'Santé des conteneurs', 'Réseau du serveur'][i];
+          const carte = fabriquerWidget({ type, label, config: { fenetre: '24h' } }, i < 2 ? {w:4,h:6} : {w:2,h:2});
+          carte.style.cssText = 'width:' + (i < 2 ? 300 : 132) + 'px;height:172px;position:fixed;left:0;top:0';
+          document.body.append(carte);
+          const titre = carte.querySelector('h3 > span');
+          const cadre = titre.getBoundingClientRect();
+          const texte = document.createRange();
+          texte.selectNodeContents(titre);
+          const tient = Array.from(texte.getClientRects()).every(r => r.right <= cadre.right + 1 && r.bottom <= cadre.bottom + 1);
+          const periode = carte.querySelector('.stats-periode');
+          const resultat = [titre.textContent, tient, i < 2 ? periode?.textContent : null, i < 2 && !!carte.querySelector('.stats-machine')];
+          carte.remove();
+          return resultat;
+        });
+      })()`), [
+        ['Disque', true, '24 h', false],
+        ['Température', true, '24 h', false],
+        ['CPU', true, null, false],
+        ['RAM', true, null, false],
+        ['Docker', true, null, false],
+        ['LAN', true, null, false],
+      ]);
+      await evaluer(`(async () => {
+        const { fabriquerWidget } = await import('/app/widgets.js');
+        const carte = fabriquerWidget({ type: 'prive-stats-memoire', label: 'RAM', config: { fenetre: '24h' } }, {w:2,h:2});
+        carte.id = 'titre-hote-configure';
+        document.querySelector('#temoin').append(carte);
+      })()`);
+      await attendre(`document.querySelector('#titre-hote-configure h3 > span')?.textContent === 'RAM · Orion'`);
+      await evaluer(`document.querySelector('#titre-hote-configure')?.remove()`);
+      await evaluer(`(async () => {
+        const { fabriquerWidget } = await import('/app/widgets.js');
+        const carte = fabriquerWidget({ type: 'prive-conteneurs-sante', label: 'Santé des conteneurs', config: {} }, {w:2,h:2});
+        carte.id = 'titre-docker-hote';
+        document.querySelector('#temoin').append(carte);
+      })()`);
+      await attendre(`document.querySelector('#titre-docker-hote h3 > span')?.textContent === 'Docker · Orion'`);
+      await evaluer(`document.querySelector('#titre-docker-hote')?.remove()`);
+      assert.equal(await evaluer(`(async () => {
+        const { fabriquerWidget } = await import('/app/widgets.js');
+        const carte = fabriquerWidget({ type: 'prive-stats-memoire', label: 'RAM - Serveur Atlas', config: { fenetre: '24h' } }, {w:2,h:2});
+        const titre = carte.querySelector('h3 > span');
+        const resultat = titre.textContent;
+        carte.remove();
+        return resultat;
+      })()`), 'RAM · Atlas', 'un ancien titre avec nom enregistré conserve ce nom et adopte le séparateur compact');
+      assert.equal(await evaluer(`(async () => {
+        const { fabriquerWidget } = await import('/app/widgets.js');
+        const carte = fabriquerWidget({ type: 'prive-stats-cpu', label: 'Supervision locale', config: { fenetre: '24h' } }, {w:2,h:2});
+        const resultat = carte.querySelector('h3 > span').textContent;
+        carte.remove();
+        return resultat;
+      })()`), 'Supervision locale', 'un nom personnalisé reste inchangé');
       assert.equal(lecturesEtat, 2, 'les nouveaux rendus partagent la dernière lecture des appareils associés');
       if (process.env.MESURE_DISQUES) console.log('Nœuds du graphique commun',await evaluer("document.querySelector('.stats-zone').querySelectorAll('*').length"));
       assert.equal(await evaluer("document.querySelector('.stats-zone').childElementCount"), 0, 'Grand graphique caché inutile');
@@ -238,36 +313,43 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
             }
             return problemes;
           })()`);
-          for(const rubrique of ['apps','conteneurs']) {
-            await evaluer('fenetreTemoin.ouvrir('+JSON.stringify(rubrique)+')');
-            await attendre('!!document.querySelector("#reglages[open] .ios-index button")');
-            if (rubrique === 'conteneurs') await attendre("document.querySelector('.ios-detail-contenu').textContent.includes('Nouvel appareil détecté')");
-            const pb = await evaluer(`(() => {
-              const zone=document.querySelector('.ios-detail-contenu'),index=zone.querySelector('.ios-index');
-              const champ=zone.querySelector(':scope > :first-child input[type=search]'), actif=index.querySelector('button'), vide=index.querySelector('span');
-              const erreurs=[];
-              if(!champ || document.querySelector('.ios-onglets-ac')) erreurs.push('Recherche en tête');
-              if(getComputedStyle(index).overflowY==='auto' || getComputedStyle(index).overflowY==='scroll') erreurs.push('Double défilement');
-              if(getComputedStyle(zone).scrollbarWidth!=='thin') erreurs.push('Barre épaisse');
-              const limite=zone.getBoundingClientRect().left+zone.clientLeft+zone.clientWidth;
-              if(index.getBoundingClientRect().right>limite+1) erreurs.push('Index dans la barre de défilement');
-              if(getComputedStyle(actif).color===getComputedStyle(vide).color) erreurs.push('Couleurs de l’index');
-              if(champ){champ.value='zzzz';champ.dispatchEvent(new Event('input',{bubbles:true}));if(zone.querySelector('.ios-index')) erreurs.push('Filtrage');}
-              if(champ){champ.value='';champ.dispatchEvent(new Event('input',{bubbles:true}));}
-              const dernier=zone.querySelector('.ios-index button:last-of-type'); dernier?.click();
-              if(dernier && document.activeElement.id!==dernier.getAttribute('aria-controls')) erreurs.push('Saut à la lettre');
-              return erreurs;
-            })()`);
-            anomalies.push(...pb.map(v=>rubrique+' : '+v));
-            await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
-          }
+          await evaluer("fenetreTemoin.ouvrir('apps')");
+          await attendre('!!document.querySelector("#reglages[open] .ios-gestion-apps")');
+          const appsSansRubriques = await evaluer(`(() => {
+            const zone = document.querySelector('.ios-gestion-apps');
+            const champ = zone.querySelector('input[type=search]');
+            return champ && !zone.querySelector('.ios-index, [data-vue-catalogue]');
+          })()`);
+          if (!appsSansRubriques) anomalies.push('Apps : recherche et liste de gestion simples');
+          await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
+          await evaluer("fenetreTemoin.ouvrir('conteneurs')");
+          await attendre('!!document.querySelector("#reglages[open] .ios-index button")');
+          await attendre("document.querySelector('.ios-detail-contenu').textContent.includes('Nouvel appareil détecté')");
+          const pb = await evaluer(`(() => {
+            const zone=document.querySelector('.ios-detail-contenu'),index=zone.querySelector('.ios-index');
+            const champ=zone.querySelector(':scope > :first-child input[type=search]'), actif=index.querySelector('button'), vide=index.querySelector('span');
+            const erreurs=[];
+            if(!champ || document.querySelector('.ios-onglets-ac')) erreurs.push('Recherche en tête');
+            if(getComputedStyle(index).overflowY==='auto' || getComputedStyle(index).overflowY==='scroll') erreurs.push('Double défilement');
+            if(getComputedStyle(zone).scrollbarWidth!=='thin') erreurs.push('Barre épaisse');
+            const limite=zone.getBoundingClientRect().left+zone.clientLeft+zone.clientWidth;
+            if(index.getBoundingClientRect().right>limite+1) erreurs.push('Index dans la barre de défilement');
+            if(getComputedStyle(actif).color===getComputedStyle(vide).color) erreurs.push('Couleurs de l’index');
+            if(champ){champ.value='zzzz';champ.dispatchEvent(new Event('input',{bubbles:true}));if(zone.querySelector('.ios-index')) erreurs.push('Filtrage');}
+            if(champ){champ.value='';champ.dispatchEvent(new Event('input',{bubbles:true}));}
+            const dernier=zone.querySelector('.ios-index button:last-of-type'); dernier?.click();
+            if(dernier && document.activeElement.id!==dernier.getAttribute('aria-controls')) erreurs.push('Saut à la lettre');
+            return erreurs;
+          })()`);
+          anomalies.push(...pb.map(v=>'conteneurs : '+v));
+          await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
           await evaluer("fenetreTemoin.ouvrir('langue')");
-          await attendre(`!!document.querySelector('#reglages[open] select[aria-label="Fuseau horaire"]')`);
+          await attendre(`!!document.querySelector('#reglages[open] button[aria-label="Fuseau horaire : Europe/Paris"]')`);
           const region = await evaluer(`(() => {
-            const select=document.querySelector('#reglages select[aria-label="Fuseau horaire"]');
-            const dialogue=document.querySelector('#reglages');
-            const rect=select.getBoundingClientRect(), zone=dialogue.getBoundingClientRect();
-            return select.value==='Europe/Paris' && rect.width>0 && rect.right<=zone.right+1;
+            const bouton = document.querySelector('#reglages button[aria-label="Fuseau horaire : Europe/Paris"]');
+            const dialogue = document.querySelector('#reglages');
+            const rect = bouton.getBoundingClientRect(), zone = dialogue.getBoundingClientRect();
+            return rect.width > 0 && rect.right <= zone.right + 1;
           })()`);
           if (!region) anomalies.push('Réglages de langue et fuseau');
           await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
@@ -298,6 +380,33 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
           assert.deepEqual([...anomalies,...erreurs,...echecs],[],width+'×'+height+' '+theme);
         }
       }
+      synologyEnPanne = true;
+      await evaluer(`(async () => {
+        const url = performance.getEntriesByType('resource').find((r) => new URL(r.name).pathname === '/app/rafraichissement.js').name;
+        (await import(url)).viderSourcesPrivees();
+        const { equipementSynology } = await import('/app/widgets-maison.js');
+        const pages = document.createElement('main');
+        pages.id = 'pages';
+        const carte = equipementSynology({ label: 'Disques · Synology', config: { source: 'synology' } }, { w: 4, h: 2 });
+        carte.id = 'synology-en-panne';
+        carte.style.cssText = 'position:fixed;left:8px;top:8px;width:364px;height:172px';
+        document.body.append(pages);
+        pages.append(carte);
+      })()`);
+      await attendre("document.querySelector('#synology-en-panne [role=status]')?.textContent === 'Indisponible'");
+      const message = await evaluer(`(() => {
+        const carte = document.querySelector('#synology-en-panne');
+        const zone = carte.getBoundingClientRect();
+        const titre = carte.querySelector('header').getBoundingClientRect();
+        const texte = document.createRange();
+        texte.selectNodeContents(carte.querySelector('[role=status]'));
+        const r = texte.getBoundingClientRect();
+        return {
+          doublon: carte.querySelector('header').textContent.includes('Indisponible'),
+          decentre: Math.abs((r.left + r.right - zone.left - zone.right) / 2) > 2 || Math.abs((r.top + r.bottom - titre.bottom - zone.bottom) / 2) > 8,
+        };
+      })()`);
+      assert.deepEqual(message, { doublon: false, decentre: false }, 'Synology indisponible ne montre qu’un message centré');
       if (process.env.MESURE_CSS) {
         const { ruleUsage } = await envoyer('CSS.stopRuleUsageTracking');
         const utilisees = new Set(ruleUsage.filter(regle => regle.used).map(r => [r.styleSheetId, r.startOffset, r.endOffset].join(':'))).size;

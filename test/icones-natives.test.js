@@ -31,7 +31,7 @@ test('chemins de chargement : thème et dossier, ancien identifiant « electrici
 });
 
 test('le registre natif utilise les identifiants attendus et exclut Plex', () => {
-  const attendus = ['reglages', 'bibliotheque', 'fichiers', 'maison', 'freebox', 'synology', 'hp', 'guide', 'appstore', 'calendrier', 'notifications', ...HUIT].sort();
+  const attendus = ['reglages', 'bibliotheque', 'fichiers', 'maison', 'freebox', 'synology', 'hp', 'guide', 'appstore', 'calendrier', 'notifications', 'airvpn', ...HUIT].sort();
   assert.deepEqual(Object.keys(ICONES_SYSTEME).sort(), attendus);
   assert.equal(ICONES_SYSTEME.plex, undefined);
   // Les identifiants des apps natives du registre restent ceux de toujours.
@@ -125,5 +125,13 @@ test('les SVG natifs de l’étude sont locaux, bornés et conçus sur un carré
       assert.match(svg, /<svg [^>]+width="1024" height="1024" viewBox="0 0 1024 1024"/, fichier);
       assert.doesNotMatch(svg, /<(?:script|image|foreignObject)\b|\bhref\s*=|\bon[a-z]+\s*=|url\(\s*(?!#)|data:|@import/i, fichier);
     }
+  }
+});
+
+test('le calendrier natif contient une page, des attaches et une grille de dates dans les deux thèmes', () => {
+  const sources = new URL('outils/icones/sources-natives/', racine);
+  for (const ton of ['clair', 'sombre']) {
+    const svg = readFileSync(new URL(`calendrier-${ton}.svg`, sources), 'utf8');
+    for (const role of ['page', 'attaches', 'grille']) assert.match(svg, new RegExp(`id="${role}"`), ton);
   }
 });

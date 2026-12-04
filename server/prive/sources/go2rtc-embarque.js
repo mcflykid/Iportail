@@ -40,9 +40,10 @@ export function configGo2rtcEmbarque(sources, port = 1986, motPasse) {
   }));
   // JSON est un sous-ensemble de YAML. Les sources restent dans ce fichier privé.
   return JSON.stringify({
-    app:{modules:['api', 'rtsp', 'hls', 'mp4', 'mjpeg']}, log:{level:'error'},
+    app:{modules:['api', 'rtsp', 'hls', 'mp4', 'mjpeg', 'exec', 'ffmpeg']}, log:{level:'error'},
     api:{listen:'127.0.0.1:'+port,allow_paths:['/api', ...ROUTES],
       ...(motPasse ? { username: 'portail', password: motPasse, local_auth: true } : {})},
+    exec:{allow_paths:['ffmpeg']},
     rtsp:{listen:''}, webrtc:{listen:''}, streams,
   });
 }

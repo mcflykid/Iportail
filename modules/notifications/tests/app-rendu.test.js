@@ -10,22 +10,31 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { creerCentreNotifications } from '../../../server/supervision/centre-notifications.js';
-import { ouvrirChromium, trouverChromium } from '../../../outils/banc/chromium.mjs';
+import { jourCivil } from '../../../web/public/region.js';
+import { ouvrirChromium } from '../../../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../../../outils/navigateur.mjs';
+import { grouper } from '../portail/notifications-modele.js';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 const MINUTE = 60_000, HEURE = 60 * MINUTE;
 
 function semer(dossier, maintenant) {
   const db = new DatabaseSync(join(dossier, 'supervision.sqlite'));
   try {
     const depot = creerCentreNotifications(db);
+    // Midi UTC de la veille laisse les deux piles dans le même jour civil à Paris.
+    const hier = new Date(`${jourCivil(maintenant, 'Europe/Paris')}T12:00:00Z`);
+    hier.setUTCDate(hier.getUTCDate() - 1);
     const ajouter = (type, gravite, decalage, extra = {}) => depot.ajouter({ type, variante: 'incident', gravite, date: maintenant - decalage, banniere: false, ...extra });
     depot.importerAnycubic([{ cle: 'a'.repeat(64), resultat: 'terminee',
-      date: new Date(maintenant - 4 * MINUTE).toISOString() }], maintenant, {});
+      date: new Date(maintenant).toISOString() }], maintenant, {});
     ajouter('refus', 'avertissement', 8 * MINUTE, { discord: 'nexus' });
-    ajouter('synology', 'avertissement', 28 * MINUTE, { discord: 'pause' });
-    ajouter('synology', 'avertissement', 50 * MINUTE, { discord: 'nexus' });
-    for (const [i, gravite] of ['info', 'critique', 'info', 'avertissement'].entries()) ajouter('conteneurs', gravite, (44 + i * 90) * MINUTE, { discord: 'nexus-logs' });
+    const decalageHier = maintenant - hier.getTime();
+    ajouter('synology', 'avertissement', decalageHier + 28 * MINUTE, { discord: 'pause' });
+    ajouter('synology', 'avertissement', decalageHier + 50 * MINUTE, { discord: 'nexus' });
+    for (const [i, gravite] of ['info', 'critique', 'info', 'avertissement'].entries()) {
+      ajouter('conteneurs', gravite, decalageHier + (44 + i * 90) * MINUTE, { discord: 'nexus-logs' });
+    }
     ajouter('vpn', 'info', 4 * HEURE, { variante: 'retabli', discord: 'nexus-logs' });
     ajouter('vigilance', 'avertissement', 8 * HEURE, { discord: 'nexus' });
     ajouter('memoire', 'avertissement', 9 * HEURE, { masquee: true, discord: 'aucun' });
@@ -39,14 +48,35 @@ function semer(dossier, maintenant) {
   } finally { db.close(); }
 }
 
+test('la fixture Notifications peuple aujourd’hui et hier, même à 00 h 01 à Paris', async (t) => {
+  for (const heure of ['00:01', '14:30']) {
+    await t.test(heure, async (t) => {
+      const maintenant = Date.parse(`2026-12-04T${heure}:00+01:00`);
+      const dossier = await mkdtemp(join(tmpdir(), 'notifications-fixture-'));
+      t.after(() => rm(dossier, { recursive: true, force: true }));
+      semer(dossier, maintenant);
+      const db = new DatabaseSync(join(dossier, 'supervision.sqlite'));
+      try {
+        const jours = grouper(creerCentreNotifications(db).historique(maintenant), maintenant, 'Europe/Paris');
+        assert.deepEqual(jours.slice(0, 2).map((jour) => jour.titre), ['Aujourd’hui', 'Hier']);
+        assert.ok(jours.flatMap((jour) => jour.piles).filter((pile) => pile.entrees.length > 1).length >= 2);
+      } finally { db.close(); }
+    });
+  }
+});
+
 test('l’app Notifications tient sur un écran en tablette et bureau, et se parcourt en compact', { skip: !chromium, timeout: 120_000 }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'notifications-rendu-'));
   semer(dossier, Date.now());
   const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
   const gerer = app.admin.listeners('request')[0];
+  let historiqueVide = false;
   app.admin.removeListener('request', gerer);
   app.admin.on('request', (req, res) => {
     if (req.url === '/api/meteo') return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    if (historiqueVide && req.url === '/admin/api/prive/notifications/historique') {
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"entrees":[],"pauses":[]}');
+    }
     return gerer(req, res);
   });
   let navigateur;
@@ -73,15 +103,34 @@ test('l’app Notifications tient sur un écran en tablette et bureau, et se par
     const { data } = await appeler('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(captures, nom + '.png'), Buffer.from(data, 'base64'));
   };
-  const ouvrir = async (width, height, theme) => {
+  const ouvrir = async (width, height, theme, avecHistorique = true) => {
     await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: width <= 760 ? 2 : 1, mobile: width <= 760 });
     await appeler('Page.navigate', { url: origine + '/' });
     await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail prêt');
     await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
     await evaluer("dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'notifications' } }))");
-    await attendre("document.querySelectorAll('.notifications-fenetre[open] .notif-carte').length > 0", 'historique');
+    await attendre(avecHistorique
+      ? "document.querySelectorAll('.notifications-fenetre[open] .notif-carte').length > 0"
+      : "!!document.querySelector('.notifications-fenetre[open] .notif-liste[aria-busy=false] .notif-etat')", 'historique');
     await pause(300);
   };
+
+  for (const [width, height, theme] of [[390, 844, 'clair'], [1280, 840, 'sombre']]) {
+    historiqueVide = true;
+    await ouvrir(width, height, theme, false);
+    const filtres = '.notifications-fenetre[open] .notif-laterale';
+    assert.doesNotMatch(await evaluer(`document.querySelector('${filtres}').innerText`), /null/);
+    assert.equal(await evaluer(`document.querySelector('${filtres} [aria-label="Gravité"]').innerText.includes('Critiques')`), true);
+    assert.equal(await evaluer(`document.querySelector('${filtres}').textContent.includes('Sources')`), false);
+    assert.equal(await evaluer("document.querySelector('.notif-liste .notif-etat').innerText"), 'Aucune notification ces 7 derniers jours.');
+
+    historiqueVide = false;
+    await evaluer("document.dispatchEvent(new Event('visibilitychange'))");
+    await attendre("document.querySelector('.notifications-fenetre[open] .notif-carte') !== null", 'historique alimenté');
+    assert.equal(await evaluer(`[...document.querySelectorAll('${filtres} h2')].some((h) => h.textContent === 'Sources')`), true);
+    assert.ok(await evaluer(`document.querySelector('${filtres} [data-focus^="source-"]').innerText`));
+  }
+
   const mesurer = () => evaluer(`(() => {
     const d = document.querySelector('.notifications-fenetre[open]');
     const depasse = (s) => { const n = d.querySelector(s); return n && getComputedStyle(n).display !== 'none' ? n.scrollHeight - n.clientHeight : 0; };

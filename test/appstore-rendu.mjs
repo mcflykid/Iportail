@@ -66,6 +66,7 @@ try {
               sessionStorage.setItem('recette-dock', '1');
               sessionStorage.setItem('nexus-privees', '0');
             });
+            await page.addInitScript(() => localStorage.setItem('nexus-ouverture-apps', 'plein-ecran'));
             await page.goto(origine + '/admin/');
             await expect(page.locator('body.sombre')).toHaveCount(theme === 'dark' ? 1 : 0);
             const activer = (cible) => ecran.toucher ? cible.tap() : cible.press('Enter');
@@ -76,10 +77,79 @@ try {
             await expect(page.locator('#dock [data-systeme="appstore"] + [data-systeme="reglages"]')).toBeVisible();
             await expect(page.locator('#pages .page[data-p] [data-systeme="appstore"]')).toHaveCount(0);
             await photographier(page, moteur.name(), ecran.nom, theme, '0-accueil');
-            await activer(lanceur);
             const store = page.locator('.appstore-fenetre[open]');
-            await expect(store.getByRole('heading', { name: 'Découvrir', level: 2 })).toBeVisible();
-            await expect(store.locator('.appstore-vedette [data-destination="vedette-guide"]')).toBeVisible();
+            const decouvrir = store.locator('[data-rubrique="decouvrir"]');
+            const vedetteGuide = store.locator('.appstore-vedette [data-destination="vedette-guide"]');
+            const reglagesDock = page.locator('#dock [data-systeme="reglages"]');
+            for (const mouvement of ['no-preference', 'reduce']) {
+              await page.emulateMedia({ reducedMotion: mouvement });
+              // Garder le catalogue en attente jusqu’au premier déplacement du focus au clavier.
+              const catalogue = '**/admin/api/prive/catalogue-apps';
+              const attente = Promise.withResolvers();
+              const retenir = async (route) => { await attente.promise; await route.continue(); };
+              await page.route(catalogue, retenir, { times: 1 });
+              const categories = store.locator('[data-rubrique="categories"]');
+              const champFocus = store.getByRole('searchbox', { name: 'Rechercher une app' });
+              try {
+                await lanceur.press('Enter');
+                await expect(store).toHaveClass(/app-plein-ecran/);
+                await expect(store.getByText('Chargement du catalogue…')).toBeVisible();
+                await expect(decouvrir).toBeFocused();
+                await expect(decouvrir).toBeVisible();
+                await expect(decouvrir).toBeInViewport();
+                await page.keyboard.press('ArrowRight');
+                await expect(categories).toBeFocused();
+              } finally {
+                attente.resolve();
+                await page.unroute(catalogue, retenir);
+              }
+              await expect(vedetteGuide).toBeVisible();
+              await expect(categories).toBeFocused();
+              await expect(categories).toBeVisible();
+              await expect(categories).toBeInViewport();
+              await page.keyboard.press('Tab');
+              await expect(store.locator('[data-rubrique="installees"]')).toBeFocused();
+              await expect(store.locator(':focus')).toBeInViewport();
+              await page.keyboard.press('Shift+Tab');
+              await expect(categories).toBeFocused();
+              await page.keyboard.press('Escape');
+              await expect(store).toHaveCount(0);
+              await expect(lanceur).toBeFocused();
+
+              await reglagesDock.press('Enter');
+              const reglages = page.locator('#reglages[open]');
+              // En vue compacte, Réglages ouvre la navigation et focalise sa recherche.
+              const cibleReglages = ecran.nom === 'telephone' ? '.ios-navigation-haut input' : '.ios-titre-barre';
+              await expect(reglages.locator(cibleReglages)).toBeFocused();
+              await expect(reglages.locator(cibleReglages)).toBeInViewport();
+              await page.keyboard.press('Escape');
+              await expect(reglages).toHaveCount(0);
+
+              // Réduire une fenêtre déjà chargée et la rappeler depuis son lanceur.
+              await page.evaluate(() => localStorage.setItem('nexus-ouverture-apps', 'fenetres'));
+              await lanceur.press('Enter');
+              await expect(vedetteGuide).toBeVisible();
+              await champFocus.focus();
+              await expect(champFocus).toBeFocused();
+              const fenetre = await store.elementHandle();
+              // Le clic sur le trait d’accueil conserve la cible choisie avant la réduction.
+              await store.locator('.trait-accueil').evaluate((bouton) => bouton.click());
+              await expect(store).toHaveCount(0);
+              await expect(lanceur).toBeFocused();
+              await lanceur.press('Enter');
+              await expect(store).toHaveCount(1);
+              assert.ok(await fenetre.evaluate((n) => n === document.querySelector('.appstore-fenetre[open]')));
+              await fenetre.dispose();
+              await expect(champFocus).toBeFocused();
+              await expect(champFocus).toBeInViewport();
+              await page.keyboard.press('Escape');
+              await expect(store).toHaveCount(0);
+              await expect(lanceur).toBeFocused();
+              await page.evaluate(() => localStorage.setItem('nexus-ouverture-apps', 'plein-ecran'));
+            }
+            await activer(lanceur);
+            await expect(vedetteGuide).toBeVisible();
+            await expect(decouvrir).toBeFocused();
             await photographier(page, moteur.name(), ecran.nom, theme, '1-decouvrir');
             anomalies.push(...await petites(store.locator('.appstore-pastille, .appstore-rubriques button, .appstore-fermer, .appstore-recherche')));
             const deborde = await store.locator('.appstore-contenu').evaluate((n) => n.scrollWidth > n.clientWidth + 1);
@@ -99,6 +169,7 @@ try {
             }
 
             // 2. Catégories : tuiles bascules, rayon filtré.
+            await expect(store.locator('.appstore-app[data-app=appstore]')).toHaveCount(0);
             await activer(rubrique('Catégories'));
             await expect(rubrique('Catégories')).toHaveAttribute('aria-current', 'page');
             const utilitaires = store.locator('[data-destination="categorie-Utilitaires"]');
@@ -119,6 +190,7 @@ try {
 
             // 4. Installées puis Nouveautés.
             await activer(rubrique('Installées'));
+            await expect(store.locator('.appstore-app[data-app=appstore]')).toHaveCount(0);
             await expect(store.locator('.appstore-app[data-app="guide"]')).toHaveCount(0);
             await expect(store.locator('.appstore-app[data-app="horloge"]')).toBeVisible();
             await photographier(page, moteur.name(), ecran.nom, theme, '4-installees');
@@ -184,7 +256,8 @@ try {
             // Ouvrir ferme l’App Store puis lance l’app (une seule fenêtre au premier plan).
             await activer(pastille);
             await expect(store).toBeHidden();
-            await expect(page.locator('dialog[data-app-guide][open]')).toHaveCount(1);
+            const guide = page.locator('dialog[data-app-guide][open]');
+            await expect(guide.getByRole('heading', { name: 'Guide iPortail', level: 1 })).toBeFocused();
             await page.keyboard.press('Escape');
             await expect(page.locator('dialog[data-app-guide][open]')).toHaveCount(0);
             // Remise à l’état initial pour l’écran suivant.

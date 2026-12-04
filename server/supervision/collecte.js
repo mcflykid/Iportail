@@ -2,6 +2,7 @@ import { open, statfs } from 'node:fs/promises';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lireInfosDisques, NOM_DISQUE_PHYSIQUE, MAX_DISQUES_SUPERVISION } from '../sources/disques.js';
+import { lireTemperatureCpuHwmon } from './hwmon.js';
 
 const LIMITE = 65_536;
 const VOLUMES = new Set(['systeme', 'data', 'home']);
@@ -184,6 +185,8 @@ export function creerCollecteur({ racine, racineSys, interfaceReseau, disque, vo
     const secondes = precedent && maintenant > precedent.maintenant &&
       courant.duree !== null && precedent.duree !== null ? courant.duree - precedent.duree : 0;
     const degres = decimal(temperature.trim());
+    const temperatureCpu = degres !== null && degres >= -40_000 && degres <= 150_000
+      ? degres / 1000 : await lireTemperatureCpuHwmon(racineSys);
     const mesures = {
       cpu: secondes > 0 ? cpuDepuis(precedent.cpu, courant.cpu) : null,
       memoire: lireMemoire(meminfo),
@@ -191,7 +194,7 @@ export function creerCollecteur({ racine, racineSys, interfaceReseau, disque, vo
       emission: debit(precedent?.reseau.emission ?? null, courant.reseau.emission, secondes),
       disqueLecture: debit(precedent?.disque.lecture ?? null, courant.disque.lecture, secondes, 512),
       disqueEcriture: debit(precedent?.disque.ecriture ?? null, courant.disque.ecriture, secondes, 512),
-      temperature: degres !== null && degres >= -40_000 && degres <= 150_000 ? degres / 1000 : null,
+      temperature: temperatureCpu,
       volume: utilise,
       ...lireRaid(mdstat, degrades),
     };

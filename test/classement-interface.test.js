@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { actualiserSelectionAnnuelle, moisAnneePortail } from '../web/public/classement-interface.js';
+
+test('le pied du classement réserve une marge avant la durée', () => {
+  const styles = readFileSync(new URL('../web/public/style.css', import.meta.url), 'utf8');
+  assert.match(styles, /\.carte\.classement\s*>\s*time\.widget-releve\s*\{[^}]*margin-block-start:\s*6px\s*;/);
+});
 
 test('le mois courant du classement suit l’heure de Paris', () => {
   assert.deepEqual(moisAnneePortail(new Date('2026-12-31T22:30:00Z')), { mois: 12, annee: 2026 });

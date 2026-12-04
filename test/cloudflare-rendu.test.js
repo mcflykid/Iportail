@@ -9,9 +9,10 @@ import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 
 async function reponsesFictives() {
   const privees = creerSourcesPrivees({ env: {}, journal() {} });
@@ -41,7 +42,8 @@ test('Cloudflare : réseau absent masqué à tous les formats, statut en frança
     await appeler('Page.navigate', { url: origine + '/temoin-cloudflare' });
     for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete"')); i++) await pause(30);
     await evaluer(`(() => { const reponses = ${JSON.stringify(await reponsesFictives())};
-      window.fetch = async (chemin) => Object.hasOwn(reponses, chemin) ? Response.json(reponses[chemin]) : new Response(null, { status: 503 }); })()`);
+      window.fetch = async (chemin) => Object.hasOwn(reponses, chemin) ? Response.json(chemin.endsWith('service/cloudflared')
+        ? { ...reponses[chemin], demo: window.cloudflareSansAcces === true } : reponses[chemin]) : new Response(null, { status: 503 }); })()`);
     const FORMATS = [[2, 2, 62], [2, 2, 72], [4, 2, 62], [4, 2, 72], [4, 4, 62], [4, 4, 72]];
     for (const theme of ['clair', 'sombre']) {
       await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
@@ -80,6 +82,21 @@ test('Cloudflare : réseau absent masqué à tous les formats, statut en frança
         assert.deepEqual(r.coupes, [], `${ou} : aucune valeur coupée ${JSON.stringify(r)}`);
       }
     }
+    await evaluer(`(async () => {
+      const { fabriquerWidget } = await import('/app/widgets.js');
+      const moduleRafraichissement = performance.getEntriesByType('resource').find((r) => new URL(r.name).pathname === '/app/rafraichissement.js');
+      const { viderSourcesPrivees } = await import(moduleRafraichissement.name);
+      window.cloudflareSansAcces = true;
+      viderSourcesPrivees();
+      const n = fabriquerWidget({ type: 'prive-conteneur', label: 'Cloudflare', config: { service: 'cloudflared', conteneur: 'cloudflare' } }, { w: 4, h: 2, rafraichir: false });
+      n.style.inlineSize = '364px'; n.style.blockSize = '172px';
+      document.querySelector('#grille').replaceChildren(n);
+    })()`);
+    for (let i = 0; i < 80 && !(await evaluer("document.querySelector('#grille').textContent.includes('API Cloudflare à configurer')")); i++) await pause(30);
+    const carteSansAcces = await evaluer("document.querySelector('#grille').textContent");
+    assert.match(carteSansAcces, /API Cloudflare à configurer/);
+    assert.doesNotMatch(carteSansAcces, /203\.0\.113\.|démonstration|IP publique/);
+    assert.match(carteSansAcces, /CPU.*RAM/);
   } finally {
     await navigateur?.fermer?.();
     await new Promise((resolve) => app.publique.close(resolve));

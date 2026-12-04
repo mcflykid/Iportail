@@ -36,6 +36,10 @@ modules/*/docs/
 !outils/verrous/
 !outils/verrous/alpine-*.lock
 !outils/etat-prive.mjs
+!licences/
+!licences/ffmpeg/
+!licences/ffmpeg/COPYING.GPLv2
+!licences/ffmpeg/COPYING.LGPLv2.1
 
 # Exclusions également appliquées aux sous-répertoires inclus.
 .git

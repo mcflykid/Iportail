@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
@@ -62,14 +62,18 @@ async function verifierApps(page, activer, verifierRetourFocus) {
 }
 
 const { chromium, webkit, expect } = PLAYWRIGHT;
+const captures = process.env.RECETTE_CAPTURES;
+if (captures) await mkdir(captures, { recursive: true });
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-app-store-'));
 const modele = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
 modele.reglages.apparence = 'automatique';
 modele.reglages.apparenceAuto = { mode: 'systeme' };
+modele.apps['recette-raccourci'] = { label: 'Lien de recette', href: 'https://recette.example.org/', icone: '/assets/icons/portail.png' };
 await writeFile(join(dossier, 'disposition.json'), JSON.stringify(modele));
+await writeFile(join(dossier, 'modules-catalogue.json'), JSON.stringify({ version: 1, rev: 0, installes: [], desactives: [], migrations: [] }));
 let code;
 const application = creerApplication({
-  dossierDonnees: dossier, env: { EXIGER_2FA: '0' },
+  dossierDonnees: dossier, env: { EXIGER_2FA: '0', SUPERVISION_ACTIVE: '0' },
   journal(texte) { code ??= /15 minutes\) : (\S+)/.exec(texte)?.[1]; },
 });
 try {
@@ -77,61 +81,88 @@ try {
   application.admin.listen(0, '127.0.0.1');
   await once(application.admin, 'listening');
   const origine = 'http://127.0.0.1:' + application.admin.address().port;
-  const session = application.auth.creerSession();
   for (const moteur of [chromium, webkit]) {
     const navigateur = await moteur.launch();
     try {
-      for (const viewport of [{ width: 402, height: 714 }, { width: 834, height: 1194 }, { width: 1440, height: 900 }]) {
+      for (const viewport of [{ width: 402, height: 714 }, { width: 834, height: 1194 }, { width: 1194, height: 834 }, { width: 1440, height: 900 }]) {
         for (const theme of ['light', 'dark']) {
+          const session = application.auth.creerSession();
           const contexte = await navigateur.newContext({ viewport, colorScheme: theme, hasTouch: true, reducedMotion: 'reduce' });
           try {
             await contexte.addCookies([{ name: application.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true }]);
             await contexte.route('**/*', (route) => new URL(route.request().url()).origin === origine ? route.continue() : route.abort());
             const page = await contexte.newPage();
+            page.setDefaultTimeout(9000);
             const erreurs = [];
             page.on('pageerror', (erreur) => erreurs.push(erreur.stack ?? erreur.message));
+            // La feuille de sécurité est couverte par sa propre recette ; elle pourrait intercepter l’ouverture de Réglages.
+            await page.route(origine + '/admin/api/prive/securite/nouveautes', route => route.fulfill({ status: 404 }));
             await page.route(origine + '/admin/api/prive/reseau', (route) => route.fulfill({ json: reseau }));
             await page.route(origine + '/admin/api/prive/atelier3d/**', (route) => route.fulfill({ json: { etat: 'indisponible' } }));
             await page.goto(origine + '/admin/');
+            await expect(page.locator('body.pret.session-ouverte')).toBeAttached();
             await expect(page.locator('body.sombre')).toHaveCount(theme === 'dark' ? 1 : 0);
-            const activer = (cible) => viewport.width < 1000 ? cible.tap() : cible.press('Enter');
-            const anomalies = await verifierApps(page, activer, viewport.width === 402);
+            const activer = (cible) => viewport.width < 1440 ? cible.tap() : cible.press('Enter');
+            // Les parcours Maison, Freebox et Atelier ont leurs propres recettes multi-formats.
+            const anomalies = viewport.width === 402 ? await verifierApps(page, activer, true) : [];
             const reglages = page.locator('#reglages[open]');
-            await page.locator('#dock [data-systeme="reglages"]').click();
-            await reglages.locator('[data-destination="apps"]').click();
-            await expect(reglages.getByRole('heading', { name: 'App Store d’Iportail' })).toBeVisible();
-            const rubrique = (name) => reglages.getByRole('group', { name: 'Rubriques de l’App Store' })
-              .getByRole('button', { name, exact: true });
-            const vedette = reglages.locator('[data-destination="vedette-guide"]');
+            const ouvrirApps = async () => {
+              await activer(page.locator('#dock [data-systeme="reglages"]'));
+              await activer(reglages.locator('[data-destination="apps"]'));
+              await expect(reglages.getByRole('heading', { name: 'Apps', exact: true })).toBeVisible();
+              await expect(reglages.getByRole('heading', { name: 'Apps installées', exact: true })).toBeVisible();
+            };
+            await ouvrirApps();
+            await expect(reglages.getByRole('group', { name: 'Rubriques de l’App Store' })).toHaveCount(0);
+            await expect(reglages.locator('[data-destination="app-xbox"]')).toBeVisible();
+            const boutique = reglages.getByRole('button', { name: /Ouvrir l’App Store/ });
+            const champ = reglages.getByRole('searchbox', { name: 'Rechercher dans les apps' });
+            await expect(boutique).toBeVisible();
+            const coteACote = await reglages.locator('.ios-gestion-apps').evaluate((n) => {
+              const outils = n.querySelector('.ios-apps-outils').getBoundingClientRect();
+              const liste = n.querySelector('.ios-apps-resultats').getBoundingClientRect();
+              return outils.right <= liste.left && Math.abs(outils.top - liste.top) <= 1;
+            });
+            assert.equal(coteACote, viewport.width >= 1194, 'panneaux côte à côte en paysage et sur bureau');
+            assert.ok(await reglages.locator('.ios-detail-contenu').evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
+            anomalies.push(...await mesurerCommandes(reglages.locator('.ios-gestion-apps button, .ios-gestion-apps input')));
+            if (captures) await page.screenshot({ animations: 'disabled', path: join(captures, `reglages-apps-${moteur.name()}-${viewport.width}-${theme}.png`) });
+
+            // Les raccourcis personnels restent recherchables et leurs placements modifiables depuis Réglages.
+            await champ.fill('Lien de recette');
+            const raccourci = reglages.locator('[data-destination="app-recette-raccourci"]');
+            await champ.press('ArrowDown');
+            await expect(raccourci).toBeFocused();
+            await activer(raccourci);
+            await expect(reglages.getByText('Placer dans le Dock', { exact: true })).toBeVisible();
+            await activer(reglages.locator('.ios-retour'));
+            await expect(raccourci).toBeFocused();
+            await expect(champ).toHaveValue('Lien de recette');
+            await champ.fill('guide');
+            await expect(reglages.locator('[data-destination="app-guide"]')).toHaveCount(0);
+            await expect(reglages.getByText('Aucun résultat.', { exact: true })).toBeVisible();
+            assert.ok(await reglages.locator('.ios-apps-resultats').evaluate(zone => [...zone.childNodes].every(n => n.nodeType === 1)));
+
+            // La découverte et l’installation se déroulent dans la vraie boutique.
+            await activer(boutique);
+            await expect(reglages).toBeHidden();
+            const appstore = page.locator('.appstore-fenetre[open]');
+            const vedette = appstore.locator('[data-destination="vedette-guide"]');
             await expect(vedette).toBeVisible();
             await activer(vedette);
-            const retour = reglages.locator('.ios-retour');
-            await expect(reglages.getByRole('heading', { name: 'Données et accès réseau' })).toBeVisible();
-            await activer(retour);
-            await expect(vedette).toBeFocused();
-            await activer(rubrique('Catégories'));
-            await reglages.getByLabel('Catégorie', { exact: true }).selectOption('Utilitaires');
-            await expect(reglages.locator('[data-destination="app-guide"]')).toBeVisible();
-            await expect(reglages.locator('[data-destination="app-xbox"]')).toHaveCount(0);
-            const libelleEntier = await rubrique('Nouveautés').evaluate((bouton) => {
-              const selection = document.createRange();
-              selection.selectNodeContents(bouton);
-              const lignes = [...selection.getClientRects()];
-              const cadre = bouton.getBoundingClientRect();
-              return lignes.length === 1 && lignes[0].left >= cadre.left && lignes[0].right <= cadre.right;
-            });
-            if (!libelleEntier) anomalies.push('App Store : Nouveautés doit tenir sur une ligne dans sa commande');
-            await activer(rubrique('Nouveautés'));
-            await expect(reglages.getByText('Le guide présente les rubriques du nouvel App Store.')).toBeVisible();
-            await activer(rubrique('Recherche'));
-            const champ = reglages.getByRole('searchbox', { name: 'Rechercher dans les apps' });
-            await expect(champ).toBeFocused();
+            await activer(appstore.getByRole('button', { name: 'Obtenir', exact: true }));
+            await expect(appstore.getByText('L’app Guide iPortail est installée et active.')).toBeVisible();
+            await activer(appstore.getByRole('button', { name: 'Accueil', exact: true }));
+            await expect(appstore).toBeHidden();
+
+            // Réglages retrouve l’app après l’installation et conserve sa fiche de gestion.
+            await ouvrirApps();
             await champ.fill('guide');
             const ligne = reglages.locator('[data-destination="app-guide"]');
             await champ.press('ArrowDown');
             await expect(ligne).toBeFocused();
             await activer(ligne);
-            await activer(reglages.getByRole('button', { name: 'Installer', exact: true }));
+            await expect(reglages.getByRole('heading', { name: 'Données et accès réseau' })).toBeVisible();
             await expect(reglages.getByRole('button', { name: 'Ouvrir', exact: true })).toBeVisible();
             const retrait = reglages.locator('[data-destination="desinstaller"]');
             await activer(retrait);
@@ -143,14 +174,10 @@ try {
             await activer(retrait);
             await activer(confirmation.getByRole('button', { name: 'Désinstaller' }));
             await expect(reglages.getByText('L’app Guide iPortail est désinstallée. Réglages et données conservés.')).toBeVisible();
-            await expect(reglages.getByRole('button', { name: 'Installer', exact: true })).toBeFocused();
-            await activer(retour);
-            await expect(ligne).toBeFocused();
-            await activer(rubrique('Installées'));
+            await activer(reglages.locator('.ios-retour'));
             await expect(ligne).toHaveCount(0);
-            await expect(reglages.locator('[data-destination="app-xbox"]')).toBeVisible();
-            assert.ok(await reglages.locator('.ios-detail-contenu').evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
-            anomalies.push(...await mesurerCommandes(reglages.locator('.cat-segmente button')));
+            await expect(champ).toBeFocused();
+            await expect(champ).toHaveValue('guide');
             assert.deepEqual(anomalies, [], JSON.stringify(anomalies));
             assert.deepEqual(erreurs, []);
             console.log(moteur.name(), viewport.width, theme, 'OK');

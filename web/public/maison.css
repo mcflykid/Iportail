@@ -18,12 +18,12 @@ body.reduire-animations.maison-ouverte #ecran { transition: none; }
 .maison-onglets button[aria-selected="true"] { background: var(--fond-carte, #fff); box-shadow: 0 2px 7px #0002; }
 .maison-contenu { margin: 0 auto; padding: 0 clamp(16px, 3vw, 44px) 42px; outline: none; }
 .maison-pieces { display: grid; gap: 30px; }
-.maison-piece h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 21px; font-weight: 700; }
+.maison-piece h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: calc(1.3125rem * var(--echelle-titres, .92)); font-weight: 700; }
 .maison-piece h2 svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
 .maison-grille-lumieres { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); gap: 14px; }
 .maison-lumiere { border: 1px solid #8e8e9324; border-radius: 22px; padding: 18px; background: color-mix(in srgb, var(--fond-carte, #fff) 72%, transparent); box-shadow: 0 3px 14px #0000000b; }
 .maison-lumiere-tete { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 10px; }
-.maison-lumiere h3 { margin: 0; font-size: 16px; font-weight: 650; }
+.maison-lumiere h3 { margin: 0; font-size: calc(1rem * var(--echelle-titres, .92)); font-weight: 650; }
 .maison-lumiere-etat { margin: 4px 0 0; color: var(--texte-secondaire, #777); font-size: 13px; }
 .maison-lumiere.etat-indisponible .maison-lumiere-etat { color: #dd891d; }
 .maison-bascule { flex: 0 0 46px; display: grid; place-items: center; width: 46px; height: 46px; border: 0; border-radius: 50%; color: #707077; background: #8e8e9320; cursor: pointer; }
@@ -141,7 +141,7 @@ body.reduire-animations button.maison-lumiere-corps::after { transition: none; }
 .maison-lumiere.etat-indisponible .maison-bascule { color: var(--erreur); opacity: 1; }
 .maison-lumiere:not(.etat-indisponible) .maison-lumiere-alerte,
 .maison-lumiere.etat-indisponible .maison-lumiere-ampoule { display: none; }
-.maison-lumiere h3 { font-size: 15px; font-weight: 600; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.maison-lumiere h3 { font-size: calc(0.9375rem * var(--echelle-titres, .92)); font-weight: 600; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .maison-lumiere-etat { margin-top: 2px; font-size: 13px; color: inherit; opacity: .62; }
 .maison-lumiere.etat-indisponible .maison-lumiere-etat { color: var(--erreur); opacity: 1; }
 body:is(.transparence-reduite, .contraste) .maison-lumiere:not(.etat-on) { background: var(--commande-opaque); backdrop-filter: none; }
@@ -170,7 +170,7 @@ button.maison-lumiere-corps { border-radius: 10px; }
 .maison-frise-segment.indisponible { fill: #cf7922; }
 .maison-mesures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
 .maison-mesure { min-width: 0; border: 1px solid #8e8e9330; border-radius: 20px; padding: 16px; background: var(--fond-carte, #fff); }
-.maison-mesure h2 { margin: 0 0 10px; font-size: 15px; }
+.maison-mesure h2 { margin: 0 0 10px; font-size: calc(0.9375rem * var(--echelle-titres, .92)); }
 .maison-mesure strong { font-size: 25px; font-variant-numeric: tabular-nums; }
 .maison-mesure :is(p, details) { font-size: 13px; }
 .maison-barres { width: 100%; max-height: 135px; display: block; color: #945309; fill: currentColor; margin-block: 10px 4px; }
@@ -216,7 +216,7 @@ body.sombre .maison-feuille {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   flex: none; min-height: 62px; padding: 6px 18px; border-bottom: 1px solid var(--feuille-trait);
 }
-.maison-feuille-entete h1 { margin: 0; font-size: 1.2em; line-height: 1.18; letter-spacing: -.02em; }
+.maison-feuille-entete h1 { margin: 0; font-size: calc(1.2em * var(--echelle-titres, .92)); line-height: 1.18; letter-spacing: -.02em; }
 .maison-feuille-corps, .maison-feuille-aidot { display: grid; align-content: start; gap: 22px; }
 .maison-feuille-corps { min-height: 0; padding: 18px; overflow: auto; scrollbar-width: thin; }
 .maison-feuille h2 {
@@ -243,6 +243,7 @@ body.sombre .maison-feuille {
 .maison-feuille fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .maison-feuille .maison-feuille-membres { margin-top: 6px; }
 .maison-feuille-membres legend { padding: 0 12px; color: var(--feuille-note); font-size: .84em; }
+.maison-feuille-piece legend { padding: 4px 12px; color: var(--feuille-note); font-size: .84em; }
 .maison-feuille-champs { display: flex; align-items: center; gap: 6px; }
 .maison-feuille input:not([type=checkbox]) {
   box-sizing: border-box; width: 12em; max-width: 53%; min-width: 0; min-height: 34px;
@@ -342,7 +343,7 @@ body.sombre .maison-detail-lampe { --detail-fond: #262429; --detail-texte: #fbf8
 .maison-detail-lampe::backdrop { background: #15132063; }
 body.transparence-reduite .maison-detail-lampe { background: var(--detail-fond); backdrop-filter: none; }
 .maison-detail-entete { position: relative; padding-inline-end: 48px; margin-bottom: 18px; }
-.maison-detail-entete h2 { margin: 0; font-size: clamp(20px, 4vw, 28px); overflow-wrap: anywhere; letter-spacing: -.025em; }
+.maison-detail-entete h2 { margin: 0; font-size: calc(clamp(1.25rem, 4vw, 1.75rem) * var(--echelle-titres, .92)); overflow-wrap: anywhere; letter-spacing: -.025em; }
 .maison-detail-etat { color: var(--detail-secondaire); margin: 5px 0 0; font-size: 14px; }
 .maison-detail-fermer {
   position: absolute; inset: 0 0 auto auto; display: grid; place-items: center; width: 42px; height: 42px; padding: 0;
@@ -382,7 +383,7 @@ body.transparence-reduite .maison-detail-lampe { background: var(--detail-fond);
 .maison-detail-message:empty { display: none; }
 
 .maison-activite-journal { display: grid; gap: 22px; }
-.maison-activite-jour h2 { margin: 0 0 9px; font-size: 17px; font-weight: 680; }
+.maison-activite-jour h2 { margin: 0 0 9px; font-size: calc(1.0625rem * var(--echelle-titres, .92)); font-weight: 680; }
 .maison-activite-liste { list-style: none; margin: 0; padding: 0; border-radius: 18px; overflow: hidden; background: #8e8e9313; }
 .maison-activite-ligne { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 58px; padding: 8px 14px; font-size: 15px; }
 .maison-activite-ligne + .maison-activite-ligne { border-top: 1px solid #8e8e9330; }
@@ -460,13 +461,13 @@ body .maison-fenetre.fenetre-plein-ecran { background: var(--ios-fond); }
   border-radius: 14px;
   background: var(--ios-groupe);
 }
-.maison-panneau-activite .maison-appletv h2 { font-size: 1rem; }
+.maison-panneau-activite .maison-appletv h2 { font-size: calc(1rem * var(--echelle-titres, .92)); }
 .maison-panneau-activite .maison-appletv-etat { white-space: normal; overflow-wrap: anywhere; }
-.maison-activite-jour h2 { font-size: 1.125rem; }
+.maison-activite-jour h2 { font-size: calc(1.125rem * var(--echelle-titres, .92)); }
 .maison-activite-ligne { font-size: 1rem; overflow-wrap: anywhere; }
 .maison-activite-ligne + .maison-activite-ligne { border-color: var(--ios-filet); }
 .maison-activite-ligne time { font-size: .875rem; }
-.maison-lumiere h3 { font-size: .9375rem; }
+.maison-lumiere h3 { font-size: calc(.9375rem * var(--echelle-titres, .92)); }
 .maison-lumiere-etat { font-size: .875rem; }
 body.texte-accessibilite .maison-lumiere h3 { display: block; overflow: visible; overflow-wrap: anywhere; }
 body.texte-accessibilite .maison-fenetre .maison-onglets { flex-wrap: wrap; }
@@ -503,7 +504,7 @@ body:is(.transparence-reduite, .contraste) .maison-fenetre .maison-onglets { bac
 .maison-accueil-lumieres .maison-lumiere-etat { overflow-wrap: anywhere; }
 .maison-accueil-lumieres .maison-lumiere-attente { position: static; }
 .maison-accueil [hidden] { display: none; }
-.maison-accueil h2 { margin: 0 0 8px 4px; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+.maison-accueil h2 { margin: 0 0 8px 4px; font-size: calc(1.0625rem * var(--echelle-titres, .92)); font-weight: 650; letter-spacing: -.01em; }
 .maison-resume, .maison-accueil-milieu, .maison-accueil-bas { display: grid; gap: 10px 16px; min-width: 0; }
 .maison-resume { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .maison-accueil-bloc { min-width: 0; }

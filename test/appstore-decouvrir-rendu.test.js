@@ -46,6 +46,7 @@ test('Découvrir et la fiche d’une app tiennent sur un écran en tablette et b
       // Nom entier et sur une seule ligne.
       coupes: apps.map((a) => a.querySelector('h3')).filter((h) => h.scrollWidth > h.clientWidth + 1
         || h.offsetHeight > 1.5 * parseFloat(getComputedStyle(h).lineHeight)).map((h) => h.textContent),
+      ciblesPastilles: [...c.querySelectorAll('button.appstore-pastille')].map((b) => [b.offsetWidth, b.offsetHeight]),
       sansDescription: apps.filter((a) => !a.querySelector('.appstore-app-texte p')?.textContent.trim()).length,
       hauteurApp: apps[0] && Math.round(apps[0].getBoundingClientRect().height / (d.getBoundingClientRect().width / d.offsetWidth)) };
   })()`);
@@ -70,6 +71,8 @@ test('Découvrir et la fiche d’une app tiennent sur un écran en tablette et b
     const installees = await mesurer();
     assert.ok(installees.apps > 0, `${ou} : apps installées affichées`);
     assert.deepEqual(installees.coupes, [], `${ou} : noms entiers dans Installées`);
+    assert.ok(installees.ciblesPastilles.length > 0 && installees.ciblesPastilles.every(([l, h]) => l >= 44 && h >= 44),
+      `${ou} : actions des apps installées de 44 × 44 px`);
     await evaluer("document.querySelector('.appstore-fenetre[open] [data-rubrique=\"decouvrir\"]').click()");
     await attendre("document.querySelectorAll('.appstore-fenetre[open] .appstore-rayons .appstore-app').length > 0", 'retour à Découvrir');
     // La fiche d’une app reste sur un écran.

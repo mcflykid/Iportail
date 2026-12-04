@@ -64,7 +64,10 @@ test('la première lecture après expiration sert les baies en cache pendant une
   const { appels, lire, avancer, suspendre } = scenario();
   assert.equal(minimumSource('/admin/api/prive/serveur/synology/baies'), 5_000);
   const ancien = await lire();
-  avancer(15_000);
+  avancer(4_999);
+  assert.deepEqual(await lire(), ancien);
+  assert.equal(appels.filter((api) => api === STOCKAGE).length, 1);
+  avancer(1);
   const terminer = suspendre();
   t.after(() => terminer(40));
   const abandon = Symbol('lecture bloquante');
@@ -75,7 +78,7 @@ test('la première lecture après expiration sert les baies en cache pendant une
 
   terminer(40);
   await setImmediate();
-  avancer(5_000);
+  avancer(1_000);
   assert.equal((await lire()).disques[0].temperature, 40);
   assert.equal(appels.filter((api) => api === STOCKAGE).length, 2);
   assert.equal(appels.filter((api) => api === 'login').length, 1);

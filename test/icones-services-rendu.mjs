@@ -81,6 +81,8 @@ try {
             await ctx.route('**/*', route => route.request().url().startsWith(origine + '/') ? route.continue() : route.abort());
             const page = await ctx.newPage();
             page.setDefaultTimeout(9500);
+            await page.addLocatorHandler(page.locator('dialog.nouveautes-feuille[open]'),
+              feuille => feuille.getByRole('button', { name: 'J’ai vu' }).click());
             await page.route('**/admin/api/prive/conteneurs', route => route.fulfill({
               json: { elements: ['filebrowser', 'cloudflared', 'gluetun'].map(nom => ({ nom, etat: 'running' })) }
             }));
@@ -94,7 +96,14 @@ try {
             await chargement(page, '.bibliotheque .tuile img[data-icone-app]', 'plex' + suffixe);
             await page.locator('#pages').evaluate(p => { p.scrollLeft = 0; });
             const ouverture = page.locator('#ouvrir-recherche');
-            if (touch) await ouverture.tap(); else { await ouverture.focus(); await page.keyboard.press('/'); }
+            if (touch) {
+              await ouverture.tap();
+            } else {
+              // Déclenche le traitement de la feuille avant le raccourci clavier, sans clic.
+              await ouverture.click({ trial: true });
+              await ouverture.focus();
+              await page.keyboard.press('/');
+            }
             const recherche = page.getByRole('dialog', { name: 'Recherche rapide' });
             await recherche.locator('input').fill('Seerr');
             await chargement(page, '.recherche-resultats img[data-icone-app]', 'seerr' + suffixe);

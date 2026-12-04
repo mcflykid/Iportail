@@ -14,6 +14,7 @@ MODULES = {
     'playstation': ('python3', 'py3-pip'),
     'appletv': ('python3', 'py3-pip', 'libffi'),
     'atelier3d': ('python3', 'py3-pip', 'libffi', 'libstdc++', 'openssl'),
+    'camera': ('ffmpeg', 'openssl'),
 }
 
 
@@ -57,6 +58,8 @@ def lister_paquets(architecture):
 
         def ajouter(dependance):
             nom = re.split(r'[<>=~]', dependance, maxsplit=1)[0]
+            if nom == '/bin/sh':  # Déjà fourni par BusyBox dans node:22-alpine.
+                return
             if nom.startswith('!'):
                 return
             candidats = [paquets[nom]] if nom in paquets else virtuels.get(nom, [])

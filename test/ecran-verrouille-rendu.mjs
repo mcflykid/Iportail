@@ -53,7 +53,8 @@ try {
     page.on('pageerror', (e) => erreurs.push(String(e)));
     await page.goto(origine);
     await page.locator('#bouton-centre-controle:not([hidden])').waitFor();
-    await page.locator('#bouton-notifications .badge-notifications').waitFor();
+    await page.getByRole('button', { name: /Centre de notifications.*2 non lues/ }).waitFor();
+    assert.equal(await page.locator('#bouton-notifications .badge-notifications').count(), 0);
     return { ctx, page, erreurs };
   }
   const verrou = (page) => page.locator('#ecran-verrouille[open]');
@@ -169,6 +170,12 @@ try {
         assert.equal((await dispositionPrivee(page)).status(), 423);
         await ev.locator('.ev-widget').nth(3).waitFor();
         await ev.locator('.ev-inline').getByText('Une actualité publique fictive').waitFor();
+        const titreActualites = ev.locator('.ev-widget-titre').filter({ hasText: 'Actualités' });
+        const heure = ev.locator('.ev-widget-heure');
+        await titreActualites.waitFor();
+        const tailleTexte = (element) => parseFloat(getComputedStyle(element).fontSize);
+        assert.ok(await titreActualites.evaluate(tailleTexte) < await heure.evaluate(tailleTexte),
+          'le titre Actualités laisse la place aux mesures sur le verrou');
         assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('iportail-verrou-widgets'))),
           ['actualites', 'actualites', 'calendrier', 'horloge', 'meteo']);
         if (!tactile) {

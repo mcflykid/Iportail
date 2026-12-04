@@ -94,7 +94,7 @@ export function animerFermeture(fenetre, cible) {
 
 // La fenêtre reste un dialogue natif. Réduire libère sa couche modale, mais conserve son contenu.
 export function equiperFenetre(fenetre, barre, { id, titre, systeme, privee = false, conserver = true,
-  parent, rappel, autorise = () => true, avantFermer = () => true, surVisibilite = () => {}, source = document.activeElement, ouvrir = true } = {}) {
+  parent, rappel, focusInitial, autorise = () => true, avantFermer = () => true, surVisibilite = () => {}, source = document.activeElement, ouvrir = true } = {}) {
   const cle = 'nexus-fenetre-' + id;
   const iconeDock = () => systeme && document.querySelector(`#dock [data-systeme="${systeme}"] .tuile`);
   const origine = () => source?.isConnected && source !== document.body ? source.closest('.app')?.querySelector('.tuile') || source : iconeDock();
@@ -249,6 +249,14 @@ export function equiperFenetre(fenetre, barre, { id, titre, systeme, privee = fa
     ouvertes.add(fiche);
     animationEntree = depuisIcone(origine(), fenetre);
     accueil.showPopover?.();
+    if (modePlein && barre && (focusInitial || !document.activeElement?.hasAttribute('autofocus'))) {
+      // La croix peut disparaître en plein écran. Poser le focus sur un élément qui survit au premier rendu.
+      const cible = focusInitial ?? barre.querySelector('h1') ?? fenetre.querySelector('h1');
+      if (cible) {
+        if (!focusInitial && !cible.hasAttribute('tabindex')) cible.setAttribute('tabindex', '-1');
+        cible.focus({ preventScroll: true });
+      }
+    }
   }
 
   async function finir(minimiser) {

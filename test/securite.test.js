@@ -113,12 +113,14 @@ test('les erreurs des fournisseurs publics gardent leurs détails hors des répo
     assert.ok(autres.every((rep) => rep.status === statut));
     await Promise.all(autres.map((rep) => rep.json()));
   }
-  assert.equal(pannes.filter(message => /^\[(medias|sources)\]/.test(message)).some(message => message.includes(marqueur)), false);
-  assert.deepEqual(pannes.filter(message => /^\[(medias|sources)\]/.test(message)), [
+  assert.equal(pannes.some(message => message.includes(marqueur)), false);
+  assert.deepEqual(pannes.filter(message => /^\[medias\]/.test(message)), [
     '[medias] recents : indisponible',
-    '[sources] lecture : indisponible',
     '[medias] image : indisponible',
   ]);
+  const lectures = pannes.filter(message => message.includes('[widgets] widget_lecture'));
+  assert.equal(lectures.length, 1, 'les onze pannes identiques donnent une seule ligne');
+  assert.match(lectures[0], /lecture · \d+ ms · échec · widget_indisponible/);
 });
 
 test('installation : mauvais code et mot de passe trop court refusés', async () => {

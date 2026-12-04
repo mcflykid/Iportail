@@ -179,7 +179,12 @@ export function creerEnergieMaison({ dossier, env, coffre, lireLampes, lirePuiss
       puissanceMax: linky.puissanceMax ?? null } : null;
     const joursMaisonLocal = jours(donnees?.maison).filter((j) => j.date >= jourDe(horloge() - 1100 * JOUR));
     const maisonHistorique = joursMaisonLocal.length ? { watts: null, source: 'historique', jours: joursMaisonLocal } : null;
-    return { aujourdhui, lampes: Object.values(donnees?.lampes ?? {}).map((l) => ({ id: l.id, nom: l.nom, prise: l.prise, jours: jours(l) })),
+    // Une lecture de lampe seule n’est pas une mesure d’énergie : état confirmé ou capteur numérique requis.
+    const datesMesures = Object.values(donnees?.lampes ?? {})
+      .filter((l) => ['on', 'off'].includes(l.dernier?.etat) || Number.isFinite(l.dernier?.capteur?.valeur))
+      .map((l) => l.dernier?.t).filter(Number.isFinite);
+    return { aujourdhui, dateDernierReleve: datesMesures.length ? Math.max(...datesMesures) : null,
+      lampes: Object.values(donnees?.lampes ?? {}).map((l) => ({ id: l.id, nom: l.nom, prise: l.prise, jours: jours(l) })),
       maison: maisonLinky ?? maisonHistorique };
   }
   return { relever, lire,

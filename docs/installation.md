@@ -2,39 +2,60 @@
 
 ## Installer une image publiée
 
-Téléchargez `compose.yaml` dans les fichiers de la release et placez-le dans un dossier dédié. Ce fichier contient la référence exacte de l’image, digest compris. Utilisez Docker Compose 2.24 ou plus récent. Si le registre est privé, connectez-vous d’abord à ce registre avec un compte qui peut lire l’image. La release fournit aussi deux surcharges facultatives : `compose.reseau-media.yaml` pour joindre un réseau Docker existant, et `compose.docker.yaml` pour activer le proxy Docker dédié. Le proxy utilise la même image et le même digest que le portail ; aucun Dockerfile local n’est nécessaire.
+Téléchargez les trois fichiers `compose.yaml`, `compose.fichiers.yaml` et `iportail.env.exemple` joints à la version souhaitée et placez-les dans un dossier dédié. `compose.yaml` contient la référence exacte de l’image, digest compris. Les deux autres fichiers servent au raccordement facultatif de Fichiers. Avec Docker Compose 2.24 ou plus récent, lancez depuis ce dossier :
 
 ```sh
-docker compose pull
-docker compose up -d --no-build --pull never
+docker compose up -d
 docker compose exec portail node outils/diagnostic-installation.mjs unique
 ```
 
+Le démarrage standard utilise un volume pour les données et le port local 8081. Les options HTTPS, réseau média, supervision Linux et lecture Docker sont commentées dans ce même fichier. Pour en activer une, ouvrez le fichier dans un éditeur et supprimez le préfixe correspondant **au début de toutes ses lignes**, espace suivant le mot compris. Conservez l’indentation après ce préfixe. Plusieurs options peuvent être activées ensemble. Avant de mettre à jour une installation personnalisée, repérez les options actives et réactivez-les dans le fichier de la nouvelle version, dans le même dossier. Le [raccordement de Fichiers](#raccorder-le-dossier-de-lapp-fichiers) se configure dans le `.env` du projet.
+
 Ouvrez l’administration sur `http://localhost:8081/admin/`, puis [terminez l’assistant et activez le second facteur](#saisir-le-code-et-activer-la-double-authentification). Pour apporter vos accès et réglages depuis une autre installation, [importez votre coffre](#réinstaller-depuis-un-export-du-coffre).
+
+Avec `COOKIE_SECURE=1`, l’assistant exige HTTPS. Ouvrez `/admin/` sur l’[adresse HTTPS de votre profil](#profil-https-avec-caddy). Sur HTTP, Iportail affiche le prérequis et le lien du profil HTTPS fourni. Avec un proxy personnalisé, vérifiez l’adresse du proxy autorisé et la transmission du protocole HTTPS.
 
 Pour faire un essai à côté d’une installation existante, utilisez un autre dossier ou un autre nom de projet et renseignez un port disponible via `PORTAIL_PORT_ADMIN`. Ouvrez une instance via `localhost` et l’autre via `127.0.0.1` pour séparer leurs sessions. Le navigateur partage les cookies entre les ports d’un même hôte. Gardez le même dossier et le même projet lors des mises à jour de cette instance pour retrouver son volume.
 
 ### Réinstaller avec un réseau média existant
 
-Une réinstallation standard conserve le réseau Compose par défaut. Si Iportail doit aussi joindre les conteneurs média, placez `compose.reseau-media.yaml` à côté du Compose de la release et créez un fichier `.env` local contenant le nom exact du réseau externe :
+Pour joindre un réseau Docker existant, retirez le préfixe `# MEDIA ` dans `compose.yaml`. Dans le même dossier, créez un fichier `.env` et indiquez le nom du réseau :
 
 ```dotenv
 IPORTAIL_RESEAU_MEDIA=reseau-media
 ```
 
-Le réseau doit déjà exister. Vérifiez la configuration fusionnée, puis démarrez l’instance avec les deux fichiers :
+Le réseau doit déjà exister. Cette option conserve le réseau par défaut et ajoute le réseau indiqué. Appliquez la configuration avec ces commandes :
 
 ```sh
-docker compose -f compose.yaml -f compose.reseau-media.yaml config --quiet
-docker compose -f compose.yaml -f compose.reseau-media.yaml pull
-docker compose -f compose.yaml -f compose.reseau-media.yaml up -d --no-build --pull never
+docker compose config --quiet
+docker compose up -d
 ```
-
-L’overlay conserve explicitement `default` et ajoute uniquement le réseau externe indiqué par `IPORTAIL_RESEAU_MEDIA`. Sans cette surcharge, l’installation garde le réseau Compose standard.
 
 Le [gabarit `compose.image.yaml`](../compose.image.yaml) sert aussi à tester une image privée ou locale. Renseignez `IPORTAIL_IMAGE` avant son utilisation et précisez `-f compose.image.yaml` dans les commandes Compose.
 
 Pour autoriser des origines d’intégration sur cette instance, créez un fichier facultatif `iportail.env` à côté du Compose. Par exemple, `QBITTORRENT_URL_ORIGINES=https://qbittorrent.example.test` autorise cette adresse. Importez ensuite les accès dans le coffre. Gardez ce fichier dans le dossier privé de l’installation.
+
+### Installer avec un domaine HTTPS
+
+Retirez le préfixe `# HTTPS ` dans `compose.yaml`. Renseignez `IPORTAIL_DOMAINE=portail.example.test` dans le fichier `.env` de Compose, avec votre nom DNS complet et sans schéma ni port. Le nom doit pointer vers le serveur Docker et les ports TCP 80 et 443 doivent être disponibles et accessibles pour que Caddy obtienne et renouvelle le certificat public. Utilisez Docker Compose 2.24.4 ou plus récent et Docker Engine 28 ou plus récent avec la publication de ports standard, afin de réserver le port opérateur à la boucle locale. [Documentation Docker sur la publication des ports](https://docs.docker.com/engine/network/port-publishing/).
+
+```sh
+docker compose config --quiet
+docker compose up -d
+```
+
+Sur l’ordinateur qui exécute Docker, ouvrez `https://localhost:8443/admin/`. Le canal opérateur est publié sur la boucle locale et utilise l’autorité locale de Caddy. Importez son certificat public dans le magasin de confiance du navigateur de l’opérateur. Il se trouve dans le conteneur `proxy` à `/data/caddy/pki/authorities/local/root.crt`. Récupérez le code par `docker compose exec portail cat /donnees/code-installation`, puis confirmez le second facteur dans l’assistant.
+
+Dès la confirmation, visitez votre domaine HTTPS et connectez-vous depuis **Réglages** et la carte **Visiteur**. L’accueil reste accessible sans compte aux autres visiteurs. Le proxy vérifie la session avant de servir l’interface d’administration sur le domaine et réserve l’assistant et ses actions au canal opérateur, y compris si le volume est réinitialisé.
+
+| Symptôme | Vérification |
+| --- | --- |
+| Compose indique `Renseigner le nom DNS HTTPS dans .env` | Ajoutez la variable `IPORTAIL_DOMAINE` dans le dossier de l’installation. |
+| Le service `proxy` s’arrête avec un message sur le nom DNS | Retirez le schéma, le port ou le chemin de `IPORTAIL_DOMAINE`. |
+| Le navigateur refuse le certificat du domaine | Vérifiez le DNS et l’accès aux ports 80 et 443, puis consultez les journaux de `proxy`. Pour le nom local `localhost:8443`, vérifiez la confiance dans l’autorité locale. |
+| `GET /admin/api/etat` sur le domaine répond `403` ou `502` | Un `403` invite à vérifier le `Host` et le pair du proxy vus par Iportail. Un `502` invite à vérifier que `portail` écoute et reste joignable sur le réseau de transit. |
+| `/admin/` sur le domaine répond `401` | Ouvrez d’abord l’accueil `/` et connectez-vous. Sur un volume vierge, utilisez l’URL opérateur en HTTPS. |
 
 ## Démarrer sur cet ordinateur
 
@@ -68,25 +89,35 @@ docker compose logs --tail=100 portail
 docker compose logs --since=15m --follow portail
 ```
 
-Les diagnostics techniques portent une date UTC et un niveau. Le journal de sécurité consultable dans Réglages garde son propre historique.
+Le processus Iportail écrit un objet JSON par ligne. Chaque événement contient `date` (UTC au format ISO 8601), `niveau`, `id`, `version`, `role`, `phase` et `message`. Les collectes instrumentées peuvent ajouter un identifiant d’`integration` issu d’une liste fixe. Le journal de sécurité consultable dans Réglages garde son propre historique.
 
-| Événement | Que vérifier |
+| Niveau | Flux | Usage |
+| --- | --- | --- |
+| `INFO` | `stdout` | Étapes et changements d’état. |
+| `DETAIL` | `stdout` | Étapes supplémentaires, avec `IPORTAIL_LOG_DETAIL=1`. |
+| `AVERTISSEMENT` | `stderr` | Fonctionnement dégradé ou opération refusée. |
+| `ERREUR` | `stderr` | Démarrage interrompu. |
+
+| Identifiant | Que vérifier |
 | --- | --- |
-| `[demarrage]` | La version, le rôle et la confirmation de mise en service. |
-| `[volume]` | En cas de refus, vérifiez le montage, les droits du compte du conteneur et qu’aucune autre instance n’utilise le même volume en écriture. |
-| `[coffre]` | Si le coffre est indisponible, vérifiez la présence de la clé d’origine et l’intégrité du volume restauré. Conservez une copie avant toute opération de récupération. |
-| `coffre_import_applique`, `coffre_conflit`, `coffre_operation_refusee` | Consultez le résultat de la vérification ou de la restauration dans Coffre et transfert. |
-| `widget_dns` | Vérifiez la résolution des noms depuis le conteneur et les réseaux Docker raccordés. |
-| `widget_reseau`, `widget_delai` | Vérifiez le port, la connectivité et le temps de réponse du service. |
-| `widget_tls_expire`, `widget_tls_refuse`, `widget_acces_refuse` | Vérifiez l’horloge, le certificat ou les droits de l’accès indiqué. |
-| `mqtt_materiel_absent`, `mqtt_materiel_invalide` | Vérifiez l’installation du matériel client dans Atelier 3D ou le montage des fichiers MQTT. |
-| `mqtt_tls_refuse` | Le matériel a été chargé, mais la négociation a échoué. Vérifiez la date de l’hôte et le lot de certificats. |
-| `mqtt_broker_refuse` | Le broker a refusé la connexion ou les abonnements. Vérifiez l’association du compte et les accès de l’Atelier. |
-| `mqtt_telemetrie_perdue` | Lors d’une lecture Atelier, l’abonnement est actif et cinq minutes se sont écoulées sans rapport utile pendant une impression. Vérifiez que l’imprimante est en ligne et que le flux reprend. |
+| `demarrage`, `ecoute_attendue`, `public_disponible`, `admin_disponible`, `arret_termine` | Suivez la progression de la mise en service puis la fermeture des écoutes. |
+| `proxy_configuration_refusee`, `proxy_requete_refusee` | Vérifiez les pairs et hôtes admis, le cookie Secure et la double authentification. |
+| `volume_inaccessible`, `volume_preparation_requise` | Vérifiez le montage, les droits et le verrou. Terminez la préparation du rangement v1 si elle est requise. |
+| `migration_verification`, `migration_application`, `migration_terminee` | Suivez le contrôle et l’application des reprises locales. |
+| `migration_degradee`, `migration_bloquee`, `coffre_indisponible` | Vérifiez le volume, la clé d’origine et l’intégrité du coffre. Conservez une copie avant toute récupération. |
+| `coffre_verification`, `coffre_application`, `coffre_import_applique`, `coffre_conflit`, `coffre_operation_refusee` | Suivez les étapes de l’import et consultez le résultat dans Coffre et transfert. |
+| `widget_dns`, `widget_reseau`, `widget_delai` | Vérifiez la résolution, le port, la connectivité et le temps de réponse depuis le conteneur. |
+| `widget_tls_expire`, `widget_tls_refuse`, `widget_acces_refuse` | Vérifiez l’horloge, le certificat ou les droits de l’intégration. |
+| `mqtt_materiel_absent`, `mqtt_materiel_invalide` | Vérifiez le matériel client dans Atelier 3D ou le montage des fichiers MQTT. |
+| `mqtt_tls_expire`, `mqtt_tls_pas_encore_valide`, `mqtt_tls_chaine`, `mqtt_tls_nom`, `mqtt_tls_refuse` | Vérifiez selon la cause les dates du certificat, l’horloge, les intermédiaires, l’autorité de confiance ou le nom certifié du broker. |
+| `mqtt_broker_refuse` | Vérifiez l’association du compte et les accès de l’Atelier. |
+| `mqtt_telemetrie_perdue`, `mqtt_connexion_retablie` | Vérifiez que l’imprimante est en ligne et que les rapports reprennent après le réabonnement. |
 
-Pour afficher aussi les étapes détaillées, définissez `IPORTAIL_LOG_DETAIL=1` dans l’environnement du processus. Avec Compose, ajoutez-le à la section `environment` du service `portail` dans votre surcharge locale et recréez le conteneur avec cette surcharge. Un fichier `.env` Compose sert à l’interpolation et ne transmet la valeur au processus que si la configuration l’utilise. Vous pouvez retirer la variable et recréer le service après le diagnostic. Les événements Atelier sont limités à une occurrence par code toutes les cinq minutes, même si le lecteur Python redémarre.
+Pour le mode détaillé, transmettez `IPORTAIL_LOG_DETAIL=1` au service `portail` dans votre surcharge Compose et recréez le conteneur. Le fichier `.env` sert à l’interpolation Compose. La configuration doit transmettre la variable au processus. Retirez la variable et recréez le service après le diagnostic.
 
-Docker gère la rétention. Vous pouvez définir le pilote `local` et un plafond dans votre surcharge Compose, par exemple trois fichiers de 10 Mio par conteneur.
+Le journal technique est limité à 1 Kio par événement. Un même événement standard est émis au plus une fois par minute. Les causes persistantes des collectes instrumentées sont limitées à une occurrence par cause et intégration toutes les dix minutes. Le lecteur Atelier est limité à une occurrence par code toutes les cinq minutes, même s’il redémarre. Les événements emploient des libellés prédéfinis et les sorties libres des dépendances restent hors de ce journal, y compris en mode détaillé.
+
+Docker gère la rétention. Vous pouvez définir le pilote `local` et un plafond dans la section `logging` du service `portail` de votre `compose.yaml`, par exemple trois fichiers de 10 Mio par conteneur.
 
 ```yaml
 services:
@@ -98,14 +129,16 @@ services:
         max-file: "3"
 ```
 
-Appliquez la surcharge en recréant le conteneur. Le volume de données reste monté et le nouveau pilote gère les journaux du nouveau conteneur. Consultez-les avec [`docker compose logs`](https://docs.docker.com/reference/cli/docker/compose/logs/) et réglez leur conservation selon la [documentation du pilote `local`](https://docs.docker.com/engine/logging/drivers/local/).
+Appliquez ce réglage avec `docker compose up -d`. Le volume de données reste monté et le nouveau pilote gère les journaux du nouveau conteneur. Consultez-les avec [`docker compose logs`](https://docs.docker.com/reference/cli/docker/compose/logs/) et réglez leur conservation selon la [documentation du pilote `local`](https://docs.docker.com/engine/logging/drivers/local/).
 
 ### Créer le compte
 
-Récupérez le code temporaire sur l’ordinateur qui fait tourner Iportail. Suivez l’indication de l’écran d’installation.
+Sur un volume neuf, l’opérateur autorise la création du premier compte en récupérant le code temporaire sur l’ordinateur qui fait tourner Iportail. Le fichier est privé et les journaux de production ne contiennent pas le code.
 
 - Avec `npm run dev`, lisez le fichier `data/runtime/code-installation` ou le fichier `code-installation` dans le dossier défini par `DATA_DIR`.
-- Avec Docker Compose, lisez le fichier protégé dans le volume avec `docker compose exec portail cat /donnees/code-installation`. Sur les versions antérieures qui consignent le code au démarrage, utilisez `docker compose logs portail`.
+- Avec Docker Compose, lisez le fichier protégé dans le volume avec `docker compose exec portail cat /donnees/code-installation`. Avec le profil Caddy du dépôt, utilisez `docker compose -f compose.https.yaml exec portail cat /donnees/code-installation`.
+
+Un seul code est valide à la fois, pendant 15 minutes. Après expiration, la première tentative de saisie renouvelle le fichier. Relisez-le pour récupérer le nouveau code. La confirmation du second facteur invalide le code d’installation et retire son fichier.
 
 #### Saisir le code et activer la double authentification
 
@@ -113,13 +146,28 @@ Récupérez le code temporaire sur l’ordinateur qui fait tourner Iportail. Sui
 2. Ajoutez la clé fournie par l’assistant à votre application d’authentification, puis saisissez le code à six chiffres. Conservez les codes de secours en lieu sûr. Chaque code de secours est utilisable une fois.
 3. Retournez à l’accueil, ouvrez Réglages, choisissez la carte Visiteur et connectez-vous. Configurez les intégrations nécessaires dans Réglages. Le portail fonctionne sur une machine dépourvue de NAS, de domotique et de lecteurs multimédias.
 
-Si l’installation ne s’ouvre pas, vérifiez l’URL, le port et la liste `HOTES_ADMIN`. Si le code a expiré ou si vous avez fermé l’assistant avant la confirmation du second facteur, relancez `npm run dev` ou redémarrez le conteneur avec `docker compose restart portail` pour renouveler le code. Évitez les captures de l’assistant pendant l’affichage de la clé et des codes de secours.
+Si l’installation ne s’ouvre pas, vérifiez l’URL, le port et la liste `HOTES_ADMIN`. Si vous avez fermé l’assistant avant la confirmation du second facteur, relancez `npm run dev` ou redémarrez le conteneur avec `docker compose restart portail`, puis relisez le code. Évitez les captures de l’assistant pendant l’affichage de la clé et des codes de secours.
 
 ### Conserver les données
 
 Compose conserve les données dans le volume nommé `donnees-portail`. Sauvegardez ce volume dans un emplacement protégé. Il contient les comptes, les réglages et les secrets des intégrations. Arrêtez la seule instance qui écrit pendant une sauvegarde à froid ou une restauration. `docker compose down` arrête le service et garde le volume. L’option `-v` supprime les données du volume.
 
 Pour sélectionner une intégration qui lit un dossier, déclarez un volume dédié et le chemin **dans** le conteneur. Les chemins de l’hôte et ceux du conteneur appartiennent à deux espaces distincts. Le service Fichiers a besoin de droits d’écriture dans son volume utilisateur. Pour une source de supervision, utiliser un montage en lecture seule limité aux données nécessaires.
+
+### Raccorder le dossier de l’app Fichiers
+
+Choisissez sur l’hôte le dossier que Fichiers doit ouvrir. Pour retrouver les fichiers d’une ancienne installation, utilisez son dossier partagé d’origine. Pour démarrer avec un partage vide, créez un dossier `partage` à côté de `compose.yaml` avec `mkdir -p partage`. Le processus du portail (UID et GID 1000 dans l’image) doit pouvoir y lire, créer et renommer des fichiers.
+
+Pour une première installation, copiez `iportail.env.exemple` en `.env` dans le dossier du Compose. Renseignez `IPORTAIL_DOSSIER_FICHIERS` avec le chemin du dossier partagé dédié. Une valeur vide démarre le portail sans partage. Avec un chemin renseigné, le modèle charge `compose.fichiers.yaml`. Le montage exige que ce dossier existe déjà.
+
+Si votre `.env` existe déjà, conservez-le et ajoutez les lignes du modèle qui lui manquent. Si vous avez déjà défini `COMPOSE_FILE`, gardez votre liste de fichiers et votre séparateur, puis ajoutez `compose.fichiers.yaml` en dernier lorsque vous activez le partage. Si vous sélectionnez vos fichiers avec `-f` en ligne de commande, ajoutez de même `-f compose.fichiers.yaml` à vos commandes de validation et de démarrage.
+
+```sh
+docker compose config --quiet
+docker compose up -d
+```
+
+Ouvrez **Fichiers → Partage**. Un partage vide affiche **« Partage » est vide** et propose la création d’un dossier. Avec un dossier existant, vérifiez qu’un fichier connu est visible. Conservez le `.env` et le dossier partagé lors des mises à jour; sauvegardez ce dossier séparément du coffre et du volume du portail.
 
 ### Quota et réserve de Fichiers
 
@@ -132,9 +180,9 @@ Fichiers limite les envois, les copies et les modifications de texte à une écr
 3. Dans **Réglages → Sécurité → Coffre**, choisissez l’archive et saisissez le mot de passe de l’installation cible et la phrase de l’archive. Sélectionnez **Vérifier le fichier**. Vérifiez la liste des valeurs à restaurer.
 4. Si l’aperçu indique un conflit, corrigez la configuration cible ou utilisez un volume neuf. L’import protège les valeurs déjà configurées. Pour le catalogue, un état créé automatiquement au premier démarrage peut être remplacé. Pour confirmer, ressaisissez le mot de passe et la phrase, puis sélectionnez **Restaurer le coffre**. Redémarrez Iportail et vérifiez les intégrations restaurées.
 
-Après l’import, vérifiez l’accessibilité des adresses **depuis le conteneur**. Si une adresse utilise un nom de service Docker, raccordez Iportail au réseau qui publie cet alias avec une surcharge Compose locale, ou renseignez une adresse LAN résoluble et accessible depuis le conteneur. Un accès approuvé dans le coffre autorise l’origine. La résolution du nom et la connexion restent nécessaires.
+Après l’import, vérifiez l’accessibilité des adresses **depuis le conteneur**. Si une adresse utilise un nom de service Docker, raccordez Iportail au réseau qui publie cet alias avec l’option `MEDIA` du fichier `compose.yaml`, ou renseignez une adresse LAN résoluble et accessible depuis le conteneur. Un accès approuvé dans le coffre autorise l’origine. La résolution du nom et la connexion restent nécessaires.
 
-Les widgets de conteneurs utilisent le [proxy Docker en lecture seule](#lecture-de-docker). Ajoutez la surcharge du proxy à la nouvelle installation, même après un import réussi. Si Synology utilise une empreinte de certificat approuvée localement, reprenez aussi `SYNOLOGY_CERT_SHA256` dans la configuration du conteneur après vérification du certificat.
+Les widgets de conteneurs utilisent le [proxy Docker en lecture seule](#lecture-de-docker). Activez l’option `DOCKER` dans le fichier de la nouvelle installation, même après un import réussi. Si Synology utilise une empreinte de certificat approuvée localement, reprenez aussi `SYNOLOGY_CERT_SHA256` dans la configuration du conteneur après vérification du certificat.
 
 L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières, favoris, styles et liens Fichiers repris dans le coffre sont inclus, ainsi que la disposition courante et le texte des mentions légales. Réinstallez les modules nécessaires aux placements et rendez leurs montages disponibles. Remontez les médias Fichiers à la racine configurée sur la cible afin de retrouver les liens. L’export dans Réglages exclut le compte administrateur et l’import y garde le compte de l’installation cible. L’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
 
@@ -212,6 +260,8 @@ Démarrer le profil avec `docker compose -f compose.https.yaml up --build -d`, p
 
 Le portail exige une double authentification et un cookie Secure. Il accepte les requêtes administratives de l’adresse du proxy sur le réseau de transit, avec le `Host` configuré, port inclus. Le contrôle utilise le pair TCP. Seule la sonde de santé peut passer par la boucle locale du portail. Pour employer un autre nom, renseigner `IPORTAIL_ADMIN_HOTE` avec le nom DNS attendu, sans port. Réserver la publication du proxy au réseau d’administration. Utiliser une instance `ROLE=public` distincte pour le site Internet.
 
+Si l’assistant affiche « HTTPS requis » alors que l’adresse commence par `https://`, vérifiez que le proxy transmet `X-Forwarded-Proto: https` après terminaison TLS et que son adresse figure dans `PROXY_AUTORISES` avec `TRUST_PROXY=1`. Le proxy doit fixer cet en-tête d’après la connexion qu’il reçoit.
+
 ## Paramètres
 
 La [référence des variables d’environnement](variables-environnement.md) indique leur portée et leurs valeurs par défaut. L’image et les intégrations disponibles dépendent des modules livrés dans la copie du dépôt.
@@ -244,37 +294,21 @@ Si les adresses de ces services sont enregistrées dans le coffre, autoriser leu
 
 ## Joindre des services sur un autre réseau Docker
 
-Si le Compose standard utilise son réseau par défaut, gardez ce réseau et ajoutez celui de vos intégrations dans une surcharge locale. Déclarez le nom du réseau existant dans `IPORTAIL_RESEAU_MEDIA`. Pour un profil qui déclare déjà un réseau de proxy, gardez aussi ce réseau dans le service.
-
-```yaml
-services:
-  portail:
-    networks:
-      default: {}
-      medias: {}
-
-networks:
-  medias:
-    external: true
-    name: ${IPORTAIL_RESEAU_MEDIA:?Renseigner le nom du réseau existant}
-```
-
-Utilisez les mêmes fichiers de composition pour vérifier la configuration et recréer le service. Le nom importé doit être un alias disponible sur le réseau choisi. [Réseaux Compose](https://docs.docker.com/reference/compose-file/networks/)
+Activez l’[option de réseau média](#réinstaller-avec-un-réseau-média-existant) dans le fichier téléchargé et indiquez le réseau des intégrations. Le nom de service enregistré dans le coffre doit correspondre à un alias disponible sur ce réseau. [Réseaux Compose](https://docs.docker.com/reference/compose-file/networks/)
 
 ## Lire les mesures de l’hôte Linux
 
-Ajoutez le fichier `compose.supervision-hote.yaml` de la release aux fichiers Compose utilisés pour démarrer Iportail. Il active la collecte et monte en lecture seule les sources Linux nécessaires au CPU, à la mémoire, au réseau et aux disques. Les historiques sont accumulés dans le volume Iportail. La première mesure de débit nécessite deux relevés.
+Dans le `compose.yaml` téléchargé, retirez le préfixe `# HOTE `, vérifiez avec `docker compose config --quiet` puis lancez `docker compose up -d`. Cette option active la collecte et monte en lecture seule les sources Linux nécessaires au CPU, à la mémoire, au réseau et aux disques. Les historiques sont accumulés dans le volume Iportail. La première mesure de débit nécessite deux relevés.
 
 Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans le fichier local `iportail.env` pour sélectionner une interface ou un disque précis. Les capteurs disponibles, le RAID et les volumes supplémentaires dépendent de l’hôte. Déclarez séparément les montages nécessaires à ces mesures.
 
 ## Lecture de Docker
 
-Le portail fonctionne sans accès à Docker. Pour activer les mesures et les fiches des conteneurs sur un hôte Linux, relever le GID de la socket du moteur avec `stat -c '%g' /var/run/docker.sock`, puis renseigner `DOCKER_SOCKET_GID` dans le `.env` local. Avec les fichiers de la release, vérifier puis démarrer le proxy dédié ainsi :
+Le portail fonctionne sans accès à Docker. Pour activer les mesures et les fiches des conteneurs sur un hôte Linux, relever le GID de la socket du moteur avec `stat -c '%g' /var/run/docker.sock`, puis renseigner `DOCKER_SOCKET_GID` dans le `.env` local. Dans le `compose.yaml` téléchargé, retirez le préfixe `# DOCKER `, puis démarrez le proxy dédié :
 
 ```sh
-docker compose -f compose.yaml -f compose.docker.yaml config --quiet
-docker compose -f compose.yaml -f compose.docker.yaml pull
-docker compose -f compose.yaml -f compose.docker.yaml up -d --no-build --pull never
+docker compose config --quiet
+docker compose up -d
 ```
 
 Le Compose source du dépôt garde sa construction locale : depuis la racine du dépôt, `docker compose -f compose.yaml -f compose.docker.yaml up --build -d` reste le parcours de développement.

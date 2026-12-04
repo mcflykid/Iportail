@@ -12,10 +12,87 @@ import { creerEnvironnementPrive } from '../server/prive/acces.js';
 import { creerNotifieur, destinationsSupervision } from '../server/notifications.js';
 import { lireSecret } from '../server/medias/secret.js';
 import { configurerSecret } from '../server/prive/sources/http.js';
+import { creerLecteurInfrastructure } from '../server/prive/sources/infrastructure.js';
 
 const phrase = 'Phrase fictive pour la recette';
 const jeton = 'jeton-fictif-archive';
 const portable = () => import('../server/prive/coffre-portable.js');
+
+test('restaure les accès du tunnel Cloudflare sur un volume neuf', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-cloudflared-fictif-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const compte = '1'.repeat(32);
+  const tunnel = '22222222-2222-2222-2222-222222222222';
+  const fichier = join(dossier, 'jeton-cloudflared');
+  await writeFile(fichier, jeton, { mode: 0o600 });
+  const env = { CLOUDFLARED_ACCOUNT_ID: compte, CLOUDFLARED_TUNNEL_ID: tunnel, CLOUDFLARED_TOKEN_FILE: fichier };
+  const ouvrir = nom => creerCoffre({ dossier: join(dossier, nom), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  const source = ouvrir('source');
+  reprendreAccesServeur(source, env);
+  const jetonActif = jeton + '-rotation';
+  await writeFile(fichier, jetonActif);
+  const { archive } = await creerPortabiliteCoffre(source, env).exporter(phrase);
+  assert.ok(!archive.includes(jetonActif) && !archive.includes(compte) && !archive.includes(tunnel));
+
+  const cible = ouvrir('cible');
+  const restauration = creerPortabiliteCoffre(cible, {});
+  const plan = await restauration.apercu(archive, phrase);
+  assert.deepEqual(plan.conflits, []);
+  assert.deepEqual(plan.ajouts, ['CLOUDFLARED_ACCOUNT_ID', 'CLOUDFLARED_TOKEN', 'CLOUDFLARED_TUNNEL_ID']);
+  assert.equal(plan.originesAApprouver, undefined);
+  await restauration.importer(archive, phrase, plan.empreinte);
+
+  const envRestaure = creerEnvironnementPrive({ CLOUDFLARED_URL: 'https://ailleurs.example.test' }, ouvrir('cible'));
+  const chemin = `/client/v4/accounts/${compte}/cfd_tunnel/${tunnel}`;
+  const lecteur = creerLecteurInfrastructure('cloudflared', envRestaure, async (adresse, { headers, redirect }) => {
+    const url = new URL(adresse);
+    assert.equal(url.origin, 'https://api.cloudflare.com');
+    assert.equal(redirect, 'error');
+    assert.equal(headers.Authorization, 'Bearer ' + jetonActif);
+    if (url.pathname === chemin) return Response.json({ success: true, result: { status: 'healthy' } });
+    assert.equal(url.pathname, chemin + '/connections');
+    return Response.json({ success: true, result: [{ conns: [{ origin_ip: '192.0.2.12' }] }] });
+  });
+  assert.deepEqual(await lecteur(), [['Statut', 'Healthy'], ['IP publique', '192.0.2.12'], ['Connexions', 1]]);
+});
+
+test('exporte le jeton du répertoire de secrets Cloudflare en conservant le montage prioritaire', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-secret-cloudflared-fictif-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const secret = join(dossier, 'cloudflared-token');
+  const env = { SECRETS_PRIVE_DIR: dossier };
+  const ouvrir = nom => creerCoffre({ dossier: join(dossier, nom), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  const source = ouvrir('source');
+  source.ecrire('CLOUDFLARED_TOKEN', 'ancien-jeton-restaure');
+  await writeFile(secret, jeton, { mode: 0o600 });
+  const config = configurerSecret(creerEnvironnementPrive(env, source), 'CLOUDFLARED_TOKEN', 'cloudflared-token');
+  assert.equal(await lireSecret(config.valeur, config.fichier), jeton);
+  const { archive } = await creerPortabiliteCoffre(source, env).exporter(phrase);
+  const cible = ouvrir('cible');
+  const restauration = creerPortabiliteCoffre(cible, {});
+  const plan = await restauration.apercu(archive, phrase);
+  await restauration.importer(archive, phrase, plan.empreinte);
+  assert.equal(cible.lire('CLOUDFLARED_TOKEN'), jeton);
+});
+
+test('exporte la configuration du tunnel Cloudflare hors ligne avant le premier démarrage', async t => {
+  const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-cloudflared-hors-ligne-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const ouvrir = nom => creerCoffre({ dossier: join(dossier, nom), env: {}, variablesAutorisees: VARIABLES_COFFRE });
+  const env = {
+    CLOUDFLARED_ACCOUNT_ID: '1'.repeat(32),
+    CLOUDFLARED_TUNNEL_ID: '22222222-2222-2222-2222-222222222222',
+    CLOUDFLARED_TOKEN: jeton,
+    CLOUDFLARE_URL: 'https://sonde.example.test',
+  };
+  const { archive } = await creerPortabiliteCoffre(ouvrir('source'), env).exporter(phrase);
+  const restauration = creerPortabiliteCoffre(ouvrir('cible'), {});
+  const plan = await restauration.apercu(archive, phrase);
+  assert.deepEqual(plan.ajouts, ['CLOUDFLARED_ACCOUNT_ID', 'CLOUDFLARED_TOKEN', 'CLOUDFLARED_TUNNEL_ID']);
+});
 
 test('reprend une clé qBittorrent et un salon Discord puis les restaure avec une origine approuvée', async t => {
   const { creerPortabiliteCoffre, VARIABLES_COFFRE } = await portable();
@@ -271,6 +348,15 @@ test('les routes privées restaurent un accès et le matériel MQTT avec un modu
   assert.deepEqual(ajouts, [CLE_MATERIEL_ATELIER3D, 'RADARR_API_KEY', 'RADARR_URL']);
   await verifier(await post(prefixe + 'importer', { ...requete, empreinte }, session), 200);
   await verifier(await post(prefixe + 'importer', { ...requete, empreinte }, session), 409);
+  const diagnostics = journaux.filter(ligne => ligne.startsWith('{')).map(ligne => JSON.parse(ligne));
+  assert.deepEqual(diagnostics.filter(({ phase }) => phase === 'coffre').map(({ id, niveau }) => [id, niveau]), [
+    ['coffre_verification', 'INFO'], ['coffre_verification_terminee', 'INFO'],
+    ['coffre_application', 'INFO'], ['coffre_import_applique', 'INFO'], ['coffre_operation_refusee', 'AVERTISSEMENT'],
+  ]);
+  assert.ok(valeursPrivees.every(valeur => !JSON.stringify(diagnostics).includes(valeur)));
+  for (const valeur of [cookie, session['x-csrf'], code, totp.secret, 'radarr.invalid']) {
+    assert.ok(!JSON.stringify(diagnostics).includes(valeur));
+  }
   const exporte = await verifier(await post(prefixe + 'exporter', { phrase, motDePasse }, session), 200);
   const coffreVierge = creerCoffre({ dossier: join(dossier, 'apercu-http'), env: {} });
   const planExport = await creerPortabiliteCoffre(coffreVierge, env).apercu(exporte.archive, phrase);

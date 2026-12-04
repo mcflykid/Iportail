@@ -1,0 +1,10 @@
+services:
+  portail:
+    environment:
+      FICHIERS_RACINE: /fichiers
+    volumes:
+      - type: bind
+        source: ${IPORTAIL_DOSSIER_FICHIERS:?Renseigner le chemin du dossier partagé dans .env}
+        target: /fichiers
+        bind:
+          create_host_path: false

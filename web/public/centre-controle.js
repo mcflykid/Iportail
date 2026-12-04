@@ -16,14 +16,13 @@ const SEUIL_GLISSE = 60;        // distance (px) du glissement vers le bas depui
 
 const DESSINS = {
   reglage: ['M4 7h9', 'M17 7h3', 'M4 17h3', 'M11 17h9', 'M15 4v6', 'M9 14v6'],
-  vpn: ['M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z', 'M9 12l2 2 4-4'],
+  vpn: ['M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z', 'M9 14h6a1.5 1.5 0 0 0 0-3 2.5 2.5 0 0 0-4.9-.5A1.8 1.8 0 1 0 9 14z'],
   box: ['M3 9h18v9H3z', 'M7 13.5h.01', 'M11 13.5h6', 'M8 9 6.5 5', 'M16 9l1.5-4'],
   wifi: ['M2.5 9a14 14 0 0 1 19 0', 'M5.5 12.5a9.5 9.5 0 0 1 13 0', 'M8.7 15.8a4.8 4.8 0 0 1 6.6 0', 'M12 19.3h.01'],
   internet: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M3 12h18', 'M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z'],
   theme: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 3v18'],
   cadenas: ['M5 11h14v9H5z', 'M8 11V8a4 4 0 0 1 8 0v3'],
   lune: ['M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'],
-  fermer: ['M6 6l12 12', 'M18 6 6 18'],
   maison: ['M3 11l9-7 9 7', 'M5.5 9.5V20h13V9.5', 'M10 20v-5h4v5'],
   ampoule: ['M9.5 18h5', 'M10.5 21h3', 'M12 3a6 6 0 0 0-4 10.5c.8.8 1.2 1.7 1.2 2.5h5.6c0-.8.4-1.7 1.2-2.5A6 6 0 0 0 12 3z'],
   scene: ['M11 3l1.7 4.3L17 9l-4.3 1.7L11 15l-1.7-4.3L5 9l4.3-1.7z', 'M18 14.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z'],
@@ -210,11 +209,9 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
     let occupe = 0;   // commandes Maison ou curseur en cours : on ne redessine pas sous le doigt
     const libre = () => !occupe && !zone.querySelector('.cc-bascule:disabled');
     const zone = el('div', { classe: 'cc-grille' });
-    const pied = el('div', { classe: 'cc-pied' },
-      el('button', { type: 'button', classe: 'cc-fermer', 'aria-label': 'Fermer le Centre de contrôle', onclick: fermer }, icone('fermer')),
-      el('p', { classe: 'cc-maj', role: 'status' }));
-    dialogue = el('dialog', { id: 'centre-controle', 'aria-label': 'Centre de contrôle', closedby: 'any' },
-      el('div', { classe: 'cc-panneau' }, zone, pied, el('p', { classe: 'cc-message', role: 'status' })));
+    const panneau = el('div', { classe: 'cc-panneau', tabindex: '-1', autofocus: true },
+      zone, el('p', { classe: 'cc-maj', role: 'status' }), el('p', { classe: 'cc-message', role: 'status' }));
+    dialogue = el('dialog', { id: 'centre-controle', 'aria-label': 'Centre de contrôle', closedby: 'any' }, panneau);
     const instance = dialogue;
     instance.addEventListener('close', () => {
       arreter(); bouton.setAttribute('aria-expanded', 'false');
@@ -222,13 +219,20 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       instance.remove();
       bouton.focus({ preventScroll: true });
     }, { once: true });
-    // Toucher hors du panneau = fermer. Safari (iPad compris) ignore closedby, et en plein écran le dialogue couvre tout
-    // l'écran : le toucher tombe alors sur le dialogue lui-même, jamais sur son fond. On ferme donc dans les deux cas.
-    instance.addEventListener('click', (e) => {
-      if (e.target !== instance) return;
-      const cadre = instance.querySelector('.cc-panneau').getBoundingClientRect();
-      const dedans = e.clientX >= cadre.left && e.clientX <= cadre.right && e.clientY >= cadre.top && e.clientY <= cadre.bottom;
-      if (!dedans) fermer();
+    // En plein écran, la marge autour du panneau est dans le dialogue. Ce repli couvre aussi Safari sans closedby.
+    const horsPanneau = ({ clientX, clientY }) => {
+      const { left, right, top, bottom } = panneau.getBoundingClientRect();
+      return clientX < left || clientX > right || clientY < top || clientY > bottom;
+    };
+    let appuiExterieur = null;
+    instance.addEventListener('pointerdown', (e) => {
+      appuiExterieur = e.isPrimary && e.button === 0 && horsPanneau(e) ? e.pointerId : null;
+    });
+    instance.addEventListener('pointercancel', () => { appuiExterieur = null; });
+    instance.addEventListener('pointerup', (e) => {
+      const fermerPanneau = e.pointerId === appuiExterieur && horsPanneau(e);
+      appuiExterieur = null;
+      if (fermerPanneau) fermer();
     });
 
     const message = (texte) => { instance.querySelector('.cc-message').textContent = texte; };

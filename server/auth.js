@@ -64,7 +64,8 @@ function codesSecours() {
 
 const DUREE_CODE_MS = 15 * 60 * 1000;               // durée de vie du code d'installation
 
-export function creerAuth({ dossierDonnees, coffre, journal = console.log, exiger2fa = true, secure = false, codeDansFichier = false }) {
+export function creerAuth({ dossierDonnees, coffre, journal = console.log, exiger2fa = true, secure = false,
+  codeDansFichier = false, diagnosticInstallation = null }) {
   const { auth: fichier, sessions: fichierSessions, codeInstallation: fichierCode } = cheminsDonnees(dossierDonnees);
   let compte = lireCompteAdmin(dossierDonnees, coffre);
   // Sessions conservées sur disque (empreintes SHA-256 des jetons, jamais les jetons) : un redémarrage ou une mise à jour du
@@ -106,7 +107,10 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
   function retirerFichierCode() {
     try { unlinkSync(fichierCode); }
     catch (erreur) {
-      if (erreur.code !== 'ENOENT') journal('[admin] Retirez le fichier code-installation du dossier de données.');
+      if (erreur.code !== 'ENOENT') {
+        if (diagnosticInstallation) diagnosticInstallation('code_retrait_echec');
+        else journal('[admin] Retirez le fichier code-installation du dossier de données.');
+      }
     }
   }
 

@@ -24,6 +24,7 @@ export const LIBELLES_CAUSES = Object.freeze({
   'aidot-local': 'AiDot : la lampe ne répond pas sur le réseau local',
   'hors-tension': 'Lampe hors tension',
   'hue-pont': 'Pont Hue injoignable',
+  'hue-certificat': 'Certificat HTTPS du pont Hue non approuvé : vérifiez son empreinte dans Réglages',
   'hue-cle': 'Pont Hue : clé d’application refusée',
   'hue-cle-absente': 'Pont Hue : clé d’application à importer',
   membre: 'Une lampe du groupe est indisponible',

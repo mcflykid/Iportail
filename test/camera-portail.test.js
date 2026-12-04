@@ -8,15 +8,16 @@ import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerCoffre } from '../server/prive/coffre.js';
-import { creerProcessusGo2rtc } from '../server/prive/sources/go2rtc-embarque.js';
+import { creerPortabiliteCoffre } from '../server/prive/coffre-portable.js';
+import { creerGo2rtcPortail, creerProcessusGo2rtc } from '../server/prive/sources/go2rtc-embarque.js';
 
 const CAMERA = '/admin/api/prive/camera';
 const RTSP = 'rtsp://identifiant-fictif:mot-fictif@camera.invalid/flux';
 
-async function requete(serveur, chemin, { cookie, csrf, corps, prefixe = CAMERA } = {}) {
+async function requete(serveur, chemin, { cookie, csrf, corps, origin, prefixe = CAMERA } = {}) {
   const req = Readable.from(corps === undefined ? [] : [Buffer.from(JSON.stringify(corps))]);
   Object.assign(req, { url: prefixe + chemin, method: corps === undefined ? 'GET' : 'POST',
-    headers: { host: 'localhost', cookie, 'x-csrf': csrf, 'content-type': 'application/json' },
+    headers: { host: 'localhost', cookie, origin, 'x-csrf': csrf, 'content-type': 'application/json' },
     socket: { remoteAddress: '127.0.0.1' } });
   const morceaux = [];
   const res = new Writable({ write(bloc, _, fin) { morceaux.push(bloc); fin(); } });
@@ -90,7 +91,9 @@ test('caméra embarquée : session, JPEG prioritaire, HLS et MP4 privés, rempla
   }
   assert.deepEqual(evenements, ['démarré']);
   assert.deepEqual(JSON.parse((await lire('/liste')).texte), { cameras: ['chambre', 'entree'] });
-  assert.equal((await lire('')).texte, 'image embarquée');
+  const apercu = await lire('');
+  assert.equal(apercu.texte, 'image embarquée');
+  assert.match(String(apercu.entetes['X-Releve-Age']), /^\d+(?:\.\d+)?$/, 'le JPEG donne l’âge réel de l’image');
   assert.equal((await lire('/entree')).texte, 'JPEG configuré');
   const mp4 = await lire('/chambre/flux');
   assert.equal(mp4.texte, 'mp4 simulé');
@@ -168,6 +171,63 @@ test('la route admin peut modifier sur la même origine et supprimer le flux d�
   assert.equal((await modifier('')).statut, 200);
   assert.equal(chargerCoffre().lire(variable), undefined);
   assert.ok(!(await lireListe()).includes('garage'));
+
+  await app.arreterCamera();
+  const reprise = creerApplication({ dossierDonnees, env, sources: {}, journal() {}, creerGo2rtc: fauxGo2rtc([]) });
+  t.after(() => reprise.arreterCamera());
+  reprise.admin.emit('listening');
+  await new Promise(setImmediate);
+  const listeApresReprise = await requete(reprise.admin, '/liste', session(reprise));
+  assert.equal(listeApresReprise.statut, 200);
+  assert.ok(!JSON.parse(listeApresReprise.texte).cameras.includes('garage'));
+});
+
+test('la restauration d’un coffre met immédiatement en service les caméras importées', async t => {
+  const dossier = await dossierTemporaire(t);
+  const phrase = 'Phrase fictive pour déplacer les caméras';
+  const motDePasse = 'Mot de passe fictif administratif';
+  const source = creerCoffre({ dossier: join(dossier, 'source'), env: {} });
+  source.ecrireLot([['CAMERA_CHAMBRE_RTSP', RTSP], ['CAMERA_GARAGE_RTSP', RTSP + '-garage']]);
+  const { archive } = await creerPortabiliteCoffre(source, {}).exporter(phrase);
+
+  const evenements = [];
+  let code;
+  const app = creerApplication({ dossierDonnees: join(dossier, 'cible'), sources: {},
+    env: { ROLE: 'unique', EXIGER_2FA: '0', GO2RTC_EMBARQUE: '1' },
+    journal(message) { code ??= message.match(/Code d'installation .* : ([A-Z0-9-]+)$/)?.[1]; },
+    creerGo2rtc(options) {
+      const admissibles = creerGo2rtcPortail(options)?.cameras ?? [];
+      return fauxGo2rtc(evenements)({ ...options, cameras: admissibles });
+    },
+  });
+  t.after(() => app.arreterCamera());
+  assert.ok((await app.auth.installer(code, motDePasse, 'admin-fictif')).ok);
+  app.admin.emit('listening');
+  const connexion = session(app);
+  assert.equal((await requete(app.admin, '/chambre', connexion)).statut, 404);
+  assert.deepEqual(evenements, []);
+
+  const coffre = (chemin, corps) => requete(app.admin, chemin, { ...connexion, corps,
+    origin: 'http://localhost', prefixe: '/admin/api/prive/coffre/' });
+  const apercu = await coffre('apercu', { archive, phrase, motDePasse });
+  assert.equal(apercu.statut, 200);
+  const { empreinte, originesAApprouver } = JSON.parse(apercu.texte);
+  assert.equal(originesAApprouver.length, 2);
+  assert.equal((await coffre('importer', { archive, phrase, motDePasse, empreinte, originesApprouvees: true })).statut, 200);
+
+  const chambre = await requete(app.admin, '/chambre', connexion);
+  assert.equal(chambre.statut, 200);
+  assert.equal(chambre.entetes['Content-Type'], 'image/jpeg');
+  assert.equal(chambre.texte, 'image embarquée');
+  assert.equal((await requete(app.admin, '/chambre')).statut, 401);
+  assert.deepEqual(JSON.parse((await requete(app.admin, '/liste', connexion)).texte), { cameras: ['chambre', 'garage'] });
+  assert.equal((await requete(app.admin, '/garage', connexion)).texte, 'image embarquée');
+
+  const secondApercu = await coffre('apercu', { archive, phrase, motDePasse });
+  assert.equal(secondApercu.statut, 200);
+  const identique = JSON.parse(secondApercu.texte);
+  assert.equal((await coffre('importer', { archive, phrase, motDePasse, empreinte: identique.empreinte })).statut, 200);
+  assert.deepEqual(evenements, ['démarré']);
 });
 
 test('sans flux embarqué, aucun repli externe, et le rôle public ignore la configuration', async (t) => {
@@ -190,11 +250,12 @@ test('sans flux embarqué, aucun repli externe, et le rôle public ignore la con
   assert.equal((await requete(publicSeul.publique, '/hls/stream.m3u8', connexion)).statut, 404);
   const essai = creerApplication({ dossierDonnees: join(dossierDonnees, 'essai'), role: 'tout', sources: {},
     env: { GO2RTC_EMBARQUE: '1', CAMERA_CHAMBRE_RTSP: RTSP }, journal() {},
-    creerGo2rtc() { evenements.push('processus en rôle tout'); } });
+    creerGo2rtc: fauxGo2rtc(evenements) });
   t.after(() => essai.arreterCamera());
   essai.admin.emit('listening');
-  assert.equal((await requete(essai.admin, '/flux', session(essai))).statut, 503);
-  assert.deepEqual(evenements, []);
+  await new Promise(setImmediate);
+  assert.equal((await requete(essai.admin, '/chambre', session(essai))).statut, 200);
+  assert.deepEqual(evenements, ['démarré']);
 });
 
 test('la fermeture administrative attend la sortie du sous-processus et le nettoyage de sa configuration', { timeout: 5000 }, async (t) => {

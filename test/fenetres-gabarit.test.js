@@ -63,3 +63,17 @@ test('les apps du socle utilisent la police système des jetons, sans police nom
     assert.doesNotMatch(sansCommentaires(lire(fichier)), /font-family:\s*Inter\b/, fichier);
   }
 });
+
+test('les titres du socle ont une échelle compacte distincte du texte et des mesures', () => {
+  const jetons = sansCommentaires(lire('web/public/jetons.css'));
+  const style = sansCommentaires(lire('web/public/style.css'));
+  const barre = sansCommentaires(lire('web/public/apps-apparence.css'));
+  const reglages = sansCommentaires(lire('web/admin/fenetre-reglages.css'));
+  assert.match(jetons, /--echelle-titres:\s*\.92/);
+  assert.match(jetons, /--texte-grand-titre:\s*2rem/);
+  assert.match(jetons, /--texte-titre:\s*1\.25rem/);
+  assert.match(style, /--val-taille:\s*16px;\s*--titre-taille:\s*12px/);
+  assert.match(barre, /\.barre-app-titre[\s\S]*?font-size:\s*var\(--texte-barre-app, 16px\)/);
+  assert.match(reglages, /\.ios-hero h2[\s\S]*?calc\(22px \* var\(--echelle-titres, \.92\) \* var\(--echelle-texte, 1\)\)/);
+  assert.match(reglages, /\.ios-titre-barre[\s\S]*?calc\(17px \* var\(--echelle-titres, \.92\) \* var\(--echelle-texte, 1\)\)/);
+});

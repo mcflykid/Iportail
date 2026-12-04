@@ -39,7 +39,7 @@ export function actualiserPastilles(actif, choix = {}) {
     '/admin/api/prive/appareil/' + encodeURIComponent(source), async (lire) => {
       const donnees = await lire().catch(() => null);
       if (courante !== generation) return;
-      if (donnees) etats.set(source, donnees.etat === 'ok' ? 'ok' : 'hors');
+      if (['ok', 'hors-ligne'].includes(donnees?.etat)) etats.set(source, donnees.etat === 'ok' ? 'ok' : 'hors');
       else etats.delete(source);
       poserPastilles();
     }, { global: true, intervalle: CADENCES.pastilles }));

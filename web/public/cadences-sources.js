@@ -14,6 +14,8 @@ export const CADENCES = Object.freeze({
   activite: 30_000,
   freebox: 30_000,
   service: 30_000,
+  qbittorrent: 5_000,
+  tautulli: 5_000,
   playstation: 120_000,
   xbox: 120_000,
   presenceConsole: 60_000,
@@ -21,6 +23,7 @@ export const CADENCES = Object.freeze({
   camera: 15_000,
   medias: 90_000,
   disques: 120_000,
+  supervisionCollecte: 300_000,
   sorties: 300_000,
   supervision: 60_000,
   historique: 600_000,
@@ -36,7 +39,7 @@ export const CADENCES = Object.freeze({
 });
 
 export function cadenceService(nom) {
-  return ['freebox', 'playstation', 'xbox'].includes(nom) ? CADENCES[nom] : CADENCES.service;
+  return ['freebox', 'playstation', 'qbittorrent', 'tautulli', 'xbox'].includes(nom) ? CADENCES[nom] : CADENCES.service;
 }
 
 export function minimumSource(chemin) {

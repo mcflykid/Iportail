@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/web/public/style.css">
 <body class="pret">
 <main id="pages" style="position: static"><div id="cartes"></div></main>
-<output id="resultat"></output>
+<output id="resultat" tabindex="-1"></output>
 <script type="module">
   import { fabriquerWidget } from '/web/public/widgets.js';
 
@@ -93,18 +93,22 @@
     verifier(cellules.map((n) => n.querySelector('b').textContent).join('|') === compteurs[nom].map(([, v]) => v ?? (nom === 'sonarr' ? '—' : '–')).join('|'), nom + ' : zéro et donnée absente');
     verifier(!carte.textContent.includes('Disque libre'), nom + ' : aucun disque libre');
     for (const n of grille.querySelectorAll('.lib, b')) {
-      verifier(n.scrollWidth <= n.clientWidth + 1 && n.scrollHeight <= n.clientHeight + 1, nom + ' : texte tronqué ' + n.textContent);
+      verifier(n.scrollWidth <= n.clientWidth + 1 && n.scrollHeight <= n.clientHeight + 1, `${nom} : texte tronqué ${n.textContent} (${n.scrollWidth}×${n.scrollHeight} dans ${n.clientWidth}×${n.clientHeight})`);
     }
     const docker = carte.querySelector('.mesures-conteneur');
     if (docker) verifier(docker.getBoundingClientRect().bottom <= grille.getBoundingClientRect().top + 1, nom + ' : blocs superposés');
   }
 
   try {
+    // La métrique de cette police livrée avec le portail reproduit la largeur du libellé sous Linux.
+    const police = await new FontFace('Recette Linux', 'url(/assets/polices/DejaVuSans-Bold.ttf)', { weight: '650' }).load();
+    document.fonts.add(police);
     for (const largeur of [390, 834, 1280]) {
       cartes.style.width = largeur + 'px';
       for (const sombre of [false, true]) {
         document.documentElement.classList.toggle('sombre', sombre);
         document.body.classList.toggle('sombre', sombre);
+        cartes.style.fontFamily = largeur === 390 && sombre ? '"Recette Linux", system-ui' : '';
         arreterMinuteurs();
         cartes.replaceChildren();
         releve = base;
@@ -211,13 +215,17 @@
           [{}, [], []],
           [{ rx: 200, tx: 0 }, ['↓ RX', '↑ TX'], ['200 o/s', '0 o/s']],
         ]) {
-          const bouton = formats[0].debit.querySelector('button');
-          bouton.focus();
+          const titre = formats[0].debit.querySelector('header h3');
+          verifier(!titre.closest('button, a[href], [role="button"]') && !titre.querySelector('button, a[href], [role="button"], [tabindex]'),
+            'Le titre Docker est un titre simple');
+          sortie.focus({ preventScroll: true });
+          titre.click();
+          verifier(!document.querySelector('dialog[open]'), 'Le titre Docker n’ouvre aucune fiche');
           releve = { ...base, ...mesures, rxTotal: null, txTotal: 0 };
           maintenant += 5000;
           document.dispatchEvent(new Event('visibilitychange'));
           await synchroniser();
-          verifier(document.activeElement === bouton, 'Focus perdu au rafraîchissement');
+          verifier(document.activeElement === sortie, 'Focus extérieur perdu au rafraîchissement');
           for (const { service, petit, moyen, grand } of services) {
             const sonarr = service === 'sonarr';
             const complets = rendreAbsences(libelles, valeurs, sonarr ? '—' : '–');

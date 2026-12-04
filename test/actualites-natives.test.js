@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { avecReleves, entetesReleve } from '../server/releve.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 
 const modules = import('../server/actualites/index.js').then((module) => ({ module }), (erreur) => ({ erreur }));
@@ -93,6 +94,37 @@ test('la collecte dédoublonne, purge et conserve les états, les filtres et les
   moteur.configurer(source.id, { visible: false });
   assert.equal(moteur.lister({}).articles.length, 0);
   assert.equal(moteur.widget().sections[1].elements.length, 0);
+});
+
+test('les widgets Actualités public et privé datent la collecte RSS, même après un 304', async (t) => {
+  const { creerMoteur } = await chargerMoteur();
+  const dossier = mkdtempSync(join(tmpdir(), 'actualites-age-'));
+  let instant = maintenant, conserve = false;
+  const moteur = creerMoteur({
+    dossier, horloge: () => instant,
+    resoudre: async () => [{ address: '93.184.216.34', family: 4 }],
+    telecharger: async url => conserve ? null : { url, texte: rss(article('a')) },
+    telechargerLogo: async () => null,
+    telechargerPage: async () => null,
+  });
+  t.after(() => { moteur.arreter(); rmSync(dossier, { recursive: true, force: true }); });
+  const verifier = async (age) => {
+    for (const lire of [() => moteur.publication.lister(), () => moteur.widget()]) {
+      await avecReleves(async () => {
+        await lire();
+        assert.equal(entetesReleve()['X-Releve-Age'], age);
+      });
+    }
+  };
+  moteur.abonner([{ url: 'https://journal.example/rss', titre: 'Journal', categorie: 'Sciences' }]);
+  await verifier(undefined);
+  await moteur.collecter();
+  instant += 120_000;
+  await verifier('120');
+  conserve = true;
+  await moteur.collecter();
+  instant += 30_000;
+  await verifier('30');
 });
 
 test('l’icône Actualités peut figurer sur une page publique', async () => {

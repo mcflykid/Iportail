@@ -85,7 +85,50 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
   // Le widget de lecture n’a d’en-tête qu’une fois ses données reçues : rendu avec des données fictives (aucune lecture en cours).
   assert.equal(await evaluer(`(async () => { const { rendreLecture } = await import('/app/widget-lecture.js');
     const corps = document.querySelector('#pages [data-id="w-lecture"] .lec-corps');
-    corps.replaceChildren(...rendreLecture({ lectures: [], demo: true }, 'moyen')); return !!corps.querySelector('header h3'); })()`), true);
+    corps.replaceChildren(...rendreLecture({ lectures: [], demo: true }, 'moyen')); return corps.querySelector('header h3 span')?.textContent; })()`), 'Plex');
+  await evaluer(`(async () => {
+    const { carteAppareilMultimedia } = await import('/app/widgets-appareils.js');
+    const entreeConnexion = performance.getEntriesByType('resource').find((r) => r.name.includes('/app/connexion.js'));
+    const { setCsrf } = await import(entreeConnexion?.name ?? '/app/connexion.js');
+    const etat = await (await fetch('/admin/api/etat')).json();
+    setCsrf(etat.csrf);
+    const charger = window.fetch;
+    window.fetch = (...args) => String(args[0]).endsWith('/admin/api/prive/service/appletv')
+      ? Promise.resolve(Response.json({ demo: false, telecommande: true, valeurs: [{ libelle: 'État', valeur: 'Veille' }] }))
+      : charger(...args);
+    const carte = carteAppareilMultimedia('Apple TV', 'appletv', { w: 4, h: 2 }, null, '/admin/api/prive/service/appletv');
+    carte.id = 'temoin-appletv';
+    carte.style.cssText = 'position:fixed;inset:10px auto auto 10px;width:280px;height:140px';
+    document.body.prepend(carte);
+  })()`);
+  for (let i = 0; i < 50 && !(await evaluer(`!!document.querySelector('#temoin-appletv .telecommande-raccourci')`)); i++) await pause(40);
+  assert.equal(await evaluer(`(() => {
+    const entete = document.querySelector('#temoin-appletv > header');
+    const bouton = entete.querySelector('.telecommande-raccourci');
+    const etat = entete.querySelector('.appareil-etat');
+    return !!bouton && etat === entete.lastElementChild && bouton.getBoundingClientRect().right <= etat.getBoundingClientRect().left;
+  })()`), true, 'la pastille Apple TV est à droite du bouton de télécommande');
+  await evaluer(`document.querySelector('#temoin-appletv').remove()`);
+  const badgesEnEdition = await evaluer(`(async () => {
+    const { fabriquerWidget } = await import('/app/widgets.js');
+    const recouvrements = [];
+    document.body.classList.add('edition');
+    for (const appareil of ['playstation', 'xbox', 'appletv']) {
+      for (const w of [2, 4]) {
+        const carte = fabriquerWidget({ type: 'prive-appareil', config: { appareil }, label: appareil }, { w, h: 2, rafraichir: false });
+        carte.style.cssText = 'position:fixed;top:10px;left:10px;height:140px;width:' + (w * 70) + 'px';
+        document.body.append(carte);
+        const pastille = carte.querySelector('.appareil-etat')?.getBoundingClientRect();
+        const cadenas = carte.querySelector('.widget-verrou-prive')?.getBoundingClientRect();
+        if (!pastille || !cadenas || (pastille.right > cadenas.left && cadenas.right > pastille.left
+            && pastille.bottom > cadenas.top && cadenas.bottom > pastille.top)) recouvrements.push(appareil + ' ' + w);
+        carte.remove();
+      }
+    }
+    document.body.classList.remove('edition');
+    return recouvrements;
+  })()`);
+  assert.deepEqual(badgesEnEdition, [], 'la pastille d’état et le cadenas privé restent séparés en édition');
   for (const theme of ['clair', 'sombre']) {
     await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
     await pause(300);
@@ -98,7 +141,7 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
       const visibles = [...h3.querySelectorAll('svg, img')].filter((x) => getComputedStyle(x).display !== 'none' && x.getBoundingClientRect().width > 0 && !x.closest('.nav, .appareil-etat'));
       const s = img && getComputedStyle(img);
       return [n.dataset.id, {
-        fond, avant: fond !== 'none' ? [Math.round(parseFloat(avant.width)), Math.round(parseFloat(avant.height))] : null,
+        fond, ombre: s && getComputedStyle(img).display !== 'none' ? s.boxShadow : avant.boxShadow, avant: fond !== 'none' ? [Math.round(parseFloat(avant.width)), Math.round(parseFloat(avant.height))] : null,
         img: img && getComputedStyle(img).display !== 'none' ? { src: img.currentSrc || img.src, filtre: s.filter, opacite: s.opacity, taille: [img.offsetWidth, img.offsetHeight] } : null,
         visibles: visibles.map((x) => x.tagName + '.' + String(x.className.baseVal ?? x.className)),
       }];
@@ -106,16 +149,17 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
     for (const [id, , , , , attendue] of WIDGETS) {
       const r = m[id], ou = `${id} (${theme})`;
       assert.ok(r, `${ou} : widget rendu avec un en-tête ${JSON.stringify(m[id])}`);
+      assert.equal(r.ombre, 'none', `${ou} : mini-icône sans liseré ajouté`);
       const source = r.img ? r.img.src : r.fond;
       assert.match(source, new RegExp(`/assets/icons-v2/(apps|systeme)/${attendue}${theme === 'sombre' ? '-sombre' : ''}-180\\.png\\?v=`),
         `${ou} : icône de « ${attendue} » en couleur, versionnée ${JSON.stringify(r)}`);
       if (r.img) {
         assert.equal(r.img.filtre, 'none', `${ou} : logo non désaturé`);
         assert.equal(r.img.opacite, '1', `${ou} : logo à pleine opacité`);
-        assert.deepEqual(r.img.taille, [20, 20], `${ou} : 20 px ${JSON.stringify(r)}`);
+        assert.deepEqual(r.img.taille, [18, 18], `${ou} : 18 px ${JSON.stringify(r)}`);
         assert.deepEqual(r.visibles.length, 1, `${ou} : une seule icône ${JSON.stringify(r.visibles)}`);
       } else {
-        assert.deepEqual(r.avant, [20, 20], `${ou} : 20 px`);
+        assert.deepEqual(r.avant, [18, 18], `${ou} : 18 px`);
         assert.deepEqual(r.visibles, [], `${ou} : plus de pictogramme gris ${JSON.stringify(r.visibles)}`);
       }
     }

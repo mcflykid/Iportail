@@ -9,16 +9,22 @@
 
   /* Typographie : police système (SF sur iPad, Segoe UI ou équivalent ailleurs). */
   --police: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --texte-grand-titre: 2.125rem; --ligne-grand-titre: 1.206;   /* Large Title 34/41 */
-  --texte-titre: 1.375rem; --ligne-titre: 1.273;               /* Title 2 22/28 */
+  --echelle-titres: .92;                                      /* titres un cran plus compacts, sans réduire les mesures */
+  --texte-grand-titre: 2rem; --ligne-grand-titre: 1.206;     /* Large Title compact, même ratio */
+  --texte-titre: 1.25rem; --ligne-titre: 1.273;              /* Title 2 compact, même ratio */
+  --texte-barre-app: calc(17px * var(--echelle-titres) * var(--echelle-texte, 1));
   --texte-corps: 1.0625rem; --ligne-corps: 1.294;              /* Body 17/22 */
   --texte-secondaire-taille: .9375rem; --ligne-secondaire: 1.333; /* Subhead 15/20 */
   --texte-widget: .875rem; --ligne-widget: 1.286;              /* titre de widget 14/18 */
   --valeur-widget: 1rem; --ligne-valeur: 1.25;                 /* mesure 16/20 */
   --meta-widget: .75rem; --ligne-meta: 1.333;                  /* Caption 1 12/16 */
+  --taille-releve-widget: .625rem;                              /* légende du relevé 10/12 */
 
-  /* Espacements : pas de 4 px. Marge d’un widget 16 px, 12 px en petit format. */
+  /* Marges communes des widgets à contenu. Les cartes à image bord à bord gardent leur cadre. */
   --espace-1: 4px; --espace-2: 8px; --espace-3: 12px; --espace-4: 16px; --espace-6: 24px; --espace-8: 32px;
+
+  --widget-marge-bloc: var(--espace-2);
+  --widget-marge-laterale: var(--espace-3);
 
   /* Commandes : cible tactile 44 × 44, ligne de liste extensible, barre d’app. */
   --cible: 44px; --ligne-liste: 44px; --entete-app: 56px; --filet: 1px;
@@ -113,7 +119,7 @@ body[data-icones="sombre"] :where(#pages) {
 /* Fenêtres d’app en sombre : surfaces élevées. Comme sur iPad, une fenêtre posée au-dessus
    de l’accueil gagne en clarté ; Réglages garde les couleurs de base. */
 body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
-  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, .atelier3d-fenetre, .notifications-fenetre) {
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .airvpn-fenetre, .app-source-fenetre, .atelier3d-fenetre, .notifications-fenetre) {
   --fond-app: #1c1c1e;
   --surface: #2c2c2e;
   --surface-elevee: #3a3a3c;
@@ -169,7 +175,7 @@ body:is(.transparence-reduite, .contraste) :where(#pages) {
 @media (forced-colors: active) {
   :root, body.sombre, body[data-icones="sombre"] :where(#pages),
   body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
-  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, .atelier3d-fenetre, .notifications-fenetre) {
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .airvpn-fenetre, .app-source-fenetre, .atelier3d-fenetre, .notifications-fenetre) {
     --fond-app: Canvas; --fond-navigation: Canvas; --surface: Canvas; --surface-elevee: Canvas; --remplissage: ButtonFace;
     --texte-principal: CanvasText; --texte-secondaire: CanvasText; --texte-tertiaire: GrayText;
     --filet-couleur: GrayText; --contour-fort: ButtonText; --accent: LinkText; --accent-vif: Highlight; --sur-accent: HighlightText;
@@ -185,7 +191,7 @@ body:is(.transparence-reduite, .contraste) :where(#pages) {
 body,
 body[data-icones="sombre"] :where(#pages),
 body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers-fenetre,
-  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .app-source-fenetre, .atelier3d-fenetre, .notifications-fenetre) {
+  .freebox-fenetre, .hp-fenetre, .synology-fenetre, .airvpn-fenetre, .app-source-fenetre, .atelier3d-fenetre, .notifications-fenetre) {
   --ios-fond: var(--fond-app);
   --ios-groupe: var(--surface);
   --ios-carte: var(--surface);

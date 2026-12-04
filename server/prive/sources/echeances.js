@@ -34,7 +34,7 @@ export function creerSondesEcheances({ env, privees, cameras, coffre, appeler, c
       return env[prefixe + '_URL'] || env[prefixe + '_RTSP'];
     }).slice(0, 8);
 
-    if (env.SYNOLOGY_URL) mesures['dsm-certificat'] = () => sonderCertificatDsm(env.SYNOLOGY_URL, env.SYNOLOGY_CERT_SHA256, connecterDsm);
+    if (env.SYNOLOGY_URL) mesures['dsm-certificat'] = () => sonderCertificatDsm(env.SYNOLOGY_URL, env.SYNOLOGY_CERT_SHA256, connecterDsm, env.SYNOLOGY_NOM_TLS);
     if (env.SYNOLOGY_URL && fourni(dsmUtilisateur) && fourni(dsmMotDePasse)) {
       // Le même pin que le widget est exigé avant tout envoi d'identifiants.
       mesures.synology = () => creerLecteurDsm(env, async () => accesOk, appeler)?.();

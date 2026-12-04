@@ -413,7 +413,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
       if (compact()) fermerLateral();
     }
     if (change || !conserve) { vue = nouvelleVue; tri = pref?.tri ?? (typeof cible === 'string' ? 'nom' : cible === RECENTS ? 'visite' : 'date'); sens = pref?.sens ?? (typeof cible === 'string' ? 1 : -1); }
-    dire(r.donnees.tronque ? 'Liste tronquée : ce dossier contient trop d’éléments.' : '');
+    dire(r.donnees.tronque ? 'Liste tronquée : certains éléments ne sont pas affichés.' : '');
     dessiner();
     if (!conserve) {
       liste.scrollTop = 0;

@@ -1,4 +1,4 @@
-// Barre latérale de Réglages (refonte, étape 1) : carte de compte, Pages privées, Activité, groupes et clavier.
+// Barre latérale de Réglages (refonte, étape 1) : carte de compte, Pages privées, groupes et clavier.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
@@ -55,7 +55,7 @@ test('la barre latérale de Réglages suit la grammaire validée', { skip: !chro
 
       const rubriques = await evaluer('[...document.querySelectorAll("#ios-groupes [data-destination]")].map((n) => n.dataset.destination)');
       assert.deepEqual(rubriques, ['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche',
-        'notifications', 'activite', 'journal', 'apps', 'conteneurs'], 'ordre et groupes des rubriques');
+        'notifications', 'journal', 'apps', 'conteneurs'], 'ordre et groupes des rubriques');
       assert.equal(await evaluer('document.querySelectorAll(".ios-liste-col .compte-deconnexion").length'), 0, 'plus de déconnexion dans la barre');
       assert.equal(await evaluer('document.querySelector(".ios-liste-col").scrollHeight <= document.querySelector(".ios-liste-col").clientHeight + 1'),
         true, `la barre latérale tient sans défiler à ${largeur} × ${hauteur}`);
@@ -82,17 +82,21 @@ test('la barre latérale de Réglages suit la grammaire validée', { skip: !chro
     await evaluer(`(() => { const c = document.querySelector('#reglages input.ios-recherche'); c.value = ''; c.dispatchEvent(new Event('input')); })()`);
     await attendre('!document.querySelector(\'#ios-groupes [data-destination="securite"]\')');
 
+    await evaluer(`(() => { const c = document.querySelector('#reglages input.ios-recherche'); c.value = 'activité'; c.dispatchEvent(new Event('input')); })()`);
+    assert.equal(await evaluer(`document.querySelectorAll('#ios-groupes [data-destination="activite"]').length`), 0);
+    await evaluer(`(() => { const c = document.querySelector('#reglages input.ios-recherche'); c.value = ''; c.dispatchEvent(new Event('input')); })()`);
+
     // Flèche bas depuis la recherche : la carte Administrateur reçoit le focus (elle n’est pas sautée).
     await evaluer('document.querySelector("#reglages input.ios-recherche").focus()');
     await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
     await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
     assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'securite', 'flèche bas depuis la recherche');
 
-    // Flèches : de Notifications à Activité, puis retour.
+    // Flèches : de Notifications à Journal, puis retour.
     await evaluer('document.querySelector(\'#ios-groupes [data-destination="notifications"]\').focus()');
     await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
     await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
-    assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'activite', 'flèche bas');
+    assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'journal', 'flèche bas');
     await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 });
     await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 });
     assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'notifications', 'flèche haut');

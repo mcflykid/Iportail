@@ -132,9 +132,9 @@ export function repartirCourbe(courbeBrute, plages) {
   if (!plages.length) return jours;
   for (const { date, valeur, intervalleMinutes = 30 } of lectures(courbeBrute)) {
     if (intervalleMinutes > 1440) continue;
-    const [jour, heure = '00:00'] = date.split(' ');
-    const [h, m] = heure.split(':').map(Number);
-    let debut = h * 60 + m - intervalleMinutes, jourDebut = jour.slice(0, 10);
+    const heure = /^[ T]([01]\d|2[0-3]):([0-5]\d)/.exec(date.slice(10));
+    if (!heure) continue;
+    let debut = Number(heure[1]) * 60 + Number(heure[2]) - intervalleMinutes, jourDebut = date.slice(0, 10);
     while (debut < 0) { debut += 1440; jourDebut = decaler(jourDebut, -1); }
     const parJour = new Map();
     for (let n = 0; n < intervalleMinutes; n++) {
@@ -152,27 +152,28 @@ export function repartirCourbe(courbeBrute, plages) {
   return jours;
 }
 
-// Coût en euros (TTC, selon les prix saisis) : hier exact si la courbe est connue, le mois estimé avec la part d'heures
-// creuses moyenne des jours connus. L'abonnement est compté au prorata des jours.
+// Le solde sans mesure est estimé selon la part d'heures creuses des jours complets.
+// L'abonnement est compté au prorata des jours.
 export function calculerCout(jours, repartition, tarif) {
   if (!tarif) return null;
   const { hc, hp, abonnement } = tarif;
   const dernier = jours.at(-1);
   if (!dernier) return null;
   const joursDansMois = (jour) => new Date(Date.UTC(Number(jour.slice(0, 4)), Number(jour.slice(5, 7)), 0)).getUTCDate();
-  const connus = Object.values(repartition).filter((r) => r.hc + r.hp > 0);
+  const couvreJour = (j, r) => r && r.hc + r.hp > 0 && r.hc + r.hp >= j.wh;
+  const connus = jours.filter((j) => couvreJour(j, repartition[j.date])).map((j) => repartition[j.date]);
   const partHc = connus.length ? connus.reduce((s, r) => s + r.hc, 0) / connus.reduce((s, r) => s + r.hc + r.hp, 0) : null;
   const coutJour = (j) => {
     const r = repartition[j.date];
     const abonnementTtc = (abonnement ?? 0) / joursDansMois(j.date);
-    if (r && r.hc + r.hp > 0) {
-      const k = j.wh / (r.hc + r.hp);
-      return { energieTtc: (r.hc * k * hc + r.hp * k * hp) / 1000, abonnementTtc, estimee: false,
-        hcWh: Math.round(r.hc * k), hpWh: Math.round(r.hp * k) };
-    }
-    const tarifMoyen = partHc === null ? hp : partHc * hc + (1 - partHc) * hp;
-    const hcWh = partHc === null ? 0 : Math.round(j.wh * partHc);
-    return { energieTtc: j.wh * tarifMoyen / 1000, abonnementTtc, estimee: true,
+    const mesureHc = r?.hc ?? 0;
+    const totalMesure = mesureHc + (r?.hp ?? 0);
+    const estimee = totalMesure < j.wh;
+    const whHc = estimee
+      ? mesureHc + (j.wh - totalMesure) * (partHc ?? 0)
+      : totalMesure > 0 ? mesureHc * j.wh / totalMesure : 0;
+    const hcWh = Math.round(whHc);
+    return { energieTtc: (whHc * hc + (j.wh - whHc) * hp) / 1000, abonnementTtc, estimee,
       hcWh, hpWh: j.wh - hcWh };
   };
   const duMois = jours.filter((j) => j.date.startsWith(dernier.date.slice(0, 7))).map(coutJour);
@@ -235,6 +236,14 @@ function minutesIntervalle(v) {
   const iso = /^PT(?:(\d+)H)?(?:(\d+)M)?$/.exec(String(v ?? '').toUpperCase());
   return iso ? (Number(iso[1] || 0) * 60 + Number(iso[2] || 0)) || null : null;
 }
+function jourReleveValide(date) {
+  const jour = date.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(jour)) return false;
+  const minuit = new Date(jour + 'T00:00:00Z');
+  // Date peut reporter un jour impossible au mois suivant.
+  return Number.isFinite(minuit.getTime()) && minuit.toISOString().slice(0, 10) === jour;
+}
+
 export function lectures(json) {
   const m = json?.usage_point?.[0]?.meter_reading ?? json?.data?.usage_point?.[0]?.meter_reading
     ?? json?.meter_reading ?? json?.data?.meter_reading ?? json;
@@ -244,7 +253,7 @@ export function lectures(json) {
   const liste = Array.isArray(m?.interval_reading) ? m.interval_reading.slice(0, 20_000) : [];
   const valeurs = liste.map(({ value, date, interval_length } = {}) => ({ date: String(date ?? ''), valeur: Number(value) * facteur,
     unite, intervalleMinutes: minutesIntervalle(interval_length ?? m?.reading_type?.interval_length) }))
-    .filter((x) => Number.isFinite(x.valeur) && x.valeur >= 0 && x.valeur < 1e9 && /^\d{4}-\d\d-\d\d/.test(x.date));
+    .filter((x) => Number.isFinite(x.valeur) && x.valeur >= 0 && x.valeur < 1e9 && jourReleveValide(x.date));
   const instant = (date) => Date.parse(date.includes('T') ? date : date.replace(' ', 'T') + 'Z');
   return valeurs.map((x, i) => {
     if (x.intervalleMinutes) return x;
@@ -377,13 +386,15 @@ function clientV2(clientIdSaisi, secret, appeler, horloge) {
     return acces;
   }
   return async function lire(chemin) {
-    // Les refus 400, 403, 404 et 422 gardent leur corps JSON : il dit pourquoi (consentement, PDL, dates…).
+    // La courbe facultative remonte le statut HTTP sans interpréter le corps d’un refus.
+    const courbeDetaillee = chemin.startsWith('/enedis/consumption/detail/');
     const appel = async (j) => {
       const r = await lireJsonNatif(new URL('/api' + chemin, BASE_V2), { headers: { Authorization: 'Bearer ' + j, Accept: 'application/json' } },
-        { appeler, delai: DELAI, limite: LIMITE, statutsAvecCorps: [400, 403, 404, 422] });
+        { appeler, delai: DELAI, limite: LIMITE, statutsAvecCorps: courbeDetaillee ? [] : [400, 403, 404, 422] });
       if (r && r.success !== true && (r.detail !== undefined || r.error !== undefined)) {
         const detail = typeof r.detail === 'string' ? r.detail : JSON.stringify(r.detail ?? r.error ?? '');
-        throw Object.assign(new Error('Requête refusée par la passerelle'), { statutHttp: /consentement|consent/i.test(detail) ? 403 : 400,
+        throw Object.assign(new Error('Requête refusée par la passerelle'), {
+          statutHttp: courbeDetaillee ? undefined : /consentement|consent/i.test(detail) ? 403 : 400, refusApplicatif: true,
           detail: detail.replace(/\d{6,}/g, '…').replace(/https?:\/\/\S+/g, '…').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160) });
       }
       return r;
@@ -394,14 +405,16 @@ function clientV2(clientIdSaisi, secret, appeler, horloge) {
     if (r && r.success === false) {
       // Message de la passerelle gardé pour le journal (jamais pour le navigateur), sans chiffres longs (PDL) ni adresse.
       const detail = String(r.error?.code ?? '') + ' ' + String(r.error?.message ?? r.error?.detail ?? '');
-      throw Object.assign(new Error('Requête refusée par la passerelle'), { statutHttp: 400,
+      throw Object.assign(new Error('Requête refusée par la passerelle'), {
+        statutHttp: courbeDetaillee ? undefined : 400, refusApplicatif: true,
         detail: detail.replace(/\d{6,}/g, '…').replace(/https?:\/\/\S+/g, '…').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160) });
     }
     return r && Object.hasOwn(r, 'data') ? r.data : r;
   };
 }
 
-export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier, journal = () => {}, rafraichirSurLecture = true } = {}) {
+export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier, journal = () => {},
+  diagnosticCourbe = null, rafraichirSurLecture = true } = {}) {
   let pdl = String(env.ENEDIS_PDL ?? '').trim();
   const jeton = String(env.MYELECTRICALDATA_TOKEN ?? '').trim();
   // Le propriétaire colle l'identifiant tel que le site l'affiche ; la passerelle attend la forme « cli_… » (26/11/2026) :
@@ -450,6 +463,13 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
     { appeler, delai: DELAI, limite: LIMITE }));
 
   let derniereRaison = null;   // 'connexion' (clés refusées), 'consentement' (Enedis refuse le compteur) ou 'indisponible'
+  function journaliserCourbe(etat, statutHttp) {
+    if (diagnosticCourbe) {
+      try { diagnosticCourbe(etat, statutHttp); } catch { /* Le diagnostic ne change pas la collecte. */ }
+      return;
+    }
+    journal(`[enedis] courbe détaillée ${etat === 'vide' ? 'vide' : etat === 'refusee' ? 'refusée' : 'indisponible'}${statutHttp ? ` (HTTP ${statutHttp})` : ''}`);
+  }
   async function recharger() {
     const aujourdhui = jourDe(horloge());
     try {
@@ -471,8 +491,13 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
           catch { /* L’historique facultatif ne bloque pas le dernier relevé. */ }
         }
         courbe = fusionnerCourbesEnedis(historique, recente);
+        if (!courbe.meter_reading.interval_reading.length) journaliserCourbe('vide');
+      } catch (e) {
+        const statut = Number.isInteger(e?.statutHttp) && e.statutHttp >= 400 && e.statutHttp <= 599 ? e.statutHttp : null;
+        const refusee = e?.refusApplicatif === true || [401, 403, 404].includes(statut);
+        // Une panne de la courbe ne retire ni les journées ni la courbe déjà acquise.
+        journaliserCourbe(refusee ? 'refusee' : 'indisponible', statut);
       }
-      catch { /* Courbe non activée ou fournisseur indisponible : conserver le relevé existant. */ }
       let mesuresPuissance = null;
       if (v2) {
         try { mesuresPuissance = await lire(chemins.puissance(decaler(aujourdhui, -365), aujourdhui)); }

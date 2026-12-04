@@ -122,6 +122,10 @@ export const ICONES = Object.freeze({
     contour: ['M50 10a40 40 0 1 0 0 80 40 40 0 0 0 0-80z', 'M50 50 36 36', 'M50 50 68 40', 'M50 22h.1M78 50h.1M50 78h.1M22 50h.1'],
     surface: ['M50 10a40 40 0 1 0 0 80 40 40 0 0 0 0-80z'],
     accent: ['circle', 50, 50, 6.5] },
+  airvpn:       { dossier: 'apps', role: 'gestion',
+    contour: ['M50 8 85 23v23c0 20-14 35-35 46C29 81 15 66 15 46V23z'],
+    surface: ['M50 8 85 23v23c0 20-14 35-35 46C29 81 15 66 15 46V23z'],
+    accent: ['trait', 'M35 49l10 10 20-20'] },
   // Cloche et pastille de compte : dessin original (aucun pictogramme d’Apple).
   notifications: { dossier: 'apps', role: 'alerte',
     contour: ['M50 16c-13.3 0-23 10.4-23 24v15l-8 13h62l-8-13V40c0-13.6-9.7-24-23-24z', 'M42 78a8 8 0 0 0 16 0'],

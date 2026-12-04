@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { actionsContextuelles } from '../web/public/menu-contextuel.js';
+import { contraste } from '../outils/icones/famille.mjs';
 import { appliquerAccessibilite } from '../web/public/accessibilite.js';
 
 // Correctifs du 24 novembre 2026 (soir) : voir docs/RAPPORT-defauts-2026-11-24.md.
@@ -58,12 +59,19 @@ test('Fichiers vide : message simple avec icône, sans nom de variable, titre no
   assert.match(fichiersCss, /\.fi-entete, \.fi-fil, \.fi-fil h1 \{ user-select: none;/);
 });
 
-test('icône Calendrier façon iOS : jour en capitales rouges, chiffre fin', () => {
-  const petit = regle('.cal-icone small'), gros = regle('.cal-icone b');
-  assert.match(petit, /color: #ff3b30;/);
-  assert.match(petit, /text-transform: uppercase;/);
-  assert.match(gros, /font-weight: (100|200|300);/);
-  assert.match(css, /body\.sombre:not\(\[data-icones="clair"\]\) \.cal-icone small[^{]*\{ color: #ff453a; \}/);
+test('la date du Calendrier reste contrastée sur tout le fond en clair et en sombre', () => {
+  const clair = regle('.cal-date');
+  const sombre = regle('body[data-icones="sombre"] .cal-date');
+  const texte = /(?:^|\s)color: (#\w+);/.exec(clair)?.[1];
+  assert.ok(texte);
+  for (const style of [clair, sombre]) {
+    const fond = /background: (#[\da-f]{6}) linear-gradient\((#[\da-f]{6}), (#[\da-f]{6})\);/i.exec(style);
+    assert.ok(fond);
+    for (const couleur of fond.slice(1)) {
+      const premierPlan = texte === '#fff' ? '#ffffff' : texte;
+      assert.ok(contraste(premierPlan, couleur) >= 4.5, couleur);
+    }
+  }
 });
 
 test('tremblement de ±1° décalé selon l’icône', () => {

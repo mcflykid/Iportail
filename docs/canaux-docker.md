@@ -28,6 +28,12 @@ sh outils/iportail-compose.sh developpement "$SHA_GIT"
 
 Ouvrez `http://localhost:8082/admin/`. Le contenu de l’image vient de l’archive du commit sélectionné. Les changements locaux du clone ne font pas partie de cette archive. Les versions anciennes qui contiennent les motifs `[._-]` compatibles avec la règle historique reçoivent leur écriture équivalente dans le contexte temporaire pour le constructeur classique.
 
+### Nommer un lot de développement
+
+Une image de développement destinée à être essayée sur un hôte Docker porte le nom `iportail:<version-cible>-dev.<numéro-de-lot>`. Par exemple, `iportail:0.2.41-dev.1` désigne le premier lot testé avant la 0.2.41. Attribuez un nouveau numéro à chaque contenu différent et conservez le SHA complet dans le relevé de test. L’étiquette `iportail:developpement` permet de retrouver le dernier lot installé dans le moteur local.
+
+Construisez l’image de test sur le moteur qui l’utilisera. L’action `build` ci-dessous crée une image locale sans démarrer le service et sans lancer GitHub Actions. Pour tester un lot dans un Compose existant, renseignez le nom précis de l’image dans `image:` ou dans la variable déjà utilisée par ce Compose. Démarrez avec `docker compose up -d --pull never` pour employer l’image chargée dans ce moteur. Pour une installation stable depuis la dernière release, utilisez le [guide d’installation](installation.md).
+
 ## Construire, vérifier et retirer une instance
 
 Ajoutez le nom d’une action à la commande du canal choisi.
@@ -91,6 +97,14 @@ Contrôlez ensuite `/health` à l’adresse d’origine du canal et le diagnosti
 Pour retirer une instance sans effacer ses données, utilisez `down` sans option de suppression de volumes. Pour une suppression définitive, sauvegardez et vérifiez d’abord le volume du canal, puis identifiez son nom exact avec `docker volume inspect` avant de le retirer volontairement.
 
 ## Distribution et vérifications à la demande
+
+Pour préparer la qualification sur des hôtes natifs amd64 et arm64, renseignez le tag stable et le SHA complet du candidat dans les variables `TAG_STABLE` et `SHA_GIT`, puis générez le plan.
+
+~~~sh
+sh outils/iportail-compose.sh plan "$TAG_STABLE" "$SHA_GIT"
+~~~
+
+La sortie JSON Lines décrit huit cas, un par ligne. Elle indique les références Git résolues, les tags d’images locales prévus par le lanceur et les couples langue et fuseau à appliquer sur l’hôte et dans le navigateur. La commande utilise uniquement les références Git locales et marque chaque résultat `inconnu`. À chaque démarrage observé, relevez l’identifiant d’image affiché par `diagnostic` et consignez le résultat de la recette.
 
 Les deux parcours construisent localement depuis des sources accessibles avec un compte autorisé. Le canal développement est prévu pour les installations qui suivent une révision précise, avec un retour préparé avant chaque changement de version. Les commandes de ce guide utilisent des réglages neufs.
 

@@ -1,3 +1,4 @@
+import { diagnosticPanneWidget } from '../../journal-technique.js';
 import { cheminsDonnees } from '../../chemins-donnees.js';
 import { creerEnvironnementPrive } from '../acces.js';
 import { creerActualites, DEMO_ACTUALITES } from './actualites.js';
@@ -112,19 +113,19 @@ function presenterService(nom, mesures, demo, avatarDemo = null) {
     ...(nom === 'tautulli' ? { sessions: demo ? DEMO_LECTURES : (sessions || []) } : {}) };
 }
 
-function memoriser(charger, duree, journaliser, { perime = CADENCES.historique,
+function memoriser(charger, duree, journaliser, { ageMax, observer,
   projeterErreur = (erreur) => erreur instanceof ErreurSessionXbox ? erreur : null } = {}) {
-  // Toutes les sources de widgets suivent le même contrat : dernier relevé servi immédiatement, renouvellement
-  // en arrière-plan, une seule collecte en vol, premier chargement borné. Au-delà de `duree + perime`, la
-  // valeur n'est plus servie (une panne durable donne 503, jamais un état périmé).
   return charger && cacheSource(charger, journaliser, {
-    duree, enFond: true, ageMax: duree + perime,
+    duree, ageMax, observer,
     erreurPublique: (erreur) => projeterErreur(erreur) ?? Object.assign(new Error('Source privée indisponible'), { statut: 503 }),
   });
 }
 
-export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees, executerPlayStation, horlogeDsm = Date.now } = {}) {
+export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, observerIntegration,
+  diagnosticDemarrage, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees,
+  executerPlayStation, horlogeDsm = Date.now } = {}) {
   reprendreSources();
+  const observer = nom => (etat, cause) => observerIntegration?.(nom, etat, cause);
   // Les valeurs du coffre (saisies dans l'interface) passent avant le .env ; elles sont relues à chaque changement, sans redémarrage.
   const env = creerEnvironnementPrive(envBrut, coffre);
   const proxyDocker = !appelerDocker && env.DOCKER_SOCKET && env.DOCKER_PROXY_PARTAGE === '1'
@@ -133,7 +134,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
   const inventaire = creerInventaireSupervision(env.DOCKER_SOCKET, appelerDocker);
   const listeDocker = creerListeDocker(env.DOCKER_SOCKET, appelerDocker);
   const fichesConteneurs = creerFichesConteneurs(env.DOCKER_SOCKET, appelerDocker, Date.now, listeDocker);
-  const resumeConteneurs = memoriser(fichesConteneurs.resume, CADENCES.docker, () => journal('Résumé Docker indisponible'));
+  const resumeConteneurs = memoriser(fichesConteneurs.resume, CADENCES.docker, () => journal('Résumé Docker indisponible'), { observer: observer('docker') });
   const conteneurs = memoriser(creerConteneurs(env.DOCKER_SOCKET, appelerDocker, listeDocker), CADENCES.docker,
     () => journal('Source privée Docker indisponible'));
   const appelerNatif = appelerHttp ?? fetch;
@@ -240,7 +241,9 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       const creer = Object.hasOwn(DEMO_INFRASTRUCTURE, nom) ? creerLecteurInfrastructure : creerLecteurService;
       lecture = creer(nom, env, appelerHttp);
     }
-    const courant = { version, natif, lecture, charger: memoriser(lecture, cadenceService(nom), () => journal('Source privée ' + nom + ' indisponible')) };
+    const courant = { version, natif, lecture,
+      charger: memoriser(lecture, cadenceService(nom), () => journal('Source privée ' + nom + ' indisponible'),
+        { observer: observer(nom) }) };
     lecteurs.set(nom, courant);
     return courant;
   }
@@ -258,7 +261,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       const cle = fenetre.debut + '/' + fenetre.fin;
       let lire = cacheCalendrier.get(cle);
       if (!lire) lire = memoriser(() => lecture('calendrier', fenetre), CADENCES.historique,
-        () => journal('Calendrier privé ' + nom + ' indisponible'), { perime: 6 * 3_600_000 });
+        () => journal('Calendrier privé ' + nom + ' indisponible'), { ageMax: CADENCES.historique + 6 * 3_600_000 });
       cacheCalendrier.delete(cle);
       cacheCalendrier.set(cle, lire);
       if (cacheCalendrier.size > 32) cacheCalendrier.delete(cacheCalendrier.keys().next().value);
@@ -333,18 +336,19 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
 
   const cameras = new Map(nomsCameras(env).map((nom) => [nom, creerCamera(env, appelerHttp, nom)]));
   const nexus = creerCarteNexus(env);
+  const journalSynology = (cause) => journal(`[AVERTISSEMENT] [sources] Synology · ${diagnosticPanneWidget(cause)}`);
   const fabriqueSynology = (e, appeler) => {
     const charger = creerLecteurDsm(e, lireCarteSynology, appeler, horlogeDsm);
     if (!charger) return null;
     // Ce cache appartient au lecteur DSM et disparaît quand les réglages du coffre changent.
-    const baies = cacheSource(() => charger(true), () => journal('Baies Synology indisponibles'), {
-      duree: CADENCES.serveur, enFond: true, ageMax: CADENCES.historique, horloge: horlogeDsm,
+    const baies = cacheSource(() => charger(true), journalSynology, {
+      duree: CADENCES.rapide, enFond: true, ageMax: CADENCES.historique, horloge: horlogeDsm,
     });
     return (baiesSeules) => baiesSeules ? baies() : charger();
   };
   const cartesServeurs = new Map([
     ['nexus', memoriser(nexus, CADENCES.serveur, () => {}) ?? (() => demoServeur('nexus'))],
-    ['synology', memoriser(async () => await supervision(fabriqueSynology) ?? demoServeur('synology'), CADENCES.serveur, () => {})],
+    ['synology', memoriser(async () => await supervision(fabriqueSynology) ?? demoServeur('synology'), CADENCES.serveur, journalSynology)],
     ['synology/baies', async () => await supervision(fabriqueSynology, true) ?? demoServeur('synology')],
     ['freebox', memoriser(async () => {
       const fbx = obtenirFreebox();
@@ -379,6 +383,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       const enregistree = configurationAiDot(coffre);
       const envLumieres = new Proxy(env, { get(cible, cle) {
         if (cle === 'AIDOT_ADRESSES' && enregistree.adresses) return JSON.stringify(enregistree.adresses);
+        if (cle === 'AIDOT_PIECES' && enregistree.pieces) return JSON.stringify(enregistree.pieces);
         if (cle === 'MAISON_GROUPES' && enregistree.groupes) return JSON.stringify(enregistree.groupes);
         return cible[cle];
       } });
@@ -392,7 +397,8 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
   // Lecteur Enedis recréé quand le coffre change (PDL ou jeton saisi dans Réglages), sans redémarrage.
   function lecteurEnedisCourant() {
     const version = coffre?.version() ?? 0;
-    if (version !== enedisVersion) { enedisVersion = version; lecteurEnedis = creerEnedis(env, { appeler: appelerNatif, dossier: dossierDonnees, journal, rafraichirSurLecture: false }); }
+    if (version !== enedisVersion) { enedisVersion = version; lecteurEnedis = creerEnedis(env, { appeler: appelerNatif, dossier: dossierDonnees, journal,
+      diagnosticCourbe: diagnosticDemarrage?.enedisCourbe, rafraichirSurLecture: false }); }
     return lecteurEnedis;
   }
   const planificateurEnedis = creerPlanificateurEnedis({
@@ -572,7 +578,16 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
         const elements = await lumieres();
         return { demo: false, elements, problemes: elements.problemes ?? [] };
       }
-      if (nom === 'appareil' && appareils.has(arg)) return appareils.get(arg)();
+      if (nom === 'appareil' && appareils.has(arg)) {
+        if (arg === 'hp') {
+          const { charger } = obtenirService('imprimante');
+          const mesures = charger ? await charger().catch(() => null) : null;
+          if (mesures?.some(([libelle, valeur]) => libelle === 'Connexion' && valeur === 'En ligne')) {
+            return { etat: 'ok', ms: null };
+          }
+        }
+        return appareils.get(arg)();
+      }
       throw Object.assign(new Error('Source inconnue'), { statut: 404 });
     },
   };

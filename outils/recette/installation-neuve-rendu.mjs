@@ -21,8 +21,8 @@ const tailles = [
 ];
 const utilisateur = 'recette-initiale';
 
-async function ouvrir(dossierDonnees, journaux) {
-  const app = creerApplication({ dossierDonnees, env: { ROLE: 'unique', NODE_ENV: 'production', DEV: '1' },
+async function ouvrir(dossierDonnees, journaux, env = {}) {
+  const app = creerApplication({ dossierDonnees, env: { ROLE: 'unique', NODE_ENV: 'production', DEV: '1', ...env },
     journal: (message) => journaux.push(message), appelerHttp: async () => { throw new Error('Appel tiers indisponible en recette.'); } });
   await new Promise((ok, erreur) => {
     app.admin.once('error', erreur);
@@ -49,8 +49,29 @@ async function recette(navigateur, viewport, hasTouch, colorScheme) {
   const motDePasse = randomBytes(24).toString('hex');
   let serveur, contexte, etape = 'démarrage';
   try {
-    serveur = await ouvrir(dossier, journaux);
+    contexte = await navigateur.newContext({ viewport, hasTouch, colorScheme, locale: 'fr-FR', serviceWorkers: 'block' });
+    const page = await contexte.newPage();
+    const action = hasTouch ? 'tap' : 'click';
+    page.setDefaultTimeout(5000);
+    etape = 'diagnostic HTTPS';
+    serveur = await ouvrir(dossier, journaux, { COOKIE_SECURE: '1' });
     let origine = serveur.origine;
+    await page.route('**/*', route => route.request().url().startsWith(origine + '/') ? route.continue() : route.abort());
+    assert.equal((await page.goto(origine + '/admin/')).status(), 200);
+    await page.getByRole('heading', { name: /HTTPS requis/ }).waitFor();
+    assert.equal(await page.locator('form').count(), 0);
+    await page.keyboard.press('Tab');
+    // Sur macOS, WebKit atteint les liens avec Option-Tab si la navigation clavier complète est désactivée.
+    if (process.platform === 'darwin' && navigateur.browserType().name() === 'webkit'
+      && await page.evaluate(() => document.activeElement === document.body)) {
+      await page.keyboard.press('Alt+Tab');
+    }
+    assert.equal(await page.getByRole('link', { name: 'l’assistant HTTPS local' }).evaluate(el => el === document.activeElement), true);
+    await verifierLargeur(page);
+    await serveur.fermer();
+    etape = 'démarrage en profil local';
+    serveur = await ouvrir(dossier, journaux);
+    origine = serveur.origine;
     const amorce = await readFile(join(dossier, 'code-installation'), 'utf8').catch((erreur) => {
       if (erreur.code !== 'ENOENT') throw erreur;
       return null;
@@ -58,12 +79,7 @@ async function recette(navigateur, viewport, hasTouch, colorScheme) {
     // Compatibilité avec les versions où le code était remis dans les journaux du processus.
     const code = amorce?.trim() ?? journaux.map(ligne => /: ([A-Z0-9]{4}-[A-Z0-9]{4})$/.exec(ligne)?.[1]).find(Boolean);
     assert.ok(code);
-    contexte = await navigateur.newContext({ viewport, hasTouch, colorScheme, locale: 'fr-FR', serviceWorkers: 'block' });
-    const page = await contexte.newPage();
-    const action = hasTouch ? 'tap' : 'click';
     const reglages = page.getByRole('contentinfo', { name: 'Dock' }).getByRole('button', { name: 'Réglages', exact: true });
-    page.setDefaultTimeout(5000);
-    await page.route('**/*', route => route.request().url().startsWith(origine + '/') ? route.continue() : route.abort());
     etape = 'accueil visiteur';
     assert.equal((await page.goto(origine)).status(), 200);
     assert.equal((await page.request.get(origine + '/admin/api/prive/modules')).status(), 401);
@@ -77,6 +93,7 @@ async function recette(navigateur, viewport, hasTouch, colorScheme) {
     await page.getByLabel('Code d’installation', { exact: true }).fill(code);
     await page.getByLabel(/Nom d’utilisateur/).fill(utilisateur);
     await page.getByLabel(/Nouveau mot de passe/).fill(motDePasse);
+    await page.getByLabel('Confirmer le mot de passe', { exact: true }).fill(motDePasse);
     await page.getByRole('button', { name: 'Continuer', exact: true })[action]();
     etape = 'double authentification';
     const champ = page.getByLabel('Code à 6 chiffres', { exact: true });

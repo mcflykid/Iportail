@@ -159,6 +159,17 @@ class ClientMqtt(mqtt.Client):
     def reconnect(self):
         try:
             return super().reconnect()
+        except ssl.SSLCertVerificationError as erreur:
+            # Codes numériques OpenSSL, sans message ni nom d’hôte.
+            cause = {
+                9: "mqtt_tls_pas_encore_valide",
+                10: "mqtt_tls_expire",
+                18: "mqtt_tls_chaine", 19: "mqtt_tls_chaine",
+                20: "mqtt_tls_chaine", 21: "mqtt_tls_chaine",
+                62: "mqtt_tls_nom", 64: "mqtt_tls_nom",
+            }.get(getattr(erreur, "verify_code", None), "mqtt_tls_refuse")
+            journal_mqtt(cause)
+            raise
         except ssl.SSLError:
             journal_mqtt("mqtt_tls_refuse")
             raise

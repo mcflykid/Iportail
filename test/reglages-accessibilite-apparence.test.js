@@ -19,8 +19,9 @@ test('Accessibilité et Apparence regroupent leurs réglages sans doublon ni sou
     for (const nom of ['Taille du texte', 'Texte en gras', 'Réduire la transparence', 'Contraste renforcé', 'Étiquettes I/O', 'Réduire les animations']) {
       assert.ok(acces.includes(nom), `Accessibilité contient « ${nom} » (${acces.join(', ')})`);
     }
-    assert.ok(await evaluer(`[...document.querySelectorAll('#reglages .ios-titre-groupe')].some((t) => t.textContent.startsWith('Zoom de l’écran'))`),
-      'le zoom de l’écran passe dans Accessibilité');
+    const titres = await evaluer(`[...document.querySelectorAll('#reglages .ios-titre-groupe')].map((t) => t.textContent)`);
+    assert.ok(titres.includes('Zoom de l’écran'), 'le titre Zoom de l’écran est affiché sans pastille');
+    assert.ok(titres.some((t) => t.startsWith('Clavier') && t.includes('Cet appareil')), 'la pastille locale reste sur Clavier');
     assert.deepEqual((await evaluer(VERS)).filter((d) => ['texte', 'animation'].includes(d)), [], 'plus de sous-page Texte ni Animation');
 
     await ouvrir('apparence', 1180, 820);
@@ -48,7 +49,13 @@ test('Accessibilité et Apparence regroupent leurs réglages sans doublon ni sou
       for (const [largeur, hauteur] of [[1180, 820], [820, 1180], [1440, 900]]) {
         for (const sombre of [false, true]) {
           await ouvrir(section, largeur, hauteur, sombre);
-          assert.ok(await evaluer(DEBORDE) <= 1, `${section} à ${largeur} × ${hauteur}${sombre ? ' sombre' : ''} : ${await evaluer(DEBORDE)} px de trop`);
+          const deborde = await evaluer(DEBORDE);
+          assert.ok(deborde <= 1, `${section} à ${largeur} × ${hauteur}${sombre ? ' sombre' : ''} : ${deborde} px de trop`);
+          if (section === 'accessibilite') {
+            const lignes = await evaluer(`[...document.querySelectorAll('#reglages .ios-detail-contenu .ios-ligne')]
+              .map((n) => n.offsetHeight)`);
+            assert.ok(lignes.length > 0 && lignes.every((h) => h >= 44), 'lignes d’Accessibilité de 44 px de haut');
+          }
         }
       }
     }

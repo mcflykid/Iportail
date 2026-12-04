@@ -58,6 +58,12 @@ body.sombre .app-source-fenetre[data-app-horloge] {
 /* Tablette et bureau : cadran et heure locale à gauche, villes à droite, un seul écran. */
 @container app-source (min-width: 700px) {
   .horloge-disposition { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: 18px; }
+  .horloge-autres { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .horloge-autres > li { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 8px 10px; }
+  .horloge-autres time { font-size: clamp(20px, 3cqi, 25px); text-align: start; }
+  .horloge-autres .horloge-ville { font-size: 15px; }
+  .horloge-autres .horloge-frise { height: 7px; }
+
   /* Hauteur de fenêtre moins la barre, la carte locale (heure sous la date), la légende et le pied (environ 360 px),
      120 px au moins. */
   .horloge-cadran { width: min(100%, 300px, max(120px, calc(100cqh - 360px))); }

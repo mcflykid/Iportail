@@ -87,6 +87,22 @@ test('une panne DNS est reconnaissable dans le journal sans exposer l’adresse 
   assert.doesNotMatch(messages[0], /secret-et-adresse-fictifs|example\.test/);
 });
 
+test('les diagnostics de certificats distinguent le nom de la chaîne sans divulguer les détails', async () => {
+  const { diagnosticPanneWidget } = await import('../server/journal-technique.js');
+  const detail = 'jeton-fictif service.example.invalid';
+  const cas = [
+    ['ERR_TLS_CERT_ALTNAME_INVALID', 'widget_tls_nom'],
+    ['UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'widget_tls_chaine'],
+    ['CERT_HAS_EXPIRED', 'widget_tls_expire'],
+  ];
+  for (const [code, diagnostic] of cas) {
+    const erreur = new Error(detail, { cause: Object.assign(new Error(detail), { code }) });
+    const ligne = diagnosticPanneWidget(erreur);
+    assert.equal(ligne.split(' · ')[0], diagnostic);
+    assert.ok(!ligne.includes(detail));
+  }
+});
+
 test('Plex borne les données publiques et réutilise lectures et miniatures en cache', async (t) => {
   const plex = await fauxService(t, (url, res) => {
     if (url.pathname === '/photo/:/transcode') {
@@ -311,9 +327,10 @@ test('Tautulli parcourt les pages une seule fois pour les deux widgets et agrèg
         grandparent_rating_key: '75', user: 'utilisateur privé' },
       { date: secondes('2026-11-23T13:00:00Z'), duration: 60, media_type: 'movie', title: CLE }],
   ];
-  const tautulli = await fauxService(t, (url) => ({
-    response: { result: 'success', data: { recordsFiltered: 5, data: pages[Number(url.searchParams.get('start')) / 2] } },
-  }));
+  const tautulli = await fauxService(t, (url, res) => {
+    if (url.pathname !== '/api/v2/') { res.writeHead(404).end(); return; }
+    return { response: { result: 'success', data: { recordsFiltered: 5, data: pages[Number(url.searchParams.get('start')) / 2] } } };
+  });
   const plex = await fauxService(t, (_url, res) => {
     res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(IMAGE);
   });
@@ -759,4 +776,17 @@ test('rôle public : l’activité Plex ne sort que des compteurs par jour, avec
     assert.notEqual((await fetch(base + chemin)).status, 200, chemin);
   }
   assert.equal(tautulli.appels.length, 1);
+});
+
+
+test('Tautulli mémorise le chemin sans barre finale si un proxy refuse le chemin canonique', async (t) => {
+  const tautulli = await fauxService(t, (url, res) => {
+    if (url.pathname !== '/api/v2') { res.writeHead(404).end(); return; }
+    const start = Number(url.searchParams.get('start'));
+    return { response: { result: 'success', data: { recordsFiltered: 2,
+      data: [{ date: 1_798_000_000 + start, duration: 300, media_type: 'movie', title: 'Film fictif' }] } } };
+  });
+  const sources = creerSources({ env: { TAUTULLI_URL: tautulli.adresse, TAUTULLI_API_KEY_FILE: tautulli.fichier } });
+  await Promise.all([sources.lire('classement'), sources.lire('historique')]);
+  assert.deepEqual(tautulli.appels.map(({ url }) => url.pathname), ['/api/v2/', '/api/v2', '/api/v2']);
 });

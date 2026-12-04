@@ -16,12 +16,12 @@ export function activationRangement(env) {
   const choix = env.IPORTAIL_RANGEMENT;
   if (choix === undefined || choix === '') return false;
   if (choix === 'v' + VERSION_STOCKAGE) return true;
-  throw new Error('IPORTAIL_RANGEMENT invalide. Utilisez v1 ou laissez le réglage vide.');
+  throw Object.assign(new Error('IPORTAIL_RANGEMENT invalide. Utilisez v1 ou laissez le réglage vide.'), { code: 'IPORTAIL_VOLUME_RANGEMENT' });
 }
 
 export function verifierRangementDemarrage(env, role, volume) {
   if (activationRangement(env) && role !== 'public' && !lireRangement(volume)) {
-    throw new Error('Démarrage suspendu : terminez la préparation du rangement v1.');
+    throw Object.assign(new Error('Démarrage suspendu : terminez la préparation du rangement v1.'), { code: 'IPORTAIL_VOLUME_PREPARATION' });
   }
 }
 

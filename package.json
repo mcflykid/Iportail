@@ -1,6 +1,6 @@
 {
   "name": "iportail",
-  "version": "0.2.40",
+  "version": "0.2.41",
   "description": "Iportail : un conteneur et des applications modulaires.",
   "private": true,
   "type": "module",
@@ -12,6 +12,9 @@
     "dev": "DEV=1 node server/index.js",
     "test": "node outils/tester-portail.mjs",
     "test:version": "IPORTAIL_EXIGER_NAVIGATEUR=1 node outils/tester-portail.mjs",
+    "verifier:projet": "node outils/verifier-projet.mjs",
+    "canevas:actualiser": "node test/widgets-densite-rendu.mjs --actualiser-canevas",
+    "recettes:widgets": "node outils/recetter-widgets.mjs",
     "recettes": "node outils/lancer-recettes.mjs",
     "recettes:version": "IPORTAIL_EXIGER_NAVIGATEUR=1 node outils/lancer-recettes.mjs"
   }

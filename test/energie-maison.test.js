@@ -22,6 +22,7 @@ test('les relevés survivent au redémarrage et ne prolongent pas une panne', as
     await source.relever();
   }
   assert.equal(source.lire().lampes[0].jours.at(-1).wh, 0.75);
+  assert.equal(source.lire().dateDernierReleve, debut + 5 * min, 'la date vient de la dernière mesure du capteur');
   maintenant += 8 * min;
   source = creerEnergieMaison(options);
   await source.relever();
@@ -30,6 +31,28 @@ test('les relevés survivent au redémarrage et ne prolongent pas une panne', as
   assert.equal(lampes[0].jours.at(-1).wh, 0.75);
   assert.doesNotMatch(JSON.stringify(lampes), /identifiant-fictif/);
   assert.doesNotMatch(await readFile(join(dossier, 'maison', 'allumage.json'), 'utf8'), /identifiant-fictif/);
+});
+
+test('un état AiDot non confirmé sans mesure énergétique ne rafraîchit pas la date du relevé', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'maison-sans-mesure-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const maintenant = debut + min;
+  const source = creerEnergieMaison({ dossier, env: {}, horloge: () => maintenant,
+    lireLampes: async () => [{ id: 'aidot:factice', aidot: 'aidot:factice', nom: 'Lampe', etat: 'indisponible',
+      observeLe: maintenant, etatConfirme: () => 'indisponible' }] });
+  await source.relever();
+  assert.equal(source.lire().dateDernierReleve, null);
+});
+
+test('un capteur énergie fournit une date même si l’état de la lampe est inconnu', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'maison-mesure-capteur-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const maintenant = debut + min;
+  const source = creerEnergieMaison({ dossier, env: {}, horloge: () => maintenant,
+    lireLampes: async () => [{ id: 'prise:factice', nom: 'Prise', etat: 'indisponible',
+      capteur: { cle: 'puissance-factice', type: 'w', valeur: 42 } }] });
+  await source.relever();
+  assert.equal(source.lire().dateDernierReleve, maintenant);
 });
 
 test('la veille pendant une journée de 24 heures produit 12 Wh', async (t) => {
@@ -159,7 +182,7 @@ test('le routeur refuse la lecture anonyme et publique et fournit les données p
   t.after(() => rm(dossierDonnees, { recursive: true, force: true }));
   const observation = Date.now() - min;
   const app = creerApplication({ dossierDonnees, env: {}, journal() {}, sourcesPrivees: {
-    energieMaison: { lire: () => ({ aujourdhui: '2026-11-24', lampes: [], maison: null }) },
+    energieMaison: { lire: () => ({ aujourdhui: '2026-11-24', dateDernierReleve: observation, lampes: [], maison: null }) },
     lire: async (source) => {
       if (source === 'commande-lumiere') return { ok: true };
       return { demo: false, elements: [{ id: 'aidot:identifiant-fictif', nom: 'Chevet', etat: 'on',
@@ -192,6 +215,8 @@ test('le routeur refuse la lecture anonyme et publique et fournit les données p
   assert.equal(reponse.statut, 200);
   assert.equal(reponse.entetes['Cache-Control'], 'no-store');
   assert.equal(JSON.parse(reponse.texte).tarifKwh, null);
+  assert.equal(JSON.parse(reponse.texte).dateDernierReleve, observation);
+  assert.equal(reponse.entetes['X-Releve-Age'], undefined, 'la date métier ne dépend pas d’un faux en-tête de fraîcheur');
   const lumieres = await demander(app.admin, '/admin/api/prive/lumieres', true);
   assert.equal(lumieres.statut, 200);
   const [lampe] = JSON.parse(lumieres.texte).elements;

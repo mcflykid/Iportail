@@ -55,7 +55,13 @@ function transportHue(env, appeler, { appelerLocal = appelerReseauLocal, journal
 async function json(url, chemin, options = {}, appeler = appelerReseauLocal) {
   // Le pont répond 403 quand la clé d'application est refusée ; tout le reste est une panne de liaison.
   return lireJsonNatif(new URL(chemin, url), options, { appeler, statuts: [] })
-    .catch((e) => { throw Object.assign(new Error('Pont Hue indisponible'), { statut: 503, statutHttp: e?.statutHttp, causeHue: [401, 403].includes(e?.statutHttp) ? 'hue-cle' : 'hue-pont' }); });
+    .catch((e) => {
+      const codeTls = e?.code ?? e?.cause?.code;
+      const certificat = codeTls === CERTIFICAT_TLS_DIFFERENT ||
+        ['DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_HAS_EXPIRED', 'ERR_TLS_CERT_ALTNAME_INVALID', 'CERTIFICATE_VERIFY_FAILED'].includes(codeTls);
+      throw Object.assign(new Error('Pont Hue indisponible'), { statut: 503, statutHttp: e?.statutHttp,
+        causeHue: [401, 403].includes(e?.statutHttp) ? 'hue-cle' : certificat ? 'hue-certificat' : 'hue-pont' });
+    });
 }
 
 // Appairage : renvoie 'ok' (clé obtenue), 'attente' (bouton du pont pas encore appuyé) ; lève une erreur si le pont ne répond pas.

@@ -66,28 +66,22 @@ body.sombre #centre-controle { --cc-tuile: color-mix(in srgb, var(--texte-princi
 #centre-controle::backdrop { background: var(--voile); overflow: hidden; overscroll-behavior: contain; }
 @keyframes cc-entree { from { opacity: 0; transform: translateY(-14px) scale(.96); } to { opacity: 1; transform: none; } }
 
-.cc-panneau {
+.cc-panneau { padding: var(--espace-4); }
+.cc-panneau:focus { outline: none; }
+.cc-grille {
   display: grid;
   grid-template-columns: repeat(4, var(--cc-u));
   grid-auto-rows: var(--cc-u);
   grid-auto-flow: row dense;
   gap: var(--cc-g);
-  padding: var(--espace-4);
 }
-.cc-grille { display: contents; }
 .cc-2x1 { grid-column: span 2; }
 .cc-2x2 { grid-column: span 2; grid-row: span 2; }
 .cc-1x2 { grid-row: span 2; }
 
-/* Pied : fermeture (44 px, pour le clavier et VoiceOver) et heure du dernier relevé, à la suite des tuiles. */
-.cc-pied { grid-column: span 2; display: grid; justify-items: end; align-content: space-between; min-width: 0; }
 .cc-maj { margin: 0; font-size: var(--meta-widget); color: var(--texte-secondaire); text-align: end; }
-.cc-fermer {
-  /* --cible-tactile compense la réduction de la page sur iPad : 44 points réels à l’écran. */
-  width: var(--cible-tactile, var(--cible)); height: var(--cible-tactile, var(--cible)); padding: 0; border: 0; border-radius: var(--rayon-pilule);
-  display: grid; place-items: center; color: var(--texte-principal); background: var(--remplissage); cursor: pointer;
-}
-.cc-message { grid-column: 1 / -1; align-self: start; margin: 0; padding: 0 var(--espace-1); font-size: var(--meta-widget); font-weight: 600; color: var(--erreur); }
+.cc-maj:not(:empty) { margin-block-start: var(--espace-2); }
+.cc-message { margin: var(--espace-2) 0 0; font-size: var(--meta-widget); font-weight: 600; color: var(--erreur); }
 .cc-message:empty { display: none; }
 
 /* Tuiles */
@@ -201,7 +195,7 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
   font-size: 10.5px; font-weight: 650; line-height: 16px; color: var(--texte-secondaire);
 }
 
-#centre-controle :is(button, [tabindex]):focus-visible { outline: var(--focus-largeur) solid var(--focus); outline-offset: var(--focus-decalage); }
+#centre-controle :is(button, [tabindex="0"]):focus-visible { outline: var(--focus-largeur) solid var(--focus); outline-offset: var(--focus-decalage); }
 @media (hover: hover) {
   button.cc-tuile:not(.cc-bascule[aria-pressed="true"]):hover, .cc-rond-cellule:hover { background-color: var(--remplissage); }
 }
@@ -221,7 +215,7 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
 }
 /* iPad en paysage : huit colonnes, pour que tout tienne sans défilement (règle du projet). */
 @media (pointer: coarse) and (min-width: 1100px) {
-  .cc-panneau { grid-template-columns: repeat(8, var(--cc-u)); }
+  .cc-grille { grid-template-columns: repeat(8, var(--cc-u)); }
 }
 /* Téléphone : plein écran, quatre colonnes à la largeur de l’écran ; la page peut défiler. */
 @media (max-width: 760px) {
@@ -230,7 +224,8 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
     --cc-g: 10px;
     inset: 0; width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; background: var(--voile);
   }
-  .cc-panneau { padding: max(72px, calc(env(safe-area-inset-top) + 56px)) var(--espace-4) var(--espace-6); grid-auto-rows: minmax(var(--cc-u), auto); }
+  .cc-panneau { margin: max(72px, calc(env(safe-area-inset-top) + 56px)) var(--espace-4) var(--espace-6); padding: 0; }
+  .cc-grille { grid-auto-rows: minmax(var(--cc-u), auto); }
   .cc-tuile { padding: var(--espace-2); border-radius: var(--rayon-groupe); -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande); }
   .cc-rond { width: 38px; height: 38px; }
   /* Le téléphone peut défiler : un nom long passe à la ligne au lieu d’être coupé. */

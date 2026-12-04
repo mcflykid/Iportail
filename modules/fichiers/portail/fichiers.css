@@ -223,7 +223,7 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; --fi-acce
 .fi-etat-vide { display: grid; height: 100%; place-content: center; justify-items: center; gap: 10px; }
 .fi-etat-vide .fi-ico { width: 46px; height: 46px; }
 .fi-etat-aide { margin: 0; font-size: .92rem; color: var(--fi-texte-2); text-align: center; }
-.fi-etat-vide h2 { margin: 0; font-size: 1.25rem; color: var(--fi-texte); overflow-wrap: anywhere; }
+.fi-etat-vide h2 { margin: 0; font-size: calc(1.25rem * var(--echelle-titres, .92)); color: var(--fi-texte); overflow-wrap: anywhere; }
 
 .fi-table { width: 100%; table-layout: fixed; border-spacing: 0; text-align: left; }
 .fi-table thead { position: sticky; top: 0; z-index: 1; background: var(--fi-panneau); color: var(--fi-accent); }

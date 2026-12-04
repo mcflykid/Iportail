@@ -106,6 +106,11 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         defilementV: contenu.scrollHeight - contenu.clientHeight, defilementH: contenu.scrollWidth - contenu.clientWidth,
         pageH: document.documentElement.scrollWidth - innerWidth,
         bandeauAvantGrille: !!(bandeau.compareDocumentPosition(suivi.querySelector('.atelier3d-grille')) & Node.DOCUMENT_POSITION_FOLLOWING),
+        alertes: [...suivi.querySelectorAll('.atelier3d-alerte-machine:not([hidden])')].map((alerte) => ({
+          titre: alerte.querySelector('h2').textContent,
+          textes: [...alerte.querySelectorAll('p')].filter(visible).map((p) => p.textContent),
+          cibles: [...alerte.querySelectorAll('a, button')].map((n) => [n.offsetWidth, n.offsetHeight]),
+        })),
         progression: bandeau.querySelector('progress[aria-label="Progression de l’impression"]')?.value,
         pause: [...bandeau.querySelectorAll('button')].some((b) => b.textContent === 'Mettre en pause' && visible(b)),
         camera: [...suivi.querySelectorAll('.atelier3d-tuile-camera button')].some((b) => b.textContent === 'Afficher la caméra' && visible(b)),
@@ -138,6 +143,14 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
       await writeFile(join(captures, `${format}-${sombre ? 'sombre' : 'clair'}${avecAlerte ? '-alerte' : ''}${nuit ? '-nuit' : ''}.png`), Buffer.from(data, 'base64'));
     }
     assert.ok(m.bandeauAvantGrille, `bandeau d’impression au-dessus de la grille (${cas})`);
+    if (avecAlerte) {
+      assert.deepEqual(m.alertes.map((a) => a.titre), ['Erreur machine', 'Chauffe à surveiller'], `deux alertes visibles (${cas})`);
+      assert.deepEqual(m.alertes.map((a) => a.textes.length), [3, 2], `explications et provenances visibles (${cas})`);
+      for (const [alerte, nombre] of [[m.alertes[0], 2], [m.alertes[1], 1]]) {
+        assert.equal(alerte.cibles.length, nombre, `actions de ${alerte.titre} présentes (${cas})`);
+        assert.ok(alerte.cibles.every(([l, h]) => l >= 44 && h >= 44), `actions de ${alerte.titre} de 44 × 44 px (${cas})`);
+      }
+    }
     assert.equal(m.progression, 47, `progression dans le bandeau (${cas})`);
     assert.ok(m.pause, `commande de pause dans le bandeau (${cas})`);
     assert.ok(m.camera, `tuile caméra avec son bouton (${cas})`);

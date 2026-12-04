@@ -5,7 +5,7 @@
 import { el, svg } from '/app/dom.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { equiperBarreApp } from '/app/barre-app.js';
-import { groupe, rangee, segmente } from '/admin/app/composants-ios.js';
+import { groupe, rangee } from '/admin/app/composants-ios.js';
 import { creerCatalogue, filtrerCatalogue, libelleEtat, PREFIXE_FICHE } from '/admin/app/catalogue-apps.js';
 
 const RUBRIQUES = [
@@ -64,7 +64,7 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
   dialogue.append(barre, el('div', { classe: 'appstore-corps' }, el('div', { classe: 'appstore-zone' }, contenu, statut)), resultats);
   document.body.append(dialogue);
 
-  const catalogue = creerCatalogue({ ligne: rangee, groupe, segmente, modele: () => ({ apps: {} }),
+  const catalogue = creerCatalogue({ ligne: rangee, groupe, modele: () => ({ apps: {} }),
     libelleInstaller: 'Obtenir', raccourcis: false, ouvrable: (e) => e.id !== 'appstore',
     rafraichir: () => { const focus = cibleFocus(); dessiner(); restaurerFocus(focus); },
     ouvrirPlacement: () => {},
@@ -131,7 +131,8 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     if (e.key === 'Escape' && ficheOuverte && !e.target.closest('dialog.cat-confirmation')) { e.preventDefault(); fermerFiche(); }
   });
 
-  const premiereCategorie = () => [...new Set(catalogue.apps().map((a) => a.categorie))].sort((a, b) => a.localeCompare(b, 'fr'))[0] ?? '';
+  const appsVisibles = () => catalogue.apps().filter((app) => app.id !== 'appstore');
+  const premiereCategorie = () => [...new Set(appsVisibles().map((a) => a.categorie))].sort((a, b) => a.localeCompare(b, 'fr'))[0] ?? '';
 
   // ---------- briques ----------
   // Une même app peut figurer à la une et dans un rayon : l’emplacement distingue ses pastilles pour le retour du focus.
@@ -230,7 +231,7 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
       if (id === rubrique && !ficheOuverte) bouton.setAttribute('aria-current', 'page'); else bouton.removeAttribute('aria-current');
       bouton.classList.toggle('choisie', id === rubrique);
     }
-    const apps = catalogue.apps();
+    const apps = appsVisibles();
     dialogue.classList.toggle('appstore-avec-fiche', Boolean(ficheOuverte));
     const message = catalogue.message();
     statut.textContent = !ficheOuverte && message ? message.texte : '';
@@ -281,7 +282,8 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
   }
 
   const lanceur = source ?? document.activeElement;
-  equiperFenetre(dialogue, barre, { id: 'appstore', titre: 'App Store', systeme: 'appstore', privee: true, autorise, source: lanceur });
+  equiperFenetre(dialogue, barre, { id: 'appstore', titre: 'App Store', systeme: 'appstore', privee: true, autorise, source: lanceur,
+    focusInitial: liens.get('decouvrir') });
   dialogue.addEventListener('close', () => {
     // Une installation redessine l’accueil : l’icône qui a ouvert l’App Store a pu être remplacée. Le focus revient à la nouvelle.
     if (!lanceur?.isConnected && !dialogue.open) {
@@ -289,7 +291,6 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     }
     dialogue.remove();
   }, { once: true });
-  dialogue.showModal();
   void charger();
   return dialogue;
 }

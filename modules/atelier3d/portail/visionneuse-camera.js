@@ -5,8 +5,11 @@ const SOURCE = '/admin/api/prive/atelier3d/camera/visionneuse';
 const TEXTES = {
   direct: 'Caméra en direct',
   indisponible: 'Vidéo indisponible.',
+  ouverture_impossible: 'Impossible d’ouvrir la session vidéo.',
+  sans_image: 'Connectée, mais aucune image reçue.',
   interrompue: 'Vidéo interrompue.',
   expiree: 'Session vidéo expirée.',
+  arret_en_cours: 'La caméra est en cours de fermeture.',
   occupee: 'Une caméra est déjà ouverte ou vient de se fermer.',
   journal_indisponible: 'Journal indisponible. La caméra n’a pas été ouverte.',
 };
@@ -24,14 +27,16 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
   chargerStyleAtelier();
   const titre = 'Caméra de la Kobra S1';
   const fermerBouton = el('button', { type: 'button', autofocus: true, texte: 'Fermer' });
+  const reessayer = el('button', { type: 'button', texte: 'Réessayer', hidden: true });
+  const actions = el('div', { classe: 'atelier3d-actions' }, reessayer, fermerBouton);
   const statut = el('p', { role: 'status' });
   const ecran = el('div', { classe: 'atelier3d-camera-ecran' });
   const dialogue = integree ? el('dialog', { classe: 'atelier3d-camera', 'aria-label': titre })
     : el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-camera',
       'aria-label': titre }, el('h1', { texte: titre }), statut, ecran,
-    el('div', { classe: 'atelier3d-actions' }, fermerBouton));
+    actions);
   const zone = el('div', { classe: 'atelier3d-camera-integree', role: 'group', 'aria-label': titre, hidden: true },
-    integree ? [el('div', { classe: 'atelier3d-camera-barre' }, statut, fermerBouton), ecran] : []);
+    integree ? [el('div', { classe: 'atelier3d-camera-barre' }, statut, actions), ecran] : []);
   const ouverte = () => integree ? !zone.hidden : dialogue.open;
   let origineFocus = null;
   function montrer(origine) {
@@ -42,6 +47,7 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
   }
 
   let courante = null;
+  let liberation = Promise.resolve();
 
   async function obtenir(imprimante, lecteur) {
     const r = await api('prive/atelier3d/camera/ouvrir', { method: 'POST', corps: { imprimante, lecteur } });
@@ -65,11 +71,12 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
   function couper(lecture) {
     clearTimeout(lecture.attente);
     clearInterval(lecture.presence);
-    lecture.cadre.contentWindow?.postMessage({ type: 'atelier3d-camera-fermer' }, location.origin);
+    // Le document de même origine doit détacher la vidéo avant le retrait de l’iframe.
+    lecture.cadre.contentDocument?.dispatchEvent(new Event('atelier3d-camera-fermer'));
     lecture.cadre.remove();
     if (lecture.demandee) {
       lecture.demandee = false;
-      void liberer(lecture.id).catch(() => {});
+      liberation = liberer(lecture.id).catch(() => {});
     }
   }
 
@@ -89,57 +96,72 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
     }
   }
 
+  function signalerEchec(lecture, etat) {
+    couper(lecture);
+    statut.textContent = TEXTES[etat];
+    reessayer.hidden = !autorise(lecture.imprimante);
+  }
+
   function ouvrir(imprimante, origine) {
     if (ouverte() || !autorise(imprimante)) return;
+    reessayer.hidden = true;
     if (!window.isSecureContext || typeof crypto.randomUUID !== 'function') {
       statut.textContent = 'La caméra exige une connexion HTTPS.';
       montrer(origine);
       return;
     }
+    origine.focus({ preventScroll: true });
+    montrer(origine);
+    lancer(imprimante);
+  }
+
+  function lancer(imprimante) {
     const cadre = el('iframe', { title: 'Caméra de la Kobra S1',
       src: SOURCE, referrerpolicy: 'no-referrer', allow: 'autoplay', sandbox: 'allow-scripts allow-same-origin' });
     const lecture = courante = { imprimante, id: crypto.randomUUID().replaceAll('-', ''), cadre,
-      demandee: false, attente: null, presence: null };
+      prete: false, demandee: false, attente: null, presence: null };
     statut.textContent = 'Connexion à la caméra…';
-    ecran.replaceChildren(cadre);
     lecture.attente = setTimeout(() => {
-      if (courante === lecture) {
-        statut.textContent = TEXTES.indisponible;
-        couper(lecture);
-      }
+      if (courante === lecture) signalerEchec(lecture, 'ouverture_impossible');
     }, 20_000);
-    origine.focus({ preventScroll: true });
-    montrer(origine);
+    ecran.replaceChildren(cadre);
   }
 
   async function recevoir(evenement) {
     const lecture = courante;
-    if (!lecture || evenement.origin !== location.origin || evenement.source !== lecture.cadre.contentWindow ||
+    if (!lecture || !ouverte() || evenement.origin !== location.origin || evenement.source !== lecture.cadre.contentWindow ||
         !autorise(lecture.imprimante)) return;
-    if (evenement.data?.type === 'atelier3d-camera-prete' && !lecture.demandee) {
+    if (evenement.data?.type === 'atelier3d-camera-prete' && !lecture.prete) {
+      lecture.prete = true;
+      await liberation;
+      if (courante !== lecture || !lecture.cadre.isConnected || !ouverte() || !autorise(lecture.imprimante)) return;
       lecture.demandee = true;
       const reponse = await obtenir(lecture.imprimante, lecture.id).catch(() => null);
-      if (courante !== lecture || !lecture.cadre.isConnected) return;
+      if (courante !== lecture || !lecture.cadre.isConnected || !ouverte()) return;
       if (!reponse?.session) {
-        couper(lecture);
-        statut.textContent = Object.hasOwn(TEXTES, reponse?.etat) ? TEXTES[reponse.etat] : TEXTES.indisponible;
+        signalerEchec(lecture, ['occupee', 'arret_en_cours', 'journal_indisponible'].includes(reponse?.etat)
+          ? reponse.etat : 'ouverture_impossible');
         return;
       }
+      clearTimeout(lecture.attente);
+      lecture.attente = setTimeout(() => {
+        if (courante === lecture) signalerEchec(lecture, 'sans_image');
+      }, 25_000);
       lecture.cadre.contentWindow.postMessage({ type: 'atelier3d-camera-ouvrir', session: reponse.session }, location.origin);
       lecture.presence = setInterval(async () => {
         if (courante !== lecture || !lecture.cadre.isConnected) return;
         const etat = await maintenir(lecture.id).catch(() => null);
-        if (courante === lecture && etat !== 'ouverte') {
-          statut.textContent = TEXTES.interrompue;
-          couper(lecture);
+        if (courante === lecture && lecture.cadre.isConnected && etat !== 'ouverte') {
+          signalerEchec(lecture, etat === 'fermee' ? 'expiree' : 'interrompue');
         }
       }, 20_000);
     }
     const etat = evenement.data?.etat;
     if (evenement.data?.type === 'atelier3d-camera-etat' && Object.hasOwn(TEXTES, etat)) {
-      statut.textContent = TEXTES[etat];
-      if (etat === 'direct') clearTimeout(lecture.attente);
-      else couper(lecture);
+      if (etat === 'direct') {
+        statut.textContent = TEXTES.direct;
+        clearTimeout(lecture.attente);
+      } else signalerEchec(lecture, etat);
     }
   }
 
@@ -147,6 +169,15 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
     if (document.hidden) fermer();
   }
 
+  reessayer.addEventListener('click', async () => {
+    const lecture = courante;
+    if (reessayer.hidden || !lecture || !ouverte() || !autorise(lecture.imprimante)) return;
+    fermerBouton.focus({ preventScroll: true });
+    reessayer.hidden = true;
+    statut.textContent = 'Connexion à la caméra…';
+    await liberation;
+    if (courante === lecture && ouverte() && autorise(lecture.imprimante)) lancer(lecture.imprimante);
+  });
   fermerBouton.addEventListener('click', fermer);
   dialogue.addEventListener('close', fermer);
   window.addEventListener('message', recevoir);

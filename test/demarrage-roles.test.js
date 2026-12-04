@@ -16,9 +16,9 @@ async function executerRole(role, argumentsNode = [scenario], environnement = {}
     env: { ROLE: role, ...environnement }, timeout: 15_000,
   });
   if (role === 'public') {
-    assert.match(stdout, /\[INFO\] \[demarrage\] Iportail .* rôle public\./);
-    assert.match(stdout, /\[demarrage\] Portail public disponible\./);
-    assert.doesNotMatch(stdout, /Portail \+ administration|\[coffre\]|mot-fictif-dsm|compte-fictif-dsm|session-fictive-dsm/);
+    assert.match(stdout, /"id":"demarrage".*"role":"public"/);
+    assert.match(stdout, /"id":"public_disponible"/);
+    assert.doesNotMatch(stdout, /Portail \+ administration|"phase":"coffre"|mot-fictif-dsm|compte-fictif-dsm|session-fictive-dsm/);
   }
   const graphe = stdout.split('\n').find(ligne => ligne.startsWith('GRAPHE '));
   assert.ok(graphe, 'le processus doit restituer le graphe');

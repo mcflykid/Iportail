@@ -10,7 +10,7 @@ const { playwright: PLAYWRIGHT } = await exigerNavigateur('Lumières de Maison',
 const { chromium, webkit } = PLAYWRIGHT;
 const [captures] = process.argv.slice(2);
 const dossier = await mkdtemp(join(tmpdir(), 'maison-lumieres-rendu-'));
-const app = creerApplication({ dossierDonnees: dossier, role: 'prive',
+const app = creerApplication({ modulesActifs: ['maison'], dossierDonnees: dossier, role: 'prive',
   env: { AUTH_DESACTIVEE: '1' }, journal() {}, sourcesPrivees: { lire: async () => ({ elements: [] }) } });
 const lampes = ['Bureau', 'Chambre', 'Cuisine', 'Salon'].flatMap((piece, i) =>
   [1, 2].map(n => ({ id: 'lampe-' + i + '-' + n, nom: `Lampe ${piece} ${n}`, piece,

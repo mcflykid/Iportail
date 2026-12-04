@@ -149,20 +149,19 @@ try {
           assert.equal(m.sidebar, 'rgba(0, 0, 0, 0)');
           assert.equal(m.sortieSidebar,false);
           assert.equal(m.compte[2],64);
-          assert.equal(m.barre,'17px');
+          assert.equal(m.barre,'15.64px');
           assert.equal(m.marge,'20px');
           // Depuis #509, les panneaux se rangent en colonnes sur toute la largeur : seul le débordement est interdit.
           assert.ok(m.débordement <= 1, JSON.stringify(m));
-          if (m.titre) assert.equal(m.titre,'17px');
+          if (m.titre) assert.equal(m.titre,'15.64px');
           if (m.sous) assert.equal(m.sous,'14px');
           if (m.valeur) assert.equal(m.valeur,'17px');
           if (m.pied) assert.equal(m.pied,'13px');
           assert.equal(await evaluer(`getComputedStyle(document.querySelector('.ios-liste-col .ios-ligne:not(.choisie)')).backgroundColor`),
             'rgba(0, 0, 0, 0)');
           if (id === 'apps') {
-            // La liste alphabétique occupe l’essentiel de la colonne de détail, quelle que soit sa largeur (colonnes depuis #509).
-            assert.ok(m.lettres[2] >= m.detail[2] * 0.6 && m.index[2] === 32 && m.index[0] > m.lettres[0] && m.index[1] === m.lettres[1],JSON.stringify(m));
-            assert.equal(await evaluer(`!!document.querySelector('.ios-detail-contenu > .ios-recherche-detail input[type=search]')`),true);
+            assert.equal(await evaluer(`!!document.querySelector('.ios-apps-outils .ios-recherche-detail input[type=search]')
+              && !document.querySelector('.ios-gestion-apps .ios-index')`), true);
           }
           if (id === 'apparence') {
             // Refonte, étape 3a : en une colonne (panneau de moins de 760 px), les aperçus rapetissent pour tenir sans défiler.
@@ -185,13 +184,11 @@ try {
       }
     }
     await rubrique('apps');
-    await clic('.ios-index button:last-of-type');
-    assert.ok(await evaluer(`document.activeElement.matches('.ios-lettre')`));
     const recherche = await evaluer(`(() => {
-      const champ = document.querySelector('.ios-detail-contenu > .ios-recherche-detail input[type=search]');
+      const champ = document.querySelector('.ios-apps-outils .ios-recherche-detail input[type=search]');
       champ.value = 'Aucune app de ce nom';
       champ.dispatchEvent(new Event('input'));
-      return document.querySelector('.ios-detail-contenu').textContent.includes('Aucune app à afficher.');
+      return document.querySelector('.ios-detail-contenu').textContent.includes('Aucun résultat.');
     })()`);
     assert.ok(recherche);
     await rubrique('general');
@@ -226,7 +223,7 @@ try {
     await attendre(`document.body.matches('.contraste.transparence-reduite')`);
     await rubrique('accessibilite');
     const agrandi = await mesurer();
-    assert.ok(Math.abs(parseFloat(agrandi.titre)-23.8)<.1);
+    assert.ok(Math.abs(parseFloat(agrandi.titre)-21.9)<.2);
     assert.equal(agrandi.débordement, 0);
     assert.deepEqual(await evaluer(`(() => {
       const style = getComputedStyle(document.querySelector('.ios-titre-barre'));

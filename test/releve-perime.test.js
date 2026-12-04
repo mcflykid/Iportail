@@ -6,11 +6,27 @@ import test from 'node:test';
 import { cacheSource } from '../server/sources/commun.js';
 import { avecReleves, entetesReleve } from '../server/releve.js';
 import { RELEVE, lireEnteteReleve } from '../web/public/dom.js';
-import { dureeDepuis, etatReleve, qualifierReleve, texteReleve } from '../web/public/releve.js';
+import { dureeDepuis, etatReleve, infoReleveDepuisDate, qualifierReleve, texteReleve } from '../web/public/releve.js';
 import { creerOrdonnanceur } from '../web/public/rafraichissement.js';
 
 // Relevés périmés (#493, suite de #496) : âge et échec de collecte remontent jusqu'au widget,
 // qui n'affiche jamais un état « ok » périmé. Données et délais fictifs.
+
+test('la date métier produit un âge sans dépendre des en-têtes HTTP', () => {
+  const maintenant = Date.parse('2026-12-03T12:05:00Z');
+  assert.deepEqual(infoReleveDepuisDate(maintenant - 60_000, 300_000, maintenant),
+    { age: 60_000, recu: maintenant, cycle: 300_000, etat: 'frais' });
+  assert.deepEqual(infoReleveDepuisDate('2026-12-03T12:04:00Z', 300_000, maintenant),
+    { age: 60_000, recu: maintenant, cycle: 300_000, etat: 'frais' });
+  assert.equal(infoReleveDepuisDate(maintenant - 11 * 60_000, 300_000, maintenant).etat, 'perime');
+  assert.equal(infoReleveDepuisDate(maintenant - 60_000, 300_000, maintenant,
+    { age: 12 * 60_000, cycle: 300_000, etat: 'echec', echec: true, recu: maintenant }).etat, 'echec',
+  'une collecte en échec n’est pas écrasée par une date métier récente');
+  assert.equal(infoReleveDepuisDate(maintenant - 60_000, 300_000, maintenant,
+    { age: 12 * 60_000, cycle: 300_000, etat: 'perime', recu: maintenant }).etat, 'perime',
+  'un état de fraîcheur explicite de la source est conservé');
+  assert.deepEqual(infoReleveDepuisDate(null, 300_000, maintenant), { etat: 'inconnu' });
+});
 
 test('hors requête, une source servie ne produit aucun en-tête', async () => {
   const lire = cacheSource(async () => ({ etat: 'ok' }), null, { duree: 1_000 });
@@ -29,7 +45,7 @@ test('chaque requête reçoit l’âge et le cycle du relevé le plus en retard,
   await avecReleves(async () => {
     await rapide();
     await lente(); // Sert le relevé de t = 0 pendant le renouvellement.
-    assert.deepEqual(entetesReleve(), { 'X-Releve-Age': '25', 'X-Releve-Cycle': '10' });
+    assert.deepEqual(entetesReleve(), { 'X-Releve-Age': '25', 'X-Releve-Cycle': '10', 'X-Releve-Actualisation': '1' });
   });
   await new Promise((r) => setImmediate(r));
   panne = true;
@@ -77,6 +93,34 @@ test('la route d’un widget transmet l’état du relevé au navigateur', async
   assert.equal((await r.json()).etat, 'ok', 'le serveur ne modifie pas la donnée ; le navigateur la qualifie');
 });
 
+test('les widgets privés signalent les collectes en cours sans compter la réponse comme une panne', async (t) => {
+  const { creerApplication } = await import('../server/index.js');
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-widget-preparation-'));
+  const nomInterne = 'secret-fictif-service-de-test';
+  const journaux = [];
+  const preparer = async () => { throw Object.assign(new Error(nomInterne), { preparation: true, statut: 503 }); };
+  const app = creerApplication({ role: 'prive', dossierDonnees: dossier, env: { SUPERVISION_ACTIVE: '0', IPORTAIL_LOG_DETAIL: '1' },
+    sourcesPrivees: { lire: preparer }, journal: (ligne) => journaux.push(ligne) });
+  t.after(async () => {
+    await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); });
+    await app.arreterModules();
+    await rm(dossier, { recursive: true, force: true });
+  });
+  await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
+  const origine = `http://127.0.0.1:${app.admin.address().port}`;
+  const headers = { cookie: app.auth.nomCookie + '=' + app.auth.creerSession().jeton };
+  for (const chemin of ['service/tautulli', 'service/qbittorrent', 'serveur/synology/baies', 'conteneurs']) {
+    const r = await fetch(origine + '/admin/api/prive/' + chemin, { headers });
+    assert.equal(r.status, 503);
+    assert.equal(r.headers.get('x-source-preparation'), '1', chemin);
+    assert.equal(r.headers.get('retry-after'), '5');
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    assert.doesNotMatch(await r.text(), new RegExp(nomInterne));
+  }
+  assert.ok(journaux.some(ligne => /widget_lecture · tautulli · \d+ ms · collecte-en-cours/.test(ligne)));
+  assert.ok(journaux.every(ligne => !ligne.includes(nomInterne)));
+});
+
 test('frais jusqu’à 2 cycles, « relevé de il y a X » au-delà, inconnu au-delà de 3, échec tout de suite', () => {
   const info = (age, echec = false) => ({ age, cycle: 30_000, echec, recu: 0 });
   assert.equal(etatReleve(null), 'frais');
@@ -111,13 +155,17 @@ test('la mention indique l’âge du relevé, vieilli jusqu’à l’affichage',
   assert.equal(dureeDepuis(185_000), '3 min');
   assert.equal(dureeDepuis(3 * 3_600_000), '3 h');
   const base = { age: 70_000, cycle: 30_000, recu: 1_000 };
-  assert.equal(texteReleve({ ...base, etat: 'frais' }), '');
-  assert.equal(texteReleve({ ...base, etat: 'perime' }, 1_000), 'Périmé · relevé de il y a 1 min');
-  assert.equal(texteReleve({ ...base, etat: 'inconnu' }, 121_000), 'État inconnu · relevé de il y a 3 min');
-  assert.equal(texteReleve({ ...base, etat: 'echec', age: 40_000 }, 1_000), 'Échec de collecte · relevé de il y a 40 s');
-  assert.equal(texteReleve({ ...base, etat: 'echec', age: 40_000 }, 1_000, { court: true }), 'Échec · il y a 40 s');
-  assert.equal(texteReleve({ ...base, etat: 'inconnu' }, 1_000, { court: true }), 'Inconnu · il y a 1 min');
-  assert.equal(texteReleve({ ...base, etat: 'perime' }, 1_000, { court: true }), 'Périmé · il y a 1 min');
+  assert.equal(texteReleve({ ...base, etat: 'frais' }, 1_000), 'Dernier relevé il y a 1 min');
+  assert.equal(texteReleve({ ...base, etat: 'frais' }, 121_000), 'Dernier relevé il y a 3 min');
+  assert.equal(dureeDepuis(0), '0 s');
+  assert.equal(dureeDepuis(300_000), '5 min');
+  assert.equal(texteReleve({ ...base, age: 30 * 24 * 3_600_000, etat: 'echec' }, 0), 'Échec de collecte · Dernier relevé il y a 30 j');
+  assert.equal(texteReleve(null), '');
+  assert.equal(texteReleve({ ...base, etat: 'perime' }, 1_000), 'Relevé périmé · Dernier relevé il y a 1 min');
+  assert.equal(texteReleve({ ...base, etat: 'inconnu' }, 121_000), 'État inconnu · Dernier relevé il y a 3 min');
+  assert.equal(texteReleve({ ...base, etat: 'echec', age: 40_000 }, 1_000), 'Échec de collecte · Dernier relevé il y a 40 s');
+  assert.equal(texteReleve({ ...base, etat: 'inconnu' }, 1_000), 'État inconnu · Dernier relevé il y a 1 min');
+  assert.equal(texteReleve({ etat: 'echec' }), 'Indisponible');
 });
 
 test('l’ordonnanceur qualifie le relevé selon le rythme des widgets abonnés', async () => {

@@ -37,7 +37,7 @@ async function demarrer(t, env = {}) {
 // Exerce le vrai routeur et le lecteur JSON sans ouvrir de port.
 function requete(serveur, url, { method = 'GET', headers = {}, corps, adresse = '127.0.0.1' } = {}) {
   const req = Object.assign(Readable.from(corps === undefined ? [] : [Buffer.from(JSON.stringify(corps))]), {
-    url, method, socket: { remoteAddress: adresse },
+    url, method, socket: { remoteAddress: adresse, encrypted: true },
     headers: Object.fromEntries(new Headers({ host: 'localhost', origin: 'https://localhost',
       ...(corps === undefined ? {} : { 'content-type': 'application/json' }), ...headers })),
   });
@@ -180,6 +180,8 @@ class Noeud extends EventTarget {
     };
     this.style = { setProperty() {} };
   }
+  hasAttribute(nom) { return Object.hasOwn(this.attributs, nom); }
+  removeAttribute(nom) { delete this.attributs[nom]; }
   setAttribute(nom, valeur) {
     this.attributs[nom] = valeur;
     if (nom === 'id') this.id = valeur;

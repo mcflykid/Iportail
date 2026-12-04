@@ -102,6 +102,39 @@ export function vueReglagesAiDot(apresEnregistrement) {
     return formulaire;
   }
 
+  function lignePiece(lampe) {
+    const actuelle = el('p', { classe: 'maison-feuille-note', texte: `Pièce actuelle : ${lampe.piece || 'aucune'}` });
+    const champ = el('input', { type: 'text', required: true, maxlength: 60, autocomplete: 'off', spellcheck: 'false',
+      value: lampe.piecePersonnalisee ? lampe.piece : '', placeholder: lampe.pieceFournisseur || 'Nom de la pièce',
+      'aria-label': 'Pièce personnalisée pour ' + lampe.nom });
+    const retour = el('p', { classe: 'maison-feuille-note', role: 'status' });
+    const reinitialiser = el('button', { type: 'button', classe: 'maison-action', texte: 'Utiliser la pièce fournie par AiDot',
+      hidden: !lampe.piecePersonnalisee, onclick: async () => {
+        const resultat = await sauver({ action: 'supprimer-piece', id: lampe.id }, formulaire, retour);
+        const enregistree = resultat?.appareils?.find((a) => a.id === lampe.id);
+        if (!enregistree) return;
+        actuelle.textContent = `Pièce actuelle : ${enregistree.piece || 'aucune'}`;
+        champ.value = '';
+        reinitialiser.hidden = true;
+      } });
+    const formulaire = el('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      const piece = champ.value.trim();
+      if (!piece) { retour.textContent = 'Saisissez un nom de pièce.'; champ.focus(); return; }
+      const resultat = await sauver({ action: 'piece', id: lampe.id, piece }, formulaire, retour);
+      const enregistree = resultat?.appareils?.find((a) => a.id === lampe.id);
+      if (!enregistree) return;
+      actuelle.textContent = `Pièce actuelle : ${enregistree.piece || 'aucune'}`;
+      champ.value = enregistree.piece;
+      reinitialiser.hidden = !enregistree.piecePersonnalisee;
+    } },
+      el('fieldset', { classe: 'maison-feuille-piece' }, el('legend', { texte: 'Pièce de ' + lampe.nom }),
+        actuelle,
+        el('label', { classe: 'maison-feuille-ligne' }, el('span', { texte: 'Pièce personnalisée' }), champ),
+        el('div', { classe: 'maison-feuille-actions' }, retour, reinitialiser, boutonEnregistrer())));
+    return formulaire;
+  }
+
   function editeurGroupe(appareils, groupe) {
     const resume = el('summary', { classe: 'maison-feuille-ligne', texte: groupe?.nom ?? 'Ajouter un groupe' });
     const nom = el('input', { type: 'text', required: true, maxlength: 60, value: groupe?.nom });
@@ -156,7 +189,7 @@ export function vueReglagesAiDot(apresEnregistrement) {
     const { appareils = [], groupes: existants = [] } = r.donnees;
     chargement.textContent = 'Aucune lampe AiDot trouvée.';
     chargement.hidden = appareils.length > 0;
-    lampes.replaceChildren(...appareils.map(ligneLampe));
+    lampes.replaceChildren(...appareils.flatMap(lampe => [lignePiece(lampe), ligneLampe(lampe)]));
     groupes.replaceChildren(...existants.map((g) => editeurGroupe(appareils, g)),
       appareils.length >= 2 ? editeurGroupe(appareils) : note('Deux lampes disponibles sont nécessaires pour créer un groupe.'));
   });

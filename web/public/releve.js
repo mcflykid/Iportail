@@ -1,3 +1,4 @@
+import { CADENCES } from './cadences-sources.js';
 import { el, RELEVE } from './dom.js';
 
 // Fraîcheur des relevés affichés par les widgets (#493, suite de #496).
@@ -5,7 +6,7 @@ import { el, RELEVE } from './dom.js';
 // de la dernière collecte (en-têtes X-Releve-*). Le cycle retenu est le plus long entre celui de la source et le
 // rythme d'actualisation du navigateur : un widget lu toutes les 60 s ne paraît pas périmé à 45 s.
 // - jusqu'à 2 cycles : relevé frais, la donnée passe telle quelle ;
-// - au-delà de 2 cycles : état « périmé » et mention « Périmé · relevé de il y a X » ;
+// - au-delà de 2 cycles : état « périmé », durée visible seule et état accessible explicite ;
 // - au-delà de 3 cycles : état « inconnu » ;
 // - dernière collecte en échec : signalé tout de suite, quel que soit l'âge (état « inconnu » pour le widget).
 // Un `etat: 'ok'` n'est donc jamais transmis au widget au-delà de 2 cycles : jamais de pastille verte périmée.
@@ -40,81 +41,172 @@ export function dureeDepuis(ms) {
   return h < 48 ? `${h} h` : `${Math.round(h / 24)} j`;
 }
 
-// Texte complet (infobulle) et forme courte visible, qui tient dans un widget 2 × 2.
-export function texteReleve(info, maintenant = Date.now(), { court = false } = {}) {
-  if (!info || !info.etat || info.etat === 'frais') return '';
-  if (!Number.isFinite(info.age)) return 'Collecte indisponible';
+// Certaines routes n'ont pas d'en-tête de cache : leur JSON fournit la date réelle du dernier relevé.
+export function infoReleveDepuisDate(date, cycle, maintenant = Date.now(), source) {
+  const mesure = typeof date === 'number' ? date : typeof date === 'string' ? Date.parse(date) : NaN;
+  if (!Number.isFinite(mesure) || !Number.isFinite(cycle) || cycle <= 0) return source ?? { etat: 'inconnu' };
+  const age = Math.max(0, maintenant - mesure);
+  const info = { age, recu: maintenant, cycle, etat: etatReleve({ age, cycle }) };
+  const etatSource = source?.etat ?? (source ? etatReleve(source) : null);
+  if ((priorites[etatSource] ?? 0) > (priorites[info.etat] ?? 0)) info.etat = etatSource;
+  if (source?.actualisation) info.actualisation = true;
+  return info;
+}
+
+// Nom accessible du relevé, avec son état et son âge relatifs.
+export function texteReleve(info, maintenant = Date.now()) {
+  if (!info || !info.etat) return '';
+  if (!Number.isFinite(info.age)) return 'Indisponible';
   const duree = dureeDepuis(info.age + Math.max(0, maintenant - (info.recu ?? maintenant)));
-  const depuis = 'relevé de il y a ' + duree;
-  if (info.etat === 'echec') return court ? 'Échec · il y a ' + duree : 'Échec de collecte · ' + depuis;
-  if (info.etat === 'inconnu') return court ? 'Inconnu · il y a ' + duree : 'État inconnu · ' + depuis;
-  return court ? 'Périmé · il y a ' + duree : 'Périmé · ' + depuis;
+  const age = 'Dernier relevé il y a ' + duree;
+  if (info.etat === 'frais') return age;
+  if (info.etat === 'echec') return 'Échec de collecte · ' + age;
+  if (info.etat === 'inconnu') return 'État inconnu · ' + age;
+  return 'Relevé périmé · ' + age;
 }
 
 const priorites = { perime: 1, inconnu: 2, echec: 3 };
-const libelles = { perime: 'Périmé', inconnu: 'Ancien', echec: 'Échec' };
-const relevesAccueil = new WeakMap();
+const relevesWidgets = new WeakMap();
+const widgetsAvecReleve = new Set();
+let minuteurReleves;
 let numeroDescription = 0;
+const observerMargeReleve = typeof ResizeObserver === 'function' ? new ResizeObserver((entrees) => {
+  for (const { target, contentRect } of entrees) {
+    if (!target.isConnected) { observerMargeReleve?.unobserve(target); continue; }
+    const pied = target.querySelector(':scope > .widget-releve');
+    if (!pied) continue;
+    const bas = parseFloat(getComputedStyle(target).paddingBlockEnd) || 0;
+    // La durée seule tient sur une ligne ; la marge récupérée reste bornée et garde deux pixels de retrait.
+    const reprise = Math.min(6, Math.max(0, bas - 2));
+    pied.style.setProperty('--reprise-pied-widget', reprise + 'px');
+  }
+}) : null;
 
-function marquerAccueil(carte, info, maintenant, source) {
-  let releves = relevesAccueil.get(carte);
-  if (!releves) relevesAccueil.set(carte, releves = new Map());
-  if (priorites[info?.etat]) releves.set(source, info);
-  else releves.delete(source);
-  const releve = [...releves.values()].reduce((pire, courant) =>
-    !pire || priorites[courant.etat] > priorites[pire.etat] ? courant : pire, null);
+function ajouterDescription(carte, releve, maintenant, date) {
+  if (!carte.matches?.('#pages .carte')) return;
   let description = carte.querySelector(':scope > .description-releve-widget');
-  let mention = carte.querySelector('.etat-releve-widget');
-  if (!releve) {
-    if (description) {
-      const autres = (carte.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id && id !== description.id);
-      if (autres.length) carte.setAttribute('aria-describedby', autres.join(' '));
-      else carte.removeAttribute('aria-describedby');
-      description.remove();
-    }
-    mention?.remove();
-    delete carte.dataset.releve;
+  if (releve.etat === 'frais') {
+    if (!description) return;
+    const autres = (carte.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id && id !== description.id);
+    if (autres.length) carte.setAttribute('aria-describedby', autres.join(' '));
+    else carte.removeAttribute('aria-describedby');
+    description.remove();
     return;
   }
-  carte.dataset.releve = releve.etat;
-  const texte = texteReleve(releve, maintenant);
   if (!description) {
     description = el('span', { classe: 'description-releve-widget sr-only', id: 'description-releve-' + ++numeroDescription });
     carte.append(description);
     carte.setAttribute('aria-describedby', [carte.getAttribute('aria-describedby'), description.id].filter(Boolean).join(' '));
   }
-  description.textContent = texte;
-  // Le titre garde sa ligne. Sans en-tête, seule la panne exige une mention dans le flux de la carte.
-  const titre = carte.querySelector(':scope > header h3, :scope > h3');
-  const parent = carte.classList.contains('sans-donnees') ? null : titre || (releve.etat === 'echec' ? carte : null);
-  if (!parent) {
-    mention?.remove();
-    return;
-  }
-  if (!mention) mention = el('span', { classe: 'etat-releve-widget', 'aria-hidden': 'true' });
-  if (mention.parentElement !== parent) parent.append(mention);
-  mention.textContent = Number.isFinite(releve.age) ? libelles[releve.etat] : 'Indisponible';
-  mention.title = texte;
+  description.textContent = Number.isFinite(date?.getTime()) ? texteReleve(releve, maintenant) : 'Indisponible';
 }
 
-// L’accueil qualifie la donnée dans la carte, sans superposer de pastille. Les panneaux gardent leur mention.
+function afficherMention(mention, texte, texteAccessible, date) {
+  mention.setAttribute('aria-label', texteAccessible);
+  mention.textContent = texte;
+  if (date) mention.setAttribute('datetime', date.toISOString());
+  else mention.removeAttribute('datetime');
+}
+
+// Une date par widget : sur une carte alimentée par plusieurs sources, la mesure la plus ancienne l'emporte.
+function afficherAgeCollecte(carte, info, maintenant) {
+  const date = new Date(info?.recu - info?.age);
+  const dateConnue = info?.age >= 0 && Number.isFinite(date.getTime());
+  const balise = dateConnue ? 'time' : 'span';
+  let pied = carte.querySelector(':scope > .widget-releve');
+  if (pied?.localName !== balise) {
+    const suivant = el(balise, { classe: 'widget-releve' });
+    if (pied) pied.replaceWith(suivant);
+    else carte.append(suivant);
+    pied = suivant;
+  }
+  if (dateConnue) {
+    const age = dureeDepuis(info.age + Math.max(0, maintenant - info.recu));
+    pied.textContent = age;
+    pied.setAttribute('datetime', date.toISOString());
+    pied.setAttribute('aria-label', 'Collecte il y a ' + age);
+  } else {
+    pied.textContent = 'Indisponible';
+  }
+}
+
+
 export function marquerReleve(noeud, info, maintenant = Date.now(), source) {
   if (!noeud?.querySelector || noeud === globalThis.document?.body || noeud === globalThis.document?.documentElement) return;
-  if (noeud.matches?.('#pages .carte')) return marquerAccueil(noeud, info, maintenant, source);
-  if (!Number.isFinite(info?.age)) info = null;
-  const texte = texteReleve(info, maintenant);
+  if (noeud.matches?.('.avec-age-collecte')) return afficherAgeCollecte(noeud, info, maintenant);
+  // Les cartes de courbes gardent leurs dates de points dans leurs détails; le pied commun porte l'âge de collecte.
+  let releves = relevesWidgets.get(noeud);
+  if (!releves) relevesWidgets.set(noeud, releves = new Map());
+  const cle = source ?? noeud;
+  if (Number.isFinite(info?.age) && Number.isFinite(info?.recu)) releves.set(cle, info);
+  else if (info?.etat === 'echec' && releves.has(cle)) releves.set(cle, { ...releves.get(cle), etat: 'echec' });
+  else if (info?.etat) releves.set(cle, { etat: info.etat });
+  else releves.delete(cle);
+  const releve = choisirReleve(releves, maintenant);
   let mention = noeud.querySelector(':scope > .widget-releve');
-  if (!texte) {
+  if (!releve || !Number.isFinite(releve.age) && noeud.classList?.contains('sans-donnees')) {
     mention?.remove();
+    observerMargeReleve?.unobserve(noeud);
+    const description = noeud.querySelector(':scope > .description-releve-widget');
+    if (description) {
+      const autres = (noeud.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id && id !== description.id);
+      if (autres.length) noeud.setAttribute('aria-describedby', autres.join(' '));
+      else noeud.removeAttribute('aria-describedby');
+      description.remove();
+    }
     delete noeud.dataset.releve;
+    widgetsAvecReleve.delete(noeud);
+    if (!widgetsAvecReleve.size && minuteurReleves) { clearInterval(minuteurReleves); minuteurReleves = undefined; }
     return;
   }
-  noeud.dataset.releve = info.etat;
-  if (!mention) {
-    mention = el('p', { classe: 'widget-releve' });
+  if (releve.etat !== 'frais') noeud.dataset.releve = releve.etat;
+  else delete noeud.dataset.releve;
+  const dateConnue = Number.isFinite(releve.age) && Number.isFinite(releve.recu);
+  const date = dateConnue ? new Date(releve.recu - releve.age) : null;
+  const texteAccessible = texteReleve(releve, maintenant);
+  const valeurVisible = dateConnue ? dureeDepuis(releve.age + Math.max(0, maintenant - releve.recu)) : 'Indisponible';
+  const balise = dateConnue ? 'time' : 'span';
+  if (!mention || mention.localName !== balise) {
+    const remplace = el(balise, { classe: 'widget-releve' });
+    mention?.replaceWith(remplace);
+    mention = remplace;
+  }
+  if (!mention.parentElement) {
     noeud.append(mention);
   }
-  mention.dataset.releve = info.etat;
-  mention.textContent = texteReleve(info, maintenant, { court: true });
-  mention.title = texte;
+  mention.dataset.releve = releve.etat;
+  if (dateConnue) mention.setAttribute('datetime', date.toISOString());
+  else mention.removeAttribute('datetime');
+  afficherMention(mention, valeurVisible, dateConnue ? texteAccessible : 'Indisponible', dateConnue ? date : null);
+  ajouterDescription(noeud, releve, maintenant, date);
+  observerMargeReleve?.observe(noeud);
+  if (dateConnue) widgetsAvecReleve.add(noeud);
+  else widgetsAvecReleve.delete(noeud);
+  if (!widgetsAvecReleve.size && minuteurReleves) { clearInterval(minuteurReleves); minuteurReleves = undefined; }
+  if (dateConnue && !minuteurReleves) {
+    minuteurReleves = setInterval(() => {
+      for (const carte of widgetsAvecReleve) {
+        if (carte.isConnected === false) { widgetsAvecReleve.delete(carte); continue; }
+        const dernier = choisirReleve(relevesWidgets.get(carte), Date.now());
+        const temps = carte.querySelector(':scope > .widget-releve');
+        if (!dernier || !temps) continue;
+        const t = Date.now(), age = dernier.age + Math.max(0, t - dernier.recu);
+        if (!Number.isFinite(dernier.age) || !Number.isFinite(dernier.recu)) continue;
+        const date = new Date(dernier.recu - dernier.age);
+        const valeurVisible = dureeDepuis(age);
+        afficherMention(temps, valeurVisible, texteReleve(dernier, t), date);
+        ajouterDescription(carte, dernier, t, date);
+      }
+      if (!widgetsAvecReleve.size && minuteurReleves) { clearInterval(minuteurReleves); minuteurReleves = undefined; }
+    }, CADENCES.rapide);
+    minuteurReleves?.unref?.();
+  }
+}
+
+function choisirReleve(releves, maintenant) {
+  return [...(releves?.values() ?? [])].reduce((pire, courant) => {
+    if (!pire || (priorites[courant.etat] ?? 0) > (priorites[pire.etat] ?? 0)) return courant;
+    if ((priorites[courant.etat] ?? 0) < (priorites[pire.etat] ?? 0)) return pire;
+    return courant.age + Math.max(0, maintenant - courant.recu) > pire.age + Math.max(0, maintenant - pire.recu) ? courant : pire;
+  }, null);
 }

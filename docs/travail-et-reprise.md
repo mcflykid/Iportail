@@ -53,6 +53,26 @@ L’accès à GitHub Projects se gère séparément de l’accès au dépôt. Ut
 - **Jalon.** Examiner les jalons existants avant de proposer un jalon de version ou de stade. Nommer la cible et préciser dans sa description les critères d’entrée et de sortie. À l’entrée, les issues retenues ont un périmètre, des dépendances et une preuve attendue. À la sortie, vérifier leurs critères et consigner le SHA intégré, les tests et la revue. Pour l’alpha, indiquer les parcours retenus et leurs limites. Pour la bêta, vérifier l’installation, la recette et le retour arrière. Pour `1.0.0`, vérifier les critères d’ouverture et consigner la décision du propriétaire. Toute issue reportée garde sa justification et rejoint une cible existante lorsqu’elle est convenue.
 - **Doublon.** Reporter dans l’issue de référence le constat, les critères, les décisions et les preuves encore utiles, avec le numéro d’origine. Conserver les liens entrants en gardant le ticket source accessible. Lui ajouter le label `doublon`, le fermer avec un renvoi explicite vers l’issue de référence et y laisser sa discussion.
 
+## Entretenir le dépôt
+
+Au moment de clore un jalon, faire le tri ci-dessous. Consigner dans le suivi de livraison les éléments nettoyés et les éléments qui demandent un examen. Garder les liens vers les vérifications utilisées pour publier ou déployer une version.
+
+- **Jalons.** Rattacher chaque issue encore ouverte à sa prochaine version quand elle est connue. Fermer le jalon terminé et conserver son historique. Garder un seul jalon par version préparée.
+- **Labels.** Réutiliser les labels de type, de domaine et de priorité. Avant de retirer un label, vérifier ses usages dans les issues et PR ouvertes ou closes, les filtres des tableaux, les formulaires et les workflows. Pour retirer des labels en lot, enregistrer leurs noms, descriptions et couleurs, puis obtenir l’accord sur la liste.
+- **Branches.** Actualiser `origin/main`, vérifier les PR ouvertes et relever le dernier SHA de chaque branche candidate. Une branche dont le dernier commit est un ancêtre de `origin/main` peut être proposée à la suppression. Pour une fusion par squash, vérifier séparément la PR et les changements intégrés. Avant une suppression en lot, faire valider la liste et vérifier que chaque SHA distant correspond toujours à celui examiné.
+- **Actions.** Vérifier les workflows présents sur `main` et les exécutions en cours. Désactiver les recettes ponctuelles qui ont quitté `main` et terminé leurs exécutions. Conserver sur GitHub les exécutions liées aux versions prises en charge ou aux investigations ouvertes. Si un workflow retiré reste visible, inventorier ses anciennes exécutions, archiver et vérifier les résultats, journaux et artefacts utiles, puis faire valider la liste exacte avant toute suppression.
+
+Depuis le dépôt, ces commandes préparent l’inventaire sans modifier GitHub.
+
+```sh
+gh api 'repos/{owner}/{repo}/milestones?state=open'
+gh label list --limit 100
+git fetch origin
+git branch -r --merged origin/main
+gh workflow list --all
+gh run list --limit 40
+```
+
 ## Répartir le travail et les relectures
 
 L’agent d’implémentation réalise le changement et ses tests. Le relecteur natif examine le diff et les preuves. La relecture croisée apporte un regard indépendant sur le même SHA complet. Consigner le verdict et les fils bloquants sur la PR. Ces rôles restent utilisables avec d’autres outils disponibles et autorisés.
@@ -69,8 +89,42 @@ Dans l’environnement où ces outils sont déjà configurés, les choix actuels
 - Vérifier les commandes dans l’arbre du SHA testé, en commençant par [package.json](../package.json). Exécuter la suite Node avec `npm test`. Faire passer les suites et recettes lourdes par la file partagée lorsqu’elle est fournie. Employer la commande de file communiquée pour l’environnement. Sur le Mac partagé, borner la concurrence de la suite à quatre au plus, par exemple avec `npm test -- --test-concurrency=4`. Ouvrir un seul navigateur de recette lourd à la fois et le fermer à la fin.
 - Pour qualifier une version, `npm run test:version` exige le navigateur pour les tests qui l’utilisent. Pour les recettes dédiées, consulter `npm run recettes:version` et leurs prérequis. Utiliser le [contrôle de publication](../outils/verifier-publication.mjs) avec `node outils/verifier-publication.mjs` sur les fichiers suivis, après indexation. Selon le changement, vérifier aussi les contrôles d’image et de release décrits dans les [modèles de CI](../outils/ci/), avec les prérequis du SHA. Pour un lecteur Python modifié, suivre la commande de son module, par exemple celle du [lecteur Atelier 3D](../modules/atelier3d/README.md), et vérifier les widgets concernés dans le navigateur.
 - Avant un changement HTML, CSS ou JavaScript côté navigateur, consulter Modern Web Guidance. Pour une modification d’interface, vérifier téléphone, tablette et bureau en clair et sombre, sur Chromium et WebKit. Contrôler libellés, débordements, navigation clavier, tactile, infobulles et retour de focus. Consigner séparément les résultats sur WebKit et les essais sur Safari avec le matériel concerné.
+- Pour une recette visuelle d’application, utiliser **Réglages → Multitâche et fenêtres** pour ouvrir une première fois l’app en **Plein écran**, puis la rouvrir en **Fenêtres**. Comparer les deux modes avec les mêmes données et la même apparence, en clair et sombre. Vérifier la lisibilité, les débordements, les commandes de fenêtre, le retour de focus et la conservation des fonctions.
 - Donner les résultats complets, y compris les échecs, les tests sautés et leurs raisons. Isoler les échecs dans des conditions comparables et mesurer ceux qui se reproduisent aussi sur `main`, en relevant le SHA de la base, la commande et les conditions du test.
 - Relier la PR au ticket et vérifier que le SHA publié correspond à la suite et aux relectures annoncées. Après une correction ou un conflit, intégrer la base sans réécrire l’historique publié, puis refaire les vérifications et relectures requises sur la nouvelle tête. Pour l’intégration, vérifier le SHA courant, la CI, les protections de branche et l’absence de fil bloquant. La fusion suit l’autorisation donnée pour la tâche. Relever le SHA intégré si la fusion a lieu.
+
+### Vérifier le candidat localement avant GitHub
+
+Pour valider un changement en local, choisir le parcours qui le couvre.
+
+| Commande | Contrôles sur données fictives |
+| --- | --- |
+| `npm run verifier:projet` | Registre, empreintes, publication, modules, coffre et installation. Les deux derniers incluent un parcours dans le navigateur. |
+| `npm run verifier:projet -- auto` | Déduit les contrôles du diff depuis la base commune avec `origin/main`, index et nouveaux fichiers compris. Produit un bilan JSON privé avec la révision, le nombre de fichiers, les durées et les codes de sortie. `--plan` prévisualise les étapes. `--depuis=HEAD` limite le diff au travail local. |
+| `npm run verifier:projet -- coffre installation` | Seulement les profils demandés. Les autres profils sont `socle`, `modules`, `python` et `interface`. |
+| `npm run verifier:projet -- migration` | [Reprise depuis 0.2.35](migration-volume.md#préparer-une-mise-à-jour-depuis-la-0235) sur des volumes neufs. Nécessite un clone contenant la révision 0.2.35. |
+| `npm run verifier:projet -- complet` | Suite Node entière, tests Python de l’Atelier, installation neuve, restauration, migration depuis 0.2.35 et recette visuelle ciblée. |
+| `npm run canevas:actualiser` | Actualise les deux captures du widget de référence après avoir vérifié son rendu. |
+
+Ajouter `--plan` à `verifier:projet` affiche les étapes sans les lancer. Le compte rendu identifie le SHA et chaque étape en échec. Utiliser Node 22, les navigateurs de recette et Docker Compose. Le profil `complet` utilise aussi Caddy pour vérifier HTTPS. Pour Python, activer l’environnement de l’Atelier ou désigner son interpréteur avec `PYTHON`. Qualifier ensuite les intégrations réelles sur l’installation choisie.
+
+1. Sur le commit candidat, exécuter les tests ciblés qui reproduisent les problèmes traités. Vérifier les fichiers indexés et lancer `node outils/verifier-publication.mjs`.
+2. Avec Node.js 22 et le navigateur de recette disponible, lancer `npm run test:version -- --test-concurrency=2`. Rejouer les parcours concernés avec `npm run recettes:version -- <nom-de-recette>`. Pour une modification visuelle, vérifier les rendus décrits plus haut.
+3. Pour une modification de Compose, exécuter `node --test test/compose-release.test.js` avec `COMPOSE_BIN` pointant vers le client Compose autonome ou un lanceur `docker compose`. Vérifier que le test de la matrice a été exécuté. Si un moteur Docker local est disponible, construire l’image et rejouer le démarrage du fichier distribué sur un volume de recette isolé. Contrôler le compte, la recréation et les fonctions modifiées.
+4. Avant de construire une release, télécharger les APK référencés par les deux verrous et contrôler leurs empreintes. Si le miroir ne sert plus une version, employer la procédure ci-dessous. Relancer la construction sur le même commit que les tests, pour les architectures prévues.
+5. Envoyer un candidat qui regroupe les corrections vérifiées. Indiquer les essais qui restent à faire sur GitHub si le système, le moteur ou l’architecture manque en local. Après un échec distant, examiner le job et rejouer le cas localement quand c’est possible. Réutiliser les jobs déjà réussis lors d’une relance sur le même commit.
+
+### Vérifier qu’une intégration se retrouve sur un autre appareil
+
+Toute intégration qui enregistre un accès ou un réglage nécessaire à la reconnexion doit prévoir sa conservation chiffrée et son passage dans l’export portable. Vérifier ce contrat lors de l’ajout ou de la modification de l’intégration.
+
+Sur données fictives, configurer le service depuis son écran habituel, redémarrer le portail, exporter le coffre puis l’importer sur un volume neuf avec une nouvelle clé locale. Ouvrir le module et vérifier une donnée fournie par la source. Pour un équipement doté de plusieurs fonctions, contrôler chaque fonction séparément, par exemple la télémétrie de l’imprimante, les emplacements de l’ACE et la caméra dans Maison.
+
+Documenter les éléments à raccorder sur la nouvelle machine, notamment les dossiers de fichiers et les autorisations propres à un appareil. Quand un fournisseur exige une nouvelle association, l’interface doit indiquer laquelle. Les sessions du portail et les jetons temporaires suivent leur propre cycle de vie. Utiliser uniquement des identifiants fictifs dans les tests et comptes rendus publics.
+
+### Verrouillage des dépendances de l’image
+
+La construction utilise des verrous distincts pour Linux `amd64` et `arm64`. Les installateurs vérifient les empreintes des roues CPython 3.14 et des APK Alpine 3.24. Les fichiers `requirements.txt` servent à déclarer les dépendances des modules. Lors d’une mise à jour, régénérer les deux verrous des roues et des APK concernés ensemble. Le miroir Alpine peut retirer une ancienne révision. Si cela arrive, vérifier le miroir puis lancer `python3 outils/regenerer-verrous-alpine.py` pour régénérer les deux listes APK et leurs empreintes. Vérifier également la version Python avant de reconstruire les verrous de roues. Les inventaires de paquets se trouvent dans `/usr/share/iportail/inventaires/` dans l’image.
 
 ## Préparer une version et son retour arrière
 

@@ -159,6 +159,32 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
     await evaluer('document.querySelector("dialog[open]").close()');
     await attendre('!document.querySelector("dialog[data-app-source=playstation]")');
     assert.equal(await evaluer('document.querySelector("dialog[data-app-source=playstation]")'), null);
+
+    // Les deux consoles doivent rendre le focus au lanceur après une fermeture au pointeur.
+    await evaluer(`(async()=>{
+      const {installerModaliteEntree}=await import('/app/modalite-entree.js'); installerModaliteEntree();
+      const dossier=document.createElement('div'); dossier.className='dossier-grille'; dossier.style.cssText='position:fixed;left:8px;top:8px;z-index:20';
+      dossier.innerHTML='<button class="app" aria-label="Lanceur console"><span class="tuile"></span></button>'; document.body.append(dossier);
+      const bouton=dossier.querySelector('button');
+      bouton.addEventListener('click',async()=>{
+        const nom=window.nomConsoleEssai;
+        const {ouvrirApp}=await import(nom==='playstation'?'/app/modules/playstation/playstation.js':'/app/modules/xbox/xbox.js');
+        ouvrirApp({autorise:()=>true,source:bouton});
+      });
+    })()`);
+    for (const nom of ['playstation', 'xbox']) {
+      await evaluer(`window.nomConsoleEssai=${JSON.stringify(nom)}`);
+      const origine = await evaluer("(()=>{const r=document.querySelector('.dossier-grille .app').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+      for (const type of ['mousePressed', 'mouseReleased']) await appeler('Input.dispatchMouseEvent', { type, ...origine, button: 'left', clickCount: 1 });
+      await attendre(`!!document.querySelector('dialog[open].${nom}-fenetre, dialog[data-app-source="${nom}"][open]')`);
+      await pause(150);
+      const accueil = await evaluer("(()=>{const r=document.querySelector('dialog[open] .trait-accueil').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+      for (const type of ['mousePressed', 'mouseReleased']) await appeler('Input.dispatchMouseEvent', { type, ...accueil, button: 'left', clickCount: 1 });
+      await attendre('!document.querySelector("dialog[open]")');
+      assert.deepEqual(await evaluer(`(()=>{const b=document.querySelector('.dossier-grille .app');return [document.documentElement.dataset.entree,b===document.activeElement,getComputedStyle(b).outlineStyle,getComputedStyle(b.firstElementChild).boxShadow,getComputedStyle(b.firstElementChild).filter]})()`),
+        ['pointeur', true, 'none', 'none', 'none'], `${nom}: pas de cadre après fermeture au pointeur`);
+    }
+    await evaluer("document.querySelector('.dossier-grille')?.remove()");
   } finally {
     await navigateur?.fermer?.();
     await app.arreterModules();

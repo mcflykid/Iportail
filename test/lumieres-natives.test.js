@@ -73,6 +73,9 @@ test('pont Hue injoignable ou clé refusée : cause lisible, lampes AiDot conser
   assert.equal(liste.filter((l) => l.id.startsWith('aidot:')).length, 2);
   liste = await creerLumieres({}, hs('hue-cle'), { lampes: async () => nativeAiDot })();
   assert.deepEqual(liste.problemes, ['hue-cle']);
+  liste = await creerLumieres({}, hs('hue-certificat'), { lampes: async () => nativeAiDot })();
+  assert.deepEqual(liste.problemes, ['hue-certificat']);
+  assert.match(LIBELLES_CAUSES['hue-certificat'], /empreinte.*Réglages/i);
 });
 
 test('aucune lampe lisible mais cause connue : liste vide avec explication, pas d’erreur muette', async () => {

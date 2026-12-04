@@ -1,3 +1,4 @@
+import { noterReleve } from '../releve.js';
 import { CADENCES } from '../../web/public/cadences-sources.js';
 import { diagnosticPanneWidget } from '../journal-technique.js';
 import { createHash, randomBytes } from 'node:crypto';
@@ -130,6 +131,7 @@ export function creerMedias({ env = process.env, journal = console.log, espaceIm
         if (!servable()) await service.enCours;
       }
       if (!servable()) throw erreurService();
+      noterReleve({ mesure: service.cache.mesure, cycle: DUREE_LISTE });
       return service.cache.resultat;
     },
     // Renouvellement en cours (tests et diagnostic) : attendre sans relancer de requête.

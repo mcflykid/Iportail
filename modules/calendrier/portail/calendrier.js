@@ -11,6 +11,11 @@ const VUES = ['Jour', 'Semaine', 'Mois', 'Année', 'Agenda'];
 const FLECHES = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 const date = (jour) => new Date(jour + 'T00:00:00Z');
 const iso = (d) => d.toISOString().slice(0, 10);
+export function heurePlanning(heure) {
+  if (typeof heure !== 'string') return null;
+  const resultat = /^([01]?\d|2[0-3])(?::([0-5]\d)|[\s\u00a0\u202f]*h(?:[\s\u00a0\u202f]*([0-5]\d))?)$/.exec(heure);
+  return resultat ? { heure: Number(resultat[1]), minute: Number(resultat[2] ?? resultat[3] ?? 0) } : null;
+}
 // Rang du jour dans la semaine affichée (0 = premier jour choisi dans Langue et région ; lundi par défaut).
 const rangSemaine = (jour) => rangDansSemaine(date(jour).getUTCDay());
 
@@ -296,9 +301,9 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
       role: 'grid', 'aria-label': grilleSemaine ? 'Planning de la semaine' : 'Planning de la journée' });
     if (grilleSemaine) root.classList.add('cal-planning-semaine');
     const evenements = (cle) => groupes.get(cle) ?? [];
-    const touteJournee = (cle) => evenements(cle).filter((e) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(e.heure ?? ''));
-    const pourHeure = (cle, heure) => evenements(cle).filter((e) => Number(/^([01]\d|2[0-3]):/.exec(e.heure ?? '')?.[1]) === heure)
-      .sort((a, b) => (a.heure ?? '').localeCompare(b.heure ?? ''));
+    const touteJournee = (cle) => evenements(cle).filter((e) => !heurePlanning(e.heure));
+    const pourHeure = (cle, heure) => evenements(cle).filter((e) => heurePlanning(e.heure)?.heure === heure)
+      .sort((a, b) => heurePlanning(a.heure).minute - heurePlanning(b.heure).minute);
     const fichePlanning = (cle, evenement) => {
       const b = bouton('', (e) => ouvrirDetail(cle, e.currentTarget), {
         classe: 'cal-planning-evenement', 'data-jour': cle, 'data-heure': evenement.heure || null,

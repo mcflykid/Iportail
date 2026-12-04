@@ -6,14 +6,22 @@ const origine = location.origin;
 const TEXTES = {
   direct: 'Caméra en direct',
   indisponible: 'Vidéo indisponible.',
+  ouverture_impossible: 'Impossible d’ouvrir la session vidéo.',
+  sans_image: 'Connectée, mais aucune image reçue.',
   interrompue: 'Vidéo interrompue.',
   expiree: 'Session vidéo expirée.',
 };
 const reception = creerReceptionAgora({
   sdk: globalThis.AgoraRTC,
-  image(piste) {
-    video.srcObject = piste ? new MediaStream([piste]) : null;
+  image(piste, prete) {
     video.hidden = !piste;
+    // loadeddata signale que la première image est disponible sur l’élément vidéo.
+    video.onloadeddata = piste ? () => {
+      if (!video.videoWidth || !video.videoHeight) return;
+      video.onloadeddata = null;
+      prete();
+    } : null;
+    video.srcObject = piste ? new MediaStream([piste]) : null;
     if (piste) void video.play().catch(() => {});
   },
   etat(etat) {
@@ -29,8 +37,8 @@ if (window !== parent) {
     if (evenement.data?.type === 'atelier3d-camera-ouvrir' && evenement.data.session) {
       void reception.ouvrir(evenement.data.session);
     }
-    if (evenement.data?.type === 'atelier3d-camera-fermer') void reception.fermer();
   });
+  document.addEventListener('atelier3d-camera-fermer', () => void reception.fermer());
   window.addEventListener('pagehide', () => void reception.fermer());
   if (typeof globalThis.AgoraRTC?.createClient === 'function') {
     parent.postMessage({ type: 'atelier3d-camera-prete' }, origine);

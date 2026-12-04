@@ -25,11 +25,11 @@ async function demarrer(env = {}, { avecPartages = false } = {}) {
   return { app, base, code, dossier, journaux, fin };
 }
 
-async function installer(t) {
-  const a = await post(t.base + '/admin/api/installer', { code: t.code, utilisateur: 'proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP });
+async function installer(t, entetes = {}) {
+  const a = await post(t.base + '/admin/api/installer', { code: t.code, utilisateur: 'proprietaire', motDePasse: MDP, confirmationMotDePasse: MDP }, entetes);
   assert.equal(a.status, 200);
   const { totp } = await a.json();
-  const b = await post(t.base + '/admin/api/installer/confirmer', { code: t.code, codeTotp: totpCode(totp.secret, pas()) });
+  const b = await post(t.base + '/admin/api/installer/confirmer', { code: t.code, codeTotp: totpCode(totp.secret, pas()) }, entetes);
   assert.equal(b.status, 200);
   return { secret: totp.secret, secours: (await b.json()).secours };
 }
@@ -121,9 +121,9 @@ test('derrière Cloudflare : la limite d’essais suit l’adresse réelle, et s
 });
 
 test('HTTPS : cookie __Host-, Secure, HttpOnly, SameSite=Strict, et HSTS', async () => {
-  const t = await demarrer({ COOKIE_SECURE: '1' }, { avecPartages: true });
+  const t = await demarrer({ COOKIE_SECURE: '1', TRUST_PROXY: '1', PROXY_AUTORISES: '127.0.0.1' }, { avecPartages: true });
   try {
-    const { secours } = await installer(t);
+    const { secours } = await installer(t, { origin: 'https://' + new URL(t.base).host, 'x-forwarded-proto': 'https' });
     const r = await post(t.base + '/admin/api/connexion', { utilisateur: 'proprietaire', motDePasse: MDP, code2fa: secours[0] });
     const sc = r.headers.get('set-cookie');
     assert.match(sc, /^__Host-nexus_session=/);

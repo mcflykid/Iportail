@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerImprimanteIPP, decoderLectureIPP } from '../server/prive/sources/ipp.js';
+import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 
 function attribut(tag, nom, valeur) {
   const cle = Buffer.from(nom);
@@ -107,7 +108,7 @@ test('HP : un refus sur tous les chemins reste une erreur « indisponible », pa
   await assert.rejects(creerImprimanteIPP(CONFIG, async () => new Response('non', { status: 404 })), /indisponible/);
 });
 
-test('HP en veille : pas de réponse = « Veille ou injoignable » avec le dernier niveau d’encre connu, un seul essai réseau', async () => {
+test('HP en veille : IPP et le repli LEDM sans réponse gardent le dernier niveau d’encre connu', async () => {
   let vivante = true, appels = 0, maintenant = Date.parse('2026-11-25T11:42:00Z');
   const lire = creerImprimanteIPP(CONFIG, async () => {
     appels++;
@@ -118,7 +119,7 @@ test('HP en veille : pas de réponse = « Veille ou injoignable » avec le derni
   vivante = false; appels = 0; maintenant += 3_600_000;
   assert.deepEqual(await lire(), [['État', 'Veille ou injoignable'], ['Encre N.', 87, '%'], ['Encre coul', 52, '%'],
     ['Connexion', 'Hors ligne'], ['Dernier relevé', '12:42']]);
-  assert.equal(appels, 1);
+  assert.equal(appels, 4); // IPP, puis les trois GET HP LEDM limités au même hôte.
   // Sans relevé préalable : niveaux inconnus, aucune heure inventée.
   const neuve = creerImprimanteIPP(CONFIG, async () => { throw new TypeError('fetch failed'); });
   assert.deepEqual(await neuve(), [['État', 'Veille ou injoignable'], ['Encre N.', '—'], ['Encre coul', '—'], ['Connexion', 'Hors ligne']]);
@@ -128,4 +129,20 @@ test('IPP : le modèle déclaré par une autre imprimante est utilisable sans ad
   const valeurs = await creerImprimanteIPP(CONFIG, async () => ipp(trameHP({ modele: 'Laser Quartz 42' })))();
   assert.ok(valeurs.some(([nom, modele]) => nom === 'Modèle' && modele === 'Laser Quartz 42'));
   assert.doesNotMatch(JSON.stringify(valeurs), /192\.168/);
+});
+
+test('la pastille HP réutilise le relevé imprimante quand l’interface Web ne répond pas', async () => {
+  let ippLus = 0, webLus = 0;
+  const sources = creerSourcesPrivees({
+    env: { IMPRIMANTE_URL: 'http://imprimante.invalid:631/ipp/print', HP_DESKJET_URL: 'http://site-imprimante.invalid/' },
+    appelerHttp: async (url) => {
+      if (new URL(url).port === '631') { ippLus++; return ipp(trameHP()); }
+      webLus++;
+      return new Response(null, { status: 503 });
+    },
+  });
+  assert.equal((await sources.lire('service', 'imprimante')).demo, false);
+  assert.deepEqual(await sources.lire('appareil', 'hp'), { etat: 'ok', ms: null });
+  assert.equal(ippLus, 1, 'l’état de l’imprimante est partagé avec le widget');
+  assert.equal(webLus, 0, 'une interface Web indisponible ne rend pas le relevé IPP invalide');
 });

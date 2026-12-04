@@ -4,13 +4,14 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { ICONES, PALETTE, REGLES, TAILLE, construireSVG, contraste, couleurs } from '../outils/icones/famille.mjs';
-import { ICONES_APPS } from '../web/public/icones-apps.js';
+import { APPS_SOURCES } from '../web/public/apps-sources-modele.js';
+import { cheminIconeSysteme, ICONES_APPS, ICONES_SYSTEME } from '../web/public/icones-apps.js';
 
 const racine = new URL('../assets/icons-v2/', import.meta.url);
 const empreinte = (chemin) => createHash('sha256').update(readFileSync(new URL(chemin, racine))).digest('hex');
 
 test('la famille couvre les gabarits génériques et les icônes d’apps jugées peu reconnaissables', () => {
-  assert.deepEqual(Object.keys(ICONES).sort(), ['actualites', 'appletv', 'atelier3d', 'bibliotheque', 'fichiers', 'homeassistant', 'horloge', 'kavita', 'maison', 'meteo', 'notifications', 'playstation', 'plex', 'reglages', 'seerr', 'serveur', 'tv', 'xbox']);
+  assert.deepEqual(Object.keys(ICONES).sort(), ['actualites', 'airvpn', 'appletv', 'atelier3d', 'bibliotheque', 'fichiers', 'homeassistant', 'horloge', 'kavita', 'maison', 'meteo', 'notifications', 'playstation', 'plex', 'reglages', 'seerr', 'serveur', 'tv', 'xbox']);
   // Les identifiants du registre ne changent pas : plex et homeassistant gardent leur entrée et leurs alias.
   assert.deepEqual(ICONES_APPS.plex, ['Plex', 'plex.png']);
   assert.deepEqual(ICONES_APPS.homeassistant, ['Home Assistant', 'home-assistant.svg', 'homeassistant.svg']);
@@ -68,4 +69,17 @@ test('Kavita, Seerr et TV appellent trois usages distincts : rôle de couleur et
   assert.equal(ICONES.tv.dossier, 'divers');
   assert.equal(ICONES.kavita.dossier, 'apps');
   assert.equal(ICONES.seerr.dossier, 'apps');
+});
+
+test('AirVPN utilise les deux variantes de la famille sur ses lanceurs natifs', () => {
+  assert.equal(ICONES_SYSTEME.airvpn, 'apps');
+  assert.equal(APPS_SOURCES.airvpn.icone, undefined, 'la tuile native ne doit pas être court-circuitée');
+  for (const [sombre, suffixe] of [[false, ''], [true, '-sombre']]) {
+    assert.equal(cheminIconeSysteme('airvpn', sombre), `/assets/icons-v2/apps/airvpn${suffixe}-180.png`);
+    for (const [format, taille] of [['', 1024], ['-180', 180]]) {
+      const png = readFileSync(new URL(`apps/airvpn${suffixe}${format}.png`, racine));
+      assert.equal(png.readUInt32BE(16), taille);
+      assert.equal(png.readUInt32BE(20), taille);
+    }
+  }
 });

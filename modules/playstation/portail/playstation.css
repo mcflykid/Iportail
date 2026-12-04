@@ -66,7 +66,7 @@ body.sombre .ps-fenetre {
   padding:20px; border-radius:20px; color:#fff;
   background:linear-gradient(135deg,var(--ps-hero-a),var(--ps-hero-b));
 }
-.ps-identite h2 { margin:0; font-size:28px; letter-spacing:-.02em; overflow-wrap:anywhere; line-height:1.1; }
+.ps-identite h2 { margin:0; font-size:calc(28px * var(--echelle-titres, .92)); letter-spacing:-.02em; overflow-wrap:anywhere; line-height:1.1; }
 .ps-identite p { margin:4px 0 0; opacity:.92; font-size:14px; }
 .ps-niveau { text-align:end; display:grid; gap:2px; justify-items:end; }
 .ps-niveau small { color:#dbe7ff; font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
@@ -134,11 +134,11 @@ body.sombre .ps-fenetre {
 .ps-metaux [data-metal=bronze] { color:var(--ps-bronze); }
 .ps-metaux b, .ps-metaux small { color:var(--app-texte); }
 
-.ps-titre-vue { margin:0; font-size:28px; letter-spacing:-.025em; }
+.ps-titre-vue { margin:0; font-size:calc(28px * var(--echelle-titres, .92)); letter-spacing:-.025em; }
 .ps-sous-titre { margin:6px 0 0; font-size:17px; }
 .ps-vide { margin:0; text-align:center; padding:8px; }
 .ps-message { margin:auto; text-align:center; max-width:42ch; display:grid; gap:10px; justify-items:center; }
-.ps-message h2 { font-size:24px; }
+.ps-message h2 { font-size:calc(24px * var(--echelle-titres, .92)); }
 .ps-message p { margin:0; color:var(--app-secondaire); }
 /* Bouton plein (« Réessayer ») : paire du socle, plus forte que le fond transparent des boutons des apps sources. */
 .ps-fenetre .ps-bouton { background: var(--accent-plein); color: var(--sur-accent-plein); border-radius:12px; padding:0 22px; font-weight:600; }
@@ -147,13 +147,13 @@ body.sombre .ps-fenetre {
   .ps-profil { grid-template-columns:auto minmax(0,1fr); padding:16px; }
   .ps-niveau { grid-column:1 / -1; grid-template-columns:auto auto 1fr; align-items:center; justify-items:start; text-align:start; gap:10px; }
   .ps-niveau b { font-size:26px; }
-  .ps-identite h2 { font-size:22px; }
+  .ps-identite h2 { font-size:calc(22px * var(--echelle-titres, .92)); }
   .ps-onglets { margin:10px 12px 0; align-self:stretch; }
   .ps-onglets button { flex:1; padding:0 8px; }
   .ps-contenu { padding:12px; }
   .ps-duo { grid-template-columns:1fr; }
   .ps-liste { grid-template-columns:1fr; }
-  .ps-titre-vue { font-size:24px; }
+  .ps-titre-vue { font-size:calc(24px * var(--echelle-titres, .92)); }
 }
 
 @media (prefers-reduced-motion:no-preference) {

@@ -97,11 +97,14 @@ try {
         const page = await contexte.newPage();
         await page.route('**/*', (r) => new URL(r.request().url()).origin === origine ? r.continue() : r.abort());
         await page.addInitScript(() => {
-          window.diagnosticsReleves = { incrustations: [], rendu: {} };
+          window.diagnosticsReleves = { mentions: [], rendu: {} };
           new MutationObserver(() => {
             const diagnostic = window.diagnosticsReleves;
             for (const mention of document.querySelectorAll('#pages :is(.widget-releve, .etat-releve-widget)')) {
-              if (['absolute', 'fixed'].includes(getComputedStyle(mention).position)) diagnostic.incrustations.push(mention.textContent);
+              if (mention.getClientRects().length) {
+                const carte = mention.parentElement.getBoundingClientRect(), r = mention.getBoundingClientRect();
+                diagnostic.mentions.push({ texte: mention.textContent, dedans: r.left >= carte.left && r.right <= carte.right && r.top >= carte.top && r.bottom <= carte.bottom });
+              }
             }
             for (const dd of document.querySelectorAll('#pages .vitrine dd')) {
               diagnostic.rendu[dd.textContent] ??= performance.now();
@@ -116,13 +119,67 @@ try {
         }));
         await carte(0).getByText('Mesure 0.1', { exact: true }).waitFor();
         await carte(1).getByText('Mesure 1.1', { exact: true }).waitFor();
+        await carte(0).locator(':scope > .widget-releve').waitFor();
+        await carte(1).locator(':scope > .widget-releve').waitFor();
+        assert.equal(await carte(0).locator(':scope > .widget-releve').count(), 1, 'une mention par carte');
+        assert.match(await carte(0).locator(':scope > .widget-releve').getAttribute('datetime'), /^\d{4}-\d\d-\d\dT/);
+        const pied = await carte(0).locator(':scope > .widget-releve').evaluate((n) => {
+          const carte = n.parentElement, style = getComputedStyle(n), r = n.getBoundingClientRect(), c = carte.getBoundingClientRect();
+          const contenu = [...carte.querySelectorAll('.vitrine dd')].filter((x) => x.getClientRects().length)
+            .map((x) => x.getBoundingClientRect().bottom);
+          const rgb = (texte) => {
+            const m = texte.match(/[\d.]+/g)?.map(Number);
+            return m?.length >= 3 ? m.slice(0, 3).map((v) => v / 255 <= .04045 ? v / 255 / 12.92 : ((v / 255 + .055) / 1.055) ** 2.4) : null;
+          };
+          const temoin = document.createElement('i'); temoin.style.cssText = 'position:fixed;visibility:hidden;color:var(--surface)';
+          document.body.append(temoin);
+          const avant = rgb(style.color), fond = rgb(getComputedStyle(temoin).color);
+          temoin.remove();
+          const contraste = avant && fond
+            ? (() => { const l = ([r, g, b]) => .2126 * r + .7152 * g + .0722 * b; const [a, b] = [l(avant), l(fond)].sort((x, y) => y - x); return (a + .05) / (b + .05); })()
+            : 0;
+          return { texte: n.textContent.trim(), position: style.position, alignement: style.textAlign,
+            fond: style.backgroundColor, bordures: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth],
+            centre: Math.abs((r.left + r.right) / 2 - (c.left + c.right) / 2), margeBasse: c.bottom - r.bottom,
+            contenus: contenu.length, contenuBas: Math.max(0, ...contenu), piedHaut: r.top, contraste };
+        });
+        assert.match(pied.texte, /^\d+ (?:s|min|h|j)$/, 'seule la durée relative reste visible');
+        const mention = carte(0).locator(':scope > .widget-releve');
+        assert.equal(await mention.locator('button').count(), 0, 'le pied n’est pas une commande');
+        assert.equal(await mention.locator('[popover], [title]').count(), 0, 'aucune infobulle ni date absolue');
+        assert.equal(await carte(0).locator(':scope > .widget-releve-date').count(), 0);
+        const libelleAccessible = await carte(0).locator(':scope > .widget-releve').getAttribute('aria-label');
+        assert.match(libelleAccessible, /^Dernier relevé il y a /, 'le nom accessible conserve le contexte complet de fraîcheur');
+        assert.doesNotMatch(libelleAccessible, /\d{1,2}:\d{2}|\d{4}/, 'le nom accessible ne révèle pas la date absolue');
+        assert.equal(await mention.getAttribute('title'), null);
+        for (const largeur of [108, 80]) {
+          const renduEtroit = await mention.evaluate((n, w) => {
+            n.style.inlineSize = `${w}px`; n.style.fontSize = '22px';
+            const r = document.createRange(); r.selectNodeContents(n.firstChild);
+            return { largeur: parseFloat(getComputedStyle(n).inlineSize), texte: n.textContent.trim(), rects: r.getClientRects().length };
+          }, largeur);
+          assert.ok(renduEtroit.largeur <= largeur + 1, `la mesure cible ${largeur}px CSS (reçu ${renduEtroit.largeur}px)`);
+          assert.match(renduEtroit.texte, /^\d+ (?:s|min|h|j)$/, 'le pied n’affiche que son âge, quelle que soit la largeur');
+          assert.equal(renduEtroit.rects, 1, `la durée tient sur une ligne à ${largeur}px et 200%`);
+          await mention.evaluate((n) => { n.style.removeProperty('inline-size'); n.style.removeProperty('font-size'); });
+        }
+        assert.ok(!['absolute', 'fixed'].includes(pied.position), 'le pied reste dans le flux et ne se superpose pas');
+        assert.equal(pied.alignement, 'center', 'le pied est centré');
+        assert.match(pied.fond, /rgba\([^)]*,\s*0\)$/i, 'le pied garde un fond transparent');
+        assert.ok(pied.bordures.every((largeur) => parseFloat(largeur) === 0), 'le pied est sans cadre');
+        assert.ok(pied.centre <= 1, 'le pied est centré sur la carte');
+        assert.ok(pied.margeBasse >= -1 && pied.margeBasse <= 12, 'le pied reste en bas de la carte');
+        assert.ok(pied.contenus > 0 && pied.contenuBas <= pied.piedHaut + 1, 'les données de la vitrine précèdent le pied');
+        assert.ok(pied.contraste >= 4.5, `le texte garde un contraste lisible en ${colorScheme} (${pied.contraste.toFixed(2)}:1)`);
         const qualification = age > 45_000 ? 'inconnu' : 'perime';
         assert.equal(await carte(1).getAttribute('data-releve'), qualification);
-        if (!reference) await carte(1).getByText(qualification === 'inconnu' ? 'Ancien' : 'Périmé', { exact: true }).waitFor();
+        assert.match(await carte(1).locator(':scope > .widget-releve').textContent(), /^\d+ (?:s|min|h|j)$/);
+        assert.match(await carte(1).locator(':scope > .widget-releve').getAttribute('aria-label'), /Relevé périmé|État inconnu/);
         assert.equal(banc.collectes[0], 1, 'le cache frais ne redémarre pas la collecte');
         const avant = await mesurer(0, 1);
         await carte(1).getByText('Mesure 1.2', { exact: true }).waitFor({ timeout: 22_000 });
         assert.equal(await carte(1).getAttribute('data-releve'), null);
+        assert.equal(await carte(1).locator(':scope > .widget-releve').count(), 1, 'le libellé reste visible après collecte fraîche');
         assert.deepEqual(await mesurer(0, 1), avant, 'aucun déplacement ou redimensionnement à la livraison du relevé frais');
         assert.equal(banc.collectes[1], 2, 'renouvellement partagé après passage sur cache expiré');
         assert.equal(banc.lectures[2], 0, 'la page suivante est encore inactive');
@@ -140,32 +197,40 @@ try {
             .map((e) => [e.name.split('/').at(-1), Math.round(e.duration)]),
         }));
         if (reference) {
-          assert.ok(mesures.incrustations.some((texte) => texte.startsWith('Inconnu')));
-          assert.ok(mesures.incrustations.some((texte) => texte.startsWith('Échec')));
+          assert.ok(mesures.mentions.some(({ texte }) => /^\d+ (?:s|min|h|j)$/.test(texte)));
         } else {
-          assert.deepEqual(mesures.incrustations, [], 'aucune pastille en surimpression au chargement ou au changement de page');
-          await carte(3).getByText('Échec', { exact: true }).waitFor();
-          await carte(4).getByText('Indisponible', { exact: true }).waitFor();
-          for (const [i, attendu] of [[3, /^Échec de collecte/], [4, /^Collecte indisponible$/]]) {
-            const description = await carte(i).evaluate((n) => n.getAttribute('aria-describedby').split(' ')
-              .map((id) => document.getElementById(id)?.textContent).join(' '));
-            assert.match(description, attendu);
-          }
+          assert.ok(mesures.mentions.length >= 2, 'les cartes mesurées affichent leur âge');
+          assert.ok(mesures.mentions.every((i) => i.dedans), 'les mentions restent dans les limites des cartes');
+          const piedEchec = carte(3).locator(':scope > .widget-releve');
+          await piedEchec.waitFor();
+          assert.match(await piedEchec.textContent(), /^\d+ (?:s|min|h|j)$/, 'l’échec garde l’âge connu seul dans le pied');
+          const sansMesure = carte(4).locator(':scope > .widget-indisponible');
+          await sansMesure.waitFor();
+          assert.equal(await sansMesure.textContent(), 'Indisponible', 'sans mesure connue, seul le message Indisponible reste');
+          assert.equal(await carte(4).locator(':scope > .widget-releve').count(), 0, 'le message sans mesure reste seul');
+          const description = await carte(3).evaluate((n) => n.getAttribute('aria-describedby').split(' ')
+            .map((id) => document.getElementById(id)?.textContent).join(' '));
+          assert.match(description, /^Échec de collecte · Dernier relevé il y a /);
+          const statutEchec = await carte(3).locator(':scope > .widget-releve').getAttribute('aria-label');
+          assert.match(statutEchec, /^Échec de collecte · Dernier relevé il y a /);
+          assert.doesNotMatch(statutEchec, /\d{1,2}:\d{2}|\d{4}/, 'la date absolue reste absente même en échec');
           if (width === 390 && colorScheme === 'light') {
             const etats = await carte(2).evaluate(async (n) => {
               const { marquerReleve } = await import('/app/releve.js');
               const ancien = { age: 40_000, etat: 'perime' };
-              marquerReleve(n, ancien, Date.now(), 'a');
-              marquerReleve(n, { age: 1_000, etat: 'frais' }, Date.now(), 'b');
+              const recu = Date.now();
+              marquerReleve(n, { ...ancien, cycle: 30_000, recu }, recu, 'a');
+              marquerReleve(n, { age: 1_000, cycle: 30_000, etat: 'frais', recu }, recu, 'b');
               const apresFraicheur = n.dataset.releve;
               marquerReleve(n, { etat: 'echec' }, Date.now(), 'b');
               const apresEchec = n.dataset.releve;
+              const mentions = n.querySelectorAll(':scope > .widget-releve').length;
               marquerReleve(n, null, Date.now(), 'b');
               const apresRetrait = n.dataset.releve;
               marquerReleve(n, null, Date.now(), 'a');
-              return [apresFraicheur, apresEchec, apresRetrait, n.dataset.releve ?? null];
+              return [apresFraicheur, apresEchec, apresRetrait, n.dataset.releve ?? null, mentions, n.querySelectorAll(':scope > .widget-releve').length];
             });
-            assert.deepEqual(etats, ['perime', 'echec', 'perime', null], 'un autre relevé frais ne masque pas un relevé ancien ou en échec');
+            assert.deepEqual(etats, ['perime', 'echec', 'perime', null, 1, 0], 'une autre source fraîche ne masque pas un relevé ancien ou en échec; le libellé reste unique');
           }
         }
         console.log(JSON.stringify({ moteur, width, height, colorScheme,

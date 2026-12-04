@@ -78,6 +78,7 @@ function integrer(ligne, secret, jours, groupesParMois, debutAnnee, jourPortail,
 export function creerTautulli(env, referencerImage, delais = DELAIS_TAUTULLI) {
   const ouvrir = clientConfigure(env.TAUTULLI_URL, env.TAUTULLI_API_KEY_FILE, env.TAUTULLI_API_KEY);
   if (!ouvrir) return null;
+  let cheminApi = '/api/v2/';
 
   return async (jourHistorique, jourPortail = jourHistorique, fuseau = FUSEAU_DEFAUT) => {
     const debutHistorique = decalerJour(jourHistorique, -363);
@@ -101,9 +102,20 @@ export function creerTautulli(env, referencerImage, delais = DELAIS_TAUTULLI) {
         after: decalerJour(debut, -1), order_column: 'date', order_dir: 'asc',
         start: String(position), length: String(TAILLE_PAGE),
       });
-      const { response } = await client.json('/api/v2?' + params, {
+      const lirePage = (chemin) => client.json(chemin + '?' + params, {
         headers: { 'X-Api-Key': client.secret },
       }, AbortSignal.any([borne, AbortSignal.timeout(delais.page)]));
+      let reponse;
+      try {
+        reponse = await lirePage(cheminApi);
+      } catch (erreur) {
+        if (position !== 0 || erreur.statutHttp !== 404) throw erreur;
+        // Certains proxys exposent le même point d’entrée sans la barre finale.
+        const autreChemin = cheminApi.endsWith('/') ? '/api/v2' : '/api/v2/';
+        reponse = await lirePage(autreChemin);
+        cheminApi = autreChemin;
+      }
+      const { response } = reponse;
       const page = response?.data;
       const lignes = page?.data;
       const total = nombre(page?.recordsFiltered);

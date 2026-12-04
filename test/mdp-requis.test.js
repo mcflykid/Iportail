@@ -66,10 +66,11 @@ test('couper le mot de passe : mauvais mot de passe refusé, bon accepté, puis 
 });
 
 test('refusé en production : le mot de passe reste exigé', async () => {
-  for (const env of [{ NODE_ENV: 'production' }, { COOKIE_SECURE: '1' }, { TRUST_PROXY: '1', PROXY_AUTORISES: '127.0.0.1' }]) {
+  for (const env of [{ NODE_ENV: 'production' }, { COOKIE_SECURE: '1', TRUST_PROXY: '1', PROXY_AUTORISES: '127.0.0.1' },
+    { TRUST_PROXY: '1', PROXY_AUTORISES: '127.0.0.1' }]) {
     const t = await demarrer(env);
     try {
-      const extra = env.COOKIE_SECURE ? { origin: 'https://' + new URL(t.base).host } : {};   // en HTTPS forcé, l'origine doit être https
+      const extra = env.COOKIE_SECURE ? { origin: 'https://' + new URL(t.base).host, 'x-forwarded-proto': 'https' } : {};
       const s = await connecter(t, extra);
       const refus = await requis(t, s, { requis: false, motDePasse: MDP }, extra);
       assert.equal(refus.status, 403);

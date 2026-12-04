@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { calculerCout, creerEnedis } from '../server/prive/sources/enedis.js';
 
+import { casCollecteEnedis, creerLecteurEnedisFictif } from './exemples/enedis-detail.mjs';
+
 const PDL = '12345678901234';
 const json = (corps) => new Response(JSON.stringify(corps), { headers: { 'Content-Type': 'application/json' } });
 const mesure = (date, value) => ({ date, value: String(value) });
@@ -60,6 +62,18 @@ test('lecture enrichie v2 : trois ans de jours, un an de courbe et puissance max
   assert.ok(!JSON.stringify(donnees).includes('secret-local-test'), 'le secret ne sort pas de la source privée');
 });
 
+test('le diagnostic de la courbe détaillée conserve le quotidien et filtre les détails du fournisseur', async (t) => {
+  for (const { nom, statut, points, journalAttendu } of casCollecteEnedis) await t.test(nom, async () => {
+    const journal = [];
+    const lire = creerLecteurEnedisFictif({ statut, points }, (ligne) => journal.push(ligne));
+    const donnees = await lire();
+    assert.deepEqual(donnees.jours, [{ date: '2026-11-26', wh: 10000 }]);
+    assert.equal(donnees.alerte, null);
+    assert.equal(donnees.courbe?.points.length ?? 0, points.length);
+    assert.deepEqual(journal, journalAttendu);
+  });
+});
+
 test('coûts historiques : tableau mensuel avec consommation, répartition et abonnement', () => {
   const result = calculerCout([
     { date: '2026-10-31', wh: 10_000 },
@@ -83,6 +97,39 @@ test('coûts historiques : tableau mensuel avec consommation, répartition et ab
   assert.equal(result.taxesMois.partiel, true);
   assert.equal(result.taxesMois.ctaIsolable, false);
   assert.ok(Math.abs(result.taxesMois.totalTtc - result.mois.euros) < 0.01);
+});
+
+test('une courbe partielle conserve les Wh mesurés et estime seulement le solde', () => {
+  const date = '2026-02-26';
+  const jours = [{ date, wh: 10_000 }];
+  const tarif = { hc: 0.1, hp: 0.2, abonnement: 0 };
+  const cas = [
+    { repartition: { hc: 300, hp: 0 }, estimee: true, euros: 1.97, hcWh: 300, hpWh: 9700 },
+    { repartition: { hc: 4000, hp: 6000 }, estimee: false, euros: 1.60, hcWh: 4000, hpWh: 6000 },
+  ];
+  for (const { repartition, estimee, euros, hcWh, hpWh } of cas) {
+    const cout = calculerCout(jours, { [date]: repartition }, tarif);
+    assert.deepEqual(cout.hier, { euros, estimee, whCreuses: repartition.hc, whPleines: repartition.hp });
+    assert.equal(cout.mois.euros, euros);
+    assert.equal(cout.mois.estimee, estimee);
+    const bilan = cout.historique[0];
+    assert.deepEqual({ wh: bilan.wh, hcWh: bilan.hcWh, hpWh: bilan.hpWh, total: bilan.totalTtc, estimee: bilan.estimee },
+      { wh: 10_000, hcWh, hpWh, total: euros, estimee });
+  }
+});
+
+test('la part habituelle issue des jours complets estime le solde des jours partiels', () => {
+  const cout = calculerCout([
+    { date: '2026-02-25', wh: 10_000 }, { date: '2026-02-26', wh: 10_000 },
+  ], {
+    '2026-02-25': { hc: 4000, hp: 6000 }, '2026-02-26': { hc: 300, hp: 0 },
+  }, { hc: 0.1, hp: 0.2, abonnement: 0 });
+  assert.equal(cout.partCreuses, 40);
+  assert.equal(cout.hier.euros, 1.58);
+  assert.equal(cout.mois.euros, 3.18);
+  assert.equal(cout.mois.estimee, true);
+  assert.equal(cout.historique[0].hcWh, 8180);
+  assert.equal(cout.historique[0].hpWh, 11820);
 });
 
 test('barèmes de taxes datés : accise, TVA abonnement et limite documentée', () => {

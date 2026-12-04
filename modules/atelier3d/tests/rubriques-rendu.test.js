@@ -8,9 +8,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../../../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../../../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../../../outils/navigateur.mjs';
 import { etatResume } from './donnees-resume.mjs';
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 // Colonnes attendues pour les fiches et les fichiers (une page Cloud de vingt éléments).
 const COLONNES = { 'ipad-paysage': 4, 'ipad-portrait': 3, bureau: 4, telephone: 1 };
 const RUBRIQUES = [['parc', 'Parc'], ['historique', 'Historique'], ['fichiers', 'Fichiers'], ['reglages', 'Réglages']];
@@ -92,7 +93,9 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
         const fiches = [...document.querySelectorAll('#atelier3d-historique-impressions > .atelier3d-impressions > li')];
         const cartes = [...document.querySelectorAll('#atelier3d-fichiers .atelier3d-liste-fichiers > li')];
         const actions = cartes.flatMap((li) => [...li.querySelectorAll('.atelier3d-actions-fichier > :is(button, a)')]);
+        const controlesReglages = [...vue.querySelectorAll('button, summary, select')].filter((n) => n.getBoundingClientRect().width > 0);
         return { v: c.scrollHeight - c.clientHeight, h: c.scrollWidth - c.clientWidth, affichee: !!vue && !vue.hidden,
+          controlesReglages: controlesReglages.map((n) => [n.offsetWidth, n.offsetHeight]),
           fiches: fiches.length, colonnes: new Set(fiches.map((li) => Math.round(li.getBoundingClientRect().x))).size,
           cartes: cartes.length, colonnesFichiers: new Set(cartes.map((li) => Math.round(li.getBoundingClientRect().x))).size,
           actions: actions.length, ciblesPetites: actions.filter((a) => a.offsetWidth < 44 || a.offsetHeight < 44).length,
@@ -108,6 +111,10 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
       assert.ok(m.affichee, `rubrique affichée (${cas})`);
       assert.ok(m.h <= 1, `aucun débordement horizontal (${cas})`);
       if (format !== 'telephone') assert.ok(m.v <= 1, `aucun défilement vertical, ${m.v} px de trop (${cas})`);
+      if (nom === 'reglages') {
+        assert.ok(m.controlesReglages.length >= 5, `contrôles de Réglages visibles (${cas})`);
+        assert.ok(m.controlesReglages.every(([l, h]) => l >= 44 && h >= 44), `contrôles de Réglages de 44 × 44 px (${cas})`);
+      }
       if (nom === 'fichiers') {
         assert.equal(m.cartes, 20, `vingt fichiers (${cas})`);
         assert.equal(m.colonnesFichiers, COLONNES[format], `fichiers sur ${COLONNES[format]} colonnes (${cas})`);

@@ -1,3 +1,4 @@
+import { noterReleve } from '../../../server/releve.js';
 import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { illustrationsAnnoncees } from './entete-html.js';
 import { createHash, randomBytes } from 'node:crypto';
@@ -137,6 +138,12 @@ export function reglesPubliques(abonnements) {
 const DUREE_LOGO = 24 * 3600_000;
 const PAUSE_LOGO = 6 * 3600_000;   // une chaîne sans logo exploitable n'est pas réessayée à chaque cycle
 
+// L’âge de la liste est celui de son flux visible le moins récemment vérifié.
+export function mesureCollecteActualites(sources) {
+  if (!sources.length || sources.some(source => !Number.isFinite(source.succes))) return undefined;
+  return sources.reduce((plusAncien, source) => Math.min(plusAncien, source.succes), Infinity);
+}
+
 export function creerPublication({ base, horloge, resoudre, telechargerImage, telechargerLogo, telechargerPage }) {
   let cache, enCours, reglesIllustrations, version = 0;
   const miniatures = new Map();
@@ -189,7 +196,7 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
       }
       if (versionLecture !== version) return null; // Une source a changé pendant la résolution DNS.
       const demo = !selection.abonnements.length;
-      cache = { expire: horloge() + DUREE, ids, images, regles,
+      cache = { expire: horloge() + DUREE, ids, images, regles, mesure: mesureCollecteActualites(selection.sources),
         widget: demo ? actualitesDemo : { demo, elements },
         app: demo ? applicationDemo : { demo, articles, sources, categories } };
       return cache;
@@ -206,6 +213,9 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
         entree.resume ??= donnees.regles.texte(entree.texte, LONGUEUR_RESUME, true);
         return entree.resume;
       });
+    }
+    if (!vueApp && !donnees.widget.demo) {
+      noterReleve({ mesure: donnees.mesure, cycle: CADENCES.fluxActualites }, horloge());
     }
     return vueApp ? donnees.app : donnees.widget;
   }

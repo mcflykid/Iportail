@@ -7,9 +7,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
-import { ouvrirChromium, trouverChromium } from '../outils/banc/chromium.mjs';
+import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { chromiumPourTests } from '../outils/navigateur.mjs';
 
-const chromium = await trouverChromium();
+const chromium = await chromiumPourTests();
 
 // Réponses fictives des lectures privées de Maison (aucune adresse réelle, aucun appareil réel).
 // Le navigateur et les données partagent le 1er décembre 2026 à 19 h à Paris.
@@ -90,6 +91,8 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
   const origine = 'http://127.0.0.1:' + app.admin.address().port;
   navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
   const { appeler, evaluer, erreurs } = navigateur;
+  // Les premiers widgets peuvent lire la météo dès le démarrage du portail.
+  await appeler('Page.addScriptToEvaluateOnNewDocument', { source: installerFixtures });
   const session = app.auth.creerSession();
   await appeler('Network.setCookie', { name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true });
   const attendre = async (expression, quoi) => {
@@ -104,7 +107,6 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
       await appeler('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: sombre ? 'dark' : 'light' }] });
       await appeler('Page.navigate', { url: origine + '/' });
       await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail prêt ' + ou);
-      await evaluer(installerFixtures);
       await evaluer("import('/app/modules/maison/maison.js').then((m) => m.ouvrirMaison()).then(() => true)");
       await attendre("[...document.querySelectorAll('.maison-capsule')].length === 5 && !document.querySelector('.maison-capsule[aria-busy=\"true\"]')", 'capsules ' + ou);
       await attendre("document.querySelectorAll('.maison-accueil-piece').length === 4 && document.querySelectorAll('.maison-accueil-evenement').length === 3", 'pièces et activité ' + ou);
@@ -133,6 +135,9 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
         return { onglet, capsules, deborde, signal, rangees: new Set(onglets).size, cibles: cibles[0], defilement: contenu.scrollHeight - contenu.clientHeight,
           bureau: bureau?.getAttribute('aria-label'), lectures: window.__lectures.filter(([methode]) => methode !== 'GET') };
       })()`);
+      const tailleRelativeTitre = await evaluer(`parseFloat(getComputedStyle(document.querySelector('.maison-accueil h2')).fontSize)
+        / parseFloat(getComputedStyle(document.documentElement).fontSize)`);
+      assert.ok(tailleRelativeTitre >= .9 && tailleRelativeTitre < 1, `${ou} : les titres des rubriques restent compacts`);
       assert.equal(m.onglet, 'Accueil', ou);
       assert.deepEqual(m.capsules.map((c) => c.split(' · ')[0]), ['Lumières', 'Énergie', 'Caméras', 'Activité', 'Appareils'], ou);
       assert.ok(m.capsules[0].includes('3 allumées sur 6'), `${ou} : ${m.capsules[0]}`);
@@ -253,5 +258,16 @@ test('Maison s’ouvre sur l’Accueil, résumé sur un écran', { skip: !chromi
       }
     }
   }
+  await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await evaluer("document.querySelector('.maison-fenetre .trait-accueil').click()");
+  await attendre("!document.querySelector('.maison-fenetre[open]')", 'retour de Maison');
+  const cadreRetour = await evaluer(`(() => {
+    const pages = document.getElementById('pages');
+    pages.focus({ preventScroll: true });
+    const style = getComputedStyle(pages);
+    return { contour: style.outlineStyle, ombre: style.boxShadow };
+  })()`);
+  assert.deepEqual(cadreRetour, { contour: 'none', ombre: 'none' }, 'le retour ne dessine aucun cadre autour de la grille entière');
   assert.deepEqual([...erreurs], []);
 });

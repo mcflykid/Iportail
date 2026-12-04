@@ -41,6 +41,7 @@
 }
 .ev-widget-vide { visibility: hidden; }
 .ev-widget-titre { display: inline-flex; gap: var(--espace-1); align-items: center; font-size: var(--texte-corps); font-weight: 650; font-variant-numeric: tabular-nums; }
+.ev-widget-libelle { font-size: calc(var(--texte-corps) * var(--echelle-titres, .92)); }
 .ev-widget small { font-size: var(--meta-widget); opacity: .92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .ev-notifs {

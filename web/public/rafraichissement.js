@@ -20,6 +20,8 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
   // Cycle vu par le navigateur : rythme réel des abonnés visibles, ou rythme général pour une lecture ponctuelle.
   const cycleClient = (source) => (actifs(source).length ? delai(source) : Math.max(source.minimum, rythme));
   const repriseImmediate = (source) => source.echecs === 0 && (!source.preparation || source.attente === null);
+  // Le recul diffère la collecte. Un abonné qui découvre ce rejet peut le recevoir immédiatement.
+  const rejetALivrer = (a, source) => source.echecs > 0 && !source.preparation && a.derniereReponse !== source.reponse;
   const prochaineLecture = (source) => {
     const base = delai(source);
     // En préparation (#529), Retry-After reste une borne minimale, même si le cycle normal est plus court.
@@ -31,7 +33,7 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
     for (const source of sources.values()) {
       if (source.enCours) continue;
       for (const a of actifs(source)) {
-        const date = a.reprise && repriseImmediate(source)
+        const date = a.reprise && (repriseImmediate(source) || rejetALivrer(a, source))
           ? maintenant() : prochaineLecture(source);
         prochaine = Math.min(prochaine, date);
       }
@@ -49,8 +51,13 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
     const lecture = Promise.resolve().then(source.charger);
     source.enCours = lecture.then(
       (valeur) => {
-        source.reponse = Promise.resolve(qualifierReleve(valeur, cycleClient(source)));
-        source.echecs = 0; source.attente = null; source.preparation = false;
+        const qualifie = qualifierReleve(valeur, cycleClient(source));
+        source.reponse = Promise.resolve(qualifie);
+        // Un ancien relevé reste visible, mais le serveur prépare déjà sa mise à jour.
+        const info = qualifie?.[RELEVE];
+        source.preparation = info?.actualisation === true && ['perime', 'inconnu'].includes(info.etat);
+        source.attente = source.preparation ? CADENCES.rapide : null;
+        source.echecs = 0;
       },
       (erreur) => {
         source.reponse = Promise.reject(erreur);
@@ -64,9 +71,11 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
     return source.enCours;
   }
   function livrer(a, source) {
+    const reponse = source.reponse;
+    a.derniereReponse = reponse;
     a.reprise = false;
     a.occupe = true;
-    return Promise.resolve().then(() => a.recevoir(source.reponse)).catch(() => {})
+    return Promise.resolve().then(() => a.recevoir(reponse)).catch(() => {})
       .finally(() => { a.occupe = false; reveil(); });
   }
   return {
@@ -112,8 +121,10 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
         if (t >= prochaineLecture(source) ||
           (repriseImmediate(source) && t >= source.mesure + source.minimum && abonnes.some((a) => a.reprise))) {
           lancements.push([source, lancer(source)]);
-        } else if (source.echecs === 0) {
-          for (const a of abonnes.filter((a) => a.reprise)) taches.push(livrer(a, source));
+        } else {
+          for (const a of abonnes.filter((a) => a.reprise && (source.echecs === 0 || rejetALivrer(a, source)))) {
+            taches.push(livrer(a, source));
+          }
         }
       }
       for (const [source, lecture] of lancements) {
@@ -165,25 +176,46 @@ function commun() {
 
 // Délai borné : une source silencieuse est réessayée au cycle suivant au lieu de bloquer le widget 30 s.
 const json = (chemin) => jsonGet(chemin, { signal: AbortSignal.timeout(12_000) });
+// Le choix appartient à l’abonné. La galerie et une autre vue peuvent partager la même réponse en cache.
+let signalerSource;
+export function construireAvecSourcesReelles(construire, signaler) {
+  const precedent = signalerSource;
+  signalerSource = signaler;
+  try { return construire(); } finally { signalerSource = precedent; }
+}
+
+function lecturePourWidget(lecture, chemin, signaler) {
+  if (!signaler) return lecture;
+  return lecture.then(donnees => {
+    if (donnees == null || donnees.demo === true) throw new Error('Indisponible');
+    signaler(chemin, true);
+    return donnees;
+  }).catch(erreur => {
+    if (!erreur?.preparation) signaler(chemin, false);
+    throw erreur;
+  });
+}
+
 export function lireSource(chemin, charger = () => json(chemin)) {
-  return commun().lire(chemin, charger);
+  return lecturePourWidget(commun().lire(chemin, charger), chemin, signalerSource);
 }
 
 export function viderSourcesPrivees() { ordonnanceur?.viderPrive(); }
 
 export function surveillerSource(noeud, chemin, actualiser, {
-  charger = () => json(chemin), global = false, gererCycle = true, intervalle = 0,
+  charger = () => json(chemin), global = false, gererCycle = true, intervalle = 0, lireReleve = (valeur) => valeur?.[RELEVE],
 } = {}) {
   let actif = true;
+  const signaler = signalerSource;
   const abonne = commun().abonner(chemin, charger, async (lecture) => {
     if (!actif || !global && noeud.isConnected === false) return;
     let lue = false;
-    try { return await actualiser(() => { lue = true; return lecture; }); }
+    try { return await actualiser(() => { lue = true; return lecturePourWidget(lecture, chemin, signaler); }); }
     finally {
       if (!global && actif && noeud.isConnected !== false) {
         const accueil = noeud.matches?.('#pages .carte');
         await lecture.then((v) => {
-          const info = v?.[RELEVE];
+          const info = lireReleve(v);
           // Une carte qui diffère son rendu (par exemple pendant le focus) garde son signal de fraîcheur.
           if (!accueil || lue || info?.etat && info.etat !== 'frais') marquerReleve(noeud, info, undefined, abonne);
         }, (e) => {

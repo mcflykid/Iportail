@@ -68,7 +68,7 @@ body.sombre .app-source-fenetre {
 }
 
 .app-source-barre h1 {
-  font-size:17px;
+  font-size:calc(17px * var(--echelle-titres, .92) * var(--echelle-texte, 1));
   margin:0;
   font-weight:650;
 }
@@ -111,7 +111,7 @@ body.sombre .app-source-fenetre {
 
 .app-source-contenu h2 {
   margin:0 0 16px;
-  font-size:30px;
+  font-size:calc(30px * var(--echelle-titres, .92) * var(--echelle-texte, 1));
   letter-spacing:-.025em;
   line-height:1.12;
 }
@@ -198,7 +198,7 @@ body.sombre .app-source-fenetre {
   }
 
   .app-source-contenu h2 {
-    font-size:25px;
+    font-size:calc(25px * var(--echelle-titres, .92) * var(--echelle-texte, 1));
   }
 
   .app-source-lignes > div {

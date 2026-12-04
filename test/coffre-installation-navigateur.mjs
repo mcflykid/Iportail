@@ -67,15 +67,21 @@ try {
         try {
           const page = await contexte.newPage();
           await page.route('**/*', route => route.request().url().startsWith(origine + '/') ? route.continue() : route.abort());
-          await page.addLocatorHandler(page.locator('dialog.nouveautes-feuille[open]'),
-            feuille => feuille.getByRole('button', { name: 'J’ai vu' }).click());
           await page.goto(origine);
           const connexion = await page.request.post(origine + '/admin/api/connexion', {
             headers: { Origin: origine }, data: { utilisateur, motDePasse, code2fa: secours[numero++] },
           });
           assert.equal(connexion.status(), 200);
+          const chargerNouveautes = page.waitForResponse(r => r.url().endsWith('/api/prive/securite/nouveautes'));
           await page.reload();
           await page.locator('body.session-ouverte').waitFor();
+          const bilanConnexion = await chargerNouveautes;
+          assert.equal(bilanConnexion.status(), 200);
+          if ((await bilanConnexion.json()).lignes.length) {
+            const feuille = page.locator('dialog.nouveautes-feuille[open]');
+            await feuille.getByRole('button', { name: 'J’ai vu' }).click();
+            await feuille.waitFor({ state: 'hidden' });
+          }
           await page.locator('#dock [data-systeme="reglages"]').click();
           const reglages = page.locator('#reglages[open]');
           await reglages.locator('.compte-portail').click();

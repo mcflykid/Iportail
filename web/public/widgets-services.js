@@ -26,7 +26,7 @@ function carteRiche(w, { w: largeur, h }, classe, icone, docker) {
   const dimensions = (largeur >= 4 ? ' large' : ' petit') + (h >= 4 ? ' haut' : '') + (h >= 6 ? ' enorme' : '');
   const noeud = el('article', { classe: 'carte prive-carte conteneur carte-riche ' + classe + dimensions
     + (docker ? ' avec-mesures-conteneur' : '') },
-    el('header', {}, el('h3', {}, icone, texteLigne('span', w.label)), resume), docker?.grille, corps, docker?.pastille);   // CPU, RAM, RX, TX sur la première ligne, puis les valeurs du service
+    el('header', {}, el('h3', {}, icone, texteLigne('span', w.label)), resume, docker?.pastille), docker?.grille, corps);   // CPU, RAM, RX, TX sur la première ligne, puis les valeurs du service
   docker?.suivre(noeud);
   const remplir = (donnees, contenu) => {
     resume.textContent = donnees.demo ? 'démonstration' : '';
@@ -179,10 +179,17 @@ export function carteServiceMoyen(w, it, outils, exemple) {
   const planifierAjustement = () => requestAnimationFrame(ajuster);
   if (typeof ResizeObserver === 'function') new ResizeObserver(planifierAjustement).observe(carte.noeud);
   const afficher = (donnees) => {
+    if (service === 'cloudflared' && donnees.demo && !exemple) {
+      grille = null;
+      carte.remplir({}, message('API Cloudflare à configurer'));
+      return;
+    }
     // Gluetun : « Port ouvert » n'est plus affiché (demande du propriétaire, 25 novembre 2026) ; le serveur continue de le fournir.
     // Cloudflare : « Connexions » n'est plus affiché non plus (demande du propriétaire, 25 novembre 2026).
-    // Gluetun en 4 × 2 : seule l'IP publique tient sous les mesures du conteneur ; Région et Pays débordaient (revue visuelle du 26/11/2026).
-    const valeurs = donnees.valeurs.filter(({ libelle }) => !(service === 'gluetun' && (libelle === 'Port ouvert' || (it.h <= 2 && ['Région', 'Pays'].includes(libelle))))
+    const vpnMoyen = service === 'gluetun' && it.h <= 2;
+    const mesures = vpnMoyen ? ['Pays', 'IP publique'].flatMap(libelle => donnees.valeurs.filter(mesure => mesure.libelle === libelle))
+      : donnees.valeurs;
+    const valeurs = mesures.filter(({ libelle }) => !(service === 'gluetun' && libelle === 'Port ouvert')
       && !(/^cloudflared?$/.test(service) && libelle === 'Connexions'))
       .map(({ libelle, valeur, unite }) => [libelle, libelle === 'Statut' ? statutEnFrancais(valeur) : valeur, unite]);
     if (service === 'qbittorrent') {
