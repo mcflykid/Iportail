@@ -15,17 +15,28 @@ export function etatBaie(etat) {
 }
 
 function baie(disque) {
-  const { libelle, ton } = etatBaie(disque.etat);
+  const { libelle, ton } = disque.nonDetecte ? { libelle: 'Disque non détecté', ton: null } : etatBaie(disque.etat);
   const position = Number.isInteger(disque.position) && disque.position > 0 && disque.position < 100 ? disque.position : null;
   const degres = Number.isFinite(disque.temperature) && disque.temperature >= 0 && disque.temperature <= 100 ? disque.temperature : null;
   return { nom: position === null ? 'Baie inconnue' : `Baie ${position}`, etat: libelle, ton,
     temperature: degres === null ? '—' : `${Math.round(degres)} °C` };
 }
 
+// Le DSM peut omettre des positions du châssis. Une absence de relevé ne prouve pas qu’une baie est vide.
+export function disquesDuChassis(donnees) {
+  const disques = Array.isArray(donnees?.disques) ? donnees.disques.filter((disque) => disque && typeof disque === 'object') : [];
+  if (donnees?.disquesDisponibles !== true || !/^(?:Synology +)?DS1813\+$/i.test(String(donnees?.nom ?? '').trim())) return disques;
+  const positions = new Set(disques.map((disque) => disque.position));
+  const manquants = Array.from({ length: 8 }, (_, index) => index + 1)
+    .filter((position) => !positions.has(position)).map((position) => ({ position, nonDetecte: true }));
+  return [...disques, ...manquants].sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity));
+}
+
 export function resumeBaies(donnees) {
   const disques = Array.isArray(donnees?.disques) ? donnees.disques.filter((d) => d && typeof d === 'object') : [];
   if (donnees?.disquesDisponibles !== true) return { titre: 'Inventaire des disques indisponible', ton: null, baies: [] };
-  if (!disques.length) return { titre: 'Aucun disque détecté', ton: null, baies: [] };
+  const baies = disquesDuChassis(donnees).slice(0, BAIES_MAX).map(baie);
+  if (!disques.length) return { titre: 'Aucun disque détecté', ton: null, baies };
   const tons = disques.map((d) => etatBaie(d.etat).ton);
   const compter = (t) => tons.filter((x) => x === t).length;
   const [enDefaut, aSurveiller, inconnus] = [compter('erreur'), compter('alerte'), compter(null)];
@@ -33,7 +44,7 @@ export function resumeBaies(donnees) {
     : aSurveiller ? [`${pluriel(aSurveiller, 'disque')} à surveiller`, 'alerte']
       : inconnus ? [`État de ${pluriel(inconnus, 'disque')} inconnu`, null]
         : ['Tous les disques sont normaux', 'ok'];
-  return { titre, ton, baies: disques.slice(0, BAIES_MAX).map(baie) };
+  return { titre, ton, baies };
 }
 
 // Débit d'une interface (octets par seconde) en unités binaires, comme les capacités des volumes : « 1,1 Mio/s ».
