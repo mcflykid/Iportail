@@ -37,3 +37,20 @@ Cette courbe est une proposition à tester. La [documentation Apple sur les cour
 | [iPhone 12 Clone](https://github.com/withaarzoo/iPhone-12-Clone) · withaarzoo | Observer la disposition des commandes dans un format de téléphone. |
 | [iOS 26 Web Clone](https://blink.new/p/ios-26-clone-r94mxsvt) · Blink | Référence visuelle pour la transparence et la hiérarchie. |
 | [Safari-Proxy-WebClone](https://github.com/rmellis/Safari-Proxy-WebClone) · rmellis | Restauration du contexte au retour dans une vue et réessai dans la vue qui a échoué. |
+
+## Démonstrations CodePen
+
+La [documentation de CodePen](https://blog.codepen.io/documentation/licensing/) indique que les Pens publics sont proposés sous licence MIT. Avant d’intégrer un extrait, relever la notice de l’export et vérifier les droits des médias et dépendances externes de la démo. Les liens dont le contenu ou la visibilité reste à vérifier sont des références de travail locales.
+
+| Démonstration | Apport envisagé ou état de la lecture |
+| --- | --- |
+| [Range slider with an iOS control center style](https://codepen.io/bilelz/details/XWXNMmG) · bilelz | Le [code du curseur](https://codepen.io/bilelz/pen/XWXNMmG) conserve un `input[type="range"]` et affiche sa valeur en pourcentage. Candidat pour comparer le comportement du curseur natif d’Iportail avec la référence Motion. |
+| [iOS Liquid Glass](https://codepen.io/Sachin-Kizhakkepurath/details/VYPpWvB) · Sachin Kizhakkepurath | Le titre annonce une réfraction CSS et SVG. Comparer à l’apparence translucide existante sur une seule surface, après lecture du code et vérification du contraste et du réglage de transparence réduite. |
+| [CSS Interactive iPhone 12 iOS 14](https://codepen.io/JorgeAguilar/pen/MWeXVZg) · Jorge Aguilar | Référence visuelle pour les états de présentation d’un panneau compact et de son contenu. |
+| [iPhone 14 Pro Dynamic Island](https://codepen.io/deepak_kharah/pen/MWGpBdM) · deepak_kharah | Étudier le passage d’un indicateur compact à un détail. Dans Iportail, le déclencheur doit rester une commande explicite utilisable au clavier et au toucher. |
+| [Pen qERagQM](https://codepen.io/artalytics/pen/qERagQM) · artalytics | Titre, visibilité et contenu à vérifier dans l’export. |
+| [Pen 019fd172](https://codepen.io/editor/sandrotonal/pen/019fd172-9d70-7864-9fa9-2bc777f4b035) · sandrotonal | Lien d’éditeur. Titre, visibilité et contenu à vérifier dans l’export. |
+| [Pen 019fcef5](https://codepen.io/editor/sandrotonal/pen/019fcef5-8f8b-78f5-a695-b676be7fceeb) · sandrotonal | Lien d’éditeur. Titre, visibilité et contenu à vérifier dans l’export. |
+| [Pen 019fcf07](https://codepen.io/editor/sandrotonal/pen/019fcf07-7075-7b8f-b6c7-8f09e4bfc5e9) · sandrotonal | Lien d’éditeur. Titre, visibilité et contenu à vérifier dans l’export. |
+| [Pen 019fceda](https://codepen.io/editor/sandrotonal/pen/019fceda-45d7-73f6-88e6-0c39bb0c5cda) · sandrotonal | Lien d’éditeur. Titre, visibilité et contenu à vérifier dans l’export. |
+| [Pen QorXgv](https://codepen.io/yasinroshani/pen/QorXgv) · yasinroshani | Titre, visibilité et contenu à vérifier dans l’export. |
