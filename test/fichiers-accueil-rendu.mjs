@@ -9,7 +9,8 @@ import { exigerNavigateur } from '../outils/navigateur.mjs';
 // Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
 const { playwright: PLAYWRIGHT } = await exigerNavigateur('Fichiers sur l’accueil', { playwright: true });
 
-const { webkit } = PLAYWRIGHT;
+const moteur = process.env.PLAYWRIGHT_BROWSER || 'webkit';
+assert.ok(['chromium', 'webkit'].includes(moteur), 'Moteur attendu : chromium ou webkit');
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-fichiers-accueil-'));
 let app, navigateur;
 try {
@@ -17,6 +18,8 @@ try {
   const donnees = join(dossier, 'donnees');
   await mkdir(donnees);
   await mkdir(join(racine, 'Archives'), { recursive: true });
+  await writeFile(join(racine, 'Archives', 'Rapport.txt'), 'Rapport fictif');
+  await writeFile(join(racine, 'Archives', 'Inventaire.csv'), 'Inventaire fictif');
   await writeFile(join(racine, 'Notes.txt'), 'Texte fictif');
   const disposition = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url)));
   disposition.reglages.apparence = 'automatique';
@@ -36,7 +39,7 @@ try {
   assert.ok((await app.auth.installer(code, randomBytes(24).toString('hex'), 'recette')).ok);
   await new Promise(resolve => app.admin.listen(0, '127.0.0.1', resolve));
   const origine = 'http://127.0.0.1:' + app.admin.address().port;
-  navigateur = await webkit.launch();
+  navigateur = await PLAYWRIGHT[moteur].launch();
   const contexte = await navigateur.newContext({ hasTouch: true, reducedMotion: 'reduce' });
   await contexte.addCookies([{ name: app.auth.nomCookie, value: app.auth.creerSession().jeton, url: origine, httpOnly: true }]);
   await contexte.route('**/*', route => new URL(route.request().url()).origin === origine ? route.continue() : route.abort());
@@ -160,7 +163,106 @@ try {
   await fichiers.getByRole('button', { name: 'Afficher les commandes de la fenêtre' }).click();
   await fichiers.getByRole('button', { name: 'Fermer', exact: true }).press('Enter');
   await ferme();
-  console.log('Fichiers : recette WebKit réussie.');
+
+  const partage = '**/admin/api/prive/fichiers/partages';
+  await page.route(partage, route => route.fulfill({ json: {
+    partages: [{ id: 'exemple', nom: 'Rapport partagé', actif: true, telechargements: 0 }], urlPublique: '',
+  } }));
+  const zone = fichiers.locator('.fi-zone');
+  const nav = fichiers.getByRole('complementary', { name: 'Navigation' });
+  const detail = fichiers.getByRole('complementary', { name: 'Informations' });
+  const largeur = () => fichiers.evaluate(el => el.clientWidth);
+  const redimensionner = async cible => {
+    const cadre = await fichiers.boundingBox();
+    const prise = await fichiers.locator('.fenetre-prise').boundingBox();
+    const x = prise.x + prise.width / 2, y = prise.y + prise.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + cible - cadre.width, y, { steps: 8 });
+    await page.mouse.up();
+    assert.ok(Math.abs(await largeur() - cible) <= 3, 'La poignée redimensionne réellement la fenêtre');
+  };
+  for (const [width, height] of [[1440, 900], [834, 1194], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme });
+      await page.goto(origine + '/admin/');
+      await page.evaluate(({ x, y, w, h }) => {
+        localStorage.setItem('nexus-ouverture-apps', 'fenetres');
+        localStorage.setItem('nexus-fenetre-fichiers', JSON.stringify({ x, y, w, h }));
+      }, { x: 8, y: 8, w: Math.min(width - 16, 1250), h: 680 });
+      await ouvrir();
+      const bascule = fichiers.getByRole('button', { name: 'Barre latérale' });
+      if (!await nav.isVisible()) await bascule.tap();
+      const recents = nav.getByRole('button', { name: 'Récents', exact: true });
+      const geometrie = await recents.evaluate(el => ({
+        largeur: el.getBoundingClientRect().width, hauteur: el.getBoundingClientRect().height,
+        libelle: getComputedStyle(el.querySelector('.fi-texte')).display,
+      }));
+      console.log(JSON.stringify({ moteur, colorScheme, viewport: width, fenetre: await largeur(), navigation: geometrie }));
+      await recents.press('Enter');
+      await fichiers.getByRole('heading', { name: '« Récents » est vide' }).waitFor();
+      await fichiers.locator('.fi-commandes').getByRole('button', { name: 'Partagé', exact: true }).tap();
+      await fichiers.getByText('Rapport partagé', { exact: true }).waitFor();
+      await fichiers.getByRole('button', { name: 'Explorer', exact: true }).press('Enter');
+      await fichiers.getByRole('button', { name: 'Archives', exact: true }).tap();
+      const rapport = fichiers.getByRole('button', { name: 'Rapport.txt', exact: true });
+      await rapport.waitFor();
+      const declencheur = fichiers.getByRole('button', { name: 'Actions pour Rapport.txt' });
+      if (process.env.IPORTAIL_FICHIERS_MESURE === '1') {
+        await declencheur.press('Enter');
+        await page.getByRole('button', { name: 'Lire les informations' }).press('Enter');
+        const information = detail.or(page.getByRole('dialog', { name: 'Informations sur « Rapport.txt »' }));
+        await information.waitFor();
+        console.log(JSON.stringify({ listeVisible: await zone.isVisible(), information: await information.boundingBox() }));
+        await page.keyboard.press('Escape');
+        await information.waitFor({ state: 'hidden' });
+        continue;
+      }
+      assert.ok(geometrie.largeur >= 44 && geometrie.hauteur >= 44);
+      assert.equal(geometrie.libelle === 'none', width === 834, 'Le rail tablette garde un nom accessible');
+      const actionsRapport = await declencheur.boundingBox();
+      assert.ok(actionsRapport.width >= 44 && actionsRapport.height >= 44);
+      await fichiers.getByRole('button', { name: 'Autres actions', exact: true }).tap();
+      await page.getByRole('dialog', { name: 'Autres actions', exact: true }).getByRole('button', { name: 'Sélectionner' }).tap();
+      await rapport.press('Enter');
+      const selection = fichiers.getByRole('button', { name: 'Autres actions de sélection' });
+      const menu = page.getByRole('dialog', { name: 'Actions de sélection', exact: true });
+      await selection.press('Enter');
+      await menu.getByRole('button', { name: 'Lire les informations' }).press('Enter');
+      const retourDetail = detail.getByRole('button', { name: 'Retour à la liste' });
+      await retourDetail.waitFor();
+      assert.ok((await retourDetail.boundingBox()).height >= 44);
+      assert.equal(await zone.isVisible(), width === 1440, 'Liste et détail cohabitent seulement en fenêtre large');
+      if (width === 1440) {
+        await redimensionner(800);
+        await zone.waitFor({ state: 'hidden' });
+        await redimensionner(520);
+        assert.ok(await retourDetail.evaluate(el => el === document.activeElement));
+        await redimensionner(1250);
+        await zone.waitFor();
+      }
+      if (colorScheme === 'dark') await retourDetail.tap();
+      else await retourDetail.press('Escape');
+      await detail.waitFor({ state: 'hidden' });
+      assert.ok(await selection.evaluate(el => el === document.activeElement));
+      assert.equal(await rapport.getAttribute('aria-pressed'), 'true');
+      assert.equal(await fichiers.locator('.fi-fil h1').textContent(), 'Archives');
+      const inventaire = fichiers.getByRole('button', { name: 'Inventaire.csv', exact: true });
+      await inventaire.tap();
+      assert.equal(await inventaire.getAttribute('aria-pressed'), 'true');
+      await selection.tap();
+      assert.ok(await menu.getByRole('button', { name: 'Lire les informations' }).isDisabled());
+      assert.ok(await menu.getByRole('button', { name: 'Déplacer' }).isEnabled());
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'detached' });
+      assert.ok(await selection.evaluate(el => el === document.activeElement));
+      await fichiers.getByRole('button', { name: 'Terminé' }).tap();
+      await fichiers.getByRole('button', { name: 'Précédent', exact: true }).press('Enter');
+      await note.waitFor();
+    }
+  }
+  console.log('Fichiers : recette ' + moteur + ' réussie.');
 } finally {
   await navigateur?.close();
   if (app?.admin.listening) await new Promise(resolve => app.admin.close(resolve));
