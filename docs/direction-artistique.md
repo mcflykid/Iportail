@@ -28,6 +28,8 @@ Le relevé est une légende commune aux widgets. À la taille de texte normale, 
 
 ### Idées d’affichage à adapter
 
+Les [crédits et références d’interface](credits-interface.md) relient chaque exemple externe à une adaptation envisagée pour Iportail, avec les critères de vérification des animations.
+
 | Besoin dans Iportail | Interprétation pour le portail | Référence |
 |---|---|---|
 | Lire un widget de mesures | Montrer la valeur et l’unité en premier, l’évolution sur la période choisie en détail. | [Beszel](https://beszel.dev/), [Netdata](https://learn.netdata.cloud/docs/dashboards-and-charts/) |

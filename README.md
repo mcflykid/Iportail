@@ -28,3 +28,5 @@ Les trois captures montrent une instance de démonstration en fonctionnement ave
 ![Calendrier sur tablette en mode sombre, ouvert sur l’agenda des prochaines sorties](docs/captures/presentation/calendrier-tablette.webp)
 
 ![App Store sur téléphone avec le guide Iportail et le catalogue des apps](docs/captures/presentation/boutique-telephone.webp)
+
+[Crédits et références d’interface](docs/credits-interface.md)

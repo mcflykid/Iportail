@@ -1,0 +1,30 @@
+# Crédits et références d’interface
+
+Ces références documentent les idées étudiées pour Iportail. Les adaptations ci-dessous sont des pistes à prototyper avec les composants du portail. Cette liste crédite les exemples consultés. Les notices des composants distribués se trouvent dans [licences](../licences/).
+
+## Animations Motion
+
+| Exemple et auteur | Adaptation envisagée dans Iportail |
+| --- | --- |
+| [iOS Notifications stack](https://motion.dev/examples/react-notifications-stack) · BKMN | Donner une vraie transition à la pile existante de Notifications. À l’ouverture, la carte de tête garde sa place pendant que les autres se déplient. À la fermeture, elle redevient le point de retour. Garder le compteur de non-lus et le bouton de groupe utilisables. |
+| [Swipe actions](https://motion.dev/examples/react-swipe-actions) · BKMN | Dans Actualités, révéler progressivement les actions existantes d’une ligne, par exemple Favori ou Marquer comme lu. Garder une commande accessible au clavier. Le geste révèle l’action et l’activation explicite l’exécute. |
+| [AnimateView: App Store](https://motion.dev/examples/react-animate-view-app-store) · Matt Perry | Faire passer l’image et le titre de la carte au détail dans Actualités, puis revenir à la carte d’origine. Appliquer le même principe au catalogue si la fiche et sa carte partagent une identité stable. |
+| [iOS App Store](https://motion.dev/examples/react-app-store) · Matt Perry | Étudier le rythme d’ouverture et de fermeture d’une fiche du catalogue. Rattacher la transition au même bouton, y compris après filtrage. |
+| [iOS slider](https://motion.dev/examples/js-ios-slider) · Matt Perry | Sur un curseur existant, afficher la progression pendant le geste et la valeur exacte pendant le réglage. Garder le contrôle natif au clavier. |
+| [Carousel: iOS exposure slider](https://motion.dev/examples/react-carousel-ios-exposure-slider) · Matt Perry | Marquer clairement la valeur sélectionnée sur un contrôle qui possède déjà des crans. |
+| [Color picker](https://motion.dev/examples/react-color-picker) · Matt Perry | Donner immédiatement un aperçu de la valeur proposée lorsque l’utilisateur règle une couleur. |
+| [iOS App Folder](https://motion.dev/examples/react-ios-app-folder) · Yenis Lebzar | Prendre le groupe compact comme point de départ d’un dépliage vers ses raccourcis si un tel groupe est ajouté à l’accueil. |
+| [iOS pointer animation](https://motion.dev/examples/react-ios-pointer) · Matt Perry | Référence pour le retour visuel au survol. La lisibilité de l’état et le focus visible restent prioritaires. |
+
+Le premier pilote d’animation s’appuie sur le retour d’Actualités suivi dans [#101](https://github.com/mcflykid/Iportail/issues/101). Vérifier d’abord la restauration du filtre, de la position de défilement et du focus. Ensuite, vérifier que l’ouverture et le retour gardent un repère visuel commun, avec une navigation immédiate lorsque les mouvements sont réduits ou que la transition n’est pas disponible. Rejouer sur téléphone, tablette et bureau, en clair et sombre, sous Chromium et WebKit. Sur les fenêtres, comparer les modes Plein écran et Fenêtres.
+
+## Composants et démonstrations
+
+| Référence | Ce qu’on en retient |
+| --- | --- |
+| [Framework7](https://framework7.io/) | Listes groupées, commandes secondaires dans des panneaux et organisation des réglages. |
+| [Konsta UI](https://konstaui.com/) | Hiérarchie des libellés, état actif des contrôles segmentés et lisibilité en clair et sombre. |
+| [iPhone Simulator](https://github.com/chhavi-garg/iphone-simulator) · chhavi-garg | Comparer les espacements et la présentation des panneaux. |
+| [iPhone 12 Clone](https://github.com/withaarzoo/iPhone-12-Clone) · withaarzoo | Observer la disposition des commandes dans un format de téléphone. |
+| [iOS 26 Web Clone](https://blink.new/p/ios-26-clone-r94mxsvt) · Blink | Référence visuelle pour la transparence et la hiérarchie. |
+| [Safari-Proxy-WebClone](https://github.com/rmellis/Safari-Proxy-WebClone) · rmellis | Restauration du contexte au retour dans une vue et réessai dans la vue qui a échoué. |
