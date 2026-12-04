@@ -102,14 +102,13 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         logo.innerHTML = '<header><h3><img class="ctr-icone" alt=""></h3></header>';
         document.body.append(logo);
         const tailles = {
-          mesureSvg: getComputedStyle(document.querySelector('.stats-icone')).width,
           logoImage: getComputedStyle(logo.querySelector('img')).width,
           iconeApp: getComputedStyle(document.querySelector('.vitrine h3'), '::before').width,
         };
         logo.remove();
         return tailles;
-      })()`), { mesureSvg: '16px', logoImage: '18px', iconeApp: '18px' },
-      'les petits glyphes et logos d’en-tête rétrécissent sans toucher au gabarit du widget');
+      })()`), { logoImage: '18px', iconeApp: '18px' },
+      'les logos d’en-tête qui restent gardent leur taille');
       assert.deepEqual(await evaluer(`(async () => {
         const { fabriquerWidget } = await import('/app/widgets.js');
         return ['disques', 'temperatures', 'cpu', 'memoire', 'conteneurs-sante', 'reseau'].map((suffixe, i) => {
@@ -129,11 +128,11 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
           return resultat;
         });
       })()`), [
-        ['Disque', true, '24 h', false],
-        ['Température', true, '24 h', false],
+        ['Disque E/S', true, '24 h', false],
+        ['Disque température', true, '24 h', false],
         ['CPU', true, null, false],
         ['RAM', true, null, false],
-        ['Docker', true, null, false],
+        ['DOCKER', true, null, false],
         ['LAN', true, null, false],
       ]);
       await evaluer(`(async () => {
@@ -150,7 +149,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         carte.id = 'titre-docker-hote';
         document.querySelector('#temoin').append(carte);
       })()`);
-      await attendre(`document.querySelector('#titre-docker-hote h3 > span')?.textContent === 'Docker · Orion'`);
+      await attendre(`document.querySelector('#titre-docker-hote h3 > span')?.textContent === 'DOCKER · Orion'`);
       await evaluer(`document.querySelector('#titre-docker-hote')?.remove()`);
       assert.equal(await evaluer(`(async () => {
         const { fabriquerWidget } = await import('/app/widgets.js');

@@ -546,7 +546,6 @@ body.entree #dock { animation: dock-entree .6s var(--ressort) .15s both; }
 @keyframes dock-entree { from { opacity: 0; transform: translate(-50%, 40px); } to { opacity: 1; transform: translate(-50%, 0); } }   /* garde le centrage du dock (translateX(-50%)) */
 .app .tuile { transition: transform .45s var(--ressort), box-shadow .3s; }
 .app:active .tuile { transform: scale(.88); transition-duration: .08s; }
-#dock .app:hover .tuile { transform: translateY(-7px) scale(1.14); }
 .carte { transition: transform .4s var(--ressort); }
 .carte.cliquable:active { transform: scale(.97); transition-duration: .08s; }
 .point { transition: transform .3s var(--ressort), background .2s; } .point.actif { transform: scale(1.35); }
@@ -944,7 +943,6 @@ body:not(.sombre) #statut { color: #fff; text-shadow: 0 1px 4px rgb(0 0 0 / .45)
 .media .piste .affiche { flex: 1 1 0; min-height: 0; width: auto; max-width: 100%; height: auto; max-height: none; aspect-ratio: 2 / 3; }
 
 /* Dock : l'icône survolée grossit un peu et monte à peine, elle reste toujours à l'intérieur de la barre (marge de 10 px). */
-#dock .app:hover .tuile { transform: translateY(-2px) scale(1.08); }
 #dock { padding: 10px 14px; }
 
 /* Activité Plex en mode sombre : les niveaux d'activité ont leurs couleurs (la règle « sombre » les écrasait toutes en gris). */
@@ -996,7 +994,6 @@ body[data-icones="sombre"] :where(#pages) .chaleur-legende i[data-n='4'] { backg
 
 .liste-paginee .telechargements { flex: 1; }
 .liste-paginee .tele-vide { flex: 1; display: grid; place-items: center; margin: 0; }
-.stats-icone { stroke: var(--texte-2, #aeaeb2); }
 
 /* Tautulli : la liste des lectures suffit (pas de tuile en double) ; le pied de page paginé se cache quand il n'y a qu'une page. */
 .tele-pied[hidden] { display: none; }
@@ -1239,6 +1236,28 @@ body.reduire-animations .lumiere { transition: none; }
    même taille et même graisse (choix du propriétaire, 1er décembre 2026). Plus de pictogramme gris ni de logo désaturé. */
 .carte header h3, .prive-carte header h3 { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .carte header h3 > span, .prive-carte header h3 > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Les colonnes latérales de même largeur gardent le titre au centre, même sans badge à gauche. */
+.carte:is(.prive-stats:not(.stats-historique), .sante-conteneurs, .suivi-services-widget) > header > h3 {
+  flex: 1;
+  justify-content: center;
+  text-align: center;
+}
+.carte.prive-stats:not(.stats-petit, .stats-historique) > header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+}
+.carte.prive-stats:not(.stats-petit, .stats-historique) > header > * { grid-row: 1; }
+.carte.prive-stats:not(.stats-petit, .stats-historique) > header > h3 { grid-column: 2; }
+.carte.prive-stats:not(.stats-petit, .stats-historique) > header > .stats-machine {
+  grid-column: 1;
+  margin-inline: 0;
+  justify-self: start;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.carte.prive-stats:not(.stats-petit, .stats-historique) > header > .stats-periode { grid-column: 3; }
+
 :is(.carte.prive-stats, .carte.sante-conteneurs) header h3 > .titre-serveur {
   white-space: normal;
   overflow-wrap: anywhere;
@@ -2769,7 +2788,7 @@ body.sombre .choix-ios-dialogue {
 .pile-point { display: grid; place-items: center; width: 14px; height: 14px; background: transparent; }
 .pile-point.actif { background: transparent; }
 .pile-point::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #a4a4af; box-shadow: 0 0 0 1px #30303e80; }
-.pile-point.actif::after { background: #fff; }
+.pile-point.actif::after { height: 10px; border-radius: 5px; background: #fff; }
 
 body[data-icones="transparent"] :is(#pages, #dock) .tuile,
 [data-style-apercu="transparent"] .tuile {
@@ -2795,7 +2814,7 @@ body[data-icones="teinte"] :is(#pages, #dock) .tuile img,
 [data-style-apercu="clair"] .tuile { background: #f5f5f8; }
 [data-style-apercu="sombre"] .tuile, body.sombre [data-style-apercu="automatique"] .tuile { background: #252530; }
 body.grandes-icones #pages .page > .app .tuile { width: min(calc(68px * var(--zoom-el, 1)), 100%); }
-body.grandes-icones #dock .tuile { scale: 1.06; }
+body.grandes-icones #dock .tuile { scale: var(--dock-zoom, 1.06); }
 
 /* Les menus peuvent se trouver dans une autre feuille ouverte. */
 .choix-ios-dialogue :is(button, input):focus-visible { outline: 2px solid var(--choix-accent); outline-offset: -2px; }
@@ -2935,6 +2954,33 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
   border-radius: 16px; background: var(--actu-volet);
 }
 .actualites-grille .actualites-article:hover { background: var(--actu-selection); }
+.actualites-ligne { position: relative; }
+.actualites-ligne > .actualites-article { touch-action: pan-y; touch-action: pan-y pinch-zoom; }
+.actualites-ligne .actualites-actions-ligne,
+.actualites-ligne .actualites-panneau-ligne {
+  position: absolute;
+  inset-inline-end: .4rem;
+  color: var(--actu-texte);
+  background: var(--actu-volet);
+  border: 1px solid var(--actu-bord);
+  border-radius: 12px;
+}
+.actualites-ligne .actualites-actions-ligne {
+  inset-block-start: .4rem;
+  z-index: 1;
+  min-width: 44px;
+  min-height: 44px;
+}
+.actualites-panneau-ligne:not([hidden]) {
+  inset-block: .4rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .25rem;
+  max-inline-size: calc(100% - .8rem);
+  padding: 2.9rem .35rem .35rem;
+}
+.actualites-panneau-ligne button { min-height: 44px; }
 .actualites-visuel {
   display: grid; position: relative; place-items: center; width: 100%; aspect-ratio: 16 / 9;
   font: 700 clamp(1.9em, 5cqi, 4em) / 1 Georgia, serif; color: white;
@@ -2963,6 +3009,23 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
 .actualites-lecteur h2 { margin: .35em 0 .65em; font: 700 clamp(1.5em, 2.9cqi, 2.25em) / 1.13 Georgia, serif; }
 .actualites-lecteur p { font-size: 1.125em; line-height: 1.6; white-space: pre-line; }
 .actualites-photo { aspect-ratio: 16 / 9; overflow: hidden; border-radius: 16px; margin-bottom: 1.25em; }
+html[data-transition-actualites] { view-transition-name: none; }
+html[data-transition-actualites]::view-transition { pointer-events: none; }
+::view-transition-group(actualites-transition-titre),
+::view-transition-group(actualites-transition-image) {
+  animation-duration: var(--actualites-duree-transition, 450ms);
+  animation-timing-function: cubic-bezier(.2,.75,.25,1);
+}
+::view-transition-old(actualites-transition-image),
+::view-transition-new(actualites-transition-image) { height: 100%; object-fit: cover; border-radius: 16px; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(actualites-transition-titre),
+  ::view-transition-group(actualites-transition-image),
+  ::view-transition-old(actualites-transition-titre),
+  ::view-transition-new(actualites-transition-titre),
+  ::view-transition-old(actualites-transition-image),
+  ::view-transition-new(actualites-transition-image) { animation: none; }
+}
 .actualites-verre {
   position: sticky; top: 0; z-index: 1; width: fit-content; padding: 6px;
   border: 1px solid var(--actu-bord); border-radius: 25px; background: var(--actu-verre); backdrop-filter: var(--verre-surface);
@@ -4593,9 +4656,65 @@ body:is(.transparence-reduite, .contraste) .telecommande-feuille { backdrop-filt
 
 /* Taille du texte : un seul curseur « A … A » (plus de menu de paliers). */
 .taille-texte-controles { display: grid; gap: 8px; width: 100%; }
-.taille-texte-valeur { justify-self: end; font-size: 13px; opacity: .7; }
+.taille-texte-valeur { justify-self: end; font-size: 13px; color: var(--texte-secondaire); font-variant-numeric: tabular-nums; }
 .taille-texte-rangee { display: flex; align-items: center; gap: 12px; }
-.taille-texte-rangee input[type="range"] { flex: 1; min-width: 0; }
+.taille-texte-rangee input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  block-size: var(--cible-tactile, 44px);
+  accent-color: var(--accent);
+}
+.taille-texte-rangee input:focus-visible {
+  outline: var(--focus-largeur) solid var(--focus);
+  outline-offset: var(--focus-decalage);
+  border-radius: 6px;
+}
+@media (forced-colors: none) {
+  .taille-texte-rangee input[type="range"] {
+    --taille-texte-pouce: 20px;
+    --taille-texte-piste: 6px;
+    --taille-texte-sens: to right;
+    /* Le centre du pouce parcourt la largeur de la piste moins son diamètre. */
+    --taille-texte-arret: calc(var(--taille-texte-pouce) / 2 + (100% - var(--taille-texte-pouce)) * var(--taille-texte-progression, 0));
+    appearance: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .taille-texte-rangee input:dir(rtl) { --taille-texte-sens: to left; }
+  .taille-texte-rangee input::-webkit-slider-runnable-track {
+    height: var(--taille-texte-piste);
+    border-radius: 999px;
+    background: linear-gradient(var(--taille-texte-sens), var(--accent) var(--taille-texte-arret), var(--texte-secondaire) var(--taille-texte-arret));
+  }
+  .taille-texte-rangee input::-webkit-slider-thumb {
+    appearance: none;
+    width: var(--taille-texte-pouce);
+    height: var(--taille-texte-pouce);
+    margin-top: calc((var(--taille-texte-piste) - var(--taille-texte-pouce)) / 2);
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .taille-texte-rangee input::-moz-range-track {
+    height: var(--taille-texte-piste);
+    border-radius: 999px;
+    background: var(--texte-secondaire);
+  }
+  .taille-texte-rangee input::-moz-range-progress {
+    height: var(--taille-texte-piste);
+    border-radius: 999px;
+    background: var(--accent);
+  }
+  .taille-texte-rangee input::-moz-range-thumb {
+    width: var(--taille-texte-pouce);
+    height: var(--taille-texte-pouce);
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+}
 .taille-texte-petit { font-size: 13px; }
 .taille-texte-grand { font-size: 22px; }
 /* Seuls les éléments autour de l’ancre sont voilés. La cible garde sa netteté et sa place. */
@@ -5466,7 +5585,7 @@ html.transition-app::view-transition { pointer-events: none; }
 .viz-heros { display: grid; gap: 2px; min-width: 0; }
 .viz-heros-libelle { color: var(--texte-2, var(--texte-secondaire)); font-size: calc(12px * var(--echelle-texte, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .viz-heros-valeur { font-size: calc(30px * var(--echelle-texte, 1)); font-weight: 700; line-height: 1.05; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stats-petit .viz-heros-valeur, .viz-duo .viz-heros-valeur { font-size: calc(24px * var(--echelle-texte, 1)); }
+.stats-petit .viz-heros-valeur, .sante-petit .viz-heros-valeur, .viz-duo .viz-heros-valeur { font-size: calc(24px * var(--echelle-texte, 1)); }
 .viz-chiffre { display: grid; gap: 6px; min-width: 0; }
 .viz-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; }
 /* Petit format (2 × 2) : les deux sens l’un sous l’autre, libellé et valeur sur une ligne, courbe en dessous. */
@@ -5475,6 +5594,40 @@ html.transition-app::view-transition { pointer-events: none; }
 :is(.stats-petit, .serveur-variante[data-format="petit"]) .viz-duo .viz-heros { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 6px; }
 :is(.stats-petit, .serveur-variante[data-format="petit"]) .viz-duo .viz-heros-valeur { font-size: calc(18px * var(--echelle-texte, 1)); }
 :is(.stats-petit, .serveur-variante[data-format="petit"]) .viz-duo .viz-chiffre { gap: 2px; }
+.carte:is(.stats-petit:not(.stats-historique), .sante-petit) .viz-heros-valeur {
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+.stats-petit:not(.stats-historique) .viz-heros { justify-content: center; }
+.stats-petit:not(.stats-historique) .viz-duo .viz-heros { grid-template-columns: auto auto; }
+/* Chaque mesure et sa courbe occupent leur propre ligne dans les cartes 2 × 2. */
+.supervision-compacte .stats-zone { justify-content: center; }
+.supervision-compacte .viz-chiffre { gap: 4px; }
+.carte:is(.supervision-compacte, .sante-petit) .viz-heros-valeur {
+  font-size: 1rem;
+  line-height: 1.15;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+.supervision-compacte .viz-duo .viz-chiffre {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 4px;
+  row-gap: 2px;
+}
+.supervision-compacte .viz-duo .viz-heros { display: contents; }
+.carte.supervision-compacte .viz-duo .viz-heros-valeur {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  text-align: center;
+  font-size: .6875rem;
+}
+.supervision-compacte .viz-duo .viz-heros-libelle { font-size: .625rem; line-height: 1; }
+.supervision-compacte .viz-heros-unite { font-size: .75em; white-space: nowrap; }
+.supervision-compacte .viz-courbe { block-size: 26px; }
+.supervision-compacte .viz-duo .viz-courbe { block-size: 12px; }
+/* Le rem suit déjà le réglage de taille de texte appliqué à la racine. */
+.carte:is(.supervision-compacte, .sante-petit) > .widget-releve { font-size: .625rem; }
 .viz-resume { margin: 0; color: var(--texte-2, var(--texte-secondaire)); font-size: calc(12px * var(--echelle-texte, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Capacité : piste de la même teinte ; hors niveau normal, le ton d’état (contrasté) et des hachures, repère qui ne dépend pas de la couleur. */
 .viz-capacite { position: relative; block-size: 8px; border-radius: var(--rayon-pilule); overflow: hidden;
@@ -5563,3 +5716,24 @@ html.transition-app::view-transition { pointer-events: none; }
   font-weight: 400;
   line-height: 1.15;
 }
+
+/* Le Dock grossit ses tuiles sous le pointeur sans déplacer les liens qui les entourent. */
+#dock .tuile {
+  transform: none;
+  scale: var(--dock-zoom, 1);
+  translate: 0 var(--dock-montee, 0px);
+  transition: scale .24s var(--fluide), translate .24s var(--fluide), box-shadow .3s;
+}
+body.dock-sans-zoom #dock .tuile,
+body.reduire-animations #dock .tuile { scale: 1; translate: 0 0; }
+body.dock-sans-zoom #dock .app:active .tuile,
+body.reduire-animations #dock .app:active .tuile,
+#dock .app:active .tuile { scale: .96; translate: 0 0; }
+body.reduire-animations #dock .tuile { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  #dock .tuile { scale: 1; translate: 0 0; transition: none; }
+  body.grandes-icones #dock .tuile { scale: 1.06; }
+}
+
+/* L’état actif de la pile se distingue par la forme du point, sans changer sa cible de 14 px. */
+.pile-point.actif::after { transition: height .18s ease, border-radius .18s ease; }

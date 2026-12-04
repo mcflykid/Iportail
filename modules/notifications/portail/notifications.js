@@ -74,7 +74,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   }
 
   const etat = { entrees: [], pauses: [], retention: 7 * 86_400_000, affichage: 'toutes', gravite: 'toutes', source: null,
-    recherche: '', choisie: null, detailCompact: false, charge: false, erreur: false };
+    recherche: '', choisie: undefined, detailCompact: false, charge: false, erreur: false };
   const dialogue = el('dialog', { classe: 'notifications-fenetre', 'aria-label': 'Notifications', closedby: 'any' });
   const titre = el('h1', { texte: 'Notifications' });
   const boutonLu = actionBarre('Tout marquer comme lu', picto('lu', 'barre-app-icone'), () => void toutLire());
@@ -90,11 +90,12 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   document.body.append(dialogue);
 
   const compact = matchMedia('(max-width: 760px)');
+  const mouvementReduit = matchMedia('(prefers-reduced-motion: reduce)');
   const recherche = el('input', { type: 'search', classe: 'notif-recherche', placeholder: 'Rechercher', 'aria-label': 'Rechercher dans les notifications',
     autocomplete: 'off', enterkeyhint: 'search' });
   // Saisie : la barre latérale (qui contient le champ) n’est pas redessinée, le curseur reste en place.
   recherche.addEventListener('input', () => { etat.recherche = recherche.value; dessinerListe(); dessinerDetail(); });
-  let minuterie, revision = 0, ecriture = Promise.resolve();
+  let minuterie, revision = 0, ecriture = Promise.resolve(), animationDetail;
 
   const annoncer = (texte) => { statut.textContent = ''; requestAnimationFrame(() => { statut.textContent = texte; }); };
   const visibles = () => filtrer(etat.entrees, etat, Date.now());
@@ -141,7 +142,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
       heureCourte(derniere.date), nombre > 1 ? pluriel(nombre, 'notification') : null, derniere.masquee ? 'Masquée par vos réglages' : null]
       .filter(Boolean).join(', ');
     return el('button', { type: 'button', classe: 'notif-carte', 'data-pile': nombre > 1 ? '' : null, 'data-securite': pile.securite ? '' : null,
-      'data-non-lue': pile.nonLues ? '' : null, 'data-masquee': derniere.masquee ? '' : null, 'aria-pressed': String(choisie),
+      'data-non-lue': pile.nonLues ? '' : null, 'data-masquee': derniere.masquee ? '' : null, 'aria-expanded': String(choisie),
       'aria-label': etiquette, 'data-focus': 'pile-' + pile.cle, onclick: () => choisir(pile) },
     icone(derniere),
     el('span', { classe: 'notif-carte-corps' },
@@ -183,8 +184,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   }
 
   // --- Détail du groupe choisi ------------------------------------------------------------------------------------
-  function dessinerDetail() {
-    const pile = pileChoisie();
+  function dessinerDetail(pile = pileChoisie()) {
     if (!pile) {
       detail.replaceChildren(el('p', { classe: 'notif-etat', texte: etat.charge ? 'Choisissez une notification pour voir son détail.' : '' }));
       return;
@@ -194,9 +194,8 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     const nomApp = cible?.getAttribute('aria-label') || pile.nomSource;
     const lien = pile.securite ? 'Ouvrir le Journal' : 'Ouvrir ' + nomApp;
     const nonLues = pile.entrees.filter(estNonLue);
-    const retour = el('button', { type: 'button', classe: 'notif-retour', 'data-focus': 'retour', onclick: () => {
-      etat.detailCompact = false; dessiner('pile-' + pile.cle);
-    } }, picto('retour'), 'Notifications');
+    const retour = el('button', { type: 'button', classe: 'notif-retour', 'data-focus': 'retour',
+      onclick: () => replier(pile) }, picto('retour'), 'Notifications');
     const chrono = el('ol', { classe: 'notif-chrono' }, pile.entrees.map((e) => el('li', { 'data-non-lue': estNonLue(e) ? '' : null },
       el('time', { datetime: new Date(e.date).toISOString(), texte: heureCourte(e.date) }), gravite(e.gravite, false),
       el('span', {}, el('b', { texte: e.titre }), el('small', { texte: [GRAVITES[e.gravite], e.masquee ? 'Masquée par vos réglages' : sortDiscord(e.discord)].filter(Boolean).join('. ') })),
@@ -241,17 +240,52 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   // Sans cible (actualisation), le focus revient sur la commande équivalente seulement s’il a été perdu.
   function dessiner(cible) {
     const precedent = document.activeElement?.dataset?.focus;
-    dialogue.toggleAttribute('data-detail', compact.matches && etat.detailCompact);
-    dessinerLaterale(); dessinerListe(); dessinerDetail();
+    const pile = pileChoisie();
+    dialogue.toggleAttribute('data-detail', compact.matches && etat.detailCompact && Boolean(pile));
+    dessinerLaterale(); dessinerListe(); dessinerDetail(pile);
     const focus = cible ?? (dialogue.contains(document.activeElement) ? null : precedent);
-    if (focus) dialogue.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+    if (focus) (commande(focus) ?? liste).focus({ preventScroll: true });
+  }
+  const commande = (cle) => dialogue.querySelector(`[data-focus="${CSS.escape(cle)}"]`);
+  function animerDetail(fermeture = false) {
+    animationDetail?.cancel();
+    animationDetail = null;
+    if (mouvementReduit.matches || document.body.classList.contains('reduire-animations') || !detail.animate) return null;
+    const replie = { opacity: 0, transform: 'translateY(-8px)' };
+    const ouvert = { opacity: 1, transform: 'translateY(0)' };
+    animationDetail = detail.animate(fermeture ? [ouvert, replie] : [replie, ouvert], {
+      duration: fermeture ? 120 : 200, easing: fermeture ? 'ease-in' : 'ease-out', fill: fermeture ? 'forwards' : 'none',
+    });
+    return animationDetail;
+  }
+  function replier(pile) {
+    const cle = 'pile-' + pile.cle;
+    const terminer = () => {
+      etat.choisie = null;
+      etat.detailCompact = false;
+      dessiner(cle);
+      commande(cle)?.setAttribute('data-mouvement-pile', 'replier');
+    };
+    const animation = animerDetail(true);
+    if (!animation) { terminer(); return; }
+    void animation.finished.then(() => {
+      if (animationDetail !== animation) return;
+      animationDetail = null;
+      animation.cancel();
+      if (dialogue.open && etat.choisie === pile.cle) terminer();
+    }, () => {});
   }
   function choisir(pile) {
+    if (etat.choisie === pile.cle) { replier(pile); return; }
     etat.choisie = pile.cle;
     etat.detailCompact = true;
+    const cle = 'pile-' + pile.cle;
     const nonLues = pile.entrees.filter(estNonLue).map((e) => e.id);
-    dessiner(compact.matches ? 'retour' : 'pile-' + pile.cle);
+    dessiner(compact.matches ? 'retour' : cle);
     if (nonLues.length) void lire(nonLues, null);
+    if (!pileChoisie()) return;
+    animerDetail();
+    commande(cle)?.setAttribute('data-mouvement-pile', 'deplier');
   }
 
   // --- Échanges avec le serveur (écritures en série, relecture ensuite) --------------------------------------------
@@ -280,7 +314,8 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
       etat.pauses = Array.isArray(rep.donnees.pauses) ? rep.donnees.pauses : [];
       if (Number.isFinite(rep.donnees.retention)) etat.retention = rep.donnees.retention;
       // Première ouverture sur iPad et bureau : la pile la plus récente est affichée dans le détail.
-      if (!etat.choisie && !compact.matches) etat.choisie = grouper(visibles(), Date.now(), fuseauReglages())[0]?.piles[0]?.cle ?? null;
+      if (etat.choisie === undefined) etat.choisie = compact.matches ? null
+        : grouper(visibles(), Date.now(), fuseauReglages())[0]?.piles[0]?.cle ?? null;
     }
     dessiner();
     if (annonce) annoncer(etat.erreur ? 'L’historique est indisponible.' : 'Historique actualisé.');
@@ -336,6 +371,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   equiperFenetre(dialogue, barre, { id: 'notifications', titre: 'Notifications', systeme: 'notifications', privee: true,
     autorise: accessible, source: source ?? document.activeElement });
   dialogue.addEventListener('close', () => {
+    animationDetail?.cancel();
     clearInterval(minuterie);
     compact.removeEventListener('change', surCompact);
     document.removeEventListener('visibilitychange', surVisibilite);

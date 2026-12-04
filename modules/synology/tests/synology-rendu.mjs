@@ -357,7 +357,11 @@ try {
   const dialogueSix = sixDisques.locator('.synology-fenetre');
   await dialogueSix.waitFor({ state: 'visible' });
   await dialogueSix.getByRole('tab', { name: 'Disques' }).click();
-  assert.deepEqual(await dialogueSix.locator('.synology-disque h3').allTextContents(), Array.from({ length: 6 }, (_, i) => `Baie ${i + 1}`), 'six disques ensemble');
+  assert.deepEqual(await dialogueSix.locator('.synology-disque h3').allTextContents(), Array.from({ length: 8 }, (_, i) => `Baie ${i + 1}`), 'les huit emplacements du châssis restent visibles');
+  assert.equal(await dialogueSix.locator('.synology-disque').getByText('Disque non détecté', { exact: true }).count(), 2);
+  await dialogueSix.getByRole('tab', { name: 'Aperçu' }).click();
+  assert.equal(await dialogueSix.locator('.synology-tiroir').getByText('Disque non détecté', { exact: true }).count(), 2);
+  await dialogueSix.getByRole('tab', { name: 'Disques' }).click();
   assert.equal(await dialogueSix.locator('.synology-contenu').evaluate((contenu) => contenu.scrollHeight <= contenu.clientHeight + 1), true,
     'six disques sans défilement à 1024 × 768');
   await sixDisques.close();

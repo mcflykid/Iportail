@@ -281,14 +281,40 @@ body :is(.ios-fenetre, .actualites-reglages) :is(.ios-valeur,.ios-sous,.ios-titr
   --force-verre: var(--verre-apercu, .55);
   --verre-surface: blur(calc(var(--verre-min-surface) + var(--verre-plage-surface) * var(--force-verre))) saturate(calc(1 + .5 * var(--force-verre)));
   align-self: center; padding: 12px 22px;
-  background: rgb(240 248 255 / calc(.92 - var(--force-verre) * .64));
-  border: 1px solid #fff9; border-radius: 14px; color: #172b43;
-  backdrop-filter: var(--verre-surface);
+  background: var(--carte-opaque);
+  border: 1px solid var(--filet-couleur); border-radius: 14px; color: var(--texte-principal);
 }
-@media (prefers-reduced-transparency: reduce) {
-  .ios-verre-apercu > span { --verre-surface: none; }
+.ios-verre-apercu > .ios-apercu-refraction {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* Le fond enfant conserve la luminosité et le flou appliqués par JavaScript. */
+  filter: var(--refraction-apercu, none);
 }
-body:is(.transparence-reduite, .contraste) .ios-verre-apercu > span { --verre-surface: none; }
+@supports (filter: url("verre-apercu.svg#refraction")) and (background: color-mix(in srgb, white, transparent)) {
+  .ios-verre-apercu {
+    /* Seul le calque photo de cet aperçu est déformé. */
+    --refraction-apercu: url("verre-apercu.svg#refraction");
+    --part-fond-apercu: calc(8% + 20% * var(--verre-apercu, .55));
+  }
+  .ios-verre-apercu > span {
+    background: color-mix(in srgb, var(--carte-opaque), transparent var(--part-fond-apercu));
+    -webkit-backdrop-filter: var(--flou-apercu, var(--verre-surface));
+    backdrop-filter: var(--flou-apercu, var(--verre-surface));
+  }
+}
+body:is(.transparence-reduite, .contraste) .ios-verre-apercu {
+  --refraction-apercu: none;
+  --part-fond-apercu: 0%;
+  --flou-apercu: none;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .ios-verre-apercu {
+    --refraction-apercu: none;
+    --part-fond-apercu: 0%;
+    --flou-apercu: none;
+  }
+}
 .ios-apercu-texte { padding: 18px; font-size: calc(16px * var(--texte-apercu, 1)); color: var(--reg-encre); }
 .ios-apercu-texte p { margin-top: 5px; }
 .ios-apercu-texte.gras { font-weight: 600; }
@@ -307,7 +333,7 @@ body:is(.transparence-reduite, .contraste) .ios-verre-apercu > span { --verre-su
 [data-volume='systeme'] { --disque: #2b70b7; }
 [data-volume='data'] { --disque: #2b886f; }
 [data-volume='home'] { --disque: #a36624; }
-body:is(.transparence-reduite,.contraste) .ios-fenetre :is(.ios-retour,.ios-verre-apercu span) { backdrop-filter: none; }
+body:is(.transparence-reduite,.contraste) .ios-fenetre .ios-retour { backdrop-filter: none; }
 @media (max-width: 760px) {
   .ios-fenetre .ios-barre { padding-inline: 12px; }
   .ios-choix-visuels { padding: 10px; gap: 5px; }
@@ -376,7 +402,6 @@ body.sombre .ios-fenetre :is(.ios-ligne,.ios-pied).rouge { color: #ff9caa; }
   }
   .ios-choix-apparence .ios-choix-visuel > input:focus-visible { outline-offset: 3px; }
 }
-body.transparence-reduite .ios-verre-apercu > span { background: var(--reg-carte); color: var(--reg-encre); }
 .ios-fenetre .ios-ligne.compte-deconnexion { justify-content: center; }
 .ios-verre-apercu { min-height: 64px; margin: 10px 14px; }
 .ios-verre-apercu > span { padding: 8px 18px; }

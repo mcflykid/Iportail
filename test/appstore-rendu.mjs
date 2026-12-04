@@ -34,6 +34,28 @@ async function photographier(page, moteur, ecran, theme, etape) {
   await page.screenshot({ path: join(captures, `apres-${ecran}-${theme}-${etape}.png`) });
 }
 
+async function avecCatalogueEnAttente(page, verifier) {
+  const catalogue = '**/admin/api/prive/catalogue-apps';
+  const attente = Promise.withResolvers();
+  let transmission;
+  const retenir = (route) => {
+    transmission = (async () => {
+      const reponse = await route.fetch();
+      await attente.promise;
+      await route.fulfill({ response: reponse });
+    })();
+    return transmission;
+  };
+  await page.route(catalogue, retenir, { times: 1 });
+  try {
+    await verifier();
+  } finally {
+    attente.resolve();
+    await transmission;
+    await page.unroute(catalogue, retenir);
+  }
+}
+
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-appstore-'));
 const modele = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
 modele.reglages.apparence = 'automatique';
@@ -66,7 +88,6 @@ try {
               sessionStorage.setItem('recette-dock', '1');
               sessionStorage.setItem('nexus-privees', '0');
             });
-            await page.addInitScript(() => localStorage.setItem('nexus-ouverture-apps', 'plein-ecran'));
             await page.goto(origine + '/admin/');
             await expect(page.locator('body.sombre')).toHaveCount(theme === 'dark' ? 1 : 0);
             const activer = (cible) => ecran.toucher ? cible.tap() : cible.press('Enter');
@@ -81,16 +102,50 @@ try {
             const decouvrir = store.locator('[data-rubrique="decouvrir"]');
             const vedetteGuide = store.locator('.appstore-vedette [data-destination="vedette-guide"]');
             const reglagesDock = page.locator('#dock [data-systeme="reglages"]');
+            const reglages = page.locator('#reglages[open]');
+            async function choisirMode(nom) {
+              await reglagesDock.press('Enter');
+              await reglages.getByRole('button', { name: 'Multitâche et fenêtres', exact: true }).press('Enter');
+              const choix = reglages.getByRole('radio', { name: nom, exact: true });
+              await expect(choix).not.toBeChecked();
+              // Changer le mode ferme Réglages avant d’appliquer la préférence.
+              await choix.press('Space');
+              await expect(reglages).toHaveCount(0);
+            }
+
+            // Partir de Fenêtres pour que les deux sélections de la comparaison changent la préférence.
+            await choisirMode('Fenêtres');
+            for (const mode of ['Plein écran', 'Fenêtres']) {
+              await choisirMode(mode);
+              const croix = store.locator('.appstore-fermer');
+              const focus = store.locator(':focus');
+              await avecCatalogueEnAttente(page, async () => {
+                await lanceur.press('Enter');
+                await expect(store.getByText('Chargement du catalogue…')).toBeVisible();
+                if (mode === 'Plein écran') {
+                  await expect(store).toHaveClass(/\bapp-plein-ecran\b/);
+                  await expect(croix).toBeHidden();
+                  await expect(decouvrir).toBeFocused();
+                } else {
+                  await expect(store).not.toHaveClass(/\bapp-plein-ecran\b/);
+                  await expect(croix).toBeVisible();
+                }
+                await expect(focus).toBeInViewport();
+              });
+              await expect(vedetteGuide).toBeVisible();
+              await expect(focus).toBeInViewport();
+              await page.keyboard.press('Escape');
+              await expect(store).toHaveCount(0);
+              await expect(lanceur).toBeFocused();
+            }
+            await choisirMode('Plein écran');
+
             for (const mouvement of ['no-preference', 'reduce']) {
               await page.emulateMedia({ reducedMotion: mouvement });
               // Garder le catalogue en attente jusqu’au premier déplacement du focus au clavier.
-              const catalogue = '**/admin/api/prive/catalogue-apps';
-              const attente = Promise.withResolvers();
-              const retenir = async (route) => { await attente.promise; await route.continue(); };
-              await page.route(catalogue, retenir, { times: 1 });
               const categories = store.locator('[data-rubrique="categories"]');
               const champFocus = store.getByRole('searchbox', { name: 'Rechercher une app' });
-              try {
+              await avecCatalogueEnAttente(page, async () => {
                 await lanceur.press('Enter');
                 await expect(store).toHaveClass(/app-plein-ecran/);
                 await expect(store.getByText('Chargement du catalogue…')).toBeVisible();
@@ -99,25 +154,21 @@ try {
                 await expect(decouvrir).toBeInViewport();
                 await page.keyboard.press('ArrowRight');
                 await expect(categories).toBeFocused();
-              } finally {
-                attente.resolve();
-                await page.unroute(catalogue, retenir);
-              }
+              });
               await expect(vedetteGuide).toBeVisible();
               await expect(categories).toBeFocused();
               await expect(categories).toBeVisible();
               await expect(categories).toBeInViewport();
-              await page.keyboard.press('Tab');
+              await page.keyboard.press('ArrowRight');
               await expect(store.locator('[data-rubrique="installees"]')).toBeFocused();
               await expect(store.locator(':focus')).toBeInViewport();
-              await page.keyboard.press('Shift+Tab');
+              await page.keyboard.press('ArrowLeft');
               await expect(categories).toBeFocused();
               await page.keyboard.press('Escape');
               await expect(store).toHaveCount(0);
               await expect(lanceur).toBeFocused();
 
               await reglagesDock.press('Enter');
-              const reglages = page.locator('#reglages[open]');
               // En vue compacte, Réglages ouvre la navigation et focalise sa recherche.
               const cibleReglages = ecran.nom === 'telephone' ? '.ios-navigation-haut input' : '.ios-titre-barre';
               await expect(reglages.locator(cibleReglages)).toBeFocused();

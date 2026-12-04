@@ -24,10 +24,10 @@ const WIDGETS = [
   ['w-historique', 'media-historique', {}, 4, 2, 'plex'],
   ['w-disques', 'disques', {}, 4, 2, 'serveur'],
   ['w-disques-nas', 'disques', { source: 'synology' }, 4, 2, 'synology'],
-  ['w-cpu', 'prive-stats-cpu', { fenetre: '24h' }, 4, 2, 'serveur'],
-  ['w-memoire', 'prive-stats-memoire', { fenetre: '24h' }, 4, 2, 'serveur'],
-  ['w-reseau', 'prive-stats-reseau', { fenetre: '24h' }, 4, 2, 'serveur'],
-  ['w-temperatures', 'prive-stats-temperatures', { fenetre: '24h' }, 4, 4, 'serveur'],
+  ['w-cpu', 'prive-stats-cpu', { fenetre: '24h' }, 4, 2, null],
+  ['w-memoire', 'prive-stats-memoire', { fenetre: '24h' }, 4, 2, null],
+  ['w-reseau', 'prive-stats-reseau', { fenetre: '24h' }, 4, 2, null],
+  ['w-temperatures', 'prive-stats-temperatures', { fenetre: '24h' }, 4, 4, null],
   ['w-debits', 'prive-serveur', { variante: 'freebox-debits', machine: 'freebox' }, 4, 2, 'freebox'],
   ['w-playstation', 'prive-appareil', { appareil: 'playstation' }, 4, 2, 'playstation'],
   ['w-xbox', 'prive-appareil', { appareil: 'xbox' }, 4, 2, 'xbox'],
@@ -37,8 +37,8 @@ const WIDGETS = [
   ['w-lumieres', 'prive-lumieres', {}, 4, 2, 'maison'],
   ['w-camera', 'prive-camera', {}, 4, 2, 'maison'],
   ['w-consommation', 'prive-consommation', {}, 4, 2, 'maison'],
-  ['w-services', 'prive-services', {}, 4, 2, 'serveur'],
-  ['w-sante', 'prive-conteneurs-sante', {}, 4, 2, 'serveur'],
+  ['w-services', 'prive-services', {}, 4, 2, null],
+  ['w-sante', 'prive-conteneurs-sante', {}, 4, 2, null],
   ['w-plex', 'prive-conteneur', { conteneur: 'plex' }, 4, 2, 'plex'],
   ['w-sonarr', 'prive-conteneur', { conteneur: 'sonarr' }, 4, 2, 'sonarr'],
   // Conteneur sans icône connue : l’icône de Serveur, l’app native des conteneurs (repli prévu, jamais le cube générique).
@@ -140,15 +140,26 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
       const img = h3.querySelector('img.ctr-icone');
       const visibles = [...h3.querySelectorAll('svg, img')].filter((x) => getComputedStyle(x).display !== 'none' && x.getBoundingClientRect().width > 0 && !x.closest('.nav, .appareil-etat'));
       const s = img && getComputedStyle(img);
+      const texte = document.createRange();
+      texte.selectNodeContents(h3);
+      const titre = texte.getBoundingClientRect();
+      const carte = h3.closest('.carte').getBoundingClientRect();
       return [n.dataset.id, {
         fond, ombre: s && getComputedStyle(img).display !== 'none' ? s.boxShadow : avant.boxShadow, avant: fond !== 'none' ? [Math.round(parseFloat(avant.width)), Math.round(parseFloat(avant.height))] : null,
         img: img && getComputedStyle(img).display !== 'none' ? { src: img.currentSrc || img.src, filtre: s.filter, opacite: s.opacity, taille: [img.offsetWidth, img.offsetHeight] } : null,
+        ecartCentre: Math.abs((titre.left + titre.right - carte.left - carte.right) / 2),
         visibles: visibles.map((x) => x.tagName + '.' + String(x.className.baseVal ?? x.className)),
       }];
     })))()`);
     for (const [id, , , , , attendue] of WIDGETS) {
       const r = m[id], ou = `${id} (${theme})`;
       assert.ok(r, `${ou} : widget rendu avec un en-tête ${JSON.stringify(m[id])}`);
+      if (attendue === null) {
+        assert.equal(r.fond, 'none', `${ou} : aucune icône d’application`);
+        assert.deepEqual(r.visibles, [], `${ou} : aucun pictogramme avant le titre`);
+        assert.ok(r.ecartCentre <= 1, `${ou} : titre centré sur la carte (${r.ecartCentre}px)`);
+        continue;
+      }
       assert.equal(r.ombre, 'none', `${ou} : mini-icône sans liseré ajouté`);
       const source = r.img ? r.img.src : r.fond;
       assert.match(source, new RegExp(`/assets/icons-v2/(apps|systeme)/${attendue}${theme === 'sombre' ? '-sombre' : ''}-180\\.png\\?v=`),

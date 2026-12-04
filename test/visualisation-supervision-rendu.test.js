@@ -27,6 +27,8 @@ const FICTIF = `(() => {
     '/admin/api/prive/supervision/cpu?fenetre=7j': { pasMs: 60 * 60 * 1000, series: [{ nom: 'CPU', unite: '%' }], points: serie(168, () => [null]) },
     '/admin/api/prive/supervision/reseau?fenetre=24h': { interface: 'eno1', series: [{ nom: 'Réception', unite: 'o/s' }, { nom: 'Émission', unite: 'o/s' }],
       pasMs: PAS, dateDernierReleve: fin, points: serie(288, (i) => [i === 287 ? 2800000 : 1000000 + (i % 40) * 50000, i === 287 ? 82000 : 50000 + (i % 20) * 2000]) },
+    '/admin/api/prive/supervision/temperatures?fenetre=24h': { series: [{ nom: 'Disque témoin', unite: '°C' }, { nom: 'Processeur', unite: '°C' }],
+      dateDernierReleve: fin, points: serie(288, () => [38, 64]) },
     '/admin/api/prive/supervision/freebox?fenetre=24h': { series: [{ nom: 'Descendant', unite: 'kB/s' }, { nom: 'Montant', unite: 'kB/s' }],
       pasMs: PAS, dateDernierReleve: fin, points: serie(288, (i) => [i === 287 ? 2800 : 1500 + (i % 50) * 20, i === 287 ? 80 : 40 + (i % 9)]) },
     '/admin/api/prive/serveur/freebox': { demo: false, mesures: [{ libelle: 'Débit ↓', valeur: 3700000, unite: 'o/s' }, { libelle: 'Débit ↑', valeur: 420000, unite: 'o/s' }],
@@ -40,6 +42,8 @@ const FICTIF = `(() => {
 })()`;
 
 const WIDGETS = [
+  ['temperature-cpu', { type: 'prive-stats-temperature-cpu', label: '', config: { fenetre: '24h' } }, 2, 2],
+  ['temperature-disques', { type: 'prive-stats-temperatures', label: 'Températures', config: { fenetre: '24h' } }, 4, 4],
   ['cpu-petit', { type: 'prive-stats-cpu', config: { fenetre: '24h' } }, 2, 2],
   ['cpu-moyen', { type: 'prive-stats-cpu', config: { fenetre: '24h' } }, 4, 2],
   ['cpu-grand', { type: 'prive-stats-cpu', config: { fenetre: '24h' } }, 4, 4],
@@ -83,7 +87,8 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
         const grille = document.querySelector('#grille'); grille.replaceChildren();
         for (const [id, w, l, h] of ${JSON.stringify(WIDGETS)}) {
           const n = fabriquerWidget({ label: id, ...w }, { w: l, h, rafraichir: false });
-          n.dataset.test = id; n.style.inlineSize = (l === 2 ? 172 : 364) + 'px'; n.style.blockSize = (h === 2 ? 172 : 364) + 'px';
+          const largeur = l === 2 && /^(cpu|memoire|reseau)-petit$/.test(id) ? 132 : l === 2 ? 172 : 364;
+          n.dataset.test = id; n.style.inlineSize = largeur + 'px'; n.style.blockSize = (h === 2 ? 172 : 364) + 'px';
           grille.append(n);
         }
       })()`);
@@ -91,6 +96,8 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
       const m = await evaluer(`(() => Object.fromEntries([...document.querySelectorAll('[data-test]')].map((n) => {
         const visibles = (sel) => [...n.querySelectorAll(sel)].filter((x) => x.getClientRects().length);
         return [n.dataset.test, {
+          titre: n.querySelector('h3')?.textContent,
+          legende: n.querySelector('.stats-legende')?.textContent,
           heros: visibles('.viz-heros-valeur').map((x) => x.textContent.trim()),
           tronques: visibles('.viz-heros-valeur, .viz-heros-libelle, .viz-resume').filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent.trim()),
           libelles: visibles('.viz-heros-libelle').map((x) => x.textContent.trim()),
@@ -106,6 +113,11 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
             && (x.getBoundingClientRect().bottom > n.getBoundingClientRect().bottom + 1 || x.getBoundingClientRect().right > n.getBoundingClientRect().right + 1)).map((x) => x.className?.baseVal ?? x.className).slice(0, 3),
         }];
       })))()`);
+      assert.equal(m['temperature-cpu'].titre, 'Température CPU');
+      assert.deepEqual(m['temperature-cpu'].heros, ['64 °C']);
+      assert.equal(m['temperature-disques'].titre, 'Disque température');
+      assert.match(m['temperature-disques'].legende, /Disque témoin/);
+      assert.doesNotMatch(m['temperature-disques'].legende, /Processeur|64/);
       const ou = (id) => `${id} (${theme})`;
       for (const id of ['cpu-petit', 'cpu-moyen']) {
         assert.deepEqual(m[id].heros, ['23 %'], `${ou(id)} : valeur actuelle en grand ${JSON.stringify(m[id])}`);

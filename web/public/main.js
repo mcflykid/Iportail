@@ -1,3 +1,4 @@
+import { installerActiviteAccueil } from './activite-accueil.js';
 import { surveillerSource, viderSourcesPrivees } from './rafraichissement.js';
 import { APPS_SOURCES } from './apps-sources-modele.js';
 import { fenetresDeLApp, fermerFenetreReduite, fermerFenetresPrivees, restaurerFenetre } from './fenetres.js';
@@ -5,7 +6,7 @@ import { directionPage } from './navigation-clavier.js';
 // Page du portail : Réglages s’ouvre en visiteur, la session débloque la gestion.
 import { el, svg, jsonGet, invaliderReponsesPrivees } from './dom.js';
 import { $, appliquerFond, rendre, majPoints, pageCourante, allerPage } from './affichage.js';
-import { suivreDefilement } from './defilement.js';
+import { suivreDefilement, suivrePageAuRedimensionnement } from './defilement.js';
 import { dockFixe } from './accueil-modele.js';
 import { installerRecherche } from './recherche.js';
 import { ouvrirReglagesVisiteur, reglagesVisiteur } from './reglages-visiteur.js';
@@ -134,12 +135,16 @@ addEventListener('ouvrir-freebox-reseau', () => { void ouvrirFreeboxPortail('Ré
 function dispositionVisible() {
   return redirigerReseauHistorique(autoriseAppPrivee() ? avecEquipementsNatifs(disposition) : disposition);
 }
+const actualiserActiviteAccueil = installerActiviteAccueil($('activite-accueil'), $('pages'), $('activite-accueil-annonce'));
+const autoriseActiviteAccueil = () => autoriseAppPrivee() && sessionPourCentres();
+
 function afficher() {
   majCadenas();
   rendre(dispositionVisible(), { privees, session: deverrouille });
   actualiserPastilles(deverrouille, disposition.reglages.pastillesAppareils);
   actualiserCentre();
   suivrePastilleActualites(autoriseAppPrivee);
+  actualiserActiviteAccueil(autoriseActiviteAccueil());
 }
 // Cadenas en haut à droite : visible seulement quand la session est ouverte ; il déverrouille la modification (taille, déplacement).
 // En modification, le CSS fait s'effacer le cadenas en fondu pendant que la pastille « Terminer » prend sa place.
@@ -286,6 +291,7 @@ async function signalerNouveautesConnexion(session) {
 }
 
 function nettoyerVuePrivee() {
+  actualiserActiviteAccueil(false);
   centreNotifications?.actualiser(false);
   centreControle?.actualiser(false);
   gestesCentres?.actualiser(false);
@@ -395,6 +401,7 @@ async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
     if (page) fermerFenetreReduite('reglages');
     origineAnimation(document.querySelector('[data-systeme="reglages"]'));
     enEdition = true;
+    actualiserActiviteAccueil(false);
     if (!document.querySelector('link[href="/admin/app/editeur.css"]')) {
       document.head.append(el('link', { rel: 'stylesheet', href: '/admin/app/editeur.css' }));
     }
@@ -439,6 +446,7 @@ async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
     });
   } catch {
     enEdition = false;
+    actualiserActiviteAccueil(autoriseActiviteAccueil());
     const e = await etat();
     if (e && !e.connecte) await reverrouiller('Session expirée.', true);
     else avis('Impossible d’ouvrir les Réglages.');
@@ -558,7 +566,6 @@ async function demarrer() {
     },
   });
   majStatut(); setInterval(majStatut, 15000);
-  suivreDefilement($('pages'), () => { majPoints(); });
   addEventListener('click', (e) => {
     const bouton = e.target.closest?.('[data-ouvrir-calendrier], [data-systeme="calendrier"]');
     if (!bouton || !moduleDisponible('calendrier') || enEdition || verrouillageEnCours || e.defaultPrevented) return;
@@ -686,22 +693,15 @@ async function demarrer() {
     cumul += valeur * (e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? pages.clientWidth : 1);
     if (Math.abs(cumul) >= 24) pageChangee = changerPage(Math.sign(cumul));
   }, { passive: false });
-  let t, pageRegardee = 0, redimension = false;
-  // Page regardée retenue en continu (26/11/2026) : pendant un redimensionnement, la position de défilement glisse vers la page
-  // suivante avant qu'on la lise ; depuis la dernière page privée on tombait sur la bibliothèque d'apps.
-  $('pages').addEventListener('scroll', () => {
-    if (redimension) return;
-    const zone = $('pages');
-    pageRegardee = Math.round(zone.scrollLeft / Math.max(1, zone.clientWidth));
-  }, { passive: true });
-  addEventListener('resize', () => { redimension = true; clearTimeout(t); t = setTimeout(() => {
-    if (enEdition) { redimension = false; return; }
-    const zone = $('pages'), i = pageRegardee;   // on reste sur la page regardée (barre d'adresse qui se replie, clavier…)
-    afficher(); zone.scrollTo({ left: i * zone.clientWidth, behavior: 'instant' }); majPoints();
-    requestAnimationFrame(() => { redimension = false; });
-    if (document.body.classList.contains('reduire-animations')) {
-      zone.children[i]?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease' });
-    }
-  }, 150); });
+  const finDefilement = suivrePageAuRedimensionnement(pages, window, {
+    lirePage: pageCourante,
+    restaurerPage(i) {
+      if (enEdition) return;
+      afficher();
+      // Attendre la mise en page de la nouvelle grille avant d'annuler le défilement natif restant.
+      requestAnimationFrame(() => allerPage(i, 'instant'));
+    },
+  });
+  suivreDefilement(pages, () => { if (finDefilement()) majPoints(); });
 }
 demarrer();
