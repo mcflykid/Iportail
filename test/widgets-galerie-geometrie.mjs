@@ -29,7 +29,7 @@ function temoinEditorial(type, format, maintenant, phase) {
   const temoin = EDITORIAUX[type];
   if (!temoin) return null;
   const texte = phase === 'reprise' ? 'Retour de collecte · ' + temoin.texte : temoin.texte;
-  return { ...temoin, texte, pied: true, editorial: true, verifierDates: type === 'actualites' && /×[46]$/.test(format), maintenant };
+  return { ...temoin, texte, pied: type !== 'actualites', editorial: true, verifierDates: type === 'actualites' && /×[46]$/.test(format), maintenant };
 }
 
 function temoin(groupe, nom, format) {
@@ -37,7 +37,7 @@ function temoin(groupe, nom, format) {
   if (groupe === 'Météo') {
     const prevision = nom === 'Prévisions horaires' ? '.m-heure:nth-child(4)'
       : nom === 'Prévisions sur 5 jours' ? '.m-jour:nth-child(5)' : '.m-temp';
-    return { selecteur: prevision, texte: nom === 'Conditions actuelles' ? '17°' : undefined, pied: true };
+    return { selecteur: prevision, texte: nom === 'Conditions actuelles' ? '17°' : undefined, pied: false };
   }
   if (groupe === 'Disques') {
     if (nom === 'Disques Synology') return { selecteur: '.synology-baies .baie.attention', pied: true };
@@ -149,8 +149,12 @@ async function verifierTemoin(carte, attendu) {
 async function verifierEditorial(carte, attendu) {
   await verifierTemoin(carte, attendu);
   const pied = carte.locator(PIED);
-  assert.match(await pied.getAttribute('aria-label') ?? '', /^Dernier relevé il y a \d+ min$/);
-  assert.ok(Number.isFinite(Date.parse(await pied.getAttribute('datetime'))), 'collecte datée dans le pied');
+  if (attendu.pied) {
+    assert.match(await pied.getAttribute('aria-label') ?? '', /^(?:Dernier relevé|Collecte) il y a \d+ min$/);
+    assert.ok(Number.isFinite(Date.parse(await pied.getAttribute('datetime'))), 'collecte datée dans le pied');
+  } else {
+    await pied.waitFor({ state: 'hidden' });
+  }
   if (attendu.verifierDates) {
     const age = titre => carte.locator('.actu-lien').filter({ hasText: titre }).locator('.actu-age');
     const connue = age(attendu.texte);

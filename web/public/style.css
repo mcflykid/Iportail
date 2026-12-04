@@ -175,8 +175,7 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
   flex-direction: column;
 }
 .carte.camera > .widget-releve { padding-block: 4px; }
-.meteo:not(.haut):has(> .widget-releve) { flex-wrap: wrap; }
-.meteo:not(.haut) > .widget-releve { flex-basis: 100%; }
+:is(.carte.meteo, .carte.actu, .carte.sorties) > .widget-releve { display: none; }
 #pages .carte[data-releve='echec'].hors-ligne::after { content: none; }
 /* Relevé périmé, inconnu ou en échec : les valeurs restent visibles mais atténuées, pour ne pas passer pour actuelles. */
 .carte:is([data-releve='perime'], [data-releve='inconnu'], [data-releve='echec']) > :not(header, h3, .widget-releve, .description-releve-widget) { opacity: .62; }
@@ -5553,8 +5552,6 @@ html.transition-app::view-transition { pointer-events: none; }
   line-height: 1.2;
 }
 
-/* Trois articles et leur âge restent visibles dans le format moyen. */
-.carte.actu-moyen.avec-age-collecte { gap: 2px; padding-block: 4px; }
 
 /* Même échelle pour les mesures du conteneur et les compteurs d’un service. */
 .prive-carte.conteneur:not(.synology) { --lib-taille: 10px; --val-taille: 12px; }

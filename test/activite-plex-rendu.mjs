@@ -252,6 +252,8 @@ for (const moteur of [chromium, webkit]) {
           assert.equal(await carte.locator('.description-releve-widget').textContent(), description, contexte);
           assert.equal(await carte.locator('.chaleur i').count(), 52, contexte);
           assert.equal(await carte.locator('.chaleur-legende').isVisible(), true, contexte);
+          assert.ok(await carte.evaluate(c => c.querySelector('.chaleur-legende').getBoundingClientRect().bottom
+            <= c.querySelector('.chaleur').getBoundingClientRect().top + 1), contexte + ' · légende au-dessus de la grille');
           assert.equal(await carte.locator('.widget-releve').count(), verifierPied ? 1 : 0, contexte);
         }
         if (dossier) await page.locator('main').screenshot({ path: join(dossier, contexte + '.png') });

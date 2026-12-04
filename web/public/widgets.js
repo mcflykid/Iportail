@@ -501,7 +501,7 @@ function historique(w, it) {
   const legende = el('div', { classe: 'chaleur-legende', 'aria-hidden': 'true', hidden: true }, el('span', { texte: 'Moins' }),
     ...['0', '1', '2', '3', '4'].map((n) => { const c = el('i'); c.dataset.n = n; return c; }), el('span', { texte: 'Plus de lecture' }));
   const bulle = el('div', { classe: 'chaleur-bulle', role: 'tooltip', hidden: true });
-  const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), grille, legende, total);
+  const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), legende, grille, total);
   const SEMAINE = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
   let courant = null;
   // Infobulle immédiate : le jour et le nombre de lectures (rien d'autre).

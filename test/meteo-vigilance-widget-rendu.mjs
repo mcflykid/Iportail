@@ -38,6 +38,7 @@ try {
     await expect(tuile.locator('.m-vigilance')).toHaveCount(0);
     await expect(tuile).not.toHaveClass(/avec-vigilance/);
     await expect(tuile.locator('.m-temp')).toHaveText('18°');
+    await expect(tuile.locator('.widget-releve')).toBeHidden();
   }
   await page.locator('[data-id="meteo-petit"]').focus();
   await page.keyboard.press('Enter');

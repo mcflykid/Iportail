@@ -84,6 +84,10 @@ try {
                   const contenu = carte.locator(type === 'actualites' ? '.actu-lien' : 'figure').first();
                   await contenu.waitFor();
                   const pied = carte.locator(':scope > .widget-releve');
+                  if (type === 'actualites') {
+                    await pied.waitFor({ state: 'hidden' });
+                    continue;
+                  }
                   await pied.waitFor();
                   const contexte = [moteur, width, colorScheme, dateConnue, prive, apercu, w, h, type].join(' · ');
                   assert.equal(await pied.count(), 1, contexte);
