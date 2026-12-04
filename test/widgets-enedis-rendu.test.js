@@ -7,6 +7,7 @@ import test from 'node:test';
 import { ouvrirChromium } from '../outils/banc/chromium.mjs';
 import { contraste } from '../outils/banc/mesure-atelier.mjs';
 import { chromiumPourTests } from '../outils/navigateur.mjs';
+import { calculerCout } from '../server/prive/sources/enedis.js';
 import { casCollecteEnedis, creerLecteurEnedisFictif, maintenantEnedis } from './exemples/enedis-detail.mjs';
 
 const chrome = await chromiumPourTests();
@@ -202,6 +203,27 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
       })()`);
       const rapport = contraste(couleurs.texte, couleurs.fond);
       assert.ok(rapport >= 4.5, `Contraste ${rapport.toFixed(2)} en thème ${sombre ? 'sombre' : 'clair'}`);
+    }
+  });
+  await t.test('Coût affiche le statut calculé par le serveur pour une courbe partielle ou complète', async () => {
+    const date = '2026-02-26';
+    const jours = [{ date, wh: 10_000 }];
+    const tarif = { hc: 0.1, hp: 0.2, abonnement: 0 };
+    for (const [repartition, montant, detail] of [
+      [{ hc: 300, hp: 0 }, /^≈ 1,97\s€$/, 'estimé'],
+      [{ hc: 4000, hp: 6000 }, /^1,60\s€$/, 'calculé'],
+    ]) {
+      const cout = calculerCout(jours, { [date]: repartition }, tarif);
+      const mesures = await navigateur.evaluer(`(async () => {
+        const { carteEnedis } = await import('/app/widget-enedis.js');
+        const carte = carteEnedis('Électricité', {w:2,h:2,apercu:true,exemple:${JSON.stringify({ jours, cout })}},
+          {variante:'enedis-cout', maintenant:()=>Date.parse('2026-02-27T12:00:00Z')});
+        return Object.fromEntries([...carte.querySelectorAll('.enedis-mesure')].map(m =>
+          [m.querySelector('span').textContent, {valeur:m.querySelector('b').textContent, detail:m.querySelector('small')?.textContent}]));
+      })()`);
+      assert.match(mesures['Ce mois'].valeur, montant);
+      assert.match(mesures['Dernier jour'].valeur, montant);
+      assert.equal(mesures['Dernier jour'].detail, detail);
     }
   });
   await t.test('Coût distingue les zéros et les montants manquants aux trois formats', async () => {
