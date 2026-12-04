@@ -36,6 +36,8 @@ Cette courbe est une proposition à tester. La [documentation Apple sur les cour
 | [UI Components](https://ionicframework.com/docs/components) · Ionic | Comparer les volets, listes, barres d’outils et états compacts. |
 | [TailwindFlex](https://tailwindflex.com/) | Explorer les compositions de listes et de panneaux, à adapter au canevas Iportail. |
 | [Application UI](https://flowbite.com/application-ui/demo/) · Flowbite | Comparer la hiérarchie des interfaces de gestion, les états sélectionnés et les panneaux de détail. |
+| [Project Management](https://flowbite.com/application-ui/demo/homepages/project-management/) · Flowbite | Piste pour une vue de suivi avec aperçu puis détail. Démonstration à vérifier. |
+| [E-commerce](https://flowbite.com/application-ui/demo/homepages/e-commerce/) · Flowbite | Piste pour comparer la composition des blocs de la Boutique et leur hiérarchie. Démonstration à vérifier. |
 | [Framework7](https://framework7.io/) | Listes groupées, commandes secondaires dans des panneaux et organisation des réglages. |
 | [Konsta UI](https://konstaui.com/) | Hiérarchie des libellés, état actif des contrôles segmentés et lisibilité en clair et sombre. |
 | [iPhone Simulator](https://github.com/chhavi-garg/iphone-simulator) · chhavi-garg | Comparer les espacements et la présentation des panneaux. |
