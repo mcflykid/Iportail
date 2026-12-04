@@ -16,6 +16,7 @@
     "canevas:actualiser": "node test/widgets-densite-rendu.mjs --actualiser-canevas",
     "recettes:widgets": "node outils/recetter-widgets.mjs",
     "recettes": "node outils/lancer-recettes.mjs",
-    "recettes:version": "IPORTAIL_EXIGER_NAVIGATEUR=1 node outils/lancer-recettes.mjs"
+    "recettes:version": "IPORTAIL_EXIGER_NAVIGATEUR=1 node outils/lancer-recettes.mjs",
+    "qualite": "node outils/qualite/verifier.mjs"
   }
 }
