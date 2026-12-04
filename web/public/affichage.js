@@ -730,7 +730,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     dock.append(bibli);
   }
   dock.hidden = false;
-  if (document.documentElement.dataset.prototypeDock === 'zoom') lierZoomDockPrototype(dock);
+  if (document.documentElement?.dataset?.prototypeDock === 'zoom') lierZoomDockPrototype(dock);
   else lierZoomDock(dock);
   actualiserFenetresReduites();
   const points = $('points');
