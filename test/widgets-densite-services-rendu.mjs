@@ -82,7 +82,7 @@ try {
               }
             }
             const sousPied = r.right > pied.left && r.left < pied.right && r.bottom > pied.top && r.top < pied.bottom;
-            return { texte: e.textContent.trim(), libelle: e.matches('.lib'), docker: Boolean(e.closest('.mesures-conteneur')),
+            return { texte: e.textContent.trim(), libelle: e.matches('.lib'), docker: Boolean(e.closest('.mesures-conteneur')), adresse: Boolean(e.closest('.metrique-ip')),
               typo: [style.fontSize, style.fontWeight, style.lineHeight],
               visible: r.width > 0 && r.height > 0 && r.left >= left - 1.5 && r.right <= right + 1.5
                 && r.top >= top - 1.5 && r.bottom <= bottom + 1.5 && !sousPied };
@@ -102,7 +102,7 @@ try {
         for (const { texte, typo } of libelles) assert.deepEqual(typo, reference, contexte + ' · ' + texte);
         assert.ok(Number(reference[1]) >= 600, contexte + ' · libellés en gras');
         assert.ok(poidsPied < Number(reference[1]), contexte + ' · pied discret');
-        const valeurs = mesures.filter(m => !m.libelle);
+        const valeurs = mesures.filter(m => !m.libelle && !m.adresse);
         referenceValeurs ??= valeurs[0].typo;
         for (const { texte, typo } of valeurs) assert.deepEqual(typo, referenceValeurs, contexte + ' · ' + texte);
         assert.equal(referenceValeurs[1], '400', contexte + ' · valeurs en graisse normale');

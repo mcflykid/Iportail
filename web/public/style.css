@@ -5552,16 +5552,14 @@ html.transition-app::view-transition { pointer-events: none; }
   line-height: 1.2;
 }
 
-
 /* Même échelle pour les mesures du conteneur et les compteurs d’un service. */
-.prive-carte.conteneur:not(.synology) { --lib-taille: 10px; --val-taille: 12px; }
-.prive-carte.conteneur:not(.synology) .metriques .metrique > .lib {
-  font-size: var(--lib-taille);
+.prive-carte.conteneur .metriques .metrique > .lib {
+  font-size: 10px;
   line-height: 1.15;
 }
-.prive-carte.conteneur:not(.synology) .metriques .metrique > b,
-.prive-carte.conteneur.carte-riche .riche-corps .metriques.riche-mesures > .metrique > b {
-  font-size: var(--val-taille);
+:is(.prive-carte.conteneur.large.haut, .prive-carte.conteneur)
+  :is(.metriques.metriques-service.riche-mesures, .metriques) > .metrique:not(.metrique-ip) > b {
+  font-size: 13px;
   font-weight: 400;
   line-height: 1.15;
 }
