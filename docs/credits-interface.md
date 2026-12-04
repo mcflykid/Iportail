@@ -54,3 +54,21 @@ La [documentation de CodePen](https://blog.codepen.io/documentation/licensing/) 
 | [iOS 18 Interactive Dynamic Island & Live Activities](https://codepen.io/editor/sandrotonal/pen/019fcf07-7075-7b8f-b6c7-8f09e4bfc5e9) · sandrotonal | Référence pour l’indicateur d’activité dépliable. |
 | [Apple Home iOS 18 Control Center](https://codepen.io/editor/sandrotonal/pen/019fceda-45d7-73f6-88e6-0c39bb0c5cda) · sandrotonal | Référence de densité et de regroupement pour Maison. |
 | [JavaScript iPhone Calculator](https://codepen.io/yasinroshani/pen/QorXgv) · yasinroshani | Référence pour les états d’appui et la disposition d’un pavé tactile. |
+
+### Dock, appui tactile et transitions
+
+Les deux références prioritaires du Dock sont Liquid Glass Dock pour l’apparence de la surface et macOS Dock Menu pour le grossissement des icônes voisines. Le pilote compare ces deux effets séparément sur le Dock existant. Vérifier le pointage précis, l’appui tactile, le clavier, les pastilles, le Dock masqué et l’option qui coupe le zoom.
+
+| Démonstration | Apport envisagé |
+| --- | --- |
+| [Liquid Glass Dock](https://codepen.io/editor/FGAMER768/pen/019edf40-b30e-7f52-8167-aef972081b6d) · FGAMER768 | Référence prioritaire pour la surface du Dock. Comparer le rendu à la surface actuelle et vérifier la transparence réduite. |
+| [macOS Dock Menu (Animation)](https://codepen.io/noirsociety/pen/eYbYoey) · noirsociety | Référence prioritaire pour le grossissement de l’icône pointée et des icônes voisines. Le JavaScript de la démo applique des échelles et des marges selon la proximité. Vérifier que les cibles restent stables. |
+| [Liquid Glass Tactile Switch](https://codepen.io/editor/FGAMER768/pen/019edf4c-f884-7fdb-aac4-aa9e0dda5bb6) · FGAMER768 | Étudier le retour visuel d’un appui sur un interrupteur existant, avec états lisibles au clavier et au toucher. |
+| [Apple Dock Navigation Bar](https://codepen.io/osmosupply/pen/BaXPYNQ) · Osmo | Comparer le grossissement et l’espacement des icônes pendant le mouvement du pointeur. |
+| [Creating the iOS Icon Jiggle / Wobble Effect in CSS](https://codepen.io/AtomicForce/pen/AoPrMY) · AtomicForce | Référence pour signaler le mode édition de l’accueil. Garder un indicateur statique en mouvements réduits. |
+| [iOS Icons Shake Effect](https://codepen.io/p3rcypj/pen/BaeBWLO) · p3rcypj | Comparer un second mouvement d’édition, limité aux éléments modifiables. |
+| [Apple App Store Cards Style](https://codepen.io/rprol/details/eYbORgB) · rprol | Référence de présentation pour les cartes et leurs détails dans le catalogue. |
+| [iOS App Store Card Animation](https://codepen.io/darkfly11/pen/BaWKQGJ) · darkfly11 | Comparer le mouvement d’ouverture et sa réversibilité pour [#698](https://github.com/mcflykid/Iportail/issues/698). |
+| [Apple Store cards animation in HTML - CSS - JS](https://codepen.io/danieledesantis/pen/qBdoXdZ) · Daniele De Santis | Autre piste pour la continuité carte et détail sans changer de pile technique. |
+| [iOS 14 Homescreen (SCSS)](https://codepen.io/kaiquezimerer/pen/eYEQeMJ) · kaiquezimerer | Référence de rythme et d’espacement pour une grille de raccourcis. |
+| [iOS 14 widgets](https://codepen.io/Markshall/pen/rNOgYPN) · Markshall | Référence visuelle pour la lisibilité et la hiérarchie des petits widgets. |
