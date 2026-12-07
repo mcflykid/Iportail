@@ -105,6 +105,30 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
                 .filter((n) => n.offsetParent && n.title !== n.textContent).length };
           })()`);
           if (captures) await navigateur.capture(join(captures, `${pilote.moteur}-${format}-${nom}-${sombre ? 'sombre' : 'clair'}.png`));
+          // Détails dépliables (#438) : chacun s’ouvre et se referme depuis son résumé, garde une cible de 44 px
+          // et ne fait jamais déborder la rubrique en largeur, ouvert comme fermé.
+          const details = await evaluer(`(async () => {
+            const c = document.querySelector('.atelier3d-contenu');
+            const vue = document.querySelector(${JSON.stringify('#atelier3d-' + nom)});
+            const images = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const res = [];
+            for (const d of [...vue.querySelectorAll('details')].filter((n) => n.getClientRects().length)) {
+              const s = d.querySelector(':scope > summary');
+              const avant = d.open;
+              s.click(); await images();
+              const ouvert = d.open, h = c.scrollWidth - c.clientWidth;
+              s.click(); await images();
+              res.push({ resume: s.textContent.trim().slice(0, 40), basculee: ouvert !== avant && d.open === avant, hauteur: s.offsetHeight, h });
+            }
+            return res;
+          })()`);
+          for (const d of details) {
+            assert.ok(d.basculee, `« ${d.resume} » s’ouvre et se referme (${cas})`);
+            assert.ok(d.hauteur >= 44, `« ${d.resume} » garde une cible de 44 px (${cas})`);
+            assert.ok(d.h <= 1, `« ${d.resume} » ouvert ne déborde pas en largeur (${cas})`);
+          }
+          if (nom === 'fichiers') assert.deepEqual(details.map((d) => d.resume), ['Envoyer un fichier', 'File d’attente'], `détails de Fichiers (${cas})`);
+          if (nom === 'reglages') assert.deepEqual(details.map((d) => d.resume), ['Compte Anycubic'], `détails de Réglages (${cas})`);
           assert.ok(m.affichee, `rubrique affichée (${cas})`);
           assert.ok(m.h <= 1, `aucun débordement horizontal (${cas})`);
           if (format !== 'telephone') assert.ok(m.v <= 1, `aucun défilement vertical, ${m.v} px de trop (${cas})`);
