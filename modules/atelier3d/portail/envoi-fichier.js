@@ -1,4 +1,4 @@
-import { el, lireReponsePortail } from '/app/dom.js';
+import { el, fermerAuClicExterieur, lireReponsePortail } from '/app/dom.js';
 import { lireCsrf } from '/app/connexion.js';
 
 const ROUTE = '/admin/api/prive/atelier3d/fichiers-cloud/envoi';
@@ -16,15 +16,30 @@ export function creerEnvoiFichier(autorise, actualiser, preparerLancement) {
   const preparer = el('button', { type: 'submit', texte: 'Envoyer et préparer l’impression',
     'aria-haspopup': 'dialog', hidden: true });
   const annuler = el('button', { type: 'button', texte: 'Annuler la préparation', hidden: true });
-  const titre = el('summary', { texte: 'Envoyer un fichier' });
   const statut = el('p', { role: 'status' });
   const envoi = el('progress', { 'aria-label': 'Envoi vers le Cloud', hidden: true });
   const form = el('form', { 'aria-label': 'Envoyer un fichier Cloud' },
     el('label', {}, 'Fichier G-code', fichier),
     el('p', { texte: 'Dépôt dans le dossier Racine, jusqu’à 100 Mio.' }),
     el('div', { classe: 'atelier3d-actions' }, bouton, preparer, annuler));
-  const element = el('details', { classe: 'atelier3d-carte atelier3d-envoi-cloud', hidden: true },
-    titre, form, envoi, statut);
+  // Feuille par-dessus l’écran (choix du propriétaire, #438) : la rubrique Fichiers ne s’allonge plus à l’ouverture.
+  // Échap, « Fermer » ou un geste sur le voile la ferment ; l’envoi en cours continue et reste affiché à la réouverture.
+  const fermerFeuille = el('button', { type: 'button', texte: 'Fermer' });
+  const titreFeuille = el('h1', { id: 'atelier3d-envoi-titre', texte: 'Envoyer un fichier' });
+  const feuille = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-feuille-envoi',
+    'aria-labelledby': titreFeuille.id }, titreFeuille, form, envoi, statut,
+  el('div', { classe: 'atelier3d-actions' }, fermerFeuille));
+  fermerAuClicExterieur(feuille);
+  const ouvrirFeuille = el('button', { type: 'button', classe: 'atelier3d-ouvrir-envoi', 'aria-haspopup': 'dialog',
+    texte: 'Envoyer un fichier' });
+  const element = el('div', { classe: 'atelier3d-envoi-cloud', hidden: true }, ouvrirFeuille, feuille);
+  ouvrirFeuille.addEventListener('click', () => {
+    if (element.hidden || feuille.open) return;
+    // Le focus revient sur ce bouton à la fermeture (comportement natif de showModal).
+    ouvrirFeuille.focus({ preventScroll: true });
+    feuille.showModal();
+  });
+  fermerFeuille.addEventListener('click', () => feuille.close());
   let enCours = false;
   let imprimante = null;
   let preparation = null;
@@ -34,11 +49,11 @@ export function creerEnvoiFichier(autorise, actualiser, preparerLancement) {
     statut.textContent = preparation.indexe ? 'Fichier ajouté au Cloud. Préparation annulée.'
       : 'Préparation annulée. Le dépôt peut se terminer dans Racine.';
     preparation = null;
-    if (document.activeElement === annuler) titre.focus({ preventScroll: true });
+    if (document.activeElement === annuler) fermerFeuille.focus({ preventScroll: true });
     annuler.hidden = true;
   }
   annuler.addEventListener('click', annulerPreparation);
-  element.addEventListener('toggle', () => { if (!element.open) annulerPreparation(); });
+  feuille.addEventListener('close', annulerPreparation);
 
   form.addEventListener('submit', async evenement => {
     evenement.preventDefault();
@@ -53,7 +68,7 @@ export function creerEnvoiFichier(autorise, actualiser, preparerLancement) {
     const combiner = evenement.submitter === preparer;
     if (combiner && !imprimante) return;
     const intention = combiner ? { imprimante, indexe: false } : null;
-    const active = () => preparation === intention && element.open && !element.hidden && autorise();
+    const active = () => preparation === intention && feuille.open && !element.hidden && autorise();
     preparation = intention;
     annuler.hidden = !intention;
     enCours = fichier.disabled = true;
@@ -98,7 +113,7 @@ export function creerEnvoiFichier(autorise, actualiser, preparerLancement) {
         ? 'Fichier ajouté au Cloud. Préparez l’impression depuis Racine.' : MESSAGES.incertain;
     } finally {
       preparation = null;
-      if (document.activeElement === annuler) titre.focus({ preventScroll: true });
+      if (document.activeElement === annuler) fermerFeuille.focus({ preventScroll: true });
       annuler.hidden = true;
       enCours = fichier.disabled = false;
       envoi.hidden = true;
@@ -113,5 +128,6 @@ export function creerEnvoiFichier(autorise, actualiser, preparerLancement) {
     imprimante = cible;
     preparer.hidden = !imprimante;
     element.hidden = !autorisee;
+    if (!autorisee && feuille.open) feuille.close();
   } };
 }

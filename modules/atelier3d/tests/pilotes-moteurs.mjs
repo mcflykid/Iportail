@@ -39,6 +39,12 @@ function piloteCdp(chemin) {
           await n.appeler('Input.dispatchKeyEvent', { type, key: nom, code, windowsVirtualKeyCode, ...(type === 'keyDown' && text && { text }) });
         }
       },
+      // Vrai geste de souris (appui puis relâchement) : déclenche aussi les événements pointer.
+      async cliquer(x, y) {
+        for (const type of ['mousePressed', 'mouseReleased']) {
+          await n.appeler('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+        }
+      },
       async capture(fichier) {
         const { data } = await n.appeler('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
         await writeFile(fichier, Buffer.from(data, 'base64'));
@@ -77,6 +83,7 @@ function pilotePlaywright(playwright, moteur) {
         await page.goto(origine + '/');
       },
       touche: (nom) => page.keyboard.press(nom),
+      cliquer: (x, y) => page.mouse.click(x, y),
       // Pour la capture, Playwright injecte une feuille de style que la CSP du portail refuse, à juste titre.
       // Seul ce refus, apparu pendant la capture, est retiré des erreurs de la page.
       async capture(fichier) {

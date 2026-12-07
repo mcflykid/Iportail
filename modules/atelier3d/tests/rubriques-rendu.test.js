@@ -127,7 +127,45 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
             assert.ok(d.hauteur >= 44, `« ${d.resume} » garde une cible de 44 px (${cas})`);
             assert.ok(d.h <= 1, `« ${d.resume} » ouvert ne déborde pas en largeur (${cas})`);
           }
-          if (nom === 'fichiers') assert.deepEqual(details.map((d) => d.resume), ['Envoyer un fichier', 'File d’attente'], `détails de Fichiers (${cas})`);
+          if (nom === 'fichiers') {
+            assert.deepEqual(details.map((d) => d.resume), ['File d’attente'], `détails de Fichiers (${cas})`);
+            // « Envoyer un fichier » s’ouvre dans une feuille (choix du propriétaire, #438) : la rubrique ne s’allonge pas,
+            // la feuille ne défile pas sur iPad ni sur bureau, Échap et un geste sur le voile la ferment, le focus revient au bouton.
+            const feuille = (geste) => evaluer(`(async () => {
+              const images = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+              const bouton = document.querySelector('#atelier3d-fichiers .atelier3d-ouvrir-envoi');
+              const d = document.querySelector('.atelier3d-feuille-envoi');
+              const c = document.querySelector('.atelier3d-contenu');
+              ${geste}
+              await images();
+              const r = d.getBoundingClientRect();
+              return { ouverte: d.open, focusDedans: d.contains(document.activeElement), focusBouton: document.activeElement === bouton,
+                defilementFeuille: d.scrollHeight - d.clientHeight, horsEcran: r.top < 0 || r.bottom > innerHeight + 1 || r.left < 0 || r.right > innerWidth + 1,
+                v: c.scrollHeight - c.clientHeight, h: c.scrollWidth - c.clientWidth, cible: bouton.offsetHeight,
+                voile: [Math.max(4, r.left / 2), Math.max(4, r.top / 2)],
+                centreBouton: (({ x, y, width, height }) => [x + width / 2, y + height / 2])(bouton.getBoundingClientRect()) };
+            })()`);
+            // Ouverture par un vrai clic : sans geste de l’utilisateur, Chromium regroupe la feuille avec la fenêtre
+            // modale d’Atelier et un seul Échap fermerait les deux (règle anti-abus des fenêtres modales).
+            const ouvrir = async () => { await navigateur.cliquer(...(await feuille('')).centreBouton); return feuille(''); };
+            let f = await ouvrir();
+            assert.ok(f.ouverte && f.focusDedans, `feuille ouverte, focus dedans (${cas})`);
+            assert.ok(f.cible >= 44, `bouton d’ouverture de 44 px (${cas})`);
+            assert.ok(!f.horsEcran && f.h <= 1, `feuille entière à l’écran (${cas})`);
+            if (format !== 'telephone') {
+              assert.ok(f.defilementFeuille <= 1, `la feuille ne défile pas, ${f.defilementFeuille} px de trop (${cas})`);
+              assert.ok(f.v <= 1, `la rubrique ne s’allonge pas (${cas})`);
+            }
+            if (captures) await navigateur.capture(join(captures, `${pilote.moteur}-${format}-envoi-${sombre ? 'sombre' : 'clair'}.png`));
+            await navigateur.touche('Escape');
+            f = await feuille('');
+            assert.ok(!f.ouverte && f.focusBouton, `Échap ferme et rend le focus au bouton (${cas})`);
+            f = await ouvrir();
+            assert.ok(f.ouverte, `feuille rouverte (${cas})`);
+            await navigateur.cliquer(...f.voile);
+            f = await feuille('');
+            assert.ok(!f.ouverte && f.focusBouton, `un geste sur le voile ferme et rend le focus (${cas})`);
+          }
           if (nom === 'reglages') assert.deepEqual(details.map((d) => d.resume), ['Compte Anycubic'], `détails de Réglages (${cas})`);
           assert.ok(m.affichee, `rubrique affichée (${cas})`);
           assert.ok(m.h <= 1, `aucun débordement horizontal (${cas})`);

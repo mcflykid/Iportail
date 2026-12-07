@@ -781,7 +781,7 @@ try {
         await activer(boutonCloud);
         await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
         await vueCloud.getByRole('link', { name: 'Télécharger <Plateau>.gcode' }).waitFor();
-        assert.equal(await vueCloud.getByText('Envoyer un fichier', { exact: true }).isVisible(), false);
+        assert.equal(await vueCloud.getByRole('button', { name: 'Envoyer un fichier', exact: true }).isVisible(), false);
         assert.equal(await vueCloud.getByRole('button', { name: 'Gérer <Plateau>.gcode' }).isVisible(), false);
         await activer(page.getByRole('button', { name: 'Résumé', exact: true }));
         await activer(page.getByRole('button', { name: 'Historique', exact: true }));
@@ -1007,17 +1007,36 @@ try {
         await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
         await vueCloud.getByText('0 o utilisés sur 10 Mo', { exact: true }).waitFor();
         assert.equal(await vueCloud.getByRole('heading').evaluate(n => n === document.activeElement), true);
-        await activer(vueCloud.getByText('Envoyer un fichier', { exact: true }));
-        const formulaireEnvoi = vueCloud.getByRole('form', { name: 'Envoyer un fichier Cloud' });
+        // « Envoyer un fichier » s’ouvre dans une feuille (#438) ; le reste de l’écran est inerte tant qu’elle est ouverte.
+        const ouvrirEnvoi = vueCloud.getByRole('button', { name: 'Envoyer un fichier', exact: true });
+        const feuilleEnvoi = page.getByRole('dialog', { name: 'Envoyer un fichier' });
+        const fermerEnvoi = async () => {
+          await activer(feuilleEnvoi.getByRole('button', { name: 'Fermer', exact: true }));
+          await feuilleEnvoi.waitFor({ state: 'hidden' });
+          assert.equal(await ouvrirEnvoi.evaluate(n => n === document.activeElement), true);
+        };
+        await activer(ouvrirEnvoi);
+        const formulaireEnvoi = feuilleEnvoi.getByRole('form', { name: 'Envoyer un fichier Cloud' });
         const champEnvoi = formulaireEnvoi.getByLabel('Fichier G-code');
         await champEnvoi.setInputFiles({ name: 'Bobine fictive.gcode', mimeType: 'application/octet-stream', buffer: contenuCloud });
         assert.equal(await formulaireEnvoi.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         if (captures) await page.screenshot({ path: join(captures, `envoi-cloud-${process.env.MOTEUR}-${width}-${theme}.png`) });
         const ordresAvantEnvoi = ecritures.length;
-        await activer(formulaireEnvoi.getByRole('button', { name: 'Envoyer au Cloud' }));
-        await vueCloud.getByText('Fichier ajouté au Cloud.', { exact: true }).waitFor();
+        // Un envoi en cours continue feuille fermée et reste affiché quand on la rouvre (#438).
+        const depotEnCours = Promise.withResolvers();
+        attenteDepot = depotEnCours.promise;
+        try {
+          await activer(formulaireEnvoi.getByRole('button', { name: 'Envoyer au Cloud' }));
+          await feuilleEnvoi.getByText('Envoi et indexation de Bobine fictive.gcode…', { exact: true }).waitFor();
+          await fermerEnvoi();
+          await activer(ouvrirEnvoi);
+          await feuilleEnvoi.getByText('Envoi et indexation de Bobine fictive.gcode…', { exact: true }).waitFor();
+          assert.equal(await feuilleEnvoi.getByRole('progressbar', { name: 'Envoi vers le Cloud' }).isVisible(), true);
+        } finally { depotEnCours.resolve(); attenteDepot = null; }
+        await feuilleEnvoi.getByText('Fichier ajouté au Cloud.', { exact: true }).waitFor();
         await vueCloud.getByText('Bobine fictive.gcode', { exact: true }).waitFor();
         assert.equal(ecritures.length, ordresAvantEnvoi);
+        await fermerEnvoi();
         const apercuCloud = vueCloud.getByRole('button', { name: 'Aperçu de <Plateau>.gcode' });
         const ecrituresAvantConsultation = ecritures.length;
         await activer(apercuCloud);
@@ -1047,9 +1066,10 @@ try {
         await activer(lancement.getByRole('button', { name: 'Annuler' }));
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant);
 
+        await activer(ouvrirEnvoi);
         const preparerApresEnvoi = formulaireEnvoi.getByRole('button', { name: 'Envoyer et préparer l’impression' });
         assert.equal(await preparerApresEnvoi.isVisible(), true);
-        const annulerPreparation = vueCloud.getByRole('button', { name: 'Annuler la préparation', exact: true });
+        const annulerPreparation = feuilleEnvoi.getByRole('button', { name: 'Annuler la préparation', exact: true });
         const preparerDepose = ecritures.filter(([a]) => a === 'commandes/lancer/preparer').length;
         const choisirGcode = () => champEnvoi.setInputFiles({
           name: 'Bobine fictive.gcode', mimeType: 'application/octet-stream', buffer: contenuCloud,
@@ -1100,6 +1120,7 @@ try {
         await confirmerSaisie.press('Enter');
         await vueCloud.getByText('Demande de lancement reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant + 1);
+        await fermerEnvoi();
         const selectionnerCloud = vueCloud.getByRole('button', { name: 'Sélectionner', exact: true });
         await activer(selectionnerCloud);
         const caseBobine = vueCloud.getByRole('checkbox', { name: 'Bobine fictive.gcode', exact: true });
