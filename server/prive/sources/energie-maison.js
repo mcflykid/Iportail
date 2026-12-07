@@ -58,7 +58,7 @@ function borneIntensite(n) {
   return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : null;
 }
 
-export function creerEnergieMaison({ dossier, env, coffre, lireLampes, lirePuissances = async () => new Map(), lireConsoMaison = async () => null, horloge = Date.now, configuree = () => true }) {
+export function creerEnergieMaison({ dossier, coffre, lireLampes, lirePuissances = async () => new Map(), lireConsoMaison = async () => null, horloge = Date.now, configuree = () => true }) {
   const { maison: repertoire, maisonAllumage: fichier } = cheminsDonnees(dossier);
   let donnees, enCours, minuterie, consoLinky = null;
   const cleMesure = (m) => m ? { ...m, cle: identifiantMaison(m.cle) } : null;

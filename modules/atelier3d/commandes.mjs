@@ -11,7 +11,7 @@ const ACTIONS = new Map([
 export const ACTIONS_REGLAGE_ACE = new Set(['secher', 'arreter-sechage', 'activer-relais', 'desactiver-relais', 'modifier-bobine']);
 export const ACTIONS_FILAMENT = new Set(['charger', 'decharger']);
 // Consignes bornées : une cible par commande, la famille de la cible doit correspondre à l’action.
-export const CIBLES_CONSIGNE = {
+const CIBLES_CONSIGNE = {
   chauffer: { buse: 320, plateau: 120 }, ventiler: { piece: 100, auxiliaire: 100, caisson: 100 },
   // Éclairage : 0 éteint, 1 allumé ; le canal est fixé côté lecteur, jamais choisi par le navigateur.
   eclairer: { lumiere: 1 },

@@ -504,7 +504,7 @@ export function rapportPngDonnees(data, variant = 'nexus') {
 }
 
 // Gabarit court pour une alerte, sans inventer les relevés manquants.
-function rapportAlertePng({titre='Vigilance',date=null,historique=[],serie='temperature',nom='Mesure',min=0,max=100,seuil=null}={}){
+function rapportAlertePng({titre='Vigilance',historique=[],serie='temperature',nom='Mesure',min=0,max=100,seuil=null}={}){
   const h=500,toile=new Toile(h);
   toile.rect(0,0,LARGEUR,h,C.fond);
   toile.rond(32,22,1016,64,14,C.panneau);
