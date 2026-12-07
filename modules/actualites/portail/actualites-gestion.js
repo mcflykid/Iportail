@@ -511,7 +511,7 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
     const feuille = el('dialog', { classe: 'actualites-feuille', 'aria-labelledby': id, 'aria-describedby': id + '-aide' },
       el('div', { classe: 'ios-liste' },
         el('h2', { id, classe: 'ios-titre-groupe', texte: 'Supprimer « ' + nom + ' » ?' }),
-        el('p', { id: id + '-aide', classe: 'ios-pied', texte: 'Les articles déjà lus restent disponibles pendant 30 jours.' }),
+        el('p', { id: id + '-aide', classe: 'ios-pied', texte: 'Les articles déjà lus restent disponibles pendant 30 jours. Les favoris sont gardés.' }),
         rangee({ titre: libelleSuppression, rouge: true, onclick: () => { feuille.close(); supprimer(); } })),
       el('div', { classe: 'ios-liste' }, annuler));
     feuille.addEventListener('close', () => {

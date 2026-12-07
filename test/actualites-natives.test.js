@@ -349,20 +349,81 @@ test('le transport contrôle chaque saut, refuse le quatrième et conserve le ca
   assert.equal(connexions, 1);
 });
 
-test('le stockage conserve au plus 2 000 articles et la purge s’applique même sur une réponse 304', async (t) => {
+test('le stockage garde 300 articles par chaîne hors favoris, et la purge s’applique même sur une réponse 304', async (t) => {
   const { creerMoteur } = await chargerMoteur();
   const dossier = mkdtempSync(join(tmpdir(), 'actualites-retention-'));
   t.after(() => rmSync(dossier, { recursive: true, force: true }));
-  let date = maintenant;
-  const moteur = creerMoteur({ dossier, horloge: () => date, telecharger: async (url) => date !== maintenant ? null :
-    { url, texte: rss(Array.from({ length: 2001 }, (_, i) => article(i, 'https://journal.example/' + i)).join('')) } });
-  moteur.abonner([{ url: 'https://journal.example/flux', titre: 'Journal', categorie: '' }]);
+  let date = maintenant, lot = 'anciens';
+  const pubDate = (jours) => `<pubDate>${new Date(maintenant - jours * 86400_000).toUTCString()}</pubDate>`;
+  const moteur = creerMoteur({ dossier, horloge: () => date, telecharger: async (url) => date !== maintenant ? null : { url, texte: rss(
+    lot === 'anciens' ? Array.from({ length: 3 }, (_, i) => article('ancien-' + i, 'https://journal.example/ancien-' + i, pubDate(20 + i))).join('')
+      : Array.from({ length: 301 }, (_, i) => article(i, 'https://journal.example/' + i)).join('')) } });
+  const [source] = moteur.abonner([{ url: 'https://journal.example/flux', titre: 'Journal', categorie: '' }]);
   await moteur.collecter();
-  assert.equal(moteur.compter(), 2000);
-  assert.equal(moteur.lister({ page: 66 }).articles.length, 20);
+  // Les trois favoris sont les plus anciens : la limite les aurait supprimés en premier.
+  const favoris = moteur.lister().articles.map(({ id }) => id);
+  assert.equal(favoris.length, 3);
+  for (const id of favoris) moteur.marquer(id, { favori: true });
+  lot = 'nouveaux';
+  await moteur.collecter();
+  const fichier = join(dossier, 'actualites', 'actualites.sqlite');
+  const compter = () => {
+    const db = new DatabaseSync(fichier);
+    try {
+      return db.prepare(`SELECT count(*) FILTER (WHERE favori = 0) AS ordinaires, count(*) FILTER (WHERE favori = 1) AS favoris,
+        (SELECT count(*) FROM articles_recherche) AS index_recherche FROM articles`).get();
+    } finally { db.close(); }
+  };
+  assert.deepEqual({ ...compter() }, { ordinaires: 300, favoris: 3, index_recherche: 303 });
+  assert.equal(moteur.compter(), 303);
+  assert.equal(moteur.lister({ page: 10 }).articles.length, 3);
+  // La rétention de 90 jours retire les articles ordinaires, jamais les favoris.
   date += 91 * 86400_000;
   await moteur.collecter();
-  assert.equal(moteur.compter(), 0);
+  assert.deepEqual({ ...compter() }, { ordinaires: 0, favoris: 3, index_recherche: 3 });
+  assert.deepEqual(moteur.lister({ filtre: 'favoris' }).articles.map(({ id }) => id).sort(), [...favoris].sort());
+  // Une chaîne retirée garde ses favoris, même non lus, au-delà des 30 jours d’archive.
+  moteur.supprimer(source.id);
+  date += 31 * 86400_000;
+  await moteur.collecter();
+  assert.deepEqual({ ...compter() }, { ordinaires: 0, favoris: 3, index_recherche: 3 });
+  const archives = moteur.lister({ filtre: 'favoris' }).articles;
+  assert.deepEqual(archives.map(({ archive }) => archive), [true, true, true]);
+  // Retirer l’étoile rend l’article à la purge ordinaire.
+  moteur.marquer(archives[0].id, { favori: false });
+  await moteur.collecter();
+  assert.deepEqual({ ...compter() }, { ordinaires: 0, favoris: 2, index_recherche: 2 });
+});
+
+test('une base existante de plus de 300 articles par chaîne est ramenée à 300 sans toucher aux favoris', async (t) => {
+  const { creerMoteur } = await chargerMoteur();
+  const dossier = mkdtempSync(join(tmpdir(), 'actualites-migration-300-'));
+  t.after(() => rmSync(dossier, { recursive: true, force: true }));
+  const options = { dossier, horloge: () => maintenant, telecharger: async () => null };
+  const [premier, second] = creerMoteur(options).abonner([
+    { url: 'https://journal.example/rss', titre: 'Journal', categorie: '' },
+    { url: 'https://revue.example/rss', titre: 'Revue', categorie: '' }]);
+  const fichier = join(dossier, 'actualites', 'actualites.sqlite');
+  const db = new DatabaseSync(fichier);
+  db.function('sans_accents', { deterministic: true }, (texte) => texte);   // fonction attendue par l’index de recherche
+  try {
+    // Base livrée avant la limite : 350 articles dans la première chaîne, dont les 4 plus anciens en favoris.
+    const ajouter = db.prepare(`INSERT INTO articles (id, flux, identifiant, titre, texte, lien, date, favori, lu)
+      VALUES (?, ?, ?, ?, '', ?, ?, ?, ?)`);
+    for (let i = 0; i < 350; i++) ajouter.run('j' + i, premier.id, 'j' + i, 'Titre ' + i, 'https://journal.example/' + i, maintenant - i * 60_000, Number(i >= 346), i % 2);
+    for (let i = 0; i < 20; i++) ajouter.run('r' + i, second.id, 'r' + i, 'Revue ' + i, 'https://revue.example/' + i, maintenant - i * 60_000, 0, 0);
+    db.exec('PRAGMA user_version = 2');
+  } finally { db.close(); }
+  creerMoteur(options);
+  const lecture = new DatabaseSync(fichier);
+  try {
+    const parFlux = lecture.prepare('SELECT flux, count(*) AS n, sum(favori) AS favoris, min(date) AS plusAncien FROM articles GROUP BY flux ORDER BY flux').all();
+    assert.deepEqual(parFlux.map(({ n, favoris }) => [n, favoris]), [[304, 4], [20, 0]]);
+    // Les 300 ordinaires gardés sont les plus récents.
+    assert.equal(lecture.prepare('SELECT min(date) AS d FROM articles WHERE flux = ? AND favori = 0').get(premier.id).d, maintenant - 299 * 60_000);
+    assert.equal(lecture.prepare('SELECT count(*) AS n FROM articles_recherche').get().n, 324);
+    assert.equal(lecture.prepare('PRAGMA user_version').get().user_version, 3);
+  } finally { lecture.close(); }
 });
 
 test('la découverte trouve le flux annoncé, propose son titre et préserve les paramètres', async () => {

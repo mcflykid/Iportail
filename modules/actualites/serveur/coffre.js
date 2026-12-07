@@ -76,7 +76,7 @@ export function creerCoffreActualites(coffre, dossier, horloge) {
   function publier(db, etat) {
     const ids = new Set(etat.flux.map(f => f.id));
     const effacer = db.prepare('UPDATE flux SET supprime = ? WHERE id = ?');
-    const effacerNonLus = db.prepare('DELETE FROM articles WHERE flux = ? AND lu = 0');
+    const effacerNonLus = db.prepare('DELETE FROM articles WHERE flux = ? AND lu = 0 AND favori = 0');
     for (const { id } of db.prepare('SELECT id FROM flux WHERE supprime IS NULL').all()) {
       if (!ids.has(id)) { effacer.run(horloge(), id); effacerNonLus.run(id); }
     }

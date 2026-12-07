@@ -59,7 +59,8 @@ function imageMedia(noeud, base, miniaturesSeulement) {
   return null;
 }
 export const MAX_FLUX = 100;
-export const MAX_ARTICLES = 2000;
+// Articles gardés par chaîne, favoris non compris (comme le vidage de FreshRSS).
+export const MAX_ARTICLES = 300;
 
 export function lireDocumentFlux(xml, url, maintenant = Date.now()) {
   const racine = lireXml(xml);

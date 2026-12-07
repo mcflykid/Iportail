@@ -62,7 +62,7 @@ function validerFiltres(options) {
 
 function filtre(options, maintenant, fixe = '', index = '') {
   const { filtre, source, categorie, terme } = validerFiltres(options);
-  const conditions = [FILTRES[filtre], 'f.visible = 1', 'COALESCE(c.masquee, 0) = 0', '((f.supprime IS NULL AND a.date >= ?) OR f.supprime > ?)'];
+  const conditions = [FILTRES[filtre], 'f.visible = 1', 'COALESCE(c.masquee, 0) = 0', '((f.supprime IS NULL AND a.date >= ?) OR f.supprime > ? OR a.favori = 1)'];
   const params = [maintenant - RETENTION, maintenant - ARCHIVAGE];
   if (source !== undefined) { conditions.push('a.flux = ?'); params.push(source); }
   if (categorie !== undefined) { conditions.push('f.categorie = ?'); params.push(categorie); }
@@ -83,6 +83,14 @@ function filtre(options, maintenant, fixe = '', index = '') {
 
 const champsArticle = `a.id, a.titre, a.lien, a.date, a.image, a.lu, a.favori, f.id AS sourceId, f.titre AS source, f.categorie, f.supprime IS NOT NULL AS archive`;
 const presenter = (r) => ({ ...r, lu: Boolean(r.lu), favori: Boolean(r.favori), archive: Boolean(r.archive) });
+// Garde les MAX_ARTICLES articles non favoris les plus récents de chaque chaîne, ou d’une seule.
+// La suppression passe par le déclencheur qui retire aussi l’article de l’index de recherche.
+function limiterArticles(db, flux) {
+  db.prepare(`DELETE FROM articles WHERE rowid IN (SELECT rowid FROM (SELECT rowid, row_number() OVER
+    (PARTITION BY flux ORDER BY date DESC, id DESC) AS rang FROM articles WHERE favori = 0${flux ? ' AND flux = ?' : ''}) WHERE rang > ?)`)
+    .run(...(flux ? [flux] : []), MAX_ARTICLES);
+}
+
 export const erreur = (statut, message = 'Actualités indisponibles.') => Object.assign(new Error(message), { statut });
 
 function champsValides(valeur, autorises) {
@@ -163,6 +171,11 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
       db.exec(INDEX_RECHERCHE);
       db.exec('PRAGMA user_version = 2');
     }
+    if (version < 3) {
+      // La version 3 ramène chaque chaîne à MAX_ARTICLES articles, favoris en plus.
+      limiterArticles(db);
+      db.exec('PRAGMA user_version = 3');
+    }
   });
 
   if (protege) avecBase(protege.synchroniser);
@@ -199,9 +212,10 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
   }
   function purger(db) {
     const maintenant = horloge();
-    db.prepare(`DELETE FROM articles WHERE flux IN (SELECT id FROM flux WHERE supprime <= ?)
-      OR (date < ? AND flux IN (SELECT id FROM flux WHERE supprime IS NULL))`).run(maintenant - ARCHIVAGE, maintenant - RETENTION);
-    db.prepare('DELETE FROM flux WHERE supprime <= ?').run(maintenant - ARCHIVAGE);
+    // Un favori n’est jamais purgé : sa chaîne retirée reste archivée tant qu’elle en contient.
+    db.prepare(`DELETE FROM articles WHERE favori = 0 AND (flux IN (SELECT id FROM flux WHERE supprime <= ?)
+      OR (date < ? AND flux IN (SELECT id FROM flux WHERE supprime IS NULL)))`).run(maintenant - ARCHIVAGE, maintenant - RETENTION);
+    db.prepare('DELETE FROM flux WHERE supprime <= ? AND id NOT IN (SELECT flux FROM articles)').run(maintenant - ARCHIVAGE);
     db.exec('DELETE FROM categories WHERE nom NOT IN (SELECT categorie FROM flux)');
   }
 
@@ -300,7 +314,7 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
       transaction((db) => {
         const r = db.prepare('UPDATE flux SET supprime = ? WHERE id = ? AND supprime IS NULL').run(horloge(), id);
         if (!r.changes) throw erreur(404);
-        db.prepare('DELETE FROM articles WHERE flux = ? AND lu = 0').run(id);
+        db.prepare('DELETE FROM articles WHERE flux = ? AND lu = 0 AND favori = 0').run(id);
         protege?.sauvegarder(db);
       });
     },
@@ -390,8 +404,7 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
           }
           db.prepare('UPDATE flux SET etag = ?, modifie = ?, destination = ? WHERE id = ?')
             .run(resultat.etag ?? null, resultat.modifie ?? null, protege ? protege.destinationChiffree(resultat.url, source.id) : resultat.url, source.id);
-          db.prepare(`DELETE FROM articles WHERE flux = ? AND id IN
-            (SELECT id FROM articles WHERE flux = ? ORDER BY date DESC, id DESC LIMIT -1 OFFSET ?)`).run(source.id, source.id, MAX_ARTICLES);
+          limiterArticles(db, source.id);
         }
         db.prepare('UPDATE flux SET succes = ?, echec = NULL WHERE id = ?').run(date, source.id);
         if (resultat && (logo || site)) db.prepare('UPDATE flux SET logo = COALESCE(?, logo), site = COALESCE(?, site) WHERE id = ?').run(logo ?? null, site ?? null, source.id);
