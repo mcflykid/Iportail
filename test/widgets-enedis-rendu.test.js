@@ -98,7 +98,7 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
       assert.equal(rendu.consommation, '10,0 kWh');
       assert.equal(rendu.resumeVide, false);
       assert.equal(rendu.courbe, cas.courbeVisible);
-      assert.equal(rendu.messagePuissance, cas.courbeVisible ? null : 'Courbe horaire indisponible (à activer chez Enedis).');
+      assert.equal(rendu.messagePuissance, cas.courbeVisible ? null : cas.messageAttendu);
     });
   });
   for (const [largeur, hauteur] of [[1280, 800], [1920, 1080], [834, 1194], [430, 932], [390, 844]]) {

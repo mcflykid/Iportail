@@ -209,19 +209,35 @@ function valeurXml(bloc, nom) {
   return trouve ? decodageXml(trouve[1].replace(/<[^>]*>/g, '').trim()) : null;
 }
 
+// Âge du flux MeteoAlarm (champ <updated> du flux) : le producteur le régénère environ toutes les 30 minutes, même sans
+// nouveau bulletin (relevés du flux France du 7 décembre 2026). Le seuil de 2 heures rejetait un flux valide pendant
+// un simple retard du producteur. Au-delà de 2 heures, le flux est accepté mais signalé en retard ; au-delà de 12 heures,
+// il est périmé : Météo-France publie la vigilance au moins deux fois par jour (6 h et 16 h), un flux figé aussi longtemps
+// a donc manqué un bulletin. Une alerte dont l'échéance (<expires>) est passée n'est jamais retenue, même en retard.
+export const FLUX_EN_RETARD_MS = 2 * 60 * 60_000;
+export const FLUX_PERIME_MS = 12 * 60 * 60_000;
+
 export function lireFluxMeteoAlarm(xml, date, configuration = VIGILANCE_DEFAUT) {
+  return analyserFluxMeteoAlarm(xml, date, configuration).alertes ?? null;
+}
+
+// Renvoie { alertes, ageMs } ou { erreur: 'perime' | 'invalide', ageMs }.
+export function analyserFluxMeteoAlarm(xml, date, configuration = VIGILANCE_DEFAUT) {
+  const invalide = { erreur: 'invalide' };
   const config = configurerVigilance(configuration);
   if (typeof xml !== 'string' || xml.length > 1024 * 1024 || /<!DOCTYPE|<!ENTITY/i.test(xml)
     || !/<feed\b[^>]*xmlns="http:\/\/www\.w3\.org\/2005\/Atom"/i.test(xml)
-    || !/<\/feed\s*>\s*$/i.test(xml)) return null;
+    || !/<\/feed\s*>\s*$/i.test(xml)) return invalide;
   const misAJour = Date.parse(valeurXml(xml, 'updated') ?? '');
-  if (!Number.isFinite(misAJour) || misAJour > date + 5 * 60_000 || date - misAJour > 2 * 60 * 60_000) return null;
+  if (!Number.isFinite(misAJour) || misAJour > date + 5 * 60_000) return invalide;
+  const ageMs = date - misAJour;
+  if (ageMs > FLUX_PERIME_MS) return { erreur: 'perime', ageMs };
   const alertes = new Map();
   const debutsEntree = [...xml.matchAll(/<entry\b/gi)].length;
   const finsEntree = [...xml.matchAll(/<\/entry\s*>/gi)].length;
-  if (debutsEntree !== finsEntree) return null;
+  if (debutsEntree !== finsEntree) return invalide;
   const entrees = [...xml.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry\s*>/gi)];
-  if (entrees.length > 500 || entrees.length !== debutsEntree) return null;
+  if (entrees.length > 500 || entrees.length !== debutsEntree) return invalide;
   for (const [, entree] of entrees) {
     const codeGeo = valeurXml(entree, 'value');
     const nomGeo = valeurXml(entree, 'valueName');
@@ -232,18 +248,18 @@ export function lireFluxMeteoAlarm(xml, date, configuration = VIGILANCE_DEFAUT) 
     const titre = valeurXml(entree, 'title') ?? '';
     const evenement = valeurXml(entree, 'event') ?? '';
     if (!codeGeo || !zone || nomGeo !== 'NUTS3' || !statut || !typeMessage
-      || !Number.isFinite(debut) || !Number.isFinite(fin) || !titre || !evenement) return null;
+      || !Number.isFinite(debut) || !Number.isFinite(fin) || !titre || !evenement) return invalide;
     if (nomGeo !== 'NUTS3') continue;
     if (zone !== config.zone && !config.nuts.includes(codeGeo)) continue;
     // Le code et le nom doivent concorder : on ne fait pas d'inférence sur une zone ambiguë.
-    if (zone !== config.zone || !config.nuts.includes(codeGeo)) return null;
+    if (zone !== config.zone || !config.nuts.includes(codeGeo)) return invalide;
     if (statut !== 'Actual') continue;
     // Le flux aplati ne conserve pas toujours les références CAP nécessaires pour rejouer un Cancel.
-    if (typeMessage === 'Cancel' || !['Alert', 'Update'].includes(typeMessage)) return null;
+    if (typeMessage === 'Cancel' || !['Alert', 'Update'].includes(typeMessage)) return invalide;
     if (!(debut <= date && date < fin)) continue;
     const couleur = /^(Yellow|Orange|Red)\b/i.exec(titre)?.[1]?.toLowerCase();
     const code = PHENOMENE_METEOALARM.find(([motif]) => motif.test(evenement))?.[1];
-    if (!code || !couleur) return null;
+    if (!code || !couleur) return invalide;
     const niveau = couleur === 'red' ? 'rouge' : couleur === 'orange' ? 'orange' : 'jaune';
     const rang = NIVEAUX.indexOf(niveau);
     const precedent = alertes.get(code);
@@ -251,28 +267,45 @@ export function lireFluxMeteoAlarm(xml, date, configuration = VIGILANCE_DEFAUT) 
       alertes.set(code, { code, phenomene: PHENOMENES[code - 1], niveau });
     }
   }
-  return [...alertes.values()].sort((a, b) => a.code - b.code);
+  return { alertes: [...alertes.values()].sort((a, b) => a.code - b.code), ageMs };
 }
 
-async function lireFluxPublic({ appeler, horloge, configuration }) {
-  const reponse = await appeler(FLUX_METEOALARM, {
-    redirect: 'error', signal: AbortSignal.timeout(4000),
-    headers: { Accept: '*/*', 'User-Agent': 'NexusPortail/1.0' },
-  });
-  const type = reponse.headers?.get?.('content-type')?.split(';', 1)[0].trim().toLowerCase();
+// Échec du flux public, classé pour le journal : « injoignable » (réseau, délai, statut HTTP, redirection),
+// « invalide » (type, taille ou contenu refusés) ou « perime » (flux lisible mais plus mis à jour).
+const echecFlux = (cause, ageMs) => Object.assign(new Error('Flux vigilance ' + cause), { cause, ageMs });
+
+async function lireFluxPublic({ appeler, horloge, configuration, journal }) {
   const limite = 1024 * 1024;
-  if (!reponse.ok || reponse.redirected || type !== 'application/atom+xml'
-    || Number(reponse.headers?.get?.('content-length')) > limite) throw new Error('Flux vigilance refusé');
   const morceaux = [];
-  let taille = 0;
-  for await (const morceau of reponse.body) {
-    taille += morceau.byteLength;
-    if (taille > limite) throw new Error('Flux vigilance trop volumineux');
-    morceaux.push(morceau);
-  }
-  const alertes = lireFluxMeteoAlarm(Buffer.concat(morceaux, taille).toString('utf8'), horloge(), configuration);
-  if (!alertes) throw new Error('Flux vigilance invalide ou périmé');
-  return alertes;
+  let taille = 0, reponse;
+  try {
+    reponse = await appeler(FLUX_METEOALARM, {
+      redirect: 'error', signal: AbortSignal.timeout(4000),
+      headers: { Accept: '*/*', 'User-Agent': 'NexusPortail/1.0' },
+    });
+  } catch { throw echecFlux('injoignable'); }
+  if (!reponse.ok || reponse.redirected) throw echecFlux('injoignable');
+  const type = reponse.headers?.get?.('content-type')?.split(';', 1)[0].trim().toLowerCase();
+  if (type !== 'application/atom+xml' || Number(reponse.headers?.get?.('content-length')) > limite) throw echecFlux('invalide');
+  try {
+    for await (const morceau of reponse.body) {
+      taille += morceau.byteLength;
+      if (taille > limite) break;
+      morceaux.push(morceau);
+    }
+  } catch { throw echecFlux('injoignable'); }
+  if (taille > limite) throw echecFlux('invalide');
+  const resultat = analyserFluxMeteoAlarm(Buffer.concat(morceaux, taille).toString('utf8'), horloge(), configuration);
+  if (!resultat.alertes) throw echecFlux(resultat.erreur, resultat.ageMs);
+  if (resultat.ageMs > FLUX_EN_RETARD_MS) journal(`[meteo] flux de vigilance publique en retard : dernière mise à jour il y a ${heures(resultat.ageMs)}`);
+  return resultat.alertes;
+}
+
+const heures = (ms) => `${Math.floor(ms / 3_600_000)} h`;
+function messageEchecFlux(erreur) {
+  if (erreur?.cause === 'perime') return `[meteo] vigilance publique indisponible : flux MeteoAlarm périmé (dernière mise à jour il y a ${heures(erreur.ageMs)})`;
+  if (erreur?.cause === 'invalide') return '[meteo] vigilance publique indisponible : flux MeteoAlarm illisible';
+  return '[meteo] vigilance publique indisponible : flux MeteoAlarm injoignable';
 }
 
 export function creerVigilance({ cle, jeton, departement, zone, nuts, appeler = fetch, horloge = Date.now, journal = console.log }) {
@@ -305,20 +338,20 @@ export function creerVigilance({ cle, jeton, departement, zone, nuts, appeler = 
       } catch {
         journal('[meteo] vigilance Météo-France indisponible');
         try {
-          cache = { expire: horloge() + PAS_VIGILANCE, alertes: await lireFluxPublic({ appeler, horloge, configuration }), mesure: horloge() };
-        } catch {
+          cache = { expire: horloge() + PAS_VIGILANCE, alertes: await lireFluxPublic({ appeler, horloge, configuration, journal }), mesure: horloge() };
+        } catch (e) {
           cache = { expire: horloge() + TTL_ERREUR_MS, alertes: null };
-          journal('[meteo] vigilance publique indisponible');
+          journal(messageEchecFlux(e));
         }
       } finally { controle.abort(); }
       return cache.alertes;
     }
     : async () => {
       try {
-        cache = { expire: horloge() + PAS_VIGILANCE, alertes: await lireFluxPublic({ appeler, horloge, configuration }), mesure: horloge() };
-      } catch {
+        cache = { expire: horloge() + PAS_VIGILANCE, alertes: await lireFluxPublic({ appeler, horloge, configuration, journal }), mesure: horloge() };
+      } catch (e) {
         cache = { expire: horloge() + TTL_ERREUR_MS, alertes: null };
-        journal('[meteo] vigilance publique indisponible');
+        journal(messageEchecFlux(e));
       }
       return cache.alertes;
     };

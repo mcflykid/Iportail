@@ -23,6 +23,18 @@ const JOURS = 366;
 const HISTORIQUE = 1100;
 const PARIS = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const HEURE_RELEVE_ENEDIS = 12;
+// Courbe de charge, alignée sur le client officiel MyElectricalData (dépôt MyElectricalData/myelectricaldata_new,
+// apps/api/src/services/sync.py, lu le 7 décembre 2026) : semaines de 7 jours au plus, de la plus récente à la plus
+// ancienne, toujours avec le cache de la passerelle, arrêt au premier refus. Ici, un an de profondeur et quelques
+// semaines par passage seulement, pour ménager le quota horaire des courbes de la passerelle.
+const SEMAINE = 7;
+const PROFONDEUR_COURBE = 365;
+const SEMAINES_PAR_PASSAGE = 8;
+// Courbe non souscrite avant une date (ADAM-ERR0191) ou absente : on ne redemande ces semaines qu'une fois par semaine.
+const REESSAI_SANS_SERVICE = 7 * 24 * HEURE;
+// Format des mesures demandé à la passerelle : sans cet en-tête, elle sert l'ancien format « v5 », déclaré obsolète
+// (en-tête Deprecation) depuis le 4 octobre 2026. Le contrat reste lu en v5 : sa forme 2026 est un autre document.
+const FORMAT_MESURES = { 'X-MED-Format': '2026' };
 function partiesParis(instant) {
   return Object.fromEntries(PARIS.formatToParts(instant).filter((p) => p.type !== 'literal').map(({ type, value }) => [type, Number(value)]));
 }
@@ -80,6 +92,22 @@ export function creerPlanificateurEnedis({ actualiser, initialiser = actualiser,
       return travail ?? Promise.resolve();
     },
   };
+}
+// État de la dernière collecte de la courbe : le journal et l'interface distinguent une courbe de charge non activée
+// chez Enedis (consentement à compléter) d'un refus d'accès, d'un quota atteint et d'une vraie panne.
+const TEXTES_COURBE = Object.freeze({
+  vide: 'courbe détaillée vide',
+  'non-souscrite': 'courbe détaillée non activée : consentement « courbe de charge » absent chez Enedis (à compléter sur MyElectricalData)',
+  refusee: 'courbe détaillée refusée',
+  quota: 'courbe détaillée reportée : quota de la passerelle atteint',
+  indisponible: 'courbe détaillée indisponible',
+});
+function etatCourbe(e) {
+  const statut = e?.statutHttp;
+  if (e?.raison === 'quota' || statut === 429) return 'quota';
+  if (e?.raison === 'non-souscrite' || e?.raison === 'vide') return e.raison;
+  if (e?.raison === 'consentement' || [401, 403, 404].includes(statut)) return 'refusee';
+  return 'indisponible';
 }
 // Barèmes documentés par énergie-info : 33,70 €/MWh de février à juillet 2025, 29,98 ensuite,
 // 30,85 de février à juillet 2026, puis 30,62 depuis août 2026. Janvier 2025 et les mois antérieurs ne sont pas ventilés.
@@ -244,8 +272,18 @@ function jourReleveValide(date) {
   return Number.isFinite(minuit.getTime()) && minuit.toISOString().slice(0, 10) === jour;
 }
 
+// Mesure au format 2026 de la passerelle (Data Connect 2026) : { grandeur: [{ unite, points: [{ v, d, p }] }] }.
+function mesure2026(json) {
+  const grandeurs = json?.grandeur ?? json?.data?.grandeur;
+  // Sans grandeur porteuse de points, la réponse n'est pas au format 2026 : on garde la lecture v5.
+  const grandeur = Array.isArray(grandeurs) ? grandeurs.find((g) => Array.isArray(g?.points)) : null;
+  if (!grandeur) return null;
+  return { reading_type: { unit: grandeur.unite }, interval_reading: grandeur.points
+    .slice(0, 20_000).map((p) => ({ value: p?.v, date: p?.d, ...(p?.p ? { interval_length: p.p } : {}) })) };
+}
+
 export function lectures(json) {
-  const m = json?.usage_point?.[0]?.meter_reading ?? json?.data?.usage_point?.[0]?.meter_reading
+  const m = mesure2026(json) ?? json?.usage_point?.[0]?.meter_reading ?? json?.data?.usage_point?.[0]?.meter_reading
     ?? json?.meter_reading ?? json?.data?.meter_reading ?? json;
   const uniteBrute = String(m?.reading_type?.unit ?? '').toUpperCase();
   const unite = uniteBrute === 'KVA' ? 'VA' : uniteBrute;
@@ -275,7 +313,7 @@ export function fusionnerCourbesEnedis(historique, recente) {
 }
 
 // Ce que voit le navigateur : des jours et des points, sans PDL ni jeton.
-export function presenterEnedis({ quotidien, courbe, maj, alerte = null, repartition = {}, tarif = null, contrat = null, puissanceMax = null }, demo = false) {
+export function presenterEnedis({ quotidien, courbe, courbeEtat = null, maj, alerte = null, repartition = {}, tarif = null, contrat = null, puissanceMax = null }, demo = false) {
   const jours = lectures(quotidien).map(({ date, valeur }) => ({ date: date.slice(0, 10), wh: Math.round(valeur) }))
     .sort((a, b) => a.date.localeCompare(b.date)).slice(-HISTORIQUE);
   const points = lectures(courbe).map(({ date, valeur, intervalleMinutes }) => ({ date: date.slice(0, 10), heure: date.slice(11, 16), w: Math.round(valeur), ...(intervalleMinutes ? { intervalleMinutes } : {}) }))
@@ -297,6 +335,7 @@ export function presenterEnedis({ quotidien, courbe, maj, alerte = null, reparti
     .sort(([a], [b]) => a.localeCompare(b)).slice(-HISTORIQUE)
     .map(([date, valeurs]) => [date, { hcWh: Math.round(valeurs.hc), hpWh: Math.round(valeurs.hp) }]));
   return { demo, maj, alerte, jours, contrat, repartition: repartitionPublique, semaine,
+    courbeEtat: Object.hasOwn(TEXTES_COURBE, courbeEtat) ? courbeEtat : null,
     ...(Number.isFinite(tarif?.hc) && Number.isFinite(tarif?.hp) ? { tarifs: {
       hc: tarif.hc, hp: tarif.hp, abonnement: Number.isFinite(tarif.abonnement) ? tarif.abonnement : null,
     } } : {}),
@@ -388,29 +427,48 @@ function clientV2(clientIdSaisi, secret, appeler, horloge) {
   return async function lire(chemin) {
     // La courbe facultative remonte le statut HTTP sans interpréter le corps d’un refus.
     const courbeDetaillee = chemin.startsWith('/enedis/consumption/detail/');
+    const mesure = /^\/enedis\/(?:consumption|production|power)\//.test(chemin);
     const appel = async (j) => {
-      const r = await lireJsonNatif(new URL('/api' + chemin, BASE_V2), { headers: { Authorization: 'Bearer ' + j, Accept: 'application/json' } },
+      const r = await lireJsonNatif(new URL('/api' + chemin, BASE_V2),
+        { headers: { Authorization: 'Bearer ' + j, Accept: 'application/json', ...(mesure ? FORMAT_MESURES : {}) } },
         { appeler, delai: DELAI, limite: LIMITE, statutsAvecCorps: courbeDetaillee ? [] : [400, 403, 404, 422] });
-      if (r && r.success !== true && (r.detail !== undefined || r.error !== undefined)) {
-        const detail = typeof r.detail === 'string' ? r.detail : JSON.stringify(r.detail ?? r.error ?? '');
-        throw Object.assign(new Error('Requête refusée par la passerelle'), {
-          statutHttp: courbeDetaillee ? undefined : /consentement|consent/i.test(detail) ? 403 : 400, refusApplicatif: true,
-          detail: detail.replace(/\d{6,}/g, '…').replace(/https?:\/\/\S+/g, '…').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160) });
-      }
+      // Refus FastAPI ({ detail }) sur un statut 4xx accepté ci-dessus.
+      if (r && r.success !== true && r.detail !== undefined) throw refusPasserelle({ message: r.detail }, courbeDetaillee);
       return r;
     };
     let r;
     try { r = await appel(await jeton()); }
     catch (e) { if (e?.statutHttp !== 401) throw e; r = await appel(await jeton(true)); }
-    if (r && r.success === false) {
-      // Message de la passerelle gardé pour le journal (jamais pour le navigateur), sans chiffres longs (PDL) ni adresse.
-      const detail = String(r.error?.code ?? '') + ' ' + String(r.error?.message ?? r.error?.detail ?? '');
-      throw Object.assign(new Error('Requête refusée par la passerelle'), {
-        statutHttp: courbeDetaillee ? undefined : 400, refusApplicatif: true,
-        detail: detail.replace(/\d{6,}/g, '…').replace(/https?:\/\/\S+/g, '…').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160) });
-    }
+    if (r && r.success === false) throw refusPasserelle(r.error, courbeDetaillee);
     return r && Object.hasOwn(r, 'data') ? r.data : r;
   };
+}
+
+// Refus portés par une réponse de la passerelle v2 ({ success: false, error: { code, message, retry_at } }, schéma
+// ErrorDetail de https://www.v2.myelectricaldata.fr/api/openapi.json). Les codes viennent du client officiel :
+// - RATE_LIMIT_EXCEEDED (quota du compte) et ENEDIS_RATE_LIMITED (quota Enedis partagé, avec heure de reprise) : quota ;
+// - ADAM-ERR0191 dans le message : collecte de la courbe de charge non souscrite chez Enedis pour cette période ;
+// - ENEDIS_ACCESS_DENIED : Enedis refuse l'accès au compteur (consentement absent ou expiré) ;
+// - NO_DATA : aucune mesure sur la période (avant la mise en service, par exemple).
+// Le message de la passerelle reste dans le journal seulement, sans chiffres longs (PDL) ni adresse.
+export function raisonRefusPasserelle(erreur) {
+  const code = typeof erreur?.code === 'string' ? erreur.code : '';
+  const texte = code + ' ' + (typeof erreur?.message === 'string' ? erreur.message : JSON.stringify(erreur?.message ?? erreur ?? ''));
+  if (/^(?:RATE_LIMIT_EXCEEDED|ENEDIS_RATE_LIMITED)$/.test(code)) return 'quota';
+  if (/ADAM-ERR0191/.test(texte)) return 'non-souscrite';
+  if (code === 'ENEDIS_ACCESS_DENIED' || /consentement|consent/i.test(texte)) return 'consentement';
+  if (code === 'NO_DATA') return 'vide';
+  return 'refus';
+}
+function refusPasserelle(erreur, courbeDetaillee) {
+  const raison = raisonRefusPasserelle(erreur);
+  const reprise = Date.parse(typeof erreur?.retry_at === 'string' ? erreur.retry_at : '');
+  const detail = (String(erreur?.code ?? '') + ' ' + (typeof erreur?.message === 'string' ? erreur.message : JSON.stringify(erreur?.message ?? '')))
+    .replace(/\d{6,}/g, '…').replace(/https?:\/\/\S+/g, '…').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160);
+  // Pour le relevé quotidien, le statut garde le sens attendu par la collecte : 403 = accès à renouveler.
+  const statutHttp = courbeDetaillee ? undefined : raison === 'consentement' ? 403 : raison === 'quota' ? 429 : 400;
+  return Object.assign(new Error('Requête refusée par la passerelle'), { statutHttp, refusApplicatif: true, raison, detail,
+    ...(Number.isFinite(reprise) ? { reprise } : {}) });
 }
 
 export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier, journal = () => {},
@@ -429,7 +487,9 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
   // Chemins des deux versions de la passerelle (v1 : jeton unique ; v2 : client_id / client_secret).
   const chemins = {
     quotidien: (debut, fin) => v2 ? `/enedis/consumption/daily/${pdl}?start=${debut}&end=${fin}&use_cache=true` : `/daily_consumption/${pdl}/start/${debut}/end/${fin}/cache/`,
-    courbe: (debut, fin, cache = true) => v2 ? `/enedis/consumption/detail/${pdl}?start=${debut}&end=${fin}&use_cache=${cache}` : `/consumption_load_curve/${pdl}/start/${debut}/end/${fin}/cache/`,
+    // Toujours avec le cache : la passerelle y sert les jours complets et redemande à Enedis les jours manquants ou
+    // incomplets ; « use_cache=false » compte dans un quota sans cache bien plus petit (50 appels par jour).
+    courbe: (debut, fin) => v2 ? `/enedis/consumption/detail/${pdl}?start=${debut}&end=${fin}&use_cache=true` : `/consumption_load_curve/${pdl}/start/${debut}/end/${fin}/cache/`,
     contrat: () => v2 ? `/enedis/contract/${pdl}?use_cache=true` : `/contracts/${pdl}/cache/`,
     puissance: (debut, fin) => v2 ? `/enedis/power/${pdl}?start=${debut}&end=${fin}&use_cache=true` : null,
   };
@@ -468,7 +528,43 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
       try { diagnosticCourbe(etat, statutHttp); } catch { /* Le diagnostic ne change pas la collecte. */ }
       return;
     }
-    journal(`[enedis] courbe détaillée ${etat === 'vide' ? 'vide' : etat === 'refusee' ? 'refusée' : 'indisponible'}${statutHttp ? ` (HTTP ${statutHttp})` : ''}`);
+    journal(`[enedis] ${TEXTES_COURBE[etat]}${statutHttp ? ` (HTTP ${statutHttp})` : ''}`);
+  }
+  // Courbe récente (7 derniers jours), puis quelques semaines d'historique en remontant vers le passé.
+  async function collecterCourbe(aujourdhui) {
+    let courbe = memoire?.courbe ?? null, etat = null, statut = null;
+    let sansService = memoire?.courbeSansService ?? null;
+    if (sansService && !(horloge() - sansService.t < REESSAI_SANS_SERVICE)) sansService = null;
+    try {
+      const recente = await lire(chemins.courbe(decaler(aujourdhui, -SEMAINE), aujourdhui));
+      courbe = fusionnerCourbesEnedis(courbe, recente);
+      if (!lectures(recente).length) etat = 'vide';
+    } catch (e) {
+      statut = Number.isInteger(e?.statutHttp) && e.statutHttp >= 400 && e.statutHttp <= 599 ? e.statutHttp : null;
+      // Une panne de la courbe ne retire ni les journées ni la courbe déjà acquise.
+      etat = etatCourbe(e);
+    }
+    if (v2 && !etat) {
+      const limite = decaler(aujourdhui, -PROFONDEUR_COURBE);
+      let fin = lectures(courbe)[0]?.date.slice(0, 10) ?? limite;
+      // Mémoire pleine (20 000 points, environ 140 jours au pas de 10 minutes) : on n'insiste pas.
+      const pleine = () => (courbe?.meter_reading?.interval_reading.length ?? 0) >= 20_000 - 7 * 144;
+      for (let n = 0; n < SEMAINES_PAR_PASSAGE && fin > limite && !pleine() && !(sansService && fin <= sansService.avant); n++) {
+        const debut = decaler(fin, -SEMAINE) > limite ? decaler(fin, -SEMAINE) : limite;
+        try {
+          const semaine = await lire(chemins.courbe(debut, fin));
+          // Rien avant cette semaine : compteur plus récent ou courbe activée depuis peu.
+          if (!lectures(semaine).length) { sansService = { avant: fin, t: horloge() }; break; }
+          courbe = fusionnerCourbesEnedis(courbe, semaine);
+        } catch (e) {
+          if (['non-souscrite', 'vide'].includes(etatCourbe(e))) sansService = { avant: fin, t: horloge() };
+          break;   // quota ou panne : le passage suivant reprendra ici
+        }
+        fin = debut;
+      }
+    }
+    if (etat) journaliserCourbe(etat, statut);
+    return { courbe, courbeEtat: etat, courbeSansService: sansService };
   }
   async function recharger() {
     const aujourdhui = jourDe(horloge());
@@ -480,24 +576,7 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
       }
       // L’API v2 accepte trois ans pour le quotidien et deux ans pour la courbe. Cette dernière sert aussi au tableau mensuel.
       const quotidien = await lire(chemins.quotidien(v2 ? decalerAnnees(aujourdhui, -3) : decaler(aujourdhui, -JOURS), aujourdhui));
-      let courbe = memoire?.courbe ?? null;
-      try {
-        // La passerelle peut garder une ancienne réponse pour la plage annuelle.
-        // La plage récente garantit que la dernière journée est demandée à chaque collecte.
-        const recente = await lire(chemins.courbe(decaler(aujourdhui, -7), aujourdhui, false));
-        let historique = courbe;
-        if (!historique && v2) {
-          try { historique = await lire(chemins.courbe(decaler(aujourdhui, -365), aujourdhui)); }
-          catch { /* L’historique facultatif ne bloque pas le dernier relevé. */ }
-        }
-        courbe = fusionnerCourbesEnedis(historique, recente);
-        if (!courbe.meter_reading.interval_reading.length) journaliserCourbe('vide');
-      } catch (e) {
-        const statut = Number.isInteger(e?.statutHttp) && e.statutHttp >= 400 && e.statutHttp <= 599 ? e.statutHttp : null;
-        const refusee = e?.refusApplicatif === true || [401, 403, 404].includes(statut);
-        // Une panne de la courbe ne retire ni les journées ni la courbe déjà acquise.
-        journaliserCourbe(refusee ? 'refusee' : 'indisponible', statut);
-      }
+      const { courbe, courbeEtat, courbeSansService } = await collecterCourbe(aujourdhui);
       let mesuresPuissance = null;
       if (v2) {
         try { mesuresPuissance = await lire(chemins.puissance(decaler(aujourdhui, -365), aujourdhui)); }
@@ -514,7 +593,7 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
         } catch { /* contrat facultatif */ }
       }
       memoire = { pdl, t: horloge(), tContrat: contrat === memoire?.contrat ? memoire?.tContrat ?? 0 : horloge(),
-        quotidien, courbe, mesuresPuissance, contrat, alerte: null, repartition: memoire?.repartition ?? {} };
+        quotidien, courbe, courbeEtat, courbeSansService, mesuresPuissance, contrat, alerte: null, repartition: memoire?.repartition ?? {} };
       echec = -Infinity;
       await ecrireDisque(memoire);
     } catch (e) {
@@ -569,7 +648,8 @@ export function creerEnedis(env, { appeler = fetch, horloge = Date.now, dossier,
       const cle = mesure.unite === 'VA' ? 'va' : mesure.unite === 'W' ? 'w' : null;
       return cle && (!max || mesure.valeur > max[cle]) ? { date: mesure.date.slice(0, 10), [cle]: Math.round(mesure.valeur) } : max;
     }, null);
-    return presenterEnedis({ quotidien: memoire.quotidien, courbe: memoire.courbe, maj: new Date(memoire.t).toISOString(), alerte: memoire.alerte,
+    return presenterEnedis({ quotidien: memoire.quotidien, courbe: memoire.courbe, courbeEtat: memoire.courbeEtat,
+      maj: new Date(memoire.t).toISOString(), alerte: memoire.alerte,
       repartition: memoire.repartition, puissanceMax: maximum, tarif: plages.length || tarifSaisi() ? tarifSaisi() : null,
       contrat: memoire.contrat ? { puissance: memoire.contrat.puissance, creuses: creusesTexte || null } : null });
   }
