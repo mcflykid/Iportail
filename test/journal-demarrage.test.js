@@ -68,7 +68,9 @@ test('le lancement direct annonce le volume et le coffre, du premier démarrage 
   const fichierCode = join(dossier, 'code-installation');
   const neuf = await demarrer({ ...env, IPORTAIL_LOG_DETAIL: 'true' }, async traces => {
     const code = (await readFile(fichierCode, 'utf8')).trim();
-    assert.ok(code && !traces.includes(code), 'le code doit rester dans son fichier');
+    // #646 : même code dans le fichier protégé et dans un seul événement installation_code du journal.
+    const annonces = traces.split('\n').filter(ligne => ligne.includes(code));
+    assert.ok(code && annonces.length === 1 && annonces[0].includes('"id":"installation_code"'), traces);
     verifier(traces);
   });
   assert.doesNotMatch(neuf, /"niveau":"DETAIL"/);
@@ -84,6 +86,7 @@ test('le lancement direct annonce le volume et le coffre, du premier démarrage 
   const reprise = await demarrer({ ...env, IPORTAIL_LOG_DETAIL: '1' }, traces => {
     verifier(traces);
     assert.ok(!traces.includes(installation.totp.secret), 'la clé TOTP doit rester dans le coffre');
+    assert.ok(!traces.includes(code) && !traces.includes('installation_code'), 'aucun code après la création du compte');
     return assert.rejects(readFile(fichierCode), { code: 'ENOENT' });
   });
   assert.match(reprise, /"id":"administrateur_configure"/);
@@ -203,10 +206,11 @@ test('les messages d’Iportail rejoignent le journal du conteneur sans aucune v
     const sortie = await demarrer({ ...environnement(dossier), ...sentinelles, IPORTAIL_LOG_DETAIL: detail }, texte => { traces = texte; });
     const code = (await readFile(join(dossier, 'code-installation'), 'utf8')).trim();
     assert.doesNotMatch(traces, /sentinelle/);
-    assert.ok(!traces.includes(code), 'le code d’installation reste dans son fichier');
+    const annonces = traces.split('\n').filter(ligne => ligne.includes(code));
+    assert.ok(annonces.length === 1 && annonces[0].includes('"id":"installation_code"'), 'le code n’apparaît que dans son événement');
     assert.ok(!traces.includes(dossier));
     const messages = sortie.trim().split('\n').map(ligne => JSON.parse(ligne)).filter(e => e.id.startsWith('journal_'));
-    assert.ok(messages.some(e => e.id === 'journal_admin' && /code-installation/.test(e.message)), JSON.stringify(messages));
+    assert.ok(sortie.includes('"id":"installation_attendue"'));
     for (const e of messages) assert.equal(e.phase, 'application');
   }
 });

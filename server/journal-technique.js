@@ -18,6 +18,10 @@ const MOTIFS_SENSIBLES = [
   [/\b[A-Z0-9]{4,5}-[A-Z0-9]{4,5}\b/g, '[code]'],
   [/[A-Za-z0-9_+/=-]{24,}/g, '[masqué]'],
 ];
+// Seule exception nommée à l'expurgation (#646, décision du 7 décembre 2026) : le code temporaire du premier compte,
+// publié par l'événement installation_code tant qu'aucun compte n'existe. Seul ce format exact passe ; tout autre texte
+// reste soumis à MOTIFS_SENSIBLES.
+const FORMAT_CODE_INSTALLATION = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
 // Variables d'environnement dont la valeur est secrète ou désigne un hôte : leurs valeurs sont masquées telles quelles.
 const NOM_SENSIBLE = /TOKEN|SECRET|PASSWORD|PASS|MDP|KEY|CLE|WEBHOOK|COOKIE|CREDENTIAL|USERNAME|_URL|_HOST|_HOTE|RTSP|EMAIL|COURRIEL/i;
 
@@ -73,7 +77,7 @@ const EVENEMENTS = Object.freeze({
   coffre_operation_refusee: ['AVERTISSEMENT', 'coffre', 'Consultez le résultat dans Réglages.'],
   application_indisponible: ['ERREUR', 'application', 'Initialisation du portail interrompue. Vérifiez les réglages du service.'],
   demarrage: ['INFO', 'demarrage', 'Démarrage d’Iportail.'],
-  installation_attendue: ['INFO', 'application', 'Assistant de première installation disponible. Lire le code dans le fichier protégé code-installation.'],
+  installation_attendue: ['INFO', 'application', 'Assistant de première installation disponible sur /admin/. Code : événement installation_code de ce journal ou fichier protégé code-installation.'],
   installation_code_retrait_echec: ['AVERTISSEMENT', 'application', 'Le fichier protégé code-installation n’a pas pu être retiré. Supprimez-le du volume de données.'],
   administrateur_configure: ['DETAIL', 'application', 'Configuration administrateur présente.'],
   ecoute_indisponible: ['ERREUR', 'ecoute', 'Écoute indisponible. Vérifiez la configuration réseau et les ports du service.'],
@@ -190,6 +194,15 @@ export function creerJournalDemarrage(env, journal = (ligne, niveau) => {
       if (budget.emis >= 120) { budget.ignores++; return; }
       budget.emis++;
       publier('journal_' + domaine, alerte ? 'AVERTISSEMENT' : 'INFO', 'application', corps, 60_000, undefined, undefined, domaine + ':' + corps);
+    },
+    // Code temporaire du premier compte (#646) : chaque nouveau code est écrit une fois, sans anti-répétition ni expurgation.
+    // auth.js ne l'appelle que si aucun compte n'existe ; une valeur d'un autre format n'est jamais écrite.
+    codeInstallation(code, expire) {
+      if (typeof code !== 'string' || !FORMAT_CODE_INSTALLATION.test(code) || !Number.isFinite(expire)) return;
+      const fin = new Date(expire);
+      const heure = fin.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      publier('installation_code', 'INFO', 'application',
+        `Code d’installation : ${code}, valable jusqu’à ${heure} ; ouvrez /admin/.`, 0, undefined, { expire: fin.toISOString() });
     },
     // Erreur non rattrapée : le processus s'arrête et Docker le relance.
     inattendue(erreur) {
