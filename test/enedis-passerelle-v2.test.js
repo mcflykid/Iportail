@@ -126,7 +126,7 @@ test('refus de la courbe récente : quota, courbe non activée, accès refusé e
     assert.ok(!JSON.stringify([journal, donnees]).includes(SECRET));
 
     const technique = [];
-    const diagnostic = creerJournalDemarrage({ ROLE: 'prive' }, (ligne) => technique.push(JSON.parse(ligne)), { version: '0.0.0-test', horloge: () => 0 });
+    const diagnostic = creerJournalDemarrage({ ROLE: 'prive', IPORTAIL_LOG_FORMAT: 'json' }, (ligne) => technique.push(JSON.parse(ligne)), { version: '0.0.0-test', horloge: () => 0 });
     await lecteur({ detail: c.reponse, diagnosticCourbe: diagnostic.enedisCourbe }).lire();
     assert.deepEqual(technique.filter((l) => l.id?.startsWith('enedis_courbe_')).map((l) => l.id), [c.id]);
   });
