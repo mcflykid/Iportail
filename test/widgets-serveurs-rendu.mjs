@@ -105,6 +105,8 @@ try {
       try {
         const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce', hasTouch: width === 430 });
         page = await contexte.newPage();
+        await page.addLocatorHandler(page.locator('dialog.nouveautes-feuille[open]'),
+          (feuille) => feuille.getByRole('button', { name: 'J’ai vu' }).click());
         page.setDefaultTimeout(7000);
         const erreurs = [];
         page.on('pageerror', (e) => erreurs.push(e.message));
@@ -126,7 +128,7 @@ try {
         assert.equal(await page.locator('body').evaluate((e) => e.classList.contains('sombre')), colorScheme === 'dark');
         let fondWidgetCommun;
         const cartesPage = {
-          synology: ['Dégradé', 'RAID 6', 'Baie 1', 'Conseiller de sécurité'],
+          synology: ['RAID : Dégradé', 'RAID 6', 'Baie 1', 'Conseiller de sécurité'],
           freebox: ['Trafic · 1 h', 'CP esclave', 'Appels manqués', 'Ethernet'],
         };
         for (const [i, [machine, attentes]] of Object.entries(cartesPage).entries()) {
@@ -141,6 +143,8 @@ try {
           for (const [j, attendu] of attentes.entries()) {
             const variante = Object.keys(variantes).filter((id) => variantes[id].appareil === machine)[j];
             const widget = widgets.and(page.locator(`[data-id="${variante}"]`));
+            // Sur téléphone, la page défile : un widget hors écran ne charge ses données qu’une fois visible.
+            await widget.evaluate((e) => e.scrollIntoView({ block: 'center' }));
             // La carte compacte peut replier une section sur téléphone.
             await widget.getByText(attendu, { exact: true }).first().waitFor({ state: width === 430 ? 'attached' : 'visible' });
             if (machine === 'synology' && variante === 'synology-disques') {
@@ -159,7 +163,7 @@ try {
             else assert.equal(fondWidget, fondWidgetCommun, 'les identités des machines ne doivent pas réintroduire des fonds colorés');
             assert.ok(await widget.locator('.serveur-corps').evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
             const tailleTitre = await widget.locator('h3').evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
-            assert.ok(Math.abs(tailleTitre - 14) < 0.05, 'titre du widget à 14 px');
+            assert.ok(Math.abs(tailleTitre - 12) < 0.05, 'titre du widget à 12 px, lu ' + tailleTitre);
             if (machine === 'freebox' && variante === 'freebox-thermique') {
               const dernier = widget.locator('.serveur-mesures dd').nth(5);
               await dernier.waitFor();

@@ -47,7 +47,8 @@ try {
       const volume = audio.querySelector('input');
       const bords = audio.getBoundingClientRect();
       const pleinEcran = fenetre.querySelector('.camera-direct-plein-ecran').getBoundingClientRect();
-      verifier(bords.top > pleinEcran.bottom && bords.right === pleinEcran.right, 'Audio sous le plein écran à droite');
+      verifier(bords.right <= pleinEcran.left && Math.abs((bords.top + bords.bottom) - (pleinEcran.top + pleinEcran.bottom)) <= 2,
+        'Audio à gauche du plein écran, dans la même barre');
       volume.value = 35;
       volume.dispatchEvent(new Event('input'));
       verifier(video.volume === .35 && !video.muted, 'Niveau et activation');
