@@ -18,6 +18,13 @@ from functools import partial
 from urllib.parse import quote, unquote
 from uuid import uuid4
 
+# Version minimale (#110) : les dépendances épinglées (multidict, pycparser) et asyncio.timeout exigent Python 3.11.
+# Le contrôle précède leur import pour signaler la cause au portail plutôt qu’une erreur d’import obscure.
+VERSION_PYTHON_MINIMALE = (3, 11)
+if sys.version_info < VERSION_PYTHON_MINIMALE:
+    print("atelier:python_trop_ancien", file=sys.stderr, flush=True)
+    sys.exit(78)
+
 import aiohttp
 from aiohttp import web
 from paho.mqtt import client as mqtt

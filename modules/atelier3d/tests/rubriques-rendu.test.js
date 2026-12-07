@@ -1,17 +1,17 @@
 // Rubriques de l’Atelier 3D sur un écran (issue #438, étape 4) : Parc, Historique et Réglages tiennent
 // sans défilement sur iPad et sur bureau, en clair et en sombre, avec des pages pleines (20 fiches).
 // Le téléphone peut défiler, sans débordement horizontal. Données fictives, aucune écriture.
+// Chromium et WebKit avec Playwright, sinon Chromium seul (voir pilotes-moteurs.mjs).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
-import { ouvrirChromium } from '../../../outils/banc/chromium.mjs';
-import { chromiumPourTests } from '../../../outils/navigateur.mjs';
 import { etatResume } from './donnees-resume.mjs';
-const chromium = await chromiumPourTests();
+import { pilotesRendu } from './pilotes-moteurs.mjs';
+const pilotes = await pilotesRendu();
 // Colonnes attendues pour les fiches et les fichiers (une page Cloud de vingt éléments).
 const COLONNES = { 'ipad-paysage': 4, 'ipad-portrait': 3, bureau: 4, telephone: 1 };
 const RUBRIQUES = [['parc', 'Parc'], ['historique', 'Historique'], ['fichiers', 'Fichiers'], ['reglages', 'Réglages']];
@@ -24,7 +24,7 @@ const IMPRESSIONS = Array.from({ length: 20 }, (_, i) => ({ nom: NOMS[i % 10] + 
   etat: ['terminee', 'terminee', 'arretee', 'echec'][i % 4], depart: iso(i * 7 + 2), minutes: 30 + i * 11, reference: ref(i + 1) }));
 const FICHIERS = Array.from({ length: 20 }, (_, i) => ({ reference: ref(i + 40), nom: NOMS[i % 10] + (i >= 10 ? ' (PETG)' : '') + '.gcode',
   octets: 120_000 + i * 53_000, gcode_associe: true, apercu: i % 3 === 0, telechargeable: true, ajoute_le: iso(i * 5) }));
-test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur bureau', { skip: !chromium }, async (t) => {
+test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur bureau', { skip: !pilotes.length }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'atelier3d-rubriques-'));
   const app = creerApplication({ dossierDonnees: dossier, modulesActifs: ['atelier3d'], role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
   const [servir] = app.admin.listeners('request');
@@ -53,82 +53,82 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
     return json(404, {});
   });
   await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
-  let navigateur;
-  t.after(async () => { await navigateur?.fermer(); await app.arreterModules?.(); await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); }); await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+  t.after(async () => { await app.arreterModules?.(); await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); }); await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   const origine = 'http://127.0.0.1:' + app.admin.address().port;
-  navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
-  const { appeler, evaluer } = navigateur;
   const session = app.auth.creerSession();
-  await appeler('Network.setCookie', { name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true });
-  const attendre = async (e, q) => { for (let i = 0; i < 300; i++) { if (await evaluer(e)) return; await pause(50); } assert.fail('absent : ' + q); };
-  // Fenêtre stable avant la mesure (attente de conditions, jamais de délai fixe) : polices chargées, plus de chargement
-  // en cours et animations finies (boucles infinies exclues, 5 s au plus), puis deux images.
-  const stabiliser = () => evaluer(`(async () => {
-    const d = document.querySelector('.atelier3d-contenu')?.closest('dialog') ?? document.body;
-    const finies = Promise.all([document.fonts.ready, ...d.getAnimations({ subtree: true })
-      .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))]);
-    await Promise.race([finies, new Promise((r) => setTimeout(r, 5000))]);
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    return true;
-  })()`);
   const captures = process.env.ATELIER3D_CAPTURES; if (captures) await mkdir(captures, { recursive: true });
-  for (const [format, width, height] of [['ipad-paysage', 1194, 834], ['ipad-portrait', 834, 1194], ['bureau', 1440, 900], ['telephone', 390, 844]]) {
-    await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
-    await appeler('Page.navigate', { url: origine + '/' });
-    await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail');
-    await evaluer("dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))");
-    await attendre("document.querySelector('.atelier3d-grille')?.getAttribute('aria-busy') === 'false'", 'résumé');
-    for (const sombre of [false, true]) for (const [nom, bouton] of RUBRIQUES) {
-      const cas = `${nom} ${format} ${sombre ? 'sombre' : 'clair'}`;
-      await evaluer(`document.body.classList.toggle('sombre', ${sombre})`);
-      await evaluer(`(() => { const r = document.querySelector('.atelier3d-entete'); const b = [...r.querySelectorAll('button')].find((x) => x.textContent === ${JSON.stringify(bouton)} && !x.hidden) ?? [...r.querySelectorAll('button')].find((x) => x.textContent === 'Retour au résumé'); b?.click(); })()`);
-      await stabiliser();
-      await evaluer(`(() => { const r = document.querySelector('.atelier3d-entete'); [...r.querySelectorAll('button')].find((x) => x.textContent === ${JSON.stringify(bouton)} && !x.hidden)?.click(); })()`);
-      await attendre(`!document.querySelector(${JSON.stringify('#atelier3d-' + nom)})?.hidden
-        && !document.querySelector(${JSON.stringify('#atelier3d-' + nom)}).querySelector('[aria-busy="true"]')`, `rubrique ${cas}`);
-      await stabiliser();
-      const m = await evaluer(`(() => {
-        const c = document.querySelector('.atelier3d-contenu');
-        const vue = document.querySelector(${JSON.stringify('#atelier3d-' + nom)});
-        const fiches = [...document.querySelectorAll('#atelier3d-historique-impressions > .atelier3d-impressions > li')];
-        const cartes = [...document.querySelectorAll('#atelier3d-fichiers .atelier3d-liste-fichiers > li')];
-        const actions = cartes.flatMap((li) => [...li.querySelectorAll('.atelier3d-actions-fichier > :is(button, a)')]);
-        const controlesReglages = [...vue.querySelectorAll('button, summary, select')].filter((n) => n.getBoundingClientRect().width > 0);
-        return { v: c.scrollHeight - c.clientHeight, h: c.scrollWidth - c.clientWidth, affichee: !!vue && !vue.hidden,
-          controlesReglages: controlesReglages.map((n) => [n.offsetWidth, n.offsetHeight]),
-          fiches: fiches.length, colonnes: new Set(fiches.map((li) => Math.round(li.getBoundingClientRect().x))).size,
-          cartes: cartes.length, colonnesFichiers: new Set(cartes.map((li) => Math.round(li.getBoundingClientRect().x))).size,
-          actions: actions.length, ciblesPetites: actions.filter((a) => a.offsetWidth < 44 || a.offsetHeight < 44).length,
-          sansInfobulle: actions.filter((a) => !a.title || !a.getAttribute('aria-label')).length,
-          // Noms tronqués : l’infobulle reprend le nom entier (fiches d’historique et fichiers).
-          nomsSansTitre: [...document.querySelectorAll('#atelier3d-historique .atelier3d-ouvrir-fiche, #atelier3d-fichiers .atelier3d-selection-fichier strong')]
-            .filter((n) => n.offsetParent && n.title !== n.textContent).length };
+  // Un moteur après l’autre : un seul navigateur ouvert à la fois.
+  for (const pilote of pilotes) await t.test(pilote.moteur, async () => {
+    const navigateur = await pilote.ouvrir(origine, { cookie: { name: app.auth.nomCookie, value: session.jeton }, dossier });
+    try {
+      const { evaluer } = navigateur;
+      const attendre = async (e, q) => { for (let i = 0; i < 300; i++) { if (await evaluer(e)) return; await pause(50); } assert.fail('absent : ' + q); };
+      // Fenêtre stable avant la mesure (attente de conditions, jamais de délai fixe) : polices chargées, plus de chargement
+      // en cours et animations finies (boucles infinies exclues, 5 s au plus), puis deux images.
+      const stabiliser = () => evaluer(`(async () => {
+        const d = document.querySelector('.atelier3d-contenu')?.closest('dialog') ?? document.body;
+        const finies = Promise.all([document.fonts.ready, ...d.getAnimations({ subtree: true })
+          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))]);
+        await Promise.race([finies, new Promise((r) => setTimeout(r, 5000))]);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return true;
       })()`);
-      if (captures) {
-        const { data } = await appeler('Page.captureScreenshot', { format: 'png' });
-        await writeFile(join(captures, `${format}-${nom}-${sombre ? 'sombre' : 'clair'}.png`), Buffer.from(data, 'base64'));
+      for (const [format, width, height] of [['ipad-paysage', 1194, 834], ['ipad-portrait', 834, 1194], ['bureau', 1440, 900], ['telephone', 390, 844]]) {
+        await navigateur.page({ width, height });
+        await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail');
+        await evaluer("dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))");
+        await attendre("document.querySelector('.atelier3d-grille')?.getAttribute('aria-busy') === 'false'", 'résumé');
+        for (const sombre of [false, true]) for (const [nom, bouton] of RUBRIQUES) {
+          const cas = `${nom} ${format} ${sombre ? 'sombre' : 'clair'}`;
+          await evaluer(`document.body.classList.toggle('sombre', ${sombre})`);
+          await evaluer(`(() => { const r = document.querySelector('.atelier3d-entete'); const b = [...r.querySelectorAll('button')].find((x) => x.textContent === ${JSON.stringify(bouton)} && !x.hidden) ?? [...r.querySelectorAll('button')].find((x) => x.textContent === 'Retour au résumé'); b?.click(); })()`);
+          await stabiliser();
+          await evaluer(`(() => { const r = document.querySelector('.atelier3d-entete'); [...r.querySelectorAll('button')].find((x) => x.textContent === ${JSON.stringify(bouton)} && !x.hidden)?.click(); })()`);
+          await attendre(`!document.querySelector(${JSON.stringify('#atelier3d-' + nom)})?.hidden
+            && !document.querySelector(${JSON.stringify('#atelier3d-' + nom)}).querySelector('[aria-busy="true"]')`, `rubrique ${cas}`);
+          await stabiliser();
+          const m = await evaluer(`(() => {
+            const c = document.querySelector('.atelier3d-contenu');
+            const vue = document.querySelector(${JSON.stringify('#atelier3d-' + nom)});
+            const fiches = [...document.querySelectorAll('#atelier3d-historique-impressions > .atelier3d-impressions > li')];
+            const cartes = [...document.querySelectorAll('#atelier3d-fichiers .atelier3d-liste-fichiers > li')];
+            const actions = cartes.flatMap((li) => [...li.querySelectorAll('.atelier3d-actions-fichier > :is(button, a)')]);
+            const controlesReglages = [...vue.querySelectorAll('button, summary, select')].filter((n) => n.getBoundingClientRect().width > 0);
+            return { v: c.scrollHeight - c.clientHeight, h: c.scrollWidth - c.clientWidth, affichee: !!vue && !vue.hidden,
+              controlesReglages: controlesReglages.map((n) => [n.offsetWidth, n.offsetHeight, n.tagName.toLowerCase() + ' « ' + (n.getAttribute('aria-label') || n.textContent).trim().slice(0, 40) + ' »']),
+              fiches: fiches.length, colonnes: new Set(fiches.map((li) => Math.round(li.getBoundingClientRect().x))).size,
+              cartes: cartes.length, colonnesFichiers: new Set(cartes.map((li) => Math.round(li.getBoundingClientRect().x))).size,
+              actions: actions.length, ciblesPetites: actions.filter((a) => a.offsetWidth < 44 || a.offsetHeight < 44).length,
+              sansInfobulle: actions.filter((a) => !a.title || !a.getAttribute('aria-label')).length,
+              // Noms tronqués : l’infobulle reprend le nom entier (fiches d’historique et fichiers).
+              nomsSansTitre: [...document.querySelectorAll('#atelier3d-historique .atelier3d-ouvrir-fiche, #atelier3d-fichiers .atelier3d-selection-fichier strong')]
+                .filter((n) => n.offsetParent && n.title !== n.textContent).length };
+          })()`);
+          if (captures) await navigateur.capture(join(captures, `${pilote.moteur}-${format}-${nom}-${sombre ? 'sombre' : 'clair'}.png`));
+          assert.ok(m.affichee, `rubrique affichée (${cas})`);
+          assert.ok(m.h <= 1, `aucun débordement horizontal (${cas})`);
+          if (format !== 'telephone') assert.ok(m.v <= 1, `aucun défilement vertical, ${m.v} px de trop (${cas})`);
+          if (nom === 'reglages') {
+            assert.ok(m.controlesReglages.length >= 5, `contrôles de Réglages visibles (${cas})`);
+            const petits = m.controlesReglages.filter(([l, h]) => l < 44 || h < 44);
+          assert.deepEqual(petits, [], `contrôles de Réglages de 44 × 44 px (${cas})`);
+          }
+          if (nom === 'fichiers') {
+            assert.equal(m.cartes, 20, `vingt fichiers (${cas})`);
+            assert.equal(m.colonnesFichiers, COLONNES[format], `fichiers sur ${COLONNES[format]} colonnes (${cas})`);
+            assert.equal(m.nomsSansTitre, 0, `noms de fichiers en infobulle (${cas})`);
+            assert.ok(m.actions >= 80, `actions de chaque fichier présentes (${cas}) : ${m.actions}`);
+            assert.equal(m.ciblesPetites, 0, `actions de 44 × 44 px au moins (${cas})`);
+            assert.equal(m.sansInfobulle, 0, `chaque action garde son nom et son infobulle (${cas})`);
+          }
+          if (nom === 'historique') {
+            assert.equal(m.fiches, 20, `vingt fiches (${cas})`);
+            assert.equal(m.colonnes, COLONNES[format], `fiches sur ${COLONNES[format]} colonnes (${cas})`);
+            assert.equal(m.nomsSansTitre, 0, `noms des fiches en infobulle (${cas})`);
+          }
+        }
       }
-      assert.ok(m.affichee, `rubrique affichée (${cas})`);
-      assert.ok(m.h <= 1, `aucun débordement horizontal (${cas})`);
-      if (format !== 'telephone') assert.ok(m.v <= 1, `aucun défilement vertical, ${m.v} px de trop (${cas})`);
-      if (nom === 'reglages') {
-        assert.ok(m.controlesReglages.length >= 5, `contrôles de Réglages visibles (${cas})`);
-        assert.ok(m.controlesReglages.every(([l, h]) => l >= 44 && h >= 44), `contrôles de Réglages de 44 × 44 px (${cas})`);
-      }
-      if (nom === 'fichiers') {
-        assert.equal(m.cartes, 20, `vingt fichiers (${cas})`);
-        assert.equal(m.colonnesFichiers, COLONNES[format], `fichiers sur ${COLONNES[format]} colonnes (${cas})`);
-        assert.equal(m.nomsSansTitre, 0, `noms de fichiers en infobulle (${cas})`);
-        assert.ok(m.actions >= 80, `actions de chaque fichier présentes (${cas}) : ${m.actions}`);
-        assert.equal(m.ciblesPetites, 0, `actions de 44 × 44 px au moins (${cas})`);
-        assert.equal(m.sansInfobulle, 0, `chaque action garde son nom et son infobulle (${cas})`);
-      }
-      if (nom === 'historique') {
-        assert.equal(m.fiches, 20, `vingt fiches (${cas})`);
-        assert.equal(m.colonnes, COLONNES[format], `fiches sur ${COLONNES[format]} colonnes (${cas})`);
-        assert.equal(m.nomsSansTitre, 0, `noms des fiches en infobulle (${cas})`);
-      }
-    }
-  }
-  assert.deepEqual([...navigateur.erreurs], [], 'aucune erreur dans la page');
+      assert.deepEqual([...navigateur.erreurs], [], 'aucune erreur dans la page');
+    } finally { await navigateur.fermer(); }
+  });
 });

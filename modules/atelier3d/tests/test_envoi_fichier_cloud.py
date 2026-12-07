@@ -1,3 +1,4 @@
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
@@ -142,3 +143,45 @@ class RouteDepot(unittest.IsolatedAsyncioTestCase):
                 suivi.client.revision += 1
                 reponse = await client.post(chemin, data=contenu, headers=en_tetes)
                 self.assertEqual(await reponse.json(), {"etat": "indexe", "reservation_liberee": True})
+
+    async def test_transfert_coupe_avant_la_fin_sans_depot_ni_ordre(self):
+        # #202 : un envoi interrompu côté portail (onglet fermé, réseau coupé) n’est ni déposé ni indexé,
+        # n’atteint jamais l’imprimante et libère le verrou d’envoi pour un nouvel essai.
+        suivi = Suivi(None)
+        suivi.client = MagicMock(revision=0)
+        suivi.entetes_pilotage = lambda: {}
+        suivi.executer_commande = AsyncMock()
+        contenu = b"; Test fictif\nG90\nG1 X3"
+        en_tetes = {"Content-Type": "application/octet-stream", "X-Atelier-Fichier": "cube.gcode"}
+        with tempfile.TemporaryDirectory() as dossier, \
+                patch.dict("os.environ", {"ATELIER3D_DONNEES": dossier, "ATELIER3D_COMMANDES": "1"}), \
+                patch("lecteur.Suivi", return_value=suivi), \
+                patch("lecteur.modifier_stockage") as modifier, \
+                patch("lecteur.deposer", return_value={"etat": "indexe", "reservation_liberee": True}) as depot:
+            (Path(dossier) / "private").mkdir(mode=0o700)
+            async with TestClient(TestServer(await application())) as client:
+                lecture, ecriture = await asyncio.open_connection(client.host, client.port)
+                ecriture.write(b"POST /fichiers-cloud/envoi HTTP/1.1\r\nHost: localhost\r\n"
+                               b"Content-Type: application/octet-stream\r\nX-Atelier-Fichier: cube.gcode\r\n"
+                               b"Content-Length: 4096\r\n\r\n" + contenu)
+                await ecriture.drain()
+                for _ in range(100):
+                    if suivi.envoi_cloud_en_cours:
+                        break
+                    await asyncio.sleep(0.01)
+                self.assertTrue(suivi.envoi_cloud_en_cours)
+                ecriture.close()
+                await ecriture.wait_closed()
+                for _ in range(200):
+                    if not suivi.envoi_cloud_en_cours:
+                        break
+                    await asyncio.sleep(0.01)
+                self.assertFalse(suivi.envoi_cloud_en_cours)
+                depot.assert_not_awaited()
+                modifier.assert_not_called()
+                suivi.executer_commande.assert_not_called()
+                self.assertEqual(list((Path(dossier) / "private").iterdir()), [])
+                reponse = await client.post("/fichiers-cloud/envoi", data=contenu, headers=en_tetes)
+                self.assertEqual(reponse.status, 200)
+                depot.assert_awaited_once()
+                suivi.executer_commande.assert_not_called()

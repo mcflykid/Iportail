@@ -17,6 +17,7 @@ const EVENEMENTS = Object.freeze({
   mqtt_telemetrie_perdue: '[AVERTISSEMENT] Aucun rapport MQTT utile depuis cinq minutes pendant une impression.',
   mqtt_telemetrie_retablie: '[INFO] Rapports de télémétrie MQTT de nouveau reçus.',
   lecteur_indisponible: '[AVERTISSEMENT] Lecteur Cloud indisponible.',
+  python_trop_ancien: '[ERREUR] Le lecteur Cloud exige Python 3.11 ou plus récent. Vérifiez ATELIER3D_PYTHON.',
   coffre_materiel_indisponible: '[AVERTISSEMENT] Matériel client indisponible dans le coffre.',
 });
 
