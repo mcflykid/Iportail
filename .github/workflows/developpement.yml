@@ -20,6 +20,17 @@ concurrency:
   group: image-developpement
   cancel-in-progress: true
 jobs:
+  # Un cache enregistré depuis une PR ne sert qu’à cette PR : celui des paquets système des
+  # navigateurs est donc préparé ici, sur main, pour toutes les PR suivantes.
+  navigateurs:
+    name: Cache des navigateurs de recette
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/navigateurs
   image:
     name: Image de développement
     runs-on: ubuntu-24.04
