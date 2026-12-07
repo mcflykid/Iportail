@@ -1,5 +1,6 @@
 services:
   portail:
+    restart: unless-stopped
     image: ${IPORTAIL_IMAGE:?Renseigner la référence de l’image fournie par la release}
     mem_limit: ${PORTAIL_MEM_LIMIT:-512m}
     env_file:

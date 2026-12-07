@@ -1,5 +1,6 @@
 services:
   portail:
+    restart: unless-stopped
     # Construction locale depuis ce dossier.
     build: .
     # Ajuster cette limite uniquement selon les modules utilisés.
