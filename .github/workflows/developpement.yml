@@ -1,6 +1,6 @@
 # Image du canal développement : construite à chaque intégration sur main.
 # Les PR sont déjà qualifiées par qualification.yml : ce workflow construit et publie seulement.
-# Étiquettes : dev (dernière intégration) et dev-<SHA court> (version précise, pour épingler ou revenir).
+# Étiquettes : dev (dernière intégration), dev-<SHA court> et X.Y.Z-dev.N (version précise, pour épingler ou revenir).
 name: Développement
 on:
   push:
@@ -47,6 +47,9 @@ jobs:
         run: |
           printf 'image=ghcr.io/%s/iportail\n' "${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
           printf 'court=%s\n' "${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          # Numéro croissant de l'image de développement, affiché dans Réglages (#680) : X.Y.Z-dev.N.
+          version=$(node -p 'require("./package.json").version')
+          printf 'version=%s-dev.%s\n' "$version" "$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
@@ -63,6 +66,11 @@ jobs:
           tags: |
             ${{ steps.reference.outputs.image }}:dev
             ${{ steps.reference.outputs.image }}:dev-${{ steps.reference.outputs.court }}
+            ${{ steps.reference.outputs.image }}:${{ steps.reference.outputs.version }}
+          build-args: |
+            IPORTAIL_CANAL=developpement
+            IPORTAIL_VERSION_DEVELOPPEMENT=${{ steps.reference.outputs.version }}
+            IPORTAIL_REVISION=${{ github.sha }}
           labels: |
             io.iportail.canal=developpement
             org.opencontainers.image.revision=${{ github.sha }}
@@ -74,12 +82,14 @@ jobs:
         env:
           IMAGE: ${{ steps.reference.outputs.image }}
           COURT: ${{ steps.reference.outputs.court }}
+          VERSION: ${{ steps.reference.outputs.version }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           {
             echo "### Image de développement"
             echo
             echo "- Révision : \`$GITHUB_SHA\`"
-            echo "- Étiquettes : \`$IMAGE:dev\`, \`$IMAGE:dev-$COURT\`"
+            echo "- Version : \`$VERSION\`"
+            echo "- Étiquettes : \`$IMAGE:dev\`, \`$IMAGE:dev-$COURT\`, \`$IMAGE:$VERSION\`"
             echo "- Empreinte : \`$IMAGE@$DIGEST\`"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -84,22 +84,26 @@ test('Général réunit le portail, la langue et la région et la réinitialisat
   }
 });
 
-test('Général affiche la version exacte du build et son canal en téléphone, tablette et bureau', { skip: !chromium }, async () => {
-  const versionDev = paquet.version + '-dev.9';
-  const temoin = await temoinReglages({ env: { IPORTAIL_VERSION_DEVELOPPEMENT: versionDev } });
+// Le libellé le plus long (construction locale, #680) doit tenir aussi sur téléphone.
+for (const [cas, env, attendu] of [
+  ['image de développement', { IPORTAIL_VERSION_DEVELOPPEMENT: paquet.version + '-dev.9' }, paquet.version + '-dev.9 · Développement'],
+  ['construction locale', { IPORTAIL_CANAL: 'developpement', IPORTAIL_REVISION: '0123456789abcdef0123456789abcdef01234567' },
+    paquet.version + ' · Développement · révision 0123456789ab'],
+]) test(`Général affiche la version exacte et son canal (${cas}) en téléphone, tablette et bureau`, { skip: !chromium }, async () => {
+  const temoin = await temoinReglages({ env });
   try {
     for (const [largeur, hauteur] of [[390, 844], [820, 1180], [1280, 900]]) {
       for (const sombre of [false, true]) {
         await temoin.ouvrir('general', largeur, hauteur, sombre);
         if (largeur < 600) await temoin.evaluer(`document.querySelector('#ios-groupes [data-destination="general"]')?.click()`);
-        await temoin.attendre(`document.querySelector('#reglages .ios-detail-contenu')?.innerText.includes(${JSON.stringify(versionDev + ' · Développement')})`);
+        await temoin.attendre(`document.querySelector('#reglages .ios-detail-contenu')?.innerText.includes(${JSON.stringify(attendu)})`);
         const rendu = await temoin.evaluer(`(() => {
           const racine = document.querySelector('#reglages .ios-detail-contenu');
           const titre = [...racine.querySelectorAll('.ios-titre')].find(n => n.textContent === 'Version' && n.getClientRects().length);
           const ligne = titre?.closest('.ios-ligne');
           return { texte: ligne?.innerText, visible: Boolean(ligne?.getClientRects().length), debordement: document.documentElement.scrollWidth > innerWidth };
         })()`);
-        assert.ok(rendu.texte.includes(versionDev + ' · Développement'));
+        assert.ok(rendu.texte.includes(attendu), rendu.texte);
         assert.equal(rendu.visible, true);
         assert.equal(rendu.debordement, false, `pas de débordement à ${largeur}px${sombre ? ' sombre' : ' clair'}`);
       }
