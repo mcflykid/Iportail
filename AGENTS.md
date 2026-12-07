@@ -1,11 +1,16 @@
 # Organisation d’Iportail
 
-## Reprise et livraison
+## Travailler sur le projet
 
-- Partir du suivi GitHub #595 et du tableau privé Iportail. Lire le ticket, ses dépendances et les PR liées. Vérifier leurs SHA et les travaux en cours, puis partir de `origin/main` actualisé dans une branche et un worktree dédiés.
-- Avancer dans le périmètre confié et corriger les échecs ordinaires. Consigner les décisions, SHA, tests, relectures et blocages utiles à la reprise. Distinguer intégration sur `main`, version déployée et recette réelle.
-- Garder les échanges et livrables dans le périmètre privé autorisé. Les autorisations d’accès, de publication externe, de fusion et d’exploitation relèvent du contexte de la mission.
-- Suivre le [guide de travail et de reprise](docs/travail-et-reprise.md) pour les rôles, la file de tests, la relecture sur le SHA publié et la validation d’une version.
+Ces règles valent pour tout agent, quel que soit l’outil.
+
+- **Dépôt public.** Tout ce qui est poussé est lisible par tous : code, commits, issues, PR, captures et journaux. N’y mettre aucune donnée réelle, aucun nom, aucune adresse, aucun hôte, aucun chemin d’installation, aucun secret. Les exemples et les tests emploient des données fictives.
+- **Une tâche, une branche, une PR.** Partir de `origin/main` actualisé, dans une branche et un worktree dédiés. Ne pas empiler de branches, ne pas créer de branches d’intégration ou de « qualification », ne pas garder de travail non poussé d’un jour à l’autre. Avant de commencer, vérifier les issues et PR ouvertes pour éviter un doublon. Une branche est supprimée dès sa PR fusionnée ou fermée.
+- **Petites PR relues.** Une PR porte un changement cohérent, lie son issue (`Closes #…` seulement si les critères sont vérifiés) et donne le SHA testé, les commandes lancées et leurs résultats. La relecture et la CI portent sur ce même SHA. Fusion en squash.
+- **Simplifier sans perte.** Préférer le code le plus court qui garde le même comportement : retirer le code mort, les doublons, les gardes redondantes et les conditions toujours vraies. Ne jamais affaiblir un test de garde ni un contrôle de sécurité pour simplifier.
+- **Deux canaux.** Chaque fusion sur `main` publie l’image de développement `ghcr.io/mcflykid/iportail:dev` (et `dev-<SHA court>`), suivie par l’instance de recette. Une release `vX.Y.Z` publie `iportail:X.Y.Z` et `latest` ; elle se décide après la recette de l’image de développement. Voir [canaux et images](docs/canaux-docker.md).
+- **Compte rendu honnête.** Distinguer données fictives, intégration sur `main`, image déployée et recette réelle. Signaler ce qui a échoué ou n’a pas été vérifié.
+- Le [guide de travail](docs/travail-et-reprise.md) détaille les rôles, les tests, la relecture et la préparation d’une version.
 
 ## Applications
 

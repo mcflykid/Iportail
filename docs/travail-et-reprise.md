@@ -4,10 +4,11 @@
 
 ## Gouvernance du projet
 
-- Le dépôt GitHub est public et le tableau de suivi est privé. Les versions `0.x` suivent le cycle de préversion. La qualification de la bêta porte sur l’installation, la recette et le retour arrière. Le passage à `1.0.0` relève d’une décision explicite du propriétaire.
-- Les canaux stable et développement définissent comment installer une version. Le stade alpha, bêta ou public définit la maturité du projet. Nexus suit le canal développement seulement après qualification de la version et autorisation d’exploitation. Publier aux étapes utiles, à une cadence compatible avec les offres gratuites. Éviter la publication à chaque commit et les automatisations qui entraînent des frais.
-- Travailler sur une branche dédiée et proposer une PR à `main`. Vérifier les tests et la revue sur le même SHA publié. Un commit intégré sur `main` est à signaler comme tel. Annoncer une version déployée après vérification sur l’instance autorisée.
-- Le propriétaire organise le tableau privé.
+- Le dépôt est public, le tableau de suivi est privé. Iportail est en alpha avec des versions `0.x` : l’installation et les données peuvent encore évoluer. La version `1.0.0` relève d’une décision du propriétaire.
+- **Développement.** Chaque fusion sur `main` publie l’image `ghcr.io/mcflykid/iportail:dev` et `dev-<SHA court>` (amd64). L’instance de recette du propriétaire suit cette image, épinglée par son empreinte, avec une sauvegarde et un retour arrière prêts avant chaque mise à jour.
+- **Release.** Après la recette de l’image de développement, une étiquette `vX.Y.Z` issue de `main` (égale à la version de `package.json`) publie l’image multi-architecture `iportail:X.Y.Z` et `latest`, puis la release GitHub avec son Compose. Publier une release relève du propriétaire.
+- Les GitHub Actions des runners standard sont gratuites pour un dépôt public. Éviter malgré tout les exécutions inutiles : aucune tâche planifiée, documentation exclue de la construction d’image, exécutions remplacées annulées.
+- Le propriétaire organise le tableau de suivi.
 
 ## Cadrer une mission d’agent
 
@@ -75,13 +76,11 @@ gh run list --limit 40
 
 ## Répartir le travail et les relectures
 
-L’agent d’implémentation réalise le changement et ses tests. Le relecteur natif examine le diff et les preuves. La relecture croisée apporte un regard indépendant sur le même SHA complet. Consigner le verdict et les fils bloquants sur la PR. Ces rôles restent utilisables avec d’autres outils disponibles et autorisés.
+- **Pilote.** Diagnostique, découpe le travail en tâches courtes, rédige des consignes précises, relit chaque PR, fusionne et tient les issues à jour.
+- **Exécutant.** Réalise une tâche à la fois dans sa branche, avec ses tests, et rend compte du SHA poussé et des vérifications.
+- **Relecture croisée.** Un second modèle relit le diff du même SHA. Chaque constat est vérifié dans le code avant d’être retenu : un relecteur qui ne voit que le diff signale souvent des faux positifs.
 
-Dans l’environnement où ces outils sont déjà configurés, les choix actuels sont les suivants. Leur disponibilité ne conditionne pas le travail et leur mention ne donne aucune autorisation d’appeler un service.
-
-- **Codex GPT-6.2 Sol, effort moyen** pour l’implémentation et les tests courants. **Claude Code Sonnet 5.5, effort moyen** pour la revue native et, sur demande, l’architecture. Si Claude est bloqué par le quota ou l’authentification, passer à Codex sans relance automatique de Claude.
-- **DeepSeek V4.1 Flash**, via l’intégration existante, pour une seule tâche à la fois parmi une relecture ciblée sur un SHA exact, un diagnostic CI reproductible et désidentifié en une passe avec des journaux expurgés, ou un microcorrectif isolé vérifié par Codex avant publication. Exclure DeepSeek Pro, les données sensibles et toute modification concurrente des mêmes fichiers.
-- **OpenCode 2 avec le routeur gratuit OpenRouter** pour de petites tâches non sensibles uniquement.
+Ces rôles ne dépendent d’aucun outil. Une session ne fait pas la relecture croisée de son propre travail. Aucun automate ne lance d’agent sur les issues sans pilote.
 
 ## Vérifier et livrer une PR
 
@@ -92,6 +91,14 @@ Dans l’environnement où ces outils sont déjà configurés, les choix actuels
 - Pour une recette visuelle d’application, utiliser **Réglages → Multitâche et fenêtres** pour ouvrir une première fois l’app en **Plein écran**, puis la rouvrir en **Fenêtres**. Comparer les deux modes avec les mêmes données et la même apparence, en clair et sombre. Vérifier la lisibilité, les débordements, les commandes de fenêtre, le retour de focus et la conservation des fonctions.
 - Donner les résultats complets, y compris les échecs, les tests sautés et leurs raisons. Isoler les échecs dans des conditions comparables et mesurer ceux qui se reproduisent aussi sur `main`, en relevant le SHA de la base, la commande et les conditions du test.
 - Relier la PR au ticket et vérifier que le SHA publié correspond à la suite et aux relectures annoncées. Après une correction ou un conflit, intégrer la base sans réécrire l’historique publié, puis refaire les vérifications et relectures requises sur la nouvelle tête. Pour l’intégration, vérifier le SHA courant, la CI, les protections de branche et l’absence de fil bloquant. La fusion suit l’autorisation donnée pour la tâche. Relever le SHA intégré si la fusion a lieu.
+
+### Écrire une recette navigateur
+
+- Construire une fixture locale isolée sur données fictives. Intercepter les services externes sur les routes réellement consommées, sans contacter d’appareil.
+- Reproduire le défaut depuis le point d’entrée normal de l’interface et faire échouer une assertion précise avant de corriger, puis rejouer la même reproduction.
+- Réutiliser `outils/navigateur.mjs`, les fixtures et `outils/lancer-recettes.mjs`. Appeler `exigerNavigateur` avant tout travail : sans navigateur, une recette échoue, ou se saute explicitement avec `RECETTE_SANS_NAVIGATEUR=1` (code 77). `IPORTAIL_EXIGER_NAVIGATEUR=1` refuse ce saut. Aucun scénario non exécuté ne passe avec le code zéro.
+- Fixer les préférences d’affichage du navigateur de test (`Emulation.setEmulatedMedia` : schéma de couleur, transparence, contraste) : une machine de CI hérite sinon de réglages système qui changent le rendu.
+- Préférer les sélecteurs accessibles et les assertions qui se réessaient. Éviter les délais fixes, les sélecteurs de mise en page fragiles, les sauts de complaisance et les délais élargis pour cacher un défaut.
 
 ### Vérifier le candidat localement avant GitHub
 

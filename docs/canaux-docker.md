@@ -1,12 +1,23 @@
 # Installer Iportail avec Docker Compose
 
-Il faut Git, Docker avec le plugin Compose v2 et un accès au dépôt privé. Depuis un clone du dépôt, placez-vous dans son dossier. Le lanceur utilise un seul service portail par instance et publie l’administration sur la boucle locale. Il n’utilise aucun fichier `.env` d’une installation existante.
+Il faut Git et Docker avec le plugin Compose v2. Depuis un clone du dépôt, placez-vous dans son dossier. Le lanceur utilise un seul service portail par instance et publie l’administration sur la boucle locale. Il n’utilise aucun fichier `.env` d’une installation existante.
+
+## Images publiées
+
+Deux canaux d’images sont publiés sur le registre GitHub, sans compte nécessaire :
+
+| Canal | Image | Mise à jour | Architectures |
+|---|---|---|---|
+| Stable | `ghcr.io/mcflykid/iportail:X.Y.Z`, `latest` | à chaque release `vX.Y.Z` | amd64, arm64 |
+| Développement | `ghcr.io/mcflykid/iportail:dev`, `dev-<SHA court>` | à chaque intégration sur `main` | amd64 |
+
+Pour une installation courante, utilisez le Compose joint à la dernière release ([guide d’installation](installation.md)). Le canal développement sert aux essais avant une release : épinglez l’image par son empreinte (`@sha256:…`, affichée dans le résumé du workflow « Développement ») et préparez une sauvegarde avant chaque changement de version. Les commandes ci-dessous construisent au contraire l’image localement depuis un clone.
 
 ## Choisir une version
 
 ### Stable, recommandé
 
-Choisissez un tag stable publié dans le dépôt. Récupérez les tags depuis le dépôt autorisé, puis remplacez `vX.Y.Z` par le tag choisi.
+Choisissez un tag stable publié dans le dépôt. Récupérez les tags depuis le dépôt, puis remplacez `vX.Y.Z` par le tag choisi.
 
 ~~~sh
 git fetch origin main --tags
@@ -57,7 +68,7 @@ L’adresse de santé doit répondre HTTP 200 avec `{"ok":true}`. Le diagnostic 
 
 ## Faire tourner les deux canaux côte à côte
 
-Lancez les deux commandes depuis le même clone ou depuis deux clones autorisés. Compose isole chaque déploiement par son nom de projet. Les volumes restent attachés au canal lors d’un changement de révision.
+Lancez les deux commandes depuis le même clone ou depuis deux clones. Compose isole chaque déploiement par son nom de projet. Les volumes restent attachés au canal lors d’un changement de révision.
 
 | Canal | Projet Compose | Adresse locale | Volume nommé |
 |---|---|---:|---|
@@ -106,6 +117,6 @@ sh outils/iportail-compose.sh plan "$TAG_STABLE" "$SHA_GIT"
 
 La sortie JSON Lines décrit huit cas, un par ligne. Elle indique les références Git résolues, les tags d’images locales prévus par le lanceur et les couples langue et fuseau à appliquer sur l’hôte et dans le navigateur. La commande utilise uniquement les références Git locales et marque chaque résultat `inconnu`. À chaque démarrage observé, relevez l’identifiant d’image affiché par `diagnostic` et consignez le résultat de la recette.
 
-Les deux parcours construisent localement depuis des sources accessibles avec un compte autorisé. Le canal développement est prévu pour les installations qui suivent une révision précise, avec un retour préparé avant chaque changement de version. Les commandes de ce guide utilisent des réglages neufs.
+Les deux parcours construisent localement depuis les sources du dépôt. Le canal développement est prévu pour les installations qui suivent une révision précise, avec un retour préparé avant chaque changement de version. Les commandes de ce guide utilisent des réglages neufs.
 
-Une distribution future sous forme d’images préconstruites demanderait un registre privé autorisé et un digest d’image vérifié. Elle reste distincte de ces commandes et de toute décision de visibilité. Les vérifications se lancent à la demande avec les outils du dépôt. Aucune construction planifiée ou publication automatique n’est nécessaire à ce parcours.
+Les vérifications se lancent à la demande avec les outils du dépôt. Aucune construction planifiée ou publication automatique n’est nécessaire à ce parcours.

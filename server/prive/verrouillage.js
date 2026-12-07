@@ -1,6 +1,6 @@
 // Verrouillage progressif après échecs de connexion. Chaque récidive allonge le verrou jusqu’à un plafond ; le temps
 // seul le lève, et une source calme pendant 24 h repart du premier palier. Aucun verrou définitif : un tiers ne peut
-// pas bloquer durablement le propriétaire (voir docs/superpowers/specs/2026-12-02-verrouillage-echecs-design.md).
+// pas bloquer durablement le propriétaire (voir docs/conception/2026-12-02-verrouillage-echecs-design.md).
 const MINUTE = 60_000, HEURE = 60 * MINUTE;
 
 // Par adresse (ou appareil de confiance) : 15 min, 30 min, 1 h… jusqu’à 24 h.
