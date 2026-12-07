@@ -371,12 +371,12 @@ body.edition #points .point.actif:not(.point-bibliotheque, .nouvelle)::before { 
 body.reduire-animations.edition #points .point.actif::before { transition: none; }
 /* Gestionnaire de pages plein écran et vignette de l’accueil à l’échelle. */
 .dialogue-pages {
-  --pages-fond: #f2f2f7; --pages-texte: #1c1c1e; --pages-secondaire: #565661; --pages-ligne: #fff;
+  --pages-fond: #f2f2f7; --pages-texte: #1c1c1e; --pages-secondaire: #565661;
   position: fixed; inset: 0; margin: 0; width: 100%; height: 100%; max-width: none; max-height: none;
   padding: 0; border: 0; overflow: hidden; overscroll-behavior: contain; color: var(--pages-texte); background: rgb(242 242 247 / .96);
 }
 body.sombre .dialogue-pages {
-  --pages-fond: #202127; --pages-texte: #f5f5f7; --pages-secondaire: #c1c1cb; --pages-ligne: #2d2e36;
+  --pages-fond: #202127; --pages-texte: #f5f5f7; --pages-secondaire: #c1c1cb;
   background: rgb(32 33 39 / .96);
 }
 .dialogue-pages[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }

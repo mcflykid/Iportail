@@ -93,7 +93,7 @@ export function temperature(celsius, choix = region) {
   if (!Number.isFinite(celsius)) return celsius;
   return choix.unites === 'imperial' ? Math.round(celsius * 9 / 5 + 32) : celsius;
 }
-export const symboleTemperature = (choix = region) => choix.unites === 'imperial' ? '°F' : '°C';
+const symboleTemperature = (choix = region) => choix.unites === 'imperial' ? '°F' : '°C';
 
 // Exemple de format, comme au bas de « Langue et région » sur iPadOS : heure, date, nombre, température.
 export function exemple(choix = region, date = new Date()) {

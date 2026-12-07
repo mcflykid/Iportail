@@ -2,13 +2,13 @@
 // Les problèmes ne passent jamais ici (ils vont dans #alertes). Aucune adresse IP, aucun nom d’utilisateur,
 // aucun secret : le texte vient d’une table fermée et seuls quelques détails validés (nom de conteneur, durée) y entrent.
 
-export const INTERVALLE_JOURNAL = 10 * 60_000;       // au plus un message par groupe toutes les 10 minutes
+const INTERVALLE_JOURNAL = 10 * 60_000;       // au plus un message par groupe toutes les 10 minutes
 const MAX_LIGNES_MESSAGE = 25;
 const MAX_LIGNES_CONSERVEES = 300;
 const CONSERVATION = 7 * 24 * 60 * 60_000;
 
 export const GROUPES_JOURNAL = Object.freeze(['nexus', 'synology']);
-export const NOMS_GROUPES = Object.freeze({ nexus: 'Serveur', synology: 'Synology' });
+const NOMS_GROUPES = Object.freeze({ nexus: 'Serveur', synology: 'Synology' });
 
 // Type fermé : groupe, pictogramme (un seul au plus) et libellé français.
 export const TYPES_JOURNAL = Object.freeze({

@@ -72,7 +72,7 @@ export function compter(entrees, pauses = [], maintenant = Date.now()) {
 }
 
 // Le serveur accepte 500 identifiants par requête : une grande pile part en plusieurs lots, aucun n’est perdu.
-export const LOT_MAX = 500;
+const LOT_MAX = 500;
 export function enLots(ids, taille = LOT_MAX) {
   const lots = [];
   for (let i = 0; i < ids.length; i += taille) lots.push(ids.slice(i, i + taille));

@@ -15,7 +15,7 @@ export function ipPublique(valeur, secret) {
 }
 
 const ENTIER = new Intl.NumberFormat('fr-FR');
-export const DECIMAL = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+const DECIMAL = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 
 export function compteur(valeur) {
   const nombre = typeof valeur === 'string' && /^\d{1,16}$/.test(valeur) ? Number(valeur) : valeur;

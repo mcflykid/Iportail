@@ -3,7 +3,7 @@ import { equiperBarreApp } from '/app/barre-app.js';
 import { api } from '/app/connexion.js';
 import { el, lienSur, svg } from '/app/dom.js';
 import { formaterDateRegionale, formaterHeure } from '/app/region.js';
-import { lireProfil, phrasePresence, urlImage, vueDepuisReponse } from './xbox-modele.js';
+import { lireProfil, urlImage, vueDepuisReponse } from './xbox-modele.js';
 
 const nombres = new Intl.NumberFormat('fr-FR');
 const jour = { day: 'numeric', month: 'short' };

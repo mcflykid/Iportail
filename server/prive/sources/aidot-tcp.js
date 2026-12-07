@@ -13,7 +13,7 @@ function cleAES(valeur) {
   return cle;
 }
 
-export function chiffrerAiDot(message, cle) {
+function chiffrerAiDot(message, cle) {
   const cipher = createCipheriv('aes-128-ecb', cleAES(cle), null);
   return Buffer.concat([cipher.update(Buffer.from(JSON.stringify(message), 'utf8')), cipher.final()]);
 }

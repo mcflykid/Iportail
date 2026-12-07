@@ -54,7 +54,7 @@ export function creerNotifieur({ env = process.env, journal = () => {}, appeler 
         const rep = await appeler(adresse, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: String(texte).slice(0, 300), allowed_mentions: { parse: [] } }), redirect: 'error', signal: AbortSignal.timeout(4000) });
         if (!rep.ok) throw new Error('refusé');
         return true;
-      } catch (e) {
+      } catch {
         try { journal('[notifications] envoi impossible'); } catch { /* le journal ne doit rien changer */ }
         return false;
       }
@@ -225,7 +225,7 @@ function familleEnvoi(alias, texte) {
 
 const BILANS_DEFAUT = { matin: { actif: true, heure: '08:00' }, soir: { actif: true, heure: '21:00' } };
 // Réglages des bilans lus à chaque relevé : un changement d’heure s’applique sans redémarrage.
-export function lireBilansReglages(configuration) {
+function lireBilansReglages(configuration) {
   const b = configuration?.alertesPortail?.bilans;
   return {
     matin: { ...BILANS_DEFAUT.matin, ...b?.matin }, soir: { ...BILANS_DEFAUT.soir, ...b?.soir },

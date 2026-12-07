@@ -32,7 +32,7 @@
 .synology-fermer { padding: 0; color: var(--sy-texte); font-size: 22px; line-height: 1; }
 /* Action principale : pleine teinte ; action secondaire (DSM) : fond neutre. */
 button.synology-action { color: var(--sy-sur-plein); background: var(--sy-plein); }
-.synology-fermer:active, .synology-action:active, .synology-pages button:active { opacity: .7; }
+.synology-fermer:active, .synology-action:active { opacity: .7; }
 
 /* Barre latérale façon iPadOS : ligne sélectionnée en capsule teintée. */
 .synology-corps { display: flex; flex: 1; min-height: 0; }
@@ -57,7 +57,7 @@ button.synology-action { color: var(--sy-sur-plein); background: var(--sy-plein)
 .synology-contenu { flex: 1; min-width: 0; min-height: 0; overflow: clip; padding: 14px clamp(16px, 3vw, 40px); scroll-padding-block: 16px; }
 .synology-grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px 18px; max-width: 1180px; margin: 0 auto; }
 /* Une seule rubrique à l'écran (volumes, page unique) : colonne lisible centrée, comme une liste iPadOS. */
-.synology-grille:has(> .synology-section:only-child), .synology-grille:has(> .synology-pages:first-child + .synology-section:last-child) { grid-template-columns: minmax(0, 720px); justify-content: center; }
+.synology-grille:has(> .synology-section:only-child) { grid-template-columns: minmax(0, 720px); justify-content: center; }
 .synology-grille:has(> .synology-section:only-child) .synology-disques, .synology-grille:has(> .synology-section:only-child) .synology-volumes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
 .synology-resume, .synology-reperes { grid-column: 1 / -1; }
 .synology-section { min-width: 0; }
@@ -143,12 +143,6 @@ button.synology-action { color: var(--sy-sur-plein); background: var(--sy-plein)
 .synology-volume progress::-webkit-progress-bar { background: var(--sy-remplissage); }
 .synology-volume progress::-webkit-progress-value { background: var(--sy-accent); border-radius: 99px; }
 .synology-volume progress::-moz-progress-bar { background: var(--sy-accent); border-radius: 99px; }
-
-/* Pagination : contrôle segmenté à deux boutons (décision « consultation sans défilement », docs/DECISIONS.md). */
-.synology-pages { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; color: var(--sy-secondaire); font-size: 13px; }
-.synology-grille > .synology-pages { grid-column: 1 / -1; }
-.synology-pages button { min-height: 36px; min-width: 80px; padding: 0 14px; border: 0; border-radius: 999px; color: var(--sy-lien); background: var(--sy-remplissage); font: inherit; font-weight: 600; cursor: pointer; }
-.synology-pages button:disabled { opacity: .4; cursor: default; }
 
 /* États : vide, chargement, erreur, retour d'action. */
 .synology-demo { grid-column: 1 / -1; width: fit-content; margin: 0 0 4px 16px; padding: 3px 10px; border-radius: 99px; color: var(--sy-secondaire); background: var(--sy-remplissage); font-size: 12px; font-weight: 600; }

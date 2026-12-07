@@ -15,8 +15,8 @@ import { fluxZip, LIMITE_ENTREES_ZIP, LIMITE_FICHIER_ZIP, LIMITE_ARCHIVE_ZIP } f
 
 export const CORBEILLE = '.corbeille';
 // Apparence des dossiers (façon app Fichiers d'iPadOS 26) : listes fermées, jamais de valeur libre venue du navigateur.
-export const COULEURS_DOSSIER = Object.freeze(['bleu', 'rouge', 'orange', 'jaune', 'vert', 'violet', 'rose', 'gris']);
-export const ICONES_DOSSIER = Object.freeze(['aucune', 'etoile', 'coeur', 'musique', 'film', 'photo', 'document', 'maison', 'jeu', 'telechargement', 'outil']);
+const COULEURS_DOSSIER = Object.freeze(['bleu', 'rouge', 'orange', 'jaune', 'vert', 'violet', 'rose', 'gris']);
+const ICONES_DOSSIER = Object.freeze(['aucune', 'etoile', 'coeur', 'musique', 'film', 'photo', 'document', 'maison', 'jeu', 'telechargement', 'outil']);
 const QUOTA_DEFAUT = 1024 ** 4, RESERVE_DEFAUT = 1024 ** 3;
 const MAX_ENTREES_QUOTA = 200_000, MAX_PROFONDEUR_QUOTA = 64, DUREE_MESURE_QUOTA = 30_000;
 const MAX_FAVORIS = 30, MAX_STYLES = 300;
@@ -27,7 +27,7 @@ const OUVERTURE = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.
 // Limites d'une archive : éléments visités (dossiers compris), profondeur, octets au total.
 const LIMITES_ZIP = { visites: 50000, profondeur: 32, octets: LIMITE_ARCHIVE_ZIP, entrees: LIMITE_ENTREES_ZIP };
 // Fichiers modifiables depuis le navigateur (texte seulement, 512 Kio au plus).
-export const EXT_MODIFIABLES = /\.(txt|md|log|json|ya?ml|conf|ini|csv|xml|toml)$/i;
+const EXT_MODIFIABLES = /\.(txt|md|log|json|ya?ml|conf|ini|csv|xml|toml)$/i;
 const ENTREE_CORBEILLE = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)-(.+)$/;
 const MAX_NOM = 200;
 const erreur = (statut, message) => Object.assign(new Error(message), { statut });
@@ -71,7 +71,7 @@ async function listerAuSeuil(candidats, decrire) {
   return { elements, tronque: false };
 }
 
-export async function synchroniserDossier(dossier) {
+async function synchroniserDossier(dossier) {
   const fh = await open(dossier, constants.O_RDONLY | constants.O_DIRECTORY);
   try { await fh.sync(); } finally { await fh.close(); }
 }

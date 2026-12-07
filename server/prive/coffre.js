@@ -75,7 +75,7 @@ const STOCKAGE_AIDOT = new Map([
 ]);
 // Clé et ancrage glissant de la chaîne du journal des connexions : jamais listés, exportés, importés ni modifiables
 // par les routes d’accès. Seul le journal y accède (voir server/prive/journal-connexions.js).
-export const CLE_JOURNAL_CONNEXIONS = 'JOURNAL_CONNEXIONS_CHAINE';
+const CLE_JOURNAL_CONNEXIONS = 'JOURNAL_CONNEXIONS_CHAINE';
 const STOCKAGE_JOURNAL = new Map([[CLE_JOURNAL_CONNEXIONS, 4096]]);
 const limiteInterne = nom => STOCKAGE_AIDOT.get(nom) ?? STOCKAGE_JOURNAL.get(nom);
 

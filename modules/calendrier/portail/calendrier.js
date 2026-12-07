@@ -19,7 +19,7 @@ export function heurePlanning(heure) {
 // Rang du jour dans la semaine affichée (0 = premier jour choisi dans Langue et région ; lundi par défaut).
 const rangSemaine = (jour) => rangDansSemaine(date(jour).getUTCDay());
 
-export function ajouterJour(jour, nombre) {
+function ajouterJour(jour, nombre) {
   const d = date(jour);
   d.setUTCDate(d.getUTCDate() + nombre);
   return iso(d);

@@ -10,7 +10,7 @@ import { surveillerSource } from './rafraichissement.js';
 
 // Aperçu rapide (décision du propriétaire, 1er décembre 2026) : le volet ne montre que les trois dernières non lues ;
 // l’historique complet, les filtres et l’effacement groupé vivent dans l’app Notifications.
-export const TAILLE_APERCU = 3;
+const TAILLE_APERCU = 3;
 export function apercuNonLues(entrees, taille = TAILLE_APERCU) {
   return entrees.filter((entree) => !entree.lu).toSorted((a, b) => b.date - a.date || b.id - a.id).slice(0, taille);
 }

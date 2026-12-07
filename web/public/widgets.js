@@ -554,7 +554,7 @@ const fmtMem = (o) => (o == null ? '–' : o >= GO ? (o / GO).toFixed(1).replace
 // vert = en cours / sain ; bleu = démarrage ; orange = défaillant, arrêté, redémarrage, introuvable ; gris = en pause, créé, inconnu ; rouge = Docker injoignable.
 const ETATS_ARRETES = { exited: 'Arrêté', dead: 'Mort', restarting: 'Redémarrage' };
 const ETATS_NEUTRES = { created: 'Créé', paused: 'En pause', removing: 'Suppression' };
-export function etatConteneur(c, erreur = false) {
+function etatConteneur(c, erreur = false) {
   if (erreur) return ['rouge', 'Docker indisponible'];
   if (!c) return ['orange', 'Introuvable'];
   if (c.etat === 'running') {
@@ -1336,7 +1336,7 @@ function nomEncre(nom, v, nomNormal) {
   const niveau = encreConnue(v) ? niveauRatio(v / 100, SEUILS_ENCRE) : 'normal';
   return niveau === 'normal' ? nomNormal : etat(niveau, nom);
 }
-export function cartouchesImprimante(valeurs) {
+function cartouchesImprimante(valeurs) {
   const lire = (cle) => (Array.isArray(valeurs) ? valeurs : []).find((v) => v?.libelle === cle)?.valeur;
   return CARTOUCHES.map(([cle, nom, teinte]) => {
     const v = lire(cle);

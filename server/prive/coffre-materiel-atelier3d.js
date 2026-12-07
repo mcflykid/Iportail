@@ -11,7 +11,7 @@ export const CERTIFICATS_MQTT = Object.freeze({
   cle: 'anycubic_mqqt_tls_client.key',
 });
 
-export const empreinteMateriel = contenu => createHash('sha256').update(contenu).digest('hex');
+const empreinteMateriel = contenu => createHash('sha256').update(contenu).digest('hex');
 export const emballerMateriel = contenu => ({ base64: contenu.toString('base64'), sha256: empreinteMateriel(contenu) });
 
 export function materielsAtelier3dIdentiques(a, b) {

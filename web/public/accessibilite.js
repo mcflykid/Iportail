@@ -46,9 +46,6 @@ const PALIERS = [
   [140, 'Accessibilité', 63, 68],
 ];
 
-export const libelleTailleTexte = (valeur = 100) =>
-  PALIERS.find(([v]) => v === valeur)?.[1] ?? valeur + ' %';
-
 export function mesuresTexte(valeur = 100) {
   const taille = Number.isInteger(valeur) && valeur >= 70 && valeur <= 140 ? valeur : 100;
   const haut = PALIERS.findIndex(([v]) => v >= taille);

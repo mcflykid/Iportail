@@ -143,9 +143,9 @@ const PHENOMENES = ['Vent', 'Pluie-inondation', 'Orages', 'Crues', 'Neige-vergla
   'Canicule', 'Grand froid', 'Avalanches', 'Vagues-submersion'];
 const NIVEAUX = ['vert', 'jaune', 'orange', 'rouge'];
 export const PAS_VIGILANCE = CADENCES.vigilance;
-export const VIGILANCE_DEFAUT = Object.freeze({ departement: '75', zone: 'Paris', nuts: Object.freeze(['FR101']) });
+const VIGILANCE_DEFAUT = Object.freeze({ departement: '75', zone: 'Paris', nuts: Object.freeze(['FR101']) });
 
-export function configurerVigilance({ departement, zone, nuts } = {}) {
+function configurerVigilance({ departement, zone, nuts } = {}) {
   const dep = typeof departement === 'string' ? departement.trim().toUpperCase() : '';
   const nom = typeof zone === 'string' ? zone.trim() : '';
   const codes = typeof nuts === 'string' ? nuts.split(',').map((v) => v.trim().toUpperCase()).filter(Boolean) : [];

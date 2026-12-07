@@ -19,7 +19,7 @@ function attribut(tag, nom, valeur) {
   return Buffer.concat([Buffer.from([tag]), tailleCle, cle, tailleValeur, texte]);
 }
 
-export function encoderLectureIPP(uri) {
+function encoderLectureIPP(uri) {
   return Buffer.concat([
     Buffer.from([1, 1, 0, 0x0b, 0, 0, 0, 1, 1]),
     attribut(0x47, 'attributes-charset', 'utf-8'),
@@ -32,7 +32,7 @@ export function encoderLectureIPP(uri) {
 
 // Code d'état IPP (octets 2-3) : 0x0000 ok, 0x0001 ok avec attributs ignorés ou remplacés (une HP l'envoie dès qu'un attribut demandé
 // ne lui est pas connu : la réponse est exploitable), 0x0400 et plus : refus (mauvais chemin ou mauvaise adresse d'imprimante, par exemple).
-export function statutIPP(buffer) {
+function statutIPP(buffer) {
   return buffer.length >= 4 ? buffer.readUInt16BE(2) : null;
 }
 

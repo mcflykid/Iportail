@@ -11,7 +11,7 @@ import { CLE_COMPTE_ADMIN, lireCompteAdmin, UTILISATEUR } from './prive/compte-c
 const scryptAsync = promisify(scrypt);
 const PARAMS = { N: 32768, r: 8, p: 1, longueur: 64 };
 const MAXMEM = 128 * PARAMS.N * PARAMS.r * 2;
-export const MOT_DE_PASSE_MIN = 12;
+const MOT_DE_PASSE_MIN = 12;
 // Session longue, voulue par le propriétaire : connecté pendant 7 jours, puis le code à 6 chiffres est redemandé pour les pages privées.
 // Pas de coupure d'inactivité : seule cette durée totale compte.
 const DUREE_MAX_MS = 7 * 24 * 3600 * 1000;
@@ -23,13 +23,13 @@ async function hacher(motDePasse, sel, p = PARAMS) {
 }
 
 // ---------- TOTP (RFC 6238, SHA-1, 6 chiffres, 30 s) ----------
-export function base32(octets) {
+function base32(octets) {
   let bits = 0, valeur = 0, sortie = '';
   for (const o of octets) { valeur = (valeur << 8) | o; bits += 8; while (bits >= 5) { sortie += ALPHABET32[(valeur >>> (bits - 5)) & 31]; bits -= 5; } }
   if (bits > 0) sortie += ALPHABET32[(valeur << (5 - bits)) & 31];
   return sortie;
 }
-export function debase32(texte) {
+function debase32(texte) {
   let bits = 0, valeur = 0; const sortie = [];
   for (const c of texte.replace(/[\s=-]/g, '').toUpperCase()) {
     const i = ALPHABET32.indexOf(c); if (i < 0) throw new Error('base32');

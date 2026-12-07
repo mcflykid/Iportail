@@ -12,7 +12,7 @@ const message = (texte) => el('p', { classe: 'riche-message', role: 'status' }, 
 const INDISPONIBLE = 'Service indisponible';
 const COMPTEURS_SONARR = ['Recherché', 'Manquant', 'En attente', 'Séries'];
 
-export function dureeCourte(secondes) {
+function dureeCourte(secondes) {
   if (!Number.isFinite(secondes)) return '–';
   if (secondes >= 86400) return Math.floor(secondes / 86400) + ' j ' + Math.floor(secondes % 86400 / 3600) + ' h';
   if (secondes >= 3600) return Math.floor(secondes / 3600) + ' h ' + Math.floor(secondes % 3600 / 60) + ' min';

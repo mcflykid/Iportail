@@ -15,7 +15,6 @@
   --xb-bouton-texte: #fff;
   --xb-relief: var(--remplissage);
   --xb-attention: var(--attention);
-  --xb-erreur: var(--erreur);
   --xb-hero-a: #0b2a0b;
   --xb-hero-b: #12401a;
   position: fixed;

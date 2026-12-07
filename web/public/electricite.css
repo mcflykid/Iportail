@@ -111,7 +111,6 @@ body.sombre .maison-energie { --energie-accent: #83b9ff; }
   min-width: 0;
 }
 .energie-figure > .energie-graphique { display: contents; }
-.energie-graphique-maison { grid-template-columns: max-content minmax(0, 1fr); }
 .energie-figure > .energie-graphique > .energie-echelle { grid-column: 1; grid-row: 1; }
 .energie-figure > .energie-graphique > svg { grid-column: 2; grid-row: 1; }
 .energie-figure > .energie-axe { grid-column: 2; }
@@ -207,8 +206,6 @@ body.sombre .maison-energie { --energie-accent: #83b9ff; }
 .energie-taxes summary { min-height: 32px; align-content: center; cursor: pointer; }
 .energie-panneau .maison-mesure { padding: clamp(8px, 2vw, 14px); }
 .energie-panneau .maison-mesure h2 { margin-bottom: 4px; }
-.energie-panneau .maison-barres { height: clamp(55px, 10dvh, 108px); max-height: none; margin: 0; }
-.energie-panneau .maison-axe-energie { grid-column: 2; margin: 5px 0 0; }
 .energie-panneau .maison-mesure details ul { max-block-size: 8rem; overflow: auto; }
 .electricite-table-defilement { max-width: 100%; overflow: auto; border-radius: 8px; container-type: inline-size; }
 .electricite-comparaison { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }

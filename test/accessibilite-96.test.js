@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { appliquerAccessibilite, controleTailleTexte, libelleTailleTexte, mesuresTexte } from '../web/public/accessibilite.js';
+import { appliquerAccessibilite, controleTailleTexte, mesuresTexte } from '../web/public/accessibilite.js';
 
 test('le curseur synchronise le remplissage et la valeur visible avec la préférence', (t) => {
   class Element extends EventTarget {
@@ -23,7 +23,8 @@ test('le curseur synchronise le remplissage et la valeur visible avec la préfé
   assert.deepEqual(['min', 'max', 'step'].map((nom) => curseur.attributs.get(nom)), ['70', '140', '1']);
   assert.equal(curseur.styles.get('--taille-texte-progression'), '0.5');
   for (const [valeur, progression, libelle] of [
-    [70, '0', 'Minuscule'], [71, String(1 / 70), 'Minuscule'], [140, '1', 'Accessibilité'],
+    [70, '0', 'Minuscule'], [71, String(1 / 70), 'Minuscule'], [78, String(8 / 70), 'Compact'], [85, String(15 / 70), 'Très petit'], [92, String(22 / 70), 'Petit'],
+    [100, String(30 / 70), 'Standard'], [115, String(45 / 70), 'Grand'], [140, '1', 'Accessibilité'],
   ]) {
     curseur.value = String(valeur);
     curseur.dispatchEvent(new Event('input'));
@@ -38,14 +39,11 @@ test('le curseur synchronise le remplissage et la valeur visible avec la préfé
 });
 
 test('sept paliers mesurés et valeurs historiques du curseur', () => {
-  for (const [taille, nom, ligne, recherche] of [
-    [70, 'Minuscule', 44, 32], [78, 'Compact', 46, 35], [85, 'Très petit', 49, 38], [92, 'Petit', 50, 40], [100, 'Standard', 52, 44],
-    [115, 'Grand', 54, 48], [140, 'Accessibilité', 63, 68],
+  for (const [taille, ligne, recherche] of [
+    [70, 44, 32], [78, 46, 35], [85, 49, 38], [92, 50, 40], [100, 52, 44], [115, 54, 48], [140, 63, 68],
   ]) {
-    assert.equal(libelleTailleTexte(taille), nom);
     assert.deepEqual(mesuresTexte(taille), { taille, ligne, recherche });
   }
-  assert.equal(libelleTailleTexte(105), '105 %');
   assert.deepEqual(mesuresTexte(105), { taille: 105, ligne: 52 + 2 / 3, recherche: 44 + 4 / 3 });
   for (const invalide of ['140', 69, 141, 110.5, null]) assert.deepEqual(mesuresTexte(invalide), mesuresTexte());
 });

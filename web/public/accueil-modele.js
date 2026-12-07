@@ -18,7 +18,7 @@ export function widgetsAujourdHui(disposition, privees = false) {
 export const ICONES_PROFILS = Object.freeze({ grille: '▦', maison: '⌂', famille: '♧', etoile: '☆' });
 export const PROFIL_TOUT = Object.freeze({ id: 'tout', nom: 'Tout', icone: 'grille', public: true, pages: Object.freeze([]) });
 
-export function profilsVisibles(d, session) {
+function profilsVisibles(d, session) {
   return (d.profils ?? [PROFIL_TOUT]).filter((p) => session || p.public);
 }
 

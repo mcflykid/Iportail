@@ -7,7 +7,7 @@ import { el } from './dom.js';
 const etats = new Map();
 let abonnements = null, generation = 0, associations = [], signature = '';
 
-export function poserPastilles() {
+function poserPastilles() {
   for (const pastille of document.querySelectorAll('.app > .tuile > .badge-etat')) pastille.remove();
   for (const [source, id] of associations) {
     // Sur l'accueil et dans la bibliothèque d'apps (repère data-biblio-app).

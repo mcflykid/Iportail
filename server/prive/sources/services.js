@@ -220,7 +220,7 @@ export function creerLecteurService(nom, env, appelerHttp) {
 
 // Gluetun donne le pays en anglais (« Netherlands ») : on le traduit en français (« Pays-Bas ») avec les noms de pays du navigateur de Node.
 let tablePays = null;
-export function paysEnFrancais(nom) {
+function paysEnFrancais(nom) {
   if (!tablePays) {
     tablePays = new Map();
     try {

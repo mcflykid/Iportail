@@ -84,7 +84,7 @@ export function appliquerApparence(mode = 'automatique', auto, meteo) {
 }
 
 // Options du dock : taille des icônes, agrandissement au survol, masquage automatique (le dock reste visible en mode modification).
-export function appliquerDock(o = {}) {
+function appliquerDock(o = {}) {
   document.body.dataset.dock = ['petit', 'moyen', 'grand'].includes(o.taille) ? o.taille : 'moyen';
   document.body.classList.toggle('dock-sans-zoom', o.agrandir === false);
   document.body.classList.toggle('dock-masque', o.masquer === true);
@@ -154,7 +154,7 @@ export function peintureFond(fond) {
   if (fond?.mode === 'degrade') return `linear-gradient(145deg, ${fond.couleur}, ${fond.couleurFin})`;
   return fond?.chemin ? `url("${fond.chemin}")` : 'none';
 }
-export const flouFondPx = (fond) => Math.round((fond?.flou ?? 0) * 24 / 100);
+const flouFondPx = (fond) => Math.round((fond?.flou ?? 0) * 24 / 100);
 
 export function peindreApercuFond(couche, fond, { sombre, luminosite = 1 } = {}) {
   const chemin = fond.chemin || fond.repli;

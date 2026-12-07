@@ -1,6 +1,6 @@
 import { creerTransportPrive } from './destinations.js';
 import { creerLecteurDsm } from './synology-native.js';
-import { clientBrut, configurerSecret, ouvrirService, LIMITE_JSON } from './http.js';
+import { clientBrut, configurerSecret, ouvrirService } from './http.js';
 import { lireStockageSynology } from '../../supervision/synology.js';
 import { compteur, liste, valeur, ipPublique } from './mesures.js';
 

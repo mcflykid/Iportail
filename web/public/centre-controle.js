@@ -37,7 +37,7 @@ const icone = (cle) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true',
 
 // ---------- Mise en forme des données (fonctions pures, testées) ----------
 // « Ne pas déranger » = le silence programmé des notifications (réglage alertesPortail.silence, le même que Réglages > Notifications).
-export function etatSilence(disposition) {
+function etatSilence(disposition) {
   const s = disposition?.reglages?.alertesPortail?.silence;
   if (!s || typeof s !== 'object') return null;
   const debut = s.debut ?? '22:00', fin = s.fin ?? '07:00';
