@@ -84,7 +84,16 @@ try {
           }
           await page.locator('#dock [data-systeme="reglages"]').click();
           const reglages = page.locator('#reglages[open]');
-          await reglages.locator('.compte-portail').click();
+          // Échec rare non reproduit (les Réglages ne s’ouvrent pas) : relever l’état pour en trouver la cause.
+          await reglages.locator('.compte-portail').click().catch(async (erreur) => {
+            console.log('État à l’échec', moteur, width, colorScheme, await page.evaluate(() => JSON.stringify({
+              body: document.body.className,
+              dialogues: [...document.querySelectorAll('dialog[open]')].map(d => d.id || d.className),
+              menu: Boolean(document.querySelector('.menu-contextuel')),
+              editeur: Boolean(document.querySelector('link[href*="editeur.css"]')),
+            })));
+            throw erreur;
+          });
           await reglages.getByRole('button', { name: 'Coffre et transfert' }).click();
           const coffre = reglages.locator('.coffre-transfert');
           const verifier = coffre.getByRole('button', { name: 'Vérifier le fichier' });
