@@ -137,7 +137,7 @@ Chaque lot : captures avant/après (clair/sombre, 430, 768, 1280), recette navig
 
 **Décision révisée** : la taille de page passe à 1 élément jusqu’à 900 px de hauteur (avant 740) car les lignes iOS sont plus hautes (≥ 40 px) ; la décision « consultation sans défilement » est conservée.
 
-**À arbitrer par Jérémie** : conserver la pagination (iPad sans défilement) ou passer à des listes qui défilent comme dans iOS ? Recommandation : conserver pour les apps de consultation (décision existante), défilement pour Fichiers/Actualités.
+**À arbitrer par le propriétaire** : conserver la pagination (iPad sans défilement) ou passer à des listes qui défilent comme dans iOS ? Recommandation : conserver pour les apps de consultation (décision existante), défilement pour Fichiers/Actualités.
 
 ## 6. Limites
 
