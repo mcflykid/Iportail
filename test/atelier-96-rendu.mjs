@@ -149,7 +149,8 @@ try {
     await pause(100);
     assert.deepEqual(await etats(), [true, true, true, false]);
     await evaluer(`recette.appliquerAccessibilite({ choixVisiteur: { animations: false, contraste: false, transparenceReduite: false } })`);
-    assert.deepEqual(await etats(), [false, false, false, false]);
+    // La réduction de transparence demandée par le système reste suivie, comme sur iOS.
+    assert.deepEqual(await etats(), [false, false, true, false]);
     await media(false, false, false);
 
     const commande = `[...document.querySelectorAll('dialog[open] input[role=switch]')]`;
@@ -160,7 +161,7 @@ try {
         assert.deepEqual(await etats(), [0, 1, 2, 3].map((n) => n === i));
         if (i === 1 || i === 2) {
           const styles = await evaluer(`[...document.querySelectorAll('${cartes.map((id) => id + ' .carte').join(',')}')]
-            .map(c => { const s = getComputedStyle(c); return [s.backgroundColor, s.borderTopWidth, s.backdropFilter]; })`);
+            .map(c => { const s = getComputedStyle(c); return [s.backgroundColor, Math.round(parseFloat(s.borderTopWidth) * (c.currentCSSZoom ?? 1)) + 'px', s.backdropFilter]; })`);
           assert.equal(styles.length, 4);
           assert.equal(styles[0][0], 'rgb(32, 87, 157)');
           assert.equal(styles[2][0], sombre ? 'rgb(15, 15, 16)' : 'rgb(24, 24, 27)');
@@ -171,26 +172,33 @@ try {
           }
         }
       }
+      // Sans fenêtre au premier plan, Chromium n’affiche aucun contour de focus : on le simule.
+      await envoyer('Emulation.setFocusEmulationEnabled', { enabled: true });
       await evaluer(`recette.appliquerAccessibilite({ animations: true, contraste: true, transparenceReduite: true, gras: true,
-        choixVisiteur: { etiquettesIO: true } }); recette.bouton.focus();`);
+        choixVisiteur: { etiquettesIO: true } }); recette.bouton.focus({ focusVisible: true });`);
       assert.deepEqual(await etats(), [true, true, true, true]);
       const styles = await evaluer(`(() => {
         const dock = getComputedStyle(document.querySelector('#dock'));
         const biblio = getComputedStyle(document.querySelector('.bibliotheque'));
         const feuille = getComputedStyle(document.querySelector('.connexion-carte'));
         const banniere = getComputedStyle(document.querySelector('.notification-banniere'));
-        return [dock.backgroundColor, biblio.backgroundColor, feuille.borderTopWidth, banniere.borderTopWidth,
-          banniere.animationName, recette.bouton.matches(':focus-visible'), getComputedStyle(recette.bouton).outlineWidth];
+        // Sous zoom, un trait est calé sur un pixel entier de l’écran : on le ramène à la taille affichée.
+        const affiche = (n, valeur) => Math.round(parseFloat(valeur) * (n.currentCSSZoom ?? 1)) + 'px';
+        return [dock.backgroundColor, biblio.backgroundColor,
+          affiche(document.querySelector('.connexion-carte'), feuille.borderTopWidth),
+          affiche(document.querySelector('.notification-banniere'), banniere.borderTopWidth),
+          banniere.animationName, recette.bouton.matches(':focus-visible'),
+          affiche(recette.bouton, getComputedStyle(recette.bouton).outlineWidth)];
       })()`);
       assert.deepEqual(styles, [sombre ? 'rgb(11, 11, 31)' : 'rgb(219, 227, 236)',
-        sombre ? 'rgb(68, 68, 70)' : 'rgb(100, 100, 102)', '1px', '1px', 'nexus-fondu-entree', true, '3px']);
+        sombre ? 'rgb(68, 68, 70)' : 'rgb(100, 100, 102)', '1px', '1px', 'none', true, '2px']);   // contour de 3 px sous un zoom de 0,7
       await evaluer("document.querySelector('#ecran').hidden = true; document.querySelector('.notification-banniere').style.display = \"none\"; window.scrollTo(0,0)");
       await pause(300);
       await capturer(sombre ? 'atelier-sombre' : 'atelier-clair');
       await evaluer("document.querySelector('#ecran').hidden = false; document.querySelector('.notification-banniere').style.removeProperty('display')");
     }
 
-    await dimensions(756, 920);
+    await dimensions(1150, 920);
     await evaluer("recette.admin.ouvrir('accessibilite')");
     await evaluer(`${commande}.find(i => i.parentElement.textContent === 'Étiquettes I/O').click()`);
     assert.equal((await etats())[3], true);
@@ -200,11 +208,11 @@ try {
     await evaluer("recette.admin.ouvrir('texte')");
     await evaluer(`${commande}.find(i => i.parentElement.textContent === 'Réduire la transparence').click()`);
     assert.deepEqual(await etats(), [true, true, true, true]);
-    for (const [taille, ligne, recherche] of [[85, 49, 38], [92, 50, 40], [100, 52, 44], [115, 54, 48], [140, 63, 68]]) {
+    // La barre latérale compacte garde des lignes de même hauteur ; seule la recherche suit la taille du texte.
+    for (const [taille, recherche] of [[85, 34], [92, 36], [100, 40], [115, 43], [140, 61]]) {
       const mesures = await evaluer(`(() => {
-        const select = document.querySelector('.taille-texte-controles select');
-        select.value = '${taille}'; select.dispatchEvent(new Event('change'));
         const range = document.querySelector('.taille-texte-controles input');
+        range.value = '${taille}'; range.dispatchEvent(new Event('input'));
         const ligne = document.querySelector('.ios-liste-col [data-destination=general]');
         const picto = ligne.querySelector('.ios-pict');
         const texte = ligne.querySelector('.ios-texte');
@@ -212,7 +220,7 @@ try {
           Math.round(document.querySelector('.ios-recherche-cadre').getBoundingClientRect().height),
           picto.offsetWidth, picto.offsetHeight, texte.getBoundingClientRect().top >= picto.getBoundingClientRect().bottom];
       })()`);
-      assert.deepEqual(mesures, [String(taille), ligne, recherche, 28, 28, taille === 140]);
+      assert.deepEqual(mesures, [String(taille), 40, recherche, 28, 28, false]);
     }
     const mouvement = await evaluer(`(() => {
       const zone = document.querySelector('#pages');
@@ -239,22 +247,24 @@ try {
     await capturer('reglages-accessibilite');
     await evaluer("recette.admin.ouvrir('apparence')");
     const nuit = await evaluer(`(() => {
-      const options = document.querySelector('[aria-label="Options d’apparence"]');
-      if (options) { options.value = 'soleil'; options.dispatchEvent(new Event('change')); }
-      else document.querySelector('label:has(.ios-switch) .ios-switch').click();
+      const auto = document.querySelector('[aria-label="Automatique"]');
+      if (!auto.checked) auto.click();
+      document.querySelector('[data-destination="programme-soleil"]').click();
       const r = recette.modele.reglages;
       const DateReelle = Date;
       window.Date = class extends DateReelle { constructor(...args) { super(...(args.length ? args : ['2026-11-24T20:00:00Z'])); } };
       recette.appliquerFond(r, recette.modele);
       window.Date = DateReelle;
       return [r.apparence, r.apparenceAuto.mode, document.body.classList.contains('sombre'),
-        document.querySelector('.ios-mode-sombre img').getAttribute('src')];
+        document.querySelector('.ios-mode-sombre .ios-apercu-fond').style.backgroundImage];
     })()`);
     assert.deepEqual(nuit.slice(0, 3), ['automatique', 'soleil', true]);
-    assert.match(nuit[3], /ardoise\.webp$/);
+    assert.match(nuit[3], /ardoise\.webp/);
     await pause(320);
     assert.match(await evaluer("getComputedStyle(document.querySelector('#fond')).backgroundImage"), /ardoise\.webp/);
 
+    // Le repli suit le système : on le fixe en clair pour ne pas dépendre du réglage de la machine.
+    await envoyer('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
     const themesPublics = await evaluer(`(async () => {
       const d = recette.publicModele;
       const { appliquerApparence } = await import('/app/affichage.js');
@@ -281,12 +291,12 @@ try {
       const visiteur = recette.ouvrirVisiteur();
       const animation = visiteur.getAnimations().find(a => a.effect.target === visiteur);
       visiteur.querySelector('.visiteur-navigation [data-destination=accessibilite]').click();
-      return animation?.effect.getKeyframes().map(({ opacity, transform }) => [opacity, transform]);
+      return Boolean(animation);
     })()`);
-    assert.deepEqual(images, [['0', null], ['1', null]]);
+    assert.equal(images, false, '« Réduire les animations » ouvre le panneau sans animation');
     const visiteur = await evaluer(`(() => {
-      const select = document.querySelector('.taille-texte-controles select');
-      select.value = '115'; select.dispatchEvent(new Event('change'));
+      const curseur = document.querySelector('.taille-texte-controles input');
+      curseur.value = '115'; curseur.dispatchEvent(new Event('input'));
       const i = ${commande}.find(i => i.parentElement.textContent === 'Réduire la transparence');
       i.click();
       const enregistre = JSON.parse(localStorage.getItem('nexus-reglages-visiteur')).accessibilite;
