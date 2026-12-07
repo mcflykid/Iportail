@@ -142,7 +142,7 @@ export function creerCatalogue({ ligne, groupe, rafraichir, ouvrirPlacement, fer
   }
 
   function nouvelles(entrees, ouvrir) {
-    const ordonnees = [...entrees].sort((a, b) => Number(Boolean(b.nouveautes?.length)) - Number(Boolean(a.nouveautes?.length))
+    const ordonnees = entrees.toSorted((a, b) => Number(Boolean(b.nouveautes?.length)) - Number(Boolean(a.nouveautes?.length))
       || a.nom.localeCompare(b.nom, 'fr'));
     return [el('p', { classe: 'ios-pied cat-intro', texte: 'Les nouvelles versions des apps arrivent avec les mises à jour d’Iportail.' }),
       groupe('Versions livrées', ordonnees.flatMap((e) => [ligneApp(e, ouvrir, version(e)),

@@ -5,7 +5,7 @@ import { el } from '/app/dom.js';
 
 const CHEMIN = 'prive/atelier3d/imprimante/renommer';
 const SAISIE = 'RENOMMER';
-export const LONGUEUR_NOM = 64;
+const LONGUEUR_NOM = 64;
 
 const RESULTATS = {
   acceptee: 'Nom modifié et confirmé par le catalogue Anycubic.',
@@ -16,7 +16,7 @@ const RESULTATS = {
 };
 
 /** Nom proposé tel que le lecteur l’acceptera : sans espaces autour, de 1 à 64 caractères. */
-export function nomPropose(texte) {
+function nomPropose(texte) {
   const nom = String(texte ?? '').normalize('NFC').trim();
   return nom.length >= 1 && nom.length <= LONGUEUR_NOM && !/\p{C}/u.test(nom) ? nom : null;
 }

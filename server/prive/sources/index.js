@@ -406,7 +406,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     initialiser: () => lecteurEnedisCourant()?.initialiser(),
     actualiser: () => lecteurEnedisCourant()?.actualiser(),
   });
-  const energieMaison = dossierDonnees && creerEnergieMaison({ dossier: dossierDonnees, env, coffre,
+  const energieMaison = dossierDonnees && creerEnergieMaison({ dossier: dossierDonnees, coffre,
     // Consommation de la maison par Linky, quand l’accès natif est configuré.
     lireConsoMaison: async () => {
       const d = await lecteurEnedisCourant()?.();

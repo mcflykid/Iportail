@@ -231,7 +231,7 @@ export function creerEntretien(lireCible, autorise) {
       el('div', { classe: 'atelier3d-actions' }, fait, modifier, retirer, guide),
       historique.length > 0 && el('details', { classe: 'atelier3d-entretien-historique' },
         el('summary', { texte: 'Historique des interventions' }),
-        el('ol', {}, [...historique].reverse().map(evenement => el('li', {},
+        el('ol', {}, historique.toReversed().map(evenement => el('li', {},
           el('time', { datetime: evenement.jour, texte: DATE.format(new Date(evenement.jour + 'T00:00:00Z')) }),
           Number.isFinite(evenement.heures) && el('span', { texte: quantite(evenement.heures, 'h') }),
           Number.isFinite(evenement.kg) && el('span', { texte: quantite(evenement.kg, 'kg') }),

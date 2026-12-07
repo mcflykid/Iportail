@@ -1,7 +1,7 @@
 // Consignes de l’Atelier 3D (chauffe, ventilation, éclairage, vitesse), séparées du rendu pour être testées sans navigateur.
 // Une seule cible par commande, comme l’ordre de projet du constructeur. Aucune borne n’est inventée.
 
-export const ACTION_CHAUFFE = 'chauffer';
+const ACTION_CHAUFFE = 'chauffer';
 export const ACTION_VENTILATION = 'ventiler';
 export const ACTION_ECLAIRAGE = 'eclairer';
 export const ACTION_VITESSE = 'regler-vitesse';
@@ -11,22 +11,22 @@ export const CIBLES_CHAUFFE = {
   plateau: { libelle: 'Plateau', champLimite: 'target_hotbed_temp', bouton: 'Préchauffer le plateau' },
 };
 
-export const CIBLES_VENTILATION = {
+const CIBLES_VENTILATION = {
   piece: { libelle: 'Ventilateur de pièce', champLimite: 'fan_speed_pct', bouton: 'Régler le ventilateur de pièce' },
   auxiliaire: { libelle: 'Ventilateur auxiliaire', champLimite: 'aux_fan_speed_pct', bouton: 'Régler le ventilateur auxiliaire' },
   caisson: { libelle: 'Ventilateur de caisson', champLimite: 'box_fan_level', bouton: 'Régler le ventilateur de caisson' },
 };
 
-export const CIBLES_ECLAIRAGE = {
+const CIBLES_ECLAIRAGE = {
   lumiere: { libelle: 'Éclairage', champLimite: 'light_status' },
 };
 
-export const CIBLES_VITESSE = {
+const CIBLES_VITESSE = {
   mode: { libelle: 'Mode de vitesse', champLimite: 'print_speed_mode' },
 };
 
 // Interrupteur : deux boutons à valeur fixe au lieu d’un champ ; l’état affiché vient du relevé MQTT.
-export const ETATS_ECLAIRAGE = { allume: 'allumé', eteint: 'éteint' };
+const ETATS_ECLAIRAGE = { allume: 'allumé', eteint: 'éteint' };
 
 // masquerInconnues : un ventilateur jamais relevé n’est pas proposé ; une chauffe sans borne reste
 // visible avec « Limite inconnue » pour expliquer pourquoi l’envoi est bloqué.
@@ -105,8 +105,6 @@ export function limiteConsigne(resultat, action, cible) {
   return Array.isArray(paire) && paire.length === 2 && paire.every(Number.isSafeInteger) &&
     paire[0] >= 0 && paire[0] <= paire[1] ? paire : null;
 }
-
-export const limiteChauffe = (resultat, cible) => limiteConsigne(resultat, ACTION_CHAUFFE, cible);
 
 /** Saisie stricte : chiffres seuls, courte, convertie en entier. */
 export function valeurChauffe(texte) {

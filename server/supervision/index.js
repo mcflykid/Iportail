@@ -179,35 +179,28 @@ export function creerSupervision({
     const suffixe = manuel ? '/manuel/' + moment + '/' + maintenant : '';
     const aliasNexus = routeBilan ?? 'bilan';
     if (acheminement) {
-      const nasLignes = () => {
+      const id = 'bilan/synology/' + creneau + suffixe;
+      if (acheminement(typeBilan, 'info', maintenant, optionsBilan({ groupeBilan: 'synology' })).alias && !stockage.trouverEnvoi(id)) {
         const raid = mesures.nas_raid === 0 ? 'sain' : mesures.nas_raid === 1 ? 'dégradé' : null;
-        return [
+        const lignes = [
+          mesures.nas_volume != null && 'Volume · ' + mesures.nas_volume + ' %',
+          mesures.t_synology != null && 'Température · ' + mesures.t_synology + ' °C',
           raid && 'Stockage · ' + raid,
           mesures.nas_count != null && 'Disques · ' + mesures.nas_count + ' détecté(s)',
           mesures.nas_smb != null && 'Partages SMB · ' + (mesures.nas_smb === 1 ? 'en ligne' : 'indisponibles'),
           mesures.nas_maj != null && 'DSM · ' + (mesures.nas_maj === 1 ? 'mise à jour disponible' : 'à jour'),
         ].filter(Boolean);
-      };
-      const bilansEquipements = [
-        ['synology', 'Synology', [['Volume', 'nas_volume', '%'], ['Température', 't_synology', '°C']], nasLignes],
-      ];
-      for (const [groupeBilan, nom, champs, supplements] of bilansEquipements) {
-        if (!acheminement(typeBilan, 'info', maintenant, optionsBilan({ groupeBilan })).alias) continue;
-        const id = 'bilan/' + groupeBilan + '/' + creneau + suffixe;
-        if (stockage.trouverEnvoi(id)) continue;
         // Pas de bilan vide : sans mesure ni indicateur NAS, rien n’est envoyé.
-        const lignes = [...champs.flatMap(([libelle, champ, unite]) => mesures[champ] == null ? [] : [
-          libelle + ' · ' + mesures[champ] + ' ' + unite,
-        ]), ...supplements()];
-        if (!lignes.length) continue;
-        let image = null;
-        if (preparerBilan) {
-          try {
-            image = imageBilanEquipement(groupeBilan, { texte: entete, moment, historique: historiqueBilan() });
-            if (image.length > 262144) image = null;
-          } catch { image = null; }
+        if (lignes.length) {
+          let image = null;
+          if (preparerBilan) {
+            try {
+              image = imageBilanEquipement('synology', { texte: entete, moment, historique: historiqueBilan() });
+              if (image.length > 262144) image = null;
+            } catch { image = null; }
+          }
+          stockage.ajouterEnvoi(id, 'bilan-synology-' + moment, ['Bilan Synology · ' + creneau, ...lignes].join('\n').slice(0, 1800), date, null, image);
         }
-        stockage.ajouterEnvoi(id, 'bilan-' + groupeBilan + '-' + moment, ['Bilan ' + nom + ' · ' + creneau, ...lignes].join('\n').slice(0, 1800), date, null, image);
       }
     }
     if (!nexus) return;
