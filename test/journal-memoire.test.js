@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { creerJournalDemarrage } from '../server/journal-technique.js';
-import { creerSuiviMemoire, sitesPrincipaux } from '../server/journal-memoire.js';
+import { creerSuiviMemoire, demarrerEchantillonnage, sitesPrincipaux } from '../server/journal-memoire.js';
 
 const MO = 1024 * 1024;
 
@@ -43,4 +43,15 @@ test('les sites sont cumulés par ligne du projet, sans chemin absolu', () => {
     noeud('node:internal/y', 4, 5 * MO),
   ]);
   assert.deepEqual(sitesPrincipaux(profil, 'file:///app/'), ['server/a.js:10 50 Mo', 'node 5 Mo']);
+});
+
+test('l’échantillonnage se coupe par réglage et son échec ne bloque pas le suivi', async () => {
+  let connexions = 0;
+  class SessionRefusee { connect() { connexions++; throw new Error('inspecteur indisponible'); } }
+  const coupe = await demarrerEchantillonnage({ IPORTAIL_PROFIL_MEMOIRE: '0' }, SessionRefusee);
+  assert.deepEqual(await coupe(), []);
+  assert.equal(connexions, 0);
+  const refuse = await demarrerEchantillonnage({}, SessionRefusee);
+  assert.deepEqual(await refuse(), []);
+  assert.equal(connexions, 1);
 });

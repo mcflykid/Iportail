@@ -21,9 +21,11 @@ export function sitesPrincipaux(profil, racine = RACINE, nombre = 5) {
 }
 
 // L'échantillonnage ne garde que les objets encore en mémoire, pour un coût très faible.
-async function demarrerEchantillonnage() {
+// IPORTAIL_PROFIL_MEMOIRE=0 le coupe : les tailles restent journalisées, sans les lignes de code.
+export async function demarrerEchantillonnage(env = process.env, Inspecteur = Session) {
+  if (env.IPORTAIL_PROFIL_MEMOIRE === '0') return async () => [];
   try {
-    const session = new Session();
+    const session = new Inspecteur();
     session.connect();
     await session.post('HeapProfiler.enable');
     await session.post('HeapProfiler.startSampling', { samplingInterval: 512 * 1024 });
