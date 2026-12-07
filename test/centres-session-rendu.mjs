@@ -63,7 +63,10 @@ try {
         await page.evaluate(() => dispatchEvent(new Event('session-expiree')));
         await page.locator('body.session-ouverte').waitFor({ state: 'detached' });
       } finally { relacher(); }
-      await page.waitForLoadState('networkidle');
+      // Les deux scripts retenus arrivent maintenant : on attend leur fin, puis le temps qu’ils s’exécutent.
+      // Le calme réseau complet n’est pas garanti dans un délai donné.
+      for (const script of scripts) await (await (await script).response()).finished();
+      await page.waitForTimeout(1000);
       assert.equal(await page.locator('#bouton-centre-controle').count(), 0);
       assert.equal(await page.locator('#bouton-notifications').count(), 0);
       assert.equal(requetesNotif.length, 0);
