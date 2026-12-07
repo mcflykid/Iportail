@@ -927,8 +927,7 @@ export function creerHistoriqueMini(cartes) {
     if (etat.fermer) (k >= 0 ? fermer : courbe?.curseur)?.focus({ preventScroll: true });
   }
 
-  auNettoyage(cacher);
-  return { equiper, memoriser, restaurer };
+  return { equiper, memoriser, restaurer, cacher };
 }
 
 function statsPrivees(w, it) {
@@ -974,6 +973,8 @@ function statsPrivees(w, it) {
   if (petit) noeud.classList.add('stats-petit');
   if (petit && ['cpu', 'memoire', 'reseau'].includes(metadonnees.suffixe)) noeud.classList.add('supervision-compacte');
   let historique;
+  // Un seul nettoyage par widget : l’historique est recréé à chaque actualisation.
+  auNettoyage(() => historique?.cacher());
   async function maj(lire) {
     try {
       const d = await lire();
@@ -1066,6 +1067,7 @@ function statsPrivees(w, it) {
       etat.textContent = 'Supervision indisponible.';
       if (autres) autres.hidden = true;
       graphique.replaceChildren(); legende.replaceChildren(); resume.replaceChildren(); tableau.replaceChildren(); cartes.replaceChildren();
+      historique?.cacher();
       historique = null;
       noeud.classList.add('hors-ligne');
     }

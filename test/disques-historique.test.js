@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import * as widgets from '../web/public/widgets.js';
 
 class Noeud extends EventTarget {
@@ -101,4 +102,19 @@ test('deux séries de quatre points partagent le détail et le repère au survol
   }
   nouveau.restaurer(sauvegarde);
   assert.equal(nouvellesCartes.enfants[0].enfants[1].textContent, 'Disque A : 13 °C');
+});
+
+test('recréer les mini-courbes à chaque actualisation n’accumule aucun nettoyage', async (t) => {
+  const { creerGroupeMinuteurs } = await import('../web/public/dom.js');
+  globalThis.document = { createElement: () => new Noeud(), createElementNS: () => new Noeud() };
+  t.after(() => { delete globalThis.document; });
+  const groupe = creerGroupeMinuteurs();
+  const ajouts = t.mock.method(Set.prototype, 'add');
+  groupe.construire(() => { for (let i = 0; i < 5; i++) widgets.creerHistoriqueMini(new Noeud()); });
+  const nombre = ajouts.mock.callCount();
+  ajouts.mock.restore();
+  assert.equal(nombre, 0);
+  // Le widget porte lui-même l’unique nettoyage, hors de la fonction d’actualisation.
+  const source = await readFile(new URL('../web/public/widgets.js', import.meta.url), 'utf8');
+  assert.match(source, /let historique;\n[^\n]*\n  auNettoyage\(\(\) => historique\?\.cacher\(\)\);\n  async function maj/);
 });
