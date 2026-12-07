@@ -6,12 +6,21 @@ const description = (n, nom) => contenu(enfant(n, nom), true).trim();
 const baseXml = (n, base) => n?.attrs['xml:base'] ? urlPublique(n.attrs['xml:base'], base)?.href : base;
 // Les chargeurs paresseux gardent la vraie adresse dans data-* et un espace réservé dans src.
 const ATTRIBUTS_IMAGE = ['data-lazy-src', 'data-src', 'data-original', 'src', 'data-srcset', 'srcset'];
+// srcset : la plus grande variante jusqu’à 1 600 px de large (une densité x compte pour 800 px), sinon la plus petite.
+function choisirSrcset(valeur) {
+  const variantes = valeur.split(/,\s+/).map((v) => {
+    const [adresse, descripteur = '1x'] = v.trim().split(/\s+/);
+    const n = Number.parseFloat(descripteur);
+    return { adresse, largeur: descripteur.endsWith('w') ? n : n * 800 };
+  }).filter(({ adresse, largeur }) => adresse && Number.isFinite(largeur));
+  variantes.sort((a, b) => a.largeur - b.largeur);
+  return (variantes.findLast(({ largeur }) => largeur <= 1600) ?? variantes[0])?.adresse;
+}
 function adresseImg(attrs, base) {
   // Un pixel de suivi (1 × 1) n’illustre pas l’article.
   if ([attrs.width, attrs.height].some((v) => /^\s*[01](?:px)?\s*$/.test(v ?? ''))) return null;
   for (const nom of ATTRIBUTS_IMAGE) {
-    // srcset : la première adresse de la liste « url largeur, url largeur ».
-    const valeur = nom.endsWith('srcset') ? attrs[nom]?.split(',')[0].trim().split(/\s+/)[0] : attrs[nom];
+    const valeur = nom.endsWith('srcset') && attrs[nom] ? choisirSrcset(attrs[nom]) : attrs[nom];
     const url = urlPublique(valeur, base);
     if (url) return url.href;
   }
