@@ -189,6 +189,9 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
 .atelier3d-file-attente .atelier3d-impressions { margin-block: .75rem; }
 .atelier3d-fenetre button:not(.trait-accueil):not(.fenetre-capsule):not(.fenetre-commande),
 .atelier3d-contenu :is(input, select) { min-block-size: max(2.75rem, var(--cible-tactile, 44px)); }
+/* Safari (WebKit) ignore la hauteur minimale d’un menu déroulant natif et le réduit à une ligne de texte :
+   une hauteur explicite, qui suit la taille du texte, garde la cible tactile de 44 px (#438). */
+:is(.atelier3d-fenetre, .atelier3d-contenu) select:not([multiple], [size]) { block-size: max(2.75rem, var(--cible-tactile, 44px)); }
 .atelier3d-actions > :is(button, .atelier3d-telecharger), .atelier3d-carte button,
 .atelier3d-tuile-camera button, .atelier3d-pied button {
   min-inline-size: var(--cible-tactile, 44px);
