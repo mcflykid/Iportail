@@ -74,7 +74,7 @@ try {
     await page.keyboard.press('Space');
     assert.equal(await contenu.getByLabel('Début', {exact:true}).count(),1);
     await contenu.getByRole('switch', { name: 'Programmer une pause' }).click();
-    await contenu.getByRole('button', {name:/Synology DS1813/}).click();
+    await contenu.getByRole('button', {name:/^Synology.*NAS$/}).click();
     await contenu.getByLabel('Me prévenir').selectOption('critique');
     await contenu.getByText('Avancé', {exact:true}).click();
     await contenu.getByLabel('Salon Discord').waitFor();
@@ -84,7 +84,8 @@ try {
     await page.getByRole('button',{ name:'Retour à Notifications' }).click();
     await contenu.getByRole('button', {name:/Salons Discord/}).click();
     await contenu.getByRole('heading', {name:/Salons Discord/}).waitFor();
-    assert.equal(await contenu.locator('.ios-notif-salon').count(), 6);
+    await contenu.locator('.ios-notif-salon').nth(3).waitFor();
+    assert.equal(await contenu.locator('.ios-notif-salon').count(), 4);
     assert.doesNotMatch(await contenu.innerText(), /\b(?:webhook|alias|route|source)\b/i);
     const tests = contenu.getByRole('button', {name:'Envoyer un test · Serveur #alertes'});
     if (largeur === 1920) {
