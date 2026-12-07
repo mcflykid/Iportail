@@ -244,17 +244,16 @@ for (const moteur of [chromium, webkit]) {
           assert.equal(appels, 2, contexte + ' · relue après la préparation, une seule fois');
           await page.clock.fastForward(601_000);
           const carte = page.locator('.carte.historique').first();
-          const mention = carte.locator(verifierPied ? 'time.widget-releve' : 'header h3 .etat-releve-widget');
+          const mention = carte.locator('time.widget-releve');
           await mention.waitFor();
-          if (verifierPied) assert.equal(await mention.getAttribute('data-releve'), 'echec', contexte);
-          else assert.equal(await mention.textContent(), 'Échec', contexte);
-          const description = verifierPied ? 'Échec de collecte · Dernier relevé il y a 11 min' : 'Échec de collecte · relevé de il y a 11 min';
+          assert.equal(await mention.getAttribute('data-releve'), 'echec', contexte);
+          const description = 'Échec de collecte · Dernier relevé il y a 11 min';
           assert.equal(await carte.locator('.description-releve-widget').textContent(), description, contexte);
           assert.equal(await carte.locator('.chaleur i').count(), 52, contexte);
           assert.equal(await carte.locator('.chaleur-legende').isVisible(), true, contexte);
           assert.ok(await carte.evaluate(c => c.querySelector('.chaleur-legende').getBoundingClientRect().bottom
             <= c.querySelector('.chaleur').getBoundingClientRect().top + 1), contexte + ' · légende au-dessus de la grille');
-          assert.equal(await carte.locator('.widget-releve').count(), verifierPied ? 1 : 0, contexte);
+          assert.equal(await carte.locator('.widget-releve').count(), 1, contexte);
         }
         if (dossier) await page.locator('main').screenshot({ path: join(dossier, contexte + '.png') });
         assert.deepEqual(erreurs, [], contexte);
