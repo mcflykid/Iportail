@@ -38,7 +38,9 @@ await writeFile(join(dossier, 'disposition.json'), JSON.stringify(disposition));
 
 let code;
 const app = creerApplication({
-  dossierDonnees: dossier, env: { DEV: '1', EXIGER_2FA: '0', QBITTORRENT_USERNAME: secretServeur },
+  dossierDonnees: dossier, env: { DEV: '1', EXIGER_2FA: '0', QBITTORRENT_USERNAME: secretServeur,
+    // Seules les origines déclarées au serveur sont acceptées pour un service.
+    QBITTORRENT_URL_ORIGINES: 'http://essai.invalid:8080' },
   journal(message) {
     code ??= /Code d'installation .* : ([A-Z0-9-]+)$/.exec(message)?.[1];
     journaux.push(message);
@@ -128,7 +130,8 @@ try {
     await clic('#ios-groupes [data-destination="conteneurs"]');
     await clic(cible('ctr-qbittorrent'));
     const etat = `document.querySelector(${JSON.stringify(detail)})?.textContent`;
-    await attendre(`${etat}?.includes('Fourni par le serveur') && ${etat}?.includes('En marche')`);
+    // Un accès donné par l’environnement du serveur est repris dans le coffre au démarrage : il s’affiche « Défini », masqué.
+    await attendre(`[...document.querySelectorAll('${detail} button')].some(b => /^Utilisateur•+Défini$/.test(b.textContent)) && ${etat}?.includes('En marche')`);
     assert.doesNotMatch(await texte(detail), /Service \(API\)|Site de référence/);
     assert.ok((await texte(detail)).includes('Non défini'));
 
@@ -158,29 +161,44 @@ try {
     }
     await bouton('Mot de passe');
     await definir(feuille + ' input', secretSaisi);
+    // Modifier ou effacer une clé demande le mot de passe administrateur (compte fictif de la recette).
+    const confirmation = feuille + ' input[aria-label="Mot de passe administrateur"]';
+    await definir(confirmation, compte.motDePasse);
     await clic(feuille + ' button[type="submit"]');
     assert.equal(await evaluer(`document.querySelector('${feuille} input').value`), '');
     await attendre('!' + presence(feuille));
-    await attendre(`[...document.querySelectorAll('${detail} button')].some(b => b.textContent === 'Mot de passeDéfini')`);
+    await attendre(`[...document.querySelectorAll('${detail} button')].some(b => /^Mot de passe•+Défini$/.test(b.textContent))`);
     assert.ok(!(await evaluer('document.documentElement.outerHTML')).includes(secretSaisi));
     await bouton('Mot de passe');
     assert.equal(await evaluer(`document.querySelector('${feuille} input').value`), '');
+    await definir(confirmation, compte.motDePasse);
     await clic(feuille + ' .ios-acces-effacer');
     await attendre('!' + presence(feuille));
     await attendre(`[...document.querySelectorAll('${detail} button')].some(b => b.textContent === 'Mot de passeNon défini')`);
 
     await bouton('Adresse du service');
+    // Quand l’adresse change, le portail fait ressaisir les secrets qui partiraient vers elle.
+    const ressaisir = async () => {
+      await definir(feuille + ' .ios-acces-cles input', secretSaisi);
+      await definir(confirmation, compte.motDePasse);
+    };
     await definir(feuille + ' input', 'ftp://essai.invalid');
+    await ressaisir();
     await clic(feuille + ' button[type="submit"]');
-    await attendre(`document.querySelector('${feuille} [role=alert]')?.textContent === 'Impossible de modifier cet accès.'`);
+    await attendre(`document.querySelector('${feuille} [role=alert]')?.textContent === 'Adresse invalide (http ou https, sans identifiant)'`);
     await definir(feuille + ' input', 'http://essai.invalid:8080');
+    await ressaisir();
     await clic(feuille + ' button[type="submit"]');
     await attendre('!' + presence(feuille));
-    assert.ok((await texte(detail)).includes('http://essai.invalid:8080'));
+    // L’adresse enregistrée reste masquée tant qu’on ne demande pas à voir les informations.
+    await attendre(`[...document.querySelectorAll('${detail} button')].some(b => /^Adresse du service.*Défini$/.test(b.textContent))`);
+    assert.ok(!(await texte(detail)).includes('essai.invalid'));
     assert.deepEqual(postes.map(([chemin]) => chemin), Array(4).fill(cheminAcces + '/qbittorrent'));
     assert.ok(postes[0][1].champs.motdepasse === secretSaisi && Object.keys(postes[0][1].champs).length === 1);
-    assert.deepEqual(postes[1][1], { supprimer: ['motdepasse'] });
-    assert.deepEqual(postes[3][1], { champs: { url: 'http://essai.invalid:8080' } });
+    assert.ok(postes[0][1].motDePasse === compte.motDePasse && postes[1][1].motDePasse === compte.motDePasse);
+    assert.deepEqual(postes[1][1].supprimer, ['motdepasse']);
+    assert.deepEqual(Object.keys(postes[3][1].champs).sort(), ['url', 'utilisateur']);
+    assert.equal(postes[3][1].champs.url, 'http://essai.invalid:8080');
     const html = await evaluer('document.documentElement.outerHTML');
     assert.ok(!html.includes(secretSaisi) && !html.includes(secretServeur));
     assert.ok(!journaux.some((s) => s.includes(secretSaisi) || s.includes(secretServeur)));
@@ -204,12 +222,8 @@ try {
     await attendre(`!${presence(cible('catalogue-sonarr-essai'))} && ${presence(cible('app-imprimante'))}`);
     await clic(cible('app-imprimante'));
     await attendre(`${etat}?.includes('Accès à l’API')`);
-    await bouton('Source');
-    assert.deepEqual(await evaluer(`[...document.querySelector('${feuille} select').options].slice(1).map(o => o.value)`), ['natif', 'passerelle']);
-    await definir(feuille + ' select', 'natif');
-    await clic(feuille + ' button[type="submit"]');
-    await attendre('!' + presence(feuille));
-    assert.deepEqual(postes.at(-1), [cheminAcces + '/imprimante', { champs: { source: 'natif' } }]);
+    // L’imprimante ne propose plus de choix de source : seule son adresse se règle ici.
+    assert.ok(!(await texte(detail)).includes('Source'));
     await definir(nom, 'Imprimante essai');
     await changer(nom);
     await attendre(`document.querySelector('#reglages .ios-titre-barre')?.textContent === 'Imprimante essai'`);
