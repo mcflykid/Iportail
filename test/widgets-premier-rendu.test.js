@@ -133,7 +133,9 @@ test('une source privée rend son dernier relevé pendant la collecte en arrièr
   assert.equal(Date.now(), 1_030_001);
   const second = sources.lire('service', 'gluetun');
   assert.equal((await second).etat, 'ok');   // rendu immédiat depuis le cache
-  for (let i = 0; i < 50 && appels <= parCollecte; i++) await new Promise((resoudre) => setImmediate(resoudre));
+  // Le renouvellement lit d’abord la clé sur disque : sur une machine chargée, quelques tours de boucle ne suffisent pas.
+  // Seul Date est simulé : setTimeout attend réellement, au plus 2 s.
+  for (let i = 0; i < 200 && appels <= parCollecte; i++) await new Promise((resoudre) => setTimeout(resoudre, 10));
   assert.ok(appels > parCollecte, 'renouvellement lancé en fond');
 
   // Pendant le renouvellement, les autres widgets se partagent la valeur en cache sans nouvelle requête.
@@ -143,7 +145,7 @@ test('une source privée rend son dernier relevé pendant la collecte en arrièr
 
   reponse = { status: 'running', public_ip: '192.0.2.3', region: 'Fictif', country: 'France' };
   ouvrirPorte();
-  for (let i = 0; i < 50 && appels < 2 * parCollecte; i++) await new Promise((resoudre) => setImmediate(resoudre));
+  for (let i = 0; i < 200 && appels < 2 * parCollecte; i++) await new Promise((resoudre) => setTimeout(resoudre, 10));
   assert.equal(appels, 2 * parCollecte);
   t.mock.timers.tick(1);
   assert.equal((await sources.lire('service', 'gluetun')).valeurs.find((v) => v.libelle === 'IP publique')?.valeur, '192.0.2.3');

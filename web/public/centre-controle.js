@@ -1,6 +1,6 @@
 // Centre de contrôle façon iPadOS : une grille de tuiles de verre de plusieurs tailles, ouverte depuis la barre d'état
 // (bouton) ou par un glissement vers le bas depuis le coin supérieur droit. Plein écran sur iPad, panneau sur bureau
-// (maquette validée par le propriétaire le 1er décembre 2026, docs/superpowers/specs/2026-12-01-centre-controle-design.md).
+// (maquette validée par le propriétaire le 1er décembre 2026, docs/conception/2026-12-01-centre-controle-design.md).
 // Réservé à la session administrateur : tout passe par /admin/api/ (jamais par l'écoute publique) et les données ne quittent pas ce panneau.
 // Seules des routes déjà existantes sont utilisées ; aucune adresse IP n'est rendue.
 import { el, svg } from './dom.js';
