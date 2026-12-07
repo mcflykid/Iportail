@@ -154,10 +154,14 @@ try {
             assert.equal((await (await etatFige).json()).verrouillee, true);
           }
           if (width < 600) {
-            await ecran(page).evaluate((d) => {
-              d.dispatchEvent(Object.assign(new Event('touchstart'), { touches: [{ clientY: 400 }] }));
-              d.dispatchEvent(Object.assign(new Event('touchend'), { changedTouches: [{ clientY: 250 }] }));
+            // Seul un geste parti de la zone dédiée ouvre : un balayage ailleurs laisse le portail verrouillé.
+            const balayer = (cible) => ecran(page).locator(cible).evaluate((d) => {
+              d.dispatchEvent(Object.assign(new Event('touchstart', { bubbles: true }), { touches: [{ clientY: 400 }] }));
+              d.dispatchEvent(Object.assign(new Event('touchend', { bubbles: true }), { changedTouches: [{ clientY: 250 }] }));
             });
+            await balayer('.ev-etat');
+            await expect(ecran(page)).toBeVisible();
+            await balayer('.ev-aide-toucher');
           } else await page.keyboard.press('Enter');
           await expect(ecran(page)).toHaveCount(0);
           await expect(accueil(page)).toHaveClass(/session-ouverte/);
