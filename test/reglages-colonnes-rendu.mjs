@@ -64,7 +64,8 @@ try {
               const premier = groupe.querySelector(':scope > .ios-titre-groupe, :scope > .ios-liste');
               return { x: Math.round(left), haut: premier.getBoundingClientRect().top,
                 position: groupe.offsetTop, taille: groupe.offsetHeight, marge: parseFloat(getComputedStyle(groupe).marginBlockEnd),
-                titre: premier.classList.contains('ios-titre-groupe') };
+                titre: premier.classList.contains('ios-titre-groupe'),
+                cadre: [groupe.getBoundingClientRect().top, groupe.getBoundingClientRect().height] };
             }));
             const premiers = [...new Set(groupes.map((g) => g.x))].map((x) => groupes.find((g) => g.x === x));
             assert.equal(premiers.length, nombre, profil + ' · ' + rubrique);
@@ -74,9 +75,12 @@ try {
             if (nombre === 1) {
               for (let i = 1; i < groupes.length; i++) {
                 const precedent = groupes[i - 1];
-                assert.ok(Math.abs(precedent.marge - 22) <= 1, profil + ' · ' + rubrique + ' · marge basse');
-                const espace = groupes[i].position - precedent.position - precedent.taille;
-                assert.ok(Math.abs(espace - 22) <= 1, profil + ' · ' + rubrique + ' · espacement vertical de ' + espace + ' px');
+                // « Écran d’accueil et Dock » est resserré en colonne unique pour tenir sur l’écran.
+                const attendu = rubrique === 'accueil' ? 14 : 22;
+                assert.ok(Math.abs(precedent.marge - attendu) <= 1, profil + ' · ' + rubrique + ' · marge basse');
+                // Espace affiché, ramené à l’échelle de la fenêtre : sous WebKit, offsetTop et offsetHeight s’arrondissent mal.
+                const espace = (groupes[i].cadre[0] - precedent.cadre[0] - precedent.cadre[1]) * precedent.taille / precedent.cadre[1];
+                assert.ok(Math.abs(espace - attendu) <= 1, profil + ' · ' + rubrique + ' · espacement vertical de ' + espace + ' px');
               }
             } else {
               const ecart = Math.round(premiers[1].haut - premiers[0].haut);
