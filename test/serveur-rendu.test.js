@@ -271,6 +271,6 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     await app.arreterModules();
     app.admin.closeAllConnections();
     await new Promise((ok) => app.admin.close(ok));
-    await rm(dossier, { recursive: true, force: true });
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

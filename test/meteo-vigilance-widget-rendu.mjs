@@ -49,5 +49,5 @@ try {
   await navigateur?.close();
   application?.admin.close();
   application?.fermer?.();
-  await rm(dossier, { recursive: true, force: true });
+  await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

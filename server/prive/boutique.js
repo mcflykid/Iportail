@@ -128,7 +128,7 @@ export function creerBoutique({ dossier, coffre, acces, privees, journal = () =>
   function ancien(id) {
     const [nom, categorie] = CONNUS[id] ?? [id, 'Infrastructure'];
     return { id, nom, categorie: familleDe(id, categorie), nature: natureDe(id), icone: iconeLocale(id), description: id === 'conteneur' ? 'Mesures de fonctionnement du conteneur.' : 'Intégration du portail.',
-      tailles: id === 'freebox' ? formatsAppareil(id) : FORMATS_SERVICES[id] ?? (id === 'conteneur' ? [[2, 2]] : [[4, 2]]),
+      tailles: id === 'freebox' ? formatsAppareil(id) : FORMATS_SERVICES[id] ?? (['conteneur', 'crossseed'].includes(id) ? [[2, 2]] : [[4, 2]]),
       historique: true, ajout: SERVICES_PRIVES.includes(id) || id === 'conteneur',
       ...apercuRiche(id), exemple: id === 'conteneur' ? [['CPU', 12, '%'], ['RAM', 256_000_000, 'o']] : [['État', 'En ligne'], ['Mesure', 24]] };
   }

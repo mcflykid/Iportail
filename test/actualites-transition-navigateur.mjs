@@ -18,7 +18,8 @@ const vignette = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADE
 const date = new Date().toISOString();
 const articles = Array.from({ length: 48 }, (_, index) => ({
   id: String(index), titre: 'Rivage ' + index, source: 'Journal fictif', sourceId: 'journal',
-  date, texte: 'Observation fictive du rivage.', imageId: index % 2 === 0 ? imageId : undefined,
+  date, texte: 'Observation fictive du rivage.\n\nDeuxième paragraphe fourni par le flux.',
+  lien: 'https://journal.example/articles/' + index, imageId: index % 2 === 0 ? imageId : undefined,
 }));
 const api = '/admin/api/prive/actualites/';
 const premierePage = {
@@ -63,8 +64,10 @@ async function verifierParcoursDepuisAccueil(navigateur) {
         await page.goto(adresse + '/admin/');
         const lanceur = page.locator('#pages [data-page-id="recette"] [data-systeme="actualites"]');
         await expect(lanceur).toBeVisible();
-        await lanceur.focus();
-        await expect(lanceur).toBeFocused();
+        await expect(async () => {
+          await lanceur.focus();
+          assert.equal(await lanceur.evaluate((n) => n === document.activeElement), true);
+        }).toPass({ timeout: 5000 });
         await page.keyboard.press('Enter');
 
         const dialogue = page.locator('.actualites-fenetre[open]');
@@ -83,6 +86,24 @@ async function verifierParcoursDepuisAccueil(navigateur) {
         await page.keyboard.press('Escape');
         await expect(dialogue).toHaveCount(0);
         await expect(lanceur).toBeFocused();
+        await expect.poll(() => lanceur.evaluate((n) => {
+          const style = getComputedStyle(n);
+          return [style.outlineStyle, style.boxShadow];
+        })).toEqual(['none', 'none']);
+        await lanceur.click();
+        await expect(titre).toBeFocused();
+        if (mode === 'plein-ecran') {
+          await dialogue.locator('.trait-accueil').click();
+        } else {
+          await dialogue.locator('.commandes-flottantes').hover();
+          await dialogue.getByRole('button', { name: 'Afficher les commandes de la fenêtre' }).click();
+          await dialogue.getByRole('button', { name: 'Fermer', exact: true }).click();
+        }
+        await expect(dialogue).toHaveCount(0);
+        await expect.poll(() => lanceur.evaluate((n) => {
+          const style = getComputedStyle(n);
+          return [style.outlineStyle, style.boxShadow];
+        })).toEqual(['none', 'none']);
         console.log(moteur, mode, 'Actualités · focus rendu au lanceur');
       } finally {
         await contexte.close();
@@ -91,7 +112,7 @@ async function verifierParcoursDepuisAccueil(navigateur) {
   } finally {
     await application?.arreterModules?.();
     if (application?.admin.listening) await new Promise((ok) => application.admin.close(ok));
-    await rm(dossier, { recursive: true, force: true });
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
 
@@ -168,6 +189,18 @@ try {
           assert.equal(listeInitiale.articles.length, 24);
           await expect(app.locator('[data-article]')).toHaveCount(24);
           await expect(app.locator('[data-article="0"]')).toBeVisible();
+          for (const id of [0, 1]) {
+            const actions = app.locator(`[data-actions-article="${id}"]`);
+            const panneau = app.locator(`#actualites-actions-${id}`);
+            await actions.click();
+            await expect(panneau).toBeVisible();
+            const commande = await actions.boundingBox();
+            const menu = await panneau.boundingBox();
+            assert.ok(menu.y >= commande.y + commande.height && menu.height <= 120,
+              'le menu reste compact sous le bouton de la carte');
+            await actions.press('Escape');
+            await expect(panneau).toBeHidden();
+          }
           if (await ouvrirRubriques.isVisible()) await ouvrirRubriques.click();
           const filtre = app.getByRole('button', { name: 'Nature', exact: true });
           await filtre.click();
@@ -193,6 +226,9 @@ try {
             else await page.keyboard.press('Enter');
             const lecteur = app.locator('.actualites-lecteur');
             await expect(lecteur.getByRole('heading', { name: 'Rivage ' + id })).toBeFocused();
+            await expect(lecteur.getByText('Deuxième paragraphe fourni par le flux.')).toBeVisible();
+            await expect(lecteur.getByRole('link', { name: /Ouvrir l’original/ }))
+              .toHaveAttribute('href', 'https://journal.example/articles/' + id);
             if (id % 2 === 0) await expect.poll(() => lecteur.locator('img').evaluate((n) => n.naturalWidth)).toBeGreaterThan(0);
             else await expect(lecteur.locator('img')).toHaveCount(0);
             await expect(page.locator('html[data-transition-actualites]')).toHaveCount(0);

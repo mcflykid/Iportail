@@ -391,10 +391,11 @@ function raccourcisDeLApp(systeme, source) {
   return [];
 }
 
-async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
+async function ouvrirReglages({ edition = false, actionInitiale, page, source } = {}) {
   if (enEdition || ouvertureEnCours || verrouillageEnCours || verrouServeur) return;
   if (page?.section === 'reseau') { void ouvrirFreeboxPortail('Réseau'); return; }   // ancien lien : la page Réseau est dans Freebox
   if (!edition && !page && restaurerFenetre('reglages')) return;
+  const depuisDock = Boolean(source?.closest('#dock'));
   ouvertureEnCours = true;
   try {
     if (!(await sessionActive())) { if (!verrouServeur) ouvrirModeVisiteur(ouvrirReglages); return; }
@@ -437,6 +438,10 @@ async function ouvrirReglages({ edition = false, actionInitiale, page } = {}) {
         privees = Boolean(visibles);
         if (masquerPrivees) fermerFenetresPrivees();
         appliquerReglages(); afficher();
+        if (depuisDock && document.documentElement.dataset.entree === 'clavier'
+          && [document.body, document.getElementById('pages')].includes(document.activeElement)) {
+          document.querySelector('#dock [data-systeme="reglages"]')?.focus({ preventScroll: true });
+        }
         if (brouillonEdition) avis('Un brouillon reste disponible dans l’éditeur de l’accueil.');
       },
       verrouiller: (retourReglages, expiree) => {
@@ -607,7 +612,7 @@ async function demarrer() {
       }
       return;
     }
-    if (bouton.dataset.systeme === 'reglages') { ouvrirReglages(); return; }
+    if (bouton.dataset.systeme === 'reglages') { ouvrirReglages({ source: bouton }); return; }
     if (bouton.dataset.systeme === 'actualites') {
       const autorise = () => deverrouille && !enEdition && !verrouillageEnCours;
       const prive = autorise();

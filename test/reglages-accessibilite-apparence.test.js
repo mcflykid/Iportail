@@ -30,10 +30,38 @@ test('la réfraction du panneau Verre se compose avec le filtre du fond', { skip
       };
     })()`;
     const normal = await evaluer(styles);
-    const contexte = await evaluer(`JSON.stringify({ classes: document.body.className,
-      medias: ['(prefers-reduced-transparency: reduce)', '(prefers-contrast: more)', '(forced-colors: active)'].map((m) => matchMedia(m).matches),
-      filtre: CSS.supports('filter', 'url("verre-apercu.svg#refraction")') })`);
-    assert.match(normal.refraction, /verre-apercu\.svg#refraction/, contexte);
+    const filtreAttendu = /verre-apercu\.svg#refraction/;
+    if (!filtreAttendu.test(normal.refraction)) {
+      const diagnostic = await evaluer(`(() => {
+        const chemin = '/admin/app/fenetre-reglages.css';
+        const lien = document.querySelector('link[href="' + chemin + '"]');
+        const panneau = document.querySelector('.ios-verre-apercu');
+        return {
+          navigateur: navigator.userAgent,
+          feuilleReglages: {
+            chargee: Boolean(lien?.sheet),
+            contientRefraction: Array.from(lien?.sheet?.cssRules ?? [])
+              .some((regle) => regle.cssText.includes('--refraction-apercu')),
+            statutHttp: performance.getEntriesByName(location.origin + chemin).at(-1)?.responseStatus,
+          },
+          classes: {
+            transparenceReduite: document.body.classList.contains('transparence-reduite'),
+            contraste: document.body.classList.contains('contraste'),
+          },
+          medias: {
+            transparenceReduite: matchMedia('(prefers-reduced-transparency: reduce)').matches,
+            contraste: matchMedia('(prefers-contrast: more)').matches,
+            couleursForcees: matchMedia('(forced-colors: active)').matches,
+          },
+          support: {
+            filtreSvg: CSS.supports('filter', 'url("verre-apercu.svg#refraction")'),
+            melangeCouleurs: CSS.supports('background', 'color-mix(in srgb, white, transparent)'),
+          },
+          jetonRefraction: getComputedStyle(panneau).getPropertyValue('--refraction-apercu').trim(),
+        };
+      })()`);
+      assert.match(normal.refraction, filtreAttendu, JSON.stringify({ normal, ...diagnostic }));
+    }
     assert.match(normal.fond, /^brightness\([^)]+\) blur\([^)]+\)$/);
     const statut = await evaluer("fetch('/admin/app/verre-apercu.svg').then((r) => r.status)");
     assert.equal(statut, 200, 'la ressource du filtre est servie par le portail');

@@ -429,6 +429,7 @@ body[data-icones="sombre"] :where(#pages) .stats-axe { fill: #aaa; }
 .meteo-detail[data-ciel='neige'] { background: linear-gradient(180deg, #6f8caa 0%, #c6d5e6 100%); }
 @keyframes md-entree { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
 .md-defile { height: 100%; overflow-y: auto; padding: 28px max(16px, calc(50% - 360px)) 40px; display: flex; flex-direction: column; gap: 14px; }
+.md-defile:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .md-entete { text-align: center; padding: 18px 0 8px; }
 .md-ville { margin: 0; font-size: 30px; font-weight: 500; }
 .md-temp { font-size: 96px; font-weight: 200; line-height: 1.02; letter-spacing: -.03em; margin-left: .16em; }
@@ -1202,8 +1203,9 @@ body.reduire-animations .lumiere { transition: none; }
 .stats-mini { display: block; pointer-events: all; cursor: crosshair; }
 .stats-repere { stroke: rgb(255 255 255 / .55); stroke-width: 1; vector-effect: non-scaling-stroke; }
 /* La bulle de la petite courbe partage le repère des cartes, même en portrait réduit. */
-.stats-cartes > .stats-bulle { position: absolute; inset: auto 4px 4px; max-width: none; z-index: 2; display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border-radius: 10px; background: rgb(18 18 22 / .94); color: #fff; font-size: 12px; white-space: nowrap; pointer-events: none; box-shadow: 0 6px 20px rgb(0 0 0 / .4); }
-.stats-cartes > .stats-bulle-mini { overflow: visible; }
+.stats-cartes > .stats-bulle:not(.stats-bulle-mini) { position: absolute; inset: auto 4px 4px; max-width: none; z-index: 2; display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border-radius: 10px; background: rgb(18 18 22 / .94); color: #fff; font-size: 12px; white-space: nowrap; pointer-events: none; box-shadow: 0 6px 20px rgb(0 0 0 / .4); }
+.stats-bulle.stats-bulle-mini { position: fixed; inset: var(--stats-y, 0) auto auto var(--stats-x, 0);
+  max-width: min(320px, calc(100vw - 16px)); }
 .stats-bulle-mini:has(.stats-mini-fermer:not([hidden])) { padding-inline-end: 48px; }
 .stats-bulle-mini > span { white-space: normal; overflow-wrap: anywhere; }
 .stats-mini-fermer {
@@ -2972,13 +2974,13 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
   min-height: 44px;
 }
 .actualites-panneau-ligne:not([hidden]) {
-  inset-block: .4rem;
+  inset-block-start: calc(.4rem + 44px + .25rem);
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: .25rem;
   max-inline-size: calc(100% - .8rem);
-  padding: 2.9rem .35rem .35rem;
+  padding: .35rem;
 }
 .actualites-panneau-ligne button { min-height: 44px; }
 .actualites-visuel {
@@ -3419,6 +3421,7 @@ html:not([data-entree='pointeur']) .lumiere:focus-visible { outline: none; box-s
 /* Comme sur iPadOS : au retour d'une app (ou d'un widget) le focus clavier ne dessine aucun cadre sur l'accueil ; l'élément s'éclaircit simplement. */
 .app:focus-visible, .pile:focus-visible, .carte.cliquable:focus-visible,
 .element:is([data-type="widget"], [data-type="pile"]):focus-visible { outline: none; }
+body:not(.contraste, .edition) #ecran #pages .app:focus-visible { outline: none; box-shadow: none; }
 html:not([data-entree='pointeur']) :is(.app:focus-visible .tuile, .pile:focus-visible, .carte.cliquable:focus-visible) { filter: brightness(1.14); }
 /* Caméra : la fenêtre s'ouvre à moitié de l'ancienne taille ; le bouton plein écran met la caméra seule en plein écran (fond noir, image entière). */
 .camera-direct-scene:fullscreen { display: grid; place-items: center; border-radius: 0; background: #000; }
@@ -3442,6 +3445,15 @@ html:not([data-entree='pointeur']) :is(.app:focus-visible .tuile, .pile:focus-vi
 .actu-moyen .actu-lien { row-gap: 0; }
 .actu-moyen .actu-source { line-height: 1.05; }
 .actu-moyen .actu-titre { line-height: 1.12; }
+.actu-attente .actu-lien { grid-template-columns: minmax(0, 1fr); }
+.actu-attente :is(.actu-source, .actu-titre) {
+  border-radius: var(--rayon-pilule);
+  background: currentColor;
+  color: var(--texte-2);
+  opacity: .20;
+}
+.actu-attente .actu-source { inline-size: 40%; }
+.actu-attente .actu-titre { inline-size: 80%; }
 .actu-moyen .actu-lien:has(.actu-miniature) { grid-template-columns: minmax(0, 1fr) 25px; }
 .actu-moyen .actu-miniature { width: 25px; height: 25px; }
 .actu-petit .actu-lien:has(.actu-miniature) { grid-template-columns: minmax(0, 1fr); }

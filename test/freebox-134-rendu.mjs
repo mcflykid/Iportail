@@ -270,5 +270,5 @@ try {
   }
 } finally {
   await app.supervision.arreter();
-  await rm(dossier, { recursive: true, force: true });
+  await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

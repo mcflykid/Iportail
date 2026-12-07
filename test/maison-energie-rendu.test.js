@@ -337,6 +337,6 @@ test('Maison → Énergie garde la navigation fixe et des graphiques lisibles', 
   } finally {
     await navigateur?.fermer();
     await new Promise((resolve) => app.admin.close(resolve));
-    await rm(dossier, { recursive: true, force: true });
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

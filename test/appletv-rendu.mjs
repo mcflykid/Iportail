@@ -203,5 +203,5 @@ try {
   console.log('Recette Télécommande réussie dans les six formats et thèmes demandés.');
 } finally {
   await navigateur?.close();
-  await rm(dossier, { recursive: true, force: true });
+  await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

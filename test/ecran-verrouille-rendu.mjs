@@ -246,5 +246,5 @@ try {
     application.admin.close(resolve);
     application.admin.closeAllConnections();
   });
-  await rm(dossierDonnees, { recursive: true, force: true });
+  await rm(dossierDonnees, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

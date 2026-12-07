@@ -31,7 +31,7 @@ const executer = (fichier, env, argumentsNode = [], argumentsScript = []) => new
 
 test('une recette sans navigateur échoue, sauf saut explicite RECETTE_SANS_NAVIGATEUR=1 (code distinct), refusé si le navigateur est exigé', async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-navigateur-'));
-  t.after(() => rm(dossier, { recursive: true, force: true }));
+  t.after(() => rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const recette = join(dossier, 'exemple-rendu.mjs');
   const playwright = join(dossier, 'playwright-fictif.mjs');
   await writeFile(playwright, "export const chromium = 'moteur-fictif';\n");
@@ -100,7 +100,7 @@ const rendusAvecChromium = [
 for (const rendu of rendusAvecChromium) {
   test(`${rendu} signale l’absence de Chromium selon le mode`, async (t) => {
     const dossier = await mkdtemp(join(tmpdir(), 'iportail-rendu-sans-chromium-'));
-    t.after(() => rm(dossier, { recursive: true, force: true }));
+    t.after(() => rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
     const lancer = (extra = {}) => executer(join(racine, rendu), envPropre({
       HOME: dossier, IPORTAIL_SANS_NAVIGATEUR: '1', ...extra,
     }), ['--test', '--test-reporter=tap']);
@@ -126,7 +126,7 @@ test('le mode processus unique de Chromium n’est utilisé que sur demande', (t
 
 test('le lanceur classe les recettes et compte une recette ignorée comme un échec quand le navigateur est exigé', async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-lanceur-'));
-  t.after(() => rm(dossier, { recursive: true, force: true }));
+  t.after(() => rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const fichiers = [];
   for (const [nom, code] of [['reussie-rendu.mjs', 0], ['ignoree-rendu.mjs', CODE_IGNOREE], ['cassee-rendu.mjs', 3]]) {
     fichiers.push(join(dossier, nom));

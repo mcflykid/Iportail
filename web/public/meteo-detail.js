@@ -30,6 +30,19 @@ const ou = (v, suffixe) => (v === null || v === undefined ? '–' : v + suffixe)
 function noteUv(uv) { return uv === null || uv === undefined ? '' : uv < 3 ? 'Faible' : uv < 6 ? 'Modéré' : uv < 8 ? 'Élevé' : uv < 11 ? 'Très élevé' : 'Extrême'; }
 function noteVent(v) { return v === null || v === undefined ? '' : v < 12 ? 'Faible' : v < 30 ? 'Modéré' : v < 50 ? 'Fort' : 'Très fort'; }
 
+// Sous WebKit, le focus dans la région peut rester sans effet sur le défilement natif au clavier.
+export function defilerPrevisions(e) {
+  const zone = e.currentTarget;
+  if (e.target !== zone || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const maximum = zone.scrollHeight - zone.clientHeight;
+  if (maximum <= 1) return;
+  const page = Math.max(1, Math.floor(zone.clientHeight * 0.9));
+  const pas = { ArrowUp: -40, ArrowDown: 40, PageUp: -page, PageDown: page };
+  if (!Object.hasOwn(pas, e.key)) return;
+  e.preventDefault();
+  zone.scrollTop = Math.min(maximum, Math.max(0, zone.scrollTop + pas[e.key]));
+}
+
 // Animations propres à la fiche (entrée ou fermeture), en excluant les éventuelles boucles infinies.
 const animationsFinies = (fiche) => fiche.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
 
@@ -127,11 +140,12 @@ export function ouvrirDetailMeteo(m, options) {
 
   // Grand écran : prévisions horaires sur toute la largeur, puis les jours (gauche) et les cartes de détails (droite) qui se partagent la hauteur restante ;
   // petit écran : une seule colonne qui défile.
-  const defile = el('div', { classe: 'md-defile' }, entete,
+  const defile = el('div', { classe: 'md-defile', tabindex: 0, role: 'region', 'aria-label': 'Prévisions météo' }, entete,
     heures.length ? carte('Prévisions horaires', bandeau) : null,
     lignes.length ? carte(`Prévisions sur ${lignes.length} jour${lignes.length > 1 ? 's' : ''}`, el('ul', { classe: 'md-jours' }, lignes)) : null,
     disponible ? blocs : null,
     disponible ? el('p', { classe: 'md-source', texte: 'Données Open-Meteo (Météo-France)' }) : null);
+  defile.addEventListener('keydown', defilerPrevisions);
   const barre = el('header', { classe: 'detail-entete meteo-barre' });
   const fond = el('dialog', { id: 'meteo-detail', classe: 'meteo-detail', 'aria-label': 'Météo de ' + m.ville }, barre, defile);
   fond.dataset.ciel = ciel(m.code, m.jour);

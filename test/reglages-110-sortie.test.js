@@ -35,7 +35,7 @@ test('le saut de la recette n’a lieu qu’avec RECETTE_SANS_NAVIGATEUR=1, affi
 
 test('une erreur asynchrone pendant la recette donne une sortie non nulle', async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-110-sortie-'));
-  t.after(() => rm(dossier, { recursive: true, force: true }));
+  t.after(() => rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   // Faux navigateur qui ne répond jamais sur le tube DevTools : la recette rencontre « Délai Chromium ».
   const faux = join(dossier, 'faux-chromium.sh');
   await writeFile(faux, '#!/usr/bin/env node\nsetInterval(() => {}, 1000);\n');
