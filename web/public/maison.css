@@ -221,7 +221,7 @@ body.sombre .maison-feuille {
 }
 .maison-feuille-groupe {
   margin: 0; padding: 0; list-style: none; background: var(--feuille-groupe);
-  border: 1px solid var(--feuille-trait); border-radius: 16px;
+  border: 1px solid var(--feuille-trait); border-radius: var(--rayon-groupe);
 }
 .maison-feuille-groupe:empty { display: none; }
 .maison-feuille-groupe > :not(:first-child),
@@ -247,7 +247,7 @@ body.sombre .maison-feuille {
   background: var(--feuille-fond); color: inherit; font: inherit;
 }
 .maison-feuille input[type=number] { width: 5.8em; max-width: none; }
-.maison-feuille input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--feuille-bouton); }
+.maison-feuille input[type=checkbox]:not(.ios-switch) { width: 20px; height: 20px; accent-color: var(--feuille-bouton); }
 .maison-feuille input[aria-invalid=true] { border-color: var(--feuille-danger); }
 .maison-lampe-reglage label { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; flex: 1; min-width: 0; gap: 2px 10px; }
 .maison-lampe-reglage label span:first-child { font-weight: 600; }
@@ -267,6 +267,36 @@ body.sombre .maison-feuille {
 .maison-feuille :is(summary, button, input):focus-visible { outline: 2px solid var(--feuille-lien); outline-offset: -2px; }
 /* Bouton plein et cases cochées (remplies d'ambre) : l'anneau se trace à l'extérieur, sinon il se confondrait avec l'ambre. */
 .maison-feuille :is(.maison-enregistrer, input[type=checkbox]):focus-visible { outline-offset: 2px; }
+/* Apple Maison : bouton à côté des filtres des caméras, puis feuille avec interrupteur, code d'ajout et code QR. */
+.maison-cameras-barre { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; margin-bottom: 18px; }
+.maison-cameras-barre .maison-filtres-cameras { flex: 1 1 auto; margin: 0; }
+.maison-cameras-barre .maison-ouvrir-homekit { margin-inline-start: auto; }
+.maison-fenetre .maison-ouvrir-homekit[hidden] { display: none; }
+.maison-feuille .ios-switch { flex: none; }
+.maison-homekit-camera { display: grid; gap: 10px; }
+.maison-homekit :is(.maison-feuille-actions, .maison-action, form)[hidden] { display: none; }
+.maison-homekit-camera .maison-feuille-note { margin: 0 12px; }
+.maison-homekit-confirmation .maison-feuille-note { margin: 0; padding: 4px 12px 0; }
+.maison-homekit-danger { background: var(--feuille-danger); }
+.maison-homekit-alerte { color: var(--feuille-danger); }
+.maison-homekit-code {
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px;
+  padding: 14px; background: var(--feuille-groupe); border: 1px solid var(--feuille-trait); border-radius: var(--rayon-groupe);
+}
+.maison-homekit-code[hidden] { display: none; }
+.maison-homekit-qr { inline-size: min(176px, 60cqi); block-size: auto; border-radius: var(--ios-rayon-controle, var(--rayon-commande)); }
+.maison-homekit-texte { display: grid; gap: 6px; min-width: 0; }
+.maison-homekit-texte .maison-feuille-note { margin: 0; }
+.maison-homekit-chiffres {
+  margin: 0; font-size: 1.7em; font-weight: 700; letter-spacing: .08em;
+  font-variant-numeric: tabular-nums; text-align: center;
+}
+.maison-homekit-etapes { margin: 0; padding-inline-start: 1.3em; font-size: .9em; display: grid; gap: 4px; }
+@container (min-width: 440px) {
+  .maison-homekit-code { grid-template-columns: auto minmax(0, 1fr); justify-items: start; align-items: center; }
+  .maison-homekit-qr { inline-size: 168px; }
+  .maison-homekit-chiffres { text-align: start; }
+}
 @container (min-width: 440px) {
   .maison-lampe-reglage label { grid-template-columns: minmax(0, 1fr) 9em; }
   .maison-lampe-reglage input[type=text] { grid-area: 1 / 2 / span 2; }

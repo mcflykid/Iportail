@@ -136,14 +136,19 @@ export function creerProcessusGo2rtc({ binaire, sources, port = 1986, journal = 
 }
 
 // Les identifiants sont configurés côté serveur après vérification du rôle.
-export function creerGo2rtcPortail({ env = process.env, coffre, cameras, journal } = {}) {
-  if (env.GO2RTC_EMBARQUE !== '1') return null;
-  const sources = Object.fromEntries(cameras.map((nom) => {
+// Adresses RTSP autorisées des caméras demandées (coffre d'abord, puis environnement).
+export function sourcesRtspCameras({ env = process.env, coffre, cameras }) {
+  return Object.fromEntries(cameras.map((nom) => {
     if (!NOM.test(nom)) throw note(503);
     const cle = 'CAMERA_' + nom.toUpperCase() + '_RTSP';
     const adresse = coffre?.lire(cle) ?? env[cle];
     return [nom, origineAutorisee(env, cle, adresse, ['rtsp:', 'rtsps:'], coffre?.origineImportee?.(cle)) ? adresse : undefined];
   }).filter(([, adresse]) => adresse));
+}
+
+export function creerGo2rtcPortail({ env = process.env, coffre, cameras, journal } = {}) {
+  if (env.GO2RTC_EMBARQUE !== '1') return null;
+  const sources = sourcesRtspCameras({ env, coffre, cameras });
   if (!Object.keys(sources).length) return null;
   // Le binaire amont suit les réponses RTSP 301/302 et peut retransmettre les identifiants.
   // Ce chemin est réservé à la construction corrigée, sans repli sur le binaire amont.

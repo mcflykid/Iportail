@@ -12,6 +12,7 @@ import { formatDuree, DEMO_ENERGIE } from '/app/maison-energie.js';
 import { NAVIGATION_ENERGIE, vueEnergie } from './maison-energie.js';
 import { ouvrirReglagesMaison } from './maison-reglages.js';
 import { ouvrirFeuilleMaison } from './maison-feuille.js';
+import { lireHomekit, ouvrirFeuilleHomekit } from './maison-homekit.js';
 import { creerAccueil } from './maison-accueil.js';
 import { cameraWidget, fermerDirectCamera } from '/app/widgets.js';
 import { resumeAppleTv } from '/app/widgets-appareils.js';
@@ -754,8 +755,19 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
   addEventListener('modules-actifs', actualiserCameraImprimante, { signal: controle.signal });
   controle.signal.addEventListener('abort', () => cameraImprimante?.detruire(), { once: true });
 
+  // Apple Maison (HomeKit) : le bouton n'apparaît que si l'installation a réservé une adresse LAN au pont.
+  const boutonHomekit = el('button', { type: 'button', classe: 'maison-pastille maison-ouvrir-homekit', hidden: true,
+    'aria-haspopup': 'dialog', texte: 'Apple Maison', onclick: async (e) => {
+      const bouton = e.currentTarget;
+      const r = await lireHomekit();
+      if (r.ok && r.donnees?.disponible) ouvrirFeuilleHomekit(feuilles, { etat: r.donnees, retour: bouton });
+    } });
+  const barreCameras = el('div', { classe: 'maison-cameras-barre' }, filtresCameras, boutonHomekit);
   function afficherCameras() {
-    if (!panneauCameras.childElementCount) panneauCameras.append(filtresCameras, grilleCameras, statutCameras);
+    if (!panneauCameras.childElementCount) {
+      panneauCameras.append(barreCameras, grilleCameras, statutCameras);
+      if (!exemple) void lireHomekit().then((r) => { boutonHomekit.hidden = !(r.ok && r.donnees?.disponible); });
+    }
     rafraichirFiltresCameras();
     lire('cameras', 'camera/liste', Infinity, (d) => {
       listeCameras = [...d.cameras];
