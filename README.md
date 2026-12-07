@@ -115,13 +115,20 @@ cp iportail.env.exemple .env
 
 ## Iportail en images
 
-Les trois captures montrent une instance de démonstration en fonctionnement avec des données fictives.
+Captures d’une instance de démonstration, avec des données inventées (ville, titres, conteneurs). Elles se refont avec `node outils/captures-readme.mjs`.
 
-![Accueil sur tablette avec les widgets Horloge, Météo et Prochaines sorties et les raccourcis des apps](docs/captures/presentation/accueil-tablette.webp)
+![Accueil sur bureau en clair : horloge, météo, prochaines sorties, état des conteneurs Docker et raccourcis des apps](docs/images/accueil-bureau-clair.webp)
 
-![Calendrier sur tablette en mode sombre, ouvert sur l’agenda des prochaines sorties](docs/captures/presentation/calendrier-tablette.webp)
+![Accueil sur bureau en sombre, avec les mêmes widgets](docs/images/accueil-bureau-sombre.webp)
 
-![App Store sur téléphone avec le guide Iportail et le catalogue des apps](docs/captures/presentation/boutique-telephone.webp)
+![Calendrier sur tablette en clair, vue Mois avec les sorties à venir](docs/images/calendrier-tablette-clair.webp)
+
+![Réglages sur tablette en sombre, rubrique Apparence](docs/images/reglages-tablette-sombre.webp)
+
+<p>
+  <img src="docs/images/accueil-telephone-sombre.webp" width="260" alt="Accueil sur téléphone en sombre, widgets empilés sur une colonne">
+  <img src="docs/images/appstore-telephone-clair.webp" width="260" alt="App Store sur téléphone en clair, avec le guide à la une et le catalogue des apps">
+</p>
 
 [Crédits et références d’interface](docs/credits-interface.md)
 
