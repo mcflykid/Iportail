@@ -4,6 +4,8 @@ import { chmod, lstat, unlink } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import { connect } from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { creerJournalDemarrage } from './journal-technique.js';
+import paquet from '../package.json' with { type: 'json' };
 
 export const ENTETE_PROXY_DOCKER = 'x-iportail-docker-proxy';
 const LIMITE = 1024 * 1024;
@@ -124,16 +126,20 @@ async function libererAncienneSocket(chemin) {
   await unlink(chemin);
 }
 
+// Même journal technique que le portail : événement catalogué, avec l'action à vérifier.
+const signalerIndisponible = () => creerJournalDemarrage({ ...process.env, ROLE: 'prive' }, undefined, { version: paquet.version })
+  .evenement('docker_proxy_indisponible');
+
 async function demarrerProxy() {
   const chemin = '/docker-lecture/proxy.sock';
   try {
     await libererAncienneSocket(chemin);
     const serveur = creerProxyDocker({ socketMoteur: '/docker-moteur/docker.sock' });
     process.umask(0o007);
-    serveur.once('error', () => { console.error('[docker] Proxy indisponible.'); process.exit(1); });
+    serveur.once('error', () => { signalerIndisponible(); process.exit(1); });
     serveur.listen(chemin, () => { void chmod(chemin, 0o660).catch(() => serveur.close(() => process.exit(1))); });
     for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => serveur.close());
-  } catch { console.error('[docker] Proxy indisponible.'); process.exitCode = 1; }
+  } catch { signalerIndisponible(); process.exitCode = 1; }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) void demarrerProxy();

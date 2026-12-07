@@ -1239,3 +1239,11 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 @container detail (min-width: 420px) and (max-width: 759px) {
   .ios-taille-dock { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
 }
+
+/* Sessions actives (#594) : bouton « Révoquer » en capsule rouge discrète, cible tactile de 44 px. */
+.ios-fenetre .sessions-revoquer { flex: none; min-height: var(--cible-tactile, 44px); min-width: var(--cible-tactile, 44px); margin-inline-start: 8px;
+  padding: 4px 14px; border: 0; border-radius: 999px; background: color-mix(in srgb, #ff3b30 12%, transparent); color: #d70015;
+  font: inherit; font-weight: 600; cursor: pointer; }
+body.sombre .ios-fenetre .sessions-revoquer { background: color-mix(in srgb, #ff453a 20%, transparent); color: #ff6961; }
+.ios-fenetre .sessions-revoquer:hover { background: color-mix(in srgb, #ff3b30 20%, transparent); }
+.ios-fenetre .sessions-actives .ios-sous { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }

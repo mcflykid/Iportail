@@ -1,5 +1,5 @@
 import { surveillerMemoire } from './journal-memoire.js';
-import { creerJournalDemarrage, creerJournalWidgets, journalStandard } from './journal-technique.js';
+import { creerJournalDemarrage, creerJournalWidgets } from './journal-technique.js';
 import { cheminsDonnees, dossierDonneesConfigure, verifierRangementDemarrage } from './chemins-donnees.js';
 import { CADENCES } from '../web/public/cadences-sources.js';
 // Iportail : Node porte les deux écoutes et supervise les modules locaux.
@@ -125,8 +125,8 @@ export function creerApplication(opts = {}) {
     creerCoffre, creerAcces, creerEnvironnementPrive, ACCES, avecAppsServices,
   } = role === 'public' ? {} : charger('./prive/demarrage.js');
   const diagnostic = opts.diagnosticDemarrage ?? creerJournalDemarrage({ ...env, ROLE: roleDemande }, opts.journal, { version: versionExecution });
-  // Le processus Docker ne relaie que les événements techniques catalogués.
-  const journal = opts.journal || (opts.diagnosticDemarrage ? () => {} : journalStandard);
+  // Les messages libres d'Iportail passent par le journal technique : identifiant stable, niveau et valeurs expurgées.
+  const journal = opts.journal || ((message) => diagnostic.message(message));
   const tracerWidget = creerJournalWidgets({ detail: env.IPORTAIL_LOG_DETAIL === '1', journal,
     diagnostic: opts.diagnosticDemarrage ? diagnostic : null });
   const chemins = cheminsDonnees(dossierDonnees);
@@ -849,20 +849,28 @@ export function creerApplication(opts = {}) {
     const session = auth.session(req, { passif: true });
     return Boolean(session && !session.verrouillee);
   };
-  // Les réponses encore ouvertes appartiennent à leur session. Un verrou les ferme
-  // même si le relais amont est silencieux, sans affecter les autres sessions.
+  // Les réponses encore ouvertes appartiennent à leur session (par identifiant public). Un verrou ou une révocation
+  // les ferme même si le relais amont est silencieux, sans affecter les autres sessions.
   const reponsesPrivees = new Map();
-  const suivreReponsePrivee = (req, res, session) => {
+  const suivreReponsePrivee = (req, res, { id }) => {
     // Une réponse en attente peut ne pas avoir encore reçu sa socket.
     const transport = req.socket;
     if (typeof transport?.once !== 'function' || typeof res.once !== 'function') return;
-    const { jeton } = session;
-    const reponses = reponsesPrivees.get(jeton) ?? new Map();
-    reponsesPrivees.set(jeton, reponses);
+    const reponses = reponsesPrivees.get(id) ?? new Map();
+    reponsesPrivees.set(id, reponses);
     reponses.set(res, transport);
     surFermetureReponse(res, () => {
-      if (reponses.delete(res) && !reponses.size) reponsesPrivees.delete(jeton);
+      if (reponses.delete(res) && !reponses.size) reponsesPrivees.delete(id);
     });
+  };
+  const transportsSession = (id) => new Set(reponsesPrivees.get(id)?.values());
+  // Coupe les réponses privées d'une session révoquée. Un transport partagé avec la requête en cours
+  // n'est fermé qu'une fois sa réponse envoyée.
+  const couperSession = (id, req, res) => {
+    for (const transport of transportsSession(id)) {
+      if (transport === req.socket) res.once('finish', () => transport.destroy());
+      else transport.destroy();
+    }
   };
 
   // Mesure logique des fichiers du dossier de données, sans ouvrir leur contenu.
@@ -918,7 +926,7 @@ export function creerApplication(opts = {}) {
       if (req.headers.origin !== origineAdmin(req) || !egalSansFuite(req.headers['x-csrf'] || '', sessionReelle.csrf))
         return repondreErreur(res, 403);
       const verrouillee = changementVerrou === 'verrouiller';
-      const transports = verrouillee ? new Set(reponsesPrivees.get(sessionReelle.jeton)?.values()) : null;
+      const transports = verrouillee ? transportsSession(sessionReelle.id) : null;
       if (transports?.has(req.socket)) {
         // Le même transport ne peut pas couper la réponse privée antérieure
         // et confirmer le verrou. Le client peut recommencer sur une connexion neuve.
@@ -1066,8 +1074,7 @@ export function creerApplication(opts = {}) {
       }
       if (ok) {
         verrouConnexion.reussite(cle);
-        const nouvelle = auth.creerSession();
-        const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
+        const nouvelle = auth.creerSession(decrireConnexion(req, { proxyFiable, autorises }));
         noterConnexion('connexion', req, true, '', methode, repere);
         alerter('ok', req, methode);     // alerte de routine, selon Réglages > Notifications (inchangé)
         // Appareil ou navigateur inconnu depuis 30 jours : alerte immédiate détaillée, active par défaut (thème Sécurité).
@@ -1080,7 +1087,7 @@ export function creerApplication(opts = {}) {
           catch { /* l’alerte est une aide : elle ne bloque pas la connexion */ }
         }
         journal('[admin] connexion réussie');
-        return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': [
+        return repondreJson(res, 200, { ok: true, csrf: nouvelle.csrf }, { 'Set-Cookie': [
           cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }),
           cookieAppareil(appareil ?? undefined),                          // posé ou prolongé à chaque connexion réussie
           ...(repereConnu ? [] : [cookieRepere(repere)]),
@@ -1122,6 +1129,34 @@ export function creerApplication(opts = {}) {
     // Tout ce qui suit exige une session ; les écritures exigent en plus le jeton anti-CSRF.
     if (!s) return repondreErreur(res, 401);
     if (ecriture && !egalSansFuite(req.headers['x-csrf'] || '', s.csrf)) return repondreErreur(res, 403);
+
+    // Sessions actives : lecture et révocation réservées à une vraie session, origine exacte pour toute révocation.
+    const routeSessions = /^\/admin\/api\/prive\/securite\/sessions(?:\/([^/]*))?$/.exec(chemin);
+    if (routeSessions) {
+      const cache = { 'Cache-Control': 'private, no-store' };
+      if (!sessionReelle) return repondreErreur(res, 401);
+      const cible = routeSessions[1];
+      const methode = cible === undefined ? 'GET' : cible === 'revoquer-autres' ? 'POST' : /^[A-Za-z0-9_-]{16}$/.test(cible) ? 'DELETE' : null;
+      if (!methode) return repondreErreur(res, 404);
+      if (req.method !== methode) { res.setHeader('Allow', methode); return repondreErreur(res, 405); }
+      if (methode === 'GET') return repondreJson(res, 200, { sessions: auth.listerSessions(sessionReelle.id) }, cache);
+      if (req.headers.origin !== origineAdmin(req)) return repondreErreur(res, 403);
+      if (cible === 'revoquer-autres') {
+        const { fermees, enregistree } = auth.revoquerAutresSessions(sessionReelle.id);
+        if (!enregistree) journal('[admin] révocation appliquée mais non enregistrée sur disque');
+        for (const id of fermees) couperSession(id, req, res);
+        if (fermees.length) noterConnexion('reglage', req, true, `Sessions révoquées : ${fermees.length} autre${fermees.length > 1 ? 's' : ''}`);
+        return repondreJson(res, 200, { revoquees: fermees.length }, cache);
+      }
+      // La session courante se ferme par « Se déconnecter », jamais par révocation.
+      if (cible === sessionReelle.id) return repondreJson(res, 400, { erreur: 'Utilisez « Se déconnecter » pour cette session.' }, cache);
+      const fermee = auth.revoquerSession(cible);
+      if (!fermee) return repondreErreur(res, 404);
+      if (!fermee.enregistree) journal('[admin] révocation appliquée mais non enregistrée sur disque');
+      couperSession(fermee.id, req, res);
+      noterConnexion('reglage', req, true, 'Session révoquée : ' + [fermee.appareil, fermee.navigateur].filter(Boolean).join(', '));
+      return repondreJson(res, 200, { revoquees: 1 }, cache);
+    }
 
     // Catalogue des apps : lecture et opérations réservées à une vraie session administrateur (jamais l’accès local sans mot de passe).
     const routeCatalogue = /^\/admin\/api\/prive\/catalogue-apps(?:\/([a-z][a-z0-9-]*)\/(installer|activer|desactiver|desinstaller|supprimer-donnees))?$/.exec(chemin);
@@ -1906,9 +1941,8 @@ export function creerApplication(opts = {}) {
       const r = await surCalcul(res, () => auth.changer(c?.actuel, c?.nouveau));
       if (!r || res.writableEnded) return;
       if (!r.ok) { limiteurConnexion.echec('m:' + ip); return repondreJson(res, 400, { erreur: r.erreur }); }
-      const nouvelle = auth.creerSession();
-      const infos = auth.session({ headers: { cookie: auth.nomCookie + '=' + nouvelle.jeton } });
-      return repondreJson(res, 200, { ok: true, csrf: infos.csrf }, { 'Set-Cookie': cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }) });
+      const nouvelle = auth.creerSession(decrireConnexion(req, { proxyFiable, autorises }));
+      return repondreJson(res, 200, { ok: true, csrf: nouvelle.csrf }, { 'Set-Cookie': cookieSession(auth.nomCookie, nouvelle.jeton, { maxAgeS: nouvelle.maxAgeS, secure: cookieSecurise }) });
     }
     if (chemin === '/admin/api/disposition' && req.method === 'GET') {
       const disposition = stockage.lire();
@@ -2330,6 +2364,12 @@ function demarrerDirectement(env, diagnostic) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const diagnostic = creerJournalDemarrage(process.env, undefined, { version: paquet.version });
+  // Une erreur non rattrapée (ou une promesse rejetée sans traitement) devient un événement structuré et expurgé,
+  // au lieu de la pile brute de Node ; le processus s'arrête comme avant et Docker le relance.
+  process.on('uncaughtException', (erreur) => {
+    diagnostic.inattendue(erreur);
+    process.exit(1);
+  });
   try { demarrerDirectement(process.env, diagnostic); void surveillerMemoire(diagnostic); }
   catch (erreur) {
     diagnostic.echec(erreur);

@@ -1,7 +1,7 @@
 import { choixRythmeWidgets } from '/app/rafraichissement.js';
 import { LIMITE_ARCHIVE_COFFRE } from '/app/coffre-limites.js';
 import { estCompact } from '/app/seuils.js';
-import { journalConnexions } from './journal-connexions.js';
+import { dateRelative, journalConnexions, ORIGINES } from './journal-connexions.js';
 import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, libelleTailleTexte, memoriserAccessibilite, optionAccessibilite, raccourcisTouche, zoomEcran } from '/app/accessibilite.js';
 import { peindreApercuFond } from '/app/affichage.js';
 import { definirRegion, exemple as exempleRegion, LOCALES_FORMAT } from '/app/region.js';
@@ -23,14 +23,14 @@ import { ouvrirHistoriqueDepuisReglages } from './navigation-notifications.js';
 import { serviceSansDocker } from '/app/services-modele.js';
 import { creerCatalogue, PREFIXE_FICHE, filtrerCatalogue } from './catalogue-apps.js';
 
-const PARENTS = { motdepasse: 'securite', coffre: 'securite', credits: 'general', mentions: 'general', echeances: 'securite', airvpn: 'securite', pages: 'accueil' };
+const PARENTS = { motdepasse: 'securite', coffre: 'securite', sessions: 'securite', credits: 'general', mentions: 'general', echeances: 'securite', airvpn: 'securite', pages: 'accueil' };
 const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparence: 'Apparence',
   accueil: 'Écran d’accueil et Dock', multitache: 'Multitâche et fenêtres', recherche: 'Recherche',
   journal: 'Journal', notifications: 'Notifications', activite: 'Activité', securite: 'Compte et sécurité', apps: 'Apps',
   conteneurs: 'Conteneurs', pages: 'Pages',
   langue: 'Langue et région', reinitialisation: 'Réinitialiser',
   verre: 'Verre', programmation: 'Options d’apparence automatique', informations: 'Informations', credits: 'Crédits', mentions: 'Mentions légales', animation: 'Animation',
-  texte: 'Affichage et taille du texte', echeances: 'Accès et échéances', airvpn: 'AirVPN', motdepasse: 'Mot de passe', coffre: 'Coffre et transfert' };
+  texte: 'Affichage et taille du texte', echeances: 'Accès et échéances', airvpn: 'AirVPN', motdepasse: 'Mot de passe', coffre: 'Coffre et transfert', sessions: 'Sessions actives' };
 // Les anciennes sous-pages ouvrent leur rubrique depuis les liens directs.
 const ANCIENNES_PAGES = { informations: 'general', langue: 'general', reinitialisation: 'general', lisibilite: 'accessibilite', texte: 'accessibilite', animation: 'accessibilite', verre: 'apparence', programmation: 'apparence', dock: 'accueil' };
 const navigationPrincipale = (id) => PARENTS[id] ? navigationPrincipale(PARENTS[id]) : id;
@@ -40,7 +40,7 @@ const MOTS = { general: 'langue région date fuseau réinitialiser', accueil: 'i
   recherche: 'Spotlight suggestions recherches récentes',
   journal: 'connexions tentatives visites refus limitations sessions ip navigateur matériel localisation historique', notifications: 'Discord alerte supervision', apparence: 'clair sombre automatique programme horaires soleil verre flou icônes style teinte',
   echeances: 'renouvellement certificat jeton domaine accès', securite: 'compte mot de passe code connexion double authentification codes secours pages privées administrateur se déconnecter session coffre airvpn vpn',
-  motdepasse: 'changer demander code accès', coffre: 'export import sauvegarde phrase archive restaurer transfert' };
+  motdepasse: 'changer demander code accès', sessions: 'appareils navigateurs connectés révoquer déconnecter autres', coffre: 'export import sauvegarde phrase archive restaurer transfert' };
 
 function listeAlphabetique(entrees, nom, rendre) {
   const index = el('nav', { classe: 'ios-index', 'aria-label': 'Index alphabétique' });
@@ -1315,9 +1315,71 @@ export function creerFenetre(ctx) {
         'Double authentification : chaque code de secours ne sert qu’une fois, si vous perdez votre téléphone.'),
         groupe('Coffre et accès', [lienCoffre, lienPage(TITRES.echeances, 'echeances'),
           ...(sectionsPriveesVisibles() && moduleDisponible('airvpn') ? [lienPage(TITRES.airvpn, 'airvpn')] : [])]),
-        groupe('Session', [dureeSession(), el('button', { type: 'button', classe: 'ios-ligne compte-deconnexion rouge',
+        groupe('Session', [lienPage(TITRES.sessions, 'sessions', null, 'ordinateur', 'bleu'), dureeSession(), el('button', { type: 'button', classe: 'ios-ligne compte-deconnexion rouge',
           texte: 'Se déconnecter', onclick: (e) => deconnecter(e.currentTarget) })], 'Le serveur applique cette durée fixe.'),
       ];
+    },
+    // Sessions actives (#594) : « Cet appareil » d’abord, puis les autres, avec révocation confirmée.
+    // Le serveur ne fournit qu’une adresse abrégée et des libellés courts ; la session courante se ferme par « Se déconnecter ».
+    sessions() {
+      const zone = el('div', { classe: 'ios-bloc libre sessions-actives', 'aria-busy': 'true' },
+        el('p', { classe: 'ios-pied', texte: 'Chargement des sessions…' }));
+      const statut = el('p', { classe: 'ios-pied', role: 'status' });
+      const signaler = (texte, erreur = false) => { statut.textContent = texte; statut.classList.toggle('rouge', erreur); };
+      const pictSession = (s) => /iPhone|Téléphone/.test(s.appareil) ? 'telephone' : /iPad/.test(s.appareil) && !/Mac/.test(s.appareil) ? 'tablette' : 'ordinateur';
+      const details = (s) => [s.navigateur, ORIGINES[s.origine], s.ip, s.verrouillee ? 'Verrouillée' : ''].filter((t) => t && t !== 'Inconnu').join(' · ');
+      const nomSession = (s) => s.appareil && s.appareil !== 'Inconnu' ? s.appareil : 'Appareil inconnu';
+      async function revoquer(chemin, options, reussite) {
+        const r = await api(chemin, options);
+        if (!zone.isConnected) return;
+        if (!r.ok) { signaler(r.statut === 404 ? 'Cette session était déjà fermée.' : 'Révocation impossible. Réessayez.', r.statut !== 404); await charger(); return; }
+        signaler(reussite(r.donnees.revoquees));
+        await charger();
+        (zone.querySelector('.sessions-revoquer') ?? racine.querySelector('.ios-titre-barre'))?.focus({ preventScroll: true });
+      }
+      async function charger() {
+        const r = await api('prive/securite/sessions');
+        if (!zone.isConnected) return;
+        zone.removeAttribute('aria-busy');
+        if (!r.ok) {
+          zone.replaceChildren(groupe('Sessions', [ligne({ titre: 'Liste des sessions indisponible', valeur: 'Réessayer', accent: true,
+            onclick: () => { zone.setAttribute('aria-busy', 'true'); void charger(); } })]));
+          return;
+        }
+        const maintenant = Date.now();
+        const sessions = r.donnees.sessions;
+        const courante = sessions.find((s) => s.courante);
+        const autres = sessions.filter((s) => !s.courante);
+        const ligneSession = (s) => {
+          const nom = nomSession(s);
+          const bouton = s.courante ? null : el('button', { type: 'button', classe: 'sessions-revoquer rouge', texte: 'Révoquer',
+            'aria-label': `Révoquer la session ${nom}`, onclick: ({ currentTarget }) => confirmerAction({
+              titre: `Révoquer la session « ${nom} » ?`, source: currentTarget, rouge: true, libelle: 'Révoquer',
+              description: 'Cet appareil devra se reconnecter avec le mot de passe et le code. Cette session-ci reste ouverte.',
+              action: () => revoquer('prive/securite/sessions/' + encodeURIComponent(s.id), { method: 'DELETE' }, () => `Session « ${nom} » révoquée.`),
+            }) });
+          // La dernière activité ouvre le sous-titre, qui peut passer à la ligne : rien n’est tronqué sur téléphone.
+          const activite = s.courante ? 'Active maintenant' : 'Active ' + dateRelative(s.dernier, maintenant).replace(/^À/, 'à');
+          return ligne({ pict: pictSession(s), couleur: s.courante ? 'vert' : 'bleu', titre: nom,
+            sousTitre: [activite, details(s)].filter(Boolean).join(' · '), controle: bouton });
+        };
+        zone.replaceChildren(...[
+          courante ? groupe('Cet appareil', [ligneSession(courante)]) : null,
+          groupe('Autres sessions', autres.length ? [
+            ...autres.map(ligneSession),
+            ligne({ titre: 'Révoquer toutes les autres sessions', rouge: true, onclick: ({ currentTarget }) => confirmerAction({
+              titre: `Révoquer ${autres.length === 1 ? 'l’autre session' : 'les ' + autres.length + ' autres sessions'} ?`, source: currentTarget,
+              rouge: true, libelle: 'Tout révoquer',
+              description: 'Les autres appareils devront se reconnecter avec le mot de passe et le code. Cette session-ci reste ouverte.',
+              action: () => revoquer('prive/securite/sessions/revoquer-autres', { method: 'POST' },
+                (n) => n === 1 ? '1 session révoquée.' : `${n} sessions révoquées.`),
+            }) }),
+          ] : [ligne({ titre: 'Aucune autre session ouverte' })],
+          'Dernière activité, navigateur et provenance. Les adresses sont abrégées. Une session verrouillée reste ouverte jusqu’à sa révocation.'),
+        ].filter(Boolean));
+      }
+      void charger();
+      return [zone, statut];
     },
     motdepasse() {
       const actuel = el('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Mot de passe actuel', placeholder: 'Requis' });

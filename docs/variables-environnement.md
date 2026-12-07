@@ -12,6 +12,8 @@ Gardez dans la configuration du conteneur le choix de l’image, du rôle, des �
 | `DATA_DIR` | Dossier persistant. `/donnees` dans l’image et `data/runtime` en lancement Node. |
 | `IPORTAIL_RANGEMENT` | Vide par défaut. `v1` commande la [préparation du rangement via le profil facultatif](migration-volume.md#activation-commandée-au-démarrage) et exige un marqueur valide avant le démarrage privé. |
 | `NODE_ENV` | `production` dans l’image. Ce mode refuse l’accès sans mot de passe. |
+| `IPORTAIL_LOG_DETAIL` | Désactivé par défaut. `1` ajoute au [journal du conteneur](installation.md#consulter-les-journaux-du-conteneur) les étapes de niveau `DETAIL`, ainsi que les messages expurgés et les lignes de code d’une erreur inattendue. À retirer après le diagnostic. |
+| `IPORTAIL_LOG_FORMAT` | JSON par défaut, un objet par ligne. `texte` écrit les mêmes champs sur une ligne lisible. La rotation se règle dans la section `logging` du service, voir le [guide d’installation](installation.md#consulter-les-journaux-du-conteneur). |
 | `IPORTAIL_PROFIL_MEMOIRE` | Actif par défaut. Les alertes `memoire_haute` nomment les lignes de code qui retiennent la mémoire. `0` coupe cet échantillonnage, les tailles restent journalisées. |
 | `DEV` | `1` pour les essais locaux. Désactivé dans l’image. Avec ce réglage, les écoutes non précisées se lient à la boucle locale. |
 | `HOTE_ADMIN`, `PORT_ADMIN` | Adresse et port d’écoute administrateur. `0.0.0.0` sans `DEV`, `127.0.0.1` en développement et port 8081. Le port publié dépend de Compose ou du proxy. |
