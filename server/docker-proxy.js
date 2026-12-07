@@ -1,6 +1,5 @@
-// Point d’entrée du conteneur proxy. Seul ce processus ouvre la socket du moteur.
+// Proxy Docker en lecture : seul ce processus ouvre la socket du moteur.
 import { reunirSignaux } from './sources/annulation.js';
-import { statSync } from 'node:fs';
 import { chmod, lstat, unlink } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import { connect } from 'node:net';
@@ -131,33 +130,10 @@ async function libererAncienneSocket(chemin) {
 const signalerIndisponible = () => creerJournalDemarrage({ ...process.env, ROLE: 'prive' }, undefined, { version: paquet.version })
   .evenement('docker_proxy_indisponible');
 
-// Démarrage sans DOCKER_SOCKET_GID : lancé en root avec les seules capacités SETUID et SETGID, le proxy lit le groupe de la
-// socket du moteur puis passe définitivement en 1000:1000 avec ce seul groupe supplémentaire, avant d’ouvrir quoi que ce soit.
-// Après le changement d’utilisateur, le noyau retire toutes les capacités : le retour en root est vérifié impossible.
-// Lancé directement en 1000 (ancienne configuration avec group_add), il garde ses droits tels quels.
-export const UTILISATEUR_PROXY = 1000;
-export function abandonnerPrivileges(socketMoteur, processus = process, lire = statSync) {
-  if (processus.getuid() !== 0) return null;
-  const infos = lire(socketMoteur);
-  if (!infos.isSocket()) throw new Error('Socket du moteur absente');
-  const groupe = infos.gid;
-  processus.setgroups([groupe]);
-  processus.setgid(UTILISATEUR_PROXY);
-  processus.setuid(UTILISATEUR_PROXY);
-  let retour = false;
-  try { processus.setuid(0); retour = true; } catch { /* attendu : plus aucune capacité */ }
-  if (retour || processus.getuid() !== UTILISATEUR_PROXY || processus.geteuid() !== UTILISATEUR_PROXY
-    || processus.getgid() !== UTILISATEUR_PROXY || processus.getegid() !== UTILISATEUR_PROXY
-    || processus.getgroups().some((g) => g !== groupe && g !== UTILISATEUR_PROXY)) {
-    throw new Error('Abandon des privilèges incomplet');
-  }
-  return groupe;
-}
-
-async function demarrerProxy() {
-  const chemin = '/docker-lecture/proxy.sock';
+// Lancé par le superviseur (compte 1001, socket filtrée dans /run/iportail-docker) ou, dans une ancienne configuration,
+// comme conteneur séparé (socket filtrée dans le volume /docker-lecture).
+async function demarrerProxy(chemin = process.env.DOCKER_PROXY_SOCKET || '/docker-lecture/proxy.sock') {
   try {
-    abandonnerPrivileges('/docker-moteur/docker.sock');
     await libererAncienneSocket(chemin);
     const serveur = creerProxyDocker({ socketMoteur: '/docker-moteur/docker.sock' });
     process.umask(0o007);

@@ -1,13 +1,28 @@
 # Iportail : copiez ce fichier dans un dossier dédié, puis lancez docker compose up -d.
-# Ouvrez http://localhost:8081/admin/ sur l’hôte Docker et suivez l’assistant.
-# Le service proxy-docker (gardien Docker) lit l’état des conteneurs : lui seul monte la socket du moteur.
-# Options avancées (HTTPS, réseau existant, mesures de l’hôte, Fichiers) : une variable dans .env,
-# voir iportail.env.exemple. Depuis un clone, construire l’image : voir deploiement/developpement/.
+# Ouvrez http://localhost:8081/admin/ sur l’hôte Docker et suivez l’assistant (code d’installation : docker compose logs).
+# Un seul conteneur. La socket Docker n’y est lue que par un processus séparé, sous un autre compte (server/superviseur.js).
+# Options avancées (HTTPS, réseau existant, mesures de l’hôte, Fichiers) : une ligne dans .env, voir iportail.env.exemple.
+# Ne modifiez pas ce fichier : il change à chaque version.
 
 services:
   portail:
     restart: unless-stopped
     image: ghcr.io/mcflykid/iportail:0.2.42
+    init: true
+    # Démarre en root avec SETUID et SETGID seulement : le superviseur lance le portail (compte 1000) et le lecteur
+    # de Docker (compte 1001), qui perdent ces deux capacités en changeant de compte.
+    user: "0:0"
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=256m
+      - /run/iportail-docker:size=1m,uid=1001,gid=1002,mode=0750
     mem_limit: ${PORTAIL_MEM_LIMIT:-512m}
     env_file:
       - path: ./iportail.env
@@ -15,7 +30,6 @@ services:
     ports:
       - "127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}:8081"
     environment:
-      DOCKER_SOCKET: /docker-lecture/proxy.sock
       ROLE: unique
       NODE_ENV: production
       DATA_DIR: /donnees
@@ -25,39 +39,13 @@ services:
       ATELIER3D_COMMANDES: ${ATELIER3D_COMMANDES:-0}
     volumes:
       - donnees-portail:/donnees
-      - docker-lecture:/docker-lecture:ro
-  proxy-docker:
-    restart: unless-stopped
-    image: ghcr.io/mcflykid/iportail:0.2.42
-    command: ["node", "server/docker-proxy.js"]
-    # Démarre en root pour lire le groupe de la socket, puis passe en 1000:1000 avant toute lecture (server/docker-proxy.js).
-    user: "0:0"
-    network_mode: none
-    read_only: true
-    cap_drop:
-      - ALL
-    cap_add:
-      - SETUID
-      - SETGID
-    security_opt:
-      - no-new-privileges:true
-    healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - "if (process.getuid() === 0) { process.setgroups([]); process.setgid(1000); process.setuid(1000) } require('node:net').connect('/docker-lecture/proxy.sock').once('connect', () => process.exit(0)).once('error', () => process.exit(1))"
-      interval: 10s
-      timeout: 3s
-      retries: 3
-    volumes:
+      # Lecture de Docker, facultative : retirez ces lignes pour s’en passer.
       - type: bind
         source: /var/run/docker.sock
         target: /docker-moteur/docker.sock
         read_only: true
         bind:
           create_host_path: false
-      - docker-lecture:/docker-lecture
+
 volumes:
   donnees-portail:
-  docker-lecture:

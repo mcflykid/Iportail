@@ -77,15 +77,12 @@ jobs:
           export COMPOSE_FILE="$dossier/compose.yaml"
           compose() { docker compose -p iportail-qualification "$@"; }
           trap 'compose down -v' EXIT
-          # Parcours du README : un seul fichier, gardien Docker compris, sans variable à renseigner.
+          # Parcours du README : un seul fichier, un seul conteneur, lecture de Docker comprise, sans variable.
           compose up -d --no-build --pull never --wait --wait-timeout 90
-          test "$(compose ps --services --status running | sort | tr '\n' ' ')" = "portail proxy-docker "
-          # Le gardien a quitté root : processus principal en 1000:1000, plus aucune capacité.
-          pid=$(docker inspect --format '{{.State.Pid}}' "$(compose ps -q proxy-docker)")
-          grep -E '^(Uid|Gid):' "/proc/$pid/status"
-          awk '/^Uid:/ { exit !($2 == 1000 && $3 == 1000 && $4 == 1000 && $5 == 1000) }' "/proc/$pid/status"
-          awk '/^Gid:/ { exit !($2 == 1000 && $3 == 1000 && $4 == 1000 && $5 == 1000) }' "/proc/$pid/status"
-          awk '/^Cap(Prm|Eff):/ { if ($2 != "0000000000000000") exit 1 }' "/proc/$pid/status"
+          test "$(compose ps --services --status running | tr '\n' ' ')" = "portail "
+          # Comptes et capacités réels, puis preuve que l’identité du portail ne peut pas ouvrir la socket du moteur.
+          compose exec -T portail node outils/verifier-isolation-docker.mjs
+          compose logs --no-color portail | grep -q 'docker_lecture_active'
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import { execFileSync } from 'node:child_process';
@@ -107,7 +104,7 @@ jobs:
             { encoding: 'utf8' });
           assert.deepEqual(await lire('/health'), { ok: true });
           assert.equal((await lire('/admin/api/etat')).configure, false);
-          const code = compose('exec', '-T', 'portail', 'cat', '/donnees/code-installation').trim();
+          const code = compose('exec', '-T', '-u', '1000', 'portail', 'cat', '/donnees/code-installation').trim();
           const identifiants = { utilisateur: 'recette-compose', motDePasse: 'mot-de-passe-de-recette-compose' };
           const installation = await poster('installer', { code, ...identifiants, confirmationMotDePasse: identifiants.motDePasse });
           assert.equal(installation.status, 200);
@@ -129,3 +126,9 @@ jobs:
           assert.equal(conteneurs.demo, false);
           assert.ok(conteneurs.elements.some(({ nom }) => nom === 'iportail-qualification-portail-1'));
           JS
+          # Ancienne configuration forcée en 1000:1000 sans capacité : le portail démarre, la lecture de Docker est
+          # désactivée avec un avertissement, et le même volume reste lisible sans changement de droits.
+          printf 'services:\n  portail:\n    user: "1000:1000"\n    cap_add: !reset []\n' > "$RUNNER_TEMP/ancien.yaml"
+          COMPOSE_FILE="$COMPOSE_FILE:$RUNNER_TEMP/ancien.yaml" compose up -d --no-build --pull never --force-recreate --wait --wait-timeout 90
+          compose logs --no-color portail | grep -q 'docker_lecture_sans_root'
+          curl -fsS "http://127.0.0.1:$PORTAIL_PORT_ADMIN/admin/api/etat" | grep -q '"configure":true'

@@ -46,7 +46,7 @@ COPY web ./web
 COPY assets ./assets
 COPY data/disposition.defaut.json ./data/disposition.defaut.json
 COPY outils/importer-flux-go2rtc.mjs ./outils/
-COPY outils/atelier3d-certificats.mjs outils/diagnostic-installation.mjs ./outils/
+COPY outils/atelier3d-certificats.mjs outils/diagnostic-installation.mjs outils/verifier-isolation-docker.mjs ./outils/
 COPY outils/migrer-volume.mjs outils/sauvegarde-volume.mjs outils/coffre-portable.mjs outils/preparer-rangement.mjs outils/verifier-journal.mjs ./outils/
 
 # Contrôle des fichiers de l'image, en root avant de passer à l'utilisateur sans privilège.
@@ -54,13 +54,17 @@ COPY outils/verifier-image.mjs outils/etat-prive.mjs /tmp/
 # Les répertoires d'un contexte extrait sous umask 077 doivent rester traversables par le processus.
 RUN node /tmp/verifier-image.mjs /app && rm /tmp/verifier-image.mjs /tmp/etat-prive.mjs \
     && find /app -type d -exec chmod a+rx {} +
+# Lecture de Docker (server/superviseur.js) : la socket du moteur est montée dans /docker-moteur, que seul le groupe 1001
+# du proxy peut traverser ; la socket filtrée vit dans /run/iportail-docker (compte 1001, groupe 1002 partagé avec le portail).
+RUN install -d -o 0 -g 1001 -m 0750 /docker-moteur \
+    && install -d -o 1001 -g 1002 -m 0750 /run/iportail-docker
 
 USER 1000:1000
 RUN node --input-type=module -e "await import('./server/disposition.js')"
 EXPOSE 8081
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=10s \
-  CMD ["node", "-e", "const host=(process.env.HOTES_ADMIN||'').split(',').map(h=>h.trim()).find(Boolean); require('node:http').get({hostname:'127.0.0.1',port:process.env.PORT_ADMIN||8081,path:'/health',headers:host?{host}:{},signal:AbortSignal.timeout(4000)},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-CMD ["node", "server/index.js"]
+# Sans user ni capacité (ancienne configuration), le superviseur démarre le portail directement sous ce compte.
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=10s CMD ["node", "server/sante.js"]
+CMD ["node", "server/superviseur.js"]
 
 FROM ${NODE_BASE_IMAGE} AS sources-go2rtc
 COPY outils/telecharger-sources-go2rtc.mjs /telecharger-sources-go2rtc.mjs

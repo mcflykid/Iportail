@@ -38,9 +38,9 @@ test('la release fournit le Compose standard et un fichier complémentaire par o
   const standard = spawnSync(process.execPath, [outil.pathname, image, digest], { encoding: 'utf8' });
   assert.equal(standard.status, 0, standard.stderr);
   assert.equal(standard.stdout, compose);
-  // Le portail et le gardien Docker, actif par défaut, partagent l’image épinglée.
-  assert.equal(compose.split(image + '@' + digest).length - 1, 2);
-  assert.match(compose, /^  proxy-docker:$/m);
+  // Un seul service, sur l’image épinglée.
+  assert.equal(compose.split(image + '@' + digest).length - 1, 1);
+  assert.deepEqual([...compose.matchAll(/^  ([a-z][a-z0-9-]*):$/gm)].map(([, nom]) => nom), ['portail', 'donnees-portail']);
   // Le canal est gravé dans l’image publiée : le Compose ne le force pas.
   assert.doesNotMatch(compose, /IPORTAIL_CANAL/);
   // Plus aucune option à décommenter : le fichier de base reste intact d’une version à l’autre.
@@ -76,31 +76,24 @@ test('les fichiers publiés n’ont ni construction, ni image retirée, ni chemi
   }
 });
 
-const blocProxy = (texte) => texte.slice(texte.indexOf('  proxy-docker:\n'), texte.search(/^volumes:$/m));
-
-test('le gardien Docker publié garde exactement le durcissement du dépôt', async t => {
+test('le conteneur unique garde le durcissement et ne monte la socket du moteur qu’à son emplacement protégé', async t => {
   const dossier = await produireLot(t);
   const publie = await readFile(join(dossier, 'compose.yaml'), 'utf8');
   const depot = await readFile(new URL('../compose.yaml', import.meta.url), 'utf8');
-  const proxy = blocProxy(publie);
-  assert.equal(proxy, blocProxy(depot).replace(/^    image: ghcr\.io\/mcflykid\/iportail:.+$/m, `    image: "${image}@${digest}"`));
+  assert.equal(publie, depot.replace(/^    image: ghcr\.io\/mcflykid\/iportail:.+$/m, `    image: "${image}@${digest}"`));
   for (const ligne of [
-    /^    network_mode: none$/m, /^    read_only: true$/m, /^    cap_drop:\n      - ALL$/m,
+    /^    init: true$/m, /^    user: "0:0"$/m, /^    read_only: true$/m, /^    cap_drop:\n      - ALL$/m,
     /^    cap_add:\n      - SETUID\n      - SETGID\n    security_opt:$/m,
-    /^    security_opt:\n      - no-new-privileges:true$/m, /^    user: "0:0"$/m, /^    restart: unless-stopped$/m,
+    /^    security_opt:\n      - no-new-privileges:true$/m, /^    restart: unless-stopped$/m,
+    /^      - \/run\/iportail-docker:size=1m,uid=1001,gid=1002,mode=0750$/m,
     /^      - type: bind\n        source: \/var\/run\/docker\.sock\n        target: \/docker-moteur\/docker\.sock\n        read_only: true\n        bind:\n          create_host_path: false$/m,
-  ]) assert.match(proxy, ligne);
-  // Le contrôle de santé quitte root avant d’agir, comme le processus principal.
-  assert.match(proxy, /if \(process\.getuid\(\) === 0\) \{ process\.setgroups\(\[\]\); process\.setgid\(1000\); process\.setuid\(1000\) \}/);
-  assert.doesNotMatch(proxy, /^    (ports|networks|privileged|group_add|devices|pid|ipc):/m);
-  assert.deepEqual(proxy.match(/^    cap_add:\n((?: {6}- .+\n)+)/m)?.[1].split('\n').filter(Boolean).map((l) => l.trim()),
+  ]) assert.match(publie, ligne);
+  assert.doesNotMatch(publie, /^    (privileged|group_add|devices|pid|ipc|network_mode):/m);
+  assert.deepEqual(publie.match(/^    cap_add:\n((?: {6}- .+\n)+)/m)?.[1].split('\n').filter(Boolean).map((l) => l.trim()),
     ['- SETUID', '- SETGID'], 'aucune autre capacité');
-  // La socket du moteur n’est montée que dans le gardien ; le portail ne reçoit que la socket filtrée, en lecture seule.
+  // Le superviseur décide seul de DOCKER_SOCKET : le Compose ne le fixe pas.
+  assert.doesNotMatch(publie, /DOCKER_SOCKET|proxy-docker|docker-lecture/);
   assert.equal(publie.split('\n').filter((ligne) => ligne.includes('docker.sock')).length, 2);
-  const portail = publie.slice(0, publie.indexOf('  proxy-docker:\n'));
-  assert.doesNotMatch(portail, /docker\.sock|privileged|cap_add/);
-  assert.match(portail, /^      - docker-lecture:\/docker-lecture:ro$/m);
-  assert.match(portail, /DOCKER_SOCKET: \/docker-lecture\/proxy\.sock/);
 });
 
 test('le bloc du README est le compose.yaml du dépôt, épinglé sur la version du paquet', async () => {
@@ -113,8 +106,8 @@ test('le bloc du README est le compose.yaml du dépôt, épinglé sur la version
   const depot = await readFile(new URL('../compose.yaml', import.meta.url), 'utf8');
   const sansCommentaires = (texte) => texte.split('\n').filter((ligne) => !/^#/.test(ligne)).join('\n').trim();
   assert.equal(sansCommentaires(bloc), sansCommentaires(depot));
-  // Le portail et son gardien désignent la version du paquet : à mettre à jour à chaque version.
-  assert.equal(depot.split(`image: ghcr.io/mcflykid/iportail:${version}\n`).length - 1, 2);
+  // Le portail désigne la version du paquet : à mettre à jour à chaque version.
+  assert.equal(depot.split(`image: ghcr.io/mcflykid/iportail:${version}\n`).length - 1, 1);
 });
 
 test('les deux compositions de supervision lisent le réseau de l’hôte', async t => {
@@ -147,7 +140,7 @@ test('chaque combinaison d’options du .env donne la configuration du dépôt',
     const actuel = config([], {}, dossier);
     const variables = Object.fromEntries(choix.map(([variable, valeur]) => [variable, valeur]));
     const attendu = config(['compose.yaml', ...choix.map(([, , fichier]) => 'deploiement/options/' + fichier)], variables, racine);
-    for (const service of ['portail', 'proxy-docker']) attendu.services[service].image = image + '@' + digest;
+    attendu.services.portail.image = image + '@' + digest;
     for (const c of [actuel, attendu]) delete c.services.portail.env_file;
     assert.deepEqual(actuel, attendu, choix.map(([variable]) => variable).join(', ') || 'standard');
   }

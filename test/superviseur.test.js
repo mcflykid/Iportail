@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import test from 'node:test';
+import { identitePortail, identiteProxy, prendreIdentite, SOCKET_FILTREE } from '../server/identite.js';
+import { delaiRelance, planifierDocker, superviser } from '../server/superviseur.js';
+
+// Processus fictif : reproduit le noyau, qui retire les capacités dès que root quitte ses trois identifiants.
+function processusFictif({ uid = 0, garderRoot = false, sansCapacites = false } = {}) {
+  const etat = { uid, euid: uid, gid: uid, egid: uid, groupes: [uid], appels: [] };
+  const permis = () => etat.euid === 0 && !sansCapacites;
+  return {
+    etat,
+    getuid: () => etat.uid, geteuid: () => etat.euid, getgid: () => etat.gid, getegid: () => etat.egid, getgroups: () => etat.groupes,
+    setgroups(g) { if (!permis()) throw new Error('EPERM'); etat.appels.push(['setgroups', g]); etat.groupes = g; },
+    setgid(g) { if (!permis()) throw new Error('EPERM'); etat.appels.push(['setgid', g]); etat.gid = etat.egid = g; },
+    setuid(u) {
+      if (!permis() && !garderRoot) throw new Error('EPERM');
+      etat.appels.push(['setuid', u]); etat.uid = etat.euid = u;
+    },
+  };
+}
+const socket = (gid, uid = 0) => () => ({ isSocket: () => true, gid, uid });
+
+test('chaque enfant quitte root pour son compte, sans retour possible', () => {
+  const portail = processusFictif();
+  prendreIdentite(identitePortail(true), portail);
+  assert.deepEqual(portail.etat.appels, [['setgroups', [1000, 1002]], ['setgid', 1000], ['setuid', 1000]]);
+  assert.deepEqual([portail.etat.uid, portail.etat.euid, portail.etat.gid, portail.etat.egid], [1000, 1000, 1000, 1000]);
+
+  const proxy = processusFictif();
+  prendreIdentite(identiteProxy(998), proxy);
+  assert.deepEqual(proxy.etat.groupes, [1002, 1001, 998]);
+  assert.deepEqual([proxy.etat.uid, proxy.etat.gid], [1001, 1002]);
+
+  // Sans lecture de Docker, le portail n’a même pas le groupe de la socket filtrée.
+  assert.deepEqual(identitePortail(false).groupes, [1000]);
+  // Capacités absentes (ancienne configuration en root sans SETUID/SETGID) : refus, rien ne tourne en root.
+  assert.throws(() => prendreIdentite(identitePortail(false), processusFictif({ sansCapacites: true })), /EPERM/);
+  // Un noyau qui laisserait revenir en root fait échouer le démarrage.
+  assert.throws(() => prendreIdentite(identitePortail(false), processusFictif({ garderRoot: true })), /incomplet/);
+});
+
+test('le groupe de la socket du moteur ne va qu’au proxy, jamais au portail', () => {
+  const plan = planifierDocker({ env: {}, uid: 0, lire: socket(998) });
+  assert.equal(plan.motif, 'active');
+  assert.ok(plan.proxy.groupes.includes(998));
+  assert.ok(!identitePortail(true).groupes.includes(998));
+  // Synology et Docker Desktop : socket root:root 0660. Le groupe 0 va au proxy seul, sans capacité.
+  const racine = planifierDocker({ env: {}, uid: 0, lire: socket(0) });
+  assert.equal(racine.motif, 'active');
+  assert.deepEqual(racine.proxy, { uid: 1001, gid: 1002, groupes: [1002, 1001, 0] });
+  assert.ok(!identitePortail(true).groupes.includes(0));
+  // Socket du compte ou d’un groupe du portail : il pourrait l’ouvrir, refus.
+  for (const [gid, uid] of [[1000, 0], [1002, 0], [998, 1000]]) {
+    assert.equal(planifierDocker({ env: {}, uid: 0, lire: socket(gid, uid) }).motif, 'groupe_refuse', `${uid}:${gid}`);
+  }
+});
+
+test('la lecture de Docker reste facultative et compatible avec les anciennes configurations', () => {
+  const absente = () => { throw Object.assign(new Error('absente'), { code: 'ENOENT' }); };
+  assert.deepEqual(planifierDocker({ env: {}, uid: 0, lire: absente }), { motif: 'absente', proxy: null });
+  assert.equal(planifierDocker({ env: {}, uid: 0, lire: () => ({ isSocket: () => false }) }).motif, 'invalide');
+  // Gardien séparé d’une ancienne installation : DOCKER_SOCKET déjà fourni, pas de proxy interne.
+  assert.equal(planifierDocker({ env: { DOCKER_SOCKET: '/docker-lecture/proxy.sock' }, uid: 0, lire: socket(998) }).motif, 'externe');
+  // user: 1000:1000 forcé : socket montée signalée par la table des montages, lecture désactivée avec avertissement.
+  const montages = (avec) => () => `36 25 0:5 / /donnees rw - ext4 /dev/x rw\n${avec ? '40 25 0:6 /docker.sock /docker-moteur/docker.sock ro - tmpfs tmpfs rw\n' : ''}`;
+  assert.equal(planifierDocker({ env: {}, uid: 1000, lireMontages: montages(true) }).motif, 'sans_root');
+  assert.equal(planifierDocker({ env: {}, uid: 1000, lireMontages: montages(false) }).motif, 'absente');
+});
+
+function scene(plan) {
+  const lances = [], minuteurs = [], sorties = [], signaux = new EventEmitter(), journal = [];
+  let instant = 0;
+  const lancer = (executable, args, options) => {
+    const enfant = Object.assign(new EventEmitter(), { args, options, signaux: [], kill(s) { this.signaux.push(s); } });
+    lances.push(enfant);
+    return enfant;
+  };
+  const superviseur = superviser({ plan, env: { PATH: '/bin', SECRET_FICTIF: 'x' }, lancer, signaux,
+    journal: { evenement: (id) => journal.push(id) }, sortir: (code) => sorties.push(code), executable: 'node',
+    minuteur: (f, ms) => { const m = { f, ms }; minuteurs.push(m); return m; }, annuler: (m) => { m.annule = true; },
+    maintenant: () => instant });
+  return { lances, minuteurs, sorties, signaux, journal, superviseur, avancer: (ms) => { instant += ms; } };
+}
+const role = (enfant) => enfant.args[1];
+const planActif = planifierDocker({ env: {}, uid: 0, lire: socket(998) });
+
+test('le superviseur lance le proxy sous son compte, avec un environnement réduit', () => {
+  const s = scene(planActif);
+  assert.deepEqual(s.lances.map(role), ['proxy', 'portail']);
+  const [proxy, portail] = s.lances;
+  assert.deepEqual(proxy.args.slice(1), ['proxy', '998']);
+  assert.equal(proxy.options.env.SECRET_FICTIF, undefined);
+  assert.equal(proxy.options.env.DOCKER_PROXY_SOCKET, SOCKET_FILTREE);
+  assert.equal(portail.options.env.DOCKER_SOCKET, SOCKET_FILTREE);
+  assert.equal(portail.options.env.SECRET_FICTIF, 'x');
+  // Sans socket : le portail seul, sans DOCKER_SOCKET.
+  const seul = scene({ motif: 'absente', proxy: null });
+  assert.deepEqual(seul.lances.map(role), ['portail']);
+  assert.equal(seul.lances[0].options.env.DOCKER_SOCKET, undefined);
+});
+
+test('un proxy qui tombe est relancé avec une attente croissante et plafonnée', () => {
+  const s = scene(planActif);
+  s.lances[0].emit('exit', 1);
+  assert.deepEqual(s.journal, ['docker_proxy_relance']);
+  assert.equal(s.minuteurs.at(-1).ms, 1000);
+  s.minuteurs.at(-1).f();
+  s.lances.at(-1).emit('exit', 1);
+  assert.equal(s.minuteurs.at(-1).ms, 2000);
+  assert.deepEqual([0, 1, 5, 6, 20].map(delaiRelance), [1000, 2000, 32_000, 60_000, 60_000]);
+  // Après un service stable, l’attente repart du début.
+  s.minuteurs.at(-1).f();
+  s.avancer(120_000);
+  s.lances.at(-1).emit('exit', 1);
+  assert.equal(s.minuteurs.at(-1).ms, 1000);
+  assert.deepEqual(s.sorties, []);
+});
+
+test('portail arrêté ou signal reçu : tout s’arrête, avec un délai borné', async () => {
+  const s = scene(planActif);
+  const [proxy, portail] = s.lances;
+  portail.emit('exit', 0);
+  assert.deepEqual(proxy.signaux, ['SIGTERM']);
+  proxy.emit('exit', null, 'SIGTERM');
+  await Promise.resolve();
+  // Un portail arrêté de lui-même donne un code d’échec : Docker relance le conteneur.
+  assert.deepEqual(s.sorties, [1]);
+
+  const t = scene(planActif);
+  t.signaux.emit('SIGTERM');
+  assert.deepEqual(t.lances.map((e) => e.signaux), [['SIGTERM'], ['SIGTERM']]);
+  const limite = t.minuteurs.at(-1);
+  assert.equal(limite.ms, 10_000);
+  limite.f();
+  assert.deepEqual(t.lances.map((e) => e.signaux.at(-1)), ['SIGKILL', 'SIGKILL']);
+  assert.deepEqual(t.sorties, [0]);
+});

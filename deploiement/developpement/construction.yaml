@@ -5,6 +5,3 @@ services:
   portail:
     build: .
     image: iportail:local
-  proxy-docker:
-    build: .
-    image: iportail:local

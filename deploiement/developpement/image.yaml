@@ -2,9 +2,8 @@
 #   IPORTAIL_IMAGE=ghcr.io/mcflykid/iportail:dev-0123456789ab \
 #     docker compose -f compose.yaml -f deploiement/developpement/image.yaml up -d
 # Désignez toujours un lot précis (dev- suivi de 12 caractères du commit, ou une empreinte), jamais « :dev » seul.
-# Le gardien Docker utilise la même image : elle doit contenir server/docker-proxy.js à jour (0.2.42 ou plus récent).
+# L’image doit contenir server/superviseur.js (0.2.42 ou plus récent) : une image plus ancienne tournerait en root.
+# Pour une image plus ancienne, utilisez outils/iportail-compose.sh, qui la lance sous le compte 1000.
 services:
   portail:
-    image: ${IPORTAIL_IMAGE:?Renseigner la référence de l’image à essayer}
-  proxy-docker:
     image: ${IPORTAIL_IMAGE:?Renseigner la référence de l’image à essayer}

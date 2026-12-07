@@ -152,39 +152,3 @@ test('suggestions Docker : projection stricte, identités exactes et noms homony
   await assert.rejects(sources.lireSuggestionsDocker(), { statut: 503 });
   assert.deepEqual(appels, [['POST', liste, ''], ['GET', liste, ''], ['POST', liste, '']]);
 });
-
-// Processus fictif : reproduit le noyau, qui retire les capacités dès que root quitte ses trois identifiants.
-function processusFictif({ uid = 0, garderRoot = false } = {}) {
-  const etat = { uid, euid: uid, gid: uid, egid: uid, groupes: [uid], appels: [] };
-  return {
-    etat,
-    getuid: () => etat.uid, geteuid: () => etat.euid, getgid: () => etat.gid, getegid: () => etat.egid, getgroups: () => etat.groupes,
-    setgroups(g) { if (etat.euid !== 0) throw new Error('EPERM'); etat.appels.push(['setgroups', g]); etat.groupes = g; },
-    setgid(g) { if (etat.euid !== 0) throw new Error('EPERM'); etat.appels.push(['setgid', g]); etat.gid = etat.egid = g; },
-    setuid(u) {
-      if (etat.euid !== 0 && !garderRoot) throw new Error('EPERM');
-      etat.appels.push(['setuid', u]); etat.uid = etat.euid = u;
-    },
-  };
-}
-const socketFictive = (gid) => () => ({ isSocket: () => true, gid });
-
-test('le proxy lit le groupe de la socket puis quitte root sans retour possible', async () => {
-  const { abandonnerPrivileges } = await import('../server/docker-proxy.js');
-  const p = processusFictif();
-  assert.equal(abandonnerPrivileges('/docker-moteur/docker.sock', p, socketFictive(998)), 998);
-  assert.deepEqual(p.etat.appels, [['setgroups', [998]], ['setgid', 1000], ['setuid', 1000]]);
-  assert.deepEqual([p.etat.uid, p.etat.euid, p.etat.gid, p.etat.egid, p.etat.groupes], [1000, 1000, 1000, 1000, [998]]);
-
-  // Ancienne configuration : déjà 1000 avec group_add, rien ne change.
-  const deja = processusFictif({ uid: 1000 });
-  assert.equal(abandonnerPrivileges('/x', deja, () => { throw new Error('ne doit pas lire'); }), null);
-  assert.deepEqual(deja.etat.appels, []);
-
-  // Socket absente ou remplacée par un fichier : refus avant tout changement.
-  assert.throws(() => abandonnerPrivileges('/x', processusFictif(), () => ({ isSocket: () => false, gid: 0 })), /absente/);
-  assert.throws(() => abandonnerPrivileges('/x', processusFictif(), () => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); }));
-
-  // Un noyau qui laisserait revenir en root fait échouer le démarrage.
-  assert.throws(() => abandonnerPrivileges('/x', processusFictif({ garderRoot: true }), socketFictive(998)), /incomplet/);
-});

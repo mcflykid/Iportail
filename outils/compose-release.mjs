@@ -23,7 +23,7 @@ const reference = `image: "${image}@${digest}"`;
 // de l’image du portail et de son gardien Docker par la même image épinglée par digest.
 const IMAGE_PUBLIEE = /^    image: ghcr\.io\/mcflykid\/iportail:[0-9A-Za-z.+-]+$/gm;
 const source = lire('../compose.yaml');
-if (source.match(IMAGE_PUBLIEE)?.length !== 2) throw new Error('compose.yaml : deux lignes « image: ghcr.io/mcflykid/iportail:VERSION » attendues.');
+if (source.match(IMAGE_PUBLIEE)?.length !== 1) throw new Error('compose.yaml : une ligne « image: ghcr.io/mcflykid/iportail:VERSION » attendue.');
 const composePublie = source.replace(IMAGE_PUBLIEE, '    ' + reference);
 
 // Fichiers complémentaires publiés à plat à côté de compose.yaml : options avancées activées
