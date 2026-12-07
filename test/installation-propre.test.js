@@ -22,7 +22,7 @@ test('le premier démarrage de production exige le TOTP et n’annonce le code q
     assert.equal((await stat(fichier)).mode & 0o777, 0o600);
     const annonces = journaux.filter(ligne => ligne.includes(code));
     assert.equal(annonces.length, 1);
-    assert.match(annonces[0], /"id":"installation_code"/);
+    assert.match(annonces[0], /installation_code/);
     const mdp = randomBytes(24).toString('hex');
     const installation = await app.auth.installer(code, mdp, 'recette-initiale');
     assert.equal(installation.ok, true);

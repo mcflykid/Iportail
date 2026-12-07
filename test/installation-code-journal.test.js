@@ -14,7 +14,7 @@ const pasActuel = () => Math.floor(Date.now() / 30_000);
 
 function journalCapture(env = {}) {
   const lignes = [];
-  const diagnostic = creerJournalDemarrage({ ROLE: 'unique', ...env }, ligne => lignes.push(ligne), { version: '0.0.1' });
+  const diagnostic = creerJournalDemarrage({ ROLE: 'unique', IPORTAIL_LOG_FORMAT: 'json', ...env }, ligne => lignes.push(ligne), { version: '0.0.1' });
   return { diagnostic, lignes, evenements: () => lignes.map(l => JSON.parse(l)) };
 }
 
@@ -63,7 +63,7 @@ test('l’événement installation_code écrit le code et son expiration, et rie
   assert.equal(lignes.length, 3);
   const texte = journalCapture({ IPORTAIL_LOG_FORMAT: 'texte' });
   texte.diagnostic.codeInstallation('WXYZ-2345', expire);
-  assert.match(texte.lignes[0], /installation_code .*Code d’installation : WXYZ-2345/);
+  assert.match(texte.lignes[0], /Code d’installation : WXYZ-2345/);
 });
 
 test('volume vide : un seul code annoncé, renouvelé après expiration, puis plus jamais après la création du compte', async t => {

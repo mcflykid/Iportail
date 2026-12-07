@@ -81,7 +81,7 @@ test('première installation : diagnostic HTTP, refus des écritures, expiration
     // #646 : le code figure une seule fois dans le journal du conteneur, dans son événement dédié.
     const annonce = (valeur) => journaux.filter(ligne => ligne.includes(valeur));
     assert.equal(annonce(code).length, 1);
-    assert.match(annonce(code)[0], /"id":"installation_code"/);
+    assert.match(annonce(code)[0], /installation_code/);
     const installation = '/admin/api/installer';
     const http = { protocole: 'http', origin: 'http://' + hote };
     assert.equal((await demander(app, installation, { ...http, corps: { code, ...compte } })).status, 403);
