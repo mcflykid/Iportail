@@ -108,67 +108,8 @@ export function listeBarres(lignes, { seuils = {} } = {}) {
   return ul;
 }
 
-// Idée 6 : barre segmentée fine (un tout en 2 à 4 parts), 2 px entre les parts ; montants dans le nom accessible (et à côté, dans le widget).
-export function barreSegmentee(parts, { unite = '', libelle = '' } = {}) {
-  // 4 parts au plus : chacune garde une teinte distincte et contrastée (3:1) ; au-delà, regrouper en « Autres » avant l’appel.
-  const valides = liste(parts).filter((p) => nombre(p?.valeur) && p.valeur > 0).slice(0, 4);
-  const total = valides.reduce((t, p) => t + p.valeur, 0);
-  const nom = valides.map((p) => `${p.nom} ${valeurTexte(p.valeur, unite)} (${Math.round((p.valeur / total) * 100)} %)`).join(', ');
-  const barre = el('div', { classe: 'viz-segmentee', role: 'img', 'aria-label': [libelle, nom].filter(Boolean).join(' : ') || 'Aucune donnée' });
-  valides.forEach((p, i) => {
-    const segment = el('span', { classe: 'viz-segment', 'data-rang': i });
-    segment.style.flexGrow = String(p.valeur);
-    barre.append(segment);
-  });
-  return barre;
-}
-
 // Idée 7 : état = forme + mot + couleur. Niveaux : ok, attention, critique, neutre.
 export function etat(niveau, mot) {
   const [forme, cle] = NIVEAUX[niveau] ?? NIVEAUX.neutre;
   return el('span', { classe: 'viz-etat', 'data-niveau': cle }, el('i', { classe: 'viz-forme', 'aria-hidden': 'true', texte: forme }), el('span', { texte: String(mot ?? '') }));
-}
-
-// Idée 8 : petits multiples, une mini-courbe par élément, TOUTES à la même échelle (minimum et maximum communs).
-export function petitsMultiples(series, { unite = '', min, max } = {}) {
-  const elements = liste(series).slice(0, 24);
-  const toutes = elements.flatMap((s) => liste(s?.valeurs)).filter(nombre);
-  const bas = nombre(min) ? min : Math.min(0, ...toutes), haut = nombre(max) ? max : Math.max(1, ...toutes);
-  return el('ul', { classe: 'viz-multiples' }, elements.map((s) => {
-    const connues = liste(s?.valeurs).filter(nombre);
-    return el('li', { classe: 'viz-multiple' }, el('span', { classe: 'viz-nom', texte: String(s.nom ?? '') }),
-      miniCourbe(liste(s?.valeurs), { libelle: String(s.nom ?? ''), unite, hauteur: 22, largeur: 200, min: bas, max: haut }),
-      el('span', { classe: 'viz-texte', texte: valeurTexte(connues.at(-1), unite) }));
-  }));
-}
-
-// Idée 5 : carte de chaleur (lignes × colonnes), une seule teinte de plus en plus soutenue ; cases vides marquées ; tableau caché.
-export function carteChaleur({ colonnes = [], lignes = [] } = {}, { unite = '', libelle = '', max } = {}) {
-  const cols = liste(colonnes).slice(0, 48), rangs = liste(lignes).slice(0, 31);
-  const toutes = rangs.flatMap((l) => liste(l?.valeurs).slice(0, cols.length)).filter(nombre);
-  const haut = nombre(max) ? max : Math.max(1, ...toutes);
-  const c = 10, e = 2, gauche = 40;
-  const figure = svg('svg', { class: 'viz-chaleur', viewBox: `0 0 ${gauche + cols.length * (c + e)} ${rangs.length * (c + e)}`, 'aria-hidden': 'true' });
-  rangs.forEach((l, j) => {
-    figure.append(svg('text', { x: 0, y: j * (c + e) + c - 1, class: 'viz-chaleur-nom', texte: String(l?.nom ?? '') }));
-    cols.forEach((_, i) => {
-      const v = liste(l?.valeurs)[i];
-      const cellule = svg('rect', { x: gauche + i * (c + e), y: j * (c + e), width: c, height: c, rx: 2 });
-      if (nombre(v)) cellule.style.setProperty('--intensite', (0.12 + 0.88 * borner(v / haut, 0, 1)).toFixed(2));
-      else cellule.setAttribute('data-vide', '');
-      figure.append(cellule);
-    });
-  });
-  const table = el('table', { classe: 'viz-chaleur-table sr-only' }, el('caption', { texte: libelle }),
-    el('tr', {}, el('th', { texte: '' }), cols.map((col) => el('th', { texte: String(col) }))),
-    rangs.map((l) => el('tr', {}, el('th', { texte: String(l?.nom ?? '') }), cols.map((_, i) => el('td', { texte: valeurTexte(liste(l?.valeurs)[i], unite) })))));
-  return el('figure', { classe: 'viz-chaleur-figure' }, figure, table);
-}
-
-// Idée 9 : tableau dense (une ligne par événement), chiffres alignés, filets fins ; 50 lignes au plus.
-export function tableauDense(entetes, lignes, { legende = '' } = {}) {
-  return el('table', { classe: 'viz-tableau' }, legende ? el('caption', { classe: 'sr-only', texte: legende }) : null,
-    el('thead', {}, el('tr', {}, liste(entetes).map((t) => el('th', { scope: 'col', texte: String(t) })))),
-    el('tbody', {}, liste(lignes).slice(0, 50).map((ligne) => el('tr', {}, liste(ligne).map((cellule) =>
-      cellule instanceof Node ? el('td', {}, cellule) : el('td', { texte: String(cellule ?? '') }))))));
 }

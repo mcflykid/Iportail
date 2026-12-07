@@ -5588,7 +5588,7 @@ html.transition-app::view-transition { pointer-events: none; }
 
 /* Socle de visualisation des widgets (web/public/visualisation.js, choix du propriétaire du 1er décembre 2026).
    Une teinte pour les grandeurs (accent), du gris pour le contexte, les couleurs d’état réservées aux états (toujours avec forme et mot) ;
-   marques fines, 2 px entre les parts, contraste d’au moins 3:1 pour toute marque ; textes en jetons de texte, à l’échelle du texte du portail. */
+   marques fines, contraste d’au moins 3:1 pour toute marque ; textes en jetons de texte, à l’échelle du texte du portail. */
 .viz-courbe { display: block; inline-size: 100%; block-size: auto; overflow: visible; }
 .viz-courbe .viz-trait { fill: none; stroke: var(--accent-vif); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .viz-courbe .viz-aire { fill: var(--accent-vif); opacity: .12; }
@@ -5651,8 +5651,8 @@ html.transition-app::view-transition { pointer-events: none; }
 .viz-capacite[data-niveau="critique"] .viz-remplissage { background-color: var(--erreur); }
 .viz-capacite:is([data-niveau="attention"], [data-niveau="critique"]) .viz-remplissage {
   background-image: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--surface) 45%, transparent) 4px 6px); }
-.viz-liste, .viz-multiples { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.viz-ligne, .viz-multiple { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: calc(13px * var(--echelle-texte, 1)); }
+.viz-liste { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.viz-ligne { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: calc(13px * var(--echelle-texte, 1)); }
 .viz-nom { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viz-texte { color: var(--texte-2, var(--texte-secondaire)); font-size: calc(12px * var(--echelle-texte, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .viz-ligne[data-niveau="attention"] .viz-nom { color: var(--attention); }
@@ -5663,13 +5663,6 @@ html.transition-app::view-transition { pointer-events: none; }
   .viz-ligne { grid-template-columns: minmax(0, 1fr) auto; row-gap: 3px; }
   .viz-ligne > .viz-capacite { grid-column: 1 / -1; grid-row: 2; }
 }
-/* Barre segmentée : 4 parts au plus, distinctes par la luminance (et des hachures pour la 3e), toutes à 3:1 au moins. */
-.viz-segmentee { display: flex; gap: 2px; block-size: 8px; }
-.viz-segment { min-inline-size: 2px; border-radius: var(--rayon-pilule); background-color: var(--accent-vif); }
-.viz-segment[data-rang="1"] { background-color: var(--texte-2, var(--texte-secondaire)); }
-.viz-segment[data-rang="2"] { background-color: var(--accent);
-  background-image: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--surface) 50%, transparent) 3px 5px); }
-.viz-segment[data-rang="3"] { background-color: var(--texte, var(--texte-principal)); }
 /* État : forme + mot + couleur ; la forme (ton d’état, glyphe à la couleur de la surface) atteint 3:1, le mot dit le niveau. */
 .viz-etat { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; font-size: calc(13px * var(--echelle-texte, 1)); font-weight: 600; color: var(--neutre); }
 .viz-etat > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -5681,18 +5674,10 @@ html.transition-app::view-transition { pointer-events: none; }
 .viz-etat[data-niveau="ok"] .viz-forme { background: var(--succes); }
 :is(.viz-etat, .viz-ligne)[data-niveau="attention"] .viz-forme { background: var(--attention); }
 :is(.viz-etat, .viz-ligne)[data-niveau="critique"] .viz-forme { background: var(--erreur); }
-.viz-chaleur-figure { margin: 0; }
-.viz-chaleur { display: block; inline-size: 100%; block-size: auto; }
-.viz-chaleur rect { fill: var(--accent-vif); opacity: var(--intensite, .12); }
-.viz-chaleur rect[data-vide] { fill: var(--remplissage); opacity: 1; }
-.viz-chaleur-nom { fill: var(--texte-2, var(--texte-secondaire)); font-size: calc(11px * var(--echelle-texte, 1)); }
-.viz-tableau { inline-size: 100%; border-collapse: collapse; font-size: calc(12px * var(--echelle-texte, 1)); font-variant-numeric: tabular-nums; }
-.viz-tableau th { padding: 0 6px 4px; color: var(--texte-2, var(--texte-secondaire)); font-weight: 600; text-align: start; }
-.viz-tableau td { padding: 5px 6px; border-block-start: var(--filet) solid var(--filet-couleur); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Couleurs forcées : plus spécifique que les variantes d’état, sinon les couleurs d’auteur resteraient. */
 @media (forced-colors: active) {
   html body .viz-courbe .viz-trait { stroke: CanvasText; }
-  html body :is(.viz-capacite, .viz-capacite[data-niveau]) .viz-remplissage, html body :is(.viz-segment, .viz-segment[data-rang]),
+  html body :is(.viz-capacite, .viz-capacite[data-niveau]) .viz-remplissage,
   html body :is(.viz-forme, :is(.viz-etat, .viz-ligne)[data-niveau] .viz-forme) {
     forced-color-adjust: none; background-color: CanvasText; background-image: none; color: Canvas; }
 }
