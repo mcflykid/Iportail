@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { creerJournalDemarrage, creerJournalWidgets, expurger, valeursSensibles } from '../server/journal-technique.js';
+import { couleursActives, creerJournalDemarrage, creerJournalWidgets, expurger, valeursSensibles } from '../server/journal-technique.js';
 
 test('le diagnostic filtre les valeurs libres et borne les refus répétés', () => {
   for (const detail of ['0', '1']) {
     const traces = [];
     let maintenant = 0;
-    const diagnostic = creerJournalDemarrage({ ROLE: 'fixture-adresse', IPORTAIL_LOG_DETAIL: detail },
+    const diagnostic = creerJournalDemarrage({ IPORTAIL_LOG_FORMAT: 'json', ROLE: 'fixture-adresse', IPORTAIL_LOG_DETAIL: detail },
       ligne => traces.push(ligne), { horloge: () => maintenant, version: '0.2.40' });
     diagnostic.phase('migration');
     const erreur = new Error('fixture-chemin', { cause: new Error('fixture-secret') });
@@ -28,7 +28,7 @@ test('le diagnostic filtre les valeurs libres et borne les refus répétés', ()
 
 test('une intégration connue signale les transitions sans relayer les données de l’erreur', () => {
   const traces = [];
-  const diagnostic = creerJournalDemarrage({ ROLE: 'prive' }, ligne => traces.push(JSON.parse(ligne)), {
+  const diagnostic = creerJournalDemarrage({ IPORTAIL_LOG_FORMAT: 'json', ROLE: 'prive' }, ligne => traces.push(JSON.parse(ligne)), {
     horloge: () => 0, version: '0.2.40',
   });
   const erreur = new Error('fixture-hote', { cause: Object.assign(new Error('fixture-cle'), { code: 'CERT_HAS_EXPIRED' }) });
@@ -46,7 +46,7 @@ test('une intégration connue signale les transitions sans relayer les données 
 
 test('la lecture des widgets garde ses métriques dans le journal technique structuré', () => {
   const traces = [];
-  const diagnostic = creerJournalDemarrage({ ROLE: 'prive', IPORTAIL_LOG_DETAIL: '1' },
+  const diagnostic = creerJournalDemarrage({ IPORTAIL_LOG_FORMAT: 'json', ROLE: 'prive', IPORTAIL_LOG_DETAIL: '1' },
     ligne => traces.push(JSON.parse(ligne)), { horloge: () => 0, version: '0.2.41-dev.11' });
   const tracer = creerJournalWidgets({ detail: true, journal: () => assert.fail('Le journal libre ne doit pas recevoir l’événement.'),
     diagnostic, horloge: () => 0 });
@@ -81,7 +81,7 @@ test('expurger retire adresses, liens, jetons et codes, et garde le texte utile'
 test('les messages libres reçoivent un identifiant stable, un niveau et un texte expurgé, en normal comme en détaillé', () => {
   for (const detail of ['0', '1']) {
     const traces = [];
-    const diagnostic = creerJournalDemarrage({ ROLE: 'prive', IPORTAIL_LOG_DETAIL: detail, ...SENTINELLES },
+    const diagnostic = creerJournalDemarrage({ IPORTAIL_LOG_FORMAT: 'json', ROLE: 'prive', IPORTAIL_LOG_DETAIL: detail, ...SENTINELLES },
       (ligne, niveau) => traces.push([niveau, ligne]), { horloge: () => 0, version: '0.2.42' });
     diagnostic.message('[admin] connexion réussie');
     diagnostic.message('[admin] ⚠ Mot de passe DÉSACTIVÉ depuis 192.168.1.20');
@@ -101,7 +101,7 @@ test('les messages libres reçoivent un identifiant stable, un niveau et un text
 test('le volume de messages libres est borné et le surplus est signalé', () => {
   const traces = [];
   let maintenant = 0;
-  const diagnostic = creerJournalDemarrage({ ROLE: 'prive' }, ligne => traces.push(JSON.parse(ligne)), { horloge: () => maintenant, version: '0.2.42' });
+  const diagnostic = creerJournalDemarrage({ IPORTAIL_LOG_FORMAT: 'json', ROLE: 'prive' }, ligne => traces.push(JSON.parse(ligne)), { horloge: () => maintenant, version: '0.2.42' });
   for (let i = 0; i < 150; i++) diagnostic.message('[fichiers] élément ' + i);
   assert.equal(traces.length, 120);
   maintenant = 60_000;
@@ -114,7 +114,7 @@ test('une erreur inattendue ne livre que son type et ses codes ; en mode détail
     { cause: Object.assign(new Error('sentinelle-jeton-fictif'), { code: 'ECONNREFUSED' }) });
   for (const detail of ['0', '1']) {
     const traces = [];
-    creerJournalDemarrage({ ROLE: 'prive', IPORTAIL_LOG_DETAIL: detail, ...SENTINELLES }, ligne => traces.push(ligne),
+    creerJournalDemarrage({ IPORTAIL_LOG_FORMAT: 'json', ROLE: 'prive', IPORTAIL_LOG_DETAIL: detail, ...SENTINELLES }, ligne => traces.push(ligne),
       { horloge: () => 0, version: '0.2.42' }).inattendue(imbriquee);
     const [evenement] = traces.map(l => JSON.parse(l));
     assert.equal(evenement.id, 'erreur_inattendue');
@@ -129,14 +129,51 @@ test('une erreur inattendue ne livre que son type et ses codes ; en mode détail
   }
 });
 
-test('IPORTAIL_LOG_FORMAT=texte écrit une ligne lisible avec les mêmes champs', () => {
+test('le format texte est le défaut : une ligne lisible par événement, alignée, avec les champs utiles en fin de ligne', () => {
   const traces = [];
-  const diagnostic = creerJournalDemarrage({ ROLE: 'prive', IPORTAIL_LOG_FORMAT: 'texte' }, ligne => traces.push(ligne),
-    { horloge: () => 0, version: '0.2.42' });
+  const diagnostic = creerJournalDemarrage({ ROLE: 'prive', IPORTAIL_LOG_COULEUR: '0', IPORTAIL_LOG_DETAIL: '1', ...SENTINELLES },
+    ligne => traces.push(ligne), { horloge: () => 0, version: '0.2.42' });
   diagnostic.evenement('demarrage');
-  diagnostic.message('[admin] connexion réussie');
-  assert.deepEqual(traces, [
-    '1970-01-01T00:00:00.000Z INFO          demarrage [0.2.42 prive demarrage] Démarrage d’Iportail.',
-    '1970-01-01T00:00:00.000Z INFO          journal_admin [0.2.42 prive application] connexion réussie',
+  diagnostic.message('[admin] connexion réussie depuis 192.168.1.20');
+  diagnostic.integration('Plex', 'en_panne', Object.assign(new Error('sentinelle-jeton-fictif'), { code: 'ECONNREFUSED' }));
+  diagnostic.memoire('memoire_releve', { rssMo: 182 });
+  diagnostic.evenement('migration_reprise_verifiee');
+  diagnostic.inattendue(Object.assign(new Error('ligne 1\nligne 2 \u001b[31m sentinelle-mdp-fictif'), { code: 'ENOENT' }));
+  const heure = new Date(0).toLocaleTimeString('fr-FR', { hour12: false });
+  assert.deepEqual(traces.slice(0, 5), [
+    `${heure} INFO          [demarrage] Démarrage d’Iportail.  version=0.2.42 role=prive id=demarrage`,
+    `${heure} INFO          [application] connexion réussie depuis [adresse]  id=journal_admin`,
+    `${heure} AVERTISSEMENT [integration] Vérifiez que le service écoute et que son port est accessible depuis le conteneur.  integration=Plex id=widget_reseau`,
+    `${heure} INFO          [memoire] Relevé de la mémoire.  rssMo=182 id=memoire_releve`,
+    `${heure} DETAIL        [migration] Reprise locale vérifiée.  id=migration_reprise_verifiee`,
   ]);
+  // Erreur : une seule ligne, sans pile brute ni caractère de contrôle, valeurs expurgées.
+  assert.equal(traces.length, 6);
+  assert.match(traces[5], /^\S+ ERREUR {8}\[configuration\] Erreur inattendue .* type=Error codes=ENOENT messages="ligne 1 ligne 2 +\[31m \[masqué\]" pile=journal-technique\.test\.js:\d+/);
+  for (const ligne of traces) assert.doesNotMatch(ligne, /sentinelle|192\.168|\u001b|\n|    at /);
+});
+
+test('les couleurs ANSI suivent IPORTAIL_LOG_COULEUR, NO_COLOR et FORCE_COLOR ; le JSON n’en a jamais', () => {
+  assert.equal(couleursActives({}), true);
+  assert.equal(couleursActives({ NO_COLOR: '1' }), false);
+  assert.equal(couleursActives({ NO_COLOR: '' }), true);
+  assert.equal(couleursActives({ FORCE_COLOR: '0' }), false);
+  assert.equal(couleursActives({ NO_COLOR: '1', IPORTAIL_LOG_COULEUR: '1' }), true);
+  assert.equal(couleursActives({ FORCE_COLOR: '1', IPORTAIL_LOG_COULEUR: '0' }), false);
+  const lignes = (env) => {
+    const traces = [];
+    const diagnostic = creerJournalDemarrage({ ROLE: 'prive', IPORTAIL_LOG_DETAIL: '1', ...env }, ligne => traces.push(ligne),
+      { horloge: () => 0, version: '0.2.42' });
+    for (const id of ['demarrage', 'proxy_confiance_absente', 'configuration_invalide', 'migration_reprise_verifiee']) diagnostic.evenement(id);
+    return traces;
+  };
+  const [info, avertissement, erreur, detail] = lignes({});
+  assert.match(info, /\u001b\[36mINFO {9}\u001b\[0m/);
+  assert.match(avertissement, /\u001b\[1;33mAVERTISSEMENT\u001b\[0m/);
+  assert.match(erreur, /\u001b\[1;31mERREUR {7}\u001b\[0m/);
+  assert.match(detail, /^\u001b\[90m[^\u001b]+\u001b\[0m$/);
+  assert.doesNotMatch(lignes({ NO_COLOR: '1' }).join('\n'), /\u001b/);
+  const json = lignes({ IPORTAIL_LOG_FORMAT: 'json', IPORTAIL_LOG_COULEUR: '1' });
+  assert.doesNotMatch(json.join('\n'), /\u001b/);
+  assert.deepEqual(json.map(l => JSON.parse(l).id), ['demarrage', 'proxy_confiance_absente', 'configuration_invalide', 'migration_reprise_verifiee']);
 });

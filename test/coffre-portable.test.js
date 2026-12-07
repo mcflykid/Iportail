@@ -306,6 +306,7 @@ test('les routes privées restaurent un accès et le matériel MQTT avec un modu
     EXIGER_2FA: '1',
     MODULES_DESACTIVES: 'atelier3d',
     RADARR_URL_ORIGINES: 'https://radarr.invalid',
+    IPORTAIL_LOG_FORMAT: 'json',
   };
   const journaux = [];
   const source = creerCoffre({ dossier: join(dossier, 'source'), env: {} });

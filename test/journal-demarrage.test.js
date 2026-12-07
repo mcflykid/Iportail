@@ -12,7 +12,7 @@ import { cheminsDonnees } from '../server/chemins-donnees.js';
 
 const entree = fileURLToPath(new URL('../server/index.js', import.meta.url));
 const environnement = data => ({
-  ROLE: 'unique', NODE_ENV: 'production', DEV: '1', DATA_DIR: data,
+  ROLE: 'unique', NODE_ENV: 'production', DEV: '1', DATA_DIR: data, IPORTAIL_LOG_FORMAT: 'json',
   // Comme l'image (Dockerfile) : sous Node 22, l'avertissement SQLite sortirait du format JSON.
   NODE_OPTIONS: '--disable-warning=ExperimentalWarning',
   HOTE_ADMIN: '127.0.0.1', PORT_ADMIN: '0',
@@ -238,4 +238,13 @@ test('une erreur non rattrapée devient un événement structuré et expurgé, p
     assert.deepEqual(evenement.details.pile ?? [], detail === '1' ? ['panne-fictive.mjs:1'] : []);
     assert.ok(lignes.every(ligne => ligne.startsWith('{')), 'aucune pile brute sur stderr');
   }
+  // Format texte par défaut, coloré : la même erreur tient sur une ligne, sans pile brute ni valeur sentinelle.
+  const { IPORTAIL_LOG_FORMAT, ...envTexte } = environnement(dossier);
+  const texte = spawnSync(process.execPath, ['--import', panne, entree], { encoding: 'utf8', timeout: 10_000,
+    env: { ...envTexte, SYNOLOGY_PASSWORD: 'sentinelle-mdp-fictif', PLEX_TOKEN: 'sentinelle-jeton-fictif', IPORTAIL_LOG_DETAIL: '1' } });
+  assert.equal(texte.status, 1);
+  assert.doesNotMatch(texte.stdout + texte.stderr, /sentinelle|    at |Error: /);
+  const lignesTexte = texte.stderr.trim().split('\n');
+  assert.ok(lignesTexte.every(ligne => /^\u001b\[90m\d{2}:\d{2}:\d{2}\u001b\[0m /.test(ligne)), 'aucune pile brute sur stderr');
+  assert.match(lignesTexte.at(-1).replace(/\u001b\[[\d;]*m/g, ''), /ERREUR.*codes=EFICTIF .*pile=panne-fictive\.mjs:1 .*id=erreur_inattendue$/);
 });
