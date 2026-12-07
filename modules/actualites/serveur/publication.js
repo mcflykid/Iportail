@@ -6,6 +6,7 @@ import { imageValide, logoValide, urlPublique, verifierHotePublic } from './rese
 import { LONGUEUR_RESUME, normaliserRecherche, termeRecherche } from './recherche.js';
 
 const DUREE = CADENCES.actualites;
+const AGE_MAX_LISTE = 10 * 60_000;   // au-delà, une liste expirée n'est plus servie pendant sa reconstruction (#493)
 const LIMITE_ARTICLES = 12;
 const LIMITE_IMAGES = 60; // Deux pages de 30 cartes, au plus 30 Mio de miniatures.
 const DUREE_IMAGE = 35 * 60_000;
@@ -157,9 +158,20 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
     reglesIllustrations = null;
   }
 
+  // #493 : une liste expirée depuis moins de dix minutes est servie tout de suite pendant sa reconstruction en
+  // arrière-plan. Un changement de source vide le cache (invalider) : la liste suivante est alors attendue.
   async function construireListe() {
     if (cache?.expire > horloge()) return cache;
-    if (enCours) return (await enCours) ?? construireListe();
+    const lecture = reconstruire();
+    if (cache && horloge() - cache.expire < AGE_MAX_LISTE) {
+      lecture.catch(() => {});                            // l'échec éventuel est retenté à la lecture suivante
+      return cache;
+    }
+    return (await lecture) ?? construireListe();
+  }
+
+  function reconstruire() {
+    if (enCours) return enCours;
     const versionLecture = version;
     enCours = Promise.resolve().then(async () => {
       const selection = base.candidatsPublics(true);
@@ -201,7 +213,7 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
         app: demo ? applicationDemo : { demo, articles, sources, categories } };
       return cache;
     }).finally(() => { enCours = null; });
-    return (await enCours) ?? construireListe();
+    return enCours;
   }
 
   async function lister(vueApp = false, recherche = null) {

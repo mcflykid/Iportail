@@ -106,6 +106,9 @@ export function creerMeteo({ lireDisposition, appeler = fetch, journal = console
       const cle = `${p.lat},${p.lon}`;
       const t = horloge();
       if (cache.cle !== cle || t >= cache.expire) {
+        // #493 : le dernier relevé de la même position, s’il a moins d’une heure, est servi tout de suite ;
+        // la collecte part en arrière-plan et une seule reste en vol.
+        const servable = cache.cle === cle && cache.valeur !== null && t - cache.releve <= AGE_MAX_MS;
         enCours ??= chercher(p)
           .then(({ valeur, mesure }) => {
             const maintenant = horloge();
@@ -124,10 +127,10 @@ export function creerMeteo({ lireDisposition, appeler = fetch, journal = console
               : { cle, expire: maintenant + TTL_OK_MS, valeur: null, releve: 0 };
           })
           .finally(() => { enCours = null; });
-        await enCours;
+        if (!servable) await enCours;
       }
       if (cache.cle !== cle) return null;
-      noterReleve({ mesure: cache.mesure, cycle: TTL_OK_MS, echec: cache.echec }, horloge());
+      noterReleve({ mesure: cache.mesure, cycle: TTL_OK_MS, echec: cache.echec, actualisation: enCours != null }, horloge());
       return cache.valeur;
     },
   };
@@ -298,11 +301,11 @@ export function creerVigilance({ cle, jeton, departement, zone, nuts, appeler = 
         const carte = JSON.parse(Buffer.concat(morceaux, taille).toString('utf8'));
         const date = horloge(), alertes = lireCarteVigilance(carte, date, configuration);
         if (!alertes) throw new Error('Vigilance invalide');
-        cache = { expire: Math.min(date + PAS_VIGILANCE, Date.parse(periodeVigilance(carte, date).end_validity_time)), alertes };
+        cache = { expire: Math.min(date + PAS_VIGILANCE, Date.parse(periodeVigilance(carte, date).end_validity_time)), alertes, mesure: date };
       } catch {
         journal('[meteo] vigilance Météo-France indisponible');
         try {
-          cache = { expire: horloge() + PAS_VIGILANCE, alertes: await lireFluxPublic({ appeler, horloge, configuration }) };
+          cache = { expire: horloge() + PAS_VIGILANCE, alertes: await lireFluxPublic({ appeler, horloge, configuration }), mesure: horloge() };
         } catch {
           cache = { expire: horloge() + TTL_ERREUR_MS, alertes: null };
           journal('[meteo] vigilance publique indisponible');
@@ -312,16 +315,20 @@ export function creerVigilance({ cle, jeton, departement, zone, nuts, appeler = 
     }
     : async () => {
       try {
-        cache = { expire: horloge() + PAS_VIGILANCE, alertes: await lireFluxPublic({ appeler, horloge, configuration }) };
+        cache = { expire: horloge() + PAS_VIGILANCE, alertes: await lireFluxPublic({ appeler, horloge, configuration }), mesure: horloge() };
       } catch {
         cache = { expire: horloge() + TTL_ERREUR_MS, alertes: null };
         journal('[meteo] vigilance publique indisponible');
       }
       return cache.alertes;
     };
-  let cache = { expire: 0, alertes: null }, enCours;
-  const lireVigilance = () => horloge() < cache.expire ? Promise.resolve(cache.alertes)
-    : (enCours ??= lire().finally(() => { enCours = null; }));
+  let cache = { expire: 0, alertes: null, mesure: 0 }, enCours;
+  // #493 : à l’expiration, des alertes de moins d’une heure restent servies pendant le renouvellement en arrière-plan.
+  const lireVigilance = () => {
+    if (horloge() < cache.expire) return Promise.resolve(cache.alertes);
+    const lecture = (enCours ??= lire().finally(() => { enCours = null; }));
+    return cache.alertes !== null && horloge() - cache.mesure <= AGE_MAX_MS ? Promise.resolve(cache.alertes) : lecture;
+  };
   lireVigilance.lieu = configuration.zone;
   lireVigilance.departement = configuration.departement;
   return lireVigilance;

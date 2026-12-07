@@ -83,10 +83,16 @@ test('la fraîcheur météo suit la mesure de la source, y compris en cache et e
   assert.equal(cache.entetes['X-Releve-Age'], '360');
   assert.equal(tentatives, 1);
   maintenant += 15 * 60_000;
+  // #493 : à l’expiration, le dernier relevé est rendu tout de suite pendant la collecte en arrière-plan.
+  const renouvellement = await lire();
+  assert.equal(renouvellement.valeur, premier.valeur);
+  assert.equal(renouvellement.entetes['X-Releve-Age'], '1260');
+  assert.equal(renouvellement.entetes['X-Releve-Actualisation'], '1');
+  await new Promise(resoudre => setTimeout(resoudre, 0));
   const panne = await lire();
   assert.equal(panne.valeur, premier.valeur);
-  assert.equal(panne.entetes['X-Releve-Age'], '1260');
   assert.equal(panne.entetes['X-Releve-Echec'], '1');
+  assert.equal(tentatives, 2);
   maintenant += 60_000;
   assert.equal((await lire()).entetes['X-Releve-Echec'], '1');
 });
