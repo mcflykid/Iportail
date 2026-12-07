@@ -223,6 +223,13 @@ for (const moteur of [chromium, webkit]) {
         await classement.locator('.rangs li strong', { hasText: 'Titre fictif 11-1' }).waitFor();
         assert.deepEqual(appelsClassement.slice(avantFleche), ['/api/widget/classement/11'], contexte + ' · flèche');
         await page.evaluate(() => document.fonts.ready);
+        // Une carte ne lit sa source qu’une fois à l’écran : on fait défiler jusqu’à chacune, puis on remonte.
+        for (const carte of await page.locator('article.classement').all()) {
+          await carte.scrollIntoViewIfNeeded();
+          await carte.locator('.en-chargement, .rangs li, .podium li').first().waitFor({ timeout: 1_000 }).catch(() => {});
+          await page.waitForFunction((c) => !c.classList.contains('en-chargement'), await carte.elementHandle(), { timeout: 5_000 });
+        }
+        await page.locator('.carte.historique').first().scrollIntoViewIfNeeded();
         const rendu = await page.locator('article').evaluateAll((cartes) => cartes.map((carte) => {
           const limites = carte.getBoundingClientRect();
           const grille = carte.querySelector('.chaleur');
@@ -242,11 +249,12 @@ for (const moteur of [chromium, webkit]) {
         if (verifierPied) await verifierGeometrieClassement(page, contexte);
         if (preparation) {
           assert.equal(appels, 2, contexte + ' · relue après la préparation, une seule fois');
-          await page.clock.fastForward(601_000);
           const carte = page.locator('.carte.historique').first();
-          const mention = carte.locator('time.widget-releve');
-          await mention.waitFor();
-          assert.equal(await mention.getAttribute('data-releve'), 'echec', contexte);
+          await carte.scrollIntoViewIfNeeded();
+          await page.waitForTimeout(200);
+          await page.clock.fastForward(601_000);
+          // Le pied existe déjà : on attend qu’il passe en échec après la relecture.
+          await carte.locator('time.widget-releve[data-releve="echec"]').waitFor();
           const description = 'Échec de collecte · Dernier relevé il y a 11 min';
           assert.equal(await carte.locator('.description-releve-widget').textContent(), description, contexte);
           assert.equal(await carte.locator('.chaleur i').count(), 52, contexte);
