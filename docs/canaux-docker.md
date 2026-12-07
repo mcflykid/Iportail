@@ -92,7 +92,7 @@ Depuis la racine du clone, renseignez `CONFIG_ORIGINE` avec le chemin absolu du 
 export PORTAIL_VOLUME_RESTAURE
 compose_retour() {
   docker compose --env-file /dev/null -p "$PROJET" \
-    -f "$CONFIG_ORIGINE" -f "$PWD/compose.restauration.yaml" "$@"
+    -f "$CONFIG_ORIGINE" -f "$PWD/deploiement/maintenance/restauration.yaml" "$@"
 }
 compose_retour config
 ~~~
@@ -111,21 +111,23 @@ Pour retirer une instance sans effacer ses données, utilisez `down` sans option
 
 ## Fichiers Compose
 
-Cette liste concerne un clone du dépôt. Une version publiée joint son propre `compose.yaml`, épinglé sur l’image de la version, qui inclut déjà le gardien Docker (le service de `compose.docker.yaml`, avec l’image publiée au lieu de la construction), et les mêmes fichiers d’options avancées. Celles-ci s’activent par une variable du `.env` (voir le [guide d’installation](installation.md#activer-une-option)).
+L’utilisateur n’a besoin que de `compose.yaml`, à la racine : c’est le bloc du README, qui inclut le gardien Docker. La release le publie avec l’image épinglée par empreinte, à côté des fichiers d’options et de `iportail.env.exemple`. Les autres fichiers servent aux options avancées, au développement ou à la maintenance, et vivent dans `deploiement/`.
 
 | Fichier | À quoi il sert | Utilisation |
 |---|---|---|
-| `compose.yaml` | Construction locale depuis les sources, base par défaut. | `docker compose up --build -d` |
-| `compose.image.yaml` | Base qui démarre une image existante, désignée par `IPORTAIL_IMAGE`. | `-f compose.image.yaml` |
-| `compose.https.yaml` | Profil autonome : HTTPS local avec Caddy. Il s’utilise seul. | `-f compose.https.yaml` |
-| `compose.domaine.yaml` | HTTPS sur un nom de domaine (`IPORTAIL_DOMAINE`). | `-f compose.image.yaml -f compose.domaine.yaml` |
-| `compose.fichiers.yaml` | Dossier partagé de l’app Fichiers (`IPORTAIL_DOSSIER_FICHIERS`). | `-f compose.image.yaml -f compose.fichiers.yaml` |
-| `compose.reseau-media.yaml` | Rejoint un réseau Docker existant (`IPORTAIL_RESEAU_MEDIA`). | `-f compose.image.yaml -f compose.reseau-media.yaml` |
-| `compose.docker.yaml` | Lecture des conteneurs par un proxy restreint, qui détecte le groupe de la socket au démarrage. Le proxy se construit depuis les sources. | `-f compose.yaml -f compose.docker.yaml` |
-| `compose.supervision-hote.yaml` | Mesures d’un hôte Linux, en lecture seule. | `-f compose.image.yaml -f compose.supervision-hote.yaml` |
-| `compose.restauration.yaml` | Retour sur un volume restauré (`PORTAIL_VOLUME_RESTAURE`). | Voir la procédure de retour de ce guide. |
-| `compose.rangement-v1.yaml` | Essai du nouveau rangement des données. | Voir [la migration du volume](migration-volume.md). |
-| `compose.canaux.yaml` | Réservé au lanceur `outils/iportail-compose.sh`. | Aucune utilisation directe. |
+| `compose.yaml` | Installation : portail et gardien Docker, image publiée de la version. | `docker compose up -d` |
+| `deploiement/options/compose.domaine.yaml` | HTTPS sur un nom de domaine (`IPORTAIL_DOMAINE`). | Variable du `.env` (release) |
+| `deploiement/options/compose.fichiers.yaml` | Dossier partagé de l’app Fichiers (`IPORTAIL_DOSSIER_FICHIERS`). | Variable du `.env` (release) |
+| `deploiement/options/compose.reseau-media.yaml` | Rejoint un réseau Docker existant (`IPORTAIL_RESEAU_MEDIA`). | Variable du `.env` (release) |
+| `deploiement/options/compose.supervision-hote.yaml` | Mesures d’un hôte Linux, en lecture seule (`IPORTAIL_MESURES_HOTE`). | Variable du `.env` (release) |
+| `deploiement/developpement/construction.yaml` | Construit l’image depuis le clone. | `-f compose.yaml -f deploiement/developpement/construction.yaml up -d --build` |
+| `deploiement/developpement/image.yaml` | Démarre une autre image (`IPORTAIL_IMAGE`), par exemple `dev-<SHA court>`. | `-f compose.yaml -f deploiement/developpement/image.yaml` |
+| `deploiement/developpement/canaux.yaml` | Réservé au lanceur `outils/iportail-compose.sh`. | Aucune utilisation directe. |
+| `deploiement/https/compose.yaml` | Profil autonome : HTTPS local avec Caddy. Il s’utilise seul. | `-f deploiement/https/compose.yaml` |
+| `deploiement/maintenance/restauration.yaml` | Retour sur un volume restauré (`PORTAIL_VOLUME_RESTAURE`). | Voir la procédure de retour de ce guide. |
+| `deploiement/maintenance/rangement-v1.yaml` | Essai du nouveau rangement des données. | Voir [la migration du volume](migration-volume.md). |
+
+Les options restent des fichiers séparés : chacune ajoute un service, un réseau ou des montages que Compose ne sait pas activer par une simple variable. Dans le dossier d’une release, elles sont à plat à côté de `compose.yaml` et `.env` les sélectionne. Depuis un clone, ajoutez-les avec `-f deploiement/options/<fichier>`.
 
 ## Distribution et vérifications à la demande
 

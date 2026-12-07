@@ -1,0 +1,10 @@
+# Depuis un clone du dépôt : démarre une image déjà publiée ou locale à la place de la version du compose.yaml.
+#   IPORTAIL_IMAGE=ghcr.io/mcflykid/iportail:dev-0123456789ab \
+#     docker compose -f compose.yaml -f deploiement/developpement/image.yaml up -d
+# Désignez toujours un lot précis (dev- suivi de 12 caractères du commit, ou une empreinte), jamais « :dev » seul.
+# Le gardien Docker utilise la même image : elle doit contenir server/docker-proxy.js à jour (0.2.42 ou plus récent).
+services:
+  portail:
+    image: ${IPORTAIL_IMAGE:?Renseigner la référence de l’image à essayer}
+  proxy-docker:
+    image: ${IPORTAIL_IMAGE:?Renseigner la référence de l’image à essayer}

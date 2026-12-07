@@ -4,12 +4,9 @@ import { test } from 'node:test';
 
 // Sans politique de redémarrage, un arrêt imprévu laisse le portail éteint jusqu'à une intervention.
 const SERVICES = {
-  'compose.yaml': ['portail'],
-  'compose.image.yaml': ['portail'],
-  'compose.https.yaml': ['portail', 'proxy'],
-  'compose.domaine.yaml': ['proxy'],
-  'compose.docker.yaml': ['proxy-docker'],
-  'outils/compose-distribution.yaml': null,   // tous les services déclarés
+  'compose.yaml': null,   // tous les services déclarés
+  'deploiement/https/compose.yaml': ['portail', 'proxy'],
+  'deploiement/options/compose.domaine.yaml': ['proxy'],
 };
 
 for (const [fichier, attendus] of Object.entries(SERVICES)) {

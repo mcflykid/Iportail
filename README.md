@@ -26,7 +26,6 @@ Il faut Docker Engine et Docker Compose 2.24.4 ou plus récent.
        environment:
          DOCKER_SOCKET: /docker-lecture/proxy.sock
          ROLE: unique
-         IPORTAIL_CANAL: stable
          NODE_ENV: production
          DATA_DIR: /donnees
          PORT_ADMIN: "8081"

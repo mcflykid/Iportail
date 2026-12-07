@@ -63,7 +63,7 @@ docker compose config --quiet
 docker compose up -d
 ```
 
-Le [gabarit `compose.image.yaml`](../compose.image.yaml) sert aussi à tester une image privée ou locale. Renseignez `IPORTAIL_IMAGE` avant son utilisation et précisez `-f compose.image.yaml` dans les commandes Compose.
+Depuis un clone du dépôt, [`deploiement/developpement/image.yaml`](../deploiement/developpement/image.yaml) démarre une autre image, privée ou locale : renseignez `IPORTAIL_IMAGE` et ajoutez `-f compose.yaml -f deploiement/developpement/image.yaml` aux commandes Compose.
 
 Pour autoriser des origines d’intégration sur cette instance, créez un fichier facultatif `iportail.env` à côté du Compose. Par exemple, `QBITTORRENT_URL_ORIGINES=https://qbittorrent.example.test` autorise cette adresse. Importez ensuite les accès dans le coffre. Gardez ce fichier dans le dossier privé de l’installation.
 
@@ -90,10 +90,10 @@ Dès la confirmation, visitez votre domaine HTTPS et connectez-vous depuis **Ré
 
 ## Démarrer sur cet ordinateur
 
-Préparez Docker avec la commande `docker compose` et une copie du dépôt. Depuis la racine du dépôt, lancez la construction et le service local.
+Préparez Docker avec la commande `docker compose` et une copie du dépôt. Depuis la racine du dépôt, lancez la construction et le service local. Le second fichier remplace l’image publiée par une image construite depuis le clone.
 
 ```sh
-docker compose up --build -d
+docker compose -f compose.yaml -f deploiement/developpement/construction.yaml up --build -d
 docker compose ps
 ```
 
@@ -109,7 +109,7 @@ docker compose exec portail node outils/diagnostic-installation.mjs unique
 
 Le diagnostic contrôle l’accès au volume, la disponibilité sur boucle locale et le rôle effectivement servi. Le résultat indique quoi vérifier en cas d’échec. La commande renvoie 0 si tous les contrôles réussissent, 1 si un contrôle échoue et 2 si l’usage est incorrect. Elle ne modifie pas le volume. Depuis un lancement Node local, exécutez la même commande sans `docker compose exec portail`, avec le même environnement que le serveur.
 
-Pour le profil HTTPS, utilisez `docker compose -f compose.https.yaml exec portail node outils/diagnostic-installation.mjs prive`. Pour une installation séparée, lancez le diagnostic dans chaque service avec son rôle attendu. En rôle `public`, l’accès au volume est contrôlé en lecture et la sonde utilise le port public. Le rôle d’essai `tout` contrôle les deux écoutes. Le diagnostic local ne valide pas l’accès au portail depuis un autre appareil.
+Pour le profil HTTPS, utilisez `docker compose -f deploiement/https/compose.yaml exec portail node outils/diagnostic-installation.mjs prive`. Pour une installation séparée, lancez le diagnostic dans chaque service avec son rôle attendu. En rôle `public`, l’accès au volume est contrôlé en lecture et la sonde utilise le port public. Le rôle d’essai `tout` contrôle les deux écoutes. Le diagnostic local ne valide pas l’accès au portail depuis un autre appareil.
 
 ### Consulter les journaux du conteneur
 
@@ -188,7 +188,7 @@ Avec Docker Compose, affichez le journal du service `portail` depuis le dossier 
 docker compose logs portail
 ```
 
-Repérez la ligne `installation_code` : elle indique le code, son heure d’expiration (fuseau du conteneur) et l’adresse `/admin/` à ouvrir. Avec le profil Caddy du dépôt, ajoutez `-f compose.https.yaml` après `docker compose`.
+Repérez la ligne `installation_code` : elle indique le code, son heure d’expiration (fuseau du conteneur) et l’adresse `/admin/` à ouvrir. Avec le profil Caddy du dépôt, ajoutez `-f deploiement/https/compose.yaml` après `docker compose`.
 
 Le même code reste aussi dans un fichier protégé du volume, utile si le journal n’est pas disponible :
 
@@ -311,7 +311,7 @@ Pour une supervision Docker facultative, utiliser la socket d’un proxy qui lim
 
 ### Profil HTTPS avec Caddy
 
-Démarrer le profil avec `docker compose -f compose.https.yaml up --build -d`, puis ouvrir `https://localhost:8443/admin/`. Le proxy Caddy est le seul service publié, sur la boucle locale. Il émet un certificat via sa propre autorité. Importer le certificat public de cette autorité dans le magasin de confiance du poste client avant la première connexion. Il se trouve dans le conteneur Caddy à `/data/caddy/pki/authorities/local/root.crt`. Conserver le volume Caddy privé, car il contient aussi la clé de cette autorité.
+Démarrer le profil avec `docker compose -f deploiement/https/compose.yaml up --build -d`, puis ouvrir `https://localhost:8443/admin/`. Le proxy Caddy est le seul service publié, sur la boucle locale. Il émet un certificat via sa propre autorité. Importer le certificat public de cette autorité dans le magasin de confiance du poste client avant la première connexion. Il se trouve dans le conteneur Caddy à `/data/caddy/pki/authorities/local/root.crt`. Conserver le volume Caddy privé, car il contient aussi la clé de cette autorité.
 
 Le portail exige une double authentification et un cookie Secure. Il accepte les requêtes administratives de l’adresse du proxy sur le réseau de transit, avec le `Host` configuré, port inclus. Le contrôle utilise le pair TCP. Seule la sonde de santé peut passer par la boucle locale du portail. Pour employer un autre nom, renseigner `IPORTAIL_ADMIN_HOTE` avec le nom DNS attendu, sans port. Réserver la publication du proxy au réseau d’administration. Utiliser une instance `ROLE=public` distincte pour le site Internet.
 
@@ -361,7 +361,7 @@ Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans 
 
 Le `compose.yaml` publié inclut le gardien Docker `proxy-docker` : l’état, les mesures et les fiches des conteneurs fonctionnent dès `docker compose up -d`, sans réglage. `docker compose ps` doit montrer `proxy-docker` en bonne santé (`healthy`). Le gardien lit la socket `/var/run/docker.sock` de l’hôte. Si elle est ailleurs (Docker sans root, par exemple), le gardien ne démarre pas et le portail continue sans lecture de Docker.
 
-Sans gardien (service retiré, ou clone du dépôt démarré sans `compose.docker.yaml`), le portail fonctionne aussi : ses widgets de conteneurs affichent « Lecture de Docker non configurée » avec un lien vers cette section. Dans un clone, `docker compose -f compose.yaml -f compose.docker.yaml up --build -d` démarre le gardien construit depuis les sources.
+Sans gardien (service retiré, ou `DOCKER_SOCKET` vide), le portail fonctionne aussi : ses widgets de conteneurs affichent « Lecture de Docker non configurée » avec un lien vers cette section. Dans un clone, `docker compose -f compose.yaml -f deploiement/developpement/construction.yaml up --build -d` démarre le portail et le gardien construits depuis les sources.
 
 **Pourquoi un conteneur séparé.** La socket Docker donne le contrôle total du serveur : qui l’ouvre peut lancer n’importe quel conteneur avec les droits de l’administrateur. Iportail, exposé sur le Web, ne la reçoit donc jamais. Seul le gardien la monte. Il fonctionne sans réseau (`network_mode: none`), avec un système de fichiers en lecture seule, sans élévation de privilèges (`no-new-privileges`), et expose au portail une seconde socket filtrée, dans un volume monté en lecture seule côté portail.
 

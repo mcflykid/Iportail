@@ -1,5 +1,5 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 const args = process.argv.slice(2);
 const [image, digest, ...options] = args;
@@ -19,18 +19,23 @@ if (!/^ghcr\.io\/[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*$/.test(image ?? '') 
 
 const lire = (chemin) => readFileSync(new URL(chemin, import.meta.url), 'utf8');
 const reference = `image: "${image}@${digest}"`;
-// Le portail et son gardien Docker partagent la même image épinglée.
-const composePublie = lire('./compose-distribution.yaml').replaceAll('image: IMAGE_IPORTAIL', reference);
+// Le compose.yaml du dépôt est celui de l’utilisateur : la release remplace seulement la version
+// de l’image du portail et de son gardien Docker par la même image épinglée par digest.
+const IMAGE_PUBLIEE = /^    image: ghcr\.io\/mcflykid\/iportail:[0-9A-Za-z.+-]+$/gm;
+const source = lire('../compose.yaml');
+if (source.match(IMAGE_PUBLIEE)?.length !== 2) throw new Error('compose.yaml : deux lignes « image: ghcr.io/mcflykid/iportail:VERSION » attendues.');
+const composePublie = source.replace(IMAGE_PUBLIEE, '    ' + reference);
 
-// Fichiers complémentaires publiés tels quels : options avancées activées par leur variable dans .env (voir iportail.env.exemple).
-const COMPLEMENTS = ['compose.domaine.yaml', 'compose.fichiers.yaml', 'compose.reseau-media.yaml', 'compose.supervision-hote.yaml',
-  'iportail.env.exemple'];
+// Fichiers complémentaires publiés à plat à côté de compose.yaml : options avancées activées
+// par leur variable dans .env (voir iportail.env.exemple).
+const COMPLEMENTS = ['deploiement/options/compose.domaine.yaml', 'deploiement/options/compose.fichiers.yaml',
+  'deploiement/options/compose.reseau-media.yaml', 'deploiement/options/compose.supervision-hote.yaml', 'iportail.env.exemple'];
 
 if (dossierSortie) {
   const sortie = resolve(dossierSortie);
   mkdirSync(sortie, { recursive: true });
   writeFileSync(join(sortie, 'compose.yaml'), composePublie);
-  for (const nom of COMPLEMENTS) copyFileSync(new URL('../' + nom, import.meta.url), join(sortie, nom));
+  for (const chemin of COMPLEMENTS) copyFileSync(new URL('../' + chemin, import.meta.url), join(sortie, basename(chemin)));
 } else {
   process.stdout.write(composePublie);
 }

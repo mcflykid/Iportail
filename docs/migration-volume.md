@@ -17,7 +17,7 @@ Le renommage de `stockage.json` publie le rangement après synchronisation. Une 
 
 ## Activation commandée au démarrage
 
-Le démarrage habituel laisse un volume historique en place. Pour un essai isolé, le fichier facultatif `compose.rangement-v1.yaml` ajoute le service ponctuel `preparer-rangement` au profil local ou HTTPS. Avec `IPORTAIL_RANGEMENT=v1`, ce service crée une archive chiffrée, vérifie la copie et publie le marqueur. Compose attend sa réussite avant de lancer le serveur privé ou unique. Le serveur vérifie aussi la présence d’une génération valide, y compris au démarrage direct. Un rôle public reste en lecture seule et suit le marqueur. [Ordre de démarrage dans Compose](https://docs.docker.com/compose/how-tos/startup-order/)
+Le démarrage habituel laisse un volume historique en place. Pour un essai isolé, le fichier facultatif `deploiement/maintenance/rangement-v1.yaml` ajoute le service ponctuel `preparer-rangement` au profil local ou HTTPS. Avec `IPORTAIL_RANGEMENT=v1`, ce service crée une archive chiffrée, vérifie la copie et publie le marqueur. Compose attend sa réussite avant de lancer le serveur privé ou unique. Le serveur vérifie aussi la présence d’une génération valide, y compris au démarrage direct. Un rôle public reste en lecture seule et suit le marqueur. [Ordre de démarrage dans Compose](https://docs.docker.com/compose/how-tos/startup-order/)
 
 Avant un essai, arrêter chaque écrivain de l’ancien volume. Conserver l’image d’origine et son ID local `sha256:…`. Construire l’image candidate sous un tag local propre à la révision testée. Les deux services utilisent ce tag, sans téléchargement ni reconstruction par Compose. Le service de préparation reçoit seul les montages de l’archive et de sa clé. Vérifier leurs chemins physiques sur l’hôte, y compris les alias de montage. Ils doivent être disjoints du volume Iportail et l’un de l’autre. Appliquer les permissions et conditions du [guide de sauvegarde](sauvegarde-volume.md). Prévoir en plus le stockage SQLite temporaire. Le profil de préparation borne son `/tmp` à 256 Mio. Si nécessaire, remplacer ce montage par un espace temporaire privé et dimensionné.
 
@@ -25,9 +25,9 @@ Renseigner dans l’environnement de la recette `IPORTAIL_IMAGE_CANDIDATE`, `IPO
 
 ```sh
 IPORTAIL_RANGEMENT=v1 docker compose -p recette-rangement \
-  -f compose.yaml -f compose.rangement-v1.yaml config --quiet
+  -f compose.yaml -f deploiement/maintenance/rangement-v1.yaml config --quiet
 IPORTAIL_RANGEMENT=v1 docker compose -p recette-rangement \
-  -f compose.yaml -f compose.rangement-v1.yaml up -d
+  -f compose.yaml -f deploiement/maintenance/rangement-v1.yaml up -d
 ```
 
 Utiliser le même nom de projet et le même volume fictif avant et après l’essai. En cas d’échec, lire le diagnostic du service ponctuel. Une fois la cause corrigée, relancer le profil. Le nom de l’archive est généré pour chaque tentative. Quand la préparation au démarrage publie le marqueur, le champ `archive` de `stockage.json` désigne exactement le fichier chiffré à conserver, dans le dossier d’archives. Les démarrages suivants reconnaissent la génération publiée et réutilisent le marqueur, sans créer de nouvelle archive.

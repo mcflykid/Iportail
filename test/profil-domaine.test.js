@@ -57,7 +57,7 @@ function appeler(port, hote, path, { ca, cookie, corps } = {}) {
 }
 
 test('la surcharge du Compose de release exige un domaine et retire la publication du listener admin', async () => {
-  const fichier = await readFile(new URL('compose.domaine.yaml', racine), 'utf8');
+  const fichier = await readFile(new URL('deploiement/options/compose.domaine.yaml', racine), 'utf8');
   assert.match(fichier, /^    ports: !reset \[\]$/m);
   assert.match(fichier, /^      HOTES_ADMIN: .*\$\{IPORTAIL_DOMAINE:\?[^}]+\},localhost:8443/m);
   assert.match(fichier, /^      - "127\.0\.0\.1:8443:8443"$/m);

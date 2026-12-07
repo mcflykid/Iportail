@@ -1,25 +1,63 @@
+# Iportail : copiez ce fichier dans un dossier dédié, puis lancez docker compose up -d.
+# Ouvrez http://localhost:8081/admin/ sur l’hôte Docker et suivez l’assistant.
+# Le service proxy-docker (gardien Docker) lit l’état des conteneurs : lui seul monte la socket du moteur.
+# Options avancées (HTTPS, réseau existant, mesures de l’hôte, Fichiers) : une variable dans .env,
+# voir iportail.env.exemple. Depuis un clone, construire l’image : voir deploiement/developpement/.
+
 services:
   portail:
     restart: unless-stopped
-    # Construction locale depuis ce dossier.
-    build: .
-    # Ajuster cette limite uniquement selon les modules utilisés.
+    image: ghcr.io/mcflykid/iportail:0.2.42
     mem_limit: ${PORTAIL_MEM_LIMIT:-512m}
+    env_file:
+      - path: ./iportail.env
+        required: false
     ports:
-      # Le port d’administration est joignable depuis cet ordinateur.
       - "127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}:8081"
     environment:
-      # Une seule instance fournit l’accueil et l’administration.
+      DOCKER_SOCKET: /docker-lecture/proxy.sock
       ROLE: unique
+      NODE_ENV: production
       DATA_DIR: /donnees
       PORT_ADMIN: "8081"
-      # Valeurs du champ Host reçues sur le port local ci-dessus.
       HOTES_ADMIN: "localhost:${PORTAIL_PORT_ADMIN:-8081},127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}"
       EXIGER_2FA: "1"
       ATELIER3D_COMMANDES: ${ATELIER3D_COMMANDES:-0}
     volumes:
-      # Le volume nommé conserve le compte et les réglages lors d’un redémarrage.
       - donnees-portail:/donnees
-
+      - docker-lecture:/docker-lecture:ro
+  proxy-docker:
+    restart: unless-stopped
+    image: ghcr.io/mcflykid/iportail:0.2.42
+    command: ["node", "server/docker-proxy.js"]
+    # Démarre en root pour lire le groupe de la socket, puis passe en 1000:1000 avant toute lecture (server/docker-proxy.js).
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "if (process.getuid() === 0) { process.setgroups([]); process.setgid(1000); process.setuid(1000) } require('node:net').connect('/docker-lecture/proxy.sock').once('connect', () => process.exit(0)).once('error', () => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /docker-moteur/docker.sock
+        read_only: true
+        bind:
+          create_host_path: false
+      - docker-lecture:/docker-lecture
 volumes:
   donnees-portail:
+  docker-lecture:

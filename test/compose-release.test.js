@@ -41,7 +41,8 @@ test('la release fournit le Compose standard et un fichier complémentaire par o
   // Le portail et le gardien Docker, actif par défaut, partagent l’image épinglée.
   assert.equal(compose.split(image + '@' + digest).length - 1, 2);
   assert.match(compose, /^  proxy-docker:$/m);
-  assert.match(compose, /^      IPORTAIL_CANAL: stable$/m);
+  // Le canal est gravé dans l’image publiée : le Compose ne le force pas.
+  assert.doesNotMatch(compose, /IPORTAIL_CANAL/);
   // Plus aucune option à décommenter : le fichier de base reste intact d’une version à l’autre.
   assert.doesNotMatch(compose, /^# (DOCKER|HTTPS|MEDIA|HOTE) /m);
   const fragment = await readFile(join(dossier, 'compose.fichiers.yaml'), 'utf8');
@@ -80,9 +81,9 @@ const blocProxy = (texte) => texte.slice(texte.indexOf('  proxy-docker:\n'), tex
 test('le gardien Docker publié garde exactement le durcissement du dépôt', async t => {
   const dossier = await produireLot(t);
   const publie = await readFile(join(dossier, 'compose.yaml'), 'utf8');
-  const depot = await readFile(new URL('../compose.docker.yaml', import.meta.url), 'utf8');
+  const depot = await readFile(new URL('../compose.yaml', import.meta.url), 'utf8');
   const proxy = blocProxy(publie);
-  assert.equal(proxy, blocProxy(depot).replace(/^    build: \.$/m, `    image: "${image}@${digest}"`));
+  assert.equal(proxy, blocProxy(depot).replace(/^    image: ghcr\.io\/mcflykid\/iportail:.+$/m, `    image: "${image}@${digest}"`));
   for (const ligne of [
     /^    network_mode: none$/m, /^    read_only: true$/m, /^    cap_drop:\n      - ALL$/m,
     /^    cap_add:\n      - SETUID\n      - SETGID\n    security_opt:$/m,
@@ -102,17 +103,18 @@ test('le gardien Docker publié garde exactement le durcissement du dépôt', as
   assert.match(portail, /DOCKER_SOCKET: \/docker-lecture\/proxy\.sock/);
 });
 
-test('le bloc du README est le compose.yaml publié, épinglé sur la version du paquet', async () => {
+test('le bloc du README est le compose.yaml du dépôt, épinglé sur la version du paquet', async () => {
   const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   // Le bloc est en retrait dans la liste numérotée de l’installation.
   const bloc = readme.match(/^( *)```yaml\n([\s\S]*?)^ *```$/m)?.slice(1).reduce((retrait, texte) =>
     texte.split('\n').map((ligne) => ligne.startsWith(retrait) ? ligne.slice(retrait.length) : ligne).join('\n'));
   assert.ok(bloc, 'bloc yaml du README');
-  const distribution = await readFile(new URL('../outils/compose-distribution.yaml', import.meta.url), 'utf8');
+  const depot = await readFile(new URL('../compose.yaml', import.meta.url), 'utf8');
   const sansCommentaires = (texte) => texte.split('\n').filter((ligne) => !/^#/.test(ligne)).join('\n').trim();
-  assert.equal(sansCommentaires(bloc),
-    sansCommentaires(distribution.replaceAll('image: IMAGE_IPORTAIL', `image: ghcr.io/mcflykid/iportail:${version}`)));
+  assert.equal(sansCommentaires(bloc), sansCommentaires(depot));
+  // Le portail et son gardien désignent la version du paquet : à mettre à jour à chaque version.
+  assert.equal(depot.split(`image: ghcr.io/mcflykid/iportail:${version}\n`).length - 1, 2);
 });
 
 test('les deux compositions de supervision lisent le réseau de l’hôte', async t => {
@@ -144,13 +146,8 @@ test('chaque combinaison d’options du .env donne la configuration du dépôt',
     // Parcours du README : aucune option en ligne de commande, le .env choisit les fichiers.
     const actuel = config([], {}, dossier);
     const variables = Object.fromEntries(choix.map(([variable, valeur]) => [variable, valeur]));
-    const attendu = config(['compose.image.yaml', 'compose.docker.yaml', ...choix.map(([, , fichier]) => fichier)],
-      { ...variables, IPORTAIL_IMAGE: image + '@' + digest }, racine);
-    if (attendu.services['proxy-docker']) {
-      delete attendu.services['proxy-docker'].build;
-      attendu.services['proxy-docker'].image = image + '@' + digest;
-    }
-    attendu.services.portail.environment.IPORTAIL_CANAL = 'stable';
+    const attendu = config(['compose.yaml', ...choix.map(([, , fichier]) => 'deploiement/options/' + fichier)], variables, racine);
+    for (const service of ['portail', 'proxy-docker']) attendu.services[service].image = image + '@' + digest;
     for (const c of [actuel, attendu]) delete c.services.portail.env_file;
     assert.deepEqual(actuel, attendu, choix.map(([variable]) => variable).join(', ') || 'standard');
   }

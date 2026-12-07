@@ -90,7 +90,7 @@ IPORTAIL_CONTEXTE=$PWD
 export IPORTAIL_CANAL IPORTAIL_REVISION IPORTAIL_VERSION IPORTAIL_IMAGE IPORTAIL_CONTEXTE IPORTAIL_HOTE_ADMIN PORTAIL_PORT_ADMIN
 
 compose() {
-  docker compose --env-file /dev/null -f compose.yaml -f compose.canaux.yaml -p "$projet" "$@"
+  docker compose --env-file /dev/null -f compose.yaml -f deploiement/developpement/canaux.yaml -p "$projet" "$@"
 }
 
 verifier_image() {

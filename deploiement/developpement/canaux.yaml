@@ -1,3 +1,4 @@
+# Réservé au lanceur outils/iportail-compose.sh : canal stable ou développement construit depuis une référence Git.
 services:
   portail:
     image: "${IPORTAIL_IMAGE:?Utiliser outils/iportail-compose.sh}"
@@ -5,6 +6,8 @@ services:
     environment:
       IPORTAIL_CANAL: "${IPORTAIL_CANAL:?Canal requis}"
       HOTES_ADMIN: "${IPORTAIL_HOTE_ADMIN:?Hôte requis}:${PORTAIL_PORT_ADMIN:-8081}"
+      # Seul le portail démarre : une référence ancienne n’a pas le gardien qui abandonne root.
+      DOCKER_SOCKET: ""
     build:
       context: "${IPORTAIL_CONTEXTE:?Utiliser outils/iportail-compose.sh}"
       # Gravés dans l'image : Réglages affiche le canal et la révision réellement construits.

@@ -8,7 +8,7 @@ import test from 'node:test';
 async function depot(t) {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-compose-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
-  for (const nom of ['outils', 'bin']) await mkdir(join(dossier, nom));
+  for (const nom of ['outils', 'bin', 'deploiement/developpement']) await mkdir(join(dossier, nom), { recursive: true });
   const git = (...args) => execFileSync('git', args, { cwd: dossier, encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 'tests@example.test');
@@ -23,7 +23,7 @@ async function depot(t) {
   git('tag', 'v0.2.36');
   git('tag', 'v0.2.35');
   git('update-ref', 'refs/remotes/origin/main', revision);
-  for (const fichier of ['outils/iportail-compose.sh', 'compose.yaml', 'compose.canaux.yaml']) {
+  for (const fichier of ['outils/iportail-compose.sh', 'compose.yaml', 'deploiement/developpement/canaux.yaml']) {
     await copyFile(new URL('../' + fichier, import.meta.url), join(dossier, fichier));
   }
   await writeFile(join(dossier, 'source.txt'), 'modification locale');
@@ -157,7 +157,7 @@ test('le contexte du dépôt garde les sept familles privées avec des motifs cl
 });
 
 test('la superposition de retour monte explicitement la destination restaurée sans la créer', async () => {
-  const retour = await readFile(new URL('../compose.restauration.yaml', import.meta.url), 'utf8');
+  const retour = await readFile(new URL('../deploiement/maintenance/restauration.yaml', import.meta.url), 'utf8');
   assert.match(retour, /type: bind\s+source: "\$\{PORTAIL_VOLUME_RESTAURE:\?[^}]+\}"\s+target: \/donnees\s+bind:\s+create_host_path: false/);
   assert.doesNotMatch(retour, /ports:|image:|build:/);
 });
