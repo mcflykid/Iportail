@@ -1,0 +1,12 @@
+{
+  "id": "musique",
+  "nom": "Musique",
+  "portee": "publique",
+  "categorie": "Jeux et médias",
+  "sousTitre": "La bibliothèque musicale Plex dans le navigateur",
+  "description": "Parcourir artistes, albums et titres de la bibliothèque musicale Plex et les écouter dans le navigateur. L’écoute sans connexion est un réglage de l’administrateur, désactivé par défaut.",
+  "prerequis": ["Adresse et jeton Plex enregistrés dans Réglages", "Écoute sans connexion : à autoriser dans l’app, bibliothèque par bibliothèque"],
+  "donnees": ["Artistes, albums, titres et jaquettes de la bibliothèque musicale", "Flux audio relayé à la demande, sans copie", "Réglage de l’écoute publique"],
+  "emplacementDonnees": "Serveur Plex ; seul le réglage de l’écoute publique est conservé par Iportail",
+  "accesReseau": ["Serveur Plex configuré (bibliothèques musicales seulement)"]
+}

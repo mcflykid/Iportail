@@ -208,6 +208,8 @@ export function creerApplication(opts = {}) {
       reprendre: (source) => supervision.reprendre(source),
     },
     importerNotificationsAtelier: (evenements) => supervision.importerNotificationsAtelier(evenements),
+    // App Musique : adresse et jeton Plex lus à la demande (coffre compris), jamais transmis au navigateur.
+    lireAccesPlex: () => ({ url: envSources.PLEX_URL, jeton: envSources.PLEX_TOKEN, fichier: envSources.PLEX_TOKEN_FILE }),
     coffreAtelier3d: coffre?.materielAtelier3d,
     coffreCompteAtelier3d: compteDansCoffre ? coffre?.compteAtelier3d : null,
     coffreFilaments: coffre?.fichesFilament,
@@ -2024,6 +2026,14 @@ export function creerApplication(opts = {}) {
             ? { cacheReponse: 'private, no-store' } : undefined);
         }
         if (admin) {
+          // Voie publique d’un module (écoute Musique, #704) : sans session, lecture seule, seulement en rôle unique ou
+          // privé. L’écoute publique séparée (rôle public) ne charge aucun module.mjs et ne passe jamais ici.
+          const modulePublic = [...modules.values()].find(m => m.acceptePublic?.(chemin));
+          if (modulePublic) {
+            enTetesSecurite(res);
+            if (!['HEAD', 'GET'].includes(req.method)) { res.setHeader('Allow', 'GET, HEAD'); return repondreErreur(res, 405); }
+            return await modulePublic.servirPublic(req, res, url, { adresse: cleAdresse(ipClient(req, { proxyFiable, autorises })) });
+          }
           const module = [...modules.values()].find(m => m.accepte?.(chemin));
           if (module) {
             enTetesSecurite(res);
