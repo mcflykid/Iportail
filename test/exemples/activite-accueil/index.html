@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accueil · activité Plex fictive</title>
+<link rel="stylesheet" href="/app/jetons.css">
+<link rel="stylesheet" href="/app/style.css">
+<link rel="stylesheet" href="/app/widget-lecture.css">
+<style>
+  html, body { overflow: auto; }
+  body { margin: 0; background: var(--surface); color: var(--texte-principal); }
+  .prototype { display: grid; align-content: start; gap: 16px; max-inline-size: 42rem; margin-inline: auto; padding: 16px; }
+  .prototype :is(h1, p) { margin: 0; }
+  .scenarios { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  .scenarios label { display: grid; gap: 4px; }
+  .prototype :is(select, button, summary), #retour-plex { min-block-size: 44px; font: inherit; }
+  #activite > summary {
+    display: list-item; inline-size: fit-content; max-inline-size: 100%; box-sizing: border-box;
+    padding: 10px 16px; cursor: pointer; border: 1px solid currentColor; border-radius: 2rem;
+    color: var(--accent); background: var(--surface-elevee);
+  }
+  #detail { display: grid; gap: 8px; padding-block-start: 8px; }
+  #detail button { justify-self: start; }
+  .prototype :focus-visible, #retour-plex:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  #widget { position: relative; inline-size: min(100%, 22rem); block-size: 12rem; }
+  #widget .carte { inline-size: 100%; block-size: 100%; }
+  #fenetre-plex:not(.app-plein-ecran) { max-inline-size: min(90vw, 36rem); }
+  #fenetre-plex { background: var(--surface); color: var(--texte-principal); }
+</style>
+<script type="module" src="./prototype.mjs"></script>
+<body>
+<main class="prototype">
+  <h1>Accueil</h1>
+  <div class="scenarios">
+    <label>Activité Plex fictive
+      <select id="etat">
+        <option value="absence">Absence</option>
+        <option value="lecture">En cours</option>
+        <option value="pause">Pause</option>
+        <option value="fin">Fin</option>
+      </select>
+    </label>
+    <label>Ouverture des apps
+      <select id="mode">
+        <option value="plein-ecran">Plein écran</option>
+        <option value="fenetres">Fenêtres</option>
+      </select>
+    </label>
+  </div>
+  <details id="activite" hidden>
+    <summary>Plex · <span id="libelle"></span></summary>
+    <div id="detail">
+      <strong id="titre"></strong>
+      <p id="avancement"></p>
+      <button id="ouvrir-plex" type="button" aria-haspopup="dialog">Ouvrir Plex</button>
+    </div>
+  </details>
+  <div id="widget">
+    <article class="carte lecture-ios t-moyen" aria-label="En cours de lecture"><div class="lec-corps"></div></article>
+  </div>
+  <output id="annonce" for="etat"></output>
+</main>
+</body>
+</html>

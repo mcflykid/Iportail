@@ -28,6 +28,8 @@ Le relevé est une légende commune aux widgets. À la taille de texte normale, 
 
 ### Idées d’affichage à adapter
 
+Les [crédits et références d’interface](credits-interface.md) relient chaque exemple externe à une adaptation envisagée pour Iportail, avec les critères de vérification des animations.
+
 | Besoin dans Iportail | Interprétation pour le portail | Référence |
 |---|---|---|
 | Lire un widget de mesures | Montrer la valeur et l’unité en premier, l’évolution sur la période choisie en détail. | [Beszel](https://beszel.dev/), [Netdata](https://learn.netdata.cloud/docs/dashboards-and-charts/) |
@@ -39,6 +41,17 @@ Le relevé est une légende commune aux widgets. À la taille de texte normale, 
 Privilégier l’image quand elle répond plus vite à la question de l’utilisateur. Une miniature aide à reconnaître un fond d’écran, un aperçu montre ce qu’un widget affichera et une courbe révèle une tendance. Prévoir un libellé et un repli si l’image manque. Les captures du catalogue proviennent de données fictives, dans la langue et au format utiles. Conserver le texte pour les nombres précis, les erreurs, les actions et leurs conséquences.
 
 Lancer `npm run recettes:version -- infobulles-rendu` avec Playwright installé. Rejouer avec `PLAYWRIGHT_BROWSER=webkit` pour le moteur utilisé par Safari. Dans la recette des infobulles, viser successivement deux cibles portant des données distinctes. Contrôler le libellé, la valeur, l’unité, le bon rattachement et la lisibilité aux quatre bords de la fenêtre. Essayer à la souris, au clavier et au toucher, puis vérifier la fermeture et la position du focus. Une infobulle peut détailler une information déjà visible. Si son contenu est indispensable à une décision, prévoir un accès explicite au toucher et au clavier.
+
+## Recette réutilisable des interfaces
+
+| Surface | Règle à vérifier | Recette sur données fictives |
+| --- | --- | --- |
+| Accueil et widgets | Le titre reste lisible et ses commandes tiennent dans la carte. Les valeurs gardent leurs unités. Une donnée absente conserve son état explicite. | `npm run recettes:widgets` et `test/visualisation-supervision-rendu.test.js`. Comparer petit et moyen, puis le plus grand format pris en charge. |
+| Fenêtres | Le mode Plein écran et le mode Fenêtres gardent les mêmes actions. Échap ferme la vue prévue et rend le focus au déclencheur. | `npm run recettes:version -- appstore-rendu`. |
+| Notifications | Une pile conserve l’ordre et ses compteurs quand elle se déplie. La lecture et le focus restent utilisables. | `npm run recettes:version -- notifications-699-rendu`. Comparer le mouvement normal et réduit. |
+| États et variantes visuelles | Une référence de rendu emploie les jetons du portail, les thèmes clair et sombre et des données fictives. | Rejouer le même scénario sous Chromium et WebKit. Pour le verre et l’indicateur d’activité, utiliser les démonstrateurs dans `test/exemples/`. |
+
+Le [canevas des apps et widgets](canevas-apps-widgets.html) reste le point de comparaison visuel. `npm run recettes:interface` rejoue les parcours App Store, Notifications et le prototype d’indicateur avec le navigateur exigé. Pour ajouter une règle, associer une assertion observable à un parcours existant. Lancer `npm run test:version` sur le lot complet et noter séparément les recettes navigateur et les essais sur matériel.
 
 ## 1. Principes de présentation
 

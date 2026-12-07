@@ -11,7 +11,8 @@ import { creerApplication } from './serveur-fixture.mjs';
 import { argumentsChromium, exigerNavigateur } from '../outils/navigateur.mjs';
 
 const editoriauxSeuls = process.env.IPORTAIL_WIDGETS_EDITORIAUX === '1';
-const geometrie = editoriauxSeuls || process.env.IPORTAIL_GEOMETRIE_WIDGETS === '1';
+const aChaud = process.env.IPORTAIL_WIDGETS_A_CHAUD === '1';
+const geometrie = !aChaud && (editoriauxSeuls || process.env.IPORTAIL_GEOMETRIE_WIDGETS === '1');
 const phases = editoriauxSeuls ? ['disponible', 'panne', 'reprise'] : ['disponible'];
 const phaseDemandee = process.env.IPORTAIL_WIDGETS_PHASE;
 assert.ok(!phaseDemandee || geometrie && phases.includes(phaseDemandee), 'phase de recette autorisée');
@@ -24,11 +25,28 @@ const dossier = await mkdtemp(join(tmpdir(), 'iportail-galerie-conteneurs-'));
 const motDePasse = 'mot-de-passe-fixture';
 let codeInstallation;
 const disposition = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
+if (aChaud) {
+  disposition.widgets = {
+    recents: disposition.widgets.recents,
+    'actualites-fixture': { type: 'actualites', label: 'Actualités', config: {} },
+  };
+  disposition.pages = [
+    { id: 'page-1', elements: [] },
+    { id: 'page-2', prive: true, elements: [
+      { type: 'widget', id: 'recents', col: 0, lig: 0, w: 4, h: 4 },
+      { type: 'widget', id: 'actualites-fixture', col: 4, lig: 0, w: 4, h: 4 },
+    ] },
+  ];
+}
 if (geometrie) {
   const pageActualites = disposition.pages.find(page => page.id === 'page-3');
   const lig = Math.max(0, ...pageActualites.elements.map(element => element.lig + (element.h ?? 1)));
   disposition.widgets['actualites-fixture'] = { type: 'actualites', label: 'Actualités', config: {} };
   pageActualites.elements.push({ type: 'widget', id: 'actualites-fixture', col: 0, lig, w: 4, h: 4 });
+  disposition.widgets['stats-disques-fixture'] = { type: 'prive-stats-disques', label: 'Disque', config: { fenetre: '24h' } };
+  disposition.pages.find(page => page.id === 'page-8').elements.push(
+    { type: 'widget', id: 'stats-disques-fixture', col: 4, lig: 4, w: 4, h: 6 },
+  );
 }
 await writeFile(join(dossier, 'disposition.json'), JSON.stringify(disposition));
 
@@ -83,29 +101,38 @@ try {
     height: Number(process.env.IPORTAIL_HAUTEUR ?? 900),
   } : { width: 1280, height: 900 };
   const colorScheme = geometrie ? process.env.IPORTAIL_THEME ?? 'light' : 'light';
-  const page = await navigateur.newPage({ viewport, colorScheme, reducedMotion: geometrie ? 'reduce' : 'no-preference', serviceWorkers: geometrie ? 'block' : 'allow' });
+  const page = await navigateur.newPage({ viewport, colorScheme,
+    reducedMotion: geometrie || aChaud ? 'reduce' : 'no-preference',
+    serviceWorkers: geometrie || aChaud ? 'block' : 'allow',
+  });
+  if (aChaud) await page.clock.install({ time: new Date('2026-12-04T12:00:00Z') });
   const reponse = (route, json) => route.fulfill({
     json, headers: { 'X-Releve-Age': '300', 'X-Releve-Cycle': '600' },
   });
   const sourcesNonSimulees = new Set();
   let phase = phasesAExecuter[0];
   const requetesEditoriales = new Map();
-  let maintenant = Date.now();
+  const historique = [];
+  let maintenant = aChaud ? Date.parse('2026-12-04T12:00:00Z') : Date.now();
   const preparerReponsesEditoriales = () => creerReponsesWidgetsEditoriaux({
-    maintenant, panne: phase === 'panne', reprise: phase === 'reprise',
+    maintenant, panne: phase === 'panne', reprise: phase === 'reprise' || phase === 'ancien',
   });
   let reponsesEditoriales = preparerReponsesEditoriales();
-  if (geometrie) {
+  if (geometrie || aChaud) {
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin !== origine) return route.abort();
       const reponseEditoriale = reponsesEditoriales(url, route.request().method());
       if (reponseEditoriale) {
         requetesEditoriales.set(url.pathname, reponseEditoriale.status);
+        const age = aChaud ? (phase === 'ancien' ? '330' : '180') : '300';
+        const cycle = aChaud ? '120' : '600';
+        if (aChaud) historique.push({ chemin: url.pathname, statut: reponseEditoriale.status,
+          age: reponseEditoriale.status === 200 ? Number(age) : null });
         return route.fulfill({
           ...reponseEditoriale,
           headers: reponseEditoriale.status === 200
-            ? { ...reponseEditoriale.headers, 'X-Releve-Age': '300', 'X-Releve-Cycle': '600' }
+            ? { ...reponseEditoriale.headers, 'X-Releve-Age': age, 'X-Releve-Cycle': cycle }
             : reponseEditoriale.headers,
         });
       }
@@ -115,6 +142,23 @@ try {
       }
       return route.continue();
     });
+  }
+  if (geometrie && !editoriauxSeuls) {
+    for (const [ressource, nom, unite, valeurs] of [
+      ['cpu', 'CPU', '%', [21, 63]],
+      ['disques', 'Disque témoin', 'o/s', [640_000, 2_500_000]],
+    ]) {
+      await page.route(url => url.origin === origine && url.pathname === `/admin/api/prive/supervision/${ressource}`
+        && url.searchParams.get('fenetre') === '24h', route => {
+        hits.push(`supervision-${ressource}`);
+        const fin = Date.now() - 300_000;
+        return reponse(route, {
+          nomServeur: 'Hôte de test', dateDernierReleve: fin,
+          series: [{ nom, unite }],
+          points: valeurs.map((valeur, index) => ({ date: fin + (index - 1) * 300_000, valeurs: [valeur] })),
+        });
+      });
+    }
   }
   page.setDefaultTimeout(7_000);
   const erreurs = [];
@@ -174,7 +218,59 @@ try {
     return { inventaire };
   }
   let { inventaire } = await chargerAccueil(() => page.goto(origine));
-  if (geometrie) {
+  if (aChaud) {
+    const section = page.locator('#pages [data-page-id="page-2"].privee');
+    const cible = await section.getAttribute('data-p');
+    await page.locator(`#points [data-page-cible="${cible}"]`).click();
+    const placement = id => section.locator(`.carte[data-id="${id}"]`);
+    const actualites = placement('actualites-fixture');
+    const plex = placement('recents');
+    const article = actualites.locator('.actu-titre').first();
+    const ajout = plex.locator('.piste figcaption strong').first();
+    const erreurActualites = actualites.getByText('Actualités indisponibles', { exact: true });
+    const erreurPlex = plex.getByText('Indisponible pour le moment', { exact: true });
+    const pied = (carte, contenu) => carte.locator(':scope > .widget-releve').filter({ hasText: contenu });
+    const avancer = async (suivante, delai) => {
+      phase = suivante;
+      reponsesEditoriales = preparerReponsesEditoriales();
+      await page.clock.fastForward(delai);
+    };
+
+    await article.filter({ hasText: /^Éclairage des quais/ }).waitFor();
+    await ajout.filter({ hasText: /^Échos du littoral/ }).waitFor();
+    await pied(actualites, /^3 min$/).waitFor({ state: 'attached' });
+    assert.equal(await pied(actualites, /^3 min$/).isVisible(), false, 'Actualités masque son pied de collecte');
+    await pied(plex, /^3 min$/).waitFor();
+    // Actualités borne le cycle commun de la recette à 120 s. Un échec double le délai de reprise.
+    await avancer('panne', 121_000);
+    await erreurActualites.waitFor();
+    await erreurPlex.waitFor();
+    assert.equal(await article.count(), 0, 'Actualités retire les articles après un 503 terminal');
+    await ajout.filter({ hasText: /^Échos du littoral/ }).waitFor();
+    await pied(plex, /^Indisponible$/).waitFor();
+    await avancer('reprise', 241_000);
+    await article.filter({ hasText: /^Retour de collecte · Éclairage des quais/ }).waitFor();
+    await ajout.filter({ hasText: /^Retour de collecte · Échos du littoral/ }).waitFor();
+    await erreurActualites.waitFor({ state: 'hidden' });
+    await erreurPlex.waitFor({ state: 'hidden' });
+    await pied(actualites, /^3 min$/).waitFor({ state: 'attached' });
+    assert.equal(await pied(actualites, /^3 min$/).isVisible(), false, 'Actualités masque son pied de collecte');
+    await pied(plex, /^3 min$/).waitFor();
+    await avancer('ancien', 121_000);
+    await pied(actualites, /^6 min$/).waitFor({ state: 'attached' });
+    assert.equal(await pied(actualites, /^6 min$/).isVisible(), false, 'Actualités masque son pied de collecte');
+    await pied(plex, /^6 min$/).waitFor();
+    assert.match(await pied(actualites, /^6 min$/).getAttribute('aria-label'), /6 min/);
+    await article.filter({ hasText: /^Retour de collecte · Éclairage des quais/ }).waitFor();
+    await ajout.filter({ hasText: /^Retour de collecte · Échos du littoral/ }).waitFor();
+    assert.equal(await erreurActualites.isVisible(), false);
+    assert.equal(await erreurPlex.isVisible(), false);
+    for (const chemin of ['/admin/api/prive/actualites', '/admin/api/prive/medias/recents']) {
+      assert.deepEqual(historique.filter(lecture => lecture.chemin === chemin).map(({ statut, age }) => [statut, age]),
+        [[200, 180], [503, null], [200, 180], [200, 330]], chemin);
+    }
+    console.log(JSON.stringify({ nomMoteur, viewport, colorScheme, placements: 2, format: '4×4', historique }));
+  } else if (geometrie) {
     const echecs = [];
     for (const etape of phasesAExecuter) {
       if (etape !== phase) {
@@ -385,7 +481,7 @@ try {
 
   assert.equal((await fetch(publique + '/admin/api/prive/conteneurs-resume')).status, 404,
     'le rôle public ne reçoit pas les données privées de conteneurs');
-  if (!geometrie) console.log('OK · sources de la galerie et parité après placement et rechargement pour Santé des conteneurs et qBittorrent.');
+  if (!geometrie && !aChaud) console.log('OK · sources de la galerie et parité après placement et rechargement pour Santé des conteneurs et qBittorrent.');
 } finally {
   await navigateur.close();
   await Promise.all([new Promise(resolve => application.admin.close(resolve)), new Promise(resolve => application.publique.close(resolve))]);

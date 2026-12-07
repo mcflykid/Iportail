@@ -48,7 +48,7 @@ export const TAILLES_AUTORISEES = {
   'prive-stats-cpu': [[2, 2], [4, 2], [4, 4]], 'prive-stats-memoire': [[2, 2], [4, 2], [4, 4]],
   'prive-stats-reseau': [[2, 2], [4, 2], [4, 4]], 'prive-stats-disques': [[4, 4], [4, 6]],
   'prive-catalogue': [[2, 2], [4, 2], [4, 4], [4, 6]],
-  'prive-stats-temperatures': [[4, 4], [4, 6]],
+  'prive-stats-temperatures': [[4, 4], [4, 6]], 'prive-stats-temperature-cpu': [[2, 2], [4, 2]],
   actualites: [[2, 2], [4, 2], [4, 4], [4, 6]], 'prive-activite': [[4, 2], [4, 4], [4, 6]],
   'prive-stats-freebox': [[4, 2], [4, 4]],
 };
@@ -58,8 +58,8 @@ export const NOMS_TYPES = { horloge: 'Horloge', meteo: 'Météo', lecture: 'En c
   'prive-machines': 'Machines',
   'prive-conteneurs': 'Conteneurs', 'prive-conteneurs-sante': 'Santé des conteneurs', 'prive-consommation': 'Consommation', 'prive-lumieres': 'Lumières', 'prive-camera': 'Caméra', 'prive-conteneur': 'Conteneur', 'prive-appareil': 'Appareil réseau',
   'prive-stats-cpu': 'CPU', 'prive-stats-memoire': 'RAM',
-  'prive-stats-reseau': 'LAN', 'prive-stats-disques': 'Disque',
-  'prive-stats-temperatures': 'Température',
+  'prive-stats-reseau': 'LAN', 'prive-stats-disques': 'Disque E/S',
+  'prive-stats-temperatures': 'Disque température', 'prive-stats-temperature-cpu': 'Température CPU',
   actualites: 'Actualités', 'prive-activite': 'Activité des appareils',
   'prive-stats-freebox': 'Débits Freebox',
 };
@@ -1714,7 +1714,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     // Le groupe « Serveur » est réparti par appareil (demande du propriétaire, 26/11/2026) : chaque appareil a son entrée.
     const APPAREIL_DU_TYPE = {
       'prive-stats-cpu': 'Serveur', 'prive-stats-memoire': 'Serveur', 'prive-stats-reseau': 'Serveur', 'prive-stats-disques': 'Serveur',
-      'prive-stats-temperatures': 'Serveur', 'prive-conteneurs-sante': 'Conteneurs',
+      'prive-stats-temperatures': 'Serveur', 'prive-stats-temperature-cpu': 'Serveur', 'prive-conteneurs-sante': 'Conteneurs',
       'prive-stats-freebox': 'Freebox',
     };
     const groupeWidget = (type, nom, config = {}) => Object.hasOwn(APPAREIL_DU_TYPE, type) ? APPAREIL_DU_TYPE[type]

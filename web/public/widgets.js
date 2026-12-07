@@ -620,10 +620,11 @@ const STATS = {
   'prive-stats-reseau': { suffixe: 'reseau', titre: 'Réseau', unite: 'o/s' },
   'prive-stats-disques': { suffixe: 'disques', titre: 'Disques', unite: 'o/s' },
   'prive-stats-freebox': { suffixe: 'freebox', titre: 'Débits Freebox', unite: 'kB/s' },
-  'prive-stats-temperatures': { suffixe: 'temperatures', titre: 'Températures', unite: '°C' },
+  'prive-stats-temperatures': { suffixe: 'temperatures', titre: 'Disque température', unite: '°C' },
+  'prive-stats-temperature-cpu': { suffixe: 'temperature-cpu', titre: 'Température CPU', unite: '°C' },
 };
 const TITRES_SERVEUR = {
-  cpu: 'CPU', memoire: 'RAM', reseau: 'LAN', disques: 'Disque', temperatures: 'Température', docker: 'Docker',
+  cpu: 'CPU', memoire: 'RAM', reseau: 'LAN', disques: 'Disque E/S', temperatures: 'Disque température', 'temperature-cpu': 'Température CPU', docker: 'DOCKER',
 };
 
 const LIBELLES_SERVEUR_DEFAUT = {
@@ -631,7 +632,7 @@ const LIBELLES_SERVEUR_DEFAUT = {
   reseau: ['LAN', 'Réseau du serveur', 'Statistiques réseau'],
   disques: ['Disque', 'Disques', 'Statistiques disques'],
   temperatures: ['Température', 'Températures', 'Températures du serveur', 'Statistiques températures'],
-  docker: ['Docker', 'Santé des conteneurs'],
+  docker: ['DOCKER', 'Docker', 'Santé des conteneurs'],
 };
 
 function libelleServeur(ressource, nomServeur, enregistre) {
@@ -918,23 +919,15 @@ function statsPrivees(w, it) {
   const historiqueAppareils = metadonnees.suffixe === 'freebox';
   const periode = fenetresStats[w.config.fenetre] ? w.config.fenetre : '24h';
   const grand = it?.w >= 4 && it?.h >= 4;
-  const petit = !(it?.w >= 4) && ['cpu', 'memoire', 'reseau', 'freebox'].includes(metadonnees.suffixe);   // petit 2×2 : la valeur en grand et une mini-courbe
+  const petit = !(it?.w >= 4) && ['cpu', 'memoire', 'reseau', 'freebox', 'temperature-cpu'].includes(metadonnees.suffixe);   // petit 2×2 : la valeur en grand et une mini-courbe
   // Petit et moyen formats (idée 1, choix du propriétaire du 1er décembre 2026) : le chiffre d’abord, puis la mini-courbe du socle.
-  const vueChiffre = !grand && ['cpu', 'memoire', 'reseau', 'freebox'].includes(metadonnees.suffixe);
+  const vueChiffre = !grand && ['cpu', 'memoire', 'reseau', 'freebox', 'temperature-cpu'].includes(metadonnees.suffixe);
   const enorme = it?.w >= 4 && it?.h >= 6 && ['disques', 'temperatures'].includes(STATS[w.type].suffixe);   // Énorme : une carte par disque sous le graphique
   const compactSansNoms = !grand && ['disques', 'temperatures'].includes(metadonnees.suffixe);
-  // Petite icône devant le titre (une par ressource), dessinée en SVG.
-  const TRACES = { cpu: ['M7 7h10v10H7z', 'M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4'],
-    memoire: ['M3 8h18v8H3z', 'M7 16v3M11 16v3M15 16v3M7 11v2M11 11v2M15 11v2'],
-    reseau: ['M12 4v12', 'M7 9l5-5 5 5', 'M5 20h14'], disques: ['M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z', 'M4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7'],
-    temperatures: ['M10 14V5a2 2 0 014 0v9a4 4 0 11-4 0z'] };
-  const traces = TRACES[metadonnees.suffixe]
-    ?? (metadonnees.suffixe === 'freebox' ? TRACES.reseau : metadonnees.unite === '°C' ? TRACES.temperatures : ['M12 3c2 4 5 7 5 11a5 5 0 01-10 0c0-4 3-7 5-11z']);
-  const icone = svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut stats-icone', 'aria-hidden': 'true' }, traces.map((d) => svg('path', { d })));
   const ressourceServeur = Object.hasOwn(TITRES_SERVEUR, metadonnees.suffixe);
   const titreTexte = ressourceServeur ? libelleServeur(metadonnees.suffixe, null, w.label) : w.label || metadonnees.titre;
   const texteTitre = ressourceServeur ? titreServeur(titreTexte) : tenirSurUneLigne(el('span', { texte: titreTexte }));
-  const titre = el('h3', {}, icone, texteTitre);
+  const titre = el('h3', {}, texteTitre);
   const etat = el('p', { classe: 'stats-etat', role: 'status', texte: 'Chargement…' });
   const graphique = el('div', { classe: 'stats-zone' });
   const temperatureGrand = grand && !enorme && metadonnees.suffixe === 'temperatures';
@@ -962,13 +955,25 @@ function statsPrivees(w, it) {
     graphique, cartes, el('div', { classe: 'stats-recapitulatif' }, legende, autres, resume), tableau, etat);
   if (historiqueAppareils) noeud.classList.add('stats-historique');
   if (petit) noeud.classList.add('stats-petit');
+  if (petit && ['cpu', 'memoire', 'reseau'].includes(metadonnees.suffixe)) noeud.classList.add('supervision-compacte');
   let historique;
   async function maj(lire) {
     try {
       const d = await lire();
       if (ressourceServeur) texteTitre.textContent = libelleServeur(metadonnees.suffixe, d.nomServeur, w.label);
-      const series = Array.isArray(d.series) ? d.series : [];
-      const points = Array.isArray(d.points) ? d.points : [];
+      const seriesBrutes = Array.isArray(d.series) ? d.series : [];
+      const pointsBruts = Array.isArray(d.points) ? d.points : [];
+      const type = metadonnees.suffixe;
+      const thermique = type === 'temperatures' || type === 'temperature-cpu';
+      // Les deux widgets partagent le relevé existant. Les indices restent alignés avec les valeurs.
+      const indices = seriesBrutes.flatMap((serie, i) => {
+        const processeur = serie.nom === 'Processeur';
+        return !thermique || processeur === (type === 'temperature-cpu') ? [i] : [];
+      });
+      const series = indices.map((i) => seriesBrutes[i]);
+      const points = thermique ? pointsBruts.map((point) => ({
+        ...point, valeurs: indices.map((i) => point.valeurs[i]),
+      })) : pointsBruts;
       const dernier = points.findLast((point) => point.valeurs.some(Number.isFinite));
       const mesuresDisponibles = Boolean(dernier);
       noeud.classList.toggle('sans-donnees', !mesuresDisponibles);
@@ -1028,9 +1033,14 @@ function statsPrivees(w, it) {
         } else {
           const toutes = [0, 1].flatMap(valeursDe).filter(Number.isFinite);
           const bas = Math.min(0, ...toutes), haut = Math.max(1, ...toutes);
-          graphique.replaceChildren(el('div', { classe: 'viz-duo' }, series.slice(0, 2).map((s, i) => el('div', { classe: 'viz-chiffre' },
-            chiffreHeros(valeurStats(dernier.valeurs[i], unite(i)), ['↓ ', '↑ '][i] + s.nom, petit ? { court: ['↓', '↑'][i] } : {}),
-            miniCourbe(valeursDe(i), { libelle: s.nom, unite: unite(i), formater: valeurStats, min: bas, max: haut, largeur: 160, hauteur: 30 })))));
+          graphique.replaceChildren(el('div', { classe: 'viz-duo' }, series.slice(0, 2).map((s, i) => {
+            const valeur = valeurStats(dernier.valeurs[i], unite(i));
+            const mesure = chiffreHeros(valeur, ['↓ ', '↑ '][i] + s.nom, petit ? { court: ['↓', '↑'][i] } : {});
+            const debit = petit && metadonnees.suffixe === 'reseau' && valeur.match(/^(.+) (\S+\/s)$/u);
+            if (debit) mesure.lastElementChild.replaceChildren(debit[1] + ' ', el('span', { classe: 'viz-heros-unite', texte: debit[2] }));
+            return el('div', { classe: 'viz-chiffre' }, mesure,
+              miniCourbe(valeursDe(i), { libelle: s.nom, unite: unite(i), formater: valeurStats, min: bas, max: haut, largeur: 160, hauteur: 30 }));
+          })));
         }
       }
       etat.textContent = '';   // l’âge est porté une seule fois par le pied commun des widgets
@@ -1043,7 +1053,8 @@ function statsPrivees(w, it) {
       noeud.classList.add('hors-ligne');
     }
   }
-  surveillerSource(noeud, `/admin/api/prive/supervision/${metadonnees.suffixe}?fenetre=${encodeURIComponent(periode)}`, maj, {
+  const source = metadonnees.suffixe === 'temperature-cpu' ? 'temperatures' : metadonnees.suffixe;
+  surveillerSource(noeud, `/admin/api/prive/supervision/${source}?fenetre=${encodeURIComponent(periode)}`, maj, {
     lireReleve: (donnees) => {
       return infoReleveDepuisDate(donnees?.dateDernierReleve, CADENCES.supervisionCollecte, Date.now(), donnees?.[RELEVE]);
     },
@@ -1080,7 +1091,7 @@ function tuilesCatalogue(valeurs, limite, minimumValeur) {
 function conteneursSante(w, it) {
   const petit = it.w === 2, moyen = it.h === 2 && !petit, detaille = it.h >= 6;
   const texteTitre = titreServeur(libelleServeur('docker', null, w.label));
-  const titre = el('h3', {}, iconeMono('activite'), texteTitre);
+  const titre = el('h3', {}, texteTitre);
   const contenu = el('div', { classe: 'sante-contenu' });
   const noeud = carte('prive-carte conteneur sante-conteneurs',
     el('header', {}, titre), contenu);
@@ -2213,14 +2224,14 @@ function attacherLien(noeud, w) {
 const ICONES_NATIVES = {
   horloge: 'horloge', meteo: 'meteo', sorties: 'calendrier', actualites: 'actualites', 'prive-actualites': 'actualites',
   'prive-lumieres': 'maison', 'prive-camera': 'maison', 'prive-consommation': 'maison', 'prive-activite': 'maison',
-  'prive-machines': 'serveur', 'prive-conteneurs': 'serveur', 'prive-services': 'serveur', 'prive-conteneurs-sante': 'serveur',
+  'prive-machines': 'serveur', 'prive-conteneurs': 'serveur',
   lecture: 'plex', 'media-recents': 'plex', 'media-classement': 'plex', 'media-historique': 'plex', 'media-livres': 'kavita', vitrine: 'serveur',
 };
 export function appIconeWidget(w) {
   if (!w?.type || ['prive-conteneur', 'prive-catalogue'].includes(w.type)) return null;
   if (w.type === 'disques') return w.config?.source === 'synology' ? 'synology' : 'serveur';
   if (w.type === 'prive-serveur' || w.type === 'prive-stats-freebox') return /freebox/.test(`${w.type} ${w.config?.variante ?? ''} ${w.config?.machine ?? ''}`) ? 'freebox' : 'serveur';
-  if (w.type.startsWith('prive-stats-')) return 'serveur';
+  if (w.type.startsWith('prive-stats-') || ['prive-services', 'prive-conteneurs-sante'].includes(w.type)) return null;
   if (w.type === 'prive-appareil') {
     const id = ({ imprimante: 'hp', enedis: 'maison' })[w.config?.appareil] ?? w.config?.appareil;
     return cheminsIconeApp(id) ? id : 'serveur';

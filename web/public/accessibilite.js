@@ -69,6 +69,8 @@ export function controleTailleTexte(valeur, changer) {
     mesure.textContent = nomProche(v) + ' · ' + v + ' %';
     curseur.value = String(v);
     curseur.setAttribute('aria-valuetext', nomProche(v) + ', ' + v + ' %');
+    const min = Number(curseur.min), max = Number(curseur.max);
+    curseur.style.setProperty('--taille-texte-progression', String((v - min) / (max - min)));
   }
   const appliquer = (v) => { synchroniser(v); changer(v); };
   curseur.addEventListener('input', () => appliquer(Number(curseur.value)));

@@ -1,7 +1,9 @@
+import { equiperBalayage } from './actualites-balayage.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { equiperBarreApp } from '/app/barre-app.js';
 import { el, jsonGet, lienSur, svg } from '/app/dom.js';
 import { api, lireCsrf } from '/app/connexion.js';
+import { creerTransitionArticle } from './transition-article.js';
 
 const CHEMIN = 'prive/actualites/';
 const URL_API = '/admin/api/' + CHEMIN;
@@ -116,6 +118,8 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
   const barre = equiperBarreApp(el('header', { classe: 'actualites-entete' }), { debut: [ouvrirNav], titre });
   const corps = el('div', { classe: 'actualites-corps' }, filtres, contenu);
   const fenetre = el('dialog', { classe: 'actualites-fenetre', 'aria-labelledby': titre.id }, barre, corps);
+  const transitionArticle = creerTransitionArticle(document, () =>
+    !document.body.classList.contains('reduire-animations') && !matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   function navigation(ouverte, rendreFocus = true) {
     barre.dataset.navigation = corps.dataset.navigation = String(ouverte);
@@ -130,6 +134,11 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
       e.preventDefault();
       navigation(false);
     }
+  });
+  fenetre.addEventListener('cancel', (e) => {
+    if (e.defaultPrevented || vue !== 'lecteur') return;
+    e.preventDefault();
+    void chargerListe({ focus: true, retour: true });
   });
 
   const active = (numero) => operation === numero && fenetre.open && autorise();
@@ -270,8 +279,9 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
       el('time', { datetime: date.toISOString(), texte: age(date) }));
   }
 
-  async function chargerListe({ focus = false, retour = false } = {}) {
+  async function chargerListe({ focus = false, retour = false, depuisAction } = {}) {
     if (modification) return;
+    transitionArticle.annuler();
     clearTimeout(delaiRecherche);
     const terme = champ.value.trim();
     if (recherche !== terme) {
@@ -280,43 +290,61 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     }
     recherche = terme;
     const numero = ++operation;
-    courant = null;
-    vue = 'articles';
     navigation(false, false);
     if (gestion) {
       gestion.hidden = true;
       gestion.replaceChildren();
     }
-    lecteur.hidden = true;
-    lecteur.replaceChildren();
-    barreRecherche.hidden = false;
-    liste.hidden = false;
-    liste.replaceChildren();
-    contenu.scrollTop = 0;
-    if (focus) titre.focus({ preventScroll: true });
-    statut.textContent = 'Chargement…';
+    function afficherListe() {
+      courant = null;
+      vue = 'articles';
+      lecteur.hidden = true;
+      lecteur.replaceChildren();
+      barreRecherche.hidden = false;
+      liste.hidden = false;
+    }
+    if (!retour) {
+      afficherListe();
+      liste.replaceChildren();
+      contenu.scrollTop = 0;
+      if (focus) titre.focus({ preventScroll: true });
+      statut.textContent = 'Chargement…';
+    }
     const p = parametres();
     p.set('page', page);
     try {
       const adressePublique = '/api/actualites?vue=app' + (recherche ? '&' + p : '');
       const resultat = await jsonGet(prive ? URL_API + 'articles?' + p : adressePublique);
       if (!active(numero)) return;
-      if (prive && !resultat.articles.length && page > 0) { page--; return chargerListe({ focus }); }
-      donnees = resultat;
-      if (prive) majPastilleActualites(donnees.nonLus);
-      dessinerFiltres();
-      statut.textContent = recherche && !prive && resultat.total > 0
-        ? `${resultat.total} résultat${resultat.total > 1 ? 's' : ''}` : '';
-      dessinerListe();
-      if (retour) contenu.scrollTop = positionListe;
-      if (focus) {
-        const cible = retour && [...liste.querySelectorAll('[data-article]')].find((b) => b.dataset.article === derniereLecture);
-        (cible || liste.querySelector('h2'))?.focus({ preventScroll: true });
+      if (prive && !resultat.articles.length && page > 0) { page--; return chargerListe({ focus, retour, depuisAction }); }
+      const articleRetour = retour ? resultat.articles.find((a) => a.id === derniereLecture) : undefined;
+      const photoLecteur = lecteur.querySelector('.actualites-photo img');
+      const avecImage = Boolean(photoLecteur?.naturalWidth && articleRetour?.imageId === courant?.imageId);
+      function presenterListe() {
+        if (!active(numero)) return [];
+        afficherListe();
+        donnees = resultat;
+        if (prive) majPastilleActualites(donnees.nonLus);
+        dessinerFiltres();
+        statut.textContent = recherche && !prive && resultat.total > 0
+          ? `${resultat.total} résultat${resultat.total > 1 ? 's' : ''}` : '';
+        dessinerListe(avecImage ? derniereLecture : undefined);
+        if (retour) contenu.scrollTop = positionListe;
+        if (depuisAction) contenu.scrollTop = depuisAction.position;
+        const cible = articleRetour ? carteArticle(derniereLecture) : undefined;
+        const commande = depuisAction && [...liste.querySelectorAll('[data-actions-article]')]
+          .find((b) => b.dataset.actionsArticle === depuisAction.id);
+        if (focus) (commande || cible || liste.querySelector('h2'))?.focus({ preventScroll: true });
+        return elementsCarte(cible, avecImage);
       }
+      if (articleRetour) transitionArticle.jouer(elementsLecteur(avecImage), presenterListe);
+      else presenterListe();
     } catch {
       if (active(numero)) {
+        afficherListe();
         statut.textContent = 'Articles indisponibles.';
         liste.replaceChildren(bouton('Réessayer', () => chargerListe({ focus: true })));
+        if (focus) liste.querySelector('button').focus({ preventScroll: true });
       }
     }
   }
@@ -332,7 +360,7 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     return n;
   }
 
-  function dessinerListe() {
+  function dessinerListe(imagePrioritaire) {
     const { suivante, configure, nonLusSelection, sources } = donnees;
     const articles = prive ? donnees.articles : donnees.articles.filter((a) => {
       if (source !== undefined) return a.sourceId === source;
@@ -356,16 +384,36 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     const vide = prive && !configure ? 'Ajoutez une chaîne dans Suivi.'
       : recherche ? 'Aucun résultat dans cette sélection.'
         : filtre === 'non-lus' ? 'Aucun article non lu.' : filtre === 'favoris' ? 'Aucun favori.' : 'Aucun article dans cette sélection.';
+    const balayage = {};
     const cartes = articles.map((a, index) => {
       const enUne = une && index === 0;
       const visuel = avecLogo(el('span', { classe: 'actualites-visuel', 'data-teinte': teinteChaine(a.sourceId), 'aria-hidden': 'true' }),
         a.source, logoChaine(sources.find((s) => s.id === a.sourceId)?.logoId), 'actualites-logo');
-      const photo = image(a, { prioritaire: enUne });
+      const photo = image(a, { prioritaire: enUne || a.id === imagePrioritaire });
       if (photo) visuel.append(photo);
-      const carte = el('li', {},
-        el('button', { type: 'button', classe: 'actualites-article', 'data-lu': prive ? String(a.lu) : null,
-          'data-article': a.id, onclick: () => ouvrirArticle(a.id) }, visuel,
-        el('span', { classe: 'actualites-legende' }, meta(a), el('strong', { texte: a.titre }))));
+      const article = el('button', { type: 'button', classe: 'actualites-article', 'data-lu': prive ? String(a.lu) : null,
+        'data-article': a.id }, visuel,
+        el('span', { classe: 'actualites-legende' }, meta(a), el('strong', { texte: a.titre })));
+      const carte = el('li', {}, article);
+      if (prive) {
+        const idPanneau = 'actualites-actions-' + a.id;
+        const ouvrirActions = bouton('⋯', null, { classe: 'actualites-actions-ligne',
+          'data-actions-article': a.id, 'aria-label': 'Actions pour ' + a.titre,
+          'aria-controls': idPanneau, 'aria-expanded': 'false' });
+        const panneau = el('div', { classe: 'actualites-panneau-ligne', id: idPanneau, hidden: true },
+          ...commandesArticle(a, (valeurs) => {
+            ecrire('article/' + a.id, valeurs, () => {
+              const focus = panneau.contains(document.activeElement);
+              const depuisAction = { id: a.id, position: contenu.scrollTop };
+              // Le rechargement relit les filtres et la pagination après l’écriture.
+              queueMicrotask(() => chargerListe({ focus, depuisAction }));
+            });
+          }, true));
+        carte.classList.add('actualites-ligne');
+        carte.append(ouvrirActions, panneau);
+        equiperBalayage(balayage, carte, article, ouvrirActions, panneau);
+      }
+      article.addEventListener('click', () => ouvrirArticle(a.id));
       if (enUne) carte.classList.add('actualites-une');
       return carte;
     });
@@ -376,15 +424,21 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
         bouton('Suivante', () => { page++; void chargerListe({ focus: true }); }, { disabled: !suivante }))] : []));
   }
 
+  function commandesArticle(a, modifier, ligne = false) {
+    return [
+      prive && !a.archive ? bouton('Marquer ' + (ligne ? 'comme ' : '') + (a.lu ? 'non lu' : 'lu'), () => modifier({ lu: !a.lu }), { 'data-action': 'lu' }) : null,
+      prive ? bouton(a.favori ? '★ Favori' : '☆ Favori', () => modifier({ favori: !a.favori }),
+        { 'aria-pressed': String(a.favori), 'data-action': 'favori' }) : null,
+    ];
+  }
+
   function dessinerArticle(a, focus) {
     courant = a;
     const h = el('h2', { tabindex: '-1', texte: a.titre });
     const lien = lienSur(a.lien);
     const actions = el('div', { classe: 'actualites-actions actualites-verre' },
       bouton('‹ Retour', () => chargerListe({ focus: true, retour: true }), { 'aria-label': 'Retour aux articles' }),
-      prive && !a.archive ? bouton(a.lu ? 'Marquer non lu' : 'Marquer lu', () => modifierArticle({ lu: !a.lu }), { 'data-action': 'lu' }) : null,
-      prive ? bouton(a.favori ? '★ Favori' : '☆ Favori', () => modifierArticle({ favori: !a.favori }),
-        { 'aria-pressed': String(a.favori), 'data-action': 'favori' }) : null,
+      ...commandesArticle(a, modifierArticle),
       lien ? el('a', { href: lien, target: '_blank', rel: 'noopener noreferrer', texte: 'Ouvrir l’original ↗' }) : null);
     const photo = image(a, { lecteur: true });
     const activeAvant = lecteur.contains(document.activeElement) ? document.activeElement.dataset.action : null;
@@ -398,27 +452,49 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     if (prive && courant) void ecrire('article/' + courant.id, valeurs, (a) => dessinerArticle(a, false));
   }
 
+  function carteArticle(id) {
+    return [...liste.querySelectorAll('[data-article]')].find((b) => b.dataset.article === id);
+  }
+
+  function elementsCarte(carte, avecImage) {
+    return [carte?.querySelector('strong'), avecImage ? carte?.querySelector('.actualites-visuel img:not(.actualites-logo)') : null];
+  }
+
+  function elementsLecteur(avecImage) {
+    return [lecteur.querySelector('h2'), avecImage ? lecteur.querySelector('.actualites-photo img') : null];
+  }
+
   async function ouvrirArticle(id) {
-    if (modification) return;
+    if (modification || vue !== 'articles') return;
+    transitionArticle.annuler();
+    const positionAvantChargement = contenu.scrollTop;
     const numero = ++operation;
-    statut.textContent = 'Chargement…';
     try {
       const a = await jsonGet(apiLecture + 'article/' + id);
       if (!active(numero)) return;
-      derniereLecture = id;
-      positionListe = contenu.scrollTop;
-      clearTimeout(delaiRecherche);
-      barreRecherche.hidden = true;
-      liste.hidden = true;
-      lecteur.hidden = false;
-      contenu.scrollTop = 0;
-      statut.textContent = '';
-      dessinerArticle(a, true);
+      const carte = carteArticle(id);
+      const photo = elementsCarte(carte, true)[1];
+      const avecImage = Boolean(photo?.naturalWidth && photo.getAttribute('src') === apiLecture + 'image/' + a.imageId);
+      transitionArticle.jouer(elementsCarte(carte, avecImage), () => {
+        if (!active(numero)) return [];
+        derniereLecture = id;
+        positionListe = positionAvantChargement;
+        clearTimeout(delaiRecherche);
+        vue = 'lecteur';
+        barreRecherche.hidden = true;
+        liste.hidden = true;
+        lecteur.hidden = false;
+        contenu.scrollTop = 0;
+        statut.textContent = '';
+        dessinerArticle(a, true);
+        return elementsLecteur(avecImage);
+      });
     } catch { if (active(numero)) statut.textContent = 'Article indisponible.'; }
   }
 
   async function afficherGestion() {
     if (!prive || modification) return;
+    transitionArticle.annuler();
     const numero = ++operation;
     statut.textContent = 'Chargement…';
     let gestionActualites;
@@ -461,6 +537,7 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
 
   const sessionExpiree = () => fenetre.close();
   fenetre.addEventListener('close', () => {
+    transitionArticle.annuler();
     clearTimeout(delaiRecherche);
     operation++;
     if (prive) removeEventListener('session-expiree', sessionExpiree);

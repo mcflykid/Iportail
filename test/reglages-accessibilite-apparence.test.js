@@ -10,6 +10,48 @@ const COMMANDES = `[...document.querySelectorAll('#reglages .ios-detail-contenu 
   .map((i) => i.getAttribute('aria-label') || i.closest('label')?.textContent.trim()).filter(Boolean)`;
 const VERS = `[...document.querySelectorAll('#reglages .ios-detail-contenu [data-destination]')].map((n) => n.dataset.destination)`;
 
+test('la réfraction du panneau Verre se compose avec le filtre du fond', { skip: !chromium }, async () => {
+  const { evaluer, ouvrir, fermer } = await temoinReglages();
+  try {
+    await ouvrir('apparence', 1180, 820);
+    const styles = `(() => {
+      const panneau = document.querySelector('.ios-verre-apercu');
+      const refraction = panneau.querySelector(':scope > .ios-apercu-refraction');
+      const fond = refraction.querySelector(':scope > .ios-apercu-fond');
+      const voile = getComputedStyle(panneau.querySelector(':scope > span'));
+      const pixel = document.createElement('canvas').getContext('2d');
+      pixel.fillStyle = voile.backgroundColor;
+      pixel.fillRect(0, 0, 1, 1);
+      return {
+        refraction: getComputedStyle(refraction).filter,
+        fond: getComputedStyle(fond).filter,
+        flou: voile.backdropFilter,
+        opaque: pixel.getImageData(0, 0, 1, 1).data[3] === 255,
+      };
+    })()`;
+    const normal = await evaluer(styles);
+    const contexte = await evaluer(`JSON.stringify({ classes: document.body.className,
+      medias: ['(prefers-reduced-transparency: reduce)', '(prefers-contrast: more)', '(forced-colors: active)'].map((m) => matchMedia(m).matches),
+      filtre: CSS.supports('filter', 'url("verre-apercu.svg#refraction")') })`);
+    assert.match(normal.refraction, /verre-apercu\.svg#refraction/, contexte);
+    assert.match(normal.fond, /^brightness\([^)]+\) blur\([^)]+\)$/);
+    const statut = await evaluer("fetch('/admin/app/verre-apercu.svg').then((r) => r.status)");
+    assert.equal(statut, 200, 'la ressource du filtre est servie par le portail');
+
+    for (const classe of ['transparence-reduite', 'contraste']) {
+      const repli = await evaluer(`(() => {
+        const avait = document.body.classList.contains('${classe}');
+        document.body.classList.add('${classe}');
+        try { return ${styles}; }
+        finally { document.body.classList.toggle('${classe}', avait); }
+      })()`);
+      assert.deepEqual(repli, { refraction: 'none', fond: normal.fond, flou: 'none', opaque: true }, classe);
+    }
+  } finally {
+    await fermer();
+  }
+});
+
 test('Accessibilité et Apparence regroupent leurs réglages sans doublon ni sous-page d’une ligne', { skip: !chromium }, async () => {
   const temoin = await temoinReglages();
   const { evaluer, ouvrir } = temoin;
@@ -23,6 +65,11 @@ test('Accessibilité et Apparence regroupent leurs réglages sans doublon ni sou
     assert.ok(titres.includes('Zoom de l’écran'), 'le titre Zoom de l’écran est affiché sans pastille');
     assert.ok(titres.some((t) => t.startsWith('Clavier') && t.includes('Cet appareil')), 'la pastille locale reste sur Clavier');
     assert.deepEqual((await evaluer(VERS)).filter((d) => ['texte', 'animation'].includes(d)), [], 'plus de sous-page Texte ni Animation');
+
+    const curseur = await evaluer(`(() => { const c = document.querySelector('#reglages input[type="range"]');
+      return { cible: c.getBoundingClientRect().height, rangee: c.closest('.taille-texte-rangee').getBoundingClientRect().height }; })()`);
+    assert.ok(curseur.cible >= 44, `cible tactile du curseur : ${curseur.cible} px`);
+    assert.ok(curseur.rangee < 36, `la rangée du curseur ne grandit pas : ${curseur.rangee} px`);
 
     await ouvrir('apparence', 1180, 820);
     const apparence = await evaluer(COMMANDES);

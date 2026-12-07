@@ -90,6 +90,57 @@ export function appliquerDock(o = {}) {
   document.body.classList.toggle('dock-masque', o.masquer === true);
 }
 
+// L’influence décroît avec la distance ; les zones de clic restent celles des liens et boutons du Dock.
+export function intensiteZoomDock(distance, rayon = 144) {
+  if (!Number.isFinite(distance) || !Number.isFinite(rayon) || rayon <= 0) return 0;
+  return Math.max(0, 1 - Math.abs(distance) / rayon) ** 2;
+}
+
+let annulerEcouteZoomDock = () => {};
+function lierZoomDock(dock) {
+  annulerEcouteZoomDock();
+  const mouvementReduit = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const icones = () => [...dock.querySelectorAll('.app')]
+    .filter((app) => !app.hidden && app.getClientRects().length)
+    .map((app) => app.querySelector('.tuile'))
+    .filter(Boolean);
+  let frame = 0;
+  let pointeurX = 0;
+  const effacer = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    for (const tuile of icones()) {
+      tuile.style.removeProperty('--dock-zoom');
+      tuile.style.removeProperty('--dock-montee');
+    }
+  };
+  dock.onpointermove = (event) => {
+    if (event.pointerType !== 'mouse' || mouvementReduit?.matches
+      || document.body.classList.contains('reduire-animations')
+      || document.body.classList.contains('dock-sans-zoom')) {
+      effacer();
+      return;
+    }
+    pointeurX = event.clientX;
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      for (const tuile of icones()) {
+        const rect = tuile.getBoundingClientRect();
+        const influence = intensiteZoomDock(pointeurX - (rect.left + rect.width / 2));
+        const base = document.body.classList.contains('grandes-icones') ? 1.06 : 1;
+        tuile.style.setProperty('--dock-zoom', String(base + .22 * influence));
+        tuile.style.setProperty('--dock-montee', `${-8 * influence}px`);
+      }
+    });
+  };
+  dock.onpointerleave = effacer;
+  dock.onpointercancel = effacer;
+  const changementMouvement = () => { if (mouvementReduit.matches) effacer(); };
+  mouvementReduit?.addEventListener('change', changementMouvement);
+  annulerEcouteZoomDock = () => mouvementReduit?.removeEventListener('change', changementMouvement);
+}
+
 export function varianteNuit(chemin) {
   if (/^\/assets\/fond\/prive\.jpg\?v=[a-f0-9]{8}$/.test(chemin)) return '/assets/fonds/prive-nuit.jpg?v=4abe9840';
   if (chemin === '/assets/fond/prive.svg') return '/assets/fonds/prive-svg-nuit.jpg';
@@ -336,13 +387,13 @@ export function majPoints() {
 }
 
 export function allerPage(rang, mode) {
+  const pages = $('pages');
+  pages.dispatchEvent(new CustomEvent('navigation-page', { detail: rang }));
   if (mode === 'instant') {
-    const pages = $('pages');
     pages.scrollTo({ left: rang * pages.clientWidth, behavior: 'instant' });
     majPoints();
     return;
   }
-  const pages = $('pages');
   const reduire = document.body.classList.contains('reduire-animations');
   const depart = pageCourante();
   pages.scrollTo({ left: rang * pages.clientWidth, behavior: reduire ? 'instant' : 'smooth' });
@@ -634,6 +685,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     dock.append(bibli);
   }
   dock.hidden = false;
+  lierZoomDock(dock);
   actualiserFenetresReduites();
   const points = $('points');
   points.hidden = false;

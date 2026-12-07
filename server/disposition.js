@@ -35,14 +35,14 @@ export const FAMILLES_SUPERVISION = Object.freeze({
   bilan08: 'Bilan du matin', bilan21: 'Bilan du soir',
 });
 export const ALIAS_SUPERVISION = /^[a-z][a-z0-9-]{0,31}$/;
-const TYPES_STATS = new Set(MESURES_SUPERVISION.map((mesure) => 'prive-stats-' + mesure));
+const TYPES_STATS = new Set([...MESURES_SUPERVISION, 'temperature-cpu'].map((mesure) => 'prive-stats-' + mesure));
 const HAUTEURS_STATS = Object.freeze({
   'prive-stats-cpu': [2, 4], 'prive-stats-memoire': [2, 4], 'prive-stats-reseau': [2, 4],
   'prive-stats-disques': [4, 6], 'prive-stats-temperatures': [4, 6],
-  'prive-stats-freebox': [2, 4],
+  'prive-stats-freebox': [2, 4], 'prive-stats-temperature-cpu': [2, 2],
 });
 // Widgets de supervision qui existent aussi en Petit (2×2).
-const PETITS_STATS = new Set(['prive-stats-cpu', 'prive-stats-memoire', 'prive-stats-reseau']);
+const PETITS_STATS = new Set(['prive-stats-cpu', 'prive-stats-memoire', 'prive-stats-reseau', 'prive-stats-temperature-cpu']);
 const FORMATS_SPECIFIQUES = {
   'prive-services': [[2, 2], [4, 2], [4, 4]],
   'prive-machines': FORMATS_MACHINES,

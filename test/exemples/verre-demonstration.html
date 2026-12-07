@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comparer les effets de verre · Iportail</title>
+<link rel="stylesheet" href="../../web/public/jetons.css">
+<style>
+  body {
+    margin: 0;
+    background: var(--fond-app);
+    color: var(--texte-principal);
+    font: var(--texte-corps)/1.45 var(--police);
+  }
+  main {
+    max-inline-size: 55rem;
+    margin-inline: auto;
+    padding: clamp(12px, 4vw, 32px);
+  }
+  h1 { font-size: clamp(var(--texte-titre), 5vw, var(--texte-grand-titre)); }
+  h1, h2, p { margin: 0; }
+  form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--espace-4);
+    margin-block: var(--espace-6);
+  }
+  label { display: grid; align-content: start; gap: var(--espace-1); }
+  input[type="range"] { min-block-size: var(--cible); margin: 0; }
+  .option { display: flex; align-items: center; min-block-size: var(--cible); cursor: pointer; }
+  select, button {
+    min-block-size: var(--cible);
+    padding-inline: var(--espace-3);
+    background: var(--surface);
+    color: inherit;
+    border: var(--filet) solid var(--contour-fort);
+    border-radius: var(--rayon-commande);
+    font: inherit;
+  }
+  :is(select, input, button):focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: var(--focus-decalage);
+  }
+  button:hover, button:active { background: var(--remplissage); }
+  .scene {
+    --motif: repeating-linear-gradient(45deg, #c0dcf5 0 34px, #f8e1c4 34px 68px);
+    display: grid;
+    place-items: center;
+    min-block-size: 20rem;
+    padding: var(--espace-4);
+    border-radius: var(--rayon-fenetre);
+    background: var(--motif) center;
+  }
+  .scene[data-fond="sombre"] {
+    --motif: repeating-linear-gradient(45deg, #182f4b 0 34px, #463347 34px 68px);
+  }
+  .scene[data-fond="contraste"] {
+    --motif: repeating-linear-gradient(45deg, #000 0 34px, #fff 34px 68px);
+  }
+  .panneau {
+    /* Même protection du texte dans les deux modes, y compris sur le damier. */
+    --part-fond: calc(.1 + .24 * var(--force-verre));
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    box-sizing: border-box;
+    inline-size: min(100%, 24rem);
+    padding: var(--espace-6);
+    border: var(--filet) solid var(--filet-couleur);
+    border-radius: var(--rayon-groupe);
+    background: var(--carte-opaque);
+    box-shadow: var(--ombre-flottante);
+  }
+  /* Le jeton renforcé est défini sur body et résout ses variables à ce niveau. */
+  body.verre-renforce {
+    --force-verre: .15;
+    --flou-verre-large: calc(var(--verre-min-surface) + var(--verre-plage-surface) * var(--force-verre));
+  }
+  .panneau button:focus-visible { outline-color: var(--texte-principal); }
+  .panneau h2 { font-size: var(--texte-titre); }
+  .panneau p, .panneau button { margin-block-start: var(--espace-3); }
+
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .panneau[data-effet="actuel"] {
+      background: color-mix(in srgb, var(--carte-opaque), transparent calc(var(--part-fond) * 100%));
+      -webkit-backdrop-filter: var(--verre-surface);
+      backdrop-filter: var(--verre-surface);
+    }
+  }
+  /* Le fond de recette est connu. Déformer sa copie permet d’utiliser filter
+     sur Chromium et WebKit en gardant les commandes hors du calque filtré. */
+  .panneau[data-effet="refraction"]::before {
+    content: "";
+    display: var(--afficher-refraction, block);
+    position: absolute;
+    z-index: -1;
+    inset: -32px;
+    pointer-events: none;
+    background: var(--motif) center;
+    opacity: var(--part-fond);
+    filter: url(#deplacement-verre) var(--verre-surface);
+  }
+  body.transparence-reduite { --afficher-refraction: none; }
+  body.transparence-reduite .panneau[data-effet="actuel"] { background: var(--carte-opaque); }
+  @media (prefers-reduced-transparency: reduce) {
+    body { --afficher-refraction: none; }
+    .panneau[data-effet="actuel"] { background: var(--carte-opaque); }
+  }
+</style>
+<body class="verre-renforce">
+<main>
+  <h1>Comparer les effets de verre</h1>
+  <form>
+    <label>Effet
+      <select id="effet">
+        <option value="actuel">Verre actuel</option>
+        <option value="refraction">Réfraction SVG</option>
+      </select>
+    </label>
+    <label>Fond
+      <select id="fond">
+        <option value="clair">Clair</option>
+        <option value="sombre">Sombre</option>
+        <option value="contraste">Très contrasté</option>
+      </select>
+    </label>
+    <label>Thème
+      <select id="theme">
+        <option value="clair">Clair</option>
+        <option value="sombre">Sombre</option>
+      </select>
+    </label>
+    <label for="intensite">
+      <span>Intensité du verre · <output id="niveau" for="intensite">15 %</output></span>
+      <input id="intensite" type="range" min="0" max="100" value="15">
+    </label>
+    <label class="option"><input id="reduire" type="checkbox"> Réduire la transparence</label>
+  </form>
+  <div class="scene" data-fond="clair">
+    <article class="panneau" data-effet="actuel" aria-labelledby="titre-panneau">
+      <h2 id="titre-panneau">Serveur de démonstration</h2>
+      <p>Stockage utilisé&nbsp;: 42 %</p>
+      <button type="button" aria-expanded="false" aria-controls="details">Afficher le détail</button>
+      <p id="details" hidden>84 Go utilisés sur 200 Go.</p>
+    </article>
+  </div>
+</main>
+<svg width="0" height="0" aria-hidden="true" focusable="false">
+  <filter id="deplacement-verre" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency=".018" numOctaves="1" seed="3" result="motif"/>
+    <feDisplacementMap in="SourceGraphic" in2="motif" scale="36" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+<script>
+  const id = (nom) => document.getElementById(nom);
+  const scene = document.querySelector('.scene');
+  const panneau = document.querySelector('.panneau');
+  const formulaire = document.querySelector('form');
+  const bouton = panneau.querySelector('button');
+
+  function appliquerApercu() {
+    panneau.dataset.effet = id('effet').value;
+    scene.dataset.fond = id('fond').value;
+    document.body.classList.toggle('sombre', id('theme').value === 'sombre');
+    document.body.classList.toggle('transparence-reduite', id('reduire').checked);
+    const intensite = id('intensite').valueAsNumber;
+    document.body.style.setProperty('--force-verre', intensite / 100);
+    id('niveau').value = `${intensite} %`;
+  }
+
+  formulaire.addEventListener('input', appliquerApercu);
+  formulaire.addEventListener('submit', (event) => event.preventDefault());
+  bouton.addEventListener('click', () => {
+    const ouvert = id('details').hidden;
+    id('details').hidden = !ouvert;
+    bouton.setAttribute('aria-expanded', ouvert);
+    bouton.textContent = ouvert ? 'Masquer le détail' : 'Afficher le détail';
+  });
+  appliquerApercu();
+</script>
+</body>
+</html>

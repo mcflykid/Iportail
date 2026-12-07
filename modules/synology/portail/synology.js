@@ -1,7 +1,7 @@
 import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fenetres.js';
 import { actionBarre, equiperBarreApp, iconeBarre } from '/app/barre-app.js';
 import { el, jsonGet, svg } from '/app/dom.js';
-import { capaciteVolumes, etatBaie, formaterDebit, resumeBaies } from './synology-facade.js';
+import { capaciteVolumes, disquesDuChassis, etatBaie, formaterDebit, resumeBaies } from './synology-facade.js';
 
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 // Chaque onglet tient sur un écran, sans pagination (demande du propriétaire, 1er décembre 2026, docs/DECISIONS.md).
@@ -43,7 +43,7 @@ function sectionMesures(section) {
 }
 
 function vueDisques(donnees) {
-  const disques = Array.isArray(donnees?.disques) ? donnees.disques : [];
+  const disques = disquesDuChassis(donnees);
   const disponibilite = donnees?.disquesDisponibles === true ? 'Inventaire disponible'
     : donnees?.disquesDisponibles === false ? 'Inventaire indisponible' : 'Disponibilité inconnue';
   const titre = el('div', { classe: 'synology-section-titre' }, el('h2', { texte: 'Disques internes' }),
@@ -51,6 +51,8 @@ function vueDisques(donnees) {
   if (!disques.length) return el('section', { classe: 'synology-section', 'aria-label': 'Disques internes' }, titre,
     el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucun détail de disque disponible.' }));
   const items = disques.map((disque) => {
+    if (disque.nonDetecte) return el('article', { classe: 'synology-disque' },
+      el('h3', { texte: `Baie ${disque.position}` }), el('p', { classe: 'synology-vide', texte: 'Disque non détecté' }));
     // Tuiles par paires (état et température, santé et usure), le modèle sur toute la largeur : la carte reste compacte.
     const infos = [
       ligne('État', etatBaie(disque.etat).libelle),
@@ -164,7 +166,7 @@ function facade(donnees) {
     el('h2', { id: 'synology-facade-titre', texte: 'État des disques' }),
     el('p', { classe: 'synology-facade-etat', 'data-ton': tonFacade, texte: titre }));
   if (!baies.length) return section;
-  const disques = new Map(donnees.disques.filter((d) => Number.isInteger(d?.position)).map((d) => [`Baie ${d.position}`, d]));
+  const disques = new Map((donnees.disques ?? []).filter((d) => Number.isInteger(d?.position)).map((d) => [`Baie ${d.position}`, d]));
   section.append(el('ol', { classe: 'synology-chassis', 'aria-label': 'Baies du NAS' }, ...baies.map((baie) => {
     const infos = [el('strong', { texte: baie.nom }), el('span', { texte: baie.etat }),
       el('span', { texte: baie.temperature, 'aria-label': baie.temperature === '—' ? 'Température inconnue' : null })];

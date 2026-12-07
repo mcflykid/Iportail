@@ -1,6 +1,6 @@
 {
   "name": "iportail",
-  "version": "0.2.41",
+  "version": "0.2.42",
   "description": "Iportail : un conteneur et des applications modulaires.",
   "private": true,
   "type": "module",
@@ -15,6 +15,7 @@
     "verifier:projet": "node outils/verifier-projet.mjs",
     "canevas:actualiser": "node test/widgets-densite-rendu.mjs --actualiser-canevas",
     "recettes:widgets": "node outils/recetter-widgets.mjs",
+    "recettes:interface": "IPORTAIL_EXIGER_NAVIGATEUR=1 node outils/lancer-recettes.mjs appstore-rendu notifications-699-rendu activite-accueil-rendu",
     "recettes": "node outils/lancer-recettes.mjs",
     "recettes:version": "IPORTAIL_EXIGER_NAVIGATEUR=1 node outils/lancer-recettes.mjs"
   }
