@@ -127,14 +127,14 @@ const texte = (v, max, requis = true) => {
 const entier = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : null);
 
 // Adresses autorisées : http(s) uniquement (jamais javascript:, data:, etc.).
-export function urlSure(v) {
+function urlSure(v) {
   try {
     const u = new URL(v);
     return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password ? u.href : null;
   } catch { return null; }
 }
 // Images : fichier local du portail uniquement.
-export function cheminAsset(v) {
+function cheminAsset(v) {
   return typeof v === 'string' && /^\/assets\/[a-zA-Z0-9][a-zA-Z0-9._/-]{0,120}$/.test(v) && !v.includes('..') ? v : null;
 }
 

@@ -75,7 +75,7 @@ export async function appairerHue(env, coffre, appeler, transport) {
 }
 
 // Teinte / saturation (comme le sélecteur de couleur de Home Assistant) → coordonnées xy du pont Hue (gamut large, formule officielle).
-export function hsVersXy(h, s) {
+function hsVersXy(h, s) {
   const c = (s / 100), x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = 1 - c;
   const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
   const lin = (v) => { const u = v + m; return u > 0.04045 ? ((u + 0.055) / 1.055) ** 2.4 : u / 12.92; };

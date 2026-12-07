@@ -1,6 +1,6 @@
 import { nombre } from '../../sources/commun.js';
 
-export function cheminDsm(api, version, method, parametres = {}) {
+function cheminDsm(api, version, method, parametres = {}) {
   return '/webapi/entry.cgi?' + new URLSearchParams({ api, version, method, ...parametres });
 }
 

@@ -1,10 +1,10 @@
 // Correspondance entre une notification et l’app qui la concerne. Partagée par le volet (centre-notifications.js)
 // et l’app Notifications : une même notification ouvre la même app depuis les deux.
-export const APP_PAR_SOURCE = {
+const APP_PAR_SOURCE = {
   serveur: 'nexus', conteneurs: 'dockhand', reseau: 'gluetun', stockage: 'synology',
   'impressions-3d': 'atelier3d', maintenance: 'nexus', bilans: 'nexus', sauvegardes: 'fichiers', securite: 'reglages', echeances: 'reglages',
 };
-export const APP_PAR_TYPE = {
+const APP_PAR_TYPE = {
   montages: 'synology', freebox: 'freebox', imprimante: 'hp', camera: 'maison',
   'service-imprimante': 'hp', 'sauvegarde-synology': 'synology', 'sauvegarde-homeassistant': 'homeassistant',
 };

@@ -2,14 +2,14 @@ import { choixRythmeWidgets } from '/app/rafraichissement.js';
 import { LIMITE_ARCHIVE_COFFRE } from '/app/coffre-limites.js';
 import { estCompact } from '/app/seuils.js';
 import { dateRelative, journalConnexions, ORIGINES } from './journal-connexions.js';
-import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, libelleTailleTexte, memoriserAccessibilite, optionAccessibilite, raccourcisTouche, zoomEcran } from '/app/accessibilite.js';
+import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, memoriserAccessibilite, optionAccessibilite, raccourcisTouche, zoomEcran } from '/app/accessibilite.js';
 import { peindreApercuFond } from '/app/affichage.js';
 import { definirRegion, exemple as exempleRegion, LOCALES_FORMAT } from '/app/region.js';
 import { coordonneesMeteo, sombreMaintenant } from '/app/heure-apparence.js';
 import { animerFermeture, choisirOuvertureApps, equiperFenetre, lireOuvertureApps, OUVERTURES_APPS } from '/app/fenetres.js';
 // Fenêtre « Réglages » façon iPadOS : liste à gauche (titre, recherche, groupes, icônes colorées), détail à droite.
 // Sur petit écran (iPhone) : pile de navigation avec bouton retour. Elle pilote le même modèle que l'éditeur.
-import { el, lienSur, svg } from '/app/dom.js';
+import { el, svg } from '/app/dom.js';
 import { api, lireCsrf, setCsrf } from '/app/connexion.js';
 import { moduleDisponible } from '/app/modules-apps.js';
 import { cheminIconeSysteme, imageIconeApp } from '/app/icones-apps.js';

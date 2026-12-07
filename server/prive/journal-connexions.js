@@ -11,7 +11,7 @@ import { isUtf8 } from 'node:buffer';
 import { ipClient, adresseDuTunnel } from '../securite.js';
 
 const JOUR = 86_400_000;
-export const RETENTION_JOURNAL = 7 * JOUR;
+const RETENTION_JOURNAL = 7 * JOUR;
 export const EVENEMENTS_JOURNAL = Object.freeze(['visite', 'connexion', 'refus', 'blocage', 'deconnexion', 'effacement', 'alteration', 'saturation', 'reglage']);
 const EVENEMENTS = EVENEMENTS_JOURNAL;
 const METHODES = ['mot-de-passe', 'double', 'local'];
@@ -52,8 +52,7 @@ export function decrireConnexion(req, confiance) {
 }
 
 // Événements qui intéressent le propriétaire à son retour : les visites et déconnexions n’en font pas partie.
-export const EVENEMENTS_NOTABLES = Object.freeze(['connexion', 'refus', 'blocage', 'effacement', 'alteration', 'saturation', 'reglage']);
-const SYSTEME = new Set(['alteration', 'saturation']);
+const EVENEMENTS_NOTABLES = Object.freeze(['connexion', 'refus', 'blocage', 'effacement', 'alteration', 'saturation', 'reglage']);
 // Budgets séparés : visites anonymes, échecs de connexion et tentatives d’effacement (possibles sans session) ne puisent
 // pas dans la même réserve ; une rafale bon marché de l’une ne fait pas perdre le détail des autres. Au-delà d’un
 // budget, les événements sont regroupés, jamais évincés. Les connexions réussies et déconnexions exigent une vraie
@@ -68,9 +67,9 @@ const TRANCHE_REGROUPEMENT = 300_000;
 // et par tranche de 5 minutes.
 // Au pire environ 110 000 lignes en 7 jours, hors connexions. Au-delà du plafond, rien n’est supprimé : les visites et
 // les échecs ne forment plus qu’une ligne par type et par heure, et le journal signale sa saturation.
-export const BUDGETS_JOURNAL = Object.freeze({ visites: 400, echecs: 200, effacements: 100, reglages: 60 });
+const BUDGETS_JOURNAL = Object.freeze({ visites: 400, echecs: 200, effacements: 100, reglages: 60 });
 const JOURS_APPAREIL_CONNU = 30, MAX_APPAREILS = 256;
-export const MAXIMUM_LIGNES_JOURNAL = 150_000;
+const MAXIMUM_LIGNES_JOURNAL = 150_000;
 const MAX_REPERES = 64;
 const COLONNES = ['id', 'date', 'evenement', 'ip', 'appareil', 'navigateur', 'systeme', 'origine', 'pays', 'ville', 'region',
   'compte', 'entree', 'nombre', 'methode'];
@@ -79,10 +78,9 @@ const SELECTION = COLONNES.join(', ');
 // Les empreintes comparées ne sont pas des secrets (elles sont dans la base) : une égalité simple suffit.
 const egal = (a, b) => typeof a === 'string' && a === b;
 const contexteVide = { ip: '', appareil: '', navigateur: '', systeme: '', origine: '', pays: '', ville: '', region: '' };
-const nombreFr = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 
 // Magasin d’ancrage par défaut (tests, outils) : un fichier voisin, privé. Le serveur passe un accès au coffre.
-export function ancreFichier(chemin) {
+function ancreFichier(chemin) {
   return {
     lire() { try { return readFileSync(chemin, 'utf8'); } catch { return undefined; } },
     ecrire(texte) {

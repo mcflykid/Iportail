@@ -62,7 +62,7 @@ export async function lireConfigurationGroupes(env = {}) {
 }
 // Groupes livrés avec le portail (fichier), ajoutés à ceux de l'administrateur : un groupe de même « slug » saisi
 // dans Réglages remplace le groupe livré. Ainsi « Lampes 1 et 2 » existe avec les sources natives.
-export async function lireGroupesMaison(env = {}) {
+async function lireGroupesMaison(env = {}) {
   const livres = await lireConfigurationGroupes({}), perso = await lireConfigurationGroupes(env);
   const slugsPerso = new Set(perso.map((g) => g?.slug));
   return [...livres.filter((g) => !slugsPerso.has(g?.slug) && !(env.MAISON_GROUPES_SANS_DEFAUT === '1')), ...perso];

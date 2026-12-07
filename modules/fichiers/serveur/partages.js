@@ -8,8 +8,8 @@ import { open } from 'node:fs/promises';
 import { ecrireJsonDurable, segments } from './fichiers.js';
 
 const erreur = (statut, message) => Object.assign(new Error(message), { statut });
-export const FORMAT_ID = /^[A-Za-z0-9_-]{21}[AQgw]$/;
-export const DUREES = Object.freeze({ '1h': 3600e3, '1j': 86400e3, '7j': 7 * 86400e3, '30j': 30 * 86400e3, '90j': 90 * 86400e3 });
+const FORMAT_ID = /^[A-Za-z0-9_-]{21}[AQgw]$/;
+const DUREES = Object.freeze({ '1h': 3600e3, '1j': 86400e3, '7j': 7 * 86400e3, '30j': 30 * 86400e3, '90j': 90 * 86400e3 });
 const MAX_PARTAGES = 200, MAX_TELECHARGEMENTS = 10000, VIE_JETON_MS = 3600e3;
 const MAX_STOCKAGE = 4 * 1024 * 1024;
 const HASH = /^[a-f0-9]{64}$/, SEL = /^[a-f0-9]{32}$/;

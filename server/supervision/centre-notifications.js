@@ -23,7 +23,7 @@ export const SOURCES_NOTIFICATIONS = Object.freeze({
 });
 
 // Alertes immédiates de sécurité : listes fermées partagées avec server/prive/alertes-securite.js.
-export const APPAREILS_CONNEXION = Object.freeze(['iPhone', 'iPad', 'Téléphone Android', 'Appareil Android', 'Chromebook',
+const APPAREILS_CONNEXION = Object.freeze(['iPhone', 'iPad', 'Téléphone Android', 'Appareil Android', 'Chromebook',
   'Ordinateur Windows', 'Mac', 'Ordinateur Linux', 'Mac ou iPad', 'Inconnu']);
 const METHODES_CONNEXION = Object.freeze({ 'mot-de-passe': 'mot de passe', double: 'double authentification', local: 'accès local sans mot de passe', '': '' });
 export const REDUCTIONS_ALERTES = Object.freeze(['autoriser', 'centre', 'bannieres', 'discord', 'silence', 'securite', 'securite-centre',
@@ -86,7 +86,7 @@ export const THEMES_NOTIFICATIONS = Object.freeze({
 const THEME_PAR_TYPE = Object.fromEntries(Object.entries(THEMES_NOTIFICATIONS)
   .flatMap(([id, theme]) => theme.types.map((type) => [type, id])));
 
-export function salonParDefaut(type, gravite) {
+function salonParDefaut(type, gravite) {
   const groupe = type === 'sauvegarde-synology' ? 'synology' : THEMES_NOTIFICATIONS[THEME_PAR_TYPE[type]]?.groupe;
   if (!groupe) return null;
   if (gravite === 'info') return groupe + '-logs';
@@ -368,8 +368,8 @@ const SORT_DISCORD = /^[a-z][a-z0-9-]{0,31}$/;
 const sortDiscordValide = (sort) => typeof sort === 'string' && SORT_DISCORD.test(sort) ? sort : null;
 
 // Pause des envois Discord d’une source pendant une maintenance (la collecte et l’historique continuent).
-export const DUREES_PAUSE = Object.freeze({ '30min': 1_800_000, '1h': 3_600_000, '4h': 14_400_000, '8h': null });
-export const PAUSE_MAX = 86_400_000;
+const DUREES_PAUSE = Object.freeze({ '30min': 1_800_000, '1h': 3_600_000, '4h': 14_400_000, '8h': null });
+const PAUSE_MAX = 86_400_000;
 const PARIS_COMPLET = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit',
   day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 // Instant UTC de l’heure civile de Paris (année, mois, jour, heure) : décalage relu à cet instant, changement d’heure compris.

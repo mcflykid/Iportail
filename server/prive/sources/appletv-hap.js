@@ -56,7 +56,7 @@ export function dechiffrer(cle, nonce, contenu, aad = Buffer.alloc(0)) {
   return Buffer.concat([chiffre.update(contenu.subarray(0, -16)), chiffre.final()]);
 }
 
-export const deriverCle = (partage, sel, usage) => Buffer.from(hkdfSync('sha512', partage, sel, usage, 32));
+const deriverCle = (partage, sel, usage) => Buffer.from(hkdfSync('sha512', partage, sel, usage, 32));
 const nonceHap = (nom) => Buffer.concat([Buffer.alloc(4), Buffer.from(nom, 'ascii')]);
 
 function reponseHap(reponse, sequence) {

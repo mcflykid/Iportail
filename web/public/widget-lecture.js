@@ -9,7 +9,7 @@ const dureeRestante = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${String(
 const debitTexte = (kbps) => (Number.isFinite(kbps) && kbps > 0 ? (kbps >= 10000 ? Math.round(kbps / 1000) : (kbps / 1000).toFixed(1).replace('.', ',')) + ' Mbit/s' : null);
 
 // Un flux de lecture. `taille` : 'petit' (2×2), 'moyen' (4×2) ou 'grand' (4×4).
-export function blocFlux(l, taille, cheminImage = '/api/image/') {
+function blocFlux(l, taille, cheminImage = '/api/image/') {
   const bloc = el('div', { classe: 'lec-flux' + (l.etat === 'pause' ? ' pause' : '') });
   bloc.style.setProperty('--t', String(teinte(l.titre)));
   if (l.fond || l.imageId) bloc.append(el('img', { classe: 'lec-fond', src: cheminImage + (l.fond || l.imageId), alt: '', loading: 'lazy', decoding: 'async' }));

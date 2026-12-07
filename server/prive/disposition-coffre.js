@@ -62,11 +62,6 @@ function anciennesCopies(dossier) {
 
 const estProjection = document => [1, VERSION_PROJECTION].includes(document?.dispositionCoffre);
 
-export function dispositionDependDuCoffre(dossier, fichier) {
-  const contenu = lireSourcePrivee(dossier, fichier, LIMITE_DISPOSITION);
-  return Boolean(contenu && estProjection(lireDocument(contenu)));
-}
-
 export function lireDispositionHistorique(dossier, fichier) {
   try {
     const contenu = lireSourcePrivee(dossier, fichier, LIMITE_DISPOSITION);

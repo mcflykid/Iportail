@@ -73,7 +73,7 @@ function versionImage(env, versionDeclaree) {
 const WIDGETS_SOURCES = new Set(['lecture', 'sorties', 'classement', 'historique']);
 const DISQUES = new Set(['nexus', 'synology']);
 // Extension de la réponse privée existante. Seuls des états bornés sortent de la base en lecture seule.
-export function lireActivitesSupervision(fichier, regles, maintenant) {
+function lireActivitesSupervision(fichier, regles, maintenant) {
   const familleDuSignal = (nom) => nom === 'raid' ? 'raid'
     : nom === 'temperature' || nom.startsWith('temperature:') ? 'temperature'
       : nom === 'volume' || nom.startsWith('volume_') ? 'espace'
@@ -115,7 +115,7 @@ export function creerApplication(opts = {}) {
   verifierRangementDemarrage(env, role, dossierDonnees);
   // Comme le registre des modules, le chargement ESM synchrone conserve le contrat de creerApplication.
   const {
-    creerEcouteAnnonces, nomsCameras, cleRtsp, creerCamerasPortail, identifiantMaison,
+    creerEcouteAnnonces, nomsCameras, creerCamerasPortail, identifiantMaison,
     etatLumiereActuel, causeLumiere, LIBELLES_CAUSES, creerReglagesAiDot,
     creerSondesServices, creerLecteurSauvegardes, creerInventaireReseau, TYPE_NOTIFICATION_RESEAU,
     creerSondesEcheances, creerSondeVpn, creerSourcesPrivees, creerFreeboxPlayer,
@@ -701,7 +701,7 @@ export function creerApplication(opts = {}) {
     return { ...projectionPublique(disposition, new Set(modulesActifs)), modulesActifs };
   }
 
-  async function apiPublique(req, res, chemin, parametres, admin) {
+  async function apiPublique(req, res, chemin, parametres) {
     const lien = /^\/api\/partage\/([A-Za-z0-9_-]{22})\/(info|acces|liste|fichier|zip)$/.exec(chemin);
     if (lien) return servirPartage(req, res, lien[1], lien[2]);
     if (chemin === '/health') {
@@ -2122,7 +2122,7 @@ export function creerApplication(opts = {}) {
           return servirAssets(req, res, chemin.slice('/assets/'.length),
             empreinte ? { cacheReponse, etagContenu: empreinte } : undefined);
         }
-        const r = await apiPublique(req, res, chemin, url.searchParams, admin);
+        const r = await apiPublique(req, res, chemin, url.searchParams);
         if (r === null) return repondreErreur(res, 404);
       } catch (e) {
         if (res.destroyed) return;

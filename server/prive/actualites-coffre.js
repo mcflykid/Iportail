@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 
 export const CLE_ABONNEMENTS = 'ACTUALITES_ABONNEMENTS';
-export const LIMITE_ABONNEMENTS = 512 * 1024;
+const LIMITE_ABONNEMENTS = 512 * 1024;
 const LIMITE_ENCODEE = Math.ceil(LIMITE_ABONNEMENTS / 3) * 4;
 const objet = valeur => valeur !== null && typeof valeur === 'object' && !Array.isArray(valeur);
 const taille = (valeur, max) => typeof valeur === 'string' && valeur.length <= max;

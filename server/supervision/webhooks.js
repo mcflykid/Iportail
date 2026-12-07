@@ -3,7 +3,7 @@ import { lireSecret } from '../medias/secret.js';
 const ADRESSE = /^https:\/\/discord\.com\/api\/webhooks\/[1-9][0-9]{16,19}\/[A-Za-z0-9_-]{20,120}$/;
 const SEPT_JOURS = 7 * 24 * 60 * 60 * 1000;
 
-export const GROUPES_DISCORD = Object.freeze([
+const GROUPES_DISCORD = Object.freeze([
   { nom: 'Serveur', detail: 'Serveur, services, réseau et Maison', salons: [['nexus', 'alertes'], ['nexus-logs', 'logs']] },
   { nom: 'NAS Synology', detail: 'Disques, volumes et mises à jour du NAS', salons: [['synology', 'alertes'], ['synology-logs', 'logs']] },
 ]);

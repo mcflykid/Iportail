@@ -86,7 +86,7 @@ export function redirigerReseauHistorique(disposition) {
 }
 
 // Les anciens raccourcis privés placés dans un dossier gardent leur position quand le module est installé.
-export const EQUIPEMENTS_NATIFS = ['freebox', 'synology', 'hp', 'serveur', 'playstation', 'xbox', 'appletv'];
+const EQUIPEMENTS_NATIFS = ['freebox', 'synology', 'hp', 'serveur', 'playstation', 'xbox', 'appletv'];
 export function avecEquipementsNatifs(disposition) {
   const apps = { ...disposition.apps };
   for (const id of EQUIPEMENTS_NATIFS) {
