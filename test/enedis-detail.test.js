@@ -8,7 +8,7 @@ const PDL = '12345678901234';
 const json = (corps) => new Response(JSON.stringify(corps), { headers: { 'Content-Type': 'application/json' } });
 const mesure = (date, value) => ({ date, value: String(value) });
 
-test('lecture enrichie v2 : trois ans de jours, un an de courbe et puissance maximale', async () => {
+test('lecture enrichie v2 : trois ans de jours, courbe par semaines et puissance maximale', async () => {
   const appels = [];
   const appeler = async (url, options) => {
     appels.push({ url, options });
@@ -51,10 +51,11 @@ test('lecture enrichie v2 : trois ans de jours, un an de courbe et puissance max
   assert.ok(datesDemandees.some(({ url }) => url.pathname.startsWith('/api/enedis/power/')));
   assert.ok(datesDemandees.some(({ url }) => url.pathname.startsWith('/api/enedis/consumption/detail/')));
   const detail = datesDemandees.find(({ url }) => url.pathname.startsWith('/api/enedis/consumption/detail/')).url;
-  assert.equal(detail.searchParams.get('use_cache'), 'false');
+  // Comme le client officiel MyElectricalData : toujours le cache de la passerelle, 7 jours au plus par appel.
+  assert.equal(detail.searchParams.get('use_cache'), 'true');
   assert.equal(detail.searchParams.get('start'), '2026-11-20');
-  assert.ok(datesDemandees.some(({url}) => url.pathname.includes('/consumption/detail/') &&
-    url.searchParams.get('use_cache') === 'true'), 'le premier chargement conserve la demande d’historique');
+  assert.ok(datesDemandees.filter(({ url }) => url.pathname.includes('/consumption/detail/')).length > 1,
+    'le premier chargement remonte aussi l’historique');
   assert.equal(detail.searchParams.get('end'), '2026-11-27');
   assert.ok(Number.isFinite(Date.parse(detail.searchParams.get('start') + 'T00:00:00Z')));
   assert.ok(!JSON.stringify(donnees).includes(PDL), 'le PDL ne sort pas de la source privée');

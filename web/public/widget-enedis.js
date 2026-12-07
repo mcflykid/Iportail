@@ -54,6 +54,16 @@ function barres(jours, { etiquettes = false, bornes = false } = {}) {
       jours.length > 1 ? el('span', { texte: jourCourt.format(dateUtc(jours.at(-1).date)) }) : null) : null);
 }
 
+// Sans courbe, le message dit pourquoi : collecte non activée chez Enedis, accès refusé, quota ou panne passagère.
+export function messageCourbeAbsente(etat) {
+  return ({
+    'non-souscrite': 'Courbe horaire non activée : autorisez la collecte de la courbe de charge sur MyElectricalData.',
+    refusee: 'Courbe horaire refusée par Enedis : renouvelez l’accès sur MyElectricalData.',
+    quota: 'Courbe horaire reportée : quota de la passerelle atteint, nouvel essai au prochain relevé.',
+    indisponible: 'Courbe horaire momentanément indisponible.',
+  })[etat] ?? 'Courbe horaire indisponible (à activer chez Enedis).';
+}
+
 function courbeJour(courbe) {
   const points = courbe?.points ?? [];
   if (points.length < 4) return null;
@@ -211,7 +221,7 @@ export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.n
       const points = d.courbe?.points ?? [];
       const watts = points.map((p) => p.w).filter(Number.isFinite);
       const moyenne = watts.length ? watts.reduce((s, w) => s + w, 0) / watts.length : null;
-      contenu = [courbeJour(d.courbe) ?? el('p', { classe: 'enedis-vide', texte: 'Courbe horaire indisponible (à activer chez Enedis).' }),
+      contenu = [courbeJour(d.courbe) ?? el('p', { classe: 'enedis-vide', texte: messageCourbeAbsente(d.courbeEtat) }),
         watts.length ? el('div', { classe: 'enedis-mesures' },
           mesure('Moyenne', `${unDecimal.format(moyenne / 1000)} kW`),
           mesure('Maximum', `${unDecimal.format(Math.max(...watts) / 1000)} kW`),

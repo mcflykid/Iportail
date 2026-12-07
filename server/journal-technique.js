@@ -92,6 +92,8 @@ const EVENEMENTS = Object.freeze({
   enedis_courbe_vide: ['INFO', 'integration', 'Courbe détaillée sans points.'],
   enedis_courbe_refusee: ['AVERTISSEMENT', 'integration', 'Collecte détaillée refusée.'],
   enedis_courbe_indisponible: ['AVERTISSEMENT', 'integration', 'Collecte détaillée indisponible.'],
+  enedis_courbe_non_souscrite: ['AVERTISSEMENT', 'integration', 'Courbe de charge non activée chez Enedis : consentement « courbe de charge » à compléter sur MyElectricalData.'],
+  enedis_courbe_quota: ['INFO', 'integration', 'Collecte détaillée reportée : quota de la passerelle atteint.'],
 });
 
 const ECHECS = Object.freeze({
@@ -199,7 +201,7 @@ export function creerJournalDemarrage(env, journal = (ligne, niveau) => {
     },
     enedisCourbe(etat, statutHttp) {
       const identifiants = { vide: 'enedis_courbe_vide', refusee: 'enedis_courbe_refusee',
-        indisponible: 'enedis_courbe_indisponible' };
+        indisponible: 'enedis_courbe_indisponible', 'non-souscrite': 'enedis_courbe_non_souscrite', quota: 'enedis_courbe_quota' };
       const id = identifiants[etat];
       if (!id) return;
       const details = Number.isInteger(statutHttp) && statutHttp >= 400 && statutHttp <= 599
