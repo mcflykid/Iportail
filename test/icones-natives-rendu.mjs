@@ -39,7 +39,7 @@ async function chargement(page, selecteur, suffixe) {
 
 const paires = [
   ['apps/guide', 'apps/kavita'], ['systeme/fichiers', 'filebrowser.svg'],
-  ['systeme/maison', 'apps/homeassistant'], ['apps/playstation', 'apps/xbox'],
+  ['apps/playstation', 'apps/xbox'],
   ['apps/serveur', 'apps/synology'],
 ];
 const { mesurerSilhouettes } = await import(pathToFileURL(join(root, 'outils/icones/reconnaissance.mjs')));

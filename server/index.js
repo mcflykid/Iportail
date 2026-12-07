@@ -25,7 +25,7 @@ import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimi
 import { bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from './securite.js';
 import { creerStatique, empreinteDossiers } from './statique.js';
 import { creerVersionsIcones } from './versions-icones.js';
-import { ICONES_APPS, cheminSecoursApp } from '../web/public/icones-apps.js';
+import { ICONES_APPS, cheminSecoursApp, ICONES_RETIREES, iconeRemplacee } from '../web/public/icones-apps.js';
 import { creerStockage, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
 import { creerAuth, cookieSession, cookieEfface } from './auth.js';
 import { creerSuiviServices } from './supervision/services.js';
@@ -345,6 +345,11 @@ export function creerApplication(opts = {}) {
   for (const [id, [, ancien]] of Object.entries(ICONES_APPS)) {
     if (ancien) continue;
     const chemin = cheminSecoursApp(null, id, true);
+    iconesPortail.set(id, chemin);
+    iconesPortail.set(id.replaceAll('-', ''), chemin);
+  }
+  for (const [id, famille] of Object.entries(ICONES_RETIREES)) {
+    const chemin = `/assets/icons-v2/familles/${famille}.svg`;
     iconesPortail.set(id, chemin);
     iconesPortail.set(id.replaceAll('-', ''), chemin);
   }
@@ -2176,9 +2181,10 @@ export function creerApplication(opts = {}) {
         }
         if (chemin.startsWith('/fonds/')) return servirFonds(req, res, chemin.slice('/fonds/'.length));
         if (chemin.startsWith('/assets/')) {
-          const empreinte = iconesLivrees.empreinte(chemin);
+          const fichier = iconeRemplacee(chemin);   // logo retiré : un ancien raccourci reçoit le dessin générique
+          const empreinte = iconesLivrees.empreinte(fichier);
           const cacheReponse = url.search === '?v=' + empreinte ? 'public, max-age=31536000, immutable' : 'no-cache';
-          return servirAssets(req, res, chemin.slice('/assets/'.length),
+          return servirAssets(req, res, fichier.slice('/assets/'.length),
             empreinte ? { cacheReponse, etagContenu: empreinte } : undefined);
         }
         const r = await apiPublique(req, res, chemin, url.searchParams);

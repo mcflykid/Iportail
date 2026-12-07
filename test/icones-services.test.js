@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { cheminIconeApp, cheminSecoursApp, choixIconesGenerees } from '../web/public/icones-apps.js';
+import { cheminIconeApp, cheminSecoursApp, choixIconesGenerees, ICONES_APPS, ICONES_RETIREES, iconeRemplacee } from '../web/public/icones-apps.js';
 import { FORMATS_SERVICES } from '../web/public/services-modele.js';
+import { creerApplication } from './serveur-fixture.mjs';
 
 const racine = new URL('../', import.meta.url);
 
@@ -18,7 +22,7 @@ test('les quatre services ont des choix dédiés et un repli propre au catalogue
 
 test('les services reprennent leur nouveau dessin par défaut sans remplacer une icône personnalisée', () => {
   for (const [id, source] of [
-    ['adguard-home', 'adguard-home.svg'], ['filebrowser', 'filebrowser.svg'],
+    ['filebrowser', 'filebrowser.svg'],
     ['jellyfin', 'jellyfin.svg'], ['gluetun', 'gluetun.svg'],
   ]) {
     const chemin = '/assets/icons/' + source;
@@ -26,8 +30,7 @@ test('les services reprennent leur nouveau dessin par défaut sans remplacer une
     assert.equal(cheminIconeApp(chemin, true, id), `/assets/icons-v2/apps/${id}-sombre-180.png`);
   }
   assert.equal(cheminIconeApp('/assets/icons/jellyseerr.svg', true, 'films'), '/assets/icons-v2/apps/seerr-sombre-180.png');
-  assert.equal(cheminIconeApp('/assets/icons/homeassistant.svg', true, 'ma-domotique'), '/assets/icons-v2/apps/homeassistant-sombre-180.png');
-  assert.equal(cheminIconeApp('/assets/icons/komga.svg', true, 'plex'), '/assets/icons/komga.svg');
+  assert.equal(cheminIconeApp('/assets/icons/lidarr.svg', true, 'plex'), '/assets/icons/lidarr.svg');
   assert.equal(cheminIconeApp('/assets/icons-v2/apps/sonarr-sombre-180.png', false, 'mon-raccourci'), '/assets/icons-v2/apps/sonarr-180.png');
 });
 
@@ -65,6 +68,22 @@ test('Dockhand, Pi-hole et Gotify conservent leurs chemins avec des dessins gén
   }
 });
 
+test('un logo retiré mène au dessin générique de sa famille, jamais à un fichier absent', () => {
+  const existe = (chemin) => existsSync(new URL(chemin.slice(1), racine));
+  for (const [id, famille] of Object.entries(ICONES_RETIREES)) {
+    assert.equal(Object.hasOwn(ICONES_APPS, id), false, id);
+    for (const ancien of [`/assets/icons/${id}.svg`, `/assets/icons-v2/${id}.svg`, ...['', '-180', '-sombre', '-sombre-180']
+      .map((suffixe) => `/assets/icons-v2/apps/${id}${suffixe}.png`)]) {
+      assert.equal(existe(ancien), false, ancien);
+      assert.ok(existe(iconeRemplacee(ancien)), ancien);
+      for (const sombre of [false, true]) {
+        assert.equal(cheminIconeApp(ancien, sombre, id), `/assets/icons-v2/familles/${famille}${sombre ? '-sombre' : ''}-180.png`);
+      }
+    }
+  }
+  assert.equal(iconeRemplacee('/assets/icons/lidarr.svg'), '/assets/icons/lidarr.svg');
+});
+
 test('les SVG de service sont compacts et leurs références pointent dans le fichier', () => {
   const sources = new URL('outils/icones/sources-services/', racine);
   for (const nom of readdirSync(sources).filter(nom => nom.endsWith('.svg'))) {
@@ -73,5 +92,23 @@ test('les SVG de service sont compacts et leurs références pointent dans le fi
     assert.doesNotMatch(svg, /<(?:script|image|foreignObject|style)\b|<!DOCTYPE|\bon[a-z]+\s*=|data:|@import/i, nom);
     assert.doesNotMatch(svg, /url\(\s*(?!#)|\bhref="(?!#[\w.-]+")/i, nom);
     assert.match(svg, /<svg [^>]*viewBox="/, nom);
+  }
+});
+
+test('le serveur répond aux anciens chemins d’un logo retiré avec le dessin générique', async (t) => {
+  const dossier = mkdtempSync(join(tmpdir(), 'icones-retirees-'));
+  const app = creerApplication({ dossierDonnees: dossier, journal: () => {} });
+  t.after(async () => {
+    await new Promise((resolve) => app.publique.close(resolve));
+    await app.arreterModules?.();
+    rmSync(dossier, { recursive: true, force: true });
+  });
+  app.publique.listen(0, '127.0.0.1');
+  await once(app.publique, 'listening');
+  const origine = `http://127.0.0.1:${app.publique.address().port}`;
+  for (const chemin of ['/assets/icons/komga.svg', '/assets/icons-v2/apps/homeassistant-sombre-180.png']) {
+    const reponse = await fetch(origine + chemin);
+    assert.equal(reponse.status, 200, chemin);
+    assert.deepEqual(Buffer.from(await reponse.arrayBuffer()), readFileSync(new URL(iconeRemplacee(chemin).slice(1), racine)), chemin);
   }
 });

@@ -1930,7 +1930,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
             ligne.parentElement.querySelectorAll('.galerie-ligne').forEach((n) => n.setAttribute('aria-current', String(n === ligne)));
             galerie(groupe, liste, detail);
           } },
-          imageIconeApp(iconeGroupe(groupe, id), { classe: 'galerie-icone' }, { id: id === 'home-assistant' ? 'homeassistant' : id }),
+          imageIconeApp(iconeGroupe(groupe, id), { classe: 'galerie-icone' }, { id }),
           el('span', { classe: 'galerie-texte' }, el('b', { texte: groupe }), el('small', { texte: liste.length + (liste.length > 1 ? ' widgets' : ' widget') })),
           el('span', { classe: 'galerie-fleche', 'aria-hidden': 'true', texte: '›' }));
         return ligne;

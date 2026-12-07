@@ -22,7 +22,6 @@ export const PALETTE = Object.freeze({
   maison:    { clair: ['#d97020', '#b04708'], sombre: { fond: ['#3a2618', '#1c120b'], trait: '#ffd9b3', accent: '#ffa24d' } },
   contenu:   { clair: ['#8667ea', '#5a3cc2'], sombre: { fond: ['#2b2442', '#15122a'], trait: '#d8ccff', accent: '#ab93ff' } },
   equipement: { clair: ['#1f9a97', '#0f6666'], sombre: { fond: ['#173233', '#0b1819'], trait: '#b4ecea', accent: '#4fd6d1' } },
-  domotique: { clair: ['#2793c9', '#0f6290'], sombre: { fond: ['#18303f', '#0b1822'], trait: '#b8e4ff', accent: '#58c2ff' } },
   // Rôles ajoutés pour les huit apps natives redessinées : un ton par usage pour qu’aucune paire ne se confonde.
   console:   { clair: ['#3a62d6', '#203f9e'], sombre: { fond: ['#1c2748', '#0e1426'], trait: '#c4d2ff', accent: '#7f9dff' } },
   jeu:       { clair: ['#2e9a4c', '#17692f'], sombre: { fond: ['#173222', '#0b1a11'], trait: '#c0efcf', accent: '#52d27c' } },
@@ -136,10 +135,6 @@ export const ICONES = Object.freeze({
     contour: ['M40 72V24l38-8v48', 'M56 64a11 11 0 1 0 22 0 11 11 0 1 0-22 0z'],
     surface: ['M40 24l38-8v10l-38 8z', 'M56 64a11 11 0 1 0 22 0 11 11 0 1 0-22 0z'],
     accent: ['circle', 29, 72, 11] },
-  homeassistant: { dossier: 'apps', role: 'domotique',
-    contour: ['M10 48 50 14l40 34', 'M20 40v40a6 6 0 0 0 6 6h48a6 6 0 0 0 6-6V40', 'M36 52a20 20 0 0 1 28 0'],
-    surface: ['M20 40 50 14l30 26v40a6 6 0 0 1-6 6H26a6 6 0 0 1-6-6z'],
-    accent: ['circle', 50, 68, 7] },
 });
 
 const num = (n) => String(Math.round(n * 100) / 100);

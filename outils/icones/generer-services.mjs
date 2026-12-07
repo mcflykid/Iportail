@@ -84,8 +84,7 @@ try {
         const yMin = (y0 - sy) / rapport, xMin = (x0 - sx) / rapport;
         const hauteur = (y1 - y0 + 1) / rapport, largeur = (x1 - x0 + 1) / rapport;
         const analyse = luminosite / pixels;
-        const fond = id === 'homeassistant' ? (sombre ? '#000000' : '#ffffff')
-          : analyse < 95 ? (sombre ? '#b9c9dc' : '#f5f7fb')
+        const fond = analyse < 95 ? (sombre ? '#b9c9dc' : '#f5f7fb')
             : sombre ? '#141b28' : analyse > 165 ? '#343d52' : '#f5f7fb';
         return [1024, 180].map(taille => {
           const img = canvas(taille), ctx = img.getContext('2d', { alpha: false });
@@ -94,7 +93,7 @@ try {
           if (prototype) {
             ctx.drawImage(image, 0, 0, taille, taille);
           } else {
-            const proportion = id === 'homeassistant' ? .61 : .67;
+            const proportion = .67;
             const echelle = taille * proportion / Math.max(largeur, hauteur);
             ctx.drawImage(image, (taille - largeur * echelle) / 2 - xMin * echelle, (taille - hauteur * echelle) / 2 - yMin * echelle,
               image.naturalWidth * echelle, image.naturalHeight * echelle);
