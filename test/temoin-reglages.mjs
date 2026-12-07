@@ -33,6 +33,13 @@ export async function temoinReglages({ env = {} } = {}) {
   };
   async function ouvrir(section, largeur, hauteur, sombre = false) {
     await appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: hauteur, deviceScaleFactor: 1, mobile: false });
+    // La CI macOS hérite de réglages système (transparence réduite…) qui activent les replis : on les fixe.
+    await appeler('Emulation.setEmulatedMedia', { features: [
+      { name: 'prefers-color-scheme', value: sombre ? 'dark' : 'light' },
+      { name: 'prefers-reduced-transparency', value: 'no-preference' },
+      { name: 'prefers-contrast', value: 'no-preference' },
+      { name: 'forced-colors', value: 'none' },
+    ] });
     await appeler('Page.navigate', { url: origine + '/temoin' });
     await attendre('document.readyState === "complete"');
     await evaluer(`(async () => {

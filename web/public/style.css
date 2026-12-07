@@ -4715,6 +4715,9 @@ body:is(.transparence-reduite, .contraste) .telecommande-feuille { backdrop-filt
     background: var(--accent);
   }
 }
+/* La zone tactile de 44 px déborde sur les marges de la rangée sans l’agrandir (la page tient sans défiler sous Linux).
+   Placée après le bloc précédent, dont `margin: 0` l’annulerait. */
+.taille-texte-rangee input[type="range"] { margin-block: calc((24px - var(--cible-tactile, 44px)) / 2); }
 .taille-texte-petit { font-size: 13px; }
 .taille-texte-grand { font-size: 22px; }
 /* Seuls les éléments autour de l’ancre sont voilés. La cible garde sa netteté et sa place. */
