@@ -58,11 +58,3 @@ export function vueDepuisReponse({ ok, statut, donnees } = {}) {
   if (!donnees || typeof donnees !== 'object') return 'erreur';
   return donnees.demo ? 'a-relier' : 'ok';
 }
-
-// Résume la présence en une phrase française courte, utilisée aussi comme nom accessible.
-export function phrasePresence(profil) {
-  const s = profil.statut;
-  if (!s) return 'Présence indisponible';
-  if (s.ton === 'jeu') return profil.enCours ? 'En jeu · ' + profil.enCours : 'En jeu';
-  return s.libelle;
-}

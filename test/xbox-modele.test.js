@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lireProfil, phrasePresence, urlImage, vueDepuisReponse } from '../modules/xbox/portail/xbox-modele.js';
+import { lireProfil, urlImage, vueDepuisReponse } from '../modules/xbox/portail/xbox-modele.js';
 
 const IMAGE = 'a'.repeat(24);
 const valeurs = (paires) => paires.map(([libelle, valeur]) => ({ libelle, valeur }));
@@ -18,7 +18,7 @@ test('Xbox : le profil complet reprend le contrat du serveur', () => {
   assert.equal(profil.gamePass, true);
   assert.equal(profil.jeux[0].imageId, IMAGE);
   assert.equal(profil.succes[0].imageId, null);
-  assert.equal(phrasePresence(profil), 'En jeu · Circuit nocturne');
+  assert.equal(profil.enCours, 'Circuit nocturne');
 });
 
 test('Xbox : un résultat partiel ne fabrique aucune donnée', () => {
@@ -30,7 +30,6 @@ test('Xbox : un résultat partiel ne fabrique aucune donnée', () => {
   assert.deepEqual(profil.succes, []);
   assert.equal(profil.profilReleve, '2026-11-29T18:30:00.000Z');
   assert.equal(lireProfil({}).statut, null);
-  assert.equal(phrasePresence(lireProfil({})), 'Présence indisponible');
 });
 
 test('Xbox : les valeurs inattendues sont ignorées', () => {
