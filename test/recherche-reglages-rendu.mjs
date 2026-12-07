@@ -97,9 +97,12 @@ try {
     assert.equal(await evaluer(`Boolean(${action('Réseau')})`), false, 'Réseau suit la disponibilité du module Freebox');
     await touche('Escape');
 
-    async function verifierDestination({ label, id }) {
+    // Pages fondues dans un panneau plus large (refonte des Réglages) : leur résultat ouvre ce panneau et porte son titre.
+    const fondues = { informations: 'Général', langue: 'Général', reinitialisation: 'Général', lisibilite: 'Accessibilité',
+      texte: 'Accessibilité', animation: 'Accessibilité', verre: 'Apparence', programmation: 'Apparence', dock: 'Écran d’accueil et Dock', accueil: 'Écran d’accueil et Dock' };
+    async function verifierDestination({ label, id, section, sous }) {
       const affiche = await ouvrirResultat(label);
-      assert.equal(affiche, label, id);
+      assert.equal(affiche, fondues[sous ?? section] ?? label, id);
       assert.ok(await evaluer(`${elem(contenu)}.childElementCount > 0`), id);
       await fermerReglages();
     }
