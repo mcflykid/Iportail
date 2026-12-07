@@ -14,7 +14,8 @@ const { chromium: CHROMIUM } = await exigerNavigateur('Atelier 96', { chromium: 
 const executable = CHROMIUM;
 const racine = new URL('../', import.meta.url);
 const travail = await mkdtemp(fileURLToPath(new URL('test/.atelier-96-', racine)));
-const captures = new URL('docs/captures-96/', racine);
+// Captures facultatives, hors du dépôt : CAPTURES=/dossier node test/atelier-96-rendu.mjs
+const captures = process.env.CAPTURES;
 const origine = 'http://atelier.nexus.test';
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2' };
@@ -66,9 +67,10 @@ try {
       return result.value;
     };
     const capturer = async (nom) => {
+      if (!captures) return;
       await mkdir(captures, { recursive: true });
       const { data } = await envoyer('Page.captureScreenshot', { format: 'png' });
-      await writeFile(new URL(nom + '.png', captures), Buffer.from(data, 'base64'));
+      await writeFile(join(captures, nom + '.png'), Buffer.from(data, 'base64'));
     };
     const dimensions = (width, height) => envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await envoyer('Runtime.enable');
