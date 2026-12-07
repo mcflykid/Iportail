@@ -13,7 +13,7 @@ export const ICONES_SYSTEME = Object.freeze({
   reglages: 'systeme', bibliotheque: 'systeme', fichiers: 'systeme', maison: 'systeme', actualites: 'systeme', calendrier: 'systeme',
   freebox: 'apps', synology: 'apps', hp: 'apps', guide: 'apps', appstore: 'apps',
   appletv: 'apps', atelier3d: 'apps', playstation: 'apps', serveur: 'apps', xbox: 'apps', meteo: 'apps', horloge: 'apps',
-  notifications: 'apps', airvpn: 'apps',
+  notifications: 'apps', airvpn: 'apps', musique: 'apps',
 });
 
 export function cheminIconeSysteme(id, sombre) {

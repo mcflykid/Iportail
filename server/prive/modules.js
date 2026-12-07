@@ -57,7 +57,7 @@ export function lireManifestesModules(racine, journal = () => {}) {
 }
 
 export function creerModules({ racine, env, dossierDonnees, journal, journalAtelier, versionWeb, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, lireAdresseFreebox,
-  lireAdresseGluetun, lireCleGluetun, accesAirvpn, accesNotifications, importerNotificationsAtelier, publicSeulement = false,
+  lireAdresseGluetun, lireCleGluetun, accesAirvpn, accesNotifications, importerNotificationsAtelier, lireAccesPlex, publicSeulement = false,
   manifestes = lireManifestesModules(racine, journal), desactives = new Set() }) {
   const ignores = new Set([...(env.MODULES_DESACTIVES || '').split(',').map(id => id.trim()), ...desactives]);
   const modules = new Map();
@@ -69,7 +69,7 @@ export function creerModules({ racine, env, dossierDonnees, journal, journalAtel
       if ((meta.fiche?.dependances ?? []).some(dependance => !modules.has(dependance))) continue;
       enAttente.delete(id);
       const instance = creerModule(id, meta, { racine, env, dossierDonnees, journal, journalAtelier, versionWeb, versionPortail,
-        coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, lireAdresseFreebox, lireAdresseGluetun, lireCleGluetun, accesAirvpn, accesNotifications, importerNotificationsAtelier, publicSeulement });
+        coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, lireAdresseFreebox, lireAdresseGluetun, lireCleGluetun, accesAirvpn, accesNotifications, importerNotificationsAtelier, lireAccesPlex, publicSeulement });
       if (instance) modules.set(id, instance);
     }
     // Une dépendance exclue, défaillante ou cyclique laisse le module hors du registre.
@@ -80,7 +80,7 @@ export function creerModules({ racine, env, dossierDonnees, journal, journalAtel
 
 // Instancie un seul module. Le dossier vient du manifeste : intégré (modules/) ou distribué avec l’image.
 export function creerModule(id, meta, { racine, env, dossierDonnees, journal, journalAtelier, versionWeb, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, lireAdresseFreebox,
-  lireAdresseGluetun, lireCleGluetun, accesAirvpn, accesNotifications, importerNotificationsAtelier, publicSeulement = false }) {
+  lireAdresseGluetun, lireCleGluetun, accesAirvpn, accesNotifications, importerNotificationsAtelier, lireAccesPlex, publicSeulement = false }) {
   const dossier = meta.dossier ?? join(racine, id);
   try {
     let instance = {};
@@ -90,7 +90,8 @@ export function creerModule(id, meta, { racine, env, dossierDonnees, journal, jo
         ...(id === 'atelier3d' && { journalAtelier, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, importerNotificationsAtelier }),
         ...(id === 'freebox' && { lireAdresseFreebox }),
         ...(id === 'airvpn' && { lireAdresseGluetun, lireCleGluetun, accesAirvpn }),
-        ...(id === 'notifications' && { accesNotifications }) }) : api;
+        ...(id === 'notifications' && { accesNotifications }),
+        ...(id === 'musique' && { lireAccesPlex }) }) : api;
       if (!instance) return null;
     }
     return { ...instance, ...meta, servirInterface: existsSync(join(dossier, 'portail'))
@@ -111,6 +112,7 @@ export function proprietaireRoute(p) {
   if (p === '/admin/api/prive/maison/activite') return 'maison';
   if (p === '/admin/api/prive/freebox/wifi' || p === '/admin/api/prive/freebox/wifi/occupation') return 'freebox';
   if (p.startsWith('/admin/api/prive/airvpn/')) return 'airvpn';
+  if (p.startsWith('/admin/api/prive/musique/') || p.startsWith('/api/musique/')) return 'musique';
   // Les données Enedis et l’énergie Maison sont aussi lues par des widgets sans icône d’app.
   return null;
 }

@@ -22,7 +22,7 @@ export function appsVisibles(d, { session = false, privees = false } = {}) {
 
 // Catégories automatiques (comme la bibliothèque d'iPadOS : on ne les choisit pas). Une app inconnue va dans « Autres ».
 export const CATEGORIES = [
-  ['Médias', ['plex', 'kavita', 'seerr', 'tautulli', 'agregarr', 'posterizarr', 'systeme:actualites']],
+  ['Médias', ['plex', 'kavita', 'seerr', 'tautulli', 'agregarr', 'posterizarr', 'systeme:actualites', 'systeme:musique']],
   ['Automatisation', ['sonarr', 'radarr', 'prowlarr', 'profilarr', 'qbittorrent']],
   ['Appareils', ['freebox', 'synology', 'systeme:freebox', 'systeme:synology', 'systeme:serveur', 'systeme:playstation', 'systeme:xbox', 'systeme:appletv', 'systeme:atelier3d', 'hp', 'imprimante']],
   ['Serveur', ['admin']],

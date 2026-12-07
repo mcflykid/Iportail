@@ -131,6 +131,11 @@ export const ICONES = Object.freeze({
     contour: ['M50 16c-13.3 0-23 10.4-23 24v15l-8 13h62l-8-13V40c0-13.6-9.7-24-23-24z', 'M42 78a8 8 0 0 0 16 0'],
     surface: ['M50 16c-13.3 0-23 10.4-23 24v15l-8 13h62l-8-13V40c0-13.6-9.7-24-23-24z'],
     accent: ['circle', 76, 20, 11] },
+  // Double croche : dessin original, aucune marque.
+  musique:      { dossier: 'apps', role: 'contenu',
+    contour: ['M40 72V24l38-8v48', 'M56 64a11 11 0 1 0 22 0 11 11 0 1 0-22 0z'],
+    surface: ['M40 24l38-8v10l-38 8z', 'M56 64a11 11 0 1 0 22 0 11 11 0 1 0-22 0z'],
+    accent: ['circle', 29, 72, 11] },
   homeassistant: { dossier: 'apps', role: 'domotique',
     contour: ['M10 48 50 14l40 34', 'M20 40v40a6 6 0 0 0 6 6h48a6 6 0 0 0 6-6V40', 'M36 52a20 20 0 0 1 28 0'],
     surface: ['M20 40 50 14l30 26v40a6 6 0 0 1-6 6H26a6 6 0 0 1-6-6z'],
