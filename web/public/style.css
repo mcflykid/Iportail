@@ -4675,7 +4675,7 @@ body:is(.transparence-reduite, .contraste) .telecommande-feuille { backdrop-filt
 }
 .taille-texte-rangee input:focus-visible {
   outline: var(--focus-largeur) solid var(--focus);
-  outline-offset: var(--focus-decalage);
+  outline-offset: -4px;   /* vers l’intérieur : le contour ne passe pas sur la valeur affichée */
   border-radius: 6px;
 }
 @media (forced-colors: none) {
@@ -4726,7 +4726,12 @@ body:is(.transparence-reduite, .contraste) .telecommande-feuille { backdrop-filt
 }
 /* La zone tactile de 44 px déborde sur les marges de la rangée sans l’agrandir (la page tient sans défiler sous Linux).
    Placée après le bloc précédent, dont `margin: 0` l’annulerait. */
-.taille-texte-rangee input[type="range"] { margin-block: calc((24px - var(--cible-tactile, 44px)) / 2); }
+/* En haut, elle ne déborde que de 6 des 8 px d’écart : au-delà, elle ou son contour recouvre la valeur affichée (#701). */
+.taille-texte-rangee input[type="range"] {
+  margin-block: calc((24px - var(--cible-tactile, 44px)) / 2);
+  margin-block-start: max(-6px, calc((24px - var(--cible-tactile, 44px)) / 2));
+  position: relative; z-index: 1;   /* au-dessus de la ligne suivante : zone tactile et contour de focus entiers */
+}
 .taille-texte-petit { font-size: 13px; }
 .taille-texte-grand { font-size: 22px; }
 /* Seuls les éléments autour de l’ancre sont voilés. La cible garde sa netteté et sa place. */
