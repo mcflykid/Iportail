@@ -1054,6 +1054,9 @@ try {
         const choisirGcode = () => champEnvoi.setInputFiles({
           name: 'Bobine fictive.gcode', mimeType: 'application/octet-stream', buffer: contenuCloud,
         });
+        // #202 : annuler la préparation n’est pas un arrêt machine. Aucun ordre ne part vers l’imprimante,
+        // le dépôt déjà commencé se termine dans Racine et sa réponse tardive n’ouvre pas le lancement.
+        const ecrituresAvantAnnulation = ecritures.length;
         await choisirGcode();
         const depot = Promise.withResolvers();
         attenteDepot = depot.promise;
@@ -1065,6 +1068,7 @@ try {
         await reponseDepotAnnule;
         await vueCloud.getByText('Fichier ajouté au Cloud. Préparation annulée.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/lancer/preparer').length, preparerDepose);
+        assert.deepEqual(ecritures.slice(ecrituresAvantAnnulation), []);
         assert.equal(await lancement.isVisible(), false);
 
         await choisirGcode();
@@ -1081,7 +1085,8 @@ try {
         await reponsePrevol;
         await vueCloud.getByText('Fichier ajouté au Cloud. Préparation annulée.', { exact: true }).waitFor();
         assert.equal(await lancement.isVisible(), false);
-        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant);
+        // Seul le contrôle préalable, en lecture, a été demandé : ni confirmation, ni pause, ni arrêt.
+        assert.deepEqual(ecritures.slice(ecrituresAvantAnnulation).map(([a]) => a), ['commandes/lancer/preparer']);
 
         await choisirGcode();
         await activer(preparerApresEnvoi);
