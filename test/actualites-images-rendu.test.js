@@ -127,6 +127,6 @@ test('les images RSS de contenu s’affichent dans la liste et le lecteur public
     app.admin.closeAllConnections();
     if (app.admin.listening) await new Promise((resolve) => app.admin.close(resolve));
     await app.supervision.arreter();
-    await rm(dossier, { recursive: true, force: true });
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

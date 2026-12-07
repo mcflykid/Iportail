@@ -135,6 +135,6 @@ test('Horloge et Météo sont consultables depuis leurs modules publics', { skip
   } finally {
     await navigateur?.fermer?.();
     await new Promise((resolve) => app.publique.close(resolve));
-    await rm(dossier, { recursive: true, force: true });
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

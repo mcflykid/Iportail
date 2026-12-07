@@ -320,5 +320,5 @@ try {
   if (app.admin.listening) await new Promise(resolve => { app.admin.close(resolve); app.admin.closeAllConnections(); });
   await app.supervision.arreter();
   await app.arreterModules();
-  await rm(dossier, { recursive: true, force: true });
+  await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

@@ -98,5 +98,5 @@ try {
   publique.closeAllConnections();
   await new Promise(resolve => publique.close(resolve));
   await arreterModules();
-  await rm(dossierDonnees, { recursive: true, force: true });
+  await rm(dossierDonnees, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

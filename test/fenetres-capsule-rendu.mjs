@@ -56,7 +56,7 @@ try {
   await nav.close();
   await app.arreterModules?.();
   await new Promise((ok) => app.admin.close(ok));
-  await rm(donnees, { recursive: true, force: true });
+  await rm(donnees, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 assert.deepEqual(masques, [], 'boutons masqués par la capsule');
 console.log('Capsule de fenêtre : aucun bouton masqué.');

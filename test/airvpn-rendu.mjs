@@ -276,5 +276,5 @@ try {
     await app.arreterModules();
     await Promise.all([ferme(app.admin), ferme(app.publique)]);
   }
-  await rm(dossier, { recursive: true, force: true });
+  await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

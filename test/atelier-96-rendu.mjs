@@ -297,5 +297,5 @@ try {
   });
   console.log('Atelier 96 : quatre cartes, deux thèmes, quatre options, les cinq paliers et le fond solaire.');
 } finally {
-  await rm(travail, { recursive: true, force: true });
+  await rm(travail, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

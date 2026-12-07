@@ -95,5 +95,5 @@ try {
   assert.equal(resultat, 'OK');
   console.log('Atelier Lumières · 4×2, 4×4 et 4×6, clair et sombre, deux lignes et pagination.');
 } finally {
-  await rm(dossier, { recursive: true, force: true });
+  await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

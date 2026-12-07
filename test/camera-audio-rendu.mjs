@@ -73,4 +73,4 @@ try {
   assert.equal(await verifierDansChromium(CHROMIUM, join(dossier, 'profil'),
     pathToFileURL(page).href, "document.querySelector('output')?.textContent"), 'OK');
   console.log('Chromium · Caméra : commandes à droite, niveau mémorisé, image fixe et volume système.');
-} finally { await rm(dossier, { recursive: true, force: true }); }
+} finally { await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }

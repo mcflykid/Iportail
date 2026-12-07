@@ -106,5 +106,5 @@ document.querySelector('#resultat').textContent = erreurs.length ? JSON.stringif
   assert.equal(rendu.match(/<output id="resultat">(.*?)<\/output>/s)?.[1], 'OK');
   console.log('Freebox · Petit, Moyen, Grand et débits (chiffres, mini-courbe, tableau accessible) · clair et sombre.');
 } finally {
-  await rm(dossier, { recursive: true, force: true });
+  await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

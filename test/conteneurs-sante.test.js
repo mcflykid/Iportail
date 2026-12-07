@@ -30,7 +30,7 @@ function ancienneDisposition(w, h) {
 
 test('la Boutique et le registre exposent le widget privé dans les quatre formats validés', async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'nexus-sante-registre-'));
-  t.after(() => rm(dossier, { recursive: true, force: true }));
+  t.after(() => rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const boutique = creerBoutique({ dossier, env: {} });
   const entree = (await boutique.lister()).find(({ typeWidget }) => typeWidget === type);
   assert.equal(entree?.nom, 'Santé des conteneurs');
@@ -83,7 +83,7 @@ test('l’atelier rend les quatre formats aux quatre échelles dans les deux th�
       await new Promise((resolve) => app.admin.close(resolve));
     }
     await app.supervision?.arreter();
-    await rm(dossier, { recursive: true, force: true });
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
   try {
     app.admin.listen(0, '127.0.0.1');
