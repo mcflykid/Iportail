@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { empreinteDossiers } from '../server/statique.js';
 import { creerApplication } from './serveur-fixture.mjs';
 import { viaMemoire } from './maison-http-memoire.mjs';
 import { acces, simuler } from './appletv-simulation.js';
@@ -14,14 +13,13 @@ const { playwright: PLAYWRIGHT } = await exigerNavigateur('Apple TV', { playwrig
 const { chromium } = PLAYWRIGHT;
 const dossier = await mkdtemp(join(tmpdir(), 'nexus135-rendu-'));
 const captures = process.argv[2];
-const version = empreinteDossiers(['web/public', 'web/admin']);
 const origine = 'http://127.0.0.1:18081';
 const compte = { utilisateur: 'recette', motDePasse: 'mot-de-passe-factice-135' };
 const { connecter, commandes } = simuler({ clavier: true });
 const freebox = [];
 let code, accepteFreebox = true;
 const env = { ...acces, DEV: '1', EXIGER_2FA: '0', FREEBOX_PLAYER_ADRESSE: '192.168.99.32', FREEBOX_PLAYER_CODE: '01234567' };
-const app = creerApplication({ dossierDonnees: dossier, connecterAppleTv: connecter,
+const app = creerApplication({ dossierDonnees: dossier, connecterAppleTv: connecter, modulesActifs: ['maison'],
   env,
   fetchFreeboxPlayer: async (url) => {
     if (!url.searchParams.has('key')) return new Response(null, { status: 400 });
@@ -38,6 +36,8 @@ try {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...compte, code, confirmationMotDePasse: compte.motDePasse }),
   })).statut, 200);
   if (captures) await mkdir(captures, { recursive: true });
+  // La version des adresses est lue dans un fichier servi : sinon les modules importés ici seraient chargés deux fois.
+  const version = /\?v=([0-9a-f]+)/.exec(String((await viaMemoire(app.admin, '/app/widgets-appareils.js')).corps))[1];
   navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN, args: [...argumentsChromium(), '--disable-breakpad', '--disable-gpu'] });
   // Un seul contexte pour Chromium en mode processus unique, qui contourne ici l’absence d’écoute locale.
   const contexte = await navigateur.newContext({ hasTouch: true, reducedMotion: 'reduce' });
@@ -191,10 +191,17 @@ try {
   await maison.waitFor({ state: 'detached' });
   delete env.FREEBOX_PLAYER_ADRESSE;
   delete env.APPLETV_ADRESSE;
-  await page.evaluate(async (v) => {
+  await page.evaluate(async ({ v, motDePasse }) => {
+    // Les accès de l’environnement sont repris dans le coffre : il faut les en retirer.
+    const { api } = await import('/app/connexion.js?v=' + v);
+    for (const [service, supprimer] of [['appletv', ['adresse', 'port', 'companion', 'airplay', 'raop', 'identifiant', 'identifiants', 'hote']],
+      ['freebox', ['adresse-player', 'code-player']]]) {
+      const r = await api('prive/acces/' + service, { method: 'POST', corps: { supprimer, motDePasse } });
+      if (!r.ok) throw new Error('Retrait refusé : ' + service + ' ' + r.statut);
+    }
     document.body.classList.add('session-ouverte');
     (await import('/app/telecommande.js?v=' + v)).ouvrirTelecommande();
-  }, version);
+  }, { v: version, motDePasse: compte.motDePasse });
   await feuille.getByText('Aucun appareil configuré.').waitFor();
   assert.equal(await pave.count(), 0);
   await fermer.click();
