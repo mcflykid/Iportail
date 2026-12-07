@@ -8,18 +8,74 @@ Il s’installe sur votre serveur avec Docker et sépare deux espaces : une page
 
 ## Installation
 
-Il faut un serveur Linux avec Docker Engine et Docker Compose 2.24.4 ou plus récent.
+Il faut Docker Engine et Docker Compose 2.24.4 ou plus récent.
 
-1. Dans un dossier dédié, téléchargez les fichiers de la dernière version stable : `compose.yaml`, les fichiers complémentaires des options et le modèle de réglages. [Fichiers de la dernière version](https://github.com/mcflykid/Iportail/releases/latest)
+1. Créez un dossier dédié et enregistrez-y ce fichier sous le nom `compose.yaml`. Il contient le portail et son gardien Docker. [Télécharger compose.yaml](https://github.com/mcflykid/Iportail/releases/latest/download/compose.yaml)
 
-   ```sh
-   for f in compose.yaml compose.docker.yaml compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.fichiers.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
+   ```yaml
+   services:
+     portail:
+       restart: unless-stopped
+       image: ghcr.io/mcflykid/iportail:0.2.42
+       mem_limit: ${PORTAIL_MEM_LIMIT:-512m}
+       env_file:
+         - path: ./iportail.env
+           required: false
+       ports:
+         - "127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}:8081"
+       environment:
+         DOCKER_SOCKET: /docker-lecture/proxy.sock
+         ROLE: unique
+         IPORTAIL_CANAL: stable
+         NODE_ENV: production
+         DATA_DIR: /donnees
+         PORT_ADMIN: "8081"
+         HOTES_ADMIN: "localhost:${PORTAIL_PORT_ADMIN:-8081},127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}"
+         EXIGER_2FA: "1"
+         ATELIER3D_COMMANDES: ${ATELIER3D_COMMANDES:-0}
+       volumes:
+         - donnees-portail:/donnees
+         - docker-lecture:/docker-lecture:ro
+     proxy-docker:
+       restart: unless-stopped
+       image: ghcr.io/mcflykid/iportail:0.2.42
+       command: ["node", "server/docker-proxy.js"]
+       # Démarre en root pour lire le groupe de la socket, puis passe en 1000:1000 avant toute lecture (server/docker-proxy.js).
+       user: "0:0"
+       network_mode: none
+       read_only: true
+       cap_drop:
+         - ALL
+       cap_add:
+         - SETUID
+         - SETGID
+       security_opt:
+         - no-new-privileges:true
+       healthcheck:
+         test:
+           - CMD
+           - node
+           - -e
+           - "if (process.getuid() === 0) { process.setgroups([]); process.setgid(1000); process.setuid(1000) } require('node:net').connect('/docker-lecture/proxy.sock').once('connect', () => process.exit(0)).once('error', () => process.exit(1))"
+         interval: 10s
+         timeout: 3s
+         retries: 3
+       volumes:
+         - type: bind
+           source: /var/run/docker.sock
+           target: /docker-moteur/docker.sock
+           read_only: true
+           bind:
+             create_host_path: false
+         - docker-lecture:/docker-lecture
+   volumes:
+     donnees-portail:
+     docker-lecture:
    ```
 
-2. Copiez le modèle de réglages, puis démarrez Iportail.
+2. Dans ce dossier, démarrez Iportail.
 
    ```sh
-   cp iportail.env.exemple .env
    docker compose up -d
    ```
 
@@ -33,24 +89,21 @@ Le guide d’installation couvre aussi l’import d’un coffre existant et l’
 
 ## Options
 
-Chaque option s’active en renseignant une variable dans `.env`, puis en relançant `docker compose up -d`. Le fichier `compose.yaml` ne se modifie jamais : `.env` ajoute lui-même le fichier complémentaire de l’option. Pour en retirer une, videz sa variable et relancez.
+L’état des conteneurs fonctionne dès l’installation, sans réglage. La lecture de Docker passe par un petit conteneur séparé, le gardien `proxy-docker` : la socket Docker donne le contrôle total du serveur, donc Iportail, exposé sur le Web, ne la reçoit jamais. Le gardien n’a ni réseau ni écriture, ne transmet que quatre lectures filtrées et ne garde aucun droit d’administrateur après son démarrage.
+
+Les options avancées s’ajoutent sans modifier `compose.yaml` : téléchargez les fichiers complémentaires de la version, copiez `iportail.env.exemple` en `.env`, renseignez la variable de l’option, puis relancez `docker compose up -d`.
+
+```sh
+for f in compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.fichiers.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
+cp iportail.env.exemple .env
+```
 
 | Option | Variable dans `.env` | Guide |
 | --- | --- | --- |
-| État des conteneurs (gardien Docker) | `DOCKER_SOCKET_GID` | [Lecture de Docker](docs/installation.md#lecture-de-docker) |
 | Domaine HTTPS | `IPORTAIL_DOMAINE` | [Domaine HTTPS](docs/installation.md#installer-avec-un-domaine-https) |
 | Réseau Docker existant | `IPORTAIL_RESEAU_MEDIA` | [Réseau média](docs/installation.md#réinstaller-avec-un-réseau-média-existant) |
 | Mesures de l’hôte Linux | `IPORTAIL_MESURES_HOTE=1` | [Mesures de l’hôte](docs/installation.md#lire-les-mesures-de-lhôte-linux) |
 | Dossier partagé de Fichiers | `IPORTAIL_DOSSIER_FICHIERS` | [App Fichiers](docs/installation.md#raccorder-le-dossier-de-lapp-fichiers) |
-
-Exemple : afficher l’état des conteneurs.
-
-```sh
-sed -i "s/^DOCKER_SOCKET_GID=.*/DOCKER_SOCKET_GID=$(stat -c '%g' /var/run/docker.sock)/" .env
-docker compose up -d
-```
-
-La lecture de Docker passe par un petit conteneur séparé, le gardien : la socket Docker donne le contrôle total du serveur, donc Iportail, exposé sur le Web, ne la reçoit jamais. Le gardien n’a pas de réseau et ne transmet que quatre lectures filtrées.
 
 ## Versions et canaux
 

@@ -1,11 +1,8 @@
-# Démarrage standard : docker compose up -d
-# Ouvrez http://localhost:8081/admin/ sur l’hôte Docker.
-# Options : copiez iportail.env.exemple en .env, puis renseignez la variable de l’option voulue.
-#   DOCKER_SOCKET_GID      : lecture de Docker (compose.docker.yaml).
-#   IPORTAIL_DOMAINE       : domaine HTTPS (compose.domaine.yaml).
-#   IPORTAIL_RESEAU_MEDIA  : réseau Docker existant (compose.reseau-media.yaml).
-#   IPORTAIL_MESURES_HOTE  : mesures de l’hôte Linux (compose.supervision-hote.yaml).
-# Ne modifiez pas ce fichier : il est remplacé à chaque mise à jour.
+# Iportail : copiez ce fichier dans un dossier dédié, puis lancez docker compose up -d.
+# Ouvrez http://localhost:8081/admin/ sur l’hôte Docker et suivez l’assistant.
+# Le service proxy-docker (gardien Docker) lit l’état des conteneurs : lui seul monte la socket du moteur.
+# Options avancées (HTTPS, réseau existant, mesures de l’hôte, Fichiers) : fichiers complémentaires
+# activés par .env, voir docs/installation.md. Ne modifiez pas ce fichier : il change à chaque version.
 
 services:
   portail:
@@ -18,6 +15,7 @@ services:
     ports:
       - "127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}:8081"
     environment:
+      DOCKER_SOCKET: /docker-lecture/proxy.sock
       ROLE: unique
       IPORTAIL_CANAL: stable
       NODE_ENV: production
@@ -28,6 +26,39 @@ services:
       ATELIER3D_COMMANDES: ${ATELIER3D_COMMANDES:-0}
     volumes:
       - donnees-portail:/donnees
-
+      - docker-lecture:/docker-lecture:ro
+  proxy-docker:
+    restart: unless-stopped
+    image: IMAGE_IPORTAIL
+    command: ["node", "server/docker-proxy.js"]
+    # Démarre en root pour lire le groupe de la socket, puis passe en 1000:1000 avant toute lecture (server/docker-proxy.js).
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "if (process.getuid() === 0) { process.setgroups([]); process.setgid(1000); process.setuid(1000) } require('node:net').connect('/docker-lecture/proxy.sock').once('connect', () => process.exit(0)).once('error', () => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /docker-moteur/docker.sock
+        read_only: true
+        bind:
+          create_host_path: false
+      - docker-lecture:/docker-lecture
 volumes:
   donnees-portail:
+  docker-lecture:

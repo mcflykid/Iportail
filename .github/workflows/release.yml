@@ -126,14 +126,11 @@ jobs:
           test "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
           dossier="$RUNNER_TEMP/compose-release"
           node outils/compose-release.mjs "$REFERENCE_IMAGE" "$DIGEST_IMAGE" --bundle "$dossier"
-          images=$(docker compose -f "$dossier/compose.yaml" config --images)
-          test "$images" = "$REFERENCE_IMAGE@$DIGEST_IMAGE"
-          # Le gardien Docker réutilise la même image épinglée, sans construction.
-          images=$(DOCKER_SOCKET_GID=0 docker compose -f "$dossier/compose.yaml" -f "$dossier/compose.docker.yaml" config --images | sort -u)
+          # Le portail et son gardien Docker utilisent la même image épinglée, sans construction.
+          images=$(docker compose -f "$dossier/compose.yaml" config --images | sort -u)
           test "$images" = "$REFERENCE_IMAGE@$DIGEST_IMAGE"
           gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             "$dossier/compose.yaml" \
-            "$dossier/compose.docker.yaml" \
             "$dossier/compose.domaine.yaml" \
             "$dossier/compose.fichiers.yaml" \
             "$dossier/compose.reseau-media.yaml" \

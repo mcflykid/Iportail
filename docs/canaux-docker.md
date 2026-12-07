@@ -111,7 +111,7 @@ Pour retirer une instance sans effacer ses données, utilisez `down` sans option
 
 ## Fichiers Compose
 
-Cette liste concerne un clone du dépôt. Une version publiée joint son propre `compose.yaml`, épinglé sur l’image de la version, et les mêmes fichiers complémentaires, `compose.docker.yaml` y réutilisant l’image publiée au lieu de la construire. Les options s’y activent par une variable du `.env` (voir le [guide d’installation](installation.md#activer-une-option)).
+Cette liste concerne un clone du dépôt. Une version publiée joint son propre `compose.yaml`, épinglé sur l’image de la version, qui inclut déjà le gardien Docker (le service de `compose.docker.yaml`, avec l’image publiée au lieu de la construction), et les mêmes fichiers d’options avancées. Celles-ci s’activent par une variable du `.env` (voir le [guide d’installation](installation.md#activer-une-option)).
 
 | Fichier | À quoi il sert | Utilisation |
 |---|---|---|
@@ -121,7 +121,7 @@ Cette liste concerne un clone du dépôt. Une version publiée joint son propre 
 | `compose.domaine.yaml` | HTTPS sur un nom de domaine (`IPORTAIL_DOMAINE`). | `-f compose.image.yaml -f compose.domaine.yaml` |
 | `compose.fichiers.yaml` | Dossier partagé de l’app Fichiers (`IPORTAIL_DOSSIER_FICHIERS`). | `-f compose.image.yaml -f compose.fichiers.yaml` |
 | `compose.reseau-media.yaml` | Rejoint un réseau Docker existant (`IPORTAIL_RESEAU_MEDIA`). | `-f compose.image.yaml -f compose.reseau-media.yaml` |
-| `compose.docker.yaml` | Lecture des conteneurs par un proxy restreint (`DOCKER_SOCKET_GID`). Le proxy se construit depuis les sources. | `-f compose.yaml -f compose.docker.yaml` |
+| `compose.docker.yaml` | Lecture des conteneurs par un proxy restreint, qui détecte le groupe de la socket au démarrage. Le proxy se construit depuis les sources. | `-f compose.yaml -f compose.docker.yaml` |
 | `compose.supervision-hote.yaml` | Mesures d’un hôte Linux, en lecture seule. | `-f compose.image.yaml -f compose.supervision-hote.yaml` |
 | `compose.restauration.yaml` | Retour sur un volume restauré (`PORTAIL_VOLUME_RESTAURE`). | Voir la procédure de retour de ce guide. |
 | `compose.rangement-v1.yaml` | Essai du nouveau rangement des données. | Voir [la migration du volume](migration-volume.md). |

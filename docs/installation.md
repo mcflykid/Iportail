@@ -2,44 +2,45 @@
 
 ## Installer une image publiée
 
-Il faut un serveur Linux avec Docker Engine et Docker Compose 2.24.4 ou plus récent, sans compte ni identifiant du projet. Chaque version publiée joint ces fichiers, à placer ensemble dans un dossier dédié :
+Il faut Docker Engine et Docker Compose 2.24.4 ou plus récent, sans compte ni identifiant du projet. Le plus simple est de copier le bloc `compose.yaml` du [README](../README.md#installation) dans un dossier dédié, puis de lancer :
+
+```sh
+docker compose up -d
+docker compose exec portail node outils/diagnostic-installation.mjs unique
+```
+
+Ce fichier démarre le portail (volume de données, port local 8081) et son [gardien Docker](#lecture-de-docker), sans variable à renseigner. Chaque version publiée joint le même `compose.yaml`, épinglé par digest, et les fichiers des options avancées :
 
 | Fichier | Rôle |
 | --- | --- |
-| `compose.yaml` | Démarrage standard. Il contient la référence exacte de l’image, digest compris. Ne le modifiez pas. |
-| `iportail.env.exemple` | Modèle du fichier `.env` : une variable par option. |
-| `compose.docker.yaml` | Option [lecture de Docker](#lecture-de-docker) (gardien Docker). |
+| `compose.yaml` | Portail et gardien Docker. Image épinglée par digest. Ne le modifiez pas. |
+| `iportail.env.exemple` | Modèle du fichier `.env` : une variable par option avancée. |
 | `compose.domaine.yaml` | Option [domaine HTTPS](#installer-avec-un-domaine-https). |
 | `compose.reseau-media.yaml` | Option [réseau Docker existant](#réinstaller-avec-un-réseau-média-existant). |
 | `compose.supervision-hote.yaml` | Option [mesures de l’hôte Linux](#lire-les-mesures-de-lhôte-linux). |
 | `compose.fichiers.yaml` | Option [dossier partagé de Fichiers](#raccorder-le-dossier-de-lapp-fichiers). |
 
-Depuis ce dossier, téléchargez les fichiers de la dernière version stable, créez `.env` puis démarrez. Pour une version précise, remplacez `latest/download` par `download/vX.Y.Z`.
+Pour tout télécharger d’un coup depuis la dernière version stable (remplacez `latest/download` par `download/vX.Y.Z` pour une version précise) :
 
 ```sh
-for f in compose.yaml compose.docker.yaml compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.fichiers.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
+for f in compose.yaml compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.fichiers.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
 cp iportail.env.exemple .env
-docker compose up -d
-docker compose exec portail node outils/diagnostic-installation.mjs unique
 ```
-
-Le démarrage standard utilise un volume pour les données et le port local 8081.
 
 ### Activer une option
 
-Chaque option s’active en renseignant sa variable dans `.env`, puis en relançant `docker compose up -d`. La dernière ligne de `.env`, `COMPOSE_FILE`, ajoute alors le fichier complémentaire de l’option. Elle doit rester après les variables des options. Plusieurs options peuvent être actives ensemble. Pour en retirer une, videz sa variable et relancez. `docker compose config --quiet` vérifie la combinaison avant le démarrage.
+Chaque option avancée s’active en renseignant sa variable dans `.env`, puis en relançant `docker compose up -d`. La dernière ligne de `.env`, `COMPOSE_FILE`, ajoute alors le fichier complémentaire de l’option. Elle doit rester après les variables des options. Plusieurs options peuvent être actives ensemble. Pour en retirer une, videz sa variable et relancez. `docker compose config --quiet` vérifie la combinaison avant le démarrage.
 
 | Option | Variable dans `.env` |
 | --- | --- |
-| Lecture de Docker | `DOCKER_SOCKET_GID` : groupe de la socket, donné par `stat -c '%g' /var/run/docker.sock`. |
 | Domaine HTTPS | `IPORTAIL_DOMAINE` : nom DNS seul, par exemple `portail.example.test`. |
 | Réseau Docker existant | `IPORTAIL_RESEAU_MEDIA` : nom du réseau. |
 | Mesures de l’hôte Linux | `IPORTAIL_MESURES_HOTE=1`. |
 | Dossier partagé de Fichiers | `IPORTAIL_DOSSIER_FICHIERS` : chemin absolu d’un dossier existant. |
 
-Sans `.env`, ajoutez les fichiers en ligne de commande, dans l’ordre du tableau de la section précédente, par exemple `docker compose -f compose.yaml -f compose.docker.yaml up -d`. Répétez alors les mêmes `-f` à chaque commande Compose.
+Sans `.env`, ajoutez les fichiers en ligne de commande, par exemple `docker compose -f compose.yaml -f compose.domaine.yaml up -d`, et répétez les mêmes `-f` à chaque commande Compose.
 
-Pour mettre à jour, téléchargez tous les fichiers de la nouvelle version dans le même dossier et conservez votre `.env`. Si votre `.env` vient d’une version antérieure à la 0.2.42, ajoutez-lui les lignes du nouveau modèle qui lui manquent, en particulier `COMPOSE_PATH_SEPARATOR` et `COMPOSE_FILE` en fin de fichier. Les options activées autrefois en retirant un préfixe `# DOCKER `, `# HTTPS `, `# MEDIA ` ou `# HOTE ` dans `compose.yaml` passent par ces variables : `DOCKER_SOCKET_GID`, `IPORTAIL_DOMAINE` et `IPORTAIL_RESEAU_MEDIA` gardent leur nom, `IPORTAIL_MESURES_HOTE=1` remplace `# HOTE `.
+Pour mettre à jour, remplacez `compose.yaml` (et les fichiers d’options utilisés) par ceux de la nouvelle version, dans le même dossier, et conservez votre `.env`. Si votre `.env` vient d’une version antérieure à la 0.2.42, ajoutez-lui les lignes du nouveau modèle qui lui manquent, en particulier `COMPOSE_PATH_SEPARATOR` et `COMPOSE_FILE` en fin de fichier. Les options activées autrefois en retirant un préfixe dans `compose.yaml` passent par ces variables : `IPORTAIL_DOMAINE` et `IPORTAIL_RESEAU_MEDIA` gardent leur nom, `IPORTAIL_MESURES_HOTE=1` remplace `# HOTE `, et l’ancien `# DOCKER ` n’a plus d’équivalent : le gardien est inclus. `DOCKER_SOCKET_GID` n’est plus lu et peut rester.
 
 Ouvrez l’administration sur `http://localhost:8081/admin/`, puis [terminez l’assistant et activez le second facteur](#saisir-le-code-et-activer-la-double-authentification). Pour apporter vos accès et réglages depuis une autre installation, [importez votre coffre](#réinstaller-depuis-un-export-du-coffre).
 
@@ -236,7 +237,7 @@ Fichiers limite les envois, les copies et les modifications de texte à une écr
 
 Après l’import, vérifiez l’accessibilité des adresses **depuis le conteneur**. Si une adresse utilise un nom de service Docker, raccordez Iportail au réseau qui publie cet alias avec l’[option réseau média](#réinstaller-avec-un-réseau-média-existant), ou renseignez une adresse LAN résoluble et accessible depuis le conteneur. Un accès approuvé dans le coffre autorise l’origine. La résolution du nom et la connexion restent nécessaires.
 
-Les widgets de conteneurs utilisent le [proxy Docker en lecture seule](#lecture-de-docker). Renseignez `DOCKER_SOCKET_GID` dans le `.env` de la nouvelle installation, même après un import réussi. Si Synology utilise une empreinte de certificat approuvée localement, reprenez aussi `SYNOLOGY_CERT_SHA256` dans la configuration du conteneur après vérification du certificat.
+Les widgets de conteneurs utilisent le [proxy Docker en lecture seule](#lecture-de-docker). Le gardien est inclus dans le `compose.yaml` publié : vérifiez qu’il est en bonne santé avec `docker compose ps` après l’import. Si Synology utilise une empreinte de certificat approuvée localement, reprenez aussi `SYNOLOGY_CERT_SHA256` dans la configuration du conteneur après vérification du certificat.
 
 L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières, favoris, styles et liens Fichiers repris dans le coffre sont inclus, ainsi que la disposition courante et le texte des mentions légales. Réinstallez les modules nécessaires aux placements et rendez leurs montages disponibles. Remontez les médias Fichiers à la racine configurée sur la cible afin de retrouver les liens. L’export dans Réglages exclut le compte administrateur et l’import y garde le compte de l’installation cible. L’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
 
@@ -358,18 +359,13 @@ Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans 
 
 ## Lecture de Docker
 
-Le portail fonctionne sans accès à Docker. Ses widgets de conteneurs affichent alors « Lecture de Docker non configurée » avec un lien vers cette section. Pour activer l’état, les mesures et les fiches des conteneurs sur un hôte Linux, renseignez dans `.env` le groupe de la socket du moteur, puis démarrez le gardien Docker :
+Le `compose.yaml` publié inclut le gardien Docker `proxy-docker` : l’état, les mesures et les fiches des conteneurs fonctionnent dès `docker compose up -d`, sans réglage. `docker compose ps` doit montrer `proxy-docker` en bonne santé (`healthy`). Le gardien lit la socket `/var/run/docker.sock` de l’hôte. Si elle est ailleurs (Docker sans root, par exemple), le gardien ne démarre pas et le portail continue sans lecture de Docker.
 
-```sh
-sed -i "s/^DOCKER_SOCKET_GID=.*/DOCKER_SOCKET_GID=$(stat -c '%g' /var/run/docker.sock)/" .env
-docker compose up -d
-```
+Sans gardien (service retiré, ou clone du dépôt démarré sans `compose.docker.yaml`), le portail fonctionne aussi : ses widgets de conteneurs affichent « Lecture de Docker non configurée » avec un lien vers cette section. Dans un clone, `docker compose -f compose.yaml -f compose.docker.yaml up --build -d` démarre le gardien construit depuis les sources.
 
-`docker compose ps` doit alors montrer le service `proxy-docker` en bonne santé (`healthy`). Sans `.env`, l’équivalent est `DOCKER_SOCKET_GID=<groupe> docker compose -f compose.yaml -f compose.docker.yaml up -d`.
+**Pourquoi un conteneur séparé.** La socket Docker donne le contrôle total du serveur : qui l’ouvre peut lancer n’importe quel conteneur avec les droits de l’administrateur. Iportail, exposé sur le Web, ne la reçoit donc jamais. Seul le gardien la monte. Il fonctionne sans réseau (`network_mode: none`), avec un système de fichiers en lecture seule, sans élévation de privilèges (`no-new-privileges`), et expose au portail une seconde socket filtrée, dans un volume monté en lecture seule côté portail.
 
-**Pourquoi un conteneur séparé.** La socket Docker donne le contrôle total du serveur : qui l’ouvre peut lancer n’importe quel conteneur avec les droits de l’administrateur. Iportail, exposé sur le Web, ne la reçoit donc jamais. Seul le gardien `proxy-docker` la monte. Il fonctionne sans réseau (`network_mode: none`), en lecture seule, sans aucune capacité Linux, sans élévation de privilèges, sous l’utilisateur 1000 complété du seul groupe de la socket. Il expose au portail une seconde socket, dans un volume partagé monté en lecture seule côté portail.
-
-Le Compose source du dépôt garde sa construction locale : depuis la racine du dépôt, `docker compose -f compose.yaml -f compose.docker.yaml up --build -d` reste le parcours de développement.
+**Pourquoi il démarre en root.** Pour éviter de renseigner à la main le groupe de la socket, le gardien démarre en root avec deux capacités seulement, `SETUID` et `SETGID` (toutes les autres sont retirées). Avant d’ouvrir quoi que ce soit, il lit le groupe propriétaire de la socket, prend ce seul groupe supplémentaire, puis passe définitivement sous l’utilisateur 1000. Le noyau lui retire alors toutes ses capacités ; le gardien vérifie qu’un retour en root est impossible et s’arrête sinon. Le contrôle de santé quitte root de la même façon. Une ancienne configuration qui lance le gardien directement en `1000:1000` avec `group_add` reste acceptée telle quelle.
 
 Monter la socket du moteur uniquement dans `proxy-docker`. Ce service sans réseau expose une seconde socket qui accepte la liste des conteneurs et des images, les statistiques ponctuelles et une inspection filtrée. Le portail vérifie que les réponses proviennent de ce protocole. Le montage en lecture seule d’une socket du moteur donne toujours les droits du moteur au processus qui l’ouvre. Réserver les deux volumes et le service proxy à cette installation.
 

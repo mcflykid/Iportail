@@ -10,13 +10,15 @@ services:
     restart: unless-stopped
     build: .
     command: ["node", "server/docker-proxy.js"]
-    user: "1000:1000"
-    group_add:
-      - "${DOCKER_SOCKET_GID:?Renseigner le groupe de la socket du moteur Docker}"
+    # Démarre en root pour lire le groupe de la socket, puis passe en 1000:1000 avant toute lecture (server/docker-proxy.js).
+    user: "0:0"
     network_mode: none
     read_only: true
     cap_drop:
       - ALL
+    cap_add:
+      - SETUID
+      - SETGID
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -24,12 +26,17 @@ services:
         - CMD
         - node
         - -e
-        - "require('node:net').connect('/docker-lecture/proxy.sock').once('connect', () => process.exit(0)).once('error', () => process.exit(1))"
+        - "if (process.getuid() === 0) { process.setgroups([]); process.setgid(1000); process.setuid(1000) } require('node:net').connect('/docker-lecture/proxy.sock').once('connect', () => process.exit(0)).once('error', () => process.exit(1))"
       interval: 10s
       timeout: 3s
       retries: 3
     volumes:
-      - /var/run/docker.sock:/docker-moteur/docker.sock:ro
+      - type: bind
+        source: /var/run/docker.sock
+        target: /docker-moteur/docker.sock
+        read_only: true
+        bind:
+          create_host_path: false
       - docker-lecture:/docker-lecture
 volumes:
   docker-lecture:
