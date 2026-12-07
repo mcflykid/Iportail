@@ -15,7 +15,7 @@ FROM ${NODE_BASE_IMAGE} AS sans-go2rtc
 # Étiquettes OCI : la publication (workflow Release) les complète avec la version et l'adresse du dépôt.
 LABEL org.opencontainers.image.title="Iportail" \
       org.opencontainers.image.description="Portail web façon tablette : pages publiques, administration protégée, un seul conteneur et des applications modulaires." \
-      org.opencontainers.image.licenses="NOASSERTION"
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
 ENV PSNAWP_PYTHON=/opt/playstation/bin/python NODE_ENV=production ROLE=unique DATA_DIR=/donnees PORT_ADMIN=8081
 WORKDIR /app
 

@@ -3,6 +3,7 @@
   "version": "0.2.42",
   "description": "Iportail : un conteneur et des applications modulaires.",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "engines": {
     "node": ">=22.13"
