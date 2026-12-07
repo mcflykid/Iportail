@@ -45,7 +45,7 @@ docker compose config --quiet
 docker compose up -d
 ```
 
-Sur l’ordinateur qui exécute Docker, ouvrez `https://localhost:8443/admin/`. Le canal opérateur est publié sur la boucle locale et utilise l’autorité locale de Caddy. Importez son certificat public dans le magasin de confiance du navigateur de l’opérateur. Il se trouve dans le conteneur `proxy` à `/data/caddy/pki/authorities/local/root.crt`. Récupérez le code par `docker compose exec portail cat /donnees/code-installation`, puis confirmez le second facteur dans l’assistant.
+Sur l’ordinateur qui exécute Docker, ouvrez `https://localhost:8443/admin/`. Le canal opérateur est publié sur la boucle locale et utilise l’autorité locale de Caddy. Importez son certificat public dans le magasin de confiance du navigateur de l’opérateur. Il se trouve dans le conteneur `proxy` à `/data/caddy/pki/authorities/local/root.crt`. Récupérez le code dans le journal avec `docker compose logs portail` (voir [Créer le compte](#créer-le-compte)), puis confirmez le second facteur dans l’assistant.
 
 Dès la confirmation, visitez votre domaine HTTPS et connectez-vous depuis **Réglages** et la carte **Visiteur**. L’accueil reste accessible sans compte aux autres visiteurs. Le proxy vérifie la session avant de servir l’interface d’administration sur le domaine et réserve l’assistant et ses actions au canal opérateur, y compris si le volume est réinitialisé.
 
@@ -146,12 +146,22 @@ Appliquez ce réglage avec `docker compose up -d`. Le volume de données reste m
 
 ### Créer le compte
 
-Sur un volume neuf, l’opérateur autorise la création du premier compte en récupérant le code temporaire sur l’ordinateur qui fait tourner Iportail. Le fichier est privé et les journaux de production ne contiennent pas le code.
+Sur un volume neuf, l’opérateur autorise la création du premier compte avec un code temporaire, lisible seulement sur l’ordinateur qui fait tourner Iportail.
 
-- Avec `npm run dev`, lisez le fichier `data/runtime/code-installation` ou le fichier `code-installation` dans le dossier défini par `DATA_DIR`.
-- Avec Docker Compose, lisez le fichier protégé dans le volume avec `docker compose exec portail cat /donnees/code-installation`. Avec le profil Caddy du dépôt, utilisez `docker compose -f compose.https.yaml exec portail cat /donnees/code-installation`.
+Avec Docker Compose, affichez le journal du service `portail` depuis le dossier de l’installation :
 
-Un seul code est valide à la fois, pendant 15 minutes. Après expiration, la première tentative de saisie renouvelle le fichier. Relisez-le pour récupérer le nouveau code. La confirmation du second facteur invalide le code d’installation et retire son fichier.
+```sh
+docker compose logs portail
+```
+
+Repérez la ligne `installation_code` : elle indique le code, son heure d’expiration (fuseau du conteneur) et l’adresse `/admin/` à ouvrir. Avec le profil Caddy du dépôt, ajoutez `-f compose.https.yaml` après `docker compose`.
+
+Le même code reste aussi dans un fichier protégé du volume, utile si le journal n’est pas disponible :
+
+- avec Docker Compose, `docker compose exec portail cat /donnees/code-installation` ;
+- avec `npm run dev`, le fichier `data/runtime/code-installation` ou le fichier `code-installation` du dossier défini par `DATA_DIR`.
+
+Un seul code est valide à la fois, pendant 15 minutes. Après expiration, la première tentative de saisie crée un nouveau code : relisez le journal ou le fichier. Le code n’est écrit dans le journal que tant qu’aucun compte n’existe. Dès l’enregistrement du mot de passe, un code renouvelé reste dans le seul fichier protégé. Un conteneur recréé ou un volume restauré qui contient déjà un compte n’affiche aucun code. La confirmation du second facteur invalide le code et retire son fichier. Le journal du conteneur garde la trace de l’ancien code : il ne sert plus à rien, mais ne partagez pas ce journal avant la fin de l’installation.
 
 #### Saisir le code et activer la double authentification
 
@@ -159,7 +169,7 @@ Un seul code est valide à la fois, pendant 15 minutes. Après expiration, la pr
 2. Ajoutez la clé fournie par l’assistant à votre application d’authentification, puis saisissez le code à six chiffres. Conservez les codes de secours en lieu sûr. Chaque code de secours est utilisable une fois.
 3. Retournez à l’accueil, ouvrez Réglages, choisissez la carte Visiteur et connectez-vous. Configurez les intégrations nécessaires dans Réglages. Le portail fonctionne sur une machine dépourvue de NAS, de domotique et de lecteurs multimédias.
 
-Si l’installation ne s’ouvre pas, vérifiez l’URL, le port et la liste `HOTES_ADMIN`. Si vous avez fermé l’assistant avant la confirmation du second facteur, relancez `npm run dev` ou redémarrez le conteneur avec `docker compose restart portail`, puis relisez le code. Évitez les captures de l’assistant pendant l’affichage de la clé et des codes de secours.
+Si l’installation ne s’ouvre pas, vérifiez l’URL, le port et la liste `HOTES_ADMIN`. Si vous avez fermé l’assistant avant la confirmation du second facteur, relancez `npm run dev` ou redémarrez le conteneur avec `docker compose restart portail`, puis relisez le code dans le fichier protégé. Évitez les captures de l’assistant pendant l’affichage de la clé et des codes de secours.
 
 ### Conserver les données
 
