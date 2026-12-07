@@ -1,7 +1,41 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { appliquerAccessibilite, libelleTailleTexte, mesuresTexte } from '../web/public/accessibilite.js';
+import { appliquerAccessibilite, controleTailleTexte, libelleTailleTexte, mesuresTexte } from '../web/public/accessibilite.js';
+
+test('le curseur synchronise le remplissage et la valeur visible avec la préférence', (t) => {
+  class Element extends EventTarget {
+    enfants = [];
+    attributs = new Map();
+    styles = new Map();
+    style = { setProperty: (nom, valeur) => this.styles.set(nom, valeur) };
+    get min() { return this.attributs.get('min'); }
+    get max() { return this.attributs.get('max'); }
+    setAttribute(nom, valeur) { this.attributs.set(nom, valeur); }
+    append(...enfants) { this.enfants.push(...enfants); }
+  }
+  globalThis.document = { createElement: () => new Element() };
+  t.after(() => { delete globalThis.document; });
+  let preference = 105;
+  const ouvrir = () => controleTailleTexte(preference, (valeur) => { preference = valeur; });
+  const [mesure, rangee] = ouvrir().enfants;
+  const curseur = rangee.enfants[1];
+  assert.deepEqual(['min', 'max', 'step'].map((nom) => curseur.attributs.get(nom)), ['70', '140', '1']);
+  assert.equal(curseur.styles.get('--taille-texte-progression'), '0.5');
+  for (const [valeur, progression, libelle] of [
+    [70, '0', 'Minuscule'], [71, String(1 / 70), 'Minuscule'], [140, '1', 'Accessibilité'],
+  ]) {
+    curseur.value = String(valeur);
+    curseur.dispatchEvent(new Event('input'));
+    assert.equal(curseur.styles.get('--taille-texte-progression'), progression);
+    assert.equal(mesure.textContent, libelle + ' · ' + valeur + ' %');
+    assert.equal(curseur.attributs.get('aria-valuetext'), libelle + ', ' + valeur + ' %');
+    assert.equal(preference, valeur);
+  }
+  const [mesureRouverte, rangeeRouverte] = ouvrir().enfants;
+  assert.equal(mesureRouverte.textContent, 'Accessibilité · 140 %');
+  assert.equal(rangeeRouverte.enfants[1].styles.get('--taille-texte-progression'), '1');
+});
 
 test('sept paliers mesurés et valeurs historiques du curseur', () => {
   for (const [taille, nom, ligne, recherche] of [

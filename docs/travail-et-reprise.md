@@ -4,7 +4,7 @@
 
 ## Gouvernance du projet
 
-- Iportail est en alpha privée avec des versions `0.x`. Le dépôt et le tableau restent privés. Les releases GitHub de cette phase sont marquées comme préversions lorsqu’elles sont publiées. La bêta intervient lorsque l’ouverture approche et que l’installation, la recette et le retour arrière ont été éprouvés. La première ouverture publique correspond à la version `1.0.0` et relève d’une décision explicite du propriétaire.
+- Le dépôt GitHub est public et le tableau de suivi est privé. Les versions `0.x` suivent le cycle de préversion. La qualification de la bêta porte sur l’installation, la recette et le retour arrière. Le passage à `1.0.0` relève d’une décision explicite du propriétaire.
 - Les canaux stable et développement définissent comment installer une version. Le stade alpha, bêta ou public définit la maturité du projet. Nexus suit le canal développement seulement après qualification de la version et autorisation d’exploitation. Publier aux étapes utiles, à une cadence compatible avec les offres gratuites. Éviter la publication à chaque commit et les automatisations qui entraînent des frais.
 - Travailler sur une branche dédiée et proposer une PR à `main`. Vérifier les tests et la revue sur le même SHA publié. Un commit intégré sur `main` est à signaler comme tel. Annoncer une version déployée après vérification sur l’instance autorisée.
 - Le propriétaire organise le tableau privé.
@@ -28,7 +28,7 @@ En suivi, donner seulement ce qui a changé. Réutiliser les preuves encore appl
 3. Avancer sans feu vert de routine dans le périmètre confié. Corriger les échecs ordinaires. En cas de blocage, consigner la cause, la preuve, la partie encore réalisable et la décision ou l’accès nécessaire.
 4. Aux changements utiles, tenir le ticket et la PR à jour avec les décisions, le périmètre, le SHA complet, les commandes, les résultats des tests et relectures et les blocages. Consigner l’état vérifié pour le suivi du tableau et actualiser la carte lorsque cette action est confiée. Distinguer les essais sur données fictives, l’intégration sur `main`, la version déployée et les parcours testés en réel.
 
-Garder la visibilité privée du dépôt, du tableau et des preuves. Les accès, la publication externe, la fusion et les opérations sur une installation relèvent des autorisations de la mission. Conserver hors des documents et des traces partagées les paramètres d’accès, détails d’installation, données réelles et consignes privées.
+Dans les issues et PR publiques, utiliser des preuves sur données fictives. Garder les preuves privées dans le périmètre autorisé du tableau et de la mission. Les accès, la publication externe, la fusion et les opérations sur une installation relèvent des autorisations de la mission. Conserver hors des documents et des traces partagées les paramètres d’accès, détails d’installation, données réelles et consignes privées.
 
 ## Utiliser GitHub
 

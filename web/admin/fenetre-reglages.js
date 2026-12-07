@@ -73,7 +73,10 @@ function pastilleEtat(etat, docker = false) {
 function apercuFond(r, classe, premierPlan) {
   const couche = el('div', { classe: 'ios-apercu-fond' });
   peindreApercuFond(couche, r.fond, { sombre: classe === 'ios-mode-sombre' });
-  return el('div', { classe: 'ios-echantillon ' + classe, 'aria-hidden': 'true' }, couche, premierPlan);
+  const fond = classe === 'ios-verre-apercu'
+    ? el('div', { classe: 'ios-apercu-refraction' }, couche)
+    : couche;
+  return el('div', { classe: 'ios-echantillon ' + classe, 'aria-hidden': 'true' }, fond, premierPlan);
 }
 
 // Une borne du curseur : un texte ou un petit dessin (nœud SVG).

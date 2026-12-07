@@ -7,7 +7,6 @@ export function suivreDefilement(pages, afficherPoints) {
   let image = null, precedentes = new Set();
   function dessiner() {
     image = null;
-    afficherPoints();
     const zone = pages.clientWidth;
     const actifs = new Set();
     if (zone > 0 && !document.body.matches('.edition,.reduire-animations')) {
@@ -31,4 +30,38 @@ export function suivreDefilement(pages, afficherPoints) {
     if (image === null) image = requestAnimationFrame(dessiner);
   }
   pages.addEventListener('scroll', prevoir, { passive: true });
+
+  // Le point actif et le focus suivent la page stabilisée après l’accroche native.
+  if ('onscrollend' in pages) {
+    pages.addEventListener('scrollend', afficherPoints);
+  } else {
+    let repos;
+    pages.addEventListener('scroll', () => {
+      clearTimeout(repos);
+      repos = setTimeout(afficherPoints, 150);
+    }, { passive: true });
+  }
+}
+
+export function suivrePageAuRedimensionnement(pages, vue, { lirePage, restaurerPage }) {
+  const geometrie = () => `${vue.innerWidth}:${vue.innerHeight}:${pages.clientWidth}`;
+  let cadre = geometrie(), pageRegardee = lirePage(), attente = null;
+
+  pages.addEventListener('navigation-page', (e) => { pageRegardee = e.detail; });
+  vue.addEventListener('resize', () => {
+    clearTimeout(attente);
+    attente = setTimeout(() => {
+      attente = null;
+      restaurerPage(pageRegardee);
+      cadre = geometrie();
+      if (attente === null) pageRegardee = lirePage();
+    }, 150);
+  });
+
+  return () => {
+    // Le navigateur peut signaler le scroll de la rotation avant l’événement resize.
+    if (attente !== null || geometrie() !== cadre) return false;
+    pageRegardee = lirePage();
+    return true;
+  };
 }

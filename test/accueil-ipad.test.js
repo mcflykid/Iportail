@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { calculerGrille } from '../web/public/grille-accueil.js';
+import { intensiteZoomDock } from '../web/public/affichage.js';
 
 const css = readFileSync(new URL('../web/public/style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const regles = (motif) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selecteur]) => motif.test(selecteur));
@@ -40,6 +41,33 @@ test('le Dock suit le rayon de Dock et respecte la zone sûre', () => {
   // Dock masqué : il descend aussi de la zone sûre et laisse dépasser 14 px, comme avant (8 + zone sûre + hauteur − translation).
   const masque = regles(/body\.dock-masque:not\(\.edition\) #dock\s*$/).map(([, , corps]) => corps).join(';');
   assert.match(masque, /transform: translate\(-50%, calc\(100% \+ env\(safe-area-inset-bottom, 0px\) - 6px\)\)/);
+});
+
+test('le zoom du Dock reste visuel, progressif et respecte les réglages de mouvement et de verre', () => {
+  assert.equal(intensiteZoomDock(0), 1);
+  assert.equal(intensiteZoomDock(72), .25);
+  assert.equal(intensiteZoomDock(-72), .25);
+  assert.equal(intensiteZoomDock(144), 0);
+  assert.equal(intensiteZoomDock(0, 0), 0);
+  const script = readFileSync(new URL('../web/public/affichage.js', import.meta.url), 'utf8');
+  assert.match(script, /event\.pointerType !== 'mouse'/, 'le toucher ne déclenche pas l’effet de survol');
+  assert.match(script, /prefers-reduced-motion: reduce/);
+  assert.match(script, /dock-sans-zoom/);
+  const tuilesDock = regles(/^\s*#dock \.tuile\s*$/).map(([, , corps]) => corps).join(';');
+  assert.match(tuilesDock, /scale: var\(--dock-zoom, 1\)/);
+  assert.match(tuilesDock, /translate: 0 var\(--dock-montee, 0px\)/);
+  const verre = regles(/^\s*#dock\s*$/).map(([, , corps]) => corps).join(';');
+  assert.match(verre, /backdrop-filter: var\(--verre-surface\)/);
+  const verreOpaque = regles(/body:is\(\.contraste, \.transparence-reduite\).*#dock/).map(([, , corps]) => corps).join(';');
+  assert.match(verreOpaque, /backdrop-filter: none/);
+});
+
+test('le point actif de la pile grandit dans sa boîte sans élargir sa cible', () => {
+  const bouton = regles(/^\s*\.pile-point\s*$/).map(([, , corps]) => corps).join(';');
+  assert.match(bouton, /width: 14px/);
+  assert.match(bouton, /height: 14px/);
+  const indicateur = regles(/^\s*\.pile-point\.actif::after/).map(([, , corps]) => corps).join(';');
+  assert.match(indicateur, /height: 10px/);
 });
 
 test('la recherche prend la forme d’une feuille et distingue la sélection du focus', () => {
