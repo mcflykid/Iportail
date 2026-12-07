@@ -47,6 +47,8 @@ const EVENEMENTS = Object.freeze({
   arret_echec: ['AVERTISSEMENT', 'arret', 'La fermeture a été interrompue.'],
   requete_echec: ['AVERTISSEMENT', 'application', 'Une requête a échoué. Vérifiez l’état du portail et des intégrations.'],
   widget_lecture: ['DETAIL', 'integration', 'État du relevé du widget.'],
+  memoire_releve: ['INFO', 'memoire', 'Relevé de la mémoire.'],
+  memoire_haute: ['AVERTISSEMENT', 'memoire', 'Mémoire proche de la limite. Un arrêt est possible.'],
   enedis_courbe_vide: ['INFO', 'integration', 'Courbe détaillée sans points.'],
   enedis_courbe_refusee: ['AVERTISSEMENT', 'integration', 'Collecte détaillée refusée.'],
   enedis_courbe_indisponible: ['AVERTISSEMENT', 'integration', 'Collecte détaillée indisponible.'],
@@ -137,6 +139,11 @@ export function creerJournalDemarrage(env, journal = (ligne, niveau) => {
         publier(retablie ? 'integration_retablie' : 'integration_disponible', 'INFO', 'integration',
           retablie ? 'Intégration de nouveau disponible.' : 'Intégration disponible.', 60_000, nom);
       }
+    },
+    memoire(id, details) {
+      if (id !== 'memoire_releve' && id !== 'memoire_haute') return;
+      const [niveau, phase, message] = EVENEMENTS[id];
+      publier(id, niveau, phase, message, 0, undefined, details);
     },
     // Le module fournit uniquement les entrées de son catalogue interne.
     atelier(id, niveau, message) { publier(id, niveau, 'atelier3d', message, 0); },

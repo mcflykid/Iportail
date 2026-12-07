@@ -1,3 +1,4 @@
+import { surveillerMemoire } from './journal-memoire.js';
 import { creerJournalDemarrage, creerJournalWidgets, journalStandard } from './journal-technique.js';
 import { cheminsDonnees, dossierDonneesConfigure, verifierRangementDemarrage } from './chemins-donnees.js';
 import { CADENCES } from '../web/public/cadences-sources.js';
@@ -2329,7 +2330,7 @@ function demarrerDirectement(env, diagnostic) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const diagnostic = creerJournalDemarrage(process.env, undefined, { version: paquet.version });
-  try { demarrerDirectement(process.env, diagnostic); }
+  try { demarrerDirectement(process.env, diagnostic); void surveillerMemoire(diagnostic); }
   catch (erreur) {
     diagnostic.echec(erreur);
     process.exitCode = 1;
