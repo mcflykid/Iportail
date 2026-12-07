@@ -346,14 +346,10 @@ try {
       'la baie fictive en panne reste identifiable au clavier');
     assert.ok(hits.includes('disques-nexus'), 'les baies du widget Disques proviennent de sa route privée avec des données fictives');
 
-    await panneau.getByRole('button', { name: 'Widget suivant' }).click();
-    await slideDisques.getByText('Disques Synology', { exact: true }).first().waitFor();
-    const baiesNas = slideDisques.locator('.synology-baies');
-    await baiesNas.locator('.baie.attention').waitFor();
-    assert.ok(hits.includes('synology-baies'));
-    assert.equal(await baiesNas.locator('.baie.vide').count(), 7);
-    assert.match(await baiesNas.locator('.baie.attention').getAttribute('aria-label'), /Disque témoin/);
-    assert.match(await baiesNas.locator('.baie.attention').getAttribute('aria-label'), /36 °C/);
+    // Depuis #712, la variante « Disques Synology » n’est plus proposée ici : le groupe Synology a son propre widget Disques.
+    assert.equal(await panneau.getByRole('button', { name: 'Widget suivant' }).count(), 0,
+      'le groupe Disques ne propose plus que les disques du serveur');
+    assert.equal(await panneau.locator('.galerie-slide').filter({ hasText: 'Disques Synology' }).count(), 0);
 
     await panneau.getByRole('button', { name: /^Synology :/ }).click();
     const resumeNas = slideDisques.locator('[data-variante="synology-resume"]');
@@ -420,7 +416,7 @@ try {
       return id;
     };
     const releverSante = async carte => {
-      await carte.getByText('Docker · Hôte de santé fictif', { exact: true }).waitFor();
+      await carte.getByText('DOCKER · Hôte de santé fictif', { exact: true }).waitFor();
       const lignes = carte.locator('.sante-liste li');
       await lignes.first().getByText('fixture-conteneur-1 · Sain', { exact: true }).waitFor();
       await lignes.first().getByText('Âge : 1 h', { exact: true }).waitFor();
