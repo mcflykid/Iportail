@@ -106,3 +106,26 @@ test('une piste sans image décodée expire même après abonnement', async ({ m
   assert.ok(!traces.includes('direct'));
   assert.equal(images.at(-1), null);
 });
+
+// #186 : une coupure réseau en plein direct libère le client ; une nouvelle ouverture repart d’une session neuve.
+test('une coupure du flux en direct est signalée et une nouvelle session reprend la lecture', async () => {
+  const { reception, traces, images, piste, evenements, decodage } = fixture();
+  await reception.ouvrir(session);
+  decodage();
+  assert.equal(traces.filter(trace => trace === 'direct').length, 1);
+  await evenements.get('connection-state-change')('DISCONNECTED', 'CONNECTED');
+  assert.deepEqual(traces.slice(-2).toSorted(), ['interrompue', 'quitter']);
+  assert.equal(images.at(-1), null, 'la vidéo coupée est retirée');
+  assert.equal(evenements.size, 0, 'plus aucun écouteur sur l’ancien client');
+  // Un second « DISCONNECTED » de l’ancien client ne produit plus rien.
+  const avant = traces.length;
+  await evenements.get('connection-state-change')?.('DISCONNECTED', 'CONNECTING');
+  assert.equal(traces.length, avant);
+
+  await reception.ouvrir({ ...session, channel: 'canal-fictif-2' });
+  assert.equal(images.at(-1), piste, 'la nouvelle session reçoit la piste de la Kobra');
+  decodage();
+  assert.equal(traces.filter(trace => trace === 'direct').length, 2, 'le direct n’est annoncé qu’après une image décodée');
+  await reception.fermer();
+  assert.equal(traces.filter(trace => trace === 'quitter').length, 2);
+});

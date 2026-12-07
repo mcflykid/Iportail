@@ -150,6 +150,8 @@ try {
           const minuterie = window.setTimeout.bind(window);
           window.setTimeout = (action, delai, ...args) => minuterie(action, delai === 20_000 ? 2_000 : delai, ...args);
           globalThis.expirerSourceFictive = () => evenements.get('token-privilege-did-expire')();
+          // Coupure réseau en plein direct (#186), telle qu’Agora la signale.
+          globalThis.couperSourceFictive = () => evenements.get('connection-state-change')('DISCONNECTED', 'CONNECTED');
           globalThis.AgoraRTC = { setLogLevel() {}, disableLogUpload() {}, createClient: () => client };
         });
         const page = await contexte.newPage();
@@ -337,6 +339,15 @@ try {
           await boite.getByText('Session vidéo expirée.', { exact: true }).waitFor();
           assert.equal(await boite.locator('iframe').count(), 0);
           if (tactile) await reprendre.tap(); else await reprendre.click();
+          // Coupure du flux en plein direct (#186) : état explicite, session libérée, puis reprise par une session neuve.
+          await verifierPremiereImage();
+          await boite.frameLocator('iframe').locator('video').evaluate(() => {
+            setTimeout(() => void globalThis.couperSourceFictive(), 0);
+          });
+          await boite.getByText('Vidéo interrompue.', { exact: true }).waitFor();
+          assert.equal(await boite.locator('iframe').count(), 0);
+          await page.waitForFunction(() => Number(sessionStorage.getItem('camera-clients-quittes')) === 3);
+          if (tactile) await reprendre.tap(); else await reprendre.click();
         }
         await verifierPremiereImage();
         assert.equal(await boite.evaluate(n => n.scrollWidth <= n.clientWidth), true);
@@ -355,8 +366,8 @@ try {
           await page.getByText('Arrêt caméra · Reçue par Anycubic', { exact: true }).waitFor();
         }
         assert.equal(proprietaire, null);
-        assert.equal(await page.evaluate(() => Number(sessionStorage.getItem('camera-clients-quittes'))), maison ? 3 : 1);
-        assert.deepEqual(appels, maison ? ['obtenir', 'liberer', 'obtenir', 'liberer', 'obtenir', 'liberer']
+        assert.equal(await page.evaluate(() => Number(sessionStorage.getItem('camera-clients-quittes'))), maison ? 4 : 1);
+        assert.deepEqual(appels, maison ? ['obtenir', 'liberer', 'obtenir', 'liberer', 'obtenir', 'liberer', 'obtenir', 'liberer']
           : ['obtenir', 'liberer']);
         if (maison) await directChambre(page, tactile);
         assert.deepEqual(sorties, []);
