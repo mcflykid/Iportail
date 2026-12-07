@@ -1,3 +1,4 @@
+import { reunirSignaux } from '../../sources/annulation.js';
 import { isAbsolute, join } from 'node:path';
 import { creerClient } from '../../medias/http.js';
 import { creerTransportPrive } from './destinations.js';
@@ -48,7 +49,7 @@ export function clientBrut(adresse, appeler = creerTransportPrive(adresse)) {
           headers: { accept: type, ...headers },
           body: corps,
           redirect: 'error',
-          signal: AbortSignal.any([signal, controle.signal]),
+          signal: reunirSignaux([signal, controle.signal]),
         });
         // qBittorrent signale une session expirée par 401 ou 403.
         if (reponse.status === 401 || reponse.status === 403) {

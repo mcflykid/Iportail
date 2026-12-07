@@ -1,3 +1,4 @@
+import { reunirSignaux } from '../../sources/annulation.js';
 import { lookup } from 'node:dns/promises';
 import { request as requeteHttp } from 'node:http';
 import { request as requeteHttps } from 'node:https';
@@ -78,7 +79,7 @@ export function origineAutorisee(env, variable, adresse, protocoles, origineAppr
 export async function epinglerDestination(url, { signal, resoudre = lookup, localeSeulement = false, publiqueSeulement = false, boucleLocale = false } = {}) {
   const hote = url.hostname.replace(/^\[|\]$/g, '');
   if (!hote || HOTE_SPECIAL.test(hote) || hote.includes('%')) throw refus();
-  const controle = AbortSignal.any([AbortSignal.timeout(3000), ...(signal ? [signal] : [])]);
+  const controle = reunirSignaux([AbortSignal.timeout(3000), ...(signal ? [signal] : [])]);
   controle.throwIfAborted();
   const famille = isIP(hote);
   const adresses = famille ? [{ address: hote, family: famille }] : await new Promise((resolve, reject) => {
@@ -108,7 +109,7 @@ export function creerTransportPrive(adresse, { resoudre, http = requeteHttp, htt
   return async (cible, options = {}) => {
     const url = new URL(cible);
     if (!origine || origineService(url) !== origine || url.username || url.password || url.hash) throw refus();
-    const signal = AbortSignal.any([AbortSignal.timeout(delai), ...(options.signal ? [options.signal] : [])]);
+    const signal = reunirSignaux([AbortSignal.timeout(delai), ...(options.signal ? [options.signal] : [])]);
     const pin = await epinglerDestination(url, { signal, resoudre, localeSeulement, publiqueSeulement, boucleLocale });
     const tls = url.protocol === 'https:';
     if (empreinteTls && (!tls || !/^[a-f0-9]{64}$/.test(empreinteTls))) throw refus();
