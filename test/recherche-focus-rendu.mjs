@@ -112,5 +112,5 @@ try {
   await navigateur?.close();
   await new Promise((ok) => app.admin.close(ok));
   await app.arreterModules?.();
-  await rm(dossier, { recursive: true, force: true });
+  await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

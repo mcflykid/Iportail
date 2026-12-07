@@ -139,6 +139,8 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         const { fabriquerWidget } = await import('/app/widgets.js');
         const carte = fabriquerWidget({ type: 'prive-stats-memoire', label: 'RAM', config: { fenetre: '24h' } }, {w:2,h:2});
         carte.id = 'titre-hote-configure';
+        // Visible quelle que soit la machine : une carte hors écran ne lit pas sa source.
+        carte.style.cssText = 'width:132px;height:172px;position:fixed;left:0;top:0';
         document.querySelector('#temoin').append(carte);
       })()`);
       await attendre(`document.querySelector('#titre-hote-configure h3 > span')?.textContent === 'RAM · Orion'`);
@@ -147,6 +149,8 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         const { fabriquerWidget } = await import('/app/widgets.js');
         const carte = fabriquerWidget({ type: 'prive-conteneurs-sante', label: 'Santé des conteneurs', config: {} }, {w:2,h:2});
         carte.id = 'titre-docker-hote';
+        // Visible quelle que soit la machine : une carte hors écran ne lit pas sa source.
+        carte.style.cssText = 'width:132px;height:172px;position:fixed;left:0;top:0';
         document.querySelector('#temoin').append(carte);
       })()`);
       await attendre(`document.querySelector('#titre-docker-hote h3 > span')?.textContent === 'DOCKER · Orion'`);
@@ -293,10 +297,10 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
               const mini=carte.querySelector('svg'),r=mini.getBoundingClientRect();
               if(!dans(r,carte.getBoundingClientRect()) || !r.width || !r.height) problemes.push('Courbe hors carte');
               mini.dispatchEvent(new PointerEvent('pointermove',{clientX:r.left+r.width/2,pointerType:'mouse'}));
-              const bulle=document.querySelector('.stats-bulle:not([popover])');
-              if(!bulle || !dans(bulle.getBoundingClientRect(),carte.closest('.prive-stats').getBoundingClientRect())) problemes.push('Bulle hors widget');
+              const bulle=document.querySelector('.stats-bulle-mini');
+              if(!bulle || !dans(bulle.getBoundingClientRect(),{left:0,top:0,right:innerWidth,bottom:innerHeight})) problemes.push('Bulle hors écran');
               mini.dispatchEvent(new PointerEvent('pointerleave'));
-              if(document.querySelector('.stats-bulle:not([popover])')) problemes.push('Bulle persistante');
+              if(document.querySelector('.stats-bulle-mini')) problemes.push('Bulle persistante');
             }
             for (const tuile of document.querySelectorAll('[data-biblio-app] > .tuile')) {
               for(const px of [36,48,56,68,76]) {

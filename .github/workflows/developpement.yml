@@ -1,0 +1,74 @@
+# Image du canal développement : construite à chaque intégration sur main.
+# Les PR sont déjà qualifiées par qualification.yml : ce workflow construit et publie seulement.
+# Étiquettes : dev (dernière intégration) et dev-<SHA court> (version précise, pour épingler ou revenir).
+name: Développement
+on:
+  push:
+    branches: [main]
+    # Un changement de documentation ne change pas l’image.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.agents/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+# Deux intégrations rapprochées : seule la plus récente est construite.
+concurrency:
+  group: image-developpement
+  cancel-in-progress: true
+jobs:
+  image:
+    name: Image de développement
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: reference
+        name: Nommer l’image
+        run: |
+          printf 'image=ghcr.io/%s/iportail\n' "${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          printf 'court=%s\n' "${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          # amd64 seulement : c’est l’architecture de l’instance de recette. Les releases sont multi-architectures.
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.reference.outputs.image }}:dev
+            ${{ steps.reference.outputs.image }}:dev-${{ steps.reference.outputs.court }}
+          labels: |
+            io.iportail.canal=developpement
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          provenance: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Résumer
+        env:
+          IMAGE: ${{ steps.reference.outputs.image }}
+          COURT: ${{ steps.reference.outputs.court }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### Image de développement"
+            echo
+            echo "- Révision : \`$GITHUB_SHA\`"
+            echo "- Étiquettes : \`$IMAGE:dev\`, \`$IMAGE:dev-$COURT\`"
+            echo "- Empreinte : \`$IMAGE@$DIGEST\`"
+          } >> "$GITHUB_STEP_SUMMARY"

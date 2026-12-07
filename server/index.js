@@ -1,3 +1,4 @@
+import { surveillerMemoire } from './journal-memoire.js';
 import { creerJournalDemarrage, creerJournalWidgets, journalStandard } from './journal-technique.js';
 import { cheminsDonnees, dossierDonneesConfigure, verifierRangementDemarrage } from './chemins-donnees.js';
 import { CADENCES } from '../web/public/cadences-sources.js';
@@ -284,10 +285,10 @@ export function creerApplication(opts = {}) {
   const auth = role === 'public' ? null : creerAuth({ dossierDonnees, coffre, journal,
     diagnosticInstallation: opts.diagnosticDemarrage ? etat => etat === 'code_retrait_echec' && diagnostic.evenement('installation_code_retrait_echec') : null,
     exiger2fa: production || env.EXIGER_2FA !== '0', secure: cookieSecurise, codeDansFichier });
-  const meteo = creerMeteo({ lireDisposition: () => stockage.lire(), appeler: opts.appelerHttp || fetch, journal });
+  const meteo = creerMeteo({ lireDisposition: () => stockage.lire(), appeler: opts.appelerMeteo || opts.appelerHttp || fetch, journal });
   const vigilance = role === 'public' ? null : creerVigilance({ cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
     departement: env.VIGILANCE_DEPARTEMENT, zone: env.VIGILANCE_ZONE, nuts: env.VIGILANCE_NUTS,
-    appeler: opts.appelerHttp || fetch, horloge: opts.horlogeSupervision, journal });
+    appeler: opts.appelerMeteo || opts.appelerHttp || fetch, horloge: opts.horlogeSupervision, journal });
   const lireMentions = creerMentions(dossierDonnees, { journalActif: Boolean(auth), journal,
     coffre: opts.reprendreMentions === false ? null : coffre,
   });
@@ -2329,7 +2330,7 @@ function demarrerDirectement(env, diagnostic) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const diagnostic = creerJournalDemarrage(process.env, undefined, { version: paquet.version });
-  try { demarrerDirectement(process.env, diagnostic); }
+  try { demarrerDirectement(process.env, diagnostic); void surveillerMemoire(diagnostic); }
   catch (erreur) {
     diagnostic.echec(erreur);
     process.exitCode = 1;

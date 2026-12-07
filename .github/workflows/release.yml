@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   tests:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -55,7 +55,7 @@ jobs:
       - name: Vérifier le tag avant l’accès au registre
         run: bash outils/verifier-release.sh
       - id: reference
-        run: printf 'image=ghcr.io/%s/iportail-release\n' "${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+        run: printf 'image=ghcr.io/%s/iportail\n' "${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
@@ -115,12 +115,17 @@ jobs:
           REFERENCE_IMAGE: ${{ needs.image.outputs.reference }}
         run: |
           bash outils/verifier-release.sh
-          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
+          # La release est préparée en brouillon par ce workflow, puis publiée après la promotion.
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+              --title "Iportail $GITHUB_REF_NAME" --generate-notes
+          fi
+          test "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
           dossier="$RUNNER_TEMP/compose-release"
           node outils/compose-release.mjs "$REFERENCE_IMAGE" "$DIGEST_IMAGE" --bundle "$dossier"
           images=$(docker compose -f "$dossier/compose.yaml" config --images)
           test "$images" = "$REFERENCE_IMAGE@$DIGEST_IMAGE"
-          gh release upload "$GITHUB_REF_NAME" \
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             "$dossier/compose.yaml" \
             "$dossier/compose.fichiers.yaml" \
             "$dossier/iportail.env.exemple" \
@@ -153,3 +158,14 @@ jobs:
           docker buildx imagetools create --tag "$REFERENCE_IMAGE:latest" "$REFERENCE_IMAGE@$DIGEST_IMAGE"
           docker buildx imagetools inspect "$REFERENCE_IMAGE:latest" > "$RUNNER_TEMP/index-latest.txt"
           test "$(awk '/^Digest:/ { print $2; exit }' "$RUNNER_TEMP/index-latest.txt")" = "$DIGEST_IMAGE"
+  publication:
+    name: Publier la release
+    needs: promotion
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Publier la release préparée
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest

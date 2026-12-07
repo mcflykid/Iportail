@@ -133,5 +133,5 @@ try {
 } finally {
   await chrome?.fermer();
   if (serveur.listening) await new Promise((resolve) => serveur.close(resolve));
-  if (profil) await rm(profil, { recursive: true, force: true });
+  if (profil) await rm(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

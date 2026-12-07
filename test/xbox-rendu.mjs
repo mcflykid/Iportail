@@ -199,5 +199,5 @@ try {
 } catch (e) { console.error(e); process.exitCode = 1; } finally {
   await application.arreterModules();
   await new Promise(ok => { application.admin.close(ok); application.admin.closeAllConnections(); });
-  await rm(dossier, { recursive: true, force: true });
+  await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

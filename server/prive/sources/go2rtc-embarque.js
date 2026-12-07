@@ -1,3 +1,4 @@
+import { reunirSignaux } from '../../sources/annulation.js';
 import { epinglerDestination, origineAutorisee } from './destinations.js';
 import { surFermetureReponse } from '../../securite.js';
 // Relais vidéo enfant, attaché à la boucle locale du conteneur.
@@ -212,7 +213,7 @@ export function creerRelaisEmbarque(processus, cameras, { spectateur, maintenant
     const retirerAnnulation=surFermetureReponse(res,arreter);
     enCours++;
     try {
-      const r=await processus.demander(chemin.pathname+chemin.search,AbortSignal.any([controle.signal,AbortSignal.timeout(3800)]));
+      const r=await processus.demander(chemin.pathname+chemin.search,reunirSignaux([controle.signal,AbortSignal.timeout(3800)]));
       const mime=(r.headers.get('content-type')??'').split(';')[0].trim().toLowerCase();
       const texte=fichier.endsWith('.m3u8'), limite=texte?65536:TAILLE;
       if(r.status!==200 || !type.includes(mime) || Number(r.headers.get('content-length'))>limite) {

@@ -1,3 +1,4 @@
+import { reunirSignaux } from '../../server/sources/annulation.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { confirmerAssociation, dissocierCompte, etatDissociation } from '../../server/stockage/dissociation-atelier3d.js';
 import { cheminsDonnees } from '../../server/chemins-donnees.js';
@@ -151,7 +152,7 @@ async function relayerFichier(socketPath, path, res, original = false) {
   const annuler = () => interruption.abort();
   const retirerAnnulation = surFermetureReponse(res, annuler);
   try {
-    const signal = AbortSignal.any([interruption.signal, AbortSignal.timeout(95_000)]);
+    const signal = reunirSignaux([interruption.signal, AbortSignal.timeout(95_000)]);
     const transfert = await new Promise((ok, echec) => {
       request({ socketPath, path, method: 'GET', signal }, ok).on('error', echec).end();
     });
@@ -190,7 +191,7 @@ async function relayerEnvoi(socketPath, req, res, nom, taille, chemin = '/' + EN
   const annuler = () => interruption.abort();
   const retirerAnnulation = surFermetureReponse(res, annuler);
   try {
-    const signal = AbortSignal.any([interruption.signal, AbortSignal.timeout(185_000)]);
+    const signal = reunirSignaux([interruption.signal, AbortSignal.timeout(185_000)]);
     const envoi = request({ socketPath, path: chemin, method: 'POST', signal, headers: {
       'Content-Length': taille, 'Content-Type': 'application/octet-stream',
       'X-Atelier-Fichier': encodeURIComponent(nom),

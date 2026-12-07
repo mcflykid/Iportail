@@ -53,7 +53,7 @@ test('la fixture Notifications peuple aujourd’hui et hier, même à 00 h 01 à
     await t.test(heure, async (t) => {
       const maintenant = Date.parse(`2026-12-04T${heure}:00+01:00`);
       const dossier = await mkdtemp(join(tmpdir(), 'notifications-fixture-'));
-      t.after(() => rm(dossier, { recursive: true, force: true }));
+      t.after(() => rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
       semer(dossier, maintenant);
       const db = new DatabaseSync(join(dossier, 'supervision.sqlite'));
       try {
@@ -85,7 +85,7 @@ test('l’app Notifications tient sur un écran en tablette et bureau, et se par
     await navigateur?.fermer();
     await app.arreterModules?.();
     await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); });
-    await rm(dossier, { recursive: true, force: true });
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
   const origine = 'http://127.0.0.1:' + app.admin.address().port;
   navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
@@ -238,7 +238,7 @@ for (const verrou of [false, true]) {
         await navigateur?.fermer();
         await app.arreterModules?.();
         await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); });
-        await rm(dossier, { recursive: true, force: true });
+        await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       });
       const origine = 'http://127.0.0.1:' + app.admin.address().port;
       navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
@@ -288,7 +288,7 @@ for (const desactivee of [false, true]) {
       await navigateur?.fermer();
       await app.arreterModules?.();
       await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); });
-      await rm(dossier, { recursive: true, force: true });
+      await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     });
     const origine = 'http://127.0.0.1:' + app.admin.address().port;
     navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);

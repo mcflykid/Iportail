@@ -5,6 +5,7 @@ services:
     volumes:
       - docker-lecture:/docker-lecture:ro
   proxy-docker:
+    restart: unless-stopped
     build: .
     command: ["node", "server/docker-proxy.js"]
     user: "1000:1000"

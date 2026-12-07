@@ -256,5 +256,5 @@ document.querySelector('#resultat').textContent = erreurs.length ? JSON.stringif
   assert.equal(resultat, 'OK', resultat);
   console.log('Atelier · 96 rendus de services (62 et 72 px, clair et sombre), options et pannes isolées.');
 } finally {
-  await rm(dossier, { recursive: true, force: true });
+  await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

@@ -373,8 +373,10 @@ test('la Boutique propose les formats prévus et une disposition ancienne conser
     for (const [nom, formats] of Object.entries({ ...FORMATS_SERVICES, 'prive-machines': FORMATS_MACHINES })) {
       const fiche = catalogue.find(({ id }) => id === nom);
       assert.deepEqual(fiche.tailles, formats);
-      assert.ok(fiche.apercuRiche);
+      if (nom !== 'plex') assert.ok(fiche.apercuRiche);
     }
+    assert.ok(catalogue.find(({ id }) => id === 'cloudflared').tailles.some(([w, h]) => w === 2 && h === 2));
+    assert.deepEqual(catalogue.find(({ id }) => id === 'plex').tailles, [[4, 2], [2, 2]]);
     const sonarr = catalogue.find(({ id }) => id === 'sonarr').apercuRiche;
     assert.deepEqual(sonarr.compteurs, [['Recherché', 7], ['Manquant', 12], ['En attente', 2], ['Séries', 87]]);
     assert.ok(['cpu', 'memoire', 'rx', 'tx'].every((champ) => Number.isFinite(sonarr.conteneur[champ])));

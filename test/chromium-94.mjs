@@ -32,6 +32,11 @@ export async function avecChromium(executable, profil, recette, delai = 4000) {
       else commande.resolve(result);
     }
   });
+  // Sous Linux, l’arrêt d’un navigateur qui n’a pas tout lu réinitialise le tube (ECONNRESET). Les commandes
+  // encore en attente reçoivent l’erreur ; après un « Délai Chromium », il n’en reste aucune et ce message est conservé.
+  for (const tube of [chrome.stdio[3], chrome.stdio[4]]) tube.on('error', (erreur) => {
+    for (const commande of commandes.values()) commande.reject(erreur);
+  });
   const appeler = async (method, params = {}, sessionId) => {
     const reponse = Promise.withResolvers();
     const numero = ++id;

@@ -50,7 +50,7 @@ test('la reprise de session démarre pendant le chargement du bureau public', { 
     app.admin.closeAllConnections();
     if (app.admin.listening) await new Promise(resolve => app.admin.close(resolve));
     app.connexions?.fermer?.();
-    await rm(dossier, { recursive: true, force: true });
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
@@ -117,7 +117,7 @@ test('déconnexion depuis Compte et sécurité ferme uniquement la session coura
       if (serveur.listening) await new Promise((resolve) => serveur.close(resolve));
     }
     app.connexions?.fermer?.();
-    await rm(dossier, { recursive: true, force: true });
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
@@ -243,6 +243,6 @@ test('les pages privées suivent la session et le masquage explicite', { skip: !
     app.admin.closeAllConnections();
     if (app.admin.listening) await new Promise(resolve => app.admin.close(resolve));
     app.connexions?.fermer?.();
-    await rm(dossier, { recursive: true, force: true });
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

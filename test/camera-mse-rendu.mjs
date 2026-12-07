@@ -64,4 +64,4 @@ try {
     assert.equal(resultat, 'OK');
     console.log('Chromium · MP4 H.264 et AAC décodé via MSE, lecture muette et fermeture.');
   }
-} finally { await rm(dossier, { recursive: true, force: true }); }
+} finally { await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }

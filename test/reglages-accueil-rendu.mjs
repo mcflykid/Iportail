@@ -178,5 +178,5 @@ try {
   await navigateur?.close();
   if (serveur?.listening) await new Promise(resolve => serveur.close(resolve));
   await app?.supervision.arreter();
-  await rm(dossier, { recursive: true, force: true });
+  await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

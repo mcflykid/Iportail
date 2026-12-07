@@ -107,6 +107,24 @@ Contrôlez ensuite `/health` à l’adresse d’origine du canal et le diagnosti
 
 Pour retirer une instance sans effacer ses données, utilisez `down` sans option de suppression de volumes. Pour une suppression définitive, sauvegardez et vérifiez d’abord le volume du canal, puis identifiez son nom exact avec `docker volume inspect` avant de le retirer volontairement.
 
+## Fichiers Compose
+
+Cette liste concerne un clone du dépôt. Une version publiée fournit son propre `compose.yaml`, où ces options s’activent en retirant un préfixe (voir le [guide d’installation](installation.md)).
+
+| Fichier | À quoi il sert | Utilisation |
+|---|---|---|
+| `compose.yaml` | Construction locale depuis les sources, base par défaut. | `docker compose up --build -d` |
+| `compose.image.yaml` | Base qui démarre une image existante, désignée par `IPORTAIL_IMAGE`. | `-f compose.image.yaml` |
+| `compose.https.yaml` | Profil autonome : HTTPS local avec Caddy. Il s’utilise seul. | `-f compose.https.yaml` |
+| `compose.domaine.yaml` | HTTPS sur un nom de domaine (`IPORTAIL_DOMAINE`). | `-f compose.image.yaml -f compose.domaine.yaml` |
+| `compose.fichiers.yaml` | Dossier partagé de l’app Fichiers (`IPORTAIL_DOSSIER_FICHIERS`). | `-f compose.image.yaml -f compose.fichiers.yaml` |
+| `compose.reseau-media.yaml` | Rejoint un réseau Docker existant (`IPORTAIL_RESEAU_MEDIA`). | `-f compose.image.yaml -f compose.reseau-media.yaml` |
+| `compose.docker.yaml` | Lecture des conteneurs par un proxy restreint (`DOCKER_SOCKET_GID`). Le proxy se construit depuis les sources. | `-f compose.yaml -f compose.docker.yaml` |
+| `compose.supervision-hote.yaml` | Mesures d’un hôte Linux, en lecture seule. | `-f compose.image.yaml -f compose.supervision-hote.yaml` |
+| `compose.restauration.yaml` | Retour sur un volume restauré (`PORTAIL_VOLUME_RESTAURE`). | Voir la procédure de retour de ce guide. |
+| `compose.rangement-v1.yaml` | Essai du nouveau rangement des données. | Voir [la migration du volume](migration-volume.md). |
+| `compose.canaux.yaml` | Réservé au lanceur `outils/iportail-compose.sh`. | Aucune utilisation directe. |
+
 ## Distribution et vérifications à la demande
 
 Pour préparer la qualification sur des hôtes natifs amd64 et arm64, renseignez le tag stable et le SHA complet du candidat dans les variables `TAG_STABLE` et `SHA_GIT`, puis générez le plan.

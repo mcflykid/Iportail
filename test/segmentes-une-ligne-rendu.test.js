@@ -35,7 +35,7 @@ test('les contrôles segmentés restent sur une ligne', { skip: !chromium }, asy
     await navigateur?.fermer();
     await app.arreterModules?.();
     await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); });
-    await rm(dossier, { recursive: true, force: true });
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
   const origine = 'http://127.0.0.1:' + app.admin.address().port;
   navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
