@@ -32,7 +32,9 @@ async function verifierEtat(navigateur, avecSalon) {
       if (url.origin !== origine) return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
       const headers = await req.allHeaders();
       const { statut, entetes, corps } = await viaMemoire(app.admin, url.pathname + url.search, {
-        method: req.method(), headers: { ...headers, host: url.host }, body: req.postDataBuffer() ?? undefined,
+        method: req.method(),
+        // WebKit ne transmet pas toujours le cookie d’une requête interceptée : la session de recette est reposée ici.
+        headers: { ...headers, cookie: app.auth.nomCookie + '=' + session.jeton, host: url.host }, body: req.postDataBuffer() ?? undefined,
       });
       delete entetes.connection;
       delete entetes['transfer-encoding'];
@@ -46,7 +48,8 @@ async function verifierEtat(navigateur, avecSalon) {
       for (const colorScheme of ['light', 'dark']) {
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ colorScheme });
-        await page.goto(origine + '/admin/');
+        // Connecté, /admin/ redirige vers l’accueil ; WebKit ne sait pas rejouer une redirection interceptée.
+        await page.goto(origine + '/');
         await page.locator('#dock [data-systeme="reglages"]').click();
         await page.locator('#reglages [data-destination="notifications"]').first().click();
         const panneau = page.locator('#reglages .ios-detail-contenu');
