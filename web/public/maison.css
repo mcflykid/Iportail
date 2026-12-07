@@ -173,10 +173,6 @@ button.maison-lumiere-corps { border-radius: 10px; }
 .maison-mesure h2 { margin: 0 0 10px; font-size: calc(0.9375rem * var(--echelle-titres, .92)); }
 .maison-mesure strong { font-size: 25px; font-variant-numeric: tabular-nums; }
 .maison-mesure :is(p, details) { font-size: 13px; }
-.maison-barres { width: 100%; max-height: 135px; display: block; color: #945309; fill: currentColor; margin-block: 10px 4px; }
-body.sombre .maison-barres,
-body[data-icones="sombre"] :where(#pages) .maison-barres { color: #ffbd55; }
-.maison-axe-energie { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; margin-bottom: 8px; }
 .maison-choix-energie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 .maison-choix-energie select { max-width: 100%; font: inherit; color: inherit; background: var(--fond-carte, #fff); padding: 6px; border-radius: 8px; }
 @media (max-width: 360px) {

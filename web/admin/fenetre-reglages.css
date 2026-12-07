@@ -330,9 +330,6 @@ body:is(.transparence-reduite, .contraste) .ios-verre-apercu {
 .ios-mouvement-apercu { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 16px; }
 .ios-mouvement-pastille { width: 18px; height: 18px; border-radius: 8px; background: var(--reg-accent); }
 .ios-mouvement-apercu button { border: 1px solid var(--reg-secondaire); background: var(--reg-carte); padding: 6px 10px; border-radius: 10px; }
-[data-volume='systeme'] { --disque: #2b70b7; }
-[data-volume='data'] { --disque: #2b886f; }
-[data-volume='home'] { --disque: #a36624; }
 body:is(.transparence-reduite,.contraste) .ios-fenetre .ios-retour { backdrop-filter: none; }
 @media (max-width: 760px) {
   .ios-fenetre .ios-barre { padding-inline: 12px; }
@@ -762,12 +759,12 @@ body.sombre .ios-feuille-actions {
 .ios-feuille-actions button:focus-visible { outline: 2px solid var(--action-accent); outline-offset: -2px; }
 .ios-feuille-acces h1 { margin-bottom: 16px; }
 .ios-acces-commandes { display: grid; gap: 12px; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
-.ios-acces-commandes :is(input, select), .ios-acces-reveler input {
+.ios-acces-commandes :is(input, select) {
   box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px;
   border: 1px solid var(--action-note); border-radius: 12px;
   background: var(--action-carte); color: var(--action-encre); font: inherit;
 }
-.ios-acces-commandes :is(input, select):focus-visible, .ios-acces-reveler input:focus-visible { outline: 2px solid var(--action-accent); }
+.ios-acces-commandes :is(input, select):focus-visible { outline: 2px solid var(--action-accent); }
 .ios-feuille-acces .ios-acces-erreur { margin: 0; color: var(--action-rouge); }
 .ios-acces-erreur:empty { display: none; }
 .ios-acces-boutons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -980,11 +977,6 @@ body.sombre .ios-groupe-notifications .ios-notif-supprimer { color: #ff7b72; }
 body .ios-fenetre .ios-liste-col .ios-ligne { min-height: 44px; border-radius: 22px; }
 body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 .ios-acces-cles { display: grid; gap: 6px; margin-top: 8px; } .ios-acces-cles .ios-pied { margin: 0; }
-/* « Afficher la clé actuelle… » sous la feuille d'une clé (26/11/2026) : lien discret comme « Effacer », champs du même style. */
-.ios-acces-reveler { display: grid; gap: 8px; margin-top: 12px; }
-.ios-acces-reveler form { display: grid; gap: 12px; }
-.ios-feuille-acces .ios-acces-afficher { background: transparent; justify-self: center; }
-.ios-acces-reveler .ios-pied { margin: 0; text-align: center; }
 /* Réglages dans le portail : c'est la largeur réelle de la fenêtre (requête de conteneur) qui décide entre « deux colonnes »
    et « pile iPhone », jamais la largeur de l'écran. En portrait réduit (page zoomée), l'écran mesure 699 px mais la fenêtre plus
    de 760 px CSS : la règle d’écran cachait la colonne de droite d'une fenêtre à deux colonnes (colonne vide, vu le 26/11/2026). */
@@ -1069,16 +1061,6 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 }
 .journal-fiche dt { color: var(--reg-secondaire); }
 .journal-fiche dd { text-align: end; min-width: 0; }
-
-.ios-atelier-notifications { display: grid; gap: 16px; }
-.ios-atelier-notifications section { padding: 14px 16px; border-radius: 14px; background: var(--ios-carte, var(--verre-clair)); }
-.ios-atelier-notifications h3 { margin: 0; font-size: 1em; }
-.ios-atelier-notifications [role="status"] { margin: 4px 0 10px; }
-.ios-atelier-champs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; width: 100%; min-width: 0; padding: 0; border: 0; }
-.ios-atelier-champs label { display: flex; align-items: center; gap: 8px; min-height: 36px; }
-.ios-atelier-champs label:has(input[type="password"], select) { display: grid; gap: 4px; }
-.ios-fenetre .ios-atelier-champs input[type="checkbox"] { width: 20px; min-height: 20px; height: 20px; flex: none; }
-.ios-atelier-champs select { min-width: 0; max-width: 100%; min-height: 38px; font: inherit; }
 
 /* Largeur compacte (pile iPhone) : la liste des catégories devient une liste à groupes, cartes arrondies sur fond de page, comme dans
    Réglages iOS. En largeur confortable on garde le menu latéral à plat de l'iPad (lignes de 44 pt, décision du 25 novembre 2026). */

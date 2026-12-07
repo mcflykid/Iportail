@@ -12,14 +12,24 @@
       "rayons": 1
     },
     "admin/editeur.css": {
-      "couleurs": 209,
+      "couleurs": 207,
       "flous": 0,
       "rayons": 54
     },
     "admin/fenetre-reglages.css": {
-      "couleurs": 238,
+      "couleurs": 230,
       "flous": 1,
-      "rayons": 76
+      "rayons": 72
+    },
+    "admin/nouveautes-connexion.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
+    "public/activite-accueil.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
     },
     "public/app-source.css": {
       "couleurs": 14,
@@ -52,9 +62,9 @@
       "rayons": 0
     },
     "public/maison.css": {
-      "couleurs": 152,
+      "couleurs": 140,
       "flous": 1,
-      "rayons": 29
+      "rayons": 27
     },
     "public/partage.css": {
       "couleurs": 18,
@@ -62,7 +72,7 @@
       "rayons": 5
     },
     "public/style.css": {
-      "couleurs": 943,
+      "couleurs": 927,
       "flous": 7,
       "rayons": 178
     },

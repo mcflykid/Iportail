@@ -649,8 +649,6 @@ body.verre-renforce {
   --force-verre: .55;
   /* Intensité du verre : 0 % = presque opaque et peu flou ; 100 % = très transparent et très flou (l'effet se voit nettement). */
   --flou-verre-large: calc(var(--verre-min-surface) + var(--verre-plage-surface) * var(--force-verre));
-  --flou-verre-fin: calc(1px + 3px * var(--force-verre));
-  --reflet-verre: rgb(255 255 255 / calc(.16 + .28 * var(--force-verre)));
   --verre-ton: rgb(245 249 255 / calc(.9 - .5 * var(--force-verre)));
 }
 body.sombre.verre-renforce { --verre-ton: rgb(27 29 38 / calc(.9 - .48 * var(--force-verre))); }
@@ -1704,7 +1702,6 @@ body:is(.transparence-reduite, .contraste) .bibliotheque :is(.biblio-recherche, 
 /* Les deux préférences de mouvement convergent vers la même classe. Les entrées
    et sorties ci-dessous ne font varier que l’opacité. */
 @keyframes nexus-fondu-entree { from { opacity: 0; } to { opacity: 1; } }
-@keyframes nexus-fondu-sortie { from { opacity: 1; } to { opacity: 0; } }
 body:not(.reduire-animations).entree .page:first-child .element {
   animation-duration: .36s;
   animation-delay: min(calc(var(--i, 0) * 30ms), .24s);
