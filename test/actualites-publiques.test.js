@@ -214,3 +214,24 @@ test('la collecte des miniatures exige une adresse publique, refuse les redirect
     assert.equal(await telechargerMiniature(url, { resoudre, requete: async () => ({ statut: 200, type, octets }) }), null);
   }
 });
+
+test('#744 : une photo de 2 Mio ou un type déclaré approximatif restent acceptés si les octets sont bien une image', async () => {
+  const url = 'https://images.example/une';
+  const resoudre = async () => [{ address: '8.8.8.8', family: 4 }];
+  const jpeg = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(2 * 1024 * 1024)]);
+  const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(40)]);
+  // Le faux transport applique la liste de types et la taille maximale que le téléchargement lui demande.
+  const servir = (type, octets) => async (_, options) => {
+    if (!options.types.has(type)) throw new Error('type refusé');
+    return { statut: 200, type, octets };
+  };
+  assert.ok(TAILLE_IMAGE >= 3 * 1024 * 1024);
+  assert.deepEqual(await telechargerMiniature(url, { resoudre, requete: servir('image/jpeg', jpeg) }), { type: 'image/jpeg', octets: jpeg });
+  assert.equal((await telechargerMiniature(url, { resoudre, requete: servir('image/jpg', jpeg) }))?.type, 'image/jpeg');
+  assert.equal((await telechargerMiniature(url, { resoudre, requete: servir('application/octet-stream', png) }))?.type, 'image/png');
+  assert.equal((await telechargerMiniature(url, { resoudre, requete: servir('binary/octet-stream', png) }))?.type, 'image/png');
+  // Le type déclaré ne suffit jamais : des octets qui ne sont pas une image restent refusés.
+  assert.equal(await telechargerMiniature(url, { resoudre, requete: servir('application/octet-stream', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')) }), null);
+  assert.equal((await telechargerMiniature(url, { resoudre, requete: servir('image/jpeg', png) }))?.type, 'image/png');
+  await assert.rejects(telechargerMiniature(url, { resoudre, requete: servir('text/html', png) }));
+});

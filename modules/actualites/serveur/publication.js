@@ -2,13 +2,16 @@ import { noterReleve } from '../../../server/releve.js';
 import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { illustrationsAnnoncees } from './entete-html.js';
 import { createHash, randomBytes } from 'node:crypto';
-import { imageValide, logoValide, urlPublique, verifierHotePublic } from './reseau.js';
+import { imageValide, logoValide, TAILLE_IMAGE, urlPublique, verifierHotePublic } from './reseau.js';
 import { LONGUEUR_RESUME, normaliserRecherche, termeRecherche } from './recherche.js';
 
 const DUREE = CADENCES.actualites;
 const AGE_MAX_LISTE = 10 * 60_000;   // au-delà, une liste expirée n'est plus servie pendant sa reconstruction (#493)
 const LIMITE_ARTICLES = 12;
-const LIMITE_IMAGES = 60; // Deux pages de 30 cartes, au plus 30 Mio de miniatures.
+const LIMITE_IMAGES = 60; // Deux pages de 30 cartes.
+// Mémoire des miniatures bornée en octets : une image peut peser 3 Mio, mais la plupart pèsent moins de 300 Kio.
+const BUDGET_IMAGES = 32 * 1024 * 1024;
+const BUDGET_IMAGES_PRIVEES = 16 * 1024 * 1024;
 const DUREE_IMAGE = 35 * 60_000;
 
 export const actualitesDemo = {
@@ -256,6 +259,19 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
     table.set(cle, valeur);
   }
 
+  // Retire les plus anciennes images jusqu’à respecter le nombre et le budget en octets.
+  function memoriserImage(table, cle, valeur, maximum, budget) {
+    table.delete(cle);
+    let total = valeur.image.octets.length;
+    for (const { image } of table.values()) total += image.octets.length;
+    for (const [ancienne, { image }] of table) {
+      if (table.size < maximum && total <= budget) break;
+      total -= image.octets.length;
+      table.delete(ancienne);
+    }
+    table.set(cle, valeur);
+  }
+
   async function chargerArticle(article, annulation, prive = false) {
     const cle = article.image || article.lien;
     if (!cle || annulation.aborted) return null;
@@ -292,7 +308,8 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
       }
       if (annulation.aborted) return null;
       if (image) {
-        memoriser(prive ? archivesPrivees : miniatures, cle, { id: randomBytes(12).toString('hex'), image, expire: horloge() + DUREE_IMAGE }, prive ? 30 : LIMITE_IMAGES);
+        memoriserImage(prive ? archivesPrivees : miniatures, cle, { id: randomBytes(12).toString('hex'), image, expire: horloge() + DUREE_IMAGE },
+          prive ? 30 : LIMITE_IMAGES, prive ? BUDGET_IMAGES_PRIVEES : BUDGET_IMAGES);
       } else memoriser(echecs, cle, horloge() + 15 * 60_000, 512);
       return image;
     })().finally(() => lectures.delete(lectureCle));
@@ -321,7 +338,9 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
   async function collecterImages(annulation) {
     for (const [cle, image] of miniatures) if (image.expire <= horloge()) miniatures.delete(cle);
     const articles = base.candidatsPublics().articles.filter(a => a.image || a.lien).slice(0, LIMITE_IMAGES);
-    for (let i = 0; i < articles.length && !annulation.aborted; i += 4)
+    // Les articles vont du plus récent au plus ancien : on s’arrête avant que le budget chasse les premières images.
+    const octets = () => [...miniatures.values()].reduce((total, { image }) => total + image.octets.length, 0);
+    for (let i = 0; i < articles.length && !annulation.aborted && octets() + 4 * TAILLE_IMAGE <= BUDGET_IMAGES; i += 4)
       await Promise.all(articles.slice(i, i + 4).map(a => chargerArticle(a, annulation)));
     invalider();
   }

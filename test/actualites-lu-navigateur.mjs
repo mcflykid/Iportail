@@ -16,16 +16,20 @@ const captures = process.env.CAPTURES_ACTUALITES;
 // Une image claire et une sombre : la pastille et le bouton doivent rester lisibles sur les deux.
 const images = {
   ['c'.repeat(24)]: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#f4f1ea"/><circle cx="250" cy="40" r="26" fill="#ffe9a8"/></svg>',
+  // Logo d’une chaîne fictive, pour les cartes dont le flux ne fournit aucune image.
+  ['e'.repeat(24)]: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="14" fill="#fff"/><path d="M14 46V18h10l8 14 8-14h10v28h-8V31l-10 16-10-16v15z" fill="#1d3557"/></svg>',
   ['d'.repeat(24)]: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#20262e"/><circle cx="60" cy="40" r="24" fill="#3c4652"/></svg>',
 };
 const date = new Date(Date.now() - 3600_000).toISOString();
 const titres = ['Le marché couvert rouvre ses portes au printemps', 'Une nouvelle piste cyclable relie les deux rives',
   'La bibliothèque prolonge ses horaires d’été', 'Concert gratuit samedi au jardin public', 'Le club local remporte la coupe régionale',
   'Travaux de nuit sur la ligne de tramway'];
+// Les deux derniers articles n’ont pas d’image : l’un garde le logo de sa chaîne, l’autre l’initiale.
 const initiaux = () => titres.map((titre, index) => ({
-  id: 'article-' + index, titre, source: 'Journal fictif', sourceId: 1, date, lu: index % 3 === 1, favori: false, archive: false,
+  id: 'article-' + index, titre, source: index === 4 ? 'Revue fictive' : 'Journal fictif', sourceId: index === 4 ? 2 : 1, date,
+  lu: index % 3 === 1, favori: false, archive: false,
   texte: 'Texte fictif de l’article.', lien: 'https://journal.example/articles/' + index,
-  imageId: index % 2 ? 'c'.repeat(24) : 'd'.repeat(24),
+  imageId: index >= 4 ? undefined : index % 2 ? 'c'.repeat(24) : 'd'.repeat(24),
 }));
 
 const navigateur = await playwright[moteur].launch(moteur === 'chromium'
@@ -51,7 +55,7 @@ try {
             <link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css">
             <link rel="stylesheet" href="/app/apps-apparence.css"><body class="${theme === 'dark' ? 'sombre' : ''}"></body>` });
           if (chemin === api + 'articles') return route.fulfill({ json: { configure: true, categories: [], suivante: false,
-            sources: [{ id: 1, titre: 'Journal fictif', categorie: '' }], articles, nonLus: articles.filter((a) => !a.lu).length,
+            sources: [{ id: 1, titre: 'Journal fictif', categorie: '' }, { id: 2, titre: 'Revue fictive', categorie: '', logoId: 'e'.repeat(24) }], articles, nonLus: articles.filter((a) => !a.lu).length,
             nonLusSelection: articles.filter((a) => !a.lu).length } });
           if (chemin === api + 'compteur') return route.fulfill({ json: { nonLus: articles.filter((a) => !a.lu).length } });
           if (chemin === api + 'vues') return route.fulfill({ json: { vues: [] } });
@@ -97,6 +101,16 @@ try {
         assert.ok(pastille.x - carte.x <= 12 && pastille.y - carte.y <= 12, 'la pastille est dans le coin haut gauche');
         assert.ok(pastille.height <= 24 && pastille.width <= 48, 'la pastille reste discrète');
 
+        // Sans image dans le flux, la carte garde un visuel plein : logo de la chaîne ou initiale sur sa teinte, jamais un trou.
+        for (const [id, attendu] of [['article-4', 'logo'], ['article-5', 'initiale']]) {
+          const visuel = app.locator(`[data-article="${id}"] .actualites-visuel`);
+          const etat = await visuel.evaluate((n) => ({ hauteur: n.getBoundingClientRect().height, fond: getComputedStyle(n).backgroundImage,
+            logo: n.querySelector('img.actualites-logo')?.naturalWidth ?? 0, photo: n.querySelectorAll('img:not(.actualites-logo)').length, texte: n.textContent }));
+          assert.ok(etat.hauteur > 80 && /gradient/.test(etat.fond) && etat.photo === 0, id + ' : visuel teinté sans photo');
+          if (attendu === 'logo') assert.ok(etat.logo > 0, 'le logo de la chaîne remplace la photo');
+          else assert.equal(etat.texte, 'J');
+        }
+
         // 2. Le bouton « ⋯ » montre un carré de 28 px, mais répond sur 44 × 44 px sans dépasser la carte.
         for (const id of ['article-0', 'article-1']) {
           const actions = app.locator(`[data-actions-article="${id}"]`);
@@ -133,6 +147,9 @@ try {
         if (captures) {
           await app.locator('.actualites-contenu').evaluate((n) => { n.scrollTop = 0; });
           await page.screenshot({ path: join(captures, `actualites-${format}-${theme}.png`) });
+          await app.locator('[data-article="article-5"]').scrollIntoViewIfNeeded();
+          await page.screenshot({ path: join(captures, `actualites-${format}-${theme}-sans-image.png`) });
+          await app.locator('.actualites-contenu').evaluate((n) => { n.scrollTop = 0; });
         }
 
         // 3. Ouvrir un article non lu l’écrit comme lu ; la liste le montre au retour.

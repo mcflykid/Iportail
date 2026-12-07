@@ -226,3 +226,51 @@ test('les pages des illustrations utilisent le lien public nettoyé, même en le
   if (fiche.imageId) await moteur.publication.imagePrivee(fiche.imageId);
   assert.deepEqual(pages, ['https://journal.example/test']);
 });
+
+// #744 : cas d’images que l’extraction manquait. Flux fictifs, une assertion par cas.
+test('l’extraction couvre les formats d’image courants des flux', () => {
+  const item = (corps, lien = 'https://journal.example/articles/une') =>
+    `<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>Journal</title>
+      <item><title>Article</title><guid>g</guid><link>${lien}</link>${corps}</item></channel></rss>`;
+  const image = (corps, lien) => lireDocumentFlux(item(corps, lien), 'https://flux.example/rss').articles[0].image;
+  const html = (balises) => `<description><![CDATA[<p>Texte</p>${balises}]]></description>`;
+  const cas = [
+    ['enclosure de type image/jpg', '<enclosure url="https://cdn.example/a?id=1" type="image/jpg" length="1"/>', 'https://cdn.example/a?id=1'],
+    ['enclosure de type image/pjpeg', '<enclosure url="https://cdn.example/b" type="image/pjpeg" length="1"/>', 'https://cdn.example/b'],
+    ['media:content sans type ni extension', '<media:content url="https://cdn.example/photo?id=3"/>', 'https://cdn.example/photo?id=3'],
+    ['itunes:image', '<itunes:image href="https://cdn.example/episode.jpg"/>', 'https://cdn.example/episode.jpg'],
+    ['srcset seul après un espace réservé', html('<img src="data:image/gif;base64,R0lGOD" srcset="https://cdn.example/s-320.jpg 320w, https://cdn.example/s-960.jpg 960w">'), 'https://cdn.example/s-320.jpg'],
+    ['data-lazy-src', html('<img data-lazy-src="https://cdn.example/paresseuse.jpg">'), 'https://cdn.example/paresseuse.jpg'],
+    ['pixel de suivi ignoré', html('<img src="https://stats.example/p.gif" width="1" height="1"><img src="https://cdn.example/vraie.jpg">'), 'https://cdn.example/vraie.jpg'],
+    ['adresse relative résolue contre le lien de l’article', html('<img src="/medias/une.jpg">'), 'https://journal.example/medias/une.jpg'],
+  ];
+  for (const [nom, corps, attendu] of cas) assert.equal(image(corps), attendu, nom);
+  // Une vidéo n’est jamais prise pour une image, et un flux sans image n’en invente pas.
+  assert.equal(image('<media:content url="https://cdn.example/clip" medium="video"/>'), undefined);
+  assert.equal(image('<enclosure url="https://cdn.example/son.mp3" type="audio/mpeg" length="1"/>'), undefined);
+  assert.equal(image(html('<p>Sans illustration</p>')), undefined);
+});
+
+test('#744 : les miniatures en mémoire restent sous 32 Mio, même avec des photos de 3 Mio', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'actualites-budget-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const maintenant = Date.UTC(2026, 10, 27);
+  const items = Array.from({ length: 14 }, (_, i) => `<item><title>Photo ${i}</title><guid>p${i}</guid>
+    <link>https://journal.example/article/${i}</link><pubDate>${new Date(maintenant - i * 60_000).toUTCString()}</pubDate>
+    <enclosure url="https://cdn.example/photo-${i}.jpg" type="image/jpeg" length="1"/></item>`).join('');
+  const lourde = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(3 * 1024 * 1024 - 8)]);
+  const moteur = creerMoteur({ dossier, horloge: () => maintenant,
+    telecharger: async (url) => ({ url, texte: `<rss version="2.0"><channel><title>Flux test</title>${items}</channel></rss>` }),
+    resoudre: async () => [{ address: '93.184.216.34', family: 4 }],
+    telechargerImage: async () => ({ type: 'image/jpeg', octets: lourde }),
+    telechargerLogo: async () => null,
+  });
+  moteur.abonner([{ url: 'https://journal.example/rss', titre: 'Flux test', categorie: '' }]);
+  await moteur.collecter();
+  const { articles } = await moteur.publication.lister(true);
+  const gardees = articles.filter((a) => a.imageId && moteur.publication.image(a.imageId));
+  assert.ok(gardees.length >= 8 && gardees.length * lourde.length <= 32 * 1024 * 1024, `${gardees.length} miniatures gardées`);
+  // Les plus récentes restent disponibles : la plus ancienne image chargée est retirée la première.
+  assert.ok(moteur.publication.image(articles[0].imageId));
+  moteur.arreter();
+});
