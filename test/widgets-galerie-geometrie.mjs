@@ -51,7 +51,6 @@ function temoin(groupe, nom, format, type) {
     return { selecteur: prevision, texte: nom === 'Conditions actuelles' ? '17°' : undefined, pied: false };
   }
   if (groupe === 'Disques') {
-    if (nom === 'Disques Synology') return { selecteur: '.synology-baies .baie.attention', pied: true };
     return format === '2×2'
       ? { selecteur: '.baies strong', texte: '7 / 8', pied: true }
       : { selecteur: '.baies .baie:nth-child(8)', pied: true };
