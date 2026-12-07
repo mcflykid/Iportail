@@ -13,79 +13,127 @@ const digest = 'sha256:' + 'a'.repeat(64);
 
 const sauterCompose = composePresent || process.env.IPORTAIL_EXIGER_COMPOSE === '1' ? false : 'Docker Compose requis.';
 
-test('la release fournit le Compose standard et le raccordement optionnel Fichiers', async t => {
+const FICHIERS_RELEASE = ['compose.docker.yaml', 'compose.domaine.yaml', 'compose.fichiers.yaml', 'compose.reseau-media.yaml',
+  'compose.supervision-hote.yaml', 'compose.yaml', 'iportail.env.exemple'];
+// Chaque option s’active par une variable du .env, qui ajoute son fichier complémentaire à COMPOSE_FILE.
+const OPTIONS = [
+  ['DOCKER_SOCKET_GID', '42', 'compose.docker.yaml'],
+  ['IPORTAIL_DOMAINE', 'portail.example.test', 'compose.domaine.yaml'],
+  ['IPORTAIL_RESEAU_MEDIA', 'reseau-recette', 'compose.reseau-media.yaml'],
+  ['IPORTAIL_MESURES_HOTE', '1', 'compose.supervision-hote.yaml'],
+  ['IPORTAIL_DOSSIER_FICHIERS', '/srv/partage-fictif', 'compose.fichiers.yaml'],
+];
+
+async function produireLot(t) {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-compose-release-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
-  const produire = (...args) => spawnSync(process.execPath, [outil.pathname, image, digest, ...args], { encoding: 'utf8' });
-  const lot = produire('--bundle', dossier);
+  const lot = spawnSync(process.execPath, [outil.pathname, image, digest, '--bundle', dossier], { encoding: 'utf8' });
   assert.equal(lot.status, 0, lot.stderr);
-  assert.deepEqual(await readdir(dossier), ['compose.fichiers.yaml', 'compose.yaml', 'iportail.env.exemple']);
+  return dossier;
+}
+
+test('la release fournit le Compose standard et un fichier complémentaire par option', async t => {
+  const dossier = await produireLot(t);
+  assert.deepEqual((await readdir(dossier)).sort(), FICHIERS_RELEASE);
   const compose = await readFile(join(dossier, 'compose.yaml'), 'utf8');
-  const standard = produire();
+  const standard = spawnSync(process.execPath, [outil.pathname, image, digest], { encoding: 'utf8' });
   assert.equal(standard.status, 0, standard.stderr);
   assert.equal(standard.stdout, compose);
-  assert.equal(compose.split(image + '@' + digest).length - 1, 2);
-  assert.doesNotMatch(compose, /IPORTAIL_IMAGE|^\s*build:/m);
+  assert.equal(compose.split(image + '@' + digest).length - 1, 1);
   assert.match(compose, /^      IPORTAIL_CANAL: stable$/m);
+  // Plus aucune option à décommenter : le fichier de base reste intact d’une version à l’autre.
+  assert.doesNotMatch(compose, /^# (DOCKER|HTTPS|MEDIA|HOTE) /m);
   const fragment = await readFile(join(dossier, 'compose.fichiers.yaml'), 'utf8');
   assert.match(fragment, /FICHIERS_RACINE: \/fichiers/);
   assert.match(fragment, /source: \$\{IPORTAIL_DOSSIER_FICHIERS:\?/);
   assert.match(fragment, /create_host_path: false/);
-  assert.doesNotMatch(fragment, /\/Users\/|\/home\/|\/Volumes\//);
   const env = await readFile(join(dossier, 'iportail.env.exemple'), 'utf8');
-  assert.match(env, /^IPORTAIL_DOSSIER_FICHIERS=\s*$/m);
   assert.match(env, /^COMPOSE_PATH_SEPARATOR=:\s*$/m);
-  assert.match(env, /^COMPOSE_FILE=compose\.yaml\$\{IPORTAIL_DOSSIER_FICHIERS:\+\:compose\.fichiers\.yaml\}$/m);
+  const composeFile = env.match(/^COMPOSE_FILE=(.*)$/m)?.[1];
+  assert.equal(composeFile, 'compose.yaml' + OPTIONS.map(([variable, , fichier]) => `\${${variable}:+:${fichier}}`).join(''));
+  // Compose n’interpole que les variables déjà lues : COMPOSE_FILE doit suivre toutes les variables d’option.
+  const lignes = env.split('\n');
+  const rang = (motif) => lignes.findIndex((ligne) => motif.test(ligne));
+  for (const [variable] of OPTIONS) {
+    assert.ok(rang(new RegExp(`^${variable}=\\s*$`)) >= 0, variable + ' vide par défaut');
+    assert.ok(rang(new RegExp(`^${variable}=`)) < rang(/^COMPOSE_FILE=/), variable + ' avant COMPOSE_FILE');
+  }
+});
+
+test('les fichiers publiés n’ont ni construction, ni image retirée, ni chemin réel', async t => {
+  const dossier = await produireLot(t);
+  for (const nom of FICHIERS_RELEASE) {
+    const texte = await readFile(join(dossier, nom), 'utf8');
+    assert.doesNotMatch(texte, /^\s*build:/m, nom);
+    assert.doesNotMatch(texte, /iportail-release|IMAGE_IPORTAIL/, nom);
+    assert.doesNotMatch(texte, /\/Users\/|\/home\/|\/Volumes\/|\/volume\d/, nom);
+    for (const [, reference] of texte.matchAll(/^\s*image: "?([^"\s]+)"?$/gm)) {
+      // Toute image publiée est épinglée par digest : celle du portail ou Caddy.
+      assert.match(reference, /@sha256:[a-f0-9]{64}$/, nom);
+    }
+  }
+  const docker = await readFile(join(dossier, 'compose.docker.yaml'), 'utf8');
+  assert.equal(docker.split(image + '@' + digest).length - 1, 1);
+});
+
+test('le gardien Docker publié garde exactement le durcissement du dépôt', async t => {
+  const dossier = await produireLot(t);
+  const publie = await readFile(join(dossier, 'compose.docker.yaml'), 'utf8');
+  const depot = await readFile(new URL('../compose.docker.yaml', import.meta.url), 'utf8');
+  assert.equal(publie, depot.replace(/^    build: \.$/m, `    image: "${image}@${digest}"`));
+  const proxy = publie.split(/^  proxy-docker:$/m)[1].split(/^volumes:$/m)[0];
+  for (const ligne of [
+    /^    network_mode: none$/m, /^    read_only: true$/m, /^    cap_drop:\n      - ALL$/m,
+    /^    security_opt:\n      - no-new-privileges:true$/m, /^    user: "1000:1000"$/m,
+    /^    group_add:\n      - "\$\{DOCKER_SOCKET_GID:\?[^}]+\}"$/m, /^    restart: unless-stopped$/m,
+    /^      - \/var\/run\/docker\.sock:\/docker-moteur\/docker\.sock:ro$/m,
+  ]) assert.match(proxy, ligne);
+  assert.doesNotMatch(proxy, /^    (ports|networks|privileged|cap_add):/m);
+  // La socket du moteur n’est montée que dans le proxy ; le portail ne reçoit que la socket filtrée, en lecture seule.
+  assert.equal(publie.split('\n').filter((ligne) => ligne.includes('docker.sock')).length, 1);
+  const portail = publie.split(/^  proxy-docker:$/m)[0];
+  assert.match(portail, /^      - docker-lecture:\/docker-lecture:ro$/m);
+  assert.match(portail, /DOCKER_SOCKET: \/docker-lecture\/proxy\.sock/);
 });
 
 test('les deux compositions de supervision lisent le réseau de l’hôte', async t => {
-  const resultat = spawnSync(process.execPath, [outil.pathname, image, digest], { encoding: 'utf8' });
-  assert.equal(resultat.status, 0, resultat.stderr);
-  const compose = resultat.stdout;
-  const supervision = await readFile(new URL('../compose.supervision-hote.yaml', import.meta.url), 'utf8');
-  assert.match(compose, /^# HOTE\s+- \/proc\/1\/net\/dev:\/lecture\/supervision\/proc\/net\/dev:ro$/m);
+  const dossier = await produireLot(t);
+  const supervision = await readFile(join(dossier, 'compose.supervision-hote.yaml'), 'utf8');
   assert.match(supervision, /^\s+- \/proc\/1\/net\/dev:\/lecture\/supervision\/proc\/net\/dev:ro$/m);
-  assert.doesNotMatch(compose, /\/proc\/net\/dev:\/lecture\/supervision\/proc\/net\/dev:/);
   assert.doesNotMatch(supervision, /\/proc\/net\/dev:\/lecture\/supervision\/proc\/net\/dev:/);
 });
 
-test('le fichier unique garde les capacités et les restrictions de chaque combinaison de surcharges', {
+test('chaque combinaison d’options du .env donne la configuration du dépôt', {
   skip: sauterCompose,
 }, async t => {
   assert.ok(composePresent, 'Installer Docker Compose ou renseigner COMPOSE_BIN.');
-  const dossier = await mkdtemp(join(tmpdir(), 'iportail-compose-options-'));
-  t.after(() => rm(dossier, { recursive: true, force: true }));
-  const fichier = join(dossier, 'compose.yaml');
-  const options = [['HTTPS', 'domaine'], ['MEDIA', 'reseau-media'], ['DOCKER', 'docker'], ['HOTE', 'supervision-hote']];
-  const produit = spawnSync(process.execPath, [outil.pathname, image, digest], { encoding: 'utf8' });
-  assert.equal(produit.status, 0, produit.stderr);
-  function config(fichiers, variables) {
-    const resultat = lancerCompose(['--env-file', '/dev/null', '-p', 'recette', ...fichiers.flatMap(f => ['-f', f]),
-      'config', '--format', 'json'], { cwd: racine, encoding: 'utf8', env: { PATH: process.env.PATH, ...variables } });
+  const dossier = await produireLot(t);
+  const modele = await readFile(join(dossier, 'iportail.env.exemple'), 'utf8');
+  function config(fichiers, variables, cwd) {
+    // Sans fichier désigné, Compose lit le .env du dossier ; sinon, un .env éventuel du clone est ignoré.
+    const envFile = fichiers.length ? ['--env-file', '/dev/null'] : [];
+    const resultat = lancerCompose([...envFile, '-p', 'recette', ...fichiers.flatMap(f => ['-f', f]), 'config', '--format', 'json'],
+      { cwd, encoding: 'utf8', env: { PATH: process.env.PATH, ...variables } });
     assert.equal(resultat.status, 0, resultat.stderr);
     return JSON.parse(resultat.stdout);
   }
-  for (let masque = 0; masque < 1 << options.length; masque++) {
-    const choix = options.filter((_, indice) => masque & (1 << indice));
-    const variables = {};
-    let texte = produit.stdout;
-    for (const [option] of choix) {
-      texte = texte.replaceAll(new RegExp('^# ' + option + ' ', 'gm'), '');
-      if (option === 'HTTPS') variables.IPORTAIL_DOMAINE = 'portail.example.test';
-      if (option === 'MEDIA') variables.IPORTAIL_RESEAU_MEDIA = 'reseau-recette';
-      if (option === 'DOCKER') variables.DOCKER_SOCKET_GID = '42';
-    }
-    await writeFile(fichier, texte);
-    const actuel = config([fichier], variables);
-    const sources = ['compose.image.yaml', ...choix.map(([, nom]) => 'compose.' + nom + '.yaml')];
-    const attendu = config(sources, { ...variables, IPORTAIL_IMAGE: image + '@' + digest });
-    // Le proxy du dépôt est construit localement, la release réutilise l’image épinglée du portail.
+  for (let masque = 0; masque < 1 << OPTIONS.length; masque++) {
+    const choix = OPTIONS.filter((_, indice) => masque & (1 << indice));
+    let env = modele;
+    for (const [variable, valeur] of choix) env = env.replace(new RegExp(`^${variable}=$`, 'm'), `${variable}=${valeur}`);
+    await writeFile(join(dossier, '.env'), env);
+    // Parcours du README : aucune option en ligne de commande, le .env choisit les fichiers.
+    const actuel = config([], {}, dossier);
+    const variables = Object.fromEntries(choix.map(([variable, valeur]) => [variable, valeur]));
+    const attendu = config(['compose.image.yaml', ...choix.map(([, , fichier]) => fichier)],
+      { ...variables, IPORTAIL_IMAGE: image + '@' + digest }, racine);
     if (attendu.services['proxy-docker']) {
       delete attendu.services['proxy-docker'].build;
       attendu.services['proxy-docker'].image = image + '@' + digest;
     }
     attendu.services.portail.environment.IPORTAIL_CANAL = 'stable';
-    assert.deepEqual(actuel, attendu, choix.map(([nom]) => nom).join(', ') || 'standard');
+    for (const c of [actuel, attendu]) delete c.services.portail.env_file;
+    assert.deepEqual(actuel, attendu, choix.map(([variable]) => variable).join(', ') || 'standard');
   }
 });
 

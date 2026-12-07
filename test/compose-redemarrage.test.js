@@ -21,7 +21,5 @@ for (const [fichier, attendus] of Object.entries(SERVICES)) {
     for (const nom of attendus ?? Object.keys(services)) {
       assert.match(services[nom] ?? '', /^    restart: unless-stopped$/m, nom);
     }
-    // Les options en commentaire de la distribution (proxys Docker et HTTPS) en ont aussi besoin.
-    if (!attendus) assert.equal(texte.match(/^# (DOCKER|HTTPS) +restart: unless-stopped$/gm)?.length, 2);
   });
 }

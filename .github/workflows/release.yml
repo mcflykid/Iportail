@@ -128,9 +128,16 @@ jobs:
           node outils/compose-release.mjs "$REFERENCE_IMAGE" "$DIGEST_IMAGE" --bundle "$dossier"
           images=$(docker compose -f "$dossier/compose.yaml" config --images)
           test "$images" = "$REFERENCE_IMAGE@$DIGEST_IMAGE"
+          # Le gardien Docker réutilise la même image épinglée, sans construction.
+          images=$(DOCKER_SOCKET_GID=0 docker compose -f "$dossier/compose.yaml" -f "$dossier/compose.docker.yaml" config --images | sort -u)
+          test "$images" = "$REFERENCE_IMAGE@$DIGEST_IMAGE"
           gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             "$dossier/compose.yaml" \
+            "$dossier/compose.docker.yaml" \
+            "$dossier/compose.domaine.yaml" \
             "$dossier/compose.fichiers.yaml" \
+            "$dossier/compose.reseau-media.yaml" \
+            "$dossier/compose.supervision-hote.yaml" \
             "$dossier/iportail.env.exemple" \
             --clobber
 

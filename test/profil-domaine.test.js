@@ -90,12 +90,11 @@ test('le domaine HTTPS permet la connexion et rÃ©serve le bootstrap au canal opÃ
   const premier = await demarrer('premier');
   const publicPort = await portDisponible();
   const operateurPort = await portDisponible();
-  const publie = spawnSync(process.execPath, ['outils/compose-release.mjs', 'ghcr.io/exemple/iportail', 'sha256:' + 'b'.repeat(64)],
-    { cwd: racine, encoding: 'utf8' });
+  const publie = spawnSync(process.execPath, ['outils/compose-release.mjs', 'ghcr.io/exemple/iportail', 'sha256:' + 'b'.repeat(64),
+    '--bundle', tmp], { cwd: racine, encoding: 'utf8' });
   assert.equal(publie.status, 0, publie.stderr);
-  await writeFile(join(tmp, 'compose.yaml'), publie.stdout.replace(/^# HTTPS /gm, ''));
   const lireCompose = IPORTAIL_DOMAINE => lancerCompose([
-    '--env-file', '/dev/null', '-f', 'compose.yaml', 'config', '--format', 'json',
+    '--env-file', '/dev/null', '-f', 'compose.yaml', '-f', 'compose.domaine.yaml', 'config', '--format', 'json',
   ], { cwd: tmp, encoding: 'utf8', env: { PATH: process.env.PATH, IPORTAIL_DOMAINE } });
   const domaineAbsent = lireCompose('');
   assert.notEqual(domaineAbsent.status, 0);

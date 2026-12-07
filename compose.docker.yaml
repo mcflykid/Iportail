@@ -1,3 +1,5 @@
+# Lecture de Docker en lecture seule. La socket du moteur donne le contrôle complet de l’hôte :
+# elle est montée uniquement dans ce conteneur sans réseau, jamais dans le portail exposé sur le Web.
 services:
   portail:
     environment:

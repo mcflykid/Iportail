@@ -1,178 +1,33 @@
 # Démarrage standard : docker compose up -d
 # Ouvrez http://localhost:8081/admin/ sur l’hôte Docker.
-# Options : supprimez le préfixe indiqué au début de toutes ses lignes.
-#   «# HTTPS » : domaine HTTPS, définir IPORTAIL_DOMAINE dans .env.
-#   «# MEDIA » : réseau existant, définir IPORTAIL_RESEAU_MEDIA dans .env.
-#   «# DOCKER » : proxy Docker, définir DOCKER_SOCKET_GID dans .env.
-#   «# HOTE » : métriques de l’hôte Linux, montages en lecture seule.
-# Après modification : docker compose config --quiet puis docker compose up -d.
+# Options : copiez iportail.env.exemple en .env, puis renseignez la variable de l’option voulue.
+#   DOCKER_SOCKET_GID      : lecture de Docker (compose.docker.yaml).
+#   IPORTAIL_DOMAINE       : domaine HTTPS (compose.domaine.yaml).
+#   IPORTAIL_RESEAU_MEDIA  : réseau Docker existant (compose.reseau-media.yaml).
+#   IPORTAIL_MESURES_HOTE  : mesures de l’hôte Linux (compose.supervision-hote.yaml).
+# Ne modifiez pas ce fichier : il est remplacé à chaque mise à jour.
 
 services:
   portail:
     restart: unless-stopped
-    # Le bloc HTTPS remplace la publication locale et les hôtes admis.
-    <<:
-      ports:
-        - "127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}:8081"
     image: IMAGE_IPORTAIL
     mem_limit: ${PORTAIL_MEM_LIMIT:-512m}
     env_file:
       - path: ./iportail.env
         required: false
-# HTTPS     ports: []
+    ports:
+      - "127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}:8081"
     environment:
-      <<:
-        HOTES_ADMIN: "localhost:${PORTAIL_PORT_ADMIN:-8081},127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}"
       ROLE: unique
       IPORTAIL_CANAL: stable
       NODE_ENV: production
       DATA_DIR: /donnees
       PORT_ADMIN: "8081"
+      HOTES_ADMIN: "localhost:${PORTAIL_PORT_ADMIN:-8081},127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}"
       EXIGER_2FA: "1"
       ATELIER3D_COMMANDES: ${ATELIER3D_COMMANDES:-0}
-# HTTPS       HOTES_ADMIN: "${IPORTAIL_DOMAINE:?Renseigner le nom DNS HTTPS dans .env},localhost:8443"
-# HTTPS       ADMIN_PROXY_AUTORISES: "192.0.2.2"
-# HTTPS       TRUST_PROXY: "1"
-# HTTPS       PROXY_AUTORISES: "192.0.2.2"
-# HTTPS       COOKIE_SECURE: "1"
-# DOCKER       DOCKER_SOCKET: /docker-lecture/proxy.sock
-# HOTE       SUPERVISION_ACTIVE: "1"
-# HOTE       SUPERVISION_RACINE: /lecture/supervision
-# HOTE       DISQUES_SYS: /lecture/sys
     volumes:
       - donnees-portail:/donnees
-# DOCKER       - docker-lecture:/docker-lecture:ro
-# HOTE       - /proc/stat:/lecture/supervision/proc/stat:ro
-# HOTE       - /proc/meminfo:/lecture/supervision/proc/meminfo:ro
-# HOTE       - /proc/1/net/dev:/lecture/supervision/proc/net/dev:ro
-# HOTE       - /proc/diskstats:/lecture/supervision/proc/diskstats:ro
-# HOTE       - /proc/uptime:/lecture/supervision/proc/uptime:ro
-# HOTE       - /proc/loadavg:/lecture/supervision/proc/loadavg:ro
-# HOTE       - /sys/block:/lecture/sys/block:ro
-# HOTE       - /sys/class/hwmon:/lecture/sys/class/hwmon:ro
-# HOTE       - /sys/devices:/lecture/sys/devices:ro
-    networks:
-      # Compose utilise le réseau par défaut lorsque cette liste est vide.
-      <<: {}
-# MEDIA       default: {}
-# MEDIA       medias: {}
-# HTTPS       transit:
-# HTTPS       sorties:
-
-# DOCKER   proxy-docker:
-# DOCKER     restart: unless-stopped
-# DOCKER     image: IMAGE_IPORTAIL
-# DOCKER     command: ["node", "server/docker-proxy.js"]
-# DOCKER     user: "1000:1000"
-# DOCKER     group_add:
-# DOCKER       - "${DOCKER_SOCKET_GID:?Renseigner le groupe de la socket du moteur Docker}"
-# DOCKER     network_mode: none
-# DOCKER     read_only: true
-# DOCKER     cap_drop:
-# DOCKER       - ALL
-# DOCKER     security_opt:
-# DOCKER       - no-new-privileges:true
-# DOCKER     healthcheck:
-# DOCKER       test:
-# DOCKER         - CMD
-# DOCKER         - node
-# DOCKER         - -e
-# DOCKER         - "require('node:net').connect('/docker-lecture/proxy.sock').once('connect', () => process.exit(0)).once('error', () => process.exit(1))"
-# DOCKER       interval: 10s
-# DOCKER       timeout: 3s
-# DOCKER       retries: 3
-# DOCKER     volumes:
-# DOCKER       - /var/run/docker.sock:/docker-moteur/docker.sock:ro
-# DOCKER       - docker-lecture:/docker-lecture
-
-# HTTPS   proxy:
-# HTTPS     restart: unless-stopped
-# HTTPS     image: caddy:2.11.8-alpine@sha256:f6228111e5fafa1a5238258d0858e103f10599b8d1659a146e7726681a002bb9
-# HTTPS     environment:
-# HTTPS       IPORTAIL_DOMAINE: "${IPORTAIL_DOMAINE:?Renseigner le nom DNS HTTPS dans .env}"
-# HTTPS     entrypoint: ["/bin/sh", "-eu", "-c"]
-# HTTPS     command:
-# HTTPS       - |
-# HTTPS         invalide() {
-# HTTPS           printf '%s\n' 'IPORTAIL_DOMAINE doit être un nom DNS complet, sans schéma, port ni chemin.' >&2
-# HTTPS           exit 1
-# HTTPS         }
-# HTTPS         case "$$IPORTAIL_DOMAINE" in
-# HTTPS           ''|*[!A-Za-z0-9.-]*) invalide ;;
-# HTTPS         esac
-# HTTPS         [ "$${#IPORTAIL_DOMAINE}" -le 253 ] || invalide
-# HTTPS         printf '%s\n' "$$IPORTAIL_DOMAINE" |
-# HTTPS           grep -Exq '([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?' || invalide
-# HTTPS         exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
-# HTTPS     ports:
-# HTTPS       - "80:80"
-# HTTPS       - "443:443"
-# HTTPS       - "127.0.0.1:8443:8443"
-# HTTPS     read_only: true
-# HTTPS     cap_drop:
-# HTTPS       - ALL
-# HTTPS     cap_add:
-# HTTPS       - NET_BIND_SERVICE
-# HTTPS     security_opt:
-# HTTPS       - no-new-privileges:true
-# HTTPS     configs:
-# HTTPS       - source: caddy-domaine
-# HTTPS         target: /etc/caddy/Caddyfile
-# HTTPS     volumes:
-# HTTPS       - donnees-proxy:/data
-# HTTPS       - config-proxy:/config
-# HTTPS     networks:
-# HTTPS       frontal:
-# HTTPS       transit:
-# HTTPS         ipv4_address: 192.0.2.2
 
 volumes:
   donnees-portail:
-# DOCKER   docker-lecture:
-# HTTPS   donnees-proxy:
-# HTTPS   config-proxy:
-
-networks:
-  <<: {}
-# MEDIA   medias:
-# MEDIA     external: true
-# MEDIA     name: ${IPORTAIL_RESEAU_MEDIA:?Renseigner le nom du réseau Docker existant}
-# HTTPS   frontal:
-# HTTPS   sorties:
-# HTTPS   transit:
-# HTTPS     internal: true
-# HTTPS     ipam:
-# HTTPS       config:
-# HTTPS         - subnet: 192.0.2.0/29
-
-# HTTPS configs:
-# HTTPS   caddy-domaine:
-# HTTPS     content: |
-# HTTPS       {
-# HTTPS         admin off
-# HTTPS         skip_install_trust
-# HTTPS       }
-
-# HTTPS       (vers_portail) {
-# HTTPS         reverse_proxy portail:8081 {
-# HTTPS           header_up CF-Connecting-IP {remote_host}
-# HTTPS         }
-# HTTPS       }
-
-# HTTPS       https://{$$IPORTAIL_DOMAINE}:443 {
-# HTTPS         @installation path /admin/api/installer /admin/api/installer/* /admin/app/installation.js /admin/app/installation.html
-# HTTPS         @interface_admin path /admin /admin/ /admin/app/*
-# HTTPS         route {
-# HTTPS           respond @installation 403
-# HTTPS           forward_auth @interface_admin portail:8081 {
-# HTTPS             uri /admin/api/prive/modules
-# HTTPS             header_up CF-Connecting-IP {remote_host}
-# HTTPS           }
-# HTTPS           import vers_portail
-# HTTPS         }
-# HTTPS       }
-
-# HTTPS       https://localhost:8443 {
-# HTTPS         tls internal
-# HTTPS         import vers_portail
-# HTTPS       }
