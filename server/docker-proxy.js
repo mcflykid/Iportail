@@ -1,4 +1,5 @@
 // Point d’entrée du conteneur proxy. Seul ce processus ouvre la socket du moteur.
+import { reunirSignaux } from './sources/annulation.js';
 import { chmod, lstat, unlink } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import { connect } from 'node:net';
@@ -98,7 +99,7 @@ export function creerProxyDocker({ socketMoteur }) {
     res.once('close', () => controle.abort());
     actifs++;
     try {
-      const brut = await lireMoteur(socketMoteur, req.url, AbortSignal.any([controle.signal, AbortSignal.timeout(3500)]));
+      const brut = await lireMoteur(socketMoteur, req.url, reunirSignaux([controle.signal, AbortSignal.timeout(3500)]));
       const donnees = projeterLectureDocker(req.url, brut);
       if (Buffer.byteLength(JSON.stringify(donnees)) > LIMITE) throw new Error('Réponse Docker trop grande');
       repondre(200, donnees);

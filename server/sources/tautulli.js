@@ -1,3 +1,4 @@
+import { reunirSignaux } from './annulation.js';
 import { jourCivil } from '../../web/public/region.js';
 import { FUSEAU_DEFAUT } from '../../web/public/widgets-variantes.js';
 import { clientConfigure, decalerJour, jourParis, nombre, textePublic } from './commun.js';
@@ -104,7 +105,7 @@ export function creerTautulli(env, referencerImage, delais = DELAIS_TAUTULLI) {
       });
       const lirePage = (chemin) => client.json(chemin + '?' + params, {
         headers: { 'X-Api-Key': client.secret },
-      }, AbortSignal.any([borne, AbortSignal.timeout(delais.page)]));
+      }, reunirSignaux([borne, AbortSignal.timeout(delais.page)]));
       let reponse;
       try {
         reponse = await lirePage(cheminApi);
