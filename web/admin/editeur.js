@@ -69,6 +69,7 @@ let conteneursInfos = [];                                        // { nom, etat 
 let conteneursConnus = [];                                       // noms des conteneurs, lus sur le serveur (Docker)
 const SERVICES = ['plex', 'kavita', 'tautulli', 'gluetun', 'qbittorrent', 'prowlarr', 'sonarr', 'radarr', 'seerr', 'posterizarr', 'filebrowser', 'dockhand', 'cloudflared', 'beszel', 'synology', 'freebox', 'imprimante', 'playstation', 'xbox', 'appletv', 'crossseed'];
 const estInfoServeur = (type) => type.startsWith('prive-');
+const ETATS_SOURCE_GALERIE = { privee: 'Réservé à la session privée', non_configuree: 'Source non configurée', panne: 'Source en panne' };
 
 export function choixIconesApps(fichiers, courante, recherche = '') {
   const chemins = new Set(fichiers.map((fichier) => '/assets/icons/' + fichier));
@@ -1747,7 +1748,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         // « Variante 1, 2, 3… » au-dessus de l'aperçu (demande du propriétaire, 25 novembre 2026) : le numéro suit l'ordre des widgets
         // de l'app dans la galerie, le même pour toutes ses tailles. Seulement dans la galerie, jamais sur un widget posé.
         const variante = liste.length > 1 ? el('span', { classe: 'galerie-variante', texte: 'Variante ' + (i + 1) }) : null;
-        const indisponible = el('p', { classe: 'galerie-etat-source', role: 'status', hidden: true, texte: 'Indisponible' });
+        const indisponible = el('p', { classe: 'galerie-etat-source', role: 'status', hidden: true });
         const slide = el('div', { classe: 'galerie-slide', role: 'group', 'aria-roledescription': 'aperçu',
           'aria-label': `${variante ? 'Variante ' + (i + 1) + ' · ' : ''}${e.nom} · ${libelleTaille(...vues[k].t)} · ${k + 1} sur ${vues.length}`, 'aria-hidden': String(k !== index) },
         variante, el('div', { classe: 'galerie-scene' }, apercu, indisponible), el('b', { classe: 'galerie-nom', texte: e.nom }),
@@ -1776,12 +1777,15 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         cadre.style.setProperty('--zoom-apercu', String(grande ? (h >= 6 ? 0.72 : h >= 4 ? 0.9 : w === 2 ? 1.15 : 0.95) : w === 2 ? 0.9 : h >= 4 ? 0.60 : 0.66));
         const actif = apercuActif, { indisponible } = slides[k];
         const sources = new Map();
-        const signaler = (chemin, disponible) => {
+        // Sans aucune source disponible, l’aperçu nomme la cause la plus utile à l’administrateur (#685).
+        const signaler = (chemin, etat) => {
           if (apercuActif !== actif) return;
-          sources.set(chemin, disponible);
-          const sansSource = ![...sources.values()].some(Boolean);
+          sources.set(chemin, etat);
+          const etats = new Set(sources.values());
+          const sansSource = !etats.has('disponible');
           cadre.classList.toggle('galerie-source-absente', sansSource);
           indisponible.hidden = !sansSource;
+          if (sansSource) indisponible.textContent = ETATS_SOURCE_GALERIE[['privee', 'non_configuree', 'panne'].find((e) => etats.has(e))];
         };
         cadre.classList.remove('galerie-source-absente');
         indisponible.hidden = true;
