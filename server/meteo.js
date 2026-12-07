@@ -1,3 +1,4 @@
+import { reunirSignaux } from './sources/annulation.js';
 import { noterReleve } from './releve.js';
 import { CADENCES } from '../web/public/cadences-sources.js';
 // Météo Open-Meteo : adresse FIXE (aucune valeur venant du visiteur), cache, délai court, pas de redirection.
@@ -280,7 +281,7 @@ export function creerVigilance({ cle, jeton, departement, zone, nuts, appeler = 
       const controle = new AbortController();
       try {
         const reponse = await appeler(CARTE_VIGILANCE, {
-          redirect: 'error', signal: AbortSignal.any([controle.signal, AbortSignal.timeout(4000)]),
+          redirect: 'error', signal: reunirSignaux([controle.signal, AbortSignal.timeout(4000)]),
           headers: { Accept: 'application/json', ...authentification },
         });
         const limite = 1024 * 1024;

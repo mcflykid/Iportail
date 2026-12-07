@@ -1,5 +1,5 @@
 import { lireSecret } from './secret.js';
-import { signalCollecte } from '../sources/annulation.js';
+import { reunirSignaux, signalCollecte } from '../sources/annulation.js';
 
 const TYPES_JSON = ['application/json'];
 const TYPES_IMAGE = ['image/jpeg', 'image/png', 'image/webp'];
@@ -37,7 +37,7 @@ async function recevoir(appeler, url, options, signal, types, limite) {
       headers: { accept: types.join(', '), ...options.headers },
       redirect: 'error',
       // Le signal de la collecte en cours interrompt aussi la requête à l'arrêt du serveur.
-      signal: AbortSignal.any([signal, controle.signal, signalCollecte()].filter(Boolean)),
+      signal: reunirSignaux([signal, controle.signal, signalCollecte()]),
     });
     const type = reponse.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
     if (!reponse.ok || !types.includes(type) || Number(reponse.headers.get('content-length')) > limite) {

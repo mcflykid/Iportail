@@ -1,3 +1,4 @@
+import { reunirSignaux } from '../../../server/sources/annulation.js';
 import { lookup } from 'node:dns/promises';
 import { request as http } from 'node:http';
 import { request as https } from 'node:https';
@@ -136,7 +137,7 @@ function requeteEpinglee(url, { adresse, signal, entetes, types, binaire = false
 
 export async function telechargerFlux(brut, cache = {}, { resoudre = lookup, requete = requeteEpinglee, annulation, accepterHtml = false } = {}) {
   const delai = AbortSignal.timeout(8000);
-  const signal = annulation ? AbortSignal.any([delai, annulation]) : delai;
+  const signal = annulation ? reunirSignaux([delai, annulation]) : delai;
   const types = accepterHtml ? new Set([...TYPES, ...TYPES_HTML]) : TYPES;
   let url = urlPublique(brut);
   for (let saut = 0; saut <= 3; saut++) {
@@ -169,7 +170,7 @@ export async function telechargerPageArticle(brut, { resoudre = lookup, requete 
   const url = urlPublique(brut);
   if (url?.protocol !== 'https:') return null;
   const delai = AbortSignal.timeout(3500);
-  const signal = annulation ? AbortSignal.any([delai, annulation]) : delai;
+  const signal = annulation ? reunirSignaux([delai, annulation]) : delai;
   const [adresse] = await adressesPubliques(url, resoudre, signal);
   const types = new Set(TYPES_HTML);
   const entetes = { Accept: TYPES_HTML.join(', '), 'Accept-Encoding': 'identity', 'User-Agent': 'Portail/Actualites' };
@@ -182,7 +183,7 @@ export async function telechargerMiniature(brut, { resoudre = lookup, requete = 
   const url = urlPublique(brut);
   if (url?.protocol !== 'https:') return null;
   const delai = AbortSignal.timeout(3000);
-  const signal = annulation ? AbortSignal.any([delai, annulation]) : delai;
+  const signal = annulation ? reunirSignaux([delai, annulation]) : delai;
   const [adresse] = await adressesPubliques(url, resoudre, signal);
   const entetes = { Accept: [...TYPES_IMAGES].join(', '), 'Accept-Encoding': 'identity', 'User-Agent': 'Portail/Actualites' };
   const image = await requete(url, { adresse, signal, entetes, types: TYPES_IMAGES, binaire: true });
@@ -195,7 +196,7 @@ export async function telechargerLogo(brut, { resoudre = lookup, requete = reque
   const url = urlPublique(brut);
   if (url?.protocol !== 'https:') return null;
   const delai = AbortSignal.timeout(3000);
-  const signal = annulation ? AbortSignal.any([delai, annulation]) : delai;
+  const signal = annulation ? reunirSignaux([delai, annulation]) : delai;
   const [adresse] = await adressesPubliques(url, resoudre, signal);
   const entetes = { Accept: [...TYPES_LOGOS].join(', '), 'Accept-Encoding': 'identity', 'User-Agent': 'Portail/Actualites' };
   const image = await requete(url, { adresse, signal, entetes, types: TYPES_LOGOS, binaire: true });

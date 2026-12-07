@@ -9,6 +9,7 @@
 
 services:
   portail:
+    restart: unless-stopped
     # Le bloc HTTPS remplace la publication locale et les hôtes admis.
     <<:
       ports:
@@ -59,6 +60,7 @@ services:
 # HTTPS       sorties:
 
 # DOCKER   proxy-docker:
+# DOCKER     restart: unless-stopped
 # DOCKER     image: IMAGE_IPORTAIL
 # DOCKER     command: ["node", "server/docker-proxy.js"]
 # DOCKER     user: "1000:1000"
@@ -84,6 +86,7 @@ services:
 # DOCKER       - docker-lecture:/docker-lecture
 
 # HTTPS   proxy:
+# HTTPS     restart: unless-stopped
 # HTTPS     image: caddy:2.11.8-alpine@sha256:f6228111e5fafa1a5238258d0858e103f10599b8d1659a146e7726681a002bb9
 # HTTPS     environment:
 # HTTPS       IPORTAIL_DOMAINE: "${IPORTAIL_DOMAINE:?Renseigner le nom DNS HTTPS dans .env}"

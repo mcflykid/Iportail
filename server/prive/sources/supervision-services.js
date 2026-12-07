@@ -1,3 +1,4 @@
+import { reunirSignaux } from '../../sources/annulation.js';
 import { createHash } from 'node:crypto';
 import { connect } from 'node:net';
 import { SERVICES_SUIVIS } from '../../supervision/services-types.js';
@@ -34,7 +35,7 @@ async function sonderHttp(url, appeler, catalogue) {
   const controle = new AbortController();
   try {
     const reponse = await appeler(url, { method: 'HEAD', redirect: 'manual',
-      signal: AbortSignal.any([controle.signal, AbortSignal.timeout(DELAI)]) });
+      signal: reunirSignaux([controle.signal, AbortSignal.timeout(DELAI)]) });
     // La sonde de présence du catalogue accepte une redirection locale de connexion sans lire sa cible.
     if (!reponse.redirected && (reponse.ok || catalogue && reponse.status >= 300 && reponse.status < 400)) return 'ok';
     return [401, 403].includes(reponse.status) ? 'refuse' : 'injoignable';
