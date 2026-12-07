@@ -1017,8 +1017,20 @@ try {
         };
         await activer(ouvrirEnvoi);
         const formulaireEnvoi = feuilleEnvoi.getByRole('form', { name: 'Envoyer un fichier Cloud' });
-        const champEnvoi = formulaireEnvoi.getByLabel('Fichier G-code');
+        const champEnvoi = formulaireEnvoi.getByLabel('Fichier G-code', { exact: true });
+        // Choix du fichier en français : le champ natif garde son nom et le clavier, le bouton visible montre le focus.
+        await formulaireEnvoi.getByText('Choisir un fichier…', { exact: true }).waitFor();
+        await formulaireEnvoi.getByText('Aucun fichier', { exact: true }).waitFor();
+        assert.equal(await champEnvoi.getAttribute('accept'), '.gcode');
+        await champEnvoi.focus();
+        // Safari (WebKit) ne parcourt les boutons et champs fichier qu’avec Alt+Tab, comme réglé par défaut sur Mac.
+        const tab = process.env.MOTEUR === 'webkit' ? 'Alt+Tab' : 'Tab';
+        await page.keyboard.press(tab);
+        await page.keyboard.press('Shift+' + tab);
+        assert.equal(await champEnvoi.evaluate(n => n === document.activeElement), true);
+        assert.notEqual(await formulaireEnvoi.locator('.atelier3d-choisir-fichier').evaluate(n => getComputedStyle(n).outlineStyle), 'none');
         await champEnvoi.setInputFiles({ name: 'Bobine fictive.gcode', mimeType: 'application/octet-stream', buffer: contenuCloud });
+        await formulaireEnvoi.locator('.atelier3d-nom-fichier').getByText('Bobine fictive.gcode', { exact: true }).waitFor();
         assert.equal(await formulaireEnvoi.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         if (captures) await page.screenshot({ path: join(captures, `envoi-cloud-${process.env.MOTEUR}-${width}-${theme}.png`) });
         const ordresAvantEnvoi = ecritures.length;

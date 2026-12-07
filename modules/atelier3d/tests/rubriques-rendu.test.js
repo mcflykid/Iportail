@@ -142,6 +142,8 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
               return { ouverte: d.open, focusDedans: d.contains(document.activeElement), focusBouton: document.activeElement === bouton,
                 defilementFeuille: d.scrollHeight - d.clientHeight, horsEcran: r.top < 0 || r.bottom > innerHeight + 1 || r.left < 0 || r.right > innerWidth + 1,
                 v: c.scrollHeight - c.clientHeight, h: c.scrollWidth - c.clientWidth, cible: bouton.offsetHeight,
+                choisir: d.querySelector('.atelier3d-choisir-fichier')?.offsetHeight ?? 0,
+                texteChoix: [...d.querySelector('label').children].map((n) => n.innerText).filter(Boolean),
                 voile: [Math.max(4, r.left / 2), Math.max(4, r.top / 2)],
                 centreBouton: (({ x, y, width, height }) => [x + width / 2, y + height / 2])(bouton.getBoundingClientRect()) };
             })()`);
@@ -150,7 +152,8 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
             const ouvrir = async () => { await navigateur.cliquer(...(await feuille('')).centreBouton); return feuille(''); };
             let f = await ouvrir();
             assert.ok(f.ouverte && f.focusDedans, `feuille ouverte, focus dedans (${cas})`);
-            assert.ok(f.cible >= 44, `bouton d’ouverture de 44 px (${cas})`);
+            assert.ok(f.cible >= 44 && f.choisir >= 44, `boutons d’ouverture et de choix de 44 px (${cas})`);
+            assert.deepEqual(f.texteChoix, ['Fichier G-code', 'Choisir un fichier…', 'Aucun fichier'], `choix du fichier en français (${cas})`);
             assert.ok(!f.horsEcran && f.h <= 1, `feuille entière à l’écran (${cas})`);
             if (format !== 'telephone') {
               assert.ok(f.defilementFeuille <= 1, `la feuille ne défile pas, ${f.defilementFeuille} px de trop (${cas})`);

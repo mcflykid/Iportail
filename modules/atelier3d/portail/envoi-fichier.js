@@ -11,7 +11,14 @@ const MESSAGES = {
 };
 
 export function creerEnvoiFichier(autorise, actualiser, preparerLancement) {
-  const fichier = el('input', { type: 'file', accept: '.gcode', required: true });
+  // Le champ natif reste le vrai contrôle (focus, clavier, lecteurs d’écran) mais est masqué visuellement :
+  // son bouton affiche « Choose File » dans la langue du navigateur. Un libellé en français le remplace.
+  const nomFichier = el('span', { id: 'atelier3d-envoi-nom', classe: 'atelier3d-nom-fichier',
+    'aria-hidden': 'true', texte: 'Aucun fichier' });
+  const intituleFichier = el('span', { id: 'atelier3d-envoi-intitule', texte: 'Fichier G-code' });
+  const fichier = el('input', { type: 'file', accept: '.gcode', required: true,
+    'aria-labelledby': intituleFichier.id, 'aria-describedby': nomFichier.id });
+  const afficherNom = () => { nomFichier.textContent = fichier.files[0]?.name ?? 'Aucun fichier'; };
   const bouton = el('button', { type: 'submit', texte: 'Envoyer au Cloud' });
   const preparer = el('button', { type: 'submit', texte: 'Envoyer et préparer l’impression',
     'aria-haspopup': 'dialog', hidden: true });
@@ -19,7 +26,8 @@ export function creerEnvoiFichier(autorise, actualiser, preparerLancement) {
   const statut = el('p', { role: 'status' });
   const envoi = el('progress', { 'aria-label': 'Envoi vers le Cloud', hidden: true });
   const form = el('form', { 'aria-label': 'Envoyer un fichier Cloud' },
-    el('label', {}, 'Fichier G-code', fichier),
+    el('label', { classe: 'atelier3d-choix-fichier' }, intituleFichier, fichier,
+      el('span', { classe: 'atelier3d-choisir-fichier', 'aria-hidden': 'true', texte: 'Choisir un fichier…' }), nomFichier),
     el('p', { texte: 'Dépôt dans le dossier Racine, jusqu’à 100 Mio.' }),
     el('div', { classe: 'atelier3d-actions' }, bouton, preparer, annuler));
   // Feuille par-dessus l’écran (choix du propriétaire, #438) : la rubrique Fichiers ne s’allonge plus à l’ouverture.
@@ -97,6 +105,7 @@ export function creerEnvoiFichier(autorise, actualiser, preparerLancement) {
         (resultat.reservation_liberee === false ? ' Libération de la réservation Cloud non confirmée.' : '');
       if (resultat.etat === 'indexe') {
         fichier.value = '';
+        afficherNom();
         envoi.hidden = true;
         if (intention) intention.indexe = true;
         const catalogue = await actualiser();
@@ -122,7 +131,7 @@ export function creerEnvoiFichier(autorise, actualiser, preparerLancement) {
     }
   });
 
-  fichier.addEventListener('change', () => { if (!enCours) statut.textContent = ''; });
+  fichier.addEventListener('change', () => { afficherNom(); if (!enCours) statut.textContent = ''; });
   return { element, annulerPreparation, afficher(autorisee, cible) {
     if (!autorisee || preparation?.imprimante !== cible) annulerPreparation();
     imprimante = cible;
