@@ -212,7 +212,18 @@ export function equipementActualites(w, it) {
   const nombre = enorme ? 10 : grand ? 6 : petit ? 1 : 3;
   let section = 'non-lus', donnees = null;
   const liste = el('ul', { classe: 'actu-liste' }), etat = el('p', { classe: 'actu-etat', role: 'status', texte: 'Chargement…' });
+  if (!grand) {
+    liste.setAttribute('aria-busy', 'true');
+    etat.classList.add('sr-only');
+    for (let i = 0; i < nombre; i++) {
+      liste.append(el('li', { classe: 'actu-attente', 'aria-hidden': 'true' },
+        el('div', { classe: 'actu-lien' },
+          el('span', { classe: 'actu-source', texte: '\u00a0' }),
+          el('span', { classe: 'actu-titre', texte: '\u00a0' }))));
+    }
+  }
   const onglets = grand ? el('div', { classe: 'actu-onglets', role: 'group', 'aria-label': 'Section' }) : null;
+  const lecturePrivee = Boolean(it.pagePrivee && document.body.classList.contains('session-ouverte'));
   const libelle = w.label || 'Actualités';
   const titre = el('span', { texte: libelle });
   const boutonApp = el('button', { type: 'button', classe: 'actu-app', 'aria-label': 'Ouvrir l’app Actualités', texte: libelle, hidden: true });
@@ -222,7 +233,11 @@ export function equipementActualites(w, it) {
   // La page privée est rendue uniquement pour une session ouverte.
   const prive = () => noeud.isConnected && noeud.closest('.page.privee') && document.body.classList.contains('session-ouverte');
   const autorise = () => Boolean(prive() && !document.body.classList.contains('edition'));
-  boutonApp.hidden = !moduleDisponible('actualites');
+  function actualiserTitre() {
+    titre.hidden = lecturePrivee && moduleDisponible('actualites');
+    boutonApp.hidden = !titre.hidden;
+  }
+  actualiserTitre();
   boutonApp.addEventListener('click', async () => {
     if (!autorise() || !moduleDisponible('actualites')) return;
     const { ouvrirActualites } = await import('/app/modules/actualites/actualites.js');
@@ -259,6 +274,8 @@ export function equipementActualites(w, it) {
       if (lien) article.addEventListener('click', (ev) => { if (document.body.classList.contains('edition')) ev.preventDefault(); });
       return el('li', {}, article);
     }) : [el('li', { classe: 'actu-vide', texte: 'Aucun article' })]));
+    liste.removeAttribute('aria-busy');
+    etat.classList.remove('sr-only');
     etat.textContent = donnees?.demo ? 'Données de démonstration' : '';
     etat.hidden = !donnees?.demo;
     ajusterListe();
@@ -273,20 +290,22 @@ export function equipementActualites(w, it) {
     for (const li of liste.children) if (li.getBoundingClientRect().bottom > bas + 1 && li !== liste.firstElementChild) li.hidden = true;
   }
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => requestAnimationFrame(ajusterListe)).observe(liste);
-  const lecturePrivee = Boolean(it.pagePrivee && document.body.classList.contains('session-ouverte'));
   const chemin = lecturePrivee ? '/admin/api/prive/actualites' : '/api/actualites';
   async function actualiser(lireDonnees) {
-    boutonApp.hidden = !lecturePrivee;
-    titre.hidden = lecturePrivee;
+    actualiserTitre();
     try {
       donnees = await lireDonnees();
       if (!lecturePrivee || prive()) {
         if (it.rafraichir === false) marquerReleve(noeud, donnees?.[RELEVE]);
         dessiner();
       }
-    } catch {
+    } catch (erreur) {
+      // Une collecte encore en préparation laisse en place le gabarit ou le relevé précédent.
+      if (!grand && erreur?.preparation) return;
       if (it.rafraichir === false) marquerReleve(noeud);
       liste.replaceChildren();
+      liste.removeAttribute('aria-busy');
+      etat.classList.remove('sr-only');
       onglets?.replaceChildren();
       etat.hidden = false;
       etat.textContent = 'Actualités indisponibles';

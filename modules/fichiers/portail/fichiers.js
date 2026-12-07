@@ -127,10 +127,11 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
   const zone = el('div', { classe: 'fi-zone' }, avertissement, liste, message, compteur);
   const choixFichiers = el('input', { type: 'file', multiple: true, hidden: true });
   const lateral = el('aside', { classe: 'fi-lateral', 'aria-label': 'Navigation', id: 'fi-navigation' });
+  const detail = el('aside', { classe: 'fi-volet-detail', 'aria-label': 'Informations', hidden: true });
   const voile = bouton('', fermerLateral, 'fi-voile');
   voile.setAttribute('aria-label', 'Masquer la barre latérale');
   voile.tabIndex = -1;
-  const corps = el('div', { classe: 'fi-corps' }, lateral, voile, zone);
+  const corps = el('div', { classe: 'fi-corps' }, lateral, voile, zone, detail);
   fenetre.append(entete, corps, choixFichiers);
 
   const RECENTS = Symbol('Récents'), PARTAGE = Symbol('Partagé'), SUPPRESSIONS = Symbol('Suppressions récentes');
@@ -150,7 +151,9 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     if (Object.hasOwn(VUES, pref)) vueDefaut = pref;
   } catch { /* préférence non retenue */ }
   let vue = vueDefaut, tri = 'nom', sens = 1;
-  const compact = () => fenetre.clientWidth < 1200 || matchMedia('(orientation: portrait)').matches;
+  const enFenetre = () => !fenetre.classList.contains('app-plein-ecran');
+  const compact = () => enFenetre() ? fenetre.clientWidth < 640
+    : fenetre.clientWidth < 1200 || matchMedia('(orientation: portrait)').matches;
   const nomVue = () => typeof destination === 'symbol' ? destination.description : chemin.split('/').at(-1) || 'Partage';
   const dire = (texte, erreur = false) => { message.textContent = texte; message.classList.toggle('erreur', erreur); };
   const nombre = (n) => n + (n > 1 ? ' éléments' : ' élément');
@@ -190,6 +193,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     if (ouvert && compact() && lateral.contains(document.activeElement)) basculeLateral.focus();
   }
   const basculeLateral = boutonIcone('Barre latérale', () => {
+    fermerDetail(false);
     if (!fenetre.classList.contains('sans-lateral')) return fermerLateral();
     fenetre.classList.remove('sans-lateral');
     basculeLateral.setAttribute('aria-expanded', 'true');
@@ -258,11 +262,13 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
       const cibles = selectionnees();
       const n = cibles.length;
       const sup = destination === SUPPRESSIONS;
-      const tout = bouton(n ? 'Tout désélect.' : 'Tout sélect.', () => {
+      const libelleTout = n ? 'Tout désélectionner' : 'Tout sélectionner';
+      const tout = bouton(enFenetre() ? libelleTout : (n ? 'Tout désélect.' : 'Tout sélect.'), () => {
         if (n) selection.clear(); else for (const e of filtrees()) selection.add(cleElement(e));
         dessiner();
         commandes.querySelector('.fi-tout')?.focus();
       }, 'fi-tout');
+      tout.setAttribute('aria-label', libelleTout);
       const action = (nom, f, icone, desactive = !n, classe) => {
         const b = boutonIcone(nom, f, icone, classe);
         b.disabled = desactive || modification;
@@ -270,6 +276,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
       };
       const partagerSeul = () => partager(cibles[0], cibles[0].rel);
       const plus = (ev) => ouvrirMenu(ev.currentTarget, 'Actions de sélection', [[
+        ...(enFenetre() ? [['Lire les informations', () => informations(cibles[0]), ICO.info, '', '', n !== 1]] : []),
         ['Partager', partagerSeul, ICO.lien, '', '', n !== 1],
         ['Dupliquer', () => actionGroupee('dupliquer'), ICO.copie, '', '', !n],
         ['Déplacer', () => actionGroupee('deplacer'), ICO.dossier, '', '', !n],
@@ -310,6 +317,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
         pilule(boutonIcone('Rechercher', () => basculerRecherche(true), ICO.recherche, 'fi-loupe'))));
   }
   function basculerSelection(actif) {
+    fermerDetail(false);
     selMode = actif;
     rechercheOuverte = false;
     recherche.value = '';
@@ -318,6 +326,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     commandes.querySelector(actif ? '.fi-tout' : '.fi-autres-actions')?.focus();
   }
   function cocher(noeud, rel) {
+    fermerDetail(false);
     if (selection.has(rel)) selection.delete(rel); else selection.add(rel);
     noeud.classList.toggle('selectionne', selection.has(rel));
     noeud.querySelector('[data-fi-element]')?.setAttribute('aria-pressed', String(selection.has(rel)));
@@ -395,6 +404,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     enCours = false;
     if (!fenetre.open) return;
     if (!r.ok) { dire(r.donnees?.erreur ?? 'Emplacement indisponible.', true); return; }
+    fermerDetail(false);
     const change = cible !== destination;
     destination = cible;
     if (typeof cible === 'string') {
@@ -592,9 +602,9 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
 
   function dessinerLateral() {
     const item = (rel, nom, icone, action = () => aller(rel)) =>
-      el('button', { type: 'button', classe: 'fi-fav' + (destination === rel ? ' actif' : ''),
+      el('button', { type: 'button', classe: 'fi-fav' + (destination === rel ? ' actif' : ''), 'aria-label': nom, title: nom,
         'aria-current': destination === rel ? 'page' : null, onclick: action }, icone, el('span', { classe: 'fi-texte', texte: nom, title: nom }));
-    const section = (titre, items) => {
+    const section = (titre, icone, items) => {
       const plis = repliees.has(titre);
       const contenu = el('div', { hidden: plis }, items);
       const b = bouton(titre, () => {
@@ -602,13 +612,18 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
         contenu.hidden = !contenu.hidden;
         b.setAttribute('aria-expanded', String(!contenu.hidden));
       }, 'fi-section', ICO.avance);
+      const iconeCompacte = dessin(icone);
+      iconeCompacte.classList.add('fi-icone-section');
+      b.prepend(iconeCompacte);
+      b.setAttribute('aria-label', titre);
+      b.title = titre;
       b.setAttribute('aria-expanded', String(!plis));
       return el('section', {}, el('h2', {}, b), contenu);
     };
     lateral.replaceChildren(item(RECENTS, 'Récents', dessin(ICO.recents)),
       item(PARTAGE, 'Partagé', dessin(ICO.lien)),
-      section('Emplacements', [item('', 'Partage', dessin(ICO.dossier)), item(SUPPRESSIONS, 'Suppressions récentes', dessin(ICO.corbeille))]));
-    if (reglagesFi.favoris.length) lateral.append(section('Favoris',
+      section('Emplacements', ICO.dossier, [item('', 'Partage', dessin(ICO.dossier)), item(SUPPRESSIONS, 'Suppressions récentes', dessin(ICO.corbeille))]));
+    if (reglagesFi.favoris.length) lateral.append(section('Favoris', ICO.favori,
       reglagesFi.favoris.map((rel) => item(rel, rel.split('/').at(-1), dessinDossier(reglagesFi.styles[rel])))));
   }
   async function enregistrerReglages(corps) {
@@ -679,7 +694,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
 
   function ouvrirMenu(ancre, nom, groupes, { rapide = null, e = null, focus = ancre } = {}) {
     menuOuvert?.close();
-    const menu = el('dialog', { classe: 'fi-menu', 'aria-label': nom });
+    const menu = el('dialog', { classe: 'fi-menu' + (enFenetre() ? ' fi-menu-fenetre' : ''), 'aria-label': nom });
     const ecoutes = new AbortController();
     const repositionner = () => { if (menu.open) placerMenu(menu, ancre); };
     let actionLancee = false;
@@ -722,12 +737,29 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     window.visualViewport?.addEventListener('scroll', repositionner, options);
   }
 
+  let retourDetail;
+  function fermerDetail(restaurer = true) {
+    if (detail.hidden) return;
+    detail.hidden = true;
+    if (restaurer) {
+      const cible = retourDetail?.isConnected ? retourDetail : commandes.querySelector('.fi-autres-actions') ?? entete;
+      cible.focus({ preventScroll: true });
+    }
+    retourDetail = null;
+  }
+
   function informations(e) {
-    const detail = el('dl', { classe: 'fi-metadonnees' },
+    const metadonnees = el('dl', { classe: 'fi-metadonnees' },
       ...[['Type', typeFichier(e)], ['Taille', octets(e.taille)], [e.entree ? 'Supprimé le' : 'Date', dateAffichee(e.modifie)],
         ['Emplacement', (e.entree ? e.origine : parentDe(e.rel)) || 'Partage']]
         .filter(([, v]) => v).flatMap(([k, v]) => [el('dt', { texte: k }), el('dd', { texte: v })]));
-    return boite('Informations sur « ' + e.nom + ' »', detail, { valider: 'Terminé', annulation: false });
+    if (!enFenetre()) return boite('Informations sur « ' + e.nom + ' »', metadonnees, { valider: 'Terminé', annulation: false });
+    retourDetail = document.activeElement;
+    if (compact()) fermerLateral();
+    const retour = bouton('Retour à la liste', () => fermerDetail(), 'fi-retour-liste', ICO.retour);
+    detail.replaceChildren(retour, el('h2', { texte: e.nom }), metadonnees);
+    detail.hidden = false;
+    retour.focus();
   }
 
   function menuElement(ancre, e, focus = ancre) {
@@ -753,7 +785,8 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
   fenetre.addEventListener('keydown', (ev) => {
     if (ev.target.closest('dialog') !== fenetre || ev.target.closest('input, textarea, select') && ev.key !== 'Escape') return;
     if (ev.key === 'Escape') {
-      if (rechercheOuverte) basculerRecherche(false);
+      if (!detail.hidden) fermerDetail();
+      else if (rechercheOuverte) basculerRecherche(false);
       else if (selMode) basculerSelection(false);
       else if (!fenetre.classList.contains('sans-lateral') && compact()) fermerLateral();
       else return;
@@ -1072,12 +1105,22 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
   dessinerFil();
   majBarre();
   montrer();
+  fenetre.classList.toggle('fi-tiroir', compact());
   if (compact()) fermerLateral(); else basculeLateral.setAttribute('aria-expanded', 'true');
   let dernierCompact = compact();
+  let dernierFocus;
+  fenetre.addEventListener('focusin', ({ target }) => { dernierFocus = target; });
   const observer = new ResizeObserver(() => {
-    if (compact() && !dernierCompact) fermerLateral();
-    dernierCompact = compact();
+    const compacte = compact();
+    if (compacte && !dernierCompact) fermerLateral();
+    dernierCompact = compacte;
+    fenetre.classList.toggle('fi-tiroir', compacte);
     zone.inert = dernierCompact && !fenetre.classList.contains('sans-lateral');
+    // Quand le détail prend toute la largeur, un contrôle de la liste peut disparaître sous le focus.
+    const actif = document.activeElement === document.body ? dernierFocus : document.activeElement;
+    if (!detail.hidden && corps.contains(actif) && !actif.getClientRects().length) {
+      detail.querySelector('.fi-retour-liste').focus({ preventScroll: true });
+    }
   });
   observer.observe(fenetre);
   fenetre.addEventListener('close', () => observer.disconnect(), { once: true });

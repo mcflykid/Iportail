@@ -208,7 +208,8 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; --fi-acce
 .fi-fav.actif { font-weight: 650; }
 .fi-section { flex-direction: row-reverse; justify-content: space-between; color: var(--fi-texte-2); font-weight: 600; }
 .fi-section .fi-ico { width: 18px; height: 18px; }
-.fi-section[aria-expanded="true"] .fi-ico { transform: rotate(90deg); }
+.fi-section[aria-expanded="true"] .fi-ico:not(.fi-icone-section) { transform: rotate(90deg); }
+.fi-icone-section { display: none; }
 .fi-voile, .sans-lateral .fi-lateral { display: none; }
 .fi-zone { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 0 12px; overflow: hidden; background: var(--fi-panneau); }
 .fi-zone.depot { outline: 2px dashed var(--fi-accent); outline-offset: -5px; }
@@ -318,15 +319,44 @@ body.sombre :is(.fichiers-fenetre, .fi-feuilles) { color-scheme: dark; --fi-acce
 .fi-partage-texte small, .fi-champs label, .fi-editeur-etat { font-size: .8rem; }
 .fi-texte-edition { font-size: .88rem; }
 
-@container fichiers (width < 1200px) {
-  .fi-lateral { position: absolute; z-index: 4; inset: 0 auto 0 0; width: min(320px, 85%); background: var(--ios-groupe); }
-  .fi-voile { display: block; position: absolute; z-index: 3; inset: 0; border: 0; background: rgb(0 0 0 / .28); }
-  .sans-lateral .fi-voile { display: none; }
+.fi-tiroir .fi-lateral { position: absolute; z-index: 4; inset: 0 auto 0 0; width: min(320px, 85%); }
+.fi-tiroir:not(.sans-lateral) .fi-voile { display: block; position: absolute; z-index: 3; inset: 0; border: 0; background: rgb(0 0 0 / .28); }
+.fi-volet-detail {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 16px;
+  background: var(--ios-groupe);
+  overflow-wrap: anywhere;
 }
-@media (orientation: portrait) {
-  .fi-lateral { position: absolute; z-index: 4; inset: 0 auto 0 0; width: min(320px, 85%); background: var(--ios-groupe); }
-  .fi-voile { display: block; position: absolute; z-index: 3; inset: 0; border: 0; background: rgb(0 0 0 / .28); }
-  .sans-lateral .fi-voile { display: none; }
+.fi-corps:has(> .fi-volet-detail:not([hidden])) > :is(.fi-lateral, .fi-zone) { display: none; }
+.fi-volet-detail .fi-metadonnees { grid-template-columns: minmax(0, auto) minmax(0, 1fr); }
+.fi-retour-liste { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.fichiers-fenetre:not(.app-plein-ecran) .fi-commandes .fi-bouton { min-height: 44px; min-width: 44px; }
+.fichiers-fenetre:not(.app-plein-ecran) :is(.fi-plus, .fi-cel, .fi-deplier, .fi-table th button),
+.fi-menu-fenetre .fi-action-menu { min-height: 44px; }
+.fichiers-fenetre:not(.app-plein-ecran) :is(.fi-plus, .fi-deplier, .fi-options-liste) { min-width: 44px; }
+.fichiers-fenetre:not(.app-plein-ecran) .fi-ligne .fi-cellule-actions { padding-inline: 0; }
+.fichiers-fenetre:not(.app-plein-ecran) .fi-cellule-nom:has(> .fi-deplier) { padding-inline-start: 44px; }
+.fichiers-fenetre:not(.app-plein-ecran) .fi-enfant .fi-cellule-nom:has(> .fi-deplier) { padding-inline-start: 62px; }
+@container fichiers (width >= 640px) {
+  .fichiers-fenetre:not(.app-plein-ecran, .fi-tiroir) .fi-lateral { flex-basis: 68px; padding: 8px; }
+  .fichiers-fenetre:not(.app-plein-ecran, .fi-tiroir) :is(.fi-fav, .fi-section) { justify-content: center; padding-inline: 0; }
+  .fichiers-fenetre:not(.app-plein-ecran, .fi-tiroir) .fi-lateral :is(.fi-texte, .fi-section > :not(.fi-icone-section)) { display: none; }
+  .fichiers-fenetre:not(.app-plein-ecran, .fi-tiroir) .fi-icone-section { display: block; }
+}
+@container fichiers (width >= 960px) {
+  .fichiers-fenetre:not(.app-plein-ecran, .fi-tiroir) .fi-lateral { flex-basis: 228px; padding: 14px; }
+  .fichiers-fenetre:not(.app-plein-ecran, .fi-tiroir) .fi-fav { justify-content: start; padding-inline: 12px; }
+  .fichiers-fenetre:not(.app-plein-ecran, .fi-tiroir) .fi-section { justify-content: space-between; padding-inline: 12px; }
+  .fichiers-fenetre:not(.app-plein-ecran, .fi-tiroir) .fi-lateral :is(.fi-texte, .fi-section > :not(.fi-icone-section)) { display: block; }
+  .fichiers-fenetre:not(.app-plein-ecran, .fi-tiroir) .fi-icone-section { display: none; }
+}
+@container fichiers (width >= 1120px) {
+  .fi-corps:has(> .fi-volet-detail:not([hidden])) > .fi-zone { display: flex; }
+  .fi-corps:has(> .fi-volet-detail:not([hidden])) > .fi-lateral { display: block; }
+  .sans-lateral .fi-corps:has(> .fi-volet-detail:not([hidden])) > .fi-lateral { display: none; }
+  .fi-volet-detail { flex: 0 0 290px; border-inline-start: 1px solid var(--fi-trait); }
 }
 @container fichiers (width < 640px) {
   .fi-action-optionnelle { display: none; }

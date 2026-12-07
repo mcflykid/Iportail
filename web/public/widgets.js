@@ -817,7 +817,21 @@ export function creerHistoriqueMini(cartes) {
     heure.textContent = date;
     detail.textContent = courbe.serie.nom + ' : ' + texte;
     fermer.hidden = !selection;
-    if (!bulle.isConnected) cartes.append(bulle);
+    if (!bulle.isConnected) {
+      if (typeof bulle.showPopover === 'function') {
+        bulle.setAttribute('popover', 'manual');
+        cartes.append(bulle);
+        bulle.showPopover();
+      } else {
+        document.body.append(bulle);
+      }
+    }
+    const graphe = courbe.mini.getBoundingClientRect();
+    const cadre = bulle.getBoundingClientRect();
+    const position = placerBulleStats(graphe.left + graphe.width * x / 100, graphe.top, graphe.bottom,
+      cadre.width, cadre.height, innerWidth, innerHeight);
+    bulle.style.setProperty('--stats-x', position.x + 'px');
+    bulle.style.setProperty('--stats-y', position.y + 'px');
   }
 
   function cacher() {
@@ -859,7 +873,7 @@ export function creerHistoriqueMini(cartes) {
     const dernier = points.length - 1;
     const curseur = el('input', { type: 'range', classe: 'sr-only', min: 0, max: dernier, value: dernier,
       'aria-label': 'Historique · ' + serie.nom });
-    const courbe = { curseur, repere, points, serie, decrire };
+    const courbe = { curseur, mini, repere, points, serie, decrire };
     courbes.push(courbe);
     const initial = decrire(dernier);
     curseur.setAttribute('aria-valuetext', initial.date + ' · ' + initial.texte);
@@ -894,7 +908,9 @@ export function creerHistoriqueMini(cartes) {
     const point = selection && {
       nom: selection.courbe.serie.nom, date: selection.courbe.points[selection.k].date,
     };
-    return { point, focus: focus?.serie.nom, fermer: document.activeElement === fermer };
+    const etat = { point, focus: focus?.serie.nom, fermer: document.activeElement === fermer };
+    bulle.remove();
+    return etat;
   }
 
   function restaurer(etat) {
@@ -911,7 +927,7 @@ export function creerHistoriqueMini(cartes) {
     if (etat.fermer) (k >= 0 ? fermer : courbe?.curseur)?.focus({ preventScroll: true });
   }
 
-  return { equiper, memoriser, restaurer };
+  return { equiper, memoriser, restaurer, cacher };
 }
 
 function statsPrivees(w, it) {
@@ -957,6 +973,8 @@ function statsPrivees(w, it) {
   if (petit) noeud.classList.add('stats-petit');
   if (petit && ['cpu', 'memoire', 'reseau'].includes(metadonnees.suffixe)) noeud.classList.add('supervision-compacte');
   let historique;
+  // Un seul nettoyage par widget : l’historique est recréé à chaque actualisation.
+  auNettoyage(() => historique?.cacher());
   async function maj(lire) {
     try {
       const d = await lire();
@@ -1049,6 +1067,7 @@ function statsPrivees(w, it) {
       etat.textContent = 'Supervision indisponible.';
       if (autres) autres.hidden = true;
       graphique.replaceChildren(); legende.replaceChildren(); resume.replaceChildren(); tableau.replaceChildren(); cartes.replaceChildren();
+      historique?.cacher();
       historique = null;
       noeud.classList.add('hors-ligne');
     }

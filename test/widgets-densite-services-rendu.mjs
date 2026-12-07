@@ -1,4 +1,4 @@
-// Complète la recette de densité avec les mesures Docker et les tuiles Gluetun, Cloudflare et Kavita.
+// Complète la recette de densité avec les mesures Docker et les tuiles Gluetun, Cloudflare, Plex et Kavita.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -11,6 +11,7 @@ const services = [
   { id: 'gluetun', titre: 'Gluetun', valeurs: [['IP publique', '2001:db8:abcd:1234::42'], ['Pays', 'Nouvelle-Zélande']],
     requis: process.argv.includes('--attendre-pays') ? ['IP publique', 'Pays'] : ['IP publique'] },
   { id: 'cloudflared', titre: 'Cloudflare', valeurs: [['Statut', 'degraded'], ['IP publique', '203.0.113.254']], requis: ['Statut', 'IP publique'] },
+  { id: 'plex', titre: 'Plex', valeurs: [], requis: [], petit: true },
   { id: 'kavita', titre: 'Kavita', valeurs: [['Séries', 318], ['Fichiers', 1234567]], requis: ['Séries', 'Fichiers'] },
 ];
 const moteur = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
@@ -45,19 +46,20 @@ try {
         const { fabriquerWidget } = await import('/app/widgets.js');
         const grille = document.querySelector('main');
         grille.style.cssText = 'display:grid;grid-template-columns:min(364px,100%);grid-auto-rows:148px;';
-        for (const { id, titre } of services) {
-          const carte = fabriquerWidget({ type: 'prive-conteneur', label: titre, config: { conteneur: id, service: id } }, { w: 4, h: 2 });
+        for (const { id, titre, petit } of services) {
+          const carte = fabriquerWidget({ type: 'prive-conteneur', label: titre, config: { conteneur: id, service: id } }, { w: petit ? 2 : 4, h: 2 });
+          if (petit) carte.style.inlineSize = '172px';
           carte.dataset.temoin = id;
           grille.append(carte);
         }
       }, services);
       let reference, referenceValeurs;
-      for (const { id, requis } of services) {
+      for (const { id, requis, petit } of services) {
         const carte = page.locator('[data-temoin="' + id + '"]');
         const contexte = [moteur, width, theme, id].join(' · ');
         const docker = id === 'cloudflared' ? ['CPU', 'RAM'] : ['CPU', 'RAM', '↓ RX', '↑ TX'];
         await carte.locator('.mesures-conteneur .metrique > b').first().filter({ hasText: /12[,.]5/ }).waitFor();
-        await carte.locator('.metriques-service .metrique').nth(requis.length - 1).waitFor();
+        if (requis.length) await carte.locator('.metriques-service .metrique').nth(requis.length - 1).waitFor();
         await carte.locator('.widget-releve').waitFor();
         await carte.evaluate(c => c.scrollIntoView({ block: 'nearest' }));
         const { mesures, poidsPied, margeIcone } = await carte.evaluate(c => {
@@ -97,6 +99,7 @@ try {
         const libelles = mesures.filter(m => m.libelle);
         assert.deepEqual(libelles.filter(m => m.docker).map(m => m.texte), docker, contexte);
         const libellesService = libelles.filter(m => !m.docker).map(m => m.texte);
+        if (petit) assert.deepEqual(libellesService, [], contexte);
         for (const libelle of requis) assert.ok(libellesService.includes(libelle), contexte + ' · ' + libelle);
         reference ??= libelles[0].typo;
         for (const { texte, typo } of libelles) assert.deepEqual(typo, reference, contexte + ' · ' + texte);
@@ -111,7 +114,7 @@ try {
       }
     }
   }
-  console.log(moteur + ' · Gluetun, Cloudflare et Kavita en trois formats d’écran, clair et sombre.');
+  console.log(moteur + ' · Gluetun, Cloudflare, Plex et Kavita en trois formats d’écran, clair et sombre.');
 } finally {
   await navigateur?.close();
   if (app.publique.listening) await new Promise(resolve => app.publique.close(resolve));
