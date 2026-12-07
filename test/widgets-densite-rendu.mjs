@@ -1,7 +1,7 @@
 // Vérifie le contenu de la carte, y compris les rangées qui pourraient être coupées par un parent.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
@@ -98,8 +98,10 @@ try {
   await page.selectOption('#etat', 'panne');
   assert.equal((await piedModele.innerText()).trim(), 'Indisponible');
   assert.equal(await piedModele.locator('button, [title], [popover]').count(), 0);
-  for (const [theme, png] of captures) {
-    await writeFile(new URL('../docs/captures/canevas/conteneur-moyen-' + theme + '.png', import.meta.url), png);
+  // Captures facultatives, hors du dépôt : CAPTURES=/dossier node test/widgets-densite-rendu.mjs
+  if (process.env.CAPTURES) {
+    await mkdir(process.env.CAPTURES, { recursive: true });
+    for (const [theme, png] of captures) await writeFile(join(process.env.CAPTURES, 'conteneur-moyen-' + theme + '.png'), png);
   }
   console.log(moteur + ' · Prowlarr, Sonarr et Seerr en trois formats d’écran, clair et sombre.');
 } finally {
