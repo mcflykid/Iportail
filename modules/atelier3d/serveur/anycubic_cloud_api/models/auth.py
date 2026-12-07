@@ -110,24 +110,10 @@ class AnycubicAuthentication:
         return self._api_user_email
 
     @property
-    def api_user_identifier(self) -> str:
-        """Adresse du compte si connue, sinon l’identifiant numérique converti en texte."""
-        return self._api_user_email or str(self._api_user_id)
-
-    @property
     def requires_user_agent(self) -> bool:
         """Indique si le mode est Web, seul mode qui ajoute User-Agent et Origin aux requêtes."""
         return (
             self._auth_mode == AnycubicAuthMode.WEB
-        )
-
-    @property
-    def requires_access_token(self) -> bool:
-        """Vrai seulement en mode Slicer quand un jeton d’accès est présent et que le jeton de session est absent."""
-        return (
-            self._auth_mode == AnycubicAuthMode.SLICER
-            and self._auth_access_token is not None
-            and self._auth_token is None
         )
 
     @property
@@ -137,14 +123,6 @@ class AnycubicAuthentication:
             return "pcf"
         else:
             return "app"
-
-    @property
-    def supports_mqtt_login(self) -> bool:
-        """Indique si le mode d’authentification permet une connexion MQTT."""
-        return (
-            self._auth_mode == AnycubicAuthMode.SLICER
-            or self._auth_mode == AnycubicAuthMode.ANDROID
-        )
 
     def set_auth_token(
         self,
@@ -230,18 +208,6 @@ class AnycubicAuthentication:
         elif self._auth_mode == AnycubicAuthMode.ANDROID:
             return generate_android_app_nonce()
 
-    def clear_cached_access_user_token(self) -> bool:
-        """Renvoie True si le jeton de session Slicer a été effacé pour permettre un nouvel échange, False sinon."""
-        if (
-            self._auth_mode == AnycubicAuthMode.SLICER
-            and self._auth_access_token
-            and self._auth_token
-        ):
-            self._auth_token = None
-            return True
-
-        return False
-
     def load_auth_config_from_dict(
         self,
         data: dict[str, Any],
@@ -325,16 +291,6 @@ class AnycubicAuthentication:
         params['access_token'] = self._auth_access_token
 
         return params
-
-    def get_user_id_md5_tuple(self) -> tuple[int, str]:
-        """Renvoie l’identifiant de compte et son MD5 requis par les sujets MQTT. Lève AnycubicAuthError si les données ou l’état requis sont invalides."""
-        if not self.api_user_id:
-            raise AnycubicAuthError(ErrorsAuth.user_id_md5_tuple_missing_id)
-        user_id_md5 = md5_hex_of_string(f"{self.api_user_id}")
-        return (
-            self.api_user_id,
-            user_id_md5,
-        )
 
     def get_mqtt_client_id(self) -> str:
         """Renvoie le MD5 de l’identité client, avec suffixe pcf dans le mode Slicer. Lève AnycubicMQTTClientError si les données ou l’état requis sont invalides."""

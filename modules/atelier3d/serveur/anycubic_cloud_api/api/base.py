@@ -1,19 +1,14 @@
 """Transport HTTP et authentification du client cloud Anycubic."""
 from __future__ import annotations
 
-import asyncio
 import json
 import time
 from typing import Any, overload
 
 import aiohttp
-from aiofiles import open as aio_file_open
-from aiofiles.os import path as aio_path
 
 from ..const.api_endpoints import API_ENDPOINT
 from ..const.const import (
-    ACCESS_TOKEN_LOGIN_RETRIES,
-    ACCESS_TOKEN_LOGIN_RETRY_INTERVAL,
     AUTH_DOMAIN,
     BASE_DOMAIN,
     DEFAULT_USER_AGENT,
@@ -86,13 +81,6 @@ class AnycubicAPIBase:
         """Racine HTTPS du service cloud."""
         return self._base_url
 
-    def set_log_api_call_info(
-        self,
-        val: bool,
-    ) -> None:
-        """Active le diagnostic de durée des appels HTTP sans modifier les requêtes."""
-        self._log_api_call_info = bool(val)
-
     @property
     def anycubic_auth(self) -> AnycubicAuthentication:
         """Authentification courante ; lève AnycubicAuthError si elle n’est pas configurée."""
@@ -114,11 +102,6 @@ class AnycubicAPIBase:
         """Écrit un avertissement si un journal est configuré."""
         if self._debug_logger:
             self._debug_logger.warning(msg)
-
-    def _log_to_error(self, msg: str) -> None:
-        """Écrit une erreur si un journal est configuré."""
-        if self._debug_logger:
-            self._debug_logger.error(msg)
 
     #
     #
@@ -230,20 +213,6 @@ class AnycubicAPIBase:
             return str(response_url)
         return resp_data
 
-    async def _fetch_aws_put_resp(self, final_url: str, put_data: bytes) -> dict[Any, Any] | str:
-        """Envoie un fichier par PUT vers l’adresse de stockage fournie."""
-        resp = await self._fetch_ext_resp(
-            method=HTTP_METHODS.PUT,
-            base_url=final_url,
-            is_json=False,
-            put_data=put_data,
-        )
-
-        if isinstance(resp, str) and len(resp) > 0:
-            raise AnycubicAPIParsingError(ErrorsAPIParsing.api_error_aws.format(resp))
-
-        return resp
-
     async def _fetch_api_resp(
         self,
         endpoint: AnycubicAPIEndpoint,
@@ -302,19 +271,6 @@ class AnycubicAPIBase:
             auth_access_token=auth_access_token,
         )
 
-    async def _get_user_token_with_access_token_with_retry(self) -> None:
-        """Obtient le jeton utilisateur avec le jeton d’accès, en réessayant en cas d’échec."""
-        retries = ACCESS_TOKEN_LOGIN_RETRIES
-        for x in range(retries):
-            try:
-                await self._get_user_token_with_access_token()
-                return
-            except AnycubicAuthError:
-                if x < retries - 1:
-                    await asyncio.sleep(ACCESS_TOKEN_LOGIN_RETRY_INTERVAL)
-                else:
-                    raise
-
     async def _get_user_token_with_access_token(self) -> None:
         """Obtient le jeton utilisateur à partir du jeton d’accès."""
         params = self.anycubic_auth.auth_access_token_payload
@@ -354,55 +310,6 @@ class AnycubicAPIBase:
             minimal=minimal,
         )
         self._log_to_debug("Loaded auth tokens from dict.")
-
-    async def _load_cached_web_auth_token(self) -> None:
-        """Charge le jeton d’authentification web mis en cache, s’il existe."""
-        if (
-            self._cached_web_auth_token_path is not None
-            and (await aio_path.exists(self._cached_web_auth_token_path))
-        ):
-
-            try:
-                async with aio_file_open(self._cached_web_auth_token_path, mode='r') as wo:
-                    token = await wo.read()
-                self.set_authentication(
-                    auth_token=token,
-                )
-
-            except Exception:
-                pass
-
-    async def _check_can_access_api(
-        self,
-    ) -> bool:
-        """Vérifie que l’accès à l’API est possible, en s’authentifiant si besoin."""
-        await self._load_cached_web_auth_token()
-        if self.anycubic_auth.requires_access_token:
-            try:
-                await self._get_user_token_with_access_token_with_retry()
-            except AnycubicAuthError as error:
-                self._log_to_debug(f"Access-token login failed: {error}")
-                return False
-        try:
-            await self.get_user_info()
-            return True
-        except AnycubicAuthTokensExpired:
-            self._log_to_debug("Tokens expired.")
-            return False
-        except AnycubicAuthError as error:
-            self._log_to_debug(f"User-info auth check failed: {error}")
-            return False
-
-    async def check_api_tokens(self) -> bool:
-        """Renvoie si l’API est accessible après éventuel renouvellement du jeton de session."""
-        if not await self._check_can_access_api():
-            if self.anycubic_auth.clear_cached_access_user_token():
-                self._tokens_changed = True
-                self._log_to_debug("Cleared cached user token.")
-                return await self._check_can_access_api()
-            return False
-
-        return True
 
     async def get_user_info(
         self,
