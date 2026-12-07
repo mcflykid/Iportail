@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ACTION_ECLAIRAGE, ACTION_VENTILATION, ACTION_VITESSE, CIBLES_CHAUFFE, FAMILLES_CONSIGNE, consignePossible, libelleValeur, limiteChauffe,
+import { ACTION_ECLAIRAGE, ACTION_VENTILATION, ACTION_VITESSE, CIBLES_CHAUFFE, FAMILLES_CONSIGNE, consignePossible, libelleValeur,
   limiteConsigne, modeChauffe, valeurChauffe, valeurOption }
   from '../portail/consignes.js';
 
@@ -23,7 +23,7 @@ const bornesProjet = { target_nozzle_temp: [200, 260], target_hotbed_temp: [50, 
 test('la chauffe suit les bornes annoncées au repos et pendant une impression', () => {
   const repos = etat({ repos: bornesRepos });
   assert.equal(modeChauffe(repos), 'repos');
-  assert.deepEqual(limiteChauffe(repos, 'buse'), [180, 320]);
+  assert.deepEqual(limiteConsigne(repos, 'chauffer', 'buse'), [180, 320]);
   assert.equal(consignePossible(repos, 'buse', 220), true);
   assert.equal(consignePossible(repos, 'buse', 179), false);
   assert.equal(consignePossible(repos, 'buse', 321), false);
@@ -31,7 +31,7 @@ test('la chauffe suit les bornes annoncées au repos et pendant une impression',
 
   const impression = etat({ phase: 'en_cours', repos: bornesRepos, impression: bornesProjet });
   assert.equal(modeChauffe(impression), 'impression');
-  assert.deepEqual(limiteChauffe(impression, 'plateau'), [50, 100]);
+  assert.deepEqual(limiteConsigne(impression, 'chauffer', 'plateau'), [50, 100]);
   assert.equal(consignePossible(impression, 'buse', 220), true);
   assert.equal(consignePossible(impression, 'buse', 265), false);
   assert.equal(modeChauffe(etat({ phase: 'en_pause' })), 'impression');
@@ -39,13 +39,13 @@ test('la chauffe suit les bornes annoncées au repos et pendant une impression',
 
 test('une limite inconnue n’est jamais remplacée par une valeur par défaut', () => {
   const vide = etat();
-  assert.equal(limiteChauffe(vide, 'buse'), null);
+  assert.equal(limiteConsigne(vide, 'chauffer', 'buse'), null);
   assert.equal(consignePossible(vide, 'buse', 0), false);
-  assert.equal(limiteChauffe(etat({ repos: { target_nozzle_temp: [180] } }), 'buse'), null);
-  assert.equal(limiteChauffe(etat({ repos: { target_nozzle_temp: [300, 200] } }), 'buse'), null);
-  assert.equal(limiteChauffe(etat({ repos: { target_nozzle_temp: [-1, 200] } }), 'buse'), null);
-  assert.equal(limiteChauffe(etat({ repos: { target_nozzle_temp: [180.5, 220] } }), 'buse'), null);
-  assert.equal(limiteChauffe(vide, 'autre'), null);
+  assert.equal(limiteConsigne(etat({ repos: { target_nozzle_temp: [180] } }), 'chauffer', 'buse'), null);
+  assert.equal(limiteConsigne(etat({ repos: { target_nozzle_temp: [300, 200] } }), 'chauffer', 'buse'), null);
+  assert.equal(limiteConsigne(etat({ repos: { target_nozzle_temp: [-1, 200] } }), 'chauffer', 'buse'), null);
+  assert.equal(limiteConsigne(etat({ repos: { target_nozzle_temp: [180.5, 220] } }), 'chauffer', 'buse'), null);
+  assert.equal(limiteConsigne(vide, 'chauffer', 'autre'), null);
 });
 
 test('la chauffe reste fermée hors ligne, sans état frais ou sans commandes', () => {
@@ -83,7 +83,7 @@ test('les deux cibles gardent chacune leur limite annoncée', () => {
 test('un relevé absent ne fait jamais échouer la décision', () => {
   assert.equal(modeChauffe(undefined), null);
   assert.equal(modeChauffe({}), null);
-  assert.equal(limiteChauffe(null, 'buse'), null);
+  assert.equal(limiteConsigne(null, 'chauffer', 'buse'), null);
   assert.equal(consignePossible({}, 'buse', 220), false);
 });
 

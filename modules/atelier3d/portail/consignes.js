@@ -106,8 +106,6 @@ export function limiteConsigne(resultat, action, cible) {
     paire[0] >= 0 && paire[0] <= paire[1] ? paire : null;
 }
 
-export const limiteChauffe = (resultat, cible) => limiteConsigne(resultat, ACTION_CHAUFFE, cible);
-
 /** Saisie stricte : chiffres seuls, courte, convertie en entier. */
 export function valeurChauffe(texte) {
   const valeur = String(texte ?? '').trim();
