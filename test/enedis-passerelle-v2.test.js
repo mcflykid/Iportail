@@ -132,6 +132,12 @@ test('refus de la courbe récente : quota, courbe non activée, accès refusé e
   });
 });
 
+test('une grandeur 2026 sans points laisse lire la structure v5', () => {
+  const v5 = { usage_point: [{ meter_reading: { reading_type: { unit: 'Wh' }, interval_reading: [{ date: '2026-11-26', value: '5' }] } }] };
+  assert.equal(lectures({ ...v5, grandeur: [{ grandeurMetier: 'CONS' }] }).length, 1);
+  assert.equal(lectures({ ...v5, grandeur: [] }).length, 1);
+});
+
 test('codes d’erreur de la passerelle', () => {
   assert.equal(raisonRefusPasserelle({ code: 'RATE_LIMIT_EXCEEDED', message: 'x' }), 'quota');
   assert.equal(raisonRefusPasserelle({ code: 'ENEDIS_RATE_LIMITED', message: 'x' }), 'quota');

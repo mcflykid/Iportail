@@ -15,7 +15,7 @@ export const casCollecteEnedis = [
       mesure(`2026-11-26 ${heure}:00`, 800 + index * 100)),
   },
   { nom: 'courbe vide', statut: 200, points: [], courbeVisible: false,
-    journalAttendu: ['[enedis] courbe détaillée vide'], messageAttendu: 'Courbe horaire indisponible (à activer chez Enedis).' },
+    journalAttendu: ['[enedis] courbe détaillée vide'], messageAttendu: 'Courbe horaire sans mesure sur les derniers jours.' },
   { nom: 'refus du fournisseur', statut: 403, points: [], courbeVisible: false,
     journalAttendu: ['[enedis] courbe détaillée refusée (HTTP 403)'],
     messageAttendu: 'Courbe horaire refusée par Enedis : renouvelez l’accès sur MyElectricalData.' },

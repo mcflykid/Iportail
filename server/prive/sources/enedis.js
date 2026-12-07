@@ -275,9 +275,10 @@ function jourReleveValide(date) {
 // Mesure au format 2026 de la passerelle (Data Connect 2026) : { grandeur: [{ unite, points: [{ v, d, p }] }] }.
 function mesure2026(json) {
   const grandeurs = json?.grandeur ?? json?.data?.grandeur;
-  if (!Array.isArray(grandeurs)) return null;
-  const grandeur = grandeurs.find((g) => Array.isArray(g?.points)) ?? grandeurs[0];
-  return { reading_type: { unit: grandeur?.unite }, interval_reading: (Array.isArray(grandeur?.points) ? grandeur.points : [])
+  // Sans grandeur porteuse de points, la réponse n'est pas au format 2026 : on garde la lecture v5.
+  const grandeur = Array.isArray(grandeurs) ? grandeurs.find((g) => Array.isArray(g?.points)) : null;
+  if (!grandeur) return null;
+  return { reading_type: { unit: grandeur.unite }, interval_reading: grandeur.points
     .slice(0, 20_000).map((p) => ({ value: p?.v, date: p?.d, ...(p?.p ? { interval_length: p.p } : {}) })) };
 }
 

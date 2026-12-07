@@ -61,6 +61,7 @@ export function messageCourbeAbsente(etat) {
     refusee: 'Courbe horaire refusée par Enedis : renouvelez l’accès sur MyElectricalData.',
     quota: 'Courbe horaire reportée : quota de la passerelle atteint, nouvel essai au prochain relevé.',
     indisponible: 'Courbe horaire momentanément indisponible.',
+    vide: 'Courbe horaire sans mesure sur les derniers jours.',
   })[etat] ?? 'Courbe horaire indisponible (à activer chez Enedis).';
 }
 
