@@ -89,14 +89,17 @@ docker compose logs --tail=100 portail
 docker compose logs --since=15m --follow portail
 ```
 
-Le processus Iportail écrit un objet JSON par ligne. Chaque événement contient `date` (UTC au format ISO 8601), `niveau`, `id`, `version`, `role`, `phase` et `message`. Les collectes instrumentées peuvent ajouter un identifiant d’`integration` issu d’une liste fixe. Le journal de sécurité consultable dans Réglages garde son propre historique.
-
-Pour lire le journal à l’œil, `IPORTAIL_LOG_FORMAT=texte` écrit les mêmes champs sur une ligne : date, niveau, identifiant, `[version rôle phase]`, message.
+Iportail écrit une ligne lisible par événement : heure locale du conteneur, niveau, étape entre crochets, message en français, puis les champs utiles au format `clé=valeur`. L’identifiant `id=` termine la ligne. Le niveau est coloré : `AVERTISSEMENT` en jaune, `ERREUR` en rouge, et les lignes `DETAIL` sont grisées. Les secrets, adresses et piles d’erreur n’apparaissent jamais.
 
 ```text
-2026-12-07T09:00:00.000Z INFO          admin_disponible [0.2.42 unique ecoute] Portail + administration disponibles.
-2026-12-07T09:05:12.000Z AVERTISSEMENT journal_sources [0.2.42 unique application] Synology · widget_indisponible · Vérifiez la configuration et l’état du service.
+09:00:00 INFO          [demarrage] Démarrage d’Iportail.  version=0.2.46 role=unique id=demarrage
+09:00:01 INFO          [ecoute] Portail + administration disponibles.  id=admin_disponible
+09:05:12 AVERTISSEMENT [integration] Vérifiez la configuration et l’état du service.  integration=synology id=widget_indisponible
 ```
+
+Ajoutez `-t` à `docker compose logs` pour afficher aussi la date. Les couleurs se coupent avec `IPORTAIL_LOG_COULEUR=0` ou `NO_COLOR=1`, utile si le journal est envoyé vers un fichier.
+
+Pour un outil de collecte, `IPORTAIL_LOG_FORMAT=json` écrit à la place un objet JSON par ligne, sans couleur. Chaque objet contient `date` (UTC au format ISO 8601), `niveau`, `id`, `version`, `role`, `phase`, `message` et, selon l’événement, `integration` et `details`. Le journal de sécurité consultable dans Réglages garde son propre historique.
 
 | Niveau | Flux | Usage |
 | --- | --- | --- |
