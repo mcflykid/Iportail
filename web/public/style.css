@@ -2079,10 +2079,10 @@ button.notification-annonce { align-items: start; }
 .prive-carte.conteneur.carte-riche.petit .metriques.metriques-service.riche-mesures[data-grille="compteur"] .metrique > b { font-size: 33px; }
 .prive-carte.conteneur.carte-riche .metriques.metriques-service.riche-mesures > .metrique { padding: 3px 4px; }
 .prive-carte.conteneur.carte-riche .metriques.metriques-service.riche-mesures > .metrique > b { font-size: 13px; }
-/* Les cartes moyennes gardent jusqu’à deux rangées de compteurs sous CPU, RAM, RX et TX. */
+/* Les cartes moyennes gardent deux rangées de compteurs sous CPU, RAM, RX et TX, sans espace entre elles pour ne pas rogner le texte (#650). */
 .prive-carte.conteneur.carte-riche.large:not(.haut) { row-gap: var(--espace-1); }
-.prive-carte.conteneur.carte-riche.large:not(.haut) .metriques.metriques-service.riche-mesures { row-gap: var(--espace-1); }
-.prive-carte.conteneur.carte-riche.large:not(.haut) .metriques.metriques-service.riche-mesures > .metrique { gap: 1px; padding: 0 1px; }
+.prive-carte.conteneur.carte-riche.large:not(.haut) .metriques.metriques-service.riche-mesures { row-gap: 0; }
+.prive-carte.conteneur.carte-riche.large:not(.haut) .metriques.metriques-service.riche-mesures > .metrique { gap: 0; padding: 0 1px; }
 .prive-carte.conteneur.carte-riche.haut .metriques.metriques-service.riche-mesures > .metrique > b { font-size: 16px; }
 .prive-carte.conteneur.carte-sonarr.haut .metriques.metriques-service.riche-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
