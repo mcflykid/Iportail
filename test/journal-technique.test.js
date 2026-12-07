@@ -73,6 +73,8 @@ test('expurger retire adresses, liens, jetons et codes, et garde le texte utile'
   for (const fuite of ['192.168', '2001:db8', 'aa:bb', 'nas.example', 'personne@', 'abc.def', 'valeur-sentinelle', 'ABCD-EFGH', 'ABCDE-FGHJK', 'QQQQ', 'sentinelle'])
     assert.equal(propre.includes(fuite), false, fuite + ' → ' + propre);
   for (const garde of ['12:30:45', '0.2.42-dev.1', 'rev 12']) assert.ok(propre.includes(garde), garde);
+  // Un code d'erreur Node reste lisible, une autre valeur de « code » est masquée.
+  assert.equal(expurger('échec code=ECONNRESET, code: ABC123'), 'échec code=ECONNRESET, code=[masqué]');
   assert.equal(expurger('mot '.repeat(200)).length, 300);
 });
 
@@ -107,7 +109,7 @@ test('le volume de messages libres est borné et le surplus est signalé', () =>
   assert.deepEqual(traces.slice(-2).map(e => [e.id, e.details?.ignores]), [['journal_limite', 30], ['journal_fichiers', undefined]]);
 });
 
-test('une erreur inattendue ne livre que son type, ses codes et, en mode détaillé, ses lignes de code', () => {
+test('une erreur inattendue ne livre que son type et ses codes ; en mode détaillé, ses messages expurgés et ses lignes de code', () => {
   const imbriquee = new Error('échec vers https://nas-sentinelle.example avec sentinelle-mdp-fictif',
     { cause: Object.assign(new Error('sentinelle-jeton-fictif'), { code: 'ECONNREFUSED' }) });
   for (const detail of ['0', '1']) {
@@ -119,8 +121,9 @@ test('une erreur inattendue ne livre que son type, ses codes et, en mode détail
     assert.equal(evenement.niveau, 'ERREUR');
     assert.match(evenement.message, /IPORTAIL_LOG_DETAIL=1/);
     assert.deepEqual(evenement.details.codes, ['ECONNREFUSED']);
-    assert.equal('message' in evenement.details, false);
     assert.equal('pile' in evenement.details, detail === '1');
+    // Mode détaillé : messages de l'erreur et de sa cause, expurgés ; mode normal : aucun message.
+    assert.deepEqual(evenement.details.messages, detail === '1' ? ['échec vers [lien] avec [masqué]', '[masqué]'] : undefined);
     if (detail === '1') assert.ok(evenement.details.pile.some(l => /^journal-technique\.test\.js:\d+$/.test(l)));
     assert.doesNotMatch(traces.join('\n'), /sentinelle/);
   }

@@ -215,10 +215,12 @@ test('une erreur non rattrapée devient un événement structuré et expurgé, p
   // Préchargement fictif : une erreur imbriquée portant des valeurs sentinelles est levée hors de toute promesse.
   const panne = join(dossier, 'panne-fictive.mjs');
   await writeFile(panne, 'setTimeout(() => { throw Object.assign(new Error("vers https://nas-sentinelle.example sentinelle-mdp-fictif"),'
-    + ' { code: "EFICTIF", cause: new Error("sentinelle-cause") }); }, 800);\n');
+    + ' { code: "EFICTIF", cause: new Error("jeton sentinelle-jeton-fictif") }); }, 800);\n');
   for (const detail of ['0', '1']) {
     const enfant = spawn(process.execPath, ['--import', panne, entree], {
-      env: { ...environnement(dossier), IPORTAIL_LOG_DETAIL: detail }, stdio: ['ignore', 'pipe', 'pipe'] });
+      // Les valeurs sentinelles sont des secrets de l'environnement : le filtre les connaît et les masque.
+      env: { ...environnement(dossier), SYNOLOGY_PASSWORD: 'sentinelle-mdp-fictif', PLEX_TOKEN: 'sentinelle-jeton-fictif',
+        IPORTAIL_LOG_DETAIL: detail }, stdio: ['ignore', 'pipe', 'pipe'] });
     let sortie = '', erreur = '';
     enfant.stdout.setEncoding('utf8').on('data', bloc => { sortie += bloc; });
     enfant.stderr.setEncoding('utf8').on('data', bloc => { erreur += bloc; });
@@ -230,7 +232,7 @@ test('une erreur non rattrapée devient un événement structuré et expurgé, p
     assert.equal(evenement.id, 'erreur_inattendue');
     assert.equal(evenement.niveau, 'ERREUR');
     assert.deepEqual(evenement.details.codes, ['EFICTIF']);
-    assert.equal('message' in evenement.details, false);
+    assert.deepEqual(evenement.details.messages, detail === '1' ? ['vers [lien] [masqué]', 'jeton [masqué]'] : undefined);
     assert.deepEqual(evenement.details.pile ?? [], detail === '1' ? ['panne-fictive.mjs:1'] : []);
     assert.ok(lignes.every(ligne => ligne.startsWith('{')), 'aucune pile brute sur stderr');
   }

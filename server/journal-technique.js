@@ -12,7 +12,9 @@ const MOTIFS_SENSIBLES = [
   // IPv6 (avec « :: » ou au moins trois deux-points) et adresses matérielles ; une heure « 12:30:45 » reste lisible.
   [/(?<![\w:])[0-9a-f:]*:[0-9a-f:]*(?![\w:])/gi, (t) => isIP(t) === 6 || /^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(t) ? '[adresse]' : t],
   [/\b(?:bearer|basic)\s+\S+/gi, '[jeton]'],
-  [/\b([a-z_]*(?:token|secret|password|passwd|pass|mdp|jeton|cle|key|cookie|code|webhook)[a-z_]*)\s*[:=]\s*[^\s,;]+/gi, '$1=[masqué]'],
+  // Une valeur au format d'un code d'erreur Node (ECONNRESET…) reste lisible : utile au diagnostic et sans risque.
+  [/\b([a-z_]*(?:token|secret|password|passwd|pass|mdp|jeton|cle|key|cookie|code|webhook)[a-z_]*)\s*[:=]\s*([^\s,;]+)/gi,
+    (_, nom, valeur) => /^E[A-Z0-9_]{2,}$/.test(valeur) ? nom + '=' + valeur : nom + '=[masqué]'],
   [/\b[A-Z0-9]{4,5}-[A-Z0-9]{4,5}\b/g, '[code]'],
   [/[A-Za-z0-9_+/=-]{24,}/g, '[masqué]'],
 ];
@@ -146,15 +148,18 @@ export function creerJournalDemarrage(env, journal = (ligne, niveau) => {
     try { journal(ligne, niveau); } catch { /* Le journal ne change pas le résultat. */ }
   }
 
-  // Résumé d'une erreur : type et codes de la chaîne de causes ; en mode détaillé, les lignes de code concernées.
-  // Le message n'est jamais écrit : il peut contenir une valeur que le filtre ne connaît pas (accès du coffre, donnée).
+  // Résumé d'une erreur : type et codes de la chaîne de causes. En mode détaillé seulement, les lignes de code et les
+  // messages de l'erreur et de ses causes, expurgés et bornés à 200 caractères ; en mode normal, aucun message.
   function resumeErreur(erreur) {
-    const codes = [];
-    for (let e = erreur, n = 0; e && n < 4; e = e.cause, n++) if (typeof e.code === 'string' && /^[A-Z0-9_]{2,40}$/.test(e.code)) codes.push(e.code);
+    const codes = [], messages = [];
+    for (let e = erreur, n = 0; e && n < 4; e = e.cause, n++) {
+      if (typeof e.code === 'string' && /^[A-Z0-9_]{2,40}$/.test(e.code)) codes.push(e.code);
+      if (detaille && typeof e.message === 'string' && e.message) messages.push(expurger(e.message, secrets, 200));
+    }
     const type = typeof erreur?.name === 'string' && /^[A-Za-z]{1,40}$/.test(erreur.name) ? erreur.name : 'Erreur';
     const pile = detaille ? String(erreur?.stack ?? '').split('\n').slice(1, 6)
       .map((l) => /([\w.-]+\.m?js):(\d+)/.exec(l)).filter(Boolean).map(([, f, n]) => f + ':' + n) : [];
-    return { type, ...(codes.length && { codes }), ...(pile.length && { pile }) };
+    return { type, ...(codes.length && { codes }), ...(messages.length && { messages }), ...(pile.length && { pile }) };
   }
 
   function evenement(id) {
