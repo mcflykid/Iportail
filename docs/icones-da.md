@@ -4,7 +4,13 @@
 
 Utiliser le logo d’origine pour identifier une marque ou un service quand ses conditions couvrent l’usage. Partir d’un fichier publié par la marque ou le projet, conserver les formes et prévoir la marge du gabarit. Reporter la provenance, les conditions d’usage et les adaptations dans les crédits à côté des icônes. Les fonctions propres à Iportail et les cas où les conditions excluent l’intégration utilisent un dessin Iportail.
 
-Ces règles ont été fixées pour un dépôt privé à usage personnel. Le dépôt et l’image sont publics depuis le 7 décembre 2026 : chaque logo et chaque dessin proche d’une marque doit être réexaminé au regard du droit des marques et des conditions de diffusion applicables ([#725](https://github.com/mcflykid/Iportail/issues/725)).
+Ces règles ont été fixées pour un dépôt privé à usage personnel. Le dépôt et l’image sont publics depuis le 7 décembre 2026 : les icônes de `assets/icons-v2/apps/` ont été réexaminées une par une (#725). Le détail et les sources sont dans `CREDITS-SERVICES.md` et `CREDITS-NATIVES.md`.
+
+Sur 53 icônes liées à une marque ou à un projet : 14 conservées, 27 conservées avec mention, 3 à redessiner (Emby, Grafana, Nextcloud) et 9 douteuses (AdGuard Home, Home Assistant, Komga, OctoPrint, Plex, Profilarr Parser, Prometheus, Prowlarr, Proxmox). Ce lot est un état des lieux : aucune icône n’est redessinée ni supprimée.
+
+Pour toute nouvelle icône : la licence d’un dépôt ne suffit pas à elle seule, il faut aussi lire la page de marque ; un dessin Iportail ne doit reprendre ni la forme ni la composition d’un logo.
+
+Restent à traiter : les textes de licence manquants dans `licences/` et les anciens fichiers placés directement dans `assets/icons-v2/`, non couverts par ce relevé, dont certains reprennent des logos (par exemple `appletv.svg`, `playstation.svg`, `hp.svg`).
 
 Le lot natif reprend l’étude de la session iportail-7. Le Guide a une couverture fermée pour le distinguer de Kavita. Le Calendrier superpose la date calculée au nouveau fond. Générer les PNG des deux thèmes avec `node outils/icones/generer.mjs`. [Crédits des icônes natives](../assets/icons-v2/apps/CREDITS-NATIVES.md).
 
