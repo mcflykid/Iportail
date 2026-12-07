@@ -139,6 +139,8 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         const { fabriquerWidget } = await import('/app/widgets.js');
         const carte = fabriquerWidget({ type: 'prive-stats-memoire', label: 'RAM', config: { fenetre: '24h' } }, {w:2,h:2});
         carte.id = 'titre-hote-configure';
+        // Visible quelle que soit la machine : une carte hors écran ne lit pas sa source.
+        carte.style.cssText = 'width:132px;height:172px;position:fixed;left:0;top:0';
         document.querySelector('#temoin').append(carte);
       })()`);
       await attendre(`document.querySelector('#titre-hote-configure h3 > span')?.textContent === 'RAM · Orion'`);
@@ -147,6 +149,8 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         const { fabriquerWidget } = await import('/app/widgets.js');
         const carte = fabriquerWidget({ type: 'prive-conteneurs-sante', label: 'Santé des conteneurs', config: {} }, {w:2,h:2});
         carte.id = 'titre-docker-hote';
+        // Visible quelle que soit la machine : une carte hors écran ne lit pas sa source.
+        carte.style.cssText = 'width:132px;height:172px;position:fixed;left:0;top:0';
         document.querySelector('#temoin').append(carte);
       })()`);
       await attendre(`document.querySelector('#titre-docker-hote h3 > span')?.textContent === 'DOCKER · Orion'`);

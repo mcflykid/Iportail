@@ -9,8 +9,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   tests:
-    name: Suite Node et rendu macOS
-    runs-on: macos-15
+    # Linux, comme l'image livrée : les machines Mac gratuites de GitHub sont rares et saturent la file.
+    name: Suite Node et rendu Linux
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -28,9 +29,10 @@ jobs:
       - name: Exécuter la suite complète
         run: npm run test:version -- --test-concurrency=2
   recettes:
-    name: Recettes navigateur et widgets Linux
+    name: Recettes navigateur Linux
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # 5 min d’ordinaire, mais l’installation des paquets système de WebKit dépend d’un miroir Ubuntu parfois lent.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -39,15 +41,6 @@ jobs:
         with:
           node-version: '22'
       - uses: ./.github/actions/navigateurs
-      - name: Vérifier les widgets et les interfaces sur Linux
-        env:
-          IPORTAIL_EXIGER_NAVIGATEUR: '1'
-        run: >-
-          node --test --test-concurrency=2
-          test/visualisation-etats-rendu.test.js test/widgets-enedis-rendu.test.js
-          test/widgets-docker-reseau.test.js test/widgets-stats.test.js
-          modules/atelier3d/tests/resume-rendu.test.js modules/atelier3d/tests/rubriques-rendu.test.js
-          test/appstore-decouvrir-rendu.test.js test/reglages-accessibilite-apparence.test.js
       - name: Vérifier les parcours modifiés
         run: npm run recettes:version -- coffre-installation centre-notifications-rendu fiche-service-navigateur widgets-prechauffage-rendu widgets-releves-rendu widgets-services-rendu
   image:

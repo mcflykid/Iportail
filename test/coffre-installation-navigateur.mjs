@@ -133,4 +133,4 @@ try {
       await app.arreterModules();
     }
   }
-} finally { await rm(dossier, { recursive: true, force: true }); }
+} finally { await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }

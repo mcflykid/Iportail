@@ -368,5 +368,5 @@ try {
   await navigateur.close();
   await app.arreterModules();
   await new Promise(ok => { app.admin.close(ok); app.admin.closeAllConnections(); });
-  await rm(dossierDonnees, { recursive: true, force: true });
+  await rm(dossierDonnees, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

@@ -138,5 +138,5 @@ try {
   }
 } finally {
   if (serveur.listening) await new Promise(resolve => serveur.close(resolve));
-  await rm(dossierDonnees, { recursive: true, force: true });
+  await rm(dossierDonnees, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

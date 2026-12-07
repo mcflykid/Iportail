@@ -91,7 +91,7 @@ async function verifierParcoursDepuisAccueil(navigateur) {
   } finally {
     await application?.arreterModules?.();
     if (application?.admin.listening) await new Promise((ok) => application.admin.close(ok));
-    await rm(dossier, { recursive: true, force: true });
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
 

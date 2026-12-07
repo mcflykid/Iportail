@@ -129,5 +129,5 @@ try {
 } finally {
   app.admin.closeAllConnections();
   await new Promise(ok => app.admin.close(ok));
-  await rm(travail, { recursive: true, force: true });
+  await rm(travail, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

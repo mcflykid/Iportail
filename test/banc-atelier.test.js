@@ -23,7 +23,7 @@ test('petites cartes : repère débordement, superposition, contraste, image cas
   let chrome;
   t.after(async () => {
     await chrome?.fermer();
-    await rm(profil, { recursive: true, force: true });
+    await rm(profil, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
   chrome = await ouvrirChromium(executable, profil, 'http://127.0.0.1:9');
   const { frameTree } = await chrome.appeler('Page.getFrameTree');

@@ -88,7 +88,7 @@ async function verifierEtat(navigateur, avecSalon) {
     }
   } finally {
     await contexte?.close();
-    await rm(dossier, { recursive: true, force: true });
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
 

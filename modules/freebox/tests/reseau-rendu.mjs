@@ -286,5 +286,5 @@ try {
   await app.supervision.arreter();
   app.admin.closeAllConnections();
   await new Promise(ok => app.admin.close(ok));
-  await rm(dossier, { recursive: true, force: true });
+  await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
