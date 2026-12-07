@@ -95,8 +95,15 @@ test('les références de version ambiguës ou incohérentes sont refusées avan
   const f = await depot(t);
   assert.notEqual(f.lancer('developpement').status, 0);
   assert.notEqual(f.lancer('developpement', '--help').status, 0);
-  assert.notEqual(f.lancer('stable', 'main').status, 0);
+  // Dépôt public (#640) : les refus indiquent comment trouver la référence, sans renvoyer à un « dépôt privé ».
+  const tagInvalide = f.lancer('stable', 'main');
+  assert.notEqual(tagInvalide.status, 0);
+  assert.match(tagInvalide.stderr, /git tag --list "v\*"/);
   assert.notEqual(f.lancer('stable', 'v0.2.35').status, 0);
+  const tagAbsent = f.lancer('stable', 'v9.9.9');
+  assert.notEqual(tagAbsent.status, 0);
+  assert.match(tagAbsent.stderr, /git fetch --tags origin/);
+  for (const r of [tagInvalide, tagAbsent]) assert.doesNotMatch(r.stderr, /privé/);
   f.git('update-ref', '-d', 'refs/remotes/origin/main');
   assert.notEqual(f.lancer('stable', 'v0.2.36').status, 0);
   await assert.rejects(f.appels(), { code: 'ENOENT' });
