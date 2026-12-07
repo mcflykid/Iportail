@@ -5427,27 +5427,23 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 .carte.widget-imprimante:has(> .widget-releve) { gap: 4px; padding-block-end: 8px; }
 .widget-imprimante:has(> .widget-releve) .hp-widget-encres { min-height: 0; }
 .widget-imprimante:has(> .widget-releve) .hp-widget-cartouche { gap: 1px; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) { gap: 3px; padding-block-end: 8px; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps {
+/* Consoles en moyen : profil et niveau sur la même ligne, pour que la dernière connexion reste dans la carte. */
+.appareil-multimedia[data-marque][data-format='moyen'] { gap: 3px; padding-block-end: 8px; }
+.appareil-multimedia[data-marque][data-format='moyen'] .appareil-corps {
   row-gap: 2px;
 }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps:has(> .console-entete + .console-score-ligne) {
+.appareil-multimedia[data-marque][data-format='moyen'] .appareil-corps:has(> .console-entete + .console-score-ligne) {
   grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
   align-items: center;
 }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps > :not(.console-entete, .console-score-ligne) {
+.appareil-multimedia[data-marque][data-format='moyen'] .appareil-corps > :not(.console-entete, .console-score-ligne) {
   grid-column: 1 / -1;
 }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps:has(> .console-infos + .console-dates) > .console-infos {
-  grid-column: 1;
-}
-.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps:has(> .console-infos + .console-dates) > .console-dates {
-  grid-column: 2;
-  justify-content: flex-end;
-}
-.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .appareil-corps { overflow-y: auto; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .console-compteur { padding-block: 0; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen']:has(> .widget-releve) .console-score b { font-size: clamp(20px, 8cqi, 29px); }
+/* Trophées puis dernière connexion sur deux lignes : côte à côte, les deux textes étaient tronqués ; le niveau garde sa largeur. */
+.appareil-multimedia[data-marque][data-format='moyen'] .console-score { flex: none; }
+.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .appareil-corps { overflow-y: auto; }
+.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .console-compteur { padding-block: 0; }
+.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .console-score b { font-size: clamp(20px, 8cqi, 29px); }
 
 
 /* Widget sans aucune donnée (source en panne dès le départ) : seul l'en-tête reste, le message occupe le reste, centré. */
