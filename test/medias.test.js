@@ -328,7 +328,7 @@ test('les médias d’un coffre importé à chaud sont réservés à une vraie s
   const { archive } = await creerPortabiliteCoffre(coffre, {}).exporter(phrase);
   const journaux = [];
   const app = creerApplication({
-    dossierDonnees: join(dossier, 'cible'), role: 'tout', env: { MODULES_DESACTIVES: 'atelier3d', IPORTAIL_LOG_DETAIL: '1' },
+    dossierDonnees: join(dossier, 'cible'), role: 'tout', env: { MODULES_DESACTIVES: 'atelier3d', IPORTAIL_LOG_DETAIL: '1', IPORTAIL_LOG_FORMAT: 'json' },
     journal: message => journaux.push(message),
   });
   t.after(() => app.fermer({ ecoutes: [app.publique, app.admin] }));
