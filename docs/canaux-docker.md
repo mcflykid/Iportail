@@ -9,9 +9,11 @@ Deux canaux d’images sont publiés sur le registre GitHub, sans compte nécess
 | Canal | Image | Mise à jour | Architectures |
 |---|---|---|---|
 | Stable | `ghcr.io/mcflykid/iportail:X.Y.Z`, `latest` | à chaque release `vX.Y.Z` | amd64, arm64 |
-| Développement | `ghcr.io/mcflykid/iportail:dev`, `dev-<SHA court>` | à chaque intégration sur `main` | amd64 |
+| Développement | `ghcr.io/mcflykid/iportail:dev`, `dev-<SHA court>`, `<version>-dev.<N>` | à chaque intégration sur `main` | amd64 |
 
 Pour une installation courante, utilisez le Compose joint à la dernière release ([guide d’installation](installation.md)). Le canal développement sert aux essais avant une release : épinglez l’image par son empreinte (`@sha256:…`, affichée dans le résumé du workflow « Développement ») et préparez une sauvegarde avant chaque changement de version. Les commandes ci-dessous construisent au contraire l’image localement depuis un clone.
+
+Réglages › Général › Informations du portail affiche la version de l’image réellement exécutée : `0.2.45 · Stable` pour une release, `0.2.46-dev.7 · Développement` pour une image publiée par le workflow « Développement » (le numéro `N` augmente à chaque construction, même si `package.json` ne change pas), `Développement · révision …` pour une construction locale du canal développement et « Version de construction inconnue » sans ces informations.
 
 ## Choisir une version
 

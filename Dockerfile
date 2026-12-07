@@ -94,3 +94,7 @@ COPY licences/ffmpeg/COPYING.GPLv2 licences/ffmpeg/COPYING.LGPLv2.1 /usr/share/l
 COPY --from=compilation-go2rtc /go2rtc-portail /usr/local/bin/go2rtc-portail
 COPY --from=compilation-go2rtc /licences-go2rtc/ /usr/share/licenses/go2rtc/
 USER 1000:1000
+# Version affichée dans Réglages (#680), fournie par les workflows Développement et Release.
+# En dernier : un numéro qui change à chaque construction n'invalide aucune couche précédente.
+ARG IPORTAIL_CANAL= IPORTAIL_VERSION_DEVELOPPEMENT= IPORTAIL_REVISION=
+ENV IPORTAIL_CANAL=$IPORTAIL_CANAL IPORTAIL_VERSION_DEVELOPPEMENT=$IPORTAIL_VERSION_DEVELOPPEMENT IPORTAIL_REVISION=$IPORTAIL_REVISION

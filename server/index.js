@@ -56,9 +56,13 @@ const ROBOTS = 'User-agent: *\nDisallow: /\nContent-Signal: search=no, ai-input=
 const SORTES = new Set(['recents', 'livres']);
 const VERSION_DEVELOPPEMENT = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-dev\.(?:0|[1-9]\d*)$/;
 
+const REVISION = /^[0-9a-f]{12,40}$/;
+
+// Métadonnées gravées dans l'image par les workflows (Dockerfile, ARG en fin d'étape « complet »).
+// Une variable vide vaut absence : c'est la valeur par défaut d'une construction locale.
 function versionImage(env, versionDeclaree) {
   const candidate = env.IPORTAIL_VERSION_DEVELOPPEMENT;
-  if (candidate !== undefined) {
+  if (candidate) {
     const morceaux = typeof candidate === 'string' && VERSION_DEVELOPPEMENT.exec(candidate);
     const baseDeclaree = /^((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))/.exec(versionDeclaree)?.[1];
     if (morceaux && morceaux.slice(1, 4).join('.') === baseDeclaree) {
@@ -66,9 +70,12 @@ function versionImage(env, versionDeclaree) {
     }
     return { version: versionDeclaree, canal: 'Version de construction inconnue' };
   }
-  return env.IPORTAIL_CANAL === 'stable'
-    ? { version: versionDeclaree, canal: 'Stable' }
-    : { version: versionDeclaree, canal: 'Version de construction inconnue' };
+  if (env.IPORTAIL_CANAL === 'stable') return { version: versionDeclaree, canal: 'Stable' };
+  // Construction locale du canal développement : pas de numéro dev.N, mais une révision vérifiable.
+  if (env.IPORTAIL_CANAL === 'developpement' && REVISION.test(env.IPORTAIL_REVISION ?? '')) {
+    return { version: versionDeclaree, canal: 'Développement · révision ' + env.IPORTAIL_REVISION.slice(0, 12) };
+  }
+  return { version: versionDeclaree, canal: 'Version de construction inconnue' };
 }
 const WIDGETS_SOURCES = new Set(['lecture', 'sorties', 'classement', 'historique']);
 const DISQUES = new Set(['nexus', 'synology']);

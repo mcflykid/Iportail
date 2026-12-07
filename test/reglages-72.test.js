@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile, symlink } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -162,6 +162,49 @@ test('Informations refuse un suffixe dev dont la base ne correspond pas au paque
   const rep = await requete(app.admin, '/admin/api/prive/informations', cookie);
   assert.equal(rep.donnees.version, paquet.version);
   assert.equal(rep.donnees.canalVersion, 'Version de construction inconnue');
+});
+
+async function canalAffiche(t, env) {
+  const dossierDonnees = await mkdtemp(join(tmpdir(), 'portail-version-canal-'));
+  const app = creerApplication({ dossierDonnees, role: 'tout', env: { DEV: '1', AUTH_DESACTIVEE: '1', ...env }, journal() {} });
+  t.after(async () => {
+    await app.supervision.arreter();
+    await rm(dossierDonnees, { force: true, recursive: true });
+  });
+  const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;
+  const { donnees } = await requete(app.admin, '/admin/api/prive/informations', cookie);
+  return [donnees.version, donnees.canalVersion];
+}
+
+// #680 : l'image grave ces variables, vides par défaut pour une construction locale sans argument.
+test('Informations lit les métadonnées gravées dans l’image, variables vides comprises', async (t) => {
+  const revision = 'abcdef0123456789abcdef0123456789abcdef01';
+  assert.deepEqual(await canalAffiche(t, { IPORTAIL_CANAL: 'stable', IPORTAIL_VERSION_DEVELOPPEMENT: '', IPORTAIL_REVISION: revision }),
+    [paquet.version, 'Stable']);
+  assert.deepEqual(await canalAffiche(t, { IPORTAIL_CANAL: '', IPORTAIL_VERSION_DEVELOPPEMENT: '', IPORTAIL_REVISION: '' }),
+    [paquet.version, 'Version de construction inconnue']);
+  assert.deepEqual(await canalAffiche(t, { IPORTAIL_CANAL: 'developpement', IPORTAIL_VERSION_DEVELOPPEMENT: '', IPORTAIL_REVISION: revision }),
+    [paquet.version, 'Développement · révision abcdef012345']);
+  assert.deepEqual(await canalAffiche(t, { IPORTAIL_CANAL: 'developpement', IPORTAIL_REVISION: 'pas-une-revision' }),
+    [paquet.version, 'Version de construction inconnue']);
+  // Deux images dev successives au même package.json restent distinguables.
+  assert.deepEqual(await canalAffiche(t, { IPORTAIL_CANAL: 'stable', IPORTAIL_VERSION_DEVELOPPEMENT: `${paquet.version}-dev.8` }),
+    [`${paquet.version}-dev.8`, 'Développement']);
+});
+
+test('les workflows gravent canal, version de développement et révision dans l’image', async () => {
+  const lire = (chemin) => readFile(new URL('../' + chemin, import.meta.url), 'utf8');
+  const docker = (await lire('Dockerfile')).trimEnd().split('\n');
+  // En toute fin de l'étape finale : le numéro qui change n'invalide aucune couche.
+  assert.match(docker.at(-2), /^ARG IPORTAIL_CANAL= IPORTAIL_VERSION_DEVELOPPEMENT= IPORTAIL_REVISION=$/);
+  assert.match(docker.at(-1), /^ENV IPORTAIL_CANAL=\$IPORTAIL_CANAL IPORTAIL_VERSION_DEVELOPPEMENT=\$IPORTAIL_VERSION_DEVELOPPEMENT IPORTAIL_REVISION=\$IPORTAIL_REVISION$/);
+  const dev = await lire('.github/workflows/developpement.yml');
+  assert.match(dev, /^            IPORTAIL_CANAL=developpement$/m);
+  assert.match(dev, /^            IPORTAIL_VERSION_DEVELOPPEMENT=\$\{\{ steps\.reference\.outputs\.version \}\}$/m);
+  assert.match(dev, /printf 'version=%s-dev\.%s\\n' "\$version" "\$GITHUB_RUN_NUMBER"/);
+  const release = await lire('.github/workflows/release.yml');
+  assert.match(release, /^            IPORTAIL_CANAL=stable$/m);
+  assert.doesNotMatch(release, /IPORTAIL_VERSION_DEVELOPPEMENT/);
 });
 
 test('Informations distingue une panne Docker d’un inventaire réellement vide ou peuplé', async (t) => {
