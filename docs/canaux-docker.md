@@ -111,7 +111,7 @@ Pour retirer une instance sans effacer ses données, utilisez `down` sans option
 
 ## Fichiers Compose
 
-Cette liste concerne un clone du dépôt. Une version publiée fournit son propre `compose.yaml`, où ces options s’activent en retirant un préfixe (voir le [guide d’installation](installation.md)).
+Cette liste concerne un clone du dépôt. Une version publiée joint son propre `compose.yaml`, épinglé sur l’image de la version, et les mêmes fichiers complémentaires, `compose.docker.yaml` y réutilisant l’image publiée au lieu de la construire. Les options s’y activent par une variable du `.env` (voir le [guide d’installation](installation.md#activer-une-option)).
 
 | Fichier | À quoi il sert | Utilisation |
 |---|---|---|
