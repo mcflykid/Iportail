@@ -103,15 +103,32 @@ export async function jsonGet(chemin, { signal } = {}) {
   const r = await lireReponsePortail(chemin, { headers: { Accept: 'application/json' }, cache: 'no-store', credentials: 'same-origin', signal });
   // Session privée expirée ou absente : on prévient la page, qui revient à la vue publique.
   if (r.status === 401 && chemin.startsWith('/admin/')) dispatchEvent(new CustomEvent('session-expiree'));
+  // Source que l’installation n’a pas raccordée (la lecture de Docker) : ni panne ni donnée, une étape à faire.
+  const nonConfiguree = r.headers?.get('X-Source-Non-Configuree') === 'docker' ? 'docker' : null;
   if (!r.ok) {
     const erreur = Object.assign(new Error('HTTP ' + r.status), { statut: r.status });
     const reessai = r.headers?.get('Retry-After');
     if (reessai) erreur.reessaiMs = /^\d+$/.test(reessai) ? Number(reessai) * 1000 : Math.max(0, Date.parse(reessai) - Date.now());
     // Source en préparation (premier chargement encore en cours côté serveur, #529) : ni panne ni donnée.
     if (r.status === 503 && r.headers?.get('X-Source-Preparation') === '1') erreur.preparation = true;
+    if (nonConfiguree) erreur.nonConfiguree = nonConfiguree;
     throw erreur;
   }
-  return joindreReleve(await r.json(), r.headers);
+  const donnees = await r.json();
+  // La démonstration d’une source non raccordée n’est pas montrée comme une vraie donnée : le widget dit l’étape à faire.
+  if (nonConfiguree && donnees?.demo === true) throw Object.assign(new Error('Source non configurée'), { nonConfiguree });
+  return joindreReleve(donnees, r.headers);
+}
+
+export const GUIDE_LECTURE_DOCKER = 'https://github.com/mcflykid/Iportail/blob/main/docs/installation.md#lecture-de-docker';
+// Message commun aux widgets : l’étape manquante, puis un lien natif vers le guide (nouvel onglet).
+export function messageDockerNonConfiguree(classe) {
+  const message = el('div', { classe: 'docker-non-configure', role: 'status' },
+    el('span', { texte: 'Lecture de Docker non configurée' }),
+    el('a', { href: GUIDE_LECTURE_DOCKER, target: '_blank', rel: 'noopener noreferrer', texte: 'Voir le guide',
+      'aria-label': 'Voir le guide de la lecture de Docker (nouvel onglet)' }));
+  message.classList.add(classe);
+  return message;
 }
 
 export function joindreReleve(donnees, entetes) {

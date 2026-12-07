@@ -1750,6 +1750,12 @@ export function creerApplication(opts = {}) {
     }
     const prefixeConteneur = '/admin/api/prive/conteneur/';
     const resumeConteneurs = chemin === '/admin/api/prive/conteneurs-resume';
+    // Sans socket de lecture, l’interface distingue « non configurée » d’une panne et renvoie vers le guide.
+    // L’essai local garde sa démonstration.
+    if (!env.DOCKER_SOCKET && req.method === 'GET' && !(essaiLocal(req) && (!ouvert || sansAuth))
+      && (resumeConteneurs || chemin === '/admin/api/prive/conteneurs' || chemin.startsWith(prefixeConteneur))) {
+      res.setHeader('X-Source-Non-Configuree', 'docker');
+    }
     if (req.method === 'GET' && (resumeConteneurs || chemin.startsWith(prefixeConteneur))) {
       const nom = resumeConteneurs ? undefined : chemin.slice(prefixeConteneur.length);
       if (!resumeConteneurs && !nomConteneurDetailValide(nom)) return repondreErreur(res, 404);

@@ -18,7 +18,8 @@ import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
 import { barreCapacite, chiffreHeros, etat, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
-import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur, RELEVE } from './dom.js';
+import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur, RELEVE,
+  messageDockerNonConfiguree } from './dom.js';
 import { equipementSynology, valeur as valeurEquipement, equipementActualites, equipementActivite } from './widgets-maison.js';
 import { ouvrirDetailMeteo, texteVigilance } from './meteo-detail.js';
 import { lectureIOS } from './widget-lecture.js';
@@ -289,6 +290,12 @@ function vivant(noeud, chemin, dessiner) {
     catch (e) {
       // Premier chargement encore en cours côté serveur (#529) : l'état « Chargement… » reste affiché, sans alerte.
       if (e?.preparation && !('donneesRecues' in noeud.dataset)) return;
+      if (e?.nonConfiguree === 'docker' && !('donneesRecues' in noeud.dataset)) {
+        const message = noeud.querySelector(':scope > .widget-indisponible') ?? noeud.appendChild(el('div', { classe: 'widget-indisponible' }));
+        noeud.classList.add('sans-donnees');
+        signalerDockerNonConfigure(noeud, message, 'widget-docker-message');
+        return;
+      }
       noeud.classList.add('hors-ligne'); sansDonnees(noeud, true);
     }
   });
@@ -576,6 +583,17 @@ export function trierConteneursParCpu(elements) {
   return elements.toSorted((a, b) => rang(a) - rang(b) || cpu(b) - cpu(a) || String(a.nom).localeCompare(String(b.nom), 'fr'));
 }
 
+// Docker non raccordé : le widget dit quoi faire au lieu de rester vide. La carte cesse d’être un lien tant que le message
+// porte son propre lien vers le guide (pas de lien dans un lien).
+function signalerDockerNonConfigure(noeud, conteneur, classe) {
+  if ('donneesRecues' in noeud.dataset) return false;
+  // Déjà affiché : ne pas recréer le lien à chaque relève, le focus clavier y reste.
+  if (!conteneur.querySelector('.docker-non-configure')) conteneur.replaceChildren(messageDockerNonConfiguree(classe));
+  noeud.classList.add('docker-absent');
+  noeud.removeAttribute('role');
+  noeud.removeAttribute('tabindex');
+  return true;
+}
 function conteneurs(w) {
   const liste = el('ul', { classe: 'conteneurs' }), titre = el('h3', {}, iconeMono('liste'), el('span', { texte: w.label, title: w.label })), resume = el('span', { classe: 'resume' });
   const noeud = carte('prive-carte', el('header', {}, titre, resume), liste);
@@ -1153,7 +1171,8 @@ function conteneursSante(w, it) {
       const defilement = contenu.firstElementChild?.scrollTop;
       contenu.replaceChildren(elements.length ? liste : message('Aucun conteneur'));
       if (defilement) liste.scrollTop = defilement;
-    } catch {
+    } catch (e) {
+      if (e?.nonConfiguree === 'docker' && signalerDockerNonConfigure(noeud, contenu, 'sante-message')) return;
       if (!contenu.matches(':focus-within')) {
         contenu.replaceChildren(message('Santé indisponible'));
       }
@@ -1310,14 +1329,23 @@ function blocDocker(w, it) {
       recu = true;
       grille.classList.remove('grille-indisponible');
       afficher(c, d.demo);
-    } catch {
+    } catch (e) {
       afficher(null, false, true);
+      if (e?.nonConfiguree === 'docker') {
+        pastille.className = 'badge-etat gris';
+        pastille.setAttribute('aria-label', pastille.title = 'Lecture de Docker non configurée');
+      }
       // Convention « pas de données » : jamais reçu de mesures → « Indisponible » centré au lieu d'une rangée de tirets.
-      if (!recu && !avecService && !quatreMesures) { grille.classList.add('grille-indisponible'); grille.replaceChildren(el('p', { classe: 'equipement-message', texte: 'Indisponible' })); }
+      if (!recu && !avecService && !quatreMesures) {
+        grille.classList.add('grille-indisponible');
+        if (e?.nonConfiguree === 'docker' && carteSuivie) signalerDockerNonConfigure(carteSuivie, grille, 'equipement-message');
+        else grille.replaceChildren(el('p', { classe: 'equipement-message', texte: 'Indisponible' }));
+      }
     }
   }
+  let carteSuivie = null;
   return { grille, pastille, etat,
-    suivre: (noeud) => surveillerSource(noeud, '/admin/api/prive/conteneurs', maj) };
+    suivre: (noeud) => { carteSuivie = noeud; return surveillerSource(noeud, '/admin/api/prive/conteneurs', maj); } };
 }
 
 // Imprimante HP en moyen et plus : ses deux cartouches (noire, trois couleurs) avec une jauge et le pourcentage restant

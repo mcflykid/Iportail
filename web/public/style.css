@@ -5442,6 +5442,14 @@ html body .carte.sans-donnees.sans-donnees > :not(header, .lec-tete, .widget-ind
 .carte.sans-donnees { display: flex; flex-direction: column; }
 .carte > .widget-indisponible { flex: 1 1 auto; display: grid; place-items: center; min-height: 2.5em; margin: 0;
   text-align: center; font-size: 13px; font-weight: 500; opacity: .72; }
+/* Lecture de Docker non configurée : la phrase, puis un vrai lien vers le guide (cible tactile de 44 px, texte lisible sur le verre). */
+html body .carte .docker-non-configure { display: grid; justify-items: center; align-content: center; gap: 2px; white-space: normal;
+  text-wrap: balance; opacity: 1; }
+.carte > .widget-indisponible:has(> .docker-non-configure) { opacity: 1; }
+.carte .docker-non-configure > span { opacity: .78; }
+.carte .docker-non-configure > a { display: inline-flex; align-items: center; min-height: var(--cible-tactile, 44px); padding-inline: 10px;
+  color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.carte .docker-non-configure > a:focus-visible { outline: var(--focus-largeur, 3px) solid var(--focus); outline-offset: 0; }
 /* Plex activé est une carte sombre (texte blanc), mais le verre renforcé clair l'éclaircit : sans affiche (repos, panne), texte foncé lisible. */
 body.verre-renforce:not(.sombre, [data-icones="sombre"]) .carte.lecture-ios:not(:has(.lec-contenu)) { color: var(--texte); }
 /* Conteneur dont Docker n'a jamais répondu : une seule case, message centré (convention « pas de données »). */

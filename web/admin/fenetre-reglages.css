@@ -16,7 +16,8 @@
 .ios-pied { font-size: calc(13px * var(--echelle-texte, 1)); line-height: 1.35; color: #6c6c70; margin: 8px 16px 0; }
 .ios-pied.rouge, .ios-ligne.rouge { color: #ff3b30; }
 .ios-ligne { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: calc(46px * var(--echelle-texte, 1)); padding: 7px 16px; border: 0; background: #fff; font: inherit; font-size: calc(17px * var(--echelle-texte, 1)); text-align: left; color: #000; cursor: default; }
-button.ios-ligne { cursor: pointer; } button.ios-ligne:active { background: #d1d1d6; }
+button.ios-ligne, a.ios-ligne { cursor: pointer; } a.ios-ligne { text-decoration: none; }
+.ios-ligne.lien-guide-docker .ios-valeur { color: var(--reg-accent); } button.ios-ligne:active { background: #d1d1d6; }
 .ios-ligne + .ios-ligne::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; height: .5px; background: #c6c6c8; }
 .ios-ligne.avec-icone + .ios-ligne::before, .ios-ligne + .ios-ligne.avec-icone::before { left: 58px; }
 .ios-ligne.choisie { background: #007aff; color: #fff; }
