@@ -4,7 +4,7 @@ import { api, lireCsrf } from '/app/connexion.js';
 const SOURCE = '/admin/api/prive/atelier3d/camera/visionneuse';
 const TEXTES = {
   direct: 'Caméra en direct',
-  indisponible: 'Vidéo indisponible.',
+  indisponible: 'Lecteur vidéo non chargé. Réessayez dans un instant.',
   ouverture_impossible: 'Impossible d’ouvrir la session vidéo.',
   sans_image: 'Connectée, mais aucune image reçue.',
   interrompue: 'Vidéo interrompue.',

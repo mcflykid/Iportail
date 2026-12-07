@@ -120,6 +120,8 @@ try {
         await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine }]);
         await contexte.addInitScript(() => {
           if (!location.pathname.endsWith('/camera/visionneuse')) return;
+          // Lecteur vidéo non chargé (réseau coupé, réponse 503) : le document ne reçoit pas de SDK (#692).
+          if (sessionStorage.getItem('camera-sdk-absent')) return sessionStorage.removeItem('camera-sdk-absent');
           // Vidéo fictive en 4:3 : un cadre 16:9 fait apparaître des bandes latérales, qui doivent rester sombres.
           const toile = Object.assign(document.createElement('canvas'), { width: 640, height: 480 });
           const pinceau = toile.getContext('2d');
@@ -180,6 +182,8 @@ try {
         const lecteurs = new Set();
         let proprietaire = null;
         let ouvertureSansPiste = maison;
+        // Réponses d’échec rendues, dans l’ordre, aux prochaines demandes de session (#692).
+        const refus = [];
         const id = 'a'.repeat(32);
         const entrees = [];
         // La liste arrive après la visionneuse de l'imprimante : l'ordre affiché ne doit pas en dépendre (#510).
@@ -220,6 +224,11 @@ try {
               assert.equal(proprietaire, null, 'Deux ouvertures simultanées');
               assert.ok(!lecteurs.has(corps.lecteur), 'Identifiant de tentative réutilisé');
               lecteurs.add(corps.lecteur);
+              if (refus.length) {
+                const etat = refus.shift();
+                appels.push('refus');
+                return etat === 503 ? route.fulfill({ status: 503, json: { ok: false } }) : route.fulfill({ json: { etat } });
+              }
               proprietaire = corps.lecteur;
               const channel = ouvertureSansPiste ? 'sans-piste' : 'fictif';
               ouvertureSansPiste = false;
@@ -231,7 +240,12 @@ try {
               } } });
             }
             assert.deepEqual(corps, { lecteur: corps.lecteur });
-            assert.equal(corps.lecteur, proprietaire);
+            // Une tentative refusée libère son identifiant sans toucher à la session d’un autre lecteur.
+            if (corps.lecteur !== proprietaire) {
+              assert.equal(proprietaire, null);
+              appels.push('liberer-sans-session');
+              return route.fulfill({ json: { etat: 'fermee' } });
+            }
             if (maison) await new Promise(ok => setTimeout(ok, 250));
             proprietaire = null;
             appels.push('liberer');
@@ -314,6 +328,10 @@ try {
           await page.getByText('Caméra disponible', { exact: true }).waitFor();
         }
         assert.equal(await page.locator('iframe').count(), 0);
+        if (maison) {
+          await page.evaluate(() => sessionStorage.setItem('camera-sdk-absent', '1'));
+          refus.push('occupee', 503);
+        }
         if (maison && tactile) await ouvrir.tap();
         else await ouvrir.click();
         // Dans Maison, la caméra s’ouvre en fenêtre ; dans le résumé de l’Atelier, dans sa tuile (même lecteur, mêmes protections).
@@ -326,6 +344,21 @@ try {
         }
         if (maison) {
           const reprendre = boite.getByRole('button', { name: 'Réessayer' });
+          const reprendreDirect = () => tactile ? reprendre.tap() : reprendre.click();
+          // #692 : chaque échec a son message et sa reprise ; aucune session n’est demandée sans lecteur vidéo.
+          await boite.getByText('Lecteur vidéo non chargé. Réessayez dans un instant.', { exact: true }).waitFor();
+          assert.deepEqual(appels, []);
+          await reprendreDirect();
+          await boite.getByText('Une caméra est déjà ouverte ou vient de se fermer.', { exact: true }).waitFor();
+          await reprendreDirect();
+          await boite.getByText('Impossible d’ouvrir la session vidéo.', { exact: true }).waitFor();
+          // La libération part après l’affichage du message (la fixture la retarde de 250 ms).
+          for (let i = 0; appels.length < 4 && i < 40; i++) await page.waitForTimeout(50);
+          assert.deepEqual(appels, ['refus', 'liberer-sans-session', 'refus', 'liberer-sans-session']);
+          assert.equal(proprietaire, null);
+          assert.equal(await boite.getByText('Caméra en direct', { exact: true }).count(), 0);
+          appels.length = 0;
+          await reprendreDirect();
           await boite.getByText('Connectée, mais aucune image reçue.', { exact: true }).waitFor();
           assert.equal(await boite.locator('iframe').count(), 0);
           assert.equal(await boite.getByText('Caméra en direct', { exact: true }).count(), 0);
