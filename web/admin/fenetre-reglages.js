@@ -561,7 +561,7 @@ export function creerFenetre(ctx) {
         services.push({ id, w, nom: w.label, source: c.service, suivi: 'service-' + c.service, suiviDocker: c.conteneur });
       }
     }
-    const tries = (entrees) => [...entrees].sort((a, b) => a.w.label.localeCompare(b.w.label, 'fr', { numeric: true }));
+    const tries = (entrees) => entrees.toSorted((a, b) => a.w.label.localeCompare(b.w.label, 'fr', { numeric: true }));
     // Un appareil n'apparaît qu'une fois (signalé le 26/11/2026 : « 2 fois la Freebox », un widget Débits et un widget Freebox) :
     // on garde de préférence un widget posé sur une page, puis le premier rencontré. Ses accès sont les mêmes.
     const places = new Set(m.pages.flatMap((p) => p.elements.filter((e) => e.type === 'widget').map((e) => e.id)));
@@ -570,7 +570,7 @@ export function creerFenetre(ctx) {
       const deja = parSource.get(a.source);
       if (!deja || (!places.has(deja.id) && places.has(a.id))) parSource.set(a.source, a);
     }
-    return [['Conteneurs Docker', tries(docker.values())], ['Appareils et hôtes', tries(parSource.values())], ['Services du catalogue', tries(services)]];
+    return [['Conteneurs Docker', tries([...docker.values()])], ['Appareils et hôtes', tries([...parSource.values()])], ['Services du catalogue', tries(services)]];
   }
 
   function iconeService({ w, source, nom }) {

@@ -194,7 +194,7 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
   }
 
   function parCategorie(entrees) {
-    const groupes = Map.groupBy([...entrees].sort(parNom), (a) => a.categorie);
+    const groupes = Map.groupBy(entrees.toSorted(parNom), (a) => a.categorie);
     return [...groupes.keys()].sort((a, b) => a.localeCompare(b, 'fr')).map((nom) =>
       el('section', { classe: 'appstore-rayon', 'aria-label': nom }, el('h3', { classe: 'appstore-rayon-titre', texte: nom }), cartes(groupes.get(nom))));
   }
