@@ -6,6 +6,10 @@ import { creerApplication as demarrer } from '../server/index.js';
 import { cheminsDonnees } from '../server/chemins-donnees.js';
 export * from '../server/index.js';
 
+// Aucun test ne dépend d’Internet : météo fictive, sauf si le test fournit son propre appel.
+const meteoFictive = async () => new Response(JSON.stringify({ current: { temperature_2m: 12, weather_code: 1 } }),
+  { headers: { 'Content-Type': 'application/json' } });
+
 export function creerApplication(options = {}) {
   const fichierDefaut = fileURLToPath(new URL('./exemples/catalogue.json', import.meta.url));
   const { modulesActifs, ...application } = options;
@@ -43,5 +47,5 @@ export function creerApplication(options = {}) {
         desactives: idsOptionnels.filter(id => !modulesActifs.includes(id)), migrations: [] }), { flag: 'wx', mode: 0o600 });
     }
   }
-  return demarrer({ fichierDefaut, ...application });
+  return demarrer({ fichierDefaut, appelerMeteo: application.appelerHttp ?? meteoFictive, ...application });
 }
