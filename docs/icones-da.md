@@ -4,7 +4,7 @@
 
 Utiliser le logo d’origine pour identifier une marque ou un service quand ses conditions couvrent l’usage. Partir d’un fichier publié par la marque ou le projet, conserver les formes et prévoir la marge du gabarit. Reporter la provenance, les conditions d’usage et les adaptations dans les crédits à côté des icônes. Les fonctions propres à Iportail et les cas où les conditions excluent l’intégration utilisent un dessin Iportail.
 
-Le dépôt est privé et l’usage est personnel. Avant de rendre le dépôt ou l’image publique, réexaminer chaque logo et chaque dessin proche d’une marque au regard du droit des marques et des conditions de diffusion applicables.
+Ces règles ont été fixées pour un dépôt privé à usage personnel. Le dépôt et l’image sont publics depuis le 7 décembre 2026 : chaque logo et chaque dessin proche d’une marque doit être réexaminé au regard du droit des marques et des conditions de diffusion applicables ([#725](https://github.com/mcflykid/Iportail/issues/725)).
 
 Le lot natif reprend l’étude de la session iportail-7. Le Guide a une couverture fermée pour le distinguer de Kavita. Le Calendrier superpose la date calculée au nouveau fond. Générer les PNG des deux thèmes avec `node outils/icones/generer.mjs`. [Crédits des icônes natives](../assets/icons-v2/apps/CREDITS-NATIVES.md).
 

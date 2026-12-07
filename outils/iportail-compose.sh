@@ -20,7 +20,7 @@ resoudre_canal() {
   case "$IPORTAIL_CANAL" in
     stable)
       printf '%s\n' "$reference" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' ||
-        refuser 'Choisissez un tag stable vX.Y.Z du dépôt privé.'
+        refuser 'Choisissez un tag stable vX.Y.Z publié (liste : git tag --list "v*").'
       ref_git=refs/tags/$reference
       port_defaut=8081
       IPORTAIL_HOTE_ADMIN=127.0.0.1
@@ -35,7 +35,7 @@ resoudre_canal() {
   esac
 
   IPORTAIL_REVISION=$(git rev-parse --verify --end-of-options "$ref_git^{commit}" 2>/dev/null) ||
-    refuser 'Référence Git introuvable. Récupérez-la depuis le dépôt privé autorisé.'
+    refuser 'Référence Git introuvable. Récupérez les tags et branches avec : git fetch --tags origin'
   paquet=$(git show "$IPORTAIL_REVISION:package.json") || refuser 'La référence ne contient pas package.json.'
   IPORTAIL_VERSION=$(printf '%s\n' "$paquet" | sed -nE 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"([0-9A-Za-z.+-]+)"[[:space:]]*,?[[:space:]]*$/\1/p')
   printf '%s\n' "$IPORTAIL_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.+-]+)?$' ||
