@@ -10,7 +10,7 @@ const { playwright: PLAYWRIGHT } = await exigerNavigateur('Activité de Maison',
 const { chromium, webkit } = PLAYWRIGHT;
 const [captures] = process.argv.slice(2);
 const dossier = await mkdtemp(join(tmpdir(), 'maison-activite-rendu-'));
-const app = creerApplication({ dossierDonnees: dossier, role: 'prive',
+const app = creerApplication({ modulesActifs: ['maison'], dossierDonnees: dossier, role: 'prive',
   env: { AUTH_DESACTIVEE: '1' }, journal() {}, sourcesPrivees: { lire: async () => ({ elements: [] }) } });
 const date = Date.now();
 const evenements = Array.from({ length: 10 }, (_, i) => ({

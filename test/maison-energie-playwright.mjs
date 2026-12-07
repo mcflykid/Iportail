@@ -14,7 +14,7 @@ const { chromium, webkit } = PLAYWRIGHT;
 const [captures, mode] = process.argv.slice(2);
 const dossier = await mkdtemp(join(tmpdir(), 'maison-energie-playwright-'));
 const linky = demoEnedis(Date.parse('2026-11-24T10:00:00Z'));
-const app = creerApplication({ dossierDonnees: dossier, role: 'prive',
+const app = creerApplication({ modulesActifs: ['maison'], dossierDonnees: dossier, role: 'prive',
   env: { AUTH_DESACTIVEE: '1' }, sourcesPrivees: {
     energieMaison: { lire: () => DEMO_ENERGIE, demarrer() {}, arreter() {} },
     lire: async (nom) => nom === 'enedis' ? linky : { elements: [] },
