@@ -188,7 +188,7 @@ test('T66-3 : l’atelier et ses ressources sont réservés à une session d’e
 });
 
 test('T66-4 : la CI sépare les droits, vérifie la référence et les workflows utilisent des actions figées', async (t) => {
-  for (const fichier of ['outils/ci/tests.yml', '.github/workflows/release.yml', '.github/workflows/qualification.yml']) {
+  for (const fichier of ['outils/ci/tests.yml', '.github/workflows/release.yml', '.github/workflows/qualification.yml', '.github/workflows/developpement.yml']) {
     const code = await lire(fichier);
     const refs = [...code.matchAll(/\buses:\s+[^\s@]+@([^\s#]+)/g)].map((m) => m[1]);
     assert.ok(refs.length && refs.every((r) => /^[a-f0-9]{40}$/.test(r)), fichier);
@@ -202,6 +202,13 @@ test('T66-4 : la CI sépare les droits, vérifie la référence et les workflows
   assert.match(release, /validation-image:[\s\S]+verifier-release\.sh[\s\S]+--load[\s\S]+image:\n    needs: \[tests, validation-image\]/);
   assert.match(release, /promotion:\n    needs: \[image, compose-release\]/);
   assert.match(release, /attestation:\n    needs: image[\s\S]+attestations: write/);
+  // La release n’est publiée qu’après la promotion de l’image contrôlée.
+  assert.match(release, /publication:[\s\S]+needs: promotion[\s\S]+--draft=false/);
+  // Le canal développement publie seulement depuis main, sans jeton conservé par le checkout.
+  const developpement = await lire('.github/workflows/developpement.yml');
+  assert.match(developpement, /push:\n    branches: \[main\]/);
+  assert.match(developpement, /:dev\n[\s\S]*:dev-\$\{\{ steps\.reference\.outputs\.court \}\}/);
+  assert.doesNotMatch(developpement, /^\s+pull_request(_target)?:/m);
 
   const dossier = await mkdtemp(join(tmpdir(), 'portail-ci-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
