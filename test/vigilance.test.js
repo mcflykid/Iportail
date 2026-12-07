@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { creerVigilance, lireCarteVigilance, lireFluxMeteoAlarm } from '../server/meteo.js';
+import { analyserFluxMeteoAlarm, creerVigilance, lireCarteVigilance, lireFluxMeteoAlarm } from '../server/meteo.js';
 import { creerCentreNotifications } from '../server/supervision/centre-notifications.js';
 import { enregistrerVigilance } from '../server/supervision/vigilance.js';
 
@@ -62,7 +62,9 @@ test('le flux public accepte uniquement les bulletins Paris actuels et les dates
   assert.equal(lireFluxMeteoAlarm(flux([{ geo: 'FR824' }]), date), null);
   assert.equal(lireFluxMeteoAlarm(flux([{ evenement: 'Unexpected warning' }]), date), null);
   assert.deepEqual(lireFluxMeteoAlarm(flux([{ debut: date + 60_000 }]), date), []);
-  assert.equal(lireFluxMeteoAlarm(flux([], date - 7_200_001), date), null);
+  // Un flux inchangé depuis plus de 2 h reste valide ; au-delà de 12 h, il est périmé.
+  assert.deepEqual(lireFluxMeteoAlarm(flux([], date - 7_200_001), date), []);
+  assert.equal(lireFluxMeteoAlarm(flux([], date - 12 * 3_600_000 - 1), date), null);
   assert.equal(lireFluxMeteoAlarm(flux([], date + 300_001), date), null);
   assert.equal(lireFluxMeteoAlarm(fluxValide.replace('</feed>', ''), date), null);
   assert.equal(lireFluxMeteoAlarm(fluxValide.replace('</entry>', '</feed>'), date), null);
@@ -160,8 +162,43 @@ test('la vigilance refuse la redirection, le mauvais type, la réponse trop gran
     const journaux = [];
     const lire = creerVigilance({ jeton: 'jeton-test', appeler: construire, horloge: () => date, journal: (x) => journaux.push(x) });
     assert.equal(await lire(), null);
-    assert.deepEqual(journaux, ['[meteo] vigilance Météo-France indisponible', '[meteo] vigilance publique indisponible']);
+    assert.equal(journaux[0], '[meteo] vigilance Météo-France indisponible');
+    assert.match(journaux[1], /^\[meteo\] vigilance publique indisponible : flux MeteoAlarm (injoignable|illisible)$/);
+    assert.ok(!journaux.join(' ').includes('confidentiel'));
   }
+});
+
+// Régression : sur l’instance réelle, « vigilance publique indisponible » apparaissait quand le flux MeteoAlarm
+// n’avait pas été régénéré depuis 2 h, sans distinguer un flux en retard d’un flux injoignable.
+test('flux MeteoAlarm : en retard accepté, périmé et injoignable distingués dans le journal', async (t) => {
+  const reponse = (xml) => () => new Response(xml, { headers: { 'content-type': 'application/atom+xml' } });
+  const cas = [
+    { nom: 'à jour', appeler: reponse(flux([{ evenement: 'Severe wind warning', couleur: 'Orange' }], date - 30 * 60_000)),
+      alertes: [{ code: 1, phenomene: 'Vent', niveau: 'orange' }], journaux: [] },
+    { nom: 'inchangé depuis 3 h', appeler: reponse(flux([{ evenement: 'Severe wind warning', couleur: 'Orange' }], date - 3 * 3_600_000)),
+      alertes: [{ code: 1, phenomene: 'Vent', niveau: 'orange' }],
+      journaux: ['[meteo] flux de vigilance publique en retard : dernière mise à jour il y a 3 h'] },
+    { nom: 'figé depuis 13 h', appeler: reponse(flux([], date - 13 * 3_600_000)), alertes: null,
+      journaux: ['[meteo] vigilance publique indisponible : flux MeteoAlarm périmé (dernière mise à jour il y a 13 h)'] },
+    { nom: 'injoignable', appeler: () => { throw new TypeError('fetch failed'); }, alertes: null,
+      journaux: ['[meteo] vigilance publique indisponible : flux MeteoAlarm injoignable'] },
+    { nom: 'erreur HTTP', appeler: () => new Response('panne', { status: 503, headers: { 'content-type': 'text/html' } }), alertes: null,
+      journaux: ['[meteo] vigilance publique indisponible : flux MeteoAlarm injoignable'] },
+    { nom: 'contenu illisible', appeler: reponse('<feed xmlns="http://www.w3.org/2005/Atom"></feed>'), alertes: null,
+      journaux: ['[meteo] vigilance publique indisponible : flux MeteoAlarm illisible'] },
+  ];
+  for (const c of cas) await t.test(c.nom, async () => {
+    const journaux = [];
+    const lire = creerVigilance({ appeler: c.appeler, horloge: () => date, journal: (x) => journaux.push(x) });
+    assert.deepEqual(await lire(), c.alertes);
+    assert.deepEqual(journaux, c.journaux);
+  });
+});
+
+test('flux en retard : une alerte échue n’est jamais retenue', () => {
+  const ancien = flux([{ evenement: 'Severe wind warning', couleur: 'Orange', debut: date - 6 * 3_600_000, fin: date - 60_000 }], date - 5 * 3_600_000);
+  assert.deepEqual(analyserFluxMeteoAlarm(ancien, date), { alertes: [], ageMs: 5 * 3_600_000 });
+  assert.equal(analyserFluxMeteoAlarm(flux([], date - 13 * 3_600_000), date).erreur, 'perime');
 });
 
 test('le centre conserve seulement les nouvelles vigilances orange et rouge', (t) => {
