@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { creerApplication } from '../server/index.js';
 import { totpCode } from '../server/auth.js';
 
-test('le premier démarrage de production exige le TOTP et garde le code hors des journaux', async () => {
+test('le premier démarrage de production exige le TOTP et n’annonce le code qu’une fois dans son événement', async () => {
   const dossierDonnees = await mkdtemp(join(tmpdir(), 'iportail-initial-'));
   const journaux = [];
   let app;
@@ -20,7 +20,9 @@ test('le premier démarrage de production exige le TOTP et garde le code hors de
     const code = (await readFile(fichier, 'utf8')).trim();
     assert.ok(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code));
     assert.equal((await stat(fichier)).mode & 0o777, 0o600);
-    assert.ok(journaux.every(ligne => !ligne.includes(code)));
+    const annonces = journaux.filter(ligne => ligne.includes(code));
+    assert.equal(annonces.length, 1);
+    assert.match(annonces[0], /"id":"installation_code"/);
     const mdp = randomBytes(24).toString('hex');
     const installation = await app.auth.installer(code, mdp, 'recette-initiale');
     assert.equal(installation.ok, true);
