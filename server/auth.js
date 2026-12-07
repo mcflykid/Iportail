@@ -82,7 +82,7 @@ const descriptionAppareil = (s = {}) => ({ appareil: libelle(s.appareil), naviga
   origine: ['local', 'tunnel', 'direct'].includes(s.origine) ? s.origine : '', ip: libelle(s.ip) });
 
 export function creerAuth({ dossierDonnees, coffre, journal = console.log, exiger2fa = true, secure = false,
-  codeDansFichier = false, diagnosticInstallation = null }) {
+  codeDansFichier = false, diagnosticInstallation = null, annoncerCode = null }) {
   const { auth: fichier, sessions: fichierSessions, codeInstallation: fichierCode } = cheminsDonnees(dossierDonnees);
   let compte = lireCompteAdmin(dossierDonnees, coffre);
   // Sessions conservées sur disque (empreintes SHA-256 des jetons, jamais les jetons) : un redémarrage ou une mise à jour du
@@ -155,7 +155,10 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
         try { unlinkSync(temporaire); } catch { /* fichier temporaire absent */ }
         throw new Error('Impossible de créer le fichier privé code-installation.');
       }
-      journal('[admin] Ouvrez /admin/ et lisez le fichier code-installation du dossier de données (15 minutes).');
+      // Journal du conteneur (#646) : seulement tant qu'aucun compte n'existe, même inachevé. Un volume restauré ou une
+      // installation interrompue garde le code dans le seul fichier protégé.
+      if (annoncerCode && !compte) annoncerCode(codeInstallation, codeExpire);
+      else journal('[admin] Ouvrez /admin/ et lisez le fichier code-installation du dossier de données (15 minutes).');
     } else journal(`[admin] Installation non terminée. Code d'installation (valable 15 minutes) : ${codeInstallation}`);
   }
   if (!complet()) nouveauCode();

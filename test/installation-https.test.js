@@ -78,7 +78,10 @@ test('première installation : diagnostic HTTP, refus des écritures, expiration
   try {
     const code = await lireCode(dossier);
     assert.equal((await stat(fichierCode(dossier))).mode & 0o777, 0o600);
-    assert.ok(journaux.every(ligne => !ligne.includes(code)));
+    // #646 : le code figure une seule fois dans le journal du conteneur, dans son événement dédié.
+    const annonce = (valeur) => journaux.filter(ligne => ligne.includes(valeur));
+    assert.equal(annonce(code).length, 1);
+    assert.match(annonce(code)[0], /installation_code/);
     const installation = '/admin/api/installer';
     const http = { protocole: 'http', origin: 'http://' + hote };
     assert.equal((await demander(app, installation, { ...http, corps: { code, ...compte } })).status, 403);
@@ -102,7 +105,9 @@ test('première installation : diagnostic HTTP, refus des écritures, expiration
     assert.equal((await demander(app, installation, { corps: { code, ...compte } })).status, 400);
     const nouveau = await lireCode(dossier);
     assert.notEqual(nouveau, code);
+    assert.equal(annonce(nouveau).length, 1);
     const secret = await terminer(app, nouveau);
+    assert.ok(!journaux.some(ligne => ligne.includes(secret)));
     assert.equal(await app.auth.verifier(compte.motDePasse, totpCode(secret, pasTotp()), compte.utilisateur), true);
     await assert.rejects(stat(fichierCode(dossier)), { code: 'ENOENT' });
     assert.equal((await demander(app, installation, { corps: { code: nouveau, ...compte } })).status, 400);
@@ -127,8 +132,10 @@ async function initialiser(dossier) {
 }
 
 async function verifierReprise(dossier, secret) {
-  const app = ouvrir(dossier);
+  const journaux = [];
+  const app = ouvrir(dossier, ligne => journaux.push(ligne));
   try {
+    assert.ok(!journaux.some(ligne => ligne.includes('installation_code')), 'aucun code annoncé quand un compte existe');
     await assert.rejects(stat(fichierCode(dossier)), { code: 'ENOENT' });
     assert.equal((await demander(app, '/admin/')).status, 303);
     assert.equal(await app.auth.verifier(compte.motDePasse, '', compte.utilisateur), false);

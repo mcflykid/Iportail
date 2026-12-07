@@ -22,7 +22,7 @@ for (const cas of casCourbe) {
   test(`le démarrage structuré conserve le diagnostic Enedis ${cas.id}`, async () => {
     const journauxTechniques = [];
     const journalTexte = [];
-    const diagnostic = creerJournalDemarrage({ ROLE: 'prive' }, ligne => journauxTechniques.push(JSON.parse(ligne)), {
+    const diagnostic = creerJournalDemarrage({ ROLE: 'prive', IPORTAIL_LOG_FORMAT: 'json' }, ligne => journauxTechniques.push(JSON.parse(ligne)), {
       version: '0.2.41-dev.11', horloge: () => 0,
     });
     diagnostic.evenement('installation_attendue');
@@ -71,7 +71,7 @@ test('le démarrage structuré signale un fichier de code résiduel après insta
   t.after(() => rm(dossier, { recursive: true, force: true }));
   await mkdir(join(dossier, 'code-installation'));
   const lignes = [];
-  const diagnostic = creerJournalDemarrage({ ROLE: 'prive' }, ligne => lignes.push(JSON.parse(ligne)), {
+  const diagnostic = creerJournalDemarrage({ ROLE: 'prive', IPORTAIL_LOG_FORMAT: 'json' }, ligne => lignes.push(JSON.parse(ligne)), {
     version: '0.2.41-dev.11', horloge: () => 0,
   });
   const compte = { utilisateur: 'fixture', algo: 'scrypt', N: 16384, r: 8, p: 1, longueur: 32,

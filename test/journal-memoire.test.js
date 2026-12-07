@@ -8,7 +8,7 @@ const MO = 1024 * 1024;
 function banc() {
   let instant = 0, tas = 60;
   const lignes = [];
-  const diagnostic = creerJournalDemarrage({}, (ligne) => lignes.push(JSON.parse(ligne)), { version: '1.0.0', horloge: () => instant });
+  const diagnostic = creerJournalDemarrage({ IPORTAIL_LOG_FORMAT: 'json' }, (ligne) => lignes.push(JSON.parse(ligne)), { version: '1.0.0', horloge: () => instant });
   const suivi = creerSuiviMemoire({
     diagnostic, horloge: () => instant,
     mesurer: () => ({ tas: tas * MO, limite: 256 * MO, rss: 120 * MO, externe: 5 * MO }),

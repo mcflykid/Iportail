@@ -5,7 +5,7 @@ const message = document.querySelector('[role="status"]');
 const origine = location.origin;
 const TEXTES = {
   direct: 'Caméra en direct',
-  indisponible: 'Vidéo indisponible.',
+  indisponible: 'Lecteur vidéo non chargé. Réessayez dans un instant.',
   ouverture_impossible: 'Impossible d’ouvrir la session vidéo.',
   sans_image: 'Connectée, mais aucune image reçue.',
   interrompue: 'Vidéo interrompue.',

@@ -15,10 +15,10 @@ Il s’installe sur votre serveur avec Docker et sépare deux espaces : une page
    docker compose up -d
    ```
 
-3. Sur l’ordinateur qui exécute Docker, ouvrez `http://localhost:8081/admin/`. Récupérez le code d’installation avec la commande suivante, puis suivez l’assistant pour créer votre compte administrateur.
+3. Sur l’ordinateur qui exécute Docker, ouvrez `http://localhost:8081/admin/`. Récupérez le code d’installation dans le journal du conteneur (ligne `installation_code`), puis suivez l’assistant pour créer votre compte administrateur.
 
    ```sh
-   docker compose exec portail cat /donnees/code-installation
+   docker compose logs portail
    ```
 
 Le guide d’installation couvre aussi l’import d’un coffre existant et l’accès à distance. [Guide d’installation](docs/installation.md)

@@ -19,12 +19,22 @@ async function lireSdkAgora() {
   return contenu;
 }
 
+// Une lecture réussie est gardée en mémoire. Un échec ne l’est pas : sinon une erreur passagère
+// laisserait la caméra sur « Lecteur vidéo non chargé » jusqu’au redémarrage du portail (#692).
+export function sdkAgora(lire = lireSdkAgora) {
+  copieAgora ??= lire().catch((erreur) => {
+    copieAgora = undefined;
+    throw erreur;
+  });
+  return copieAgora;
+}
+
 export async function servirCameraAgora(res, action) {
   try {
     const visionneuse = action === VISIONNEUSE_AGORA;
     const contenu = visionneuse
       ? await readFile(new URL('./portail/camera-agora.html', import.meta.url))
-      : await (copieAgora ??= lireSdkAgora());
+      : await sdkAgora();
     if (visionneuse) {
       res.setHeader('X-Frame-Options', 'SAMEORIGIN');
       res.setHeader('Content-Security-Policy', CSP_AGORA);

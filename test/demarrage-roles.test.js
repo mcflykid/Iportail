@@ -13,7 +13,7 @@ const entree = fileURLToPath(new URL('../server/index.js', import.meta.url));
 
 async function executerRole(role, argumentsNode = [scenario], environnement = {}) {
   const { stdout } = await executer(process.execPath, argumentsNode, {
-    env: { ROLE: role, ...environnement }, timeout: 15_000,
+    env: { ROLE: role, IPORTAIL_LOG_FORMAT: 'json', ...environnement }, timeout: 15_000,
   });
   if (role === 'public') {
     assert.match(stdout, /"id":"demarrage".*"role":"public"/);

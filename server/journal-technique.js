@@ -1,7 +1,8 @@
 import { isIP } from 'node:net';
 
-// Journal technique du conteneur (#647) : une seule fonction écrit sur stdout et stderr, au format JSON par défaut
-// ou en texte lisible avec IPORTAIL_LOG_FORMAT=texte. Le journal des connexions de Réglages reste à part.
+// Journal technique du conteneur (#647) : une seule fonction écrit sur stdout et stderr, en texte lisible et coloré par
+// défaut (lu avec `docker compose logs`) ou en JSON avec IPORTAIL_LOG_FORMAT=json pour les outils. Le journal des
+// connexions de Réglages reste à part.
 
 // Valeurs à ne jamais écrire, même en mode détaillé : liens, courriels, adresses IP ou matérielles, jetons,
 // paires clé=valeur sensibles, codes d'installation ou de secours et longues chaînes opaques.
@@ -18,6 +19,10 @@ const MOTIFS_SENSIBLES = [
   [/\b[A-Z0-9]{4,5}-[A-Z0-9]{4,5}\b/g, '[code]'],
   [/[A-Za-z0-9_+/=-]{24,}/g, '[masqué]'],
 ];
+// Seule exception nommée à l'expurgation (#646, décision du 7 décembre 2026) : le code temporaire du premier compte,
+// publié par l'événement installation_code tant qu'aucun compte n'existe. Seul ce format exact passe ; tout autre texte
+// reste soumis à MOTIFS_SENSIBLES.
+const FORMAT_CODE_INSTALLATION = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
 // Variables d'environnement dont la valeur est secrète ou désigne un hôte : leurs valeurs sont masquées telles quelles.
 const NOM_SENSIBLE = /TOKEN|SECRET|PASSWORD|PASS|MDP|KEY|CLE|WEBHOOK|COOKIE|CREDENTIAL|USERNAME|_URL|_HOST|_HOTE|RTSP|EMAIL|COURRIEL/i;
 
@@ -35,10 +40,33 @@ export function expurger(texte, secrets = [], longueur = 300) {
   return resultat.length > longueur ? resultat.slice(0, longueur - 1) + '…' : resultat;
 }
 
-// Ligne lisible pour IPORTAIL_LOG_FORMAT=texte : mêmes champs que l'objet JSON.
-function ligneTexte({ date, niveau, id, version, role, phase, integration, message, details }) {
-  return `${date} ${niveau.padEnd(13)} ${id} [${[version, role, phase, integration].filter(Boolean).join(' ')}] ${message}`
-    + (details ? ' ' + JSON.stringify(details) : '');
+// Couleurs ANSI du format texte : IPORTAIL_LOG_COULEUR=0/1 décide ; sinon NO_COLOR les retire et FORCE_COLOR=0 aussi.
+// Actives par défaut : `docker compose logs` les affiche, même sans terminal attaché au conteneur.
+export function couleursActives(env = {}) {
+  if (env.IPORTAIL_LOG_COULEUR === '0' || env.IPORTAIL_LOG_COULEUR === '1') return env.IPORTAIL_LOG_COULEUR === '1';
+  if (typeof env.NO_COLOR === 'string' && env.NO_COLOR !== '') return false;
+  return !['0', 'false'].includes(env.FORCE_COLOR);
+}
+
+const COULEURS = { INFO: '36', AVERTISSEMENT: '1;33', ERREUR: '1;31', DETAIL: '90' };
+const GRIS = '90';
+// Aucun caractère de contrôle ne passe : ni saut de ligne, ni séquence ANSI venue d'une valeur.
+const nettoyer = (v) => String(v).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ');
+const valeurTexte = (v) => {
+  const t = nettoyer(Array.isArray(v) ? v.join(',') : v && typeof v === 'object' ? JSON.stringify(v) : v);
+  return t === '' || /[\s"=]/.test(t) ? JSON.stringify(t) : t;
+};
+
+// Ligne lisible, une par événement : heure locale, niveau aligné, [phase], message, puis les champs utiles en clé=valeur.
+// La version et le rôle ne figurent que sur la ligne de démarrage ; l'identifiant reste en fin de ligne pour la recherche.
+function ligneTexte(evenement, couleur) {
+  const { date, niveau, id, version, role, phase, integration, message, details } = evenement;
+  const teinte = (code, texte) => couleur ? `\x1b[${code}m${texte}\x1b[0m` : texte;
+  if (niveau === 'DETAIL' && couleur) return teinte(COULEURS.DETAIL, ligneTexte(evenement, false));   // détail : ligne grisée
+  const champs = { ...details, ...(integration && { integration }), ...(id === 'demarrage' && { version, role }), id };
+  const fin = Object.entries(champs).map(([cle, valeur]) => teinte(GRIS, cle + '=') + valeurTexte(valeur)).join(' ');
+  const heure = new Date(date).toLocaleTimeString('fr-FR', { hour12: false });
+  return `${teinte(GRIS, heure)} ${teinte(COULEURS[niveau], niveau.padEnd(13))} ${teinte(GRIS, '[' + phase + ']')} ${nettoyer(message)}  ${fin}`;
 }
 
 const EVENEMENTS = Object.freeze({
@@ -73,7 +101,7 @@ const EVENEMENTS = Object.freeze({
   coffre_operation_refusee: ['AVERTISSEMENT', 'coffre', 'Consultez le résultat dans Réglages.'],
   application_indisponible: ['ERREUR', 'application', 'Initialisation du portail interrompue. Vérifiez les réglages du service.'],
   demarrage: ['INFO', 'demarrage', 'Démarrage d’Iportail.'],
-  installation_attendue: ['INFO', 'application', 'Assistant de première installation disponible. Lire le code dans le fichier protégé code-installation.'],
+  installation_attendue: ['INFO', 'application', 'Assistant de première installation disponible sur /admin/. Code : événement installation_code de ce journal ou fichier protégé code-installation.'],
   installation_code_retrait_echec: ['AVERTISSEMENT', 'application', 'Le fichier protégé code-installation n’a pas pu être retiré. Supprimez-le du volume de données.'],
   administrateur_configure: ['DETAIL', 'application', 'Configuration administrateur présente.'],
   ecoute_indisponible: ['ERREUR', 'ecoute', 'Écoute indisponible. Vérifiez la configuration réseau et les ports du service.'],
@@ -130,7 +158,8 @@ export function creerJournalDemarrage(env, journal = (ligne, niveau) => {
   const dernier = new Map();
   const etats = new Map();
   const detaille = env.IPORTAIL_LOG_DETAIL === '1';
-  const texte = env.IPORTAIL_LOG_FORMAT === 'texte';
+  const json = env.IPORTAIL_LOG_FORMAT === 'json';
+  const couleur = !json && couleursActives(env);
   const secrets = valeursSensibles(env);
   // Messages libres d'Iportail : 120 par minute au plus ; le surplus est compté puis signalé une fois.
   const budget = { debut: -Infinity, emis: 0, ignores: 0 };
@@ -145,8 +174,10 @@ export function creerJournalDemarrage(env, journal = (ligne, niveau) => {
     }
     const evenement = { date: new Date(instant).toISOString(), niveau, id, ...contexte, phase,
       ...(integration && { integration }), message, ...(details && { details }) };
-    const ligne = texte ? ligneTexte(evenement) : JSON.stringify(evenement);
-    if (Buffer.byteLength(ligne) > 1024) return;
+    // Même borne dans les deux formats, mesurée sur l'objet JSON.
+    const objet = JSON.stringify(evenement);
+    if (Buffer.byteLength(objet) > 1024) return;
+    const ligne = json ? objet : ligneTexte(evenement, couleur);
     try { journal(ligne, niveau); } catch { /* Le journal ne change pas le résultat. */ }
   }
 
@@ -192,6 +223,15 @@ export function creerJournalDemarrage(env, journal = (ligne, niveau) => {
       if (budget.emis >= 120) { budget.ignores++; return; }
       budget.emis++;
       publier('journal_' + domaine, alerte ? 'AVERTISSEMENT' : 'INFO', 'application', corps, 60_000, undefined, undefined, domaine + ':' + corps);
+    },
+    // Code temporaire du premier compte (#646) : chaque nouveau code est écrit une fois, sans anti-répétition ni expurgation.
+    // auth.js ne l'appelle que si aucun compte n'existe ; une valeur d'un autre format n'est jamais écrite.
+    codeInstallation(code, expire) {
+      if (typeof code !== 'string' || !FORMAT_CODE_INSTALLATION.test(code) || !Number.isFinite(expire)) return;
+      const fin = new Date(expire);
+      const heure = fin.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      publier('installation_code', 'INFO', 'application',
+        `Code d’installation : ${code}, valable jusqu’à ${heure} ; ouvrez /admin/.`, 0, undefined, { expire: fin.toISOString() });
     },
     // Erreur non rattrapée : le processus s'arrête et Docker le relance.
     inattendue(erreur) {

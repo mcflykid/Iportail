@@ -313,7 +313,9 @@ export async function verifierGeometrieWidgets({ page, viewport, colorScheme, no
         const indisponible = slide.locator(ETAT_ABSENT);
         if (attendu?.absent || editorial && phase === 'panne') {
           await indisponible.waitFor({ state: 'visible', timeout: DELAI });
-          assert.equal(await indisponible.innerText(), 'Indisponible');
+          // Cause nommée (#685) : une source éditoriale en panne, ou une source absente de la fixture (503 ou démonstration).
+          if (editorial && phase === 'panne') assert.equal(await indisponible.innerText(), 'Source en panne');
+          else assert.match(await indisponible.innerText(), /^(?:Source en panne|Source non configurée)$/);
           assert.equal(await carte.isVisible(), false, 'la démonstration est masquée');
           const cadre = await slide.locator('.galerie-widget-apercu').evaluate(element => {
             const { x, y, height, width } = element.getBoundingClientRect();
