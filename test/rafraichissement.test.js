@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cadenceService, minimumSource } from '../web/public/cadences-sources.js';
-import { creerOrdonnanceur, normaliserRythme } from '../web/public/rafraichissement.js';
+import { construireAvecSourcesReelles, creerOrdonnanceur, lireSource, normaliserRythme } from '../web/public/rafraichissement.js';
 import { cacheSource } from '../server/sources/commun.js';
 import { avecReleves, entetesReleve } from '../server/releve.js';
-import { lireEnteteReleve, RELEVE } from '../web/public/dom.js';
+import { jsonGet, lireEnteteReleve, RELEVE } from '../web/public/dom.js';
 
 test('le rythme accepte uniquement les quatre choix prévus', () => {
   assert.deepEqual([undefined, null, '', '10', '30', 60, 2, NaN].map(normaliserRythme), [5, 5, 5, 10, 30, 60, 5, 5]);
@@ -192,4 +192,74 @@ test('un widget périmé affiche le nouveau relevé cinq secondes après avoir d
   temps += 5_000;
   await o.verifier();
   assert.equal(recu.length, 2, 'une donnée fraîche reprend sa cadence normale');
+});
+
+test('l’aperçu de la galerie nomme la cause d’une source absente (#685)', async () => {
+  // Ordonnanceur partagé du navigateur : un document visible suffit hors navigateur.
+  globalThis.document ??= { hidden: false };
+  const echec = (statut, extra = {}) => () => Promise.reject(Object.assign(new Error('HTTP ' + statut), { statut, ...extra }));
+  const cas = [
+    ['/fictif/non-configuree', () => Promise.resolve({ demo: true, elements: [] }), 'non_configuree'],
+    ['/fictif/session-absente', echec(401), 'privee'],
+    ['/fictif/session-refusee', echec(403), 'privee'],
+    ['/fictif/panne', echec(503), 'panne'],
+    ['/fictif/reseau', () => Promise.reject(new TypeError('Réseau fictif coupé')), 'panne'],
+    ['/fictif/sans-reponse', () => Promise.resolve(null), 'panne'],
+    // Une source vide reste disponible : c’est le widget qui affiche « aucun élément ».
+    ['/fictif/vide', () => Promise.resolve({ demo: false, elements: [] }), 'disponible'],
+    // Une source en préparation n’est ni absente ni disponible.
+    ['/fictif/preparation', echec(503, { preparation: true }), null],
+  ];
+  for (const [chemin, charger, attendu] of cas) {
+    const etats = [];
+    await construireAvecSourcesReelles(() => lireSource(chemin, charger), (c, e) => etats.push([c, e])).catch(() => {});
+    assert.deepEqual(etats, attendu ? [[chemin, attendu]] : [], chemin);
+  }
+});
+
+test('une réponse HTTP en échec garde son statut pour nommer la cause', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status: 403 }));
+  await assert.rejects(jsonGet('/api/fictif'), (erreur) => erreur.statut === 403 && erreur.message === 'HTTP 403');
+});
+
+test('un nouvel abonné reçoit le dernier relevé pendant la collecte suivante, puis le nouveau (#685)', async () => {
+  let temps = 0, terminer;
+  const recu = [];
+  const o = creerOrdonnanceur({ maintenant: () => temps, reveiller: () => {}, minimum: () => 5_000 });
+  let valeur = 'relevé 1';
+  const lire = () => new Promise((ok) => { terminer = () => ok(valeur); });
+  const a = o.abonner('sante', lire, async (p) => recu.push(['a', await p]));
+  a.visible(true);
+  const premier = o.verifier();
+  await new Promise((ok) => setImmediate(ok));
+  terminer(); await premier;
+  a.arreter();
+  // Plus tard, l’aperçu revient : la source est due, sa lecture est lente.
+  temps = 10_000;
+  valeur = 'relevé 2';
+  const b = o.abonner('sante', lire, async (p) => recu.push(['b', await p]));
+  b.visible(true);
+  const second = o.verifier();
+  await new Promise((ok) => setImmediate(ok));
+  assert.deepEqual(recu, [['a', 'relevé 1'], ['b', 'relevé 1']], 'le dernier relevé arrive sans attendre la source');
+  terminer(); await second;
+  assert.deepEqual(recu, [['a', 'relevé 1'], ['b', 'relevé 1'], ['b', 'relevé 2']]);
+  b.arreter();
+});
+
+test('sans relevé réussi, un nouvel abonné attend la lecture au lieu de recevoir l’échec précédent', async () => {
+  let temps = 0, reponse = () => Promise.reject(new Error('HTTP 503'));
+  const recu = [];
+  const o = creerOrdonnanceur({ maintenant: () => temps, reveiller: () => {}, minimum: () => 5_000 });
+  const a = o.abonner('panne', () => reponse(), async (p) => recu.push(['a', await p.catch((e) => e.message)]));
+  a.visible(true);
+  await o.verifier();
+  a.arreter();
+  temps = 60_000;
+  reponse = () => Promise.resolve('reprise');
+  const b = o.abonner('panne', () => reponse(), async (p) => recu.push(['b', await p.catch((e) => e.message)]));
+  b.visible(true);
+  await o.verifier();
+  assert.deepEqual(recu, [['a', 'HTTP 503'], ['b', 'reprise']]);
+  b.arreter();
 });

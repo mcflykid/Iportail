@@ -120,15 +120,19 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
         const t = maintenant();
         if (t >= prochaineLecture(source) ||
           (repriseImmediate(source) && t >= source.mesure + source.minimum && abonnes.some((a) => a.reprise))) {
-          lancements.push([source, lancer(source)]);
+          // Un nouvel abonné (aperçu de la galerie, carte qui réapparaît) reçoit aussitôt le dernier relevé réussi,
+          // puis le nouveau dès son arrivée, au lieu de « Chargement… » pendant la collecte (#685).
+          const anciens = source.reponse && source.echecs === 0
+            ? abonnes.filter((a) => a.reprise && a.derniereReponse !== source.reponse).map((a) => livrer(a, source)) : [];
+          lancements.push([source, lancer(source), Promise.all(anciens)]);
         } else {
           for (const a of abonnes.filter((a) => a.reprise && (source.echecs === 0 || rejetALivrer(a, source)))) {
             taches.push(livrer(a, source));
           }
         }
       }
-      for (const [source, lecture] of lancements) {
-        taches.push(lecture.then(() => Promise.all(actifs(source).map((a) => livrer(a, source)))));
+      for (const [source, lecture, anciens] of lancements) {
+        taches.push(Promise.all([lecture, anciens]).then(() => Promise.all(actifs(source).map((a) => livrer(a, source)))));
       }
       reveil();
       await Promise.all(taches);
@@ -184,14 +188,19 @@ export function construireAvecSourcesReelles(construire, signaler) {
   try { return construire(); } finally { signalerSource = precedent; }
 }
 
+// État d’une source pour l’aperçu de la galerie (#685). Le serveur sert une démonstration quand la source
+// n’est pas configurée ; un refus de session la réserve au privé ; toute autre erreur est une panne.
+// Une source vide reste disponible : le widget affiche alors son propre état vide.
 function lecturePourWidget(lecture, chemin, signaler) {
   if (!signaler) return lecture;
   return lecture.then(donnees => {
-    if (donnees == null || donnees.demo === true) throw new Error('Indisponible');
-    signaler(chemin, true);
+    if (donnees == null || donnees.demo === true) {
+      throw Object.assign(new Error('Indisponible'), { etatSource: donnees?.demo === true ? 'non_configuree' : 'panne' });
+    }
+    signaler(chemin, 'disponible');
     return donnees;
   }).catch(erreur => {
-    if (!erreur?.preparation) signaler(chemin, false);
+    if (!erreur?.preparation) signaler(chemin, erreur?.etatSource ?? ([401, 403].includes(erreur?.statut) ? 'privee' : 'panne'));
     throw erreur;
   });
 }

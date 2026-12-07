@@ -167,8 +167,15 @@ try {
     hits.push('conteneurs');
     return reponse(route, { elements: listeConteneurs, demo: false });
   });
-  await page.route('**/admin/api/prive/conteneurs-resume', route => {
+  // Relevé suivant différé (#685) : l’aperçu garde le dernier relevé jusqu’à l’arrivée du nouveau.
+  let resumeDiffere = null;
+  await page.route('**/admin/api/prive/conteneurs-resume', async route => {
     hits.push('conteneurs-resume');
+    if (resumeDiffere) {
+      const { attente, elements: suivants } = resumeDiffere;
+      await attente;
+      return reponse(route, { elements: suivants, nomServeur: 'Hôte de santé fictif' });
+    }
     return reponse(route, { elements, nomServeur: 'Hôte de santé fictif' });
   });
   await page.route('**/admin/api/prive/service/qbittorrent', route =>
@@ -330,7 +337,7 @@ try {
     }
     await panneau.getByRole('button', { name: /^PlayStation :/ }).click();
     const slideConsole = panneau.locator('.galerie-slide[aria-hidden="false"]');
-    await slideConsole.locator('[role=status]').filter({ hasText: /^Indisponible$/ }).waitFor();
+    await slideConsole.locator('[role=status]').filter({ hasText: /^Source non configurée$/ }).waitFor();
     assert.doesNotMatch(await slideConsole.innerText(), /inventé|joueur de démo|circuit nocturne/i,
       'la galerie écarte aussi une démonstration renvoyée par une API');
     await panneau.getByRole('button', { name: /^Météo :/ }).click();
@@ -370,7 +377,7 @@ try {
     await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
     await panneau.getByRole('button', { name: /^Météo :/ }).click();
     const slideMeteoDemo = panneau.locator('.galerie-slide[aria-hidden="false"]');
-    await slideMeteoDemo.locator('[role=status]').filter({ hasText: /^Indisponible$/ }).waitFor();
+    await slideMeteoDemo.locator('[role=status]').filter({ hasText: /^Source non configurée$/ }).waitFor();
     assert.ok(meteoDemoLue, 'la fixture de démonstration a bien été demandée');
     assert.doesNotMatch(await slideMeteoDemo.innerText(), /Source de démonstration|99°/,
       'la Météo de démonstration est écartée sans exposer de fausses valeurs');
@@ -387,10 +394,32 @@ try {
       'changer de groupe arrête toute nouvelle lecture de l’aperçu conteneurs');
 
     const groupeConteneurs = nomsActuels.findIndex(nom => nom.includes('Conteneurs'));
-    await lignesActuelles.nth(groupeConteneurs).click();
-    await panneau.locator('.galerie-piste').evaluate(element => element.scrollTo({ left: element.clientWidth, behavior: 'instant' }));
-    await panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-widget-apercu')
-      .getByText('13 / 13', { exact: true }).waitFor({ timeout: 7_000 });
+    const apercuSante = panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-widget-apercu');
+    const lecturesSante = () => hits.filter(hit => hit === 'conteneurs-resume').length;
+    const ouvrirSantePetit = async () => {
+      await lignesActuelles.nth(groupeConteneurs).click();
+      await panneau.locator('.galerie-piste').evaluate(element => element.scrollTo({ left: element.clientWidth, behavior: 'instant' }));
+    };
+    await ouvrirSantePetit();
+    await apercuSante.getByText('13 / 13', { exact: true }).waitFor({ timeout: 7_000 });
+
+    // #685 : au retour sur l’aperçu, le dernier relevé s’affiche aussitôt, pendant que le suivant est demandé à la source.
+    await lignesActuelles.nth(autreGroupe).click();
+    await page.waitForTimeout(5_200);
+    const liberation = Promise.withResolvers();
+    resumeDiffere = { attente: liberation.promise,
+      elements: elements.map((conteneur, index) => index === 4 ? { ...conteneur, etat: 'exited' } : conteneur) };
+    const lecturesAvantRetour = lecturesSante();
+    await ouvrirSantePetit();
+    await apercuSante.getByText('13 / 13', { exact: true }).waitFor({ timeout: 2_000 });
+    for (let i = 0; lecturesSante() === lecturesAvantRetour && i < 160; i++) await page.waitForTimeout(50);
+    assert.equal(lecturesSante(), lecturesAvantRetour + 1, 'le retour sur l’aperçu demande un seul nouveau relevé');
+    assert.equal(await apercuSante.getByText('13 / 13', { exact: true }).isVisible(), true,
+      'le dernier relevé reste affiché pendant la lecture différée');
+    assert.equal(await panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-etat-source:not([hidden])').count(), 0);
+    liberation.resolve();
+    await apercuSante.getByText('12 / 13', { exact: true }).waitFor({ timeout: 7_000 });
+    resumeDiffere = null;
     const lecturesAvantFermeture = hits.filter(hit => hit === 'conteneurs-resume').length;
     await panneau.getByRole('button', { name: 'Fermer' }).click();
     await page.waitForTimeout(5_200);
