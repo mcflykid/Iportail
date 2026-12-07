@@ -1,12 +1,13 @@
 // Recette de l’atelier sans ouverture de port. CHROMIUM_BIN désigne un Chromium déjà installé.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
+import { setTimeout as attendreNode } from 'node:timers/promises';
+import { avecChromium } from './chromium-94.mjs';
 import { valider } from '../server/disposition.js';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
-import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
 
 // Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
 const { chromium: CHROMIUM } = await exigerNavigateur('Widgets des services', { chromium: true });
@@ -121,12 +122,16 @@ const sansDocker = cas('sonarr', { conteneur: undefined }, 'prive-catalogue');
 const erreurs = [];
 const verifie = (ok, message) => { if (!ok) erreurs.push(message); };
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Le widget retire les lignes en trop au prochain dessin (ResizeObserver puis requestAnimationFrame) : un simple délai
+// peut s’écouler sans qu’aucune image ait été dessinée, surtout en temps virtuel.
+const dessin = async () => { for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve)); };
 async function attendre(condition) {
   for (let i = 0; i < 20 && !condition(); i++) await pause(20);
   return Boolean(condition());
 }
 await document.fonts.ready;
 await pause(120);
+await dessin();
 
 const bloc = (n) => n.querySelector('.mesures-conteneur');
 const serviceVisible = (n) => n.querySelector('.metriques-service');
@@ -135,6 +140,7 @@ for (const theme of ['clair', 'sombre']) {
   document.body.classList.toggle('sombre', theme === 'sombre');
   document.documentElement.style.colorScheme = theme === 'clair' ? 'light' : 'dark';
   await pause(60);
+  await dessin();
   for (const { service, w, h, cadre, cellule } of cartes) {
     const n = cadre.firstElementChild;
     const contexte = [theme, service, w + '×' + h, cellule].join(' · ');
@@ -247,12 +253,18 @@ if (choix) {
 }
 document.querySelector('#resultat').textContent = erreurs.length ? JSON.stringify(erreurs) : 'OK';
 `);
-  const rendu = execFileSync(navigateur, [
-    '--headless', ...argumentsChromium(), '--no-sandbox', '--disable-breakpad', '--disable-crash-reporter', '--disable-gpu', '--disable-gpu-compositing',
-    '--allow-file-access-from-files', '--disable-background-networking', '--window-size=1440,12000',
-    '--user-data-dir=' + join(dossier, 'profil'), '--virtual-time-budget=1500', '--dump-dom', pathToFileURL(page).href,
-  ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, maxBuffer: 4 * 1024 * 1024 });
-  const resultat = rendu.match(/<output id="resultat">(.*?)<\/output>/s)?.[1];
+  // Chromium en temps réel : « --dump-dom » ne dessine pas d’image à la demande, et le retrait des lignes en trop
+  // n’avait lieu qu’au hasard (échecs intermittents « débordement » sur Seerr 4 × 4).
+  const resultat = await avecChromium(navigateur, join(dossier, 'profil'), async (envoyer) => {
+    await envoyer('Emulation.setDeviceMetricsOverride', { width: 1440, height: 12000, deviceScaleFactor: 1, mobile: false });
+    await envoyer('Page.navigate', { url: pathToFileURL(page).href });
+    for (let essai = 0; essai < 300; essai++) {
+      const { result } = await envoyer('Runtime.evaluate', { expression: "document.querySelector('#resultat')?.textContent" });
+      if (result.value && result.value !== 'Recette non chargée') return result.value;
+      await attendreNode(100);
+    }
+    return 'La recette Chromium ne répond pas';
+  }, 30_000);
   assert.equal(resultat, 'OK', resultat);
   console.log('Atelier · 96 rendus de services (62 et 72 px, clair et sombre), options et pannes isolées.');
 } finally {
