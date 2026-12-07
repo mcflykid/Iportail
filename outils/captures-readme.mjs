@@ -25,10 +25,15 @@ const SORTIES = { demo: false, elements: [
 const ctr = (nom, cpu, memoire, extra = {}) => ({ nom, etat: 'running', sante: 'sain', cpu, memoire, age: 86_400 * 12,
   redemarrages: 0, rxTotal: 4_200_000, txTotal: 3_100_000, ...extra });
 const CONTENEURS = { demo: false, elements: [
-  ctr('portail', 1.2, 182_000_000), ctr('proxy-docker', 0.1, 24_000_000), ctr('notes', 0.4, 96_000_000),
+  ctr('portail', 1.2, 182_000_000), ctr('agenda', 0.1, 24_000_000), ctr('notes', 0.4, 96_000_000),
   ctr('photos', 2.8, 410_000_000), ctr('sauvegarde', 0, 38_000_000, { etat: 'exited', sante: null }),
   ctr('musique', 0.6, 140_000_000),
 ] };
+// Sur téléphone, le widget Docker occupe toute la largeur : une liste plus longue le remplit sans vide.
+const CONTENEURS_TELEPHONE = { demo: false, elements: [...CONTENEURS.elements,
+  ctr('recettes', 0.2, 61_000_000), ctr('jardin', 0.3, 52_000_000), ctr('lecteur', 0.9, 120_000_000),
+  ctr('archives', 0.1, 33_000_000), ctr('meteo-station', 0.2, 41_000_000), ctr('domotique', 0.5, 88_000_000),
+  ctr('traducteur', 0.3, 64_000_000)] };
 
 // Disposition de démonstration : widgets courants et apps natives, sans service tiers.
 const DISPOSITION = {
@@ -68,7 +73,7 @@ try {
   navigateur = await playwright.chromium.launch({ args: argumentsChromium() });
   const { jeton } = app.auth.creerSession();
 
-  async function capturer(nom, { largeur, hauteur, theme, chemin = '/', mobile = false, avant }) {
+  async function capturer(nom, { largeur, hauteur, theme, chemin = '/', mobile = false, avant, conteneurs = CONTENEURS }) {
     const contexte = await navigateur.newContext({ viewport: { width: largeur, height: hauteur }, deviceScaleFactor: mobile ? 2 : 1.5,
       colorScheme: theme, isMobile: mobile, hasTouch: mobile, locale: 'fr-FR', timezoneId: 'Europe/Paris' });
     await contexte.addCookies([{ name: app.auth.nomCookie, value: jeton, url: origine }]);
@@ -76,7 +81,7 @@ try {
     const json = (donnees) => (route) => route.fulfill({ json: donnees, headers: { 'X-Releve-Age': '40', 'X-Releve-Cycle': '60' } });
     await contexte.route(/\/api\/(widget\/sorties|prive\/widget\/sorties)(\?|$)/, json(SORTIES));
     await contexte.route(/\/admin\/api\/prive\/sorties\?/, json(SORTIES));
-    await contexte.route(/\/admin\/api\/prive\/conteneurs(-resume)?(\?|$)/, json(CONTENEURS));
+    await contexte.route(/\/admin\/api\/prive\/conteneurs(-resume)?(\?|$)/, json(conteneurs));
     const page = await contexte.newPage();
     await page.goto(origine + chemin);
     await page.waitForLoadState('networkidle');
@@ -98,7 +103,7 @@ try {
   };
   await capturer('accueil-bureau-clair', { largeur: 1280, hauteur: 800, theme: 'light' });
   await capturer('accueil-bureau-sombre', { largeur: 1280, hauteur: 800, theme: 'dark' });
-  await capturer('accueil-telephone-sombre', { largeur: 390, hauteur: 844, theme: 'dark', mobile: true });
+  await capturer('accueil-telephone-sombre', { largeur: 390, hauteur: 844, theme: 'dark', mobile: true, conteneurs: CONTENEURS_TELEPHONE });
   await capturer('calendrier-tablette-clair', { largeur: 1180, hauteur: 820, theme: 'light', avant: ouvrirApp('Calendrier') });
   await capturer('reglages-tablette-sombre', { largeur: 1180, hauteur: 820, theme: 'dark', avant: ouvrirApp('Réglages', 'Apparence') });
   await capturer('appstore-telephone-clair', { largeur: 390, hauteur: 844, theme: 'light', mobile: true, avant: ouvrirApp('App Store') });
