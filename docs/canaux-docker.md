@@ -111,18 +111,18 @@ Pour retirer une instance sans effacer ses données, utilisez `down` sans option
 
 ## Fichiers Compose
 
-L’utilisateur n’a besoin que de `compose.yaml`, à la racine : c’est le bloc du README, qui inclut le gardien Docker. La release le publie avec l’image épinglée par empreinte, à côté des fichiers d’options et de `iportail.env.exemple`. Les autres fichiers servent aux options avancées, au développement ou à la maintenance, et vivent dans `deploiement/`.
+L’utilisateur n’a besoin que de `compose.yaml`, à la racine : c’est le bloc du README : un seul conteneur, lecture de Docker comprise. La release le publie avec l’image épinglée par empreinte, à côté des fichiers d’options et de `iportail.env.exemple`. Les autres fichiers servent aux options avancées, au développement ou à la maintenance, et vivent dans `deploiement/`.
 
 | Fichier | À quoi il sert | Utilisation |
 |---|---|---|
-| `compose.yaml` | Installation : portail et gardien Docker, image publiée de la version. | `docker compose up -d` |
+| `compose.yaml` | Installation : le conteneur Iportail, lecture de Docker comprise, image publiée de la version. | `docker compose up -d` |
 | `deploiement/options/compose.domaine.yaml` | HTTPS sur un nom de domaine (`IPORTAIL_DOMAINE`). | Variable du `.env` (release) |
 | `deploiement/options/compose.fichiers.yaml` | Dossier partagé de l’app Fichiers (`IPORTAIL_DOSSIER_FICHIERS`). | Variable du `.env` (release) |
 | `deploiement/options/compose.reseau-media.yaml` | Rejoint un réseau Docker existant (`IPORTAIL_RESEAU_MEDIA`). | Variable du `.env` (release) |
 | `deploiement/options/compose.supervision-hote.yaml` | Mesures d’un hôte Linux, en lecture seule (`IPORTAIL_MESURES_HOTE`). | Variable du `.env` (release) |
 | `deploiement/developpement/construction.yaml` | Construit l’image depuis le clone. | `-f compose.yaml -f deploiement/developpement/construction.yaml up -d --build` |
 | `deploiement/developpement/image.yaml` | Démarre une autre image (`IPORTAIL_IMAGE`), par exemple `dev-<SHA court>`. | `-f compose.yaml -f deploiement/developpement/image.yaml` |
-| `deploiement/developpement/canaux.yaml` | Réservé au lanceur `outils/iportail-compose.sh`. | Aucune utilisation directe. |
+| `deploiement/developpement/canaux.yaml` | Réservé au lanceur `outils/iportail-compose.sh`. Lance le canal sous le compte 1000, sans socket Docker : une référence ancienne n’a pas le superviseur. | Aucune utilisation directe. |
 | `deploiement/https/compose.yaml` | Profil autonome : HTTPS local avec Caddy. Il s’utilise seul. | `-f deploiement/https/compose.yaml` |
 | `deploiement/maintenance/restauration.yaml` | Retour sur un volume restauré (`PORTAIL_VOLUME_RESTAURE`). | Voir la procédure de retour de ce guide. |
 | `deploiement/maintenance/rangement-v1.yaml` | Essai du nouveau rangement des données. | Voir [la migration du volume](migration-volume.md). |

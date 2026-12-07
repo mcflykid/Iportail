@@ -6,14 +6,14 @@ Il faut Docker Engine et Docker Compose 2.24.4 ou plus récent, sans compte ni i
 
 ```sh
 docker compose up -d
-docker compose exec portail node outils/diagnostic-installation.mjs unique
+docker compose exec -u 1000 portail node outils/diagnostic-installation.mjs unique
 ```
 
-Ce fichier démarre le portail (volume de données, port local 8081) et son [gardien Docker](#lecture-de-docker), sans variable à renseigner. Chaque version publiée joint le même `compose.yaml`, épinglé par digest, et les fichiers des options avancées :
+Ce fichier démarre un seul conteneur (volume de données, port local 8081, [lecture de Docker](#lecture-de-docker) comprise), sans variable à renseigner. Chaque version publiée joint le même `compose.yaml`, épinglé par digest, et les fichiers des options avancées :
 
 | Fichier | Rôle |
 | --- | --- |
-| `compose.yaml` | Portail et gardien Docker. Image épinglée par digest. Ne le modifiez pas. |
+| `compose.yaml` | Le conteneur Iportail, lecture de Docker comprise. Image épinglée par digest. Ne le modifiez pas. |
 | `iportail.env.exemple` | Modèle du fichier `.env` : une variable par option avancée. |
 | `compose.domaine.yaml` | Option [domaine HTTPS](#installer-avec-un-domaine-https). |
 | `compose.reseau-media.yaml` | Option [réseau Docker existant](#réinstaller-avec-un-réseau-média-existant). |
@@ -40,7 +40,7 @@ Chaque option avancée s’active en renseignant sa variable dans `.env`, puis e
 
 Sans `.env`, ajoutez les fichiers en ligne de commande, par exemple `docker compose -f compose.yaml -f compose.domaine.yaml up -d`, et répétez les mêmes `-f` à chaque commande Compose.
 
-Pour mettre à jour, remplacez `compose.yaml` (et les fichiers d’options utilisés) par ceux de la nouvelle version, dans le même dossier, et conservez votre `.env`. Si votre `.env` vient d’une version antérieure à la 0.2.42, ajoutez-lui les lignes du nouveau modèle qui lui manquent, en particulier `COMPOSE_PATH_SEPARATOR` et `COMPOSE_FILE` en fin de fichier. Les options activées autrefois en retirant un préfixe dans `compose.yaml` passent par ces variables : `IPORTAIL_DOMAINE` et `IPORTAIL_RESEAU_MEDIA` gardent leur nom, `IPORTAIL_MESURES_HOTE=1` remplace `# HOTE `, et l’ancien `# DOCKER ` n’a plus d’équivalent : le gardien est inclus. `DOCKER_SOCKET_GID` n’est plus lu et peut rester.
+Pour mettre à jour, remplacez `compose.yaml` (et les fichiers d’options utilisés) par ceux de la nouvelle version, dans le même dossier, et conservez votre `.env`. Si votre `.env` vient d’une version antérieure à la 0.2.42, ajoutez-lui les lignes du nouveau modèle qui lui manquent, en particulier `COMPOSE_PATH_SEPARATOR` et `COMPOSE_FILE` en fin de fichier. Les options activées autrefois en retirant un préfixe dans `compose.yaml` passent par ces variables : `IPORTAIL_DOMAINE` et `IPORTAIL_RESEAU_MEDIA` gardent leur nom, `IPORTAIL_MESURES_HOTE=1` remplace `# HOTE `, et l’ancien `# DOCKER ` n’a plus d’équivalent : la lecture de Docker est comprise dans le conteneur. Si votre ancien Compose avait un service `proxy-docker`, `docker compose up -d --remove-orphans` le retire. `DOCKER_SOCKET_GID` n’est plus lu et peut rester.
 
 Ouvrez l’administration sur `http://localhost:8081/admin/`, puis [terminez l’assistant et activez le second facteur](#saisir-le-code-et-activer-la-double-authentification). Pour apporter vos accès et réglages depuis une autre installation, [importez votre coffre](#réinstaller-depuis-un-export-du-coffre).
 
@@ -104,12 +104,12 @@ Ouvrez [l’accueil local](http://127.0.0.1:8081/) puis [l’assistant d’admin
 Depuis le poste qui exécute le service, lancez le diagnostic dans le conteneur après son démarrage.
 
 ```sh
-docker compose exec portail node outils/diagnostic-installation.mjs unique
+docker compose exec -u 1000 portail node outils/diagnostic-installation.mjs unique
 ```
 
 Le diagnostic contrôle l’accès au volume, la disponibilité sur boucle locale et le rôle effectivement servi. Le résultat indique quoi vérifier en cas d’échec. La commande renvoie 0 si tous les contrôles réussissent, 1 si un contrôle échoue et 2 si l’usage est incorrect. Elle ne modifie pas le volume. Depuis un lancement Node local, exécutez la même commande sans `docker compose exec portail`, avec le même environnement que le serveur.
 
-Pour le profil HTTPS, utilisez `docker compose -f deploiement/https/compose.yaml exec portail node outils/diagnostic-installation.mjs prive`. Pour une installation séparée, lancez le diagnostic dans chaque service avec son rôle attendu. En rôle `public`, l’accès au volume est contrôlé en lecture et la sonde utilise le port public. Le rôle d’essai `tout` contrôle les deux écoutes. Le diagnostic local ne valide pas l’accès au portail depuis un autre appareil.
+Pour le profil HTTPS, utilisez `docker compose -f deploiement/https/compose.yaml exec -u 1000 portail node outils/diagnostic-installation.mjs prive`. Pour une installation séparée, lancez le diagnostic dans chaque service avec son rôle attendu. En rôle `public`, l’accès au volume est contrôlé en lecture et la sonde utilise le port public. Le rôle d’essai `tout` contrôle les deux écoutes. Le diagnostic local ne valide pas l’accès au portail depuis un autre appareil.
 
 ### Consulter les journaux du conteneur
 
@@ -156,7 +156,10 @@ Pour un outil de collecte, `IPORTAIL_LOG_FORMAT=json` écrit à la place un obje
 | `journal_<domaine>` (`journal_admin`, `journal_catalogue`, `journal_fichiers`, `journal_supervision`…) | Messages d’Iportail par domaine : connexions, catalogue d’apps, fichiers, supervision, coffre. `AVERTISSEMENT` quand le message signale un échec ou propose une vérification. |
 | `journal_limite` | Plus de 120 messages en une minute : le surplus est compté dans `details.ignores`. Cherchez la cause répétée juste avant. |
 | `erreur_inattendue` | Le portail s’est arrêté sur une erreur non prévue et Docker le relance. `details` donne le type et les codes. Relancez avec `IPORTAIL_LOG_DETAIL=1` pour obtenir aussi les messages expurgés de l’erreur et de ses causes (`details.messages`) et les lignes de code concernées (`details.pile`), puis joignez ces lignes au ticket. |
-| `docker_proxy_indisponible` | Vérifiez le montage du socket Docker et les droits du dossier `/docker-lecture` du proxy. |
+| `docker_proxy_indisponible` | Vérifiez le montage de la socket Docker et les droits du dossier de la socket filtrée (`/run/iportail-docker`). |
+| `docker_lecture_sans_root` | Le conteneur tourne sous un compte fixe : reprenez `user: "0:0"` et `cap_add` du `compose.yaml` de la version. |
+| `docker_socket_groupe_refuse` | La socket appartient au compte ou au groupe du portail : rendez-lui son groupe habituel (`chgrp docker /var/run/docker.sock`). |
+| `identite_refusee` | Ajoutez `cap_add: [SETUID, SETGID]`, ou lancez le conteneur en `user: "1000:1000"` (sans lecture de Docker). |
 
 Pour le mode détaillé, transmettez `IPORTAIL_LOG_DETAIL=1` au service `portail` dans votre surcharge Compose et recréez le conteneur. Le fichier `.env` sert à l’interpolation Compose. La configuration doit transmettre la variable au processus. Retirez la variable et recréez le service après le diagnostic.
 
@@ -192,7 +195,7 @@ Repérez la ligne `installation_code` : elle indique le code, son heure d’expi
 
 Le même code reste aussi dans un fichier protégé du volume, utile si le journal n’est pas disponible :
 
-- avec Docker Compose, `docker compose exec portail cat /donnees/code-installation` ;
+- avec Docker Compose, `docker compose exec -u 1000 portail cat /donnees/code-installation` ;
 - avec `npm run dev`, le fichier `data/runtime/code-installation` ou le fichier `code-installation` du dossier défini par `DATA_DIR`.
 
 Un seul code est valide à la fois, pendant 15 minutes. Après expiration, la première tentative de saisie crée un nouveau code : relisez le journal ou le fichier. Le code n’est écrit dans le journal que tant qu’aucun compte n’existe. Dès l’enregistrement du mot de passe, un code renouvelé reste dans le seul fichier protégé. Un conteneur recréé ou un volume restauré qui contient déjà un compte n’affiche aucun code. La confirmation du second facteur invalide le code et retire son fichier. Le journal du conteneur garde la trace de l’ancien code : il ne sert plus à rien, mais ne partagez pas ce journal avant la fin de l’installation.
@@ -237,7 +240,7 @@ Fichiers limite les envois, les copies et les modifications de texte à une écr
 
 Après l’import, vérifiez l’accessibilité des adresses **depuis le conteneur**. Si une adresse utilise un nom de service Docker, raccordez Iportail au réseau qui publie cet alias avec l’[option réseau média](#réinstaller-avec-un-réseau-média-existant), ou renseignez une adresse LAN résoluble et accessible depuis le conteneur. Un accès approuvé dans le coffre autorise l’origine. La résolution du nom et la connexion restent nécessaires.
 
-Les widgets de conteneurs utilisent le [proxy Docker en lecture seule](#lecture-de-docker). Le gardien est inclus dans le `compose.yaml` publié : vérifiez qu’il est en bonne santé avec `docker compose ps` après l’import. Si Synology utilise une empreinte de certificat approuvée localement, reprenez aussi `SYNOLOGY_CERT_SHA256` dans la configuration du conteneur après vérification du certificat.
+Les widgets de conteneurs utilisent le [proxy Docker en lecture seule](#lecture-de-docker). Elle est comprise dans le `compose.yaml` publié : vérifiez que le conteneur est en bonne santé avec `docker compose ps` après l’import. Si Synology utilise une empreinte de certificat approuvée localement, reprenez aussi `SYNOLOGY_CERT_SHA256` dans la configuration du conteneur après vérification du certificat.
 
 L’archive v1 utilise scrypt avec un sel aléatoire et AES-256-GCM. Elle transporte les entrées utilisables déjà enregistrées dans le coffre, indépendamment de la clé de l’installation d’origine. Les alias Lumières, favoris, styles et liens Fichiers repris dans le coffre sont inclus, ainsi que la disposition courante et le texte des mentions légales. Réinstallez les modules nécessaires aux placements et rendez leurs montages disponibles. Remontez les médias Fichiers à la racine configurée sur la cible afin de retrouver les liens. L’export dans Réglages exclut le compte administrateur et l’import y garde le compte de l’installation cible. L’historique, les médias et les réglages qui résident encore hors du coffre se reprennent selon le [guide du volume](sauvegarde-volume.md).
 
@@ -359,15 +362,20 @@ Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans 
 
 ## Lecture de Docker
 
-Le `compose.yaml` publié inclut le gardien Docker `proxy-docker` : l’état, les mesures et les fiches des conteneurs fonctionnent dès `docker compose up -d`, sans réglage. `docker compose ps` doit montrer `proxy-docker` en bonne santé (`healthy`). Le gardien lit la socket `/var/run/docker.sock` de l’hôte. Si elle est ailleurs (Docker sans root, par exemple), le gardien ne démarre pas et le portail continue sans lecture de Docker.
+Le `compose.yaml` publié monte la socket `/var/run/docker.sock` de l’hôte, en lecture seule, dans `/docker-moteur` : l’état, les mesures et les fiches des conteneurs fonctionnent dès `docker compose up -d`, sans réglage. Le journal l’indique au démarrage (`docker_lecture_active`). Si la socket est ailleurs (Docker sans root, par exemple), corrigez la ligne `source` ; pour vous passer de la lecture de Docker, retirez les lignes de ce montage. Le portail fonctionne alors aussi : ses widgets de conteneurs affichent « Lecture de Docker non configurée » avec un lien vers cette section.
 
-Sans gardien (service retiré, ou `DOCKER_SOCKET` vide), le portail fonctionne aussi : ses widgets de conteneurs affichent « Lecture de Docker non configurée » avec un lien vers cette section. Dans un clone, `docker compose -f compose.yaml -f deploiement/developpement/construction.yaml up --build -d` démarre le portail et le gardien construits depuis les sources.
+**Un seul conteneur, deux comptes.** La socket Docker donne le contrôle total du serveur : qui l’ouvre peut lancer n’importe quel conteneur avec les droits de l’administrateur. Au démarrage, un petit superviseur (`server/superviseur.js`) lance deux processus sous des comptes différents :
 
-**Pourquoi un conteneur séparé.** La socket Docker donne le contrôle total du serveur : qui l’ouvre peut lancer n’importe quel conteneur avec les droits de l’administrateur. Iportail, exposé sur le Web, ne la reçoit donc jamais. Seul le gardien la monte. Il fonctionne sans réseau (`network_mode: none`), avec un système de fichiers en lecture seule, sans élévation de privilèges (`no-new-privileges`), et expose au portail une seconde socket filtrée, dans un volume monté en lecture seule côté portail.
+- le lecteur de Docker, compte 1001, seul à pouvoir ouvrir la socket du moteur. Il expose une seconde socket, filtrée, qui n’accepte que la liste des conteneurs et des images, des statistiques ponctuelles et une inspection réduite ;
+- le portail, compte 1000, exposé sur le Web, qui ne parle qu’à la socket filtrée. Il ne peut pas traverser le dossier `/docker-moteur` (réservé au groupe du lecteur) et n’a pas le groupe de la socket.
 
-**Pourquoi il démarre en root.** Pour éviter de renseigner à la main le groupe de la socket, le gardien démarre en root avec deux capacités seulement, `SETUID` et `SETGID` (toutes les autres sont retirées). Avant d’ouvrir quoi que ce soit, il lit le groupe propriétaire de la socket, prend ce seul groupe supplémentaire, puis passe définitivement sous l’utilisateur 1000. Le noyau lui retire alors toutes ses capacités ; le gardien vérifie qu’un retour en root est impossible et s’arrête sinon. Le contrôle de santé quitte root de la même façon. Une ancienne configuration qui lance le gardien directement en `1000:1000` avec `group_add` reste acceptée telle quelle.
+Le conteneur démarre en root avec deux capacités seulement, `SETUID` et `SETGID`, et `no-new-privileges`. Chaque processus les perd en prenant son compte et vérifie qu’un retour en root est impossible, sinon il s’arrête. Le superviseur n’ouvre aucun port et ne lit aucune donnée externe ; il relance le lecteur s’il tombe, et arrête tout si le portail s’arrête, pour que Docker relance le conteneur. Le système de fichiers est en lecture seule, sauf le volume de données et deux espaces temporaires (`/tmp` et la socket filtrée).
 
-Monter la socket du moteur uniquement dans `proxy-docker`. Ce service sans réseau expose une seconde socket qui accepte la liste des conteneurs et des images, les statistiques ponctuelles et une inspection filtrée. Le portail vérifie que les réponses proviennent de ce protocole. Le montage en lecture seule d’une socket du moteur donne toujours les droits du moteur au processus qui l’ouvre. Réserver les deux volumes et le service proxy à cette installation.
+Le groupe de la socket est lu au démarrage : rien à renseigner. Sur Synology et Docker Desktop, la socket appartient au groupe 0 (`root`) : le lecteur reçoit alors ce groupe, sans aucune capacité, et le portail jamais. Si la socket appartient au compte ou au groupe du portail (1000 ou 1002), la lecture de Docker est désactivée et le journal l’explique.
+
+**Commandes dans le conteneur.** `docker compose exec` démarre en root sans capacité, qui ne peut pas lire le volume de données : ajoutez `-u 1000`, par exemple `docker compose exec -u 1000 portail node outils/diagnostic-installation.mjs unique`.
+
+**Anciennes configurations.** Un Compose qui fixe `user: "1000:1000"` (ou n’ajoute pas `SETUID` et `SETGID`) démarre le portail comme avant, directement sous le compte 1000, sans lecture de Docker interne, avec un avertissement dans le journal si la socket est montée. Le volume `/donnees` reste au compte 1000 : aucune migration. Un ancien gardien séparé (service `proxy-docker` et `DOCKER_SOCKET`) continue de fonctionner ; la release propose désormais le conteneur unique.
 
 ### Réutiliser un proxy Docker partagé
 

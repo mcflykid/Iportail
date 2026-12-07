@@ -51,7 +51,7 @@ Chaque ligne contient l’empreinte HMAC de la précédente. La clé et l’ancr
 Pour vérifier le journal sans le modifier, en lecture seule, depuis le conteneur :
 
 ```sh
-docker compose exec portail node outils/verifier-journal.mjs verifier
+docker compose exec -u 1000 portail node outils/verifier-journal.mjs verifier
 ```
 
 Depuis un lancement Node local, exécutez `DATA_DIR=<volume> node outils/verifier-journal.mjs verifier` avec le même environnement que le serveur (`COFFRE_CLE_FICHIER` compris si la clé du coffre est montée à part).
