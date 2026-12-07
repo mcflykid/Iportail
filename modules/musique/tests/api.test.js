@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { creerModule } from '../module.mjs';
-import { demarrerPlexFictif, JETON } from './plex-fictif.mjs';
+import { creerClientPlex } from '../plex.mjs';
+import { demarrerPlexFictif, JETON, wav } from './plex-fictif.mjs';
 
 const API = '/admin/api/prive/musique/';
 const PUB = '/api/musique/';
@@ -392,4 +393,37 @@ test('écoute publique bornée : taille des plages, flux simultanés et débit p
   assert.equal(statut, 429);
   assert.equal((await appeler(PUB + 'bibliotheque', { headers: { 'x-adresse': 'd' } })).status, 200);
   for (const ligne of journal) assert.ok(!String(ligne).includes(JETON));
+});
+
+test('les sons fictifs des recettes sont vraiment silencieux et restent distincts', () => {
+  const sons = [440, 523].map((frequence) => wav(6, frequence));
+  for (const son of sons) {
+    for (let i = 44; i < son.length; i += 2) assert.equal(son.readInt16LE(i), 0, 'échantillon non nul à l’octet ' + i);
+    // 6 secondes, quel que soit le titre.
+    assert.equal((son.length - 44) / son.readUInt32LE(28), 6);
+  }
+  assert.notDeepEqual(sons[0], sons[1]);
+});
+
+test('un flux annulé avant l’ouverture ne contacte plus Plex', async (t) => {
+  const plex = await demarrerPlexFictif();
+  t.after(plex.arreter);
+  const vue = creerClientPlex({ lireAcces: () => ({ url: plex.url, jeton: JETON }) }).creerVue();
+  await vue.artistes();
+  await vue.albums('101');
+  await vue.titres('201');
+  const avant = plex.requetes.length;
+  const controle = new AbortController();
+  controle.abort();
+  await assert.rejects(vue.flux('301', { signal: controle.signal }));
+  assert.deepEqual(plex.requetes.slice(avant), []);
+});
+
+test('un titre dont Plex omet la bibliothèque reste lisible dans la bibliothèque où il a été listé', async (t) => {
+  const plex = await demarrerPlexFictif({ sansSection: true });
+  t.after(plex.arreter);
+  const module = creerModule({ lireAccesPlex: () => ({ url: plex.url, jeton: JETON }) });
+  for (const chemin of ['bibliotheque', 'artistes/101', 'albums/201']) assert.equal((await servirDirect(module, API + chemin)).statut, 200);
+  const flux = await servirDirect(module, API + 'titres/301/flux', { range: 'bytes=0-99' });
+  assert.equal(flux.statut, 206);
 });

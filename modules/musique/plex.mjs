@@ -79,9 +79,11 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
     return { reponse, secret };
   }
 
-  async function json(etat, chemin) {
+  // `annulation` : signal de l’appelant (navigateur parti) ; un signal déjà annulé n’envoie rien à Plex.
+  async function json(etat, chemin, annulation) {
+    if (annulation?.aborted) throw refus(499, 'Annulé');
     const controle = new AbortController();
-    const signal = reunirSignaux([AbortSignal.timeout(8000), controle.signal]);
+    const signal = reunirSignaux([AbortSignal.timeout(8000), controle.signal, ...(annulation ? [annulation] : [])]);
     try {
       const { reponse, secret } = await demander(etat, chemin, { accepte: 'application/json', signal });
       const type = reponse.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
@@ -239,9 +241,10 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
         if (!etat) throw refus(404, 'Introuvable');
         const ref = reference(id, 'track');
         const permis = await autorisees(etat);
-        const { conteneur } = await json(etat, '/library/metadata/' + ref.cle);
+        const { conteneur } = await json(etat, '/library/metadata/' + ref.cle, signal);
         const titre = Array.isArray(conteneur.Metadata) ? conteneur.Metadata[0] : null;
-        const section = String(titre?.librarySectionID ?? conteneur.librarySectionID);
+        // Comme pour les listes : sans bibliothèque déclarée, celle où le titre a été listé (toujours vérifiée ensuite).
+        const section = String(titre?.librarySectionID ?? conteneur.librarySectionID ?? ref.section);
         if (titre?.type !== 'track' || String(titre.ratingKey) !== ref.cle || section !== ref.section || !permis.has(section)) {
           throw refus(404, 'Introuvable');
         }

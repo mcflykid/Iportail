@@ -7,17 +7,17 @@ import { crc32, deflateSync } from 'node:zlib';
 
 export const JETON = 'jeton-plex-fictif-0123456789';
 
-// Son fictif mono 8 kHz, 16 bits, SILENCIEUX : les recettes ne doivent jamais émettre de son sur le poste.
-// Seul un octet de bruit quasi nul (±1) distingue les titres ; quelques secondes suffisent pour lecture, pause et reprise.
+// Son fictif mono 16 bits, SILENCIEUX : tous les échantillons valent 0, les recettes n’émettent jamais de son.
+// Les titres se distinguent par leur fréquence d’échantillonnage (8 000 Hz + `frequence`), donc par leurs octets,
+// sans changer leur durée ; quelques secondes suffisent pour lecture, pause et reprise.
 export function wav(secondes, frequence) {
-  const taux = 8000, n = Math.round(secondes * taux);
+  const taux = 8000 + frequence, n = Math.round(secondes * taux);
   const tampon = Buffer.alloc(44 + n * 2);
   tampon.write('RIFF', 0); tampon.writeUInt32LE(36 + n * 2, 4); tampon.write('WAVEfmt ', 8);
   tampon.writeUInt32LE(16, 16); tampon.writeUInt16LE(1, 20); tampon.writeUInt16LE(1, 22);
   tampon.writeUInt32LE(taux, 24); tampon.writeUInt32LE(taux * 2, 28); tampon.writeUInt16LE(2, 32); tampon.writeUInt16LE(16, 34);
   tampon.write('data', 36); tampon.writeUInt32LE(n * 2, 40);
-  for (let i = 0; i < n; i++) tampon.writeInt16LE(Math.sign(Math.sin(2 * Math.PI * frequence * i / taux)) | 0, 44 + i * 2);
-  return tampon;
+  return tampon;   // Buffer.alloc : données à zéro, silence complet
 }
 
 // Jaquette PNG : dégradé diagonal entre deux couleurs.
@@ -70,7 +70,8 @@ const COULEURS = { 101: [[255, 149, 0], [255, 45, 85]], 102: [[88, 86, 214], [0,
 // options.vide : bibliothèque musicale sans artiste (modifiable ensuite par `vider(true|false)`).
 // options.interrompre : ids dont le premier flux est coupé à mi-chemin.
 // options.tenir : ids dont le flux envoie un premier morceau puis reste ouvert (essais de concurrence).
-export async function demarrerPlexFictif({ vide: videInitial = false, interrompre = [], tenir = [] } = {}) {
+// options.sansSection : les métadonnées d’un titre omettent librarySectionID (certaines versions de Plex).
+export async function demarrerPlexFictif({ vide: videInitial = false, interrompre = [], tenir = [], sansSection = false } = {}) {
   let vide = videInitial;
   const requetes = [];
   const sons = new Map();
@@ -109,7 +110,8 @@ export async function demarrerPlexFictif({ vide: videInitial = false, interrompr
     m = /^\/library\/metadata\/(\d+)$/.exec(p);
     if (m && titreParId.has(m[1])) {
       const { titre, index } = titreParId.get(m[1]);
-      return json(res, { librarySectionID: SECTION_DE(m[1]), Metadata: [{ ratingKey: m[1], type: 'track', title: titre, index, librarySectionID: SECTION_DE(m[1]),
+      return json(res, { ...(!sansSection && { librarySectionID: SECTION_DE(m[1]) }), Metadata: [{ ratingKey: m[1], type: 'track', title: titre, index,
+        ...(!sansSection && { librarySectionID: SECTION_DE(m[1]) }),
         Media: [{ container: 'wav', Part: [{ key: `/library/parts/4${m[1]}/1700000000/file.wav`, container: 'wav' }] }] }] });
     }
     if (p === '/photo/:/transcode') {

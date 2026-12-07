@@ -27,7 +27,8 @@ export function filtrerArtistes(artistes, recherche) {
 export const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 
 // File de lecture : les titres de l’album choisi, dans l’ordre. Précédent revient au début du titre
-// s’il est joué depuis plus de 3 secondes, comme sur les lecteurs habituels.
+// s’il est joué depuis plus de 3 secondes, ou s’il est le premier de la file (rien avant lui), comme sur les
+// lecteurs habituels ; sinon il passe au titre d’avant.
 export function creerFile() {
   let titres = [], index = -1;
   return {
