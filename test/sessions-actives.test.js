@@ -215,6 +215,8 @@ test('les identifiants et descriptions survivent au redémarrage ; un ancien enr
     appareil: '<script>'.repeat(10), origine: 'ailleurs' } }));
   const [ancienne] = creerAuth({ dossierDonnees: dossier, journal() {} }).listerSessions();
   assert.match(ancienne.id, /^[A-Za-z0-9_-]{16}$/);
+  // L'identifiant créé pour l'ancien format est enregistré : il reste le même au démarrage suivant.
+  assert.equal(creerAuth({ dossierDonnees: dossier, journal() {} }).listerSessions()[0].id, ancienne.id);
   assert.deepEqual({ ...ancienne, id: '' }, { id: '', courante: false, appareil: '', navigateur: '', origine: '', ip: '',
     depuis: avant.depuis, dernier: avant.dernier, verrouillee: false });
 });

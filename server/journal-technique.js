@@ -1,5 +1,42 @@
-export function journalStandard(message) {
-  console.log(new Date().toISOString() + ' ' + message);
+import { isIP } from 'node:net';
+
+// Journal technique du conteneur (#647) : une seule fonction écrit sur stdout et stderr, au format JSON par défaut
+// ou en texte lisible avec IPORTAIL_LOG_FORMAT=texte. Le journal des connexions de Réglages reste à part.
+
+// Valeurs à ne jamais écrire, même en mode détaillé : liens, courriels, adresses IP ou matérielles, jetons,
+// paires clé=valeur sensibles, codes d'installation ou de secours et longues chaînes opaques.
+const MOTIFS_SENSIBLES = [
+  [/\b[a-z][a-z0-9+.-]*:\/\/[^\s'"«»<>()]+/gi, '[lien]'],
+  [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[courriel]'],
+  [/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b/g, '[adresse]'],
+  // IPv6 (avec « :: » ou au moins trois deux-points) et adresses matérielles ; une heure « 12:30:45 » reste lisible.
+  [/(?<![\w:])[0-9a-f:]*:[0-9a-f:]*(?![\w:])/gi, (t) => isIP(t) === 6 || /^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(t) ? '[adresse]' : t],
+  [/\b(?:bearer|basic)\s+\S+/gi, '[jeton]'],
+  [/\b([a-z_]*(?:token|secret|password|passwd|pass|mdp|jeton|cle|key|cookie|code|webhook)[a-z_]*)\s*[:=]\s*[^\s,;]+/gi, '$1=[masqué]'],
+  [/\b[A-Z0-9]{4,5}-[A-Z0-9]{4,5}\b/g, '[code]'],
+  [/[A-Za-z0-9_+/=-]{24,}/g, '[masqué]'],
+];
+// Variables d'environnement dont la valeur est secrète ou désigne un hôte : leurs valeurs sont masquées telles quelles.
+const NOM_SENSIBLE = /TOKEN|SECRET|PASSWORD|PASS|MDP|KEY|CLE|WEBHOOK|COOKIE|CREDENTIAL|USERNAME|_URL|_HOST|_HOTE|RTSP|EMAIL|COURRIEL/i;
+
+export function valeursSensibles(env = {}) {
+  return Object.entries(env).filter(([nom, valeur]) => NOM_SENSIBLE.test(nom) && typeof valeur === 'string' && valeur.length >= 6)
+    .map(([, valeur]) => valeur).sort((a, b) => b.length - a.length);
+}
+
+// Retire d'un texte libre toute valeur sensible connue ou reconnaissable, puis le borne.
+export function expurger(texte, secrets = [], longueur = 300) {
+  let resultat = String(texte ?? '');
+  for (const secret of secrets) resultat = resultat.split(secret).join('[masqué]');
+  for (const [motif, remplacement] of MOTIFS_SENSIBLES) resultat = resultat.replace(motif, remplacement);
+  resultat = resultat.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+  return resultat.length > longueur ? resultat.slice(0, longueur - 1) + '…' : resultat;
+}
+
+// Ligne lisible pour IPORTAIL_LOG_FORMAT=texte : mêmes champs que l'objet JSON.
+function ligneTexte({ date, niveau, id, version, role, phase, integration, message, details }) {
+  return `${date} ${niveau.padEnd(13)} ${id} [${[version, role, phase, integration].filter(Boolean).join(' ')}] ${message}`
+    + (details ? ' ' + JSON.stringify(details) : '');
 }
 
 const EVENEMENTS = Object.freeze({
@@ -39,6 +76,7 @@ const EVENEMENTS = Object.freeze({
   administrateur_configure: ['DETAIL', 'application', 'Configuration administrateur présente.'],
   ecoute_indisponible: ['ERREUR', 'ecoute', 'Écoute indisponible. Vérifiez la configuration réseau et les ports du service.'],
   ecoute_attendue: ['INFO', 'ecoute', 'Ouverture des écoutes en cours.'],
+  docker_proxy_indisponible: ['ERREUR', 'ecoute', 'Proxy Docker indisponible. Vérifiez le montage du socket Docker et les droits du dossier /docker-lecture.'],
   public_disponible: ['INFO', 'ecoute', 'Portail public disponible.'],
   admin_disponible: ['INFO', 'ecoute', 'Portail + administration disponibles.'],
   arret_demande: ['INFO', 'arret', 'Arrêt du portail en cours.'],
@@ -86,19 +124,37 @@ export function creerJournalDemarrage(env, journal = (ligne, niveau) => {
     role: ['public', 'prive', 'unique', 'tout'].includes(role) ? role : 'invalide',
   };
   const dernier = new Map();
-
   const etats = new Map();
+  const detaille = env.IPORTAIL_LOG_DETAIL === '1';
+  const texte = env.IPORTAIL_LOG_FORMAT === 'texte';
+  const secrets = valeursSensibles(env);
+  // Messages libres d'Iportail : 120 par minute au plus ; le surplus est compté puis signalé une fois.
+  const budget = { debut: -Infinity, emis: 0, ignores: 0 };
 
-  function publier(id, niveau, phase, message, intervalle, integration, details) {
-    if (niveau === 'DETAIL' && env.IPORTAIL_LOG_DETAIL !== '1') return;
+  function publier(id, niveau, phase, message, intervalle, integration, details, cle = integration ? id + ':' + integration : id) {
+    if (niveau === 'DETAIL' && !detaille) return;
     const instant = horloge();
-    const cle = integration ? id + ':' + integration : id;
     if (intervalle && instant - (dernier.get(cle) ?? -Infinity) < intervalle) return;
-    if (intervalle) dernier.set(cle, instant);
-    const ligne = JSON.stringify({ date: new Date(instant).toISOString(), niveau, id, ...contexte, phase,
-      ...(integration && { integration }), message, ...(details && { details }) });
+    if (intervalle) {
+      if (dernier.size >= 2000) dernier.clear();          // borne la mémoire de l'anti-répétition
+      dernier.set(cle, instant);
+    }
+    const evenement = { date: new Date(instant).toISOString(), niveau, id, ...contexte, phase,
+      ...(integration && { integration }), message, ...(details && { details }) };
+    const ligne = texte ? ligneTexte(evenement) : JSON.stringify(evenement);
     if (Buffer.byteLength(ligne) > 1024) return;
     try { journal(ligne, niveau); } catch { /* Le journal ne change pas le résultat. */ }
+  }
+
+  // Résumé d'une erreur : type et codes de la chaîne de causes ; en mode détaillé, les lignes de code concernées.
+  // Le message n'est jamais écrit : il peut contenir une valeur que le filtre ne connaît pas (accès du coffre, donnée).
+  function resumeErreur(erreur) {
+    const codes = [];
+    for (let e = erreur, n = 0; e && n < 4; e = e.cause, n++) if (typeof e.code === 'string' && /^[A-Z0-9_]{2,40}$/.test(e.code)) codes.push(e.code);
+    const type = typeof erreur?.name === 'string' && /^[A-Za-z]{1,40}$/.test(erreur.name) ? erreur.name : 'Erreur';
+    const pile = detaille ? String(erreur?.stack ?? '').split('\n').slice(1, 6)
+      .map((l) => /([\w.-]+\.m?js):(\d+)/.exec(l)).filter(Boolean).map(([, f, n]) => f + ':' + n) : [];
+    return { type, ...(codes.length && { codes }), ...(pile.length && { pile }) };
   }
 
   function evenement(id) {
@@ -110,6 +166,32 @@ export function creerJournalDemarrage(env, journal = (ligne, niveau) => {
   return {
     phase(composant) { if (Object.hasOwn(ECHECS, composant)) phase = composant; },
     evenement,
+    // Message libre d'Iportail, de la forme « [domaine] texte » : identifiant stable journal_<domaine>, texte expurgé.
+    // Un « ⚠ », un mot d'échec ou une vérification proposée en fait un avertissement ; un même texte n'est répété qu'une fois par minute.
+    message(brut) {
+      const source = brut instanceof Error ? '[application] ' + brut.name : String(brut ?? '');
+      const prefixe = /^\[(?:[A-Z]+\] \[)?([a-z0-9-]{1,24})\]\s*/.exec(source);
+      const domaine = prefixe ? prefixe[1].replace(/-/g, '_') : 'application';
+      const corps = expurger(source.slice(prefixe ? prefixe[0].length : 0), secrets).replace(/^⚠\s*/, '');
+      if (!corps) return;
+      const alerte = source.includes('⚠') || /\b(?:échec|impossible|indisponible|refus|invalide|illisible|interromp|erreur|vérifiez)/i.test(corps);
+      const instant = horloge();
+      if (instant - budget.debut >= 60_000) {
+        const ignores = budget.ignores;
+        Object.assign(budget, { debut: instant, emis: 0, ignores: 0 });
+        if (ignores) publier('journal_limite', 'AVERTISSEMENT', 'application',
+          'Messages trop nombreux : une partie a été ignorée. Relancez avec IPORTAIL_LOG_DETAIL=1 si le problème persiste.', 0, undefined, { ignores });
+      }
+      if (budget.emis >= 120) { budget.ignores++; return; }
+      budget.emis++;
+      publier('journal_' + domaine, alerte ? 'AVERTISSEMENT' : 'INFO', 'application', corps, 60_000, undefined, undefined, domaine + ':' + corps);
+    },
+    // Erreur non rattrapée : le processus s'arrête et Docker le relance.
+    inattendue(erreur) {
+      publier('erreur_inattendue', 'ERREUR', phase,
+        'Erreur inattendue : le portail s’arrête puis Docker le relance. Si elle revient, relancez avec IPORTAIL_LOG_DETAIL=1 et joignez ces lignes au ticket.',
+        0, undefined, resumeErreur(erreur));
+    },
     enedisCourbe(etat, statutHttp) {
       const identifiants = { vide: 'enedis_courbe_vide', refusee: 'enedis_courbe_refusee',
         indisponible: 'enedis_courbe_indisponible' };

@@ -1,5 +1,5 @@
 import { surveillerMemoire } from './journal-memoire.js';
-import { creerJournalDemarrage, creerJournalWidgets, journalStandard } from './journal-technique.js';
+import { creerJournalDemarrage, creerJournalWidgets } from './journal-technique.js';
 import { cheminsDonnees, dossierDonneesConfigure, verifierRangementDemarrage } from './chemins-donnees.js';
 import { CADENCES } from '../web/public/cadences-sources.js';
 // Iportail : Node porte les deux écoutes et supervise les modules locaux.
@@ -125,8 +125,8 @@ export function creerApplication(opts = {}) {
     creerCoffre, creerAcces, creerEnvironnementPrive, ACCES, avecAppsServices,
   } = role === 'public' ? {} : charger('./prive/demarrage.js');
   const diagnostic = opts.diagnosticDemarrage ?? creerJournalDemarrage({ ...env, ROLE: roleDemande }, opts.journal, { version: versionExecution });
-  // Le processus Docker ne relaie que les événements techniques catalogués.
-  const journal = opts.journal || (opts.diagnosticDemarrage ? () => {} : journalStandard);
+  // Les messages libres d'Iportail passent par le journal technique : identifiant stable, niveau et valeurs expurgées.
+  const journal = opts.journal || ((message) => diagnostic.message(message));
   const tracerWidget = creerJournalWidgets({ detail: env.IPORTAIL_LOG_DETAIL === '1', journal,
     diagnostic: opts.diagnosticDemarrage ? diagnostic : null });
   const chemins = cheminsDonnees(dossierDonnees);
@@ -2364,6 +2364,12 @@ function demarrerDirectement(env, diagnostic) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const diagnostic = creerJournalDemarrage(process.env, undefined, { version: paquet.version });
+  // Une erreur non rattrapée (ou une promesse rejetée sans traitement) devient un événement structuré et expurgé,
+  // au lieu de la pile brute de Node ; le processus s'arrête comme avant et Docker le relance.
+  process.on('uncaughtException', (erreur) => {
+    diagnostic.inattendue(erreur);
+    process.exit(1);
+  });
   try { demarrerDirectement(process.env, diagnostic); void surveillerMemoire(diagnostic); }
   catch (erreur) {
     diagnostic.echec(erreur);

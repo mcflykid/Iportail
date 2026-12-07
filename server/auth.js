@@ -102,11 +102,17 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
   };
   try {
     const t0 = Date.now();
+    let idsCrees = false;
     for (const [k, s] of Object.entries(JSON.parse(readFileSync(fichierSessions, 'utf8')))) {
-      if (/^[0-9a-f]{64}$/.test(k) && s && Number.isFinite(s.expire) && s.expire > t0 && typeof s.csrf === 'string')
+      if (/^[0-9a-f]{64}$/.test(k) && s && Number.isFinite(s.expire) && s.expire > t0 && typeof s.csrf === 'string') {
+        const idValide = typeof s.id === 'string' && ID_SESSION.test(s.id);
+        idsCrees ||= !idValide;
         sessions.set(k, { expire: s.expire, dernier: Number(s.dernier) || t0, csrf: s.csrf, verrouillee: s.verrouillee === true,
-          id: typeof s.id === 'string' && ID_SESSION.test(s.id) ? s.id : nouvelId(), ...descriptionAppareil(s) });
+          id: idValide ? s.id : nouvelId(), ...descriptionAppareil(s) });
+      }
     }
+    // Ancien format sans identifiant : l'identifiant créé est enregistré aussitôt, pour rester stable après un redémarrage.
+    if (idsCrees) sauverSessions();
   } catch { /* pas de sessions enregistrées */ }
   let codeInstallation = null, codeExpire = 0;
   let installation = null;                            // réservation de l'installation en cours : { debut }

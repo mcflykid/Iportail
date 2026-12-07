@@ -42,7 +42,8 @@ async function demarrer(env, lire) {
     assert.deepEqual(await arret, [0, null], erreur);
   }
   const evenements = sortie.trim().split('\n').map(ligne => JSON.parse(ligne));
-  assert.deepEqual(evenements.slice(-2).map(({ id }) => id), ['arret_demande', 'arret_termine']);
+  // Les messages libres (journal_*) peuvent s'intercaler pendant l'arrêt ; l'ordre des étapes catalogués reste fixe.
+  assert.deepEqual(evenements.filter(({ id }) => !id.startsWith('journal_')).slice(-2).map(({ id }) => id), ['arret_demande', 'arret_termine']);
   return sortie;
 }
 
@@ -185,4 +186,52 @@ test('une reprise facultative refusée conserve son fichier et laisse l’admini
     assert.doesNotMatch(traces, /fixture-|migration_terminee/);
   });
   assert.equal(await readFile(fichiersReglages, 'utf8'), 'fixture-reglages-invalides');
+});
+
+test('les messages d’Iportail rejoignent le journal du conteneur sans aucune valeur sentinelle, en normal comme en détaillé', async t => {
+  const sentinelles = {
+    SYNOLOGY_PASSWORD: 'sentinelle-mdp-fictif', SYNOLOGY_USERNAME: 'sentinelle-compte-fictif',
+    SYNOLOGY_URL: 'https://nas-sentinelle.example:5001', DISCORD_WEBHOOK: 'https://discord.example/api/webhooks/sentinelle-crochet',
+    COFFRE_CLE: 'sentinelle-cle-coffre-fictive-0123456789',
+  };
+  for (const detail of ['0', '1']) {
+    const dossier = await mkdtemp(join(tmpdir(), 'iportail-journal-'));
+    t.after(() => rm(dossier, { recursive: true, force: true }));
+    let traces = '';
+    const sortie = await demarrer({ ...environnement(dossier), ...sentinelles, IPORTAIL_LOG_DETAIL: detail }, texte => { traces = texte; });
+    const code = (await readFile(join(dossier, 'code-installation'), 'utf8')).trim();
+    assert.doesNotMatch(traces, /sentinelle/);
+    assert.ok(!traces.includes(code), 'le code d’installation reste dans son fichier');
+    assert.ok(!traces.includes(dossier));
+    const messages = sortie.trim().split('\n').map(ligne => JSON.parse(ligne)).filter(e => e.id.startsWith('journal_'));
+    assert.ok(messages.some(e => e.id === 'journal_admin' && /code-installation/.test(e.message)), JSON.stringify(messages));
+    for (const e of messages) assert.equal(e.phase, 'application');
+  }
+});
+
+test('une erreur non rattrapée devient un événement structuré et expurgé, puis le processus s’arrête', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-journal-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  // Préchargement fictif : une erreur imbriquée portant des valeurs sentinelles est levée hors de toute promesse.
+  const panne = join(dossier, 'panne-fictive.mjs');
+  await writeFile(panne, 'setTimeout(() => { throw Object.assign(new Error("vers https://nas-sentinelle.example sentinelle-mdp-fictif"),'
+    + ' { code: "EFICTIF", cause: new Error("sentinelle-cause") }); }, 800);\n');
+  for (const detail of ['0', '1']) {
+    const enfant = spawn(process.execPath, ['--import', panne, entree], {
+      env: { ...environnement(dossier), IPORTAIL_LOG_DETAIL: detail }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let sortie = '', erreur = '';
+    enfant.stdout.setEncoding('utf8').on('data', bloc => { sortie += bloc; });
+    enfant.stderr.setEncoding('utf8').on('data', bloc => { erreur += bloc; });
+    const [statut] = await once(enfant, 'close');
+    assert.equal(statut, 1);
+    assert.doesNotMatch(sortie + erreur, /sentinelle/);
+    const lignes = erreur.trim().split('\n');
+    const evenement = JSON.parse(lignes.at(-1));
+    assert.equal(evenement.id, 'erreur_inattendue');
+    assert.equal(evenement.niveau, 'ERREUR');
+    assert.deepEqual(evenement.details.codes, ['EFICTIF']);
+    assert.equal('message' in evenement.details, false);
+    assert.deepEqual(evenement.details.pile ?? [], detail === '1' ? ['panne-fictive.mjs:1'] : []);
+    assert.ok(lignes.every(ligne => ligne.startsWith('{')), 'aucune pile brute sur stderr');
+  }
 });
