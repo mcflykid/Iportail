@@ -13,8 +13,8 @@ const PARAMS = { N: 32768, r: 8, p: 1, longueur: 64 };
 const MAXMEM = 128 * PARAMS.N * PARAMS.r * 2;
 export const MOT_DE_PASSE_MIN = 12;
 // Session longue, voulue par le propriétaire : connecté pendant 7 jours, puis le code à 6 chiffres est redemandé pour les pages privées.
+// Pas de coupure d'inactivité : seule cette durée totale compte.
 const DUREE_MAX_MS = 7 * 24 * 3600 * 1000;
-const INACTIVITE_MS = DUREE_MAX_MS;         // pas de coupure d'inactivité : seule la durée totale compte
 const PAS_TOTP = 30;
 const ALPHABET32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -63,6 +63,23 @@ function codesSecours() {
 }
 
 const DUREE_CODE_MS = 15 * 60 * 1000;               // durée de vie du code d'installation
+const ID_SESSION = /^[A-Za-z0-9_-]{16}$/;
+
+// Adresse abrégée : jamais l'adresse complète. IPv4 garde ses deux premiers octets, IPv6 ses deux premiers groupes.
+export function adresseAbregee(ip) {
+  const texte = typeof ip === 'string' ? ip : '';
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(texte)) return texte.split('.').slice(0, 2).join('.') + '.•.•';
+  if (texte.startsWith('::')) return '::…';
+  if (/^[0-9a-f:]+$/i.test(texte) && texte.includes(':')) {
+    const groupes = texte.split(':').filter(Boolean).slice(0, 2);
+    return groupes.length ? groupes.join(':').toLowerCase() + ':…' : '';
+  }
+  return '';
+}
+// Libellés bornés relus d'un enregistrement (connexion ou fichier) : un texte invalide devient vide.
+const libelle = (v) => typeof v === 'string' && v.length <= 40 && !/[\u0000-\u001f\u007f]/.test(v) ? v : '';
+const descriptionAppareil = (s = {}) => ({ appareil: libelle(s.appareil), navigateur: libelle(s.navigateur),
+  origine: ['local', 'tunnel', 'direct'].includes(s.origine) ? s.origine : '', ip: libelle(s.ip) });
 
 export function creerAuth({ dossierDonnees, coffre, journal = console.log, exiger2fa = true, secure = false,
   codeDansFichier = false, diagnosticInstallation = null }) {
@@ -70,8 +87,11 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
   let compte = lireCompteAdmin(dossierDonnees, coffre);
   // Sessions conservées sur disque (empreintes SHA-256 des jetons, jamais les jetons) : un redémarrage ou une mise à jour du
   // portail ne déconnecte pas le propriétaire pendant ses 7 jours.
+  // Chaque session porte aussi un identifiant public aléatoire (jamais dérivé du jeton) et une description minimale de
+  // l'appareil, pour la liste des sessions actives : type d'appareil, navigateur, provenance et adresse abrégée.
   const sessions = new Map();
   const empreinteJeton = (jeton) => createHash('sha256').update(String(jeton)).digest('hex');
+  const nouvelId = () => randomBytes(12).toString('base64url');
   const sauverSessions = () => {
     try {
       const tmp = fichierSessions + '.tmp';
@@ -84,7 +104,8 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
     const t0 = Date.now();
     for (const [k, s] of Object.entries(JSON.parse(readFileSync(fichierSessions, 'utf8')))) {
       if (/^[0-9a-f]{64}$/.test(k) && s && Number.isFinite(s.expire) && s.expire > t0 && typeof s.csrf === 'string')
-        sessions.set(k, { expire: s.expire, dernier: Number(s.dernier) || t0, csrf: s.csrf, verrouillee: s.verrouillee === true });
+        sessions.set(k, { expire: s.expire, dernier: Number(s.dernier) || t0, csrf: s.csrf, verrouillee: s.verrouillee === true,
+          id: typeof s.id === 'string' && ID_SESSION.test(s.id) ? s.id : nouvelId(), ...descriptionAppareil(s) });
     }
   } catch { /* pas de sessions enregistrées */ }
   let codeInstallation = null, codeExpire = 0;
@@ -134,7 +155,8 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
   if (!complet()) nouveauCode();
   else if (codeDansFichier) retirerFichierCode();
 
-  const purger = () => { const t = Date.now(); for (const [k, s] of sessions) if (t > s.expire || t - s.dernier > INACTIVITE_MS) sessions.delete(k); };
+  const purger = () => { const t = Date.now(); for (const [k, s] of sessions) if (t > s.expire) sessions.delete(k); };
+  const parId = (id) => [...sessions].find(([, s]) => s.id === id);
   const codeValide = (c) => {
     if (!codeInstallation) return false;
     if (Date.now() > codeExpire) { nouveauCode(); return false; }          // la prochaine tentative utilise le nouveau code
@@ -239,15 +261,18 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
     nombreSessions: () => { purger(); return sessions.size; },
     secoursRestants: () => (compte?.totp?.secours?.length ?? 0),
 
-    creerSession() {
+    // contexte : description de la connexion (decrireConnexion) ; seuls des libellés courts et l'adresse abrégée sont gardés.
+    creerSession(contexte = {}) {
       purger();
       const jeton = randomBytes(32).toString('base64url');
       const t = Date.now();
-      sessions.set(empreinteJeton(jeton), { expire: t + DUREE_MAX_MS, dernier: t, csrf: randomBytes(24).toString('base64url'), verrouillee: false });
+      const csrf = randomBytes(24).toString('base64url');
+      sessions.set(empreinteJeton(jeton), { expire: t + DUREE_MAX_MS, dernier: t, csrf, verrouillee: false, id: nouvelId(),
+        ...descriptionAppareil({ ...contexte, ip: adresseAbregee(contexte.ip) }) });
       sauverSessions();
-      return { jeton, maxAgeS: DUREE_MAX_MS / 1000 };
+      return { jeton, csrf, maxAgeS: DUREE_MAX_MS / 1000 };
     },
-    // passif : lecture automatique du navigateur (relevés) ; elle ne prolonge PAS l'inactivité, seule une action du propriétaire le fait.
+    // passif : lecture automatique du navigateur (relevés) ; elle ne date PAS la dernière activité, seule une action du propriétaire le fait.
     session(req, { passif = false } = {}) {
       const brut = req.headers.cookie || '';
       const m = brut.split(/;\s*/).find((c) => c.startsWith(nomCookie + '='));
@@ -256,10 +281,34 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
       const cle = empreinteJeton(jeton);
       const s = sessions.get(cle);
       const t = Date.now();
-      if (!s || t > s.expire || t - s.dernier > INACTIVITE_MS) { if (s) { sessions.delete(cle); sauverSessions(); } return null; }
+      if (!s || t > s.expire) { if (s) { sessions.delete(cle); sauverSessions(); } return null; }
       if (!passif && !s.verrouillee) s.dernier = t;
       // L’expiration est fixée à la création : elle permet de dater la session, même après un redémarrage.
-      return { jeton, csrf: s.csrf, depuis: s.expire - DUREE_MAX_MS, verrouillee: s.verrouillee };
+      return { jeton, id: s.id, csrf: s.csrf, depuis: s.expire - DUREE_MAX_MS, verrouillee: s.verrouillee };
+    },
+    // Sessions valides, la plus récemment active en tête ; jamais de jeton, d'empreinte ni de CSRF.
+    listerSessions(idCourant) {
+      purger();
+      return [...sessions.values()].sort((a, b) => b.dernier - a.dernier).map((s) => ({
+        id: s.id, courante: s.id === idCourant, appareil: s.appareil, navigateur: s.navigateur, origine: s.origine, ip: s.ip,
+        depuis: s.expire - DUREE_MAX_MS, dernier: s.dernier, verrouillee: s.verrouillee,
+      }));
+    },
+    // Ferme une session par son identifiant public. Renvoie sa description, ou null si elle n'existe plus.
+    revoquerSession(id) {
+      purger();
+      const trouvee = typeof id === 'string' && parId(id);
+      if (!trouvee) return null;
+      // Comme pour la déconnexion, la session est retirée de la mémoire même si l'écriture échoue : elle ne sert plus.
+      sessions.delete(trouvee[0]);
+      return { id, appareil: trouvee[1].appareil, navigateur: trouvee[1].navigateur, enregistree: sauverSessions() };
+    },
+    // Ferme toutes les sessions sauf celle dont l'identifiant est donné. Renvoie les identifiants fermés.
+    revoquerAutresSessions(idConserve) {
+      purger();
+      const fermees = [];
+      for (const [k, s] of sessions) if (s.id !== idConserve) { sessions.delete(k); fermees.push(s.id); }
+      return { fermees, enregistree: !fermees.length || sauverSessions() };
     },
     modifierVerrouSession(jeton, verrouillee) {
       purger();

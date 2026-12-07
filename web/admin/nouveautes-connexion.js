@@ -12,7 +12,7 @@ const nombres = new Intl.NumberFormat('fr-FR');
 const RESUME = [
   ['connexion', 'connexion réussie', 'connexions réussies'], ['refus', 'tentative refusée', 'tentatives refusées'],
   ['blocage', 'tentative limitée', 'tentatives limitées'], ['effacement', 'tentative d’effacement', 'tentatives d’effacement'],
-  ['reglage', 'réduction des alertes de sécurité', 'réductions des alertes de sécurité'],
+  ['reglage', 'changement de sécurité', 'changements de sécurité'],
 ];
 const CLE_ALERTE_VUE = 'iportail-journal-altere-vu';
 

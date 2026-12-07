@@ -13,12 +13,12 @@ export const TYPES = {
   effacement: ['Tentative d’effacement', 'Refusée', 'indisponible'],
   alteration: ['Altération détectée', 'Alerte', 'indisponible'],
   saturation: ['Journal saturé', 'Alerte', 'attention'],
-  reglage: ['Alertes de sécurité réduites', 'Alerte', 'attention'],
+  reglage: ['Changement de sécurité', 'Alerte', 'attention'],
 };
 // Constats d’Iportail lui-même : ni appareil ni lieu, seule leur cause compte.
 const CONSTATS = new Set(['alteration', 'saturation']);
 export const METHODES = { 'mot-de-passe': 'Mot de passe', double: 'Double authentification', local: 'Mode local sans mot de passe' };
-const ORIGINES = { local: 'Réseau local', tunnel: 'Tunnel Cloudflare', direct: 'Internet direct' };
+export const ORIGINES = { local: 'Réseau local', tunnel: 'Tunnel Cloudflare', direct: 'Internet direct' };
 const dates = formatDate('fr-FR', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Europe/Paris' });
 const relatives = new Intl.RelativeTimeFormat('fr-FR', { numeric: 'always' });
 const nombres = new Intl.NumberFormat('fr-FR');
@@ -32,7 +32,7 @@ export function lieuApproximatif(ligne) {
   return lieu || ORIGINES[ligne.origine] || 'Lieu inconnu';
 }
 
-function dateRelative(date, maintenant) {
+export function dateRelative(date, maintenant) {
   const secondes = Math.round((date - maintenant) / 1000);
   if (Math.abs(secondes) < 60) return 'À l’instant';
   for (const [unite, taille] of [['day', 86400], ['hour', 3600], ['minute', 60]]) {
