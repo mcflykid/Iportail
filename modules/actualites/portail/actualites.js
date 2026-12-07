@@ -74,7 +74,7 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
   let filtre = 'tous', source, categorie, page = 0, donnees, courant, operation = 0, modification = false;
   let recherche = '', delaiRecherche;
   let vuesEnregistrees = [], vueChoisie;
-  let derniereLecture, positionListe = 0, vue = 'articles';
+  let derniereLecture, positionListe = 0, vue = 'articles', marquage = null;
   const titre = el('h1', { id: 'actualites-titre', tabindex: '-1', texte: 'Actualités' });
   const filtres = el('nav', { id: 'actualites-navigation', classe: 'actualites-filtres', 'aria-label': 'Navigation des actualités' });
   const statut = el('p', { role: 'status', classe: 'actualites-statut' });
@@ -313,6 +313,8 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     const p = parametres();
     p.set('page', page);
     try {
+      if (marquage) await marquage;
+      if (!active(numero)) return;
       const adressePublique = '/api/actualites?vue=app' + (recherche ? '&' + p : '');
       const resultat = await jsonGet(prive ? URL_API + 'articles?' + p : adressePublique);
       if (!active(numero)) return;
@@ -391,9 +393,12 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
         a.source, logoChaine(sources.find((s) => s.id === a.sourceId)?.logoId), 'actualites-logo');
       const photo = image(a, { prioritaire: enUne || a.id === imagePrioritaire });
       if (photo) visuel.append(photo);
+      // Repère des articles déjà ouverts, dans le coin de la carte : un mot en plus de la forme, lu aussi par VoiceOver.
+      const dejaLu = prive && a.lu ? el('span', { classe: 'actualites-deja-lu' },
+        el('span', { 'aria-hidden': 'true', texte: 'Lu' }), el('span', { classe: 'sr-only', texte: 'Déjà lu' })) : null;
       const article = el('button', { type: 'button', classe: 'actualites-article', 'data-lu': prive ? String(a.lu) : null,
         'data-article': a.id }, visuel,
-        el('span', { classe: 'actualites-legende' }, meta(a), el('strong', { texte: a.titre })));
+        el('span', { classe: 'actualites-legende' }, meta(a), el('strong', { texte: a.titre })), dejaLu);
       const carte = el('li', {}, article);
       if (prive) {
         const idPanneau = 'actualites-actions-' + a.id;
@@ -472,6 +477,7 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     try {
       const a = await jsonGet(apiLecture + 'article/' + id);
       if (!active(numero)) return;
+      if (prive && !a.lu && !a.archive) marquerOuvert(a);
       const carte = carteArticle(id);
       const photo = elementsCarte(carte, true)[1];
       const avecImage = Boolean(photo?.naturalWidth && photo.getAttribute('src') === apiLecture + 'image/' + a.imageId);
@@ -490,6 +496,14 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
         return elementsLecteur(avecImage);
       });
     } catch { if (active(numero)) statut.textContent = 'Article indisponible.'; }
+  }
+
+  // Ouvrir un article le marque comme lu, comme FreshRSS. Le retour à la liste attend cette écriture.
+  function marquerOuvert(a) {
+    a.lu = true;
+    marquage = api(CHEMIN + 'article/' + a.id, { method: 'POST', corps: { lu: true } })
+      .then((r) => { if (r.ok) void actualiserPastilleActualites(autorise); }, () => {})
+      .finally(() => { marquage = null; });
   }
 
   async function afficherGestion() {

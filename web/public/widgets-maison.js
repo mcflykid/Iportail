@@ -264,7 +264,8 @@ export function equipementActualites(w, it) {
       // Le nom du flux peut être une liste « A | B | C » : on affiche le premier nom, la liste complète reste dans l'infobulle.
       const nomFlux = String(e.source || '').split(' | ')[0];
       const contenu = [el('span', { classe: 'actu-source', texte: nomFlux, title: e.source || '' }), el('span', { classe: 'actu-titre', texte: e.titre || '', title: e.titre || '' }),
-        grand ? el('span', { classe: 'actu-age', texte: ageDe(e.date ?? e.quand) }) : null].filter(Boolean);
+        grand ? el('span', { classe: 'actu-age', texte: ageDe(e.date ?? e.quand) }) : null,
+        e.lu === true ? el('span', { classe: 'sr-only', texte: 'Déjà lu' }) : null].filter(Boolean);
       const miniature = !prive() && typeof e.imageId === 'string' && /^[a-f0-9]{24}$/.test(e.imageId)
         ? el('img', { classe: 'actu-miniature', src: '/api/actualites/image/' + e.imageId, alt: '',
           width: 32, height: 32, decoding: 'async' }) : null;
@@ -272,7 +273,7 @@ export function equipementActualites(w, it) {
       const article = lien ? el('a', { classe: 'actu-lien', href: lien, target: '_blank', rel: 'noopener noreferrer' }, ...contenu, miniature)
         : el('div', { classe: 'actu-lien' }, ...contenu, miniature);
       if (lien) article.addEventListener('click', (ev) => { if (document.body.classList.contains('edition')) ev.preventDefault(); });
-      return el('li', {}, article);
+      return el('li', { classe: e.lu === true ? 'actu-lu' : null }, article);
     }) : [el('li', { classe: 'actu-vide', texte: 'Aucun article' })]));
     liste.removeAttribute('aria-busy');
     etat.classList.remove('sr-only');

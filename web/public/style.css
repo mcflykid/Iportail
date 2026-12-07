@@ -1416,6 +1416,9 @@ a.actu-lien:hover .actu-titre { text-decoration: underline; }
 .actu-source { font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #d70015; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .actu-titre { font-size: 13px; font-weight: 650; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .actu-age { font-size: 11px; color: var(--texte-2, #6c6c70); }
+/* Article déjà ouvert : coche avant la source et titre allégé, comme la pastille « Lu » de l’app. */
+.actu-lu .actu-source::before { content: '✓\00a0'; content: '✓\00a0' / ''; }
+.actu-lu .actu-titre { font-weight: 500; }
 .actu-petit .actu-titre { font-size: 14px; -webkit-line-clamp: 4; }
 .actu-moyen .actu-titre { -webkit-line-clamp: 1; }
 .actu-vide { color: var(--texte-2, #6c6c70); font-size: 12px; }
@@ -2955,7 +2958,6 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
 .actualites-grille .actualites-article:hover { background: var(--actu-selection); }
 .actualites-ligne { position: relative; }
 .actualites-ligne > .actualites-article { touch-action: pan-y; touch-action: pan-y pinch-zoom; }
-.actualites-ligne .actualites-actions-ligne,
 .actualites-ligne .actualites-panneau-ligne {
   position: absolute;
   inset-inline-end: .4rem;
@@ -2964,14 +2966,20 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
   border: 1px solid var(--actu-bord);
   border-radius: 12px;
 }
+/* « ⋯ » : un carré de 28 px sur l’image, voile sombre et signe blanc lisibles sur une photo claire comme sombre.
+   La zone tactile garde 44 × 44 px grâce au ::after invisible, qui s’arrête au bord de la carte. */
 .actualites-ligne .actualites-actions-ligne {
-  inset-block-start: .4rem;
-  z-index: 1;
-  min-width: 44px;
-  min-height: 44px;
+  position: absolute; inset-block-start: 8px; inset-inline-end: 8px; z-index: 1;
+  display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0;
+  border: 0; border-radius: 8px; color: #fff; background: rgb(0 0 0 / .55); backdrop-filter: blur(8px);
+  font-size: 17px; line-height: 1;
 }
+.actualites-ligne .actualites-actions-ligne::after { content: ''; position: absolute; inset: -8px; }
+.actualites-ligne .actualites-actions-ligne:is(:hover, [aria-expanded="true"]) { background: rgb(0 0 0 / .72); }
+.actualites-ligne .actualites-actions-ligne:focus-visible { box-shadow: 0 0 0 2px #fff; }
+body:is(.transparence-reduite, .contraste) .actualites-ligne .actualites-actions-ligne { background: rgb(0 0 0 / .82); backdrop-filter: none; }
 .actualites-panneau-ligne:not([hidden]) {
-  inset-block-start: calc(.4rem + 44px + .25rem);
+  inset-block-start: calc(8px + 28px + .35rem);
   z-index: 2;
   display: flex;
   flex-direction: column;
@@ -2993,9 +3001,17 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
 }
 .actualites-article[data-lu="true"] strong { font-weight: 550; }
-.actualites-article[data-lu="false"] .actualites-meta::before {
-  content: ''; align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--actu-rose); flex: none;
+/* Article déjà ouvert : pastille « ✓ Lu » dans le coin haut gauche de l’image, même voile que le bouton « ⋯ ». */
+.actualites-grille .actualites-article { position: relative; }
+.actualites-deja-lu {
+  position: absolute; inset-block-start: 8px; inset-inline-start: 8px; display: inline-flex; align-items: center; gap: 5px;
+  height: 22px; padding-inline: 7px 8px; border-radius: 999px; pointer-events: none;
+  color: #fff; background: rgb(0 0 0 / .55); backdrop-filter: blur(8px); font-size: 12px; font-weight: 650; line-height: 1;
 }
+.actualites-deja-lu::before {
+  content: ''; width: 8px; height: 4px; border: solid currentColor; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg);
+}
+body:is(.transparence-reduite, .contraste) .actualites-deja-lu { background: rgb(0 0 0 / .82); backdrop-filter: none; }
 .actualites-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2em .6em; color: var(--actu-discret); font-size: .8em; overflow-wrap: anywhere; }
 .actualites-meta span { font-weight: 650; }
 .actualites-une strong { font: 700 clamp(1.4em, 3.2cqi, 2.7em) / 1.13 Georgia, serif; }
