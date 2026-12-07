@@ -13,6 +13,8 @@ import { cheminsDonnees } from '../server/chemins-donnees.js';
 const entree = fileURLToPath(new URL('../server/index.js', import.meta.url));
 const environnement = data => ({
   ROLE: 'unique', NODE_ENV: 'production', DEV: '1', DATA_DIR: data,
+  // Comme l'image (Dockerfile) : sous Node 22, l'avertissement SQLite sortirait du format JSON.
+  NODE_OPTIONS: '--disable-warning=ExperimentalWarning',
   HOTE_ADMIN: '127.0.0.1', PORT_ADMIN: '0',
   PLEX_TOKEN: 'fixture-jeton-prive',
 });

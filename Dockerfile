@@ -16,7 +16,9 @@ FROM ${NODE_BASE_IMAGE} AS sans-go2rtc
 LABEL org.opencontainers.image.title="Iportail" \
       org.opencontainers.image.description="Portail web façon tablette : pages publiques, administration protégée, un seul conteneur et des applications modulaires." \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
-ENV PSNAWP_PYTHON=/opt/playstation/bin/python NODE_ENV=production ROLE=unique DATA_DIR=/donnees PORT_ADMIN=8081
+# Node 22 signale SQLite comme expérimental sur stderr : cette ligne hors format casserait le journal JSON du conteneur (#647).
+ENV PSNAWP_PYTHON=/opt/playstation/bin/python NODE_ENV=production ROLE=unique DATA_DIR=/donnees PORT_ADMIN=8081 \
+    NODE_OPTIONS=--disable-warning=ExperimentalWarning
 WORKDIR /app
 
 # Vérifie le module présent dans l’image sélectionnée, sans installer de paquet.

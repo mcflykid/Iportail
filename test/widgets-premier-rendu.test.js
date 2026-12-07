@@ -9,6 +9,8 @@ import { creerOrdonnanceur } from '../web/public/rafraichissement.js';
 import { cacheSource } from '../server/sources/commun.js';
 import { creerSources } from '../server/sources/index.js';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+import { creerMeteo, creerVigilance } from '../server/meteo.js';
+import { creerPublication } from '../modules/actualites/serveur/publication.js';
 
 const CLE = 'valeur-fictive-test';
 
@@ -328,4 +330,70 @@ test('la préparation respecte Retry-After même au-delà du cycle normal', asyn
     assert.equal(delaiDemande, attendu, 'Retry-After ' + reessaiMs);
     abonne.arreter();
   }
+});
+
+// #493 : Météo, Vigilance et Actualités suivent le même contrat que cacheSource. Données fictives.
+const attendreTour = () => new Promise((resoudre) => setTimeout(resoudre, 0));
+
+test('Météo rend le dernier relevé tout de suite pendant la collecte suivante, sans doubler l’appel', async () => {
+  let maintenant = Date.parse('2026-12-07T12:00:00Z'), appels = 0, livrer;
+  const reponse = (temperature) => Response.json({ utc_offset_seconds: 0, current: { time: '2026-12-07T11:55', temperature_2m: temperature, weather_code: 0 } });
+  const meteo = creerMeteo({
+    lireDisposition: () => ({ widgets: { meteo: { type: 'meteo', config: { ville: 'Ville fictive', lat: 45.5, lon: 4.5 } } } }),
+    horloge: () => maintenant, journal() {},
+    appeler: () => { appels++; return appels === 1 ? reponse(10) : new Promise((resoudre) => { livrer = () => resoudre(reponse(12)); }); },
+  });
+  assert.equal((await meteo.lire()).temperature, 10);
+  maintenant += 30 * 60_000;                               // relevé expiré, mais de moins d’une heure
+  const lectures = await attendreAvant(Promise.all([meteo.lire(), meteo.lire()]), 1_000, 'la météo expirée ne doit pas attendre la collecte');
+  assert.deepEqual(lectures.map((m) => m.temperature), [10, 10]);
+  assert.equal(appels, 2);
+  livrer();
+  await attendreTour();
+  assert.equal((await meteo.lire()).temperature, 12);
+  maintenant += 2 * 3600_000;                              // trop ancien : la lecture attend de nouveau la collecte
+  const bloquee = meteo.lire();
+  await attendreTour();
+  assert.equal(appels, 3);
+  livrer();
+  assert.equal((await bloquee).temperature, 12);
+});
+
+test('la Vigilance sert ses dernières alertes pendant leur renouvellement', async () => {
+  let maintenant = Date.parse('2026-12-07T12:00:00Z'), appels = 0, livrer;
+  const flux = () => new Response(`<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><updated>${new Date(maintenant).toISOString()}</updated></feed>`,
+    { headers: { 'content-type': 'application/atom+xml' } });
+  const lire = creerVigilance({ horloge: () => maintenant, journal() {},
+    appeler: () => { appels++; return appels === 1 ? flux() : new Promise((resoudre) => { livrer = () => resoudre(flux()); }); } });
+  assert.deepEqual(await lire(), []);
+  maintenant += 20 * 60_000;
+  assert.deepEqual(await attendreAvant(lire(), 1_000, 'la vigilance expirée ne doit pas attendre'), []);
+  assert.equal(appels, 2);
+  livrer();
+  await attendreTour();
+  await attendreTour();
+  assert.deepEqual(await lire(), []);
+  assert.equal(appels, 2, 'le renouvellement abouti est réutilisé');
+});
+
+test('Actualités sert la liste expirée pendant sa reconstruction et attend après un changement de source', async () => {
+  let maintenant = Date.parse('2026-12-07T12:00:00Z'), resolutions = 0, liberer = () => {};
+  let titres = ['Premier titre fictif'];
+  const base = {
+    candidatsPublics: () => ({ abonnements: [{ url: 'https://flux.exemple.org/rss' }], sources: [{ id: 1, titre: 'Source fictive', categorie: '' }],
+      articles: titres.map((titre, i) => ({ id: i + 1, sourceId: 1, date: Date.UTC(2026, 11, 7), titre, lien: 'https://journal.exemple.net/' + i })) }),
+    lire: () => ({ texte: '', archive: false }),
+  };
+  // La première vérification d’hôte répond aussitôt, les suivantes attendent qu’on les libère.
+  const resoudre = () => { resolutions++; return resolutions === 1 ? Promise.resolve([{ address: '8.8.8.8', family: 4 }])
+    : new Promise((ok) => { liberer = () => ok([{ address: '8.8.8.8', family: 4 }]); }); };
+  const p = creerPublication({ base, horloge: () => maintenant, resoudre });
+  assert.deepEqual((await p.lister(true)).articles.map((a) => a.titre), ['Premier titre fictif']);
+  titres = ['Second titre fictif'];
+  maintenant += 3 * 60_000;
+  const servie = await attendreAvant(p.lister(true), 1_000, 'la liste expirée ne doit pas attendre la reconstruction');
+  assert.deepEqual(servie.articles.map((a) => a.titre), ['Premier titre fictif']);
+  liberer();
+  await attendreTour();
+  assert.deepEqual((await p.lister(true)).articles.map((a) => a.titre), ['Second titre fictif']);
 });

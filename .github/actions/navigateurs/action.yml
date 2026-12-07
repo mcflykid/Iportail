@@ -3,6 +3,22 @@ description: Installe Chromium et WebKit avec la version Playwright des recettes
 runs:
   using: composite
   steps:
+    # Les bibliothèques système des navigateurs viennent du miroir Ubuntu des runners,
+    # parfois très lent (138 Mo en 27 min). Les paquets .deb sont gardés en cache :
+    # apt ne télécharge plus que ceux qui ont changé depuis.
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        archives="$HOME/.cache/iportail-apt"
+        mkdir -p "$archives/partial"
+        printf '%s\n' "Dir::Cache::Archives \"$archives\";" 'APT::Keep-Downloaded-Packages "true";' \
+          | sudo tee /etc/apt/apt.conf.d/99iportail-cache > /dev/null
+    - if: runner.os == 'Linux'
+      id: cache-apt
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/iportail-apt/*.deb
+        key: apt-navigateurs-${{ runner.os }}-${{ runner.arch }}-playwright-1.65.2
     - shell: bash
       run: |
         navigateur="$RUNNER_TEMP/iportail-playwright"
@@ -11,6 +27,10 @@ runs:
         options=()
         if [[ "$RUNNER_OS" == Linux ]]; then options+=(--with-deps); fi
         "$navigateur/node_modules/.bin/playwright" install "${options[@]}" chromium webkit
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          # apt écrit en root : le cache doit redevenir lisible pour son enregistrement en fin de job.
+          sudo chown -R "$(id -u):$(id -g)" "$HOME/.cache/iportail-apt"
+        fi
         chromium=$(node -p 'require(process.argv[1]).chromium.executablePath()' "$navigateur/node_modules/@playwright/test")
         test -x "$chromium"
         lanceur="$chromium"
@@ -23,3 +43,9 @@ runs:
         printf '%s\n' "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" \
           "PLAYWRIGHT_MODULE=$navigateur/node_modules/@playwright/test/index.mjs" \
           "CHROMIUM_BIN=$lanceur" >> "$GITHUB_ENV"
+    # Enregistré aussitôt, et non en fin de job, pour survivre à un job interrompu ensuite.
+    - if: runner.os == 'Linux' && steps.cache-apt.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/iportail-apt/*.deb
+        key: apt-navigateurs-${{ runner.os }}-${{ runner.arch }}-playwright-1.65.2
