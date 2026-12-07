@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { projectionPublique, valider, widgetPriveSeulement } from '../server/disposition.js';
-import { creerCacheVitrine, nettoyerVitrine, presenterVitrine, trouverWidgetVitrine } from '../server/vitrine.js';
+import { creerCacheVitrine, identifiantVitrine, nettoyerVitrine, presenterVitrine, trouverWidgetVitrine } from '../server/vitrine.js';
 
 const app = (id, col, lig) => ({ type: 'app', id, col, lig, w: 1, h: 1 });
 const widget = (id, col, lig, w = 4, h = 2) => ({ type: 'widget', id, col, lig, w, h });
@@ -49,7 +49,7 @@ test('le cache vitrine expire et ne sert que la valeur associée à sa clé', ()
 });
 
 test('les widgets de commande ou d’accès au réseau restent privés', () => {
-  for (const type of ['prive-camera', 'prive-lumieres']) {
+  for (const type of ['prive-camera', 'prive-lumieres', 'prive-stats-temperature-cpu']) {
     assert.equal(widgetPriveSeulement({ type }), true, type);
   }
   assert.equal(widgetPriveSeulement({ type: 'prive-appareil', config: { appareil: 'synology', variante: 'synology-resume' } }), false);
@@ -131,4 +131,14 @@ test('la réponse vitrine ne contient que six lignes présentées et au plus vin
   assert.equal(courbe.points.length, 24);
   assert.equal(courbe.points[0], 16);
   assert.equal(JSON.stringify({ resultat, courbe }).includes('secret'), false);
+});
+
+test('la température CPU n’est jamais projetée en public, même enregistrée sur une page publique', () => {
+  const source = disposition();
+  source.widgets.cpu = { type: 'prive-stats-temperature-cpu', label: 'Température CPU', config: {} };
+  source.pages[0].elements.push(widget('cpu', 4, 6, 2, 2));
+  const publique = JSON.stringify(projectionPublique(source));
+  assert.equal(publique.includes('temperature-cpu'), false);
+  assert.equal(publique.includes('Température CPU'), false);
+  assert.equal(trouverWidgetVitrine(source, identifiantVitrine('cpu', source.widgets.cpu)), null);
 });
