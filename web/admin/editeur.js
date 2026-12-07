@@ -1857,9 +1857,16 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       const sansWidget = conteneursConnus.filter((n) => !/^home-?assistant\d*$/i.test(n) && filtre(n));
       // Toutes les possibilités, rangées par « app » (service) comme dans la galerie de widgets d'iPadOS : liste d'apps, puis carrousel de ses widgets.
       const entrees = [];
+      // Un widget retiré de l'accueil reste proposé sous son nom : le modèle générique de même réglage ferait une « variante »
+      // identique (Disques, signalé le 8 décembre 2026). Le premier venu, celui de l'utilisateur, l'emporte.
+      const vus = new Set();
       const ajoutE = (groupe, nom, type, tailles, action, config = configParDefaut(type)) => {
         const formats = tailles.filter(([w]) => w <= cfg().cols);
-        if (formats.length && (filtre(nom) || filtre(groupe))) entrees.push({ groupe, nom, type, tailles: formats, action, config });
+        if (!formats.length || !(filtre(nom) || filtre(groupe))) return;
+        // « app » ne change pas l'aperçu ; pour Disques, seule la baie compte (la variante la répète).
+        const { app, ...reglages } = type === 'disques' ? { source: config.variante ?? config.source ?? 'nexus' } : config;
+        const cle = JSON.stringify([type, Object.entries(reglages).sort()]);
+        if (!vus.has(cle)) { vus.add(cle); entrees.push({ groupe, nom, type, tailles: formats, action, config }); }
       };
       for (const [k, w] of libres) ajoutE(groupeWidget(w.type, w.label, w.config), w.label, w.type, listeTailles(w), (w1, h1, cible) => { const ok = ajouterWidget(k, w1, h1, cible); if (ok && !cible) panneauAjouter(); return ok; }, w.config);
       for (const t of types) {
