@@ -2966,18 +2966,17 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
   border: 1px solid var(--actu-bord);
   border-radius: 12px;
 }
-/* « ⋯ » : un carré de 28 px sur l’image, voile sombre et signe blanc lisibles sur une photo claire comme sombre.
-   La zone tactile garde 44 × 44 px grâce au ::after invisible, qui s’arrête au bord de la carte. */
+/* « ⋯ » : un carré de 28 px sur l’image. Le voile de protection du texte (5,7:1 même sur du blanc) le garde lisible
+   sur une photo claire comme sombre. La zone tactile garde 44 × 44 px grâce au ::after invisible, dans la carte. */
 .actualites-ligne .actualites-actions-ligne {
   position: absolute; inset-block-start: 8px; inset-inline-end: 8px; z-index: 1;
   display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0;
-  border: 0; border-radius: 8px; color: #fff; background: rgb(0 0 0 / .55); backdrop-filter: blur(8px);
+  border: 0; border-radius: var(--rayon-commande); color: var(--media-texte); background: var(--voile-texte); backdrop-filter: var(--verre-voile);
   font-size: 17px; line-height: 1;
 }
 .actualites-ligne .actualites-actions-ligne::after { content: ''; position: absolute; inset: -8px; }
-.actualites-ligne .actualites-actions-ligne:is(:hover, [aria-expanded="true"]) { background: rgb(0 0 0 / .72); }
-.actualites-ligne .actualites-actions-ligne:focus-visible { box-shadow: 0 0 0 2px #fff; }
-body:is(.transparence-reduite, .contraste) .actualites-ligne .actualites-actions-ligne { background: rgb(0 0 0 / .82); backdrop-filter: none; }
+.actualites-ligne .actualites-actions-ligne:focus-visible { box-shadow: 0 0 0 2px var(--media-texte); }
+body:is(.transparence-reduite, .contraste) :is(.actualites-ligne .actualites-actions-ligne, .actualites-deja-lu) { backdrop-filter: none; }
 .actualites-panneau-ligne:not([hidden]) {
   inset-block-start: calc(8px + 28px + .35rem);
   z-index: 2;
@@ -3005,13 +3004,12 @@ body:is(.transparence-reduite, .contraste) .actualites-ligne .actualites-actions
 .actualites-grille .actualites-article { position: relative; }
 .actualites-deja-lu {
   position: absolute; inset-block-start: 8px; inset-inline-start: 8px; display: inline-flex; align-items: center; gap: 5px;
-  height: 22px; padding-inline: 7px 8px; border-radius: 999px; pointer-events: none;
-  color: #fff; background: rgb(0 0 0 / .55); backdrop-filter: blur(8px); font-size: 12px; font-weight: 650; line-height: 1;
+  height: 22px; padding-inline: 7px 8px; border-radius: var(--rayon-pilule); pointer-events: none;
+  color: var(--media-texte); background: var(--voile-texte); backdrop-filter: var(--verre-voile); font-size: 12px; font-weight: 650; line-height: 1;
 }
 .actualites-deja-lu::before {
   content: ''; width: 8px; height: 4px; border: solid currentColor; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg);
 }
-body:is(.transparence-reduite, .contraste) .actualites-deja-lu { background: rgb(0 0 0 / .82); backdrop-filter: none; }
 .actualites-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2em .6em; color: var(--actu-discret); font-size: .8em; overflow-wrap: anywhere; }
 .actualites-meta span { font-weight: 650; }
 .actualites-une strong { font: 700 clamp(1.4em, 3.2cqi, 2.7em) / 1.13 Georgia, serif; }

@@ -273,7 +273,7 @@ export function equipementActualites(w, it) {
       const article = lien ? el('a', { classe: 'actu-lien', href: lien, target: '_blank', rel: 'noopener noreferrer' }, ...contenu, miniature)
         : el('div', { classe: 'actu-lien' }, ...contenu, miniature);
       if (lien) article.addEventListener('click', (ev) => { if (document.body.classList.contains('edition')) ev.preventDefault(); });
-      return el('li', { classe: e.lu === true ? 'actu-lu' : null }, article);
+      return el('li', e.lu === true ? { classe: 'actu-lu' } : {}, article);
     }) : [el('li', { classe: 'actu-vide', texte: 'Aucun article' })]));
     liste.removeAttribute('aria-busy');
     etat.classList.remove('sr-only');
