@@ -1,12 +1,11 @@
 /* AirVPN — iPadOS 26 adapté au web (docs/direction-artistique.md), identité tirée du logo AirVPN.
-   Onglets flottants en verre, une ligne d’état, trois courbes d’une heure ; le technique est rangé sous « Avancé ».
+   Onglets flottants et boutons ronds en verre commun (.verre-reflet, verre-reflets.css, replis compris), une ligne d’état, trois courbes d’une heure ; le technique est rangé sous « Avancé ».
    Un écran sans défilement sur iPad et bureau ; sur téléphone, seul le panneau défile et les onglets flottent en bas. */
 .airvpn-fenetre {
   /* Fond plein du bleu AirVPN (texte blanc 6,1:1) ; trait et texte d’accent plus clairs en sombre (6,5:1 au moins). */
   --av-fond: #1667a8;
   --av-accent: #1667a8;
   --av-charge: #a35200;
-  --av-verre: var(--commande-verre);
   --av-ombre-bouton: 0 4px 14px rgb(15 40 70 / .14), inset 0 1px 0 rgb(255 255 255 / .9);
   --accent: var(--av-accent); --accent-vif: var(--av-accent); --focus: var(--av-accent);
   position: fixed;
@@ -39,11 +38,14 @@ body.sombre .airvpn-fenetre {
 .airvpn-titre { display: inline-flex; align-items: center; gap: var(--espace-2); margin: 0 0 0 var(--espace-2); font-size: 19px; font-weight: 700; white-space: nowrap; }
 .airvpn-titre:focus { outline: none; }
 .airvpn-logo { flex: none; inline-size: 28px; block-size: 28px; border-radius: 23%; }
+/* La barre commune remet ses actions en position statique et sans fond : on rend au verre commun sa position
+   (repère de ses reflets) et son fond, tous deux tirés des jetons, replis compris. */
 html body .airvpn-barre .airvpn-rond {
+  position: relative; background: var(--commande-verre);
+  -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
   display: inline-grid; place-items: center; flex: none;
   inline-size: var(--cible-tactile, var(--cible)); block-size: var(--cible-tactile, var(--cible)); padding: 0;
   border: 0; border-radius: 50%;
-  background: var(--av-verre); -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
   box-shadow: var(--av-ombre-bouton);
   color: var(--accent); font: inherit; font-size: 24px; line-height: 1; cursor: pointer;
 }
@@ -55,7 +57,6 @@ html body .airvpn-barre .airvpn-rond {
 .airvpn-onglets {
   display: flex; gap: 2px; padding: 4px;
   border-radius: var(--rayon-pilule);
-  background: var(--av-verre); -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
   box-shadow: var(--av-ombre-bouton);
 }
 .airvpn-onglets [role="tab"] {
@@ -77,7 +78,8 @@ html body .airvpn-barre .airvpn-rond {
   outline: var(--focus-largeur, 3px) solid var(--focus);
   outline-offset: var(--focus-decalage);
 }
-.airvpn-onglets [role="tab"]:focus-visible { outline-offset: 2px; }
+/* Le verre commun rogne ce qui dépasse de la pastille : l’anneau de focus reste dans sa marge de 4 px. */
+.airvpn-onglets [role="tab"]:focus-visible { outline-offset: 0; }
 
 /* Panneau : la rubrique choisie, sans défilement dès la tablette. */
 .airvpn-panneau {
@@ -190,12 +192,6 @@ body.sombre .airvpn-etat { background: color-mix(in srgb, var(--av-fond) 28%, va
   .airvpn-charge { inline-size: 100%; }
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .airvpn-fenetre { --av-verre: var(--commande-opaque); }
-  html body .airvpn-barre .airvpn-rond, .airvpn-onglets { -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
-body.transparence-reduite .airvpn-fenetre { --av-verre: var(--commande-opaque); }
-body.transparence-reduite :is(.airvpn-onglets, .airvpn-barre .airvpn-rond) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 @media (prefers-contrast: more) {
   .airvpn-fenetre { --filet-couleur: var(--contour-fort); }
   .airvpn-onglets, .airvpn-carte { outline: 1px solid var(--contour-fort); }

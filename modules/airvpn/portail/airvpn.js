@@ -180,12 +180,12 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   // Le logo officiel accompagne le titre (masqué aux lecteurs d’écran).
   const titre = el('h1', { classe: 'airvpn-titre', texte: 'AirVPN', tabindex: '-1' });
   titre.prepend(imageIconeSysteme('airvpn', { classe: 'airvpn-logo', width: 28, height: 28 }));
-  const fermer = el('button', { type: 'button', classe: 'airvpn-rond airvpn-fermer', 'aria-label': 'Fermer AirVPN', title: 'Fermer AirVPN' },
+  const fermer = el('button', { type: 'button', classe: 'airvpn-rond airvpn-fermer verre-reflet', 'aria-label': 'Fermer AirVPN', title: 'Fermer AirVPN' },
     el('span', { 'aria-hidden': 'true', texte: '‹' }));
-  const actualiser = actionBarre('Actualiser AirVPN', 'actualiser', () => void charger({ manuel: true }), 'airvpn-rond airvpn-actualiser');
+  const actualiser = actionBarre('Actualiser AirVPN', 'actualiser', () => void charger({ manuel: true }), 'airvpn-rond airvpn-actualiser verre-reflet');
   const releve = el('span', { classe: 'airvpn-releve' });
-  // Onglets flottants (iPadOS 26) : flèches, Début et Fin déplacent la sélection, qui suit le focus.
-  const onglets = el('div', { classe: 'airvpn-onglets', role: 'tablist', 'aria-label': 'Rubriques AirVPN' });
+  // Onglets flottants (iPadOS 26), verre et reflet communs (verre-reflets.css) : flèches, Début et Fin déplacent la sélection, qui suit le focus.
+  const onglets = el('div', { classe: 'airvpn-onglets verre-reflet', role: 'tablist', 'aria-label': 'Rubriques AirVPN' });
   const panneau = el('div', { id: 'airvpn-panneau', classe: 'airvpn-panneau', role: 'tabpanel', tabindex: '0', 'aria-busy': 'true' },
     el('p', { classe: 'airvpn-message', role: 'status', texte: 'Lecture de l’état du VPN…' }));
   // Le focus d’ouverture va au premier onglet : les flèches servent tout de suite.
