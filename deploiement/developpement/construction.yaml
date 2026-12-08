@@ -1,0 +1,7 @@
+# Depuis un clone du dépôt : construit l’image localement au lieu de télécharger l’image publiée.
+#   docker compose -f compose.yaml -f deploiement/developpement/construction.yaml up -d --build
+# Les chemins relatifs se lisent depuis le dossier du premier fichier (la racine du dépôt).
+services:
+  portail:
+    build: .
+    image: iportail:local

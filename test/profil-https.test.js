@@ -39,7 +39,7 @@ test('le Compose local accepte les hôtes que le navigateur envoie avec le port 
 });
 
 test('les canaux Compose utilisent des hôtes distincts pour les sessions', async t => {
-  const compose = await readFile(new URL('../compose.canaux.yaml', import.meta.url), 'utf8');
+  const compose = await readFile(new URL('../deploiement/developpement/canaux.yaml', import.meta.url), 'utf8');
   const [, modele] = /^\s+HOTES_ADMIN: "([^"]+)"$/m.exec(compose) ?? [];
   assert.ok(modele?.includes('IPORTAIL_HOTE_ADMIN'));
   for (const [hote, autre, port] of [['127.0.0.1', 'localhost', '8081'], ['localhost', '127.0.0.1', '8082']]) {
@@ -62,7 +62,7 @@ test('le profil HTTPS accepte les requêtes administratives du seul pair configu
 });
 
 test('le profil HTTPS distingue les clients du proxy et ignore une adresse transmise par un autre pair', async () => {
-  const compose = await readFile(new URL('../compose.https.yaml', import.meta.url), 'utf8');
+  const compose = await readFile(new URL('../deploiement/https/compose.yaml', import.meta.url), 'utf8');
   const valeurs = Object.fromEntries([...compose.matchAll(/^\s+(TRUST_PROXY|PROXY_AUTORISES): "([^"]*)"$/gm)].map(([, cle, valeur]) => [cle, valeur]));
   const confiance = { proxyFiable: valeurs.TRUST_PROXY === '1', autorises: listeAutorisee(valeurs.PROXY_AUTORISES) };
   const adresse = (pair, client) => ipClient({ socket: { remoteAddress: pair }, headers: { 'cf-connecting-ip': client } }, confiance);

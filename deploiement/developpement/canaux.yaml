@@ -1,7 +1,15 @@
+# Réservé au lanceur outils/iportail-compose.sh : canal stable ou développement construit depuis une référence Git.
 services:
   portail:
     image: "${IPORTAIL_IMAGE:?Utiliser outils/iportail-compose.sh}"
     pull_policy: never
+    # Une référence ancienne n’a pas le superviseur qui quitte root : le canal tourne directement sous le compte 1000,
+    # sans socket Docker ni capacité, comme avant.
+    user: "1000:1000"
+    cap_add: !reset []
+    read_only: false
+    volumes: !override
+      - donnees-portail:/donnees
     environment:
       IPORTAIL_CANAL: "${IPORTAIL_CANAL:?Canal requis}"
       HOTES_ADMIN: "${IPORTAIL_HOTE_ADMIN:?Hôte requis}:${PORTAIL_PORT_ADMIN:-8081}"

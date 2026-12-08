@@ -1,4 +1,4 @@
-// Point d’entrée du conteneur proxy. Seul ce processus ouvre la socket du moteur.
+// Proxy Docker en lecture : seul ce processus ouvre la socket du moteur.
 import { reunirSignaux } from './sources/annulation.js';
 import { chmod, lstat, unlink } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
@@ -130,11 +130,17 @@ async function libererAncienneSocket(chemin) {
 const signalerIndisponible = () => creerJournalDemarrage({ ...process.env, ROLE: 'prive' }, undefined, { version: paquet.version })
   .evenement('docker_proxy_indisponible');
 
-async function demarrerProxy() {
-  const chemin = '/docker-lecture/proxy.sock';
+// Chemins d’une installation existante où le proxy est un conteneur séparé (`command: node server/docker-proxy.js`) :
+// ils ne doivent pas changer, car son compose ne transmet aucune variable. Le superviseur du conteneur unique,
+// lui, désigne ses propres chemins par DOCKER_MOTEUR_SOCKET et DOCKER_PROXY_SOCKET.
+export const SOCKET_MOTEUR_SEPARE = '/docker-moteur/docker.sock';
+export const SOCKET_PROXY_SEPARE = '/docker-lecture/proxy.sock';
+
+async function demarrerProxy(chemin = process.env.DOCKER_PROXY_SOCKET || SOCKET_PROXY_SEPARE,
+  socketMoteur = process.env.DOCKER_MOTEUR_SOCKET || SOCKET_MOTEUR_SEPARE) {
   try {
     await libererAncienneSocket(chemin);
-    const serveur = creerProxyDocker({ socketMoteur: '/docker-moteur/docker.sock' });
+    const serveur = creerProxyDocker({ socketMoteur });
     process.umask(0o007);
     serveur.once('error', () => { signalerIndisponible(); process.exit(1); });
     serveur.listen(chemin, () => { void chmod(chemin, 0o660).catch(() => serveur.close(() => process.exit(1))); });

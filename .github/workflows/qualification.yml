@@ -75,13 +75,14 @@ jobs:
           sed -i -E "s#ghcr.io/exemple/iportail@sha256:[a-f0-9]{64}#$IPORTAIL_IMAGE#g" \
             "$dossier/compose.yaml"
           export COMPOSE_FILE="$dossier/compose.yaml"
-          export DOCKER_SOCKET_GID="$(stat -c '%g' /var/run/docker.sock)"
           compose() { docker compose -p iportail-qualification "$@"; }
           trap 'compose down -v' EXIT
-          compose up -d
-          test "$(compose ps --services --status running)" = portail
-          sed -i 's/^# DOCKER //' "$COMPOSE_FILE"
+          # Parcours du README : un seul fichier, un seul conteneur, lecture de Docker comprise, sans variable.
           compose up -d --no-build --pull never --wait --wait-timeout 90
+          test "$(compose ps --services --status running | tr '\n' ' ')" = "portail "
+          # Comptes et capacités réels, puis preuve que l’identité du portail ne peut pas ouvrir la socket du moteur.
+          compose exec -T portail node outils/verifier-isolation-docker.mjs
+          compose logs --no-color portail | grep -q 'docker_lecture_active'
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import { execFileSync } from 'node:child_process';
@@ -103,7 +104,7 @@ jobs:
             { encoding: 'utf8' });
           assert.deepEqual(await lire('/health'), { ok: true });
           assert.equal((await lire('/admin/api/etat')).configure, false);
-          const code = compose('exec', '-T', 'portail', 'cat', '/donnees/code-installation').trim();
+          const code = compose('exec', '-T', '-u', '1000', 'portail', 'cat', '/donnees/code-installation').trim();
           const identifiants = { utilisateur: 'recette-compose', motDePasse: 'mot-de-passe-de-recette-compose' };
           const installation = await poster('installer', { code, ...identifiants, confirmationMotDePasse: identifiants.motDePasse });
           assert.equal(installation.status, 200);
@@ -125,3 +126,56 @@ jobs:
           assert.equal(conteneurs.demo, false);
           assert.ok(conteneurs.elements.some(({ nom }) => nom === 'iportail-qualification-portail-1'));
           JS
+          # Ancienne configuration forcée en 1000:1000 sans capacité : le portail démarre, la lecture de Docker est
+          # désactivée avec un avertissement, et le même volume reste lisible sans changement de droits.
+          printf 'services:\n  portail:\n    user: "1000:1000"\n    cap_add: !reset []\n' > "$RUNNER_TEMP/ancien.yaml"
+          COMPOSE_FILE="$COMPOSE_FILE:$RUNNER_TEMP/ancien.yaml" compose up -d --no-build --pull never --force-recreate --wait --wait-timeout 90
+          compose logs --no-color portail | grep -q 'docker_lecture_sans_root'
+          curl -fsS "http://127.0.0.1:$PORTAIL_PORT_ADMIN/admin/api/etat" | grep -q '"configure":true'
+          # Installation existante avec un proxy Docker séparé (compose antérieur au conteneur unique), rejouée telle
+          # quelle avec la nouvelle image : le proxy démarre avec sa commande, le portail lit Docker par la socket
+          # partagée de DOCKER_SOCKET, sans avertissement de lecture de Docker.
+          cat > "$RUNNER_TEMP/proxy-separe.yaml" <<YAML
+          services:
+            portail:
+              user: "1000:1000"
+              cap_add: !reset []
+              read_only: false
+              environment:
+                DOCKER_SOCKET: /docker-lecture/proxy.sock
+              volumes: !override
+                - donnees-portail:/donnees
+                - docker-lecture:/docker-lecture:ro
+            proxy-docker:
+              image: $IPORTAIL_IMAGE
+              restart: unless-stopped
+              command: ["node", "server/docker-proxy.js"]
+              user: "1000:1000"
+              group_add: ["$(stat -c %g /var/run/docker.sock)"]
+              network_mode: none
+              read_only: true
+              cap_drop: [ALL]
+              security_opt: ["no-new-privileges:true"]
+              healthcheck:
+                test: ["CMD", "node", "-e", "require('node:net').connect('/docker-lecture/proxy.sock').once('connect', () => process.exit(0)).once('error', () => process.exit(1))"]
+                interval: 10s
+                timeout: 3s
+                retries: 3
+              volumes:
+                - /var/run/docker.sock:/docker-moteur/docker.sock:ro
+                - docker-lecture:/docker-lecture
+          volumes:
+            docker-lecture:
+          YAML
+          # Exporté pour que le nettoyage final (trap) retire aussi le service proxy-docker et son volume.
+          export COMPOSE_FILE="$COMPOSE_FILE:$RUNNER_TEMP/proxy-separe.yaml"
+          compose up -d --no-build --pull never --force-recreate --wait --wait-timeout 90
+          test "$(compose ps --services --status running | sort | tr '\n' ' ')" = "portail proxy-docker "
+          if compose logs --no-color portail proxy-docker | grep -E 'docker_lecture_sans_root|docker_socket_|docker_proxy_indisponible'; then
+            exit 1
+          fi
+          compose exec -T -u 1000 portail node --input-type=module -e "
+            import { creerSourcesPrivees } from './server/prive/sources/index.js';
+            const r = await creerSourcesPrivees({ env: { DOCKER_SOCKET: process.env.DOCKER_SOCKET } }).lire('conteneurs');
+            if (r.demo || !r.elements.some(({ nom }) => nom === 'iportail-qualification-proxy-docker-1')) process.exit(1);"
+          curl -fsS "http://127.0.0.1:$PORTAIL_PORT_ADMIN/admin/api/etat" | grep -q '"configure":true'

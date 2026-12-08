@@ -18,7 +18,7 @@ export function profilsModifies(fichiers) {
     if (/^(?:modules|distribution)\//.test(f)) profils.add('modules');
     if (/coffre|restauration|sauvegarde-volume/.test(f)) profils.add('coffre');
     if (/migrat|reprise-0235/.test(f)) profils.add('migration');
-    if (/^(?:compose[./-]|Dockerfile|\.env\.exemple)|installation|iportail-compose/.test(f)) profils.add('installation');
+    if (/^(?:compose[./-]|deploiement\/(?!nexus\/)|Dockerfile|\.env\.exemple)|installation|iportail-compose/.test(f)) profils.add('installation');
     if (/\.py$|^modules\/atelier3d\/(?:requirements|pyproject)/.test(f)) profils.add('python');
     // Le socle serveur, les outils et les modules peuvent avoir des appelants ailleurs dans le projet.
     if (!/^(?:web\/|assets\/)/.test(f)) profils.add('node');

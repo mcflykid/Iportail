@@ -200,7 +200,9 @@ function lecturePourWidget(lecture, chemin, signaler) {
     signaler(chemin, 'disponible');
     return donnees;
   }).catch(erreur => {
-    if (!erreur?.preparation) signaler(chemin, erreur?.etatSource ?? ([401, 403].includes(erreur?.statut) ? 'privee' : 'panne'));
+    // Une source non configurée (lecture de Docker absente) n’est pas en panne.
+    if (!erreur?.preparation) signaler(chemin, erreur?.nonConfiguree ? 'non_configuree'
+      : erreur?.etatSource ?? ([401, 403].includes(erreur?.statut) ? 'privee' : 'panne'));
     throw erreur;
   });
 }
@@ -228,7 +230,8 @@ export function surveillerSource(noeud, chemin, actualiser, {
           // Une carte qui diffère son rendu (par exemple pendant le focus) garde son signal de fraîcheur.
           if (!accueil || lue || info?.etat && info.etat !== 'frais') marquerReleve(noeud, info, undefined, abonne);
         }, (e) => {
-          if (!accueil || !e?.preparation) marquerReleve(noeud, { etat: 'echec' }, undefined, abonne);
+          if (e?.nonConfiguree) marquerReleve(noeud, null, undefined, abonne);
+          else if (!accueil || !e?.preparation) marquerReleve(noeud, { etat: 'echec' }, undefined, abonne);
         });
       }
     }

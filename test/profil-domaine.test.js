@@ -57,7 +57,7 @@ function appeler(port, hote, path, { ca, cookie, corps } = {}) {
 }
 
 test('la surcharge du Compose de release exige un domaine et retire la publication du listener admin', async () => {
-  const fichier = await readFile(new URL('compose.domaine.yaml', racine), 'utf8');
+  const fichier = await readFile(new URL('deploiement/options/compose.domaine.yaml', racine), 'utf8');
   assert.match(fichier, /^    ports: !reset \[\]$/m);
   assert.match(fichier, /^      HOTES_ADMIN: .*\$\{IPORTAIL_DOMAINE:\?[^}]+\},localhost:8443/m);
   assert.match(fichier, /^      - "127\.0\.0\.1:8443:8443"$/m);
@@ -90,12 +90,14 @@ test('le domaine HTTPS permet la connexion et réserve le bootstrap au canal op�
   const premier = await demarrer('premier');
   const publicPort = await portDisponible();
   const operateurPort = await portDisponible();
-  const publie = spawnSync(process.execPath, ['outils/compose-release.mjs', 'ghcr.io/exemple/iportail', 'sha256:' + 'b'.repeat(64)],
-    { cwd: racine, encoding: 'utf8' });
+  const publie = spawnSync(process.execPath, ['outils/compose-release.mjs', 'ghcr.io/exemple/iportail', 'sha256:' + 'b'.repeat(64),
+    '--bundle', tmp], { cwd: racine, encoding: 'utf8' });
   assert.equal(publie.status, 0, publie.stderr);
-  await writeFile(join(tmp, 'compose.yaml'), publie.stdout.replace(/^# HTTPS /gm, ''));
+  // Le fichier publié par la release est exactement celui vérifié plus haut.
+  assert.equal(await readFile(join(tmp, 'compose.domaine.yaml'), 'utf8'),
+    await readFile(new URL('deploiement/options/compose.domaine.yaml', racine), 'utf8'));
   const lireCompose = IPORTAIL_DOMAINE => lancerCompose([
-    '--env-file', '/dev/null', '-f', 'compose.yaml', 'config', '--format', 'json',
+    '--env-file', '/dev/null', '-f', 'compose.yaml', '-f', 'compose.domaine.yaml', 'config', '--format', 'json',
   ], { cwd: tmp, encoding: 'utf8', env: { PATH: process.env.PATH, IPORTAIL_DOMAINE } });
   const domaineAbsent = lireCompose('');
   assert.notEqual(domaineAbsent.status, 0);

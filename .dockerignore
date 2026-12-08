@@ -25,6 +25,7 @@ modules/*/docs/
 !outils/importer-flux-go2rtc.mjs
 !outils/atelier3d-certificats.mjs
 !outils/diagnostic-installation.mjs
+!outils/verifier-isolation-docker.mjs
 !outils/migrer-volume.mjs
 !outils/sauvegarde-volume.mjs
 !outils/coffre-portable.mjs

@@ -1,25 +1,51 @@
+# Iportail : copiez ce fichier dans un dossier dédié, puis lancez docker compose up -d.
+# Ouvrez http://localhost:8081/admin/ sur l’hôte Docker et suivez l’assistant (code d’installation : docker compose logs).
+# Un seul conteneur. La socket Docker n’y est lue que par un processus séparé, sous un autre compte (server/superviseur.js).
+# Options avancées (HTTPS, réseau existant, mesures de l’hôte, Fichiers) : une ligne dans .env, voir iportail.env.exemple.
+# Ne modifiez pas ce fichier : il change à chaque version.
+
 services:
   portail:
     restart: unless-stopped
-    # Construction locale depuis ce dossier.
-    build: .
-    # Ajuster cette limite uniquement selon les modules utilisés.
+    image: ghcr.io/mcflykid/iportail:0.2.42
+    init: true
+    # Démarre en root avec SETUID et SETGID seulement : le superviseur lance le portail (compte 1000) et le lecteur
+    # de Docker (compte 1001), qui perdent ces deux capacités en changeant de compte.
+    user: "0:0"
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=256m
+      - /run/iportail-docker:size=1m,uid=1001,gid=1002,mode=0750
     mem_limit: ${PORTAIL_MEM_LIMIT:-512m}
+    env_file:
+      - path: ./iportail.env
+        required: false
     ports:
-      # Le port d’administration est joignable depuis cet ordinateur.
       - "127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}:8081"
     environment:
-      # Une seule instance fournit l’accueil et l’administration.
       ROLE: unique
+      NODE_ENV: production
       DATA_DIR: /donnees
       PORT_ADMIN: "8081"
-      # Valeurs du champ Host reçues sur le port local ci-dessus.
       HOTES_ADMIN: "localhost:${PORTAIL_PORT_ADMIN:-8081},127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}"
       EXIGER_2FA: "1"
       ATELIER3D_COMMANDES: ${ATELIER3D_COMMANDES:-0}
     volumes:
-      # Le volume nommé conserve le compte et les réglages lors d’un redémarrage.
       - donnees-portail:/donnees
+      # Lecture de Docker, facultative : retirez ces lignes pour s’en passer.
+      - type: bind
+        source: /var/run/docker.sock
+        target: /iportail-moteur/docker.sock
+        read_only: true
+        bind:
+          create_host_path: false
 
 volumes:
   donnees-portail:

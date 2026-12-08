@@ -9,7 +9,7 @@ import { coordonneesMeteo, sombreMaintenant } from '/app/heure-apparence.js';
 import { animerFermeture, choisirOuvertureApps, equiperFenetre, lireOuvertureApps, OUVERTURES_APPS } from '/app/fenetres.js';
 // Fenêtre « Réglages » façon iPadOS : liste à gauche (titre, recherche, groupes, icônes colorées), détail à droite.
 // Sur petit écran (iPhone) : pile de navigation avec bouton retour. Elle pilote le même modèle que l'éditeur.
-import { el, svg } from '/app/dom.js';
+import { el, GUIDE_LECTURE_DOCKER, svg } from '/app/dom.js';
 import { api, lireCsrf, setCsrf } from '/app/connexion.js';
 import { moduleDisponible } from '/app/modules-apps.js';
 import { cheminIconeSysteme, imageIconeApp } from '/app/icones-apps.js';
@@ -1208,6 +1208,17 @@ export function creerFenetre(ctx) {
           }
         })))] : []));
       }
+      // Sans lecture de Docker (le serveur répond alors par la démonstration), dire l’étape manquante avec un lien vers le guide.
+      const docker = el('div');
+      (etatsDocker ??= api('prive/conteneurs')).then((r) => {
+        if (!r.ok || r.donnees?.demo !== true || !docker.isConnected) return;
+        docker.replaceChildren(groupe('Docker', [el('a', { classe: 'ios-ligne avec-icone lien-guide-docker', href: GUIDE_LECTURE_DOCKER, target: '_blank',
+          rel: 'noopener noreferrer', 'aria-label': 'Lecture de Docker non configurée. Voir le guide (nouvel onglet)' },
+        pictogramme('dock', 'gris'), el('span', { classe: 'ios-texte' },
+          el('span', { classe: 'ios-titre', texte: 'Lecture de Docker non configurée' })),
+        el('span', { classe: 'ios-valeur', texte: 'Voir le guide' }))],
+        'La lecture passe par un conteneur séparé : Iportail ne reçoit jamais l’accès complet à Docker.'));
+      });
       if (sectionsPriveesVisibles()) api('prive/appareils-detectes').then(r => {
         if (!r.ok || !materiels.isConnected) return;
         annonces = r.donnees.appareils || []; dessinerMateriels(rechercheConteneur);
@@ -1292,7 +1303,7 @@ export function creerFenetre(ctx) {
       const champ = rechercheDetail('Rechercher un conteneur', rechercheConteneur, dessiner, zone);
       dessiner(rechercheConteneur);
       if (sectionsPriveesVisibles()) void chargerSuggestions();
-      return [champ, resultats, materiels, zone, statut];
+      return [docker, champ, resultats, materiels, zone, statut];
     },
     pages() { return [el('div', { classe: 'ios-bloc libre' }, ctx.contenuPages(() => afficher()))]; },
     echeances() { return [reglagesEcheances()]; },

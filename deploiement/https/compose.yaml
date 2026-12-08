@@ -1,7 +1,11 @@
+# Profil autonome de développement : HTTPS local avec Caddy (https://localhost:8443/admin/).
+#   docker compose -f deploiement/https/compose.yaml up --build -d
+# Les chemins relatifs se lisent depuis ce dossier.
+name: iportail-https
 services:
   portail:
     restart: unless-stopped
-    build: .
+    build: ../..
     mem_limit: ${PORTAIL_MEM_LIMIT:-512m}
     environment:
       ROLE: prive
@@ -31,7 +35,7 @@ services:
     security_opt:
       - no-new-privileges:true
     volumes:
-      - ./deploiement/https/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - donnees-proxy:/data
       - config-proxy:/config
     networks:
