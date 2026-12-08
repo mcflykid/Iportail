@@ -28,7 +28,7 @@ test('sans DOCKER_SOCKET, les routes Docker annoncent une lecture non configuré
     t.after(async () => {
       await fermer(app.admin);
       await app.supervision?.arreter?.();
-      await rm(dossier, { recursive: true, force: true });
+      await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     });
     const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;
     for (const chemin of ROUTES) {
@@ -61,7 +61,7 @@ const FORMATS = [['telephone', 390, 1400, true], ['tablette', 820, 1180, true], 
 
 test('les widgets Docker affichent le message et le lien du guide sans Docker', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'docker-non-configure-rendu-'));
-  t.after(() => rm(dossier, { recursive: true, force: true }));
+  t.after(() => rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const app = creerApplication({ dossierDonnees: dossier, role: 'public', env: { DEV: '1' }, journal() {} });
   const gerer = app.publique.listeners('request')[0];
   app.publique.removeListener('request', gerer);
@@ -175,5 +175,6 @@ test('les widgets Docker affichent le message et le lien du guide sans Docker', 
   } finally {
     await navigateur?.fermer?.();
     await fermer(app.publique);
+    await app.supervision?.arreter?.();
   }
 });
