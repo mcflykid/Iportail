@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import modele from './exemples/catalogue.json' with { type: 'json' };
 import { valider, projectionPublique } from '../server/disposition.js';
-import { basculeTheme, creerRegroupeur, debitOctets, pieceCurseur, piecesMaison, planPiece, resumeFreebox, resumeImpression, resumeLecture, resumeVpn, tuilesActives, valeurAuDoigt } from '../web/public/centre-controle.js';
+import { basculeTheme, debitOctets, grilleCentre, piecesMaison, planPiece, resumeFreebox, resumeImpression, resumeLecture, resumeVpn, tuilesActives } from '../web/public/centre-controle.js';
+import { lignesEmpilees } from '../web/public/grille-accueil.js';
 import { definirRegion, exemple, formaterHeure, jourCivil, ordreSemaine, partiesHeure, rangDansSemaine, temperature } from '../web/public/region.js';
 import { reglagesCorrespondants } from '../web/public/recherche-reglages.js';
 import { sectionsRecherche } from '../web/public/recherche.js';
@@ -36,7 +37,7 @@ test('les tuiles suivent les modules actifs, dans l’ordre fixe de la maquette'
   const tous = () => true;
   // Tuile Notifications retirée à l'étape 2 : le Centre de notifications s'ouvre par son geste, la touche N et le bouton date et heure.
   assert.deepEqual(tuilesActives(tous).map((t) => t.cle),
-    ['reseau', 'lecture', 'maison', 'intensite', 'theme', 'verrou', 'silence', 'reglages', 'telecommande', 'imprimante', 'scenes']);
+    ['reseau', 'lecture', 'maison', 'theme', 'verrou', 'silence', 'reglages', 'telecommande', 'imprimante', 'scenes']);
   assert.ok(!tuilesActives((id) => id !== 'appletv').some((t) => t.cle === 'telecommande'), 'sans le module Apple TV, aucune tuile');
   assert.deepEqual(tuilesActives((id) => id !== 'maison' && id !== 'atelier3d').map((t) => t.cle), ['reseau', 'lecture', 'theme', 'verrou', 'silence', 'reglages', 'telecommande']);
   assert.deepEqual(tuilesActives(tous)[0].ronds, ['vpn', 'freebox', 'wifi', 'internet']);
@@ -54,6 +55,24 @@ const LAMPES = [
   { id: 'a4', nom: 'Chevet', piece: 'Chambre', etat: 'indisponible', luminosite: null, capacites: { luminosite: true } },
   { id: 'g1', nom: 'Tout le salon', piece: 'Salon', etat: 'on', groupe: true, capacites: { luminosite: true } },
 ];
+
+test('grille du centre de contrôle sans trou ni doublon de pièce, quels que soient les modules (revue du 8/12/2026)', () => {
+  const modules = ['airvpn', 'freebox', 'maison', 'atelier3d', 'appletv'];
+  for (let masque = 0; masque < 2 ** modules.length; masque++) {
+    const actif = (id) => !modules.includes(id) || Boolean(masque & (1 << modules.indexOf(id)));
+    for (const lecture of [true, false]) for (const sansVerrou of [false, true]) for (const sansSilence of [false, true]) {
+      const tuiles = tuilesActives(actif, { lecture }).filter(({ cle }) => !(sansVerrou && cle === 'verrou') && !(sansSilence && cle === 'silence'));
+      assert.ok(!tuiles.some((t) => t.cle === 'intensite'), 'plus de curseur qui répète une pièce de Maison');
+      assert.equal(tuiles.find((t) => t.cle === 'lecture').taille, lecture ? '2x2' : '2x1', 'rien en lecture : une bande, pas un carré vide');
+      for (const large of [false, true]) {
+        const { colonnes, tuiles: equilibrees } = grilleCentre(tuiles, large);
+        const placees = equilibrees.map((t, i) => ({ col: i, lig: 0, w: Number(t.taille[0]), h: Number(t.taille[2]) }));
+        const cases = placees.reduce((n, t) => n + t.w * t.h, 0);
+        assert.equal(lignesEmpilees(placees, colonnes) * colonnes, cases, `trou : modules ${masque}, lecture ${lecture}, ${colonnes} colonnes`);
+      }
+    }
+  }
+});
 
 test('la tuile Maison résume chaque pièce, sans compter les groupes', () => {
   const pieces = piecesMaison(LAMPES);
@@ -73,25 +92,6 @@ test('basculer une pièce éteint ce qui est allumé, sinon allume, sans toucher
   assert.deepEqual(planPiece(salon).map(({ lampe, action }) => [lampe.id, action]), [['a1', 'eteindre']]);
   assert.deepEqual(planPiece(cuisine).map(({ lampe, action }) => [lampe.id, action]), [['a3', 'allumer']]);
   assert.deepEqual(planPiece(chambre), []);
-});
-
-test('le curseur suit la première pièce allumée à variateur et se règle au doigt', () => {
-  const cible = pieceCurseur(piecesMaison(LAMPES));
-  assert.equal(cible.nom, 'Salon');
-  assert.equal(cible.valeur, 80);
-  assert.deepEqual(cible.lampes.map((l) => l.id), ['a2', 'a1']);
-  assert.equal(pieceCurseur(piecesMaison([LAMPES[2]])), null, 'aucune pièce à variateur : pas de curseur');
-  // Cinq pièces éteintes, un seul variateur dans la cinquième : la limite de quatre ne vaut que pour l'affichage.
-  const cinq = ['A', 'B', 'C', 'D', 'E'].map((p) => ({ id: 'v' + p, nom: p, piece: p, etat: 'off', capacites: { luminosite: p === 'E' } }));
-  assert.deepEqual(piecesMaison(cinq).map((p) => p.nom), ['A', 'B', 'C', 'D']);
-  assert.equal(pieceCurseur(piecesMaison(cinq, { limite: Infinity }))?.nom, 'E');
-  // Une pièce éteinte à variateur reste réglable (valeur 0).
-  assert.equal(pieceCurseur(piecesMaison([LAMPES[1]])).valeur, 0);
-  const cadre = { top: 100, height: 200 };
-  assert.equal(valeurAuDoigt(100, cadre), 100);
-  assert.equal(valeurAuDoigt(300, cadre), 0);
-  assert.equal(valeurAuDoigt(200, cadre), 50);
-  assert.equal(valeurAuDoigt(-50, cadre), 100);
 });
 
 test('la tuile Thème passe à l’inverse de l’apparence affichée', () => {
@@ -204,27 +204,6 @@ test('le manifeste web et les métas « app » sont en place', () => {
   assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest">/);
   assert.match(html, /apple-mobile-web-app-capable/);
   assert.match(lire('server/statique.js'), /'\.webmanifest': 'application\/manifest\+json'/);
-});
-
-test('les touches du curseur sont regroupées : une seule commande après la dernière', () => {
-  // Minuterie factice : on déclenche à la main ce qui est en attente.
-  const attentes = new Map(); let suivant = 0;
-  const minuter = (fn, ms) => { const id = ++suivant; attentes.set(id, { fn, ms }); return id; };
-  const annuler = (id) => attentes.delete(id);
-  const envois = []; let occupations = 0;
-  const regroupeur = creerRegroupeur((v) => envois.push(v), { delai: 300, minuter, annuler,
-    surDebut: () => occupations++, surFin: () => occupations-- });
-  regroupeur.pousser(70); regroupeur.pousser(80); regroupeur.pousser(90);
-  assert.equal(attentes.size, 1, 'une seule attente à la fois');
-  assert.equal([...attentes.values()][0].ms, 300);
-  assert.equal(occupations, 1, 'le panneau reste occupé pendant l’attente');
-  assert.deepEqual(envois, []);
-  const [[id, { fn }]] = attentes; attentes.delete(id); fn();
-  assert.deepEqual(envois, [90], 'seule la dernière valeur part');
-  assert.equal(occupations, 0);
-  // Fermeture du panneau pendant l'attente : rien n'est envoyé, l'occupation est rendue.
-  regroupeur.pousser(10); regroupeur.annuler();
-  assert.equal(attentes.size, 0); assert.deepEqual(envois, [90]); assert.equal(occupations, 0);
 });
 
 test('Lecture en cours : Plex d’abord (en lecture plutôt qu’en pause), puis Apple TV, sinon rien', () => {
