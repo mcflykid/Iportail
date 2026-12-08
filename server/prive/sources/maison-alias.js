@@ -39,24 +39,3 @@ export function migrerAliasLumieres(dossier, ouvrirCoffre) {
   return reprendreFichierDansCoffre({ dossier, fichier, fichierCoffre, ouvrirCoffre,
     nom: CLE_ALIAS_LUMIERES, limite: LIMITE_ALIAS_LUMIERES, valider: contenu => Boolean(analyser(contenu)) });
 }
-
-// Seules les identités AiDot stables passent automatiquement. Les doublons sont écartés.
-export function creerAliasDepuisRegistre(registre) {
-  const groupes = new Map();
-  for (const entree of (Array.isArray(registre?.data?.entities) ? registre.data.entities : [])) {
-    const ancien = entree?.entity_id, natif = typeof entree?.unique_id === 'string' ? 'aidot:' + entree.unique_id : '';
-    if (!ID_ANCIEN.test(ancien ?? '') || entree.platform !== 'aidot' || !ID_NATIF.test(natif)) continue;
-    const liste = groupes.get(ancien) ?? [];
-    liste.push(natif);
-    groupes.set(ancien, liste);
-  }
-  const alias = {}, usages = new Map();
-  for (const [ancien, natifs] of groupes) {
-    if (new Set(natifs).size !== 1) continue;
-    const natif = natifs[0];
-    usages.set(natif, (usages.get(natif) ?? 0) + 1);
-    alias[ancien] = natif;
-  }
-  for (const [ancien, natif] of Object.entries(alias)) if (usages.get(natif) !== 1) delete alias[ancien];
-  return alias;
-}

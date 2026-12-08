@@ -22,6 +22,8 @@ Le booléen facultatif `sessionReelle` vaut `false` par défaut. Pour un module 
 
 Le catalogue d’apps (Réglages > Apps, voir `docs/catalogue-apps.md`) lit des champs facultatifs du manifeste : `libelle`, `categorie`, `description`, `version`, `iportailMin`, `prerequis[]`, `widgets[]`, `dependances[]`, `indispensable`, `sousTitre`, `aLaUne`, `nouveautes[]`, `donnees[]`, `emplacementDonnees` et `accesReseau[]`. Un champ facultatif invalide n’écarte jamais le module. `reglagesEffacables` est réservé aux modules optionnels qui possèdent exclusivement `DATA_DIR/modules/<id>/reglages.json`. Ce fichier peut être supprimé après désinstallation, par une action administrateur distincte et confirmée. Les modules optionnels vivent dans `distribution/<id>/` (collection immuable de l’image, empreintes dans `distribution/catalogue.json`, à régénérer avec `node outils/empreintes-distribution.mjs --ecrire`). L’installation enregistre seulement un état dans `DATA_DIR/modules-catalogue.json` ; `MODULES_DESACTIVES` reste prioritaire.
 
+La recherche universelle (⌘K, `web/public/recherche.js`) lit les apps, widgets et réglages visibles dans la session. Une app y ajoute ses contenus publics en déclarant `"recherche": { "type": "Article" }` dans son manifeste et un fournisseur dans le registre `fournisseursRecherche` du socle (`server/index.js`, car le rôle public ne charge aucun `module.mjs`). Une déclaration sans fournisseur est ignorée, avec un diagnostic limité à l’ID du module. La route `GET /api/recherche?q=` (requête de 100 caractères au plus, 1,5 s, 12 résultats) n’interroge que les modules publics actifs et ne renvoie que des données déjà publiques. Un module désactivé ne renvoie rien.
+
 Le dossier `portail/` et le fichier serveur `module.mjs` sont facultatifs. En rôle privé, le registre utilise les exports du module ou le résultat de `creerModule` si cette fonction est fournie. Un résultat vide écarte l’entrée. Un manifeste illisible ou invalide et une erreur d’initialisation écartent le module concerné avec un diagnostic limité à son ID. Une instance de rôle public retient uniquement les manifestes publics et ne charge aucun `module.mjs`.
 
 Chaque module doit pouvoir être désactivé par `MODULES_DESACTIVES` ou omis de la construction. Tester le démarrage et le fonctionnement des autres apps après ce retrait. Les pages privées et les opérations d’écriture exigent une authentification serveur.
@@ -35,6 +37,16 @@ Les configurations, comptes, clés, journaux, médias personnels, captures de pr
 Ne pas employer `AbortSignal.any` côté serveur : sur Node 22, il retient de la mémoire à chaque appel et finit par arrêter le portail. Utiliser `reunirSignaux` (`server/sources/annulation.js`). Les services permanents des fichiers Compose déclarent `restart: unless-stopped`. Le journal (`memoire_releve`, `memoire_haute`) permet de suivre la mémoire.
 
 Écrire des fonctions lisibles et des commentaires en français lorsque le choix mérite une explication. Ajouter un test pour chaque correction reproductible. Vérifier les fichiers indexés avant chaque envoi. Le dossier `test/exemples/` contient les jeux de migration et de démonstration nécessaires aux tests.
+
+## Créer une app, un widget ou une source
+
+Partir des générateurs plutôt que d’une copie à la main : ils posent une base conforme (manifeste valide, jetons du portail, nœuds texte, refus testés), n’écrasent jamais un fichier existant et acceptent `--plan` (rien n’est écrit) et `--racine <dossier>`. Ils affichent les étapes de branchement qui restent à faire.
+
+- `node outils/nouveau/app.mjs <id> [--privee|--publique] [--serveur]` crée `modules/<id>/` : manifeste, interface minimale, test de chargement et de retrait par `MODULES_DESACTIVES` ; `--serveur` ajoute `module.mjs` (route GET en lecture, rappel du contrôle d’écriture du routeur, privé seulement).
+- `node outils/nouveau/widget.mjs <app> <nom>` crée dans une app existante le widget (petit, moyen, grand, états, aide), sa feuille de style et son test de rendu.
+- `node outils/nouveau/source.mjs <nom> [--publique|--locale|--boucle-locale]` crée `server/sources/<nom>.js` et son test de refus (protocole, destination, redirection, délai, taille) sur le transport épinglé de `server/prive/sources/destinations.js`.
+
+`test/generateurs.test.js` lance chaque générateur dans un dossier temporaire et exécute les tests produits ; le dépôt reste inchangé.
 
 ## Interface et vérification
 
