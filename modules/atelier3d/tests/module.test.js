@@ -1249,3 +1249,81 @@ test('le flux caméra authentifié fonctionne avec commandes physiques désactiv
   const journal = await fetch(admin + route + 'commandes/journal', { headers }).then(r => r.json());
   assert.deepEqual(journal, { actives: false, journal: [{ action: 'ouvrir-camera', date: 1, resultat: 'acceptee' }] });
 });
+
+test('le diagnostic est privé, la capture exige la session, l’origine et le CSRF, et seule la forme des rapports traverse', async t => {
+  const temporaire = await mkdtemp('/tmp/atelier-diagnostic-');
+  t.after(() => rm(temporaire, { recursive: true, force: true }));
+  const moteur = join(temporaire, 'moteur.cjs'), lanceur = join(temporaire, 'lanceur');
+  await writeFile(moteur, `
+    const echantillon = { secondes: 1.5, nature: 'tempature', etiquettes: { type: 'tempature' }, repetitions: 2,
+      champs: { 'data.buse': { type: 'décimal' }, 'data.slots': { type: 'liste', longueur: 4 } },
+      cles_masquees: 0, tronque: false, valeur_brute: 'a-exclure-fictive' };
+    const capture = { version: 1, en_cours: true, fenetre_s: 300, ecoule_s: 4, recus: { mqtt: 2, cloud: 0 },
+      echantillons: { mqtt: [echantillon], cloud: [] } };
+    const diagnostic = { constats: ['horloge_decalee'], age_cloud_s: 12, flux_mqtt: 'actif', ecart_horloge_s: -300.5, capture };
+    require('node:http').createServer(async (req, res) => {
+      if (req.url === '/etat') return res.end('{}');
+      let recu = '';
+      for await (const bloc of req) recu += bloc;
+      if (req.url === '/diagnostic' && req.method === 'GET') return res.end(JSON.stringify(diagnostic));
+      if (req.url === '/diagnostic/capture' && req.method === 'POST' && recu === '{}' && !req.headers.cookie) {
+        return res.end(JSON.stringify({ etat: 'demarree' }));
+      }
+      res.statusCode = 404; res.end('{}');
+    }).listen(process.argv[2]);
+  `);
+  await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
+  const { admin, publique, headers, csrf } = await demarrer(t, { python: lanceur, env: { ATELIER3D_COMMANDES: '0' } });
+  const lecture = route + 'diagnostic', capture = lecture + '/capture';
+  assert.equal((await fetch(publique + lecture, { headers })).status, 404);
+  assert.equal((await fetch(admin + lecture)).status, 401);
+  assert.equal((await fetch(admin + lecture + '?x=1', { headers })).status, 400);
+  assert.equal((await fetch(admin + capture, { headers })).status, 405);
+  const poster = (base, entetes, corps = '{}') => fetch(base + capture, {
+    method: 'POST', headers: { ...entetes, 'Content-Type': 'application/json' }, body: corps });
+  const autorise = { ...headers, Origin: admin, 'X-CSRF': csrf };
+  assert.equal((await poster(publique, autorise)).status, 405);
+  assert.equal((await poster(admin, {})).status, 401);
+  assert.equal((await poster(admin, { ...headers, Origin: admin })).status, 403);
+  assert.equal((await poster(admin, { ...autorise, Origin: publique })).status, 403);
+  assert.equal((await poster(admin, autorise, '{"x":1}')).status, 400);
+  assert.equal((await poster(admin, autorise, '[]')).status, 400);
+  const demarree = await poster(admin, autorise);
+  assert.equal(demarree.status, 200);
+  assert.equal(demarree.headers.get('Cache-Control'), 'private, no-store');
+  assert.deepEqual(await demarree.json(), { etat: 'demarree' });
+  // Le lecteur ajoute ici un champ brut : la projection le retire plutôt que de le relayer.
+  const projete = await fetch(admin + lecture, { headers });
+  assert.equal(projete.status, 200);
+  assert.equal(projete.headers.get('Cache-Control'), 'private, no-store');
+  const corps = await projete.json();
+  assert.deepEqual(corps.constats, ['horloge_decalee']);
+  assert.equal(corps.capture.echantillons.mqtt[0].champs['data.slots'].longueur, 4);
+  assert.doesNotMatch(JSON.stringify(corps), /a-exclure-fictive|valeur_brute/);
+});
+
+test('la projection du diagnostic ne garde que les formes, et refuse toute valeur ou forme hors contrat', async () => {
+  const { projeterDiagnostic } = await import('../diagnostic-rapports.mjs');
+  const base = { constats: [], age_cloud_s: null, flux_mqtt: 'repos', ecart_horloge_s: null, capture: null };
+  assert.deepEqual(projeterDiagnostic(base), base);
+  const echantillon = { secondes: 0, nature: 'fan', etiquettes: {}, repetitions: 1, champs: {}, cles_masquees: 0,
+    tronque: false };
+  const capture = { en_cours: false, fenetre_s: 300, ecoule_s: 300, recus: { mqtt: 1, cloud: 0 },
+    echantillons: { mqtt: [echantillon], cloud: [] } };
+  const projetee = projeterDiagnostic({ ...base, constats: ['cloud_ancien'], age_cloud_s: 200, ecart_horloge_s: -3.2,
+    capture: { ...capture, interne: 'a-exclure-fictive' } });
+  assert.deepEqual(projetee.capture.recus, { mqtt: 1, cloud: 0 });
+  assert.doesNotMatch(JSON.stringify(projetee), /a-exclure-fictive/);
+  const avec = champs => ({ ...base, capture: { ...capture, echantillons: { mqtt: [{ ...echantillon, ...champs }], cloud: [] } } });
+  const mauvais = [
+    { ...base, constats: ['inconnu'] }, { ...base, constats: ['mqtt_muet', 'mqtt_muet'] }, { ...base, flux_mqtt: 'x' },
+    { ...base, age_cloud_s: -1 }, { ...base, age_cloud_s: '3' }, { ...base, ecart_horloge_s: NaN },
+    { ...base, constats: null }, { ...base, capture: { ...capture, en_cours: 'oui' } },
+    { ...base, capture: { ...capture, echantillons: { ...capture.echantillons, mqtt: new Array(81).fill(echantillon) } } },
+    avec({ nature: 'valeur libre' }), avec({ etiquettes: { type: 'a b' } }), avec({ etiquettes: { autre: 'x' } }),
+    avec({ champs: { 'a b': { type: 'entier' } } }),
+    avec({ champs: { champ: { type: 'entier', valeur: 12 } } }), avec({ champs: { champ: { type: 'secret' } } }),
+    null, [], 'x',
+  ];
+  for (const cas of mauvais) assert.throws(() => projeterDiagnostic(cas), /Diagnostic invalide/);
+});

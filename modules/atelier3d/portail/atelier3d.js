@@ -10,6 +10,7 @@ import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js'
 import { creerEnvoiFichier } from './envoi-fichier.js';
 import { creerEntretien } from './entretien.js';
 import { creerRenommage } from './renommage.js';
+import { creerDiagnostic } from './diagnostic.js';
 import { creerFileAttente } from './file-attente.js';
 import { creerApercuFile } from './apercu-file.js';
 import { creerOriginaux } from './originaux.js';
@@ -700,11 +701,12 @@ export function ouvrirApp({ source, autorise }) {
   const boutonCertificats = el('button', { type: 'button', classe: 'atelier3d-certificats-action',
     texte: RECUPERER_CERTIFICATS });
   const entretien = creerEntretien(() => dernier?.imprimante ?? null, () => visible && autorise());
+  const diagnostic = creerDiagnostic(() => dernier?.imprimante ?? null, () => visible && autorise());
   const renommage = creerRenommage(() => dernier?.imprimante ?? null, () => visible && autorise(), () => void charger());
   const reglages = el('section', { id: 'atelier3d-reglages', 'aria-labelledby': titreReglages.id, hidden: true },
     titreReglages, el('div', { classe: 'atelier3d-reglages-grille' },
       section('Connexion et suivi', connexion, etapesConnexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection,
-        renommage.bouton),
+        renommage.bouton, diagnostic.element),
       compte,
       section('Entretien', entretien.bouton),
       section('Dernière actualisation', actualisation, dateLecture, actualiser),
