@@ -331,7 +331,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
           el('strong', {}, icone('maison'), 'Maison'), el('small', { texte: resume })),
         el('div', { classe: 'cc-pieces' }, ...pieces.map((piece) => {
           const plan = planPiece(piece);
-          const b = el('button', { type: 'button', classe: 'cc-piece', 'data-piece': piece.nom, 'data-etat': piece.etat, 'aria-pressed': String(piece.etat === 'on'),
+          const b = el('button', { type: 'button', classe: 'cc-piece' + (piece.nom.length > 10 ? ' cc-piece-longue' : ''), 'data-piece': piece.nom, 'data-etat': piece.etat, 'aria-pressed': String(piece.etat === 'on'),
             disabled: !plan.length, 'aria-label': `${piece.nom}, ${piece.texte.toLowerCase()}`,
             onclick: async () => {
               if (b.disabled || occupe) return;

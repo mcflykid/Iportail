@@ -141,6 +141,9 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
   color: var(--texte-principal); font: inherit; background: var(--remplissage); cursor: pointer;
 }
 .cc-piece .cc-icone { width: 17px; height: 17px; }
+/* Un nom de pièce long passe sur deux lignes au lieu d’être coupé : l’ampoule lui laisse la place. */
+.cc-piece-longue .cc-piece-icone { display: none; }
+.cc-piece strong { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.15; }
 .cc-piece[aria-pressed="true"] { background: var(--cc-actif); color: var(--cc-sur-actif); }
 .cc-piece[aria-pressed="true"] small { color: color-mix(in srgb, var(--cc-sur-actif) 74%, transparent); }
 .cc-piece[aria-pressed="true"] .cc-piece-icone { color: var(--attention-vif); }
