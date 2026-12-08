@@ -138,35 +138,9 @@ body.sombre .airvpn-fenetre { --av-accent: #8ccbf7; }
 }
 .airvpn-bouton:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 /* Le bouton s’aligne sur les valeurs de la colonne : son retrait intérieur déborde dans la marge de la ligne. */
-.airvpn-sortie .airvpn-bouton { margin-inline-end: calc(-1 * var(--espace-3)); }
+:is(.airvpn-sortie, .airvpn-adresses) .airvpn-bouton { margin-inline-end: calc(-1 * var(--espace-3)); }
 .airvpn-sortie { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--espace-1); }
 .airvpn-sortie > span { color: var(--texte-principal); overflow-wrap: anywhere; }
-
-.airvpn-adresses summary {
-  display: flex;
-  align-items: center;
-  min-block-size: var(--cible-tactile, var(--cible));
-  padding-inline: var(--espace-4);
-  color: var(--accent);
-  list-style: none;
-  cursor: pointer;
-}
-/* Chevron dessiné en CSS (le marqueur natif disparaît avec display: flex) ; il pivote à l’ouverture. */
-.airvpn-adresses summary::-webkit-details-marker { display: none; }
-.airvpn-adresses summary::after {
-  content: '';
-  inline-size: 7px;
-  block-size: 7px;
-  margin-inline-start: auto;
-  border: solid var(--texte-tertiaire);
-  border-width: 0 2px 2px 0;
-  transform: rotate(-45deg);
-}
-.airvpn-adresses[open] summary::after { transform: rotate(45deg); }
-@media (prefers-reduced-motion: no-preference) {
-  body:not(.reduire-animations) .airvpn-adresses summary::after { transition: transform var(--duree-appui, .15s) ease-out; }
-}
-.airvpn-adresses > dl { padding-block-end: var(--espace-1); }
 
 /* Débits : chiffre actuel et volume, puis la mini-courbe du socle dans l’accent AirVPN. */
 .airvpn-debit { display: grid; gap: var(--espace-1); padding: var(--espace-2) var(--espace-4); }

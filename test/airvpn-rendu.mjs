@@ -192,10 +192,19 @@ try {
           await fenetre.getByText(adresses.sortie, { exact: true }).waitFor();
           await fenetre.getByRole('button', { name: 'Masquer l’adresse', exact: true }).click();
           assert.equal(await fenetre.getByText(adresses.sortie, { exact: true }).count(), 0);
-          await fenetre.locator('summary').click();
+          // Les adresses VPN et IPv6 restent masquées tant qu’on ne les dévoile pas, comme l’IP de sortie.
+          const afficherAdresses = fenetre.getByRole('button', { name: 'Afficher les adresses', exact: true });
+          await afficherAdresses.waitFor();
+          assert.equal(totalAdresses, 1);
+          assert.doesNotMatch(await fenetre.innerText(), /198\.51\.100\.2|2001:db8::10|fd00::2/);
+          await afficherAdresses.click();
           await fenetre.getByText(adresses.vpn6, { exact: true }).waitFor();
           await fenetre.getByText(adresses.sortie6, { exact: true }).waitFor();
           assert.equal(totalAdresses, 2);
+          await fenetre.getByRole('button', { name: 'Masquer les adresses', exact: true }).click();
+          await fenetre.getByText(adresses.vpn6, { exact: true }).waitFor({ state: 'detached' });
+          await fenetre.getByRole('button', { name: 'Afficher les adresses', exact: true }).click();
+          await fenetre.getByText(adresses.vpn6, { exact: true }).waitFor();
           const lien = fenetre.getByRole('link', { name: /espace client/ });
           assert.equal(await lien.getAttribute('href'), prive + 'client');
           assert.equal(await lien.getAttribute('target'), '_blank');
@@ -216,7 +225,7 @@ try {
           assert.ok(dimensions.x <= 1, format + ' : débordement horizontal ' + dimensions.x);
           if (!mobile) assert.ok(dimensions.y <= 1, format + ' : débordement vertical ' + dimensions.y);
           assert.ok(dimensions.cible >= 43, format + ' : cible insuffisante ' + dimensions.cible);
-          await fenetre.locator('summary').click();
+          await fenetre.getByRole('button', { name: 'Masquer les adresses', exact: true }).click();
           await fenetre.getByText(adresses.vpn6, { exact: true }).waitFor({ state: 'detached' });
           if (width === 1133 && theme === 'light') {
             releveCompte += 10 * 60_000;

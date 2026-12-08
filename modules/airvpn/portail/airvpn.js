@@ -59,20 +59,35 @@ function sortie(lireAdresses) {
   return el('span', { classe: 'airvpn-sortie' }, contenu, bouton);
 }
 
+// Les adresses VPN et IPv6 restent masquées, comme l’IP de sortie : un bouton les dévoile sous sa ligne.
 function detailAdresses(lireAdresses) {
-  const valeurs = el('dl');
-  const detail = el('details', { classe: 'airvpn-adresses' },
-    el('summary', { texte: 'Adresses VPN et IPv6' }), valeurs);
-  detail.addEventListener('toggle', async () => {
-    if (!detail.open) { valeurs.replaceChildren(); return; }
-    valeurs.replaceChildren(rangee('Adresses', 'Lecture…'));
+  const valeurs = el('dl', { id: 'airvpn-adresses-vpn', classe: 'airvpn-adresses' });
+  const bouton = el('button', { type: 'button', classe: 'airvpn-bouton', 'aria-controls': valeurs.id,
+    'aria-expanded': 'false', texte: 'Afficher' });
+  const commande = rangee('Adresses VPN et IPv6', bouton);
+  let visibles = false;
+  const masquer = () => {
+    visibles = false;
+    bouton.textContent = 'Afficher';
+    bouton.setAttribute('aria-label', 'Afficher les adresses');
+    bouton.setAttribute('aria-expanded', 'false');
+    valeurs.replaceChildren(commande);
+  };
+  bouton.addEventListener('click', async () => {
+    if (visibles) { masquer(); return; }
+    visibles = true;
+    bouton.textContent = 'Masquer';
+    bouton.setAttribute('aria-label', 'Masquer les adresses');
+    bouton.setAttribute('aria-expanded', 'true');
+    valeurs.replaceChildren(commande, rangee('VPN IPv4', 'Lecture…'));
     const donnees = await lireAdresses();
-    if (!detail.open || !detail.isConnected) return;
+    if (!visibles || !valeurs.isConnected) return;
     const adresses = donnees?.sessionSuivie?.adresses;
-    valeurs.replaceChildren(rangee('VPN IPv4', adresses?.vpn4),
+    valeurs.replaceChildren(commande, rangee('VPN IPv4', adresses?.vpn4),
       rangee('VPN IPv6', adresses?.vpn6), rangee('Sortie IPv6', adresses?.sortie6));
   });
-  return detail;
+  masquer();
+  return valeurs;
 }
 
 function connexion({ gluetun: vpn, sessionSuivie: session, appareilSuivi, compte: airvpn }, serveurs, lireAdresses) {
@@ -207,7 +222,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
       const depuisContenu = contenu.contains(actif);
       if (!manuel && depuisContenu) return;
       const selecteurFocus = depuisContenu
-        ? ['.airvpn-sortie button', '.airvpn-adresses summary'].find(selecteur => actif.matches(selecteur))
+        ? ['.airvpn-sortie button', '.airvpn-adresses button'].find(selecteur => actif.matches(selecteur))
         : undefined;
       donneesCourantes = donnees;
       historique = memoriserDebits(historique, donnees.sessionSuivie, donnees.appareilSuivi, donnees.sessionSuivie?.releve);
