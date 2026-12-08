@@ -69,7 +69,7 @@ La couverture indiquée repose sur des simulations ou des tests de logique. Pour
 | `integration/services` | qBittorrent, Prowlarr, Seerr, Posterizarr, Gluetun et Healthchecks | `test/prive-sources.test.js`, `test/prive-sources-2.test.js`, `test/catalogue.test.js`, `test/widgets-services-riches.test.js`, `test/supervision-familles.test.js` |
 | `integration/docker` | Docker, Dockhand, cloudflared, Beszel, FileBrowser et cross-seed | `test/conteneurs-routes.test.js`, `test/docker-proxy.test.js`, `test/services-supervision.test.js`, `test/supervision-docker.test.js`, `test/registre.test.js` |
 | `integration/hote` | Linux, montages, RAID/SMART, thermique, services système et NAS | `test/supervision-hote.test.js`, `test/supervision-thermique.test.js`, `test/supervision-synology.test.js`, `test/supervision.test.js` |
-| `integration/discord` | Salons, essais, regroupement, bilans et limites d’envoi | `test/discord.test.js`, `test/notifications.test.js`, `test/supervision-alertes.test.js`, `test/rapport-png.test.js` |
+| `integration/discord` | Salons, essais, regroupement, bilans et limites d’envoi | `test/notifications.test.js`, `test/supervision-alertes.test.js`, `test/rapport-png.test.js` |
 | `integration/rss` | RSS, Atom, miniatures, liens externes et catalogue | `test/actualites.test.js`, `test/actualites-images.test.js`, `test/apps-services.test.js`, `test/catalogue.test.js` |
 | `integration/meteo` | Open-Meteo, Météo-France et repli Meteoalarm | `test/meteo.test.js`, `test/vigilance.test.js` |
 
