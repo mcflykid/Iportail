@@ -11,8 +11,9 @@ const meteoFictive = async () => new Response(JSON.stringify({ current: { temper
   { headers: { 'Content-Type': 'application/json' } });
 
 export function creerApplication(options = {}) {
-  const fichierDefaut = fileURLToPath(new URL('./exemples/catalogue.json', import.meta.url));
-  const { modulesActifs, ...application } = options;
+  // `fichierDefaut` : disposition de départ ; par défaut le catalogue d’exemple, `data/disposition.defaut.json` pour
+  // vérifier l’accueil d’une nouvelle installation.
+  const { modulesActifs, fichierDefaut = fileURLToPath(new URL('./exemples/catalogue.json', import.meta.url)), ...application } = options;
   if (modulesActifs !== undefined) {
     if (!Array.isArray(modulesActifs) || modulesActifs.some(id => typeof id !== 'string')) {
       throw new TypeError('modulesActifs doit être une liste explicite d’identifiants.');

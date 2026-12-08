@@ -10,6 +10,7 @@ import { once } from 'node:events';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { exigerNavigateur } from '../../../outils/navigateur.mjs';
 import { demarrerPlexFictif, JETON } from './plex-fictif.mjs';
@@ -65,7 +66,9 @@ const plex = await demarrerPlexFictif();
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-musique-rendu-'));
 const env = { EXIGER_2FA: '0', SUPERVISION_ACTIVE: '0', PLEX_URL: plex.url, PLEX_TOKEN: JETON };
 let code;
+// Disposition d’une nouvelle installation : l’icône Musique doit figurer sur l’accueil visiteur.
 const application = creerApplication({ dossierDonnees: dossier, env, modulesActifs: ['musique'],
+  fichierDefaut: fileURLToPath(new URL('../../../data/disposition.defaut.json', import.meta.url)),
   journal(texte) { code ??= /15 minutes\) : (\S+)/.exec(texte)?.[1]; } });
 const resultats = [];
 try {
@@ -209,6 +212,7 @@ try {
               // L’icône Musique figure sur l’accueil visiteur par défaut et ouvre l’app.
               const icone = pageVisiteur.locator('#pages [data-type="systeme"][data-id="musique"]');
               await expect(icone).toBeVisible({ timeout: 20_000 });
+              await photoDe(pageVisiteur, 'visiteur-0-accueil');
               await activer(icone.locator('a, button').first().or(icone).first());
               const vue = pageVisiteur.locator('.musique-fenetre[open]');
               await expect(vue).toBeVisible();
