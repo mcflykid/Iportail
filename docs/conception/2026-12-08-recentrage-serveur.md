@@ -30,7 +30,7 @@ Les modules sont les 17 dossiers de `modules/` et les 2 paquets de `distribution
 | --- | --- | --- | --- | --- | --- |
 | `serveur` | privée | non | **cœur** | Serveur (mesures), Disques | Supervision du socle, recherche « Service », SMART (#753, en cours) |
 | `notifications` | privée | non | **cœur** | — | Centre de notifications du socle, règles d’alerte |
-| `appstore` | privée | non (toujours gardé actif) | **cœur** | — | Seule porte d’entrée vers les apps optionnelles |
+| `appstore` | privée | non (ouvert sur un volume neuf, désactivable) | outil du portail, hors cœur | — | Seule porte d’entrée vers les apps optionnelles |
 | `synology` | privée | non | optionnel (stockage séparé, décision 1) | Synology (disques, santé) | Sources `server/supervision/synology.js`, `sauvegardes-synology.js` ; compte DSM dans le coffre |
 | `freebox` | privée | non | optionnel | Freebox (débit, appareils) | `server/supervision/freebox.js`, `inventaire-reseau.js`, widget `prive-stats-freebox` |
 | `airvpn` | privée | non | optionnel (hors cœur, décision 6) | — | Gluetun, clé API ; mesure `vpn` des notifications |
@@ -127,7 +127,7 @@ Le mécanisme existe déjà (#645, `lireEtatCatalogue` dans `server/prive/catalo
 Le recentrage revient donc surtout à **changer les manifestes** :
 
 - retirer `indispensable` de `actualites`, `calendrier`, `fichiers` ; le garder sur `meteo` ;
-- ajouter `indispensable: true` à `serveur` et `notifications` (et à `appstore`, pour remplacer le cas particulier codé en dur) ;
+- ajouter `indispensable: true` à `serveur` et `notifications`. L’App Store garde son cas particulier : ouvert sur un volume neuf, mais désactivable ensuite (un test existant protège ce choix, et le rendre indispensable le réactiverait de force chez qui l’a retiré) ;
 - ajouter `indispensable: true` à `horloge`. Météo et Horloge font partie du cœur : actives dès l’installation, non désactivables dans le catalogue (`MODULES_DESACTIVES` reste possible). Aucun nouveau champ de manifeste n’est nécessaire.
 
 Effet sur une installation existante : les quatre apps restent actives, elles deviennent seulement désactivables. Serveur et Notifications, s’ils étaient désactivés, sont réactivés au prochain démarrage (la règle « indispensable » doit alors primer sur `desactives`, sauf `MODULES_DESACTIVES`). Le test `test/catalogue-apps.test.js` (liste des apps indispensables) est à mettre à jour.
@@ -219,11 +219,11 @@ Chaque étape est une PR, testée en local, poussée une fois. Les étapes 1 à 
 
 | Étape | Contenu | Risque sur une installation existante |
 | --- | --- | --- |
-| **E1. Manifestes du cœur** | `indispensable` retiré de Actualités, Calendrier, Fichiers ; gardé sur Météo ; ajouté à Serveur, Notifications, App Store et Horloge. « Indispensable » prime sur `desactives` au démarrage. Tests catalogue et retrait par `MODULES_DESACTIVES` mis à jour. | Aucun : les apps actives le restent |
+| **E1. Manifestes du cœur** | `indispensable` retiré de Actualités, Calendrier, Fichiers ; gardé sur Météo ; ajouté à Serveur, Notifications et Horloge. « Indispensable » prime sur `desactives` au démarrage. Tests catalogue et retrait par `MODULES_DESACTIVES` mis à jour. | Les apps actives le restent. **Une app du cœur (Serveur, Notifications, Météo, Horloge) désactivée auparavant est réactivée au prochain démarrage** : voulu, car le cœur ne doit pas manquer ; seul `MODULES_DESACTIVES` peut encore la couper. |
 | **E2. Fin des fictions en production** | Sources : `non_configuree` hors essai local, source par source (Docker sert de modèle). Test de garde « aucun `demo: true` hors essai local ». S’aligne sur #802 (Plex, Kavita, Sorties). | Les widgets non reliés passent de « faux chiffres » à « À configurer » |
 | **E3. État vide commun** | Composant partagé « À configurer » (texte, lien, petit format), branché sur tous les widgets et les apps ; libellés relus pour un débutant. | Visuel seulement |
 | **E4. Galerie selon les intégrations actives** | La galerie propose les widgets d’une intégration active, qu’elle ait une app ou non ; ceux d’une intégration désactivée ne sont plus proposés, ceux déjà posés restent (règle actuelle). Les widgets système sont mis en tête comme vedettes. | Aucun retrait de widget posé |
-| **E5. Widgets vedettes** | Levée des refus : `prive-reseau`, `prive-serveur`, `prive-stats-equipements` ne sont plus supprimés à la lecture de la disposition (`server/disposition.js`) et reviennent dans la galerie. Disposition par défaut d’une nouvelle installation : CPU, mémoire, température, réseau, disques, conteneurs (au lieu de la seule horloge). | Aucun : la disposition existante n’est pas modifiée |
+| **E5. Widgets vedettes** | **Après E10 seulement** (cloisonnement) : `prive-stats-equipements` mélange aujourd’hui Serveur, Synology et Freebox et ne revient qu’une fois chaque série rattachée à son appareil. Levée des refus : `prive-reseau`, `prive-serveur`, `prive-stats-equipements` ne sont plus supprimés à la lecture de la disposition (`server/disposition.js`) et reviennent dans la galerie. Disposition par défaut d’une nouvelle installation : CPU, mémoire, température, réseau, disques, conteneurs (au lieu de la seule horloge). | Aucun : la disposition existante n’est pas modifiée |
 | **E5b. Widget « Alertes en cours »** | Nouveau widget du cœur pour l’app Notifications (non lues, plus récente, lien vers l’app). | Aucun |
 | **E6. Un seul conteneur et page visiteur** | `ROLE=unique` présenté comme l’installation conseillée (`docs/installation.md`, exemples Compose) ; état vide clair de la page visiteur si aucun module public n’est actif. | Aucun : les variables existantes restent acceptées |
 | **E7. Documentation** | `docs/catalogue-apps.md`, `docs/installation.md`, README : le cœur, les apps optionnelles, le mode démo. | — |
@@ -266,8 +266,8 @@ Taille estimée : petite, environ 100 à 200 lignes modifiées, dont la moitié 
 | Fichier | Changement |
 | --- | --- |
 | `modules/{actualites,calendrier,fichiers}/manifest.json` | Retrait de `indispensable` |
-| `modules/{serveur,notifications,appstore,horloge}/manifest.json` | Ajout de `indispensable: true` (Météo l’a déjà) |
-| `server/prive/catalogue-apps.js` | « Indispensable » prime sur `desactives` au démarrage (sauf `MODULES_DESACTIVES`) ; cas particulier `appstore` remplacé par son manifeste |
+| `modules/{serveur,notifications,horloge}/manifest.json` | Ajout de `indispensable: true` (Météo l’a déjà) |
+| `server/prive/catalogue-apps.js` | « Indispensable » prime sur `desactives` au démarrage (sauf `MODULES_DESACTIVES`) ; l’App Store garde son cas particulier (ouvert sur un volume neuf, désactivable) |
 | `test/catalogue-apps.test.js` | Nouvelle liste des apps indispensables ; volume neuf (cœur + Météo + Horloge actifs) ; volume existant inchangé ; Serveur désactivé réactivé ; `MODULES_DESACTIVES` toujours prioritaire |
 | `test/dissociation-atelier3d.test.js`, `test/migration-hp.test.js`, `test/coffre-catalogue-apps.test.js` | Ajustés si leurs attentes reposent sur l’ancienne liste |
 | `docs/catalogue-apps.md` | Liste du cœur et priorité de « indispensable » |
