@@ -117,7 +117,7 @@ try {
         page.on('pageerror', err => erreurs.push(err.message));
         await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
           '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-          '<link rel="stylesheet" href="/app/jetons.css' + versionWeb + '"><link rel="stylesheet" href="/app/style.css' + versionWeb + '"><body' + (theme === 'dark' ? ' class="sombre"' : '') +
+          ['jetons', 'verre-reflets', 'style', 'apps-apparence'].map(f => '<link rel="stylesheet" href="/app/' + f + '.css' + versionWeb + '">').join('') + '<body' + (theme === 'dark' ? ' class="sombre"' : '') +
           '><main id="pages" tabindex="-1"><button id="ouvrir">Ouvrir Atelier 3D</button></main>' }));
         await page.route(origine + base + '**', async route => {
           const requete = route.request();
@@ -875,7 +875,7 @@ try {
         // Le journal des commandes est rangé dans Réglages › Avancé.
         await activer(page.getByRole('button', { name: 'Réglages', exact: true }));
         const avanceJournal = page.getByRole('region', { name: 'Réglages', exact: true }).locator('details.atelier3d-avance');
-        if (!await avanceJournal.evaluate(n => n.open)) await activer(avanceJournal.locator('summary'));
+        if (!await avanceJournal.evaluate(n => n.open)) await activer(avanceJournal.locator(':scope > summary'));
         await activer(page.getByText('Journal des commandes', { exact: true }));
         for (const ligne of ['Pause', 'Reprise', 'Arrêt']) await page.getByText(ligne + ' · Reçue par Anycubic', { exact: true }).waitFor();
         await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));
@@ -1303,7 +1303,7 @@ try {
         await activer(apercuUsb.getByRole('button', { name: 'Fermer' }));
         const supprimerUsb = vueStockage.getByRole('button', { name: 'Supprimer Cube USB.gcode', exact: true });
         assert.equal(await supprimerUsb.isVisible(), false);
-        await page.keyboard.press('Escape');
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));   // Échap fermerait l’app (#807)
         phaseCommande = 'au_repos';
         await activer(actualiserAtelier);
         await suivi.getByText('Au repos', { exact: true }).waitFor();
@@ -1424,8 +1424,8 @@ try {
         await panneauFile.getByText('Envoi à vérifier', { exact: true }).waitFor();
         assert.equal(await prochaine.isDisabled(), true);
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFile + 2);
-        await page.keyboard.press('Escape');
-        assert.equal(await boutonCloud.evaluate(n => n === document.activeElement), true);
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));   // Échap fermerait l’app (#807)
+        assert.equal(await page.getByRole('button', { name: 'Maintenant', exact: true }).getAttribute('aria-pressed'), 'true');
         phaseCommande = 'telechargement';
         await activer(actualiserAtelier);
         await suivi.getByText('Téléchargement du fichier', { exact: true }).waitFor();
@@ -1648,8 +1648,8 @@ try {
         await historique.getByText('Aucune impression sur cette page.').waitFor();
         await activer(historique.getByRole('button', { name: 'Précédente' }));
         await historique.getByText('<Cube de calibration>', { exact: true }).waitFor();
-        await page.keyboard.press('Escape');
-        assert.equal(await ouvrirHistorique.evaluate(n => n === document.activeElement), true);
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));   // Échap fermerait l’app (#807)
+        assert.equal(await page.getByRole('button', { name: 'Maintenant', exact: true }).getAttribute('aria-pressed'), 'true');
         lecteurEnPanne = true;
         await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
         await boitier(1).getByText('PLA', { exact: true }).locator('..')
@@ -1660,7 +1660,7 @@ try {
         await activer(ouvrirHistorique);
         await historique.getByText('Sélectionnez une Kobra dans les Réglages pour consulter son historique.').waitFor();
         assert.equal(await historique.getByRole('form', { name: 'Recherche dans l’historique' }).count(), 0);
-        await page.keyboard.press('Escape');
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));   // Échap fermerait l’app (#807)
         const boutonParc = page.getByRole('button', { name: 'Parc', exact: true });
         await activer(boutonParc);
         const parc = page.getByRole('region', { name: 'Parc d’imprimantes' });
@@ -1676,8 +1676,8 @@ try {
         assert.equal(await parc.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         if (captures) await page.screenshot({ path: join(captures, `parc-${process.env.MOTEUR}-${width}-${theme}.png`) });
         const nbEcrituresAvant = ecritures.length;
-        await page.keyboard.press('Escape');
-        assert.equal(await boutonParc.evaluate(n => n === document.activeElement), true);
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));   // Échap fermerait l’app (#807)
+        assert.equal(await page.getByRole('button', { name: 'Maintenant', exact: true }).getAttribute('aria-pressed'), 'true');
         assert.equal(ecritures.length, nbEcrituresAvant);
         await activer(boutonParc);
         lecteurEnPanne = true;
