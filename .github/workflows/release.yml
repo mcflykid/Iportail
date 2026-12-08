@@ -136,6 +136,7 @@ jobs:
             "$dossier/compose.fichiers.yaml" \
             "$dossier/compose.homekit.yaml" \
             "$dossier/compose.reseau-media.yaml" \
+            "$dossier/compose.smart.yaml" \
             "$dossier/compose.supervision-hote.yaml" \
             "$dossier/iportail.env.exemple" \
             --clobber

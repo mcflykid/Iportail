@@ -40,7 +40,7 @@ ab29b485893e06d71a0473efa3d18226c023030b1850440dc7ac324d664eccb9 community libdv
 3779d8b0dfac33f82fd4ca0749318066e6beabe77cd788aa2d9f502e74a87b07 main libexpat-2.11.0-r0.apk playstation,appletv,atelier3d,camera
 626b8ca00072038446b7d3a369fa466e185f1d0de10125c00873768a65eeb368 main libffi-3.8.2-r0.apk playstation,appletv,atelier3d,camera
 683e75654d71965a504acd09fa5829cd7f376b4317b9fc905ebc7944f97965bb main libflac-1.4.3-r2.apk camera
-393dcd32629f06d7d85409c272d142d0c082772d10b87ef55ee82f47de3be637 main libgcc-15.2.0-r5.apk playstation,appletv,atelier3d,camera
+393dcd32629f06d7d85409c272d142d0c082772d10b87ef55ee82f47de3be637 main libgcc-15.2.0-r5.apk playstation,appletv,atelier3d,camera,smart
 e7204aad00e31d544e0a34eac5a7eb7d3586d2b7b22afd6e5907189c4e0337cc main libgomp-15.2.0-r5.apk camera
 a4356d71e627b5321a89a3f4cce1d491950e2358fecafc01b89d2cabe8c9e473 community libhwy-1.3.0-r0.apk camera
 cb03919cba5624b5e8759d04f3b31913b02585355988b914bc31de4746ff5ef6 main libintl-1.0-r0.apk camera
@@ -64,7 +64,7 @@ d6dce9bdc404a69d4a7902d947de52e22ab96e867c7901f7ef51026e23534aa3 community libpu
 a7b2c3d08e8a4d2464629caa26b482b7f204e4fa5171b849565a4e82ab6144e9 community libsrt-1.5.3-r1.apk camera
 ad36fea448d82f3ed08fcd8eefeabb60f56ef94d1c8c66e1282443521fe72d01 community libssh-0.12.2-r0.apk camera
 f854b75592662f5cf4057386deda2af70b88cf24c688ab516c45bb08039534a4 main libssl3-3.5.10-r0.apk playstation,appletv,atelier3d,camera
-14c987b556f5385a5db18376e788c75f37d85321b8dc1920d926ea7daac1d6f6 main libstdc++-15.2.0-r5.apk playstation,appletv,atelier3d,camera
+14c987b556f5385a5db18376e788c75f37d85321b8dc1920d926ea7daac1d6f6 main libstdc++-15.2.0-r5.apk playstation,appletv,atelier3d,camera,smart
 d3cd6213cbf316656c0d07eb195f9ad30204283d65c83233ca846c21b867b993 main libtheora-1.2.0-r1.apk camera
 8a5153b573d53af754211e3062b920745c4371b189294148399cd30ae7f5aeac community libudfread-1.2.0-r1.apk camera
 8b8d7a9261ac6395bce3662a6dee673e581325d8675df2736c8c799d5112181b community libunibreak-6.1-r0.apk camera
@@ -87,7 +87,7 @@ f3b94634be78ac1f559d2931c3a5cf1980d1721cf21dae79068c861dc9a907f7 community lilv-
 735176c22b6078b904543fb78d203f5c4ca75f17adf56cee22a80995c2fcdfa0 community mbedtls3-3.6.8-r0.apk camera
 1278f374bbc8b4aad674244458cca5fc63e0780a921138eef400d5db64381a31 main mpdecimal-4.0.1-r0.apk playstation,appletv,atelier3d
 3cab9a9a4b414a77dd9947e227e32d6108361ebdf8c6c1ee61345d9c42abc6f3 main mpg123-libs-1.33.5-r0.apk camera
-e142255d0fa397f14318996bc10378093dcc069dc3dd1b6818c8f28a789c21da main musl-1.2.6-r3.apk playstation,appletv,atelier3d,camera
+e142255d0fa397f14318996bc10378093dcc069dc3dd1b6818c8f28a789c21da main musl-1.2.6-r3.apk playstation,appletv,atelier3d,camera,smart
 ce83be6d0bd10584a53c3a5868cc1595ce5f0f8e0b621f8f7f70b6144e521fc9 main ncurses-terminfo-base-6.6_p20260516-r0.apk playstation,appletv,atelier3d
 4a78670a16d9ae7377906e2084be7430197d4b4c24877d65712dd1d4597b59db main numactl-2.0.19-r0.apk camera
 c6e17c4f37efd8d7393ee1b674a05dc529acedc1c10c20e3ee81eff682d491a6 main openssl-3.5.10-r0.apk atelier3d,camera
@@ -100,6 +100,7 @@ ef4c4688fa4360e7b544aa723374fb202af25ff662b0b6adef2cd34f03254c7b main python3-3.
 766911ecb986a6c5cf0841a6b556cd1e9dbbf22b3559726de32416486cd15c81 main readline-8.3.3-r1.apk playstation,appletv,atelier3d
 b26dd784ba24cb00acec0b850989dedd95ce47ca35abdb6c62e65b8fa612dae3 community serd-libs-0.32.8-r0.apk camera
 8ffad05b20d790ea5b09f0d103376daea80941fffc020d698712179beab558dc community shaderc-2026.1-r0.apk camera
+7e7c45c02d2f3d358711cad718bc6d6c0bc84f723f2c8e8b5876acf1d6c09e73 main smartmontools-7.5-r0.apk smart
 2ab4e710b606ac2514ab4a886dbe3b6191e493c6c71f9db61788531b6fb9380a community sord-libs-0.16.22-r0.apk camera
 5a284c0485578e13c532846f26d6edf47ac6001476df185011f239ccf23702c7 community soxr-0.1.3-r7.apk camera
 4badc79354db263b3fc83b68152a6091c16bbfbbe76dec1b6c1b8d5c43edb232 main speexdsp-1.2.1-r2.apk camera

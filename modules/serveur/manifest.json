@@ -9,7 +9,8 @@
   "description": "Santé du serveur : processeur, mémoire, disques et services.",
   "widgets": [
     "Serveur (mesures)",
-    "Disques"
+    "Disques",
+    "Santé des disques"
   ],
   "sousTitre": "Machines, stockage et services",
   "donnees": [

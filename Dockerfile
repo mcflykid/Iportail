@@ -32,6 +32,9 @@ COPY distribution ./distribution
 COPY outils/installer-apk-image.sh ./outils/
 COPY outils/verrous ./outils/verrous
 RUN for script in modules/*/installer-image.sh; do if [ -f "$script" ]; then sh "$script" || exit 1; fi; done
+# Santé SMART (#753) : smartctl (smartmontools, GPL-2.0-or-later), lancé seulement avec l’option compose.smart.yaml.
+RUN sh ./outils/installer-apk-image.sh smart
+COPY licences/smartmontools/COPYING /usr/share/licenses/smartmontools/COPYING
 # Inventaires comparables sur deux constructions d’une même architecture.
 RUN mkdir -p /usr/share/iportail/inventaires \
     && apk info -v | LC_ALL=C sort > /usr/share/iportail/inventaires/alpine.txt \

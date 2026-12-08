@@ -46,6 +46,7 @@ export const VARIANTES_WIDGETS = Object.freeze({
   disques: {
     nexus: { nom: 'Disques du serveur', tailles: FORMATS_WIDGETS.disques },
     synology: { nom: 'Disques Synology', tailles: [moyen] },   // plus de Petit (2 × 2) depuis le 26/11/2026
+    smart: { nom: 'Santé des disques', tailles: [petit, moyen] },   // santé SMART, widget privé (#753)
   },
 });
 

@@ -3,6 +3,8 @@ import { equiperBarreApp } from '/app/barre-app.js';
 import { api } from '/app/connexion.js';
 import { el, svg } from '/app/dom.js';
 import { creerVueCapteurs } from './serveur-capteurs.js';
+import { creerPageSante } from './serveur-smart.js';
+import { TON_SMART, causesSmart, lireSmart, phraseSmart, resume } from './smart-modele.js';
 import { SEUILS_JAUGE, activite, debit, degres, duree, lireServeur, octets, pct, rubriques, sante, tonJauge } from './serveur-modele.js';
 
 const HEURE = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Paris' });
@@ -26,6 +28,7 @@ const ICONES = {
   alerte: 'M12 4l9 16H3zM12 10v4M12 17h.01',
   ok: 'M5 12.500l4.500 4.500L19 7.500',
   horloge: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2',
+  sante: 'M3 12h4l2-5 4 10 2-5h6',
 };
 const icone = (nom, classe = '') => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false', class: 'srv-icone ' + classe },
   svg('path', { d: ICONES[nom] }));
@@ -81,6 +84,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
   const annonce = el('p', { classe: 'srv-invisible', role: 'status', 'aria-live': 'polite' });
   const dialogue = el('dialog', { classe: 'serveur-fenetre', 'aria-label': 'Serveur', 'data-vue': 'chargement' }, barre, corps, annonce);
 
+  let smart = lireSmart(null);
   let vue = 'chargement', donnees = null, rubrique = 'apercu', origineDetail = false, declencheur = null, lu = null, generation = 0, minuterie;
   const boutons = new Map();
   const capteurs = creerVueCapteurs(dialogue);
@@ -89,7 +93,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     boutons.clear();
     onglets.replaceChildren(...liste.map(({ id, libelle }) => {
       const b = el('button', { type: 'button', role: 'tab', classe: 'srv-onglet', 'data-rubrique': id,
-        'aria-selected': String(id === rubrique), tabindex: id === rubrique ? '0' : '-1' }, icone({ apercu: 'serveur', systeme: 'processeur', stockage: 'stockage', reseau: 'reseau', materiel: 'ventilateur' }[id]),
+        'aria-selected': String(id === rubrique), tabindex: id === rubrique ? '0' : '-1' }, icone({ apercu: 'serveur', systeme: 'processeur', stockage: 'stockage', reseau: 'reseau', materiel: 'ventilateur', sante: 'sante' }[id]),
       el('span', { texte: libelle }));
       b.addEventListener('click', () => choisir(id));
       b.addEventListener('keydown', (e) => {
@@ -119,15 +123,25 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     return b;
   };
 
+  // Rubriques du relevé serveur, plus la santé SMART quand l'option est active (#753).
+  const listeRubriques = (s) => [...rubriques(s), ...(smart.disponible ? [{ id: 'sante', libelle: 'Santé des disques' }] : [])];
+  // Les disques à surveiller selon SMART s'ajoutent aux causes de l'aperçu.
+  function etatGlobal(s) {
+    const etat = sante(s), causes = [...etat.causes, ...causesSmart(smart)];
+    if (causes.length === etat.causes.length) return etat;
+    const ton = causes.some((c) => c.ton === 'erreur') ? 'erreur' : 'attention';
+    return { ton, titre: ton === 'erreur' ? 'Anomalie détectée' : 'À surveiller', causes };
+  }
+
   function pageApercu(s) {
-    const etat = sante(s);
+    const etat = etatGlobal(s);
     const plein = s.volumes.filter((v) => v.occupation !== null).sort((a, b) => b.occupation - a.occupation)[0];
     const synthese = el('section', { classe: 'srv-synthese', 'data-ton': etat.ton, 'aria-label': 'État du serveur' },
       el('span', { classe: 'srv-synthese-icone', 'aria-hidden': 'true' }, icone(etat.ton === 'ok' ? 'ok' : 'alerte')),
       el('div', {}, el('h2', { texte: etat.titre, tabindex: '-1' }),
         etat.causes.length
           ? el('ul', { classe: 'srv-causes' }, etat.causes.slice(0, 4).map((c) => el('li', {},
-            c.rubrique && rubriques(s).some((r) => r.id === c.rubrique)
+            c.rubrique && listeRubriques(s).some((r) => r.id === c.rubrique)
               ? el('button', { type: 'button', classe: 'srv-cause', 'data-cle': 'cause-' + c.id,
                 onclick: () => { origineDetail = true; declencheur = 'cause-' + c.id; choisir(c.rubrique, false, declencheur); }, texte: c.texte })
               : c.texte)))
@@ -140,7 +154,9 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
         aide: s.temperature.valeur === null ? 'Sonde processeur non remontée' : TONS[s.temperature.etat] }),
       tuile({ nom: 'Stockage', symbole: 'stockage', valeur: plein ? pct(plein.occupation) : s.raid?.libelle ?? null,
         jaugeValeur: plein?.occupation, cible: s.volumes.length || s.raid ? 'stockage' : undefined,
-        aide: plein ? plein.nom + ' · le plus rempli' : s.raid ? 'RAID' : null, ton: s.raid?.etat }));
+        aide: plein ? plein.nom + ' · le plus rempli' : s.raid ? 'RAID' : null, ton: s.raid?.etat }),
+      smart.disponible ? tuile({ nom: 'Santé des disques', symbole: 'sante', ton: TON_SMART[resume(smart).pire], cible: 'sante',
+        valeur: smart.disques.length ? resume(smart).ok + ' / ' + smart.disques.length : null, aide: phraseSmart(smart) }) : null);
     const depuis = s.enService !== null ? 'En service depuis ' + duree(s.enService) + (s.demarrage ? ' · démarré le ' + JOUR.format(new Date(s.demarrage)) : '')
       : null;
     return [synthese, enCours, tuiles, depuis ? el('p', { classe: 'srv-depuis' }, icone('horloge'), depuis) : null,
@@ -203,7 +219,9 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     ];
   }
 
-  const PAGES = { apercu: pageApercu, systeme: pageSysteme, stockage: pageStockage, reseau: pageReseau, materiel: pageMateriel };
+  const pageSante = creerPageSante({ groupe, pastille, ligneInfo, indisponible, icone });
+  const PAGES = { apercu: pageApercu, systeme: pageSysteme, stockage: pageStockage, reseau: pageReseau, materiel: pageMateriel,
+    sante: () => pageSante(smart) };
 
   // ----- États sans données -----
   function carte({ symbole, titre: t, texte: contenu, bouton }) {
@@ -237,7 +255,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
       if (focus === 'titre' || dedans) (zone.querySelector('h2') ?? titre).focus({ preventScroll: true });
       return;
     }
-    const liste = rubriques(s);
+    const liste = listeRubriques(s);
     if (!liste.some((r) => r.id === rubrique)) rubrique = 'apercu';
     onglets.hidden = false; lecture.hidden = false;
     synchroniserOnglets(liste);
@@ -283,8 +301,10 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
   async function charger({ silencieux = false } = {}) {
     const revision = ++generation;
     if (!silencieux) { actualiser.disabled = true; annonce.textContent = 'Actualisation…'; }
-    const r = await api('prive/serveur/nexus');
+    // La santé SMART est lue à part : son absence ou son échec ne bloque jamais le relevé du serveur.
+    const [r, rs] = await Promise.all([api('prive/serveur/nexus'), api('prive/smart')]);
     if (revision !== generation || !dialogue.isConnected) return;
+    if (rs.ok) smart = lireSmart(rs.donnees);
     if (r.statut === 401) dispatchEvent(new CustomEvent('session-expiree'));
     actualiser.disabled = false;
     if (r.ok && r.donnees && typeof r.donnees === 'object') {

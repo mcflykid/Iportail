@@ -18,13 +18,14 @@ Ce fichier démarre un seul conteneur (volume de données, port local 8081, [lec
 | `compose.domaine.yaml` | Option [domaine HTTPS](#installer-avec-un-domaine-https). |
 | `compose.reseau-media.yaml` | Option [réseau Docker existant](#réinstaller-avec-un-réseau-média-existant). |
 | `compose.supervision-hote.yaml` | Option [mesures de l’hôte Linux](#lire-les-mesures-de-lhôte-linux). |
+| `compose.smart.yaml` | Option [santé SMART des disques](#lire-la-santé-smart-des-disques). |
 | `compose.fichiers.yaml` | Option [dossier partagé de Fichiers](#raccorder-le-dossier-de-lapp-fichiers). |
 | `compose.homekit.yaml` | Option [caméras dans Apple Maison](apple-maison.md#réseau-macvlan) : adresse propre sur le réseau de la maison (macvlan). |
 
 Pour tout télécharger d’un coup depuis la dernière version stable (remplacez `latest/download` par `download/vX.Y.Z` pour une version précise) :
 
 ```sh
-for f in compose.yaml compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.fichiers.yaml compose.homekit.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
+for f in compose.yaml compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.smart.yaml compose.fichiers.yaml compose.homekit.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
 cp iportail.env.exemple .env
 ```
 
@@ -37,6 +38,7 @@ Chaque option avancée s’active en renseignant sa variable dans `.env`, puis e
 | Domaine HTTPS | `IPORTAIL_DOMAINE` : nom DNS seul, par exemple `portail.example.test`. |
 | Réseau Docker existant | `IPORTAIL_RESEAU_MEDIA` : nom du réseau. |
 | Mesures de l’hôte Linux | `IPORTAIL_MESURES_HOTE=1`. |
+| Santé SMART des disques | `IPORTAIL_SMART=1`, puis vos disques dans `compose.smart.yaml`. Voir [Lire la santé SMART des disques](#lire-la-santé-smart-des-disques). |
 | Dossier partagé de Fichiers | `IPORTAIL_DOSSIER_FICHIERS` : chemin absolu d’un dossier existant. |
 | Socket-proxy existant | `IPORTAIL_DOCKER_AMONT` : adresse du proxy, par exemple `tcp://socket-proxy:2375`, et `IPORTAIL_DOCKER_RESEAU` : son réseau. Voir [Brancher Iportail sur un socket-proxy existant](#brancher-iportail-sur-un-socket-proxy-existant-installations-de-type-deployrr). |
 
@@ -362,6 +364,20 @@ Activez l’[option de réseau média](#réinstaller-avec-un-réseau-média-exis
 Dans `.env`, renseignez `IPORTAIL_MESURES_HOTE=1`, vérifiez avec `docker compose config --quiet` puis lancez `docker compose up -d`. Cette option active la collecte et monte en lecture seule les sources Linux nécessaires au CPU, à la mémoire, au réseau et aux disques. Les historiques sont accumulés dans le volume Iportail. La première mesure de débit nécessite deux relevés.
 
 Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans le fichier local `iportail.env` pour sélectionner une interface ou un disque précis. Les capteurs disponibles, le RAID et les volumes supplémentaires dépendent de l’hôte. Déclarez séparément les montages nécessaires à ces mesures.
+
+## Lire la santé SMART des disques
+
+L’app Serveur peut afficher l’état SMART de chaque disque, à la manière de [Scrutiny](https://github.com/AnalogJ/scrutiny) : résultat global, température, heures de fonctionnement, secteurs réalloués ou en attente, usure des SSD NVMe. Un disque passe « À surveiller » ou « Panne probable » selon des seuils inspirés de Scrutiny et des statistiques de pannes de Backblaze. Le widget **Disques**, variante **Santé des disques**, en donne le résumé sur une page privée.
+
+1. Dans `.env`, renseignez `IPORTAIL_SMART=1`.
+2. Dans `compose.smart.yaml`, retirez le `#` devant `devices:` et ajoutez une ligne par disque, par exemple `- /dev/sda:/dev/sda:r`. Gardez le même nom des deux côtés et le `:r` final. `ls /dev/sd* /dev/nvme*` sur le serveur liste les noms. Gardez une copie de ce fichier modifié : une nouvelle version le remplace.
+3. Vérifiez avec `docker compose config --quiet`, puis lancez `docker compose up -d`. Le journal indique `smart_active`. Le premier relevé arrive environ 20 secondes après le démarrage, puis toutes les 30 minutes.
+
+**Ce que l’option ajoute.** La capacité `SYS_RAWIO`, nécessaire aux commandes SMART des disques SATA, SAS et USB, et l’accès en lecture seule aux disques listés. Seul le superviseur du conteneur, qui reste root, les utilise : il lance `smartctl --json=c --all --nocheck=standby /dev/<disque>` avec un environnement réduit, un disque à la fois, 20 secondes et 1 Mo de sortie au plus. Il ne l’interprète pas : il transmet la sortie au portail (compte 1000), qui la lit comme une donnée non fiable. Le portail web n’a jamais accès aux disques. Aucune commande d’écriture, de test ou de réglage n’est envoyée, et un disque en veille n’est pas réveillé. Le numéro de série des disques n’est pas affiché.
+
+**Disques NVMe.** Le noyau Linux exige en plus la capacité `SYS_ADMIN` pour lire leur journal de santé. Elle est large : ne retirez le `#` devant `- SYS_ADMIN` que si vous partagez un disque NVMe.
+
+**Limites.** Un boîtier USB qui ne relaie pas SMART apparaît comme « SMART illisible ». Les disques d’un Synology se lisent dans l’app Synology, pas par cette option. Sans l’option, ou sans disque partagé, la rubrique et le widget l’indiquent sans erreur.
 
 ## Lecture de Docker
 

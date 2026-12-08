@@ -1531,7 +1531,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       }
     }
     if (type === 'widget' && objet.type === 'disques') {
-      const src = optionsChoix(['nexus', 'synology'], objet.config.source || 'nexus', (v) => (v === 'nexus' ? 'Serveur' : 'Synology'));
+      const src = optionsChoix(['nexus', 'synology', 'smart'], objet.config.source || 'nexus', (v) => ({ nexus: 'Serveur', synology: 'Synology', smart: 'Santé SMART' })[v]);
       contenu.push(champChoix('Baie', src));
       extra = () => { objet.config = { source: src.value, ...(objet.config.variante ? { variante: src.value } : {}) }; };
     }

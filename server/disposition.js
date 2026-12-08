@@ -504,7 +504,7 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
         if (c.fuseau !== undefined) cfg.fuseau = c.fuseau;
       }
     }
-    if (w.type === 'disques') cfg.source = cfg.variante ?? (['nexus', 'synology'].includes(c.source) ? c.source : 'nexus');
+    if (w.type === 'disques') cfg.source = cfg.variante ?? (['nexus', 'synology', 'smart'].includes(c.source) ? c.source : 'nexus');
     let type = w.type === 'prive-actualites' ? 'actualites' : w.type;
     // Migration : un ancien widget « conteneur » qui décrit en réalité un matériel (Xbox, imprimante, Freebox…) devient un widget d'appareil.
     if (type === 'prive-conteneur' && serviceSansDocker(c.service) && APPAREILS.includes(c.service)) {

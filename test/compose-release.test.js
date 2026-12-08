@@ -14,7 +14,7 @@ const digest = 'sha256:' + 'a'.repeat(64);
 const sauterCompose = composePresent || process.env.IPORTAIL_EXIGER_COMPOSE === '1' ? false : 'Docker Compose requis.';
 
 const FICHIERS_RELEASE = ['compose.docker-amont.yaml', 'compose.domaine.yaml', 'compose.fichiers.yaml', 'compose.homekit.yaml',
-  'compose.reseau-media.yaml', 'compose.supervision-hote.yaml', 'compose.yaml', 'iportail.env.exemple'];
+  'compose.reseau-media.yaml', 'compose.smart.yaml', 'compose.supervision-hote.yaml', 'compose.yaml', 'iportail.env.exemple'];
 // Chaque option s’active par une variable du .env, qui ajoute son fichier complémentaire à COMPOSE_FILE.
 const OPTIONS = [
   // En premier : l’option remplace la liste des montages, que les options suivantes complètent.
@@ -22,6 +22,7 @@ const OPTIONS = [
   ['IPORTAIL_DOMAINE', 'portail.example.test', 'compose.domaine.yaml'],
   ['IPORTAIL_RESEAU_MEDIA', 'reseau-recette', 'compose.reseau-media.yaml'],
   ['IPORTAIL_MESURES_HOTE', '1', 'compose.supervision-hote.yaml'],
+  ['IPORTAIL_SMART', '1', 'compose.smart.yaml'],
   ['IPORTAIL_DOSSIER_FICHIERS', '/srv/partage-fictif', 'compose.fichiers.yaml'],
   // HomeKit exige aussi le réseau de la maison : variables complémentaires renseignées avec l’option.
   ['IPORTAIL_HOMEKIT_ADRESSE', '192.168.42.60', 'compose.homekit.yaml', { IPORTAIL_HOMEKIT_SOUS_RESEAU: '192.168.42.0/24' }],
@@ -155,6 +156,8 @@ test('chaque combinaison d’options du .env donne la configuration du dépôt',
     assert.ok(cibles.includes('/donnees'));
     if (avec('IPORTAIL_DOSSIER_FICHIERS')) assert.ok(cibles.includes('/fichiers'));
     if (avec('IPORTAIL_MESURES_HOTE')) assert.ok(cibles.includes('/lecture/sys/block'));
+    // SMART : une seule capacité ajoutée, en plus de celles du compose.yaml.
+    assert.deepEqual([...actuel.services.portail.cap_add].sort(), avec('IPORTAIL_SMART') ? ['SETGID', 'SETUID', 'SYS_RAWIO'] : ['SETGID', 'SETUID']);
   }
 });
 

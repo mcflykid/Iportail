@@ -22,6 +22,7 @@ import { lstat, opendir, statfs } from 'node:fs/promises';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { idMaintenance, repondreMaintenance } from './supervision/routes-maintenance.js';
+import { CHEMIN_SMART, etatSmartProcessus, repondreSmart } from './smart/routes.js';
 import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts, surFermetureReponse } from './securite.js';
 import { bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from './securite.js';
 import { creerStatique, empreinteDossiers } from './statique.js';
@@ -143,6 +144,7 @@ export function creerApplication(opts = {}) {
   if (role !== 'public') mkdirSync(dossierDonnees, { recursive: true, mode: 0o700 });
 
   const racineModules = opts.racineModules ?? join(RACINE, 'modules');
+  const smart = opts.smart ?? etatSmartProcessus(env);
   // Collection immuable de l’image : les modules optionnels n’y sont chargés qu’une fois installés (état dans le volume de données).
   const racineDistribution = opts.racineDistribution ?? join(RACINE, 'distribution');
   const empreinteWeb = empreinteDossiers([join(RACINE, 'web', 'public'), join(RACINE, 'web', 'admin'), ...dossiersInterfaces(racineModules)]);
@@ -992,7 +994,7 @@ export function creerApplication(opts = {}) {
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
     const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
-    const sessionObligatoire = suggestionsDocker || routeDecouverte || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|maison\/homekit|recherche|reseau|catalogue-apps|(?:freebox|xbox)\/autoriser|hue\/appairer|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = suggestionsDocker || routeDecouverte || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|maison\/homekit|recherche|reseau|catalogue-apps|(?:freebox|xbox)\/autoriser|hue\/appairer|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|smart|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
     if (!exceptionVerrou && sessionReelle) suivreReponsePrivee(req, res, sessionReelle);
@@ -1370,12 +1372,10 @@ export function creerApplication(opts = {}) {
       return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store', 'Set-Cookie': cookies });
     }
     if (idMaintenance(chemin)) return repondreMaintenance(req, res, idMaintenance(chemin), suiviServices);
+    if (chemin === CHEMIN_SMART) return repondreSmart(req, res, smart, modules.has('serveur'));
     const ficheService = /^\/admin\/api\/prive\/services-supervises\/([a-z][a-z0-9-]{0,39})$/.exec(chemin)?.[1];
     if (chemin === '/admin/api/prive/services-supervises' || ficheService) {
-      if (req.method !== 'GET') {
-        res.setHeader('Allow', 'GET');
-        return repondreErreur(res, 405);
-      }
+      if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return repondreErreur(res, 405); }
       const idIncident = parametres.get('incident');
       if (parametres.size && (!ficheService || parametres.size !== 1 || !/^[1-9]\d{0,14}$/.test(idIncident ?? '')))
         return repondreErreur(res, 400);
