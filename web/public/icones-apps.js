@@ -47,18 +47,15 @@ export const ICONES_APPS = Object.freeze({
   'bazarr': ['Bazarr', 'bazarr.svg'],
   'beszel': ['Beszel', 'beszel.svg'],
   'cloudflared': ['Cloudflare Tunnel', 'cloudflared.svg'],
-  'emby': ['Emby', 'emby.svg'],
   'filebrowser': ['File Browser', 'filebrowser.svg'],
   'freshrss': ['FreshRSS', 'freshrss.svg'],
   'frigate': ['Frigate', 'frigate.svg'],
   'gluetun': ['Gluetun', 'gluetun.svg'],
   'gotify': ['Gotify', 'gotify.png'],
-  'grafana': ['Grafana', 'grafana.svg'],
   'healthchecks': ['Healthchecks', 'healthchecks.svg'],
   'immich': ['Immich', 'immich.svg'],
   'jellyfin': ['Jellyfin', 'jellyfin.svg'],
   'lidarr': ['Lidarr', 'lidarr.svg'],
-  'nextcloud': ['Nextcloud', 'nextcloud.svg'],
   'nginx-proxy-manager': ['NGINX Proxy Manager', 'nginx-proxy-manager.svg'],
   'pihole': ['Pi-hole', 'pihole.svg'],
   'portainer': ['Portainer', 'portainer.svg'],
@@ -94,6 +91,7 @@ const FICHIER_DIVERS = /^\/assets\/(?:icons|icons-v2)(?:\/divers)?\/(hue|imprima
 export const ICONES_RETIREES = Object.freeze({
   'adguard-home': 'automatisation', homeassistant: 'maison', 'home-assistant': 'maison',
   komga: 'medias', octoprint: 'appareils', prometheus: 'serveur', proxmox: 'serveur',
+  emby: 'medias', grafana: 'serveur', nextcloud: 'utilitaires',
 });
 const FICHIER_RETIRE = new RegExp(`^/assets/(?:icons|icons-v2)(?:/apps)?/(${Object.keys(ICONES_RETIREES).join('|')})(-sombre)?(-180)?\\.(svg|png)$`);
 

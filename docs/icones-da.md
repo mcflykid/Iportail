@@ -6,7 +6,7 @@ Utiliser le logo d’origine pour identifier une marque ou un service quand ses 
 
 Ces règles ont été fixées pour un dépôt privé à usage personnel. Le dépôt et l’image sont publics depuis le 7 décembre 2026 : les icônes de `assets/icons-v2/apps/` ont été réexaminées une par une (#725). Le détail et les sources sont dans `CREDITS-SERVICES.md` et `CREDITS-NATIVES.md`.
 
-Après les décisions du propriétaire, 47 icônes restent liées à une marque ou à un projet : 14 conservées, 30 conservées avec mention et 3 à redessiner (Emby, Grafana, Nextcloud). Les icônes AdGuard Home, Home Assistant, Komga, OctoPrint, Prometheus et Proxmox sont retirées : leurs anciens chemins mènent au dessin générique de leur famille (`ICONES_RETIREES` dans `web/public/icones-apps.js`).
+Après les décisions du propriétaire, 44 icônes restent liées à une marque ou à un projet : 14 conservées et 30 conservées avec mention. Les icônes AdGuard Home, Emby, Grafana, Home Assistant, Komga, Nextcloud, OctoPrint, Prometheus et Proxmox sont retirées : leurs anciens chemins mènent au dessin générique de leur famille (`ICONES_RETIREES` dans `web/public/icones-apps.js`).
 
 Pour toute nouvelle icône : la licence d’un dépôt ne suffit pas à elle seule, il faut aussi lire la page de marque ; un dessin Iportail ne doit reprendre ni la forme ni la composition d’un logo.
 

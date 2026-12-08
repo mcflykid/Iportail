@@ -25,4 +25,4 @@ Les catégories et les limites sont décrites dans `CREDITS-SERVICES.md`. Aucun 
 | synology | Conservé | Baies de NAS, sans lettrage. | [source](https://www.synology.com/fr-fr/company/branding) |
 | xbox | Conservé | Boîtier générique, sans emblème. | [source](https://www.xbox.com/en-US/legal/fansiteguidelines) |
 
-`appstore`, `atelier3d`, `guide`, `horloge`, `meteo`, `notifications` et `serveur` désignent des fonctions d’Iportail : dessins maison, hors du décompte des marques.
+`appstore`, `atelier3d`, `guide`, `horloge`, `meteo`, `musique`, `notifications` et `serveur` désignent des fonctions d’Iportail : dessins maison, hors du décompte des marques.

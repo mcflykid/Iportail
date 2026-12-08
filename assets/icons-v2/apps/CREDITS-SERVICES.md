@@ -49,9 +49,9 @@ Dockhand, Pi-hole et Gotify utilisent les dessins Iportail des familles Serveur,
 
 ## Dessins Iportail
 
-Plex, Grafana, Nextcloud, Emby, Cloudflare Tunnel, Netgear et Speedtest utilisent des pictogrammes de l’étude. Pour Plex, le cercle et le triangle indiquent la lecture. Les conditions publiées par Plex demandent une autorisation écrite pour son logo. Les chartes Grafana et Nextcloud encadrent également l’utilisation du logo selon la destination du lien ou la nature de l’application.
+Plex, Cloudflare Tunnel, Netgear et Speedtest utilisent des pictogrammes de l’étude. Pour Plex, le cercle et le triangle indiquent la lecture. Les conditions publiées par Plex demandent une autorisation écrite pour son logo. 
 
-[Plex](https://www.plex.tv/press/brand/) · [Grafana](https://grafana.com/trademark-policy/) · [Nextcloud](https://nextcloud.com/trademarks/) · [Emby](https://emby.media/terms.html) · [Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) · [Netgear](https://support.netgear.com/support/product/gs308e) · [Speedtest](https://www.speedtest.net/)
+[Plex](https://www.plex.tv/press/brand/) · [Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) · [Netgear](https://support.netgear.com/support/product/gs308e) · [Speedtest](https://www.speedtest.net/)
 
 ## État des lieux du 7 décembre 2026 (#725)
 
@@ -59,10 +59,9 @@ Dépôt public sous AGPL et image publique. Ce relevé n’est pas un avis jurid
 
 - **Conservé** : conditions publiées compatibles, ou dessin Iportail distinct.
 - **Conservé avec mention** : la licence du dépôt d’origine permet de redistribuer le fichier avec sa notice ; aucune interdiction de cet usage n’a été trouvée. Ces licences ne donnent pas de droit de marque. Le texte de licence n’est joint dans `licences/` que pour cinq projets : les autres restent à ajouter.
-- **À redessiner** : dessin trop proche d’un logo.
 Plex, Profilarr Parser et Prowlarr, d’abord classés douteux, sont gardés par décision du propriétaire. Plex est une marque de Plex, Inc.
 
-Les logos d’AdGuard Home, Home Assistant, Komga, OctoPrint, Prometheus et le dessin Proxmox ont été retirés. Leurs anciens chemins affichent le dessin générique de leur famille.
+Les logos d’AdGuard Home, Home Assistant, Komga, OctoPrint et Prometheus, ainsi que les dessins Emby, Grafana, Nextcloud et Proxmox trop proches des marques, ont été retirés. Leurs anciens chemins affichent le dessin générique de leur famille.
 
 Les noms et logos restent la propriété de leurs titulaires. Iportail n’est ni affilié à eux ni approuvé par eux.
 
@@ -108,11 +107,8 @@ Les noms et logos restent la propriété de leurs titulaires. Iportail n’est n
 | airvpn | Conservé | Bouclier coché générique. Aucune page de marque trouvée ; logo officiel non comparé. | [source](https://airvpn.org/tos/) |
 | cloudflared | Conservé | Nuage au trait avec flèche, distinct du nuage officiel. | [source](https://www.cloudflare.com/brand/logo) |
 | dockhand | Conservé | Boîtier générique. | [source](https://github.com/Finsys/dockhand/blob/main/LICENSE.md) |
-| emby | À redessiner | Losange vert et triangle de lecture : même composition et même couleur que le logo. | [source](https://emby.media/community/topic/50879-logo-usage-guidelines/) |
 | gotify | Conservé | Mallette générique. | [source](https://github.com/gotify/website) |
-| grafana | À redessiner | Spirale à pointes sur orange. La politique interdit les dessins prêtant à confusion avec ses marques. | [source](https://grafana.com/trademark-policy/) |
 | netgear | Conservé | Commutateur réseau générique. | [produit](https://support.netgear.com/support/product/gs308e) |
-| nextcloud | À redessiner | Trois anneaux reliés blancs sur bleu : pratiquement le logo, qui est déposé et ne doit pas être altéré. | [source](https://nextcloud.com/trademarks/) |
 | pihole | Conservé | Forme géométrique abstraite. | [source](https://github.com/pi-hole/web/blob/master/LICENSE) |
 | plex | Conservé avec mention | Gardé par le propriétaire : dessin Iportail, sans logo officiel. | [source](https://forums.plex.tv/t/guidelines-for-usage-of-plex-name-logo-trademarks-and-more/76652) |
 | speedtest | Conservé | Compteur de vitesse générique ; aucune page de marque trouvée. | [site](https://www.speedtest.net/) |
