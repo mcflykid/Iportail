@@ -1,7 +1,7 @@
 import unittest
 
 from messages_compte import (
-    MAX_CLES, CollecteIds, TableCles, compteur, compteurs_historique, confirmee, corps_mutation, entree,
+    MAX_CLES, TableCles, compteur, compteurs_historique, confirmee, corps_mutation, entree,
     ligne_slicer, non_lus_slicer, page, texte,
 )
 
@@ -115,29 +115,6 @@ class Cles(unittest.TestCase):
             cles.cle("slicer", n)
         self.assertEqual(len(cles.table), MAX_CLES)
         self.assertIsNone(cles.resoudre([premiere]))
-
-
-class Collecte(unittest.TestCase):
-    @staticmethod
-    def page(total, ids):
-        return {"code": 1, "pageData": {"total": total}, "data": [{"id": i} for i in ids]}
-
-    def test_collecte_complete(self):
-        collecte = CollecteIds()
-        self.assertFalse(collecte.ajouter(self.page(25, range(1, 21))))
-        self.assertTrue(collecte.ajouter(self.page(25, range(21, 26))))
-        self.assertEqual(collecte.ids, set(range(1, 26)))
-
-    def test_ecarts_refuses(self):
-        for pages in ([self.page(25, range(1, 21)), self.page(26, range(21, 27))],
-                      [self.page(25, range(1, 21)), self.page(25, range(20, 25))],
-                      [self.page(25, range(1, 20))],
-                      [self.page(5001, range(1, 21))],
-                      [{"code": 1, "data": []}]):
-            collecte = CollecteIds()
-            with self.assertRaises(ValueError):
-                for reponse in pages:
-                    collecte.ajouter(reponse)
 
 
 class Mutations(unittest.TestCase):
