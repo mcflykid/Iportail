@@ -123,3 +123,48 @@ test('le serveur note, au plus une fois par minute et sans jeton, les lectures p
   assert.equal(auth.session(requete(jeton)), null);
   assert.match(lignes.at(-1), /0 sans cookie, 0 cookie\(s\) inconnu\(s\), 1 expiré\(s\)/);
 });
+
+// Lecture d'état qui ne répond jamais (tunnel, proxy) : elle ne s'achève qu'à l'abandon de son signal.
+const etatBloque = (vus) => (chemin, options = {}) => {
+  vus.push(chemin);
+  return new Promise((_, rejeter) => options.signal?.addEventListener('abort', () => rejeter(options.signal.reason)));
+};
+
+test('une relecture d’état bloquée est abandonnée : le 401 d’origine est rendu, sans nouvel essai', async (t) => {
+  const vus = [];
+  const bloquee = etatBloque(vus);
+  globalThis.fetch = (chemin, options) => {
+    if (chemin === '/admin/api/etat') return bloquee(chemin, options);
+    vus.push(chemin);
+    return Promise.resolve(reponse(401));
+  };
+  // Délai natif simulé : le test déclenche lui-même l'abandon, sans attendre en temps réel.
+  const abandon = new AbortController(), delais = [];
+  t.mock.method(AbortSignal, 'timeout', (ms) => { delais.push(ms); return abandon.signal; });
+  const lecture = lireReponsePortail(CENTRE);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(vus, [CENTRE, '/admin/api/etat']);
+  assert.ok(delais[0] > 0 && delais[0] <= 10_000, 'délai de quelques secondes');
+  abandon.abort(new DOMException('Délai dépassé', 'TimeoutError'));
+  assert.equal((await lecture).status, 401);
+  assert.deepEqual(vus, [CENTRE, '/admin/api/etat'], 'pas de rejeu sans confirmation');
+});
+
+test('sans AbortSignal.timeout (ancien Safari), un minuteur borne la relecture d’état', async (t) => {
+  const vus = [];
+  const bloquee = etatBloque(vus);
+  globalThis.fetch = (chemin, options) => {
+    if (chemin === '/admin/api/etat') return bloquee(chemin, options);
+    vus.push(chemin);
+    return Promise.resolve(reponse(401));
+  };
+  const natif = AbortSignal.timeout;
+  AbortSignal.timeout = undefined;
+  t.after(() => { AbortSignal.timeout = natif; });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const lecture = lireReponsePortail(CENTRE);
+  await new Promise((r) => setImmediate(r));
+  t.mock.timers.tick(10_000);
+  assert.equal((await lecture).status, 401);
+  assert.deepEqual(vus, [CENTRE, '/admin/api/etat']);
+});

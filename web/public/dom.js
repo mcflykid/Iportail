@@ -94,12 +94,23 @@ export function invaliderReponsesPrivees() { generationSession++; }
 // réponse venue d'ailleurs peut le produire. L'état de session est donc relu une fois (les 401 simultanés partagent
 // cette relecture) et la lecture est rejouée une seule fois si le serveur confirme la session. Le serveur reste seul
 // juge : la session, le verrou, l'origine et le jeton CSRF sont contrôlés à chaque requête comme avant (#826).
+// La relecture est bornée : un état qui ne répond pas (tunnel, proxy) vaut « non confirmée » et le 401 d'origine
+// est rendu à l'appelant, sans nouvel essai. Repli par minuteur pour les Safari sans AbortSignal.timeout.
+const DELAI_CONFIRMATION_MS = 5000;
 let confirmationSession = null;
 function sessionConfirmee() {
-  confirmationSession ??= fetch('/admin/api/etat', { headers: { Accept: 'application/json' }, cache: 'no-store', credentials: 'same-origin' })
+  if (confirmationSession) return confirmationSession;
+  let minuteur, signal;
+  if (typeof AbortSignal.timeout === 'function') signal = AbortSignal.timeout(DELAI_CONFIRMATION_MS);
+  else {
+    const abandon = new AbortController();
+    minuteur = setTimeout(() => abandon.abort(), DELAI_CONFIRMATION_MS);
+    signal = abandon.signal;
+  }
+  confirmationSession = fetch('/admin/api/etat', { headers: { Accept: 'application/json' }, cache: 'no-store', credentials: 'same-origin', signal })
     .then((r) => (r.ok ? r.json() : null))
     .then((e) => e?.connecte === true && e.sansAuth !== true, () => false)
-    .finally(() => { confirmationSession = null; });
+    .finally(() => { clearTimeout(minuteur); confirmationSession = null; });
   return confirmationSession;
 }
 
