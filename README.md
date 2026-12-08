@@ -1,5 +1,9 @@
 # Iportail
 
+[![Image de développement](https://github.com/mcflykid/Iportail/actions/workflows/developpement.yml/badge.svg?branch=main)](https://github.com/mcflykid/Iportail/actions/workflows/developpement.yml)
+[![Dernière version](https://img.shields.io/github/v/release/mcflykid/Iportail?label=version)](https://github.com/mcflykid/Iportail/releases/latest)
+[![Licence AGPL-3.0 ou ultérieure](https://img.shields.io/github/license/mcflykid/Iportail)](LICENSE)
+
 Iportail est un portail web personnel en français. Personnalisez votre accueil avec des widgets et des raccourcis, consultez vos prochaines sorties et retrouvez vos services dans des applications intégrées.
 
 Il s’installe sur votre serveur avec Docker et sépare deux espaces : une page publique en lecture seule, à partager, et un portail privé protégé par un compte administrateur.
@@ -178,10 +182,11 @@ Captures d’une instance de démonstration, avec des données inventées (ville
 - [Sauvegarde](docs/sauvegarde-volume.md) et [migration du volume](docs/migration-volume.md)
 - [Catalogue d’apps](docs/catalogue-apps.md) et [réglages](docs/reglages.md)
 - [Décisions de conception](docs/DECISIONS.md)
+- [Index de toute la documentation](docs/README.md)
 
 ## Contribuer
 
-Les signalements de bug et les propositions passent par les [issues](https://github.com/mcflykid/Iportail/issues/new/choose), avec des données fictives uniquement. Pour une contribution au code, lisez d’abord [AGENTS.md](AGENTS.md) et le [guide de travail](docs/travail-et-reprise.md) : un lot de corrections liées par PR, les tests Node verts (`npm test`), et aucune donnée réelle, adresse ou secret dans le dépôt.
+Les signalements de bug et les propositions passent par les [issues](https://github.com/mcflykid/Iportail/issues/new/choose), avec des données fictives uniquement. Une faille de sécurité se signale en privé : voir [SECURITY.md](SECURITY.md). Pour une contribution au code, lisez d’abord [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md) et le [guide de travail](docs/travail-et-reprise.md) : un lot de corrections liées par PR, les tests Node verts (`npm test`), et aucune donnée réelle, adresse ou secret dans le dépôt.
 
 ## Licence
 
