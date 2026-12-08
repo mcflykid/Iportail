@@ -42,6 +42,8 @@ Ces alertes appartiennent à la source et au thème **Sécurité** des réglages
 
 Le journal conserve **7 jours** d’événements, puis la purge automatique retire les lignes plus anciennes au démarrage, à l’écriture et toutes les heures. **Personne ne peut l’effacer plus tôt** : aucun bouton, aucune route et aucun outil ne vide, ne purge, ne modifie ou ne raccourcit le journal, et aucun réglage ne réduit sa durée. Une requête d’écriture vers `/admin/api/prive/journal-connexions` reçoit 403 et laisse elle-même une ligne « Tentative d’effacement », avec ou sans session.
 
+Chaque ouverture d’un lien de partage est notée comme une visite, avec l’entrée **Lien de partage** suivie d’un code de 8 caractères. Le même code s’affiche à côté du lien dans Fichiers → Partages : il permet de reconnaître le lien, mais pas de s’en servir. L’adresse du lien n’est jamais écrite dans le journal.
+
 Les visites anonymes, les échecs de connexion et les tentatives d’effacement ont chacun un budget horaire (400, 200 et 100 lignes détaillées) : une rafale de l’un ne fait pas perdre le détail des autres. Au-delà, ils sont regroupés : une ligne par type et par tranche de 5 minutes, avec le nombre d’événements. Les connexions réussies, les déconnexions et les constats du journal (altération, saturation) restent toujours détaillés. Une tentative d’effacement, possible sans session, est un échec : au-delà de son budget elle est regroupée, mais toujours comptée et jamais évincée. Au-delà du plafond de sécurité (150 000 lignes), rien n’est supprimé : visites et échecs sont regroupés par heure et Surveillance affiche **Journal saturé**. Une rafale, même de 50 000 visites ou échecs, ne fait disparaître aucune connexion des 7 derniers jours.
 
 ## Intégrité

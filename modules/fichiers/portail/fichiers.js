@@ -948,7 +948,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     liste.replaceChildren(el('div', { classe: 'fi-partages' }, resultats.map((p) => {
       const adresse = (baseLiens || '') + '/partage/' + p.id;
       const etat = !p.actif ? 'Expiré ou épuisé' : p.expire ? 'Jusqu’au ' + dateFr.format(p.expire) : 'Sans limite de durée';
-      const detail = [etat, p.protege ? 'protégé par mot de passe' : 'sans mot de passe', p.telechargements + (p.limite ? ' / ' + p.limite : '') + ' téléchargement(s)'].join(' · ');
+      const detail = [etat, 'code ' + p.code, p.protege ? 'protégé par mot de passe' : 'sans mot de passe', p.telechargements + (p.limite ? ' / ' + p.limite : '') + ' téléchargement(s)'].join(' · ');
       return el('div', { classe: 'fi-partage' + (p.actif ? '' : ' inactif') }, dessin(ICO.lien),
         el('div', { classe: 'fi-partage-texte' }, el('strong', { texte: p.nom, title: p.chemin }), el('small', { texte: detail })),
         bouton('Copier le lien', () => copierLien(adresse)),
