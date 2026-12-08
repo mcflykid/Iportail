@@ -172,19 +172,21 @@ test('le modèle sélectionne le fragment Fichiers seulement quand un dossier es
 
   const sansPartage = await config('');
   assert.equal(sansPartage.services.portail.environment.FICHIERS_RACINE, undefined);
-  assert.deepEqual(sansPartage.services.portail.volumes.map(({ target }) => target), ['/donnees']);
+  const cibles = (c) => c.services.portail.volumes.map(({ target }) => target).sort();
+  const montage = (c, cible) => c.services.portail.volumes.find(({ target }) => target === cible);
+  assert.deepEqual(cibles(sansPartage), ['/donnees', '/iportail-moteur/docker.sock']);
 
   const partage = join(dossier, 'partage');
   await mkdir(partage);
   const valide = await config(partage);
   assert.equal(valide.services.portail.environment.FICHIERS_RACINE, '/fichiers');
-  assert.deepEqual(valide.services.portail.volumes.map(({ target }) => target), ['/donnees', '/fichiers']);
-  assert.equal(valide.services.portail.volumes[1].source, partage);
-  assert.equal(valide.services.portail.volumes[1].bind?.create_host_path ?? false, false);
+  assert.deepEqual(cibles(valide), ['/donnees', '/fichiers', '/iportail-moteur/docker.sock']);
+  assert.equal(montage(valide, '/fichiers').source, partage);
+  assert.equal(montage(valide, '/fichiers').bind?.create_host_path ?? false, false);
 
   const cheminAbsent = join(dossier, 'chemin-inexistant');
   const absent = await config(cheminAbsent);
-  assert.equal(absent.services.portail.volumes[1].source, cheminAbsent);
-  assert.equal(absent.services.portail.volumes[1].bind?.create_host_path ?? false, false);
+  assert.equal(montage(absent, '/fichiers').source, cheminAbsent);
+  assert.equal(montage(absent, '/fichiers').bind?.create_host_path ?? false, false);
   await assert.rejects(access(cheminAbsent));
 });
