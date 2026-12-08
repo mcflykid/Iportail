@@ -182,6 +182,14 @@ export function bibliotheque(apps, rang, icone, placer) {
     section.querySelector('.biblio-fermer')?.focus({ preventScroll: true });
   }
   recherche.addEventListener('input', afficher);
+  // Comme la recherche d’iPadOS : Entrée ouvre l’app quand la recherche n’en montre plus qu’une (revue du 8 décembre 2026).
+  recherche.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || !recherche.value.trim()) return;
+    const trouvees = resultats.querySelectorAll('[data-biblio-app]');
+    if (trouvees.length !== 1) return;
+    e.preventDefault();
+    trouvees[0].click();
+  });
   recherche.addEventListener('focus', () => {
     if (ouvertAlpha) return;
     ouverte = null;
