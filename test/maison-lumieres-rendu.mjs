@@ -89,6 +89,12 @@ try {
             await feuille.getByText('En attente : appuyez sur le bouton du pont Hue').waitFor();
             await feuille.getByText('Pont appairé').waitFor({ timeout: 6000 });
             assert.equal(essaisHue, 2, nom);
+            // Pont injoignable : l'échec est annoncé et le bouton redevient disponible.
+            await page.unroute('**/admin/api/prive/hue/appairer');
+            await page.route('**/admin/api/prive/hue/appairer', route => route.abort());
+            await appairer.click();
+            await feuille.getByText('Le pont Hue ne répond pas').waitFor();
+            assert.equal(await appairer.isEnabled(), true, nom);
             await page.keyboard.press('Escape');
             await feuille.waitFor({ state: 'detached' });
           }

@@ -146,7 +146,7 @@ try {
   boutonHue.click();
   await attendre();
   verifier(boutonHue.disabled && boutonHue.closest('section').textContent.includes('En attente'), 'Attente du bouton du pont non annoncée');
-  await new Promise((r) => setTimeout(r, 2400));
+  for (let i = 0; i < 60 && boutonHue.disabled; i++) await new Promise((r) => setTimeout(r, 100));
   verifier(!boutonHue.disabled && boutonHue.closest('section').textContent.includes('Pont appairé'), 'Appairage Hue non terminé');
   verifier(appairagesHue === 2, 'Nombre de tentatives Hue inattendu');
   const ajouter = [...feuille.querySelectorAll('summary')].find((s) => s.textContent === 'Ajouter un groupe');
