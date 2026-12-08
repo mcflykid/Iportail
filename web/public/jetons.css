@@ -45,6 +45,13 @@
   --verre-surface: blur(22px) saturate(1.35);
   --verre-min-surface: 4px;
   --verre-plage-surface: 26px;
+  /* Reflet « Liquid Glass » (verre-reflets.css) : liseré lumineux et éclat qui glisse au survol ou à l’appui.
+     --reflet-force va de 0 (aucun) à 1 (fort) ; .5 est le réglage discret par défaut. */
+  --reflet-force: .5;
+  --reflet-permis: 1;   /* 0 quand l’utilisateur demande moins de transparence ou plus de contraste */
+  --reflet-lisere: rgb(255 255 255 / .75);
+  --reflet-eclat: rgb(255 255 255 / .5);
+  --reflet-duree: 700ms;
 
   /* Profondeur : carte posée, puis élément flottant (fenêtre active, feuille, menu). */
   --ombre-carte: 0 4px 16px rgb(0 0 0 / .12);
@@ -111,6 +118,7 @@ body[data-icones="sombre"] :where(#pages) {
   --carte-opaque: #1c1c1e; --carte-verre: rgb(28 28 30 / .72);
   --tuile-active: var(--texte-principal); --sur-tuile-active: var(--fond-app);
   --commande-opaque: #2c2c2e; --commande-verre: rgb(44 44 46 / .88);
+  --reflet-lisere: rgb(255 255 255 / .24); --reflet-eclat: rgb(255 255 255 / .2);
   --voile: rgb(0 0 0 / .45);
   --ombre-carte: 0 4px 16px rgb(0 0 0 / .32);
   --ombre-flottante: 0 12px 32px rgb(0 0 0 / .48), 0 2px 6px rgb(0 0 0 / .24);
@@ -156,13 +164,21 @@ body.verre-renforce {
 @media (prefers-reduced-transparency: reduce) {
   :root, body.verre-renforce {
     --verre-voile: none; --verre-commande: none; --verre-surface: none;
-    --carte-verre: var(--carte-opaque); --commande-verre: var(--commande-opaque);
+    --carte-verre: var(--carte-opaque); --commande-verre: var(--commande-opaque); --reflet-permis: 0;
   }
 }
 body:is(.transparence-reduite, .contraste),
 body:is(.transparence-reduite, .contraste) :where(#pages) {
   --verre-voile: none; --verre-commande: none; --verre-surface: none;
-  --carte-verre: var(--carte-opaque); --commande-verre: var(--commande-opaque);
+  --carte-verre: var(--carte-opaque); --commande-verre: var(--commande-opaque); --reflet-permis: 0;
+}
+/* Navigateur sans flou d’arrière-plan : un verre translucide sans flou se lirait mal, il devient un aplat, sans reflet.
+   « :is(*, .sombre) » donne la priorité de body.sombre, qui redéclare les verres du thème sombre. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  body:is(*, .sombre), body:is(*, .sombre) :where(#pages) {
+    --verre-voile: none; --verre-commande: none; --verre-surface: none;
+    --carte-verre: var(--carte-opaque); --commande-verre: var(--commande-opaque); --reflet-permis: 0;
+  }
 }
 
 /* Styles d’icônes Transparent et Teinté : les widgets écrivent leur texte en blanc sur la teinte (style.css).
@@ -182,6 +198,7 @@ body:is(.transparence-reduite, .contraste) :where(#pages) {
     --accent-plein: ButtonText; --sur-accent-plein: ButtonFace;
     --focus: Highlight; --selection: Highlight;
     --carte-opaque: Canvas; --carte-verre: Canvas; --commande-opaque: ButtonFace; --commande-verre: ButtonFace;
+    --reflet-permis: 0;
   }
 }
 
