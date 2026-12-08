@@ -210,6 +210,77 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
   .cc-tuile :is(strong, small) { white-space: normal; overflow-wrap: break-word; }
 }
 
+/* Personnalisation (maquette validée le 8 décembre 2026) : « + » en haut à gauche, puis Rétablir, Annuler et OK en modification.
+   Commandes en verre commun (verre-reflets.css) ; cibles de 44 points réels. */
+.cc-barre { display: flex; align-items: center; gap: var(--espace-2); margin-block-end: var(--espace-3); }
+.cc-barre-fin { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--espace-2); margin-inline-start: auto; }
+.cc-barre button, .cc-fermer {
+  min-width: var(--cible-tactile, var(--cible)); min-height: var(--cible-tactile, var(--cible)); padding: 0 var(--espace-4); border: 0;
+  border-radius: var(--rayon-pilule); color: var(--texte-principal); font: inherit; font-weight: 600; cursor: pointer;
+}
+.cc-barre button[hidden] { display: none; }
+.cc-plus { display: grid; place-items: center; padding: 0; }
+.cc-barre .cc-plus { padding: 0; }
+.cc-plus svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.cc-barre .cc-ok { background: var(--accent-plein); color: var(--sur-accent-plein); }
+/* Appui long en cours : la tuile se resserre comme sous le doigt sur iPadOS. */
+.cc-tuile.cc-appui { transform: scale(.96); transition: transform var(--duree-fenetre) ease; }
+.cc-panneau { -webkit-touch-callout: none; }
+
+/* En modification : chaque tuile est un aperçu inerte dans une case qu’on déplace ; « − » en haut à gauche, poignée en bas à droite. */
+.cc-case {
+  position: relative; min-width: 0; border-radius: var(--rayon-widget); cursor: grab;
+  touch-action: none; -webkit-user-select: none; user-select: none;
+}
+.cc-case > .cc-tuile { width: 100%; height: 100%; }
+.cc-glisse, .cc-glisse * { cursor: grabbing; }
+.cc-case.cc-souleve { z-index: 2; scale: 1.05; box-shadow: var(--ombre-flottante); pointer-events: none; }
+.cc-case[data-saisie] { z-index: 1; scale: 1.03; box-shadow: var(--ombre-flottante); }
+.cc-moins, .cc-poignee {
+  position: absolute; z-index: 1; width: var(--cible-tactile, var(--cible)); height: var(--cible-tactile, var(--cible));
+  padding: 0; border: 0; display: grid; place-items: center; background: transparent; color: var(--texte-principal); cursor: pointer;
+}
+.cc-moins { inset: calc(var(--cible-tactile, var(--cible)) / -2 + 6px) auto auto calc(var(--cible-tactile, var(--cible)) / -2 + 6px); }
+.cc-moins span {
+  width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--rayon-pilule);
+  border: var(--filet) solid var(--filet-couleur); background: var(--commande-opaque); box-shadow: var(--ombre-carte);
+  font-size: 18px; font-weight: 700; line-height: 1;
+}
+/* Poignée de taille : un arc dans le coin, comme le coin d’un widget redimensionnable d’iPadOS. */
+.cc-poignee { inset: auto 0 0 auto; place-items: end; padding: 5px; }
+.cc-poignee::after {
+  content: ''; width: 14px; height: 14px;
+  border: solid var(--texte-principal); border-width: 0 3px 3px 0; border-end-end-radius: var(--rayon-commande);
+}
+/* Place pour les « − » qui débordent en haut ; à gauche, ils mordent sur la marge du panneau sans élargir la grille. */
+.cc-edition .cc-grille { padding-block-start: var(--espace-2); }
+
+/* Feuille d’ajout : par catégories, avec recherche ; elle s’ouvre au-dessus du Centre. */
+.cc-feuille {
+  width: min(420px, calc(100vw - 2 * var(--espace-4))); max-height: min(640px, calc(100dvh - 2 * var(--espace-6))); padding: var(--espace-4);
+  border: var(--filet) solid var(--filet-couleur); border-radius: var(--rayon-feuille); overflow: auto; overscroll-behavior: contain;
+  color: var(--texte-principal); background: var(--carte-opaque); box-shadow: var(--ombre-flottante); font: inherit;
+}
+.cc-feuille::backdrop { background: var(--voile); }
+.cc-feuille header { display: flex; align-items: center; justify-content: space-between; gap: var(--espace-3); margin-block-end: var(--espace-3); }
+.cc-feuille h2 { margin: 0; font-size: var(--texte-titre); }
+.cc-feuille h3 { margin: var(--espace-4) 0 var(--espace-2); font-size: var(--meta-widget); font-weight: 600; color: var(--texte-secondaire); }
+.cc-recherche {
+  width: 100%; min-height: var(--cible-tactile, var(--cible)); box-sizing: border-box; padding: 0 var(--espace-3); border: 0;
+  border-radius: var(--rayon-commande); color: var(--texte-principal); background: var(--remplissage); font: inherit; font-size: max(16px, 1em);
+}
+.cc-ligne { display: flex; align-items: center; gap: var(--espace-3); min-height: var(--cible-tactile, var(--cible)); padding-block: var(--espace-1); }
+.cc-ligne .cc-textes { flex: 1; }
+.cc-ligne strong { font-weight: 600; }
+.cc-ligne small { color: var(--texte-secondaire); font-size: var(--meta-widget); }
+.cc-ajouter {
+  min-height: var(--cible-tactile, var(--cible)); padding: 0 var(--espace-3); border: 0; border-radius: var(--rayon-pilule);
+  color: var(--accent); background: transparent; font: inherit; font-weight: 600; cursor: pointer;
+}
+.cc-ajouter:disabled { color: var(--texte-secondaire); cursor: default; }
+.cc-vide { color: var(--texte-secondaire); }
+.cc-feuille :is(button, input):focus-visible { outline: var(--focus-largeur) solid var(--focus); outline-offset: var(--focus-decalage); }
+
 /* Préférences d’accessibilité : verre remplacé par un fond plein, mouvements retirés. */
 body:is(.transparence-reduite, .contraste) #centre-controle { background: var(--fond-app); -webkit-backdrop-filter: none; backdrop-filter: none; }
 body:is(.transparence-reduite, .contraste) .cc-tuile { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -218,7 +289,7 @@ body.reduire-animations #centre-controle[open] { animation: none; }
 body.reduire-animations button.cc-tuile { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   #centre-controle[open] { animation: none; }
-  button.cc-tuile { transition: none; }
+  button.cc-tuile, .cc-tuile.cc-appui { transition: none; }
 }
 
 /* Bouton date et heure (session) : les textes de la barre d'état deviennent un vrai bouton qui ouvre le Centre de notifications,
