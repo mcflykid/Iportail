@@ -662,8 +662,10 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
   // selon le nombre de caméras affichées. Sous 200 px, la grille reprend son placement libre (le téléphone peut défiler).
   function ajusterGrilleCameras() {
     const nombre = [...grilleCameras.children].filter((tuile) => !tuile.hidden).length;
-    const bas = contenu.getBoundingClientRect().top + contenu.clientHeight - parseFloat(getComputedStyle(contenu).paddingBottom || '0');
-    const zone = bas - grilleCameras.getBoundingClientRect().top;
+    // Page réduite à l’échelle (iPad) : les positions mesurées sont ramenées en pixels CSS avant le calcul.
+    const cadre = contenu.getBoundingClientRect(), echelle = cadre.height / contenu.offsetHeight || 1;
+    const zone = contenu.clientHeight - (grilleCameras.getBoundingClientRect().top - cadre.top) / echelle
+      - parseFloat(getComputedStyle(contenu).paddingBottom || '0');
     const { colonnes, largeur, hauteur } = dispositionCameras({ nombre, largeur: grilleCameras.clientWidth, hauteur: zone });
     const ajustee = largeur >= 200;
     const valeurs = ajustee ? { '--camera-colonnes': String(colonnes), '--camera-largeur': Math.floor(largeur) + 'px',

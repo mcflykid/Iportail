@@ -86,7 +86,7 @@ export function creerAccueil({ ouvrir, choisirPiece, icone, scenes, tuiles }) {
     })]));
     joursGraphique.replaceChildren(...serie.map(({ jour }) => el('span', { texte: jour })));
     graphique.setAttribute('aria-label', mesures.length
-      ? 'Consommation quotidienne : ' + serie.map(({ jour, wh }) => `le ${jour}, ${wh === null ? 'relevé absent' : kwh.format(wh / 1000) + ' kWh'}`).join(' ; ')
+      ? 'Consommation quotidienne : ' + serie.map(({ jour, wh }) => `${jour} ${wh === null ? 'relevé absent' : kwh.format(wh / 1000) + ' kWh'}`).join(' ; ')
       : 'Aucun relevé');
     graphique.parentElement.hidden = !mesures.length;
     videEnergie.hidden = mesures.length > 0;

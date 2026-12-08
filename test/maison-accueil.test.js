@@ -111,7 +111,7 @@ test('la série des sept derniers jours conserve les relevés absents', () => {
   assert.equal(serie.length, 7);
   assert.deepEqual(serie.map((j) => j.date), ['2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30']);
   assert.deepEqual(serie.map((j) => j.wh), [9000, null, 12_000, null, null, null, 13_135]);
-  assert.equal(serie[0].jour, '24');
+  assert.equal(serie[0].jour, 'mar.');
   assert.deepEqual(serieAccueil(null, MAINTENANT), []);
   assert.deepEqual(serieAccueil({ jours: [], alerte: 'indisponible' }, MAINTENANT), []);
 });

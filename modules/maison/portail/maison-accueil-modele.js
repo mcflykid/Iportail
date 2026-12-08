@@ -6,6 +6,7 @@ const paris = { timeZone: 'Europe/Paris' };
 const jourParis = new Intl.DateTimeFormat('fr-CA', { ...paris, year: 'numeric', month: '2-digit', day: '2-digit' });
 const heureParis = new Intl.DateTimeFormat('fr-FR', { ...paris, hour: '2-digit', minute: '2-digit' });
 const dateCourte = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const jourSemaine = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', timeZone: 'UTC' });
 const kwh = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const JOUR = 86_400_000;
 
@@ -106,5 +107,5 @@ export function derniersEvenements(evenements, nombre = 3) {
 export function serieAccueil(enedis, maintenant = Date.now()) {
   if (!enedis || enedis.alerte || !Array.isArray(enedis.jours) || !enedis.jours.length) return [];
   return periodeCompteur(enedis.jours, jourParis.format(maintenant), 'semaine')
-    .map(({ date, wh }) => ({ date, wh, jour: String(Number(date.slice(8))) }));
+    .map(({ date, wh }) => ({ date, wh, jour: jourSemaine.format(Date.parse(date + 'T12:00:00Z')) }));
 }

@@ -557,6 +557,7 @@ body:is(.transparence-reduite, .contraste) .maison-fenetre .maison-onglets { bac
 .maison-capsule[data-vue="Appareils"] { --teinte: var(--accent); }
 .maison-capsule-texte { display: grid; min-width: 0; line-height: 1.25; }
 .maison-capsule-texte strong { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maison-accueil-piece .maison-capsule-texte strong { white-space: normal; overflow-wrap: anywhere; }
 .maison-capsule-texte small { font-size: 12.5px; color: var(--texte-secondaire); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .maison-capsule .maison-capsule-texte small { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
 .maison-capsule.alerte small, .maison-accueil-piece.alerte small { color: var(--erreur); font-weight: 600; }
@@ -600,3 +601,7 @@ body.transparence-reduite .maison-accueil :is(.maison-capsule, .maison-accueil-p
 @media (prefers-reduced-transparency: reduce) {
   .maison-accueil :is(.maison-capsule, .maison-accueil-piece) { backdrop-filter: none; background: var(--surface); }
 }
+
+/* Réglages de Maison : un seul « Enregistrer », toujours visible en pied de feuille. */
+.maison-feuille-pied { display: flex; flex: none; justify-content: flex-end; padding: 10px 16px; border-block-start: 1px solid var(--filet-couleur); }
+.maison-feuille-pied .maison-enregistrer:disabled { opacity: .45; cursor: default; }

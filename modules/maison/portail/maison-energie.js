@@ -162,6 +162,7 @@ function barresLinky(serie, { formater = kwh, graduation = graduationKwh, legend
   const maximum = Math.max(0, ...mesures.map((x) => x.valeur));
   const max = plafondGraphique(maximum, formater === kwh ? 100 : 10);
   const pas = 100 / serie.length;
+  const largeur = Math.min(pas * .7, 10);   // un relevé unique ne remplit pas tout le graphique
   const total = mesures.reduce((somme, point) => somme + point.valeur, 0);
   const moyenne = total / mesures.length;
   const repere = svg('line', { class: 'energie-trace energie-repere-puissance', y1: 2, y2: 40 });
@@ -172,7 +173,7 @@ function barresLinky(serie, { formater = kwh, graduation = graduationKwh, legend
       if (!Number.isFinite(valeur)) return [svg('line', { class: 'energie-barre-absente',
         x1: (i + .34) * pas, x2: (i + .66) * pas, y1: 39, y2: 39 })];
       const hauteur = valeur > 0 ? 38 * valeur / max : .45;
-      return [svg('rect', { x: (i + .15) * pas, y: 40 - hauteur, width: pas * .7, height: hauteur,
+      return [svg('rect', { x: (i + .5) * pas - largeur / 2, y: 40 - hauteur, width: largeur, height: hauteur,
         class: i === serie.length - 1 ? 'dernier' : '' }, svg('title', { texte: nom + ' · ' + formater(valeur) }))];
     }),
     svg('line', { class: 'energie-moyenne', x1: 0, x2: 100, y1: yMoyen, y2: yMoyen }), repere);
