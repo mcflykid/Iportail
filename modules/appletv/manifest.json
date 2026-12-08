@@ -8,12 +8,12 @@
   "description": "Télécommande et état de l’Apple TV du réseau local.",
   "prerequis": [
     "Apple TV sur le même réseau",
-    "Jumelage à effectuer dans l’app"
+    "Adresse et jumelage à renseigner sur cette fiche"
   ],
   "widgets": [
     "Apple TV"
   ],
-  "sousTitre": "Le média en cours et la télécommande",
+  "sousTitre": "La télécommande, depuis le centre de contrôle",
   "donnees": [
     "Appareils associés et média en cours"
   ],

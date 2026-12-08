@@ -493,7 +493,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
         if (cle === 'verrou') return verrouiller ? tuileLien({ cle, taille, titre: 'Verrouiller', sousTitre: 'Le portail', dessin: 'cadenas',
           etiquette: 'Verrouiller le portail', action: verrouiller }) : null;
         // Télécommande : la feuille vérifie elle-même la session ; le serveur contrôle chaque commande.
-        if (cle === 'telecommande') return tuileLien({ cle, taille, titre: 'Apple TV', sousTitre: 'Télécommande', dessin: 'telecommande',
+        if (cle === 'telecommande') return tuileLien({ cle, taille, titre: 'Apple TV', sousTitre: 'Ouvrir', dessin: 'telecommande',
           etiquette: 'Ouvrir la télécommande Apple TV', action: () => ouvrirTelecommande('appletv') });
         return tuileLien({ cle, taille, titre: 'Réglages', sousTitre: 'Ouvrir', dessin: 'reglage', etiquette: 'Ouvrir Réglages', action: ouvrirReglages });
       });

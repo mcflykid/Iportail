@@ -1,5 +1,6 @@
 // Catalogue partagé par Réglages et l’App Store : fiches et administration des modules de l’image.
 // Le serveur reste la source de vérité : l’écran n’annonce un résultat qu’après la réponse confirmée de l’opération.
+import { SANS_ICONE } from '/app/modules-apps.js';
 import { el } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { APPS_SOURCES } from '/app/apps-sources-modele.js';
@@ -223,7 +224,7 @@ export function creerCatalogue({ ligne, groupe, rafraichir, ouvrirPlacement, fer
       blocs.push(repli('Informations complémentaires', groupe('Informations', informations),
         groupe('Données et accès réseau', donnees), prerequis, dependances, dependants));
     } else blocs.push(prerequis, dependances, dependants);
-    if (raccourcis && (e.installee || placee)) {
+    if (raccourcis && !SANS_ICONE.has(id) && (e.installee || placee)) {
       blocs.push(groupe('Affichage', [placee
         ? ligne({ titre: 'Raccourcis', sousTitre: 'Accueil, Dock et bibliothèque', chevron: true, destination: 'placement', onclick: () => ouvrirPlacement(id) })
         : ligne({ titre: 'Raccourcis', valeur: 'Bibliothèque d’apps' })],
