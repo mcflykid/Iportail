@@ -17,7 +17,7 @@ test('la carte Serveur ne lit ni le NAS ni la box, même configurés', async () 
   try {
     const carte = await creerCarteNexus({ SUPERVISION_RACINE: racine, DISQUES_SYS: racine,
       SYNOLOGY_URL: 'https://nas.example.test:5001', FREEBOX_URL: 'http://box.example.test' })();
-    assert.doesNotMatch(JSON.stringify(carte), /synology|freebox|nas\./i);
+    assert.doesNotMatch(JSON.stringify(carte), /synology|freebox|\bnas\b/i);
     assert.deepEqual([carte.volumes, carte.disques], [[], []]);
   } finally { await rm(racine, { recursive: true, force: true }); }
 });
