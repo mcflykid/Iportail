@@ -24,7 +24,9 @@ export function creerTuileLampe({ lampe, file, bloquee, basculer, ouvrir, surAct
     const courant = file.etat();
     const injoignable = courant.etat === 'indisponible';
     const attente = enAttente();
-    for (const [classe, present] of [['etat-on', courant.etat === 'on'], ['etat-indisponible', injoignable], ['envoi', attente]]) {
+    for (const [classe, present] of [['etat-on', courant.etat === 'on'], 
+      // Tuile allumée : fond opaque, donc reflet sans flou (WebKit la peindrait au mauvais endroit en défilant).
+      ['reflet-seul', courant.etat === 'on'], ['etat-indisponible', injoignable], ['envoi', attente]]) {
       bouton.classList.toggle(classe, present);
     }
     bouton.disabled = bloquee();
