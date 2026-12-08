@@ -151,14 +151,7 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
 .cc-piece:disabled { cursor: default; }
 .cc-piece:disabled:not([data-etat="indisponible"]) { opacity: .62; cursor: progress; }
 
-/* Scènes 2×1 : deux boutons. */
-.cc-scenes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--espace-2); padding: var(--espace-2); }
-.cc-scene {
-  min-width: 0; min-height: var(--cible-tactile, var(--cible)); padding: var(--espace-2); border: 0; border-radius: var(--rayon-groupe);
-  display: grid; align-content: center; justify-items: start; gap: var(--espace-1); text-align: start;
-  color: var(--texte-principal); font: inherit; background: var(--remplissage); cursor: pointer;
-}
-.cc-scene strong { white-space: normal; line-height: 1.15; }
+/* Scènes : tuiles 1×1 ordinaires ; sans lumières reliées, elles restent visibles mais inactives. */
 .cc-scene:disabled { opacity: .55; cursor: default; }
 
 /* Lecture en cours 2×2 : affichage seul (aucun bouton). Affiche, titre sur deux lignes, source, progression. */

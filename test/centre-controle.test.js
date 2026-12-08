@@ -37,7 +37,7 @@ test('les tuiles suivent les modules actifs, dans l’ordre fixe de la maquette'
   const tous = () => true;
   // Tuile Notifications retirée à l'étape 2 : le Centre de notifications s'ouvre par son geste, la touche N et le bouton date et heure.
   assert.deepEqual(tuilesActives(tous).map((t) => t.cle),
-    ['reseau', 'lecture', 'maison', 'theme', 'verrou', 'silence', 'reglages', 'telecommande', 'imprimante', 'scenes']);
+    ['reseau', 'lecture', 'maison', 'theme', 'verrou', 'silence', 'reglages', 'telecommande', 'imprimante', 'soiree', 'eteindre']);
   assert.ok(!tuilesActives((id) => id !== 'appletv').some((t) => t.cle === 'telecommande'), 'sans le module Apple TV, aucune tuile');
   assert.deepEqual(tuilesActives((id) => id !== 'maison' && id !== 'atelier3d').map((t) => t.cle), ['reseau', 'lecture', 'theme', 'verrou', 'silence', 'reglages', 'telecommande']);
   assert.deepEqual(tuilesActives(tous)[0].ronds, ['vpn', 'freebox', 'wifi', 'internet']);

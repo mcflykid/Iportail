@@ -95,14 +95,15 @@ export function tuilesActives(moduleDisponible, { lecture = true } = {}) {
     { cle: 'theme', taille: '1x1' }, { cle: 'verrou', taille: '1x1' }, { cle: 'silence', taille: '2x1' }, { cle: 'reglages', taille: '1x1' },
     moduleDisponible('appletv') ? { cle: 'telecommande', taille: '1x1' } : null,
     moduleDisponible('atelier3d') ? { cle: 'imprimante', taille: '2x1' } : null,
-    maison ? { cle: 'scenes', taille: '2x1' } : null,
+    // Scènes : deux tuiles 1×1 de même gabarit que Thème ou Réglages, sans boutons imbriqués dans une carte.
+    ...(maison ? [{ cle: 'soiree', taille: '1x1' }, { cle: 'eteindre', taille: '1x1' }] : []),
   ].filter(Boolean);
 }
 
 // Grille sans trou : tant que la dernière rangée n'est pas pleine, une tuile courte s'élargit (1×1 en 2×1, puis 2×1
 // en 4×1), en commençant par la fin. Les tuiles qui gardent leur forme (pièces, scènes, ronds) ne bougent pas.
 const ELARGIES = { '1x1': '2x1', '2x1': '4x1' };
-const ELARGISSABLES = new Set(['theme', 'verrou', 'reglages', 'silence', 'telecommande', 'imprimante']);
+const ELARGISSABLES = new Set(['theme', 'verrou', 'reglages', 'silence', 'telecommande', 'imprimante', 'soiree', 'eteindre']);
 export function equilibrerTuiles(tuiles, colonnes = 4) {
   const resultat = tuiles.map((t) => ({ ...t }));
   const cases = (t) => Number(t.taille[0]) * Number(t.taille[2]);
@@ -351,23 +352,21 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       return section;
     }
 
-    // Scènes favorites de l'app Maison (aucune nouvelle capacité côté serveur).
-    function tuileScenes() {
+    // Scènes favorites de l'app Maison (aucune nouvelle capacité côté serveur) : une tuile par scène.
+    function tuileScene(id, nom, dessin) {
       const lampes = lampesMaison();
-      const bouton = (id, nom, dessin) => el('button', { type: 'button', classe: 'cc-scene', 'data-scene': id, disabled: !lampes,
+      return el('button', { type: 'button', classe: 'cc-tuile cc-1x1 cc-scene', 'data-tuile': id, disabled: !lampes,
         'aria-label': lampes ? `Scène ${nom}` : `Scène ${nom}, indisponible`,
         onclick: () => !occupe && commanderLampes(planScene(id, lampes.filter((l) => !l.groupe && !l.sansCommande)).map(({ lampe, action, valeur }) =>
           ({ lampe, action: action === 'basculer' ? (lampe.etat === 'on' ? 'eteindre' : 'allumer') : action, valeur })), nom) },
-      el('span', {}, icone(dessin)), el('strong', { texte: nom }));
-      return el('section', { classe: 'cc-tuile cc-2x1 cc-scenes', 'data-tuile': 'scenes', 'aria-label': 'Scènes' },
-        bouton('soiree', 'Soirée', 'scene'), bouton('eteindre', 'Tout éteindre', 'eteindre'));
+      el('span', { classe: 'cc-pastille' }, icone(dessin)), textes(nom, 'Scène'));
     }
 
     // Sélecteur stable d'une commande du panneau : sa tuile, puis la pièce, la scène ou le rond qu'elle porte.
     function cleFocus(element) {
       const tuile = element.closest('[data-tuile]')?.dataset.tuile;
       if (!tuile || !/^[a-z]+$/.test(tuile)) return null;
-      const interne = [['piece', element.dataset.piece], ['scene', element.dataset.scene], ['rond', element.dataset.rond], ['tete', element.dataset.tete]].find(([, v]) => v);
+      const interne = [['piece', element.dataset.piece], ['rond', element.dataset.rond], ['tete', element.dataset.tete]].find(([, v]) => v);
       return `[data-tuile="${tuile}"]` + (interne ? ` [data-${interne[0]}="${CSS.escape(interne[1])}"]` : '');
     }
 
@@ -418,7 +417,8 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       const tuiles = grille.tuiles.map(({ cle, taille, ronds }) => {
         if (cle === 'reseau') return tuileReseau(ronds);
         if (cle === 'maison') return tuileMaison();
-        if (cle === 'scenes') return tuileScenes();
+        if (cle === 'soiree') return tuileScene('soiree', 'Soirée', 'scene');
+        if (cle === 'eteindre') return tuileScene('eteindre', 'Tout éteindre', 'eteindre');
         if (cle === 'lecture') return tuileLecture(taille);
         if (cle === 'imprimante') return tuileImprimante(taille);
         if (cle === 'theme') {
