@@ -111,6 +111,8 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     const jeu = element.type === 'jeu';
     const infos = el('dl', { classe: 'xbox-liste xbox-liste-infos' },
       element.score !== null ? el('div', {}, el('dt', { texte: jeu ? 'Gamerscore gagné' : 'Gamerscore obtenu' }), el('dd', {}, gamerscore(element.score))) : null,
+      jeu && element.total ? el('div', {}, el('dt', { texte: 'Gamerscore du jeu' }), el('dd', {}, gamerscore(element.total))) : null,
+      jeu && element.succes != null ? el('div', {}, el('dt', { texte: 'Succès débloqués' }), el('dd', { texte: nombres.format(element.succes) })) : null,
       element.date ? el('div', {}, el('dt', { texte: jeu ? 'Dernière partie' : 'Débloqué le' }), el('dd', { texte: quand(element.date, jourLong) })) : null);
     return el('article', { classe: 'xbox-detail', 'data-type': element.type },
       vignette(element.imageId, 'xbox-detail-image', jeu ? 'manette' : 'coupe'),

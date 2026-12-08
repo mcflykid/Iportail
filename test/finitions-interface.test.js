@@ -33,3 +33,10 @@ test('la météo horaire suit le temps actuel puis le lever et le coucher du sol
   assert.deepEqual(cielHoraire(m, { h: 17, code: 0 }, 3), [0, false]);
   assert.equal(faitJour(12, undefined, undefined), true);
 });
+
+test('la fiche d’un jeu Xbox garde le total, les succès et la date quand ils sont fournis', async () => {
+  const { lireProfil } = await import('../modules/xbox/portail/xbox-modele.js');
+  const [jeu] = lireProfil({ valeurs: [{ libelle: 'Jeux récents',
+    valeur: [{ titre: 'Circuit nocturne', score: 440, total: 1000, succes: 12, date: '2026-11-29T20:10:00Z' }] }] }).jeux;
+  assert.deepEqual([jeu.total, jeu.succes, jeu.date], [1000, 12, '2026-11-29T20:10:00.000Z']);
+});

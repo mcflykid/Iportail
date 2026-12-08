@@ -21,7 +21,9 @@ function elements(liste, type) {
   return liste.slice(0, 8).flatMap((e) => {
     const titre = texte(e?.titre, 160);
     if (!titre) return [];
-    return [{ titre, score: entier(e.score), date: date(e.date), imageId: image(e.imageId), type }];
+    return [{ titre, score: entier(e.score), date: date(e.date), imageId: image(e.imageId), type,
+      // Détail propre aux jeux, présent seulement quand Xbox le communique.
+      ...Object.fromEntries(['total', 'succes'].flatMap((c) => type === 'jeu' && entier(e[c]) !== null ? [[c, e[c]]] : [])) }];
   });
 }
 

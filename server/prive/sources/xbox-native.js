@@ -231,7 +231,9 @@ export function creerXboxNatif(env, coffre, appeler = fetch, horloge = Date.now,
     }
     const jeux = titres.filter((jeu) => texte(jeu?.name) && jeu.type !== 'App' && jeu.titleHistory?.visible !== false)
       .sort((a, b) => (dateConsole(b.titleHistory?.lastTimePlayed) ?? '').localeCompare(dateConsole(a.titleHistory?.lastTimePlayed) ?? ''))
-      .slice(0, 3).map((jeu) => ({ titre: texte(jeu.name), score: nombre(jeu.achievement?.currentGamerscore), imageId: imageJeu(jeu) }));
+      .slice(0, 3).map((jeu) => ({ titre: texte(jeu.name), score: nombre(jeu.achievement?.currentGamerscore), imageId: imageJeu(jeu),
+        total: nombre(jeu.achievement?.totalGamerscore), succes: nombre(jeu.achievement?.currentAchievements),
+        date: dateConsole(jeu.titleHistory?.lastTimePlayed) }));
     const realisations = listeConsole(succes.valeur?.achievements).slice(0, 8).flatMap((item) => {
       const date = dateConsole(item?.progression?.timeUnlocked);
       const titre = texte(item?.name);
