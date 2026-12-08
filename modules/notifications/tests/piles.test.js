@@ -93,7 +93,7 @@ test('une pile se déplie dans l’ordre, se replie et rend le focus', async (t)
 
 test('le menu respecte la sécurité et n’écrit jamais « null »', async (t) => {
   const sansDiscord = entree(5, 'Sans Discord', { source: 'anycubic', nomSource: 'Anycubic', discordDisponible: false });
-  const { classe, elements, bouton } = await monter(t, [securite, sansDiscord, entree(1, 'Ordinaire')]);
+  const { classe, bouton } = await monter(t, [securite, sansDiscord, entree(1, 'Ordinaire')]);
   const menuDe = (titre) => { classe('notif-plus').find((e) => e.getAttribute('aria-label') === 'Actions : ' + titre).click(); return classe('notif-menu')[0]; };
   const roles = (menu) => [...menu.parcourir()].filter((e) => e.getAttribute('role') === 'menuitem').map((e) => e.textContent);
   assert.deepEqual(roles(menuDe('Connexion refusée')), ['Ouvrir le Journal']);
