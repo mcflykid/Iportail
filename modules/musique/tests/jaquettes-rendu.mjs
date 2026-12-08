@@ -3,7 +3,8 @@
 // Safari ignore loading="lazy" dans une liste qui défile : l’app demandait des centaines de jaquettes d’un coup, saturait les
 // connexions du navigateur et laissait un artiste sans album bloqué sur « Lecture des albums… ». Vérifie, connecté puis en
 // visiteur : peu de jaquettes à l’ouverture, jamais plus de 4 chez Plex à la fois, la suite au défilement, et « Aucun album »
-// sans attente. Données fictives seulement.
+// sans attente. En visiteur, un défilement lent de toute la liste ne prend jamais plus de 400 jaquettes : le plafond public
+// (600 requêtes par adresse et par 10 minutes) laisse toujours de quoi ouvrir un artiste et écouter. Données fictives seulement.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
@@ -27,6 +28,8 @@ try {
   application.admin.listen(0, '127.0.0.1');
   await once(application.admin, 'listening');
   const origine = 'http://127.0.0.1:' + application.admin.address().port;
+  // Les visiteurs des deux moteurs partagent l’adresse 127.0.0.1 : le long défilement n’est fait qu’une fois.
+  let budgetVerifie = false;
   const moteurs = process.env.MOTEURS === 'chromium' ? [chromium] : process.env.MOTEURS === 'webkit' ? [webkit] : [chromium, webkit];
   for (const moteur of moteurs) {
     const navigateur = await moteur.launch();
@@ -41,7 +44,9 @@ try {
           const erreurs = [];
           page.on('pageerror', (e) => erreurs.push(e.message));
           let demandees = 0;
+          let refus = 0;
           page.on('request', (r) => { if (r.url().includes('/images/')) demandees++; });
+          page.on('response', (r) => { if (r.status() === 429) refus++; });
           await page.goto(origine + (visiteur ? '/' : '/admin/'));
           const fenetre = page.locator('.musique-fenetre[open]');
           await page.waitForFunction(() => document.readyState === 'complete');
@@ -68,8 +73,25 @@ try {
           }, null, { timeout: 10_000 });
           assert.ok(demandees < 200, `${etiquette} : ${demandees} jaquettes après défilement`);
           assert.ok(plex.images.maximum <= 4, `${etiquette} : ${plex.images.maximum} jaquettes simultanées chez Plex`);
+          let budget = '';
+          if (visiteur && !budgetVerifie) {
+            budgetVerifie = true;
+            // Lecture lente de toute la liste, du haut vers le bas : chaque écran reste affiché le temps de ses jaquettes.
+            const liste = fenetre.locator('.mus-artistes');
+            await liste.evaluate((l) => { l.scrollTop = 0; });
+            while (!(await liste.evaluate((l) => { l.scrollBy(0, l.clientHeight); return l.scrollTop + l.clientHeight >= l.scrollHeight - 2; }))) {
+              await page.waitForTimeout(800);
+            }
+            await page.waitForTimeout(1500);
+            assert.ok(demandees >= 380 && demandees <= 400, `${etiquette} : ${demandees} jaquettes pour toute la liste (budget de 400)`);
+            assert.equal(refus, 0, `${etiquette} : requêtes publiques refusées après un long défilement`);
+            // Le plafond public n’est pas atteint : ouvrir un artiste répond encore aussitôt.
+            await fenetre.getByRole('button', { name: 'Les Lucioles Fictives' }).click();
+            await fenetre.locator('.mus-titres button').first().waitFor({ timeout: 5000 });
+            budget = `, ${demandees} pour toute la liste sans refus`;
+          }
           assert.deepEqual(erreurs, [], `${etiquette} : erreurs de page`);
-          console.log(`ok ${etiquette} : ${ouverture} jaquettes à l’ouverture, ${demandees} après défilement, « Aucun album » en ${attente} ms`);
+          console.log(`ok ${etiquette} : ${ouverture} jaquettes à l’ouverture, ${demandees} après défilement, « Aucun album » en ${attente} ms${budget}`);
         } finally { await contexte.close(); }
       }
     } finally { await navigateur.close(); }

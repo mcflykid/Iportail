@@ -16,6 +16,21 @@ const FEUILLE = '/app/modules/musique/musique.css';
 const ROUTE = 'prive/musique/';
 const JAQUETTES = 4;          // jaquettes demandées en même temps : le reste des connexions sert aux listes et au son
 const DELAI = 15_000;         // une liste qui ne répond pas devient une erreur avec « Réessayer », jamais une attente sans fin
+const ARRET_JAQUETTES = 150;  // une jaquette n’est demandée qu’une fois la liste arrêtée sur elle, pas au passage
+// Visiteur : le portail compte toutes ses requêtes publiques (600 par adresse et par 10 minutes). Les jaquettes n’en
+// prennent jamais plus de 400 : un long défilement ne bloque ni les listes ni le son. Une jaquette déjà reçue revient
+// du cache du navigateur (un jour) et ne compte pas.
+const BUDGET_JAQUETTES = { max: 400, fenetre: 10 * 60_000 };
+const jaquettesDemandees = [];   // instants des demandes publiques de la fenêtre glissante
+const jaquettesRecues = new Set();
+function reserverJaquette(adresse) {
+  if (jaquettesRecues.has(adresse)) return 0;
+  const maintenant = Date.now();
+  while (jaquettesDemandees.length && maintenant - jaquettesDemandees[0] >= BUDGET_JAQUETTES.fenetre) jaquettesDemandees.shift();
+  if (jaquettesDemandees.length >= BUDGET_JAQUETTES.max) return jaquettesDemandees[0] + BUDGET_JAQUETTES.fenetre - maintenant;
+  jaquettesDemandees.push(maintenant);
+  return 0;
+}
 // Pictogrammes Iportail : un trait de 2 px, bouts arrondis.
 const TRACES = {
   note: ['M9 18V5l12-2v13', 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
@@ -185,17 +200,22 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   // Jaquettes : demandées seulement une fois visibles, et JAQUETTES à la fois au plus. Safari ignore loading="lazy"
   // dans une liste qui défile : sans cette file, il demandait toute la bibliothèque d’un coup, saturait les connexions du
   // navigateur et bloquait la lecture des albums derrière des centaines d’images.
+  // Visiteur : budget de jaquettes partagé par toutes les ouvertures de l’app (voir BUDGET_JAQUETTES) ; une fois épuisé,
+  // les jaquettes visibles attendent qu’une place se libère.
   const enAttente = new Set();
-  let enCours = 0;
+  let enCours = 0, reprise = null;
   const lancerJaquettes = () => {
+    reprise = null;
     for (const img of enAttente) {
       if (enCours >= JAQUETTES) return;
+      if (!img.isConnected) { enAttente.delete(img); observateur.unobserve(img); continue; }
+      const attente = prive ? 0 : reserverJaquette(img.dataset.src);
+      if (attente) { reprise = setTimeout(lancerJaquettes, attente); return; }
       enAttente.delete(img);
       observateur.unobserve(img);
-      if (!img.isConnected) continue;
       enCours++;
       const fin = () => { enCours--; lancerJaquettes(); };
-      img.addEventListener('load', fin, { once: true });
+      img.addEventListener('load', () => { jaquettesRecues.add(img.dataset.src); fin(); }, { once: true });
       img.addEventListener('error', fin, { once: true });
       img.src = img.dataset.src;
     }
@@ -204,7 +224,8 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     for (const { target, isIntersecting } of entrees) {
       if (isIntersecting) enAttente.add(target); else enAttente.delete(target);
     }
-    lancerJaquettes();
+    clearTimeout(reprise);
+    reprise = setTimeout(lancerJaquettes, ARRET_JAQUETTES);
   });
   const image = (id, present, classe, alt = '') => {
     const repli = el('span', { classe: classe + ' mus-repli', 'aria-hidden': 'true' }, picto('note'));
@@ -503,6 +524,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     revision++;
     observateur.disconnect();
     enAttente.clear();
+    clearTimeout(reprise);
     if (lecteur.vue === vue) lecteur.vue = null;
     dialogue.remove();
   }, { once: true });
