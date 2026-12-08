@@ -107,6 +107,10 @@
   row-gap: .25rem;
 }
 .atelier3d-reglages-grille details.atelier3d-carte { margin: 0; padding: 1rem; }
+/* « Avancé » occupe toute la largeur sous l’imprimante et le compte ; sa grille reprend celle des Réglages. */
+.atelier3d-contenu .atelier3d-avance { grid-column: 1 / -1; padding: 0; border: 0; background: none; }
+.atelier3d-avance > summary { padding: .6rem 1rem; margin: 0; color: var(--atelier3d-accent); font-weight: 600; }
+.atelier3d-avance[open] > summary { margin-block-end: .5rem; }
 .atelier3d-reglages-grille summary { margin: -.6rem 0; min-block-size: 2.75rem; box-sizing: border-box; }
 .atelier3d-reglages-grille p + :is(label, button, p, form),
 .atelier3d-reglages-grille :is(label, button) + p { margin-block-start: .65rem; }

@@ -558,14 +558,28 @@ try {
         const bouton = page.getByRole('button', { name: 'Réglages', exact: true });
         await activer(bouton);
         const reglages = page.getByRole('region', { name: 'Réglages', exact: true });
+        await reglages.getByText('Compte associé.').or(reglages.getByText('Aucun compte associé.')).first().waitFor();
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'atelier3d-titre-reglages');
+        // En surface : l’imprimante, la ligne de connexion et le compte ; la technique est repliée dans « Avancé ».
+        const grille = reglages.locator('.atelier3d-reglages-grille').first();
+        const hauts = await grille.locator(':scope > *').evaluateAll(noeuds => noeuds.map(n => {
+          const { x, y, right } = n.getBoundingClientRect();
+          return { x, y, right };
+        }));
+        assert.equal(hauts.length, 3);
+        if (width >= 1000) assert.equal(hauts[0].y, hauts[1].y);
+        await reglages.getByText(/^Connexion : /).waitFor();
+        const avance = reglages.locator('details.atelier3d-avance');
+        assert.equal(await avance.evaluate(n => n.open), false);
+        await activer(reglages.getByRole('button', { name: 'Voir le détail', exact: true }));
+        assert.equal(await avance.evaluate(n => n.open), true);
+        assert.equal(await avance.locator('summary').evaluate(n => n === document.activeElement), true);
         await reglages.getByText('iPortail 0.2.23').waitFor();
         const blocConnexion = reglages.getByRole('heading', { name: 'Connexion et suivi' }).locator('..');
         await blocConnexion.getByText('Broker MQTT', { exact: true }).waitFor();
         await blocConnexion.getByText('État inconnu', { exact: true }).waitFor();
-        assert.equal(await page.evaluate(() => document.activeElement.id), 'atelier3d-titre-reglages');
         assert.equal(await reglages.getByText('Dernière actualisation', { exact: true }).locator('..').locator('time').first().getAttribute('datetime'), recent);
-        const grille = reglages.locator('.atelier3d-reglages-grille');
-        const rects = await grille.locator(':scope > *').evaluateAll(noeuds => noeuds.map(n => {
+        const rects = await avance.locator('.atelier3d-reglages-grille > *').evaluateAll(noeuds => noeuds.map(n => {
           const { x, y, right } = n.getBoundingClientRect();
           return { x, y, right };
         }));
@@ -844,13 +858,11 @@ try {
         await activer(boutonPause);
         await activer(confirmation.getByRole('button', { name: 'Confirmer la pause' }));
         await page.getByText('Demande de pause reçue par Anycubic.', { exact: true }).waitFor();
-        await activer(page.getByText('Journal des commandes', { exact: true }));
-        await page.getByText('Pause · Reçue par Anycubic', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 2);
         await activer(page.getByRole('button', { name: 'Reprendre', exact: true }));
         await activer(page.getByRole('dialog', { name: 'Reprendre l’impression ?' })
           .getByRole('button', { name: 'Confirmer la reprise' }));
-        await page.getByText('Reprise · Reçue par Anycubic', { exact: true }).waitFor();
+        await page.getByText('Demande de reprise reçue par Anycubic.', { exact: true }).waitFor();
         await activer(page.getByRole('button', { name: 'Arrêter', exact: true }));
         const arret = page.getByRole('dialog', { name: 'Arrêter l’impression ?' });
         await arret.getByText('Kobra S1 · 1', { exact: true }).waitFor();
@@ -867,9 +879,16 @@ try {
         await saisieArret.fill('ARRÊTER');
         assert.equal(await confirmerArret.isEnabled(), true);
         await saisieArret.press('Enter');
-        await page.getByText('Arrêt · Reçue par Anycubic', { exact: true }).waitFor();
+        await page.getByText('Demande de fin d’impression reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantArret + 1);
         await boutonPause.waitFor({ state: 'hidden' });
+        // Le journal des commandes est rangé dans Réglages › Avancé.
+        await activer(page.getByRole('button', { name: 'Réglages', exact: true }));
+        const avanceJournal = page.getByRole('region', { name: 'Réglages', exact: true }).locator('details.atelier3d-avance');
+        if (!await avanceJournal.evaluate(n => n.open)) await activer(avanceJournal.locator('summary'));
+        await activer(page.getByText('Journal des commandes', { exact: true }));
+        for (const ligne of ['Pause', 'Reprise', 'Arrêt']) await page.getByText(ligne + ' · Reçue par Anycubic', { exact: true }).waitFor();
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));
         phaseCommande = 'au_repos';
         await activer(page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true }));
         await suivi.getByText('Au repos', { exact: true }).waitFor();

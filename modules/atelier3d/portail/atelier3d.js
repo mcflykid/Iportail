@@ -539,7 +539,7 @@ export function ouvrirApp({ source, autorise }) {
     'aria-pressed': 'false', 'aria-controls': 'atelier3d-suivi' });
   const zoneThermique = el('div', { classe: 'atelier3d-zone-thermique' });
   const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' },
-    el('div', { classe: 'atelier3d-colonne atelier3d-colonne-camera' }, tuileCamera, zoneChronologie, zoneThermique, journal,
+    el('div', { classe: 'atelier3d-colonne atelier3d-colonne-camera' }, tuileCamera, zoneChronologie, zoneThermique,
       el('div', { classe: 'atelier3d-pied' }, statut, boutonProvenance)),
     colonneMachine, colonneAce);
   const suivi = el('div', { id: 'atelier3d-suivi' }, suiviCertificats, alerteMachine, alertesThermiques.element,
@@ -709,15 +709,27 @@ export function ouvrirApp({ source, autorise }) {
   const diagnostic = creerDiagnostic(() => dernier?.imprimante ?? null, () => visible && autorise());
   const micrologiciel = creerMicrologiciel(() => dernier?.imprimante ?? null, () => visible && autorise());
   const renommage = creerRenommage(() => dernier?.imprimante ?? null, () => visible && autorise(), () => void charger());
+  // En surface : l’imprimante, une ligne d’état de la connexion et le compte. La technique est repliée dans « Avancé ».
+  const resumeConnexion = el('p', { role: 'status', texte: 'Connexion : vérification…' });
+  const voirAvance = el('button', { type: 'button', texte: 'Voir le détail' });
+  journal.classList.add('atelier3d-carte');
+  const avance = el('details', { classe: 'atelier3d-avance' }, el('summary', { texte: 'Avancé' }),
+    el('div', { classe: 'atelier3d-reglages-grille' },
+      section('Connexion et suivi', connexion, etapesConnexion, diagnostic.bouton),
+      section('Dernière actualisation', actualisation, dateLecture, actualiser),
+      section('Certificats MQTT', etatCertificats, boutonCertificats),
+      section('Micrologiciel', micrologiciel.bouton),
+      section('Version', numeroVersion),
+      journal));
+  voirAvance.addEventListener('click', () => {
+    avance.open = true;
+    avance.querySelector('summary').focus();
+  });
   const reglages = el('section', { id: 'atelier3d-reglages', 'aria-labelledby': titreReglages.id, hidden: true },
     titreReglages, el('div', { classe: 'atelier3d-reglages-grille' },
-      section('Connexion et suivi', connexion, etapesConnexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection,
-        renommage.bouton, diagnostic.bouton),
-      compte,
-      section('Micrologiciel', micrologiciel.bouton),
-      section('Dernière actualisation', actualisation, dateLecture, actualiser),
-      section('Version', numeroVersion),
-      section('Certificats MQTT', etatCertificats, boutonCertificats)));
+      section('Imprimante', resumeConnexion, voirAvance, el('label', {}, 'Imprimante suivie', choisir), retourSelection,
+        renommage.bouton),
+      compte, avance));
   const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, parc.element, historique, fichiers, entretien.section, reglages);
   dialogue.append(barre, corps);
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
@@ -1782,6 +1794,12 @@ export function ouvrirApp({ source, autorise }) {
       ? MACHINE[etatMachine.valeur] : undefined;
     const etape = (libelle, valeur) => el('div', { classe: 'atelier3d-mesure' },
       el('dt', { texte: libelle }), el('dd', {}, valeur));
+    // Une seule ligne compréhensible : la connexion est bonne quand le compte, les certificats et l’abonnement répondent.
+    const bonne = etapes?.compte === 'session_obtenue' && etapes?.certificats === 'charges' && resultat?.mqtt === 'mqtt_connecte';
+    resumeConnexion.textContent = !resultat ? 'Connexion : état indisponible'
+      : bonne ? 'Connexion : bonne'
+        : etapes?.compte !== 'session_obtenue' ? 'Connexion : compte Anycubic à vérifier'
+          : 'Connexion : à vérifier (' + (BROKER[resultat?.mqtt] ?? 'suivi en direct non connecté').toLowerCase() + ')';
     etapesConnexion.replaceChildren(
       etape('Certificats MQTT', TLS[etapes?.certificats] ?? 'Non vérifiés'),
       etape('Compte Anycubic', COMPTE[etapes?.compte] ?? 'Non vérifié'),
