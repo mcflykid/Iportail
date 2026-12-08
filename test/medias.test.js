@@ -266,7 +266,7 @@ test('le cache d’images retire la plus ancienne au-delà de 16 Mio', async (t)
 
 // #529 : la liste des ajouts récents suit le contrat des sources de widgets (dernière liste servie sans attendre).
 test('une liste expirée est servie tout de suite pendant son renouvellement et survit à une panne passagère (#529)', async (t) => {
-  let heure = 1_000_000, mode = 'ok', liberer;
+  let heure = 1_000_000, mode = 'ok';
   t.mock.method(Date, 'now', () => heure);
   const { medias, appels } = await monterService(t, 'plex', () => {
     if (mode === 'panne') return { ...json({ erreur: 'refus' }), statut: 500 };

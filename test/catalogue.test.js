@@ -151,8 +151,6 @@ test('envoie uniquement GET avec la clé dans l’en-tête déclaré', async (t)
 
 test('les définitions Sonarr et Radarr produisent des mesures avec leurs vraies formes de réponse', async () => {
   const { definitions } = await import('../server/catalogue/definitions.js');
-  const sonarr = definitions.find((x) => x.id === 'sonarr');
-  const radarr = definitions.find((x) => x.id === 'radarr');
   const appels = [];
   const lireJson = async (url) => {
     appels.push(url);
