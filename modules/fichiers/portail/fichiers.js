@@ -2,9 +2,10 @@ import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fen
 import { equiperBarreApp } from '/app/barre-app.js';
 // Fenêtre « Fichiers » : remplace FileBrowser. Parcourir, aperçu, envoyer, renommer, déplacer, mettre à la corbeille.
 // Toutes les données viennent du serveur (administration, session ouverte). Affichage sans innerHTML (textContent / createElement).
+import { COULEURS, dessin, dessinDossier, GLYPHES, ICO, NOMS_ICONES } from './fichiers-icones.js';
+import { bilanEnvoi, creerRechercheProfonde, demanderConflit, envoyerAvecConflits, groupeEtiquettes, pastillesFiltre } from './fichiers-annexes.js';
 import { creerHistorique, nomDossierDisponible, trierFichiers, typeFichier } from './fichiers-modele.js';
-import { el, svg, fermerAuClicExterieur, lireReponsePortail } from '/app/dom.js';
-import { imageIconeApp } from '/app/icones-apps.js';
+import { el, fermerAuClicExterieur, lireReponsePortail } from '/app/dom.js';
 import { api as appelAdmin, lireCsrf, etat as etatSession, setCsrf } from '/app/connexion.js';
 
 const CHEMIN = 'prive/fichiers/';
@@ -28,57 +29,6 @@ async function api(chemin, options) {
   const r = await appelAdmin(chemin, options);
   if (r.statut === 401) dispatchEvent(new CustomEvent('session-expiree'));
   return r;
-}
-const dessin = (chemins) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'fi-ico' }, chemins.map((d) => svg('path', { d })));
-const ICO = {
-  retour: ['M15 5l-7 7 7 7'], avance: ['M9 5l7 7-7 7'],
-  lateral: ['M3 5h18v14H3z', 'M10 5v14'],
-  recherche: ['M16 16l5 5', 'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0z'],
-  recents: ['M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0z', 'M12 7v5l4 2'],
-  dossierPlus: ['M3 7h7l2 2h9v11H3z', 'M12 11v6M9 14h6'],
-  icones: ['M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
-  liste: ['M4 6h.1M8 6h12M4 12h.1M8 12h12M4 18h.1M8 18h12'],
-  colonnes: ['M3 5h18v14H3z', 'M9 5v14M15 5v14'],
-  coche: ['M5 12l4 4L19 6'], fermer: ['M6 6l12 12M18 6L6 18'],
-  copie: ['M8 8h12v13H8z', 'M16 5V3H4v14'],
-  info: ['M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0z', 'M12 11v6M12 7h.01'],
-  crayon: ['M4 20l5-1L20 8l-4-4L5 15z', 'M13 7l4 4'],
-  favori: ['M12 3l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z'],
-  dossier: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
-  fichier: ['M7 3h7l5 5v13H7z', 'M14 3v5h5'],
-  image: ['M4 5h16v14H4z', 'M4 16l5-5 4 4 3-3 4 4', 'M9 9.5h.01'],
-  plus: ['M12 5v14M5 12h14'], envoi: ['M12 16V4', 'M7 9l5-5 5 5', 'M5 20h14'],
-  haut: ['M12 19V5', 'M6 11l6-6 6 6'], plus3: ['M5 12h.01M12 12h.01M19 12h.01'],
-  lien: ['M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1', 'M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1'],
-  corbeille: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6M14 11v6'], fichierPlus: ['M7 3h7l5 5v13H7z', 'M14 3v5h5', 'M12 12v6M9 15h6'],
-};
-// Apparence des dossiers (couleur + symbole), comme dans l'app Fichiers d'iPadOS 26. Les listes sont celles du serveur.
-const COULEURS = [
-  ['bleu', 'Bleu', 'c-bleu'], ['rouge', 'Rouge', 'c-rouge'], ['orange', 'Orange', 'c-orange'], ['jaune', 'Jaune', 'c-jaune'],
-  ['vert', 'Vert', 'c-vert'], ['violet', 'Violet', 'c-violet'], ['rose', 'Rose', 'c-rose'], ['gris', 'Gris', 'c-gris'],
-];
-const GLYPHES = {
-  etoile: ['M12 4l2.4 5 5.4.7-4 3.8 1 5.4L12 16.3 7.2 19l1-5.4-4-3.8 5.4-.7z'], coeur: ['M12 20s-7-4.4-7-10a4 4 0 017-2.5A4 4 0 0119 10c0 5.6-7 10-7 10z'],
-  musique: ['M9 18V6l10-2v12', 'M9 18a2 2 0 11-4 0 2 2 0 014 0z', 'M19 16a2 2 0 11-4 0 2 2 0 014 0z'], film: ['M4 6h16v12H4z', 'M8 6v12', 'M16 6v12'],
-  photo: ['M4 5h16v14H4z', 'M4 16l5-5 4 4 3-3 4 4'], document: ['M7 3h7l5 5v13H7z', 'M14 3v5h5'], maison: ['M4 11l8-7 8 7', 'M6 10v9h12v-9'],
-  jeu: ['M6 9h12a3 3 0 013 3v3a2 2 0 01-3.5 1.3L16 15H8l-1.5 1.3A2 2 0 013 15v-3a3 3 0 013-3z', 'M8 12h3', 'M9.5 10.5v3'],
-  telechargement: ['M12 5v10', 'M8 11l4 4 4-4', 'M5 19h14'], outil: ['M14 6a4 4 0 00-5 5l-6 6 2 2 6-6a4 4 0 005-5l-2.5 2.5-2-2z'],
-};
-const NOMS_ICONES = [['aucune', 'Aucun'], ['etoile', 'Étoile'], ['coeur', 'Cœur'], ['musique', 'Musique'], ['film', 'Film'], ['photo', 'Photo'], ['document', 'Document'], ['maison', 'Maison'], ['jeu', 'Jeu'], ['telechargement', 'Téléchargement'], ['outil', 'Outil']];
-function dessinDossier(style) {
-  const { couleur = 'bleu', icone = 'aucune' } = style ?? {};
-  const [id, , classe] = COULEURS.find(([c]) => c === couleur) ?? COULEURS[0];
-  const repli = svg('svg', { viewBox: '0 0 24 24', class: 'fi-dossier ' + classe },
-    svg('path', { d: ICO.dossier[0], class: 'fi-dossier-fond' }));
-  const glyphe = Object.hasOwn(GLYPHES, icone) ? svg('svg', { viewBox: '0 0 24 24', class: 'fi-dossier-symbole' },
-    svg('g', { class: 'fi-glyphe' }, GLYPHES[icone].map((d) => svg('path', { d })))) : null;
-  const tuile = el('span', { classe: 'fi-ico fi-dossier-tuile', 'aria-hidden': 'true' }, repli);
-  const image = imageIconeApp('/assets/icons-v2/dossiers/' + id + '.svg', {
-    classe: 'fi-dossier-image', onload: () => tuile.classList.add('fi-dossier-charge'),
-    onerror: () => tuile.classList.remove('fi-dossier-charge'),
-  });
-  tuile.append(image, ...(glyphe ? [glyphe] : []));
-  return tuile;
 }
 const bouton = (texte, onclick, classe = '', icone) => el('button', { type: 'button', classe: 'fi-bouton ' + classe, onclick }, icone ? dessin(icone) : null, texte ? el('span', { texte }) : null);
 
@@ -124,7 +74,8 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
   const avertissement = el('p', { classe: 'fi-avertissement', hidden: true, texte: 'Les éléments récemment supprimés peuvent être effacés définitivement par votre fournisseur de stockage.' });
   const message = el('p', { classe: 'fi-message', role: 'status' });
   const compteur = el('footer', { classe: 'fi-total' });
-  const zone = el('div', { classe: 'fi-zone' }, avertissement, liste, message, compteur);
+  const filtres = el('div', { classe: 'fi-filtres', role: 'group', 'aria-label': 'Filtrer par étiquette', hidden: true });
+  const zone = el('div', { classe: 'fi-zone' }, avertissement, filtres, liste, message, compteur);
   const choixFichiers = el('input', { type: 'file', multiple: true, hidden: true });
   const lateral = el('aside', { classe: 'fi-lateral', 'aria-label': 'Navigation', id: 'fi-navigation' });
   const detail = el('aside', { classe: 'fi-volet-detail', 'aria-label': 'Informations', hidden: true });
@@ -143,7 +94,9 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
   let enCours = false, modification = false, rechercheOuverte = false, selMode = false;
   let liens = [], baseLiens = '';
   let apercuOuvert = null, menuOuvert = null, editionNom = null;
-  let reglagesFi = { favoris: [], styles: {} };
+  let reglagesFi = { favoris: [], styles: {}, etiquettes: {} };
+  // Recherche dans les sous-dossiers (bouton à bascule) et filtre par étiquette dans le dossier ouvert.
+  let rechercheProfonde = false, filtreEtiquette = null;
   const selection = new Set();
   let vueDefaut = 'liste';
   try {
@@ -204,10 +157,27 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
   function basculerRecherche(ouvrir) {
     if (ouvrir && compact()) fermerLateral();
     rechercheOuverte = ouvrir;
-    if (!ouvrir) recherche.value = '';
+    if (!ouvrir) { recherche.value = ''; rechercheProfonde = false; }
+    lancerRecherche();
     dessiner();
     (ouvrir ? recherche : commandes.querySelector('.fi-loupe'))?.focus();
   }
+  function basculeProfonde() {
+    const b = bouton('Sous-dossiers', () => {
+      rechercheProfonde = !rechercheProfonde;
+      b.setAttribute('aria-pressed', String(rechercheProfonde));
+      lancerRecherche();
+      dessiner(false);
+      b.focus();
+    }, 'fi-sous-dossiers');
+    b.setAttribute('aria-pressed', String(rechercheProfonde));
+    b.title = 'Chercher aussi dans les sous-dossiers';
+    return b;
+  }
+  const rechercheActive = () => rechercheOuverte && rechercheProfonde && typeof destination === 'string' && recherche.value.trim() !== '';
+  const profonde = creerRechercheProfonde({ lire: () => ({ actif: rechercheActive(), chemin, q: recherche.value.trim() }), dire, redessiner: () => dessiner(false),
+    appeler: (c, q, signal) => appelAdmin(CHEMIN + 'recherche?' + new URLSearchParams({ chemin: c, q }), { signal }) });
+  const lancerRecherche = () => profonde.lancer();
   function memoVue() {
     preferences.set(destination, { vue, tri, sens });
     if (preferences.size > 64) preferences.delete(preferences.keys().next().value);
@@ -255,7 +225,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     const navigation = pilule(retour, avance);
     if (rechercheOuverte) {
       commandes.replaceChildren(navigation, el('div', { classe: 'fi-pilule fi-champ-recherche' }, dessin(ICO.recherche), recherche),
-        pilule(bouton('Annuler', () => basculerRecherche(false))));
+        pilule(basculeProfonde(), bouton('Annuler', () => basculerRecherche(false))));
       return;
     }
     if (selMode) {
@@ -419,7 +389,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     if (sensHistorique) historique.avancer(sensHistorique); else historique.ajouter(cible);
     if (!conserve) {
       editionNom = null; selection.clear(); deplies.clear();
-      selMode = false; rechercheOuverte = false; recherche.value = '';
+      selMode = false; rechercheOuverte = false; recherche.value = ''; rechercheProfonde = false; lancerRecherche();
       if (compact()) fermerLateral();
     }
     if (change || !conserve) { vue = nouvelleVue; tri = pref?.tri ?? (typeof cible === 'string' ? 'nom' : cible === RECENTS ? 'visite' : 'date'); sens = pref?.sens ?? (typeof cible === 'string' ? 1 : -1); }
@@ -432,13 +402,14 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
   }
   async function chargerReglages() {
     const rg = await api(CHEMIN + 'reglages');
-    if (rg.ok) reglagesFi = { favoris: rg.donnees.favoris ?? [], styles: rg.donnees.styles ?? {} };
+    if (rg.ok) reglagesFi = { favoris: rg.donnees.favoris ?? [], styles: rg.donnees.styles ?? {}, etiquettes: rg.donnees.etiquettes ?? {} };
   }
   // Après un renommage, un déplacement ou une suppression, le serveur a déplacé les styles et favoris : on les relit.
   const rafraichir = async () => {
     deplies.clear();
     await chargerReglages();
     await aller(destination, { conserve: true });
+    lancerRecherche();
   };
 
   function dessinerFil() {
@@ -462,9 +433,15 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
       ? 'Aujourd’hui ' + heureParis.format(ms)
       : dateFr.format(ms);
   };
-  const iconeElement = (e) => e.type === 'dossier' ? dessinDossier(reglagesFi.styles[e.rel]) : dessin(EXT_IMAGE.test(e.nom) ? ICO.image : ICO.fichier);
+  const iconeNue = (e) => e.type === 'dossier' ? dessinDossier(reglagesFi.styles[e.rel]) : dessin(EXT_IMAGE.test(e.nom) ? ICO.image : ICO.fichier);
+  // Un point de couleur (décoratif) sur l'icône d'un élément étiqueté ; le nom de l'étiquette est dans le nom accessible du bouton.
+  const iconeElement = (e) => {
+    const couleur = etiquetteDe(e);
+    if (!couleur) return iconeNue(e);
+    return el('span', { classe: 'fi-avec-etiquette' }, iconeNue(e), el('span', { classe: 'fi-pastille ' + COULEURS.find(([c]) => c === couleur)[2], 'aria-hidden': 'true' }));
+  };
   const detailElement = (e) => e.entree ? e.origine || 'Partage'
-    : destination === RECENTS ? parentDe(e.rel) || 'Partage'
+    : e.profond || destination === RECENTS ? parentDe(e.rel) || 'Partage'
       : e.type === 'dossier' ? comptes.get(e.rel) ?? 'Dossier' : '';
 
   function ouvrirElement(e) {
@@ -515,7 +492,8 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     return boutonIcone('Actions pour ' + e.nom, (ev) => menuElement(ev.currentTarget, e, principal), ICO.plus3, 'fi-plus');
   }
   function boutonElement(classe, e, onclick, ...contenu) {
-    return el('button', { type: 'button', classe, 'data-fi-element': cleElement(e), 'aria-label': e.nom,
+    const couleur = etiquetteDe(e), nomEtiquette = couleur && COULEURS.find(([c]) => c === couleur)[1];
+    return el('button', { type: 'button', classe, 'data-fi-element': cleElement(e), 'aria-label': nomEtiquette ? e.nom + ', étiquette ' + nomEtiquette.toLowerCase() : e.nom,
       'aria-pressed': selMode ? String(selection.has(cleElement(e))) : null, onclick },
     selMode ? el('span', { classe: 'fi-coche', 'aria-hidden': 'true' }) : null, contenu);
   }
@@ -657,10 +635,34 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
       dessiner(); dessinerLateral();
     }
   }
+  // Étiquette : une couleur de la liste du serveur, ou aucune. Stockée dans les données du module, jamais dans le fichier.
+  async function choisirEtiquette(e, rel) {
+    const { groupe, valeur } = groupeEtiquettes(COULEURS, reglagesFi.etiquettes[rel]);
+    if (!(await boite('Étiquette de « ' + e.nom + ' »', groupe, { valider: 'Enregistrer' }))) return;
+    const choix = valeur();
+    if (choix === (reglagesFi.etiquettes[rel] ?? null)) return;
+    if (await enregistrerReglages({ etiquette: { chemin: rel, couleur: choix } })) {
+      if (choix === null) delete reglagesFi.etiquettes[rel]; else reglagesFi.etiquettes[rel] = choix;
+      dessiner(); dire(choix ? 'Étiquette enregistrée.' : 'Étiquette retirée.');
+    }
+  }
   const trier = (entrees) => trierFichiers(entrees, tri, sens);
+  const etiquetteDe = (e) => (typeof e.rel === 'string' ? reglagesFi.etiquettes[e.rel] : undefined);
   function filtrees() {
     const q = recherche.value.trim().toLocaleLowerCase('fr');
-    return trier(q ? elements.filter((e) => e.nom.toLocaleLowerCase('fr').includes(q)) : elements);
+    const base = rechercheActive() ? profonde.resultats().map((e) => ({ ...e, rel: e.chemin, profond: true }))
+      : q ? elements.filter((e) => e.nom.toLocaleLowerCase('fr').includes(q)) : elements;
+    return trier(filtreEtiquette ? base.filter((e) => etiquetteDe(e) === filtreEtiquette) : base);
+  }
+  // Pastilles de filtre : seulement les étiquettes présentes dans le dossier ouvert.
+  function dessinerFiltres() {
+    const presentes = typeof destination === 'string' ? COULEURS.filter(([c]) => elements.some((e) => etiquetteDe({ rel: joindre(chemin, e.nom) }) === c)) : [];
+    if (filtreEtiquette && !presentes.some(([c]) => c === filtreEtiquette)) filtreEtiquette = null;
+    filtres.hidden = !presentes.length;
+    filtres.replaceChildren(...pastillesFiltre(presentes, filtreEtiquette, (c) => {
+      filtreEtiquette = filtreEtiquette === c ? null : c; dessiner(false);
+      (filtres.querySelector('[aria-pressed="true"]') ?? filtres.querySelector('button'))?.focus();
+    }));
   }
   const retrouverElement = (cle) => [...liste.querySelectorAll('[data-fi-element]')].find((b) => b.dataset.fiElement === cle);
   function dessiner(actualiserBarre = true) {
@@ -669,6 +671,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     if (actualiserBarre) { dessinerFil(); dessinerLateral(); majBarre(); }
     zone.classList.toggle('en-selection', selMode);
     avertissement.hidden = destination !== SUPPRESSIONS;
+    dessinerFiltres();
     const vues = filtrees();
     compteur.textContent = nombre(vues.length);
     if (destination === PARTAGE) { dessinerPartages(); return; }
@@ -690,7 +693,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     if (actualiserBarre && cherchait && rechercheOuverte) recherche.focus();
     if (focus) retrouverElement(focus)?.focus({ preventScroll: true });
   }
-  recherche.addEventListener('input', () => dessiner(false));
+  recherche.addEventListener('input', () => { lancerRecherche(); dessiner(false); });
 
   function ouvrirMenu(ancre, nom, groupes, { rapide = null, e = null, focus = ancre } = {}) {
     menuOuvert?.close();
@@ -773,7 +776,8 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     const rapide = [['Copier', () => actionGroupee('copier', [e]), ICO.copie], ['Déplacer', () => actionGroupee('deplacer', [e]), ICO.dossier],
       ['Partager', () => partager(e, rel), ICO.lien]];
     ouvrirMenu(ancre, 'Actions pour ' + e.nom, [
-      [infos, ['Renommer', () => renommer(e, rel), ICO.crayon], ['Dupliquer', () => actionGroupee('dupliquer', [e]), ICO.copie]],
+      [infos, ['Renommer', () => renommer(e, rel), ICO.crayon], ['Étiquette…', () => choisirEtiquette(e, rel), ICO.favori],
+        ['Dupliquer', () => actionGroupee('dupliquer', [e]), ICO.copie]],
       dossier ? [['Personnaliser le dossier…', () => styleDossier(e, rel), ICO.crayon],
         [reglagesFi.favoris.includes(rel) ? 'Retirer des favoris' : 'Ajouter aux favoris', () => basculerFavori(rel), ICO.favori]]
         : [['Aperçu', () => apercu(e, rel), ICO.recherche], ['Télécharger', () => telecharger(rel), ICO.envoi],
@@ -1056,25 +1060,17 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     equiperFenetre(d, barreApercu, { id: 'fichiers-apercu', titre: 'Aperçu de fichier', privee: true, parent, autorise });
   }
 
-  // Envoi : un fichier à la fois, corps binaire ; le serveur refuse d'écraser un fichier existant.
+  // Envoi : un fichier à la fois, corps binaire. Sans choix, le serveur refuse d'écraser (409) : on demande alors quoi faire.
   async function envoyer(fichiers) {
     const liste3 = [...fichiers];
     if (!liste3.length || typeof destination !== 'string') return;
     const dossier = chemin;
-    let faits = 0;
-    for (const f of liste3) {
-      dire(`Envoi de « ${f.name} » (${faits + 1}/${liste3.length})…`);
-      let r;
-      try {
-        r = await lireReponsePortail(url('envoi', { dossier, nom: f.name }), { method: 'POST', credentials: 'same-origin',
-          headers: { 'X-CSRF': lireCsrf() ?? '', 'Content-Type': 'application/octet-stream' }, body: f });
-      } catch { dire('Envoi interrompu.', true); break; }
-      if (r.status === 401) dispatchEvent(new CustomEvent('session-expiree'));
-      if (!r.ok) { let m = ''; try { m = (await r.json()).erreur; } catch { /* corps vide */ } dire(`« ${f.name} » : ${m || 'envoi refusé.'}`, true); break; }
-      faits++;
-    }
+    const bilan = await envoyerAvecConflits(liste3, { dire, demander: (nom) => demanderConflit(feuilles, nom),
+      session401: () => dispatchEvent(new CustomEvent('session-expiree')),
+      poster: (f, conflit) => lireReponsePortail(url('envoi', { dossier, nom: f.name, ...(conflit ? { conflit } : {}) }), { method: 'POST', credentials: 'same-origin',
+        headers: { 'X-CSRF': lireCsrf() ?? '', 'Content-Type': 'application/octet-stream' }, body: f }) });
     await rafraichir();
-    if (faits === liste3.length) dire(faits === 1 ? 'Fichier envoyé.' : faits + ' fichiers envoyés.');
+    if (!bilan.erreur) dire(bilanEnvoi(bilan));
   }
   choixFichiers.addEventListener('change', () => { envoyer(choixFichiers.files); choixFichiers.value = ''; });
   zone.addEventListener('dragover', (ev) => { if (typeof destination === 'string' && ev.dataTransfer?.types?.includes('Files')) { ev.preventDefault(); zone.classList.add('depot'); } });

@@ -391,3 +391,18 @@ body.texte-accessibilite .fichiers-fenetre .fi-texte { white-space: normal; over
 
 /* Le titre et la barre du haut ne sont jamais sélectionnés au toucher ou au double-clic : plus de surbrillance bleue à l'ouverture. */
 .fi-entete, .fi-fil, .fi-fil h1 { user-select: none; -webkit-user-select: none; }
+
+/* Étiquettes, filtre par étiquette, recherche dans les sous-dossiers, conflit à l'envoi */
+.fi-pastille { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 2px var(--fi-panneau); }
+.fi-avec-etiquette { position: relative; display: inline-grid; place-items: center; }
+.fi-avec-etiquette > .fi-pastille { position: absolute; right: -2px; bottom: -2px; }
+.fi-filtres { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 2px; }
+.fi-filtre { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px; border-radius: 999px; background: var(--fi-pilule); }
+.fi-filtre[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--fi-accent); }
+.fi-sous-dossiers[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--fi-accent); border-radius: 999px; }
+.fi-etiquette-aucune { min-height: 32px; border-radius: 999px; padding: 4px 12px; background: rgb(120 120 128 / .16); }
+.fi-etiquette-aucune[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--fi-accent); }
+.fi-actions-conflit { flex-wrap: wrap; }
+.fi-actions-conflit .fi-bouton { min-height: 44px; padding: 8px 14px; }
+.fi-actions-conflit .danger { color: var(--fi-danger); }
+@media (forced-colors: active) { .fi-pastille { forced-color-adjust: none; } }
