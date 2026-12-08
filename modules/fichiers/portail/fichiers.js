@@ -1026,7 +1026,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     verifierBrouillon = (minimiser) => (!d.open && abandonConfirme) || avantFermer(minimiser);
     zoneTexte.addEventListener('input', majEtat);
     d.addEventListener('keydown', (ev) => { if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') { ev.preventDefault(); enregistrer(); } });
-    const barreEditeur = el('header', {}, el('h2', { texte: e.nom, title: e.nom }));
+    const barreEditeur = el('header', {}, terminer(d), el('h2', { texte: e.nom, title: e.nom }));
     d.append(barreEditeur, zoneTexte,
       el('footer', {}, etat, el('button', { type: 'button', classe: 'fi-bouton fi-valider', onclick: enregistrer, texte: 'Enregistrer' })));
     d.addEventListener('close', async () => {
@@ -1038,6 +1038,8 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     equiperFenetre(d, barreEditeur, { id: 'fichiers-editeur', titre: 'Éditeur de texte', privee: true, parent, autorise, avantFermer });
     majEtat(); zoneTexte.focus();
   }
+  // « Terminé » visible en permanence : en plein écran, les commandes de fenêtre sont masquées et l'aperçu n'avait plus de sortie au toucher.
+  const terminer = (d) => bouton('Terminé', () => d.querySelector('[data-commande="fermer"]')?.click(), 'fi-terminer');
   const telecharger = (rel) => { const a = el('a', { href: url('contenu', { chemin: rel, telecharger: '1' }), download: '' }); document.body.append(a); a.click(); a.remove(); };
 
   // Aperçu : images et textes dans la fenêtre ; le reste (PDF, audio, vidéo) s'ouvre dans un onglet ou se télécharge.
@@ -1052,7 +1054,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
       lireReponsePortail(url('contenu', { chemin: rel }), { credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : Promise.reject())).then((t) => { corps.textContent = t; }).catch(() => { corps.textContent = 'Aperçu indisponible.'; });
     } else corps = el('p', { classe: 'fi-vide', texte: 'Pas d’aperçu pour ce type de fichier.' });
     const ouvrir = /\.(pdf|mp3|mp4)$/i.test(e.nom) ? el('a', { classe: 'fi-bouton', href: url('contenu', { chemin: rel }), target: '_blank', rel: 'noopener noreferrer', texte: 'Ouvrir dans un onglet' }) : null;
-    const barreApercu = el('header', {}, el('h2', { texte: e.nom }));
+    const barreApercu = el('header', {}, terminer(d), el('h2', { texte: e.nom }));
     d.append(barreApercu, el('div', { classe: 'fi-apercu-corps' }, corps),
       el('footer', {}, el('span', { texte: octets(e.taille) }), ouvrir, bouton('Télécharger', () => telecharger(rel))));
     d.addEventListener('close', () => { d.remove(); if (apercuOuvert === d) apercuOuvert = null; });
