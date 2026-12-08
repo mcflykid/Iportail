@@ -60,6 +60,8 @@ export function prochaineSortie(d, aujourdhui) {
 
 const DESSINS = {
   cadenas: ['M5 11h14v9H5z', 'M8 11V8a4 4 0 0 1 8 0v3'],
+  ouvrir: ['M5 11h14v9H5z', 'M8 11V8a4 4 0 0 1 7.5-2'],
+  reglages: ['M4 7h10M18 7h2M4 17h2M10 17h10', 'M16 5v4M8 15v4'],
   meteo: ['M7 18h10a4 4 0 0 0 .5-8A5.5 5.5 0 0 0 7 9.5 4.3 4.3 0 0 0 7 18z'],
   calendrier: ['M4 6h16v14H4z', 'M4 10h16', 'M8 3v4', 'M16 3v4'],
   horloge: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 6v6l4 2'],
@@ -102,16 +104,19 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
       el('span', {}, nombre, el('small', { texte: 'Contenu masqué · ouvrez pour lire' })));
     const notifs = el('div', { classe: 'ev-notifs', role: 'status', hidden: true }, pile);
     const erreur = el('p', { role: 'alert' });
-    const ouvrirBouton = el('button', { type: 'button', classe: 'ev-ouvrir', texte: 'Ouvrir', onclick: () => ouvrir() });
+    // Les deux boutons ronds des coins, comme la lampe et l'appareil photo d'iPadOS, avec leur nom.
+    const rond = (dessin, texte, action) => el('button', { type: 'button', classe: 'ev-rond', onclick: action },
+      el('span', {}, icone(dessin)), texte);
+    const ouvrirBouton = rond('ouvrir', 'Ouvrir', () => ouvrir());
     const centre = el('div', { classe: 'ev-centre' }, el('p', { classe: 'ev-ligne' }, date, widgetLigne), heure, widgets);
-    const personnaliser = el('button', { type: 'button', classe: 'ev-ouvrir', texte: 'Personnaliser', onclick: () => afficherEdition() });
-    const actions = el('div', { classe: 'ev-actions' }, ouvrirBouton, personnaliser);
-    const zoneOuverture = el('p', { classe: 'ev-aide-toucher', texte: 'Glisser vers le haut ici pour ouvrir' });
+    const personnaliser = rond('reglages', 'Personnaliser', () => afficherEdition());
+    const zoneOuverture = el('p', { classe: 'ev-aide-toucher', texte: 'Glisser vers le haut' });
     const bas = el('div', { classe: 'ev-bas' },
-      zoneOuverture,
-      actions, erreur,
-      el('p', { classe: 'ev-aide-clavier', texte: 'ou appuyez sur Entrée' }),
-      el('span', { classe: 'ev-trait', 'aria-hidden': 'true' }));
+      personnaliser,
+      el('div', { classe: 'ev-aide' }, erreur, zoneOuverture,
+        el('p', { classe: 'ev-aide-clavier', texte: 'ou appuyez sur Entrée' }),
+        el('span', { classe: 'ev-trait', 'aria-hidden': 'true' })),
+      ouvrirBouton);
     const d = el('dialog', { id: 'ecran-verrouille', 'aria-label': 'Portail verrouillé', closedby: 'none' },
       el('p', { classe: 'ev-etat' }, icone('cadenas'), 'Verrouillé'),
       centre, notifs, bas);
@@ -121,7 +126,7 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     });
     d.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab') return;
-      const controles = vue?.edition ? [...vue.edition.querySelectorAll('select, button')] : [...(notifs.hidden ? [] : [pile]), ouvrirBouton, personnaliser];
+      const controles = vue?.edition ? [...vue.edition.querySelectorAll('select, button')] : [...(notifs.hidden ? [] : [pile]), personnaliser, ouvrirBouton];
       const index = controles.indexOf(document.activeElement);
       const suivant = index < 0 ? (e.shiftKey ? controles.length - 1 : 0)
         : (index + (e.shiftKey ? -1 : 1) + controles.length) % controles.length;

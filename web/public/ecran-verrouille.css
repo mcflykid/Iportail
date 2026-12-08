@@ -89,8 +89,25 @@ body:is(.transparence-reduite, .contraste) .ev-heure {
 .ev-plusieurs::after { left: 34px; right: 34px; bottom: 0; opacity: .7; }
 .ev-notifs:not([hidden]) + .ev-bas { margin-top: 0; }
 
-.ev-bas { margin: auto 0 var(--espace-6); display: grid; justify-items: center; gap: var(--espace-2); }
-.ev-bas p { margin: 0; font-size: var(--texte-secondaire-taille); font-weight: 600; }
+.ev-bas {
+  margin: auto 0 0; width: 100%; box-sizing: border-box; padding: 0 var(--espace-4) var(--espace-4);
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: var(--espace-2);
+}
+.ev-aide { display: grid; justify-items: center; gap: var(--espace-2); text-align: center; }
+.ev-aide p { margin: 0; font-size: var(--texte-secondaire-taille); font-weight: 600; }
+.ev-rond {
+  display: grid; justify-items: center; justify-self: start; gap: var(--espace-1); border: 0; padding: 0; background: none;
+  color: var(--sur-accent-plein); font: inherit; font-size: var(--meta-widget); font-weight: 650; text-shadow: inherit; cursor: pointer;
+}
+.ev-rond:last-child { justify-self: end; }
+.ev-rond span {
+  width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; font-size: 24px;
+  background: color-mix(in srgb, var(--sur-accent-plein) 18%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--sur-accent-plein) 55%, transparent), inset 0 0 0 var(--filet) color-mix(in srgb, var(--sur-accent-plein) 35%, transparent);
+  -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
+}
+.ev-rond:focus-visible { outline: none; }
+.ev-rond:focus-visible span { outline: var(--focus-largeur) solid var(--sur-accent-plein); outline-offset: var(--focus-decalage); }
 .ev-ouvrir {
   min-height: max(48px, var(--cible-tactile, var(--cible))); min-width: 160px; padding: 0 var(--espace-6); border-radius: var(--rayon-pilule);
   border: var(--filet) solid color-mix(in srgb, var(--sur-accent-plein) 50%, transparent);
@@ -111,7 +128,7 @@ body:is(.transparence-reduite, .contraste) .ev-heure {
   .ev-heure { font-size: clamp(72px, 24vw, 120px); }
 }
 /* Préférences : verre remplacé par un aplat lisible, pas d'ombre de texte superflue. */
-body:is(.transparence-reduite, .contraste) :is(.ev-widget, .ev-pile, .ev-ouvrir) {
+body:is(.transparence-reduite, .contraste) :is(.ev-widget, .ev-pile, .ev-ouvrir, .ev-rond span) {
   -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface); color: var(--texte-principal);
 }
 
