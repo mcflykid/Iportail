@@ -39,14 +39,10 @@ async function verifierFermeture(page, moteur, tactile) {
     document.querySelector('#ecran').append(icone);
   });
   const icone = page.getByRole('button', { name: 'Ouvrir Maison' });
-  // Erreurs de la page : affichées si l'ouverture échoue, pour diagnostiquer une recette qui ne passe qu'en local.
-  const erreursPage = [];
-  page.on('pageerror', (erreur) => erreursPage.push('pageerror: ' + erreur.message));
-  page.on('console', (m) => { if (m.type() === 'error') erreursPage.push('console: ' + m.text()); });
   const ouvrir = async (mode) => {
     await page.evaluate((choix) => localStorage.setItem('nexus-ouverture-apps', choix), mode);
     await (tactile ? icone.tap() : icone.click());
-    try { await maison.waitFor(); } catch (e) { const diag = `DIAGNOSTIC ${moteur} ${mode} erreurs=${JSON.stringify(erreursPage)} url=${page.url()} dialogues=${await page.locator('dialog').count()} corps=${JSON.stringify((await page.locator('body').innerText().catch(() => '')).slice(0, 200))}`; process.on('exit', () => console.error(diag)); throw e; }
+    await maison.waitFor();
     assert.equal(await maison.locator('.maison-fermer').count(), 0);
   };
   const retour = async () => {
@@ -102,8 +98,9 @@ try {
             hasTouch: format !== 'bureau', reducedMotion: 'reduce' });
           try {
             page.setDefaultTimeout(7500);
-            const erreurs = [];
+            const erreurs = [], erreursPage = [];
             page.on('pageerror', (erreur) => erreurs.push(erreur.message));
+            page.on('console', (m) => { if (m.type() === 'error') erreursPage.push(m.text()); });
             await page.goto(origine + '/recette');
             await page.evaluate(async (theme) => {
               document.body.classList.toggle('sombre', theme === 'sombre');
@@ -253,7 +250,22 @@ try {
                 assert.equal(await page.evaluate(() => document.activeElement.dataset.energieChamp), 'tarif');
               }
             }
-            if (mode !== 'avant') await verifierFermeture(page, moteur, format !== 'bureau');
+            if (mode !== 'avant') {
+              try { await verifierFermeture(page, moteur, format !== 'bureau'); } catch (e) {
+                // Le lanceur n'affiche que les 15 dernières lignes : le diagnostic tient en lignes courtes, puis on sort sans pile.
+                const ligne = (nom, valeur) => console.log(`DIAG ${nom}: ${String(valeur).replace(/\s+/g, ' ').slice(0, 1800)}`);
+                const etat = await page.evaluate(() => ({ html: document.body.innerHTML.slice(0, 1500),
+                  stockage: localStorage.getItem('nexus-ouverture-apps'), grossier: matchMedia('(pointer: coarse)').matches,
+                  dialogues: [...document.querySelectorAll('dialog')].map((d) => d.className + (d.open ? ' ouvert' : '')).join(',') }))
+                  .catch((x) => ({ html: 'évaluation impossible : ' + x.message }));
+                ligne('contexte', `${moteur} ${format} ${theme} tactile=${format !== 'bureau'} url=${page.url()} pointeurGrossier=${etat.grossier} stockage=${etat.stockage} dialogues=${etat.dialogues}`);
+                ligne('erreurs', JSON.stringify(erreursPage));
+                ligne('pageerror', JSON.stringify(erreurs));
+                ligne('html', etat.html);
+                console.error('Échec : ' + String(e.message).split('\n')[0]);
+                process.exit(1);
+              }
+            }
             assert.deepEqual(erreurs, []);
             console.log(moteur, format, theme, 'OK');
           } finally { await page.close(); }
