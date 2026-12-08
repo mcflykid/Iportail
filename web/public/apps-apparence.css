@@ -124,3 +124,12 @@ html body .barre-app .barre-app-action:focus-visible { outline: 2px solid var(--
 html body .barre-app .barre-app-icone {
   inline-size: 22px; block-size: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
+
+/* Fermeture de la barre d’app : même croix partout, visible aussi en plein écran (canevas). */
+html body .barre-app .barre-app-fermer {
+  display: inline-grid; place-items: center; flex: none; box-sizing: border-box; position: static; padding: 0; border: 0;
+  inline-size: var(--cible-tactile, var(--cible)); block-size: var(--cible-tactile, var(--cible)); border-radius: var(--rayon-pilule);
+  background: var(--remplissage); color: var(--texte-principal); font: inherit; font-size: 1.375rem; line-height: 1; cursor: pointer;
+}
+html body .barre-app .barre-app-fermer:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+html body .app-plein-ecran .barre-app :is(.airvpn-fermer, .appstore-fermer, .freebox-fermer, .synology-fermer) { display: inline-grid; }
