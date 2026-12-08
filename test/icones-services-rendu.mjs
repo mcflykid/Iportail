@@ -34,7 +34,8 @@ async function chargement(page, selecteur, suffixe) {
 }
 
 const paires = [
-  ['apps/frigate', 'apps/seerr'],
+  ['apps/frigate', 'apps/seerr'], ['apps/plex', 'familles/serveur'],
+  ['systeme/maison', 'familles/maison'],
   ['systeme/fichiers', 'apps/filebrowser'],
 ];
 async function mesurerSilhouettes(page, sombre, paires) {

@@ -173,6 +173,7 @@ test('les apps du registre ont leurs quatre PNG et résolvent le thème sans mod
     assert.equal(cheminIconeApp(ancien, false), '/assets/icons-v2/apps/seerr-180.png');
   }
   // Les deux alias historiques sans fichier restent résolus.
+  assert.equal(cheminIconeApp('/assets/icons/homeassistant.svg', true, 'domotique'), '/assets/icons-v2/familles/maison-sombre-180.png');
   // Choix de l’utilisateur préservés : une autre icône, un ancien Seerr sous un autre id ou TV restent intacts.
   assert.equal(cheminIconeApp('/assets/icons/seerr.svg', false, 'autre'), '/assets/icons/seerr.svg');
   assert.equal(cheminIconeApp('/assets/icons/lidarr.svg', false, 'kavita'), '/assets/icons/lidarr.svg');
@@ -247,4 +248,6 @@ test('le repli des raccourcis Plex, Kavita et Seerr garde un dessin dédié', as
   // Les autres apps gardent leur repli d’origine ; un choix personnalisé n’est pas touché.
   assert.equal(cheminSecoursApp('/assets/icons/sonarr.svg', 'sonarr'), '/assets/icons/sonarr.svg');
   assert.equal(cheminSecoursApp('/assets/icons/lidarr.svg', 'kavita'), '/assets/icons/lidarr.svg');
+  // Un logo retiré a pour repli le dessin vectoriel de sa famille.
+  assert.equal(cheminSecoursApp('/assets/icons/komga.svg', 'kavita'), '/assets/icons-v2/familles/medias.svg');
 });

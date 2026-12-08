@@ -70,6 +70,12 @@ test('Dockhand, Pi-hole et Gotify conservent leurs chemins avec des dessins gén
 
 test('un logo retiré mène au dessin générique de sa famille, jamais à un fichier absent', () => {
   const existe = (chemin) => existsSync(new URL(chemin.slice(1), racine));
+  // Tout ce que iconeRemplacee peut produire existe : sinon le serveur calculerait l’empreinte d’un fichier absent.
+  for (const famille of new Set(Object.values(ICONES_RETIREES))) {
+    for (const fin of ['.svg', '.png', '-sombre.png', '-180.png', '-sombre-180.png']) {
+      assert.ok(existe(`/assets/icons-v2/familles/${famille}${fin}`), famille + fin);
+    }
+  }
   for (const [id, famille] of Object.entries(ICONES_RETIREES)) {
     assert.equal(Object.hasOwn(ICONES_APPS, id), false, id);
     for (const ancien of [`/assets/icons/${id}.svg`, `/assets/icons-v2/${id}.svg`, ...['', '-180', '-sombre', '-sombre-180']
