@@ -389,3 +389,11 @@ body.sombre .maison-energie {
   border-radius: 50%; background: var(--commande-verre); backdrop-filter: var(--verre-commande); color: inherit; cursor: pointer;
 }
 .energie-retour svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Tablette ou bureau peu hauts (1024 × 768, 1280 × 800) : le bilan reste sur un écran même avec des polices plus larges (Linux). */
+@media (min-width: 700px) and (max-height: 860px) {
+  .maison-energie .energie-panneau[data-vue="bilan"] { gap: 8px; }
+  .energie-panneau[data-vue="bilan"] .energie-section { padding-block: 10px; }
+  .energie-courbe .energie-figure .energie-graphique > svg { block-size: clamp(90px, 13dvh, 280px); }
+  .maison-energie .energie-avance { padding-block: 6px; }
+}

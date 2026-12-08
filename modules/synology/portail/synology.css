@@ -10,3 +10,9 @@ body.sombre .synology-fenetre { --vm-accent: #63b4ff; --vm-sur-accent: #06233d; 
 .synology-colonnes > .vm-carte { break-inside: avoid; margin-block-end: 10px; }
 /* Plein écran : l’app se ferme comme les autres (accueil, glissement), sans croix. */
 .synology-fenetre.app-plein-ecran .synology-fermer { display: none; }
+/* Tablette et bureau : la capsule d’onglets est en haut, le bas n’a pas besoin de réserve ; les grandes courbes d’Activité
+   restent lisibles un peu moins hautes, pour que l’onglet tienne sur un écran même avec des polices plus larges (Linux). */
+@media (min-width: 641px) {
+  .synology-fenetre .vm-corps { padding-block-end: 20px; }
+  .synology-fenetre .vm-grande .viz-courbe { block-size: clamp(40px, 8dvh, 90px); }
+}
