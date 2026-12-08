@@ -330,6 +330,16 @@ body .atelier3d-fenetre :is(#atelier3d-suivi, #atelier3d-reglages)
 }
 .atelier3d-entretien-liste [data-etat="bientot"] { color: var(--atelier3d-accent); }
 .atelier3d-entretien-liste p { margin-block: .35rem .7rem; }
+/* Figures du guide : traits à la couleur du texte, accent de l’app pour le geste ou la zone à surveiller. */
+.atelier3d-figure { display: block; inline-size: min(100%, 11rem); block-size: auto; margin-block: .5rem; color: var(--ios-texte, CanvasText); }
+.atelier3d-figure :is(path, rect, circle) { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.atelier3d-figure .fg-p { fill: color-mix(in srgb, currentColor 10%, transparent); }
+.atelier3d-figure .fg-a { stroke: var(--atelier3d-accent, currentColor); }
+.atelier3d-figure .fg-a.fg-p { fill: none; }
+/* Pastille de démonstration : jamais confondue avec un état réel. */
+.atelier3d-demonstration { padding: .15rem .6rem; border: 1px solid var(--atelier3d-accent, currentColor); border-radius: var(--rayon-pilule, 999px);
+  color: var(--atelier3d-accent, currentColor); font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.atelier3d-demonstration[hidden] { display: none; }
 .atelier3d-entretien-liste .atelier3d-actions { justify-content: flex-start; margin-block-end: .6rem; }
 .atelier3d-entretien-historique ol { margin-block: 0 .7rem; padding-inline-start: 1.4rem; }
 .atelier3d-entretien-historique li { margin-block: .4rem; }

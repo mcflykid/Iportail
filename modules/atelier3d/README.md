@@ -191,6 +191,12 @@ Le Cloud reste la source de l’application. La documentation de [Rinkhals](http
 
 Rinkhals est présent d’après le propriétaire. La version installée, l’adresse Moonraker et l’exposition réelle des objets ACE restent à relever sur cette machine. Cette recette est distincte et n’appelle ni changement de firmware, ni commande machine.
 
+## Démonstration et figures d’entretien
+
+`tests/donnees-demo.mjs` fournit un jeu entièrement fictif : trois machines (en impression, au repos, en erreur), des bobines dont une presque vide, un historique, un carnet d’entretien et des tendances. Les recettes et les captures l’emploient ; le serveur réel ne le produit jamais. Tout état marqué `demonstration: true` affiche en permanence la pastille **Démonstration** dans la barre et le message « Démonstration : données fictives. » en pied de fenêtre. `tests/demonstration-rendu.test.js` parcourt ces machines au téléphone, en tablette et sur bureau, en clair et en sombre, avec contrôle du clavier et de l’absence de débordement (`ATELIER3D_CAPTURES` désigne un dossier hors du dépôt pour les captures).
+
+Le guide du carnet (**Réglages → Entretien → Guide**) illustre chaque étape par un schéma SVG original, dessiné pour Iportail (`portail/figures-entretien-formes.js`), sans image ni logo de tiers. Chaque schéma porte un titre accessible et suit la couleur du texte, en clair comme en sombre.
+
 ## Vérification locale
 
 ```sh
