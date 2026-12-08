@@ -2,6 +2,8 @@
    Bords réfractés : ombres intérieures sur le liseré (aucun flou ni filtre ajouté, rien d’animé au repos).
    Les replis (transparence réduite, contraste, couleurs forcées) passent par --reflet-permis. */
 .carte.verre-reflet::before { content: ""; }   /* certaines cartes retiraient leur ::before */
+/* Le liseré et l’éclat suivent la forme exacte des coins (superellipse) : sans cela, un second contour apparaît. */
+:is(.carte, #dock).verre-reflet::before, :is(.carte, #dock).verre-reflet::after { corner-shape: inherit; }
 :is(.carte, #dock).verre-reflet::before {
   box-shadow: inset 0 1px 0 var(--reflet-lisere),
     inset 0 0 0 var(--filet) color-mix(in srgb, var(--reflet-lisere) 45%, transparent),
