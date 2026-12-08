@@ -49,7 +49,7 @@ Dockhand, Pi-hole et Gotify utilisent les dessins Iportail des familles Serveur,
 
 ## Dessins Iportail
 
-Plex, Cloudflare Tunnel, Netgear et Speedtest utilisent des pictogrammes de l’étude. Pour Plex, le cercle et le triangle indiquent la lecture. Les conditions publiées par Plex demandent une autorisation écrite pour son logo. 
+Plex, Cloudflare Tunnel, Netgear et Speedtest utilisent des pictogrammes de l’étude. Pour Plex, le cercle et le triangle indiquent la lecture. Les conditions publiées par Plex demandent une autorisation écrite pour son logo.
 
 [Plex](https://www.plex.tv/press/brand/) · [Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) · [Netgear](https://support.netgear.com/support/product/gs308e) · [Speedtest](https://www.speedtest.net/)
 
