@@ -1748,9 +1748,9 @@ export function ouvrirApp({ source, autorise }) {
       ...imprimantes.map(({ id, nom }) => el('option', { value: id, texte: nom })));
     choisir.value = resultat?.imprimante ?? '';
     choisir.disabled = ecriture || !imprimantes.length;
-    // « Parc » n’a de sens qu’avec plusieurs imprimantes : seule, la Kobra est déjà dans « Maintenant ».
-    boutonParc.hidden = imprimantes.length < 2;
-    if (boutonParc.hidden && !parc.element.hidden) montrer(suivi);
+    // « Parc » n’a de sens qu’avec plusieurs imprimantes : seule, la Kobra est déjà dans « Maintenant ». Affiché, il
+    // reste visible : une panne passagère du catalogue (liste vide) ne fait pas quitter la rubrique.
+    boutonParc.hidden = imprimantes.length < 2 && parc.element.hidden;
     renommage.actualiser(resultat);
     reconnecter.hidden = !resultat?.compte_associe;
     dissocier.hidden = Boolean(resultat && !resultat.compte_associe && resultat.connexion?.compte !== 'session_obtenue');
