@@ -30,6 +30,9 @@ test('grappe dégradée ou en reconstruction', async () => {
   assert.equal((await carte({ md0: saine, md1: { ...saine, degraded: '1' } })).raid.etat, 'erreur');
   const enCours = await carte({ md0: { ...saine, sync_action: 'resync', sync_completed: '250 / 1000' } });
   assert.deepEqual([enCours.raid.etat, enCours.reconstruction], ['attention', 25]);
+  const deux = await carte({ md2: { ...saine, sync_action: 'resync', sync_completed: '800 / 1000' },
+    md3: { ...saine, sync_action: 'recover', sync_completed: '200 / 1000' } });
+  assert.equal(deux.reconstruction, 20, 'la moins avancée');
   // Une vérification périodique n'est pas une reconstruction.
   assert.equal((await carte({ md0: { ...saine, sync_action: 'check', sync_completed: '1 / 2' } })).raid.etat, 'ok');
 });

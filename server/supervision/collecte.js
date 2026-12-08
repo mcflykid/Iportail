@@ -70,29 +70,61 @@ function lireCompteursDisques(texte, cibles) {
   return compteurs;
 }
 
-function lireRaid(texte, degrades) {
-  const bloc = /^md0[ \t]*:[^\n]*(?:\n[ \t]+[^\n]*)*/m.exec(texte)?.[0];
-  const progression = decimal(/\b(?:reshape|recovery|resync|check|repair)\s*=\s*(\d+(?:\.\d+)?)%/.exec(bloc ?? '')?.[1]);
+const MAX_GRAPPES = 16;
+
+// Une règle commune à mdstat et sysfs : une grappe illisible interdit d'annoncer l'ensemble sain.
+function totalManquants(liste) {
+  const connus = liste.filter((n) => n !== null);
+  const total = connus.reduce((a, b) => a + b, 0);
+  return total > 0 || connus.length && connus.length === liste.length ? Math.min(128, total) : null;
+}
+
+function lireGrappe(bloc, degrades) {
+  const entete = bloc.split('\n', 1)[0];
+  // RAID 0 et linéaire n'affichent pas de compte [n/m] : actifs, aucun membre ne peut leur manquer.
+  const sansRedondance = /:[ \t]+active\b.*\b(?:raid0|linear)\b/.test(entete);
+  const progression = decimal(/\b(?:reshape|recovery|resync|check|repair)\s*=\s*(\d+(?:\.\d+)?)%/.exec(bloc)?.[1]);
   const membres = decimal(degrades.trim());
-  const compte = /\[(\d{1,3})\/(\d{1,3})\]/.exec(bloc ?? '');
+  const compte = /\[(\d{1,3})\/(\d{1,3})\]/.exec(bloc);
   const actifs = compte ? Number(compte[2]) : null;
   const attendus = compte ? Number(compte[1]) : null;
   const manquants = Number.isInteger(membres) && membres >= 0 && membres <= 128 ? membres
-    : actifs !== null && attendus >= actifs && attendus <= 128 ? attendus - actifs : null;
-  const detail = {};
-  if (bloc && manquants !== null && attendus !== null) {
+    : actifs !== null && attendus >= actifs && attendus <= 128 ? attendus - actifs
+      : sansRedondance ? 0 : null;
+  const grappe = { manquants, progression: progression !== null && progression <= 100 ? progression : null };
+  if (/:[ \t]+inactive\b/.test(entete)) grappe.anomalie = 1;
+  else if (manquants !== null && (attendus !== null || sansRedondance)) {
     const enConversion = /\breshape\s*=/.test(bloc);
     // Saine = active et complète, quels que soient le niveau et le nombre de membres.
-    const nominal = /^md0[ \t]*:[ \t]+active(?:-idle)?(?:[ \t]+\(auto-read-only\))?[ \t]+raid\d/.test(bloc) && manquants === 0;
+    const nominal = /:[ \t]+active(?:-idle)?(?:[ \t]+\(auto-read-only\))?[ \t]+(?:raid\d|linear)/.test(entete) && manquants === 0;
     // Pendant la conversion d’un RAID 6, un membre manquant reste toléré.
-    const toleres = /^md0\b.*\braid6\b/.test(bloc) ? 1 : 0;
-    detail.raidAnomalie = Number(enConversion ? manquants > toleres : !nominal);
-    if (enConversion || nominal && progression === null) detail.raidConversion = Number(enConversion);
+    const toleres = /\braid6\b/.test(entete) ? 1 : 0;
+    grappe.anomalie = Number(enConversion ? manquants > toleres : !nominal);
+    if (enConversion || nominal && progression === null) grappe.conversion = Number(enConversion);
   }
+  return grappe;
+}
+
+// La reconstruction la moins avancée, pour mdstat comme pour sysfs.
+const moinsAvancee = (liste) => {
+  const connues = liste.filter((n) => n !== null);
+  return connues.length ? Math.min(...connues) : null;
+};
+
+// Toutes les grappes comptent : l'état global est le pire (les données ne sont pas forcément sur md0).
+function lireRaid(texte, degrades) {
+  const blocs = texte.match(/^md\d{1,3}[ \t]*:[^\n]*(?:\n[ \t]+[^\n]*)*/gm) ?? [];
+  // Le fichier « degraded » monté à part ne décrit que md0.
+  const grappes = blocs.slice(0, MAX_GRAPPES).map((bloc) => lireGrappe(bloc, /^md0\b/.test(bloc) ? degrades : ''));
+  if (!blocs.length) grappes.push(lireGrappe('', degrades));
+  if (blocs.length > MAX_GRAPPES) grappes.push({ manquants: null, progression: null });
+  const pire = (cle) => grappes.some((g) => g[cle] === 1) ? 1 : grappes.every((g) => g[cle] === 0) ? 0 : undefined;
+  const anomalie = pire('anomalie'), conversion = pire('conversion');
   return {
-    raidDegrades: manquants,
-    raidReconstruction: progression !== null && progression <= 100 ? progression : null,
-    ...detail,
+    raidDegrades: totalManquants(grappes.map((g) => g.manquants)),
+    raidReconstruction: moinsAvancee(grappes.map((g) => g.progression)),
+    ...anomalie !== undefined && { raidAnomalie: anomalie },
+    ...conversion !== undefined && { raidConversion: conversion },
   };
 }
 
@@ -102,7 +134,7 @@ export async function lireRaidSysfs(racineSys) {
   if (!racineSys) return null;
   const noms = await readdir(join(racineSys, 'block')).catch(() => null);
   if (!noms) return null;
-  const grappes = await Promise.all(noms.filter((n) => /^md\d{1,3}$/.test(n)).slice(0, 16).map(async (nom) => {
+  const grappes = await Promise.all(noms.filter((n) => /^md\d{1,3}$/.test(n)).slice(0, MAX_GRAPPES).map(async (nom) => {
     const [niveau, degrades, action, avancement] = await Promise.all(['level', 'degraded', 'sync_action', 'sync_completed']
       .map(async (a) => (await lireTexte(join(racineSys, 'block', nom, 'md', a))).trim()));
     // RAID 0 et linéaire n'ont pas d'attribut « degraded » : en service, aucun membre ne peut leur manquer.
@@ -112,13 +144,10 @@ export async function lireRaidSysfs(racineSys) {
     return { manquants: Number.isInteger(manquants) && manquants >= 0 && manquants <= 128 ? manquants : null,
       reconstruction: reconstruit ? arrondir(100 * Number(fait) / Number(total)) : null };
   }));
-  const connus = grappes.map((g) => g.manquants).filter((n) => n !== null);
-  const manquants = connus.reduce((a, b) => a + b, 0);
   return {
     grappes: grappes.length,
-    // Une grappe illisible interdit d'annoncer l'ensemble sain.
-    raidDegrades: manquants > 0 || connus.length && connus.length === grappes.length ? Math.min(128, manquants) : null,
-    raidReconstruction: grappes.find((g) => g.reconstruction !== null)?.reconstruction ?? null,
+    raidDegrades: totalManquants(grappes.map((g) => g.manquants)),
+    raidReconstruction: moinsAvancee(grappes.map((g) => g.reconstruction)),
   };
 }
 
