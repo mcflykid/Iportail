@@ -363,7 +363,21 @@ Activez l’[option de réseau média](#réinstaller-avec-un-réseau-média-exis
 
 Dans `.env`, renseignez `IPORTAIL_MESURES_HOTE=1`, vérifiez avec `docker compose config --quiet` puis lancez `docker compose up -d`. Cette option active la collecte et monte en lecture seule les sources Linux nécessaires au CPU, à la mémoire, au réseau et aux disques. Les historiques sont accumulés dans le volume Iportail. La première mesure de débit nécessite deux relevés.
 
-Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans le fichier local `iportail.env` pour sélectionner une interface ou un disque précis. Les capteurs disponibles, le RAID et les volumes supplémentaires dépendent de l’hôte. Déclarez séparément les montages nécessaires à ces mesures.
+Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans le fichier local `iportail.env` pour sélectionner une interface ou un disque précis. Les capteurs disponibles dépendent de l’hôte. L’état des grappes RAID logicielles (Linux md) est lu dans `/sys/block`, déjà monté par cette option.
+
+### Mesurer l’espace des volumes
+
+Iportail ne mesure que les volumes que vous lui montrez. Sur chaque volume à suivre, créez un **dossier vide** (le portail n’a ainsi accès à aucun de vos fichiers), puis ajoutez un fichier `compose.volumes.yaml` à côté de `compose.yaml` :
+
+```yaml
+services:
+  portail:
+    volumes:
+      # Remplacez la partie gauche par votre dossier vide. Noms acceptés à droite : systeme, data, home.
+      - /chemin/du/volume/dossier-vide:/lecture/supervision/volumes/data:ro
+```
+
+Ajoutez `:compose.volumes.yaml` à la fin de la ligne `COMPOSE_FILE` de votre `.env`, puis lancez `docker compose up -d`.
 
 ## Lire la santé SMART des disques
 

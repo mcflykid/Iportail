@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { creerCollecteur, lireCapacitesVolumes } from '../../supervision/collecte.js';
+import { creerCollecteur, lireCapacitesVolumes, lireRaidSysfs } from '../../supervision/collecte.js';
 import { texteAppareil } from './appareils-riches.js';
 import { lireInfosDisques } from '../../sources/disques.js';
 import { CADENCES } from '../../../web/public/cadences-sources.js';
@@ -65,8 +65,11 @@ export function creerCarteNexus(env, horloge = Date.now) {
       lireInfosDisques(env.DISQUES_SYS, { seuils: true }), lireCapacitesVolumes(racine), lireVentilationNexus(env.DISQUES_SYS),
     ]);
     const configuration = volumes.find((v) => v.id === 'systeme');
+    // Ce qui manque quand une mesure reste inconnue, pour que l'app l'explique au lieu de se taire (#815).
+    const sansRaid = mesures.raidDegrades === null && mesures.raidAnomalie === undefined
+      ? ((await lireRaidSysfs(env.DISQUES_SYS))?.grappes === 0 ? 'aucune' : 'non-lu') : null;
     const duree = nombre(uptime.trim().split(/\s+/)[0]);
-    return { demo: false, nom: texteAppareil(env.SERVEUR_NOM) ?? NOMS.nexus, mesures: [
+    return { demo: false, nom: texteAppareil(env.SERVEUR_NOM) ?? NOMS.nexus, manques: { raid: sansRaid, volumes: !volumes.length }, mesures: [
       ligne('Processeur', mesures.cpu, '%'), ligne('Charge 5m', nombre(charge.trim().split(/\s+/)[1])),
       ligne('RAM', mesures.memoire, '%'), ligne('Temp. CPU', mesures.temperature, '°C', statutThermique(mesures.temperature)),
       ligne('Démarrage', demarrage(duree, date), 'date'),

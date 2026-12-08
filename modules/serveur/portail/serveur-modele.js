@@ -34,6 +34,12 @@ export function duree(s) {
 export const pct = (v) => fini(v) === null ? null : (v >= 10 ? entier : NOMBRE).format(v) + ' %';
 export const degres = (v) => fini(v) === null ? null : NOMBRE.format(v) + ' °C';
 
+const MANQUES_RAID = {
+  aucune: 'Aucune grappe RAID logicielle (Linux md) sur ce serveur.',
+  'non-lu': 'L’état du RAID n’est pas lisible. Vérifiez que l’option « mesures de l’hôte » (IPORTAIL_MESURES_HOTE=1) est activée : elle monte le dossier /sys/block du serveur.',
+};
+export const AIDE_VOLUMES = 'Aucun volume à mesurer : aucun dossier du serveur n’est monté sous /lecture/supervision/volumes/ (systeme, data ou home). Voir « Mesurer l’espace des volumes » dans le guide d’installation.';
+
 function mesure(liste, libelle) {
   const m = (Array.isArray(liste) ? liste : []).find((x) => x?.libelle === libelle);
   return m ? { valeur: m.valeur ?? null, unite: m.unite ?? null, etat: tonValide(m.etat) } : null;
@@ -65,6 +71,8 @@ export function lireServeur(d) {
     enService: num('En service'),
     raid: raid ? { libelle: texte(raid.valeur, 30), etat: raid.etat } : null,
     reconstruction: num('Reconst.'),
+    raidManque: Object.hasOwn(MANQUES_RAID, d.manques?.raid) ? MANQUES_RAID[d.manques.raid] : null,
+    volumesManquent: d.manques?.volumes === true,
     configuration: fini(mesure(section(d, 'Espace disque'), 'Config.')?.valeur) ?? null,
     reception: fini(mesure(section(d, 'Réseau'), 'Réception')?.valeur), emission: fini(mesure(section(d, 'Réseau'), 'Émission')?.valeur),
     ventilation, volumes, disques,

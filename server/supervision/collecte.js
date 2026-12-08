@@ -1,4 +1,4 @@
-import { open, statfs } from 'node:fs/promises';
+import { open, readdir, statfs } from 'node:fs/promises';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lireInfosDisques, NOM_DISQUE_PHYSIQUE, MAX_DISQUES_SUPERVISION } from '../sources/disques.js';
@@ -90,6 +90,32 @@ function lireRaid(texte, degrades) {
     raidDegrades: manquants,
     raidReconstruction: progression !== null && progression <= 100 ? progression : null,
     ...detail,
+  };
+}
+
+// L'option « mesures de l'hôte » monte /sys/block sans /proc/mdstat : les grappes md s'y décrivent elles-mêmes (#815).
+// null = /sys/block illisible ; grappes = 0 = aucune grappe sur la machine.
+export async function lireRaidSysfs(racineSys) {
+  if (!racineSys) return null;
+  const noms = await readdir(join(racineSys, 'block')).catch(() => null);
+  if (!noms) return null;
+  const grappes = await Promise.all(noms.filter((n) => /^md\d{1,3}$/.test(n)).slice(0, 16).map(async (nom) => {
+    const [niveau, degrades, action, avancement] = await Promise.all(['level', 'degraded', 'sync_action', 'sync_completed']
+      .map(async (a) => (await lireTexte(join(racineSys, 'block', nom, 'md', a))).trim()));
+    // RAID 0 et linéaire n'ont pas d'attribut « degraded » : en service, aucun membre ne peut leur manquer.
+    const manquants = degrades === '' && /^(?:raid0|linear)$/.test(niveau) ? 0 : decimal(degrades);
+    const [, fait, total] = /^(\d{1,20}) \/ (\d{1,20})$/.exec(avancement) ?? [];
+    const reconstruit = /^(?:resync|recover|reshape)$/.test(action) && Number(total) > 0 && Number(fait) <= Number(total);
+    return { manquants: Number.isInteger(manquants) && manquants >= 0 && manquants <= 128 ? manquants : null,
+      reconstruction: reconstruit ? arrondir(100 * Number(fait) / Number(total)) : null };
+  }));
+  const connus = grappes.map((g) => g.manquants).filter((n) => n !== null);
+  const manquants = connus.reduce((a, b) => a + b, 0);
+  return {
+    grappes: grappes.length,
+    // Une grappe illisible interdit d'annoncer l'ensemble sain.
+    raidDegrades: manquants > 0 || connus.length && connus.length === grappes.length ? Math.min(128, manquants) : null,
+    raidReconstruction: grappes.find((g) => g.reconstruction !== null)?.reconstruction ?? null,
   };
 }
 
@@ -198,6 +224,10 @@ export function creerCollecteur({ racine, racineSys, interfaceReseau, disque, vo
       volume: utilise,
       ...lireRaid(mdstat, degrades),
     };
+    if (mesures.raidDegrades === null) {
+      const { grappes, ...raid } = await lireRaidSysfs(racineSys) ?? {};
+      if (grappes) Object.assign(mesures, raid);
+    }
     for (const { dev, temperature, seuil } of infosDisques) {
       const avant = precedent?.disques[dev] ?? disqueAbsent;
       const apres = courant.disques[dev] ?? disqueAbsent;

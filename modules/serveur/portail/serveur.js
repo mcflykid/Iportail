@@ -5,7 +5,7 @@ import { el, svg } from '/app/dom.js';
 import { creerVueCapteurs } from './serveur-capteurs.js';
 import { creerPageSante } from './serveur-smart.js';
 import { TON_SMART, causesSmart, lireSmart, phraseSmart, resume } from './smart-modele.js';
-import { SEUILS_JAUGE, activite, debit, degres, duree, lireServeur, octets, pct, rubriques, sante, tonJauge } from './serveur-modele.js';
+import { AIDE_VOLUMES, SEUILS_JAUGE, activite, debit, degres, duree, lireServeur, octets, pct, rubriques, sante, tonJauge } from './serveur-modele.js';
 
 const HEURE = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Paris' });
 const JOUR = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
@@ -154,7 +154,8 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
         aide: s.temperature.valeur === null ? 'Sonde processeur non remontée' : TONS[s.temperature.etat] }),
       tuile({ nom: 'Stockage', symbole: 'stockage', valeur: plein ? pct(plein.occupation) : s.raid?.libelle ?? null,
         jaugeValeur: plein?.occupation, cible: s.volumes.length || s.raid ? 'stockage' : undefined,
-        aide: plein ? plein.nom + ' · le plus rempli' : s.raid ? 'RAID' : null, ton: s.raid?.etat }),
+        aide: plein ? plein.nom + ' · le plus rempli' : s.raid?.libelle ? 'RAID' : s.volumesManquent ? 'Volumes non montés : voir Stockage' : null,
+        ton: s.raid?.etat }),
       smart.disponible ? tuile({ nom: 'Santé des disques', symbole: 'sante', ton: TON_SMART[resume(smart).pire], cible: 'sante',
         valeur: smart.disques.length ? resume(smart).ok + ' / ' + smart.disques.length : null, aide: phraseSmart(smart) }) : null);
     const depuis = s.enService !== null ? 'En service depuis ' + duree(s.enService) + (s.demarrage ? ' · démarré le ' + JOUR.format(new Date(s.demarrage)) : '')
@@ -183,8 +184,8 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
       el('div', { classe: 'srv-volume-tete' }, el('strong', { texte: v.nom }), el('span', { texte: pct(v.occupation) ?? 'Occupation inconnue' })),
       jauge(v.occupation),
       el('small', { texte: v.total !== null ? (octets(v.utilise) ?? '—') + ' utilisés sur ' + octets(v.total) + (v.libre !== null ? ' · ' + octets(v.libre) + ' libres' : '') : 'Capacité non remontée' }))))
-      : indisponible('Aucun volume remonté par le serveur.');
-    const raid = s.raid ? el('dl', { classe: 'srv-infos' }, el('div', { classe: 'srv-info' }, el('dt', { texte: 'Grappe RAID' }),
+      : indisponible(s.volumesManquent ? AIDE_VOLUMES : 'Aucun volume remonté par le serveur.');
+    const raid = s.raidManque ? indisponible(s.raidManque) : s.raid ? el('dl', { classe: 'srv-infos' }, el('div', { classe: 'srv-info' }, el('dt', { texte: 'Grappe RAID' }),
       el('dd', {}, pastille(s.raid.etat, s.raid.libelle ?? TONS[s.raid.etat]),
         s.reconstruction !== null ? el('small', { texte: 'Reconstruction : ' + pct(s.reconstruction) }) : null))) : indisponible('État RAID non remonté.');
     const disques = s.disques.length ? listeMesures('Disques', 'ul', 'srv-liste', s.disques.map((d) => el('li', { classe: 'srv-disque', 'data-ton': d.etat },
