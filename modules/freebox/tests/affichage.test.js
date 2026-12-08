@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { creerLecteurFreeboxNatif } from '../../../server/prive/sources/freebox-native.js';
+import { appelsFreebox } from '../../../server/prive/sources/freebox-complements.js';
 import { installerDom } from '../../../test/dom-minimal.mjs';
 
 installerDom();
@@ -33,4 +34,14 @@ test('DHCP : types traduits, bail statique permanent et date insécable', () => 
   assert.equal(champs['Bail restant'].textContent, 'Permanent');
   assert.equal(champs['Dernière actualisation'].className, 'freebox-date');
   assert.equal(typeAppareil('type-inconnu'), 'Autre appareil');
+});
+
+test('appels : un numéro recopié en nom donne le contact « Inconnu »', () => {
+  const appels = appelsFreebox([
+    { type: 'missed', number: '0100000000', name: '01 00 00 00 00', datetime: 1_800_000_000 },
+    { type: 'accepted', number: '0200000000', name: 'Contact Fictif', datetime: 1_700_000_000 },
+  ], (v) => v ?? null, true);
+  assert.deepEqual(appels.map((a) => a.nom), [undefined, 'Contact Fictif']);
+  const [journal] = rubriques('Appels', { details: { appels } });
+  assert.deepEqual(journal.elements.map((a) => a.nom), ['Inconnu', 'Contact Fictif']);
 });

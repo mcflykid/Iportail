@@ -136,7 +136,8 @@ export function appelsFreebox(r, texte, detail = false) {
     if (!type) return [];
     const numero = typeof a.number === 'string' && /^\+?[\d .()-]{2,28}$/.test(a.number) ? texte(a.number) : null;
     const chiffres = numero?.replace(/\D/g, '');
-    const nom = texte(a.name);
+    // Sans fiche contact, la box recopie le numéro dans le nom.
+    const nom = /\p{L}/u.test(a.name ?? '') ? texte(a.name) : null;
     const initiales = nom ? [...nom.matchAll(/(?:^|[\s-])(\p{L})/gu)].slice(0, 3)
       .map(([, lettre]) => lettre.toUpperCase() + '.').join(' ') : null;
     return [champsFreebox({

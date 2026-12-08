@@ -48,6 +48,7 @@ function tableau(titre, elements, colonnes, vide) {
 export function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
   const bornes = resume.bornes ?? [];
   const appels = [['type', 'Type'], ['nom', 'Contact'], ['numero', 'Numéro'], ['date', 'Date']];
+  const contacts = (liste) => liste?.map((a) => ({ ...a, nom: a.nom || 'Inconnu' }));
   const mesures = (titre, elements) => tableau(titre, elements.map(([libelle, valeur]) => ({ libelle, valeur })),
     [['libelle', 'Information'], ['valeur', 'Valeur']], 'Aucune mesure disponible.');
   if (nom === 'Aperçu') {
@@ -68,10 +69,10 @@ export function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
       tableau('Points d’accès Wi-Fi', bornes, [['numero', 'Borne'], ['bande', 'Bande (GHz)'], ['total', 'Appareils']], 'Aucun point d’accès disponible.'),
       tableau('Ports Ethernet', resume.ports?.map(p => ({ ...p, lien: p.lien === true ? 'Connecté' : p.lien === false ? 'Déconnecté' : 'Non relevé' })),
         [['numero', 'Port'], ['lien', 'État'], ['vitesse', 'Vitesse']], 'Aucune information de port disponible.'),
-      tableau('Appels récents', resume.appels ?? details.appels, appels, 'Aucun appel récent disponible.'),
+      tableau('Appels récents', contacts(resume.appels ?? details.appels), appels, 'Aucun appel récent disponible.'),
     ];
   }
-  if (nom === 'Appels') return [tableau('Journal des appels', details.appels, appels, 'Aucun appel accessible.')];
+  if (nom === 'Appels') return [tableau('Journal des appels', contacts(details.appels), appels, 'Aucun appel accessible.')];
   const maison = details.maison ?? {};
   return [
     { ...mesures('Alarme', [['État', texte(maison.alarme, 'État non disponible')]]),
