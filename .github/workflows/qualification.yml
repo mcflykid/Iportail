@@ -78,6 +78,12 @@ jobs:
           COMPOSE_BIN="$RUNNER_TEMP/compose-cli" node --test test/compose-release.test.js
       - name: Construire l’image de qualification
         run: docker buildx build --platform linux/amd64 --load --tag iportail:qualification .
+      # psnawp n’existe que dans l’image : le test de contrat amont, sauté sur le runner, s’exécute ici.
+      - name: Tests PlayStation avec la bibliothèque livrée
+        run: >-
+          docker run --rm --network none --user 1000:1000 --volume "$PWD/test:/app/test:ro"
+          --entrypoint /opt/playstation/bin/python iportail:qualification
+          -B -m unittest discover -v -s /app/test -p 'test_playstation*.py'
       - name: Rejouer l’installation et la recréation avec Compose
         env:
           IPORTAIL_IMAGE: iportail:qualification
