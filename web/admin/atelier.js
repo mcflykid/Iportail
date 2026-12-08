@@ -1,7 +1,8 @@
 // Atelier des widgets : affiche chaque type de widget dans toutes ses tailles (petit, moyen, grand, énorme) avec des données de
 // démonstration (mode d'essai DEV=1), en clair ou en sombre, à l'échelle d'une case réelle. Sert à travailler et contrôler les versions.
 import { fabriquerWidget } from '/app/widgets.js';
-import { TAILLES_AUTORISEES, NOMS_TYPES, libelleTaille } from './editeur.js';
+import { TAILLES_AUTORISEES, NOMS_TYPES } from './editeur.js';
+import { libelleTaille } from '/app/formats-widgets.js';
 import { FORMATS_SERVICES } from '/app/services-modele.js';
 import { creerGroupeMinuteurs, el } from '/app/dom.js';
 
