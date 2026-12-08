@@ -794,7 +794,8 @@ export function ouvrirApp({ source, autorise }) {
   boutonParc.addEventListener('click', () => montrer(parc.element));
   boutonFichiers.addEventListener('click', () => montrer(fichiers));
   boutonEntretien.addEventListener('click', () => montrer(entretien.section));
-  retourSuivi.addEventListener('click', () => montrer(suivi));
+  // Safari ne donne pas le focus au bouton cliqué : sans cela, le focus irait à la rubrique quittée.
+  retourSuivi.addEventListener('click', () => { retourSuivi.focus(); montrer(suivi); });
   compte.addEventListener('toggle', () => { if (!compte.open) password.value = ''; });
 
   let requete, visible = false, ferme = false, dernier, ecriture = false;

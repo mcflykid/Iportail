@@ -223,8 +223,10 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
       await attendre("!document.querySelector('dialog.atelier3d-fenetre[open]')", 'app fermée par Échap');
       await evaluer(`dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))`);
       await attendre("document.querySelector('dialog.atelier3d-fenetre[open] #atelier3d-suivi')?.hidden === false", 'app rouverte sur le résumé');
-      await activer('parc');
-      await attendre("!document.querySelector('#atelier3d-parc').hidden", 'parc ouvert');
+      // Une seule imprimante : « Parc » reste masqué.
+      assert.equal(await evaluer(`${segment('parc')}.hidden`), true, 'Parc masqué avec une imprimante');
+      await activer('entretien');
+      await attendre("!document.querySelector('#atelier3d-entretien').hidden", 'entretien ouvert');
       await activer('suivi');
       await attendre("!document.querySelector('#atelier3d-suivi').hidden", 'retour au résumé par le segment');
       assert.equal(await evaluer(`document.activeElement === ${segment('suivi')}`), true, '« Maintenant » garde le focus');
