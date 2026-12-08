@@ -1,10 +1,12 @@
-// Proxy Docker en lecture : seul ce processus ouvre la socket du moteur.
+// Proxy Docker en lecture : seul ce processus ouvre la socket du moteur, ou joint le proxy de socket amont
+// (IPORTAIL_DOCKER_AMONT). Dans les deux cas, il ne laisse passer que sa propre liste de lectures.
 import { reunirSignaux } from './sources/annulation.js';
 import { chmod, lstat, unlink } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
-import { connect } from 'node:net';
+import { connect, isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { creerJournalDemarrage } from './journal-technique.js';
+import { epinglerDestination } from './prive/sources/destinations.js';
 import paquet from '../package.json' with { type: 'json' };
 
 export const ENTETE_PROXY_DOCKER = 'x-iportail-docker-proxy';
@@ -62,9 +64,33 @@ export function projeterLectureDocker(chemin, brut) {
   return projeter(brut);
 }
 
-function lireMoteur(socketPath, chemin, signal) {
+// Nom de service Docker : une seule étiquette DNS, sans point. Un nom de domaine public est donc refusé d’emblée.
+const NOM_SERVICE = /^[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?$/i;
+const PORT_AMONT = 2375;
+
+// Adresse du proxy de socket amont : « tcp://nom-de-service:port » ou « tcp://adresse-privée:port », rien d’autre
+// (ni identifiant, ni chemin, ni paramètre). Les adresses résolues sont contrôlées à chaque connexion.
+export function lireAmontDocker(valeur) {
+  let url;
+  try { url = new URL(String(valeur ?? '').trim()); } catch { return null; }
+  const hote = url.hostname.replace(/^\[|\]$/g, '');
+  if (url.protocol !== 'tcp:' || url.username || url.password || url.search || url.hash || !['', '/'].includes(url.pathname)
+    || !(isIP(hote) || NOM_SERVICE.test(hote)) || url.port === '0') return null;
+  return { url, hote, port: Number(url.port || PORT_AMONT) };
+}
+
+// Connexion à l’amont : résolution, contrôle de toutes les adresses (réseau privé seulement : ni boucle locale,
+// ni lien local, ni adresse publique), puis connexion à l’adresse vérifiée, sans seconde résolution.
+async function cibleAmont({ url, hote, port, resoudre, connecter = (adresse) => connect({ host: adresse, port }) }, signal) {
+  const pin = await epinglerDestination(url, { signal, resoudre, localeSeulement: true });
+  return { host: hote, port, createConnection: () => connecter(pin.address, port) };
+}
+
+async function lireMoteur({ socketMoteur, amont }, chemin, signal) {
+  const cible = amont ? await cibleAmont(amont, signal) : { socketPath: socketMoteur, agent: false };
   return new Promise((resolve, reject) => {
-    const req = request({ socketPath, path: chemin, method: 'GET', agent: false, signal, headers: { Accept: 'application/json' } }, async res => {
+    // Aucune redirection n’est suivie : seul un 200 en JSON est lu, dans la limite de taille.
+    const req = request({ ...cible, path: chemin, method: 'GET', signal, headers: { Accept: 'application/json' } }, async res => {
       if (res.statusCode !== 200 || res.headers['content-type']?.split(';', 1)[0].trim() !== 'application/json' ||
           Number(res.headers['content-length']) > LIMITE) {
         res.destroy(); reject(Object.assign(new Error('Réponse Docker refusée'), { introuvable: res.statusCode === 404 })); return;
@@ -85,7 +111,24 @@ function lireMoteur(socketPath, chemin, signal) {
   });
 }
 
-export function creerProxyDocker({ socketMoteur }) {
+// Sonde de l’amont : la route de liste n’existe qu’en GET dans Docker, ce POST sans corps ne modifie donc rien.
+// Un proxy en lecture seule doit le refuser (403 ou 405). Résultat : 'refuse', 'permissif', 'interdit'
+// (adresse hors réseau privé) ou 'injoignable'.
+export async function sonderAmontDocker(amont, delai = 3000) {
+  const signal = AbortSignal.timeout(delai);
+  let cible;
+  try { cible = await cibleAmont(amont, signal); } catch { return signal.aborted ? 'injoignable' : 'interdit'; }
+  return new Promise((resolve) => {
+    const req = request({ ...cible, path: '/containers/json?all=true', method: 'POST', signal, headers: { 'Content-Length': '0' } }, res => {
+      res.destroy();
+      resolve([403, 405].includes(res.statusCode) ? 'refuse' : 'permissif');
+    });
+    req.once('error', () => resolve('injoignable'));
+    req.end();
+  });
+}
+
+export function creerProxyDocker({ socketMoteur, amont }) {
   let actifs = 0;
   const serveur = createServer({ headersTimeout: 3000, requestTimeout: 5000, keepAliveTimeout: 1000, maxHeaderSize: 4096 }, async (req, res) => {
     function repondre(statut, donnees) {
@@ -101,7 +144,7 @@ export function creerProxyDocker({ socketMoteur }) {
     res.once('close', () => controle.abort());
     actifs++;
     try {
-      const brut = await lireMoteur(socketMoteur, req.url, reunirSignaux([controle.signal, AbortSignal.timeout(3500)]));
+      const brut = await lireMoteur({ socketMoteur, amont }, req.url, reunirSignaux([controle.signal, AbortSignal.timeout(3500)]));
       const donnees = projeterLectureDocker(req.url, brut);
       if (Buffer.byteLength(JSON.stringify(donnees)) > LIMITE) throw new Error('Réponse Docker trop grande');
       repondre(200, donnees);
@@ -127,24 +170,32 @@ async function libererAncienneSocket(chemin) {
 }
 
 // Même journal technique que le portail : événement catalogué, avec l'action à vérifier.
-const signalerIndisponible = () => creerJournalDemarrage({ ...process.env, ROLE: 'prive' }, undefined, { version: paquet.version })
-  .evenement('docker_proxy_indisponible');
+const evenementProxy = (id) => creerJournalDemarrage({ ...process.env, ROLE: 'prive' }, undefined, { version: paquet.version })
+  .evenement(id);
+const signalerIndisponible = () => evenementProxy('docker_proxy_indisponible');
+// Résultat de la sonde de l’amont : aucun ne cite son adresse.
+export const EVENEMENT_SONDE = { refuse: 'docker_amont_actif', permissif: 'docker_amont_permissif',
+  interdit: 'docker_amont_refuse', injoignable: 'docker_amont_injoignable' };
 
 // Chemins d’une installation existante où le proxy est un conteneur séparé (`command: node server/docker-proxy.js`) :
 // ils ne doivent pas changer, car son compose ne transmet aucune variable. Le superviseur du conteneur unique,
-// lui, désigne ses propres chemins par DOCKER_MOTEUR_SOCKET et DOCKER_PROXY_SOCKET.
+// lui, désigne ses propres chemins par DOCKER_MOTEUR_SOCKET et DOCKER_PROXY_SOCKET, ou l’amont par DOCKER_AMONT.
 export const SOCKET_MOTEUR_SEPARE = '/docker-moteur/docker.sock';
 export const SOCKET_PROXY_SEPARE = '/docker-lecture/proxy.sock';
 
 async function demarrerProxy(chemin = process.env.DOCKER_PROXY_SOCKET || SOCKET_PROXY_SEPARE,
   socketMoteur = process.env.DOCKER_MOTEUR_SOCKET || SOCKET_MOTEUR_SEPARE) {
   try {
+    const amont = process.env.DOCKER_AMONT === undefined ? undefined : lireAmontDocker(process.env.DOCKER_AMONT);
+    if (amont === null) throw new Error('Amont Docker invalide');
     await libererAncienneSocket(chemin);
-    const serveur = creerProxyDocker({ socketMoteur });
+    const serveur = creerProxyDocker(amont ? { amont } : { socketMoteur });
     process.umask(0o007);
     serveur.once('error', () => { signalerIndisponible(); process.exit(1); });
     serveur.listen(chemin, () => { void chmod(chemin, 0o660).catch(() => serveur.close(() => process.exit(1))); });
     for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => serveur.close());
+    // Double filtre : l’amont doit lui aussi refuser les écritures. Sinon, un avertissement le signale.
+    if (amont) evenementProxy(EVENEMENT_SONDE[await sonderAmontDocker(amont)]);
   } catch { signalerIndisponible(); process.exitCode = 1; }
 }
 

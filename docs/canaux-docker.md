@@ -116,6 +116,7 @@ L’utilisateur n’a besoin que de `compose.yaml`, à la racine : c’est le bl
 | Fichier | À quoi il sert | Utilisation |
 |---|---|---|
 | `compose.yaml` | Installation : le conteneur Iportail, lecture de Docker comprise, image publiée de la version. | `docker compose up -d` |
+| `deploiement/options/compose.docker-amont.yaml` | Lecture de Docker par un socket-proxy existant (`IPORTAIL_DOCKER_AMONT`), sans socket du moteur montée. | Variable du `.env` (release) |
 | `deploiement/options/compose.domaine.yaml` | HTTPS sur un nom de domaine (`IPORTAIL_DOMAINE`). | Variable du `.env` (release) |
 | `deploiement/options/compose.fichiers.yaml` | Dossier partagé de l’app Fichiers (`IPORTAIL_DOSSIER_FICHIERS`). | Variable du `.env` (release) |
 | `deploiement/options/compose.homekit.yaml` | Adresse propre sur le réseau de la maison (macvlan) pour Apple Maison (`IPORTAIL_HOMEKIT_ADRESSE`). | Variable du `.env` (release) |

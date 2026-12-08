@@ -1,6 +1,7 @@
 // Point d’entrée du conteneur. Lancé en root avec les seules capacités SETUID et SETGID (compose.yaml de la version),
 // le superviseur démarre deux enfants sous des comptes distincts :
-// - le proxy Docker (compte 1001), seul à pouvoir ouvrir la socket du moteur, montée dans /iportail-moteur ;
+// - le proxy Docker (compte 1001), seul à pouvoir ouvrir la socket du moteur, montée dans /iportail-moteur,
+//   ou qui relaie vers un proxy de socket amont (IPORTAIL_DOCKER_AMONT), sans socket ni groupe de socket ;
 // - le portail (compte 1000), qui ne parle au proxy que par la socket filtrée.
 // Il n’ouvre aucun port et ne lit aucune donnée externe. Lancé sous un autre compte (ancienne configuration
 // en 1000:1000), il démarre le portail directement, sans lecture de Docker interne.
@@ -9,6 +10,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { creerJournalDemarrage } from './journal-technique.js';
 import { COMPTE_PORTAIL, GROUPE_LECTURE, SOCKET_FILTREE, SOCKET_MOTEUR, identiteProxy } from './identite.js';
+import { lireAmontDocker } from './docker-proxy.js';
 import paquet from '../package.json' with { type: 'json' };
 
 const LANCEUR = fileURLToPath(new URL('./lancer-sous.js', import.meta.url));
@@ -23,11 +25,23 @@ const socketMontee = (lireMontages) => {
   try { return lireMontages().split('\n').some((ligne) => ligne.split(' ')[4] === SOCKET_MOTEUR); } catch { return false; }
 };
 
+// Proxy de socket amont (IPORTAIL_DOCKER_AMONT) : le proxy interne le joint par le réseau, sans socket du moteur
+// ni groupe de socket. Il garde sa liste de lectures : deux filtres indépendants.
+function planifierAmont(valeur, uid, lire) {
+  if (uid !== 0) return { motif: 'amont_sans_root', proxy: null };
+  if (!lireAmontDocker(valeur)) return { motif: 'amont_invalide', proxy: null };
+  let montee = true;
+  try { lire(SOCKET_MOTEUR); } catch { montee = false; }
+  return { motif: montee ? 'amont_avec_socket' : 'amont', proxy: identiteProxy(null), amont: valeur.trim() };
+}
+
 // Décide si le proxy interne démarre. motif : 'active', 'externe' (DOCKER_SOCKET fourni par la configuration),
-// 'absente', 'sans_root', 'invalide' ou 'groupe_refuse'. Le groupe lu sur la socket n’est donné qu’au proxy.
+// 'absente', 'sans_root', 'invalide', 'groupe_refuse' ou, avec un proxy de socket amont, 'amont', 'amont_avec_socket',
+// 'amont_invalide' et 'amont_sans_root'. Le groupe lu sur la socket n’est donné qu’au proxy.
 export function planifierDocker({ env = process.env, uid = process.getuid(), lire = statSync,
   lireMontages = () => readFileSync('/proc/self/mountinfo', 'utf8') } = {}) {
   if (env.DOCKER_SOCKET) return { motif: 'externe', proxy: null };
+  if (env.IPORTAIL_DOCKER_AMONT?.trim()) return planifierAmont(env.IPORTAIL_DOCKER_AMONT, uid, lire);
   if (uid !== 0) return { motif: socketMontee(lireMontages) ? 'sans_root' : 'absente', proxy: null };
   let infos;
   try { infos = lire(SOCKET_MOTEUR); } catch (e) { return { motif: e?.code === 'ENOENT' ? 'absente' : 'invalide', proxy: null }; }
@@ -38,13 +52,16 @@ export function planifierDocker({ env = process.env, uid = process.getuid(), lir
   return { motif: 'active', proxy: identiteProxy(infos.gid), groupeSocket: infos.gid };
 }
 
+// Avec un amont valide, le proxy interne journalise lui-même le résultat de sa sonde (docker_amont_*).
 export const EVENEMENT_PLAN = { active: 'docker_lecture_active', sans_root: 'docker_lecture_sans_root',
-  invalide: 'docker_socket_invalide', groupe_refuse: 'docker_socket_groupe_refuse' };
+  invalide: 'docker_socket_invalide', groupe_refuse: 'docker_socket_groupe_refuse', amont_avec_socket: 'docker_amont_socket_montee',
+  amont_invalide: 'docker_amont_invalide', amont_sans_root: 'docker_amont_sans_root' };
 
-// Environnement du proxy : réglages du journal et chemin de sa socket, sans aucun secret du portail.
+// Environnement du proxy : réglages du journal, chemin de sa socket et source lue (socket du moteur ou amont),
+// sans aucun secret du portail.
 const VARIABLES_PROXY = ['PATH', 'NODE_ENV', 'TZ', 'IPORTAIL_LOG_FORMAT', 'IPORTAIL_LOG_COULEUR', 'IPORTAIL_LOG_DETAIL', 'NO_COLOR'];
-const environnementProxy = (env) => ({ ...Object.fromEntries(VARIABLES_PROXY.filter((n) => env[n] !== undefined).map((n) => [n, env[n]])),
-  ROLE: 'prive', DOCKER_MOTEUR_SOCKET: SOCKET_MOTEUR, DOCKER_PROXY_SOCKET: SOCKET_FILTREE });
+const environnementProxy = (env, plan) => ({ ...Object.fromEntries(VARIABLES_PROXY.filter((n) => env[n] !== undefined).map((n) => [n, env[n]])),
+  ROLE: 'prive', DOCKER_PROXY_SOCKET: SOCKET_FILTREE, ...(plan.amont ? { DOCKER_AMONT: plan.amont } : { DOCKER_MOTEUR_SOCKET: SOCKET_MOTEUR }) });
 
 export function superviser({ plan, env = process.env, journal, lancer = spawn, sortir = (code) => process.exit(code),
   signaux = process, minuteur = setTimeout, annuler = clearTimeout, maintenant = Date.now, executable = process.execPath }) {
@@ -59,7 +76,7 @@ export function superviser({ plan, env = process.env, journal, lancer = spawn, s
   function lancerProxy() {
     relance = null;
     const debut = maintenant();
-    const proxy = demarrer('proxy', environnementProxy(env), [String(plan.groupeSocket)]);
+    const proxy = demarrer('proxy', environnementProxy(env, plan), [plan.amont ? 'amont' : String(plan.groupeSocket)]);
     proxy.once('exit', () => {
       if (arret) return;
       if (maintenant() - debut > SERVICE_STABLE_MS) essais = 0;
