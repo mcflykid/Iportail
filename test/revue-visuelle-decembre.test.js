@@ -88,3 +88,19 @@ test('le dernier relevé d’un widget est gardé pour l’onglet, borné et oub
   assert.deepEqual(dernierReleve('/api/meteo', t0 + 1000), { temperature: 12 }, 'les données publiques restent');
   assert.match(source('web/public/main.js'), /viderSourcesPrivees\(\);/);
 });
+
+test('mode modification : « Annuler » et Échap quittent sans enregistrer', () => {
+  const editeur = source('web/admin/editeur.js');
+  assert.match(editeur, /texte: 'Annuler', title: 'Quitter sans enregistrer', onclick: abandonner/);
+  const clavier = editeur.slice(editeur.indexOf('const sortirAuClavier'), editeur.indexOf('addEventListener(\'keydown\', sortirAuClavier)'));
+  assert.match(clavier, /abandonner\(\);/);
+  assert.doesNotMatch(clavier, /terminer\(\)/, 'Échap n’enregistre plus');
+});
+
+test('fiche d’un service : ni « undefined » ni tableau converti en texte', () => {
+  const fiche = source('web/public/fiche-service.js');
+  assert.match(fiche, /contenu\.replaceChildren\(\.\.\.\[/);
+  assert.match(fiche, /\]\.filter\(Boolean\)\);/);
+  assert.match(fiche, /etatMaintenance\.replaceChildren\(\.\.\.\(/);
+  assert.doesNotMatch(fiche, /el\('select'/, 'plus de menu natif pour la durée');
+});
