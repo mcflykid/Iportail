@@ -164,3 +164,6 @@ html body .app-plein-ecran .barre-app :is(.airvpn-fermer, .appstore-fermer, .fre
 .actualites-feuille::backdrop { background: var(--voile); }
 .actualites-feuille h2 { margin: 6px 8px; color: var(--actu-discret); font-size: .85rem; font-weight: 600; }
 .actualites-fenetre .actualites-feuille button { min-height: 50px; border: 0; border-radius: var(--rayon-pilule); color: var(--actu-accent); background: var(--actu-volet); font-weight: 600; }
+
+/* Actualités : le titre à la une se lit en entier dans les cas courants. */
+.actualites-fenetre .actualites-une strong { -webkit-line-clamp: 6; }
