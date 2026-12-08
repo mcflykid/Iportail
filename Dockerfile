@@ -1,6 +1,6 @@
-# Node 22.13.0 ou supérieur pour charger node:sqlite sans option.
+# Node 24 charge node:sqlite sans option. Alpine 3.24 reste la distribution, car les verrous APK (outils/verrous) en dépendent.
 # Empreinte de l’index officiel Node, commune à Linux amd64 et arm64.
-ARG NODE_BASE_IMAGE=node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+ARG NODE_BASE_IMAGE=node:24-alpine3.24@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
 FROM ${NODE_BASE_IMAGE} AS selection-modules
 ARG AVEC_APPLETV=1
 ARG AVEC_ATELIER3D=1
@@ -16,7 +16,7 @@ FROM ${NODE_BASE_IMAGE} AS sans-go2rtc
 LABEL org.opencontainers.image.title="Iportail" \
       org.opencontainers.image.description="Portail web façon tablette : pages publiques, administration protégée, un seul conteneur et des applications modulaires." \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
-# Node 22 signale SQLite comme expérimental sur stderr : cette ligne hors format casserait le journal JSON du conteneur (#647).
+# Node signale SQLite comme expérimental sur stderr : cette ligne hors format casserait le journal JSON du conteneur (#647).
 ENV PSNAWP_PYTHON=/opt/playstation/bin/python NODE_ENV=production ROLE=unique DATA_DIR=/donnees PORT_ADMIN=8081 \
     NODE_OPTIONS=--disable-warning=ExperimentalWarning
 WORKDIR /app
