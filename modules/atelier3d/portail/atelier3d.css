@@ -1284,3 +1284,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 /* Les trois réglages de la machine restent sur une seule ligne, même avec une police plus large (Linux) ou un écran étroit. */
 .atelier3d-actions.atelier3d-reglages-machine { flex-wrap: nowrap; }
 .atelier3d-actions.atelier3d-reglages-machine > button { flex: 1 1 0; min-inline-size: 0; padding-inline: .4rem; overflow-wrap: anywhere; }
+
+/* Notes du micrologiciel : lignes de texte brut, jamais de HTML ; elles passent à la ligne sans déborder. */
+.atelier3d-micrologiciel-note ul { padding-inline-start: 1.2rem; margin-block: .4rem; }
+.atelier3d-micrologiciel-note li { overflow-wrap: anywhere; padding-block: .1rem; }

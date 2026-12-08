@@ -131,6 +131,14 @@ try {
             return route.fulfill({ json: { constats: ['mqtt_muet'], age_cloud_s: 12, flux_mqtt: 'muet', ecart_horloge_s: null,
               capture: null } });
           }
+          if (action === 'micrologiciel') {
+            assert.equal(requete.method(), 'GET');
+            return route.fulfill({ json: { etat: 'disponible', version_actuelle: '1.2.0.0', version_disponible: '1.2.3.4',
+              obligatoire: false, wiki_indisponible: false, notes: [
+                { role: 'disponible', version: '1.2.3.4', source: 'cloud', publie: '2026-01-15',
+                  lignes: ['Optimisation fictive de la reprise.', '<img src=x onerror=window.__xss=1> ' + 'Ligne très longue '.repeat(12)] },
+                { role: 'actuelle', version: '1.2.0.0', source: 'wiki', publie: null, lignes: ['Ancienne note fictive.'] }] } });
+          }
           if (action === 'filaments') {
             const ref = url.searchParams.get('ref');
             if (ref === ficheFabricant.id) return route.fulfill({ json: ficheFabricant });
@@ -630,6 +638,17 @@ try {
         await activer(diagnostic.getByRole('button', { name: 'Terminé' }));
         await diagnostic.waitFor({ state: 'hidden' });
 
+        await activer(reglages.getByRole('button', { name: 'Notes du micrologiciel' }));
+        const micrologiciel = page.getByRole('dialog', { name: 'Notes du micrologiciel', exact: true });
+        await micrologiciel.getByText('Optimisation fictive de la reprise.', { exact: true }).waitFor();
+        await micrologiciel.getByText('Source : wiki public Anycubic', { exact: true }).waitFor();
+        await micrologiciel.getByText(/^<img src=x onerror=/).waitFor();
+        assert.equal(await micrologiciel.locator('img').count(), 0);
+        assert.equal(await page.evaluate(() => window.__xss), undefined);
+        assert.equal(await micrologiciel.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        assert.equal(await micrologiciel.getByRole('button', { name: 'Terminé' }).evaluate(n => n === document.activeElement), true);
+        await page.keyboard.press('Escape');
+        await micrologiciel.waitFor({ state: 'hidden' });
         const ouvrirCarnet = reglages.getByRole('button', { name: 'Ouvrir le carnet' });
         await activer(ouvrirCarnet);
         const entretien = page.getByRole('dialog', { name: 'Entretien', exact: true });
