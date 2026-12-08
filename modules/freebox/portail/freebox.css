@@ -116,6 +116,7 @@ body:is(.transparence-reduite, .contraste) .freebox-onglets { background: var(--
 
 /* Plein écran : la sortie est la barre d'accueil de fenetres.js ; la croix ferait doublon. Elle reste en mode Fenêtres de bureau. */
 .freebox-fenetre.app-plein-ecran .freebox-fermer { display: none; }
+.freebox-fenetre.app-plein-ecran .freebox-corps { padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }   /* le trait d’accueil ne couvre rien */
 
 .freebox-switch { min-width: 0; min-height: 0; display: grid; align-content: start; gap: 8px; overflow: auto; }
 .freebox-switch-commandes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
