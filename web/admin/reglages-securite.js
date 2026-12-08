@@ -233,8 +233,9 @@ export function sectionCoffre({ racine, champLigne }) {
   const blocs = el('div', { classe: 'coffre-blocs', hidden: true }, blocSauver, blocRestaurer);
   const indisponible = el('p', { classe: 'ios-pied', role: 'status', hidden: true, texte: 'Le coffre demande une session protégée par un mot de passe.' });
   api('etat').then((r) => {
-    if (!r.ok) return;
-    blocs.hidden = r.donnees.sansAuth || !r.donnees.connecte;
+    // Échec de lecture : un message plutôt qu’une page vide.
+    if (!r.ok) indisponible.textContent = 'Le coffre ne répond pas pour l’instant. Rouvrez Réglages pour réessayer.';
+    else blocs.hidden = r.donnees.sansAuth || !r.donnees.connecte;
     indisponible.hidden = !blocs.hidden;
   });
   return [blocs, indisponible];
