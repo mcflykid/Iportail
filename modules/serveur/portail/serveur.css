@@ -127,8 +127,11 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
 .srv-disque { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 18px; background: var(--sv-surface); border: 1px solid var(--sv-filet); }
 .srv-disque div { display: grid; min-inline-size: 0; }
 .srv-disque small { color: var(--sv-secondaire); }
-/* Un modèle long tient sur une ligne avec une ellipse ; le nom complet est dans l’infobulle (#819). */
-.srv-disque small, .srv-info dt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Un modèle long tient sur une ligne avec une ellipse ; un appui le déplie en entier (#819). */
+.srv-disque small, .srv-info dt small { min-inline-size: 0; }
+/* La marge négative agrandit la zone tactile sans changer la hauteur des lignes. */
+.srv-modele { display: block; max-inline-size: 100%; margin-block: -13px; padding: 13px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.srv-modele[aria-expanded="true"] { white-space: normal; overflow-wrap: anywhere; }
 .srv-disque-temp { font-variant-numeric: tabular-nums; color: var(--sv-secondaire); }
 .srv-pastille { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px 4px 10px; border-radius: 99px; background: var(--sv-relief); font-size: 14px; font-weight: 650; white-space: nowrap; }
 .srv-pastille i { inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--sv-secondaire); }

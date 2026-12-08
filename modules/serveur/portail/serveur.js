@@ -54,8 +54,20 @@ function groupe(titre, id, contenu, aide) {
     el('h2', { id: 'srv-' + id, texte: titre }), aide ? el('p', { classe: 'srv-aide', texte: aide }) : null, contenu);
 }
 const indisponible = (texte) => el('p', { classe: 'srv-indisponible', texte });
+// Un modèle abrégé se déplie au toucher ou au clavier ; l’état survit à l’actualisation (#819).
+const modelesDeplies = new Set();
+function modele(cle, texte) {
+  const bouton = el('button', { type: 'button', classe: 'srv-modele', texte, title: texte, 'data-cle': cle,
+    'aria-expanded': String(modelesDeplies.has(cle)) });
+  bouton.addEventListener('click', () => {
+    const deplie = !modelesDeplies.delete(cle);
+    if (deplie) modelesDeplies.add(cle);
+    bouton.setAttribute('aria-expanded', String(deplie));
+  });
+  return el('small', {}, bouton);
+}
 const ligneInfo = (nom, valeur, aide, precision) => el('div', { classe: 'srv-info' },
-  el('dt', {}, nom, precision ? el('small', { texte: precision, title: precision }) : null),
+  el('dt', {}, nom, precision || null),
   el('dd', {}, valeur === null || valeur === undefined ? el('span', { classe: 'srv-nd', texte: 'Non disponible' }) : valeur, aide ? el('small', { texte: aide }) : null));
 
 function listeMesures(nom, balise, classe, lignes) {
@@ -190,7 +202,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
       el('dd', {}, pastille(s.raid.etat, s.raid.libelle ?? TONS[s.raid.etat]),
         s.reconstruction !== null ? el('small', { texte: 'Reconstruction : ' + pct(s.reconstruction) }) : null))) : indisponible('État RAID non remonté.');
     const disques = s.disques.length ? listeMesures('Disques', 'ul', 'srv-liste', s.disques.map((d) => el('li', { classe: 'srv-disque', 'data-ton': d.etat },
-      icone('stockage'), el('div', {}, el('strong', { texte: 'Disque ' + d.position }), el('small', { texte: d.modele ?? 'Modèle non remonté', title: d.modele })),
+      icone('stockage'), el('div', {}, el('strong', { texte: 'Disque ' + d.position }), d.modele ? modele('modele-' + d.position, d.modele) : el('small', { texte: 'Modèle non remonté' })),
       el('span', { classe: 'srv-disque-temp', texte: degres(d.temperature) ?? 'Température inconnue' }),
       pastille(d.etat)))) : indisponible('Aucun disque remonté par le serveur.');
     return [
@@ -212,7 +224,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     return [
       !s.demo && groupe('Températures par capteur', 'mat-capteurs', capteurs.noeud),
       groupe('Températures des disques', 'mat-temp', temperatures.length ? listeMesures('Températures des disques', 'dl', 'srv-infos',
-        temperatures.map((d) => ligneInfo('Disque ' + d.position, degres(d.temperature), TONS[d.etat], d.modele))) : indisponible('Aucune sonde de disque remontée.')),
+        temperatures.map((d) => ligneInfo('Disque ' + d.position, degres(d.temperature), TONS[d.etat], d.modele && modele('sonde-' + d.position, d.modele)))) : indisponible('Aucune sonde de disque remontée.')),
       groupe('Ventilation', 'mat-vent', s.ventilation.length ? listeMesures('Ventilation', 'dl', 'srv-infos',
         s.ventilation.map((v) => ligneInfo(v.nom, v.rpm + ' tr/min'))) : indisponible('Aucun ventilateur lisible sur ce serveur.')),
     ];

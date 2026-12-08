@@ -172,8 +172,13 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     assert.match(await texte('.srv-zone'), /50 %/);
     assert.match(await texte('.srv-zone'), /4 To utilisés sur 8 To/);
     assert.match(await texte('.srv-zone'), /Disque <b>fictif<\/b>/, 'les textes du serveur restent du texte');
-    assert.deepEqual(await evaluer('(() => { const m = document.querySelector(".srv-disque small"); return [m.title, getComputedStyle(m).textOverflow]; })()'),
-      ['Disque <b>fictif</b>', 'ellipsis'], 'modèle abrégé par ellipse, complet en infobulle (#819)');
+    const etatModele = '(() => { const m = document.querySelector(".srv-modele"), s = getComputedStyle(m); return [m.title, m.getAttribute("aria-expanded"), s.textOverflow, s.whiteSpace]; })()';
+    assert.deepEqual(await evaluer(etatModele), ['Disque <b>fictif</b>', 'false', 'ellipsis', 'nowrap'], 'modèle abrégé par ellipse (#819)');
+    await evaluer('document.querySelector(".srv-modele").click()');
+    assert.deepEqual((await evaluer(etatModele)).slice(1), ['true', 'ellipsis', 'normal'], 'un appui montre le nom complet');
+    await evaluer('document.querySelector("[data-rubrique=systeme]").click(); document.querySelector("[data-rubrique=stockage]").click()');
+    assert.equal((await evaluer(etatModele))[1], 'true', 'le nom reste déplié après un nouveau rendu');
+    await evaluer('document.querySelector(".srv-modele").click()');
     await evaluer('document.querySelector(".srv-retour").click()');
     assert.equal(await evaluer('document.activeElement.dataset.cle'), 'tuile-Stockage', 'focus rendu à la tuile');
     assert.equal(await evaluer('document.querySelector(".srv-retour").hidden'), true);
