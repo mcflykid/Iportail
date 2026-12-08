@@ -706,7 +706,7 @@ export function ouvrirApp({ source, autorise }) {
   const reglages = el('section', { id: 'atelier3d-reglages', 'aria-labelledby': titreReglages.id, hidden: true },
     titreReglages, el('div', { classe: 'atelier3d-reglages-grille' },
       section('Connexion et suivi', connexion, etapesConnexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection,
-        renommage.bouton, diagnostic.element),
+        renommage.bouton, diagnostic.bouton),
       compte,
       section('Entretien', entretien.bouton),
       section('Dernière actualisation', actualisation, dateLecture, actualiser),
@@ -717,7 +717,7 @@ export function ouvrirApp({ source, autorise }) {
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
   document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue,
-    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue, renommage.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
+    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue, diagnostic.dialogue, renommage.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
 
   document.body.append(confirmationCompte);
 
@@ -745,6 +745,7 @@ export function ouvrirApp({ source, autorise }) {
     if (reglages.hidden) {
       password.value = '';
       entretien.fermer();
+      diagnostic.fermer();
       renommage.fermer();
     }
     if (historique.hidden) {
@@ -1881,6 +1882,7 @@ export function ouvrirApp({ source, autorise }) {
       if (selectionChangee) {
         tendances.fermer();
         entretien.fermer();
+        diagnostic.fermer();
         fermerConsignes();
         fermerDetail();
         reinitialiserRecherche();
@@ -2018,6 +2020,7 @@ export function ouvrirApp({ source, autorise }) {
         if (confirmationCompte.open) confirmationCompte.close('annuler');
         catalogueFilaments.fermer();
         entretien.fermer();
+        diagnostic.fermer();
         renommage.fermer();
         fermerConsignes();
         apercuFichier.fermer();
@@ -2055,7 +2058,9 @@ export function ouvrirApp({ source, autorise }) {
     catalogueFilaments.fermer();
     catalogueFilaments.dialogue.remove();
     entretien.fermer();
+    diagnostic.fermer();
     entretien.dialogue.remove();
+    diagnostic.dialogue.remove();
     renommage.fermer();
     renommage.dialogue.remove();
     for (const { feuille } of Object.values(consignes)) feuille.remove();

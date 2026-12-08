@@ -149,7 +149,7 @@ Cette rotation porte sur toute l’archive. La sauvegarde reste isolée du compt
 
 ## Diagnostic
 
-**Réglages → Diagnostic** est en lecture seule et ne s’adresse jamais à l’imprimante. Il signale une lecture Cloud trop ancienne, un flux MQTT muet ou déconnecté et un écart d’horloge de plus de deux minutes entre les rapports MQTT et le serveur. **Capturer la forme des rapports** enregistre pendant cinq minutes, en mémoire, les noms et les types des champs des rapports MQTT et des réponses Cloud de l’imprimante suivie, sans aucune valeur ni identifiant. Les clés qui ressemblent à un numéro de série sont masquées. La capture reste consultable trente minutes, puis disparaît au redémarrage. Elle sert à qualifier un nouveau micrologiciel sans exposer de données. Le lancement de la capture exige une session réelle, la même origine et le jeton CSRF ; sa lecture reste disponible quand `ATELIER3D_COMMANDES` vaut `0`.
+**Réglages → Ouvrir le diagnostic** est en lecture seule et ne s’adresse jamais à l’imprimante. Il signale une lecture Cloud trop ancienne, un flux MQTT muet ou déconnecté et un écart d’horloge de plus de deux minutes entre les rapports MQTT et le serveur. **Capturer la forme des rapports** enregistre pendant cinq minutes, en mémoire, les noms et les types des champs des rapports MQTT et des réponses Cloud de l’imprimante suivie, sans aucune valeur ni identifiant. Les clés qui ressemblent à un numéro de série sont masquées. La capture reste consultable trente minutes, puis disparaît au redémarrage. Elle sert à qualifier un nouveau micrologiciel sans exposer de données. Le lancement de la capture exige une session réelle, la même origine et le jeton CSRF ; sa lecture reste disponible quand `ATELIER3D_COMMANDES` vaut `0`.
 
 ## Carnet d’entretien
 

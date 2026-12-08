@@ -623,10 +623,12 @@ try {
         await choix.selectOption(id);
         await choix.locator('option:checked').filter({ hasText: 'Kobra S1 · 1' }).waitFor({ state: 'attached' });
 
-        await activer(reglages.getByText('Diagnostic', { exact: true }));
-        await reglages.getByText('Le flux MQTT est silencieux alors qu’une impression est en cours.').waitFor();
-        await reglages.getByRole('button', { name: /Capturer la forme des rapports/ }).waitFor();
-        await activer(reglages.getByText('Diagnostic', { exact: true }));
+        await activer(reglages.getByRole('button', { name: 'Ouvrir le diagnostic' }));
+        const diagnostic = page.getByRole('dialog', { name: 'Diagnostic', exact: true });
+        await diagnostic.getByText('Le flux MQTT est silencieux alors qu’une impression est en cours.').waitFor();
+        await diagnostic.getByRole('button', { name: /Capturer la forme des rapports/ }).waitFor();
+        await activer(diagnostic.getByRole('button', { name: 'Terminé' }));
+        await diagnostic.waitFor({ state: 'hidden' });
 
         const ouvrirCarnet = reglages.getByRole('button', { name: 'Ouvrir le carnet' });
         await activer(ouvrirCarnet);

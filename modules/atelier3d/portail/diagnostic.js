@@ -14,20 +14,33 @@ const NOMBRE = new Intl.NumberFormat('fr-FR');
 // Diagnostic en lecture seule : constats sur l’état du suivi et capture de la FORME des rapports
 // (noms et types de champs, jamais leurs valeurs). Aucun ordre n’est envoyé à l’imprimante.
 export function creerDiagnostic(lireCible, autorise) {
+  const bouton = el('button', { type: 'button', texte: 'Ouvrir le diagnostic', 'aria-haspopup': 'dialog' });
+  const titre = el('h2', { id: 'atelier3d-diagnostic-titre', texte: 'Diagnostic' });
+  const terminer = el('button', { type: 'button', autofocus: true, texte: 'Terminé' });
   const statut = el('p', { role: 'status' });
   const constats = el('ul', { classe: 'atelier3d-diagnostic-constats' });
   const lancer = el('button', { type: 'button', texte: 'Capturer la forme des rapports (5 min)', disabled: true });
   const resume = el('p', { role: 'status' });
   const echantillons = el('ul', { classe: 'atelier3d-impressions' });
   const technique = el('pre', { classe: 'atelier3d-diagnostic-technique', tabindex: '0' });
-  const detail = el('details', {}, el('summary', { texte: 'Forme brute (noms et types)' }), technique);
-  detail.hidden = true;
-  const element = el('details', { classe: 'atelier3d-diagnostic' }, el('summary', { texte: 'Diagnostic' }),
-    el('p', { texte: 'Lecture seule : aucune valeur de mesure ni identifiant n’est conservée dans la capture.' }),
-    statut, constats, lancer, resume, echantillons, detail);
+  const detail = el('details', { hidden: true }, el('summary', { texte: 'Forme brute (noms et types)' }), technique);
+  const dialogue = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-entretien',
+    'aria-labelledby': titre.id }, el('header', {}, titre, terminer),
+  el('p', { texte: 'Lecture seule : aucune valeur de mesure ni identifiant n’est conservée dans la capture.' }),
+  statut, constats, lancer, resume, echantillons, detail);
   let minuteur = null, generation = 0;
 
-  const actif = () => element.open && autorise() && lireCible() !== null;
+  const actif = () => dialogue.open && autorise() && lireCible() !== null;
+
+  function reinitialiser() {
+    generation++;
+    clearTimeout(minuteur);
+    statut.textContent = resume.textContent = technique.textContent = '';
+    constats.replaceChildren();
+    echantillons.replaceChildren();
+    detail.hidden = true;
+    lancer.disabled = true;
+  }
 
   function afficher(donnees) {
     constats.replaceChildren(...donnees.constats.map(code => el('li', { texte: CONSTATS[code] ?? code })));
@@ -61,6 +74,18 @@ export function creerDiagnostic(lireCible, autorise) {
     afficher(r.donnees);
   }
 
+  function fermer() {
+    if (dialogue.open) dialogue.close();
+  }
+
+  bouton.addEventListener('click', () => {
+    if (!autorise() || dialogue.open) return;
+    reinitialiser();
+    bouton.focus();
+    dialogue.showModal();
+    if (!lireCible()) statut.textContent = 'Sélectionnez une imprimante pour ouvrir son diagnostic.';
+    else void charger();
+  });
   lancer.addEventListener('click', async () => {
     if (!actif()) return;
     lancer.disabled = true;
@@ -68,10 +93,7 @@ export function creerDiagnostic(lireCible, autorise) {
     if (!r.ok) resume.textContent = 'Capture impossible : sélectionnez une imprimante en ligne.';
     await charger();
   });
-  element.addEventListener('toggle', () => {
-    clearTimeout(minuteur);
-    if (element.open) void charger();
-    else generation++;
-  });
-  return { element, arreter: () => { generation++; clearTimeout(minuteur); } };
+  terminer.addEventListener('click', fermer);
+  dialogue.addEventListener('close', () => { if (!dialogue.open) reinitialiser(); });
+  return { bouton, dialogue, fermer };
 }
