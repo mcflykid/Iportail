@@ -114,6 +114,17 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
     // Ancien format sans identifiant : l'identifiant créé est enregistré aussitôt, pour rester stable après un redémarrage.
     if (idsCrees) sauverSessions();
   } catch { /* pas de sessions enregistrées */ }
+  // Lecture privée refusée faute de session : une ligne par minute au plus, sans jeton ni empreinte. Les trois motifs
+  // distinguent une session perdue par ce portail (expirée), un cookie que ce portail ne connaît pas (autre instance)
+  // et un cookie que le navigateur n'a pas présenté (intermédiaire, navigateur) : #826.
+  const refus = { debut: -Infinity, absents: 0, inconnus: 0, expires: 0 };
+  const signalerRefus = (t, motif) => {
+    refus[motif]++;
+    if (t - refus.debut < 60_000) return;
+    const { absents, inconnus, expires } = refus;
+    Object.assign(refus, { debut: t, absents: 0, inconnus: 0, expires: 0 });
+    journal(`[admin] Session refusée : ${absents} sans cookie, ${inconnus} cookie(s) inconnu(s), ${expires} expiré(s) depuis le dernier relevé.`);
+  };
   let codeInstallation = null, codeExpire = 0;
   let installation = null;                            // réservation de l'installation en cours : { debut }
   const nomCookie = secure ? '__Host-nexus_session' : 'nexus_session';
@@ -278,19 +289,27 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
       const csrf = randomBytes(24).toString('base64url');
       sessions.set(empreinteJeton(jeton), { expire: t + DUREE_MAX_MS, dernier: t, csrf, verrouillee: false, id: nouvelId(),
         ...descriptionAppareil({ ...contexte, ip: adresseAbregee(contexte.ip) }) });
-      sauverSessions();
+      // Une session non enregistrée vit en mémoire seulement : un redémarrage la perdrait sans autre trace.
+      if (!sauverSessions()) journal('[admin] ⚠ Session non enregistrée sur disque : elle sera perdue au redémarrage. Vérifiez le dossier secrets.');
       return { jeton, csrf, maxAgeS: DUREE_MAX_MS / 1000 };
     },
     // passif : lecture automatique du navigateur (relevés) ; elle ne date PAS la dernière activité, seule une action du propriétaire le fait.
     session(req, { passif = false } = {}) {
       const brut = req.headers.cookie || '';
       const m = brut.split(/;\s*/).find((c) => c.startsWith(nomCookie + '='));
-      if (!m) return null;
+      if (!m) {
+        if (String(req.url ?? '').startsWith('/admin/api/prive/')) signalerRefus(Date.now(), 'absents');
+        return null;
+      }
       const jeton = m.slice(nomCookie.length + 1);
       const cle = empreinteJeton(jeton);
       const s = sessions.get(cle);
       const t = Date.now();
-      if (!s || t > s.expire) { if (s) { sessions.delete(cle); sauverSessions(); } return null; }
+      if (!s || t > s.expire) {
+        if (s) { sessions.delete(cle); sauverSessions(); }
+        signalerRefus(t, s ? 'expires' : 'inconnus');
+        return null;
+      }
       if (!passif && !s.verrouillee) s.dernier = t;
       // L’expiration est fixée à la création : elle permet de dater la session, même après un redémarrage.
       return { jeton, id: s.id, csrf: s.csrf, depuis: s.expire - DUREE_MAX_MS, verrouillee: s.verrouillee };

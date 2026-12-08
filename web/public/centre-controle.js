@@ -5,6 +5,7 @@
 // Seules des routes déjà existantes sont utilisées ; aucune adresse IP n'est rendue.
 import { el, svg } from './dom.js';
 import { api } from './connexion.js';
+import { lireSource } from './rafraichissement.js';
 import { formaterHeure } from './region.js';
 import { grouperLumieresParPiece, planScene, reglerCurseur } from './maison-modele.js';
 import { envoyerCommandeLampe } from './maison-commandes.js';
@@ -517,7 +518,8 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
         reseau.includes('vpn') ? api('prive/service/gluetun') : null,
         reseau.includes('freebox') ? api('prive/serveur/freebox') : null,
         moduleDisponible('maison') ? api('prive/lumieres') : null,
-        api('prive/lecture'),
+        // Même lecture que les widgets de l'accueil : une seule requête par cycle pour tous (#827).
+        lireSource('/admin/api/prive/lecture').then((donnees) => ({ ok: true, donnees }), () => null),
         moduleDisponible('appletv') ? api('prive/service/appletv') : null,
         moduleDisponible('atelier3d') ? api('prive/atelier3d/etat') : null,
       ]);

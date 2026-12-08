@@ -90,9 +90,28 @@ export function arreterMinuteurs() { arreter(minuteursPage); }
 let generationSession = 0;
 export function invaliderReponsesPrivees() { generationSession++; }
 
+// Un 401 isolé sur une lecture ne prouve pas que la session est finie : un intermédiaire (tunnel, proxy) ou une
+// réponse venue d'ailleurs peut le produire. L'état de session est donc relu une fois (les 401 simultanés partagent
+// cette relecture) et la lecture est rejouée une seule fois si le serveur confirme la session. Le serveur reste seul
+// juge : la session, le verrou, l'origine et le jeton CSRF sont contrôlés à chaque requête comme avant (#826).
+let confirmationSession = null;
+function sessionConfirmee() {
+  confirmationSession ??= fetch('/admin/api/etat', { headers: { Accept: 'application/json' }, cache: 'no-store', credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((e) => e?.connecte === true && e.sansAuth !== true, () => false)
+    .finally(() => { confirmationSession = null; });
+  return confirmationSession;
+}
+
 export async function lireReponsePortail(chemin, options) {
   const generation = generationSession;
-  const r = await fetch(chemin, options);
+  let r = await fetch(chemin, options);
+  const lecture = !options?.method || ['GET', 'HEAD'].includes(String(options.method).toUpperCase());
+  if (r.status === 401 && lecture && chemin.startsWith('/admin/') && !chemin.startsWith('/admin/api/etat')
+    && await sessionConfirmee()) {
+    await r.body?.cancel?.().catch(() => {});
+    r = await fetch(chemin, options);
+  }
   if (r.status === 423 && generation === generationSession && chemin.startsWith('/admin/')) {
     globalThis.dispatchEvent?.(new Event('session-verrouillee'));
   }
