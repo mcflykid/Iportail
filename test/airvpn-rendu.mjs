@@ -291,9 +291,9 @@ try {
             await actualiser.tap();
             await fenetre.getByText('VPN actif · Pays-Bas · Serveur Démo', { exact: true }).waitFor();
           }
-          // En plein écran, la croix laisse place au geste du portail (comme Synology et Freebox) : Échap ferme partout.
+          // La croix commune reste visible, plein écran compris (#840) ; Échap ferme aussi partout.
           const croix = fenetre.getByRole('button', { name: 'Fermer AirVPN', exact: true });
-          assert.equal(await croix.count(), await fenetre.evaluate(d => d.classList.contains('app-plein-ecran')) ? 0 : 1, format + ' : croix');
+          assert.equal(await croix.count(), 1, format + ' : croix');
           await page.keyboard.press('Escape');
           await fenetre.waitFor({ state: 'hidden' });
           assert.equal(await lanceurPortail.evaluate(n => n === document.activeElement), true, format + ' : retour du focus');

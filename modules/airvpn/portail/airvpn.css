@@ -50,8 +50,6 @@ html body .airvpn-barre .airvpn-rond {
   color: var(--accent); font: inherit; font-size: 24px; line-height: 1; cursor: pointer;
 }
 .airvpn-fermer span { margin-block-start: -2px; }
-/* En plein écran, le portail ferme l’app par son propre geste (comme Synology et Freebox). */
-.airvpn-fenetre.app-plein-ecran .airvpn-fermer { display: none; }
 .airvpn-releve { color: var(--texte-secondaire); font-size: var(--texte-widget); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .airvpn-onglets {
@@ -80,6 +78,8 @@ html body .airvpn-barre .airvpn-rond {
 }
 /* Le verre commun rogne ce qui dépasse de la pastille : l’anneau de focus reste dans sa marge de 4 px. */
 .airvpn-onglets [role="tab"]:focus-visible { outline-offset: 0; }
+/* Sur la pastille bleue de l’onglet choisi, un anneau bleu se fondrait dans le fond : anneau blanc à l’intérieur. */
+.airvpn-onglets [aria-selected="true"]:focus-visible { outline-color: #fff; outline-offset: -6px; }
 
 /* Panneau : la rubrique choisie, sans défilement dès la tablette. */
 .airvpn-panneau {
