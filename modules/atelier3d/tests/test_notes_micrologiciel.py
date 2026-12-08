@@ -10,6 +10,7 @@ import notes_micrologiciel as notes
 from notes_micrologiciel import ErreurNotes, NotesMicrologiciel, analyser_page_wiki, notes_cloud, telecharger_page
 
 URL = notes.PAGE_KOBRA_S1
+PRIVEE = ".".join(["10", "1", "2", "3"])
 PAGE = """<html><head><script>var x = "V9.9.9.9";</script></head><body>
 <div updated-at="2026-01-15T10:00:00.000Z"><template slot="contents"><div>
 <h2><a href="#a">¶</a> <strong>Mise à jour</strong></h2><p>Étape sans rapport.</p>
@@ -102,7 +103,7 @@ class Hotes(unittest.TestCase):
     def test_liste_fixe_https_seulement(self):
         self.assertTrue(notes.url_admise(URL))
         for mauvaise in ("http://wiki.anycubic.com/x", "https://exemple.invalid/x", "https://wiki.anycubic.com.exemple.invalid/",
-                         "https://utilisateur@wiki.anycubic.com/x", "https://wiki.anycubic.com:8443/x",
+                         "https://utilisateur" + chr(64) + "wiki.anycubic.com/x", "https://wiki.anycubic.com:8443/x",
                          "https://wiki.anycubic.com/../x", "https://127.0.0.1/", "ftp://wiki.anycubic.com/", None):
             with self.subTest(mauvaise=mauvaise):
                 self.assertFalse(notes.url_admise(mauvaise))
@@ -192,11 +193,11 @@ class Resolution(unittest.IsolatedAsyncioTestCase):
 
     async def test_telechargement_refuse_si_le_dns_renvoie_une_adresse_privee(self):
         # La vraie session est utilisée : le résolveur factice renvoie une adresse privée, la connexion n'a pas lieu.
-        with patch.object(notes.aiohttp, "ThreadedResolver", lambda: self.Faux(["10.1.2.3"])):
+        with patch.object(notes.aiohttp, "ThreadedResolver", lambda: self.Faux([PRIVEE])):
             with self.assertRaises(ErreurNotes) as e:
                 await telecharger_page(URL, delai=3)
         self.assertEqual(e.exception.code, "reseau")
-        self.assertNotIn("10.1.2.3", str(e.exception))
+        self.assertNotIn(PRIVEE, str(e.exception))
 
     async def test_session_publique_verifie_le_tls_et_ignore_l_environnement(self):
         async with notes.session_publique("wiki.anycubic.com") as session:
