@@ -38,11 +38,14 @@ async function verifierFermeture(page, moteur, tactile) {
     icone.addEventListener('click', () => void ouvrirMaison({ exemple: true, source: icone }));
     document.querySelector('#ecran').append(icone);
   });
+  await page.evaluate(() => addEventListener('pointerup', () => { window.__dernierToucher = performance.now(); }, true));
   const icone = page.getByRole('button', { name: 'Ouvrir Maison' });
   const ouvrir = async (mode) => {
     await page.evaluate((choix) => localStorage.setItem('nexus-ouverture-apps', choix), mode);
     // Après le balayage envoyé par CDP, le défilement inertiel peut durer : un toucher pendant ce temps l'interrompt sans clic.
     // On attend donc que les positions de défilement restent identiques pendant deux images consécutives, puis on touche une fois.
+    // Un toucher qui suit de près un autre peut aussi être pris pour la suite d'un double toucher (pas de clic) : délai minimal de 600 ms.
+    await page.waitForFunction(() => performance.now() - (window.__dernierToucher ?? -1e9) > 600);
     await page.waitForFunction(() => new Promise((resolve) => {
       const positions = () => [document.scrollingElement, document.querySelector('#ecran')].map((n) => (n ? n.scrollTop + ',' + n.scrollLeft : ''));
       let precedent = positions().join(), stables = 0;
