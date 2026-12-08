@@ -76,6 +76,33 @@ Relecture de chaque app face à ses widgets (code des dossiers `portail/` et typ
 | Musique | « En cours d’écoute » | Facultatif : le widget Plex « lectures » couvre déjà en partie. |
 | Fichiers | Liens de partage actifs, espace libre du dossier | Facultatif, faible priorité. |
 
+### Serveur et NAS : bien séparer
+
+Consigne du propriétaire : « le serveur c’est le serveur, et le nas synology c’est le nas synology ».
+
+- **Serveur** = la machine qui héberge Iportail. C’est le cœur : app Serveur, widgets système, disques et SMART de cette machine.
+- **Synology** = un NAS séparé. C’est l’app optionnelle Synology et ses propres widgets.
+- Jamais de données mélangées entre les deux, jamais de libellé ambigu (« Disques », « Stockage », « Températures » sans dire de quelle machine).
+
+Mélanges relevés dans le code actuel :
+
+| Endroit | Mélange |
+| --- | --- |
+| `server/supervision/machines.js` (`MESURES`) et widget `prive-machines` | Serveur et Synology dans la même liste de « machines », même carte. |
+| `server/sources/disques.js` et widget « Disques » | Une même source et un même widget servent la machine hôte (`nexus`, par défaut) ou le Synology selon un paramètre ; le manifeste de l’app Serveur annonce « Disques » sans préciser. |
+| `modules/serveur/portail/serveur.js` | Le groupe « Disques » de l’app Serveur contient le bouton « Ouvrir le stockage Synology ». |
+| `prive-stats-equipements` (« Températures des équipements ») | Serveur, Synology et Freebox sur une même courbe ; widget que l’étape E5 rétablit. |
+| `server/prive/sources/serveurs.js` (`demoServeur('synology')`), `server/index.js` (`prive-serveur` avec `machine: 'synology'`) | Le Synology est traité comme une variante du « serveur ». |
+| Identifiant interne `nexus` pour la machine hôte | Nom propre d’une installation dans le code (déjà suivi par #752) ; à remplacer par un identifiant neutre (`hote`) avec migration des dispositions et relevés. |
+
+Règles pour la suite :
+
+1. Le mot **Serveur** désigne uniquement la machine hôte ; le NAS s’appelle toujours **Synology** (ou « NAS Synology »).
+2. Une source, un widget et une app par machine. Le widget « Disques » du cœur ne lit que la machine hôte ; le Synology a son widget « Disques Synology » dans son app.
+3. Les widgets qui comparent plusieurs appareils (températures des équipements, machines) nomment chaque série par sa machine et n’apparaissent que si les intégrations concernées sont actives. Si le Synology est désactivé, aucune donnée Synology n’apparaît dans le cœur.
+4. L’app Serveur ne renvoie pas vers le Synology ; un lien éventuel vit dans l’app Synology.
+5. Un test de garde vérifie qu’aucune réponse du cœur ne contient de champ Synology quand le module Synology est désactivé.
+
 ## 2. « Désactivé par défaut » avec le catalogue existant
 
 Le mécanisme existe déjà (#645, `lireEtatCatalogue` dans `server/prive/catalogue-apps.js`).
@@ -188,6 +215,7 @@ Chaque étape est une PR, testée en local, poussée une fois. Les étapes 1 à 
 | **E5b. Widget « Alertes en cours »** | Nouveau widget du cœur pour l’app Notifications (non lues, plus récente, lien vers l’app). | Aucun |
 | **E6. Un seul conteneur et page visiteur** | `ROLE=unique` présenté comme l’installation conseillée (`docs/installation.md`, exemples Compose) ; état vide clair de la page visiteur si aucun module public n’est actif. | Aucun : les variables existantes restent acceptées |
 | **E7. Documentation** | `docs/catalogue-apps.md`, `docs/installation.md`, README : le cœur, les apps optionnelles, le mode démo. | — |
+| **E10. Serveur et NAS séparés** | Sources, widgets et libellés séparés selon les règles ci-dessus ; `prive-machines` et « Disques » limités à la machine hôte ; widget « Disques Synology » dans l’app Synology ; lien Synology retiré de l’app Serveur ; test de garde « aucune donnée Synology dans le cœur si le module est désactivé ». Le renommage `nexus` → `hote` suit #752. | Les widgets « Disques » réglés sur le Synology deviennent « Disques Synology » par migration de la disposition |
 | **E9. Mode développeur caché** | Routes et page réservées à `modeEssai` en boucle locale, refus testés ; simulateur d’états et état JSON. Le mode démo de E2 s’y rattache. | Aucun : absent en production |
 | **E8. Assistant de premier lancement** | Plus tard, sur un plan à part : compte, lecture Docker, choix des apps, première disposition. | — |
 
@@ -200,15 +228,16 @@ Les étapes sont regroupées en lots livrables (une branche, une PR, un push cha
 | Lot | Étapes | Dépend de | Pourquoi dans cet ordre |
 | --- | --- | --- | --- |
 | **L1. Cœur par défaut** | E1 | — | Petit, sans risque pour l’installation existante ; fixe ce qu’une installation neuve contient. **À lancer en premier.** |
+| **L1b. Serveur et NAS séparés** | E10 | L1 | Avant les widgets vedettes (L4) qui s’appuient sur les sources du serveur ; évite de rétablir des widgets mélangés. |
 | **L2. Plus de fausses données** | E2 + E3 | L1 conseillé, #802 fusionnée | Le plus visible pour un débutant : chaque widget dit vrai ou dit quoi configurer. |
 | **L3. Mode développeur** | E9 | L2 | Reprend les fictions retirées de la production dans un cadre réservé au poste de dev. |
-| **L4. Accueil serveur** | E4 + E5 + E5b | L1 | Galerie par intégration, widgets vedettes, levée des refus, widget « Alertes en cours », disposition par défaut. |
+| **L4. Accueil serveur** | E4 + E5 + E5b | L1, L1b | Galerie par intégration, widgets vedettes, levée des refus, widget « Alertes en cours », disposition par défaut. |
 | **L5. Un conteneur et visiteur** | E6 + E7 | L1 | Documentation et état vide visiteur. |
 | **L6. Assistant** | E8 | L1 à L5 | Plan séparé. |
 
 ## 6. Décisions du propriétaire (8 décembre 2026)
 
-1. **Synology hors du cœur.** Le cœur est la machine qui héberge Iportail ; le NAS Synology est un stockage séparé, intégration optionnelle.
+1. **Synology hors du cœur.** Le cœur est la machine qui héberge Iportail ; le NAS Synology est un stockage séparé, intégration optionnelle. Les deux ne partagent ni données ni libellés (section « Serveur et NAS : bien séparer »).
 2. **Météo et Horloge dans le cœur** (« meteo dans le coeur ») : actives dès l’installation, non désactivables dans le catalogue.
 3. **Mode démo réservé aux essais**, rangé dans un **mode développeur caché** pour le poste de dev en boucle locale, avec des outils pour les agents.
 4. **Un seul conteneur.** Le propriétaire a cité `ROLE=tout` ; dans le code, `tout` sert aux essais locaux avec deux écoutes, et le mode « un seul conteneur » de production est `ROLE=unique`. Le plan retient `ROLE=unique` (à confirmer d’un mot).
