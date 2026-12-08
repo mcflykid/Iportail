@@ -97,23 +97,11 @@
 .mus-titre-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mus-duree { color: var(--texte-secondaire); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
 
-/* Vitrine (visiteur, écoute sans connexion fermée) et réglage de l’écoute publique. */
+/* Vitrine : musique non servie par ce portail (Plex non configuré, rôle public séparé). */
 .mus-vitrine { display: flex; flex-direction: column; align-items: center; gap: var(--espace-2); max-width: 46ch; margin: var(--espace-8) auto;
   text-align: center; text-wrap: pretty; }
 .mus-vitrine h2 { margin: 0; font-size: var(--texte-titre, 22px); }
 .mus-vitrine p { margin: 0; }
-.mus-reglages { display: flex; flex-direction: column; align-items: flex-start; gap: var(--espace-3); max-width: 60ch; }
-.mus-reglages h2 { margin: 0; font-size: var(--texte-titre, 22px); }
-.mus-reglages p { margin: 0; text-wrap: pretty; }
-.mus-reglages .mus-section { margin: var(--espace-2) 0 0; }
-.mus-retour-visible { display: inline-flex; }
-.mus-cases { display: flex; flex-direction: column; align-self: stretch; border-radius: var(--rayon-groupe); background: var(--surface); }
-.mus-case { display: flex; align-items: center; gap: var(--espace-3); min-height: var(--mus-cible); padding: 0 var(--espace-4); cursor: pointer; }
-.mus-cases .mus-case + .mus-case { border-top: var(--filet) solid var(--filet-couleur); }
-.mus-case input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent-plein); }
-.mus-case-principale { align-self: stretch; border-radius: var(--rayon-groupe); background: var(--surface); font-weight: 600; }
-.mus-actions { display: flex; gap: var(--espace-2); }
-.mus-retour-action { min-height: 1.35em; color: var(--texte-secondaire); }
 
 /* Lecteur : colonne de droite en grand écran. */
 .mus-lecteur { grid-area: lecteur; display: flex; flex-direction: column; align-items: center; gap: var(--espace-3); min-height: 0; overflow: hidden;

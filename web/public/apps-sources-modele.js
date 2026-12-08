@@ -2,8 +2,8 @@
 export const APPS_SOURCES = {
   airvpn: { label: 'AirVPN', sessionReelle: true,
     chemins: ['M12 2l8 4v5c0 5-3 8-8 11-5-3-8-6-8-11V6z', 'm9 12 2 2 4-4'] },
-  // Note de musique dessinée pour Iportail : aucun logo de Plex ni d’un autre lecteur. App publique : sans connexion,
-  // elle n’affiche que sa vitrine tant que l’administrateur n’a pas autorisé l’écoute publique (#704).
+  // Note de musique dessinée pour Iportail : aucun logo de Plex ni d’un autre lecteur. App publique : l’écoute sans
+  // connexion est toujours permise (#704, décision du 8 décembre 2026).
   musique: { label: 'Musique', publique: true,
     chemins: ['M9 18V5l12-2v13', 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'] },
   notifications: { label: 'Notifications', sessionReelle: true,

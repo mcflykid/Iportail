@@ -3,9 +3,9 @@
 //   une réponse, un journal ou un cache. Les textes reçus qui le contiendraient sont vidés.
 // - La destination est l’origine exacte de PLEX_URL : adresses résolues vérifiées et épinglées, aucune redirection,
 //   TLS vérifié (transport privé commun, server/prive/sources/destinations.js).
-// - Seules les bibliothèques musicales (sections « artist ») sont lues, et pour l’écoute publique seulement celles que
-//   l’administrateur a choisies. Un identifiant n’est accepté que s’il a été rencontré dans une liste de la même vue
-//   (artiste → albums → titres) : le navigateur ne peut pas désigner un film, une photo ou un fichier arbitraire.
+// - Seules les bibliothèques musicales (sections « artist ») sont lues, en privé comme en public. Un identifiant n’est
+//   accepté que s’il a été rencontré dans une liste de la même vue (artiste → albums → titres) : le navigateur ne peut
+//   pas désigner un film, une photo ou un fichier arbitraire.
 // - Vue publique : les identifiants internes Plex ne sortent pas ; chaque élément reçoit un identifiant opaque signé
 //   (HMAC d’une clé tirée au démarrage).
 import { createHmac, randomBytes } from 'node:crypto';
@@ -113,9 +113,8 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
   }
 
   // Une vue : son périmètre de bibliothèques et sa façon de nommer les éléments.
-  // permises() → Set des sections autorisées (null : toutes les bibliothèques musicales).
-  // opaque : identifiants signés au lieu des identifiants Plex.
-  function creerVue({ permises = async () => null, opaque = false } = {}) {
+  // Périmètre : toutes les bibliothèques musicales. opaque : identifiants signés au lieu des identifiants Plex.
+  function creerVue({ opaque = false } = {}) {
     const cleSignature = randomBytes(32);
     let references = new Map(), generation = 0;
 
@@ -124,11 +123,7 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
       if (etat && etat.generation !== generation) { references = new Map(); generation = etat.generation; }
       return etat;
     }
-    async function autorisees(etat) {
-      const musique = (await sectionsMusique(etat)).map((s) => s.id);
-      const choix = await permises();
-      return new Set(choix ? musique.filter((id) => choix.has(id)) : musique);
-    }
+    const autorisees = async (etat) => new Set((await sectionsMusique(etat)).map((s) => s.id));
     function nommer(type, cle, section, image) {
       const id = opaque ? createHmac('sha256', cleSignature).update(type + ':' + cle).digest('base64url').slice(0, 22) : cle;
       if (!references.has(id) && references.size >= MAX_REFERENCES) references.delete(references.keys().next().value);
@@ -261,11 +256,6 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
 
   return {
     configure: () => Boolean(configuration()),
-    // Bibliothèques musicales proposées au choix de l’administrateur (vue privée seulement).
-    async sectionsMusique() {
-      const etat = configuration();
-      return etat ? sectionsMusique(etat) : null;
-    },
     creerVue,
   };
 }

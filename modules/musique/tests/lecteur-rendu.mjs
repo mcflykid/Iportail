@@ -1,8 +1,7 @@
 // Recette navigateur de l’app Musique (#704), sur un faux serveur Plex (sons et jaquettes fictifs générés) :
 // PLAYWRIGHT_MODULE=/chemin/vers/playwright/index.mjs [MOTEURS=chromium|webkit] [CAPTURES=/dossier/hors/depot] node modules/musique/tests/lecteur-rendu.mjs
 // Parcours : artistes → albums → titres → lecture, pause, reprise, piste active et progression ; bibliothèque vide ;
-// interruption puis « Reprendre » ; écoute publique (vitrine tant qu’elle est fermée, puis écoute d’un visiteur sans compte
-// après activation dans le panneau) ; clavier (bureau) et toucher (téléphone, iPad) ; clair et sombre ; Chromium et WebKit.
+// interruption puis « Reprendre » ; écoute d’un visiteur sans compte, permise sans réglage ; clavier (bureau) et toucher (téléphone, iPad) ; clair et sombre ; Chromium et WebKit.
 // Toujours muette : sons fictifs silencieux et lecteurs en sourdine.
 // Le jeton Plex ne doit apparaître dans aucune réponse reçue par le navigateur ni dans la page.
 import assert from 'node:assert/strict';
@@ -199,60 +198,38 @@ try {
               await expect(fenetre.locator('.mus-lecteur')).toBeVisible();
             }
 
-            // 6. Écoute publique. Fermée par défaut : un visiteur sans compte ne voit que la vitrine.
+            // 6. Écoute publique, permise sans réglage : l’administrateur n’a plus de panneau « Écoute publique » et un visiteur
+            //    sans compte écoute aussitôt toutes les bibliothèques musicales, depuis l’icône de l’accueil.
+            await expect(fenetre.getByRole('button', { name: 'Écoute publique' })).toHaveCount(0);
             const visiteur = await navigateur.newContext({ viewport: ecran.viewport, colorScheme: theme, hasTouch: ecran.toucher, reducedMotion: 'reduce' });
             try {
               await visiteur.route('**/*', (route) => new URL(route.request().url()).origin === origine ? route.continue() : route.abort());
               const pageVisiteur = await preparer(visiteur, erreurs, fuites);
               await pageVisiteur.goto(origine + '/');
-              const vitrine = await ouvrirMusique(pageVisiteur);
-              await expect(vitrine.getByText('L’écoute sans connexion n’est pas ouverte sur ce portail.', { exact: false })).toBeVisible();
-              await expect(vitrine.locator('.mus-artistes button')).toHaveCount(0);
-              await expect(vitrine.getByRole('button', { name: 'Écoute publique' })).toHaveCount(0);
-              await photoDe(pageVisiteur, 'visiteur-0-vitrine');
-
-              // L’administrateur ouvre la bibliothèque partagée dans le panneau « Écoute publique ».
-              const reglerEcoute = async (ouverte) => {
-                await activer(fenetre.getByRole('button', { name: 'Écoute publique' }));
-                await expect(fenetre.getByRole('heading', { name: 'Écoute publique' })).toBeFocused();
-                const autoriser = fenetre.getByRole('checkbox', { name: 'Autoriser l’écoute sans connexion' });
-                const partagee = fenetre.getByRole('checkbox', { name: 'Musique partagée' });
-                await expect(fenetre.getByRole('checkbox', { name: 'Musique réservée' })).not.toBeChecked();
-                if (ouverte) { await autoriser.check(); await partagee.check(); } else await autoriser.uncheck();
-                if (ouverte) await photo('5-ecoute-publique');
-                await activer(fenetre.getByRole('button', { name: 'Enregistrer' }));
-                await expect(fenetre.locator('.mus-retour-action')).toHaveText(ouverte ? 'Écoute sans connexion autorisée.' : 'Écoute sans connexion désactivée.');
-                if (ouverte) {
-                  const deborde = await fenetre.evaluate((f) => [...f.querySelectorAll('*')].filter((n) => n.checkVisibility?.() !== false
-                    && n.getBoundingClientRect().right > f.getBoundingClientRect().right + 1).map((n) => n.className).slice(0, 5));
-                  assert.deepEqual(deborde, [], `${etiquette} : débordement du panneau`);
-                }
-                await activer(fenetre.getByRole('button', { name: 'Retour', exact: true }));
-                await expect(fenetre.getByRole('heading', { name: 'Écoute publique' })).toHaveCount(0);
-              };
-              await reglerEcoute(true);
-
-              // Le visiteur actualise : seule la bibliothèque partagée apparaît, et il écoute un titre.
-              await activer(vitrine.getByRole('button', { name: 'Actualiser Musique' }));
-              await expect(vitrine.locator('.mus-artistes > li > button')).toHaveCount(2);
-              await expect(vitrine.locator('.mus-artistes')).not.toContainText('Voix Réservée');
-              await activer(vitrine.getByRole('button', { name: 'Les Lucioles Fictives' }));
-              await expect(vitrine.locator('.mus-titres button')).toHaveCount(3);
-              await activer(vitrine.locator('.mus-titres button').first());
-              const audioVisiteur = vitrine.locator('audio');
+              // L’icône Musique figure sur l’accueil visiteur par défaut et ouvre l’app.
+              const icone = pageVisiteur.locator('#pages [data-type="systeme"][data-id="musique"]');
+              await expect(icone).toBeVisible({ timeout: 20_000 });
+              await activer(icone.locator('a, button').first().or(icone).first());
+              const vue = pageVisiteur.locator('.musique-fenetre[open]');
+              await expect(vue).toBeVisible();
+              await expect(vue.getByRole('button', { name: 'Écoute publique' })).toHaveCount(0);
+              await expect(vue.locator('.mus-artistes > li > button')).toHaveCount(3);
+              await expect(vue.locator('.mus-vitrine')).toHaveCount(0);
+              await activer(vue.getByRole('button', { name: 'Les Lucioles Fictives' }));
+              await expect(vue.locator('.mus-titres button')).toHaveCount(3);
+              await activer(vue.locator('.mus-titres button').first());
+              const audioVisiteur = vue.locator('audio');
               await expect.poll(() => audioVisiteur.evaluate((a) => !a.paused && a.currentTime > 0.4), { timeout: 15_000 }).toBe(true);
               sonore ||= await audioVisiteur.evaluate((a) => !a.muted || a.volume > 0);
               assert.match(await audioVisiteur.evaluate((a) => a.currentSrc), /\/api\/musique\/titres\/[A-Za-z0-9_-]{22}\/flux$/);
-              await expect(vitrine.locator('.mus-lecteur-titre')).toHaveText('Premier signal');
+              await expect(vue.locator('.mus-lecteur-titre')).toHaveText('Premier signal');
               await photoDe(pageVisiteur, 'visiteur-1-lecture');
-              if (ecran.toucher) assert.deepEqual(await petites(vitrine), [], `${etiquette} : cibles tactiles du visiteur`);
-
-              // Fermer l’écoute rend aussitôt la vitrine au visiteur (état remis pour le parcours suivant).
-              await reglerEcoute(false);
+              if (ecran.toucher) assert.deepEqual(await petites(vue), [], `${etiquette} : cibles tactiles du visiteur`);
+              const debordeVisiteur = await vue.evaluate((f) => [...f.querySelectorAll('*')].filter((n) => n.checkVisibility?.() !== false
+                && n.getBoundingClientRect().right > f.getBoundingClientRect().right + 1).map((n) => n.className).slice(0, 5));
+              assert.deepEqual(debordeVisiteur, [], `${etiquette} : débordement chez le visiteur`);
               await pageVisiteur.keyboard.press('Escape');
-              await expect(vitrine).toHaveCount(0);
-              const fermee = await ouvrirMusique(pageVisiteur);
-              await expect(fermee.getByText('L’écoute sans connexion n’est pas ouverte sur ce portail.', { exact: false })).toBeVisible();
+              await expect(vue).toHaveCount(0);
               assert.ok(!(await pageVisiteur.content()).includes(JETON), `${etiquette} : jeton dans la page du visiteur`);
             } finally { await visiteur.close(); }
 

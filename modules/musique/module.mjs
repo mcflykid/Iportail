@@ -1,29 +1,24 @@
 // App Musique (#704) : lecture de la bibliothèque musicale Plex.
 //
-// Routes privées (/admin/api/prive/musique/…) : le routeur des modules impose une vraie session, l’origine exacte et le
-// jeton CSRF des écritures. Lecture (GET, HEAD) de toutes les bibliothèques musicales, et un seul réglage en écriture
-// (PUT reglages) : l’écoute publique et les bibliothèques qu’elle peut lire.
+// Routes privées (/admin/api/prive/musique/…) : vraie session exigée par le routeur des modules. Lecture seule (GET, HEAD)
+// de toutes les bibliothèques musicales ; aucune écriture.
 //
-// Routes publiques (/api/musique/…) : écoute sans connexion, décidée par le propriétaire et DÉSACTIVÉE par défaut.
-// Tant que le réglage est désactivé, ou qu’aucune bibliothèque n’est choisie, elles répondent 404 sans contacter Plex.
-// Lecture seule, identifiants opaques signés, bibliothèques choisies seulement, débit limité par adresse, flux
+// Routes publiques (/api/musique/…) : écoute sans connexion, toujours permise (décision du propriétaire, 8 décembre 2026 :
+// plus de réglage pour l’activer). Tant que Plex n’est pas configuré, elles répondent 404 sans rien contacter.
+// Lecture seule, identifiants opaques signés, bibliothèques musicales seulement, débit limité par adresse, flux
 // simultanés plafonnés, flux uniquement par plages de 2 Mio au plus (aucun fichier complet d’un seul tenant).
+// Un ancien fichier DATA_DIR/reglages/modules/musique/reglages.json (réglage retiré) n’est plus lu.
 // Elles n’existent qu’en rôle unique ou privé : le rôle public séparé ne charge jamais ce fichier (AGENTS.md) et
 // n’affiche que la vitrine de l’app.
 //
 // Le jeton Plex ne quitte jamais le serveur (voir plex.mjs).
-import { randomBytes } from 'node:crypto';
-import { lstatSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
-import { cheminsDonnees } from '../../server/chemins-donnees.js';
-import { creerLimiteur, lireJson, repondreErreur, repondreJson, surFermetureReponse } from '../../server/securite.js';
+import { creerLimiteur, repondreErreur, repondreJson, surFermetureReponse } from '../../server/securite.js';
 import { reunirSignaux } from '../../server/sources/annulation.js';
-import { lireSourcePrivee } from '../../server/stockage/reprise-coffre.js';
 import { creerClientPlex, fluxNode, ID } from './plex.mjs';
 
-const PRIVE = /^\/admin\/api\/prive\/musique\/(?:(bibliotheque|reglages)|(artistes|albums)\/(\d{1,12})|images\/(\d{1,12})|titres\/(\d{1,12})\/flux)$/;
+const PRIVE = /^\/admin\/api\/prive\/musique\/(?:(bibliotheque)|(artistes|albums)\/(\d{1,12})|images\/(\d{1,12})|titres\/(\d{1,12})\/flux)$/;
 const PUBLIC = /^\/api\/musique\/(?:(bibliotheque)|(artistes|albums)\/([A-Za-z0-9_-]{22})|images\/([A-Za-z0-9_-]{22})|titres\/([A-Za-z0-9_-]{22})\/flux)$/;
 const ENTETES = { 'Cache-Control': 'private, no-store' };
 // Jaquettes : cache du navigateur seulement, jamais d’un intermédiaire.
@@ -46,51 +41,11 @@ export const LIMITES_PUBLIQUES = Object.freeze({
   fenetre: 10 * 60_000,
 });
 
-// Réglage de l’écoute publique : DATA_DIR/reglages/modules/musique/reglages.json (0600, dossiers 0700).
-function creerReglages(dossierDonnees) {
-  const racine = dossierDonnees ? resolve(dossierDonnees) : null;
-  const dossier = racine && join(cheminsDonnees(racine).modules, 'musique');
-  const fichier = dossier && join(dossier, 'reglages.json');
-  const DEFAUT = Object.freeze({ publique: false, sections: [] });
-  const normaliser = (brut) => ({ publique: brut?.publique === true,
-    sections: Array.isArray(brut?.sections) ? [...new Set(brut.sections.filter((s) => typeof s === 'string' && ID.test(s)))].slice(0, 32) : [] });
-  let cache = null;
-  return {
-    lire() {
-      if (cache) return cache;
-      if (!fichier) return DEFAUT;
-      try {
-        const contenu = lireSourcePrivee(racine, fichier, 4096);
-        cache = contenu ? normaliser(JSON.parse(contenu.toString('utf8'))) : DEFAUT;
-      } catch { cache = DEFAUT; }   // illisible : l’écoute publique reste fermée
-      return cache;
-    },
-    ecrire(valeur) {
-      if (!fichier) throw Object.assign(new Error('Réglages indisponibles'), { statut: 503 });
-      const propre = normaliser(valeur);
-      let parent = racine;
-      for (const nom of relative(racine, dossier).split('/')) {
-        if (!nom || nom === '..') throw new Error('Dossier de réglages invalide');
-        parent = join(parent, nom);
-        try { mkdirSync(parent, { mode: 0o700 }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
-        if (!lstatSync(parent).isDirectory()) throw new Error('Dossier de réglages invalide');
-      }
-      const temporaire = fichier + '.' + randomBytes(8).toString('hex') + '.tmp';
-      writeFileSync(temporaire, JSON.stringify(propre), { mode: 0o600, flag: 'wx' });
-      try { renameSync(temporaire, fichier); } catch (e) { unlinkSync(temporaire); throw e; }
-      cache = propre;
-      return propre;
-    },
-  };
-}
-
-export function creerModule({ lireAccesPlex, dossierDonnees, journal = () => {}, transport, resoudre,
+export function creerModule({ lireAccesPlex, journal = () => {}, transport, resoudre,
   limites = LIMITES, limitesPubliques = LIMITES_PUBLIQUES } = {}) {
   const plex = creerClientPlex({ lireAcces: lireAccesPlex, transport, resoudre });
-  const reglages = creerReglages(dossierDonnees);
   const prive = plex.creerVue();
-  const publique = plex.creerVue({ opaque: true, permises: async () => new Set(reglages.lire().sections) });
-  const ouverte = () => reglages.lire().publique && reglages.lire().sections.length > 0 && plex.configure();
+  const publique = plex.creerVue({ opaque: true });
   const limiteur = creerLimiteur({ max: limitesPubliques.requetes, fenetreMs: limitesPubliques.fenetre });
   const flux = { prives: 0, publics: 0, parAdresse: new Map() };
   let prochainJournal = 0;
@@ -207,35 +162,14 @@ export function creerModule({ lireAccesPlex, dossierDonnees, journal = () => {},
     }
   }
 
-  async function servirReglages(req, res) {
-    try {
-      if (req.method === 'PUT') {
-        const corps = await lireJson(req, 2048);
-        if (typeof corps?.publique !== 'boolean' || !Array.isArray(corps.sections) || corps.sections.length > 32
-            || !corps.sections.every((s) => typeof s === 'string' && ID.test(s))) return repondreErreur(res, 400);
-        // Seules des bibliothèques musicales existantes peuvent être ouvertes au public.
-        const musique = new Set(((await plex.sectionsMusique()) ?? []).map((s) => s.id));
-        if (corps.sections.some((s) => !musique.has(s))) return repondreErreur(res, 400);
-        reglages.ecrire(corps);
-      }
-      const { publique: ecoute, sections } = reglages.lire();
-      const disponibles = plex.configure() ? await plex.sectionsMusique().catch(() => null) : [];
-      return repondreJson(res, 200, { publique: ecoute, sections, bibliotheques: disponibles }, ENTETES);
-    } catch (erreur) {
-      return repondreErreur(res, [400, 413].includes(erreur?.statut) ? erreur.statut : 503);
-    }
-  }
-
   return {
     accepte: (chemin) => PRIVE.test(chemin),
     async servir(req, res, url) {
       const route = PRIVE.exec(url.pathname);
-      const ecriture = route[1] === 'reglages' && req.method === 'PUT';
-      if (!['GET', 'HEAD'].includes(req.method) && !ecriture) {
-        res.writeHead(405, { ...ENTETES, Allow: route[1] === 'reglages' ? 'GET, HEAD, PUT' : 'GET, HEAD' });
+      if (!['GET', 'HEAD'].includes(req.method)) {
+        res.writeHead(405, { ...ENTETES, Allow: 'GET, HEAD' });
         return res.end();
       }
-      if (route[1] === 'reglages') return servirReglages(req, res);
       const id = route[3] ?? route[4] ?? route[5];
       if (id !== undefined && !ID.test(id)) return repondreErreur(res, 404);
       if (route[5]) return relayer(req, res, prive, route[5]);
@@ -250,8 +184,8 @@ export function creerModule({ lireAccesPlex, dossierDonnees, journal = () => {},
         res.writeHead(405, { ...ENTETES, Allow: 'GET, HEAD' });
         return res.end();
       }
-      // Réglage désactivé : même réponse qu’une route absente, sans aucun appel à Plex.
-      if (!ouverte()) return repondreErreur(res, 404);
+      // Plex non configuré : même réponse qu’une route absente, sans aucun appel réseau.
+      if (!plex.configure()) return repondreErreur(res, 404);
       const essai = limiteur.verifier(adresse);
       if (!essai.ok) {
         res.writeHead(429, { ...ENTETES, 'Retry-After': String(Math.ceil(essai.reessayerMs / 1000)), 'Content-Type': 'application/json; charset=utf-8' });

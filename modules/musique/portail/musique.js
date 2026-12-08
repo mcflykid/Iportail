@@ -2,8 +2,8 @@
 // Présentation inspirée d’un lecteur de démonstration (barre latérale, pochettes, lecteur à droite), redessinée dans
 // la DA d’Iportail (docs/direction-artistique.md) : aucune reprise de code ni de média tiers.
 // Le navigateur ne voit jamais le jeton Plex : listes, jaquettes et flux passent par les routes du portail.
-// Connecté : routes privées, toutes les bibliothèques musicales, et le réglage « Écoute publique ».
-// Visiteur : routes publiques, seulement si l’administrateur a autorisé l’écoute sans connexion ; sinon, vitrine.
+// Connecté : routes privées. Visiteur : routes publiques, écoute permise sans réglage (décision du 8 décembre 2026) ;
+// la vitrine ne reste que si le portail ne sert pas la musique (Plex non configuré, rôle public séparé).
 // Grand écran : artistes | albums et titres | lecteur. Plus étroit : le lecteur passe en barre basse.
 // Compact (≤ 760 px) : un volet à la fois, retour nommé « Artistes ».
 import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fenetres.js';
@@ -24,7 +24,6 @@ const TRACES = {
   loupe: ['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'm20 20-3.5-3.5'],
   retour: ['m15 5-7 7 7 7'],
   egaliseur: ['M6 18V10', 'M12 18V6', 'M18 18v-5'],
-  partage: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M3 12h18', 'M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9s1.3-6.4 3.8-9z'],
 };
 const picto = (nom, classe = 'mus-picto') => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false', class: classe },
   TRACES[nom].map((d) => svg('path', { d })));
@@ -52,8 +51,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   const titre = el('h1', { texte: 'Musique' });
   const fermer = el('button', { type: 'button', classe: 'mus-fermer', 'aria-label': 'Fermer Musique', onclick: () => dialogue.close() }, '×');
   const actualiser = actionBarre('Actualiser Musique', 'actualiser', () => void chargerBibliotheque(true));
-  const partager = prive ? actionBarre('Écoute publique', picto('partage', 'barre-app-icone'), () => void ouvrirReglages()) : null;
-  const barre = equiperBarreApp(el('header', { classe: 'mus-entete' }), { titre, debut: [fermer], fin: [partager, actualiser] });
+  const barre = equiperBarreApp(el('header', { classe: 'mus-entete' }), { titre, debut: [fermer], fin: [actualiser] });
   const recherche = el('input', { type: 'search', classe: 'mus-recherche', placeholder: 'Rechercher un artiste',
     'aria-label': 'Rechercher un artiste', autocomplete: 'off', enterkeyhint: 'search' });
   const listeArtistes = el('ul', { classe: 'mus-artistes', 'aria-label': 'Artistes' });
@@ -118,7 +116,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     const rep = await lire('bibliotheque');
     if (!rep || generation !== revision) return;
     if (rep.ok && rep.donnees?.etat === 'non-configure') etat.erreur = 'non-configure';
-    // Visiteur : 404 = écoute sans connexion non autorisée (ou rôle public séparé) → vitrine.
+    // Visiteur : 404 = musique non servie par ce portail (Plex non configuré, rôle public séparé) → vitrine.
     else if (!prive && rep.statut === 404) etat.erreur = 'vitrine';
     else if (rep.ok && Array.isArray(rep.donnees?.artistes)) {
       etat.artistes = rep.donnees.artistes;
@@ -166,7 +164,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     // Vitrine : rien à rechercher.
     recherche.parentElement.hidden = etat.erreur === 'vitrine';
     if (etat.erreur === 'vitrine') {
-      listeArtistes.replaceChildren(el('li', {}, etatVide('L’écoute sans connexion n’est pas ouverte sur ce portail. Connectez-vous pour écouter la bibliothèque musicale.')));
+      listeArtistes.replaceChildren(el('li', {}, etatVide('La bibliothèque musicale n’est pas disponible sur ce portail pour le moment.')));
       return;
     }
     if (etat.erreur === 'non-configure') {
@@ -199,12 +197,11 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   }
   function dessinerContenuSeul() {
     const retour = el('button', { type: 'button', classe: 'mus-retour', onclick: () => revenir() }, picto('retour'), 'Artistes');
-    if (etat.vue === 'reglages') { contenu.replaceChildren(panneauReglages()); return; }
     if (etat.erreur === 'vitrine') {
       contenu.replaceChildren(el('div', { classe: 'mus-vitrine' }, picto('note', 'mus-picto mus-picto-grand'),
         el('h2', { texte: 'Musique' }),
         el('p', { texte: 'Parcourez les artistes, les albums et les titres de la bibliothèque musicale du portail et écoutez-les dans le navigateur.' }),
-        el('p', { classe: 'mus-secondaire', texte: 'L’écoute sans connexion est réservée aux bibliothèques que l’administrateur a choisi d’ouvrir.' })));
+        el('p', { classe: 'mus-secondaire', texte: 'La bibliothèque musicale n’est pas disponible sur ce portail pour le moment.' })));
       return;
     }
     if (!etat.artiste) {
@@ -268,54 +265,6 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     }
   }
   const badge = () => el('span', { classe: 'mus-badge' }, picto('egaliseur'), 'En lecture');
-
-  // --- Écoute publique (administrateur) -------------------------------------------------------------------------------
-  async function ouvrirReglages() {
-    const precedente = etat.vue;
-    Object.assign(etat, { vue: 'reglages', reglages: null, vuePrecedente: precedente === 'reglages' ? 'artistes' : precedente });
-    dessinerContenu();
-    const rep = await lire('reglages');
-    if (!rep || etat.vue !== 'reglages') return;
-    etat.reglages = rep.ok ? rep.donnees : { erreur: true };
-    dessinerContenu();
-    contenu.querySelector('.mus-reglages h2')?.focus({ preventScroll: true });
-  }
-  function fermerReglages() {
-    etat.vue = etat.vuePrecedente === 'albums' && etat.artiste ? 'albums' : 'artistes';
-    dessinerContenu();
-    partager?.focus({ preventScroll: true });
-  }
-  function panneauReglages() {
-    const r = etat.reglages;
-    const retour = el('button', { type: 'button', classe: 'mus-retour mus-retour-visible', onclick: () => fermerReglages() }, picto('retour'), 'Retour');
-    const titreReglages = el('h2', { tabindex: '-1', texte: 'Écoute publique' });
-    if (!r) return el('section', { classe: 'mus-reglages' }, retour, titreReglages, el('p', { classe: 'mus-etat', role: 'status', texte: 'Lecture du réglage…' }));
-    if (r.erreur) return el('section', { classe: 'mus-reglages' }, retour, titreReglages, etatVide('Réglage indisponible.', { reessayer: () => void ouvrirReglages() }));
-    const choisies = new Set(r.sections ?? []);
-    const ouvrir = el('input', { type: 'checkbox', id: 'mus-publique', checked: r.publique === true });
-    const bibliotheques = Array.isArray(r.bibliotheques) ? r.bibliotheques : [];
-    const cases = bibliotheques.map((b) => el('label', { classe: 'mus-case' },
-      el('input', { type: 'checkbox', value: b.id, checked: choisies.has(b.id) }), el('span', { texte: b.titre })));
-    const retourAction = el('p', { classe: 'mus-retour-action', role: 'status' });
-    const enregistrer = el('button', { type: 'button', classe: 'mus-bouton', texte: 'Enregistrer', onclick: async () => {
-      const sections = cases.map((c) => c.querySelector('input')).filter((i) => i.checked).map((i) => i.value);
-      if (ouvrir.checked && !sections.length) { retourAction.textContent = 'Choisissez au moins une bibliothèque à ouvrir.'; return; }
-      enregistrer.disabled = true;
-      const rep = await lire('reglages', { method: 'PUT', corps: { publique: ouvrir.checked, sections } });
-      enregistrer.disabled = false;
-      if (!rep) return;
-      if (!rep.ok) { retourAction.textContent = 'Le réglage n’a pas pu être enregistré.'; return; }
-      etat.reglages = rep.donnees;
-      retourAction.textContent = rep.donnees.publique ? 'Écoute sans connexion autorisée.' : 'Écoute sans connexion désactivée.';
-    } });
-    return el('section', { classe: 'mus-reglages' }, retour, titreReglages,
-      el('p', { classe: 'mus-secondaire', texte: 'Désactivée par défaut. Une fois autorisée, toute personne qui ouvre le portail peut écouter les bibliothèques choisies, sans compte : les morceaux peuvent alors être enregistrés et rediffusés. Le jeton Plex et les autres bibliothèques restent privés.' }),
-      el('label', { classe: 'mus-case mus-case-principale', for: 'mus-publique' }, ouvrir, el('span', { texte: 'Autoriser l’écoute sans connexion' })),
-      el('h3', { classe: 'mus-section', texte: 'Bibliothèques ouvertes au public' }),
-      bibliotheques.length ? el('div', { classe: 'mus-cases', role: 'group', 'aria-label': 'Bibliothèques ouvertes au public' }, cases)
-        : el('p', { classe: 'mus-secondaire', texte: r.bibliotheques === null ? 'Bibliothèques Plex indisponibles pour le moment.' : 'Aucune bibliothèque musicale trouvée.' }),
-      el('div', { classe: 'mus-actions' }, enregistrer), retourAction);
-  }
 
   function revenir() {
     const precedent = etat.artiste?.id;
