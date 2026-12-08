@@ -1338,3 +1338,54 @@ test('la projection du diagnostic ne garde que les formes, et refuse toute valeu
   ];
   for (const cas of mauvais) assert.throws(() => projeterDiagnostic(cas), /Diagnostic invalide/);
 });
+
+test('les notes du micrologiciel sont privées, en lecture seule et projetées en texte brut', async t => {
+  const temporaire = await mkdtemp('/tmp/atelier-micrologiciel-');
+  t.after(() => rm(temporaire, { recursive: true, force: true }));
+  const moteur = join(temporaire, 'moteur.cjs'), lanceur = join(temporaire, 'lanceur');
+  await writeFile(moteur, `
+    const notes = { etat: 'disponible', version_actuelle: '1.2.0.0', version_disponible: '1.2.3.4', obligatoire: false,
+      wiki_indisponible: false, interne: 'a-exclure-fictive',
+      notes: [{ role: 'disponible', version: '1.2.3.4', source: 'wiki', publie: '2026-01-15', lignes: ['Ligne\\u0007 fictive'], jeton: 'a-exclure-fictive' }] };
+    require('node:http').createServer((req, res) => {
+      if (req.url === '/etat') return res.end('{}');
+      if (req.url === '/micrologiciel' && req.method === 'GET') return res.end(JSON.stringify(notes));
+      res.statusCode = 404; res.end('{}');
+    }).listen(process.argv[2]);
+  `);
+  await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
+  const { admin, publique, headers, csrf } = await demarrer(t, { python: lanceur });
+  const lecture = route + 'micrologiciel';
+  assert.equal((await fetch(publique + lecture, { headers })).status, 404);
+  assert.equal((await fetch(admin + lecture)).status, 401);
+  assert.equal((await fetch(admin + lecture + '?x=1', { headers })).status, 400);
+  for (const methode of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+    const reponse = await fetch(admin + lecture, { method: methode, headers: { ...headers, Origin: admin, 'X-CSRF': csrf,
+      'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(reponse.status, 405, methode);
+    assert.equal(reponse.headers.get('Allow'), 'GET');
+  }
+  const reponse = await fetch(admin + lecture, { headers });
+  assert.equal(reponse.status, 200);
+  assert.equal(reponse.headers.get('Cache-Control'), 'private, no-store');
+  const corps = await reponse.json();
+  assert.equal(corps.notes[0].lignes[0], 'Ligne  fictive');
+  assert.doesNotMatch(JSON.stringify(corps), /a-exclure-fictive/);
+});
+
+test('la projection des notes du micrologiciel refuse toute forme hors contrat', async () => {
+  const { projeterMicrologiciel } = await import('../micrologiciel.mjs');
+  const note = { role: 'actuelle', version: '1.2.0.0', source: 'cloud', publie: null, lignes: ['Texte <b>brut</b>'] };
+  const base = { etat: 'disponible', version_actuelle: '1.2.0.0', version_disponible: null, obligatoire: false,
+    wiki_indisponible: true, notes: [note] };
+  assert.deepEqual(projeterMicrologiciel({ etat: 'cloud_indisponible', interne: 'x' }), { etat: 'cloud_indisponible' });
+  assert.deepEqual(projeterMicrologiciel(base), base);
+  const mauvais = [
+    { ...base, etat: 'autre' }, { ...base, notes: [{ ...note, source: 'ailleurs' }] },
+    { ...base, notes: [{ ...note, version: 'x.y' }] }, { ...base, notes: [{ ...note, publie: 'hier' }] },
+    { ...base, notes: [{ ...note, lignes: [] }] }, { ...base, notes: [{ ...note, lignes: [1] }] },
+    { ...base, notes: [{ ...note, lignes: ['x'.repeat(401)] }] }, { ...base, notes: [note, note] },
+    { ...base, version_actuelle: '1.2.0.0; rm' }, { ...base, obligatoire: 'oui' }, null, [],
+  ];
+  for (const cas of mauvais) assert.throws(() => projeterMicrologiciel(cas), /Notes de micrologiciel invalides/);
+});

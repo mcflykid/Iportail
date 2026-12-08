@@ -17,6 +17,7 @@ import { ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdm
 import { projeterEtapesCamera, projeterEchec, SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 import { projeterDiagnostic } from './diagnostic-rapports.mjs';
+import { projeterMicrologiciel } from './micrologiciel.mjs';
 import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE, materialiserPourLecteur, migrerMateriel,
   telechargerMateriel } from './materiel-client.mjs';
 import { creerJournalAtelier } from './journal-technique.mjs';
@@ -46,6 +47,8 @@ const MODIFIER_FILE_ATTENTE = FILE_ATTENTE + '/modifier';
 // Diagnostic en lecture seule ; démarrer la capture ne touche qu’à la mémoire du lecteur, jamais à l’imprimante.
 const DIAGNOSTIC = 'diagnostic';
 const CAPTURE_DIAGNOSTIC = DIAGNOSTIC + '/capture';
+// Notes de version du micrologiciel : lecture seule, jamais d'installation ni d'écriture vers la machine.
+const MICROLOGICIEL = 'micrologiciel';
 const ENTRETIEN = 'entretien';
 const MODIFIER_ENTRETIEN = ENTRETIEN + '/modifier';
 const TAILLE_CARNET = 2 * 1024 * 1024 + 32 * 1024;
@@ -80,7 +83,7 @@ const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indispo
 const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
 const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', FILE_ATTENTE,
   FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, ...APERCUS, TELECHARGER, VISIONNEUSE_AGORA, SDK_AGORA,
-  ENTRETIEN, ORIGINAUX, LIRE_ORIGINAL, 'commandes/journal', NOTIFICATIONS, DIAGNOSTIC].map(action => PRE + action));
+  ENTRETIEN, ORIGINAUX, LIRE_ORIGINAL, 'commandes/journal', NOTIFICATIONS, DIAGNOSTIC, MICROLOGICIEL].map(action => PRE + action));
 const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
@@ -724,6 +727,14 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
     }
   }
 
+  async function servirMicrologiciel(res) {
+    try {
+      const { statut, donnees } = await appeler(await connecter(), '/' + MICROLOGICIEL, undefined, 64 * 1024);
+      if (statut !== 200) return repondreErreur(res, 503);
+      return repondreJson(res, 200, projeterMicrologiciel(donnees), cache);
+    } catch { return repondreErreur(res, 503); }
+  }
+
   async function servirFileAttente(req, res, action, chemin, imprimante) {
     const ecriture = action === MODIFIER_FILE_ATTENTE;
     if (ecriture && !commandesActives) return repondreErreur(res, 403);
@@ -916,6 +927,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
       if (action === VISIONNEUSE_AGORA || action === SDK_AGORA) return servirCameraAgora(res, action);
       if (ACTIONS_CAMERA.has(action)) return servirActionCamera(req, res, action, contexte?.sessionId);
       if (action === DIAGNOSTIC || action === CAPTURE_DIAGNOSTIC) return servirDiagnostic(req, res, action);
+      if (action === MICROLOGICIEL) return servirMicrologiciel(res);
       if (action === FILE_ATTENTE || action === MODIFIER_FILE_ATTENTE) {
         return servirFileAttente(req, res, action, chemin, url.searchParams.get('imprimante'));
       }

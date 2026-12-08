@@ -83,6 +83,7 @@ from boite_notifications import BoiteNotifications
 from messages_compte import texte as texte_cloud
 from lancement_cloud import prevol, prevol_stockage
 from manque_filament import manques_filament
+from notes_micrologiciel import NotesMicrologiciel
 from originaux import ArchiveOriginaux, ArchivePleine, nom_original
 from parc import ParcMachines
 from pilotage import (FICHIERS_DOSSIER_CLOUD, PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
@@ -236,6 +237,7 @@ class Suivi:
         self.cle_apercu = secrets.token_bytes(32)
         self.cache_apercu = None
         self.apercu_en_cours = False
+        self.notes_micrologiciel = NotesMicrologiciel()
         self.telechargement_en_cours = False
         self.camera = None
         self.envoi_cloud_en_cours = False
@@ -1111,6 +1113,22 @@ class Suivi:
             }}
             fiche["cache"] = (time.monotonic() + (60 if complet else 10), resultat)
             return resultat
+
+    async def lire_micrologiciel(self):
+        """Notes de version de la machine suivie, en lecture seule : un seul détail Cloud, jamais d'ordre."""
+        if not (self.client and self.cible and self.selection in self.imprimantes) or self.etat != "disponible":
+            return {"etat": "imprimante_indisponible"}
+        cible, client = self.cible, self.client
+
+        async def firmware():
+            async with asyncio.timeout(12):
+                return objet(await self.lire_cloud_bornee(lire_details, cible[0])).get("fw_version")
+
+        try:
+            return await self.notes_micrologiciel.lire(
+                (id(client), cible[0]), self.imprimantes[self.selection].get("model"), firmware)
+        except (AnycubicAuthError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError, ValueError):
+            return {"etat": "cloud_indisponible"}
 
     async def lire_fichiers(self, reference, page):
         async with self.lock:
@@ -2380,6 +2398,11 @@ async def application():
             raise web.HTTPBadRequest()
         return web.json_response(suivi.diagnostic())
 
+    async def lire_micrologiciel(req):
+        if req.query:
+            raise web.HTTPBadRequest()
+        return web.json_response(await suivi.lire_micrologiciel())
+
     async def lancer_capture(req):
         if req.query or objet(await req.json()):
             return web.json_response({"etat": "invalide"}, status=400)
@@ -2687,6 +2710,7 @@ async def application():
 
     app.router.add_get("/etat", lecture, allow_head=False)
     app.router.add_get("/diagnostic", lire_diagnostic, allow_head=False)
+    app.router.add_get("/micrologiciel", lire_micrologiciel, allow_head=False)
     app.router.add_post("/diagnostic/capture", lancer_capture)
     app.router.add_get("/apercu-impression", apercu, allow_head=False)
     app.router.add_get("/historique", impressions, allow_head=False)
