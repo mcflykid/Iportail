@@ -84,7 +84,8 @@ Sur une Kobra au repos avec un ACE unique, **Configurer un emplacement** propose
 | Lancement depuis l’imprimante et réimpression Cloud | Prévol d’un fichier interne, d’un G-code USB ou d’un G-code associé à une tâche terminée ou arrêtée. |
 | File d’attente | Indisponible dans le suivi. |
 | Entretien | Carnet d’entretien de l’imprimante suivie dans Réglages, avec rappels, interventions, pièces montées et guide Kobra S1. |
-| Axes, chauffe, ventilateurs, réglages de machine et micrologiciel | Indisponibles dans le suivi. |
+| Axes, chauffe, ventilateurs et réglages de machine | Indisponibles dans le suivi. |
+| Notes de version du micrologiciel | Lecture seule dans Réglages ; voir ci-dessous. L’installation d’un micrologiciel reste indisponible. |
 | Discord et notifications | Indisponibles dans le suivi. |
 
 ## Caméra Agora
@@ -150,6 +151,12 @@ Cette rotation porte sur toute l’archive. La sauvegarde reste isolée du compt
 ## Diagnostic
 
 **Réglages → Ouvrir le diagnostic** est en lecture seule et ne s’adresse jamais à l’imprimante. Il signale une lecture Cloud trop ancienne, un flux MQTT muet ou déconnecté et un écart d’horloge de plus de deux minutes entre les rapports MQTT et le serveur. **Capturer la forme des rapports** enregistre pendant cinq minutes, en mémoire, les noms et les types des champs des rapports MQTT et des réponses Cloud de l’imprimante suivie, sans aucune valeur ni identifiant. Les clés qui ressemblent à un numéro de série sont masquées. La capture reste consultable trente minutes, puis disparaît au redémarrage. Elle sert à qualifier un nouveau micrologiciel sans exposer de données. Le lancement de la capture exige une session réelle, la même origine et le jeton CSRF ; sa lecture reste disponible quand `ATELIER3D_COMMANDES` vaut `0`.
+
+## Notes du micrologiciel
+
+**Réglages → Notes du micrologiciel** affiche les notes de la version disponible puis celles de la version installée de la Kobra S1 suivie. Les notes de la version disponible viennent d’abord du Cloud ; à défaut, d’une page publique du wiki Anycubic. Celles de la version installée viennent du wiki. La fonction est en lecture seule : elle n’installe rien, n’envoie aucun ordre et ne propose aucune mise à jour. Cette lecture s’inspire de l’ancienne application autonome du même auteur.
+
+Le lecteur n’accède qu’à `wiki.anycubic.com`, liste figée dans le code, avec une adresse de page propre à chaque modèle. Chaque requête exige HTTPS sur le port 443 et un TLS vérifié, sans proxy d’environnement ni identifiant. Le DNS est résolu puis contrôlé : une adresse privée, de bouclage, de lien local ou réservée refuse la connexion, qui se fait sur l’adresse vérifiée. Les redirections sont suivies deux fois au plus et chaque cible est revalidée contre la même liste ; sinon elle est refusée. La page est limitée à 256 Kio, la requête à 6 secondes. Le journal des versions est conservé 6 heures (15 minutes après un échec, sans réessai plus fréquent) et le résultat par imprimante 5 minutes. Le HTML est réduit à des lignes de texte (60 lignes de 400 caractères au plus) puis rendu par des nœuds texte. Les erreurs ne renvoient qu’un état fixe, sans adresse ni détail. La route `GET /micrologiciel` exige une vraie session et refuse tout autre verbe et tout paramètre.
 
 ## Carnet d’entretien
 
