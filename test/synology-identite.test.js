@@ -1,5 +1,5 @@
-// Identité de Synology (étude iportail-7, fiche 13) : sarcelle sur le socle iOS commun,
-// et un Aperçu qui répond d’abord à « mes disques vont-ils bien ? », baie par baie.
+// Identité de Synology : bleu de DSM sur le socle iOS commun,
+// et un état des disques qui répond à « vont-ils bien ? », baie par baie.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -77,31 +77,23 @@ test('la démonstration Synology montre sa baie fictive dans la façade', () => 
   assert.equal(demoServeur('nexus').disquesDisponibles, undefined, 'le serveur Nexus n’est pas concerné');
 });
 
-test('Synology porte la sarcelle de son étude, lisible en clair et en sombre, avec une barre de 56 px', () => {
-  const clair = /\.synology-fenetre \{[^}]*--sy-accent:\s*(#[0-9a-f]{6})/.exec(css)?.[1];
-  const sombre = /body\.sombre \.synology-fenetre \{[^}]*--sy-accent:\s*(#[0-9a-f]{6})/.exec(css)?.[1];
-  assert.equal(clair, '#176563');
-  assert.equal(sombre, '#91dbd2');
-  for (const s of ['#ffffff', '#f2f2f7']) assert.ok(ratio(clair, s) >= 4.5, `clair sur ${s}`);
-  for (const s of ['#1c1c1e', '#2c2c2e']) assert.ok(ratio(sombre, s) >= 4.5, `sombre sur ${s}`);
-  // Bouton plein : texte lisible sur la sarcelle dans les deux thèmes.
-  const plein = (bloc) => /--sy-plein:\s*(#[0-9a-f]{6})/.exec(bloc)?.[1];
-  const surPlein = (bloc) => /--sy-sur-plein:\s*(#[0-9a-f]{6})/.exec(bloc)?.[1];
+test('Synology porte le bleu de DSM, lisible en clair et en sombre, sur le socle commun', () => {
   const blocClair = /\.synology-fenetre \{[^}]*\}/.exec(css)[0];
   const blocSombre = /body\.sombre \.synology-fenetre \{[^}]*\}/.exec(css)[0];
-  for (const bloc of [blocClair, blocSombre]) assert.ok(ratio(plein(bloc), surPlein(bloc)) >= 4.5, `bouton plein ${plein(bloc)}`);
-  assert.match(css, /button\.synology-action \{[^}]*color: var\(--sy-sur-plein\); background: var\(--sy-plein\)/);
-  // L’accent devient celui du socle dans la fenêtre : focus, cases et barres suivent la sarcelle.
-  assert.match(blocClair, /--accent: var\(--sy-accent\)/);
-  assert.match(blocClair, /--focus: var\(--sy-accent\)/);
-  assert.match(blocSombre, /--accent: var\(--sy-accent\)/);
-  assert.doesNotMatch(apparence, /--sy-accent/, 'la couche partagée ne remplace plus l’accent de Synology');
-  assert.match(css, /\.synology-entete \{[^}]*min-height: var\(--entete-app\)/);
-  assert.match(blocClair, /font: 15px\/1\.35 var\(--police\)/);
-  assert.match(blocClair, /box-shadow: var\(--ombre-flottante\)/);
-  assert.match(css, /\.synology-facade/, 'façade des baies stylée');
-  // Le style d’icônes sombre ne vise que l’accueil : la fenêtre reste claire et garde la sarcelle claire.
-  assert.doesNotMatch(css, /data-icones/, 'le thème de la fenêtre suit seulement body.sombre');
+  const valeur = (bloc, nom) => new RegExp(`${nom}:\\s*(#[0-9a-f]{6})`).exec(bloc)?.[1];
+  const [clair, sombre] = [valeur(blocClair, '--vm-accent'), valeur(blocSombre, '--vm-accent')];
+  assert.equal(clair, '#0a66b7');
+  assert.equal(sombre, '#63b4ff');
+  for (const s of ['#ffffff', '#f2f2f7']) assert.ok(ratio(clair, s) >= 4.5, `clair sur ${s}`);
+  for (const s of ['#1c1c1e', '#2c2c2e']) assert.ok(ratio(sombre, s) >= 4.5, `sombre sur ${s}`);
+  for (const bloc of [blocClair, blocSombre]) assert.ok(ratio(valeur(bloc, '--vm-accent'), valeur(bloc, '--vm-sur-accent')) >= 4.5, 'bouton plein lisible');
+  // L’accent devient celui du socle dans la fenêtre, avec la barre et l’ombre communes.
+  const commune = lire('../web/public/vues-machine.css');
+  for (const motif of [/--accent: var\(--vm-accent\)/, /--focus: var\(--vm-accent\)/, /min-block-size: var\(--entete-app\)/, /box-shadow: var\(--ombre-flottante\)/])
+    assert.match(commune, motif);
+  assert.doesNotMatch(apparence, /--sy-accent/, 'la couche partagée ne remplace pas l’accent de Synology');
+  // Le style d’icônes sombre ne vise que l’accueil : la fenêtre suit seulement body.sombre.
+  assert.doesNotMatch(css, /data-icones/);
   assert.doesNotMatch(css, /#007aff|#0a84ff|#0062cc|#5eb0ff/i, 'plus aucun bleu système');
 });
 

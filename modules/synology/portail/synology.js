@@ -3,12 +3,11 @@ import { actionBarre, equiperBarreApp, iconeBarre } from '/app/barre-app.js';
 import { el, jsonGet, svg } from '/app/dom.js';
 import { duree } from '/app/durees.js';
 import { SEUILS_VOLUME } from '/app/seuils.js';
+import { bandeau, carte, creerHistorique, creerOnglets, disques, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/vues-machine.js';
 import { capaciteVolumes, disquesDuChassis, etatBaie, formaterDebit, resumeBaies } from './synology-facade.js';
 
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
-// Chaque onglet tient sur un écran, sans pagination (demande du propriétaire, 1er décembre 2026, docs/DECISIONS.md).
-// La façade montre toutes les baies d'un coup : DSM en renvoie au plus 32, la liste est bornée.
-const ONGlets = ['Aperçu', 'Système', 'Services', 'Réseau', 'Disques', 'Stockage'];
+const HEURE = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Paris' });
 const nomMesure = (mesure) => typeof mesure?.libelle === 'string' ? mesure.libelle : '';
 const texte = (valeur, repli = '—') => typeof valeur === 'string' && valeur.trim() ? valeur : repli;
 const nombre = (valeur, unite = '') => Number.isFinite(valeur)
@@ -19,104 +18,30 @@ const TONS = [[/^(normal|ok|bon|à jour|actif|healthy|sain)$/i, 'ok'], [/^(dégr
   [/^(critique|crashed|erreur|échec|defaillant|défaillant|panne|en défaut)$/i, 'erreur']];
 const ton = (valeur) => TONS.find(([motif]) => motif.test(String(valeur).trim()))?.[1] ?? null;
 
-function ligne(libelle, valeur) {
-  return el('div', { classe: 'synology-ligne' }, el('dt', { texte: libelle }), el('dd', { texte: valeur, 'data-ton': ton(valeur) }));
-}
 
-// Pictogrammes de la barre latérale : traits monochromes propres à iPortail.
-const PICTOS = { 'Aperçu': 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z', 'Système': 'M6 6h12v12H6zM9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4',
-  'Services': 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5', 'Réseau': 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16',
-  'Disques': 'M4 7h16v10H4zM8 12h.01M12 12h4', 'Stockage': 'M5 6c0-1.7 3-3 7-3s7 1.3 7 3-3 3-7 3-7-1.3-7-3zM5 6v12c0 1.7 3 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3 3 7 3s7-1.3 7-3' };
-const picto = (nom) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: PICTOS[nom] }));
+// Pictogrammes des onglets (visibles sur téléphone) : traits propres à iPortail.
+const RUBRIQUES = [
+  ['apercu', 'Aperçu', 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z'],
+  ['activite', 'Activité', 'M3 12h4l2-5 4 10 2-5h6'],
+  ['stockage', 'Stockage', 'M5 6c0-1.7 3-3 7-3s7 1.3 7 3-3 3-7 3-7-1.3-7-3zM5 6v12c0 1.7 3 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3 3 7 3s7-1.3 7-3'],
+  ['systeme', 'Système', 'M6 6h12v12H6zM9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4'],
+];
+const picto = (d) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d }));
 
-function listeMesures(mesures) {
-  const lignes = Array.isArray(mesures) ? mesures.filter((m) => m && typeof m === 'object') : [];
-  if (!lignes.length) return el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucune mesure disponible.' });
-  return el('dl', { classe: 'synology-mesures' }, ...lignes.map((mesure) => {
-    const valeur = mesure.valeur == null ? '—' : mesure.unite === 's' ? duree(mesure.valeur) ?? '—' : mesure.unite === 'o/s' ? formaterDebit(mesure.valeur) : mesure.unite === 'date' && Number.isFinite(mesure.valeur)
-      ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(mesure.valeur))
-      : `${typeof mesure.valeur === 'number' ? nombre(mesure.valeur) : texte(String(mesure.valeur))}${mesure.unite ? ` ${mesure.unite}` : ''}`;
-    return ligne(nomMesure(mesure), valeur);
-  }));
+function valeurMesure(mesure) {
+  const { valeur, unite } = mesure;
+  if (valeur == null) return '—';
+  if (unite === 's') return duree(valeur) ?? '—';
+  if (unite === 'o/s') return formaterDebit(valeur);
+  if (unite === 'date' && Number.isFinite(valeur)) return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(valeur));
+  return `${typeof valeur === 'number' ? nombre(valeur) : texte(String(valeur))}${unite ? ` ${unite}` : ''}`;
 }
-
-function sectionMesures(section) {
-  return el('section', { classe: 'synology-section' }, el('h2', { texte: texte(section.titre, 'Autres mesures') }), listeMesures(section.mesures));
-}
-
-function vueDisques(donnees) {
-  const disques = disquesDuChassis(donnees);
-  const disponibilite = donnees?.disquesDisponibles === true ? 'Inventaire disponible'
-    : donnees?.disquesDisponibles === false ? 'Inventaire indisponible' : 'Disponibilité inconnue';
-  const titre = el('div', { classe: 'synology-section-titre' }, el('h2', { texte: 'Disques internes' }),
-    el('span', { texte: disponibilite }));
-  if (!disques.length) return el('section', { classe: 'synology-section', 'aria-label': 'Disques internes' }, titre,
-    el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucun détail de disque disponible.' }));
-  const items = disques.map((disque) => {
-    if (disque.nonDetecte) return el('article', { classe: 'synology-disque' },
-      el('h3', { texte: `Baie ${disque.position}` }), el('p', { classe: 'synology-vide', texte: 'Disque non détecté' }));
-    // Tuiles par paires (état et température, santé et usure), le modèle sur toute la largeur : la carte reste compacte.
-    const infos = [
-      ligne('État', etatBaie(disque.etat).libelle),
-      ligne('Température', disque.temperature == null ? '—' : nombre(disque.temperature, ' °C')),
-      ...(disque.smart ? [ligne('SMART', etatBaie(disque.smart.etat).libelle), ligne('Vie restante', nombre(disque.smart.vieRestante, ' %')),
-        ligne('Heures', nombre(disque.smart.heures, ' h')), ligne('Secteurs réalloués', nombre(disque.smart.secteursRealloues))] : []),
-      ligne('Modèle', texte(disque.modele, 'Non communiqué')),
-    ];
-    return el('article', { classe: 'synology-disque', 'aria-label': `Baie ${texte(String(disque.position))}` },
-      el('h3', { texte: `Baie ${texte(String(disque.position))}` }), el('dl', { classe: 'synology-mesures' }, ...infos));
-  });
-  return el('section', { classe: 'synology-section synology-section-large', 'aria-label': 'Disques internes' }, titre,
-    el('div', { classe: 'synology-disques' }, ...items));
-}
-
-function octetsConnus(valeur) {
-  return Number.isFinite(valeur) && valeur >= 0;
-}
-
-// Volume au-delà d'un seuil de remplissage : le mot et le pourcentage accompagnent toujours la couleur.
-function remplissage(volume) {
-  if (!(volume?.total > 0) || !octetsConnus(volume.utilise)) return null;
-  const part = Math.min(1, volume.utilise / volume.total);
-  if (part < SEUILS_VOLUME.attention) return null;
-  const critique = part >= SEUILS_VOLUME.critique;
-  return { ton: critique ? 'erreur' : 'alerte', texte: `${critique ? 'Presque plein' : 'Bientôt plein'} : ${Math.round(part * 100)} %` };
-}
-const alerteRemplissage = (alerte, nom) => alerte
-  ? el('p', { classe: 'synology-alerte', 'data-ton': alerte.ton, texte: nom ? `${nom} · ${alerte.texte}` : alerte.texte }) : null;
-
-function syntheseVolumes(volumes) {
-  const { utilise, libre } = capaciteVolumes(volumes);
-  return el('section', { classe: 'synology-section synology-capacite' },
-    el('h2', { texte: 'Capacité des volumes' }),
-    el('dl', { classe: 'synology-mesures' }, ligne('Utilisé', formaterOctets(utilise)), ligne('Disponible', formaterOctets(libre))));
-}
-
-function vueVolumes(volumes, sections) {
-  const titre = el('h2', { texte: 'Volumes' });
-  if (!volumes.length) return el('section', { classe: 'synology-section' }, titre,
-    el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucun détail de volume disponible.' }));
-  return el('section', { classe: 'synology-section' }, titre,
-    el('div', { classe: 'synology-volumes' }, ...volumes.map((volume, index) => {
-      const nom = `Volume ${texte(String(volume.position ?? index + 1))}`;
-      const mesure = (champ) => formaterOctets(volume[champ]);
-      const proportion = volume.total > 0 && octetsConnus(volume.total) && octetsConnus(volume.utilise)
-        ? Math.min(100, 100 * volume.utilise / volume.total) : null;
-      const mesures = (sections.find((section) => section.titre === nom)?.mesures ?? [])
-        .filter((m) => !['État', 'Utilisé', 'Libre', 'Capacité', 'Occupation'].includes(nomMesure(m)));
-      const etat = etatBaie(volume.etat);
-      return el('article', { classe: 'synology-volume' },
-        el('div', { classe: 'synology-volume-ligne' }, el('h3', { texte: nom }),
-          el('span', { classe: 'synology-volume-etat', 'data-ton': etat.ton, texte: etat.ton ? etat.libelle : texte(volume.etat, etat.libelle) }),
-          el('span', { texte: `${mesure('utilise')} utilisé · ${mesure('libre')} disponible` })),
-        alerteRemplissage(remplissage(volume)),
-        el('details', { classe: 'synology-volume-details', name: 'synology-volume-details' },
-          el('summary', { 'aria-label': `Détails de ${nom}`, texte: 'Détails' }),
-          el('dl', { classe: 'synology-mesures' }, ligne('Capacité', mesure('total')),
-            ligne('Occupation', proportion === null ? '—' : nombre(proportion, ' %'))),
-          mesures.length ? listeMesures(mesures) : null));
-    })));
-}
+// La teinte accompagne toujours le mot : seuls les états connus portent un point.
+const valeurTeintee = (v) => ton(v) ? point(ton(v), v) : v;
+const lignesMesures = (mesures) => {
+  const liste = (Array.isArray(mesures) ? mesures : []).filter((m) => m && typeof m === 'object');
+  return liste.length ? lignes(...liste.map((m) => ligne(nomMesure(m), valeurTeintee(valeurMesure(m))))) : vide('Aucune mesure disponible.');
+};
 
 function formaterOctets(valeur) {
   if (!Number.isFinite(valeur) || valeur < 0) return '—';
@@ -125,217 +50,233 @@ function formaterOctets(valeur) {
   while (taille >= 1024 && unite < unites.length - 1) { taille /= 1024; unite++; }
   return `${nombre(taille)} ${unites[unite]}`;
 }
-
-function resumeApercu(donnees, mesures) {
-  const volumes = Array.isArray(donnees?.volumes) ? donnees.volumes : null;
-  const disques = Array.isArray(donnees?.disques) ? donnees.disques : null;
-  const raid = mesures.find((mesure) => nomMesure(mesure) === 'RAID');
-  const inventaireDisques = donnees?.disquesDisponibles === false ? 'Indisponible'
-    : donnees?.disquesDisponibles === true && disques ? `${disques.length} détecté${disques.length > 1 ? 's' : ''}`
-      : 'Non communiqué';
-  return el('section', { classe: 'synology-section synology-resume', 'aria-labelledby': 'synology-resume-titre' },
-    el('h2', { id: 'synology-resume-titre', texte: 'Vue d’ensemble' }),
-    donnees?.demo === true ? el('p', { classe: 'synology-demo', role: 'status', texte: 'Données de démonstration' }) : null,
-    el('dl', { classe: 'synology-resume-faits' },
-      ligne('État du RAID', texte(raid?.valeur)),
-      ligne('Volumes suivis', volumes ? String(volumes.length) : 'Non communiqué'),
-      ligne('Disques internes', inventaireDisques)),
-    ...(volumes ?? []).map((v, i) => alerteRemplissage(remplissage(v), `Volume ${v?.position ?? i + 1}`)));
+const partVolume = (v) => v?.total > 0 && Number.isFinite(v.utilise) && v.utilise >= 0 ? Math.min(1, v.utilise / v.total) : null;
+// Volume au-delà d'un seuil de remplissage : le mot et le pourcentage accompagnent toujours la couleur.
+function remplissage(v) {
+  const part = partVolume(v);
+  if (part === null || part < SEUILS_VOLUME.attention) return null;
+  const critique = part >= SEUILS_VOLUME.critique;
+  return { ton: critique ? 'erreur' : 'attention', texte: `${critique ? 'Presque plein' : 'Bientôt plein'} : ${Math.round(part * 100)} %` };
 }
 
-function ouvrirBaie(facade, bouton, baie, disque) {
-  const fiche = el('dialog', { classe: 'synology-fiche-baie', 'aria-label': baie.nom });
-  const fermer = el('button', { type: 'button', classe: 'synology-fermer', 'aria-label': 'Fermer la fiche de la baie',
-    onclick: () => fiche.close(), autofocus: true }, '×');
-  const volume = Number.isInteger(disque.volume) && disque.volume > 0 ? `Volume ${disque.volume}` : 'Non communiqué';
+// Ce que la réponse du NAS contient, rangé une fois pour les quatre rubriques.
+function lireNas(donnees) {
+  const mesures = (Array.isArray(donnees?.mesures) ? donnees.mesures : []).filter(Boolean);
+  const sections = (Array.isArray(donnees?.sections) ? donnees.sections : []).filter(Boolean);
+  const stockage = sections.filter((s) => s.titre === 'Espace disque' || /^Volume \d+$/.test(s.titre ?? ''));
+  const reseau = sections.filter((s) => /réseau|reseau|interface|connexion/i.test(s.titre ?? ''));
+  const services = sections.filter((s) => /service|paquet|package|application|sécurité|mises à jour/i.test(s.titre ?? ''));
+  const mesure = (nom) => [...mesures, ...sections.filter((s) => !reseau.includes(s)).flatMap((s) => s.mesures ?? [])].find((m) => nomMesure(m) === nom)?.valeur;
+  const fini = (v) => Number.isFinite(v) ? v : null;
+  // Le « bond » additionne déjà ses ports : le compter avec eux doublerait le débit.
+  const bond = reseau.filter((s) => /bond/i.test(s.titre));
+  const debit = (nom) => {
+    const valeurs = (bond.length ? bond : reseau).map((s) => s.mesures?.find((m) => nomMesure(m) === nom)?.valeur).filter(Number.isFinite);
+    return valeurs.length ? valeurs.reduce((a, b) => a + b, 0) : null;
+  };
+  const volumes = (Array.isArray(donnees?.volumes) ? donnees.volumes : []).filter((v) => v && typeof v === 'object')
+    .map((v, i) => ({ ...v, nom: `Volume ${texte(String(v.position ?? i + 1))}` }));
+  return {
+    mesures, sections, stockage, reseau, services, volumes,
+    raid: texte(mesures.find((m) => nomMesure(m) === 'RAID')?.valeur, ''),
+    cpu: fini(mesure('Processeur')), ram: fini(mesure('RAM')), temperature: fini(mesure('Temp. NAS') ?? mesure('Temp. CPU')),
+    reception: debit('Réception'), emission: debit('Émission'),
+  };
+}
+
+function etatGlobal(donnees, nas) {
+  const facade = resumeBaies(donnees);
+  const causes = [];
+  if (['erreur', 'alerte'].includes(facade.ton)) causes.push({ id: 'disques', ton: facade.ton, texte: facade.titre, rubrique: 'stockage' });
+  if (['erreur', 'alerte'].includes(ton(nas.raid))) causes.push({ id: 'raid', ton: ton(nas.raid), texte: `RAID : ${nas.raid}`, rubrique: 'stockage' });
+  for (const v of nas.volumes) {
+    const alerte = remplissage(v);
+    if (alerte) causes.push({ id: v.nom, ton: alerte.ton, texte: `${v.nom} · ${alerte.texte}`, rubrique: 'stockage' });
+  }
+  if (causes.length) {
+    const grave = causes.some((c) => c.ton === 'erreur');
+    return { ton: grave ? 'erreur' : 'attention', titre: grave ? 'Anomalie détectée' : 'À surveiller', causes };
+  }
+  // Sans état des disques ni du RAID, on ne rassure pas.
+  if (!facade.ton && !ton(nas.raid)) return { ton: 'inconnu', titre: 'État du NAS inconnu', texte: facade.titre, causes };
+  return { ton: 'ok', titre: 'NAS en bon état', texte: facade.ton ? facade.titre : `RAID : ${nas.raid}`, causes };
+}
+
+function ficheBaie(dialogue, baie, disque) {
+  const attache = Number.isInteger(disque.volume) && disque.volume > 0 ? `Volume ${disque.volume}` : 'Non communiqué';
   const verification = texte(disque.verification?.etat, '');
   const date = disque.verification?.date;
   const age = Number.isFinite(date) && date > 0 && date <= Date.now()
     ? new Intl.RelativeTimeFormat('fr', { numeric: 'auto' }).format(-Math.floor((Date.now() - date) / 86_400_000), 'day') : null;
-  fiche.append(el('header', {}, el('h3', { texte: baie.nom }), fermer),
-    el('dl', { classe: 'synology-mesures' }, ligne('État', baie.etat),
-      ligne('Température', baie.temperature), ligne('Volume associé', volume),
-      verification ? ligne('Vérification', verification) : null,
-      verification && age ? ligne('Dernière vérification', age) : null),
-    el('details', { classe: 'synology-technique-baie' },
-      el('summary', { texte: 'Détails techniques' }),
-      el('dl', { classe: 'synology-mesures' }, ligne('Modèle', texte(disque.modele, 'Non communiqué')),
-        disque.smart ? ligne('SMART', etatBaie(disque.smart.etat).libelle) : null,
-        disque.smart ? ligne('Heures', nombre(disque.smart.heures, ' h')) : null,
-        disque.smart ? ligne('Vie restante', nombre(disque.smart.vieRestante, ' %')) : null,
-        disque.smart ? ligne('Secteurs réalloués', nombre(disque.smart.secteursRealloues)) : null)));
-  facade.append(fiche);
-  bouton.setAttribute('aria-expanded', 'true');
-  fiche.addEventListener('close', () => {
-    fiche.remove();
-    bouton.setAttribute('aria-expanded', 'false');
-    if (bouton.isConnected) bouton.focus();
-  }, { once: true });
-  fiche.showModal();
+  ouvrirFiche(dialogue, baie.nom, [lignes(ligne('État', point(baie.ton, baie.etat)), ligne('Température', baie.temperature),
+    ligne('Modèle', texte(disque.modele, 'Non communiqué')), ligne('Volume associé', attache),
+    verification ? ligne('Vérification', verification) : null, verification && age ? ligne('Dernière vérification', age) : null,
+    ...disque.smart ? [ligne('SMART', etatBaie(disque.smart.etat).libelle), ligne('Vie restante', nombre(disque.smart.vieRestante, ' %')),
+      ligne('Heures', nombre(disque.smart.heures, ' h')), ligne('Secteurs réalloués', nombre(disque.smart.secteursRealloues))] : [])]);
 }
 
-// La façade suit l’ordre physique. Une baie peut ouvrir la fiche du relevé correspondant.
-function facade(donnees) {
-  const { titre, ton: tonFacade, baies } = resumeBaies(donnees);
-  const section = el('section', { classe: 'synology-section synology-facade', 'aria-labelledby': 'synology-facade-titre' },
-    el('h2', { id: 'synology-facade-titre', texte: 'État des disques' }),
-    el('p', { classe: 'synology-facade-etat', 'data-ton': tonFacade, texte: titre }));
-  if (!baies.length) return section;
-  const disques = new Map((donnees.disques ?? []).filter((d) => Number.isInteger(d?.position)).map((d) => [`Baie ${d.position}`, d]));
-  section.append(el('ol', { classe: 'synology-chassis', 'aria-label': 'Baies du NAS' }, ...baies.map((baie) => {
-    const infos = [el('strong', { texte: baie.nom }), el('span', { texte: baie.etat }),
-      el('span', { texte: baie.temperature, 'aria-label': baie.temperature === '—' ? 'Température inconnue' : null })];
-    const disque = disques.get(baie.nom);
-    if (!disque) return el('li', { classe: 'synology-tiroir', 'data-ton': baie.ton }, ...infos);
-    const bouton = el('button', { type: 'button', classe: 'synology-baie', 'aria-label': baie.nom,
-      'aria-haspopup': 'dialog', 'aria-expanded': 'false' }, ...infos);
-    bouton.addEventListener('click', () => ouvrirBaie(section, bouton, baie, disque));
-    return el('li', { classe: 'synology-tiroir synology-tiroir-interactif', 'data-ton': baie.ton }, bouton);
-  })));
-  return section;
+function ficheVolume(dialogue, v, sections) {
+  const autres = (sections.find((s) => s.titre === v.nom)?.mesures ?? [])
+    .filter((m) => !['État', 'Utilisé', 'Libre', 'Capacité', 'Occupation'].includes(nomMesure(m)));
+  const etat = etatBaie(v.etat), part = partVolume(v);
+  ouvrirFiche(dialogue, v.nom, [lignes(ligne('État', point(etat.ton, etat.ton ? etat.libelle : texte(v.etat, etat.libelle))),
+    ligne('Capacité', formaterOctets(v.total)), ligne('Utilisé', formaterOctets(v.utilise)), ligne('Disponible', formaterOctets(v.libre)),
+    ligne('Occupation', part === null ? '—' : nombre(100 * part, ' %'))), autres.length ? lignesMesures(autres) : null]);
 }
 
-const estService = (section) => /service|paquet|package|application/i.test(section?.titre ?? '');
+const carteVolumes = (dialogue, nas) => carte('vm-moitie', 'Volumes', nas.volumes.length
+  ? el('div', { classe: 'vm-volumes' }, nas.volumes.map((v) => {
+    const part = partVolume(v), alerte = remplissage(v);
+    return volume({ nom: v.nom, part, seuils: SEUILS_VOLUME, occupation: part === null ? 'Occupation inconnue' : `${Math.round(100 * part)} %`,
+      detail: alerte?.texte ?? `${formaterOctets(v.utilise)} utilisé · ${formaterOctets(v.libre)} disponible`, action: () => ficheVolume(dialogue, v, nas.stockage) });
+  })) : vide('Aucun détail de volume disponible.'));
 
-function vue(donnees, onglet) {
-  const mesures = Array.isArray(donnees?.mesures) ? donnees.mesures : [];
-  const sections = Array.isArray(donnees?.sections) ? donnees.sections : [];
-  const stockage = sections.filter((section) => section?.titre === 'Espace disque' || /^Volume \d+$/.test(section?.titre ?? ''));
-  const horsStockage = sections.filter((section) => !stockage.includes(section));
-  const deTitre = (section, termes) => termes.some((terme) => terme.test(section?.titre ?? ''));
-  const services = horsStockage.filter(estService);
-  const reseau = horsStockage.filter((section) => deTitre(section, [/réseau/i, /reseau/i, /interface/i, /connexion/i]));
-  const systeme = horsStockage.filter((section) => !services.includes(section) && !reseau.includes(section));
-  // Toutes les rubriques d'un onglet ensemble, en listes groupées compactes réparties en colonnes (façon Réglages d'iPadOS).
-  const rubriques = (titre, elements) => {
-    if (!elements.length) return el('section', { classe: 'synology-section' },
-      el('h2', { texte: titre }), el('p', { classe: 'synology-vide', role: 'status', texte: `Aucune donnée ${titre.toLowerCase()} disponible.` }));
-    return el('div', { classe: 'synology-grille synology-rubriques' }, ...elements.map(sectionMesures));
+function pages(dialogue, donnees, historique, aller) {
+  const nas = lireNas(donnees);
+  const tuile = (nom, cle, valeur, { max, aide, cible, grande } = {}) => tuileCourbe({ nom, valeur, aide, max, points: historique.lire(cle),
+    action: cible && valeur !== null ? () => aller(cible) : null, classe: grande ? 'vm-grande vm-moitie' : '' });
+  const pourcent = (v) => v === null ? null : nombre(v, ' %');
+  const debit = (v) => v === null ? null : formaterDebit(v);
+  const tuiles = (grande) => [
+    tuile('Processeur', 'cpu', pourcent(nas.cpu), { max: 100, cible: grande ? null : 'activite', grande }),
+    tuile('Mémoire', 'ram', pourcent(nas.ram), { max: 100, cible: grande ? null : 'activite', grande }),
+    tuile('Réception', 'reception', debit(nas.reception), { cible: grande ? null : 'activite', grande }),
+  ];
+  return {
+    apercu: () => [
+      bandeau(etatGlobal(donnees, nas), aller),
+      ...tuiles(false),
+      tuile('Température', 'temperature', nas.temperature === null ? null : nombre(nas.temperature, ' °C'), { cible: 'systeme' }),
+      carteVolumes(dialogue, nas),
+      carte('vm-moitie', 'Services', nas.services.length
+        ? lignes(...nas.services.flatMap((s) => (s.mesures ?? []).map((m) => ligne(nomMesure(m) === 'État' ? s.titre : nomMesure(m), valeurTeintee(valeurMesure(m))))).slice(0, 6))
+        : vide('Aucun service remonté par le NAS.')),
+    ],
+    activite: () => [
+      ...tuiles(true),
+      tuile('Émission', 'emission', debit(nas.emission), { grande: true }),
+      carte('', 'Interfaces réseau', nas.reseau.length ? lignes(...nas.reseau.map((s) => ligne(s.titre.replace(/^Réseau\s+/i, ''),
+        (s.mesures ?? []).map((m) => `${nomMesure(m)} ${valeurMesure(m)}`).join(' · ')))) : vide('Aucune interface remontée.')),
+    ],
+    stockage: () => {
+      const { titre, ton: tonBaies, baies } = resumeBaies(donnees);
+      const releves = new Map(disquesDuChassis(donnees).map((d) => [`Baie ${d.position}`, d]));
+      const { utilise, libre } = capaciteVolumes(nas.volumes);
+      return [
+        carteVolumes(dialogue, nas),
+        carte('vm-moitie', 'Protection des données', lignes(ligne('État du RAID', nas.raid ? valeurTeintee(nas.raid) : null),
+          ligne('Espace utilisé', formaterOctets(utilise)), ligne('Espace disponible', formaterOctets(libre))),
+        ...nas.stockage.filter((s) => s.titre === 'Espace disque').map((s) => lignesMesures(s.mesures))),
+        carte('synology-facade', 'Disques : touchez-en un pour son détail', el('p', { classe: 'vm-note' }, point(tonBaies, titre)),
+          baies.length ? disques('Baies du NAS', baies.map((b) => ({ ...b, cle: b.nom, ouvrir: () => ficheBaie(dialogue, b, releves.get(b.nom) ?? {}) })))
+            : null),
+      ];
+    },
+    systeme: () => {
+      const autres = nas.sections.filter((s) => !nas.stockage.includes(s) && !nas.reseau.includes(s));
+      const groupes = [...nas.mesures.length ? [{ titre: 'Mesures du NAS', mesures: nas.mesures }] : [], ...autres];
+      return [groupes.length ? el('div', { classe: 'synology-colonnes' }, groupes.map((s) => carte('', texte(s.titre, 'Autres mesures'), lignesMesures(s.mesures))))
+        : vide('Aucune donnée système disponible.')];
+    },
   };
-  if (onglet === 'Aperçu') return el('div', { classe: 'synology-grille' },
-    facade(donnees), resumeApercu(donnees, mesures),
-    el('section', { classe: 'synology-section synology-reperes', 'aria-labelledby': 'synology-reperes-titre' },
-      el('h2', { id: 'synology-reperes-titre', texte: 'Repères système' }),
-      listeMesures(mesures.filter((mesure) => nomMesure(mesure) !== 'RAID').slice(0, 3))));
-  if (onglet === 'Système') return rubriques('Système', [
-    ...(mesures.length ? [{ titre: 'Mesures du NAS', mesures }] : []), ...systeme,
-  ]);
-  if (onglet === 'Services') return rubriques('Services', services);
-  if (onglet === 'Réseau') return rubriques('Réseau', reseau);
-  if (onglet === 'Disques') return el('div', { classe: 'synology-grille' }, vueDisques(donnees));
-  if (onglet === 'Stockage') {
-    const volumes = Array.isArray(donnees?.volumes) ? donnees.volumes.filter((volume) => volume && typeof volume === 'object') : [];
-    return el('div', { classe: 'synology-stockage' },
-      el('div', { classe: 'synology-stockage-resume' }, facade(donnees), syntheseVolumes(volumes)),
-      vueVolumes(volumes, stockage),
-      ...stockage.filter((section) => section.titre === 'Espace disque').map(sectionMesures));
-  }
-  return el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucune information disponible.' });
 }
 
 export async function ouvrirSynology({ source, nom, autorise = () => document.body.classList.contains('session-ouverte') } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
   const dejaOuverte = document.querySelector('.synology-fenetre[open]');
   if (dejaOuverte || restaurerFenetre('synology')) return dejaOuverte ?? document.querySelector('.synology-fenetre[open]');
-  // Serveur peut garder son dialogue ouvert et empêcher la restauration de Synology.
+  // Une autre app restée ouverte peut empêcher la restauration de Synology.
   fermerFenetreReduite('synology');
+  feuilleMachine();
   if (!document.querySelector('link[href="/app/modules/synology/synology.css"]'))
     document.head.append(el('link', { rel: 'stylesheet', href: '/app/modules/synology/synology.css' }));
 
   const libelle = nom || 'Synology';
-  const dialogue = el('dialog', { classe: 'synology-fenetre', 'aria-label': libelle, closedby: 'any' });
+  const dialogue = el('dialog', { classe: 'vm-fenetre synology-fenetre', 'aria-label': libelle, closedby: 'any' });
   const titre = el('h1', { id: 'synology-titre', texte: libelle });
-  const navigation = el('nav', { classe: 'synology-onglets', role: 'tablist', 'aria-label': 'Sections Synology' });
-  const contenu = el('main', { id: 'synology-contenu', classe: 'synology-contenu', role: 'tabpanel', tabindex: '0', 'aria-live': 'polite', 'aria-busy': 'true' },
-    el('p', { classe: 'synology-vide', role: 'status', texte: 'Lecture des informations du NAS…' }));
-  const statut = el('p', { classe: 'synology-statut', role: 'status', 'aria-live': 'polite', hidden: true });
+  const lecture = el('p', { classe: 'vm-lecture' });
+  const zone = el('div', { classe: 'vm-zone', role: 'tabpanel', 'aria-labelledby': 'synology-titre' }, vide('Lecture des informations du NAS…'));
+  const contenu = el('main', { id: 'synology-contenu', classe: 'vm-corps', tabindex: '-1', 'aria-busy': 'true' }, lecture, zone);
+  const statut = el('p', { classe: 'vm-invisible', role: 'status', 'aria-live': 'polite' });
   const boutonActualiser = actionBarre('Actualiser Synology', 'actualiser', null, 'synology-action');
   // Le lien passe par une route privée, qui n'accepte que la cible DSM validée depuis la configuration.
   const lienDsm = el('a', { classe: 'synology-action synology-dsm', href: '/admin/api/prive/synology/dsm',
     target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Ouvrir DSM dans un nouvel onglet', title: 'Ouvrir DSM dans un nouvel onglet' },
     iconeBarre('externe'));
-  // Barre d’app commune : croix (mode Fenêtres de bureau) à gauche, titre centré, DSM et actualisation en icônes.
-  const barre = equiperBarreApp(el('header', { classe: 'synology-entete' }), { titre,
+  // Barre d’app commune : croix (mode Fenêtres de bureau) à gauche, DSM et actualisation en icônes à droite.
+  const barre = equiperBarreApp(el('header', { classe: 'vm-barre synology-entete' }), { titre,
     debut: [el('button', { type: 'button', classe: 'synology-fermer', 'aria-label': 'Fermer Synology', onclick: () => dialogue.close() }, '×')],
     fin: [lienDsm, boutonActualiser] });
-  dialogue.append(barre, el('div', { classe: 'synology-corps' }, navigation, contenu), statut); document.body.append(dialogue);
 
-  let donnees = null, selection = 'Aperçu', revision = 0;
-  const boutons = new Map();
-  const dispositionEtroite = matchMedia('(max-width: 760px)');
-  const orienterOnglets = () => navigation.setAttribute('aria-orientation', dispositionEtroite.matches ? 'horizontal' : 'vertical');
-  orienterOnglets();
-  dispositionEtroite.addEventListener('change', orienterOnglets);
-  function afficher(nom) {
-    // Un autre onglet s'ouvre en haut de son contenu ; une actualisation de l'onglet courant garde la position.
-    const changement = nom !== selection;
-    selection = nom;
-    for (const [libelle, bouton] of boutons) {
-      const actif = nom === libelle;
-      bouton.setAttribute('aria-selected', String(actif)); bouton.tabIndex = actif ? 0 : -1;
-    }
-    contenu.setAttribute('aria-labelledby', `synology-tab-${nom.toLowerCase().replaceAll(' ', '-')}`);
-    if (donnees) { contenu.replaceChildren(vue(donnees, nom)); contenu.setAttribute('aria-busy', 'false'); }
-    if (changement) contenu.scrollTop = 0;
+  let donnees = null, rubrique = 'apercu', revision = 0, lu = null;
+  const historique = creerHistorique();
+  const onglets = creerOnglets('Sections Synology', (id) => choisir(id));
+  onglets.noeud.hidden = true;
+  dialogue.append(barre, onglets.noeud, contenu, statut); document.body.append(dialogue);
+
+  function rendre() {
+    const actif = document.activeElement;
+    const cle = zone.contains(actif) ? actif.dataset?.cle : null;
+    const position = contenu.scrollTop;
+    onglets.noeud.hidden = false;
+    onglets.suivre(RUBRIQUES.map(([id, libelle_, trace]) => ({ id, libelle: libelle_, icone: picto(trace) })), rubrique);
+    zone.dataset.rubrique = rubrique;
+    zone.replaceChildren(...pages(dialogue, donnees, historique, (id) => { choisir(id); onglets.noeud.querySelector('[aria-selected="true"]').focus(); })[rubrique]());
+    lecture.textContent = [lu ? 'Lu à ' + HEURE.format(lu) : null, donnees.demo === true ? 'Données de démonstration' : null].filter(Boolean).join(' · ');
+    contenu.setAttribute('aria-busy', 'false');
+    // WebKit remonte en haut quand le contenu est remplacé : une relecture ne doit pas déplacer la lecture.
+    contenu.scrollTop = position;
+    if (cle) zone.querySelector(`[data-cle="${CSS.escape(cle)}"]`)?.focus({ preventScroll: true });
   }
-  ONGlets.forEach((nom, index) => {
-    const id = `synology-tab-${nom.toLowerCase().replaceAll(' ', '-')}`;
-    const bouton = el('button', { id, type: 'button', role: 'tab',
-      'aria-selected': String(index === 0), tabindex: index ? '-1' : '0' }, picto(nom), nom);
-    bouton.addEventListener('click', () => afficher(nom));
-    bouton.addEventListener('keydown', (event) => {
-      if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault();
-      const proposes = ONGlets.filter((n) => !boutons.get(n).hidden);
-      const i = proposes.indexOf(nom);
-      const suivant = event.key === 'Home' ? proposes[0] : event.key === 'End' ? proposes.at(-1)
-        : proposes[(i + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : proposes.length - 1)) % proposes.length];
-      boutons.get(suivant).focus(); afficher(suivant);
-    });
-    // Le serveur ne relève pas toujours de services : l'onglet n'est proposé qu'avec un contenu (#822).
-    bouton.hidden = nom === 'Services';
-    boutons.set(nom, bouton); navigation.append(bouton);
-  });
+  function choisir(id) {
+    if (!donnees || id === rubrique) return;
+    rubrique = id;
+    rendre();
+    contenu.scrollTop = 0;
+  }
 
   async function actualiser(annonce = false) {
     const generation = ++revision;
     contenu.setAttribute('aria-busy', 'true');
     try {
-      donnees = await jsonGet('/admin/api/prive/serveur/synology');
+      const reponse = await jsonGet('/admin/api/prive/serveur/synology');
       if (!dialogue.isConnected || generation !== revision) return;
       // Reprise réussie depuis « Réessayer » : ce bouton disparaît, le focus passe à l'onglet actif (contrôle stable).
       const depuisErreur = document.activeElement?.closest?.('.synology-erreur') != null;
-      statut.hidden = true; statut.textContent = '';
-      boutons.get('Services').hidden = !(donnees?.sections ?? []).some(estService);
-      if (boutons.get(selection).hidden) selection = 'Aperçu';
-      afficher(selection);
-      if (depuisErreur) boutons.get(selection)?.focus();
-      if (annonce) { statut.hidden = false; statut.textContent = 'Informations actualisées.'; }
+      donnees = reponse; lu = new Date();
+      const nas = lireNas(donnees);
+      for (const cleSerie of ['cpu', 'ram', 'reception', 'emission', 'temperature']) historique.ajouter(cleSerie, nas[cleSerie]);
+      rendre();
+      if (depuisErreur) onglets.noeud.querySelector('[aria-selected="true"]').focus();
+      statut.textContent = annonce ? 'Informations actualisées.' : '';
     } catch {
       if (!dialogue.isConnected || generation !== revision) return;
       donnees = null;
+      onglets.noeud.hidden = true;
+      lecture.textContent = '';
       // Un échec répété remplace le bouton : le focus clavier doit rester sur « Réessayer ».
-      const refocaliser = document.activeElement?.closest?.('.synology-erreur') && contenu.contains(document.activeElement);
-      // Erreur : message + commande de reprise au même endroit que l'échec (plus de texte seul en bas de fenêtre).
-      contenu.replaceChildren(el('div', { classe: 'synology-erreur', role: 'alert' },
+      const refocaliser = document.activeElement?.closest?.('.synology-erreur') && zone.contains(document.activeElement);
+      // Erreur : message + commande de reprise au même endroit que l'échec.
+      zone.replaceChildren(el('div', { classe: 'vm-carte vm-central synology-erreur', role: 'alert' },
         el('p', { texte: 'Les informations du NAS sont indisponibles. Réessayez dans un instant.' }),
-        el('button', { type: 'button', classe: 'synology-action', texte: 'Réessayer', onclick: () => void actualiser(true) })));
-      if (refocaliser) contenu.querySelector('.synology-erreur button')?.focus();
+        el('button', { type: 'button', classe: 'vm-primaire', texte: 'Réessayer', onclick: () => void actualiser(true) })));
+      if (refocaliser) zone.querySelector('.synology-erreur button')?.focus();
       contenu.setAttribute('aria-busy', 'false');
-      statut.hidden = true;
+      statut.textContent = '';
     }
   }
   boutonActualiser.addEventListener('click', () => void actualiser(true));
   equiperFenetre(dialogue, barre, { id: 'synology', titre: libelle, systeme: 'synology', privee: true,
     autorise, source: source ?? document.activeElement });
+  // Une relecture par minute tant que l’app est visible : c’est elle qui dessine les courbes.
+  const minuterie = setInterval(() => { if (document.visibilityState === 'visible' && donnees) void actualiser(); }, 60_000);
   dialogue.addEventListener('close', () => {
-    dispositionEtroite.removeEventListener('change', orienterOnglets);
+    clearInterval(minuterie);
     revision++;
     dialogue.remove();
   }, { once: true });
   lienDsm.addEventListener('click', (event) => {
-    if (!autorise() || document.body.classList.contains('edition')) { event.preventDefault(); return; }
-    // Le nouveau contexte reçoit une annonce native via le libellé « dans un nouvel onglet ».
+    if (!autorise() || document.body.classList.contains('edition')) event.preventDefault();
   });
   dialogue.showModal();
   void actualiser();
