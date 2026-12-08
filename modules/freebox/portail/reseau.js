@@ -61,7 +61,7 @@ export function regrouperPortsLibres(enfants) {
 export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
   const racine = el('div', { classe: 'fbr' });
   const vue = { donnees: null, erreur: false, chargement: false, appareil: null, recherche: '', etat: 'tout',
-    type: 'tout', tri: 'nom', mode: 'carte', horsOuvert: false, statut: '', sauvegarde: false, actif: false };
+    type: 'tout', tri: 'nom', mode: 'liste', horsOuvert: false, statut: '', sauvegarde: false, actif: false };
   let generation = 0;
 
   async function charger() {
@@ -145,7 +145,7 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
     actions.push(...secondaires);
     const url = lienSur(a.url);
     return el('section', { classe: 'fbr-fiche-page' },
-      bouton('‹ Appareils', fermerFiche, 'fbr-retour'),
+      el('button', { type: 'button', classe: 'fbr-retour', 'aria-label': 'Retour aux appareils', texte: '‹', onclick: fermerFiche }),
       el('h3', { texte: a.nom }),
       el('div', { classe: 'fbr-fiche' },
         el('form', { classe: 'fbr-nom', onsubmit: (e) => { e.preventDefault(); void envoyer('renommer', champNom.value); } },
@@ -272,7 +272,7 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
     const choix = (libelle, nom, options) => el('label', {}, el('span', { texte: libelle }),
       el('select', { onchange(e) { vue[nom] = e.target.value; presenter(); } },
         options.map(([value, texte]) => el('option', { value, texte, selected: value === vue[nom] }))));
-    const modes = bascules('mode', 'fbr-filtres fbr-modes', 'Présentation du réseau', [['carte', 'Carte'], ['liste', 'Liste']]);
+    const modes = bascules('mode', 'fbr-filtres fbr-modes', 'Présentation du réseau', [['liste', 'Liste'], ['carte', 'Carte']]);
     const types = Object.entries(TYPES).filter(([id]) => d.appareils.some((a) => a.type === id));
     presenter();
     const compteurs = d.compteurs ?? {};

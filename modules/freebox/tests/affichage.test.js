@@ -56,3 +56,10 @@ test('dans l’Aperçu, la température du disque nomme la Freebox', () => {
   const [etat] = rubriques('Aperçu', { resume: { sections: [{ mesures: [{ libelle: 'Temp. HDD', valeur: 38, unite: '°C' }] }] } });
   assert.ok(etat.elements.some((e) => e.libelle === 'Disque Freebox' && e.valeur === '38 °C'));
 });
+
+test('l’Aperçu n’alerte que sur ce qui le mérite', async () => {
+  const { etatAvance } = await import('../portail/apercu.js');
+  assert.deepEqual(etatAvance({ dmz: { actif: true } }), { texte: 'DMZ activée', alerte: true });
+  assert.deepEqual(etatAvance({ dhcp: { actif: true }, dmz: { actif: false } }), { texte: 'Rien à signaler', alerte: false });
+  assert.deepEqual(etatAvance({}), { texte: 'Indisponible', alerte: false });
+});

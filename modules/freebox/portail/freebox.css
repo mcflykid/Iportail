@@ -24,22 +24,36 @@ html body .freebox-entete.barre-app > .freebox-menu-compact { grid-area: 1 / 2; 
 .freebox-icone svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 .freebox-fenetre :is(button,select) { min-height: var(--cible-tactile, 44px); font: inherit; cursor: pointer; color: var(--fb-accent); }
 .freebox-fermer { min-width: 44px; border: 0; background: transparent; font-size: 23px !important; }
-.freebox-corps { display: grid; grid-template-columns: clamp(165px, 21%, 230px) minmax(0,1fr); flex: 1; min-height: 0; min-width: 0; }
-.freebox-onglets { display: flex; flex-direction: column; gap: 2px; padding: 18px 10px; border-right: 1px solid var(--fb-filet); background: color-mix(in srgb, var(--fb-surface) 40%, var(--fb-fond)); }
-.freebox-onglets button { border: 0; display: flex; align-items: center; gap: 10px; border-radius: 22px; background: transparent; color: inherit; padding: 0 14px; text-align: start; }
+.freebox-corps { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+/* Onglets flottants en verre, comme iPadOS 26 : le reflet glisse au survol et au focus. */
+.freebox-onglets {
+  position: relative; align-self: center; display: flex; flex: none; gap: 2px; max-width: calc(100% - 16px); margin: 8px; padding: 4px; overflow: hidden;
+  border: var(--filet) solid var(--fb-filet); border-radius: 28px; background: var(--commande-verre);
+  -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande); box-shadow: var(--ombre-flottante);
+}
+.freebox-onglets::after { content: ''; position: absolute; inset: 0; pointer-events: none; translate: -100% 0; background: linear-gradient(115deg, transparent 35%, rgb(255 255 255 / .22) 50%, transparent 65%); }
+.freebox-onglets:is(:hover, :focus-within)::after { translate: 100% 0; transition: translate .7s ease; }
+@media (prefers-reduced-motion: reduce) { .freebox-onglets::after { display: none; } }
+body:is(.transparence-reduite, .contraste) .freebox-onglets { background: var(--commande-opaque); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.freebox-onglets button { border: 0; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; border-radius: 22px; background: transparent; color: inherit; padding: 0 16px; white-space: nowrap; }
 .freebox-onglets svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .freebox-onglets button[aria-selected=true] { color: var(--fb-accent); background: var(--fb-selection); font-weight: 650; }
-.freebox-app-contenu { box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0,1fr); gap: 10px; min-height: 0; min-width: 0; padding: clamp(12px, 3cqi, 32px); }
-.freebox-app-contenu h2 { margin: 0; font-size: clamp(calc(23px * var(--echelle-titres, .92)), calc(3.2cqi * var(--echelle-titres, .92)), calc(33px * var(--echelle-titres, .92))); line-height: 1.12; letter-spacing: -.035em; }
+.freebox-app-contenu { box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; min-width: 0; padding: 4px clamp(12px, 3cqi, 32px) 12px; }
+.freebox-app-contenu > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.freebox-app-contenu > :last-child { flex: 1; min-height: 0; }
+.freebox-segments { display: flex; flex: none; align-self: center; gap: 2px; padding: 2px; border-radius: 24px; background: var(--fb-segment); }
+.freebox-segments button { border: 0; border-radius: 22px; padding: 0 16px; background: transparent; }
+.freebox-segments button[aria-pressed=true] { background: var(--fb-surface); font-weight: 650; }
+.freebox-apercu { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); align-content: start; gap: 12px; overflow: auto; }
+.freebox-carte-apercu { display: grid; align-content: start; min-width: 0; padding: 10px 14px; border-radius: var(--rayon-groupe); background: var(--fb-surface); }
+.freebox-carte-apercu h3 { margin: 0 0 2px; color: var(--fb-secondaire); font-size: 13px; }
+.freebox-rang { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; min-width: 0; border-block-start: var(--filet) solid var(--fb-filet); text-align: start; }
+.freebox-fenetre button.freebox-rang { width: 100%; padding: 0; border-inline: 0; border-block-end: 0; background: transparent; color: inherit; }
+.freebox-alerte { color: var(--attention); font-weight: 650; }
+.freebox-fenetre :is(.freebox-retour, .fbr-retour) { flex: none; width: 44px; padding: 0; border: var(--filet) solid var(--fb-filet); border-radius: 50%; background: var(--fb-surface); font-size: 23px; }
 .freebox-sous-panneau { display: grid; grid-template-rows: auto minmax(0,1fr) auto; gap: 10px; min-height: 0; min-width: 0; }
-.freebox-sous-vue { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.freebox-sous-vue { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .freebox-sous-vue h3,.freebox-sous-vue span { margin: 0; color: var(--fb-secondaire); font-size: 14px; }
-.freebox-barre-sous-vues { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
-.freebox-sous-onglets { display: flex; flex: 1 1 auto; align-items: stretch; gap: 2px; min-width: 0; padding: 2px; border-radius: 12px; background: var(--fb-segment); }
-.freebox-sous-onglets [role=tab] { flex: 1 1 0; min-width: 0; padding: 0 8px; border: 0; border-radius: 10px; background: transparent; color: var(--fb-secondaire); font-size: 13px; font-weight: 550; white-space: normal; overflow-wrap: anywhere; }
-.freebox-sous-onglets [role=tab][aria-selected=true] { background: var(--fb-surface); color: var(--fb-accent); font-weight: 700; box-shadow: inset 0 0 0 1px var(--fb-filet); }
-.freebox-barre-sous-vues .freebox-groupe { flex: none; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--fb-surface); }
-.freebox-groupe-compteur { flex: none; color: var(--fb-secondaire); font-size: 11px !important; white-space: nowrap; }
 .freebox-tableau { min-height: 0; min-width: 0; }
 .freebox-tableau table { width: 100%; border-spacing: 0; table-layout: fixed; text-align: start; background: var(--fb-surface); border-radius: 14px; }
 .freebox-tableau :is(th,td) { padding: 9px clamp(5px, 1.4cqi, 16px); overflow-wrap: anywhere; text-align: start; }
@@ -77,14 +91,12 @@ html body .freebox-entete.barre-app > .freebox-menu-compact { grid-area: 1 / 2; 
 .freebox-occupation-courbe svg { display: block; width: 100%; height: 38px; color: var(--fb-accent); }
 .freebox-occupation-courbe path { fill: none; stroke: currentColor; stroke-width: 1.25; }
 .freebox-occupation-courbe circle { fill: currentColor; }
+/* Étroit : la barre d’onglets passe en bas, icône au-dessus du nom. */
 @container freebox (max-width: 640px) {
-  .freebox-corps { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
-  /* Sept rubriques : une seule rangée qui défile, comme les onglets d’iPadOS, au lieu de quatre rangées de boutons. */
-  .freebox-onglets { display: flex; flex-direction: row; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 4px 6px; border: 0; border-bottom: 1px solid var(--fb-filet); }
-  .freebox-onglets button { flex: none; min-width: 0; justify-content: center; font-size: 13px; gap: 6px; padding: 0 12px; white-space: nowrap; }
-  .freebox-sous-vue { display: grid; grid-template-columns: minmax(0,1fr); }
-  .freebox-barre-sous-vues { width: 100%; box-sizing: border-box; }
-  .freebox-sous-vue > span { width: 100%; box-sizing: border-box; text-align: start; overflow-wrap: anywhere; }
+  .freebox-corps { flex-direction: column-reverse; }
+  .freebox-onglets { align-self: stretch; max-width: none; border-radius: 34px; }
+  .freebox-onglets button { flex: 1; flex-direction: column; gap: 2px; padding: 4px 2px; font-size: 11px; }
+  .freebox-apercu { grid-template-columns: minmax(0,1fr); }
   .freebox-tableau td { font-size: 13px; }
 }
 @media (max-width: 640px) {
@@ -95,13 +107,10 @@ html body .freebox-entete.barre-app > .freebox-menu-compact { grid-area: 1 / 2; 
 }
 
 @container freebox (max-height: 425px) {
-  .freebox-onglets,.freebox-entete h1,.freebox-app-contenu > h2 { display: none; }
+  .freebox-onglets,.freebox-entete h1 { display: none; }
   .freebox-menu-compact { display: block; border: 0; background: transparent; }
-  .freebox-corps { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr); }
-  .freebox-app-contenu { grid-template-rows: minmax(0,1fr); gap: 2px; padding: 3px 10px; }
+  .freebox-app-contenu { gap: 2px; padding: 3px 10px; }
   .freebox-sous-panneau { gap: 3px; }
-  .freebox-sous-onglets { gap: 1px; }
-  .freebox-sous-onglets [role=tab] { padding-inline: 4px; font-size: 12px; }
   .freebox-tableau :is(th,td) { padding-block: 3px; }
 }
 
@@ -156,7 +165,7 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
 .fbr :is(.fbr-recherche, select, .fbr-nom input) { min-height: var(--cible-tactile, 44px); width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--fbr-trait); border-radius: 12px; background: var(--fb-surface); color: var(--fb-encre); padding-inline: 12px; font: inherit; }
 .fbr-action, .fbr-filtres button, .fbr-retour { display: inline-flex; align-items: center; justify-content: center; min-height: var(--cible-tactile, 44px); min-width: var(--cible-tactile, 44px); padding: 0 14px; border: 0; border-radius: 22px; background: var(--fb-surface); color: var(--fb-accent); font: inherit; text-decoration: none; cursor: pointer; }
 .fbr-action:disabled { opacity: .55; cursor: wait; }
-.fbr-retour { justify-self: start; background: transparent; padding-inline: 4px; }
+.fbr-retour { justify-self: start; }
 .fbr-filtres { display: flex; flex-wrap: wrap; gap: 4px; }
 .fbr-filtres button { background: transparent; color: var(--fb-secondaire); }
 .fbr-filtres button[aria-pressed="true"] { background: var(--fb-surface); color: var(--fb-accent); box-shadow: inset 0 0 0 1px var(--fbr-trait); }
@@ -258,24 +267,12 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
   .fbr-carte .fbr-branches > li::after { inset-inline-start: 50%; inset-block-start: 0; width: 0; height: 16px; border-block-start: 0; border-inline-start: 2px solid var(--fbr-trait); }
 }
 
-/* Accès à la carte du réseau depuis l’Aperçu. */
-.freebox-app-contenu:has(.freebox-acces-carte) { grid-template-rows: auto auto minmax(0,1fr); }
-.freebox-acces-carte { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; border: 1px solid var(--fb-filet); border-radius: 16px; background: var(--fb-surface); color: var(--fb-encre) !important; text-align: start; }
-.freebox-acces-carte svg { width: 26px; height: 26px; flex: none; fill: none; stroke: var(--fb-accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.freebox-acces-carte > span:nth-of-type(1) { display: grid; flex: 1; min-width: 0; }
-.freebox-acces-carte small { color: var(--fb-secondaire); font-size: 12.5px; }
-.freebox-acces-carte > span:last-child { color: var(--fb-secondaire); font-size: 22px; }
-@container freebox (max-height: 425px) {
-  .freebox-app-contenu:has(.freebox-acces-carte) { grid-template-rows: minmax(0,1fr); }
-  .freebox-acces-carte { display: none; }
-}
-
-/* Signature de l’Aperçu (étude iportail-7, fiche 6) : l’état écrit, puis la réception et l’émission en grand. */
-.freebox-app-contenu:has(.freebox-signature) { grid-template-rows: auto auto auto minmax(0,1fr); }
+/* Signature de l’Aperçu (étude iportail-7, fiche 6) : l’état écrit, la réception et l’émission en grand, puis leur courbe. */
 .freebox-signature {
-  display: grid; grid-template-columns: minmax(0,1.3fr) repeat(2, minmax(0,1fr)); align-items: center; gap: 6px 16px;
-  padding: 12px 16px; border: 1px solid var(--fb-filet); border-radius: var(--rayon-groupe); background: var(--fb-surface);
+  grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0,1.3fr) repeat(2, minmax(0,1fr)); align-items: center; gap: 6px 16px;
+  padding: 12px 16px; border-radius: var(--rayon-groupe); background: var(--fb-surface);
 }
+.freebox-signature > figure { grid-column: 1 / -1; padding: 0; }
 .freebox-etat { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 650; }
 .freebox-etat i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--neutre); }
 .freebox-etat[data-ton=ok] i { background: var(--succes-vif); }
@@ -289,16 +286,10 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
   .freebox-signature { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .freebox-etat { grid-column: 1 / -1; }
 }
-/* La signature ne prend la place des relevés que s’il en reste assez : jusqu’à 600 px de hauteur utile, elle s’efface
-   et le tableau garde au moins une page lisible (l’état et les débits restent dans « État et connexion »). */
+/* Fenêtre basse : la courbe s’efface pour que les cartes restent à l’écran. */
 @container freebox (max-height: 600px) {
-  .freebox-app-contenu:has(.freebox-signature) { grid-template-rows: auto auto minmax(0,1fr); }
-  .freebox-signature { display: none; }
+  .freebox-signature > figure { display: none; }
 }
-@container freebox (max-height: 425px) {
-  .freebox-app-contenu:has(.freebox-signature) { grid-template-rows: minmax(0,1fr); }
-}
-
 
 :is(.freebox-dhcp,.freebox-redirections) { min-width: 0; min-height: 0; display: grid; align-content: start; gap: 12px; overflow: auto; }
 :is(.freebox-dhcp,.freebox-redirections) section { padding: 10px 12px; background: var(--fb-surface); border-radius: 14px; min-width: 0; }

@@ -6,7 +6,7 @@ const SERIES = ['Réception', 'Émission'];
 const nombres = new Intl.NumberFormat('fr-FR');
 const dates = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });
 
-function courbe({ points = [], debut, fin }) {
+export function courbeDebits({ points = [], debut, fin }) {
   const valeurs = points.flatMap(p => p.valeurs).filter(Number.isFinite);
   if (!valeurs.length || fin <= debut) return el('p', { classe: 'freebox-vide', texte: 'Aucun historique pour cette période.' });
   const maximum = Math.max(...valeurs);
@@ -64,7 +64,7 @@ export function creerVueSwitch() {
         onclick: () => void charger(numero) }, el('strong', { texte: 'Port ' + numero }), el('small', { texte: etat }));
     }));
     if (focusPort) ports.querySelector('[data-port-switch="' + focusPort + '"]')?.focus();
-    detail.replaceChildren(...(selection ? [courbe(d), compteurs(d.groupes)] : []));
+    detail.replaceChildren(...(selection ? [courbeDebits(d), compteurs(d.groupes)] : []));
     statut.textContent = d.ports.length ? (selection ? '' : 'Ce port ne figure plus dans le relevé.') : 'Aucune prise Ethernet relevée.';
     statut.hidden = !statut.textContent;
   }

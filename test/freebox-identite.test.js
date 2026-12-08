@@ -50,6 +50,6 @@ test('Freebox porte le rouge réseau de son étude, lisible en clair et en sombr
   assert.match(css, /\.freebox-fenetre \{[^}]*border-radius: var\(--rayon-fenetre\)/);
   assert.match(css, /\.freebox-fenetre \{[^}]*font: 15px\/1\.35 var\(--police\)/);
   assert.match(css, /\.freebox-signature/, 'signature de l’Aperçu stylée');
-  // La signature ne prend la place des relevés que s’il en reste : masquée jusqu’à 600 px de hauteur utile.
-  assert.match(css, /@container freebox \(max-height: 600px\) \{\s*\.freebox-app-contenu:has\(\.freebox-signature\) \{ grid-template-rows: auto auto minmax\(0,1fr\); \}\s*\.freebox-signature \{ display: none; \}/);
+  // Fenêtre basse : la courbe s’efface pour que les cartes restent à l’écran.
+  assert.match(css, /@container freebox \(max-height: 600px\) \{\s*\.freebox-signature > figure \{ display: none; \}/);
 });
