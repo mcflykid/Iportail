@@ -159,6 +159,8 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
     if (!colonnes.has('supprime')) db.exec('ALTER TABLE flux ADD COLUMN supprime INTEGER');
     if (!colonnes.has('position')) db.exec('ALTER TABLE flux ADD COLUMN position INTEGER');
     if (!colonnes.has('logo')) db.exec('ALTER TABLE flux ADD COLUMN logo TEXT');   // logo annoncé par le flux
+    if (!colonnes.has('pause')) db.exec('ALTER TABLE flux ADD COLUMN pause INTEGER');   // pas de collecte avant cette date (Retry-After, 410)
+    if (!colonnes.has('disparu')) db.exec('ALTER TABLE flux ADD COLUMN disparu INTEGER NOT NULL DEFAULT 0');   // le serveur répond 410
     if (!colonnes.has('site')) db.exec('ALTER TABLE flux ADD COLUMN site TEXT');   // origine du site (repli : icône standard)
     const version = db.prepare('PRAGMA user_version').get().user_version;
     if (version < 1) {
@@ -185,10 +187,22 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
       ...('destination' in ligne ? { destination: protege.destinationBrute(ligne.destination, ligne.id) } : {}) } : ligne;
   }
   function abonnements(db, nouvelles) {
-    return db.prepare(`SELECT f.id, f.url, f.titre, f.categorie, f.visible, f.succes, f.echec, f.suspendu, f.logo, f.site,
+    return db.prepare(`SELECT f.id, f.url, f.titre, f.categorie, f.visible, f.succes, f.echec, f.suspendu, f.disparu, f.logo, f.site,
       COALESCE(c.masquee, 0) AS masquee FROM flux f LEFT JOIN categories c ON c.nom = f.categorie
       WHERE f.supprime IS NULL
       ORDER BY f.position IS NULL, f.position, f.categorie COLLATE NOCASE, f.titre COLLATE NOCASE, f.id`).all().map(row => dechiffrerAdresses(row, nouvelles));
+  }
+  // Redirection permanente : l'abonnement prend la nouvelle adresse, déjà contrôlée par le transport (adresse publique,
+  // DNS épinglé) et lue avec succès. Jamais de passage de https à http, ni vers une adresse déjà abonnée.
+  function deplacerAdresse(db, source, deplace) {
+    if (!deplace) return;
+    let nouvelle;
+    try { nouvelle = abonnement({ url: deplace, titre: 'x', categorie: '' }).url; } catch { return; }
+    if (nouvelle === source.url || (source.url.startsWith('https:') && !nouvelle.startsWith('https:'))) return;
+    const reference = protege ? protege.reference(nouvelle) : nouvelle;
+    if (db.prepare('SELECT 1 FROM flux WHERE url = ?').get(reference)) return;
+    db.prepare('UPDATE flux SET url = ? WHERE id = ?').run(reference, source.id);
+    protege?.sauvegarder(db, undefined, new Map([[reference, nouvelle]]));
   }
   function reglages() {
     return avecBase((db) => {
@@ -197,8 +211,8 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
         [s.categorie, { nom: s.categorie, visible: !s.categorieMasquee }])).values()] };
     });
   }
-  function presenterSource({ visible, masquee, suspendu, logo, site, ...r }) {   // logo et site restent internes
-    return { ...r, visible: Boolean(visible), suspendu: Boolean(suspendu), categorieMasquee: Boolean(masquee) };
+  function presenterSource({ visible, masquee, suspendu, disparu, logo, site, ...r }) {   // logo et site restent internes
+    return { ...r, disparu: Boolean(disparu), visible: Boolean(visible), suspendu: Boolean(suspendu), categorieMasquee: Boolean(masquee) };
   }
   function lister(options, limite, page) {
     const ordre = !options.recherche ? '' : options.source === undefined ? 'articles_date' : 'articles_flux_date';
@@ -382,7 +396,7 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
     aCollecter() {
       return transaction((db) => {
         purger(db);
-        return db.prepare('SELECT id, url, destination, etag, modifie FROM flux WHERE supprime IS NULL AND suspendu = 0 ORDER BY id').all().map(row => dechiffrerAdresses(row));
+        return db.prepare('SELECT id, url, destination, etag, modifie FROM flux WHERE supprime IS NULL AND suspendu = 0 AND (pause IS NULL OR pause <= ?) ORDER BY id').all(horloge()).map(row => dechiffrerAdresses(row));
       });
     },
     enregistrer(source, resultat, articles, { logo, site } = {}) {
@@ -405,10 +419,16 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
           db.prepare('UPDATE flux SET etag = ?, modifie = ?, destination = ? WHERE id = ?')
             .run(resultat.etag ?? null, resultat.modifie ?? null, protege ? protege.destinationChiffree(resultat.url, source.id) : resultat.url, source.id);
           limiterArticles(db, source.id);
+          deplacerAdresse(db, source, resultat.deplace);
         }
-        db.prepare('UPDATE flux SET succes = ?, echec = NULL WHERE id = ?').run(date, source.id);
+        db.prepare('UPDATE flux SET succes = ?, echec = NULL, pause = NULL, disparu = 0 WHERE id = ?').run(date, source.id);
         if (resultat && (logo || site)) db.prepare('UPDATE flux SET logo = COALESCE(?, logo), site = COALESCE(?, site) WHERE id = ?').run(logo ?? null, site ?? null, source.id);
       });
+    },
+    // Flux à ne pas relire avant `jusqua` (attente demandée par le serveur) ; `disparu` : le serveur répond 410.
+    reporter(id, jusqua, disparu = false) {
+      avecBase((db) => db.prepare('UPDATE flux SET echec = ?, pause = ?, disparu = ? WHERE id = ? AND supprime IS NULL AND suspendu = 0')
+        .run(horloge(), jusqua, Number(disparu), id));
     },
     echec(id) {
       avecBase((db) => db.prepare('UPDATE flux SET echec = ? WHERE id = ? AND supprime IS NULL AND suspendu = 0').run(horloge(), id));
