@@ -119,10 +119,23 @@ try {
       await expect(fiche.getByText('Refusé', { exact: true })).toBeVisible();
       await expect(fiche.getByText(libelle, { exact: true })).toBeVisible();
       await expect(fiche.locator('time').first()).toHaveAttribute('datetime', new Date(succes).toISOString());
-      await expect(fiche.locator('time').last()).toHaveAttribute('datetime', new Date(date).toISOString());
+      await expect(fiche.locator('time').nth(1)).toHaveAttribute('datetime', new Date(date).toISOString());
       assert.equal(await fiche.evaluate((e) => getComputedStyle(e).colorScheme), colorScheme);
       assert.ok(await fiche.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
+      // Incidents récents et maintenance : la pose passe par la session, l'origine et le jeton, puis se lève.
+      await expect(fiche.getByRole('heading', { name: 'Incidents récents' })).toBeVisible();
+      await expect(fiche.locator('.fiche-service-incidents li').first()).toContainText('en cours depuis');
+      const maintenance = fiche.getByRole('button', { name: 'Mettre en maintenance' });
+      await expect(maintenance).toBeVisible();
+      assert.ok((await maintenance.boundingBox()).height >= 43.9);
+      if (tactile) await maintenance.tap(); else { await maintenance.focus(); await page.keyboard.press('Enter'); }
+      const lever = fiche.getByRole('button', { name: 'Lever la maintenance' });
+      await expect(lever).toBeFocused();
+      await expect(fiche.getByText('Alertes suspendues jusqu’à')).toBeVisible();
+      assert.ok(await fiche.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
       await page.screenshot({ animations: 'disabled', path: join(images, width + 'x' + height + '-' + colorScheme + '.png') });
+      if (tactile) await lever.tap(); else await page.keyboard.press('Enter');
+      await expect(fiche.getByRole('button', { name: 'Mettre en maintenance' })).toBeFocused();
       if (verifierActualisation) {
         date += PAS_SERVICES;
         statut = 200;

@@ -4308,6 +4308,12 @@ dialog.fiche-etat-service { width: min(560px, calc(100vw - 32px)); }
 .fiche-etat-service .suivi-services-fiche .suivi-services-etat { font-size: .85em; }
 .fiche-etat-service .suivi-services-fiche dl { display: grid; gap: .6em; }
 .fiche-etat-cartes { margin-top: 20px; }
+.fiche-service-maintenance, .fiche-service-incidents { margin-top: 0; }
+.fiche-service-maintenance p { margin: 0 0 .4em; }
+.fiche-service-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fiche-service-actions select { min-height: calc(44px / var(--zoom-page, 1)); font: inherit; border-radius: var(--rayon-commande); }
+.fiche-service-actions .fiche-service-acces { margin-top: 0; }
+.fiche-service-incidents ul { max-height: 9em; overflow: auto; }
 .fiche-etat-cartes h3 { margin: 0 0 .45em; font-size: 1em; }
 .fiche-etat-cartes ul { margin: 0; padding-inline-start: 1.25em; }
 .fiche-etat-cartes li + li { margin-top: .3em; }

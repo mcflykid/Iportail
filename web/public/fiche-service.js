@@ -1,3 +1,4 @@
+import { api } from './connexion.js';
 import { el } from './dom.js';
 import { equiperFenetre } from './fenetres.js';
 import { surveillerSource } from './rafraichissement.js';
@@ -22,6 +23,16 @@ function dateFiche(date, repli) {
   return Number.isFinite(date) ? el('time', { datetime: new Date(date).toISOString(), texte: dateHeure.format(date) }) : repli;
 }
 
+const DUREES_MAINTENANCE = [[15, '15 minutes'], [60, '1 heure'], [240, '4 heures'], [1440, '24 heures']];
+
+// Durée lisible d'un incident : « 12 min », « 3 h 05 », « 2 j 4 h ».
+export function dureeIncident(ms) {
+  const minutes = Math.max(0, Math.round(ms / 60_000));
+  if (minutes < 60) return minutes + ' min';
+  if (minutes < 1440) return Math.floor(minutes / 60) + ' h ' + String(minutes % 60).padStart(2, '0');
+  return Math.floor(minutes / 1440) + ' j ' + Math.floor(minutes % 1440 / 60) + ' h';
+}
+
 function ligne(libelle, valeur) {
   return el('div', {}, el('dt', { texte: libelle }), el('dd', {}, valeur));
 }
@@ -42,7 +53,38 @@ export function ouvrirFicheService(id, { source, autorise, nomCarte = () => null
     } });
   const conseil = el('section', { classe: 'fiche-service-conseil', hidden: true },
     el('h3', { texte: 'Première vérification' }), texteConseil, acces);
-  const corps = el('section', { classe: 'suivi-services-panneau', 'aria-label': SERVICES_SUIVIS[id] }, statut, conseil, contenu);
+  // Maintenance : posée ou levée par l'administrateur (session, origine et jeton CSRF vérifiés par le serveur) ; elle expire seule.
+  const etatMaintenance = el('p', { role: 'status' });
+  const duree = el('select', { 'aria-label': 'Durée de la maintenance' },
+    DUREES_MAINTENANCE.map(([minutes, texte]) => el('option', { value: minutes, texte })));
+  const basculer = el('button', { type: 'button', classe: 'fiche-service-acces' });
+  const maintenance = el('section', { classe: 'fiche-etat-cartes fiche-service-maintenance', hidden: true },
+    el('h3', { texte: 'Maintenance' }), etatMaintenance, el('div', { classe: 'fiche-service-actions' }, duree, basculer));
+  let jusqua = null, occupe = false;
+  function afficherMaintenance(fin) {
+    jusqua = Number.isFinite(fin) ? fin : null;
+    maintenance.hidden = false;
+    etatMaintenance.replaceChildren(jusqua === null ? 'Aucune maintenance : les alertes de ce service sont actives.'
+      : ['Alertes suspendues jusqu’à ', dateFiche(jusqua), '.']);
+    duree.hidden = jusqua !== null;
+    basculer.textContent = jusqua === null ? 'Mettre en maintenance' : 'Lever la maintenance';
+  }
+  basculer.addEventListener('click', async () => {
+    if (occupe || !autorise()) return;
+    occupe = true;
+    basculer.disabled = true;
+    const pose = jusqua === null;
+    const chemin = 'prive/services-supervises/' + id + '/maintenance';
+    const reponse = await api(chemin, pose ? { method: 'POST', corps: { minutes: Number(duree.value) } } : { method: 'DELETE' });
+    occupe = false;
+    basculer.disabled = false;
+    if (!fenetre.open) return;
+    if (reponse.ok) afficherMaintenance(pose ? reponse.donnees?.jusqua : null);
+    else etatMaintenance.textContent = 'Action impossible : ' + (reponse.statut === 403 || reponse.statut === 401 ? 'reconnectez-vous.' : 'réessayez.');
+    basculer.focus({ preventScroll: true });
+  });
+  const incidents = el('section', { classe: 'fiche-etat-cartes fiche-service-incidents', hidden: true });
+  const corps = el('section', { classe: 'suivi-services-panneau', 'aria-label': SERVICES_SUIVIS[id] }, statut, conseil, contenu, maintenance, incidents);
   const fenetre = el('dialog', { classe: 'suivi-services-detail fiche-etat-service', 'aria-labelledby': titre.id }, barre, corps);
   document.body.append(fenetre);
   equiperFenetre(fenetre, barre, { id: 'etat-service', titre: 'État du service', privee: true, conserver: false, autorise, source });
@@ -51,7 +93,7 @@ export function ouvrirFicheService(id, { source, autorise, nomCarte = () => null
   const chemin = '/admin/api/prive/services-supervises/' + id + (incident ? '?incident=' + incident : '');
   const arreter = surveillerSource(corps, chemin, async (lire) => {
     try {
-      const { etat, date, dernierSucces, cartes, incident: historique } = await lire();
+      const { etat, date, dernierSucces, cartes, incident: historique, incidents: recents, maintenance: pose } = await lire();
       if (!autorise() || !fenetre.open) return;
       const noms = cartes.map((idCarte) => nomCarte(idCarte) ?? idCarte);
       statut.textContent = '';
@@ -62,6 +104,13 @@ export function ouvrirFicheService(id, { source, autorise, nomCarte = () => null
       acces.hidden = !carteAcces;
       conseil.hidden = !indication;
       texteConseil.textContent = indication?.texte ?? '';
+      if (!occupe) afficherMaintenance(pose?.jusqua);
+      maintenance.hidden = pose === undefined;   // service non configuré : rien à suspendre
+      incidents.hidden = !Array.isArray(recents);
+      incidents.replaceChildren(el('h3', { texte: 'Incidents récents' }), recents?.length
+        ? el('ul', {}, recents.map((i) => el('li', {}, dateFiche(i.debut), i.resolution
+          ? ' · résolu, durée ' + dureeIncident(i.resolution - i.debut) : ' · en cours depuis ' + dureeIncident(Date.now() - i.debut))))
+        : el('p', { texte: 'Aucun incident récent.' }));
       contenu.replaceChildren(
         el('article', { classe: 'suivi-services-fiche' },
           el('header', {}, el('h3', { texte: SERVICES_SUIVIS[id] }),
