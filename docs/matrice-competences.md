@@ -13,7 +13,7 @@ La couverture indiquée repose sur des simulations ou des tests de logique. Pour
 | `app/actualites` | RSS et Atom, recherche, catégories, lecture, favoris, archives, miniatures, aperçu public, OPML | `test/actualites.test.js`, `test/actualites-reglages.test.js`, `test/actualites-publiques.test.js`, `test/actualites-images.test.js` |
 | `app/airvpn` | Consultation privée du tunnel Gluetun et du compte AirVPN | `test/modules-natifs.test.js` |
 | `app/appstore` | App Store privé : catalogue, Obtenir, Ouvrir, fiches et placement unique à la migration | `modules/appstore/tests/appstore.test.js`, `test/appstore-disposition.test.js`, `test/appstore-visiteur.test.js`, `test/catalogue-apps.test.js` |
-| `app/appletv` | Découverte, média en cours, télécommande, saisie et import | `test/appletv-decouverte.test.js`, `test/appletv-companion.test.js`, `test/appletv-http.test.js`, `test/appletv-import.test.js`, `test/telecommande.test.js` |
+| `app/appletv` | Découverte, média en cours, télécommande et saisie | `test/appletv-decouverte.test.js`, `test/appletv-companion.test.js`, `test/appletv-http.test.js`, `test/telecommande.test.js` |
 | `app/atelier3d` | Cloud, diagnostic, Kobra, ACE, impression, ventilation, températures et commandes | `modules/atelier3d/tests/module.test.js`, `modules/atelier3d/tests/diagnostic.test.js`, `modules/atelier3d/tests/commandes.test.js` |
 | `app/calendrier` | Vues de dates, sorties et échéances privées | `test/calendrier.test.js`, `test/calendrier-vues-111.test.js`, `test/echeances.test.js` |
 | `app/fichiers` | Navigation, favoris, aperçu, édition, envoi, ZIP, transferts, corbeille et partages | `test/fichiers.test.js`, `test/fichiers-interface.test.js`, `test/fichiers-securite.test.js`, `test/durabilite-fichiers.test.js`, `test/partages.test.js`, `test/transferts-partages.test.js` |
@@ -60,7 +60,7 @@ La couverture indiquée repose sur des simulations ou des tests de logique. Pour
 | `integration/psn` | PlayStation PSN et PSNAWP | `test/consoles-natives.test.js`, `test/playstation-psnawp.test.js` |
 | `integration/xbox` | Liaison et lecture Xbox | `test/xbox-liaison.test.js`, `test/consoles-natives.test.js` |
 | `integration/appletv` | AirPlay, MRP et Companion | `test/appletv-decouverte.test.js`, `test/appletv-companion.test.js`, `test/telecommande.test.js` |
-| `integration/hue` | Pont et commandes Hue, ancien import | `test/lumieres-natives.test.js`, `test/scenes-http.test.js` |
+| `integration/hue` | Pont et commandes Hue | `test/lumieres-natives.test.js`, `test/scenes-http.test.js` |
 | `integration/aidot` | AiDot natif et conservation des réglages | `test/aidot.test.js`, `test/aidot-durable.test.js`, `test/aidot-reglages.test.js` |
 | `integration/linky` | MyElectricalData, Enedis, cache et synchronisation Linky | `test/enedis.test.js`, `test/enedis-courbe-recente.test.js`, `test/energie-linky.test.js` |
 | `integration/anycubic` | Cloud HTTP et MQTT, relayés par le lecteur Python | `modules/atelier3d/tests/module.test.js`, `modules/atelier3d/tests/diagnostic.test.js` |
@@ -79,7 +79,7 @@ La couverture indiquée repose sur des simulations ou des tests de logique. Pour
 |---|---|---|
 | `reglage/auth` | Installation, compte, mots de passe, 2FA, secours, session et appareils de confiance | `test/installation-propre.test.js`, `test/auth2fa.test.js`, `test/mdp-requis.test.js`, `test/deconnexion-reglages.test.js`, `test/corrections-acces.test.js` |
 | `reglage/journal` | Journal des visites, dates, filtres, pagination, informations et mentions légales | `test/journal-connexions.test.js`, `test/reglages-116.test.js` |
-| `reglage/coffre` | Accès, appairage, coffre et imports historiques | `test/coffre.test.js`, `test/reglages.test.js`, `test/appletv-import.test.js`, `test/importer-flux-go2rtc.test.js` |
+| `reglage/coffre` | Accès, appairage, coffre et import de flux go2rtc | `test/coffre.test.js`, `test/reglages.test.js`, `test/importer-flux-go2rtc.test.js` |
 | `reglage/apps` | Liens, classement, recherche, installation et retrait, catalogue de sources et conteneurs | `test/apps-services.test.js`, `test/modules-natifs.test.js`, `test/catalogue-apps.test.js`, `test/boutique.test.js`, `test/recherche-97.test.js` |
 | `reglage/accueil` | Édition, concurrence, pages, profils, dossiers, dock, bibliothèque, fonds, thème, accessibilité et préférences | `test/accueil.test.js`, `test/edition-78.test.js`, `test/corrections-disposition.test.js`, `test/personnaliser.test.js`, `test/fonds-galerie.test.js`, `test/accessibilite-96.test.js`, `test/centre-controle.test.js`, `test/reglages-ios-visiteur.test.js` |
 | `reglage/notifications` | Centre, filtres, historique, préférences, Discord, échéances et bilans | `test/centre-notifications.test.js`, `test/notifications-precises.test.js`, `test/echeances.test.js`, `test/bilans-139.test.js`, `test/rapport-png.test.js` |

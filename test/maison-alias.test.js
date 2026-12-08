@@ -4,22 +4,10 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { creerAliasDepuisRegistre, lireAliasLumieres } from '../server/prive/sources/maison-alias.js';
+import { lireAliasLumieres } from '../server/prive/sources/maison-alias.js';
 import { identifiantMaison, creerEnergieMaison } from '../server/prive/sources/energie-maison.js';
 import { sauvegarderVolume, restaurerVolume } from '../server/stockage/sauvegarde-volume.js';
 import { creerGroupesMaison } from '../server/prive/sources/lumieres.js';
-
-test('les alias hors ligne ne retiennent que les identités AiDot univoques', () => {
-  const alias = creerAliasDepuisRegistre({ data: { entities: [
-    { entity_id: 'light.lampe_salon', platform: 'aidot', unique_id: 'ampoule-01' },
-    { entity_id: 'light.autre', platform: 'aidot', unique_id: 'ampoule-01' },
-    { entity_id: 'light.ambigue', platform: 'aidot', unique_id: 'un', disabled_by: null },
-    { entity_id: 'light.ambigue', platform: 'aidot', unique_id: 'deux' },
-    { entity_id: 'light.hue', platform: 'hue', unique_id: 'resource-uuid' },
-    { entity_id: 'sensor.inutile', platform: 'aidot', unique_id: 'capteur' },
-  ] } });
-  assert.deepEqual(alias, {});
-});
 
 test('un groupe historique light.* est conservé seulement avec un alias explicite', () => {
   const lampes = [

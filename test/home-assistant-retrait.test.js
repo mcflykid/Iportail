@@ -1,26 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { inventorierHomeAssistant } from '../outils/home-assistant/inventaire.mjs';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { creerScenes } from '../server/prive/sources/scenes.js';
-
-test('l’inventaire HA ne projette ni état, ni identifiant d’entité, ni attribut sensible', async (t) => {
-  const s = createServer((req, res) => {
-    assert.equal(req.url, '/api/states');
-    assert.equal(req.method, 'GET');
-    assert.equal(req.headers.authorization, 'Bearer jeton-fictif');
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify([{
-      entity_id: 'light.exemple', state: 'on',
-      attributes: { friendly_name: 'Lampe démo', area_name: 'Salon', device_name: 'Lampe', integration: 'hue',
-        latitude: 12, longitude: 15, url: 'http://192.0.2.3', token: 'jeton-fictif' },
-    }]));
-  });
-  await new Promise((r) => s.listen(0, '127.0.0.1', r));
-  t.after(() => { s.close(); s.closeAllConnections(); });
-  const inventaire = await inventorierHomeAssistant({ HOME_ASSISTANT_URL: 'http://127.0.0.1:' + s.address().port, HOME_ASSISTANT_TOKEN: 'jeton-fictif' });
-  assert.deepEqual(inventaire, [{ domaine: 'light', nom: 'Lampe démo', piece: 'Salon', appareil: 'Lampe', integration: 'hue' }]);
-});
 
 test('les sources privées restent utilisables quand les accès HA sont désactivés', async () => {
   const env = { HOME_ASSISTANT_DESACTIVE: '1', HOME_ASSISTANT_DB: '/fictif', HOME_ASSISTANT_ENTITY_REGISTRY: '/fictif',
