@@ -1,5 +1,5 @@
 // Recette navigateur de l’app Notifications (Chromium, données fictives) : iPad, bureau et téléphone, clair et sombre.
-// Filtres et détail tiennent sur l’écran (seule la liste défile), piles et sécurité, parcours compact.
+// Une colonne de piles (seule la liste défile), sécurité, pause Discord, « Avancé » et aperçu rapide.
 // Captures : seulement si NOTIFICATIONS_CAPTURES désigne un dossier hors du dépôt.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -65,7 +65,7 @@ test('la fixture Notifications peuple aujourd’hui et hier, même à 00 h 01 à
   }
 });
 
-test('l’app Notifications tient sur un écran en tablette et bureau, et se parcourt en compact', { skip: !chromium, timeout: 120_000 }, async (t) => {
+test('l’app Notifications montre ses piles en une colonne, du téléphone au bureau', { skip: !chromium, timeout: 120_000 }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'notifications-rendu-'));
   semer(dossier, Date.now());
   const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
@@ -115,107 +115,59 @@ test('l’app Notifications tient sur un écran en tablette et bureau, et se par
     await pause(300);
   };
 
-  for (const [width, height, theme] of [[390, 844, 'clair'], [1280, 840, 'sombre']]) {
-    historiqueVide = true;
-    await ouvrir(width, height, theme, false);
-    const filtres = '.notifications-fenetre[open] .notif-laterale';
-    assert.doesNotMatch(await evaluer(`document.querySelector('${filtres}').innerText`), /null/);
-    assert.equal(await evaluer(`document.querySelector('${filtres} [aria-label="Gravité"]').innerText.includes('Critiques')`), true);
-    assert.equal(await evaluer(`document.querySelector('${filtres}').textContent.includes('Sources')`), false);
-    assert.equal(await evaluer("document.querySelector('.notif-liste .notif-etat').innerText"), 'Aucune notification ces 7 derniers jours.');
+  const liste = "document.querySelector('.notifications-fenetre[open] .notif-liste')";
+  historiqueVide = true;
+  await ouvrir(390, 844, 'clair', false);
+  assert.equal(await evaluer("document.querySelector('.notif-liste .notif-etat').innerText"), 'Aucune notification ces 7 derniers jours.');
+  historiqueVide = false;
+  await evaluer("document.dispatchEvent(new Event('visibilitychange'))");
+  await attendre("document.querySelector('.notifications-fenetre[open] .notif-carte') !== null", 'historique alimenté');
 
-    historiqueVide = false;
-    await evaluer("document.dispatchEvent(new Event('visibilitychange'))");
-    await attendre("document.querySelector('.notifications-fenetre[open] .notif-carte') !== null", 'historique alimenté');
-    assert.equal(await evaluer(`[...document.querySelectorAll('${filtres} h2')].some((h) => h.textContent === 'Sources')`), true);
-    assert.ok(await evaluer(`document.querySelector('${filtres} [data-focus^="source-"]').innerText`));
-  }
-
-  const mesurer = () => evaluer(`(() => {
-    const d = document.querySelector('.notifications-fenetre[open]');
-    const depasse = (s) => { const n = d.querySelector(s); return n && getComputedStyle(n).display !== 'none' ? n.scrollHeight - n.clientHeight : 0; };
-    const cartes = [...d.querySelectorAll('.notif-carte')];
-    // Contraste du texte ou du pictogramme posé sur une teinte d’état (pastilles de compte, tuiles).
-    const rgb = (c) => { const x = document.createElement('canvas').getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); };
-    const lum = (c) => rgb(c).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0);
-    const ratio = (a, f) => { const [x, y] = [lum(a), lum(f)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
-    const contrastes = [...d.querySelectorAll('.notif-badge, .notif-tuile')].map((n) => ratio(getComputedStyle(n).color, getComputedStyle(n).backgroundColor));
-    return { contraste: Math.min(...contrastes), laterale: depasse('.notif-laterale'), detail: depasse('.notif-detail'), fenetre: d.scrollHeight - d.clientHeight,
-      cartes: cartes.length, piles: cartes.filter((c) => c.hasAttribute('data-pile')).length,
-      securite: cartes.filter((c) => c.hasAttribute('data-securite')).length, verrous: d.querySelectorAll('.notif-carte .notif-verrou').length,
-      jours: [...d.querySelectorAll('.notif-jour > h2 > span')].map((s) => s.textContent),
-      bandeau: d.querySelector('.notif-bandeau')?.textContent ?? '', masquees: d.querySelectorAll('.notif-carte[data-masquee]').length,
-      coupes: [...d.querySelectorAll('.notif-ligne-libelle, .notif-segmente button')].filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.textContent),
-      cibles: [...d.querySelectorAll('button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 27).map((b) => b.className) };
-  })()`);
-
-  for (const [width, height, nom] of [[1180, 820, 'ipad-paysage'], [1366, 1024, 'ipad13-paysage'], [1440, 900, 'bureau']]) {
+  for (const [width, height, nom] of [[390, 844, 'telephone'], [820, 1180, 'tablette'], [1440, 900, 'bureau']]) {
     for (const theme of ['clair', 'sombre']) {
       await ouvrir(width, height, theme);
-      const m = await mesurer();
       const ou = `${nom} ${theme}`;
-      assert.ok(m.laterale <= 1, `${ou} : filtres sur un écran (${m.laterale} px de trop)`);
-      assert.ok(m.detail <= 1, `${ou} : détail sur un écran (${m.detail} px de trop)`);
-      assert.ok(m.fenetre <= 1, `${ou} : la fenêtre ne défile pas`);
-      assert.deepEqual(m.coupes, [], `${ou} : libellés entiers`);
-      assert.ok(m.contraste >= 4.5, `${ou} : contraste des pastilles et tuiles (${m.contraste.toFixed(2)})`);
-      assert.deepEqual(m.cibles, [], `${ou} : cibles tactiles`);
-      assert.ok(m.piles >= 2, `${ou} : piles de notifications répétées (${m.piles})`);
-      assert.equal(m.securite, m.verrous, `${ou} : chaque alerte de sécurité porte son cadenas`);
+      const m = await evaluer(`(() => {
+        const d = document.querySelector('.notifications-fenetre[open]');
+        return { largeur: ${liste}.scrollWidth - ${liste}.clientWidth, fenetre: d.scrollHeight - d.clientHeight,
+          piles: d.querySelectorAll('.notif-rangee[data-pile]').length, jours: [...d.querySelectorAll('.notif-jour h2')].map((s) => s.textContent),
+          bandeau: d.querySelector('.notif-bandeau')?.textContent ?? '', resume: d.querySelector('.notif-resume strong')?.textContent ?? '',
+          masquees: d.textContent.includes('Masquée par vos réglages'), nul: /\\bnull\\b/.test(d.textContent),
+          cibles: [...d.querySelectorAll('button, summary')].filter((b) => b.offsetParent && getComputedStyle(b).visibility !== 'hidden'
+            && b.offsetHeight < 44).map((b) => (b.className || b.textContent) + ' ' + b.offsetHeight) };
+      })()`);
+      assert.ok(m.largeur <= 1 && m.fenetre <= 1, `${ou} : aucun débordement`);
+      assert.ok(m.piles >= 1, `${ou} : piles`);
       assert.deepEqual(m.jours.slice(0, 2), ['Aujourd’hui', 'Hier']);
-      assert.match(m.bandeau, /Stockage jusqu’à \d\d:\d\d/);
-      assert.equal(m.masquees, 1, `${ou} : l’entrée coupée reste visible, marquée`);
+      assert.match(m.bandeau, /Stockage : envois Discord en pause jusqu’à \d\d:\d\d/);
+      assert.match(m.resume, /^\d+ à regarder$/);
+      assert.equal(m.masquees, false, `${ou} : les masquées attendent « Avancé »`);
+      assert.equal(m.nul, false, ou);
+      assert.deepEqual(m.cibles, [], `${ou} : cibles tactiles`);
       await capturer(`${nom}-${theme}`);
     }
   }
 
-  // Sécurité : ni « Effacer » ni pause ; une source ordinaire : Effacer et durées de pause.
   await ouvrir(1180, 820, 'clair');
-  await evaluer("document.querySelector('.notif-carte[data-securite]').click()");
-  await pause(200);
-  assert.equal(await evaluer("!!document.querySelector('.notif-detail [data-focus=\"effacer\"]')"), false);
-  assert.equal(await evaluer("document.querySelectorAll('.notif-detail [data-focus^=\"pause-\"]').length"), 0);
-  await evaluer("[...document.querySelectorAll('.notif-carte')].find((c) => c.getAttribute('aria-label').includes('Conteneurs')).click()");
-  await pause(200);
-  assert.equal(await evaluer("document.querySelectorAll('.notif-detail [data-focus^=\"pause-\"]').length"), 4);
-  assert.equal(await evaluer("document.activeElement?.dataset.focus?.startsWith('pile-')"), true, 'le focus reste sur la carte choisie');
-  await evaluer("[...document.querySelectorAll('.notif-carte')].find((c) => c.textContent.includes('Impression terminée')).click()");
-  await attendre("document.querySelector('.notif-detail h2')?.textContent === 'Anycubic'", 'détail Anycubic');
-  assert.equal(await evaluer("!!document.querySelector('.notif-detail [data-focus=effacer]')"), true);
-  assert.equal(await evaluer("!!document.querySelector('#notif-titre-pause')"), false);
-  // Filtre « Sécurité » : seules les alertes de sécurité restent.
-  await evaluer("document.querySelector('[data-focus=\"affichage-securite\"]').click()");
-  await pause(150);
-  assert.equal(await evaluer("[...document.querySelectorAll('.notif-carte')].every((c) => c.hasAttribute('data-securite'))"), true);
-  assert.equal(await evaluer("document.activeElement?.dataset.focus"), 'affichage-securite', 'le focus revient sur le filtre');
-
+  await evaluer("(() => { document.querySelector('.notif-avance').open = true; document.querySelector('.notif-masquees').click(); })()");
+  assert.equal(await evaluer(`${liste}.textContent.includes('Masquée par vos réglages')`), true);
   // Recherche : la saisie garde le focus et filtre la liste.
-  await evaluer("document.querySelector('[data-focus=\"affichage-toutes\"]').click()");
   await evaluer("(() => { const r = document.querySelector('.notif-recherche'); r.focus(); r.value = 'vpn'; r.dispatchEvent(new Event('input')); })()");
-  await pause(150);
   assert.equal(await evaluer("document.activeElement?.classList.contains('notif-recherche')"), true, 'la recherche garde le focus');
   assert.equal(await evaluer("document.querySelectorAll('.notif-carte').length"), 1);
 
-  // Compact : liste, puis détail avec retour nommé, puis retour à la liste.
-  for (const theme of ['clair', 'sombre']) {
-    await ouvrir(390, 844, theme);
-    assert.equal(await evaluer("getComputedStyle(document.querySelector('.notif-detail')).display"), 'none');
-    await capturer(`telephone-liste-${theme}`);
-    await evaluer("document.querySelector('.notif-carte[data-pile]').click()");
-    await pause(200);
-    assert.equal(await evaluer("getComputedStyle(document.querySelector('.notif-liste')).display"), 'none');
-    assert.equal(await evaluer("document.activeElement?.dataset.focus"), 'retour');
-    await capturer(`telephone-detail-${theme}`);
-    await evaluer("document.querySelector('.notif-retour').click()");
-    await pause(200);
-    assert.notEqual(await evaluer("getComputedStyle(document.querySelector('.notif-liste')).display"), 'none');
-  }
+  // Pause Discord depuis le menu, puis « Reprendre ».
+  await evaluer("document.querySelector('.notif-plus').click()");
+  await evaluer("document.querySelector('.notif-menu [data-duree=\"1h\"]').click()");
+  await attendre("!!document.querySelector('[data-focus=\"reprendre-reseau\"]')", 'pause Réseau');
+  await evaluer("document.querySelector('[data-focus=\"reprendre-reseau\"]').click()");
+  await attendre("!document.querySelector('[data-focus=\"reprendre-reseau\"]')", 'reprise');
+
   // « Ouvrir le Journal » ouvre Réglages sur la rubrique Journal (et pas sur son écran d’accueil).
   await ouvrir(1180, 820, 'clair');
-  await evaluer("document.querySelector('.notif-carte[data-securite]').click()");
-  await pause(150);
-  assert.equal(await evaluer("document.querySelector('.notif-detail [data-focus=\"ouvrir\"]').textContent"), 'Ouvrir le Journal');
-  await evaluer("document.querySelector('.notif-detail [data-focus=\"ouvrir\"]').click()");
+  await evaluer("document.querySelector('.notif-rangee[data-securite] .notif-plus').click()");
+  assert.equal(await evaluer("document.querySelector('.notif-menu [role=menuitem]:last-of-type').textContent"), 'Ouvrir le Journal');
+  await evaluer("document.querySelector('.notif-menu [role=menuitem]:last-of-type').click()");
   await attendre("!document.querySelector('.notifications-fenetre[open]') && !!document.querySelector('.journal-lignes, .journal-vide, [class*=\"journal-\"]')", 'rubrique Journal');
   assert.deepEqual([...navigateur.erreurs], [], 'aucune erreur dans la console');
 });

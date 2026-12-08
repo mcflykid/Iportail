@@ -23,7 +23,7 @@ try {
   const date = new Date().setUTCHours(12, 0, 0, 0) - 86_400_000;
   const entree = (id, titre, extra = {}) => ({ id, titre, date: date - id, texte: '', type: 'conteneurs',
     source: 'conteneurs', nomSource: 'Conteneurs', gravite: 'info', lu: true, ...extra });
-  const entrees = [entree(3, 'Ancienne'), entree(2, 'Récente'), entree(1, 'Unique', { type: 'vpn' }),
+  const entrees = [entree(3, 'Ancienne'), entree(2, 'Récente'), entree(1, 'Unique', { type: 'vpn', source: 'reseau', nomSource: 'Réseau' }),
     entree(4, 'Connexion refusée', { source: 'securite', nomSource: 'Sécurité', type: 'refus', securite: true })];
 
   for (const moteur of ['chromium', 'webkit']) {
@@ -48,6 +48,7 @@ try {
           for (const mode of ['plein-ecran', 'fenetres']) {
             for (const colorScheme of ['light', 'dark']) {
               for (const reducedMotion of ['no-preference', 'reduce']) {
+                const ou = `${moteur} ${width} ${mode} ${colorScheme} ${reducedMotion}`;
                 await page.emulateMedia({ colorScheme, reducedMotion });
                 await page.evaluate(async ({ mode, colorScheme }) => {
                   localStorage.setItem('nexus-ouverture-apps', mode);
@@ -57,47 +58,78 @@ try {
                   ouvrirApp();
                 }, { mode, colorScheme });
                 const appNotif = page.locator('.notifications-fenetre[open]');
-                const pile = appNotif.locator('.notif-carte[data-pile]');
-                const detail = appNotif.locator('.notif-detail');
-                const chrono = detail.locator('.notif-chrono');
+                const pile = appNotif.locator('.notif-carte[aria-expanded="false"]');
+                const menu = appNotif.locator('.notif-menu');
+                const carte = (titre) => appNotif.locator('.notif-carte', { hasText: titre });
+                const focus = () => page.evaluate(() => document.activeElement.dataset.focus);
                 await pile.waitFor({ timeout: 5000 }).catch(async (erreur) => {
                   const etat = await appNotif.locator('.notif-liste').allTextContents();
-                  throw new Error(`${moteur} ${width} ${mode} : ${etat.join(' ')}`, { cause: erreur });
+                  throw new Error(`${ou} : ${etat.join(' ')}`, { cause: erreur });
                 });
                 await page.waitForFunction(() => Boolean(document.querySelector('link[data-notifications-style]')?.sheet));
                 assert.equal(await appNotif.evaluate((el) => el.classList.contains('app-plein-ecran')), mode === 'plein-ecran');
                 assert.equal(await pile.locator('.notif-titre').textContent(), 'Récente');
                 assert.equal(await pile.locator('.notif-autres').textContent(), '1 autre');
-                const mouvement = await pile.evaluate((carte) => {
-                  const detail = carte.closest('dialog').querySelector('.notif-detail');
-                  carte.focus();
-                  carte.click();
-                  return { visible: getComputedStyle(detail).display !== 'none', animations: detail.getAnimations().length };
-                });
-                assert.deepEqual(mouvement, { visible: true, animations: reducedMotion === 'reduce' ? 0 : 1 });
-                assert.deepEqual(await chrono.locator('li b').allTextContents(), ['Récente', 'Ancienne']);
-                assert.equal(await pile.getAttribute('aria-expanded'), 'true');
-                const compact = width <= 760;
-                const cible = await pile.getAttribute('data-focus');
-                assert.equal(await page.evaluate(() => document.activeElement.dataset.focus), compact ? 'retour' : cible);
-                if (compact) await detail.getByRole('button', { name: 'Notifications', exact: true }).tap();
-                else await pile.press('Enter');
-                await chrono.waitFor({ state: 'detached' });
-                assert.equal(await pile.getAttribute('aria-expanded'), 'false');
-                assert.equal(await page.evaluate(() => document.activeElement.dataset.focus), cible);
-                await appNotif.locator('.notif-carte', { hasText: 'Unique' }).click();
-                assert.deepEqual(await chrono.locator('li b').allTextContents(), ['Unique']);
-                if (compact) await detail.getByRole('button', { name: 'Notifications', exact: true }).tap();
-                else await appNotif.locator('.notif-carte', { hasText: 'Unique' }).press('Enter');
-                await chrono.waitFor({ state: 'detached' });
-                await appNotif.locator('.notif-carte[data-securite]').click();
-                assert.deepEqual(await chrono.locator('li b').allTextContents(), ['Connexion refusée']);
-                assert.equal(await detail.getByRole('button', { name: 'Ouvrir le Journal' }).count(), 1);
-                assert.equal(await detail.locator('[data-focus="effacer"], [data-focus^="pause-"]').count(), 0);
-                assert.equal(await appNotif.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true);
+                const cle = await pile.getAttribute('data-focus');
+                await pile.press('Enter');
+                assert.deepEqual(await appNotif.locator('.notif-depliee .notif-titre').allTextContents(), ['Récente', 'Ancienne']);
+                assert.equal(await focus(), 'n-2', ou);
+                await appNotif.getByRole('button', { name: 'Réduire' }).press('Enter');
+                assert.equal(await focus(), cle, ou);
+
+                // Menu : clic droit, puis Échap ferme le menu seul et rend le focus ; sécurité sans effacement ni pause.
+                await carte('Connexion refusée').click({ button: 'right' });
+                await menu.getByRole('menuitem', { name: 'Ouvrir le Journal' }).waitFor();
+                assert.equal(await menu.getByRole('menuitem').count(), 1, ou);
+                const boite = await menu.boundingBox();
+                assert.ok(boite.x >= 0 && boite.y >= 0 && boite.x + boite.width <= width && boite.y + boite.height <= height, `${ou} : menu à l’écran`);
+                await page.keyboard.press('Escape');
+                await menu.waitFor({ state: 'hidden' });
+                assert.equal(await appNotif.count(), 1, `${ou} : Échap ne ferme pas l’app`);
+                assert.equal(await focus(), 'n-4', ou);
+
+                // « ⋯ » : le menu se parcourt aux flèches.
+                const plus = appNotif.getByRole('button', { name: 'Actions : Unique' });
+                await plus.press('Enter');
+                await page.keyboard.press('ArrowDown');
+                assert.equal(await page.evaluate(() => document.activeElement.getAttribute('role')), 'menuitem');
+                await page.keyboard.press('Escape');
+                assert.equal(await focus(), 'plus-n-1', ou);
+
+                // Appui long : le menu s’ouvre et le relâchement ne le referme pas.
+                const zone = await carte('Unique').boundingBox();
+                await page.mouse.move(zone.x + 60, zone.y + 20);
+                await page.mouse.down();
+                await menu.getByRole('menuitem', { name: 'Effacer' }).waitFor();
+                await page.mouse.up();
+                assert.equal(await menu.isVisible(), true, `${ou} : menu après appui long`);
+                await page.keyboard.press('Escape');
+
+                // Balayage : la carte découvre « Effacer », qui reste annulable.
+                await page.mouse.move(zone.x + zone.width - 80, zone.y + 20);
+                await page.mouse.down();
+                await page.mouse.move(zone.x + zone.width - 200, zone.y + 22, { steps: 6 });
+                await page.mouse.up();
+                await appNotif.locator('.notif-glisser-effacer:visible').click();
+                assert.equal(await carte('Unique').count(), 0, ou);
+                await appNotif.getByRole('button', { name: 'Annuler' }).click();
+                assert.equal(await carte('Unique').count(), 1, ou);
+                await carte('Unique').press('Delete');
+                assert.equal(await carte('Unique').count(), 0, ou);
+                await page.keyboard.press('ControlOrMeta+z');
+                assert.equal(await carte('Unique').count(), 1, ou);
+
+                assert.equal(await appNotif.locator('.notif-liste').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true, ou);
+                assert.equal(await appNotif.evaluate((el) => /\bnull\b/.test(el.textContent)), false, ou);
+                if (process.env.NOTIFICATIONS_CAPTURES && mode === 'plein-ecran' && reducedMotion === 'reduce') {
+                  await page.screenshot({ path: join(process.env.NOTIFICATIONS_CAPTURES, `${moteur}-${width}-${colorScheme}.png`) });
+                  await carte('Unique').click({ button: 'right' });
+                  await page.screenshot({ path: join(process.env.NOTIFICATIONS_CAPTURES, `${moteur}-${width}-${colorScheme}-menu.png`) });
+                  await page.keyboard.press('Escape');
+                }
                 await appNotif.evaluate((el) => el.close());
                 await appNotif.waitFor({ state: 'detached' });
-                console.log(moteur, width, mode, colorScheme, reducedMotion, 'OK');
+                console.log(ou, 'OK');
               }
             }
           }
