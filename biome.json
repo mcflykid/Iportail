@@ -11,6 +11,8 @@
     "rules": {
       "correctness": {
         "noUndeclaredVariables": "error",
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error",
         "noUnusedFunctionParameters": "off"
       },
       "style": { "useTemplate": "off" },
