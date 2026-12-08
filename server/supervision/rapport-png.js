@@ -1,6 +1,7 @@
 // Rapport PNG dessiné en Node, avec une police TrueType libre embarquée.
 import { readFileSync } from 'node:fs';
 import { deflateSync, crc32 } from 'node:zlib';
+import { modeleBilan, num, texteSain } from './rapport-modele.js';
 
 const E = 2;
 const LARGEUR = 1080, MAX_HAUTEUR = 2400;
@@ -230,29 +231,32 @@ function contourPlat(contour){
   return out;
 }
 
-function texteSain(valeur,repli='indisponible',max=80){
-  if(typeof valeur!=='string')return repli;
-  const t=valeur.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim();
-  if(!t||t.includes('://')||/\b(?:\d{1,3}\.){3}\d{1,3}\b/.test(t)||/(?:^|\s)(?:\/|~\/)/.test(t)||t.includes('@'))return repli;
-  return [...t].slice(0,max).join('');
-}
-const num=(v,min=0,max=1e15)=>Number.isFinite(v)&&v>=min&&v<=max?v:null;
 const histVal=(h,k)=>h.map(r=>num(r?.[k]));
-function pct(v){return v===null?'—':new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}).format(v)+' %';}
-function couleurPct(v){return v==null?C.gris:v>=90?C.rouge:v>=80?C.ambre:v<70?C.vert:C.bleu;}
-function formater(v,d=1){return v===null?'—':new Intl.NumberFormat('fr-FR',{maximumFractionDigits:d}).format(v);}
-function jourParis(date){
-  if(!Number.isFinite(date))return 'date indisponible';
-  try{return new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(date));}catch{return 'date indisponible';}
-}
-function heureParis(date){if(!Number.isFinite(date))return 'heure indisponible';return new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(date));}
-function moyenne(valeurs){const v=valeurs.filter(Number.isFinite);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null;}
-function domaines(valeurs){return valeurs.filter(Number.isFinite).length?valeurs.filter(Number.isFinite):[];}
+const formater=(v,d=1)=>v===null?'—':new Intl.NumberFormat('fr-FR',{maximumFractionDigits:d}).format(v);
 
-function etiquettesHeures(heureBilan){return Array.from({length:5},(_,i)=>String((heureBilan+i*6)%24).padStart(2,'0')+' h');}
-function dessinerCourbe(toile,{x,y,w,h,series,min=0,max=100,seuil=null,labels=[],aire=false}){
+// Tracé des séries d’une courbe : `position(i)` donne l’abscisse (0 à 1) du relevé i, ou null s’il est hors axe.
+function tracerSeries(toile,plot,series,{min,max,aire,position,epaisseur}){
+  series.forEach((s,index)=>{
+    const vals=s.values,pts=vals.map((v,i)=>{const t=position(i,vals.length);return Number.isFinite(v)&&t!==null?[plot.x+t*plot.w,plot.y+plot.h*(max-Math.min(max,Math.max(min,v)))/(max-min)]:null;});
+    if(aire&&index===0){let run=[];for(const p of [...pts,null]){if(p)run.push(p);else{
+      if(run.length>1)toile.polygoneDegrade([[run[0][0],plot.y+plot.h],...run,[run.at(-1)[0],plot.y+plot.h]],'#335d89','#1d2027',plot.y,plot.y+plot.h);
+      run=[];
+    }}}
+    let run=[];for(const p of [...pts,null]){if(p)run.push(p);else{toile.chemin(run,s.color,epaisseur);run=[];}}
+    const valid=pts.filter(Boolean);if(valid.length){toile.cercle(...valid[0],epaisseur+.2,s.color);toile.cercle(...valid.at(-1),epaisseur+.2,s.color);}
+  });
+}
+function zoneSeuil(toile,plot,{min,max,seuil}){
+  if(!Number.isFinite(seuil)||seuil>=max)return null;
+  const sy=plot.y+plot.h*(max-seuil)/(max-min);
+  toile.polygone([[plot.x,plot.y],[plot.x+plot.w,plot.y],[plot.x+plot.w,sy],[plot.x,sy]],C.rougeFond);
+  return sy;
+}
+
+// Courbe du gabarit d’alerte : relevés régulièrement espacés.
+function dessinerCourbe(toile,{x,y,w,h,series,min=0,max=100,seuil=null}){
   const plot={x:x+42,y:y+12,w:w-54,h:h-42};
-  if(Number.isFinite(seuil)&&seuil<max){const sy=plot.y+plot.h*(max-seuil)/(max-min);toile.polygone([[plot.x,plot.y],[plot.x+plot.w,plot.y],[plot.x+plot.w,sy],[plot.x,sy]],C.rougeFond);}
+  zoneSeuil(toile,plot,{min,max,seuil});
   const pas = max - min <= 60 ? 10 : 25;
   for (let v = Math.ceil(min / pas) * pas; v <= max; v += pas) {
     const yy = plot.y + plot.h * (max - v) / (max - min);
@@ -260,247 +264,129 @@ function dessinerCourbe(toile,{x,y,w,h,series,min=0,max=100,seuil=null,labels=[]
     toile.texte(String(v), x, yy - 7, 11, C.gris, { max: 38 });
   }
   if(Number.isFinite(seuil)){const yy=plot.y+plot.h*(max-seuil)/(max-min);toile.ligne(plot.x,yy,plot.x+plot.w,yy,C.rouge,1.4,true);
-    toile.texte('Seuil '+seuil,plot.x+plot.w-68,Math.max(plot.y,yy-14),10,C.rouge,{max:68});
-    if (series.length>1) {
-      toile.texte('Max',plot.x+8,plot.y+2,10,C.bleu);
-      toile.texte('Min',plot.x+43,plot.y+2,10,C.menthe);
-    }
-  }
-  const ticks=labels.length?labels:['21 h','03 h','09 h','15 h','21 h'];
+    toile.texte('Seuil '+seuil,plot.x+plot.w-68,Math.max(plot.y,yy-14),10,C.rouge,{max:68});}
+  const ticks=['21 h','03 h','09 h','15 h','21 h'];
   ticks.forEach((t,i)=>toile.texte(t,plot.x+i*(plot.w/(ticks.length-1))-12,plot.y+plot.h+10,10,C.gris,{max:46}));
-  series.forEach((s,index)=>{
-    const vals=s.values||[],pts=vals.map((v,i)=>Number.isFinite(v)?[plot.x+i*plot.w/Math.max(1,vals.length-1),plot.y+plot.h*(max-Math.min(max,Math.max(min,v)))/(max-min)]:null);
-    if(aire&&index===0){let run=[];for(const p of [...pts,null]){if(p)run.push(p);else{
-      if(run.length>1)toile.polygoneDegrade([[run[0][0],plot.y+plot.h],...run,[run.at(-1)[0],plot.y+plot.h]],'#335d89','#1d2027',plot.y,plot.y+plot.h);
-      run=[];
-    }}}
-    let run=[];for(const p of [...pts,null]){if(p)run.push(p);else{toile.chemin(run,s.color,2.8);run=[];}}
-    const valid=pts.filter(Boolean);if(valid.length){toile.cercle(...valid[0],3,s.color);toile.cercle(...valid.at(-1),3,s.color);}
-  });
-  return plot;
+  tracerSeries(toile,plot,series,{min,max,aire:false,epaisseur:2.8,position:(i,n)=>i/Math.max(1,n-1)});
 }
-function tuile(toile,x,y,w,h,titre,valeur,sous,couleur,visuel){
-  toile.rond(x,y,w,h,14,C.panneau);
-  toile.texte(titre.toUpperCase(),x+18,y+16,11,C.gris,{gras:true,max:w-36});
-  const tailleValeur=toile.mesurer(String(valeur),27,{gras:true})>w-36?20:27;   // une valeur longue rétrécit au lieu d’être coupée
-  toile.texte(String(valeur),x+18,y+(tailleValeur===27?38:42),tailleValeur,couleur,{gras:true,max:w-36});
-  toile.texte(sous,x+18,y+73,11,C.gris,{max:w-36});
-  const bx=x+18,by=y+h-27,bw=w-36;
-  if(visuel?.type==='barre'){toile.rond(bx,by,bw,8,4,C.trait);if(Number.isFinite(visuel.value))toile.rond(bx,by,bw*Math.max(0,Math.min(1,visuel.value)),8,4,couleur);}
-  else if(visuel?.type==='carres'){visuel.colors.forEach((c,i)=>toile.rond(bx+i*(Math.min(14,(bw-2)/visuel.colors.length)),by,9,9,3,c));}
-  else if(visuel?.type==='spark'){const vals=visuel.values||[],pts=vals.map((v,i)=>Number.isFinite(v)?[bx+i*bw/Math.max(1,vals.length-1),by+10-(Math.max(0,Math.min(1,v/100))*10)]:null);toile.chemin(pts,visuel.color||C.bleu,1.5);}
-}
-const NOM_MOMENT = { matin: 'Bilan du matin', soir: 'Bilan du soir' };
-function entete(toile,{machine,date,heure=null,moment=null,heureBilan=21,accent=C.ardoise,niveau='ok',texte=null}){
-  toile.rect(0,0,LARGEUR,5,accent);
-  toile.rond(32,30,6,30,3,accent);
-  toile.texte(machine,52,32,22,C.blanc,{gras:true,max:290});
-  const x=52+Math.min(290,toile.mesurer(machine,22,{gras:true}))+16;
-  const nom=NOM_MOMENT[moment]||'Bilan de '+String(heureBilan).padStart(2,'0')+' h';
-  toile.texte(nom+' · '+date+(heure?' · '+heure:''),x,37,14,C.gris,{max:500});
-  const txt=texte||(niveau==='ok'?'tout est normal':'à surveiller');
-  const couleurs={ok:[C.vertFond,C.vert],attention:[C.ambreFond,C.ambre],alerte:[C.rougeFond,C.rouge]}[niveau]||[C.vertFond,C.vert];
-  const w=Math.ceil(toile.mesurer(txt,12,{gras:true}))+46;
-  toile.rond(1048-w,32,w,40,20,couleurs[0]);
-  toile.cercle(1065-w,52,4,couleurs[1]);
-  toile.texte(txt,1077-w,43,12,couleurs[1],{gras:true,max:w-42});
-}
-// Liste « à surveiller » : seulement ce qui mérite un coup d’œil, jamais de remplissage.
-function panneauSurveiller(toile,y,items){
-  const h=panneauHauteur(items);
-  toile.rond(32,y,1016,h,14,C.panneau);
-  toile.texte('À SURVEILLER',50,y+14,11,C.gris,{gras:true});
-  items.slice(0,5).forEach((it,i)=>{
-    const yy=y+38+i*24;
-    toile.cercle(58,yy+7,4,it.niveau==='alerte'?C.rouge:C.ambre);
-    toile.texte(it.texte,72,yy,13,C.blanc,{max:940});
-  });
-  if(items.length>5)toile.texte('+ '+(items.length-5)+' autre(s)',72,y+38+5*24,12,C.gris);
-}
-function panneauHauteur(items){return items.length?46+Math.min(items.length,6)*24:0;}
-function stocker(toile,historique,nom,volumes,y){
-  toile.texte('Stockage',32,y,20,C.blanc,{gras:true});
-  y+=38;
-  for(const v of volumes.slice(0,8)){
-    const x=32,w=1016;
-    toile.rond(x,y,w,36,8,C.panneau);
-    toile.texte(v.nom,x+12,y+11,12,C.blanc,{mono:true,gras:true,max:150});
-    const bx=x+185,bw=440,pctv=num(v.pourcentage,0,100);
-    toile.rond(bx,y+13,bw,10,5,C.trait);if(pctv!==null)toile.rond(bx,y+13,bw*pctv/100,10,5,couleurPct(pctv));
-    if(Number.isFinite(v.avant)){const m=bx+bw*Math.max(0,Math.min(1,v.avant/100));toile.ligne(m,y+7,m,y+28,C.gris,1.5);}
-    toile.texte(pct(pctv),bx+bw+10,y+11,13,couleurPct(pctv),{gras:true,max:65});
-    toile.texte(v.taille||'',x+790,y+10,12,C.gris,{mono:true,max:130});
-    toile.texte(v.variation||'—',x+946,y+10,12,C.gris,{max:58});
-    y+=42;
-  }
-  return y;
-}
-function sectionDisques(toile,ds,hist,y,{nas=false}={}){
-  toile.texte(nas?'Températures des disques Synology · plage sur 24 h':'Températures des disques · plage sur 24 h',32,y,20,C.blanc,{gras:true});
-  y+=30;toile.texte('Barre grise : plage · point : actuelle · trait rouge : seuil',32,y,11,C.gris,{max:700});y+=20;
-  const nomX=44,barX=346,barW=520,valX=894;
-  for(let i=0;i<ds.length;i++){
-    const d=ds[i],cy=y+i*30,values=histVal(hist,d.cle),ok=domaines(values);
-    if(i%2===0)toile.rond(32,cy,1016,27,6,C.panneau);
-    for (const graduation of [0,.25,.5,.75,1]) {
-      const x = barX + barW * graduation;
-      toile.ligne(x,cy,x,cy+30,C.trait,.8);
-    }
-    toile.texte(d.nom,nomX,cy+6,13,C.blanc,{mono:true,gras:true,max:150});
-    toile.texte(d.modele||'',nomX+Math.min(150,toile.mesurer(d.nom,13,{mono:true,gras:true}))+10,cy+7,11,C.gris,{max:140});
-    const min=ok.length?Math.min(...ok):null,max=ok.length?Math.max(...ok):null,current=ok.at(-1)??num(d.current,0,100);
-    const px=(v)=>barX+barW*Math.max(0,Math.min(1,(v-30)/40));
-    if(min!==null)toile.ligne(px(min),cy+13,px(max),cy+13,C.gris,8);
-    if(Number.isFinite(d.seuil))toile.ligne(px(d.seuil),cy+3,px(d.seuil),cy+23,C.rouge,2);
-    if(current!==null)toile.cercle(px(current),cy+13,7,current>=d.seuil-3?C.ambre:C.bleu);
-    toile.texte(current===null?'—':formater(current,0)+' °C',valX,cy+5,13,current!==null&&current>=d.seuil-3?C.ambre:C.blanc,{mono:true,gras:true,max:100});
-  }
-  y+=ds.length*30+5;
-  toile.texte('30°',barX-8,y,10,C.gris);toile.texte('50°',barX+barW/2-8,y,10,C.gris);toile.texte('70°',barX+barW-20,y,10,C.gris);
-  return y+38;
-}
-function dessinerComplet(data,{synology=false,heureBilan=21}={}){
-  const hist=Array.isArray(data.historique)?data.historique.slice(-288):[];
-  const ds=(data.disques||[]).slice(0,20).map((d,i)=>({nom:texteSain(String(d.dev||d.nom||''),'Disque '+(i+1),14),modele:d.nom&&d.nom!==d.dev?texteSain(String(d.nom),'',36):'',cle:/^[a-z0-9._-]{1,32}$/i.test(d.dev||'')?'t_'+d.dev:'',current:num(d.temperature),seuil:num(d.seuil,0,100)??55}));
-  const nasDs=(data.nasDisques||[]).slice(0,20).map((d,i)=>({nom:texteSain(String(d.nom||'Baie '+(i+1)),'Baie '+(i+1),14),modele:texteSain(String(d.modele||''),'',36),cle:/^nas_t_[1-8]$/.test(d.cle||'')?d.cle:'nas_t_'+(i+1),current:num(d.temperature),seuil:num(d.seuil,0,100)??55}));
-  const dsView=synology?nasDs:ds;
-  const volumes=(data.volumes||[]).slice(0,8).map((v,i)=>({
-    nom:texteSain(String(v.nom||'Volume '+(i+1)),'Volume '+(i+1),32),
-    pourcentage:num(v.pourcentage,0,100),avant:num(v.avant,0,100),
-    taille:typeof v.taille==='string' && /^\d{1,6}(?:[,.]\d{1,2})? \/ \d{1,6}(?:[,.]\d{1,2})? (?:To|Go|Mio|Gio|Tio)$/.test(v.taille)?v.taille:'',variation:texteSain(String(v.variation||''),'',16),
-  }));
-  let y=100;
-  const actifs=hist.filter(Boolean),last=actifs.at(-1)||{};
-  const temps=dsView.map(d=>d.current).filter(Number.isFinite);
-  const chaud=temps.length?Math.max(...temps):null,chaudDs=dsView.find(d=>d.current===chaud);
-  const nominal = last.raidAnomalie === 0 && last.raidConversion === 0 && last.raidDegrades === 0;
-  const attendus = Number.isInteger(data.raid?.attendus) && data.raid.attendus > 0 && data.raid.attendus <= 24
-    ? data.raid.attendus : null;
-  const manque = num(last.raidDegrades,0,attendus??128);
-  const niveau = Number.isInteger(data.raid?.niveau) && [0,1,5,6,10].includes(data.raid.niveau) ? data.raid.niveau : null;
-  const membres = attendus !== null && manque !== null ? attendus - manque : null;
-  const resumeRaid = membres === null ? (manque === null ? 'état indisponible' : manque+' manquant(s)') :
-    membres+'/'+attendus+' membres'+(nominal || data.raid?.etat === 'clean' && manque === 0 ? ' · clean' : '');
-  const visuelRaid = membres === null ? null :
-    {type:'carres',colors:Array.from({length:attendus},(_,i)=>i<membres?C.vert:C.rouge)};
-  const raid=synology?(num(data.nasRaid,0,1)===0?'OK':num(data.nasRaid,0,1)===1?'Vigilance':'—'):niveau===null?'—':'RAID '+niveau;
-  const occupations=volumes.map(v=>v.pourcentage).filter(Number.isFinite);
-  const plein=occupations.length?Math.max(...occupations):num(last.volume_systeme,0,100);
-  const moy=hist.map(r=>num(r?.cpu,0,100)).filter(Number.isFinite);const cpu=moy.length?moy.reduce((a,v)=>a+v,0)/moy.length:null;
-  const surveiller=[];
-  const manqueNas=num(data.nasRaid,0,1)===1, manqueRaid=num(last.raidDegrades,0,128);
-  if(synology?manqueNas:manqueRaid>0)surveiller.push({niveau:'alerte',texte:synology?'Groupe de stockage Synology dégradé':'RAID dégradé · '+manqueRaid+' membre(s) manquant(s)'});
-  for(const d of dsView)if(d.current!==null&&d.current>=d.seuil-3)surveiller.push({niveau:d.current>=d.seuil?'alerte':'attention',texte:d.nom+' · '+formater(d.current,0)+' °C, proche du seuil de '+d.seuil+' °C'});
-  for(const v of volumes)if(v.pourcentage!==null&&v.pourcentage>=80)surveiller.push({niveau:v.pourcentage>=90?'alerte':'attention',texte:'Volume '+v.nom+' · '+pct(v.pourcentage)+' occupé'});
-  if(!synology&&num(data.docker?.enDefaut,1,200)!==null)surveiller.push({niveau:'alerte',texte:data.docker.enDefaut+' conteneur(s) en défaut'});
-  if(!synology&&num(data.alertes,1,1000)!==null)surveiller.push({niveau:'attention',texte:data.alertes+' alerte(s) active(s) dans le portail'});
-  if(synology&&data.smb===false)surveiller.push({niveau:'attention',texte:'Partages SMB indisponibles'});
-  if(synology&&data.dsmDisponible===true)surveiller.push({niveau:'attention',texte:'Mise à jour DSM disponible'});
-  surveiller.sort((a,b)=>(a.niveau==='alerte'?0:1)-(b.niveau==='alerte'?0:1));
-  const decal=panneauHauteur(surveiller)?panneauHauteur(surveiller)+14:0;
-  const statut=surveiller.some(i=>i.niveau==='alerte')||data.alerte?'alerte':surveiller.length?'attention':'ok';
-  const height=(synology?740+dsView.length*30+volumes.length*42+((data.historique||[]).some(r=>Number.isFinite(num(r?.nas_volume,0,100)))&&!volumes.length?42:0):1086+dsView.length*30+volumes.length*42+((data.nasDisques||[]).length?240:0))+decal;
-  const toile=new Toile(Math.min(MAX_HAUTEUR,height));
-  for(let i=0;i<toile.p.length;i+=4){toile.p[i]=RGB.fond[0];toile.p[i+1]=RGB.fond[1];toile.p[i+2]=RGB.fond[2];toile.p[i+3]=255;}
-  const date=jourParis(data.date);
-  entete(toile,{machine:synology?'Synology':'Serveur',date,heure:typeof data.heure==='string'&&/^\d{2}:\d{2}$/.test(data.heure)?data.heure:null,
-    moment:data.moment,heureBilan,accent:synology?C.synology:C.ardoise,niveau:statut,
-    texte:statut==='ok'?'tout est normal':surveiller.length+' point'+(surveiller.length>1?'s':'')+' à surveiller'});
-  const tileW=242,labels=synology?[
-    ['Groupe',raid,raid==='OK'?C.vert:C.gris,'baies détectées',{type:'carres',colors:nasDs.map(d=>d.current===null?C.gris2:d.current>d.seuil?C.ambre:C.vert).slice(0,8)}],
-    ['Plus chaud',chaud===null?'—':formater(chaud,0)+' °C',chaud!==null&&chaud>50?C.ambre:C.vert,chaudDs?.nom||'sondes disponibles',{type:'spark',values:temps,color:C.bleu}],
-    ['Volume 1',pct(num(last.nas_volume,0,100)),couleurPct(num(last.nas_volume,0,100)),'occupation actuelle',num(last.nas_volume,0,100)===null?null:{type:'barre',value:last.nas_volume/100}],
-    ['Partages SMB',data.smb===true?'En ligne':data.smb===false?'Indisponible':'—',data.smb?C.vert:C.gris,'vérification TCP',typeof data.smb==='boolean'?{type:'carres',colors:[data.smb?C.vert:C.rouge]}:null],
-  ]:[
-    ['RAID MD0',raid,manque>0?C.ambre:manque===0?C.vert:C.gris,resumeRaid,visuelRaid],
-    ['Plus chaud',chaud===null?'—':formater(chaud,0)+' °C',chaud!==null&&chaud>52?C.ambre:C.vert,chaudDs?.nom||'seuil 60 °C',{type:'spark',values:temps,color:C.bleu}],
-    ['Plus rempli',pct(plein),couleurPct(plein),'volume courant',{type:'barre',value:plein===null?null:plein/100}],
-    ['CPU moyen',cpu===null?'—':formater(cpu,1)+' %',C.bleu,'sur 24 heures',{type:'spark',values:moy,color:C.bleu}],
-  ];
-  labels.forEach(([titre,valeur,couleur,sous,visuel],i)=>tuile(toile,32+i*(tileW+16),100,tileW,126,titre,valeur,sous,couleur,visuel));
-  if(decal)panneauSurveiller(toile,244,surveiller);
-  y=258+decal;
-  y=sectionDisques(toile,dsView,hist,y,{nas:synology});
-  if(!synology){
 
-    toile.texte('Disque le plus chaud · 24 h',32,y,18,C.blanc,{gras:true});y+=24;
-    const plot=dessinerCourbe(toile,{x:32,y,w:492,h:230,series:[
-      {values:hist.map(r=>{const v=dsView.map(d=>num(r?.[d.cle])).filter(Number.isFinite);return v.length?Math.max(...v):null}),color:C.bleu},
-      {values:hist.map(r=>{const v=dsView.map(d=>num(r?.[d.cle])).filter(Number.isFinite);return v.length?Math.min(...v):null}),color:C.menthe},
-    ],min:20,max:70,seuil:chaudDs?.seuil??null,labels:etiquettesHeures(heureBilan)});
-    const peak=dsView.flatMap(d=>histVal(hist,d.cle).map((v,i)=>({v,i,d}))).filter(x=>Number.isFinite(x.v)).sort((a,b)=>b.v-a.v)[0];
-    if(peak){
-      const x=plot.x+peak.i*plot.w/Math.max(1,hist.length-1), yy=plot.y+plot.h*(70-peak.v)/50;
-      toile.cercle(x,yy,6,C.ambre);
-      const etiq=Math.min(x+8,860), ey=Math.max(plot.y+4,yy-26);
-      toile.rond(etiq,ey,176,22,7,C.panneau2);
-      toile.texte('Pic '+formater(peak.v,0)+' °C · '+peak.d.nom+' · '+heureParis(hist[peak.i]?.date||data.date),etiq+7,ey+5,10,C.ambre,{max:160});
-    }
-    toile.texte('Processeur et mémoire · 24 h',550,y-24,18,C.blanc,{gras:true});
-    const cpuSerie=histVal(hist,'cpu');
-    const cpuPlot=dessinerCourbe(toile,{x:550,y,w:498,h:230,series:[
-      {values:cpuSerie,color:C.bleu},{values:histVal(hist,'memoire'),color:C.violet}],min:0,max:100,aire:true,labels:etiquettesHeures(heureBilan)});
-    const picCpu=cpuSerie.map((v,i)=>({v,i})).filter(p=>Number.isFinite(p.v)).sort((a,b)=>b.v-a.v)[0];
-    if(picCpu){
-      const px=cpuPlot.x+picCpu.i*cpuPlot.w/Math.max(1,cpuSerie.length-1),py=cpuPlot.y+cpuPlot.h*(100-picCpu.v)/100;
-      const largeur=154,ex=px+largeur+12>cpuPlot.x+cpuPlot.w?px-largeur-8:px+8,ey=Math.max(cpuPlot.y+3,py-25);
-      toile.cercle(px,py,5,C.bleu);
-      toile.rond(ex,ey,largeur,21,7,C.panneau2);
-      toile.texte('Pic CPU '+formater(picCpu.v,0)+' % · '+heureParis(hist[picCpu.i]?.date),ex+7,ey+5,10,C.bleu,{max:largeur-14});
-    }
-    y+=244;
-    const memory=num(last.memoire,0,100),temp=num(last.temperature,-40,150);
-    const reseau='↓ '+formater(num(last.reseauRx24h,0),1)+' ↑ '+formater(num(last.reseauTx24h,0),1);
-    // La courbe normalise toute la série : la préparer ici évite de rescanner l’historique pour chaque point.
-    const chargeSerie=histVal(hist,'charge1');
-    const maxCharge=chargeSerie.reduce((max,v)=>Number.isFinite(v)?Math.max(max,v):max,1);
-    [['Mémoire',pct(memory),'moyenne 24 h : '+pct(moyenne(histVal(hist,'memoire'))),C.violet,memory===null?null:{type:'barre',value:memory/100}],
-      ['Temp. CPU',temp===null?'—':formater(temp,0)+' °C','dernier relevé',C.bleu,{type:'spark',values:histVal(hist,'temperature').map(v=>v===null?null:Math.max(0,(v-20)*100/60)),color:C.bleu}],
-      ['Charge 1 min',formater(num(last.charge1,0,1000),1),'dernier relevé',C.bleu,{type:'spark',values:chargeSerie.map(v=>v===null?null:v*100/maxCharge),color:C.menthe}],
-      ['Réseau 24 h',reseau,'cumul',C.bleu,null]]
-      .forEach((a,i)=>tuile(toile,32+i*254,y,242,126,a[0],a[1],a[2],a[3],a[4]));
-    y+=142;
-    toile.texte('Conteneurs · '+(data.docker?.actifs??'—')+' en cours · '+(data.docker?.enDefaut??'—')+' en défaut',32,y,17,C.blanc,{gras:true,max:490});
-    toile.texte('Plex · 24 h',550,y,17,C.blanc,{gras:true});y+=28;
-    const items=(data.docker?.conteneurs||[]).slice(0,5).map(c=>({nom:texteSain(String(c.nom||''),'Conteneur',24),memoire:num(c.memoire,0)})),maxMem=Math.max(1,...items.map(c=>c.memoire??0));
-    items.forEach((c,i)=>{toile.texte(c.nom,44,y+i*28,12,C.blanc,{mono:true,max:190});toile.rond(240,y+i*28+3,200,12,5,C.trait);if(c.memoire!==null)toile.rond(240,y+i*28+3,200*c.memoire/maxMem,12,5,C.violet);toile.texte(formater(c.memoire,1)+' Mio',450,y+i*28,11,C.gris,{max:80});});
-    if(!items.length)toile.texte('Mesures mémoire indisponibles',44,y,12,C.gris);
-    if(data.plex){
-      const p=data.plex,pm=num(p.minutes,0,1440);
-      toile.texte(String(p.lectures??0)+' lectures',560,y,24,C.ambre,{gras:true});
-      toile.texte(String(p.spectateurs??'—')+' spectateurs'+(pm===null?'':' · '+Math.floor(pm/60)+' h '+String(Math.floor(pm)%60).padStart(2,'0')),560,y+36,13,C.gris,{max:470});
-      const total=(p.filmsSemaine||0)+(p.episodesSemaine||0)||1;
-      toile.rond(560,y+66,460,12,6,C.trait);toile.rond(560,y+66,460*(p.filmsSemaine||0)/total,12,6,C.ambre);
-      toile.rond(560+460*(p.filmsSemaine||0)/total,y+66,460*(p.episodesSemaine||0)/total,12,6,C.bleu);
-    }else toile.texte('Activité indisponible',560,y,13,C.gris);
-    y+=Math.max(items.length*28,82)+18;
+// Mise en page des bilans : grands caractères pour rester lisibles dans l’aperçu Discord d’un téléphone.
+const MARGE=32,PLEIN=1016,TUILE_H=150,COURBE_H=340,PLOT_H=200,LIGNE_DISQUE=38,MAX_LIGNES_DISQUES=12;
+const coul=(nom)=>C[nom]??C.gris;
+
+function enteteBilan(toile,m){
+  const accent=coul(m.accent),[fond,encre]={ok:[C.vertFond,C.vert],attention:[C.ambreFond,C.ambre],alerte:[C.rougeFond,C.rouge]}[m.niveau];
+  toile.rect(0,0,LARGEUR,6,accent);
+  toile.rond(MARGE,34,7,42,3,accent);
+  toile.texte(m.machine,54,30,34,C.blanc,{gras:true,max:560});
+  toile.texte(m.sousTitre,54,80,18,C.gris,{max:620});
+  const w=Math.ceil(toile.mesurer(m.pastille,17,{gras:true}))+60,x=MARGE+PLEIN-w;
+  toile.rond(x,40,w,48,24,fond);toile.cercle(x+25,64,6,encre);
+  toile.texte(m.pastille,x+40,53,17,encre,{gras:true,max:w-48});
+}
+function hauteurSurveiller(items){return items.length?66+Math.min(items.length,7)*34:0;}
+function panneauSurveiller(toile,y,items){
+  toile.rond(MARGE,y,PLEIN,hauteurSurveiller(items)-18,18,C.panneau);
+  toile.texte('À SURVEILLER',54,y+18,15,C.gris,{gras:true});
+  const montres=items.length>7?items.slice(0,6):items;
+  montres.forEach((it,i)=>{const yy=y+50+i*34;toile.cercle(62,yy+12,6,it.niveau==='alerte'?C.rouge:C.ambre);toile.texte(it.texte,80,yy,20,C.blanc,{max:950});});
+  if(montres.length<items.length)toile.texte('+ '+(items.length-6)+' autres points',80,y+50+6*34,18,C.gris);
+}
+function tuileBilan(toile,x,y,w,t){
+  const encre=coul(t.couleur);
+  toile.rond(x,y,w,TUILE_H,18,C.panneau);
+  toile.texte(t.titre.toUpperCase(),x+22,y+20,15,C.gris,{gras:true,max:w-44});
+  const spark=t.visuel?.type==='spark',large=spark?w/2-22:w-44;
+  const taille=toile.mesurer(t.valeur,40,{gras:true})>large?30:40;   // une valeur longue rétrécit au lieu d’être coupée
+  toile.texte(t.valeur,x+22,y+(taille===40?46:52),taille,encre,{gras:true,max:large});
+  toile.texte(t.sous,x+22,y+100,17,C.gris,{max:w-44});
+  const v=t.visuel,bx=x+22,bw=w-44,by=y+TUILE_H-24;
+  if(v?.type==='barre'){toile.rond(bx,by,bw,10,5,C.trait);toile.rond(bx,by,bw*Math.max(0,Math.min(1,v.value)),10,5,encre);}
+  else if(v?.type==='carres')v.colors.slice(0,24).forEach((c,i)=>toile.rond(bx+i*22,by-4,14,14,4,coul(c)));
+  else if(spark){
+    const plot={x:x+w/2,y:y+50,w:w/2-24,h:40};
+    tracerSeries(toile,plot,[{values:v.values,color:encre}],{min:v.min,max:v.max,aire:false,epaisseur:2,position:(i,n)=>i/Math.max(1,n-1)});
   }
-  if(synology){
-    toile.texte('Disque le plus chaud · 24 h',32,y,18,C.blanc,{gras:true});
-    dessinerCourbe(toile,{x:32,y:y+24,w:1016,h:260,series:[
-      {values:hist.map(r=>{const v=nasDs.map(d=>num(r?.[d.cle])).filter(Number.isFinite);return v.length?Math.max(...v):null}),color:C.bleu},
-      {values:hist.map(r=>{const v=nasDs.map(d=>num(r?.[d.cle])).filter(Number.isFinite);return v.length?Math.min(...v):null}),color:C.menthe},
-    ],min:20,max:70,seuil:chaudDs?.seuil??null,labels:etiquettesHeures(heureBilan)});
-    y+=310;
+}
+function courbeBilan(toile,y,c){
+  toile.texte(c.titre,MARGE,y,24,C.blanc,{gras:true,max:PLEIN});
+  let lx=MARGE;y+=40;
+  for(const s of c.series){toile.rond(lx,y+6,18,6,3,coul(s.couleur));toile.texte(s.nom,lx+26,y-2,16,C.gris,{max:420});lx+=toile.mesurer(s.nom,16)+60;}
+  if(Number.isFinite(c.seuil)){toile.ligne(lx,y+9,lx+18,y+9,C.rouge,2,true);toile.texte('seuil '+c.seuil+' °C',lx+26,y-2,16,C.rouge);}
+  y+=32;
+  const plot={x:MARGE+50,y:y+8,w:PLEIN-62,h:PLOT_H};
+  const sy=zoneSeuil(toile,plot,c);
+  const pas=c.max-c.min<=60?10:25;
+  for(let v=Math.ceil(c.min/pas)*pas;v<=c.max;v+=pas){
+    const yy=plot.y+plot.h*(c.max-v)/(c.max-c.min);
+    toile.ligne(plot.x,yy,plot.x+plot.w,yy,C.trait,.8);
+    toile.texte(String(v),MARGE,yy-9,15,C.gris,{max:44});
   }
-  if(synology&&Number.isFinite(num(last.nas_volume,0,100))&&!volumes.length)volumes.push({nom:'Volume 1',pourcentage:last.nas_volume});
-  if(volumes.length)y=stocker(toile,hist,'',volumes,y);
-  if(!synology&&nasDs.length){
-    y+=14;toile.texte('Températures Synology · 24 h',32,y,18,C.blanc,{gras:true});y+=24;
-    dessinerCourbe(toile,{x:32,y,w:1016,h:190,series:[
-      {values:hist.map(r=>{const v=nasDs.map(d=>num(r?.[d.cle])).filter(Number.isFinite);return v.length?Math.max(...v):null}),color:C.bleu},
-      {values:hist.map(r=>{const v=nasDs.map(d=>num(r?.[d.cle])).filter(Number.isFinite);return v.length?Math.min(...v):null}),color:C.menthe},
-    ],min:20,max:70,seuil:55,labels:etiquettesHeures(heureBilan)});
+  if(sy!==null)toile.ligne(plot.x,sy,plot.x+plot.w,sy,C.rouge,1.6,true);
+  for(const {t,label} of c.ticks){
+    const lw=toile.mesurer(label,15),lx2=Math.min(plot.x+plot.w-lw,Math.max(plot.x,plot.x+t*plot.w-lw/2));
+    toile.texte(label,lx2,plot.y+plot.h+12,15,C.gris);
   }
-  toile.texte(synology?'Sources · supervision · DSM · SMART':'Sources · supervision · SMART · Plex',32,toile.h/E-34,11,C.gris);
-  toile.texte('heure de Paris',896,toile.h/E-34,11,C.gris,{max:120});
+  tracerSeries(toile,plot,c.series.map(s=>({values:s.valeurs,color:coul(s.couleur)})),{min:c.min,max:c.max,aire:c.aire,epaisseur:3,position:(i)=>c.positions[i]});
+  const t=c.pic&&c.positions[c.pic.i];
+  if(Number.isFinite(t)){
+    const couleurPic=coul(c.series[0].couleur);
+    const px=plot.x+t*plot.w,py=plot.y+plot.h*(c.max-Math.min(c.max,c.pic.v))/(c.max-c.min);
+    const lw=toile.mesurer(c.pic.texte,15,{gras:true})+20,ex=px+lw+12>plot.x+plot.w?px-lw-10:px+10,ey=Math.max(plot.y+2,py-36);
+    toile.cercle(px,py,6.5,couleurPic);
+    toile.rond(ex,ey,lw,28,9,C.panneau2);
+    toile.texte(c.pic.texte,ex+10,ey+6,15,couleurPic,{gras:true,max:lw-16});
+  }
+  return y+8+PLOT_H+60;
+}
+function hauteurDisques(d){const n=Math.min(d.lignes.length,MAX_LIGNES_DISQUES);return n?76+n*LIGNE_DISQUE+(d.lignes.length>n?30:0)+44:0;}
+function listeDisques(toile,y,d){
+  toile.texte(d.titre,MARGE,y,24,C.blanc,{gras:true});y+=38;
+  toile.texte('Barre : plage · point : maintenant · trait rouge : seuil',MARGE,y,15,C.gris,{max:PLEIN});y+=38;
+  const barX=380,barW=500,px=(v)=>barX+barW*Math.max(0,Math.min(1,(v-20)/60));
+  const lignes=d.lignes.slice(0,MAX_LIGNES_DISQUES);
+  lignes.forEach((l,i)=>{
+    const cy=y+i*LIGNE_DISQUE;
+    if(i%2===0)toile.rond(MARGE,cy,PLEIN,LIGNE_DISQUE-4,8,C.panneau);
+    for(let v=20;v<=80;v+=10)toile.ligne(px(v),cy,px(v),cy+LIGNE_DISQUE,C.trait,.8);
+    toile.texte(l.nom,48,cy+7,19,C.blanc,{mono:true,gras:true,max:120});
+    toile.texte(l.modele,176,cy+9,15,C.gris,{max:190});
+    if(l.min!==null)toile.ligne(px(l.min),cy+17,px(l.max),cy+17,C.gris,10);
+    toile.ligne(px(l.seuil),cy+5,px(l.seuil),cy+29,C.rouge,2.4);
+    const encre=l.couleur==='vert'?C.bleu:coul(l.couleur);
+    if(l.actuelle!==null)toile.cercle(px(l.actuelle),cy+17,8,encre);
+    toile.texte(l.actuelle===null?'sans relevé':formater(l.actuelle,0)+' °C',910,cy+7,19,l.couleur==='vert'?C.blanc:encre,{gras:true,max:130});
+  });
+  y+=lignes.length*LIGNE_DISQUE;
+  if(d.lignes.length>lignes.length){toile.texte('+ '+(d.lignes.length-lignes.length)+' autres disques',48,y+4,16,C.gris);y+=30;}
+  for(const v of [20,50,80])toile.texte(v+'°',px(v)-12,y+8,14,C.gris);
+  return y+44;
+}
+
+function dessinerBilan(m){
+  const lignesTuiles=Math.ceil(m.tuiles.length/2);
+  const hauteur=Math.min(MAX_HAUTEUR,128+hauteurSurveiller(m.surveiller)+lignesTuiles*(TUILE_H+16)+(lignesTuiles?20:0)
+    +m.courbes.length*COURBE_H+hauteurDisques(m.disques)+64);
+  const toile=new Toile(hauteur);
+  for(let i=0;i<toile.p.length;i+=4){toile.p[i]=RGB.fond[0];toile.p[i+1]=RGB.fond[1];toile.p[i+2]=RGB.fond[2];toile.p[i+3]=255;}
+  enteteBilan(toile,m);
+  let y=128;
+  if(m.surveiller.length){panneauSurveiller(toile,y,m.surveiller);y+=hauteurSurveiller(m.surveiller);}
+  m.tuiles.forEach((t,i)=>{
+    const seule=i===m.tuiles.length-1&&i%2===0,w=seule?PLEIN:500;   // une tuile seule sur sa ligne prend toute la largeur
+    tuileBilan(toile,MARGE+(i%2)*516,y+Math.floor(i/2)*(TUILE_H+16),w,t);
+  });
+  y+=lignesTuiles*(TUILE_H+16)+(lignesTuiles?20:0);
+  for(const c of m.courbes)y=courbeBilan(toile,y,c);
+  if(m.disques.lignes.length)listeDisques(toile,y,m.disques);
+  toile.texte(m.sources,MARGE,toile.h/E-44,15,C.gris,{max:700});
+  const paris='heure de Paris';toile.texte(paris,MARGE+PLEIN-toile.mesurer(paris,15),toile.h/E-44,15,C.gris);
   return toile.png();
 }
 
-export function rapportPngDonnees(data, variant = 'nexus') {
+export function rapportPngDonnees(data, variant = 'serveur') {
   if (variant === 'alerte') return rapportAlertePng(data);
-  const heureBilan = Number.isInteger(data.heureBilan) && data.heureBilan >= 0 && data.heureBilan <= 23 ? data.heureBilan : 21;
-  return dessinerComplet(data, { synology: variant === 'synology', heureBilan });
+  return dessinerBilan(modeleBilan(data ?? {}, variant));
 }
 
 // Gabarit court pour une alerte, sans inventer les relevés manquants.
@@ -512,8 +398,7 @@ function rapportAlertePng({titre='Vigilance',historique=[],serie='temperature',n
   toile.rond(835,32,181,40,20,C.rougeFond);toile.cercle(852,52,4,C.rouge);
   toile.texte('point à vérifier',864,43,12,C.rouge,{gras:true,max:140});
   toile.texte(texteSain(String(titre),'Vigilance',90),52,112,20,C.ambre,{gras:true,max:900});
-  const courbe=histVal(historique,serie);
-  dessinerCourbe(toile,{x:32,y:160,w:1016,h:284,series:[{values:courbe,color:C.bleu}],min,max,seuil});
+  dessinerCourbe(toile,{x:32,y:160,w:1016,h:284,series:[{values:histVal(historique,serie),color:C.bleu}],min,max,seuil});
   toile.texte('Source · supervision · heure de Paris',32,468,11,C.gris,{max:700});
   return toile.png();
 }

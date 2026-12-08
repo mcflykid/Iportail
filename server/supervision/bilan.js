@@ -78,7 +78,7 @@ export function imageBilanEquipement(groupe, { texte, moment, historique }) {
       ...commun, nasDisques: baiesNas(historique), nasRaid: dernier(historique, 'nas_raid'),
       // Sonde SMB : 0 = le NAS répond sur le port 445, 1 = muet (même convention que l’alerte « smb-muet »).
       smb: dernier(historique, 'nas_smb') === undefined ? undefined : dernier(historique, 'nas_smb') === 0,
-      dsmDisponible: dernier(historique, 'nas_maj') === 1,
+      dsmDisponible: dernier(historique, 'nas_maj') === undefined ? undefined : dernier(historique, 'nas_maj') === 1,
     }, 'synology');
   }
   return null;
