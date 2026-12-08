@@ -167,6 +167,8 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     assert.match(await texte('.srv-zone'), /50 %/);
     assert.match(await texte('.srv-zone'), /4 To utilisés sur 8 To/);
     assert.match(await texte('.srv-zone'), /Disque <b>fictif<\/b>/, 'les textes du serveur restent du texte');
+    assert.deepEqual(await evaluer('(() => { const m = document.querySelector(".srv-disque small"); return [m.title, getComputedStyle(m).textOverflow]; })()'),
+      ['Disque <b>fictif</b>', 'ellipsis'], 'modèle abrégé par ellipse, complet en infobulle (#819)');
     await evaluer('document.querySelector(".srv-retour").click()');
     assert.equal(await evaluer('document.activeElement.dataset.cle'), 'tuile-Stockage', 'focus rendu à la tuile');
     assert.equal(await evaluer('document.querySelector(".srv-retour").hidden'), true);

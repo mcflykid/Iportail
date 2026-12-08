@@ -118,7 +118,7 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
 .srv-infos { margin: 0; display: grid; border-radius: 18px; background: var(--sv-surface); border: 1px solid var(--sv-filet); overflow: hidden; }
 .srv-info { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 4px 16px; align-items: center; padding: 12px 16px; }
 .srv-info + .srv-info { border-block-start: 1px solid var(--sv-filet); }
-.srv-info dt { font-weight: 550; overflow-wrap: anywhere; }
+.srv-info dt { font-weight: 550; overflow-wrap: anywhere; min-inline-size: 0; }
 .srv-info dd { margin: 0; display: grid; justify-items: end; text-align: end; font-variant-numeric: tabular-nums; }
 .srv-nd { color: var(--sv-secondaire); }
 .srv-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -126,7 +126,9 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
 .srv-volume-tete { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
 .srv-disque { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 18px; background: var(--sv-surface); border: 1px solid var(--sv-filet); }
 .srv-disque div { display: grid; min-inline-size: 0; }
-.srv-disque small { color: var(--sv-secondaire); overflow-wrap: anywhere; }
+.srv-disque small { color: var(--sv-secondaire); }
+/* Un modèle long tient sur une ligne avec une ellipse ; le nom complet est dans l’infobulle (#819). */
+.srv-disque small, .srv-info dt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srv-disque-temp { font-variant-numeric: tabular-nums; color: var(--sv-secondaire); }
 .srv-pastille { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px 4px 10px; border-radius: 99px; background: var(--sv-relief); font-size: 14px; font-weight: 650; white-space: nowrap; }
 .srv-pastille i { inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--sv-secondaire); }

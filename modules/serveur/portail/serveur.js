@@ -55,7 +55,7 @@ function groupe(titre, id, contenu, aide) {
 }
 const indisponible = (texte) => el('p', { classe: 'srv-indisponible', texte });
 const ligneInfo = (nom, valeur, aide, precision) => el('div', { classe: 'srv-info' },
-  el('dt', {}, nom, precision ? el('small', { texte: precision }) : null),
+  el('dt', {}, nom, precision ? el('small', { texte: precision, title: precision }) : null),
   el('dd', {}, valeur === null || valeur === undefined ? el('span', { classe: 'srv-nd', texte: 'Non disponible' }) : valeur, aide ? el('small', { texte: aide }) : null));
 
 function listeMesures(nom, balise, classe, lignes) {
@@ -190,7 +190,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
       el('dd', {}, pastille(s.raid.etat, s.raid.libelle ?? TONS[s.raid.etat]),
         s.reconstruction !== null ? el('small', { texte: 'Reconstruction : ' + pct(s.reconstruction) }) : null))) : indisponible('État RAID non remonté.');
     const disques = s.disques.length ? listeMesures('Disques', 'ul', 'srv-liste', s.disques.map((d) => el('li', { classe: 'srv-disque', 'data-ton': d.etat },
-      icone('stockage'), el('div', {}, el('strong', { texte: 'Disque ' + d.position }), el('small', { texte: d.modele ?? 'Modèle non remonté' })),
+      icone('stockage'), el('div', {}, el('strong', { texte: 'Disque ' + d.position }), el('small', { texte: d.modele ?? 'Modèle non remonté', title: d.modele })),
       el('span', { classe: 'srv-disque-temp', texte: degres(d.temperature) ?? 'Température inconnue' }),
       pastille(d.etat)))) : indisponible('Aucun disque remonté par le serveur.');
     const lienSynology = synologyDisponible() ? el('button', { type: 'button',
