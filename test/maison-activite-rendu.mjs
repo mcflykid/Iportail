@@ -46,7 +46,7 @@ try {
             await ouvrirMaison({ onglet: 'Activité' });
           }, colorScheme === 'dark');
           const nom = `${moteur} ${width} × ${height} ${colorScheme}`;
-          const contenu = page.locator('.maison-contenu');
+          const contenu = page.locator('.maison-journal[open] .maison-feuille-corps');
           const lignes = contenu.locator('.maison-activite-ligne');
           await lignes.first().waitFor();
           async function verifierDimensions() {

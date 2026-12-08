@@ -18,7 +18,8 @@ const GROUPES = [
   ['calendrier', '.cal-segments button'],
   ['fichiers', '.fi-commandes .fi-pilule button:not([aria-label])'],
   ['maison', '.maison-onglets [role="tab"]'],
-  ['maison', '.energie-onglets [role="tab"]', "[...document.querySelectorAll('.maison-onglets [role=tab]')].find((b) => b.textContent.trim() === 'Énergie')?.click()"],
+  // Les onglets d’Électricité sont sous « Avancé » : le bouton apparaît une fois les relevés lus.
+  ['maison', '.energie-onglets [role="tab"]', "new Promise((ok) => { const aller = () => { const b = document.querySelector('.energie-avance'); if (b) { b.click(); ok(true); } else { [...document.querySelectorAll('.maison-onglets [role=tab]')].find((t) => t.textContent.trim() === 'Électricité')?.click(); setTimeout(aller, 200); } }; aller(); })"],
   ['atelier3d', '.atelier3d-segments > button'],
 ];
 

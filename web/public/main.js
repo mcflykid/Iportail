@@ -386,7 +386,7 @@ function raccourcisDeLApp(systeme, source) {
     return ['Réseau', 'Wi-Fi'].map((texte) => ({ texte, action: () => ouvrirFreeboxPortail(texte) }));
   }
   if (systeme === 'maison' && privees) {
-    return ['Lumières', 'Caméras', 'Énergie', 'Activité'].map((texte) => ({ texte, action: () => ouvrirMaisonPortail(texte, source) }));
+    return ['Caméras', 'Électricité', 'Activité'].map((texte) => ({ texte, action: () => ouvrirMaisonPortail(texte, source) }));
   }
   return [];
 }

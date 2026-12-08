@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { grouperLumieresParPiece, libelleEtatLumiere, reglerCurseur, resumeLumieres, filtrerLumieres, planScene } from '../web/public/maison-modele.js';
+import { grouperLumieresParPiece, libelleEtatLumiere, reglerCurseur, planScene } from '../web/public/maison-modele.js';
 
 test('regroupe les lumières dans leurs pièces et garde les pièces inconnues à part', () => {
   const resultat = grouperLumieresParPiece([
@@ -96,15 +96,6 @@ test('un groupe refuse une capacité non commune avant toute commande', async ()
   await assert.rejects(commanderLumiere({ HOMEASSISTANT_URL: 'http://127.0.0.1:8123', HOMEASSISTANT_TOKEN: 'test' }, 'groupe:mixte', 'luminosite', 70, liste,
     async () => { appels += 1; return new Response(null, { status: 200 }); }), { statut: 400 });
   assert.equal(appels, 0);
-});
-
-test('pastilles : le résumé compte les états et le filtre isole chaque catégorie', () => {
-  const lampes = [{ id: 'a', etat: 'on' }, { id: 'b', etat: 'off' }, { id: 'c', etat: 'indisponible' }, { id: 'd', etat: 'on' }];
-  assert.deepEqual(resumeLumieres(lampes), { toutes: 4, allumees: 2, eteintes: 1, indisponibles: 1 });
-  assert.deepEqual(filtrerLumieres(lampes, 'allumees').map((l) => l.id), ['a', 'd']);
-  assert.deepEqual(filtrerLumieres(lampes, 'eteintes').map((l) => l.id), ['b']);
-  assert.deepEqual(filtrerLumieres(lampes, 'indisponibles').map((l) => l.id), ['c']);
-  assert.equal(filtrerLumieres(lampes).length, 4);
 });
 
 test('scènes : seulement les changements utiles, jamais sur une lumière indisponible', () => {

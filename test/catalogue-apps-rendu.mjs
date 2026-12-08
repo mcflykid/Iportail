@@ -30,8 +30,9 @@ async function verifierApps(page, activer, verifierRetourFocus) {
     bouton.click();
   });
   const maison = page.locator('.maison-fenetre[open]');
-  await activer(maison.getByRole('tab', { name: 'Énergie', exact: true }));
-  await expect(maison.getByRole('tab', { name: 'Bilan', exact: true })).toBeVisible();
+  await activer(maison.getByRole('tab', { name: 'Électricité', exact: true }));
+  await activer(maison.locator('.energie-avance'));
+  await expect(maison.getByRole('tab', { name: 'Puissance', exact: true })).toBeVisible();
   const accueil = maison.getByRole('button', { name: 'Accueil', exact: true });
   anomalies.push(...await mesurerCommandes(maison.locator('.energie-onglets button, .trait-accueil')));
   const bordAccueil = await accueil.evaluate((bouton) => {

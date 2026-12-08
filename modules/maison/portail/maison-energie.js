@@ -151,8 +151,9 @@ function explorerGraphique(trace, serie, afficher, { cle, nom = 'Relevé', initi
   return commandes;
 }
 
-function axeDates(serie) {
-  const indices = [...new Set([0, ...(serie.length > 3 ? [Math.floor((serie.length - 1) / 2)] : []), serie.length - 1])];
+function axeDates(serie, tous = false) {
+  const indices = tous ? [...serie.keys()]
+    : [...new Set([0, ...(serie.length > 3 ? [Math.floor((serie.length - 1) / 2)] : []), serie.length - 1])];
   return el('figcaption', { classe: 'energie-axe' }, ...indices.map((i) =>
     el('span', { texte: serie[i].court ?? serie[i].nom })));
 }
@@ -201,6 +202,7 @@ function joursPourGraphique(d, date, periode) {
   }));
 }
 
+const jourSemaine = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', timeZone: 'UTC' });
 const PERIODES_BILAN = [['semaine', 'Semaine', '7 derniers jours'], ['mois', 'Mois', '30 derniers jours'], ['annuel', 'Année', '12 derniers mois']];
 const kwhCourt = (wh) => Number.isFinite(wh) ? nombresCourts.format(wh / 1000) + ' kWh' : '—';
 const signe = (n) => (n > 0 ? '+' : '') + pourcentages.format(n);
@@ -258,7 +260,9 @@ function courbeConsommation(d, date, periode) {
       .filter(Boolean).join(' · ') }),
     el('figure', { classe: 'energie-figure' },
       el('div', { classe: 'energie-graphique' }, echelleGraphique([max, max / 2, 0].map(graduationKwh)), trace),
-      axeDates(serie), lecture));
+      // Sur une semaine, chaque jour est nommé.
+      periode === 'semaine' ? axeDates(brute.map((p) => ({ court: jourSemaine.format(Date.parse(p.date + 'T12:00:00Z')) })), true)
+        : axeDates(serie), lecture));
   return section;
 }
 

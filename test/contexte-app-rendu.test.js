@@ -85,17 +85,17 @@ test('Calendrier et Maison reprennent leur vue depuis le portail et respectent l
   await fermer(calendrier);
 
   await ouvrir({ systeme: 'maison' }, false);
-  await onglet('Accueil');
+  await onglet('Maison');
   await evaluer(`document.querySelector('${maison} [aria-selected="true"]').focus()`);
   await touche('End', 35);
-  await onglet('Appareils');
+  await onglet('Électricité');
   await fermer(maison);
   assert.equal(await evaluer("document.activeElement.dataset.lanceurRecette === 'true' && document.activeElement.dataset.systeme === 'maison'"), true);
   await ouvrir({ systeme: 'maison' });
-  await onglet('Appareils');
+  await onglet('Électricité');
   await fermer(maison);
   await ouvrir({ ongletMaison: 'Lumières' });
-  await onglet('Lumières');
+  await onglet('Maison');
   await fermer(maison);
 
   await evaluer(`(() => {
@@ -105,7 +105,7 @@ test('Calendrier et Maison reprennent leur vue depuis le portail et respectent l
     champ.dispatchEvent(new Event('input'));
     [...document.querySelectorAll('.recherche-action')].find(b => b.querySelector('.recherche-libelle span')?.textContent === 'Maison').click();
   })()`);
-  await onglet('Appareils');
+  await onglet('Électricité');
   await fermer(maison);
 
   await evaluer(`(async () => {
@@ -113,10 +113,10 @@ test('Calendrier et Maison reprennent leur vue depuis le portail et respectent l
     await choisirOuvertureApps('fenetres');
   })()`);
   await ouvrir({ systeme: 'maison' });
-  await onglet('Accueil');
+  await onglet('Maison');
   await evaluer(`document.querySelector('${maison} [aria-selected="true"]').focus()`);
   await touche('End', 35);
-  await onglet('Appareils');
+  await onglet('Électricité');
   await evaluer(`document.querySelector('${maison} [data-commande=reduire]').click()`);
   await attendre("document.querySelector('.dock-fenetre-reduite[aria-label=\"Restaurer Maison\"]') && !document.querySelector('.maison-fenetre[open]')");
 
@@ -124,12 +124,11 @@ test('Calendrier et Maison reprennent leur vue depuis le portail et respectent l
     const { ouvrirMaison } = await import(${JSON.stringify('/app/modules/maison/maison.js' + version)});
     await ouvrirMaison({ piece: 'Pièce fictive supprimée' });
   })()`);
-  await onglet('Lumières');
+  await onglet('Maison');
   assert.equal(await evaluer("Boolean(document.querySelector('.dock-fenetre-reduite[aria-label=\"Restaurer Maison\"]'))"), false);
-  await attendre("document.querySelector('.maison-fenetre button[aria-pressed=true]') && [...document.querySelectorAll('.maison-fenetre button[aria-pressed=true]')].some(b => b.textContent === 'Toutes les pièces')");
   await fermer(maison);
   await ouvrir({ systeme: 'maison' });
-  await onglet('Appareils');
+  await onglet('Maison');
   await fermer(maison);
 
   await evaluer(`(() => {
