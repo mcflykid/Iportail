@@ -656,8 +656,10 @@ async function demarrer() {
   // ouvrirReglages vérifie ensuite la vraie session.
   addEventListener('ouvrir-rubrique-reglages', (e) => {
     const section = e.detail?.section;
-    if (!['journal'].includes(section) || !autoriseAppPrivee()) return;
-    void ouvrirReglages({ page: { section } });
+    if (!['journal', 'conteneurs'].includes(section) || !autoriseAppPrivee()) return;
+    // Accès d’un appareil : la fiche de son widget, sinon la liste.
+    const sous = Object.entries(disposition.widgets).find(([, w]) => w.config?.appareil && w.config.appareil === e.detail.appareil)?.[0];
+    void ouvrirReglages({ page: { section, sous } });
   });
   addEventListener('click', (e) => {
     const bouton = e.target.closest?.('[data-onglet-maison]');

@@ -67,7 +67,7 @@ function carteEtat(titre, etat, detail, pied) {
     etatPuce(etat.libelle, etat.etat), detail ? el('p', { texte: detail }) : null, pied);
 }
 
-// Compteurs de trophées partagés par l’accueil et la vue Trophées : seules les valeurs connues sont affichées.
+// Compteurs de trophées : seules les valeurs connues sont affichées.
 function totalTrophees(t) {
   return t.total !== null ? el('p', { classe: 'ps-total' }, el('b', { texte: nombres.format(t.total) }), ' obtenus') : null;
 }
@@ -80,7 +80,8 @@ function metaux(t) {
 function vueAccueil(m) {
   const jeu = m.jeuActuel ? { titre: m.jeuActuel, imageId: m.pochetteId, role: 'En cours' }
     : m.jeux[0] ? { ...m.jeux[0], role: 'Dernier jeu' } : null;
-  const t = m.trophees;
+  // Présence inconnue d’un compte relié : le plus souvent un accès à renouveler. Le détail des trophées reste dans son onglet.
+  const renouveler = !m.demo && m.compte.etat === 'inconnu' ? el('button', { type: 'button', classe: 'ps-bouton', 'data-renouveler': '', texte: 'Renouveler l’accès' }) : null;
   return [
     el('section', { classe: 'ps-profil' },
       avatar(m.pseudo, m.imageId, 'ps-avatar-grand'),
@@ -93,7 +94,7 @@ function vueAccueil(m) {
     // Compte et console restent deux cartes : l’un ne remplace jamais l’autre.
     el('div', { classe: 'ps-duo', role: 'group', 'aria-label': 'Présence' },
       carteEtat('Compte', m.compte, m.compte.etat === 'inconnu' ? 'Présence du compte non communiquée.' : null,
-        m.derniereConnexion ? el('small', {}, 'Dernière connexion · ', temps(m.derniereConnexion)) : null),
+        [m.derniereConnexion ? el('small', {}, 'Dernière connexion · ', temps(m.derniereConnexion)) : null, renouveler]),
       carteEtat('Console', m.console, m.console.plateforme ? 'Plateforme · ' + m.console.plateforme : null)),
     m.ecart ? el('p', { classe: 'ps-note', role: 'note', texte: m.ecart }) : null,
     jeu ? el('section', { classe: 'ps-carte ps-jeu-actuel' }, jaquette(jeu.titre, jeu.imageId, 'ps-jaquette-moyenne'),
@@ -102,9 +103,6 @@ function vueAccueil(m) {
         jeu.date ? el('small', {}, 'Joué le ', temps(jeu.date, true)) : null))
       : el('p', { classe: 'ps-vide', texte: m.compte.etat === 'en-ligne' ? 'Aucun jeu affiché pour le moment.'
         : 'Aucun jeu en cours.' }),
-    (t.total !== null || METAUX.some(([, c]) => t[c] !== null)) ? el('section', { classe: 'ps-carte ps-resume-trophees' }, el('h3', { texte: 'Trophées' }),
-      totalTrophees(t),
-      metaux(t)) : null,
   ];
 }
 
@@ -225,6 +223,11 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     }
   }
 
+  zone.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-renouveler]')) return;
+    dialogue.close();
+    dispatchEvent(new CustomEvent('ouvrir-rubrique-reglages', { detail: { section: 'conteneurs', appareil: 'playstation' } }));
+  });
   document.body.append(dialogue);
   equiperFenetre(dialogue, dialogue.querySelector('header'), { id: 'playstation', titre: 'PlayStation', systeme: 'playstation', privee: true, source, autorise });
   dialogue.showModal();
