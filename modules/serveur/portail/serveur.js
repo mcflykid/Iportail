@@ -242,6 +242,9 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
   rendre('titre');
   void charger();
   // Le serveur met ses relevés en cache 15 s : une relecture discrète par minute suffit tant que l’app est visible.
-  minuterie = setInterval(() => { if (document.visibilityState === 'visible' && vue === 'ok') void charger({ silencieux: true }); }, 60_000);
+  // Elle continue après un échec passager (« perime ») pour que l’état à jour revienne sans geste.
+  minuterie = setInterval(() => {
+    if (document.visibilityState === 'visible' && (vue === 'ok' || vue === 'perime')) void charger({ silencieux: true });
+  }, 60_000);
   return dialogue;
 }

@@ -227,6 +227,13 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     await evaluer('window.relireServeur()');
     await attendre('!window.disqueAvant.isConnected');
     assert.equal(await evaluer('document.activeElement.dataset.cle'), 'disque-24');
+    // Après un échec passager, la relecture automatique continue et rétablit l’état à jour.
+    scenario = 'erreur';
+    await evaluer('document.querySelector(".srv-actualiser").click()');
+    await attendre('/conservée/.test(document.querySelector(".vm-lecture")?.textContent)');
+    scenario = 'inventaire';
+    await evaluer('window.relireServeur()');
+    await attendre('document.querySelector(".serveur-fenetre").dataset.vue === "ok"');
 
   } finally {
     await navigateur?.fermer?.();
