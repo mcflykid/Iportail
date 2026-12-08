@@ -18,7 +18,7 @@ async function demarrer(env = {}, { avecPartages = false } = {}) {
   const dossier = join(baseTemporaire, 'donnees');
   if (avecPartages) env.FICHIERS_RACINE = mkdtempSync(join(baseTemporaire, 'partages-'));
   const journaux = [];
-  const app = creerApplication({ dossierDonnees: dossier, env, role: 'prive', journal: (m) => journaux.push(m) });
+  const app = creerApplication({ ...(avecPartages ? { modulesActifs: ['fichiers'] } : {}), dossierDonnees: dossier, env, role: 'prive', journal: (m) => journaux.push(m) });
   const base = await ecoute(app.admin);
   const code = /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(journaux.join('\n'))?.[1];
   const fin = () => { app.admin.close(); app.admin.closeAllConnections(); rmSync(baseTemporaire, { recursive: true, force: true }); };

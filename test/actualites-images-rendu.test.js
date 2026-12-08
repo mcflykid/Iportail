@@ -33,7 +33,7 @@ test('les images RSS de contenu s’affichent dans la liste et le lecteur public
   };
   const moteurInitial = creerMoteur({ dossier, ...actualites });
   moteurInitial.abonner([{ url: fluxUrl, titre: 'Journal de test', categorie: '' }]);
-  const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: { DEV: '1' }, journal() {},
+  const app = creerApplication({ modulesActifs: ['actualites'], dossierDonnees: dossier, role: 'tout', env: { DEV: '1' }, journal() {},
     actualites,
   });
   const gererRequete = app.admin.listeners('request')[0];

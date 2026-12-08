@@ -160,12 +160,12 @@ test('l’outil local importe réellement 30 flux et les réexporte sans accès 
 });
 
 test('le dialogue HTTP protège la gestion et l’export et bascule le widget après un abonnement', async (t) => {
-  const { creerApplication } = await import('../server/index.js');
+  const { creerApplication } = await import('./serveur-fixture.mjs');
   const { creerMoteur } = await chargerMoteur();
   const { Duplex } = await import('node:stream');
   const { once } = await import('node:events');
   const dossier = mkdtempSync(join(tmpdir(), 'actualites-http-'));
-  const application = creerApplication({ dossierDonnees: dossier, env: { DEV: '1' }, journal() {},
+  const application = creerApplication({ modulesActifs: ['actualites'], dossierDonnees: dossier, env: { DEV: '1' }, journal() {},
     actualites: { decouvrir: async (url) => ({ url, titre: 'Journal', articles: [] }) } });
   t.after(async () => { await application.supervision.arreter(); rmSync(dossier, { recursive: true, force: true }); });
   const session = application.auth.creerSession();
@@ -228,7 +228,7 @@ test('le dialogue HTTP protège la gestion et l’export et bascule le widget ap
   const vues = (suffixe = '', options) => http(application.admin, '/vues' + suffixe, options);
   assert.equal((await vues('', { connecte: false })).statut, 401);
   assert.equal((await vues('', { ...valide, connecte: false, corps: vue })).statut, 401);
-  const sansMotDePasse = creerApplication({ dossierDonnees: dossier, env: { DEV: '1', AUTH_DESACTIVEE: '1' }, journal() {} });
+  const sansMotDePasse = creerApplication({ modulesActifs: ['actualites'], dossierDonnees: dossier, env: { DEV: '1', AUTH_DESACTIVEE: '1' }, journal() {} });
   t.after(() => sansMotDePasse.supervision.arreter());
   assert.equal((await http(sansMotDePasse.admin, '/vues', { connecte: false })).statut, 401);
   assert.equal((await http(sansMotDePasse.admin, '/vues', { ...valide, connecte: false, csrf: 'essai', corps: vue })).statut, 401);

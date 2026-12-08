@@ -35,7 +35,7 @@ test('le nom provisoire préserve les dossiers et fichiers existants', () => {
 
 test('les routes de Fichiers travaillent sur FICHIERS_RACINE avec une session et le CSRF', async (t) => {
   const [{ creerApplication }, { mkdir, mkdtemp, readFile, rm, writeFile }, { fileURLToPath }, { Readable }] = await Promise.all([
-    import('../server/index.js'), import('node:fs/promises'), import('node:url'), import('node:stream'),
+    import('./serveur-fixture.mjs'), import('node:fs/promises'), import('node:url'), import('node:stream'),
   ]);
   const essais = new URL('../data/runtime/', import.meta.url);
   await mkdir(essais, { recursive: true });
@@ -44,7 +44,7 @@ test('les routes de Fichiers travaillent sur FICHIERS_RACINE avec une session et
   const racine = base + '/fictif';
   await mkdir(racine);
   await writeFile(racine + '/Notes.txt', 'Données fictives');
-  const app = creerApplication({ env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine, DATA_DIR: base + '/etat' }, journal() {} });
+  const app = creerApplication({ modulesActifs: ['fichiers'], dossierDonnees: base + '/etat', env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine, DATA_DIR: base + '/etat' }, journal() {} });
   t.after(async () => { await app.supervision?.arreter(); });
 
   // Routage réel en mémoire, sans port réseau ni serveur en arrière-plan.

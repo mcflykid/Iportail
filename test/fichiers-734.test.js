@@ -153,7 +153,7 @@ test('étiquettes : couleur de liste fermée, stockée dans les données du modu
 });
 
 test('routes : envoi avec conflit, recherche et étiquette exigent session, origine et CSRF', async (t) => {
-  const [{ creerApplication }, { fileURLToPath }] = await Promise.all([import('../server/index.js'), import('node:url')]);
+  const [{ creerApplication }, { fileURLToPath }] = await Promise.all([import('./serveur-fixture.mjs'), import('node:url')]);
   const essais = new URL('../data/runtime/', import.meta.url);
   await mkdir(essais, { recursive: true });
   const base = await mkdtemp(fileURLToPath(new URL('fichiers-734-', essais)));
@@ -161,7 +161,7 @@ test('routes : envoi avec conflit, recherche et étiquette exigent session, orig
   const racine = base + '/fictif';
   await mkdir(racine + '/Dossier', { recursive: true });
   await writeFile(racine + '/Dossier/rapport.txt', 'ancien');
-  const app = creerApplication({ env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine, DATA_DIR: base + '/etat' }, journal() {} });
+  const app = creerApplication({ modulesActifs: ['fichiers'], dossierDonnees: base + '/etat', env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine, DATA_DIR: base + '/etat' }, journal() {} });
   t.after(async () => { await app.supervision?.arreter(); });
   const requete = (chemin, { methode = 'GET', corps, csrf, origine = 'http://127.0.0.1', serveur = app.admin } = {}) => new Promise((resolve, reject) => {
     const tampon = corps === undefined ? [] : [Buffer.from(typeof corps === 'string' ? corps : JSON.stringify(corps))];

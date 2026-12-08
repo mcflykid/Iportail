@@ -41,7 +41,7 @@ async function http(serveur, chemin, { session, origine = 'http://localhost', cs
 
 function installer(t, actualites = {}, env = {}) {
   const dossier = mkdtempSync(join(tmpdir(), 'actualites-import-'));
-  const app = creerApplication({ dossierDonnees: dossier, env: { DEV: '1', ...env }, journal() {}, actualites });
+  const app = creerApplication({ modulesActifs: ['actualites'], dossierDonnees: dossier, env: { DEV: '1', ...env }, journal() {}, actualites });
   t.after(async () => { await app.supervision.arreter(); rmSync(dossier, { recursive: true, force: true }); });
   function connecter() {
     const cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton;

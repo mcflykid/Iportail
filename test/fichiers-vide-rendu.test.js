@@ -15,7 +15,7 @@ const chromium = await chromiumPourTests();
 test('Fichiers sans dossier partagé montre son message sans tiroir ni colonne vide', { skip: !chromium }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'fichiers-vide-rendu-'));
   // Aucun FICHIERS_RACINE : l’état de Fichiers est inactif.
-  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { AUTH_DESACTIVEE: '1' }, journal() {} });
+  const app = creerApplication({ modulesActifs: ['fichiers'], dossierDonnees: dossier, role: 'prive', env: { AUTH_DESACTIVEE: '1' }, journal() {} });
   const gerer = app.admin.listeners('request')[0];
   app.admin.removeListener('request', gerer);
   app.admin.on('request', (req, res) => {

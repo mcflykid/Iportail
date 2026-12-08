@@ -87,7 +87,7 @@ test('la route publique est bornée, filtre les données du moteur et sert uniqu
     { url: 'https://cache.example/rss', titre: 'Source masquée', categorie: 'Categorie-confidentielle' },
   ]);
   moteur.configurerCategorie('Categorie-confidentielle', false);
-  const application = creerApplication({ dossierDonnees: dossier, env: { DEV: '1' }, journal() {}, actualites: options });
+  const application = creerApplication({ modulesActifs: ['actualites'], dossierDonnees: dossier, env: { DEV: '1' }, journal() {}, actualites: options });
   t.after(async () => { application.admin.emit('close'); await application.supervision.arreter(); });
   // Démarrage du moteur par le même événement que l’écoute d’administration.
   Object.defineProperty(application.admin, 'listening', { value: true });
@@ -186,7 +186,7 @@ test('un stockage Actualités défectueux donne un 503 sobre', async (t) => {
   const dossier = mkdtempSync(join(tmpdir(), 'actualites-publiques-erreur-'));
   mkdirSync(join(dossier, 'actualites'));
   writeFileSync(join(dossier, 'actualites', 'actualites.sqlite'), 'base invalide');
-  const app = creerApplication({ dossierDonnees: dossier, env: { DEV: '1' }, journal() {} });
+  const app = creerApplication({ modulesActifs: ['actualites'], dossierDonnees: dossier, env: { DEV: '1' }, journal() {} });
   t.after(async () => { app.admin.emit('close'); await app.supervision.arreter(); rmSync(dossier, { recursive: true, force: true }); });
   app.admin.emit('listening');
   const r = await http(app.publique, '/api/actualites');

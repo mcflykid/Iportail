@@ -40,7 +40,7 @@ async function portailAvecLien(t, lien) {
   const p = creerPartages({ dossierDonnees: donnees, fichiers: creerFichiers({ racine, dossierDonnees: donnees }) });
   const cree = await p.creer(lien);
   await p.attendre();
-  const app = suivre(creerApplication({ dossierDonnees: donnees, role: 'tout', journal() {},
+  const app = suivre(creerApplication({ modulesActifs: ['fichiers'], dossierDonnees: donnees, role: 'tout', journal() {},
     env: { FICHIERS_RACINE: racine, EXIGER_2FA: '0', TRUST_PROXY: '1', PROXY_AUTORISES: '127.0.0.1,::1' },
     sourcesPrivees: { lire: async () => { throw new Error('inattendu'); } } }));
   const pub = await ecouter(app.publique); await ecouter(app.admin);
@@ -81,7 +81,7 @@ test('partage : plafond par lien, tous visiteurs confondus', async (t) => {
 
 test('partage limité : un GET sans « telecharger » compte, une plage aussi ; HEAD reste gratuit', async (t) => {
   const { racine, donnees, suivre } = await dossiers(t);
-  const app = suivre(creerApplication({ dossierDonnees: donnees, env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine },
+  const app = suivre(creerApplication({ modulesActifs: ['fichiers'], dossierDonnees: donnees, env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine },
     sourcesPrivees: { lire: async () => { throw new Error('inattendu'); } }, journal() {} }));
   const [admin, pub] = await Promise.all([ecouter(app.admin), ecouter(app.publique)]);
   const creer = async (corps) => (await fetch(admin + '/admin/api/prive/fichiers/partager', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF': 'essai' }, body: JSON.stringify(corps) })).json();
@@ -109,7 +109,7 @@ test('partage limité : un GET sans « telecharger » compte, une plage aussi ; 
 test('connexion : le plafond global et la limite de l’adresse ne bloquent pas un appareil de confiance', async (t) => {
   const { donnees, suivre } = await dossiers(t);
   const journaux = [];
-  const app = suivre(creerApplication({ dossierDonnees: donnees, role: 'tout', journal: (m) => journaux.push(m),
+  const app = suivre(creerApplication({ modulesActifs: ['fichiers'], dossierDonnees: donnees, role: 'tout', journal: (m) => journaux.push(m),
     env: { EXIGER_2FA: '0', TRUST_PROXY: '1', PROXY_AUTORISES: '127.0.0.1,::1' } }));
   const adm = await ecouter(app.admin); await ecouter(app.publique);
   const MDP = 'un-mot-de-passe-de-test-solide';
