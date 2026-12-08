@@ -450,12 +450,11 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       const i = etat.atelier === undefined ? { nom: 'Imprimante 3D', statut: 'Chargement…', enCours: false, progression: null, restant: '' } : resumeImpression(etat.atelier);
       const detail = i.enCours && i.progression !== null ? `${i.progression} %${i.restant ? ' · reste ' + i.restant : ''}` : i.statut;
       return el('button', { type: 'button', classe: `cc-tuile cc-${taille} cc-imprimante`, 'data-tuile': 'imprimante', 'data-etat': i.enCours ? 'en-cours' : 'repos',
-        'aria-label': `${i.nom}, ${i.statut.toLowerCase()}${i.enCours && i.progression !== null ? `, ${i.progression} %` : ''}${i.restant ? ', reste ' + i.restant : ''}. Lecture seule. Ouvrir l’Atelier 3D`,
+        'aria-label': `${i.nom}, ${i.statut.toLowerCase()}${i.enCours && i.progression !== null ? `, ${i.progression} %` : ''}${i.restant ? ', reste ' + i.restant : ''}. Ouvrir l’Atelier 3D`,
         onclick: () => { fermer(); ouvrirApp('atelier3d')(); } },
       el('span', { classe: 'cc-pastille' }, icone('imprimante')),
       el('span', { classe: 'cc-textes' }, el('strong', { texte: i.nom }), el('small', { texte: detail }),
-        i.progression === null ? null : el('progress', { classe: 'cc-progression', max: '100', value: String(i.progression), 'aria-hidden': 'true' })),
-      el('span', { classe: 'cc-lecture-seule', 'aria-hidden': 'true', texte: 'Lecture seule' }));
+        i.progression === null ? null : el('progress', { classe: 'cc-progression', max: '100', value: String(i.progression), 'aria-hidden': 'true' })));
     }
 
     function dessiner() {

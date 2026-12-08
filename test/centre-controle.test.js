@@ -120,6 +120,8 @@ test('le centre de contrôle n’invente aucune route de redémarrage (tuile Con
   assert.doesNotMatch(source, /data-tuile['"]?: ?['"]privees|basculerPrivees/);
   // Étape 1c : Lecture en cours en affichage seul, Imprimante 3D en lecture seule (décision du propriétaire).
   assert.doesNotMatch(source, /telecommande|atelier3d\/commandes|atelier3d\/pilotage/);
+  // La tuile reste en lecture sans l'afficher : badge retiré à la demande du propriétaire.
+  assert.doesNotMatch(source + lire('web/public/centre-controle.css'), /cc-lecture-seule|Lecture seule/);
   // Étape 2 : plus de tuile ni de pastille de notifications dans le Centre de contrôle.
   assert.doesNotMatch(source, /'notifications'|badge-notifications|ouvrirNotifications/);
   assert.doesNotMatch(source, /\.style\./);

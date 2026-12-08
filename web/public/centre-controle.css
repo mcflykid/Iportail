@@ -184,16 +184,10 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
 .cc-lecture .cc-progression { align-self: end; }
 
 /* Imprimante 3D 2×1 : lecture seule, toucher = ouvrir l’Atelier 3D. */
-.cc-imprimante { padding-top: calc(var(--espace-3) + 8px); }
 .cc-imprimante .cc-textes { flex: 1; }
 .cc-imprimante .cc-progression { margin-top: var(--espace-1); height: 5px; }
 .cc-imprimante .cc-progression::-webkit-progress-value { background: var(--attention-vif); }
 .cc-imprimante .cc-progression::-moz-progress-bar { background: var(--attention-vif); }
-.cc-lecture-seule {
-  position: absolute; top: var(--espace-1); right: var(--espace-3); padding: 0 var(--espace-1);
-  border: var(--filet) solid currentColor; border-radius: var(--espace-1);
-  font-size: 10.5px; font-weight: 650; line-height: 16px; color: var(--texte-secondaire);
-}
 
 #centre-controle :is(button, [tabindex="0"]):focus-visible { outline: var(--focus-largeur) solid var(--focus); outline-offset: var(--focus-decalage); }
 @media (hover: hover) {
@@ -230,8 +224,6 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
   .cc-rond { width: 38px; height: 38px; }
   /* Le téléphone peut défiler : un nom long passe à la ligne au lieu d’être coupé. */
   .cc-tuile :is(strong, small) { white-space: normal; overflow-wrap: break-word; }
-  /* L'étiquette « Lecture seule » garde sa ligne au-dessus du nom, qui peut passer à la ligne. */
-  .cc-imprimante { padding-top: calc(var(--espace-2) + 20px); }
 }
 
 /* Préférences d’accessibilité : verre remplacé par un fond plein, mouvements retirés. */
