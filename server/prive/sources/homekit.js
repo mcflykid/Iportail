@@ -161,7 +161,7 @@ async function ecrireFichierPrive(chemin, contenu) {
 
 export function creerPontHomekit({ env = process.env, coffre, dossierDonnees, cameras, journal = () => {},
   lancer = spawn, binaire = '/usr/local/bin/go2rtc-portail', portRtsp = 1988, maintenant = Date.now,
-  epingler = lancer === spawn, minuteurs = globalThis, existe = existsSync, diagnostiquer = diagnosticReseauHomekit } = {}) {
+  epingler = lancer === spawn ? epinglerDestination : null, minuteurs = globalThis, existe = existsSync, diagnostiquer = diagnosticReseauHomekit } = {}) {
   let reseau;
   try { reseau = reglagesReseauHomekit(env); }
   catch { journal('[homekit] Réglage HOMEKIT_ADRESSE ou ports invalides : Apple Maison désactivé.'); return null; }
@@ -191,7 +191,11 @@ export function creerPontHomekit({ env = process.env, coffre, dossierDonnees, ca
   async function synchroniser() {
     const texte = await lireFichierPrive(fichierGo2rtc);
     if (texte === null) return;
-    const lus = lireAppairages(texte);
+    let lus;
+    // go2rtc réécrit ce fichier sans écriture atomique : un arrêt forcé peut le laisser tronqué. Le dernier état
+    // connu est alors conservé, et la réécriture qui suit répare le fichier au lieu de bloquer le pont.
+    try { lus = lireAppairages(texte); }
+    catch { noter('[homekit] Fichier des appairages illisible : dernier état connu conservé.'); return; }
     for (const nom of etat.actives) if (Object.hasOwn(lus, nom)) etat.appairages[nom] = lus[nom];
   }
 
@@ -235,16 +239,17 @@ export function creerPontHomekit({ env = process.env, coffre, dossierDonnees, ca
   async function lancerEnfant() {
     const disponibles = sources();
     const actives = etat.actives.filter((nom) => disponibles[nom] && identite(nom));
-    if (ferme || !actives.length) return;
+    if (ferme || !actives.length) return [];
     alerteReseau = diagnostiquer(reseau.adresse);
     if (alerteReseau) noter(MESSAGES_RESEAU[alerteReseau]);
     // Sans l'adresse, go2rtc ne pourrait pas écouter : rien n'est lancé.
-    if (alerteReseau === 'adresse-absente') return;
+    if (alerteReseau === 'adresse-absente') return [];
     const cibles = {};
     for (const nom of actives) {
       const url = new URL(disponibles[nom]);
       if (epingler) {
-        const pin = await epinglerDestination(url, { localeSeulement: true });
+        // L'adresse vérifiée est celle écrite dans la configuration de go2rtc (adresseRtsp ne fait que valider).
+        const pin = await epingler(url, { localeSeulement: true });
         if (url.protocol === 'rtsp:') url.hostname = pin.family === 6 ? `[${pin.address}]` : pin.address;
       }
       cibles[nom] = url.href;
@@ -275,6 +280,7 @@ export function creerPontHomekit({ env = process.env, coffre, dossierDonnees, ca
     courant.once('error', surArret);
     courant.once('exit', surArret);
     await once(courant, 'spawn');
+    return actives;
   }
 
   function enchainer(travail) {
@@ -356,7 +362,10 @@ export function creerPontHomekit({ env = process.env, coffre, dossierDonnees, ca
         }, 2000);
         fenetre.minuteur.unref?.();
         fenetre.surveillance.unref?.();
-        await lancerEnfant();
+        // Pas de code affiché si le pont ne sert pas cette caméra (adresse absente, source retirée entre-temps).
+        let lancees = [];
+        try { lancees = await lancerEnfant(); } finally { if (!lancees.includes(nom)) fermerFenetre(); }
+        if (!lancees.includes(nom)) throw refus(503);
         const charge = chargeAppairage(code, nom);
         return { code: codeAffiche(code), charge, qr: codeQr(charge), expire: fenetre.expire };
       });

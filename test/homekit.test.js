@@ -66,11 +66,15 @@ test('réglage réseau : désactivé par défaut, adresse LAN privée et ports d
   assert.equal(reglagesReseauHomekit({}), null);
   assert.equal(reglagesReseauHomekit({ HOMEKIT_ADRESSE: '  ' }), null);
   assert.deepEqual(reglagesReseauHomekit(RESEAU), { adresse: '192.168.42.60', hap: 51826, srtp: 51827 });
-  for (const adresse of ['8.8.8.8', '127.0.0.1', '0.0.0.0', '192.168.1', '010.0.0.2', 'nas.local', '::1', '172.32.0.1']) {
+  for (const adresse of ['8.8.8.8', '127.0.0.1', '0.0.0.0', '192.168.1', '010.0.0.2', '192.168.42.256', 'nas.local', '::1', '172.32.0.1']) {
     assert.throws(() => reglagesReseauHomekit({ HOMEKIT_ADRESSE: adresse }), { statut: 503 }, adresse);
   }
   assert.throws(() => reglagesReseauHomekit({ ...RESEAU, HOMEKIT_PORT: '80' }), { statut: 503 });
   assert.throws(() => reglagesReseauHomekit({ ...RESEAU, HOMEKIT_PORT: '51900', HOMEKIT_PORT_SRTP: '51900' }), { statut: 503 });
+  // Chaque port garde sa propre valeur par défaut : aucun n'est dérivé de l'autre.
+  assert.deepEqual(reglagesReseauHomekit({ ...RESEAU, HOMEKIT_PORT: '51828' }), { adresse: '192.168.42.60', hap: 51828, srtp: 51827 });
+  assert.deepEqual(reglagesReseauHomekit({ ...RESEAU, HOMEKIT_PORT_SRTP: '51830' }), { adresse: '192.168.42.60', hap: 51826, srtp: 51830 });
+  assert.throws(() => reglagesReseauHomekit({ ...RESEAU, HOMEKIT_PORT: '51827' }), { statut: 503 }, 'collision avec le port vidéo par défaut');
 });
 
 test('identité : code fort à 8 chiffres, jamais un code refusé par HomeKit', () => {
@@ -92,8 +96,14 @@ test('charge X-HM : catégorie caméra, appairage IP, code et identifiant de go2
   assert.match(charge, /^X-HM:\/\/[0-9A-Z]{9}[0-9A-F]{4}$/);
   const valeur = BigInt(parseInt(charge.slice(7, 16), 36));
   assert.equal(Number(valeur & 0x7ffffffn), 51808582);
+  // Même disposition que GenerateSetupURI de go2rtc et que la spécification HAP : code sur 27 bits,
+  // drapeau de transport IP (2) sur 4 bits à partir du bit 27, catégorie (17, caméra) sur 8 bits à partir du bit 31.
   assert.equal(Number((valeur >> 27n) & 0xfn), 2);
   assert.equal(Number((valeur >> 31n) & 0xffn), 17);
+  for (const code of ['00000001', '99999998', nouvelleIdentite().code]) {
+    const autre = BigInt(parseInt(chargeAppairage(code, 'entree').slice(7, 16), 36));
+    assert.equal(autre, (17n << 31n) | (2n << 27n) | BigInt(Number(code)), code);
+  }
   const qr = codeQr(charge);
   assert.equal(qr.length, 21, 'version 1 du code QR');
   assert.ok(qr.every((ligne) => /^[01]{21}$/.test(ligne)));
@@ -210,6 +220,40 @@ test('pont HomeKit : interrupteur, fichiers privés, fenêtre d’appairage et r
   await pont.arreter();
   assert.ok(messages.every((m) => ![identite.code, nouvelle.code, 'mot-fictif', '192.168.42.20'].some((s) => m.includes(s))));
   temps += 1;
+});
+
+test('pont HomeKit : adresse épinglée transmise à go2rtc, pas de code sans pont, fichier tronqué toléré', async (t) => {
+  const dossierDonnees = await dossierTemporaire(t);
+  const { lancer, lancements, dernier } = fauxLanceur();
+  const messages = [];
+  let alerte = null;
+  const epinglages = [];
+  const epingler = async (url) => { epinglages.push(url.hostname); return { address: '192.168.42.21', family: 4 }; };
+  const pont = creerPontHomekit({ env: { ...RESEAU, CAMERA_CHAMBRE_RTSP: 'rtsp://camera-fictive.example:554/flux' }, coffre: coffreMemoire(),
+    dossierDonnees, cameras: () => ['chambre'], journal: (m) => messages.push(m), lancer, minuteurs: minuteursManuels(),
+    existe: () => true, epingler, diagnostiquer: () => alerte });
+  t.after(() => pont.arreter());
+  await pont.demarrer();
+  await pont.activer('chambre', true);
+  // La destination vérifiée est exactement celle que go2rtc connectera.
+  assert.deepEqual(epinglages, ['camera-fictive.example']);
+  const flux = JSON.parse(await readFile(join(dernier().options.cwd, 'flux.json'), 'utf8'));
+  assert.equal(flux.streams.chambre[0], 'rtsp://192.168.42.21:554/flux');
+
+  // Adresse HomeKit absente : rien n'écoute, donc aucun code d'ajout n'est montré et la fenêtre reste fermée.
+  alerte = 'adresse-absente';
+  const avant = lancements.length;
+  await assert.rejects(pont.ouvrirAppairage('chambre'), { statut: 503 });
+  assert.equal(lancements.length, avant);
+  assert.equal((await pont.etat()).cameras[0].appairageJusqua, null);
+
+  // go2rtc tué pendant l'écriture de ses appairages : le pont repart avec le dernier état connu et répare le fichier.
+  alerte = null;
+  const yaml = join(dossierDonnees, 'modules', 'maison', 'homekit', 'go2rtc.yaml');
+  await writeFile(yaml, 'homekit:\n  chambre:\n    pairings:\n      - client_id=tronq');
+  await pont.activer('chambre', true);
+  assert.ok(messages.some((m) => m.includes('illisible')));
+  assert.deepEqual(lireAppairages(await readFile(yaml, 'utf8')), { chambre: [] });
 });
 
 test('pont HomeKit : absent sans adresse, sans binaire ou avec un réglage invalide', async (t) => {
