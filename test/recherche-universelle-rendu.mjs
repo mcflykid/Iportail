@@ -46,7 +46,7 @@ try {
             const page = await contexte.newPage();
             page.setDefaultTimeout(8000);
             const appelsContenus = [];
-            page.on('request', (r) => { if (r.url().includes('/api/recherche')) appelsContenus.push(r.method() + ' ' + r.url()); });
+            page.on('request', (r) => { if (/\/api\/(prive\/)?recherche/.test(r.url())) appelsContenus.push(r.method() + ' ' + r.url()); });
             await page.goto(origine + '/');
             await page.waitForFunction(() => document.body.classList.contains('pret'));
             const dialogue = page.getByRole('dialog', { name: 'Recherche rapide' });
@@ -90,6 +90,25 @@ try {
             const nombreAnnonce = Number((await dialogue.locator('.recherche-annonce').textContent()).match(/\d+/)[0]);
             const nombreOptions = await dialogue.locator('[role=option]:not(.recherche-plus):not(.recherche-plus-resultats)').count();
             assert.equal(nombreAnnonce, nombreOptions, cas + ' : le nombre annoncé correspond aux options');
+            // 3 bis. Contenus privés : la route privée n’est appelée qu’avec une vraie session ; réponse fictive d’un service suivi.
+            const appelsPrives = [];
+            page.on('request', (r) => { if (r.url().includes('/admin/api/prive/recherche')) appelsPrives.push(r.method()); });
+            await page.route('**/admin/api/prive/recherche*', (route) => route.fulfill({ contentType: 'application/json',
+              body: JSON.stringify({ resultats: [{ module: 'serveur', type: 'Service', titre: 'Plex', detail: 'Disponible', lien: null, cible: 'plex' }] }) }));
+            await champ.fill('plex');
+            if (avecSession) {
+              const service = dialogue.getByRole('option', { name: /Plex.*Service/ });
+              await service.waitFor();
+              assert.deepEqual(appelsPrives.filter((m) => m !== 'GET'), [], cas + ' : route privée en GET seulement');
+              assert.match(await dialogue.locator('[role=group][aria-label=Services]').textContent(), /Disponible/);
+              await page.unroute('**/admin/api/prive/recherche*');
+              await champ.fill('ciel');
+              await article.waitFor();
+            } else {
+              await page.waitForTimeout(500);
+              assert.equal(appelsPrives.length, 0, cas + ' : aucun appel à la route privée sans session');
+              assert.equal(await dialogue.getByRole('option', { name: /Service/ }).count(), 0, cas + ' : aucun service sans session');
+            }
             // 4. Clavier : flèches (focus dans le champ), Échap, retour du focus.
             await champ.fill('a');
             const options = dialogue.getByRole('option');

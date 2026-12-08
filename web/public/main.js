@@ -519,6 +519,7 @@ async function demarrer() {
     if (synchronisationDemandee) void synchroniserVerrou();
   });
   recherche = installerRecherche({ lire: () => ({ disposition: dispositionVisible(), session: deverrouille, privees,
+      contenusPrives: autoriseFiche(), ouvrirService: (id, source) => ouvrirEtatService(id, { source }),
       ouvrirReglages: (section, sous) => ouvrirReglages({ page: { section, sous } }) }),
     autorisee: () => !verrouillageEnCours && !enEdition && $('connexion').hidden && !document.querySelector('dialog[open]') });
   $('ouvrir-recherche').addEventListener('click', recherche.ouvrir);

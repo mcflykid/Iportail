@@ -49,7 +49,7 @@ import paquet from '../package.json' with { type: 'json' };
 import donneesDefaut from '../data/disposition.defaut.json' with { type: 'json' };
 import { PAS } from './supervision/stockage.js';
 import { mesureDemo } from './supervision/demo.js';
-import { creerRechercheContenus, fournisseursDeclares, requeteValide } from './recherche-contenus.js';
+import { creerReponseRecherche } from './recherche-routes.js';
 import { creerCacheVitrine, presenterVitrine, trouverWidgetVitrine } from './vitrine.js';
 
 const charger = createRequire(import.meta.url);
@@ -728,19 +728,7 @@ export function creerApplication(opts = {}) {
     return { ...projectionPublique(disposition, new Set(modulesActifs)), modulesActifs };
   }
 
-  // Registre des fournisseurs de la recherche universelle, par ID de module : seules les données déjà servies par la route
-  // publique de l’app sont lues. Ajouter ici le fournisseur d’un module qui déclare `recherche` dans son manifeste.
-  const fournisseursRecherche = {
-    actualites: (type) => ({ module: 'actualites', type, async chercher(requete) {
-      const publication = await import('./actualites/publication.js');
-      const service = await ouvrirActualites();
-      const recherche = publication.recherchePublication(new URLSearchParams({ recherche: requete }));
-      const donnees = service ? await service.moteur.publication.lister(true, recherche)
-        : publication.chercherPublication(publication.applicationDemo, recherche);
-      return donnees.articles.map((a) => ({ titre: a.titre, detail: a.source, lien: a.lien }));
-    } }),
-  };
-  const rechercheSignalee = new Set();
+  const repondreRecherche = creerReponseRecherche({ modules, journal, repondreJson, repondreErreur, ouvrirActualites, suiviServices });
 
   async function apiPublique(req, res, chemin, parametres) {
     const lien = /^\/api\/partage\/([A-Za-z0-9_-]{22})\/(info|acces|liste|fichier|zip)$/.exec(chemin);
@@ -754,12 +742,7 @@ export function creerApplication(opts = {}) {
     }
     if (chemin === '/api/modules') return repondreJson(res, 200, { modules: applicationsPubliques() }, { 'Cache-Control': 'no-store' });
     // Recherche universelle (#743) : contenus publics des apps qui déclarent `recherche` dans leur manifeste, sans session.
-    if (chemin === '/api/recherche') {
-      const requete = requeteValide(parametres.get('q'));
-      if (!requete) return repondreErreur(res, 400);
-      const fournisseurs = fournisseursDeclares(modules, fournisseursRecherche, journal, rechercheSignalee);
-      return repondreJson(res, 200, await creerRechercheContenus({ fournisseurs })(requete), { 'Cache-Control': 'no-store' });
-    }
+    if (chemin === '/api/recherche') return repondreRecherche(res, parametres.get('q'));
     if (chemin === '/api/disposition') {
       return repondreJson(res, 200, dispositionPublique(stockage.lire()), { 'Cache-Control': 'no-store' });
     }
@@ -1009,7 +992,7 @@ export function creerApplication(opts = {}) {
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
     const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
-    const sessionObligatoire = suggestionsDocker || routeDecouverte || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|maison\/homekit|reseau|catalogue-apps|(?:freebox|xbox)\/autoriser|hue\/appairer|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = suggestionsDocker || routeDecouverte || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|maison\/homekit|recherche|reseau|catalogue-apps|(?:freebox|xbox)\/autoriser|hue\/appairer|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
     if (!exceptionVerrou && sessionReelle) suivreReponsePrivee(req, res, sessionReelle);
@@ -1045,6 +1028,7 @@ export function creerApplication(opts = {}) {
         return res.end(req.method === 'HEAD' ? undefined : image.octets);
       } catch { return repondreErreur(res, 404); }
     }
+    if (chemin === '/admin/api/prive/recherche') return !sessionReelle ? repondreErreur(res, 401) : ecriture ? repondreErreur(res, 405) : repondreRecherche(res, parametres.get('q'), { prive: true });
     const listeMedia = /^\/admin\/api\/prive\/medias\/(recents|livres)$/.exec(chemin);
     const imageMedia = /^\/admin\/api\/prive\/medias\/image\/([a-f0-9]{24})$/.exec(chemin);
     if (listeMedia || imageMedia) {
