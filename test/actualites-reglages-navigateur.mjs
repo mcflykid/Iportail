@@ -459,6 +459,9 @@ try {
       await expect(favori).toHaveAttribute('aria-pressed', 'false');
       await lecteur.getByRole('button', { name: 'Marquer non lu' }).click();
       await expect(lecteur.getByRole('button', { name: 'Marquer lu' })).toBeVisible();
+      // Pendant la lecture, « Retour » est la seule sortie en étroit : les rubriques se rouvrent depuis la liste.
+      await lecteur.getByRole('button', { name: 'Retour aux articles' }).click();
+      await expect(article).toBeVisible();
       await rubriques();
       await app.getByRole('navigation').getByRole('button', { name: 'Suivi' }).click();
       const gestionApp = app.locator('.actualites-reglages');
