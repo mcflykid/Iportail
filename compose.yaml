@@ -1,18 +1,39 @@
-# Iportail : copiez ce fichier dans un dossier dédié, puis lancez docker compose up -d.
-# Ouvrez http://localhost:8081/admin/ sur l’hôte Docker et suivez l’assistant (code d’installation : docker compose logs).
-# Un seul conteneur. La socket Docker n’y est lue que par un processus séparé, sous un autre compte (server/superviseur.js).
-# Options avancées (HTTPS, réseau existant, mesures de l’hôte, Fichiers) : une ligne dans .env, voir iportail.env.exemple.
-# Ne modifiez pas ce fichier : il change à chaque version.
+# Iportail : votre portail personnel, en un seul conteneur Docker.
+# Copiez ce fichier dans un dossier dédié puis lancez « docker compose up -d » : aucune variable n’est obligatoire.
+# Variables : .env (options, modèle iportail.env.exemple) et iportail.env (réglages du portail, facultatif).
+# Lecture : une bannière « Rôle / Remarques » par service, puis des blocs de réglages commentés. Il change à chaque version : ne le modifiez pas.
 
 services:
+  # =============================================================================
+  # PORTAIL — le site web d’Iportail : accueil, apps et administration
+  # =============================================================================
+  # Rôle :
+  # - affiche votre accueil (widgets, raccourcis) et les apps intégrées ;
+  # - protège l’administration par un compte et un second facteur (code à 6 chiffres) ;
+  # - affiche l’état des conteneurs Docker du serveur, en lecture seule.
+  #
+  # Remarques :
+  # - première visite : http://localhost:8081/admin/ sur la machine qui exécute Docker,
+  #   avec le code d’installation affiché par « docker compose logs portail » ;
+  # - le port n’est ouvert que sur cette machine ; pour un accès à distance, utilisez l’option domaine HTTPS ;
+  # - tout ce que vous créez reste dans le volume « donnees-portail » : sauvegardez-le.
   portail:
-    restart: unless-stopped
+    # Version précise, pour que la mise à jour reste votre décision.
     image: ghcr.io/mcflykid/iportail:0.2.42
+    # Petit processus de démarrage qui relaie les arrêts et nettoie les processus terminés.
     init: true
-    # Démarre en root avec SETUID et SETGID seulement : le superviseur lance le portail (compte 1000) et le lecteur
-    # de Docker (compte 1001), qui perdent ces deux capacités en changeant de compte.
+
+    # Mémoire maximale du conteneur : un portail qui s’emballe ne bloque pas le serveur.
+    mem_limit: ${PORTAIL_MEM_LIMIT:-512m}
+
+    # Démarre en root avec SETUID et SETGID seulement, le temps de lancer deux processus sous deux comptes :
+    # le portail (compte 1000), exposé sur le Web, et le lecteur de Docker (compte 1001), seul à accéder à Docker.
+    # En changeant de compte, tous deux perdent ces deux droits.
     user: "0:0"
+    # Le contenu de l’image ne peut pas être modifié pendant l’exécution.
     read_only: true
+    # Retire tous les pouvoirs spéciaux de Linux, puis ne rend que les deux nécessaires au changement de compte.
+    # « no-new-privileges » : aucun programme ne peut ensuite gagner de nouveaux droits.
     cap_drop:
       - ALL
     cap_add:
@@ -20,32 +41,65 @@ services:
       - SETGID
     security_opt:
       - no-new-privileges:true
+    # Seuls espaces temporaires inscriptibles, en mémoire et de taille limitée.
     tmpfs:
       - /tmp:size=256m
+      # Passage entre le lecteur de Docker (1001) et le portail, via le groupe 1002.
       - /run/iportail-docker:size=1m,uid=1001,gid=1002,mode=0750
-    mem_limit: ${PORTAIL_MEM_LIMIT:-512m}
-    env_file:
-      - path: ./iportail.env
-        required: false
+
+    # Redémarre seul après un incident ou un redémarrage du serveur.
+    restart: unless-stopped
+
+    # Journaux bornés à 100 Mo (5 fichiers de 20 Mo) : ce conteneur remplace plusieurs outils et écrit donc davantage ;
+    # on garde assez d’historique pour comprendre un incident, sans remplir le disque. Lecture : « docker compose logs ».
+    logging:
+      driver: local
+      options:
+        max-size: "20m"
+        max-file: "5"
+
     ports:
+      # 127.0.0.1 : joignable uniquement depuis la machine elle-même, pas depuis le réseau.
       - "127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}:8081"
-    environment:
-      ROLE: unique
-      NODE_ENV: production
-      DATA_DIR: /donnees
-      PORT_ADMIN: "8081"
-      HOTES_ADMIN: "localhost:${PORTAIL_PORT_ADMIN:-8081},127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}"
-      EXIGER_2FA: "1"
-      ATELIER3D_COMMANDES: ${ATELIER3D_COMMANDES:-0}
+
     volumes:
+      # Vos données : comptes, réglages, secrets des intégrations.
       - donnees-portail:/donnees
-      # Lecture de Docker, facultative : retirez ces lignes pour s’en passer.
+      # Lecture de Docker, facultative : retirez ces lignes pour vous en passer.
+      # Cet accès donne le contrôle du serveur : seul le compte 1001 peut l’ouvrir, et il ne transmet
+      # au portail que quelques lectures filtrées. « read_only » ne suffirait pas à lui seul.
       - type: bind
         source: /var/run/docker.sock
         target: /iportail-moteur/docker.sock
         read_only: true
         bind:
           create_host_path: false
+
+    # Fichier facultatif de réglages supplémentaires, à garder privé.
+    env_file:
+      - path: ./iportail.env
+        required: false
+    environment:
+      # Un seul conteneur sert la page publique et l’administration.
+      ROLE: unique
+      NODE_ENV: production
+      DATA_DIR: /donnees
+      PORT_ADMIN: "8081"
+      # Noms acceptés dans la barre d’adresse : toute autre adresse est refusée.
+      HOTES_ADMIN: "localhost:${PORTAIL_PORT_ADMIN:-8081},127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}"
+      # Second facteur obligatoire pour le compte administrateur.
+      EXIGER_2FA: "1"
+      # 0 : l’app Atelier 3D observe l’imprimante sans la commander.
+      ATELIER3D_COMMANDES: ${ATELIER3D_COMMANDES:-0}
+
+    # Vérifie que le portail (et le lecteur de Docker) répondent. Même contrôle que celui inclus dans l’image ;
+    # l’état se lit avec « docker compose ps ». Un état « unhealthy » ne redémarre pas le conteneur à lui seul.
+    healthcheck:
+      test: ["CMD", "node", "server/sante.js"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 volumes:
   donnees-portail:

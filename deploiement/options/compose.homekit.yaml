@@ -1,12 +1,18 @@
-# Option Apple Maison (HomeKit) : le conteneur reçoit une adresse propre sur le réseau de la maison (macvlan),
-# nécessaire à l’annonce Bonjour et à l’appairage depuis l’iPhone. Activée par IPORTAIL_HOMEKIT_ADRESSE dans .env.
-# Guide : docs/apple-maison.md. Aucun service ajouté : le service portail garde son restart: unless-stopped.
+# Option « Apple Maison (HomeKit) » : vos caméras dans l’app Maison de l’iPhone.
+# Activation : IPORTAIL_HOMEKIT_ADRESSE et IPORTAIL_HOMEKIT_SOUS_RESEAU dans .env (modèle iportail.env.exemple).
+# Ce fichier complète compose.yaml : seuls les réglages ajoutés y figurent. Guide : docs/apple-maison.md.
+
 services:
+  # =============================================================================
+  # PORTAIL — adresse propre sur le réseau de la maison
+  # =============================================================================
+  # Rôle :
+  # - le conteneur reçoit sa propre adresse (macvlan), nécessaire à l’annonce Bonjour et à l’appairage.
+  #
+  # Remarques :
+  # - serveur Linux uniquement ; réservez une adresse libre, hors de la plage DHCP de votre box ;
+  # - aucun service ajouté : le portail garde son « restart: unless-stopped ».
   portail:
-    environment:
-      HOMEKIT_ADRESSE: ${IPORTAIL_HOMEKIT_ADRESSE:?Renseigner l’adresse libre réservée au pont HomeKit}
-      HOMEKIT_PORT: ${IPORTAIL_HOMEKIT_PORT:-51826}
-      HOMEKIT_PORT_SRTP: ${IPORTAIL_HOMEKIT_PORT_SRTP:-51827}
     # Le réseau default reste listé : la route par défaut du conteneur reste sur le réseau Docker habituel.
     # Pas de gw_priority, que Synology Container Manager ne connaît pas.
     networks:
@@ -14,6 +20,13 @@ services:
       homekit:
         ipv4_address: ${IPORTAIL_HOMEKIT_ADRESSE:?Renseigner l’adresse libre réservée au pont HomeKit}
 
+    environment:
+      HOMEKIT_ADRESSE: ${IPORTAIL_HOMEKIT_ADRESSE:?Renseigner l’adresse libre réservée au pont HomeKit}
+      # Ports du pont : appairage et commandes, puis vidéo chiffrée.
+      HOMEKIT_PORT: ${IPORTAIL_HOMEKIT_PORT:-51826}
+      HOMEKIT_PORT_SRTP: ${IPORTAIL_HOMEKIT_PORT_SRTP:-51827}
+
+# Réseau de la maison, relié à la carte réseau du serveur (eth0 par défaut).
 networks:
   homekit:
     driver: macvlan

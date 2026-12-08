@@ -1,17 +1,32 @@
+# Option « mesures de l’hôte » : processeur, mémoire, réseau, disques et températures du serveur Linux.
+# Activation : IPORTAIL_MESURES_HOTE=1 dans .env (modèle iportail.env.exemple).
+# Ce fichier complète compose.yaml : seuls les réglages ajoutés y figurent.
+
 services:
+  # =============================================================================
+  # PORTAIL — lecture des mesures du serveur
+  # =============================================================================
+  # Rôle :
+  # - alimente les widgets de supervision avec les chiffres de la machine hôte.
+  #
+  # Remarques :
+  # - hôte Docker Linux uniquement ;
+  # - chaque source est montée seule et en lecture seule (« :ro ») : rien n’est modifiable.
   portail:
-    # Mesures d’un hôte Docker Linux. Chaque source est montée en lecture seule.
-    environment:
-      SUPERVISION_ACTIVE: "1"
-      SUPERVISION_RACINE: /lecture/supervision
-      DISQUES_SYS: /lecture/sys
     volumes:
+      # Processeur, mémoire, réseau, activité des disques, durée de fonctionnement et charge.
       - /proc/stat:/lecture/supervision/proc/stat:ro
       - /proc/meminfo:/lecture/supervision/proc/meminfo:ro
       - /proc/1/net/dev:/lecture/supervision/proc/net/dev:ro
       - /proc/diskstats:/lecture/supervision/proc/diskstats:ro
       - /proc/uptime:/lecture/supervision/proc/uptime:ro
       - /proc/loadavg:/lecture/supervision/proc/loadavg:ro
+      # Liste des disques et capteurs de température.
       - /sys/block:/lecture/sys/block:ro
       - /sys/class/hwmon:/lecture/sys/class/hwmon:ro
       - /sys/devices:/lecture/sys/devices:ro
+
+    environment:
+      SUPERVISION_ACTIVE: "1"
+      SUPERVISION_RACINE: /lecture/supervision
+      DISQUES_SYS: /lecture/sys

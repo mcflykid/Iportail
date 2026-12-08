@@ -1,10 +1,25 @@
+# Option « Fichiers » : l’app Fichiers donne accès à un dossier de votre serveur.
+# Activation : IPORTAIL_DOSSIER_FICHIERS=<chemin absolu d’un dossier existant> dans .env (modèle iportail.env.exemple).
+# Ce fichier complète compose.yaml : seuls les réglages ajoutés y figurent.
+
 services:
+  # =============================================================================
+  # PORTAIL — accès à un dossier partagé
+  # =============================================================================
+  # Rôle :
+  # - permet à l’app Fichiers de lire et de modifier le contenu de ce dossier.
+  #
+  # Remarques :
+  # - choisissez un dossier dédié : jamais la racine du serveur ni le dossier des données d’Iportail ;
+  # - le compte 1000 doit avoir le droit de lire et d’écrire dans ce dossier.
   portail:
-    environment:
-      FICHIERS_RACINE: /fichiers
     volumes:
+      # Le dossier doit déjà exister : Docker ne le crée pas à votre place (évite une faute de frappe silencieuse).
       - type: bind
         source: ${IPORTAIL_DOSSIER_FICHIERS:?Renseigner le chemin du dossier partagé dans .env}
         target: /fichiers
         bind:
           create_host_path: false
+
+    environment:
+      FICHIERS_RACINE: /fichiers
