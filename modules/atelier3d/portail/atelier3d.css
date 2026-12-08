@@ -977,7 +977,10 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   overflow-x: auto;
   scrollbar-width: none;
   border-radius: var(--rayon-pilule);
-  /* Verre d’iPadOS 26 : jetons du socle, aplat opaque sans flou ou en transparence réduite (jetons.css). */
+}
+/* Verre d’iPadOS 26 des commandes et de la navigation : jetons du socle, aplat opaque sans flou ou en transparence
+   réduite (jetons.css). Une seule classe, à remplacer par celle du jeu de verre commun quand il existera. */
+.atelier3d-verre {
   background: var(--commande-verre);
   -webkit-backdrop-filter: var(--verre-commande);
   backdrop-filter: var(--verre-commande);
