@@ -41,7 +41,23 @@ async function verifierFermeture(page, moteur, tactile) {
   const icone = page.getByRole('button', { name: 'Ouvrir Maison' });
   const ouvrir = async (mode) => {
     await page.evaluate((choix) => localStorage.setItem('nexus-ouverture-apps', choix), mode);
+    // Après le balayage envoyé par CDP, le défilement inertiel peut durer : un toucher pendant ce temps l'interrompt sans clic.
+    // On attend donc que les positions de défilement restent identiques pendant deux images consécutives, puis on touche une fois.
+    await page.waitForFunction(() => new Promise((resolve) => {
+      const positions = () => [document.scrollingElement, document.querySelector('#ecran')].map((n) => (n ? n.scrollTop + ',' + n.scrollLeft : ''));
+      let precedent = positions().join(), stables = 0;
+      const image = () => {
+        const courant = positions().join();
+        stables = courant === precedent ? stables + 1 : 0;
+        precedent = courant;
+        if (stables >= 2) resolve(true); else requestAnimationFrame(image);
+      };
+      requestAnimationFrame(image);
+    }));
+    // Constaté en CI Linux (Chromium) : le premier toucher qui suit le balayage CDP ne produit aucun clic, même après la fin du
+    // défilement et un délai de 600 ms testé (2 clics reçus pour 3 touchers) ; le second aboutit. On retouche donc une fois.
     await (tactile ? icone.tap() : icone.click());
+    if (!(await maison.waitFor({ timeout: 2000 }).then(() => true, () => false))) await (tactile ? icone.tap() : icone.click());
     await maison.waitFor();
     assert.equal(await maison.locator('.maison-fermer').count(), 0);
   };
@@ -98,9 +114,12 @@ try {
             hasTouch: format !== 'bureau', reducedMotion: 'reduce' });
           try {
             page.setDefaultTimeout(7500);
-            const erreurs = [];
+            const erreurs = [], erreursPage = [];
             page.on('pageerror', (erreur) => erreurs.push(erreur.message));
+            page.on('console', (m) => { if (m.type() === 'error') erreursPage.push(m.text()); });
             await page.goto(origine + '/recette');
+            // Mode diagnostic : police plus large (Linux, Android) pour reproduire les libellés qui passent sur deux lignes.
+            if (process.env.ENERGIE_POLICE_LARGE) await page.addStyleTag({ content: `body, body * { font-family: Verdana, 'DejaVu Sans', sans-serif !important; letter-spacing: .04em !important; }` });
             await page.evaluate(async (theme) => {
               document.body.classList.toggle('sombre', theme === 'sombre');
               const { ouvrirMaison } = await import('/app/modules/maison/maison.js');
@@ -152,7 +171,8 @@ try {
                 `Les quatre périodes doivent apparaître sur une seule ligne : ${JSON.stringify(mesures)}`);
               assert.ok(mesures.every(({ width, height }) =>
                 Math.abs(width - mesures[0].width) < 1 && width >= 44 && height >= 44));
-              assert.ok(mesures.every(({ lignes }) => lignes === 1), 'Les libellés restent sur une ligne');
+              assert.ok(mesures.every(({ lignes }) => lignes === 1),
+                `Les libellés restent sur une ligne (${moteur} ${format} ${theme}) : ${JSON.stringify(mesures)}`);
               const jour = periodes.getByRole('button', { name: 'Jour', exact: true });
               const annee = periodes.getByRole('button', { name: 'Année', exact: true });
               assert.equal(await periodes.locator('button[tabindex="0"]').count(), 1);
@@ -249,7 +269,22 @@ try {
                 assert.equal(await page.evaluate(() => document.activeElement.dataset.energieChamp), 'tarif');
               }
             }
-            if (mode !== 'avant') await verifierFermeture(page, moteur, format !== 'bureau');
+            if (mode !== 'avant') {
+              try { await verifierFermeture(page, moteur, format !== 'bureau'); } catch (e) {
+                // Le lanceur n'affiche que les 15 dernières lignes : le diagnostic tient en lignes courtes, puis on sort sans pile.
+                const ligne = (nom, valeur) => console.log(`DIAG ${nom}: ${String(valeur).replace(/\s+/g, ' ').slice(0, 1800)}`);
+                const etat = await page.evaluate(() => ({ html: document.body.innerHTML.slice(0, 1500),
+                  stockage: localStorage.getItem('nexus-ouverture-apps'), grossier: matchMedia('(pointer: coarse)').matches,
+                  dialogues: [...document.querySelectorAll('dialog')].map((d) => d.className + (d.open ? ' ouvert' : '')).join(',') }))
+                  .catch((x) => ({ html: 'évaluation impossible : ' + x.message }));
+                ligne('contexte', `${moteur} ${format} ${theme} tactile=${format !== 'bureau'} url=${page.url()} pointeurGrossier=${etat.grossier} stockage=${etat.stockage} dialogues=${etat.dialogues}`);
+                ligne('erreurs', JSON.stringify(erreursPage));
+                ligne('pageerror', JSON.stringify(erreurs));
+                ligne('html', etat.html);
+                console.error('Échec : ' + String(e.message).split('\n')[0]);
+                process.exit(1);
+              }
+            }
             assert.deepEqual(erreurs, []);
             console.log(moteur, format, theme, 'OK');
           } finally { await page.close(); }

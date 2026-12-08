@@ -309,3 +309,8 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
 :is(.freebox-dhcp,.freebox-redirections) dd { margin: 0; text-align: end; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 :is(.freebox-dhcp,.freebox-redirections) select { display: block; max-width: 100%; margin-block: 4px 8px; border: 0; border-radius: 10px; padding-inline: 8px; background: var(--fb-segment); }
 .freebox-etats-reseau { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); gap: 8px; }
+.freebox-autorisation { display: grid; justify-items: start; align-content: start; gap: 12px; max-width: 56ch; }
+.freebox-autorisation p { margin: 0; }
+.freebox-autoriser { padding: 0 18px; border: 0; border-radius: 22px; background: var(--fb-accent); color: var(--fb-surface) !important; font-weight: 650; }
+.freebox-autoriser:disabled { opacity: .6; cursor: default; }
+.freebox-autorisation-etat:empty { display: none; }
