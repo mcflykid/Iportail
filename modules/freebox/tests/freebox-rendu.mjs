@@ -34,7 +34,7 @@ const resume = {
 const details = {
   appels: Array.from({ length: 53 }, (_, i) => ({ type: 'Manqué', nom: i === 52 ? 'Dernier appel' : 'Contact fictif', numero: '•••• 42', date: 1800000000 })),
   dhcp: { actif: true, debut: '192.0.2.10', fin: '192.0.2.200', baux: [
-    { ip: '192.0.2.42', nom: 'Terminal Ambre', type: 'Ordinateur', fixe: false, restant: 7200,
+    { ip: '192.0.2.42', nom: 'Terminal Ambre', type: 'laptop', fixe: false, restant: 7200,
       attribution: 1_800_000_000, actualisation: 1_800_000_360 },
     { ip: '192.0.2.43', nom: 'Terminal Indigo', fixe: true },
   ], reservations: [{ ip: '192.0.2.71', nom: 'Terminal Saphir', fixe: true }] },

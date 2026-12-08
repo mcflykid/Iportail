@@ -1,3 +1,4 @@
+import { typeAppareil } from './dhcp.js';
 import { el, svg } from '/app/dom.js';
 import { debit } from './freebox-resume.js';
 import { DUREE_OCCUPATION } from './occupation.js';
@@ -105,7 +106,7 @@ export function creerVueWifi() {
       selection = menu.value;
       const s = stations.get(selection);
       const mesures = [
-        ['Signal', signal(s.signal)], ['Type', s.type], ['Compatibilité', s.compatibilite],
+        ['Signal', signal(s.signal)], ['Type', typeAppareil(s.type)], ['Compatibilité', s.compatibilite],
         ['Authentifiée', ouiNon(s.authentifie)], ['Connexion', duree(s.duree)], ['Inactivité', duree(s.inactif)],
         ['Active', ouiNon(s.actif)], ['Lien reçu', nombre(s.lienRecu, ' Mbit/s')], ['Lien émis', nombre(s.lienEmis, ' Mbit/s')],
         ['Débit descendant', debit(s.descendant)], ['Débit montant', debit(s.montant)],

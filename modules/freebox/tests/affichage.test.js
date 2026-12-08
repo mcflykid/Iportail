@@ -8,7 +8,10 @@ import { installerDom } from '../../../test/dom-minimal.mjs';
 installerDom();
 registerHooks({ resolve: (id, contexte, suite) => id.startsWith('/app/')
   ? { url: new URL('../../../web/public/' + id.slice(5), import.meta.url).href, shortCircuit: true } : suite(id, contexte) });
+const { vueDhcp, typeAppareil } = await import('../portail/dhcp.js');
 const { rubriques } = await import('../portail/freebox.js');
+
+const fiche = (vue) => Object.fromEntries(vue.tous('dl > div').map((n) => [n.enfants[0].textContent, n.enfants[1]]));
 
 test('l’Aperçu lit la fibre comme le widget et le modèle annoncé par la box', async () => {
   const [etat] = rubriques('Aperçu', { resume: { fibre: { signal: true }, systeme: { modele: 'Freebox Delta' } } });
@@ -22,4 +25,12 @@ test('l’Aperçu lit la fibre comme le widget et le modèle annoncé par la box
     return result ? Response.json({ success: true, result }) : new Response(null, { status: 404 });
   });
   assert.equal((await lecteur.lire('resume')).systeme.modele, 'Freebox Delta');
+});
+
+test('DHCP : types traduits, bail statique permanent et date insécable', () => {
+  const champs = fiche(vueDhcp({ baux: [{ ip: '192.0.2.10', type: 'tablet', fixe: true, restant: 0, actualisation: 1_800_000_000 }] }));
+  assert.equal(champs['Type d’appareil'].textContent, 'Tablette');
+  assert.equal(champs['Bail restant'].textContent, 'Permanent');
+  assert.equal(champs['Dernière actualisation'].className, 'freebox-date');
+  assert.equal(typeAppareil('type-inconnu'), 'Autre appareil');
 });
