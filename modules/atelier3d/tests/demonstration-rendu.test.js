@@ -131,6 +131,9 @@ test('la démonstration de l’Atelier 3D reste lisible, identifiée et utilisab
         await attendre("document.querySelector('.atelier3d-entretien:not([hidden]) .atelier3d-entretien-liste')", `rappels (${cas})`);
         await cliquer('Guide');
         await attendre("document.querySelectorAll('.atelier3d-entretien:not([hidden]) .atelier3d-figure').length > 0", `figures (${cas})`);
+        // Un second appui sur le segment actif ne relit pas le carnet : la vue en cours (ici le guide) reste affichée.
+        await cliquer('Entretien');
+        assert.ok(await evaluer("document.querySelectorAll('.atelier3d-entretien:not([hidden]) .atelier3d-figure').length > 0"), `guide conservé (${cas})`);
         await evaluer(`document.querySelectorAll('.atelier3d-entretien:not([hidden]) details').forEach((d) => { d.open = true; })`);
         await stabiliser();
         const g = await evaluer(`(() => {

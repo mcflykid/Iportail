@@ -31,6 +31,7 @@ export const BROKER = {
 export function resumerConnexion(resultat) {
   const etapes = resultat?.connexion;
   if (!resultat) return 'Connexion : état indisponible';
+  if (!etapes) return 'Connexion : non vérifiée';
   if (etapes?.compte === 'session_obtenue' && etapes?.certificats === 'charges' && resultat.mqtt === 'mqtt_connecte') {
     return 'Connexion : bonne';
   }

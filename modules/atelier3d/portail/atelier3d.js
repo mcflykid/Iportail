@@ -759,8 +759,9 @@ export function ouvrirApp({ source, autorise }) {
       requeteFichiers?.abort();
       fichiersImprimante.fermer();
     } else afficherSourceFichiers();
-    if (vue === entretien.section) entretien.ouvrir();
-    else entretien.fermer();
+    // Rubrique déjà affichée : un nouvel appui ne relit pas le carnet et garde la saisie en cours.
+    if (vue !== entretien.section) entretien.fermer();
+    else if (origine !== boutonEntretien) entretien.ouvrir();
     if (vue === suivi) void apercuFile.actualiser(dernier?.imprimante);
     // Le segment « Maintenant » reste visible : il garde le focus.
     (vue !== suivi ? vues.get(vue)[1] : document.activeElement === retourSuivi ? retourSuivi : origine).focus();
