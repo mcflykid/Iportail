@@ -109,3 +109,18 @@ test('partages : révocation, expiration par défaut et sortie du dossier', asyn
   assert.equal((await p.lister())[0].actif, false);
   await p.attendre();
 });
+
+test('partages : chaque ouverture d’un lien est notée dans le journal des connexions, avec un code et sans l’identifiant', async (t) => {
+  const { admin, pub, cookie, csrf } = await demarrer(t);
+  const lien = await (await fetch(admin + '/admin/api/prive/fichiers/partager', json({ chemin: 'note.txt' }, { cookie, 'x-csrf': csrf, origin: admin }))).json();
+  assert.match(lien.code, /^[0-9a-f]{8}$/, 'code court affiché dans Fichiers');
+  const listes = await (await fetch(admin + '/admin/api/prive/fichiers/partages', { headers: { cookie } })).json();
+  assert.equal(listes.partages[0].code, lien.code);
+  assert.equal((await fetch(`${pub}/api/partage/${lien.id}/info`, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' } })).status, 200);
+  assert.equal((await fetch(`${pub}/api/partage/AAAAAAAAAAAAAAAAAAAAAA/info`)).status, 404);
+  const reponse = await fetch(admin + '/admin/api/prive/journal-connexions?type=visite', { headers: { cookie } });
+  const texte = await reponse.text();
+  const visites = JSON.parse(texte).lignes.filter((l) => l.entree.startsWith('Lien de partage'));
+  assert.deepEqual(visites.map((l) => [l.entree, l.compte, l.appareil]), [['Lien de partage ' + lien.code, '', 'iPhone']], 'une seule visite, celle du lien valide');
+  assert.ok(!texte.includes(lien.id), 'l’identifiant du lien n’entre jamais dans le journal');
+});

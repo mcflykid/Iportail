@@ -2,7 +2,7 @@
 // réservations sont validées sur disque avant de devenir visibles en mémoire.
 import { cheminsDonnees } from '../../../server/chemins-donnees.js';
 import { CLE_PARTAGES_FICHIERS, ecrireEtatFichiers, lireEtatFichiers } from '../../../server/prive/fichiers-coffre.js';
-import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { ecrireJsonDurable, segments } from './fichiers.js';
@@ -21,6 +21,10 @@ function verifierChemin(cible) {
   catch { return false; }
 }
 const verifierLimite = (limite) => limite === null || (Number.isInteger(limite) && limite >= 1 && limite <= MAX_TELECHARGEMENTS);
+
+// Code court d'un lien, affiché dans Fichiers et noté dans le journal des connexions à chaque ouverture :
+// il permet de reconnaître le lien sans pouvoir s'en servir (32 bits d'une empreinte de l'identifiant de 128 bits).
+export const codePartage = (id) => createHash('sha256').update('partage:' + id).digest('hex').slice(0, 8);
 
 export function creerPartages({ dossierDonnees, fichiers, coffre, journal = () => {}, maintenant = () => Date.now() }) {
   if (!dossierDonnees || !fichiers) return null;
@@ -124,14 +128,14 @@ export function creerPartages({ dossierDonnees, fichiers, coffre, journal = () =
       const cree = maintenant();
       const p = { chemin: cible, type: infos.type, nom: infos.nom, cree, expire: cree + DUREES[duree], limite, telechargements: 0, ...protection };
       partages[id] = p;
-      return { resultat: { id, ...presenter(p) } };
+      return { resultat: { id, code: codePartage(id), ...presenter(p) } };
     });
     journal('[partages] lien créé');
     return resultat;
   }
   async function lister() {
     const g = await charger();
-    return Object.entries(g.partages).map(([id, p]) => ({ id, ...presenter(p) })).sort((a, b) => b.cree - a.cree);
+    return Object.entries(g.partages).map(([id, p]) => ({ id, code: codePartage(id), ...presenter(p) })).sort((a, b) => b.cree - a.cree);
   }
   async function revoquer(id) {
     if (!idValide(id)) throw erreur(404, 'Partage introuvable.');

@@ -648,7 +648,7 @@ export function creerApplication(opts = {}) {
     const acces = await partages.jetonValide(id, p, cookie[nomCookie]);
     const sansCache = { 'Cache-Control': 'no-store' };
     // « limite » (oui/non seulement) : la page n'affiche pas l'aperçu d'image d'un lien limité, qui consommerait un téléchargement.
-    if (action === 'info') return repondreJson(res, 200, { protege: Boolean(p.hash), acces, expire: p.expire, ...(acces ? { nom: p.nom, type: p.type, limite: p.limite != null } : {}) }, sansCache);
+    if (action === 'info') { noterVisite(req, 'Lien de partage ' + modules.get('fichiers').codePartage(id), false); return repondreJson(res, 200, { protege: Boolean(p.hash), acces, expire: p.expire, ...(acces ? { nom: p.nom, type: p.type, limite: p.limite != null } : {}) }, sansCache); }
     if (action === 'acces') {
       if (!p.hash) return repondreJson(res, 200, { ok: true }, sansCache);
       const cleLien = ip + '|' + id;

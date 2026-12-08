@@ -49,7 +49,7 @@ test('partages : création validée, mot de passe haché, liste sans secret, ré
   await p.attendre();
   const fichierJson = await readFile(join(donnees, 'fichiers-partages.json'), 'utf8');
   assert.doesNotMatch(fichierJson, /MotDePasseSecret1/);
-  assert.deepEqual(Object.keys((await p.lister())[0]).sort(), ['actif', 'chemin', 'cree', 'expire', 'id', 'limite', 'nom', 'protege', 'telechargements', 'type']);
+  assert.deepEqual(Object.keys((await p.lister())[0]).sort(), ['actif', 'chemin', 'code', 'cree', 'expire', 'id', 'limite', 'nom', 'protege', 'telechargements', 'type']);
   await refus(p.creer({ chemin: '../secret' }), 400);
   await refus(p.creer({ chemin: 'inconnu' }), 404);
   await refus(p.creer({ chemin: 'Photos', duree: '10 ans' }), 400);
