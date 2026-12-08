@@ -3,6 +3,7 @@
   "indispensable": true,
   "nom": "Actualités",
   "portee": "publique",
+  "recherche": { "type": "Article" },
   "libelle": "Actualités",
   "categorie": "Information",
   "description": "Flux d’actualités du portail, avec lecture des articles et widgets d’aperçu.",
