@@ -146,8 +146,9 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
       const coutMoyen = controles.find(({ id }) => id === 'cout-moyen');
       assert.match(coutMoyen.texte, /Ce mois46,82\s€21 j relevés/);
       assert.match(coutMoyen.texte, /Dernier jour2,34\s€calculé/);
-      assert.match(coutMoyen.texte, /Mois précédent63,47\s€/);
-      assert.equal(await navigateur.evaluer('document.querySelectorAll("#cout-moyen figure, #cout-moyen figcaption").length'), 0);
+      assert.match(coutMoyen.texte, /Mois dernier63,47\s€/);
+      // Revue du 8 décembre 2026 : la tendance des mois remplit le bas du format moyen, plus de demi-tuile vide.
+      assert.equal(await navigateur.evaluer('document.querySelectorAll("#cout-moyen .enedis-barres-montants").length'), 1);
       const historique = await navigateur.evaluer('(() => ({figures: document.querySelectorAll("#resume-grand .enedis-barres").length, barres: document.querySelectorAll("#resume-grand .enedis-barres rect").length}))()');
       assert.equal(historique.figures, 1);
       assert.equal(historique.barres, 30, 'le grand Résumé montre les trente jours distincts du jeu synthétique');
@@ -214,16 +215,19 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
       [{ hc: 4000, hp: 6000 }, /^1,60\s€$/, 'calculé'],
     ]) {
       const cout = calculerCout(jours, { [date]: repartition }, tarif);
-      const mesures = await navigateur.evaluer(`(async () => {
-        const { carteEnedis } = await import('/app/widget-enedis.js');
-        const carte = carteEnedis('Électricité', {w:2,h:2,apercu:true,exemple:${JSON.stringify({ jours, cout })}},
-          {variante:'enedis-cout', maintenant:()=>Date.parse('2026-02-27T12:00:00Z')});
-        return Object.fromEntries([...carte.querySelectorAll('.enedis-mesure')].map(m =>
-          [m.querySelector('span').textContent, {valeur:m.querySelector('b').textContent, detail:m.querySelector('small')?.textContent}]));
-      })()`);
-      assert.match(mesures['Ce mois'].valeur, montant);
-      assert.match(mesures['Dernier jour'].valeur, montant);
-      assert.equal(mesures['Dernier jour'].detail, detail);
+      // Le petit format garde le montant (« ≈ » pour une estimation) sans la mention, qui ne tenait plus sous la courbe.
+      for (const w of [2, 4]) {
+        const mesures = await navigateur.evaluer(`(async () => {
+          const { carteEnedis } = await import('/app/widget-enedis.js');
+          const carte = carteEnedis('Électricité', {w:${w},h:2,apercu:true,exemple:${JSON.stringify({ jours, cout })}},
+            {variante:'enedis-cout', maintenant:()=>Date.parse('2026-02-27T12:00:00Z')});
+          return Object.fromEntries([...carte.querySelectorAll('.enedis-mesure')].map(m =>
+            [m.querySelector('span').textContent, {valeur:m.querySelector('b').textContent, detail:m.querySelector('small')?.textContent}]));
+        })()`);
+        assert.match(mesures['Ce mois'].valeur, montant);
+        assert.match(mesures['Dernier jour'].valeur, montant);
+        assert.equal(mesures['Dernier jour'].detail, w === 2 ? undefined : detail);
+      }
     }
   });
   await t.test('Coût distingue les zéros et les montants manquants aux trois formats', async () => {
@@ -279,10 +283,10 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
           if (h === 2 && manque) assert.equal(mesures['Dernier jour'].detail,
             nom === 'absents' ? 'Coût non fourni' : 'Coût indisponible', contexte);
           if (w === 4 && h === 2) {
-            assert.equal(barres, 0, contexte);
-            if (mesures['Mois précédent']) {
-              assert.match(mesures['Mois précédent'].valeur, /^0,00\s€$/, contexte);
-              assert.equal(mesures['Mois précédent'].colonne, complet.mesures['Mois précédent'].colonne, contexte);
+            assert.equal(barres, ['sansHistorique', 'historiqueInconnu', 'unMois'].includes(nom) ? 0 : 2, contexte);
+            if (mesures['Mois dernier']) {
+              assert.match(mesures['Mois dernier'].valeur, /^0,00\s€$/, contexte);
+              assert.equal(mesures['Mois dernier'].colonne, complet.mesures['Mois dernier'].colonne, contexte);
             }
           }
           if (h === 4 && manque) assert.equal(mesures['12 derniers mois'].colonne, complet.mesures['12 derniers mois'].colonne, contexte);

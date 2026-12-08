@@ -257,8 +257,9 @@ export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.n
           Number.isFinite(d.cout.mois?.euros) ? `${joursConnus} j relevés` : 'Coût indisponible', 'principale');
         const douze = historique.slice(-12).filter((m) => Number.isFinite(m.totalTtc));
         const jour = d.cout.hier;
+        // En petit, « calculé » ou « estimé » ne tient plus sous la courbe : seul un défaut reste écrit (revue du 8 décembre 2026).
         const jourCout = () => mesure('Dernier jour', cout(jour),
-          !jour ? 'Coût non fourni' : !Number.isFinite(jour.euros) ? 'Coût indisponible' : jour.estimee ? 'estimé' : 'calculé');
+          !jour ? 'Coût non fourni' : !Number.isFinite(jour.euros) ? 'Coût indisponible' : petit ? null : jour.estimee ? 'estimé' : 'calculé');
         const tendance = () => barresMontants(douze) ?? el('p', { classe: 'enedis-ligne',
           texte: douze.length ? 'Un seul mois tarifé' : 'Sans historique' });
         if (petit) contenu = [el('div', { classe: 'enedis-mesures' }, moisCout, jourCout()), tendance()];
@@ -275,12 +276,12 @@ export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.n
             bilan, moyenne), barresMontants(douze)];
         } else {
           const precedent = historique.at(-2);
+          // « Mois dernier » tient en entier sur trois colonnes ; la tendance des mois remplit le bas du widget (revue du 8 décembre 2026).
           const montantPrecedent = Number.isFinite(precedent?.totalTtc)
-            ? mesure('Mois précédent', euro(precedent.totalTtc)) : null;
+            ? mesure('Mois dernier', euro(precedent.totalTtc)) : null;
           const mesures = el('div', { classe: 'enedis-mesures' }, moisCout, jourCout(), montantPrecedent);
-          mesures.style.marginBlock = 'auto';
           mesures.style.alignItems = 'start';
-          contenu = [mesures];
+          contenu = [mesures, tendance()];
         }
       }
     } else if (variante === 'enedis-hchp') {
