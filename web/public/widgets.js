@@ -1161,10 +1161,10 @@ const LIBELLES_COURTS = { 'En téléchargement': 'En cours', 'Mises à jour en a
   'Connexion': 'Réseau', 'Transcodage': 'Transcod.', 'Alertes indexeurs': 'Indexeurs', 'Démarré depuis': 'Actif', 'Gamerscore': 'Score', 'Dernière mise à jour': 'Mis à jour' };
 // Valeurs trop longues pour une tuile étroite : version courte affichée, texte complet dans l'infobulle.
 const VALEURS_COURTES = { 'Veille ou injoignable': 'Veille' };
-function celluleMetrique(libelle, valeur, minimumValeur = 8) {
+function celluleMetrique(libelle, valeur, minimumValeur = 8, infobulle = `${libelle} — ${valeur}`) {
   const classe = libelle === 'IP publique' ? 'metrique metrique-ip' : 'metrique';
   // Convention : jamais de retour à ligne. Libellé et valeur se réduisent (9 px au minimum) jusqu'à tenir dans la tuile.
-  return el('div', { classe, title: `${libelle} — ${valeur}` },
+  return el('div', { classe, title: infobulle },
     tenirSurUneLigne(el('span', { classe: 'lib', texte: LIBELLES_COURTS[libelle] ?? libelle }), 9), tenirSurUneLigne(el('b', { texte: VALEURS_COURTES[valeur] ?? valeur }), minimumValeur));   // convention : la police descend jusqu'à 6 px (libellé) / 8 px (valeur) plutôt que de déborder
 }
 
@@ -1338,6 +1338,8 @@ function widgetMachines(w, it) {
 }
 
 const SERVICES_CARTES = ['qbittorrent', 'gluetun', 'cloudflared'];
+export const infobulleReseau = (sens, enDebit, texte) => enDebit
+  ? `${sens} — débit actuel : ${texte}` : `${sens} — total depuis le démarrage du conteneur : ${texte}`;
 
 function blocDocker(w, it) {
   const { conteneur: nom, service } = w.config;
@@ -1362,9 +1364,11 @@ function blocDocker(w, it) {
     // un conteneur avec réseau garde ses quatre tuiles en petit format, en tiret tant que la mesure manque.
     if (reseau) {
       const unite = enDebit ? 'o/s' : 'o';
-      for (const [libelle, valeur] of [['↓ RX', enDebit ? c?.rx : c?.rxTotal], ['↑ TX', enDebit ? c?.tx : c?.txTotal]]) {
+      // RX et TX sont soit un débit, soit un total selon le réglage du widget : l’infobulle dit lequel (revue du 8 décembre 2026).
+      for (const [libelle, valeur, sens] of [['↓ RX', enDebit ? c?.rx : c?.rxTotal, 'Reçu'], ['↑ TX', enDebit ? c?.tx : c?.txTotal, 'Envoyé']]) {
         const mesure = Number.isFinite(valeur);
-        if (mesure || quatreMesures) mesures.push(celluleMetrique(libelle, mesure ? formatMesure(valeur, unite) : indisponible, 12));
+        const texte = mesure ? formatMesure(valeur, unite) : indisponible;
+        if (mesure || quatreMesures) mesures.push(celluleMetrique(libelle, texte, 12, infobulleReseau(sens, enDebit, texte)));
       }
     }
     grille.classList.toggle('sans-reseau', mesures.length === 2);
