@@ -10,7 +10,7 @@ import { chromiumPourTests } from '../outils/navigateur.mjs';
 
 export const chromium = await chromiumPourTests();
 const TEMOIN = '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,">'
-  + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><body></body></html>';
+  + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><link rel="stylesheet" href="/admin/app/reglages-ipados.css"><body></body></html>';
 
 // Ouvre Réglages sur `section` au format donné ; renvoie { evaluer, attendre, ouvrir, fermer }.
 export async function temoinReglages({ env = {} } = {}) {

@@ -1,0 +1,63 @@
+/* Réglages, variante iPadOS 26 (décisions du 8/12/2026) : barre latérale flottante en verre, retour rond,
+   pastilles rouges chiffrées, Contrôle de sécurité et feuille des codes de secours.
+   Le bouton Retour rond (flèche seule, 44 px) est déjà dans fenetre-reglages.css. Le verre reprend les jetons communs (jetons.css) : ils deviennent un aplat opaque avec « Moins de transparence »,
+   le contraste renforcé ou prefers-reduced-transparency. Aucune animation ici. */
+
+/* Barre latérale qui flotte au-dessus du fond (iPadOS 26), dès que les deux colonnes sont affichées. */
+@container reglages (min-width: 761px) {
+  .ios-surface .ios-fenetre .ios-liste-col {
+    margin: 10px 0 10px 10px; border: 0; border-radius: var(--rayon-fenetre, 28px);
+    background: color-mix(in srgb, var(--reg-navigation) 68%, transparent);
+    -webkit-backdrop-filter: var(--verre-surface); backdrop-filter: var(--verre-surface);
+    /* Liseré clair à l’intérieur et ombre douce : la surface se détache sans trait de séparation. */
+    box-shadow: inset 0 0 0 .5px color-mix(in srgb, #fff 55%, transparent), 0 6px 24px rgb(0 0 0 / .08);
+  }
+  body.sombre .ios-surface .ios-fenetre .ios-liste-col {
+    box-shadow: inset 0 0 0 .5px color-mix(in srgb, #fff 16%, transparent), 0 6px 24px rgb(0 0 0 / .4);
+  }
+  .ios-surface .ios-fenetre .ios-liste-col .ios-navigation-haut { background: transparent; }
+}
+/* Sans flou (Moins de transparence, contraste, navigateur sans backdrop-filter) : un fond uni, sans liseré. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ios-surface .ios-fenetre .ios-liste-col { background: var(--reg-navigation); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ios-surface .ios-fenetre .ios-liste-col { background: var(--reg-navigation); }
+}
+body:is(.transparence-reduite, .contraste) .ios-surface .ios-fenetre .ios-liste-col { background: var(--reg-navigation); box-shadow: none; }
+
+/* Pastille rouge chiffrée : un point à vérifier. */
+.reg-badge {
+  flex: none; display: inline-grid; place-items: center; min-inline-size: 22px; block-size: 22px; padding: 0 6px;
+  border-radius: 11px; background: #d70015; color: #fff; font-size: .8125rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+
+/* Contrôle de sécurité : action « Créer » en pilule, comme un bouton de liste d’iPadOS. */
+.secours-creer {
+  flex: none; min-block-size: 32px; padding: 4px 14px; border: 0; border-radius: var(--rayon-pilule, 999px);
+  background: var(--remplissage, rgb(120 120 128 / .16)); color: var(--reg-accent); font: inherit; font-weight: 600; cursor: pointer;
+}
+.secours-creer:focus-visible { outline: 2px solid var(--reg-accent); outline-offset: 2px; }
+
+/* Feuille « Nouveaux codes de secours ». */
+.feuille-secours { text-align: start; }
+.feuille-secours :is(.secours-formulaire, .secours-resultat) { display: grid; gap: 10px; }
+.secours-champ { display: grid; gap: 4px; font-size: .875rem; }
+.secours-champ input {
+  min-block-size: 44px; padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--action-note) 40%, transparent);
+  border-radius: 12px; background: var(--action-carte); color: var(--action-encre); font: inherit;
+}
+.secours-champ input:focus-visible { outline: 2px solid var(--action-accent); outline-offset: 1px; }
+.feuille-secours .secours-erreur { margin: 0; color: var(--action-rouge); }
+.feuille-secours .secours-erreur:empty, .feuille-secours .secours-copie:empty { display: none; }
+.feuille-secours button.plein { background: var(--action-accent); color: var(--action-fond); font-weight: 600; }
+.secours-codes {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin: 0; padding: 12px 12px 12px 34px;
+  border-radius: 14px; background: var(--action-carte); font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 1rem;
+  user-select: all;
+}
+
+/* Coffre : Sauvegarder et Restaurer côte à côte quand le panneau est large, l’un sous l’autre sinon. */
+.coffre-blocs { display: grid; gap: 18px; align-items: start; }
+.ios-fenetre .coffre-blocs > .ios-groupe { margin: 0; }
+@container detail (min-width: 760px) { .coffre-blocs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
