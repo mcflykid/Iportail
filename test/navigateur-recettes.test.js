@@ -1,12 +1,14 @@
 // Règle : une recette navigateur sans navigateur ne passe jamais pour réussie.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CODE_IGNOREE, argumentsChromium, chromiumPourTests } from '../outils/navigateur.mjs';
+import { fichiersTests } from '../outils/decouvrir-tests.mjs';
 import { lancerRecettes, recettesNavigateur, selectionnerRecettes, PAGES_MANUELLES } from '../outils/lancer-recettes.mjs';
 
 const racine = fileURLToPath(new URL('..', import.meta.url));
@@ -86,34 +88,39 @@ test('les tests navigateur de la suite échouent au lieu d’être ignorés quan
   await assert.rejects(chromiumPourTests(), /navigateur exigé/i);
 });
 
-const rendusAvecChromium = [
-  'test/visualisation-etats-rendu.test.js',
-  'test/cloudflare-rendu.test.js',
-  'test/gluetun-rendu.test.js',
-  'test/seerr-rendu.test.js',
-  'test/maison-accueil-rendu.test.js',
-  'test/visualisation-stockage-rendu.test.js',
-  'modules/atelier3d/tests/rubriques-rendu.test.js',
-  'modules/notifications/tests/app-rendu.test.js',
-];
+// Découverts dans la suite : un nouveau test de rendu est contrôlé sans avoir à l’inscrire ici.
+const MARQUE_NAVIGATEUR = /chromiumPourTests\(|pilotesRendu\(|temoin-reglages\.mjs|ouvrirChromium\(|trouverChromium\(|\.launch\(/;
+const testsNavigateur = () => fichiersTests().filter((f) => f !== 'test/navigateur-recettes.test.js'
+  && MARQUE_NAVIGATEUR.test(readFileSync(join(racine, f), 'utf8')));
 
-for (const rendu of rendusAvecChromium) {
-  test(`${rendu} signale l’absence de Chromium selon le mode`, async (t) => {
-    const dossier = await mkdtemp(join(tmpdir(), 'iportail-rendu-sans-chromium-'));
-    t.after(() => rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
-    const lancer = (extra = {}) => executer(join(racine, rendu), envPropre({
-      HOME: dossier, IPORTAIL_SANS_NAVIGATEUR: '1', ...extra,
-    }), ['--test', '--test-reporter=tap']);
+test('chaque test de rendu de la suite échoue si le navigateur est exigé, sinon se déclare ignoré', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-rendu-sans-chromium-'));
+  t.after(() => rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const attente = testsNavigateur();
+  assert.ok(attente.length >= 45, 'découverte des tests de rendu : ' + attente.length);
+  const fautifs = [];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let rendu = attente.pop(); rendu; rendu = attente.pop()) {
+      const lancer = (extra = {}) => executer(join(racine, rendu), envPropre({
+        HOME: dossier, IPORTAIL_SANS_NAVIGATEUR: '1', ...extra,
+      }), ['--test', '--test-reporter=tap']);
+      const exige = await lancer({ IPORTAIL_EXIGER_NAVIGATEUR: '1' });
+      if (exige.code !== 1 || !/Navigateur exigé.*Chromium introuvable/.test(exige.sortie)) {
+        fautifs.push(`${rendu} → exigé, code ${exige.code}`);
+      }
+      const normal = await lancer();
+      if (normal.code !== 0 || !/# skipped [1-9]\d*/.test(normal.sortie)) fautifs.push(`${rendu} → courant, code ${normal.code} sans saut déclaré`);
+    }
+  }));
+  assert.deepEqual(fautifs.sort(), []);
+});
 
-    const exige = await lancer({ IPORTAIL_EXIGER_NAVIGATEUR: '1' });
-    assert.equal(exige.code, 1, exige.sortie + exige.erreur);
-    assert.match(exige.sortie, /Navigateur exigé.*Chromium introuvable/);
-
-    const normal = await lancer();
-    assert.equal(normal.code, 0, normal.sortie + normal.erreur);
-    assert.match(normal.sortie, /# skipped [1-9]\d*/);
-  });
-}
+test('un test de rendu ne se saute pas pour une autre raison quand le navigateur est exigé', () => {
+  const fautifs = testsNavigateur().flatMap((f) => readFileSync(join(racine, f), 'utf8').split('\n')
+    .filter((ligne) => /\.skip\(/.test(ligne) && !/Chromium sur demande|Chromium absent|navigateurExige\(\)/.test(ligne))
+    .map((ligne) => `${f} : ${ligne.trim()}`));
+  assert.deepEqual(fautifs, []);
+});
 
 test('le mode processus unique de Chromium n’est utilisé que sur demande', (t) => {
   const avant = process.env.CHROMIUM_PROCESSUS_UNIQUE;
@@ -208,6 +215,15 @@ test('aucune recette navigateur du dépôt ne sort en code 0 sans navigateur', a
   // Par défaut, chaque recette échoue (1) ; avec le saut explicite, elle est ignorée (77). Jamais 0.
   assert.deepEqual(await verifier({}, 1), [], 'chaque recette doit appeler exigerNavigateur avant tout travail');
   assert.deepEqual(await verifier({ RECETTE_SANS_NAVIGATEUR: '1' }, CODE_IGNOREE), []);
+  assert.deepEqual(await verifier({ RECETTE_SANS_NAVIGATEUR: '1', IPORTAIL_EXIGER_NAVIGATEUR: '1' }, 1), [],
+    'le saut explicite est refusé quand le navigateur est exigé');
+});
+
+test('la CI des PR exige le navigateur pour la suite et pour les recettes', async () => {
+  const qualification = await readFile(join(racine, '.github/workflows/qualification.yml'), 'utf8');
+  assert.match(qualification, /run: npm run test:version /);
+  assert.match(qualification, /npm run recettes:version -- /);
+  assert.doesNotMatch(qualification, /RECETTE_SANS_NAVIGATEUR|npm run recettes /);
 });
 
 test('la suite de version exige le navigateur pour npm test, et la commande des recettes exigées reste disponible', async () => {

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const recette = fileURLToPath(new URL('./reglages-110-rendu.mjs', import.meta.url));
 function lancer(env) {
   const propre = { ...process.env, ...env };
-  for (const nom of ['CHROMIUM_BIN', 'PLAYWRIGHT_MODULE', 'RECETTE_SANS_NAVIGATEUR']) if (!(nom in env)) delete propre[nom];
+  for (const nom of ['CHROMIUM_BIN', 'PLAYWRIGHT_MODULE', 'RECETTE_SANS_NAVIGATEUR', 'IPORTAIL_EXIGER_NAVIGATEUR']) if (!(nom in env)) delete propre[nom];
   return new Promise((resolve) => {
     const enfant = spawn(process.execPath, [recette], { env: propre, stdio: ['ignore', 'pipe', 'pipe'] });
     let sortie = '', erreur = '';

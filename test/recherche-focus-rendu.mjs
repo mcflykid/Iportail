@@ -7,21 +7,12 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { creerApplication } from './serveur-fixture.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
 
 process.on('unhandledRejection', (e) => { console.error(e); process.exitCode = 1; });
-if (!process.env.PLAYWRIGHT_MODULE) {
-  if (process.env.RECETTE_SANS_NAVIGATEUR === '1') {
-    console.log('IGNORÉE · Focus de la Recherche rapide : RECETTE_SANS_NAVIGATEUR=1, rien n’a été vérifié.');
-    process.exit(77);
-  }
-  console.error('ÉCHEC · Focus de la Recherche rapide : navigateur introuvable. Définir PLAYWRIGHT_MODULE '
-    + '(ou RECETTE_SANS_NAVIGATEUR=1 pour sauter explicitement la recette).');
-  process.exit(1);
-}
-const playwright = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
-const { chromium, webkit } = playwright.chromium ? playwright : playwright.default;
+const { playwright } = await exigerNavigateur('Focus de la Recherche rapide', { playwright: true });
+const { chromium, webkit } = playwright;
 
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-recherche-focus-'));
 const app = creerApplication({ role: 'tout', dossierDonnees: dossier, env: { SUPERVISION_ACTIVE: '0' }, journal() {} });

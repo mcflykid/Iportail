@@ -10,6 +10,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
 import { avecChromium } from './chromium-94.mjs';
 import { trouverChromium } from '../outils/banc/chromium.mjs';
+import { navigateurExige } from '../outils/navigateur.mjs';
 
 // Recette manuelle, hors de `npm test`. Elle ne passe jamais pour réussie : sans Chromium désigné par CHROMIUM_BIN,
 // elle échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77, rien n’est vérifié).
@@ -17,7 +18,7 @@ import { trouverChromium } from '../outils/banc/chromium.mjs';
 process.on('unhandledRejection', (e) => { console.error(e); process.exitCode = 1; });
 const executable = process.env.CHROMIUM_BIN ? await trouverChromium() : null;
 if (!executable) {
-  if (process.env.RECETTE_SANS_NAVIGATEUR === '1') {
+  if (process.env.RECETTE_SANS_NAVIGATEUR === '1' && !navigateurExige()) {
     console.log('IGNORÉE · Réglages 110 : RECETTE_SANS_NAVIGATEUR=1, rien n’a été vérifié.');
     process.exit(77);
   }
