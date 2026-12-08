@@ -22,6 +22,18 @@ export function joursAgenda(jours, { mois, fin }, aujourdHui) {
   return jours.filter((cle) => cle >= debut && cle < fin).sort();
 }
 
+// Calendriers masqués, retenus sur l’appareil : seuls des noms de catégorie connus sont relus.
+const CLE_MASQUES = 'iportail-calendrier-masques';
+export function lireFiltres(stockage) {
+  let masques = [];
+  try { masques = JSON.parse(stockage.getItem(CLE_MASQUES)) ?? []; } catch { /* réglage illisible ou stockage refusé */ }
+  return new Set(Object.keys(FILTRES).filter((id) => !Array.isArray(masques) || !masques.includes(id)));
+}
+export function retenirFiltres(stockage, filtres) {
+  try { stockage.setItem(CLE_MASQUES, JSON.stringify(Object.keys(FILTRES).filter((id) => !filtres.has(id)))); }
+  catch { /* navigation privée : le choix vaut pour cette ouverture */ }
+}
+
 // Rang du jour dans la semaine affichée (0 = premier jour choisi dans Langue et région ; lundi par défaut).
 const rangSemaine = (jour) => rangDansSemaine(date(jour).getUTCDay());
 
@@ -77,6 +89,10 @@ function pastille(type) {
   return el('span', { classe: 'cal-pastille', 'data-categorie': type, 'aria-hidden': 'true' });
 }
 
+const stockageLocal = () => {
+  try { return globalThis.localStorage; } catch { return undefined; }
+};
+
 // Avec `ouvrir`, la ligne entière est un bouton qui ouvre la fiche de la sortie.
 function fiche(e, ouvrir) {
   const texte = (bloc, ligne) => [el(bloc.titre, { texte: e.titre }),
@@ -105,7 +121,7 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
   let jour = aujourdHui, vue = contexte.ouvrir(), jourDetail, sortieDetail, origineDetail, lecture, cleLue;
   const ecart = maintenant - Date.now();
   let donnees = null, dernierRendu;   // [mois, groupes] du dernier rendu : la feuille des calendriers s'ouvre sur l'état affiché
-  const filtres = new Set(Object.keys(FILTRES));
+  const filtres = lireFiltres(stockageLocal());
   const dialogue = el('dialog', { classe: 'cal-fenetre', 'aria-label': 'Calendrier des sorties' });
   const titre = el('h1', { classe: 'cal-periode', 'aria-live': 'polite', tabindex: -1 });
   const statut = el('p', { classe: 'cal-statut', role: 'status' });
@@ -155,9 +171,10 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
     bouton('›', () => avancer(1), { 'aria-label': 'Période suivante' })));
   const categories = prive ? Object.keys(FILTRES) : ['serie', 'film', 'album'];
   const filtresVisibles = el('div', { classe: 'cal-filtres', role: 'group', 'aria-label': 'Filtrer les sorties' },
-    categories.map((id) => el('label', {}, el('input', { type: 'checkbox', checked: true, onchange: (e) => {
+    categories.map((id) => el('label', {}, el('input', { type: 'checkbox', checked: filtres.has(id), onchange: (e) => {
       if (e.currentTarget.checked) filtres.add(id);
       else filtres.delete(id);
+      retenirFiltres(stockageLocal(), filtres);
       rendre();
     } }), pastille(id), FILTRES[id])));
   filtresDialogue.append(el('header', {}, el('h2', { id: 'cal-filtres-titre', texte: 'Calendriers' }),
