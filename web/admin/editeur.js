@@ -1836,7 +1836,12 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
           deposer: (cible) => e.action(w, h, cible),
         }, ev);
       });
-      const retourBtn = Object.assign(bouton('‹', () => { dessiner(); zone.querySelector('button')?.focus(); }, 'ajout-retour'), { title: 'Retour aux widgets', ariaLabel: 'Retour aux widgets' });
+      const retourBtn = Object.assign(bouton('‹', () => {
+        dessiner();
+        // Le focus revient sur la ligne du groupe qu'on vient de quitter, pas sur la première de la liste.
+        const lignes = [...zone.querySelectorAll('.galerie-ligne')];
+        (lignes.find((l) => l.getAttribute('aria-label')?.startsWith(groupe + ' : ')) ?? zone.querySelector('button'))?.focus();
+      }, 'ajout-retour'), { title: 'Retour aux widgets', ariaLabel: 'Retour aux widgets' });
       hote.replaceChildren(...(lateral ? [] : [retourBtn, titre]),
         el('div', { classe: 'galerie-carrousel' }, piste, ...fleches), points, zoneTailles, legende,
         ajouter);

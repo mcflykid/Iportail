@@ -97,11 +97,11 @@ const disquesFixture = {
 const [origine, publique] = await Promise.all([ecouter(application.admin), ecouter(application.publique)]);
 const navigateur = await moteur.launch(nomMoteur === 'chromium' ? { headless: true, args: argumentsChromium() } : { headless: true });
 try {
-  const viewport = geometrie ? {
+  const viewport = {
     width: Number(process.env.IPORTAIL_LARGEUR ?? 1280),
     height: Number(process.env.IPORTAIL_HAUTEUR ?? 900),
-  } : { width: 1280, height: 900 };
-  const colorScheme = geometrie ? process.env.IPORTAIL_THEME ?? 'light' : 'light';
+  };
+  const colorScheme = process.env.IPORTAIL_THEME ?? 'light';
   const page = await navigateur.newPage({ viewport, colorScheme,
     reducedMotion: geometrie || aChaud ? 'reduce' : 'no-preference',
     serviceWorkers: geometrie || aChaud ? 'block' : 'allow',
@@ -311,7 +311,15 @@ try {
     await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
 
     const panneau = page.locator('#panneau');
-    await panneau.getByRole('button', { name: 'Conteneurs : 2 widgets', exact: true }).click();
+    // Grande feuille (≥ 761 px) : liste et détail côte à côte. Sinon le détail remplace la liste, avec un bouton de retour.
+    const lateral = viewport.width >= 761;
+    const retourListe = panneau.getByRole('button', { name: 'Retour aux widgets', exact: true });
+    const revenirALaListe = async () => { if (!lateral && await retourListe.count()) await retourListe.click(); };
+    const ouvrirGroupe = async nom => {
+      await revenirALaListe();
+      await panneau.getByRole('button', { name: nom, exact: typeof nom === 'string' }).click();
+    };
+    await ouvrirGroupe('Conteneurs : 2 widgets');
     const slides = panneau.locator('.galerie-slide');
     assert.equal(await slides.count(), 5, 'la galerie expose un format Conteneurs et quatre formats Santé des conteneurs');
     const piste = panneau.locator('.galerie-piste');
@@ -323,6 +331,8 @@ try {
 
     const choisirTaille = async (taille, attente, texte = false) => {
       await panneau.getByRole('button', { name: taille, exact: true }).click();
+      // Le défilement du carrousel est animé : on attend la carte du format demandé, pas celle qui s’efface.
+      await panneau.locator(`.galerie-slide[aria-hidden="false"][aria-label*="· ${taille} ·"]`).waitFor();
       const slide = panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-widget-apercu');
       await (texte ? slide.getByText(attente, { exact: true }) : slide.locator(attente)).waitFor({ timeout: 7_000 });
     };
@@ -333,25 +343,32 @@ try {
     await assert.equal(await panneau.locator('.galerie-slide[aria-hidden="false"] .sante-liste li').count(), 13);
     assert.equal(hits.filter(hit => hit === 'conteneurs-resume').length, 1,
       'les changements de taille réutilisent le relevé récent');
+    // Balayage rapide des quatre formats, aller-retour : toujours la même lecture partagée, jamais de rafale.
+    const lecturesAvantBalayage = hits.length;
+    for (const taille of ['Petit', 'Moyen', 'Grand', 'Énorme', 'Grand', 'Moyen', 'Petit']) {
+      await panneau.getByRole('button', { name: taille, exact: true }).click();
+    }
+    await panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-widget-apercu').getByText('13 / 13', { exact: true }).waitFor();
+    assert.deepEqual(hits.slice(lecturesAvantBalayage), [], 'balayer les formats ne relance aucune lecture de source');
 
-    await panneau.getByRole('button', { name: /^Xbox :/ }).click();
+    await ouvrirGroupe(/^Xbox :/);
     await actif.getByText('Profil de la source', { exact: true }).waitFor();
     assert.ok(hits.includes('xbox'), 'le profil Xbox provient de la route du compte');
     for (const taille of ['Moyen', 'Grand', 'Énorme']) {
       await choisirTaille(taille, '731', true);
       assert.doesNotMatch(await actif.innerText(), /démo|circuit nocturne/i);
     }
-    await panneau.getByRole('button', { name: /^PlayStation :/ }).click();
+    await ouvrirGroupe(/^PlayStation :/);
     const slideConsole = panneau.locator('.galerie-slide[aria-hidden="false"]');
     await slideConsole.locator('[role=status]').filter({ hasText: /^Source non configurée$/ }).waitFor();
     assert.doesNotMatch(await slideConsole.innerText(), /inventé|joueur de démo|circuit nocturne/i,
       'la galerie écarte aussi une démonstration renvoyée par une API');
-    await panneau.getByRole('button', { name: /^Météo :/ }).click();
+    await ouvrirGroupe(/^Météo :/);
     const slideMeteo = panneau.locator('.galerie-slide[aria-hidden="false"]');
     await slideMeteo.locator('.m-temp').filter({ hasText: '17°' }).waitFor();
     assert.ok(hits.includes('meteo'), 'la Météo de la galerie lit une réponse identifiable de sa source');
     assert.equal(await slideMeteo.locator('.m-ville-nom').innerText(), 'Paris');
-    await panneau.getByRole('button', { name: /^Disques :/ }).click();
+    await ouvrirGroupe(/^Disques :/);
     const slideDisques = panneau.locator('.galerie-slide[aria-hidden="false"]');
     await slideDisques.locator('.baies .baie').nth(7).waitFor();
     assert.equal(await slideDisques.locator('.baies .baie').count(), 8, 'les huit baies sont rendues');
@@ -364,12 +381,34 @@ try {
       'le groupe Disques ne propose plus que les disques du serveur');
     assert.equal(await panneau.locator('.galerie-slide').filter({ hasText: 'Disques Synology' }).count(), 0);
 
-    await panneau.getByRole('button', { name: /^Synology :/ }).click();
+    await ouvrirGroupe(/^Synology :/);
     const resumeNas = slideDisques.locator('[data-variante="synology-resume"]');
     await resumeNas.locator('dd').filter({ hasText: /37\s*%/ }).waitFor();
     assert.ok(hits.includes('synology-resume'), 'le résumé du NAS affiche les mesures de sa propre route');
 
-    await panneau.getByRole('button', { name: 'Fermer' }).click();
+    // Clavier et retour du focus. Téléphone : le retour rend le focus à la ligne du groupe quitté. Grande feuille : Entrée sur une ligne
+    // change le détail sans quitter la ligne.
+    if (lateral) {
+      const ligneXbox = panneau.getByRole('button', { name: /^Xbox :/ });
+      await ligneXbox.focus();
+      await page.keyboard.press('Enter');
+      await panneau.locator('.galerie-slide[aria-hidden="false"]').getByText('Profil de la source', { exact: true }).waitFor();
+      assert.equal(await ligneXbox.getAttribute('aria-current'), 'true');
+      assert.equal(await ligneXbox.evaluate(n => n === document.activeElement), true, 'la ligne choisie au clavier garde le focus');
+    } else {
+      await retourListe.focus();
+      await page.keyboard.press('Enter');
+      const ligneSynology = panneau.getByRole('button', { name: /^Synology :/ });
+      await ligneSynology.waitFor();
+      assert.equal(await ligneSynology.evaluate(n => n === document.activeElement), true, 'le retour rend le focus au groupe quitté');
+      await page.keyboard.press('Enter');
+      await panneau.locator('.galerie-titre').waitFor();
+      assert.equal(await panneau.locator('.galerie-titre').evaluate(n => n === document.activeElement), true, 'le détail reçoit le focus');
+    }
+    await panneau.getByRole('button', { name: 'Fermer' }).focus();
+    await page.keyboard.press('Enter');
+    await panneau.waitFor({ state: 'hidden' });
+    assert.notEqual(await page.evaluate(() => document.activeElement?.tagName), 'BODY', 'la fermeture au clavier ne laisse pas le focus sur la page vide');
     meteoDemo = true;
     await page.evaluate(async () => {
       await Promise.all((await navigator.serviceWorker.getRegistrations()).map(registration => registration.unregister()));
@@ -381,7 +420,7 @@ try {
     await page.locator('#cadenas').click();
     await page.locator('.menu-pinceau').click();
     await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
-    await panneau.getByRole('button', { name: /^Météo :/ }).click();
+    await ouvrirGroupe(/^Météo :/);
     const slideMeteoDemo = panneau.locator('.galerie-slide[aria-hidden="false"]');
     await slideMeteoDemo.locator('[role=status]').filter({ hasText: /^Source non configurée$/ }).waitFor();
     assert.ok(meteoDemoLue, 'la fixture de démonstration a bien été demandée');
@@ -393,6 +432,7 @@ try {
     // et, pour vérifier une absence de lecture, depuis l’action elle-même.
     const attendreCycleSante = (depuis = 0) => page.waitForFunction(fin => Date.now() >= fin,
       Math.max(derniereLectureSante, depuis) + cadenceSante + 250, { timeout: cadenceSante * 2 + 1_000 });
+    await revenirALaListe();
     const lignesActuelles = panneau.locator('.galerie-ligne');
     const nomsActuels = await lignesActuelles.allTextContents();
     const autreGroupe = nomsActuels.findIndex(nom => !nom.includes('Conteneurs'));
@@ -407,6 +447,7 @@ try {
     const apercuSante = panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-widget-apercu');
     const lecturesSante = () => hits.filter(hit => hit === 'conteneurs-resume').length;
     const ouvrirSantePetit = async () => {
+      await revenirALaListe();
       await lignesActuelles.nth(groupeConteneurs).click();
       await panneau.locator('.galerie-piste').evaluate(element => element.scrollTo({ left: element.clientWidth, behavior: 'instant' }));
     };
@@ -414,6 +455,7 @@ try {
     await apercuSante.getByText('13 / 13', { exact: true }).waitFor({ timeout: 7_000 });
 
     // #685 : au retour sur l’aperçu, le dernier relevé s’affiche aussitôt, pendant que le suivant est demandé à la source.
+    await revenirALaListe();
     await lignesActuelles.nth(autreGroupe).click();
     // La source est due au retour : sans le correctif, l’aperçu attendrait la lecture différée sur « Chargement… ».
     await attendreCycleSante();
@@ -462,7 +504,9 @@ try {
       assert.ok(id, 'la carte placée a un identifiant dans la disposition');
       return id;
     };
+    // Les cartes hors écran ne lisent leur source qu’une fois visibles (téléphone : la page est plus haute que l’écran).
     const releverSante = async carte => {
+      await carte.evaluate(n => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
       await carte.getByText('DOCKER · Hôte de santé fictif', { exact: true }).waitFor();
       const lignes = carte.locator('.sante-liste li');
       await lignes.first().getByText('fixture-conteneur-1 · Sain', { exact: true }).waitFor();
@@ -473,6 +517,7 @@ try {
       return { titre: await carte.locator('h3').textContent(), releve };
     };
     const releverQbit = async carte => {
+      await carte.evaluate(n => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
       const cpu = carte.locator('.mesures-conteneur .metrique-cpu');
       const debit = carte.locator('.liste-api .metrique');
       await cpu.getByText('47 %', { exact: true }).waitFor();
@@ -484,13 +529,13 @@ try {
         service: await debit.allTextContents(),
       };
     };
-    await panneau.getByRole('button', { name: 'Conteneurs : 2 widgets', exact: true }).click();
+    await ouvrirGroupe('Conteneurs : 2 widgets');
     await panneau.getByRole('button', { name: 'Widget suivant' }).click();
     await choisirTaille('Énorme', '.sante-liste li:nth-child(13)');
     const sante = await releverSante(actif.locator('.sante-conteneurs'));
     const idSante = await ajouter(bureau.locator('.sante-conteneurs[data-type="widget"]'));
 
-    await panneau.getByRole('button', { name: /^qBittorrent :/ }).click();
+    await ouvrirGroupe(/^qBittorrent :/);
     await choisirTaille('Grand', '.liste-api');
     const qbit = await releverQbit(actif.locator('.conteneur'));
     const idQbit = await ajouter(bureau.locator('.conteneur[data-type="widget"][data-id^="ctr-qbittorrent"]'));
