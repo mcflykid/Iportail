@@ -133,17 +133,33 @@ body:is(.transparence-reduite, .contraste) :is(.ev-widget, .ev-pile, .ev-ouvrir,
 }
 
 .ev-centre[hidden], .ev-bas[hidden] { display: none; }
-.ev-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--espace-2); }
-.ev-actions .ev-ouvrir { min-width: 0; }
-.ev-edition { width: min(100% - 2 * var(--espace-4), 32rem); margin: var(--espace-4) 0; }
-.ev-edition fieldset { display: grid; gap: var(--espace-2); padding: var(--espace-3); border-radius: var(--rayon-widget); margin: 0 0 var(--espace-4); }
-.ev-edition legend { font-weight: 650; }
-.ev-edition label { display: flex; align-items: center; justify-content: space-between; gap: var(--espace-2); }
-.ev-edition select { min-height: max(44px, var(--cible-tactile, var(--cible))); font: inherit; max-width: 50%; }
+/* Mode modification façon iPadOS : l'écran reste en place, les emplacements s'encadrent. */
+.ev-modification > :is(.ev-etat, .ev-notifs) { display: none; }
+.ev-edition { flex: 1 0 auto !important; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; padding: var(--espace-4); }
+.ev-edition-barre { align-self: stretch; display: flex; justify-content: space-between; gap: var(--espace-2); }
+.ev-edition-barre .ev-ouvrir { min-width: 0; }
+.ev-edition .ev-ouvrir.ev-termine { background: var(--accent-plein); border-color: transparent; text-shadow: none; }
+.ev-edition .ev-ligne { margin-top: var(--espace-3); }
+.ev-edition .ev-heure { opacity: .55; animation: none; }
+.ev-cases { list-style: none; margin: var(--espace-4) 0 0; padding: 0; width: min(100%, 924px); display: flex; flex-wrap: wrap; justify-content: center; gap: var(--espace-3); }
+.ev-case { position: relative; display: grid; place-items: center; border: 1.5px dashed color-mix(in srgb, var(--sur-accent-plein) 80%, transparent); }
+.ev-ligne .ev-case { min-height: max(44px, var(--cible-tactile, var(--cible))); padding: 0 var(--espace-3); border-radius: var(--rayon-pilule); }
+.ev-cases .ev-case { width: min(222px, calc(50% - var(--espace-3) / 2)); min-height: 84px; border-radius: var(--rayon-widget); }
+.ev-case-apercu { display: inline-flex; gap: var(--espace-1); align-items: center; font-size: var(--texte-corps); font-weight: 650; }
+.ev-case select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font: inherit; cursor: pointer; }
+.ev-case:has(select:focus-visible) { outline: var(--focus-largeur) solid var(--sur-accent-plein); outline-offset: var(--focus-decalage); }
+/* Pastille « − » de 24 px dans une cible de 44 px. */
+.ev-retirer { position: absolute; top: -18px; left: -16px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; padding: 0; background: none; cursor: pointer; }
+.ev-retirer[hidden] { display: none; }
+.ev-retirer span { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--sur-accent-plein); color: var(--media-fond); font-size: 20px; font-weight: 700; line-height: 1; text-shadow: none; }
+.ev-retirer:focus-visible { outline: var(--focus-largeur) solid var(--sur-accent-plein); border-radius: 50%; }
+.ev-astuce { margin: auto 0 0; padding-top: var(--espace-3); max-width: 30em; text-align: center; font-size: var(--texte-secondaire-taille); font-weight: 600; }
 @media (max-height: 550px) {
   .ev-centre { margin-top: var(--espace-2); }
   .ev-heure { font-size: clamp(58px, 17vh, 105px); }
-  .ev-widgets, .ev-edition { margin-top: var(--espace-2); }
-  .ev-edition fieldset { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+  .ev-widgets, .ev-cases { margin-top: var(--espace-2); }
+  .ev-edition { padding-block: var(--espace-2); }
+  .ev-edition .ev-heure { display: none; }
+  .ev-cases .ev-case { min-height: 56px; }
   .ev-notifs { margin-bottom: var(--espace-2); }
 }

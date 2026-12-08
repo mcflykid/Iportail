@@ -142,7 +142,7 @@ try {
         await choix.nth(1).selectOption('actualites');
         await choix.nth(3).selectOption('horloge');
         await choix.nth(4).selectOption('meteo');
-        await ev.getByRole('button', { name: 'Enregistrer' }).click();
+        await ev.getByRole('button', { name: 'Terminé' }).click();
         await ev.locator('.ev-widget').nth(3).waitFor();
         await ev.locator('.ev-inline').getByText('Une actualité publique fictive').waitFor();
         assert.ok(await ev.evaluate((d) => d.scrollHeight - d.clientHeight <= 1));
@@ -181,7 +181,7 @@ try {
         if (!tactile) {
           await personnaliser.click();
           await choix.nth(1).selectOption('');
-          await ev.getByRole('button', { name: 'Enregistrer' }).click();
+          await ev.getByRole('button', { name: 'Terminé' }).click();
           await page.waitForFunction(() => document.querySelectorAll('.ev-widget').length === 3);
           // La rangée reste centrée sous l'heure : aucune place n'est réservée à un emplacement vide.
           const ecart = await ev.evaluate((d) => {

@@ -126,7 +126,7 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     });
     d.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab') return;
-      const controles = vue?.edition ? [...vue.edition.querySelectorAll('select, button')] : [...(notifs.hidden ? [] : [pile]), personnaliser, ouvrirBouton];
+      const controles = vue?.edition ? [...vue.edition.querySelectorAll('select, button:not([hidden])')] : [...(notifs.hidden ? [] : [pile]), personnaliser, ouvrirBouton];
       const index = controles.indexOf(document.activeElement);
       const suivant = index < 0 ? (e.shiftKey ? controles.length - 1 : 0)
         : (index + (e.shiftKey ? -1 : 1) + controles.length) % controles.length;
@@ -186,6 +186,7 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
   function fermerEdition() {
     vue.edition.remove();
     vue.edition = null;
+    vue.d.classList.remove('ev-modification');
     vue.centre.hidden = vue.bas.hidden = false;
     vue.personnaliser.focus();
   }
@@ -193,29 +194,48 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
   function afficherEdition() {
     if (!vue || vue.edition) return;
     const noms = ['Au-dessus de l’heure', 'Emplacement 1', 'Emplacement 2', 'Emplacement 3', 'Emplacement 4'];
-    const champs = noms.map((nom, i) => {
+    // Chaque emplacement se choisit sur place : une liste native, invisible, recouvre sa carte.
+    const cases = noms.map((nom, i) => {
       const options = [el('option', { value: '', texte: 'Aucun' })];
       for (const [id, libelle] of WIDGETS) {
         if (disponible(id) || id === choix[i]) options.push(el('option', { value: id, texte: libelle }));
       }
-      const champ = el('select', {}, options);
+      const champ = el('select', { 'aria-label': nom }, options);
       champ.value = choix[i];
-      return { champ, ligne: el('label', {}, nom, champ) };
+      const apercu = el('span', { classe: 'ev-case-apercu', 'aria-hidden': 'true' });
+      const retirer = i ? el('button', { type: 'button', classe: 'ev-retirer', 'aria-label': `Retirer le widget, ${nom}`, onclick: () => {
+        champ.value = '';
+        peindre();
+        champ.focus();
+      } }, el('span', { texte: '−' })) : null;
+      function peindre() {
+        const id = champ.value;
+        apercu.replaceChildren(...(id ? [icone(id), WIDGETS.get(id)] : ['＋ Ajouter']));
+        if (retirer) retirer.hidden = !id;
+      }
+      champ.addEventListener('change', peindre);
+      peindre();
+      return { champ, boite: el(i ? 'li' : 'span', { classe: 'ev-case' }, apercu, champ, retirer) };
     });
-    const formulaire = el('form', { classe: 'ev-edition', onsubmit: (e) => {
+    const [dessus, ...rangee] = cases;
+    const formulaire = el('form', { classe: 'ev-edition', 'aria-label': 'Widgets publics sur cet appareil', onsubmit: (e) => {
       e.preventDefault();
-      choix = memoriserWidgetsVerrou(undefined, champs.map(({ champ }) => champ.value));
+      choix = memoriserWidgetsVerrou(undefined, cases.map(({ champ }) => champ.value));
       fermerEdition();
       void majWidgets();
     } },
-    el('fieldset', {}, el('legend', { texte: 'Widgets publics sur cet appareil' }), champs.map(({ ligne }) => ligne)),
-    el('div', { classe: 'ev-actions' },
+    el('div', { classe: 'ev-edition-barre' },
       el('button', { type: 'button', classe: 'ev-ouvrir', texte: 'Annuler', onclick: fermerEdition }),
-      el('button', { type: 'submit', classe: 'ev-ouvrir', texte: 'Enregistrer' })));
+      el('button', { type: 'submit', classe: 'ev-ouvrir ev-termine', texte: 'Terminé' })),
+    el('p', { classe: 'ev-ligne' }, el('span', { texte: vue.date.textContent }), dessus.boite),
+    el('p', { classe: 'ev-heure', 'aria-hidden': 'true', texte: vue.heure.textContent }),
+    el('ul', { classe: 'ev-cases' }, rangee.map(({ boite }) => boite)),
+    el('p', { classe: 'ev-astuce', texte: 'Touchez un emplacement pour choisir son widget. Widgets publics uniquement, sur cet appareil.' }));
     vue.edition = formulaire;
     vue.centre.hidden = vue.bas.hidden = true;
+    vue.d.classList.add('ev-modification');
     vue.centre.after(formulaire);
-    champs[0].champ.focus();
+    cases[0].champ.focus();
   }
 
   async function majWidgets() {
