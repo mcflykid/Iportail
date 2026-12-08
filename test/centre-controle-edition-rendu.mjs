@@ -133,7 +133,11 @@ try {
       await feuille.locator('.cc-recherche').fill('');
       await feuille.locator(`[data-ajout="${retiree}"]`).click();
       assert.equal(await feuille.locator(`[data-ajout="${retiree}"]`).isDisabled(), true);
-      await feuille.getByRole('button', { name: 'OK' }).click();
+      // Un appui sur le voile ferme la feuille seule : le Centre reste ouvert, toujours en modification.
+      await page.mouse.click(3, page.viewportSize().height - 3);
+      await feuille.waitFor({ state: 'hidden' });
+      assert.ok(await centre.isVisible(), 'le voile de la feuille ne ferme pas le Centre');
+      assert.ok(await enEdition());
       const finale = await ordreEdition();
       assert.equal(finale.at(-1).split(':')[0], retiree);
 

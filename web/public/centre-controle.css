@@ -286,7 +286,7 @@ body:is(.transparence-reduite, .contraste) #centre-controle { background: var(--
 body:is(.transparence-reduite, .contraste) .cc-tuile { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 body:is(.transparence-reduite, .contraste) .cc-bascule[aria-pressed="true"] { background: var(--cc-actif); }
 body.reduire-animations #centre-controle[open] { animation: none; }
-body.reduire-animations button.cc-tuile { transition: none; }
+body.reduire-animations :is(button.cc-tuile, .cc-tuile.cc-appui) { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   #centre-controle[open] { animation: none; }
   button.cc-tuile, .cc-tuile.cc-appui { transition: none; }

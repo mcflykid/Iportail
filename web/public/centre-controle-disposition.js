@@ -5,7 +5,7 @@
 
 export const CLE_STOCKAGE = 'iportail-centre-controle';
 const VERSION = 1;
-const OCTETS_MAX = 2048;
+const CARACTERES_MAX = 2048;
 
 // Tuiles proposées, par catégorie de la feuille d'ajout. La première taille est celle d'une tuile ajoutée.
 export const CATALOGUE = Object.freeze({
@@ -46,7 +46,7 @@ export function nettoyerDisposition(liste) {
 
 // Texte du stockage → liste propre, ou null (rien d'enregistré, texte trop long, illisible ou d'une autre version).
 export function lireDispositionCentre(texte) {
-  if (typeof texte !== 'string' || !texte || texte.length > OCTETS_MAX) return null;
+  if (typeof texte !== 'string' || !texte || texte.length > CARACTERES_MAX) return null;
   let valeur;
   try { valeur = JSON.parse(texte); } catch { return null; }
   if (!valeur || typeof valeur !== 'object' || valeur.version !== VERSION) return null;
@@ -62,6 +62,7 @@ export function chargerDispositionCentre(stockage = globalThis.localStorage) {
 }
 // null efface la personnalisation : le Centre reprend son ordre par défaut, équilibré selon les modules actifs.
 export function enregistrerDispositionCentre(liste, stockage = globalThis.localStorage) {
+  if (liste !== null && !Array.isArray(liste)) return false; // un appel fautif n'efface pas la disposition gardée
   try {
     if (liste === null) stockage?.removeItem(CLE_STOCKAGE);
     else stockage?.setItem(CLE_STOCKAGE, ecrireDispositionCentre(liste));

@@ -31,6 +31,8 @@ test('une disposition enregistrée est relue telle quelle, puis appliquée aux s
   assert.deepEqual(appliquee.map(({ cle, taille }) => `${cle}:${taille}`), ['theme:2x1', 'reseau:2x2']);
   assert.deepEqual(appliquee[1].ronds, ['vpn', 'freebox', 'wifi', 'internet'], 'la tuile Réseau garde ses ronds');
   assert.equal(JSON.parse(s.m.get(CLE_STOCKAGE)).version, 1);
+  assert.equal(enregistrerDispositionCentre('pas une liste', s), false);
+  assert.deepEqual(chargerDispositionCentre(s), liste, 'un appel fautif ne touche pas à la disposition gardée');
   enregistrerDispositionCentre(null, s);
   assert.equal(s.m.has(CLE_STOCKAGE), false, 'rétablir le défaut efface la personnalisation');
 });
