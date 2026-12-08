@@ -73,9 +73,8 @@ export function suivreVoileStatut(pages, corps = document.body) {
   let image = null;
   function mettreAJour() {
     image = null;
-    const zone = pages.clientWidth;
-    const index = zone > 0 ? Math.round(pages.scrollLeft / zone) : 0;
-    const page = pages.children[index];
+    const zone = pages.clientWidth;   // pages masquées (largeur nulle) : pas de bandeau
+    const page = zone > 0 ? pages.children[Math.round(pages.scrollLeft / zone)] : null;
     corps.classList.toggle('statut-voile', Boolean(page?.matches('.page[data-p]') && page.scrollTop > 2));
   }
   pages.addEventListener('scroll', () => { if (image === null) image = requestAnimationFrame(mettreAJour); }, { passive: true, capture: true });
