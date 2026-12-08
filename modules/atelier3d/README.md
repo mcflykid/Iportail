@@ -34,7 +34,7 @@ L’interface indique pour chaque mesure sa source et son heure de réception. L
 
 Dans **Connexion et suivi**, l’Atelier distingue le chargement des certificats, la session du compte, l’abonnement au broker et l’état de la Kobra. Le dernier relevé MQTT correspond à la réception d’un rapport qui a renseigné au moins une mesure. Pendant une impression, cinq minutes sans relevé depuis la détection du début d’impression, l’abonnement ou le dernier rapport font apparaître « Flux MQTT muet ». Au repos, en pause ou hors ligne, l’état de l’imprimante explique la situation. Le silence MQTT ne change pas la source ni l’horodatage des anciennes mesures.
 
-Le Résumé montre les mesures et les consignes thermiques lorsqu’elles sont transmises. Les courbes couvrent les deux dernières heures suivies par le lecteur actif, à un relevé par minute et par mesure. Elles sont réinitialisées si la sélection, le compte ou le lecteur change. Les périodes sans mesure interrompent le trait.
+La rubrique **Maintenant** montre les mesures et les consignes thermiques lorsqu’elles sont transmises. Les courbes couvrent les deux dernières heures suivies par le lecteur actif, à un relevé par minute et par mesure. Elles sont réinitialisées si la sélection, le compte ou le lecteur change. Les périodes sans mesure interrompent le trait.
 
 Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. Pour une construction sans Atelier 3D, omettre son dossier avant la construction de l’image. L’application devient indisponible dans la Bibliothèque et ses routes privées sont retirées. Une icône native placée précédemment reste masquée tant que le module est absent.
 
@@ -66,7 +66,7 @@ Sur une Kobra au repos avec un ACE unique, **Configurer un emplacement** propose
 
 | Fonction historique | Dans cette version |
 | --- | --- |
-| Résumé et état de l’imprimante | Kobra S1 sélectionnée, état, buse et plateau. Pendant une impression, le résumé affiche la progression, le temps restant estimé et les couches lorsqu’Anycubic les communique. Une source limitée au catalogue est signalée. |
+| Maintenant et état de l’imprimante | Kobra S1 sélectionnée, état, buse et plateau. Pendant une impression, le résumé affiche la progression, le temps restant estimé et les couches lorsqu’Anycubic les communique. Une source limitée au catalogue est signalée. |
 | Impression suivie | Nom du fichier, durée écoulée et fin estimée à partir de l’heure du relevé. La chronologie contient les phases observées pour la tâche courante. L’aperçu privé est disponible si le Cloud transmet un PNG compatible de son stockage documenté. |
 | Commandes de suivi | Pause, reprise et arrêt après activation et confirmation. |
 | ACE et filaments | Boîtiers distincts, température, humidité et état de séchage lorsqu’il est transmis. Chaque emplacement remonte sa matière, ses couleurs et le pourcentage ACE 2 Pro qualifié. Un emplacement explicitement vide masque les attributs de la bobine retirée. |
@@ -160,7 +160,7 @@ Le lecteur n’accède qu’à `wiki.anycubic.com`, liste figée dans le code, a
 
 ## Carnet d’entretien
 
-Dans **Réglages → Entretien → Ouvrir le carnet**, sélectionnez **Rappels** pour choisir un intervalle en jours, heures d’impression ou kilos de filament consommés. Notez une intervention pour démarrer le calcul. Vous pouvez consigner une intervention et sa note pendant une absence des compteurs Cloud, et saisir le compteur d’heures que vous connaissez. L’échéance reste inconnue tant qu’il manque une mesure ou que le compteur courant est inférieur à celui de l’intervention. Un rappel passe à **Bientôt** à partir de 80 % de l’intervalle. La date de pose et le jour d’une intervention utilisent le fuseau régional du portail.
+Dans la rubrique **Entretien**, sélectionnez **Rappels** pour choisir un intervalle en jours, heures d’impression ou kilos de filament consommés. Notez une intervention pour démarrer le calcul. Vous pouvez consigner une intervention et sa note pendant une absence des compteurs Cloud, et saisir le compteur d’heures que vous connaissez. L’échéance reste inconnue tant qu’il manque une mesure ou que le compteur courant est inférieur à celui de l’intervention. Un rappel passe à **Bientôt** à partir de 80 % de l’intervalle. La date de pose et le jour d’une intervention utilisent le fuseau régional du portail.
 
 Dans **Pièces**, indiquez le matériau et le diamètre de la buse, la surface du plateau et leurs dates de pose ou leur origine. Le carnet affiche les heures d’usage quand il connaît les deux positions du compteur. Indiquez explicitement le remplacement de la buse en notant l’intervention correspondante pour enregistrer son nouveau point de départ. Le suivi réduit l’intervalle de contrôle de la buse si un relevé récent signale un filament à fibres dans l’emplacement chargé.
 
@@ -170,7 +170,7 @@ Iportail conserve jusqu’à 40 rappels par machine, avec les 50 dernières inte
 
 ## Parc d’imprimantes
 
-Le bouton **Parc** rassemble jusqu’à 32 Kobra S1 du catalogue Cloud. Chaque carte indique l’état de connexion, l’activité rapportée et l’heure du dernier relevé. Une erreur Cloud se distingue d’un état hors ligne. Les relevés âgés de plus de deux minutes sont signalés comme anciens. Une mise hors ligne observée sur au moins trois minutes ouvre un incident. Les huit dernières transitions sont consultables tant que le lecteur et le compte restent actifs.
+Le bouton **Parc**, affiché dès que le compte compte au moins deux imprimantes, rassemble jusqu’à 32 Kobra S1 du catalogue Cloud. Chaque carte indique l’état de connexion, l’activité rapportée et l’heure du dernier relevé. Une erreur Cloud se distingue d’un état hors ligne. Les relevés âgés de plus de deux minutes sont signalés comme anciens. Une mise hors ligne observée sur au moins trois minutes ouvre un incident. Les huit dernières transitions sont consultables tant que le lecteur et le compte restent actifs.
 
 Le mur réutilise la cadence de lecture existante du catalogue. Le détail HTTP et le flux MQTT restent liés à la machine suivie. **Ouvrir le suivi** depuis une carte utilise la sélection privée de l’Atelier.
 

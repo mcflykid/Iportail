@@ -399,12 +399,13 @@ export function ouvrirApp({ source, autorise }) {
   const boutonReglages = el('button', { type: 'button', texte: 'Réglages', 'aria-controls': 'atelier3d-reglages' });
   const boutonHistorique = el('button', { type: 'button', texte: 'Historique', 'aria-controls': 'atelier3d-historique' });
   const boutonFichiers = el('button', { type: 'button', texte: 'Fichiers', 'aria-controls': 'atelier3d-fichiers' });
+  const boutonEntretien = el('button', { type: 'button', texte: 'Entretien', 'aria-controls': 'atelier3d-entretien' });
   const retourSuivi = el('button', { type: 'button', texte: 'Maintenant', 'aria-controls': 'atelier3d-suivi', 'aria-pressed': 'true' });
   // Barre d’app commune (#431), variante à contrôle segmenté comme le Calendrier : les rubriques au centre, toujours
   // sur une ligne ; « Atelier 3D » reste le nom de la fenêtre pour les lecteurs d’écran.
   const titre = el('h1', { id: 'atelier3d-titre', classe: 'sr-only', texte: 'Atelier 3D' });
   const segments = el('div', { classe: 'atelier3d-segments', role: 'group', 'aria-label': 'Rubriques de l’Atelier 3D' },
-    retourSuivi, boutonFichiers, boutonHistorique, boutonParc, boutonReglages);
+    retourSuivi, boutonFichiers, boutonHistorique, boutonEntretien, boutonParc, boutonReglages);
   // Une réponse marquée « demonstration » vient d’un jeu de données fictives : la barre le dit en permanence.
   const pastilleDemo = el('span', { classe: 'atelier3d-demonstration', role: 'note', hidden: true, texte: 'Démonstration',
     title: 'Données fictives : aucune imprimante réelle' });
@@ -713,22 +714,23 @@ export function ouvrirApp({ source, autorise }) {
       section('Connexion et suivi', connexion, etapesConnexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection,
         renommage.bouton, diagnostic.bouton),
       compte,
-      section('Entretien', entretien.bouton, micrologiciel.bouton),
+      section('Micrologiciel', micrologiciel.bouton),
       section('Dernière actualisation', actualisation, dateLecture, actualiser),
       section('Version', numeroVersion),
       section('Certificats MQTT', etatCertificats, boutonCertificats)));
-  const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, parc.element, historique, fichiers, reglages);
+  const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, parc.element, historique, fichiers, entretien.section, reglages);
   dialogue.append(barre, corps);
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
   document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue,
-    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue, diagnostic.dialogue, micrologiciel.dialogue, renommage.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
+    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, diagnostic.dialogue, micrologiciel.dialogue, renommage.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
 
   document.body.append(confirmationCompte);
 
   const vues = new Map([
     [parc.element, [boutonParc, parc.titre]], [historique, [boutonHistorique, titreHistorique]],
-    [fichiers, [boutonFichiers, titreFichiers]], [reglages, [boutonReglages, titreReglages]],
+    [fichiers, [boutonFichiers, titreFichiers]], [entretien.section, [boutonEntretien, entretien.titre]],
+    [reglages, [boutonReglages, titreReglages]],
   ]);
   for (const [bouton] of vues.values()) bouton.setAttribute('aria-pressed', 'false');
   function montrer(vue) {
@@ -737,6 +739,7 @@ export function ouvrirApp({ source, autorise }) {
     reglages.hidden = vue !== reglages;
     historique.hidden = vue !== historique;
     fichiers.hidden = vue !== fichiers;
+    entretien.section.hidden = vue !== entretien.section;
     suivi.hidden = vue !== suivi;
     if (suivi.hidden) {
       camera.fermer();
@@ -749,7 +752,6 @@ export function ouvrirApp({ source, autorise }) {
     corps.scrollTop = 0;
     if (reglages.hidden) {
       password.value = '';
-      entretien.fermer();
       diagnostic.fermer();
       micrologiciel.fermer();
       renommage.fermer();
@@ -771,6 +773,8 @@ export function ouvrirApp({ source, autorise }) {
       requeteFichiers?.abort();
       fichiersImprimante.fermer();
     } else afficherSourceFichiers();
+    if (vue === entretien.section) entretien.ouvrir();
+    else entretien.fermer();
     if (vue === suivi) void apercuFile.actualiser(dernier?.imprimante);
     // Le segment « Maintenant » reste visible : il garde le focus.
     (vue !== suivi ? vues.get(vue)[1] : document.activeElement === retourSuivi ? retourSuivi : origine).focus();
@@ -802,6 +806,7 @@ export function ouvrirApp({ source, autorise }) {
   voirNotifications.addEventListener('click', () => montrerContenuHistorique(true));
   boutonParc.addEventListener('click', () => montrer(parc.element));
   boutonFichiers.addEventListener('click', () => montrer(fichiers));
+  boutonEntretien.addEventListener('click', () => montrer(entretien.section));
   retourSuivi.addEventListener('click', () => montrer(suivi));
   compte.addEventListener('toggle', () => { if (!compte.open) password.value = ''; });
 
@@ -1888,7 +1893,9 @@ export function ouvrirApp({ source, autorise }) {
       parc.afficher(resultat);
       if (selectionChangee) {
         tendances.fermer();
-        entretien.fermer();
+        // Rubrique Entretien affichée : elle relit le carnet de la nouvelle imprimante.
+        if (entretien.section.hidden) entretien.fermer();
+        else entretien.ouvrir();
         diagnostic.fermer();
         micrologiciel.fermer();
         fermerConsignes();
@@ -2069,7 +2076,6 @@ export function ouvrirApp({ source, autorise }) {
     entretien.fermer();
     diagnostic.fermer();
     micrologiciel.fermer();
-    entretien.dialogue.remove();
     diagnostic.dialogue.remove();
     micrologiciel.dialogue.remove();
     renommage.fermer();

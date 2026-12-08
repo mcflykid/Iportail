@@ -649,9 +649,9 @@ try {
         assert.equal(await micrologiciel.getByRole('button', { name: 'Terminé' }).evaluate(n => n === document.activeElement), true);
         await page.keyboard.press('Escape');
         await micrologiciel.waitFor({ state: 'hidden' });
-        const ouvrirCarnet = reglages.getByRole('button', { name: 'Ouvrir le carnet' });
+        const ouvrirCarnet = page.getByRole('button', { name: 'Entretien', exact: true });
         await activer(ouvrirCarnet);
-        const entretien = page.getByRole('dialog', { name: 'Entretien', exact: true });
+        const entretien = page.getByRole('region', { name: 'Entretien', exact: true });
         await entretien.getByText('1 intervention à faire', { exact: true }).waitFor();
         await entretien.getByText('125,25 h', { exact: true }).waitFor();
         const rappel = entretien.getByText('Entretenir la vis de l’axe Z', { exact: true });
@@ -699,7 +699,6 @@ try {
         await posePlateau.fill('2026-12-01');
         await activer(entretien.getByRole('button', { name: 'Enregistrer', exact: true }));
         await entretien.getByText('PEI lisse', { exact: true }).waitFor();
-        await activer(entretien.getByRole('button', { name: 'Terminé', exact: true }));
         carnet.cumuls.heures = null;
         carnet.rappels.push({ id: 'buse-nettoyage', nom: 'Nettoyer la buse', unite: 'heures',
           intervalle: 50, actif: true, etat: 'inconnu', ecoule: null, historique: [] });
@@ -717,14 +716,12 @@ try {
         assert.match(await entretien.getByRole('link', { name: 'Documentation Anycubic Kobra S1' }).getAttribute('href'),
           /^https:\/\/wiki\.anycubic\.com\//);
         assert.equal(await entretien.evaluate(n => n.scrollWidth <= n.clientWidth), true);
-        await activer(entretien.getByRole('button', { name: 'Terminé', exact: true }));
-        assert.equal(await ouvrirCarnet.evaluate(n => n === document.activeElement), true);
         if (captures) await page.screenshot({
           path: join(captures, `atelier-${width}-${theme}.png`),
         });
         await page.keyboard.press('Escape');
-        await bouton.waitFor();
-        assert.equal(await bouton.evaluate(n => n === document.activeElement), true);
+        await entretien.waitFor({ state: 'hidden' });
+        assert.equal(await ouvrirCarnet.evaluate(n => n === document.activeElement), true);
         const stats = suivi.getByRole('region', { name: 'Statistiques de la Kobra' });
         assert.equal(await suivi.getByRole('progressbar', { name: 'Progression de l’impression' }).getAttribute('value'), '42');
         for (const [libelle, valeur] of [

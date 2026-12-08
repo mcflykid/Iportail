@@ -26,17 +26,16 @@ function champ(libelle, attributs, valeur, choix) {
   return { entree, label: el('div', { classe: 'atelier3d-entretien-champ' }, el('label', { for: id, texte: libelle }), entree) };
 }
 
+// Rubrique « Entretien » de l’Atelier : l’app la montre et la cache ; ouvrir() relit le carnet de l’imprimante suivie.
 export function creerEntretien(lireCible, autorise) {
-  const bouton = el('button', { type: 'button', texte: 'Ouvrir le carnet', 'aria-haspopup': 'dialog' });
-  const titre = el('h2', { id: 'atelier3d-entretien-titre', texte: 'Entretien' });
-  const terminer = el('button', { type: 'button', autofocus: true, texte: 'Terminé' });
+  const titre = el('h2', { id: 'atelier3d-entretien-titre', tabindex: '-1', texte: 'Entretien' });
   const barreVues = el('div', { classe: 'atelier3d-entretien-vues', role: 'group', 'aria-label': 'Vue du carnet' });
   const statut = el('p', { role: 'status' });
   const relire = el('button', { type: 'button', texte: 'Relire le carnet', hidden: true });
   const panneau = el('div', { id: 'atelier3d-entretien-vue' });
   const editeur = el('div', { hidden: true });
-  const dialogue = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-entretien',
-    'aria-labelledby': titre.id }, el('header', {}, titre, terminer), barreVues, statut, relire, panneau, editeur);
+  const section = el('section', { id: 'atelier3d-entretien', classe: 'atelier3d-entretien', 'aria-labelledby': titre.id,
+    hidden: true }, titre, barreVues, statut, relire, panneau, editeur);
   const vues = new Map(Object.entries({ rappels: 'Rappels', pieces: 'Pièces', guide: 'Guide' }).map(([id, texte]) => {
     const choix = el('button', { type: 'button', texte, 'aria-pressed': 'false', 'aria-controls': panneau.id });
     choix.addEventListener('click', () => choisir(id));
@@ -46,7 +45,7 @@ export function creerEntretien(lireCible, autorise) {
   let courant = 'rappels', cible = null, vue = null, generation = 0, lecture = null, ecriture = false;
 
   function active(identifiant) {
-    return generation === identifiant && dialogue.open && autorise() && lireCible() === cible;
+    return generation === identifiant && !section.hidden && autorise() && lireCible() === cible;
   }
 
   function choisir(id, guide) {
@@ -74,22 +73,9 @@ export function creerEntretien(lireCible, autorise) {
     fermerEditeur();
   }
 
-  // Le navigateur rend le focus au bouton à la fermeture ; on le garantit aussi pour toutes les voies (Échap, « Terminé »,
-  // fermeture par l’Atelier) sans écraser un focus que l’utilisateur a déjà placé ailleurs.
-  function rendreFocus() {
-    const actif = document.activeElement;
-    if (bouton.isConnected && !bouton.hidden && (!actif || actif === document.body || dialogue.contains(actif))) bouton.focus();
-  }
-
-  function fermer() {
-    reinitialiser();
-    if (!dialogue.open) return;
-    dialogue.close();
-    rendreFocus();
-  }
 
   async function charger() {
-    if (!cible || !dialogue.open || lecture || ecriture) return;
+    if (!cible || section.hidden || lecture || ecriture) return;
     const identifiant = generation;
     const controle = lecture = new AbortController();
     statut.textContent = 'Lecture du carnet…';
@@ -112,7 +98,7 @@ export function creerEntretien(lireCible, autorise) {
   }
 
   async function enregistrer(donnees, message, valider) {
-    if (ecriture || lecture || !vue || !dialogue.open || !autorise() || lireCible() !== cible) return;
+    if (ecriture || lecture || !vue || section.hidden || !autorise() || lireCible() !== cible) return;
     const identifiant = generation;
     ecriture = valider.disabled = true;
     statut.textContent = 'Enregistrement en cours…';
@@ -135,7 +121,7 @@ export function creerEntretien(lireCible, autorise) {
       statut.textContent = message;
     } finally {
       ecriture = valider.disabled = false;
-      if (dialogue.open && !vue && cible && autorise()) void charger();
+      if (!section.hidden && !vue && cible && autorise()) void charger();
     }
   }
 
@@ -269,19 +255,16 @@ export function creerEntretien(lireCible, autorise) {
     }
   }
 
-  bouton.addEventListener('click', () => {
-    if (!autorise() || dialogue.open) return;
+  // Appelée par l’Atelier une fois la rubrique visible.
+  function ouvrir() {
     reinitialiser();
+    if (!autorise()) return;
     cible = lireCible();
     choisir(cible ? 'rappels' : 'guide');
-    bouton.focus();
-    dialogue.showModal();
     if (!cible) statut.textContent = 'Sélectionnez une imprimante pour ouvrir son carnet.';
     else if (ecriture) statut.textContent = 'Enregistrement précédent en cours…';
     else void charger();
-  });
-  terminer.addEventListener('click', fermer);
+  }
   relire.addEventListener('click', () => void charger());
-  dialogue.addEventListener('close', () => { if (dialogue.open) return; reinitialiser(); rendreFocus(); });
-  return { bouton, dialogue, fermer };
+  return { section, titre, ouvrir, fermer: reinitialiser };
 }

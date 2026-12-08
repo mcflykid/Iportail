@@ -64,7 +64,7 @@ test('la démonstration de l’Atelier 3D reste lisible, identifiée et utilisab
       // Vrai geste de souris : il donne l’activation utilisateur. Sans lui, Chrome regroupe les fenêtres empilées et
       // un seul Échap ferme le carnet et la fenêtre de l’Atelier, ce qui n’arrive pas à un vrai utilisateur.
       const cliquer = async (libelle) => {
-        const point = await evaluer(`(() => { const b = [...document.querySelectorAll('.atelier3d-fenetre button, .atelier3d-entretien[open] button')]
+        const point = await evaluer(`(() => { const b = [...document.querySelectorAll('.atelier3d-fenetre button, .atelier3d-entretien:not([hidden]) button')]
           .find((b) => b.textContent.trim() === ${JSON.stringify(libelle)} && b.getClientRects().length);
           if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect();
           return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
@@ -119,7 +119,7 @@ test('la démonstration de l’Atelier 3D reste lisible, identifiée et utilisab
         assert.ok(arret.dans && arret.visible, `Tab ${i + 1} reste dans l’Atelier et visible (« ${arret.nom} »)`);
       }
 
-      // Guide d’entretien : figures titrées, sans débordement, focus rendu au bouton d’ouverture.
+      // Rubrique Entretien, guide : figures titrées, sans débordement, focus sur le segment au retour.
       for (const [format, width, height] of FORMATS) for (const sombre of [false, true]) {
         const cas = `${format} ${sombre ? 'sombre' : 'clair'}`;
         await navigateur.page({ width, height });
@@ -127,16 +127,14 @@ test('la démonstration de l’Atelier 3D reste lisible, identifiée et utilisab
         await evaluer("dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))");
         await attendre("document.querySelector('.atelier3d-grille')?.getAttribute('aria-busy') === 'false'", `résumé (${cas})`);
         await evaluer(`document.body.classList.toggle('sombre', ${sombre})`);
-        await cliquer('Réglages');
-        await attendre("[...document.querySelectorAll('button')].some((b) => b.textContent === 'Ouvrir le carnet' && b.getClientRects().length)", `carnet (${cas})`);
-        await cliquer('Ouvrir le carnet');
-        await attendre("document.querySelector('.atelier3d-entretien[open] .atelier3d-entretien-liste')", `rappels (${cas})`);
+        await cliquer('Entretien');
+        await attendre("document.querySelector('.atelier3d-entretien:not([hidden]) .atelier3d-entretien-liste')", `rappels (${cas})`);
         await cliquer('Guide');
-        await attendre("document.querySelectorAll('.atelier3d-entretien[open] .atelier3d-figure').length > 0", `figures (${cas})`);
-        await evaluer(`document.querySelectorAll('.atelier3d-entretien[open] details').forEach((d) => { d.open = true; })`);
+        await attendre("document.querySelectorAll('.atelier3d-entretien:not([hidden]) .atelier3d-figure').length > 0", `figures (${cas})`);
+        await evaluer(`document.querySelectorAll('.atelier3d-entretien:not([hidden]) details').forEach((d) => { d.open = true; })`);
         await stabiliser();
         const g = await evaluer(`(() => {
-          const d = document.querySelector('.atelier3d-entretien[open]');
+          const d = document.querySelector('.atelier3d-entretien:not([hidden])');
           const figures = [...d.querySelectorAll('.atelier3d-figure')];
           return { figures: figures.length, nommees: figures.every((s) => {
               const t = document.getElementById(s.getAttribute('aria-labelledby'));
@@ -151,9 +149,9 @@ test('la démonstration de l’Atelier 3D reste lisible, identifiée et utilisab
         assert.equal(g.externe, 0, `aucune image externe (${cas})`);
         assert.ok(g.h <= 1, `guide sans débordement horizontal (${cas})`);
         if (captures) await navigateur.capture(join(captures, `${pilote.moteur}-${format}-entretien-guide-${sombre ? 'sombre' : 'clair'}.png`));
-        await navigateur.touche('Escape');
-        await attendre("!document.querySelector('.atelier3d-entretien[open]')", `fermeture (${cas})`);
-        await attendre("document.activeElement?.textContent === 'Ouvrir le carnet'", `focus rendu au bouton (${cas})`);
+        await cliquer('Maintenant');
+        await attendre("document.querySelector('.atelier3d-entretien')?.hidden", `retour à Maintenant (${cas})`);
+        await attendre("document.activeElement?.textContent === 'Maintenant'", `focus sur « Maintenant » (${cas})`);
       }
       assert.deepEqual(ecritures, [], 'aucune écriture');
       assert.deepEqual([...navigateur.erreurs], [], 'aucune erreur navigateur');

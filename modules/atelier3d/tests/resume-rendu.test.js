@@ -154,8 +154,8 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         assert.ok(m.defilementH <= 1 && m.pageH <= 1, `aucun débordement horizontal (${cas})`);
         // Barre d’app commune (#431) avec les rubriques en contrôle segmenté, toujours sur une seule ligne.
         assert.ok(m.barre.commune && m.barre.hauteur >= 56, `barre d’app commune de 56 px (${cas})`);
-        assert.deepEqual(m.barre.noms, ['Maintenant', 'Fichiers', 'Historique', 'Réglages'], `rubriques dans l’ordre, sans Parc pour une seule Kobra (${cas})`);
-        assert.deepEqual(m.barre.actifs, ['true', 'false', 'false', 'false'], `Maintenant marqué actif (${cas})`);
+        assert.deepEqual(m.barre.noms, ['Maintenant', 'Fichiers', 'Historique', 'Entretien', 'Réglages'], `rubriques dans l’ordre, sans Parc pour une seule Kobra (${cas})`);
+        assert.deepEqual(m.barre.actifs, ['true', 'false', 'false', 'false', 'false'], `Maintenant marqué actif (${cas})`);
         assert.equal(m.barre.rangees, 1, `rubriques sur une seule ligne (${cas})`);
         assert.ok(m.barre.hauteurs.every((h) => h >= 44), `segments de 44 px au moins (${cas}) : ${m.barre.hauteurs}`);
         assert.ok(m.barre.actualiser, `Actualiser en icône avec infobulle (${cas})`);

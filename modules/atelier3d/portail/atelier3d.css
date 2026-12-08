@@ -273,20 +273,7 @@ body .atelier3d-fenetre :is(#atelier3d-suivi, #atelier3d-reglages)
   overflow-wrap: anywhere;
 }
 .atelier3d-fiche-historique { inline-size: min(34rem, calc(100% - 2rem)); }
-.atelier3d-entretien {
-  inline-size: min(39rem, calc(100% - 2rem));
-  max-block-size: calc(100% - 2rem);
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-.atelier3d-entretien > header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: .75rem;
-  margin-block-end: 1rem;
-}
-.atelier3d-entretien > header h2 { margin: 0; }
+.atelier3d-entretien { overflow-wrap: anywhere; }
 .atelier3d-entretien > [role="status"]:empty { display: none; }
 .atelier3d-entretien-vues:not([hidden]) {
   display: grid;
