@@ -99,14 +99,14 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     const widgets = el('ul', { classe: 'ev-widgets', 'aria-label': 'Widgets publics' });
     // Pile façon iPadOS, aperçus masqués : seul le nombre est connu ici. La toucher revient à « Ouvrir ».
     const nombre = el('b');
-    const pile = el('button', { type: 'button', classe: 'ev-pile', onclick: () => ouvrir() },
+    const pile = el('button', { type: 'button', classe: 'ev-pile verre-reflet', onclick: () => ouvrir() },
       el('span', { classe: 'ev-pastille' }, icone('cloche')),
       el('span', {}, nombre, el('small', { texte: 'Contenu masqué · ouvrez pour lire' })));
     const notifs = el('div', { classe: 'ev-notifs', role: 'status', hidden: true }, pile);
     const erreur = el('p', { role: 'alert' });
     // Les deux boutons ronds des coins, comme la lampe et l'appareil photo d'iPadOS, avec leur nom.
     const rond = (dessin, texte, action) => el('button', { type: 'button', classe: 'ev-rond', onclick: action },
-      el('span', {}, icone(dessin)), texte);
+      el('span', { classe: 'verre-reflet' }, icone(dessin)), texte);
     const ouvrirBouton = rond('ouvrir', 'Ouvrir', () => ouvrir());
     const centre = el('div', { classe: 'ev-centre' }, el('p', { classe: 'ev-ligne' }, date, widgetLigne), heure, widgets);
     const personnaliser = rond('reglages', 'Personnaliser', () => afficherEdition());
@@ -225,7 +225,7 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
       void majWidgets();
     } },
     el('div', { classe: 'ev-edition-barre' },
-      el('button', { type: 'button', classe: 'ev-ouvrir', texte: 'Annuler', onclick: fermerEdition }),
+      el('button', { type: 'button', classe: 'ev-ouvrir verre-reflet', texte: 'Annuler', onclick: fermerEdition }),
       el('button', { type: 'submit', classe: 'ev-ouvrir ev-termine', texte: 'Terminé' })),
     el('p', { classe: 'ev-ligne' }, el('span', { texte: vue.date.textContent }), dessus.boite),
     el('p', { classe: 'ev-heure', 'aria-hidden': 'true', texte: vue.heure.textContent }),
@@ -268,7 +268,7 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     ] : []));
     // Seuls les widgets remplis occupent une place : la rangée reste centrée sous l'heure.
     vue.widgets.replaceChildren(...cartes.filter((id) => donnees[id]).map((id) => {
-      return el('li', { classe: 'ev-widget', 'aria-label': WIDGETS.get(id) },
+      return el('li', { classe: 'ev-widget verre-reflet', 'aria-label': WIDGETS.get(id) },
         el('span', { classe: id === 'actualites' ? 'ev-widget-titre ev-widget-libelle' : 'ev-widget-titre' }, contenu(id)),
         el('small', { texte: donnees[id][1], title: donnees[id][1] }));
     }));

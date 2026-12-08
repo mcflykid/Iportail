@@ -58,7 +58,6 @@ body:is(.transparence-reduite, .contraste) .ev-heure {
   width: min(222px, calc(50% - var(--espace-3) / 2)); min-width: 0; min-height: 84px; box-sizing: border-box; padding: var(--espace-2) var(--espace-4);
   display: grid; align-content: center; gap: 2px; border-radius: var(--rayon-widget);
   background: color-mix(in srgb, var(--sur-accent-plein) 18%, transparent);
-  -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
 }
 .ev-widget-titre { display: inline-flex; gap: var(--espace-1); align-items: center; font-size: var(--texte-corps); font-weight: 650; font-variant-numeric: tabular-nums; }
 .ev-widget-libelle { font-size: calc(var(--texte-corps) * var(--echelle-titres, .92)); }
@@ -66,13 +65,10 @@ body:is(.transparence-reduite, .contraste) .ev-heure {
 
 .ev-notifs { margin: auto 0 var(--espace-4); width: min(100% - 2 * var(--espace-4), 380px); padding-bottom: 16px; text-shadow: none; }
 .ev-notifs[hidden] { display: none; }
-.ev-pile, .ev-plusieurs::before, .ev-plusieurs::after {
-  background: color-mix(in srgb, var(--sur-accent-plein) 18%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--sur-accent-plein) 45%, transparent);
-  -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
-}
+.ev-pile, .ev-plusieurs::before, .ev-plusieurs::after { background: color-mix(in srgb, var(--sur-accent-plein) 18%, transparent); }
+.ev-plusieurs::before, .ev-plusieurs::after { -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande); }
 .ev-pile {
-  position: relative; z-index: 1; width: 100%; display: flex; gap: var(--espace-3); align-items: center; text-align: start;
+  z-index: 1; width: 100%; display: flex; gap: var(--espace-3); align-items: center; text-align: start;
   padding: var(--espace-3) var(--espace-4); border: 0; border-radius: var(--rayon-widget); color: var(--sur-accent-plein); font: inherit; cursor: pointer;
 }
 .ev-pile:focus-visible { outline: var(--focus-largeur) solid var(--sur-accent-plein); outline-offset: var(--focus-decalage); }
@@ -103,8 +99,6 @@ body:is(.transparence-reduite, .contraste) .ev-heure {
 .ev-rond span {
   width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; font-size: 24px;
   background: color-mix(in srgb, var(--sur-accent-plein) 18%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--sur-accent-plein) 55%, transparent), inset 0 0 0 var(--filet) color-mix(in srgb, var(--sur-accent-plein) 35%, transparent);
-  -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
 }
 .ev-rond:focus-visible { outline: none; }
 .ev-rond:focus-visible span { outline: var(--focus-largeur) solid var(--sur-accent-plein); outline-offset: var(--focus-decalage); }
