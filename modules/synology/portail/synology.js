@@ -181,13 +181,15 @@ function facade(donnees) {
   return section;
 }
 
+const estService = (section) => /service|paquet|package|application/i.test(section?.titre ?? '');
+
 function vue(donnees, onglet) {
   const mesures = Array.isArray(donnees?.mesures) ? donnees.mesures : [];
   const sections = Array.isArray(donnees?.sections) ? donnees.sections : [];
   const stockage = sections.filter((section) => section?.titre === 'Espace disque' || /^Volume \d+$/.test(section?.titre ?? ''));
   const horsStockage = sections.filter((section) => !stockage.includes(section));
   const deTitre = (section, termes) => termes.some((terme) => terme.test(section?.titre ?? ''));
-  const services = horsStockage.filter((section) => deTitre(section, [/service/i, /paquet/i, /package/i, /application/i]));
+  const services = horsStockage.filter(estService);
   const reseau = horsStockage.filter((section) => deTitre(section, [/réseau/i, /reseau/i, /interface/i, /connexion/i]));
   const systeme = horsStockage.filter((section) => !services.includes(section) && !reseau.includes(section));
   // Toutes les rubriques d'un onglet ensemble, en listes groupées compactes réparties en colonnes (façon Réglages d'iPadOS).
@@ -275,11 +277,14 @@ export async function ouvrirSynology({ source, nom, rubrique, autorise = () => d
     bouton.addEventListener('keydown', (event) => {
       if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
-      const i = ONGlets.indexOf(nom);
-      const suivant = event.key === 'Home' ? ONGlets[0] : event.key === 'End' ? ONGlets.at(-1)
-        : ONGlets[(i + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : ONGlets.length - 1)) % ONGlets.length];
+      const proposes = ONGlets.filter((n) => !boutons.get(n).hidden);
+      const i = proposes.indexOf(nom);
+      const suivant = event.key === 'Home' ? proposes[0] : event.key === 'End' ? proposes.at(-1)
+        : proposes[(i + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : proposes.length - 1)) % proposes.length];
       boutons.get(suivant).focus(); afficher(suivant);
     });
+    // Le serveur ne relève pas toujours de services : l'onglet n'est proposé qu'avec un contenu (#822).
+    bouton.hidden = nom === 'Services';
     boutons.set(nom, bouton); navigation.append(bouton);
   });
 
@@ -292,6 +297,8 @@ export async function ouvrirSynology({ source, nom, rubrique, autorise = () => d
       // Reprise réussie depuis « Réessayer » : ce bouton disparaît, le focus passe à l'onglet actif (contrôle stable).
       const depuisErreur = document.activeElement?.closest?.('.synology-erreur') != null;
       statut.hidden = true; statut.textContent = '';
+      boutons.get('Services').hidden = !(donnees?.sections ?? []).some(estService);
+      if (boutons.get(selection).hidden) selection = 'Aperçu';
       afficher(selection);
       if (depuisErreur) boutons.get(selection)?.focus();
       if (annonce) { statut.hidden = false; statut.textContent = 'Informations actualisées.'; }

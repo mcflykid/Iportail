@@ -88,6 +88,10 @@ const serveur = createServer(async (req, res) => {
   if (url.pathname === '/app/modules/synology/synology.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(js);
   }
+  if (url.pathname === '/app/durees.js' || url.pathname === '/app/seuils.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript' });
+    return res.end(await readFile(new URL('../../../web/public' + url.pathname.slice(4), import.meta.url)));
+  }
   if (url.pathname === '/app/barre-app.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(barreApp);
   }
@@ -250,7 +254,7 @@ try {
     // L'échec propose sa reprise sur place, avec une cible tactile d'au moins 44 px.
     const reessayer = page.locator('.synology-erreur').getByRole('button', { name: 'Réessayer' });
     assert.ok((await reessayer.boundingBox()).height >= 44, 'Réessayer atteint 44 px');
-    assert.equal(await page.locator('.synology-fenetre :is(.synology-fermer,.synology-action,[role=tab])').evaluateAll((noeuds) =>
+    assert.equal(await page.locator('.synology-fenetre :is(.synology-fermer,.synology-action,[role=tab]:not([hidden]))').evaluateAll((noeuds) =>
       noeuds.every((n) => n.getBoundingClientRect().width >= 43.5 && n.getBoundingClientRect().height >= 43.5)), true, 'commandes de la fenêtre ≥ 44 px');
     // Échec répété : le focus reste sur « Réessayer ».
     await reessayer.focus();

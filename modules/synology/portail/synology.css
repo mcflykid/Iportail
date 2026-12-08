@@ -296,3 +296,5 @@ body.sombre .synology-fenetre {
 .synology-fiche-baie h3 { margin: 0; font-size: 19px; }
 .synology-technique-baie summary { min-block-size: var(--sy-cible); align-content: center; padding-inline: 12px; cursor: pointer; }
 .synology-technique-baie summary:focus-visible { outline: 3px solid var(--sy-accent); outline-offset: -3px; border-radius: var(--rayon-commande); }
+
+.synology-onglets button[hidden] { display: none; }
