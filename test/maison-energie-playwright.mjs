@@ -35,7 +35,10 @@ async function verifierFermeture(page, moteur, tactile) {
     const icone = document.createElement('button');
     icone.id = 'lancer-maison';
     icone.textContent = 'Ouvrir Maison';
-    icone.addEventListener('click', () => void ouvrirMaison({ exemple: true, source: icone }));
+    icone.addEventListener('click', () => {
+      window.__clics = (window.__clics ?? 0) + 1;
+      ouvrirMaison({ exemple: true, source: icone }).then((d) => { window.__retour = d ? 'ouvert' : 'null'; }, (x) => { window.__retour = 'rejet ' + x.message; });
+    });
     document.querySelector('#ecran').append(icone);
   });
   const icone = page.getByRole('button', { name: 'Ouvrir Maison' });
@@ -265,7 +268,7 @@ try {
                   const lien = document.querySelector('link[href="/app/maison.css"]');
                   const attente = new Promise((r) => setTimeout(() => r('bloqué 3 s'), 3000));
                   const retour = await Promise.race([ouvrirMaison({ exemple: true }).then((d) => d ? 'ouvert ' + d.className : 'null').catch((x) => 'rejet ' + x.message), attente]);
-                  return `${retour} | lien=${lien ? 'présent sheet=' + Boolean(lien.sheet) : 'absent'} | session=${document.body.classList.contains('session-ouverte')} edition=${document.body.classList.contains('edition')} fenetresDOM=${document.querySelectorAll('.maison-fenetre').length}`;
+                  return `clics=${window.__clics} retourClic=${window.__retour} | ${retour} | lien=${lien ? 'présent sheet=' + Boolean(lien.sheet) : 'absent'} | session=${document.body.classList.contains('session-ouverte')} edition=${document.body.classList.contains('edition')} fenetresDOM=${document.querySelectorAll('.maison-fenetre').length}`;
                 }).catch((x) => 'évaluation impossible : ' + x.message);
                 ligne('direct', direct);
                 ligne('erreurs', JSON.stringify(erreursPage));
