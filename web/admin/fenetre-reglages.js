@@ -37,7 +37,7 @@ const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparenc
 const ANCIENNES_PAGES = { langue: 'general', reinitialisation: 'general', lisibilite: 'accessibilite', texte: 'accessibilite', animation: 'accessibilite', verre: 'apparence', programmation: 'apparence', dock: 'accueil' };
 const navigationPrincipale = (id) => PARENTS[id] ? navigationPrincipale(PARENTS[id]) : id;
 const MOTS = { general: 'langue région date fuseau réinitialiser version', airvpn: 'vpn tunnel clé téléchargements', accueil: 'icônes activités lecture Plex taille survol masquer bibliothèque widgets pastilles',
-  accessibilite: 'contraste transparence étiquettes I/O taille texte police gras zoom animation mouvement réduire', informations: 'version conteneurs stockage inventaire place', appareils: 'Apple TV Freebox Synology Xbox PlayStation imprimante Netgear accès',
+  accessibilite: 'contraste transparence étiquettes I/O repères interrupteurs taille texte police gras zoom animation mouvement réduire', informations: 'version conteneurs stockage inventaire place', appareils: 'Apple TV Freebox Synology Xbox PlayStation imprimante Netgear accès',
   credits: 'licence polices photos DejaVu', mentions: 'confidentialité conditions cookies', multitache: 'fenêtres plein écran double clic',
   recherche: 'Spotlight suggestions recherches récentes',
   journal: 'connexions tentatives visites refus limitations sessions ip navigateur matériel localisation historique', notifications: 'Discord alerte supervision', apparence: 'clair sombre automatique programme horaires soleil verre flou icônes style teinte',
@@ -859,10 +859,10 @@ export function creerFenetre(ctx) {
           'Les nouvelles apps apparaissent dans la bibliothèque. Choisissez si elles sont aussi placées sur la page d’accueil actuelle.'),
         groupe('Widgets et pastilles', [
           el('label', { classe: 'ios-ligne' },
-            el('span', { classe: 'ios-titre' }, 'Rythme d’actualisation ', appareil), rythme),
+            el('span', { classe: 'ios-titre' }, 'Mise à jour des widgets ', appareil), rythme),
           bascule('Pastilles sur les icônes', r.icones, 'pastilles', { defaut: true }),
           bascule('Pastilles dans la bibliothèque d’apps', r.icones, 'pastillesBibliotheque', { defaut: true }),
-        ], 'Le rythme s’applique à ce navigateur. Les pastilles indiquent si les appareils du réseau répondent.'),
+        ], 'Plus souvent : des chiffres plus frais, un peu plus de travail pour le serveur. Les pastilles disent si les appareils du réseau répondent.'),
         groupeDock(m, r),
       ];
     },
@@ -921,7 +921,8 @@ export function creerFenetre(ctx) {
           champLigne('Texte en gras', interrupteur(a.gras, (v) => { a.gras = v; maj(); modifier(); })),
           basculeAccessibilite('Réduire la transparence', a, 'transparenceReduite'),
           basculeAccessibilite('Contraste renforcé', a, 'contraste'),
-          basculeAccessibilite('Étiquettes I/O', a, 'etiquettesIO')]),
+          basculeAccessibilite('Repères I et O sur les interrupteurs', a, 'etiquettesIO')],
+          'Repères : un I sur un interrupteur allumé, un O sur un interrupteur éteint.'),
         // Zoom de l’écran : réglage local à cet appareil (stocké dans le navigateur, jamais dans la disposition).
         groupe('Zoom de l’écran', PALIERS_ZOOM.map(([id, nom]) => ligne({ titre: nom, coche: zoomEcran() === id,
           onclick: () => { memoriserAccessibilite('zoomEcran', id); appliquerZoomEcran(); afficher(); } })),
