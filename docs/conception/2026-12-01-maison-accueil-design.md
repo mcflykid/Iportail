@@ -1,6 +1,6 @@
 # Maison : onglet Accueil (étape 1 de 8)
 
-Issue #527. Maquette validée par le propriétaire le 1er décembre 2026 (étude iportail-60 : 8 propositions, toutes retenues, « structure d’abord »).
+Issue #527. Maquette validée par le propriétaire le 1er décembre 2026 (étude : 8 propositions, toutes retenues, « structure d’abord »).
 
 ## Intention
 Maison s’ouvre aujourd’hui sur Lumières : rien ne résume la maison d’un coup d’œil. L’app Maison d’Apple ouvre sur un onglet d’ensemble (catégories avec état, scènes, pièces). On reprend l’idée, pas l’image.
@@ -13,7 +13,7 @@ Maison s’ouvre aujourd’hui sur Lumières : rien ne résume la maison d’un 
 
 ## Non-objectifs
 - Pas de tuile de lampe dans l’Accueil : elle arrive avec la tuile commune (étape 2).
-- Pas de barre latérale (étape 3), pas d’aperçu de caméra (étape 6, coordonnée avec iportail-61).
+- Pas de barre latérale (étape 3), pas d’aperçu de caméra (étape 6).
 
 ## Anti-objectifs
 - Aucune nouvelle route ni action sur un appareil. Lecture des routes privées existantes (`lumieres`, `enedis`, `camera/liste`, `maison/activite`, `telecommande`).
