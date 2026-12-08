@@ -252,12 +252,12 @@ Les étapes sont regroupées en lots livrables (une branche, une PR, un push cha
 1. **Synology hors du cœur.** Le cœur est la machine qui héberge Iportail ; le NAS Synology est un stockage séparé, intégration optionnelle. Les deux ne partagent ni données ni libellés (section « Cloisonner les appareils »).
 2. **Météo et Horloge dans le cœur** (« meteo dans le coeur ») : actives dès l’installation, non désactivables dans le catalogue.
 3. **Mode démo réservé aux essais**, rangé dans un **mode développeur caché** pour le poste de dev en boucle locale, avec des outils pour les agents.
-4. **Un seul conteneur.** Le propriétaire a cité `ROLE=tout` ; dans le code, `tout` sert aux essais locaux avec deux écoutes, et le mode « un seul conteneur » de production est `ROLE=unique`. Le plan retient `ROLE=unique` (à confirmer d’un mot).
+4. **Un seul conteneur : `ROLE=unique`**, confirmé par le propriétaire (« Oui, comme conseillé »). La documentation le présente comme le mode recommandé ; les variables existantes (`ROLE=tout`, `prive`, `public`) restent acceptées. Aucun changement de déploiement dans ce plan : l’instance réelle n’est pas modifiée.
 5. **Pas de bouton « Revenir au cœur seulement ».**
 
 6. **Apple TV, Imprimante et AirVPN hors du cœur** : apps optionnelles du catalogue, désactivées sur une installation neuve, non supprimées.
 
-Plus aucune question ouverte. Reste un mot de confirmation pour `ROLE=unique` (décision 4).
+Toutes les décisions sont prises.
 
 ### Premier lot : L1, cœur par défaut
 
