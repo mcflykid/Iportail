@@ -1,6 +1,6 @@
 # Centre de contrôle façon iPadOS et écran verrouillé — conception validée
 
-Validée par le propriétaire le 1er décembre 2026 sur la maquette statique (artefact de la session iportail-59, données fictives).
+Validée par le propriétaire le 1er décembre 2026 sur la maquette statique (données fictives).
 
 ## Intention
 
@@ -13,7 +13,7 @@ Le Centre de contrôle actuel est un panneau de six tuiles identiques. Il ne res
 3. Lecture en cours (Apple TV, Plex) : affichage seul, sans bouton pause ni suivant.
 4. Écran verrouillé : verrou côté serveur (session marquée verrouillée, API privées en 423), déclenché à la main (tuile « Verrouiller » et raccourci), ouverture sans code pour l’instant, widgets publics seulement, choisis par appareil, prêt pour une clé d’accès ou un code plus tard.
 5. Tuiles « Pages privées » et « Serveur » retirées. Pages privées reste réglable dans Réglages.
-6. Tuile « Notifications » retirée ; le Centre de notifications s’ouvre par son geste (bord supérieur, deux tiers gauches), la touche N et le bouton date et heure de la barre d’état (partage convenu avec iportail-58).
+6. Tuile « Notifications » retirée ; le Centre de notifications s’ouvre par son geste (bord supérieur, deux tiers gauches), la touche N et le bouton date et heure de la barre d’état.
 
 ## Grille
 
@@ -33,4 +33,4 @@ Aucune nouvelle route d’écriture pour le Centre de contrôle : il réutilise 
 
 ## Livraison
 
-PR 1a grille et tuiles simples ; PR 1b Maison (pièces, intensité, scènes) ; PR 1c Lecture en cours (affichage seul) et Imprimante 3D (lecture seule), scindées le 1er décembre 2026 pour garder des PR courtes ; PR 2 gestes et raccourcis ; PR 3 écran verrouillé côté navigateur ; PR 4 verrou côté serveur, en coordination avec iportail-57.
+PR 1a grille et tuiles simples ; PR 1b Maison (pièces, intensité, scènes) ; PR 1c Lecture en cours (affichage seul) et Imprimante 3D (lecture seule), scindées le 1er décembre 2026 pour garder des PR courtes ; PR 2 gestes et raccourcis ; PR 3 écran verrouillé côté navigateur ; PR 4 verrou côté serveur.
