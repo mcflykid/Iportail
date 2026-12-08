@@ -450,17 +450,25 @@ const DEMO_RESUME = [
 const urgence = (d) => d.sante === 'defaillant' ? 0 : ['exited', 'dead', 'restarting'].includes(d.etat) ? 1
   : d.redemarrages >= 3 ? 2 : d.etat !== 'running' || d.sante === 'inconnu' ? 3 : 4;
 
-// `maj` n’apparaît qu’une fois l’image vérifiée (jamais en démonstration ni pendant la première vérification).
-const majOptionnel = (etat) => etat ? { maj: etat } : {};
+// `maj` n’apparaît qu’une fois l’image vérifiée (jamais en démonstration ni pendant la première vérification) ;
+// `majMotif` explique un état « inconnu » (code de MOTIFS_MAJ).
+function majOptionnel(majImages, entree, etat) {
+  if (!etat) return {};
+  const motif = etat === 'inconnu' ? majImages.motif(entree) : null;
+  return motif ? { maj: etat, majMotif: motif } : { maj: etat };
+}
 
 // Entrée de la vérification des mises à jour : référence de l’image du conteneur et empreintes de l’image locale.
 function entreeMaj(brut, images) {
   const reference = brut?.Config?.Image;
-  const meta = Array.isArray(images) && ID_IMAGE.test(brut?.Image ?? '') ? images.find((i) => i?.Id === brut.Image) : null;
-  return typeof reference === 'string' ? { reference, repoDigests: Array.isArray(meta?.RepoDigests) ? meta.RepoDigests : [] } : null;
+  if (typeof reference !== 'string') return null;
+  // Liste des images illisible (proxy Docker amont sans accès aux images, par exemple) : `null`, distinct d’une image sans empreinte.
+  if (!Array.isArray(images)) return { reference, repoDigests: null };
+  const meta = ID_IMAGE.test(brut?.Image ?? '') ? images.find((i) => i?.Id === brut.Image) : null;
+  return { reference, repoDigests: Array.isArray(meta?.RepoDigests) ? meta.RepoDigests : [] };
 }
 
-export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now, lireListe, { majImages = creerVerificateurImages() } = {}) {
+export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now, lireListe, { journal = () => {}, majImages = creerVerificateurImages({ journal }) } = {}) {
   const lire = socketPath ? creerClientDocker(socketPath, appeler, { images: true, detail: true }) : null;
   const inspections = new Map();
   const imagesCourantes = lire && cacheSource(() => lire(IMAGES), null, { duree: CADENCES.dockerImages, horloge: maintenant, enFond: false });
@@ -504,7 +512,7 @@ export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now
     try {
       const [brut, images] = await Promise.all([inspecter(c), imagesCourantes().catch(() => null)]);
       const entree = entreeMaj(brut, images);
-      return { ...projectionDetail(nom, brut, images, maintenant()), ...majOptionnel(entree && majImages.etats([entree])[0]) };
+      return { ...projectionDetail(nom, brut, images, maintenant()), ...majOptionnel(majImages, entree, entree && majImages.etats([entree])[0]) };
     } catch (e) { throw erreurDetail(e?.statut === 404 || e?.statutHttp === 404 ? 404 : 503); }
   }
   async function resume() {
@@ -527,7 +535,7 @@ export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now
       // Les états de mise à jour viennent du cache : la vérification des registres se fait en arrière-plan.
       const etatsMaj = majImages.etats(elements.map((e) => e.entreeMaj).filter(Boolean));
       let k = 0;
-      for (const e of elements) { Object.assign(e, majOptionnel(e.entreeMaj && etatsMaj[k++])); delete e.entreeMaj; }
+      for (const e of elements) { Object.assign(e, majOptionnel(majImages, e.entreeMaj, e.entreeMaj && etatsMaj[k++])); delete e.entreeMaj; }
       elements.sort((a, b) => urgence(a) - urgence(b) || (b.redemarrages ?? 0) - (a.redemarrages ?? 0) || a.nom.localeCompare(b.nom));
       return { demo: false, elements };
     } catch { throw erreurDetail(503); }

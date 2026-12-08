@@ -35,5 +35,14 @@ export function statutSante(c) {
 // Mise à jour d'image publiée (consultation seule : le portail n'installe rien).
 const MAJ = { disponible: 'Mise à jour disponible', 'a-jour': 'À jour', epinglee: 'Image épinglée', inconnu: 'Mise à jour inconnue' };
 export const libelleMaj = (c) => Object.hasOwn(MAJ, c?.maj) ? MAJ[c.maj] : null;
+// Raison d'un état « inconnu » (codes de server/prive/sources/maj-images.js), lue en infobulle.
+const MOTIFS_MAJ = {
+  reference: 'référence d’image illisible', registre: 'registre non pris en charge',
+  'liste-images': 'liste des images refusée par le proxy Docker (autorisez la lecture des images, IMAGES=1)',
+  'sans-empreinte': 'image locale sans empreinte de registre (construite sur place ?)', quota: 'quota du registre atteint, nouvel essai plus tard',
+  acces: 'accès refusé par le registre (registre privé ?)', introuvable: 'tag absent du registre',
+  reponse: 'réponse du registre inexploitable', injoignable: 'registre injoignable depuis le serveur',
+};
+export const raisonMaj = (c) => c?.maj === 'inconnu' && Object.hasOwn(MOTIFS_MAJ, c?.majMotif) ? MOTIFS_MAJ[c.majMotif] : null;
 export const nombreMaj = (elements) => elements.filter((c) => c.maj === 'disponible').length;
 export const resumeMaj = (n) => !(n > 0) ? '' : n + (n > 1 ? ' mises à jour d’images disponibles' : ' mise à jour d’image disponible');

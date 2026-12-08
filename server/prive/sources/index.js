@@ -133,7 +133,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
   appelerDocker ??= proxyDocker?.appeler;
   const inventaire = creerInventaireSupervision(env.DOCKER_SOCKET, appelerDocker);
   const listeDocker = creerListeDocker(env.DOCKER_SOCKET, appelerDocker);
-  const fichesConteneurs = creerFichesConteneurs(env.DOCKER_SOCKET, appelerDocker, Date.now, listeDocker);
+  const fichesConteneurs = creerFichesConteneurs(env.DOCKER_SOCKET, appelerDocker, Date.now, listeDocker, { journal });
   const resumeConteneurs = memoriser(fichesConteneurs.resume, CADENCES.docker, () => journal('Résumé Docker indisponible'), { observer: observer('docker') });
   const conteneurs = memoriser(creerConteneurs(env.DOCKER_SOCKET, appelerDocker, listeDocker), CADENCES.docker,
     () => journal('Source privée Docker indisponible'));

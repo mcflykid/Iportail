@@ -73,8 +73,24 @@ export function manifesteDePlateforme(index, plateforme) {
   return (candidats.find((m) => !plateforme.variant || !m.platform.variant || m.platform.variant === plateforme.variant) ?? null)?.digest ?? null;
 }
 
+// Raisons d’un état « inconnu », gardées pour le journal et l’infobulle du widget (codes stables, sans donnée variable).
+export const MOTIFS_MAJ = Object.freeze({
+  reference: 'référence d’image illisible',
+  registre: 'registre non pris en charge',
+  'liste-images': 'liste des images refusée par le proxy Docker',
+  'sans-empreinte': 'image locale sans empreinte de registre',
+  quota: 'quota du registre atteint',
+  acces: 'accès refusé par le registre',
+  introuvable: 'tag absent du registre',
+  reponse: 'réponse du registre inexploitable',
+  injoignable: 'registre injoignable',
+});
+
 class Incident extends Error {
-  constructor(message, { statut, bloquerMs } = {}) { super(message); this.statut = statut; this.bloquerMs = bloquerMs; }
+  constructor(message, { statut, bloquerMs, motif } = {}) {
+    super(message); this.statut = statut; this.bloquerMs = bloquerMs;
+    this.motif = motif ?? (bloquerMs ? 'quota' : statut === 401 || statut === 403 ? 'acces' : statut === 404 ? 'introuvable' : 'reponse');
+  }
 }
 
 async function lireLimite(reponse, limite) {
@@ -134,13 +150,13 @@ export function creerVerificateurImages({ transport, plateforme = plateformeHote
     const memo = jetons.get(cle);
     if (memo && memo.expiration > maintenant()) return memo.valeur;
     let url;
-    try { url = new URL(defi.realm); } catch { throw new Incident('Jeton refusé'); }
-    if (url.protocol !== 'https:' || url.hostname !== reg.auth || url.port || url.username || url.password || url.search || url.hash) throw new Incident('Jeton refusé');
-    if (defi.service && !/^[\w.:-]{1,128}$/.test(defi.service)) throw new Incident('Jeton refusé');
+    try { url = new URL(defi.realm); } catch { throw new Incident('Jeton refusé', { motif: 'acces' }); }
+    if (url.protocol !== 'https:' || url.hostname !== reg.auth || url.port || url.username || url.password || url.search || url.hash) throw new Incident('Jeton refusé', { motif: 'acces' });
+    if (defi.service && !/^[\w.:-]{1,128}$/.test(defi.service)) throw new Incident('Jeton refusé', { motif: 'acces' });
     if (defi.service) url.searchParams.set('service', defi.service);
     url.searchParams.set('scope', `repository:${depot}:pull`);
     const reponse = await demander(url.href, { method: 'GET', headers: { Accept: 'application/json' } }, url.origin);
-    if (reponse.status !== 200) { await reponse.body?.cancel().catch(() => {}); throw new Incident('Jeton refusé', { statut: reponse.status }); }
+    if (reponse.status !== 200) { await reponse.body?.cancel().catch(() => {}); throw new Incident('Jeton refusé', { statut: reponse.status, motif: 'acces' }); }
     const donnees = JSON.parse(await lireLimite(reponse, TAILLE_JETON));
     const valeur = donnees?.token ?? donnees?.access_token;
     if (typeof valeur !== 'string' || !/^[\w.~+/=-]{1,8192}$/.test(valeur)) throw new Incident('Jeton invalide');
@@ -196,31 +212,45 @@ export function creerVerificateurImages({ transport, plateforme = plateformeHote
   }
 
   // Résultat et durée de validité : long pour une réponse nette, court après un incident (réseau, quota, refus).
+  // `repoDigests: null` : la liste des images n’a pas pu être lue (proxy Docker sans accès aux images, par exemple).
   async function verifier(entree) {
     const ref = analyserReference(entree.reference);
-    if (!ref) return { etat: 'inconnu', duree: DUREES.resultat };
+    const inconnu = (motif, duree = DUREES.resultat) => ({ etat: 'inconnu', motif, duree });
+    if (!ref) return inconnu('reference');
     if (ref.digest) return { etat: 'epinglee', duree: DUREES.resultat };
+    if (!ref.supporte) return inconnu('registre');
+    if (entree.repoDigests === null) return inconnu('liste-images', DUREES.incident);
     const locales = empreintesLocales(ref, entree.repoDigests);
-    if (!ref.supporte || !locales.length) return { etat: 'inconnu', duree: DUREES.resultat };
+    if (!locales.length) return inconnu('sans-empreinte');
     const reste = (blocages.get(ref.registre) ?? 0) - maintenant();
-    if (reste > 0) return { etat: 'inconnu', duree: Math.max(DUREES.incident, reste) };
-    try { return { etat: await comparer(ref, locales), duree: DUREES.resultat }; } catch (e) {
+    if (reste > 0) return inconnu('quota', Math.max(DUREES.incident, reste));
+    try {
+      const etat = await comparer(ref, locales);
+      return etat === 'inconnu' ? inconnu('reponse') : { etat, duree: DUREES.resultat };
+    } catch (e) {
       if (e?.bloquerMs) blocages.set(ref.registre, maintenant() + e.bloquerMs);
-      journal(`[images] Vérification impossible (${ref.registre}) : ${e?.message ?? 'erreur'}`);
-      return { etat: 'inconnu', duree: Math.max(DUREES.incident, e?.bloquerMs ?? 0) };
+      return inconnu(e instanceof Incident ? e.motif : 'injoignable', Math.max(DUREES.incident, e?.bloquerMs ?? 0));
     }
   }
 
-  const cleEntree = (e) => JSON.stringify([e.reference, e.repoDigests ?? []]);
+  const cleEntree = (e) => JSON.stringify([e.reference, e.repoDigests === null ? null : e.repoDigests ?? []]);
 
   async function parcourir(aVerifier) {
     const file = [...aVerifier];
+    const motifs = new Map();
     await Promise.all(Array.from({ length: PARALLELISME }, async () => {
       for (let e = file.shift(); e; e = file.shift()) {
-        const { etat, duree } = await verifier(e);
-        resultats.set(cleEntree(e), { etat, expiration: maintenant() + duree });
+        const { etat, motif, duree } = await verifier(e);
+        resultats.set(cleEntree(e), { etat, motif, expiration: maintenant() + duree });
+        if (motif) motifs.set(motif, (motifs.get(motif) ?? 0) + 1);
       }
     }));
+    // Une seule ligne par cycle (un cycle au plus toutes les 30 min par image) : images non vérifiées, par raison.
+    if (motifs.size) {
+      const total = [...motifs.values()].reduce((a, b) => a + b, 0);
+      journal(`[images] ${total} image${total > 1 ? 's' : ''} non vérifiée${total > 1 ? 's' : ''} : `
+        + [...motifs].map(([m, n]) => n + ' ' + MOTIFS_MAJ[m]).join(', '));
+    }
     while (resultats.size > ENTREES_MAX) resultats.delete(resultats.keys().next().value);
   }
 
@@ -235,7 +265,10 @@ export function creerVerificateurImages({ transport, plateforme = plateformeHote
       }
       return entrees.map((e) => resultats.get(cleEntree(e))?.etat ?? null);
     },
+    // Raison connue d’un état « inconnu » (code de MOTIFS_MAJ), sans lancer de vérification.
+    motif: (entree) => resultats.get(cleEntree(entree))?.motif ?? null,
     attendre: () => cycle ?? Promise.resolve(),
     verifier: async (entree) => (await verifier(entree)).etat,
+    raison: async (entree) => (await verifier(entree)).motif ?? null,
   };
 }

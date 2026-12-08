@@ -27,7 +27,7 @@ import { lectureIOS } from './widget-lecture.js';
 import { formaterHeure, partiesHeure, fuseauReglages, localeReglages, temperature as enTemperature } from './region.js';
 import { api } from './connexion.js';
 import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
-import { ageConteneur, aSurveiller, libelleMaj, niveauConteneur, nombreMaj, resumeMaj, statutSante } from './widgets-sante.js';
+import { ageConteneur, aSurveiller, libelleMaj, niveauConteneur, nombreMaj, raisonMaj, resumeMaj, statutSante } from './widgets-sante.js';
 import { widgetReservePrive } from './widgets-visibilite.js';
 
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
@@ -1200,7 +1200,7 @@ function conteneursSante(w, it) {
         const textesMaj = libelleMaj(c) && 'Image : ' + libelleMaj(c).toLowerCase();
         const infos = detaille ? el('span', { classe: 'sante-infos' },
           el('small', { texte: age, title: age }), el('small', { texte: redemarrages, title: redemarrages }),
-          textesMaj ? el('small', { texte: textesMaj, title: textesMaj }) : null) : null;
+          textesMaj ? el('small', { texte: textesMaj, title: textesMaj + (raisonMaj(c) ? ' : ' + raisonMaj(c) : '') }) : null) : null;
         liste.append(el('li', { classe: 'sante-tuile' }, el('span', { classe: 'sante-ligne' }, ligne), infos));
       }
       const defilement = contenu.firstElementChild?.scrollTop;
