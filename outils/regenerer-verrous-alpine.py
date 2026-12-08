@@ -58,7 +58,7 @@ def lister_paquets(architecture):
 
         def ajouter(dependance):
             nom = re.split(r'[<>=~]', dependance, maxsplit=1)[0]
-            if nom == '/bin/sh':  # Déjà fourni par BusyBox dans node:22-alpine.
+            if nom == '/bin/sh':  # Déjà fourni par BusyBox dans node:24-alpine3.24.
                 return
             if nom.startswith('!'):
                 return

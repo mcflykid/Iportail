@@ -7,7 +7,7 @@ déclare séparément la portée du module et l’exigence d’une session réel
 
 ## Exécuter l’exemple
 
-Depuis la racine d’une copie de la 0.2.17, avec Node 22.13 ou ultérieur :
+Depuis la racine d’une copie de la 0.2.17, avec Node 24 ou ultérieur :
 
 ```sh
 node --test test/exemples/module-natif/tests/module.test.js

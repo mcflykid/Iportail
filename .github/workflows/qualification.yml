@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Vérifier les sources
         run: |
           git diff --check HEAD^ HEAD
@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22'
+          node-version: '24'
       - uses: ./.github/actions/navigateurs
       # Liste de base, plus les recettes du module ou des recettes modifiés par la PR (outils/recettes-touchees.mjs).
       - name: Vérifier les parcours modifiés
@@ -66,7 +66,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Vérifier le Compose distribué et chaque combinaison d’options
         run: |
           dossier="$RUNNER_TEMP/compose-release"

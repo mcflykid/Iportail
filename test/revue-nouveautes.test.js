@@ -271,7 +271,7 @@ test('T66-5 : le contrôle de publication refuse chemins privés, liens et grand
 
 test('T66-6 : l’image Node est figée et le contrôle des fichiers inclus refuse les clés et bases locales', async (t) => {
   const docker = await lire('Dockerfile');
-  assert.match(docker, /^ARG NODE_BASE_IMAGE=node:22-alpine@sha256:[a-f0-9]{64}$/m);
+  assert.match(docker, /^ARG NODE_BASE_IMAGE=node:24-alpine3.24@sha256:[a-f0-9]{64}$/m);
   // Le contrôle des fichiers de l'image s'exécute à la construction (copie puis exécution, sans --mount : Serveur utilise le constructeur classique).
   assert.match(docker, /^RUN node \/tmp\/verifier-image\.mjs \/app\b/m);
   assert.doesNotMatch(docker, /<<'|--mount=|--platform=/);
