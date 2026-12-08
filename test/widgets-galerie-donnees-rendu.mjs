@@ -216,6 +216,10 @@ try {
   await page.route('**/admin/api/prive/service/playstation', route => route.fulfill({ json: {
     demo: true, pseudo: 'Profil inventé par la source', valeurs: [{ libelle: 'Statut', valeur: 'En ligne' }],
   } }));
+  // Machine lente (CI Linux) : IPORTAIL_RALENTI=4 ralentit le processeur de Chromium d'un facteur 4.
+  if (process.env.IPORTAIL_RALENTI && nomMoteur === 'chromium') {
+    await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.IPORTAIL_RALENTI) });
+  }
   await page.goto(origine);
   await page.evaluate(async motDePasse => {
     await fetch('/admin/api/connexion', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -348,10 +352,20 @@ try {
     for (const taille of ['Petit', 'Moyen', 'Grand', 'Énorme', 'Grand', 'Moyen', 'Petit']) {
       await panneau.getByRole('button', { name: taille, exact: true }).click();
     }
-    await panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-widget-apercu').getByText('13 / 13', { exact: true }).waitFor();
-    assert.deepEqual(hits.slice(lecturesAvantBalayage), [], 'balayer les formats ne relance aucune lecture de source');
+    await panneau.locator('.galerie-slide[aria-hidden="false"][aria-label*="· Petit ·"] .galerie-widget-apercu')
+      .getByText('13 / 13', { exact: true }).waitFor();
+    // Une lecture tardive d’un groupe déjà quitté (téléphone ou machine lente) n’est pas un effet du balayage : seules
+    // les sources de Santé des conteneurs comptent ici.
+    assert.deepEqual(hits.slice(lecturesAvantBalayage).filter(hit => hit.startsWith('conteneurs')), [],
+      'balayer les formats ne relance aucune lecture de source');
+    // Quitter le groupe pendant qu’un défilement du carrousel est en attente : l’ancienne galerie ne doit pas effacer
+    // l’aperçu de la suivante (événement de défilement traité après le changement de groupe, fréquent sur une machine lente).
+    await panneau.locator('.galerie-piste').evaluate(piste => {
+      piste.dispatchEvent(new Event('scroll'));
+      document.querySelector('#panneau .ajout-retour')?.click();
+      [...document.querySelectorAll('#panneau .galerie-ligne')].find(ligne => ligne.getAttribute('aria-label').startsWith('Xbox :')).click();
+    });
 
-    await ouvrirGroupe(/^Xbox :/);
     await actif.getByText('Profil de la source', { exact: true }).waitFor();
     assert.ok(hits.includes('xbox'), 'le profil Xbox provient de la route du compte');
     for (const taille of ['Moyen', 'Grand', 'Énorme']) {
@@ -396,6 +410,7 @@ try {
       assert.equal(await ligneXbox.getAttribute('aria-current'), 'true');
       assert.equal(await ligneXbox.evaluate(n => n === document.activeElement), true, 'la ligne choisie au clavier garde le focus');
     } else {
+      await retourListe.waitFor();
       await retourListe.focus();
       await page.keyboard.press('Enter');
       const ligneSynology = panneau.getByRole('button', { name: /^Synology :/ });
@@ -506,6 +521,7 @@ try {
     };
     // Les cartes hors écran ne lisent leur source qu’une fois visibles (téléphone : la page est plus haute que l’écran).
     const releverSante = async carte => {
+      await carte.waitFor({ state: 'attached' });
       await carte.evaluate(n => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
       await carte.getByText('DOCKER · Hôte de santé fictif', { exact: true }).waitFor();
       const lignes = carte.locator('.sante-liste li');
@@ -517,6 +533,7 @@ try {
       return { titre: await carte.locator('h3').textContent(), releve };
     };
     const releverQbit = async carte => {
+      await carte.waitFor({ state: 'attached' });
       await carte.evaluate(n => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
       const cpu = carte.locator('.mesures-conteneur .metrique-cpu');
       const debit = carte.locator('.liste-api .metrique');

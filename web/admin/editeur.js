@@ -1681,7 +1681,11 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   });
   function panneauAjouter() {
     let arreterApercuActif = () => {};
+    // Chaque galerie reçoit un numéro ; nettoyer ou rouvrir en invalide les précédents. Un défilement animé encore en cours
+    // dans une galerie quittée ne doit plus toucher à l'aperçu de la suivante (#685).
+    let generationGalerie = 0;
     const nettoyerGalerie = () => {
+      generationGalerie++;
       panneau.removeEventListener('close', nettoyerGalerie);
       arreterApercuActif();
       arreterApercuActif = () => {};
@@ -1736,6 +1740,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       nettoyerGalerie();
       nettoyerApercuGalerie = nettoyerGalerie;
       panneau.addEventListener('close', nettoyerGalerie, { once: true });
+      const generation = generationGalerie, vivante = () => generation === generationGalerie;
       const lateral = hote !== zone;
       const trier = (tailles) => tailles.toSorted((a, b) => a[0] * a[1] - b[0] * b[1]);
       const vues = liste.flatMap((e, i) => trier(e.tailles).map((t) => ({ e, i, t })));
@@ -1759,6 +1764,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       const zoneTailles = el('div', { classe: 'galerie-tailles' }), points = el('div', { classe: 'galerie-points', 'aria-hidden': 'true' }), legende = el('p', { classe: 'muet', role: 'status' });
       let apercuActif;
       function rendreApercu(k) {
+        if (!vivante()) return;
         const { e, t: [w, h] } = vues[k], cadre = slides[k].apercu;
         if (apercuActif?.k === k) return;
         arreterApercuActif();
@@ -1798,6 +1804,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       }
       const aller = (k) => piste.scrollTo({ left: k * piste.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
       function majVue() {
+        if (!vivante()) return;
         const { e, i, t } = vues[index];
         choix[i] = t;
         rendreApercu(index);
