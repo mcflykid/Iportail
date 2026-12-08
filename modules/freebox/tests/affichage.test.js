@@ -51,3 +51,8 @@ test('UPnP : une durée nulle signifie « Sans limite »', () => {
   const vue = vueRedirections({ upnp: { regles: [{ protocole: 'UDP', externe: 1, local: 1, restant: 0 }] } });
   assert.equal(fiche(vue)['Temps restant'].textContent, 'Sans limite');
 });
+
+test('dans l’Aperçu, la température du disque nomme la Freebox', () => {
+  const [etat] = rubriques('Aperçu', { resume: { sections: [{ mesures: [{ libelle: 'Temp. HDD', valeur: 38, unite: '°C' }] }] } });
+  assert.ok(etat.elements.some((e) => e.libelle === 'Disque Freebox' && e.valeur === '38 °C'));
+});

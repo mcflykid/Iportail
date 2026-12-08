@@ -177,7 +177,7 @@ function apercu(machine) {
       { titre: 'Températures', mesures: temperatures },
       { titre: 'Ventilation', mesures: [mesure('Ventilo 1', 980, 'tr/min'), mesure('Ventilo 2', 1120, 'tr/min')] },
       { titre: 'Réseau', mesures: [mesure('Réception', 3_700_000, 'o/s'), mesure('Émission', 420_000, 'o/s')] },
-      { titre: 'Disque', mesures: [mesure('Espace libre', 720e9, 'o'), mesure('Libre', 36, '%'), mesure('Temp. disque', 38, '°C')] },
+      { titre: 'Disque', mesures: [mesure('Espace libre', 720e9, 'o'), mesure('Libre', 36, '%'), mesure('Temp. HDD', 38, '°C')] },
       { titre: 'Appareils', mesures: [mesure('En ligne', 11), mesure('Wi-Fi', 7), mesure('Ethernet', 4)] },
       { titre: 'Conseiller de sécurité', mesures: [mesure('État', 'À surveiller'), mesure('Alertes', 2), mesure('Score', 70, '%')] },
       { titre: 'Mises à jour DSM', mesures: [mesure('État', 'Disponible'), mesure('Version', 'DSM 7.1.1')] },
@@ -213,14 +213,23 @@ export function masquerDebordement(corps) {
   planifier();
 }
 
+// Le disque de la Freebox se confondrait avec ceux du serveur ou du NAS : son libellé nomme toujours sa source.
+export function stockageFreebox(d) {
+  const libelles = { 'Libre (o)': 'Espace libre', 'Temp. HDD': 'Disque Freebox', État: 'Disque Freebox' };
+  const stockage = section(d, 'Disque').filter(connue).map((m) => ({ ...m, libelle: libelles[m.libelle] ?? m.libelle }));
+  const thermometres = stockage.some((m) => m.unite === '°C') ? []
+    : (d.disques ?? []).map((disque) => mesure(d.disques.length === 1 ? 'Disque Freebox' : 'Disque Freebox ' + disque.position, disque.temperature, '°C'));
+  return { stockage, thermometres };
+}
+
 export function carteVarianteServeur(w, it, formater) {
   const { machine, variante } = w.config;
   const modele = varianteWidget(w.type, variante);
   const compact = it.w === 2, grand = it.h >= 4;
   const format = compact ? 'petit' : it.w >= 6 ? 'large' : grand ? 'grand' : 'moyen';
   const libelle = w.label === modele.nom
-    // En 2×2 le titre ne tient que s'il est court : au-delà de 20 caractères on garde le seul nom de la variante.
-    ? (compact ? ([w.label, NOMS_SERVEURS[machine]].join(' · ').length > 20 ? [w.label] : [w.label, NOMS_SERVEURS[machine]]) : [NOMS_SERVEURS[machine], w.label]).join(' · ')
+    // En 2×2 seul le nom de la variante s’affiche ; l’infobulle et le nom accessible gardent la machine.
+    ? (compact ? [w.label, NOMS_SERVEURS[machine]] : [NOMS_SERVEURS[machine], w.label]).join(' · ')
     : w.label;
   const message = el('p', { classe: 'serveur-message', role: 'status', texte: 'Chargement…' });
   const corps = el('div', { classe: 'serveur-corps', tabindex: 0, role: 'region', 'aria-label': libelle,
@@ -315,11 +324,7 @@ export function carteVarianteServeur(w, it, formater) {
         break;
       }
       case 'freebox-stockage': {
-        const libelles = { 'Libre (o)': 'Espace libre', 'Temp. HDD': 'Temp. disque' };
-        const stockage = section(d, 'Disque').filter(connue)
-          .map((m) => ({ ...m, libelle: libelles[m.libelle] ?? m.libelle }));
-        const thermometres = stockage.some((m) => m.unite === '°C') ? []
-          : (d.disques ?? []).map((disque) => mesure(d.disques.length === 1 ? 'Temp. disque' : 'Temp. disque ' + disque.position, disque.temperature, '°C'));
+        const { stockage, thermometres } = stockageFreebox(d);
         const appels = choix(d, 'Manqués', 'Démarrage').map((m) => m.libelle === 'Manqués' ? { ...m, libelle: 'Appels manqués' } : m);
         const recents = (fbx.appels ?? []).map((a) => mesure(
           Number.isFinite(a.date) ? formatDate.format(a.date * 1000) : 'Appel', [a.type, a.nom, a.numero].filter(Boolean).join(' · ')));
@@ -327,11 +332,11 @@ export function carteVarianteServeur(w, it, formater) {
         const libre = stockage.find((m) => m.libelle === 'Libre' && m.unite === '%' && Number.isFinite(m.valeur));
         const espaceLibre = stockage.find((m) => m.libelle === 'Espace libre');
         const occupe = libre ? Math.min(1, Math.max(0, 1 - libre.valeur / 100)) : null;
-        const disque = libre ? el('section', { classe: 'serveur-bloc serveur-disque' }, grand ? el('h4', { texte: 'Disque' }) : null,
-          listeBarres([{ nom: 'Disque', ratio: occupe, texte: Math.round(occupe * 100) + ' %' }], { seuils: SEUILS_VOLUME }),
+        const disque = libre ? el('section', { classe: 'serveur-bloc serveur-disque' }, grand ? el('h4', { texte: 'Disque Freebox' }) : null,
+          listeBarres([{ nom: 'Disque Freebox', ratio: occupe, texte: Math.round(occupe * 100) + ' %' }], { seuils: SEUILS_VOLUME }),
           el('p', { classe: 'viz-texte', texte: [Math.round(libre.valeur) + ' % libres', espaceLibre ? formater(espaceLibre.valeur, 'o') : null].filter(Boolean).join(' · ') })) : null;
         const autres = stockage.filter((m) => m !== libre && m !== espaceLibre);
-        contenu = [disque, bloc([...autres, ...thermometres], grand && !disque ? 'Disque' : null), bloc(appels, grand ? 'Téléphonie et système' : null),
+        contenu = [disque, bloc([...autres, ...thermometres], grand && !disque ? 'Disque Freebox' : null), bloc(appels, grand ? 'Téléphonie et système' : null),
           bloc(recents, 'Appels récents')];
         break;
       }

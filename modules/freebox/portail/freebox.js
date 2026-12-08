@@ -64,7 +64,7 @@ export function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
         ['Fabricant / modèle', [systeme.fabricant, systeme.modele].filter(Boolean).join(' · ') || texte(appareil.nom)],
         ['Micrologiciel', texte(systeme.firmware)],
         ['Durée de fonctionnement', typeof systeme.duree === 'number' ? Math.floor(systeme.duree / 86400) + ' j' : '—'],
-        ...sondes.map(m => [m.libelle, valeur(m.valeur, m.unite ? ' ' + m.unite : '')]),
+        ...sondes.map(m => [m.libelle === 'Temp. HDD' ? 'Disque Freebox' : m.libelle, valeur(m.valeur, m.unite ? ' ' + m.unite : '')]),
       ]),
       tableau('Points d’accès Wi-Fi', bornes, [['numero', 'Borne'], ['bande', 'Bande (GHz)'], ['total', 'Appareils']], 'Aucun point d’accès disponible.'),
       tableau('Ports Ethernet', resume.ports?.map(p => ({ ...p, lien: p.lien === true ? 'Connecté' : p.lien === false ? 'Déconnecté' : 'Non relevé' })),
