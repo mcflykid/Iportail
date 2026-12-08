@@ -124,7 +124,7 @@ try {
                 await expect(store.getByText('Chargement du catalogue…')).toBeVisible();
                 if (mode === 'Plein écran') {
                   await expect(store).toHaveClass(/\bapp-plein-ecran\b/);
-                  await expect(croix).toBeHidden();
+                  await expect(croix).toBeVisible();   // #840 : la croix reste en plein écran
                   await expect(decouvrir).toBeFocused();
                 } else {
                   await expect(store).not.toHaveClass(/\bapp-plein-ecran\b/);
@@ -276,8 +276,11 @@ try {
             await expect(fiche.getByText('L’app Guide Iportail est installée et active.')).toBeVisible();
             const ouvrir = fiche.locator('.cat-hero .cat-bouton[data-action="ouvrir"]');
             await expect(ouvrir).toBeFocused();
-            // Le portail a reçu la nouvelle liste : l’app est dans la bibliothèque.
-            await expect(page.locator('[data-biblio-app="systeme:guide"]')).toHaveCount(1);
+            // Le portail a reçu la nouvelle liste : l’app est dans la bibliothèque. La liste alphabétique les montre toutes
+            // (une catégorie bien remplie range les suivantes dans son petit groupe, comme sur iPadOS).
+            await page.locator('.bibliotheque input').dispatchEvent('focus');
+            await expect(page.locator('.biblio-liste [data-biblio-app="systeme:guide"]')).toHaveCount(1);
+            await page.locator('.biblio-annuler').dispatchEvent('click');
             await photographier(page, moteur.name(), ecran.nom, theme, '7-installee');
             // Désinstaller avec confirmation ; Échap annule et rend le focus.
             const retrait = fiche.locator('[data-destination="desinstaller"]');

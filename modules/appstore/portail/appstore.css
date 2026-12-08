@@ -27,7 +27,6 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
   display: inline-grid; place-items: center; width: var(--cible-tactile, var(--cible)); height: var(--cible-tactile, var(--cible)); padding: 0; border: 0;
   border-radius: var(--rayon-pilule); color: var(--texte-principal); box-shadow: var(--ombre-carte); font: inherit; font-size: 22px; line-height: 1; cursor: pointer;
 }
-.appstore-fenetre.app-plein-ecran .appstore-fermer { display: none; }
 
 /* Onglets : capsule de verre sur UNE ligne au centre ; si la place manque, la rangée défile. Cibles tactiles du socle. */
 .appstore-corps { display: flex; flex: 1; min-height: 0; }
