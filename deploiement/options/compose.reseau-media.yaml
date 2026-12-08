@@ -1,10 +1,24 @@
+# Option « réseau média » : Iportail rejoint un réseau Docker qui existe déjà (celui de vos services multimédias).
+# Activation : IPORTAIL_RESEAU_MEDIA=<nom du réseau> dans .env (modèle iportail.env.exemple).
+# Ce fichier complète compose.yaml : seuls les réglages ajoutés y figurent.
+
 services:
+  # =============================================================================
+  # PORTAIL — joindre vos services par leur nom
+  # =============================================================================
+  # Rôle :
+  # - permet au portail d’appeler les conteneurs de ce réseau sans passer par leurs ports publiés.
+  #
+  # Remarques :
+  # - le réseau doit exister (« docker network ls ») ; les conteneurs de ce réseau peuvent aussi joindre le portail.
   portail:
     networks:
+      # Réseau habituel conservé, réseau existant ajouté.
       default: {}
       medias: {}
 
 networks:
   medias:
+    # « external » : Docker utilise le réseau existant et ne le crée ni ne le supprime.
     external: true
     name: ${IPORTAIL_RESEAU_MEDIA:?Renseigner le nom du réseau Docker existant}

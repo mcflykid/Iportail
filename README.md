@@ -6,92 +6,143 @@ Il s’installe sur votre serveur avec Docker et sépare deux espaces : une page
 
 > **État du projet** : en développement actif (versions 0.x). Les mises à jour peuvent encore changer l’interface ou les réglages. Sauvegardez vos données avant de mettre à jour. [Sauvegarder le volume](docs/sauvegarde-volume.md)
 
-## Installation
+## Installation pas à pas
 
-Il faut Docker Engine et Docker Compose 2.24.4 ou plus récent.
+Comptez quelques minutes. Il vous faut :
 
-1. Créez un dossier dédié et enregistrez-y ce fichier sous le nom `compose.yaml`. Il décrit un seul conteneur, lecture de Docker comprise. [Télécharger compose.yaml](https://github.com/mcflykid/Iportail/releases/latest/download/compose.yaml)
+- une machine allumée avec **Docker Engine** et **Docker Compose 2.24.4 ou plus récent** (serveur Linux, NAS ou ordinateur avec Docker Desktop). Vérifiez avec `docker compose version` ;
+- une application de codes à 6 chiffres sur votre téléphone (second facteur, obligatoire) ;
+- rien d’autre : ni compte chez nous, ni clé, ni variable à remplir.
 
-   ```yaml
-   services:
-     portail:
-       restart: unless-stopped
-       image: ghcr.io/mcflykid/iportail:0.2.42
-       init: true
-       # Démarre en root avec SETUID et SETGID seulement : le superviseur lance le portail (compte 1000) et le lecteur
-       # de Docker (compte 1001), qui perdent ces deux capacités en changeant de compte.
-       user: "0:0"
-       read_only: true
-       cap_drop:
-         - ALL
-       cap_add:
-         - SETUID
-         - SETGID
-       security_opt:
-         - no-new-privileges:true
-       tmpfs:
-         - /tmp:size=256m
-         - /run/iportail-docker:size=1m,uid=1001,gid=1002,mode=0750
-       mem_limit: ${PORTAIL_MEM_LIMIT:-512m}
-       env_file:
-         - path: ./iportail.env
-           required: false
-       ports:
-         - "127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}:8081"
-       environment:
-         ROLE: unique
-         NODE_ENV: production
-         DATA_DIR: /donnees
-         PORT_ADMIN: "8081"
-         HOTES_ADMIN: "localhost:${PORTAIL_PORT_ADMIN:-8081},127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}"
-         EXIGER_2FA: "1"
-         ATELIER3D_COMMANDES: ${ATELIER3D_COMMANDES:-0}
-       volumes:
-         - donnees-portail:/donnees
-         # Lecture de Docker, facultative : retirez ces lignes pour s’en passer.
-         - type: bind
-           source: /var/run/docker.sock
-           target: /iportail-moteur/docker.sock
-           read_only: true
-           bind:
-             create_host_path: false
+### 1. Créer un dossier et y placer `compose.yaml`
 
-   volumes:
-     donnees-portail:
-   ```
+```sh
+mkdir iportail
+cd iportail
+curl -fsSLO https://github.com/mcflykid/Iportail/releases/latest/download/compose.yaml
+```
 
-2. Dans ce dossier, démarrez Iportail.
+Ou [téléchargez compose.yaml](https://github.com/mcflykid/Iportail/releases/latest/download/compose.yaml) avec votre navigateur. Le fichier est abondamment commenté. Voici ce qu’il contient, sans les commentaires :
 
-   ```sh
-   docker compose up -d
-   ```
+<details>
+<summary>Afficher compose.yaml</summary>
 
-3. Sur l’ordinateur qui exécute Docker, ouvrez `http://localhost:8081/admin/`. Récupérez le code d’installation dans le journal du conteneur (ligne `installation_code`), puis suivez l’assistant pour créer votre compte administrateur.
+```yaml
+services:
+  portail:
+    image: ghcr.io/mcflykid/iportail:0.2.42
+    init: true
 
-   ```sh
-   docker compose logs portail
-   ```
+    mem_limit: ${PORTAIL_MEM_LIMIT:-512m}
 
-Le guide d’installation couvre aussi l’import d’un coffre existant et l’accès à distance. [Guide d’installation](docs/installation.md)
+    user: "0:0"
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=256m
+      - /run/iportail-docker:size=1m,uid=1001,gid=1002,mode=0750
+
+    restart: unless-stopped
+
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    ports:
+      - "127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}:8081"
+
+    volumes:
+      - donnees-portail:/donnees
+      - type: bind
+        source: /var/run/docker.sock
+        target: /iportail-moteur/docker.sock
+        read_only: true
+        bind:
+          create_host_path: false
+
+    env_file:
+      - path: ./iportail.env
+        required: false
+    environment:
+      ROLE: unique
+      NODE_ENV: production
+      DATA_DIR: /donnees
+      PORT_ADMIN: "8081"
+      HOTES_ADMIN: "localhost:${PORTAIL_PORT_ADMIN:-8081},127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}"
+      EXIGER_2FA: "1"
+      ATELIER3D_COMMANDES: ${ATELIER3D_COMMANDES:-0}
+
+    healthcheck:
+      test: ["CMD", "node", "server/sante.js"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  donnees-portail:
+```
+
+</details>
+
+### 2. Démarrer
+
+```sh
+docker compose up -d
+docker compose ps
+```
+
+Au bout de quelques secondes, l’état affiché doit être `healthy`.
+
+### 3. Lire le code d’installation
+
+```sh
+docker compose logs portail
+```
+
+Repérez la ligne `installation_code` et gardez le code pour l’étape suivante.
+
+### 4. Créer votre compte
+
+Sur la machine qui exécute Docker, ouvrez `http://localhost:8081/admin/` et suivez l’assistant : code d’installation, compte administrateur, puis second facteur. Pour reprendre les réglages d’une autre installation, l’assistant permet d’[importer un coffre](docs/installation.md#réinstaller-depuis-un-export-du-coffre).
+
+Par sécurité, le port n’est ouvert **que sur cette machine** : un autre ordinateur ou un téléphone ne peut pas s’y connecter. Pour un accès à distance, activez l’option [domaine HTTPS](docs/installation.md#installer-avec-un-domaine-https).
+
+### 5. Entretenir
+
+- **Mettre à jour** : [sauvegardez le volume](docs/sauvegarde-volume.md), remplacez `compose.yaml` (et vos fichiers d’options) par ceux de la nouvelle version dans le même dossier, puis `docker compose up -d`.
+- **Arrêter** : `docker compose down` (vos données restent). N’ajoutez jamais `-v`, qui les efface.
 
 ## Options
 
-L’état des conteneurs fonctionne dès l’installation, sans réglage. La socket Docker donne le contrôle total du serveur : dans le conteneur, seul un petit processus séparé, sous son propre compte, peut l’ouvrir. La partie d’Iportail exposée sur le Web tourne sous un autre compte, sans droit sur cette socket, et ne reçoit que quatre lectures filtrées. Pour s’en passer, retirez du `compose.yaml` les lignes de la socket Docker.
+L’état des conteneurs Docker fonctionne dès l’installation. La socket Docker donne le contrôle total du serveur : dans le conteneur, seul un petit processus séparé, sous son propre compte, peut l’ouvrir. La partie d’Iportail exposée sur le Web tourne sous un autre compte et ne reçoit que quatre lectures filtrées. Pour vous en passer, retirez du `compose.yaml` les lignes de la socket Docker.
 
-Les options avancées sont facultatives et s’ajoutent sans modifier `compose.yaml` : téléchargez les fichiers complémentaires de la version, copiez `iportail.env.exemple` en `.env`, renseignez la ligne de l’option voulue, puis relancez `docker compose up -d`.
+Les options ci-dessous sont facultatives et s’ajoutent sans modifier `compose.yaml`. Dans le même dossier, téléchargez les fichiers complémentaires :
 
 ```sh
 for f in compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.fichiers.yaml compose.homekit.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
 cp iportail.env.exemple .env
 ```
 
-| Option | Variable dans `.env` | Guide |
-| --- | --- | --- |
-| Domaine HTTPS | `IPORTAIL_DOMAINE` | [Domaine HTTPS](docs/installation.md#installer-avec-un-domaine-https) |
-| Réseau Docker existant | `IPORTAIL_RESEAU_MEDIA` | [Réseau média](docs/installation.md#réinstaller-avec-un-réseau-média-existant) |
-| Mesures de l’hôte Linux | `IPORTAIL_MESURES_HOTE=1` | [Mesures de l’hôte](docs/installation.md#lire-les-mesures-de-lhôte-linux) |
-| Dossier partagé de Fichiers | `IPORTAIL_DOSSIER_FICHIERS` | [App Fichiers](docs/installation.md#raccorder-le-dossier-de-lapp-fichiers) |
-| Caméras dans Apple Maison (HomeKit) | `IPORTAIL_HOMEKIT_ADRESSE` | [Apple Maison](docs/apple-maison.md#réseau-macvlan) |
+La copie en `.env` ne se fait qu’une fois : elle écraserait vos réglages. Renseignez la ligne de l’option voulue dans `.env`, vérifiez avec `docker compose config --quiet`, puis relancez `docker compose up -d`. Pour retirer une option, videz sa variable et relancez. Les exemples sont fictifs : mettez vos valeurs.
+
+| Option | À quoi elle sert | Fichier | À écrire dans `.env` | Guide |
+| --- | --- | --- | --- | --- |
+| Domaine HTTPS | Accéder à Iportail à distance, avec un certificat automatique. Ports 80 et 443 libres, Docker Engine 28 ou plus récent. | `compose.domaine.yaml` | `IPORTAIL_DOMAINE=portail.example.test` | [Domaine HTTPS](docs/installation.md#installer-avec-un-domaine-https) |
+| Réseau média | Joindre vos services déjà dans un réseau Docker. | `compose.reseau-media.yaml` | `IPORTAIL_RESEAU_MEDIA=reseau-media` | [Réseau média](docs/installation.md#réinstaller-avec-un-réseau-média-existant) |
+| Supervision de l’hôte | Processeur, mémoire, réseau et disques du serveur (Linux). | `compose.supervision-hote.yaml` | `IPORTAIL_MESURES_HOTE=1` | [Mesures de l’hôte](docs/installation.md#lire-les-mesures-de-lhôte-linux) |
+| Fichiers | Ouvrir un dossier du serveur dans l’app Fichiers. | `compose.fichiers.yaml` | `IPORTAIL_DOSSIER_FICHIERS=/chemin/vers/partage` | [App Fichiers](docs/installation.md#raccorder-le-dossier-de-lapp-fichiers) |
+| Apple Maison (HomeKit) | Voir vos caméras dans l’app Maison (Linux). | `compose.homekit.yaml` | `IPORTAIL_HOMEKIT_ADRESSE` (adresse libre) et `IPORTAIL_HOMEKIT_SOUS_RESEAU` (`192.168.X.0/24`) | [Apple Maison](docs/apple-maison.md#réseau-macvlan) |
+
+Un autre profil HTTPS avec Caddy existe pour qui part d’un clone du dépôt : [Profil HTTPS](docs/installation.md#profil-https-avec-caddy).
 
 ## Versions et canaux
 

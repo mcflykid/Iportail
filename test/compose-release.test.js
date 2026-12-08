@@ -106,7 +106,7 @@ test('le bloc du README est le compose.yaml du dépôt, épinglé sur la version
     texte.split('\n').map((ligne) => ligne.startsWith(retrait) ? ligne.slice(retrait.length) : ligne).join('\n'));
   assert.ok(bloc, 'bloc yaml du README');
   const depot = await readFile(new URL('../compose.yaml', import.meta.url), 'utf8');
-  const sansCommentaires = (texte) => texte.split('\n').filter((ligne) => !/^#/.test(ligne)).join('\n').trim();
+  const sansCommentaires = (texte) => texte.split('\n').filter((ligne) => !/^\s*(#|$)/.test(ligne)).join('\n').trim();
   assert.equal(sansCommentaires(bloc), sansCommentaires(depot));
   // Le portail désigne la version du paquet : à mettre à jour à chaque version.
   assert.equal(depot.split(`image: ghcr.io/mcflykid/iportail:${version}\n`).length - 1, 1);

@@ -2,7 +2,7 @@
 
 ## Installer une image publiée
 
-Il faut Docker Engine et Docker Compose 2.24.4 ou plus récent, sans compte ni identifiant du projet. Le plus simple est de copier le bloc `compose.yaml` du [README](../README.md#installation) dans un dossier dédié, puis de lancer :
+Il faut Docker Engine et Docker Compose 2.24.4 ou plus récent, sans compte ni identifiant du projet. Le plus simple est de suivre le [README](../README.md#installation-pas-à-pas) : téléchargez `compose.yaml` dans un dossier dédié, puis lancez :
 
 ```sh
 docker compose up -d
