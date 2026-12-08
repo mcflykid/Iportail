@@ -6,6 +6,7 @@
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { synchroniserDossier } from '../stockage/reprise-coffre.js';
 import { SERVICES_PRIVES } from '../disposition.js';
+import { repondreJson, repondreErreur, lireJson } from '../securite.js';
 
 export const CLE_DECOUVERTE = 'DECOUVERTE_CONTENEURS_REFUS';
 const NOM = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
@@ -65,4 +66,24 @@ export function creerDecouverteConteneurs({ coffre, dossier, lireNoms, lireSuivi
     },
     reinitialiser() { ecrireRefus([]); },
   };
+}
+
+// Route privée /admin/api/prive/decouverte-conteneurs[/accepter|refuser|reinitialiser].
+// La session, l'origine exacte et le jeton CSRF sont vérifiés en amont par le routeur privé.
+export async function repondreDecouverte(decouverte, req, res, action, parametres) {
+  const cache = { 'Cache-Control': 'no-store' };
+  if (req.method !== (action ? 'POST' : 'GET')) { res.setHeader('Allow', action ? 'POST' : 'GET'); return repondreErreur(res, 405); }
+  if (parametres.size) return repondreErreur(res, 400);
+  try {
+    if (!action) return repondreJson(res, 200, await decouverte.proposer(), cache);
+    const corps = await lireJson(req, 512);
+    if (action === 'reinitialiser') {
+      decouverte.reinitialiser();
+      return repondreJson(res, 200, { ok: true }, cache);
+    }
+    if (!corps || typeof corps !== 'object' || Object.keys(corps).some((cle) => cle !== 'nom') || typeof corps.nom !== 'string') return repondreErreur(res, 400);
+    if (action === 'refuser') return decouverte.refuser(corps.nom) ? repondreJson(res, 200, { ok: true }, cache) : repondreErreur(res, 400);
+    const proposition = await decouverte.accepter(corps.nom);
+    return proposition ? repondreJson(res, 200, { proposition }, cache) : repondreErreur(res, 404);
+  } catch (e) { return repondreErreur(res, e?.statut === 400 || e?.statut === 413 ? e.statut : 503); }
 }

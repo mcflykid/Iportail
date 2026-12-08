@@ -377,7 +377,6 @@ test('un dossier de module physiquement absent ne démarre pas, et son retrait c
   for (const id of IDS) {
     const dossier = await mkdtemp(join(tmpdir(), `nx-module-absent-${id}-`));
     const port = await demarrer(t, dossier, { retirer: [id], ancienneDisposition: true });
-    const fichierDisposition = join(port.donnees, 'disposition.json');
     const marqueur = join(port.donnees, 'donnees-existantes.json');
     await writeFile(marqueur, '{"conserve":true}');
     const modules = await (await fetch(port.admin + '/admin/api/prive/modules', { headers: { cookie: port.cookie } })).json();

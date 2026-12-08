@@ -1158,6 +1158,7 @@ export function creerFenetre(ctx) {
     conteneurs() {
       const m = ctx.modele();
       const statut = el('p', { classe: 'ios-pied', role: 'status' });
+      const annoncer = (texte, erreur) => { statut.textContent = texte; statut.classList.toggle('rouge', Boolean(erreur)); };
       const entree = conteneurOuvert && entreesConteneurs(m).flatMap(([, entrees]) => entrees).find(({ id }) => id === conteneurOuvert);
       if (entree) {
         const { nom, w, source, docker } = entree;
@@ -1247,11 +1248,9 @@ export function creerFenetre(ctx) {
       async function ignorerConteneur(nom) {
         const rang = decouverte.findIndex((p) => p.nom === nom);
         const r = await actionDecouverte('refuser', { nom });
-        statut.textContent = r.ok ? '« ' + nom + ' » ignoré. Il ne sera plus proposé.' : 'Impossible d’ignorer « ' + nom + ' ».';
-        statut.classList.toggle('rouge', !r.ok);
+        annoncer(r.ok ? '« ' + nom + ' » ignoré. Il ne sera plus proposé.' : 'Impossible d’ignorer « ' + nom + ' ».', !r.ok);
         if (!r.ok) return;
-        decouverte = decouverte.filter((p) => p.nom !== nom);
-        ignores += 1;
+        decouverte = decouverte.filter((p) => p.nom !== nom); ignores += 1;
         dessiner(rechercheConteneur);
         // Le bouton disparaît avec la ligne : le focus passe à la proposition suivante, ou au champ de recherche.
         const boutons = [...zone.querySelectorAll('[data-decouverte-ajouter]')];
@@ -1260,8 +1259,7 @@ export function creerFenetre(ctx) {
       async function ajouterDecouvert(proposition, source) {
         const r = await actionDecouverte('accepter', { nom: proposition.nom });
         if (r.ok) return confirmerDocker({ id: proposition.nom, nom: proposition.nom }, source);
-        statut.textContent = '« ' + proposition.nom + ' » n’est plus disponible.';
-        statut.classList.add('rouge');
+        annoncer('« ' + proposition.nom + ' » n’est plus disponible.', true);
         void chargerDecouverte(() => champ.querySelector('input').focus({ preventScroll: true }));
       }
 
@@ -1272,8 +1270,7 @@ export function creerFenetre(ctx) {
           libelle: 'Ajouter le widget', source, action() {
             if (!zone.isConnected || groupe && !sectionsPriveesVisibles()) return;
             const erreur = groupe ? ctx.ajouterConteneurSuggere(suggestion) : ctx.ajouterConteneurDetecte(id);
-            statut.textContent = erreur || '« ' + nom + ' » ajouté sur une page privée.';
-            statut.classList.toggle('rouge', Boolean(erreur));
+            annoncer(erreur || '« ' + nom + ' » ajouté sur une page privée.', erreur);
             if (erreur) return;
             dessiner(rechercheConteneur);
             const widget = ctx.widgetDuConteneur(id)?.[0];
@@ -1323,8 +1320,7 @@ export function creerFenetre(ctx) {
         const reafficher = prive && ignores ? [ligne({ pict: 'dock', couleur: 'gris', titre: 'Réafficher les conteneurs ignorés',
           valeur: String(ignores), destination: 'docker-reafficher', onclick: async () => {
             const r = await actionDecouverte('reinitialiser', {});
-            statut.textContent = r.ok ? 'Les conteneurs ignorés sont de nouveau proposés.' : 'Impossible de réafficher les conteneurs ignorés.';
-            statut.classList.toggle('rouge', !r.ok);
+            annoncer(r.ok ? 'Les conteneurs ignorés sont de nouveau proposés.' : 'Impossible de réafficher les conteneurs ignorés.', !r.ok);
             if (r.ok) void chargerDecouverte(() => champ.querySelector('input').focus({ preventScroll: true }));
           } })] : [];
         // Noms et icônes viennent du serveur : texte brut seulement (nœuds texte), jamais de HTML.

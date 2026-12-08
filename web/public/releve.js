@@ -71,7 +71,7 @@ const widgetsAvecReleve = new Set();
 let minuteurReleves;
 let numeroDescription = 0;
 const observerMargeReleve = typeof ResizeObserver === 'function' ? new ResizeObserver((entrees) => {
-  for (const { target, contentRect } of entrees) {
+  for (const { target } of entrees) {
     if (!target.isConnected) { observerMargeReleve?.unobserve(target); continue; }
     const pied = target.querySelector(':scope > .widget-releve');
     if (!pied) continue;

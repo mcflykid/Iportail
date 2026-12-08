@@ -244,9 +244,9 @@ test('le mode visiteur ouvre les Réglages et la Boutique sans charger de donné
     return Response.json({ confidentialite: documentLegal, conditions: documentLegal, cookies: documentLegal,
       credits: [{ titre: 'Polices DejaVu', texte: 'Conditions de redistribution' }], licencePolices: 'Licence de test' });
   });
-  let changements = 0, suite = 0;
+  let changements = 0;
   const options = {
-    connecter: async () => () => { suite++; },
+    connecter: async () => () => {},
     lireReglages: () => reglagesVisiteur({ apparence: 'automatique', accessibilite: {} }),
     actualiser: () => { changements++; },
   };

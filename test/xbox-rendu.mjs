@@ -159,7 +159,7 @@ try {
     for (const [taille, width, height, tactile] of TAILLES) for (const colorScheme of ['light', 'dark']) {
       const page = await navigateur.newPage({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce', hasTouch: tactile });
       page.setDefaultTimeout(8000);
-      const erreurs = []; const errs = () => erreurs.join('|');
+      const erreurs = [];
       page.on('pageerror', (e) => { erreurs.push(e.message); console.log('PAGEERROR', e.message); });
       await page.route('**/*', (route) => route.request().url().startsWith(origine + '/') ? route.continue() : route.abort());
       await page.goto(origine);

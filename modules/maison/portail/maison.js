@@ -653,6 +653,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
   const statutCameras = vide('Chargement…');
   const cameras = new Map();
   const cleImprimante = Symbol('caméra de l’imprimante');
+  // biome-ignore lint/correctness/noUnusedVariables: chargementCameraImprimante sert de verrou (`??=`), que Biome ne compte pas comme une lecture.
   let filtreCamera = null, cameraImprimante, chargementCameraImprimante, imprimanteCamera, chargerEtatImprimante, listeCameras = [], signatureGrilleCameras;
   const atelierAccessible = () => !exemple && autorise() && moduleDisponible('atelier3d') &&
     Boolean(lireCsrf() && lireCsrf() !== 'essai');

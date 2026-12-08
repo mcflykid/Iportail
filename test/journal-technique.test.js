@@ -139,7 +139,7 @@ test('le format texte est le défaut : une ligne lisible par événement, align�
   diagnostic.memoire('memoire_releve', { rssMo: 182 });
   diagnostic.evenement('migration_reprise_verifiee');
   diagnostic.inattendue(Object.assign(new Error('ligne 1\nligne 2 \u001b[31m sentinelle-mdp-fictif'), { code: 'ENOENT' }));
-  const heure = new Date(0).toLocaleTimeString('fr-FR', { hour12: false });
+  const heure = '1970-01-01T00:00:00Z';   // date UTC ISO 8601, sans fuseau local ni ambiguïté
   assert.deepEqual(traces.slice(0, 5), [
     `${heure} INFO          [demarrage] Démarrage d’Iportail.  version=0.2.42 role=prive id=demarrage`,
     `${heure} INFO          [application] connexion réussie depuis [adresse]  id=journal_admin`,
@@ -149,7 +149,7 @@ test('le format texte est le défaut : une ligne lisible par événement, align�
   ]);
   // Erreur : une seule ligne, sans pile brute ni caractère de contrôle, valeurs expurgées.
   assert.equal(traces.length, 6);
-  assert.match(traces[5], /^\S+ ERREUR {8}\[configuration\] Erreur inattendue .* type=Error codes=ENOENT messages="ligne 1 ligne 2 +\[31m \[masqué\]" pile=journal-technique\.test\.js:\d+/);
+  assert.match(traces[5], /^1970-01-01T00:00:00Z ERREUR {8}\[configuration\] Erreur inattendue .* type=Error codes=ENOENT messages="ligne 1 ligne 2 +\[31m \[masqué\]" pile=journal-technique\.test\.js:\d+/);
   for (const ligne of traces) assert.doesNotMatch(ligne, /sentinelle|192\.168|\u001b|\n|    at /);
 });
 

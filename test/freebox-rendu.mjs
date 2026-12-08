@@ -14,7 +14,6 @@ const url = (chemin) => new URL('../' + chemin, import.meta.url).href;
 try {
   const catalogue = await creerBoutique({ dossier, env: {} }).lister();
   const fiche = catalogue.find(({ id }) => id === 'freebox');
-  const exemple = fiche.apercuRiche;
   const page = join(dossier, 'index.html');
   await writeFile(page, `<!doctype html><html lang="fr"><meta charset="utf-8"><title>Recette Freebox</title>
 <link rel="stylesheet" href="${url('web/public/jetons.css')}">
