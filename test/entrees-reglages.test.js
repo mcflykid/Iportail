@@ -14,9 +14,13 @@ test('un appareil ne figure jamais dans Conteneurs', () => {
   widgets.web = { type: 'prive-conteneur', label: 'exemple-web', config: { conteneur: 'exemple-web' } };
   const { conteneurs, appareils } = entreesReglages({ widgets, pages: [] });
   assert.deepEqual(noms(conteneurs), ['exemple-web']);
-  for (const id of [...materiels.filter((id) => id !== 'hue'), 'catalogue']) {
-    assert.ok(appareils.flatMap(([, e]) => e).some(({ source }) => source === id || id === 'catalogue'), id + ' reste réglable');
+  const reglables = appareils.flatMap(([, e]) => e);
+  for (const id of materiels.filter((id) => id !== 'hue')) {
+    assert.ok(reglables.some(({ source }) => source === id), id + ' reste réglable');
   }
+  // Le service du catalogue lié à un appareil reste réglable sous sa propre entrée, avec sa source.
+  assert.ok(reglables.some(({ id, w, source }) => id === 'catalogue' && w.type === 'prive-catalogue' && source === 'appletv'),
+    'le service du catalogue reste réglable');
 });
 
 test('un service du catalogue n’est un conteneur que s’il en désigne un', () => {
