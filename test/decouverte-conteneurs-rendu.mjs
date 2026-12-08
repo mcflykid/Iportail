@@ -21,6 +21,7 @@ try {
   const disposition = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
   for (const page of disposition.pages) page.elements = page.elements.filter(({ type }) => type !== 'widget');
   disposition.dock = ['reglages'];
+  assert.ok(Object.values(disposition.widgets).some((w) => w.config?.appareil === 'appletv'), 'le jeu fictif contient une Apple TV');
   await writeFile(join(dossier, 'disposition.json'), JSON.stringify(disposition));
   const socket = join(dossier, 'proxy.sock');
   proxy = createServer((req, res) => {
@@ -67,6 +68,8 @@ try {
             return liste.scrollWidth - liste.clientWidth;
           });
           assert.ok(debordement <= 1, 'pas de débordement horizontal : ' + debordement);
+          // Un appareil ne figure jamais dans Conteneurs (#732).
+          assert.equal(await page.locator('#reglages .ios-detail-contenu').getByText('Apple TV').count(), 0);
           // Un nom de conteneur reste du texte.
           assert.equal(await page.locator('#reglages img[onerror], #reglages script').count(), 0);
           if (premier) {
@@ -92,7 +95,25 @@ try {
             await page.locator('[data-destination="docker-reafficher"]').click();
             await page.locator('[data-destination="docker-detecte-exemple-media"]').waitFor();
           }
-          await page.screenshot({ path: join(process.env.CAPTURES_DECOUVERTE || dossier, `${moteur}-${format}-${colorScheme}.png`) });
+          await page.screenshot({ animations: 'disabled', path: join(process.env.CAPTURES_DECOUVERTE || dossier, `${moteur}-${format}-${colorScheme}.png`) });
+          // Il reste réglable dans « Appareils et services » : liste, sous-page, retour avec focus.
+          const rubrique = page.locator('#reglages [data-destination="appareils"]').first();
+          if (!(await rubrique.isVisible())) await page.locator('#reglages .ios-retour:visible').first().click();
+          await rubrique.click();
+          const appletv = page.locator('#reglages [data-destination^="conteneur-"]').filter({ hasText: 'Apple TV' });
+          await appletv.waitFor();
+          const destination = await appletv.getAttribute('data-destination');
+          assert.equal(await page.locator('[data-destination^="docker-detecte-"]').count(), 0);
+          assert.ok(await page.evaluate(() => {
+            const zone = document.querySelector('#reglages .ios-detail-contenu');
+            return zone.scrollWidth - zone.clientWidth <= 1;
+          }), 'pas de débordement dans Appareils');
+          await page.screenshot({ animations: 'disabled', path: join(process.env.CAPTURES_DECOUVERTE || dossier, `${moteur}-${format}-${colorScheme}-appareils.png`) });
+          await appletv.focus();
+          await appletv.press('Enter');
+          await page.locator('#reglages .ios-hero-conteneur').waitFor();
+          await page.locator('#reglages .ios-retour:visible').first().click();
+          await page.waitForFunction((id) => document.activeElement?.dataset.destination === id, destination);
           console.log(`${moteur} ${format} ${colorScheme} · propositions, clavier et focus`);
         } finally { await contexte.close(); }
       }

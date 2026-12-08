@@ -55,7 +55,7 @@ test('la barre latérale de Réglages suit la grammaire validée', { skip: !chro
 
       const rubriques = await evaluer('[...document.querySelectorAll("#ios-groupes [data-destination]")].map((n) => n.dataset.destination)');
       assert.deepEqual(rubriques, ['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche',
-        'notifications', 'journal', 'apps', 'conteneurs'], 'ordre et groupes des rubriques');
+        'notifications', 'journal', 'apps', 'conteneurs', 'appareils'], 'ordre et groupes des rubriques');
       assert.equal(await evaluer('document.querySelectorAll(".ios-liste-col .compte-deconnexion").length'), 0, 'plus de déconnexion dans la barre');
       assert.equal(await evaluer('document.querySelector(".ios-liste-col").scrollHeight <= document.querySelector(".ios-liste-col").clientHeight + 1'),
         true, `la barre latérale tient sans défiler à ${largeur} × ${hauteur}`);

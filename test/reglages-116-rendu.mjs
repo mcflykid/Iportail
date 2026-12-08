@@ -215,6 +215,9 @@ try {
     assert.ok(enregistree.pages.some((page) => page.elements.some(({ id }) => id === 'catalogue-sonarr-essai')));
 
     await retour();
+    // Le service sans conteneur et les appareils ne sont pas des conteneurs : ils ont leur rubrique.
+    assert.ok(!await evaluer(presence(cible('catalogue-sonarr-essai'))) && !await evaluer(presence(cible('app-imprimante'))));
+    await clic('#ios-groupes [data-destination="appareils"]');
     await clic(cible('catalogue-sonarr-essai'));
     await attendre(`${etat}?.includes('Clé d’API')`);
     await bouton('Retirer de l’écran');
@@ -231,6 +234,7 @@ try {
     await clic(cible('app-synology'));
     await attendre(`${etat}?.includes('Mot de passe')`);
     await retour();
+    await clic('#ios-groupes [data-destination="conteneurs"]');
     await clic(cible('ctr-cross-seed'));
     await attendre(`${etat}?.includes('Arrêté') && !${etat}?.includes('Chargement des accès')`);
     assert.ok(!(await texte(detail)).includes('Accès à l’API'));

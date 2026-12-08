@@ -31,6 +31,7 @@ const CHEMINS = [
   [['Compte et sécurité', 'Accès et échéances'], 'echeances', null, 'renouvellement certificat jeton domaine'],
   [['Apps'], 'apps', null, 'applications placer retirer'],
   [['Conteneurs'], 'conteneurs', null, 'docker services'],
+  [['Appareils et services'], 'appareils', null, 'apple tv freebox synology xbox playstation imprimante netgear accès'],
 ];
 
 const nettoyer = (texte) => texte.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’']/g, ' ').trim();

@@ -327,7 +327,6 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
           await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
           await evaluer("fenetreTemoin.ouvrir('conteneurs')");
           await attendre('!!document.querySelector("#reglages[open] .ios-index button")');
-          await attendre("document.querySelector('.ios-detail-contenu').textContent.includes('Nouvel appareil détecté')");
           const pb = await evaluer(`(() => {
             const zone=document.querySelector('.ios-detail-contenu'),index=zone.querySelector('.ios-index');
             const champ=zone.querySelector(':scope > :first-child input[type=search]'), actif=index.querySelector('button'), vide=index.querySelector('span');
@@ -345,6 +344,10 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
             return erreurs;
           })()`);
           anomalies.push(...pb.map(v=>'conteneurs : '+v));
+          if (await evaluer("document.querySelector('.ios-detail-contenu').textContent.includes('Nouvel appareil détecté')")) anomalies.push('Appareil détecté dans Conteneurs');
+          await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
+          await evaluer("fenetreTemoin.ouvrir('appareils')");
+          await attendre("!!document.querySelector('#reglages[open]') && document.querySelector('.ios-detail-contenu').textContent.includes('Nouvel appareil détecté')");
           await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
           await evaluer("fenetreTemoin.ouvrir('langue')");
           await attendre(`!!document.querySelector('#reglages[open] button[aria-label="Fuseau horaire : Europe/Paris"]')`);
