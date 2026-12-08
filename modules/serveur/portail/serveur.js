@@ -39,7 +39,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
 
   // Pas de croix : on quitte par la barre d’accueil du portail.
   const titre = el('h1', { classe: 'srv-titre', texte: 'Serveur', tabindex: '-1' });
-  const actualiser = el('button', { type: 'button', classe: 'srv-actualiser', 'aria-label': 'Actualiser le serveur' }, icone('actualiser'));
+  const actualiser = el('button', { type: 'button', classe: 'srv-actualiser verre-reflet', 'aria-label': 'Actualiser le serveur' }, icone('actualiser'));
   const barre = equiperBarreApp(el('header', { classe: 'vm-barre' }), { titre, fin: [actualiser] });
   const onglets = creerOnglets('Rubriques du serveur', (id) => choisir(id));
   const lecture = el('p', { classe: 'vm-lecture' });
@@ -154,7 +154,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     const [t, contenu] = vue === 'expiree' ? ['Session expirée', 'Reconnectez-vous au portail pour relire l’état du serveur.']
       : vue === 'non-configure' ? ['Supervision non configurée', 'La lecture du serveur n’est pas activée sur cette installation. Les valeurs affichées ailleurs sont des données de démonstration.']
         : ['Serveur injoignable', 'La lecture a échoué. Vérifiez le serveur puis réessayez.'];
-    return el('section', { classe: 'vm-carte vm-central' }, el('h2', { texte: t, tabindex: '-1' }), el('p', { texte: contenu }),
+    return el('section', { classe: 'vm-carte vm-central verre-reflet' }, el('h2', { texte: t, tabindex: '-1' }), el('p', { texte: contenu }),
       vue === 'erreur' ? el('button', { type: 'button', classe: 'vm-primaire', onclick: () => void charger(), texte: 'Réessayer' }) : null);
   }
 

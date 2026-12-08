@@ -198,14 +198,14 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
   const zone = el('div', { classe: 'vm-zone', role: 'tabpanel', 'aria-labelledby': 'synology-titre' }, vide('Lecture des informations du NAS…'));
   const contenu = el('main', { id: 'synology-contenu', classe: 'vm-corps', tabindex: '-1', 'aria-busy': 'true' }, lecture, zone);
   const statut = el('p', { classe: 'vm-invisible', role: 'status', 'aria-live': 'polite' });
-  const boutonActualiser = actionBarre('Actualiser Synology', 'actualiser', null, 'synology-action');
+  const boutonActualiser = actionBarre('Actualiser Synology', 'actualiser', null, 'synology-action verre-reflet');
   // Le lien passe par une route privée, qui n'accepte que la cible DSM validée depuis la configuration.
-  const lienDsm = el('a', { classe: 'synology-action synology-dsm', href: '/admin/api/prive/synology/dsm',
+  const lienDsm = el('a', { classe: 'synology-action synology-dsm verre-reflet', href: '/admin/api/prive/synology/dsm',
     target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Ouvrir DSM dans un nouvel onglet', title: 'Ouvrir DSM dans un nouvel onglet' },
     iconeBarre('externe'));
   // Barre d’app commune : croix (mode Fenêtres de bureau) à gauche, DSM et actualisation en icônes à droite.
   const barre = equiperBarreApp(el('header', { classe: 'vm-barre synology-entete' }), { titre,
-    debut: [el('button', { type: 'button', classe: 'synology-fermer', 'aria-label': 'Fermer Synology', onclick: () => dialogue.close() }, '×')],
+    debut: [el('button', { type: 'button', classe: 'synology-fermer verre-reflet', 'aria-label': 'Fermer Synology', onclick: () => dialogue.close() }, '×')],
     fin: [lienDsm, boutonActualiser] });
 
   let donnees = null, rubrique = 'apercu', revision = 0, lu = null;
@@ -257,7 +257,7 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
       // Un échec répété remplace le bouton : le focus clavier doit rester sur « Réessayer ».
       const refocaliser = document.activeElement?.closest?.('.synology-erreur') && zone.contains(document.activeElement);
       // Erreur : message + commande de reprise au même endroit que l'échec.
-      zone.replaceChildren(el('div', { classe: 'vm-carte vm-central synology-erreur', role: 'alert' },
+      zone.replaceChildren(el('div', { classe: 'vm-carte vm-central verre-reflet synology-erreur', role: 'alert' },
         el('p', { texte: 'Les informations du NAS sont indisponibles. Réessayez dans un instant.' }),
         el('button', { type: 'button', classe: 'vm-primaire', texte: 'Réessayer', onclick: () => void actualiser(true) })));
       if (refocaliser) zone.querySelector('.synology-erreur button')?.focus();

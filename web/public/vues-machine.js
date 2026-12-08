@@ -9,7 +9,7 @@ export function feuilleMachine() {
 
 // Onglets : rôles et flèches du clavier. Les boutons sont gardés d’un rendu à l’autre pour ne pas perdre le focus.
 export function creerOnglets(libelle, choisir) {
-  const noeud = el('nav', { classe: 'vm-onglets', role: 'tablist', 'aria-label': libelle });
+  const noeud = el('nav', { classe: 'vm-onglets verre-reflet', role: 'tablist', 'aria-label': libelle });
   let liste = [];
   function suivre(rubriques, active) {
     if (rubriques.map((r) => r.id).join() !== liste.map((r) => r.id).join()) {
@@ -37,7 +37,7 @@ export function creerOnglets(libelle, choisir) {
   return { noeud, suivre };
 }
 
-export const carte = (classe, titre, ...contenu) => el('section', { classe: 'vm-carte ' + classe },
+export const carte = (classe, titre, ...contenu) => el('section', { classe: 'vm-carte verre-reflet ' + classe },
   titre ? el('h2', { texte: titre }) : null, ...contenu);
 export const vide = (texte) => el('p', { classe: 'vm-vide', texte });
 export const point = (ton, texte) => el('span', { classe: 'vm-point', 'data-ton': ton ?? 'inconnu', texte });
@@ -47,7 +47,7 @@ export const lignes = (...elements) => el('dl', { classe: 'vm-lignes' }, ...elem
 
 // Bandeau d’état : le mot d’abord, la couleur ensuite ; chaque cause mène à sa rubrique.
 export function bandeau({ ton, titre, texte, causes = [] }, aller) {
-  return el('section', { classe: 'vm-etat', 'data-ton': ton, 'aria-label': 'État général' },
+  return el('section', { classe: 'vm-etat verre-reflet', 'data-ton': ton, 'aria-label': 'État général' },
     el('span', { classe: 'vm-pastille', 'aria-hidden': 'true', texte: ton === 'ok' ? '✓' : ton === 'inconnu' ? '?' : '!' }),
     el('div', {}, el('h2', { texte: titre }),
       causes.length ? el('ul', {}, causes.slice(0, 3).map((c) => el('li', {}, c.rubrique
@@ -86,8 +86,8 @@ export function tuileCourbe({ nom, valeur, aide, points, max, action, classe = '
   const contenu = [el('span', { classe: 'vm-nom', texte: nom }), el('strong', { texte: valeur ?? 'Non disponible' }), courbe,
     el('small', { texte: [aide, points.length > 1 ? 'depuis ' + QUAND.format(points[0].date) : null].filter(Boolean).join(' · ') })];
   return action
-    ? el('button', { type: 'button', classe: 'vm-carte vm-tuile ' + classe, 'data-cle': 'tuile-' + nom, onclick: action }, ...contenu)
-    : el('div', { classe: 'vm-carte vm-tuile ' + classe }, ...contenu);
+    ? el('button', { type: 'button', classe: 'vm-carte vm-tuile verre-reflet ' + classe, 'data-cle': 'tuile-' + nom, onclick: action }, ...contenu)
+    : el('div', { classe: 'vm-carte vm-tuile verre-reflet ' + classe }, ...contenu);
 }
 
 export function volume({ nom, part, occupation, detail, seuils, action }) {
@@ -111,7 +111,7 @@ export function ouvrirFiche(parent, titre, contenu) {
   const origine = document.activeElement?.dataset?.cle;
   const fiche = el('dialog', { classe: 'vm-fiche', 'aria-label': titre, closedby: 'any' });
   fiche.append(el('header', {}, el('h2', { texte: titre }),
-    el('button', { type: 'button', 'aria-label': 'Fermer la fiche', autofocus: true, texte: '×', onclick: () => fiche.close() })), ...contenu.filter(Boolean));
+    el('button', { type: 'button', classe: 'verre-reflet', 'aria-label': 'Fermer la fiche', autofocus: true, texte: '×', onclick: () => fiche.close() })), ...contenu.filter(Boolean));
   // Safari ignore closedby : même fermeture d’un appui à côté, sans fermer sur un appui dans la marge de la fiche.
   if (!('closedBy' in HTMLDialogElement.prototype)) fiche.addEventListener('click', (e) => {
     const r = fiche.getBoundingClientRect();

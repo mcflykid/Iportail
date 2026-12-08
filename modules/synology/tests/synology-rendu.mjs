@@ -54,7 +54,7 @@ const serveur = createServer(async (req, res) => {
     critique = url.searchParams.has('critique');
     vingtCinq = url.searchParams.has('vingtcinq');
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recette Synology</title><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/apps-apparence.css"><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0}</style><body class="session-ouverte"><script>if(matchMedia('(prefers-color-scheme: dark)').matches)document.body.classList.add('sombre')</script><script type="module">
+    return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recette Synology</title><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/verre-reflets.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/apps-apparence.css"><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0}</style><body class="session-ouverte"><script>if(matchMedia('(prefers-color-scheme: dark)').matches)document.body.classList.add('sombre')</script><script type="module">
       const { ouvrirSynology } = await import('/app/modules/synology/synology.js');
       const dialogue = await ouvrirSynology({ nom: 'NAS de recette', autorise: () => !location.search.includes('locked') });
       window.synologyDialogue = dialogue;
@@ -125,6 +125,11 @@ try {
     const dialogue = page.locator('.synology-fenetre');
     await dialogue.getByText('NAS en bon état', { exact: true }).waitFor();
     assert.equal(await dialogue.locator('h1').textContent(), 'NAS de recette');
+    assert.equal(await dialogue.locator('.vm-onglets.verre-reflet, .synology-action.verre-reflet').count(), 3, 'reflet sur les onglets et les boutons');
+    assert.equal(await dialogue.locator('a.synology-dsm').evaluate((n) => getComputedStyle(n).borderRadius), '50%', 'bouton rond');
+    // Cartes opaques : jamais de flou d'arrière-plan (WebKit viderait la colonne qui défile).
+    assert.deepEqual(await dialogue.locator('.vm-corps .verre-reflet').evaluateAll((n) => [n.length > 3, ...new Set(n.map((c) => {
+      const s = getComputedStyle(c); return s.backdropFilter || s.webkitBackdropFilter; }))]), [true, 'none']);
     assert.deepEqual(await dialogue.getByRole('tab').allTextContents(), RUBRIQUES);
     assert.equal(await dialogue.getByText('Sauvegarde', { exact: true }).count(), 1, 'les services du NAS sont dans l’Aperçu');
     for (const nom of RUBRIQUES) {

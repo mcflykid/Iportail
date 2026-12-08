@@ -48,7 +48,7 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
   app.admin.on('request', (req, res) => {
     const chemin = req.url.split('?')[0];
     if (chemin === '/temoin') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
-      '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><body class="session-ouverte"><main id="pages"></main></body></html>');
+      '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/verre-reflets.css"><link rel="stylesheet" href="/app/style.css"><body class="session-ouverte"><main id="pages"></main></body></html>');
     if (chemin === '/admin/api/prive/supervision/capteurs') {
       const periode = new URLSearchParams(req.url.split('?')[1]).get('fenetre');
       const date = Date.UTC(2026, 11, 1, 12);
