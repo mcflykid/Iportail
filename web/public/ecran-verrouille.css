@@ -75,7 +75,7 @@ body:is(.transparence-reduite, .contraste) .ev-heure {
 .ev-pile b, .ev-pile small { display: block; }
 .ev-pile b { font-size: var(--texte-corps); }
 .ev-pile small { font-size: var(--meta-widget); opacity: .92; }
-.ev-pastille { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--erreur-vif); font-size: 19px; }
+.ev-pastille { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: var(--rayon-commande); background: var(--erreur-vif); font-size: 19px; }
 /* Cartes du dessous : décor seul, rien n'est déplié tant que le portail est verrouillé. */
 .ev-notifs { position: relative; }
 .ev-plusieurs::before, .ev-plusieurs::after {
@@ -129,7 +129,8 @@ body:is(.transparence-reduite, .contraste) :is(.ev-widget, .ev-pile, .ev-ouvrir,
 .ev-centre[hidden], .ev-bas[hidden] { display: none; }
 /* Mode modification façon iPadOS : l'écran reste en place, les emplacements s'encadrent. */
 .ev-modification > :is(.ev-etat, .ev-notifs) { display: none; }
-.ev-edition { flex: 1 0 auto !important; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; padding: var(--espace-4); }
+#ecran-verrouille > .ev-edition { flex: 1 0 auto; }
+.ev-edition { width: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; padding: var(--espace-4); }
 .ev-edition-barre { align-self: stretch; display: flex; justify-content: space-between; gap: var(--espace-2); }
 .ev-edition-barre .ev-ouvrir { min-width: 0; }
 .ev-edition .ev-ouvrir.ev-termine { background: var(--accent-plein); border-color: transparent; text-shadow: none; }
