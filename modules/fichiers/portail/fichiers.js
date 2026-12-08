@@ -906,7 +906,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     catch { champ?.select(); dire('Sélectionnez le lien puis copiez-le (Ctrl ou Cmd + C).'); }
   }
   async function partager(e, rel) {
-    const duree = el('select', { 'aria-label': 'Durée du lien' }, DUREES.map(([v, nom]) => el('option', { value: v, texte: nom, selected: v === '7j' ? true : null })));
+    const duree = el('select', { 'aria-label': 'Durée du lien' }, DUREES.map(([v, nom]) => el('option', { value: v, texte: nom, selected: v === '1j' ? true : null })));
     const mdp = el('input', { type: 'password', autocomplete: 'new-password', maxlength: 128, placeholder: 'Facultatif (8 caractères au moins)', 'aria-label': 'Mot de passe' });
     const limite = el('input', { type: 'number', min: 1, max: 10000, inputmode: 'numeric', placeholder: 'Illimité', 'aria-label': 'Nombre de téléchargements maximum' });
     const champs = el('div', { classe: 'fi-champs' },

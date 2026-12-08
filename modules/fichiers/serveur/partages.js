@@ -105,7 +105,7 @@ export function creerPartages({ dossierDonnees, fichiers, coffre, journal = () =
   const presenter = (p) => ({ nom: p.nom, chemin: p.chemin, type: p.type, cree: p.cree, expire: p.expire, limite: p.limite,
     telechargements: p.telechargements, protege: Boolean(p.hash), actif: Boolean(disponible(p)) });
 
-  async function creer({ chemin: cible, duree = '7j', motDePasse = '', limite = null }) {
+  async function creer({ chemin: cible, duree = '1j', motDePasse = '', limite = null }) {
     if (!verifierChemin(cible)) throw erreur(400, 'Choisissez un fichier ou un dossier.');
     if (typeof duree !== 'string' || !Object.hasOwn(DUREES, duree)) throw erreur(400, 'Durée invalide (90 jours maximum).');
     if (typeof motDePasse !== 'string' || (motDePasse && (motDePasse.length < 8 || motDePasse.length > 128))) throw erreur(400, 'Mot de passe : 8 à 128 caractères.');   // 8 au moins depuis le 26/11/2026 (revue de sécurité)
