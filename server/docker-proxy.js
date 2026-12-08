@@ -49,7 +49,8 @@ function projection(chemin) {
   if (chemin === '/containers/json?all=true') return v => tableau(v, 100).map(ligne => ({
     ...champs(ligne, ['Id', 'State', 'Status', 'Created', 'ImageID']), Names: textes(ligne?.Names, 16), Config: champs(ligne?.Config, ['Image']),
   }));
-  if (chemin === '/images/json') return v => tableau(v, 2000).map(image => ({ ...champs(image, ['Id', 'Created']), RepoTags: textes(image?.RepoTags, 64) }));
+  if (chemin === '/images/json') return v => tableau(v, 2000).map(image => ({ ...champs(image, ['Id', 'Created']), RepoTags: textes(image?.RepoTags, 64),
+    RepoDigests: textes(image?.RepoDigests, 64) }));
   if (/^\/containers\/[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\/json$/.test(chemin)) return inspection;
   if (/^\/containers\/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\/stats\?stream=false&one-shot=true$/.test(chemin)) return statistiques;
   return null;

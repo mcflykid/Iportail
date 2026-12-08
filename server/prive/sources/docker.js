@@ -8,6 +8,7 @@ import { request } from 'node:http';
 import { isAbsolute, normalize } from 'node:path';
 import { ENTETE_PROXY_DOCKER, projeterLectureDocker } from '../../docker-proxy.js';
 import { LIMITE_JSON, lireCorps } from './http.js';
+import { creerVerificateurImages } from './maj-images.js';
 
 const NOM_DOCKER = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/;
 const LISTE = '/containers/json?all=true';
@@ -445,7 +446,17 @@ const DEMO_RESUME = [
 const urgence = (d) => d.sante === 'defaillant' ? 0 : ['exited', 'dead', 'restarting'].includes(d.etat) ? 1
   : d.redemarrages >= 3 ? 2 : d.etat !== 'running' || d.sante === 'inconnu' ? 3 : 4;
 
-export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now, lireListe) {
+// `maj` n’apparaît qu’une fois l’image vérifiée (jamais en démonstration ni pendant la première vérification).
+const majOptionnel = (etat) => etat ? { maj: etat } : {};
+
+// Entrée de la vérification des mises à jour : référence de l’image du conteneur et empreintes de l’image locale.
+function entreeMaj(brut, images) {
+  const reference = brut?.Config?.Image;
+  const meta = Array.isArray(images) && ID_IMAGE.test(brut?.Image ?? '') ? images.find((i) => i?.Id === brut.Image) : null;
+  return typeof reference === 'string' ? { reference, repoDigests: Array.isArray(meta?.RepoDigests) ? meta.RepoDigests : [] } : null;
+}
+
+export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now, lireListe, { majImages = creerVerificateurImages() } = {}) {
   const lire = socketPath ? creerClientDocker(socketPath, appeler, { images: true, detail: true }) : null;
   const inspections = new Map();
   const imagesCourantes = lire && cacheSource(() => lire(IMAGES), null, { duree: CADENCES.dockerImages, horloge: maintenant, enFond: false });
@@ -488,7 +499,8 @@ export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now
     if (!c) throw erreurDetail(404);
     try {
       const [brut, images] = await Promise.all([inspecter(c), imagesCourantes().catch(() => null)]);
-      return projectionDetail(nom, brut, images, maintenant());
+      const entree = entreeMaj(brut, images);
+      return { ...projectionDetail(nom, brut, images, maintenant()), ...majOptionnel(entree && majImages.etats([entree])[0]) };
     } catch (e) { throw erreurDetail(e?.statut === 404 || e?.statutHttp === 404 ? 404 : 503); }
   }
   async function resume() {
@@ -497,16 +509,22 @@ export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now
       const signal = AbortSignal.timeout(4000);
       const candidats = await lister(signal);
       const elements = [];
+      const entrees = [];
       const date = maintenant();
+      const images = await imagesCourantes().catch(() => null);
       for (let i = 0; i < candidats.length; i += PARALLELISME) {
         const lot = await Promise.all(candidats.slice(i, i + PARALLELISME).map(async (c) => {
           const brut = !signal.aborted ? await inspecter(c).catch(() => null) : null;
           return { nom: c.nom, etat: c.etat === 'inconnu' && ETATS.has(brut?.State?.Status) ? brut.State.Status : c.etat,
             sante: c.sante !== 'aucune' ? SANTES[c.sante] ?? 'inconnu' : santeInspectee(brut?.State?.Health),
-            redemarrages: compteurEntier(brut?.RestartCount), age: secondesDepuis(c.age, date) };
+            redemarrages: compteurEntier(brut?.RestartCount), age: secondesDepuis(c.age, date), entreeMaj: entreeMaj(brut, images) };
         }));
         elements.push(...lot);
       }
+      // Les états de mise à jour viennent du cache : la vérification des registres se fait en arrière-plan.
+      const etatsMaj = majImages.etats(elements.map((e) => e.entreeMaj).filter(Boolean));
+      let k = 0;
+      for (const e of elements) { Object.assign(e, majOptionnel(e.entreeMaj && etatsMaj[k++])); delete e.entreeMaj; }
       elements.sort((a, b) => urgence(a) - urgence(b) || (b.redemarrages ?? 0) - (a.redemarrages ?? 0) || a.nom.localeCompare(b.nom));
       return { demo: false, elements };
     } catch { throw erreurDetail(503); }
