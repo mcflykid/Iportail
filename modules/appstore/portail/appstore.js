@@ -1,6 +1,6 @@
 // App Store d’Iportail : vitrine des apps livrées avec l’image (Découvrir, Catégories, Recherche, Installées, Nouveautés, fiches).
 // Toute la logique du catalogue (lecture, opérations, confirmations, fiche) vient de /admin/app/catalogue-apps.js, partagé avec
-// Réglages > Apps. Ce module n’ajoute que la présentation : barre latérale iPadOS, cartes et pastilles Obtenir / Ouvrir.
+// Réglages > Apps. Ce module n’ajoute que la présentation : onglets de verre flottants, cartes et pastilles Obtenir / Ouvrir.
 // Le serveur reste seul juge : session réelle, origine, jeton anti-CSRF et empreintes sont contrôlés par ses routes.
 import { el, svg } from '/app/dom.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
@@ -38,7 +38,7 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     autocomplete: 'off', enterkeyhint: 'search', 'data-destination': 'recherche' });
   const resultats = el('p', { classe: 'ios-visuellement-cache', role: 'status' });
   const liens = new Map();
-  const navigation = el('nav', { classe: 'appstore-rubriques', 'aria-label': 'Rubriques de l’App Store' },
+  const navigation = el('nav', { classe: 'appstore-rubriques verre-reflet', 'aria-label': 'Rubriques de l’App Store' },
     el('ul', {}, RUBRIQUES.map(([id, nom, d]) => {
       const bouton = el('button', { type: 'button', 'data-rubrique': id, 'data-destination': 'rubrique-' + id,
         onclick: () => choisir(id) }, picto(d), el('span', { texte: nom }));
@@ -56,9 +56,9 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     boutons[suivant].scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
   const barre = equiperBarreApp(el('header', { classe: 'appstore-entete' }), { centre: navigation,
-    debut: [el('button', { type: 'button', classe: 'appstore-fermer', 'aria-label': 'Fermer l’App Store', onclick: () => dialogue.close() },
+    debut: [el('button', { type: 'button', classe: 'appstore-fermer verre-reflet', 'aria-label': 'Fermer l’App Store', onclick: () => dialogue.close() },
       el('span', { 'aria-hidden': 'true', texte: '×' }))],
-    fin: [el('label', { classe: 'appstore-champ' }, picto('M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20'), champ)] });
+    fin: [el('label', { classe: 'appstore-champ verre-reflet' }, picto('M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20'), champ)] });
   const contenu = el('main', { classe: 'appstore-contenu', tabindex: '-1', 'aria-labelledby': 'appstore-vue-titre' });
   const statut = el('p', { classe: 'appstore-statut', role: 'status', 'aria-live': 'polite' });
   dialogue.append(barre, el('div', { classe: 'appstore-corps' }, el('div', { classe: 'appstore-zone' }, contenu, statut)), resultats);
@@ -173,31 +173,53 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
   const cartes = (entrees, detaillees = false) => el('ul', { classe: 'appstore-cartes' + (detaillees ? ' appstore-cartes-detaillees' : '') }, entrees.map(carte));
   const parNom = (a, b) => a.nom.localeCompare(b.nom, 'fr');
 
-  // Mise en avant : la seule grande surface de l’écran.
-  function vedette(entrees) {
-    const e = entrees.find((a) => a.aLaUne && a.statut !== 'indisponible');
-    if (!e) return null;
+  // Grandes cartes « À la une » : l’app mise en avant par son manifeste, puis une app à essayer (pas encore installée).
+  function vedettes(entrees) {
+    const libres = entrees.filter((a) => a.statut !== 'indisponible').toSorted(parNom);
+    const une = libres.find((a) => a.aLaUne);
+    const essai = libres.find((a) => a !== une && a.actions.includes('installer'));
+    const choix = [[une, 'À la une'], [essai, 'À essayer']].filter(([e]) => e);
+    return choix.length ? el('div', { classe: 'appstore-vedettes' }, choix.map(([e, titre]) => vedette(e, titre))) : null;
+  }
+  function vedette(e, surtitre) {
     const destination = 'vedette-' + e.id;
-    return el('section', { classe: 'appstore-vedette', 'aria-label': 'À la une : ' + e.nom, 'data-app': e.id },
-      el('div', { classe: 'appstore-vedette-texte' },
-        // Surtitre éditorial (comme les cartes « Today » de l’App Store) ; déjà annoncé par le nom de la section.
-        el('p', { classe: 'appstore-vedette-surtitre', 'aria-hidden': 'true', texte: 'À la une' }),
-        el('h3', { id: 'appstore-vedette-' + e.id }, el('button', { type: 'button', classe: 'appstore-app-lien', 'data-destination': destination,
-          onclick: () => ouvrirFiche(PREFIXE_FICHE + e.id, destination) }, e.nom)),
-        el('p', { texte: e.sousTitre || e.description }),
-        e.description && e.sousTitre ? el('p', { classe: 'appstore-vedette-detail', texte: e.description }) : null,
-        pastille(e, { pleine: true, emplacement: 'vedette' })),
-      icone(e, 'vedette'));
+    return el('section', { classe: 'appstore-vedette', 'aria-label': `${surtitre} : ${e.nom}`, 'data-app': e.id },
+      el('div', { classe: 'appstore-vedette-affiche', 'aria-hidden': 'true' },
+        el('p', { classe: 'appstore-vedette-surtitre', texte: surtitre }),
+        el('p', { classe: 'appstore-vedette-accroche', texte: e.sousTitre || e.categorie }),
+        icone(e, 'affiche')),
+      el('div', { classe: 'appstore-vedette-pied' },
+        icone(e, 'vedette'),
+        el('div', { classe: 'appstore-app-texte' },
+          el('h3', {}, el('button', { type: 'button', classe: 'appstore-app-lien', 'data-destination': destination,
+            onclick: () => ouvrirFiche(PREFIXE_FICHE + e.id, destination) }, e.nom)),
+          el('p', { texte: e.description || e.categorie })),
+        pastille(e, { emplacement: 'vedette' })));
+  }
+
+  // Toutes les apps en colonnes à faire glisser, comme les rayons de l’App Store. Les chevrons servent à la souris.
+  function rayon(apps) {
+    const liste = cartes(apps.toSorted(parNom));
+    const glisser = (sens) => liste.scrollBy({ left: sens * liste.clientWidth });
+    const chevron = (nom, sens, d) => el('button', { type: 'button', 'aria-label': nom, title: nom, onclick: () => glisser(sens) }, picto(d));
+    return el('div', { classe: 'appstore-rayons' }, el('section', { classe: 'appstore-rayon', 'aria-label': 'Les apps d’Iportail' },
+      el('div', { classe: 'appstore-rayon-tete' }, el('h3', { classe: 'appstore-rayon-titre', texte: 'Les apps d’Iportail' }),
+        chevron('Apps précédentes', -1, 'M15 5l-7 7 7 7'), chevron('Apps suivantes', 1, 'M9 5l7 7-7 7')),
+      liste));
+  }
+
+  // Bandeau d’informations de la fiche, comme sous l’en-tête d’une page de l’App Store.
+  function bandeau(e) {
+    if (!e) return null;
+    const taille = Number.isFinite(e.taille) && e.taille >= 0
+      ? new Intl.NumberFormat('fr', { maximumFractionDigits: 1 }).format(e.taille / 1000) + ' ko' : null;
+    return el('dl', { classe: 'appstore-bandeau' }, [['Catégorie', e.categorie], ['Version', e.version], ['Taille', taille],
+      ['Accès', e.portee === 'publique' ? 'Public' : 'Privé'], ['Widgets', String(e.widgets.length)]]
+      .filter(([, valeur]) => valeur).map(([nom, valeur]) => el('div', {}, el('dt', { texte: nom }), el('dd', { texte: valeur }))));
   }
 
   function titreVue(texte, ...apres) {
     return el('div', { classe: 'appstore-titre-vue' }, el('h2', { id: 'appstore-vue-titre', tabindex: '-1', texte }), ...apres);
-  }
-
-  function parCategorie(entrees) {
-    const groupes = Map.groupBy(entrees.toSorted(parNom), (a) => a.categorie);
-    return [...groupes.keys()].sort((a, b) => a.localeCompare(b, 'fr')).map((nom) =>
-      el('section', { classe: 'appstore-rayon', 'aria-label': nom }, el('h3', { classe: 'appstore-rayon-titre', texte: nom }), cartes(groupes.get(nom))));
   }
 
   function vueCategories(apps) {
@@ -244,8 +266,8 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
       const nomRetour = NOMS[rubrique];
       contenu.replaceChildren(el('div', { classe: 'appstore-fiche' },
         el('button', { type: 'button', classe: 'appstore-retour', 'data-destination': 'retour', onclick: fermerFiche },
-          picto('M15 5l-7 7 7 7'), el('span', { texte: nomRetour })),
-        entete, statutFiche, groupes.length ? el('div', { classe: 'appstore-fiche-groupes' }, groupes) : null));
+          picto('M15 5l-7 7 7 7'), el('span', { classe: 'ios-visuellement-cache', texte: nomRetour })),
+        entete, bandeau(catalogue.trouver(ficheOuverte)), statutFiche, groupes.length ? el('div', { classe: 'appstore-fiche-groupes' }, groupes) : null));
       contenu.querySelector('.cat-hero h3')?.setAttribute('tabindex', '-1');
       return;
     }
@@ -253,8 +275,10 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     if (etat) { contenu.replaceChildren(titreVue(NOMS[rubrique]), etat); return; }
 
     if (rubrique === 'decouvrir') {
-      // Les rayons forment des colonnes équilibrées (appstore.css) : la première vue tient sur un écran en tablette et bureau.
-      contenu.replaceChildren(titreVue('Découvrir'), vedette(apps) ?? '', el('div', { classe: 'appstore-rayons' }, ...parCategorie(apps)));
+      // Un nouveau rendu (installation) garde le rayon là où l’utilisateur l’avait fait glisser.
+      const glisse = contenu.querySelector('.appstore-rayons .appstore-cartes')?.scrollLeft ?? 0;
+      contenu.replaceChildren(titreVue('Découvrir'), vedettes(apps) ?? '', rayon(apps));
+      if (glisse) contenu.querySelector('.appstore-rayons .appstore-cartes').scrollTo({ left: glisse, behavior: 'instant' });
     } else if (rubrique === 'categories') {
       contenu.replaceChildren(...vueCategories(apps));
     } else if (rubrique === 'recherche') {
