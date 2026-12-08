@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Duplex } from 'node:stream';
 import test from 'node:test';
 import { lireManifestesModules } from '../server/prive/modules.js';
-import { creerRechercheContenus, requeteValide } from '../server/recherche-contenus.js';
+import { creerRechercheContenus, fournisseursDeclares, requeteValide } from '../server/recherche-contenus.js';
 import { creerApplication } from './serveur-fixture.mjs';
 
 async function get(serveur, chemin, methode = 'GET') {
@@ -44,6 +44,22 @@ test('un fournisseur lent, en erreur ou bavard est borné sans gêner les autres
   assert.doesNotMatch(JSON.stringify(resultats), /secret interne/);
 });
 
+test('une déclaration sans fournisseur est ignorée avec un diagnostic limité à l’ID, une seule fois', () => {
+  const modules = new Map([
+    ['connu', { portee: 'publique', recherche: { type: 'Doc' } }],
+    ['orphelin', { portee: 'publique', recherche: { type: 'Doc' } }],
+    ['prive', { portee: 'privee', recherche: { type: 'Doc' } }],
+    ['muet', { portee: 'publique', recherche: null }],
+  ]);
+  const messages = [], signales = new Set();
+  const registre = { connu: (type) => ({ module: 'connu', type, chercher: () => [] }) };
+  for (let i = 0; i < 2; i++) {
+    const f = fournisseursDeclares(modules, registre, (m) => messages.push(m), signales);
+    assert.deepEqual(f.map((x) => x.module), ['connu']);
+  }
+  assert.deepEqual(messages, ['[recherche] Aucun fournisseur de recherche pour le module orphelin.']);
+});
+
 test('le manifeste déclare le point d’extension et ignore une déclaration invalide', () => {
   const manifestes = lireManifestesModules(new URL('../modules/', import.meta.url).pathname);
   assert.deepEqual(manifestes.get('actualites').recherche, { type: 'Article' });
@@ -60,7 +76,7 @@ test('la route /api/recherche sert les contenus publics, en GET borné, selon le
   assert.ok(resultats.length > 0 && resultats.every((r) => r.module === 'actualites' && r.type === 'Article'));
   assert.deepEqual(Object.keys(resultats[0]).sort(), ['detail', 'lien', 'module', 'titre', 'type']);
   assert.equal(JSON.parse((await get(publique.publique, '/api/recherche?q=zzzaucun')).corps).resultats.length, 0);
-  for (const q of ['', '%20', 'a'.repeat(101)]) assert.equal((await get(publique.publique, '/api/recherche?q=' + q)).statut, 400);
+  for (const q of ['', '%20', 'a'.repeat(101), 'ci%00el']) assert.equal((await get(publique.publique, '/api/recherche?q=' + q)).statut, 400);
   assert.equal((await get(publique.publique, '/api/recherche')).statut, 400);
   assert.equal((await get(publique.publique, '/api/recherche?q=a', 'POST')).statut, 405);
 });
