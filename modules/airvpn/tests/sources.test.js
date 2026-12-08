@@ -260,3 +260,43 @@ test('une adresse IPv6 avec zone ne rend pas les autres données indisponibles',
   assert.equal(donnees.compte.etat, 'disponible');
   assert.equal(donnees.sessionSuivie.adresses.vpn6, null);
 });
+
+test('une heure de relevés chiffrés suit la session, sans adresse, et repart à vide avec une autre clé', async () => {
+  const { lire, avancer, reponses, changerCle } = sources();
+  const premier = await lire();
+  assert.deepEqual(Object.keys(premier.releves), ['reception', 'envoi', 'charge']);
+  assert.deepEqual([premier.releves.reception.at(-1), premier.releves.envoi.at(-1), premier.releves.charge.at(-1)], [15000, 20000, 38]);
+  assert.equal(premier.releves.charge.length, 60);
+  reponses['/api/userinfo/'].sessions = [{ ...session, speed_write: 45000 }];
+  avancer(61_000);
+  await lire();
+  await lire.attendre();
+  const deuxieme = await lire();
+  assert.deepEqual(deuxieme.releves.reception.slice(-2), [15000, 45000]);
+  assert.doesNotMatch(JSON.stringify(deuxieme.releves), /203\.0\.113|2001:db8|198\.51\.100|Routeur/);
+  changerCle('autre-cle-fictive');
+  const autre = await lire();
+  assert.deepEqual(autre.releves.reception.filter(v => v !== null), [45000]);
+  changerCle('');
+  assert.equal((await lire()).releves, null);
+});
+
+test('la collecte de fond lit une fois par minute seulement avec une clé, et s’arrête', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let presente = false;
+  const { lire, appels } = sources({ etatCle: () => ({ presente, revision: 0 }) });
+  const arreter = lire.demarrer();
+  t.mock.timers.tick(60_000);
+  await lire.attendre();
+  assert.equal(appels.length, 0);
+  presente = true;
+  t.mock.timers.tick(60_000);
+  await new Promise(setImmediate);
+  await lire.attendre();
+  assert.ok(appels.some(([url]) => url.pathname === '/api/userinfo/'));
+  const avant = appels.length;
+  arreter();
+  t.mock.timers.tick(600_000);
+  await new Promise(setImmediate);
+  assert.equal(appels.length, avant);
+});

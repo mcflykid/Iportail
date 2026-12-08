@@ -2,6 +2,7 @@ import { isIP } from 'node:net';
 import { creerClient } from '../../server/medias/http.js';
 import { creerTransportPrive, origineAutorisee, origineService } from '../../server/prive/sources/destinations.js';
 import { cacheSource, nombre, textePublic } from '../../server/sources/commun.js';
+import { DUREE_RELEVE, memoriserReleve, projeterReleves } from './releves.mjs';
 
 const AIRVPN = 'https://airvpn.org';
 const COMPTE_AIRVPN = AIRVPN + '/api/userinfo/';
@@ -154,7 +155,7 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
     };
   }), 60_000);
 
-  let derniereRevision, lireCompte, derniereOrigine, lireGluetun;
+  let derniereRevision, lireCompte, derniereOrigine, lireGluetun, historique;
   const lireTout = async ({ adresses = false } = {}) => {
     const cleInitiale = etatCle();
     if (cleInitiale.revision !== derniereRevision) {
@@ -190,6 +191,14 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
     const projeter = ({ adresses: ips, ...donnees }) => ({
       ...donnees, adressesDisponibles: Object.values(ips).some(Boolean), ...(adresses && { adresses: ips }),
     });
+    // Une heure de chiffres par appareil suivi et par clé : un autre appareil ou une autre clé repart d’une heure vide.
+    const cleHistorique = session && compteCourant ? cleCourante.revision + ':' + (session.appareil ?? '') : null;
+    if (cleHistorique) {
+      historique = memoriserReleve(historique, cleHistorique, compteCourant.releve, {
+        reception: session.debitReception, envoi: session.debitEnvoi,
+        charge: statut?.get(session.serveur?.toLowerCase())?.charge,
+      });
+    }
     const gluetun = {
       etat: vpn?.etat ?? (origineCourante ? 'indisponible' : 'non-configure'),
       ipDisponible: Boolean(vpn?.ip), ...(adresses && { ip: vpn?.ip ?? null }), port: vpn?.port ?? null,
@@ -201,8 +210,16 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
       compte: compteCourant?.compte ?? { etat: cleCourante.presente ? 'indisponible' : 'non-configure' },
       sessions: sessions.filter(autre => autre !== session).map(projeter),
       serveurs: compteCourant ? [...noms].map(([id, nom]) => ({ nom, ...(statut?.get(id) ?? { charge: null, etat: null }) })) : [],
+      releves: cleHistorique && historique.cle === cleHistorique ? projeterReleves(historique, horloge()) : null,
       releve: Math.max(vpn?.releve ?? 0, compteCourant?.releve ?? 0) || null,
     };
+  };
+  // Collecte de fond, une fois par minute et seulement avec une clé : la courbe couvre déjà une heure à l’ouverture.
+  // Les caches (compte 60 s, statut 300 s) et le plafond de 12 appels par 10 minutes s’appliquent comme à l’affichage.
+  lireTout.demarrer = () => {
+    const minuteur = setInterval(() => { if (etatCle().presente) void lireTout().catch(() => {}); }, DUREE_RELEVE);
+    minuteur.unref?.();
+    return () => clearInterval(minuteur);
   };
   // Attendre les renouvellements de fond déjà lancés : le plafond AirVPN les compte aussi.
   lireTout.attendre = () => Promise.allSettled([
