@@ -2,7 +2,7 @@
 
 ## Intention
 
-Ralentir fortement une attaque par essais répétés (mot de passe ou code), y compris répartie sur plusieurs adresses, **sans** permettre à un tiers de bloquer durablement le propriétaire. Demande du propriétaire relayée par l’orchestrateur (PR C).
+Ralentir fortement une attaque par essais répétés (mot de passe ou code), y compris répartie sur plusieurs adresses, **sans** permettre à un tiers de bloquer durablement le propriétaire. Demande du propriétaire.
 
 ## Existant
 
