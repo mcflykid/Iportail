@@ -207,7 +207,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     return [groupe('Débit de l’interface', 'res', el('div', { classe: 'srv-tuiles' },
       tuile({ nom: 'Réception', symbole: 'reseau', valeur: debit(s.reception), aide: 'Octets reçus par seconde' }),
       tuile({ nom: 'Émission', symbole: 'reseau', valeur: debit(s.emission), aide: 'Octets émis par seconde' })),
-    'Débit instantané de l’interface du serveur (1 Mo/s = 8 Mbit/s). La carte du réseau domestique est dans Freebox.')];
+    'Débit instantané de l’interface du serveur (1 Mo/s = 8 Mbit/s).')];
   }
 
   function pageMateriel(s) {
