@@ -99,6 +99,7 @@ async function parcours(page, label) {
     .filter((n) => n.getClientRects().length).filter((n) => { const r = n.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).map((n) => (n.className || n.textContent) + ' ' + n.getBoundingClientRect().width + 'x' + n.getBoundingClientRect().height + '/' + n.offsetHeight));
   const petites = await commandes();
   verifier(petites.length === 0, 'cibles tactiles ≥ 44 px ' + petites.join(','));
+  verifier(await page.locator('.xbox-fenetre .vm-barre [aria-label^="Fermer "]').count() === 1, 'croix commune à toutes les barres d’app (#840)');
   // Fiche : Entrée l’ouvre, Échap et « Terminé » la ferment, le focus revient à son bouton.
   for (const [cle, fermer] of [['affiche', 'Escape'], ['a1', 'Terminé'], ['avance', 'Escape']]) {
     await page.locator('.xbox-fenetre [data-cle="' + cle + '"]').focus();
