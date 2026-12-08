@@ -528,6 +528,9 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     if (quitte) return;
     annulerGlisser?.();
     const pageVue = pageCourante();
+    // Le redessin remplace les éléments : on retient celui qui a le focus clavier pour le lui rendre.
+    const vise = document.activeElement?.matches?.('#pages .element') ? { ...document.activeElement.dataset,
+      p: document.activeElement.closest('.page').dataset.p } : null;
     adapterModele();
     appliquerFond(modele.reglages, modele);
     const placerApp = enEdition ? (id) => (id.startsWith('systeme:') ? (dejaPlace('systeme', id.slice(8)) || F().dock.includes(id.slice(8)) || placer('systeme', id.slice(8), 1, 1, Number([...$('pages').querySelectorAll('.page[data-p]')].at(-1)?.dataset.p ?? 0)))
@@ -586,6 +589,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       });
     });
     $('dock').hidden = false;
+    if (vise) ancreElement(vise.p, vise.type, vise.id)?.focus({ preventScroll: true });
   }
 
 

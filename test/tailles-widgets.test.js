@@ -34,3 +34,12 @@ test('aucun écran ne redéfinit les noms de taille', () => {
     assert.doesNotMatch(source, /'(Petit|Moyen|Grand|Énorme|Très grand)'/, chemin);
   }
 });
+
+test('clavier : la rangée des tailles est une seule ligne, et le focus revient au widget redimensionné', () => {
+  assert.match(lire('web/public/menu-contextuel.js'), /else if \(delta\) lignes\[/);
+  assert.match(lire('web/admin/editeur.js'), /ancreElement\(vise\.p, vise\.type, vise\.id\)\?\.focus/);
+});
+
+test('le panneau « Modifier » propose les tailles de la variante enregistrée', () => {
+  assert.match(lire('web/admin/editeur.js'), /choixVariante \? choixVariante\.value : objet\.config\.variante/);
+});

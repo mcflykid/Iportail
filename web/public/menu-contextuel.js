@@ -106,13 +106,16 @@ export function installerMenuContextuel({ options, autorise, surFond = null }) {
     dessiner(actions, x, y);
   }
   menu.addEventListener('keydown', (e) => {
-    const boutons = [...menu.querySelectorAll('button')], index = boutons.indexOf(document.activeElement);
+    const boutons = [...menu.querySelectorAll('button')], rangee = document.activeElement?.closest('.menu-formats');
+    // Haut et bas : la rangée des tailles compte pour une seule ligne (on y revient sur la taille actuelle) ; gauche et droite la parcourent.
+    const choisie = menu.querySelector('.menu-formats [aria-checked="true"]') ?? menu.querySelector('.menu-formats button');
+    const lignes = boutons.filter((b) => !b.closest('.menu-formats') || b === (rangee ? document.activeElement : choisie));
+    const index = lignes.indexOf(document.activeElement);
     const delta = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    const rangee = document.activeElement?.closest('.menu-formats');
     if (rangee && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       const b = [...rangee.children], i = b.indexOf(document.activeElement);
       b[(i + (e.key === 'ArrowRight' ? 1 : -1) + b.length) % b.length]?.focus();
-    } else if (delta) boutons[(index + delta + boutons.length) % boutons.length]?.focus();
+    } else if (delta) lignes[(index + delta + lignes.length) % lignes.length]?.focus();
     else if (e.key === 'Escape' || e.key === 'ArrowLeft' && derniereTouche) {
       if (derniereTouche) derniereTouche(); else fermer(true);
     } else if (e.key === 'Home') boutons[0]?.focus();
