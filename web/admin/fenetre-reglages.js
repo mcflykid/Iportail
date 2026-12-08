@@ -191,7 +191,7 @@ export function creerFenetre(ctx) {
     ['notifications', 'cloche', 'rouge', 3],
     // Compte et sécurité s’ouvre par la carte Administrateur (comme le compte en tête de Réglages Système) :
     // groupe 1, montré seulement dans les résultats de recherche.
-    ['securite', 'cadenas', 'rouge', 1], ['journal', 'liste', 'bleu', 4], ['apps', 'grille', 'violet', 5], ['conteneurs', 'dock', 'bleu', 5], ['appareils', 'reseau', 'vert', 5],
+    ['securite', 'cadenas', 'rouge', 1], ['journal', 'liste', 'bleu', 3], ['apps', 'grille', 'violet', 5], ['conteneurs', 'dock', 'bleu', 5], ['appareils', 'reseau', 'vert', 5],
     // Sécurité et données : visibles dans la liste (décision du 8/12/2026), plus cachés derrière la carte Administrateur.
     ['coffre', 'cadenas', 'orange', 6], ['echeances', 'activite', 'indigo', 6], ['airvpn', 'wifi', 'bleu', 6],
   ].map(([id, pict, couleur, groupe]) => ({ id, titre: TITRES[id], pict, couleur, groupe }));

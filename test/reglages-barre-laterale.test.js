@@ -57,13 +57,12 @@ test('la barre latérale de Réglages suit la grammaire validée', { skip: !chro
       assert.deepEqual(rubriques, ['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche',
         'notifications', 'journal', 'apps', 'conteneurs', 'appareils', 'coffre', 'echeances'], 'ordre et groupes des rubriques');
       assert.equal(await evaluer('document.querySelectorAll(".ios-liste-col .compte-deconnexion").length'), 0, 'plus de déconnexion dans la barre');
-      // Décision du 8/12/2026 : Coffre, Accès et échéances et AirVPN rejoignent la liste. En paysage sur iPad (820 px de haut),
-      // leurs lignes de 44 px ne tiennent plus : seul ce dernier groupe peut passer sous le bord, comme dans Réglages d’iPad.
-      const depasse = await evaluer(`(() => { const c = document.querySelector('.ios-liste-col');
-        const dernier = [...c.querySelectorAll('#ios-groupes > .ios-groupe')].at(-1);
-        return { trop: c.scrollHeight - c.clientHeight, groupe: dernier.offsetHeight + parseFloat(getComputedStyle(dernier).marginBottom) }; })()`);
-      if (hauteur >= 900) assert.ok(depasse.trop <= 1, `la barre latérale tient sans défiler à ${largeur} × ${hauteur} (${depasse.trop} px de trop)`);
-      else assert.ok(depasse.trop <= depasse.groupe, `seul le groupe Sécurité et données dépasse à ${largeur} × ${hauteur} (${depasse.trop} px)`);
+      // Décision du 8/12/2026 : Coffre et Accès et échéances rejoignent la liste, qui tient quand même sans défiler,
+      // même sur iPad en paysage (820 px de haut) : espaces resserrés, lignes de 44 px intactes.
+      const trop = await evaluer('(() => { const c = document.querySelector(".ios-liste-col"); return c.scrollHeight - c.clientHeight; })()');
+      assert.ok(trop <= 1, `la barre latérale tient sans défiler à ${largeur} × ${hauteur} (${trop} px de trop)`);
+      // Reflet de verre commun sur la barre et sur les groupes du contenu.
+      assert.ok(await evaluer('document.querySelector(".ios-liste-col").classList.contains("verre-reflet") && !!document.querySelector(".ios-detail-col .ios-liste.verre-reflet")'), 'reflet de verre');
       // Pictogrammes : couleur et tracé uniques par rubrique.
       const picts = await evaluer('[...document.querySelectorAll("#ios-groupes [data-destination] .ios-pict")].map((p) => p.dataset.c + p.innerHTML)');
       assert.equal(new Set(picts).size, picts.length, 'pictogrammes uniques');
