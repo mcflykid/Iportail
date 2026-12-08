@@ -17,7 +17,7 @@ const resume = {
   demo: false, nom: 'Freebox Delta', etatConnexion: 'En ligne', mesures: [
     { libelle: 'Débit ↓', valeur: 2500000 }, { libelle: 'Débit ↑', valeur: 130000 },
   ], systeme: { modele: 'Freebox Delta', firmware: '4.9.2', duree: 90000 },
-  fibre: { etat: 'Connectée' },
+  fibre: { signal: true },
   bornes: [
     { numero: 1, bande: '2,4', total: 1, canal: 6, secondaire: 0, largeur: 20, occupation: 0, etat: 'Active', normes: '802.11n',
       stations: [{ nom: '<img src=x onerror=alert(1)>', signal: -42, descendant: 520, montant: 110 }] },
@@ -151,7 +151,7 @@ const serveur = createServer((req, res) => {
       } else {
         verifie(dialogue.textContent.includes('Freebox Delta'), 'nom du matériel');
         verifie(!dialogue.querySelector('.freebox-autorisation'), 'autorisation masquée quand la Freebox répond');
-        verifie(dialogue.textContent.includes('Connectée'), 'fibre');
+        verifie(dialogue.textContent.includes('Signal présent'), 'fibre');
         verifie(dialogue.querySelector('.freebox-etat')?.textContent === 'Connexion active', 'signature : état de la ligne écrit');
         verifie(dialogue.querySelector('.freebox-signature')?.textContent.includes('2,5 Mo/s'), 'signature : réception');
         const couleurClaire = getComputedStyle(dialogue).backgroundColor;

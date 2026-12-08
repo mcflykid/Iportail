@@ -45,7 +45,7 @@ function tableau(titre, elements, colonnes, vide) {
   return { titre, elements: elements ?? [], colonnes, vide };
 }
 
-function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
+export function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
   const bornes = resume.bornes ?? [];
   const appels = [['type', 'Type'], ['nom', 'Contact'], ['numero', 'Numéro'], ['date', 'Date']];
   const mesures = (titre, elements) => tableau(titre, elements.map(([libelle, valeur]) => ({ libelle, valeur })),
@@ -59,7 +59,7 @@ function rubriques(nom, { resume = {}, details = {}, appareil = {} }) {
       mesures('État et connexion', [
         ['État', etatSource({ resume }) ?? joignabilite(appareil) ?? 'Indisponible'],   // mêmes sources que la signature de l’Aperçu
         ['Débit descendant', debit(lire('Débit ↓'))], ['Débit montant', debit(lire('Débit ↑'))],
-        ['Fibre', texte(fibre.etat ?? fibre.etatFibre)],
+        ['Fibre', fibre.signal === true ? 'Signal présent' : fibre.signal === false ? 'Signal coupé' : '—'],
         ['Fabricant / modèle', [systeme.fabricant, systeme.modele].filter(Boolean).join(' · ') || texte(appareil.nom)],
         ['Micrologiciel', texte(systeme.firmware)],
         ['Durée de fonctionnement', typeof systeme.duree === 'number' ? Math.floor(systeme.duree / 86400) + ' j' : '—'],
