@@ -4,10 +4,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { chargerPlaywright } from '../outils/navigateur.mjs';
+import { chargerPlaywright, navigateurExige } from '../outils/navigateur.mjs';
 
 const lire = (chemin) => readFileSync(new URL('../' + chemin, import.meta.url), 'utf8');
 const playwright = await chargerPlaywright();
+// Comme chromiumPourTests : sans Playwright, le test se déclare ignoré, sauf en mode exigé où il échoue.
+if (!playwright && navigateurExige()) throw new Error('Navigateur exigé (IPORTAIL_EXIGER_NAVIGATEUR=1) : Chromium introuvable par Playwright, définir PLAYWRIGHT_MODULE.');
 const page = `<!doctype html><html lang="fr"><meta charset="utf-8"><style>${lire('web/public/jetons.css')}</style>
 <style>${lire('web/public/verre-reflets.css')}</style>
 <body><button id="discret" class="verre-reflet" style="margin:40px;width:200px;height:60px;border:0;border-radius:var(--rayon-pilule)">Retour</button>
