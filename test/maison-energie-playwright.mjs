@@ -41,12 +41,21 @@ async function verifierFermeture(page, moteur, tactile) {
   const icone = page.getByRole('button', { name: 'Ouvrir Maison' });
   const ouvrir = async (mode) => {
     await page.evaluate((choix) => localStorage.setItem('nexus-ouverture-apps', choix), mode);
-    // Après le geste de balayage envoyé par CDP, Chromium peut encore finir son défilement inertiel : le premier toucher
-    // l'interrompt alors sans produire de clic (constaté en CI : 2 clics reçus pour 3 touchers). On retouche jusqu'à 3 fois.
-    for (let essai = 1; ; essai++) {
-      await (tactile ? icone.tap() : icone.click());
-      try { await maison.waitFor({ timeout: essai < 3 ? 2000 : 7500 }); break; } catch (e) { if (essai === 3) throw e; }
-    }
+    // Après le balayage envoyé par CDP, le défilement inertiel peut durer : un toucher pendant ce temps l'interrompt sans clic.
+    // On attend donc que les positions de défilement restent identiques pendant deux images consécutives, puis on touche une fois.
+    await page.waitForFunction(() => new Promise((resolve) => {
+      const positions = () => [document.scrollingElement, document.querySelector('#ecran')].map((n) => (n ? n.scrollTop + ',' + n.scrollLeft : ''));
+      let precedent = positions().join(), stables = 0;
+      const image = () => {
+        const courant = positions().join();
+        stables = courant === precedent ? stables + 1 : 0;
+        precedent = courant;
+        if (stables >= 2) resolve(true); else requestAnimationFrame(image);
+      };
+      requestAnimationFrame(image);
+    }));
+    await (tactile ? icone.tap() : icone.click());
+    await maison.waitFor();
     assert.equal(await maison.locator('.maison-fermer').count(), 0);
   };
   const retour = async () => {
@@ -106,6 +115,8 @@ try {
             page.on('pageerror', (erreur) => erreurs.push(erreur.message));
             page.on('console', (m) => { if (m.type() === 'error') erreursPage.push(m.text()); });
             await page.goto(origine + '/recette');
+            // Mode diagnostic : police plus large (Linux, Android) pour reproduire les libellés qui passent sur deux lignes.
+            if (process.env.ENERGIE_POLICE_LARGE) await page.addStyleTag({ content: `body, body * { font-family: Verdana, 'DejaVu Sans', sans-serif !important; letter-spacing: .04em !important; }` });
             await page.evaluate(async (theme) => {
               document.body.classList.toggle('sombre', theme === 'sombre');
               const { ouvrirMaison } = await import('/app/modules/maison/maison.js');
@@ -157,7 +168,8 @@ try {
                 `Les quatre périodes doivent apparaître sur une seule ligne : ${JSON.stringify(mesures)}`);
               assert.ok(mesures.every(({ width, height }) =>
                 Math.abs(width - mesures[0].width) < 1 && width >= 44 && height >= 44));
-              assert.ok(mesures.every(({ lignes }) => lignes === 1), 'Les libellés restent sur une ligne');
+              assert.ok(mesures.every(({ lignes }) => lignes === 1),
+                `Les libellés restent sur une ligne (${moteur} ${format} ${theme}) : ${JSON.stringify(mesures)}`);
               const jour = periodes.getByRole('button', { name: 'Jour', exact: true });
               const annee = periodes.getByRole('button', { name: 'Année', exact: true });
               assert.equal(await periodes.locator('button[tabindex="0"]').count(), 1);
