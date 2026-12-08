@@ -127,11 +127,11 @@ try {
             }, theme);
             await page.locator('.energie-figure').first().waitFor();
             if (captures && moteur === 'chromium') {
-              await page.getByRole('tab', { name: 'Relevés' }).click();
+              await page.locator('.energie-avance').click();
               await page.getByRole('button', { name: 'Année', exact: true }).click();
               await page.getByRole('tab', { name: 'Relevés' }).focus();
               await page.screenshot({ path: join(captures, `${mode ?? 'apres'}-${format}-${theme}.png`) });
-              await page.getByRole('tab', { name: 'Bilan' }).click();
+              await page.getByRole('button', { name: 'Revenir au bilan' }).click();
             }
             if (mode !== 'avant') {
               const panneau = page.locator('.energie-panneau');
@@ -142,10 +142,10 @@ try {
                 assert.ok(x <= 1, `${contexte} déborde de ${x} px en largeur`);
                 if (width >= 768) assert.ok(y <= 1, `${contexte} défile sur ${y} px`);
               }
-              const titre = panneau.getByRole('heading', { name: 'Électricité du foyer' });
+              const titre = panneau.locator('.energie-courbe h2');
               assert.ok(await titre.isVisible());
               await verifierHauteur('Bilan');
-              assert.match(await panneau.innerText(), /Aujourd’hui\s+—\s+Relevé attendu/);
+              assert.match(await panneau.innerText(), /Hier\s+[\d,.\s]+kWh/);
               const ayantDesBords = panneau.locator('.energie-graphique > svg').first();
               const trace = await ayantDesBords.boundingBox();
               const lire = async (position) => {
@@ -155,9 +155,7 @@ try {
               };
               assert.match(await lire({ x: 2, y: trace.height / 2 }), /17 novembre · .* kWh/);
               assert.match(await lire({ x: trace.width - 2, y: trace.height / 2 }), /23 novembre · .* kWh/);
-              const onglet = page.getByRole('tab', { name: 'Bilan' });
-              await onglet.focus();
-              await onglet.press('ArrowRight');
+              await panneau.locator('.energie-avance').press('Enter');
               assert.equal(await page.evaluate(() => document.activeElement.dataset.vueEnergie), 'conso');
               const periodes = panneau.getByRole('group', { name: 'Période des relevés' });
               const mesures = await periodes.getByRole('button').evaluateAll((boutons) => boutons.map((bouton) => {
@@ -257,7 +255,7 @@ try {
                 await reessayer.press('Enter');
                 await requete;
                 await reessayer.waitFor({ state: 'hidden' });
-                assert.equal(await page.evaluate(() => document.activeElement.dataset.vueEnergie), 'bilan');
+                assert.equal(await page.evaluate(() => document.activeElement.dataset.energieChamp), 'avance');
                 const tarif = panneau.getByRole('button', { name: 'Renseigner mon tarif' });
                 if (format === 'tablette') await tarif.tap();
                 else {

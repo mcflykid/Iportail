@@ -8,6 +8,7 @@ const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR
 const nombres = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const pourcentages = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 1 });
 const prixUnitaire = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 4 });
+const nombresCourts = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const dates = formatDate('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short' });
 
 function graphique(jours, cle, titre, formater) {
@@ -79,7 +80,8 @@ function vueComparaisonAnnuelle(jours, semestre, modifier) {
   return section;
 }
 
-const VUES = [['bilan', 'Bilan'], ['conso', 'Relevés'], ['puissance', 'Puissance'], ['facture', 'Coûts'], ['appareils', 'Appareils']];
+// Vues rangées sous « Avancé » ; l’écran principal (`bilan`) n’a pas d’onglet.
+const VUES = [['conso', 'Relevés'], ['puissance', 'Puissance'], ['facture', 'Coûts'], ['appareils', 'Appareils']];
 const PERIODES_LINKY = [['jour', 'Jour'], ['semaine', 'Semaine'], ['mois', 'Mois'], ['annuel', 'Année']];
 const DETAILS_LINKY = [['annee', 'Saisons Tempo'], ['comparaison', 'Comparer deux années'], ['hchp', 'Heures creuses et pleines']];
 const PARIS = 'Europe/Paris';
@@ -98,7 +100,6 @@ function lignesDeDonnees(titre, lignes) {
   return titre ? el('section', { classe: 'energie-section' }, el('h2', { texte: titre }), liste) : liste;
 }
 
-const formatEcart = (ecart) => (ecart > 0 ? '+' : '') + kwh(ecart);
 const joursReleves = (n) => n === 1 ? '1 jour relevé' : n + ' jours relevés';
 const plage = (points) => points.length === 1 ? points[0].nom : points[0].nom + ' au ' + points.at(-1).nom;
 const textePoint = ({ nom, valeur, detail }, formater) =>
@@ -200,33 +201,89 @@ function joursPourGraphique(d, date, periode) {
   }));
 }
 
-function bilanLinky(d, date, tarif, ouvrirTarif) {
+const PERIODES_BILAN = [['semaine', 'Semaine', '7 derniers jours'], ['mois', 'Mois', '30 derniers jours'], ['annuel', 'Année', '12 derniers mois']];
+const kwhCourt = (wh) => Number.isFinite(wh) ? nombresCourts.format(wh / 1000) + ' kWh' : '—';
+const signe = (n) => (n > 0 ? '+' : '') + pourcentages.format(n);
+
+// Écart avec la période précédente, sur les seuls jours relevés des deux côtés.
+function ecartPeriode(jours, serie, periode) {
+  if (periode === 'annuel') return null;
+  const veille = new Date(Date.parse(serie[0].date + 'T12:00:00Z') - 86_400_000).toISOString().slice(0, 10);
+  const avant = periodeCompteur(jours, veille, periode);
+  let courant = 0, precedent = 0;
+  for (const [i, { wh }] of serie.entries()) {
+    if (wh === null || avant[i]?.wh === null) continue;
+    courant += wh;
+    precedent += avant[i].wh;
+  }
+  return precedent > 0 ? courant / precedent - 1 : null;
+}
+
+function courbeConsommation(d, date, periode) {
+  const brute = periodeCompteur(d.jours, date, periode);
+  const serie = joursPourGraphique(d, date, periode);
+  const mesures = serie.filter((p) => Number.isFinite(p.valeur));
+  const titre = PERIODES_BILAN.find(([id]) => id === periode)[2];
+  const section = el('section', { classe: 'energie-section energie-courbe' }, el('h2', { texte: titre }));
+  if (!mesures.length) {
+    section.append(vide('Aucun relevé pour cette période.'));
+    return section;
+  }
+  const ecart = ecartPeriode(d.jours, brute, periode);
+  const max = plafondGraphique(Math.max(0, ...mesures.map((p) => p.valeur)), 100);
+  const pas = serie.length > 1 ? 100 / (serie.length - 1) : 0;
+  const y = (valeur) => 40 - valeur / max * 38;
+  // Un relevé absent interrompt la courbe : aucune valeur n’est inventée.
+  const troncons = [[]];
+  for (const [i, { valeur }] of serie.entries()) {
+    if (Number.isFinite(valeur)) troncons.at(-1).push([(i * pas).toFixed(2), y(valeur).toFixed(2)]);
+    else if (troncons.at(-1).length) troncons.push([]);
+  }
+  const ligne = (t) => 'M' + t.map((p) => p.join(' ')).join('L') + (t.length === 1 ? 'h.01' : '');
+  const repere = svg('line', { class: 'energie-trace energie-repere-puissance', y1: 2, y2: 40 });
+  const trace = svg('svg', { viewBox: '0 0 100 42', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+    ...grilleGraphique(),
+    ...troncons.filter((t) => t.length).flatMap((t) => [
+      svg('path', { class: 'energie-aire', d: `${ligne(t)}L${t.at(-1)[0]} 40L${t[0][0]} 40Z` }),
+      svg('path', { class: 'energie-trace energie-trace-puissance', d: ligne(t) })]),
+    repere);
+  const lecture = explorerGraphique(trace, serie, (p, i) => {
+    repere.setAttribute('x1', i * pas);
+    repere.setAttribute('x2', i * pas);
+    return textePoint(p, kwhCourt);
+  }, { cle: 'bilan', position: (x) => Math.round(x * (serie.length - 1)) });
+  section.append(
+    el('p', { classe: 'energie-total', texte: kwhCourt(mesures.reduce((somme, p) => somme + p.valeur, 0)) }),
+    el('p', { classe: 'energie-note', texte: [plage(serie), ecart === null ? '' : `${signe(ecart)} par rapport à la période précédente`]
+      .filter(Boolean).join(' · ') }),
+    el('figure', { classe: 'energie-figure' },
+      el('div', { classe: 'energie-graphique' }, echelleGraphique([max, max / 2, 0].map(graduationKwh)), trace),
+      axeDates(serie), lecture));
+  return section;
+}
+
+function bilanLinky(d, date, tarif, etat, modifier, ouvrirTarif) {
   const b = bilanCompteur(d.jours, date);
   const mois = date.slice(0, 7);
   const derniereDate = (d.jours ?? []).at(-1)?.date;
   const coutLinky = derniereDate?.startsWith(mois) ? d.cout?.mois?.euros : null;
   const coutSimple = Number.isFinite(tarif) && b.mois.wh !== null ? b.mois.wh / 1000 * tarif : null;
   const cout = Number.isFinite(coutLinky) ? coutLinky : coutSimple;
-  const comparaison = b.mois.ecart === null ? 'Comparaison indisponible'
-    : `${b.mois.variation === null ? formatEcart(b.mois.ecart) : (b.mois.variation > 0 ? '+' : '') + pourcentages.format(b.mois.variation)} sur ${b.mois.comparable} jour${b.mois.comparable === 1 ? ' comparable' : 's comparables'}`;
-  const recents = joursPourGraphique(d, date, 'semaine');
+  const periode = PERIODES_BILAN.some(([id]) => id === etat.periodeBilan) ? etat.periodeBilan : 'semaine';
+  const chiffre = (titre, valeur, precision, action) => el('div', { classe: 'energie-section energie-chiffre' },
+    el('h2', { texte: titre }), el('p', { classe: 'energie-valeur', texte: valeur }), el('p', { classe: 'energie-note', texte: precision }), action);
   return [
-    el('section', { classe: 'energie-section energie-bilan' },
-      el('h2', { texte: 'Électricité du foyer' }),
-      el('p', { classe: 'energie-note', texte: libelleMois(mois) }),
-      el('dl', { classe: 'energie-indicateurs' },
-        paire('Ce mois-ci', valeurKwh(b.mois.wh), joursReleves(b.mois.nombre)),
-        paire('Aujourd’hui', valeurKwh(b.aujourdhui), b.aujourdhui === null ? 'Relevé attendu' : depuisIso(date)),
-        paire('Hier', valeurKwh(b.hier), b.hier === null ? 'Relevé indisponible'
-          : b.avantHier === null ? '' : formatEcart(b.hier - b.avantHier) + ' depuis avant-hier'),
-        paire('Coût estimé du mois', valeurEur(cout), Number.isFinite(coutLinky) ? 'Selon les tarifs configurés'
-          : Number.isFinite(coutSimple) ? 'Hors abonnement' : 'Tarif ou relevés manquants')),
-      el('p', { classe: 'energie-comparaison-mois', texte: 'Par rapport au mois dernier · ' + comparaison }),
+    selecteurPeriode('Période de la courbe', PERIODES_BILAN, periode, 'data-periode-bilan', (id) => modifier('periodeBilan', id)),
+    courbeConsommation(d, date, periode),
+    el('div', { classe: 'energie-chiffres' },
+      chiffre('Hier', kwhCourt(b.hier), b.hier === null ? 'Relevé indisponible'
+        : b.avantHier === null ? '' : `${kwhCourt(Math.abs(b.hier - b.avantHier))} de ${b.hier > b.avantHier ? 'plus' : 'moins'} que la veille`),
+      chiffre(libelleMois(mois), kwhCourt(b.mois.wh), [joursReleves(b.mois.nombre),
+        b.mois.variation === null ? '' : `${signe(b.mois.variation)} sur un mois`].filter(Boolean).join(' · ')),
+      chiffre('Coût estimé du mois', valeurEur(cout), Number.isFinite(coutLinky) ? 'Selon les tarifs configurés'
+        : Number.isFinite(coutSimple) ? 'Hors abonnement' : 'Tarif ou relevés manquants',
       !Number.isFinite(tarif) && !d.tarifs && !Number.isFinite(coutLinky) && ouvrirTarif
-        ? el('button', { type: 'button', classe: 'energie-action', 'data-energie-champ': 'tarif', texte: 'Renseigner mon tarif', onclick: ouvrirTarif }) : null),
-    el('section', { classe: 'energie-section' }, el('h2', { texte: 'Consommation des sept derniers jours' }),
-      el('p', { classe: 'energie-note', texte: plage(recents) }),
-      barresLinky(recents, { legende: 'Consommation par jour' })),
+        ? el('button', { type: 'button', classe: 'energie-action', 'data-energie-champ': 'tarif', texte: 'Renseigner mon tarif', onclick: ouvrirTarif }) : null)),
   ];
 }
 
@@ -523,11 +580,49 @@ function vueAppareils(donnees, periode, choisirPeriode, choix, choisirAppareil, 
     el('div', { classe: 'maison-mesures' }, graphique(jours, 'minutes', 'Durée de fonctionnement', formatDuree), energie)];
 }
 
-export const NAVIGATION_ENERGIE = { vue: 'bilan', periodeLinky: 'semaine', semestre: 0, moisFacture: '' };
+export const NAVIGATION_ENERGIE = { vue: 'bilan', periodeBilan: 'semaine', periodeLinky: 'semaine', semestre: 0, moisFacture: '' };
 
 export function vueEnergie(donnees, periode, choisirPeriode, choix, choisirAppareil,
   enedis = null, etat = NAVIGATION_ENERGIE, modifier = () => {}, actions = {}) {
-  const onglets = el('div', { classe: 'energie-onglets', role: 'tablist', 'aria-label': 'Vues de l’énergie' });
+  const avance = etat.vue !== 'bilan';
+  const panneau = el('div', { classe: 'energie-panneau electricite-app-vue', 'data-vue': etat.vue,
+    ...(avance ? { role: 'tabpanel', 'aria-labelledby': 'energie-' + etat.vue, id: 'energie-panneau', tabindex: '0' } : {}) });
+  const maison = donnees?.maison;
+  const d = enedis?.jours?.length ? enedis : maison?.jours?.length ? maison : enedis;
+  const date = donnees?.aujourdhui ?? (Number.isFinite(Date.parse(enedis?.maj))
+    ? jourCivil(new Date(enedis.maj), PARIS) : jourCivil(new Date(), PARIS));
+  const maj = Number.isFinite(Date.parse(enedis?.maj)) ? new Date(enedis.maj) : null;
+  const source = d === maison && maison?.source === 'historique' ? 'Historique local' : enedis?.demo ? 'Démo · relevés fictifs' : 'Relevés Linky';
+  const fraicheur = maj ? `mis à jour le ${dateMaj.format(maj)} à ${formaterHeure(maj, { fuseau: PARIS })}` : '';
+  if (etat.vue === 'appareils') {
+    panneau.append(...vueAppareils(donnees, periode, choisirPeriode, choix, choisirAppareil, actions.reessayerAppareils));
+  } else if (!enedis) panneau.append(vide('Chargement des données Linky…'));
+  else {
+    if (enedis.alerte || !enedis.jours?.length) {
+      const message = enedis.alerte === 'consentement'
+        ? 'Renouvelez le consentement Enedis dans MyElectricalData.'
+        : enedis.alerte ? 'Impossible de récupérer les relevés Enedis.' : 'Aucun relevé Enedis disponible.';
+      panneau.append(etatSource(message,
+        'Dans Réglages du portail → Conteneurs → Électricité, vérifiez la liaison MyElectricalData et l’autorisation Enedis.',
+        actions.reessayerLinky, 'linky'));
+    }
+    if (etat.vue === 'puissance' && (d || Number.isFinite(maison?.watts))) panneau.append(puissanceLinky(d, maison?.watts));
+    if (d?.jours?.length || (d && etat.vue === 'facture')) {
+      if (etat.vue === 'bilan') panneau.append(...bilanLinky(d, date, donnees?.tarifKwh, etat, modifier, actions.ouvrirTarif));
+      if (etat.vue === 'conso') panneau.append(...consoLinky(d, date, etat, modifier));
+      if (etat.vue === 'facture') panneau.append(factureLinky(d, etat, modifier, donnees?.tarifKwh, actions.ouvrirTarif));
+    }
+  }
+  if (!avance) {
+    panneau.append(el('button', { type: 'button', classe: 'energie-avance', 'data-energie-champ': 'avance', onclick: () => modifier('vue', 'conso') },
+      el('strong', { texte: 'Avancé' }),
+      el('small', { texte: [enedis ? source : 'Chargement', fraicheur, 'puissance, coûts, appareils'].filter(Boolean).join(' · ') })));
+    return el('div', { classe: 'maison-energie' }, panneau);
+  }
+  const retour = el('button', { type: 'button', classe: 'energie-retour', 'data-vue-energie': 'bilan',
+    'aria-label': 'Revenir au bilan', title: 'Revenir au bilan', onclick: () => modifier('vue', 'bilan') },
+  svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: 'M15 5l-7 7 7 7' })));
+  const onglets = el('div', { classe: 'energie-onglets', role: 'tablist', 'aria-label': 'Détails de l’électricité' });
   for (const [i, [id, nom]] of VUES.entries()) {
     const actif = id === etat.vue;
     const b = el('button', { id: 'energie-' + id, type: 'button', role: 'tab', 'data-vue-energie': id,
@@ -541,39 +636,5 @@ export function vueEnergie(donnees, periode, choisirPeriode, choix, choisirAppar
     });
     onglets.append(b);
   }
-  const panneau = el('div', { classe: 'energie-panneau electricite-app-vue', role: 'tabpanel',
-    'aria-labelledby': 'energie-' + etat.vue, 'data-vue': etat.vue, id: 'energie-panneau', tabindex: '0' });
-  if (etat.vue === 'appareils') {
-    panneau.append(...vueAppareils(donnees, periode, choisirPeriode, choix, choisirAppareil, actions.reessayerAppareils));
-  } else {
-    const maison = donnees?.maison;
-    const d = enedis?.jours?.length ? enedis : maison?.jours?.length ? maison : enedis;
-    const date = donnees?.aujourdhui ?? (Number.isFinite(Date.parse(enedis?.maj))
-      ? jourCivil(new Date(enedis.maj), PARIS) : jourCivil(new Date(), PARIS));
-    if (!enedis) panneau.append(vide('Chargement des données Linky…'));
-    else {
-      const maj = Number.isFinite(Date.parse(enedis.maj)) ? new Date(enedis.maj) : null;
-      const source = d === maison && maison?.source === 'historique' ? 'Historique local' : enedis.demo ? 'Démo · relevés fictifs' : 'Relevés Linky';
-      panneau.append(el('div', { classe: 'energie-source' },
-        el('span', { texte: source }),
-        el('span', { texte: 'Les relevés Linky arrivent au plus tôt le lendemain.' }),
-        maj ? el('time', { datetime: enedis.maj,
-          texte: `Mis à jour le ${dateMaj.format(maj)} à ${formaterHeure(maj, { fuseau: PARIS })}` }) : null));
-      if (enedis.alerte || !enedis.jours?.length) {
-        const message = enedis.alerte === 'consentement'
-          ? 'Renouvelez le consentement Enedis dans MyElectricalData.'
-          : enedis.alerte ? 'Impossible de récupérer les relevés Enedis.' : 'Aucun relevé Enedis disponible.';
-        panneau.append(etatSource(message,
-          'Dans Réglages du portail → Conteneurs → Électricité, vérifiez la liaison MyElectricalData et l’autorisation Enedis.',
-          actions.reessayerLinky, 'linky'));
-      }
-    }
-    if (etat.vue === 'puissance' && (d || Number.isFinite(maison?.watts))) panneau.append(puissanceLinky(d, maison?.watts));
-    if (d?.jours?.length || (d && etat.vue === 'facture')) {
-      if (etat.vue === 'bilan') panneau.append(...bilanLinky(d, date, donnees?.tarifKwh, actions.ouvrirTarif));
-      if (etat.vue === 'conso') panneau.append(...consoLinky(d, date, etat, modifier));
-      if (etat.vue === 'facture') panneau.append(factureLinky(d, etat, modifier, donnees?.tarifKwh, actions.ouvrirTarif));
-    }
-  }
-  return el('div', { classe: 'maison-energie' }, onglets, panneau);
+  return el('div', { classe: 'maison-energie' }, el('div', { classe: 'energie-barre' }, retour, onglets), panneau);
 }

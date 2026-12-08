@@ -23,7 +23,7 @@ body.sombre .maison-energie { --energie-accent: #83b9ff; }
   border-radius: 14px;
   background: var(--fond-carte, Canvas);
 }
-.energie-onglets { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 2px; }
+.energie-onglets { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 2px; }
 .energie-periodes {
   /* La largeur suit le libellé le plus large (polices plus larges de Linux ou d'Android) ; colonnes égales grâce à 1fr. */
   flex: 0 1 auto;
@@ -251,14 +251,7 @@ body.sombre .maison-energie {
   outline: var(--ios-focus-largeur, 3px) solid var(--ios-accent-action, Highlight);
   outline-offset: 2px;
 }
-.maison-energie .energie-bilan {
-  background: color-mix(in srgb, var(--energie-barre) 10%, var(--ios-groupe, var(--fond-carte)));
-}
-.energie-bilan h2 { font-size: calc(1.25rem * var(--echelle-titres, .92)); }
-.energie-bilan .energie-indicateurs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.energie-bilan .energie-indicateurs > div:first-child dd { color: var(--energie-accent); }
-.energie-bilan dt { min-block-size: 1.15em; }
-.energie-bilan dd small, .energie-lignes dd small {
+.energie-lignes dd small {
   display: block;
   line-height: 1.35;
   margin-block-start: 3px;
@@ -339,7 +332,6 @@ body.sombre .maison-energie {
   .energie-panneau[data-vue="bilan"] { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
   .energie-panneau[data-vue="appareils"] { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
   .energie-panneau > :is(.energie-source, .energie-etat, .energie-commandes) { grid-column: 1 / -1; }
-  .energie-bilan .energie-indicateurs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .energie-panneau .energie-section { padding-block: 12px; }
   .energie-panneau .energie-figure .energie-graphique > svg { block-size: clamp(95px, 14dvh, 150px); }
   .energie-panneau[data-vue="appareils"] .maison-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -359,7 +351,6 @@ body.sombre .maison-energie {
   }
 }
 @media (max-width: 600px) {
-  .energie-bilan .energie-indicateurs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .energie-source time { margin-inline-start: 0; }
   .energie-releve output { flex-basis: 100%; }
 }
@@ -373,9 +364,28 @@ body.sombre .maison-energie {
   vector-effect: non-scaling-stroke;
 }
 @media (max-width: 600px) {
-  .energie-bilan .energie-indicateurs { gap: 7px 12px; }
-  .energie-bilan dd small { margin-block-start: 1px; }
   .energie-figure .energie-graphique > svg { height: clamp(80px, 13dvh, 132px); }
 }
 .energie-repartition dt::before { background: var(--energie-creuses); }
 .energie-repartition > :last-child dt::before { background: var(--energie-barre); }
+
+/* Écran principal : courbe, trois chiffres, puis « Avancé ». */
+.maison-energie .energie-panneau[data-vue="bilan"] { display: flex; flex-direction: column; gap: 12px; }
+.energie-panneau[data-vue="bilan"] > .energie-periodes { align-self: flex-start; min-width: min(100%, 20rem); }
+.energie-total { margin: 0; font-size: 2.125rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.energie-courbe .energie-figure .energie-graphique > svg { block-size: clamp(110px, 18dvh, 280px); }
+.energie-aire { fill: var(--energie-accent); opacity: .2; }
+.energie-chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 12px; }
+.energie-valeur { margin: 0; font-size: 1.625rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.maison-energie .energie-avance {
+  display: grid; gap: 2px; padding: 10px 16px; border: .5px solid var(--ios-filet); background: var(--ios-groupe);
+  color: inherit; font: inherit; text-align: start; cursor: pointer; border-radius: var(--rayon-groupe);
+}
+.energie-avance small { color: var(--ios-secondaire); }
+.energie-barre { display: flex; align-items: center; gap: 10px; }
+.energie-barre .energie-onglets { flex: 1; }
+.maison-energie .energie-retour {
+  flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: .5px solid var(--ios-filet);
+  border-radius: 50%; background: var(--commande-verre); backdrop-filter: var(--verre-commande); color: inherit; cursor: pointer;
+}
+.energie-retour svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
