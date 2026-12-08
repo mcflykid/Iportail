@@ -26,7 +26,7 @@ import { lectureIOS } from './widget-lecture.js';
 import { formaterHeure, partiesHeure, fuseauReglages, localeReglages, temperature as enTemperature } from './region.js';
 import { api } from './connexion.js';
 import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
-import { ageConteneur, aSurveiller, niveauConteneur, statutSante } from './widgets-sante.js';
+import { ageConteneur, aSurveiller, libelleMaj, niveauConteneur, nombreMaj, resumeMaj, statutSante } from './widgets-sante.js';
 import { widgetReservePrive } from './widgets-visibilite.js';
 
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
@@ -1164,8 +1164,10 @@ function conteneursSante(w, it) {
         contenu.replaceChildren(compteur);
         return;
       }
+      const nombreMajImages = nombreMaj(d.elements);
+      const lignesMaj = nombreMajImages ? [etat('attention', resumeMaj(nombreMajImages))] : [];
       if (moyen && d.elements.length && !surveiller.length) {
-        contenu.replaceChildren(etat('ok', 'Tout est en service'));
+        contenu.replaceChildren(etat('ok', 'Tout est en service'), ...lignesMaj);
         return;
       }
       const elements = moyen ? surveiller.slice(0, 3) : d.elements;
@@ -1176,12 +1178,14 @@ function conteneursSante(w, it) {
         ligne.title = c.nom + ' · ' + statut;
         const age = 'Âge : ' + ageConteneur(c.age);
         const redemarrages = 'Redémarrages : ' + (c.redemarrages ?? 'inconnue');
+        const textesMaj = libelleMaj(c) && 'Image : ' + libelleMaj(c).toLowerCase();
         const infos = detaille ? el('span', { classe: 'sante-infos' },
-          el('small', { texte: age, title: age }), el('small', { texte: redemarrages, title: redemarrages })) : null;
+          el('small', { texte: age, title: age }), el('small', { texte: redemarrages, title: redemarrages }),
+          textesMaj ? el('small', { texte: textesMaj, title: textesMaj }) : null) : null;
         liste.append(el('li', { classe: 'sante-tuile' }, el('span', { classe: 'sante-ligne' }, ligne), infos));
       }
       const defilement = contenu.firstElementChild?.scrollTop;
-      contenu.replaceChildren(elements.length ? liste : message('Aucun conteneur'));
+      contenu.replaceChildren(...(elements.length ? [liste, ...lignesMaj] : [message('Aucun conteneur')]));
       if (defilement) liste.scrollTop = defilement;
     } catch (e) {
       if (e?.nonConfiguree === 'docker' && signalerDockerNonConfigure(noeud, contenu, 'sante-message')) return;
