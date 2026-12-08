@@ -79,6 +79,13 @@ test('refus : sans session, mauvaise origine, sans CSRF, mauvais code ou mot de 
   assert.equal((await connexion(e, e.anciens[2])).status, 200);
 });
 
+test('deux demandes simultanées avec le même code : une seule crée des codes (anti-rejeu)', async (t) => {
+  const e = await demarrer(t);
+  const corps = { motDePasse: MDP, codeTotp: totpCode(e.secret, pas()) };
+  const statuts = (await Promise.all([post(e.base + CHEMIN, corps, e.admin), post(e.base + CHEMIN, corps, e.admin)])).map((r) => r.status);
+  assert.deepEqual(statuts.sort(), [200, 400]);
+});
+
 test('plafond : cinq essais ratés bloquent l’adresse, même avec ensuite les bons identifiants', async (t) => {
   const e = await demarrer(t);
   for (let i = 0; i < 5; i++) assert.equal((await post(e.base + CHEMIN, { motDePasse: MDP, codeTotp: '111111' }, e.admin)).status, 400);
