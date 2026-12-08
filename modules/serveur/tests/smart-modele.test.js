@@ -46,3 +46,24 @@ test('Santé SMART : durées et valeurs lisibles', () => {
   assert.equal(valeurRaison({ code: 'nvme-usure', valeur: 93 }), '93 %');
   assert.equal(valeurRaison({ code: 'smart-echec', valeur: null }), null);
 });
+
+test('rubrique Santé : âge du relevé, horloges décalées comprises', async () => {
+  const { age } = await import('../portail/smart-modele.js');
+  assert.equal(age(null, 1000), null);
+  assert.equal(age(1000, 1000), 'à l’instant');
+  assert.equal(age(61_000, 1000), 'à l’instant', 'relevé daté dans le futur : jamais masqué');
+  assert.equal(age(0, 5 * 60_000), 'il y a 5 min');
+  assert.equal(age(0, 3 * 3_600_000 + 1), 'il y a 3 h');
+});
+
+test('rubrique Santé : l’ouverture d’office ne survit pas au retour en bon état, un choix de l’utilisateur si', async () => {
+  const { memoriserOuverture, ouvertParDefaut } = await import('../portail/smart-modele.js');
+  const ouverts = new Map();
+  // Premier rendu d'un disque critique : le <details> créé ouvert émet « toggle » sans action de l'utilisateur.
+  memoriserOuverture(ouverts, 'sdb', true, ouvertParDefaut('critique'));
+  assert.equal(ouverts.get('sdb') ?? ouvertParDefaut('ok'), false, 'revenu en bon état : refermé');
+  // L'utilisateur referme un disque critique, puis ouvre un disque sain : ces choix restent.
+  memoriserOuverture(ouverts, 'sdb', false, ouvertParDefaut('critique'));
+  memoriserOuverture(ouverts, 'sda', true, ouvertParDefaut('ok'));
+  assert.deepEqual([...ouverts], [['sdb', false], ['sda', true]]);
+});

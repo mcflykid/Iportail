@@ -1,7 +1,8 @@
 // Rubrique « Santé des disques » de l'app Serveur (#753) : un disque par élément <details>, ouvert d'office s'il est à
 // surveiller. Rendu par nœuds texte uniquement. L'état ouvert ou fermé est conservé d'une actualisation à l'autre.
 import { el } from '/app/dom.js';
-import { ETAT_SMART, MOTIFS_SMART, RAISONS_SMART, TON_SMART, dureeFonctionnement, phraseSmart, resume, valeurRaison } from './smart-modele.js';
+import { ETAT_SMART, MOTIFS_SMART, RAISONS_SMART, TON_SMART, age, dureeFonctionnement, memoriserOuverture, ouvertParDefaut, phraseSmart, resume,
+  valeurRaison } from './smart-modele.js';
 
 const NOMBRE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 const CAPACITE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
@@ -11,14 +12,6 @@ const capacite = (o) => {
 };
 const degres = (v) => (v === null ? null : NOMBRE.format(v) + ' °C');
 const nombre = (v) => (v === null ? '—' : NOMBRE.format(v));
-
-export function age(releve, maintenant = Date.now()) {
-  if (releve === null || releve > maintenant) return null;
-  const minutes = Math.floor((maintenant - releve) / 60_000);
-  if (minutes < 1) return 'à l’instant';
-  if (minutes < 60) return 'il y a ' + minutes + ' min';
-  return 'il y a ' + Math.floor(minutes / 60) + ' h';
-}
 
 // outils : fonctions de présentation de l'app (groupe, pastille, ligneInfo, indisponible, icone).
 export function creerPageSante({ groupe, pastille, ligneInfo, indisponible, icone }) {
@@ -62,7 +55,8 @@ export function creerPageSante({ groupe, pastille, ligneInfo, indisponible, icon
   }
 
   function element(d) {
-    const ouvert = ouverts.get(d.nom) ?? ['attention', 'critique'].includes(d.etat);
+    const defaut = ouvertParDefaut(d.etat);
+    const ouvert = ouverts.get(d.nom) ?? defaut;
     const precision = [d.modele, capacite(d.capacite)].filter(Boolean).join(' · ') || MOTIFS_SMART[d.motif] || 'Modèle non remonté';
     const details = el('details', { classe: 'srv-smart-disque', 'data-ton': TON_SMART[d.etat], ...(ouvert ? { open: '' } : {}) },
       el('summary', { 'data-cle': 'smart-' + d.nom },
@@ -71,7 +65,7 @@ export function creerPageSante({ groupe, pastille, ligneInfo, indisponible, icon
         el('span', { classe: 'srv-disque-temp', texte: degres(d.temperature) ?? '' }),
         pastille(TON_SMART[d.etat], ETAT_SMART[d.etat] + (d.veille ? ' · en veille' : ''))),
       el('div', { classe: 'srv-smart-fiche' }, fiche(d).filter(Boolean)));
-    details.addEventListener('toggle', () => ouverts.set(d.nom, details.open));
+    details.addEventListener('toggle', () => memoriserOuverture(ouverts, d.nom, details.open, defaut));
     return details;
   }
 

@@ -120,3 +120,21 @@ export function causesSmart(s) {
     texte: `Disque ${d.nom} : ${RAISONS_SMART[d.raisons[0]?.code] ?? ETAT_SMART[d.etat]}`,
   }));
 }
+
+// Âge du relevé, à l’horloge du navigateur. Un relevé daté légèrement dans le futur (horloges du serveur et du
+// navigateur décalées) compte comme « à l’instant » plutôt que de faire disparaître l’indication.
+export function age(releve, maintenant = Date.now()) {
+  if (releve === null) return null;
+  const minutes = Math.max(0, Math.floor((maintenant - releve) / 60_000));
+  if (minutes < 1) return 'à l’instant';
+  if (minutes < 60) return 'il y a ' + minutes + ' min';
+  return 'il y a ' + Math.floor(minutes / 60) + ' h';
+}
+
+// Un disque à surveiller s’ouvre d’office. Seul un choix contraire de l’utilisateur est retenu : un <details> créé
+// ouvert émet aussi « toggle », qui ne doit pas figer l’ouverture une fois le disque revenu en bon état.
+export const ouvertParDefaut = (etat) => etat === 'attention' || etat === 'critique';
+export function memoriserOuverture(ouverts, nom, ouvert, defaut) {
+  if (ouvert === defaut) ouverts.delete(nom);
+  else ouverts.set(nom, ouvert);
+}
