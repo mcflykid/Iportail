@@ -980,6 +980,15 @@ export function creerHistoriqueMini(cartes) {
   return { equiper, memoriser, restaurer, cacher };
 }
 
+// La courbe d’un petit format occupe la place que lui laisse la mise en page : redessinée aux dimensions mesurées,
+// elle remplit toute la largeur sans être déformée (le repère reste rond). Carte cachée : la courbe garde ses proportions.
+function ajusterCourbe(courbe, valeurs, options) {
+  const { width, height } = courbe?.getBoundingClientRect() ?? {};
+  const [largeur, hauteur] = [Math.round(width), Math.round(height)];
+  const viewBox = `0 0 ${largeur} ${hauteur}`;
+  if (largeur >= 8 && hauteur >= 8 && courbe.getAttribute('viewBox') !== viewBox) courbe.replaceWith(miniCourbe(valeurs, { ...options, largeur, hauteur }));
+}
+
 function statsPrivees(w, it) {
   const metadonnees = STATS[w.type];
   const historiqueAppareils = metadonnees.suffixe === 'freebox';
@@ -1021,7 +1030,13 @@ function statsPrivees(w, it) {
     graphique, cartes, el('div', { classe: 'stats-recapitulatif' }, legende, autres, resume), tableau, etat);
   if (historiqueAppareils) noeud.classList.add('stats-historique');
   if (petit) noeud.classList.add('stats-petit');
-  if (petit && ['cpu', 'memoire', 'reseau'].includes(metadonnees.suffixe)) noeud.classList.add('supervision-compacte');
+  // Petit 2 × 2 des mesures du serveur : la valeur en grand, la courbe dans toute la place restante (8 décembre 2026).
+  const compacte = petit && metadonnees.suffixe !== 'freebox';
+  if (compacte) noeud.classList.add('supervision-compacte');
+  // Le titre tient sur une ligne, texte agrandi compris ; la courbe suit la taille de la tuile (rotation de l’iPad, grille redimensionnée).
+  if (compacte && ressourceServeur) tenirSurUneLigne(texteTitre, 9);
+  let ajusterCourbes = null;
+  if (compacte && typeof ResizeObserver === 'function') new ResizeObserver(() => ajusterCourbes?.()).observe(graphique);
   let historique;
   // Un seul nettoyage par widget : l’historique est recréé à chaque actualisation.
   auNettoyage(() => historique?.cacher());
@@ -1091,24 +1106,29 @@ function statsPrivees(w, it) {
           graphique.replaceChildren(el('p', { classe: 'stats-vide', texte: 'Aucune mesure disponible pour cette période.' }));
         } else if (series.length === 1) {
           const vals = valeursDe(0), reels = vals.filter(Number.isFinite);
-          const enfants = [chiffreHeros(valeurStats(dernier.valeurs[0], unite(0))),
-            miniCourbe(vals, { libelle: titreTexte, unite: unite(0), formater: valeurStats, hauteur: petit ? 34 : 40 })];
+          const options = { libelle: titreTexte, unite: unite(0), formater: valeurStats, hauteur: petit ? 34 : 40 };
+          const enfants = [chiffreHeros(valeurStats(dernier.valeurs[0], unite(0))), miniCourbe(vals, options)];
           if (!petit && reels.length) {
             const iPic = vals.indexOf(Math.max(...reels)), moyenne = reels.reduce((t, v) => t + v, 0) / reels.length;
             enfants.push(el('p', { classe: 'viz-resume', texte: `Moyenne ${valeurStats(moyenne, unite(0))} · pic ${valeurStats(vals[iPic], unite(0))} à ${heureStats(points[iPic].date)}` }));
           }
           graphique.replaceChildren(el('div', { classe: 'viz-chiffre' }, enfants));
+          ajusterCourbes = compacte ? () => ajusterCourbe(graphique.querySelector('.viz-courbe'), vals, options) : null;
+          ajusterCourbes?.();
         } else {
           const toutes = [0, 1].flatMap(valeursDe).filter(Number.isFinite);
           const bas = Math.min(0, ...toutes), haut = Math.max(1, ...toutes);
-          graphique.replaceChildren(el('div', { classe: 'viz-duo' }, series.slice(0, 2).map((s, i) => {
+          const sens = series.slice(0, 2).map((s, i) => {
             const valeur = valeurStats(dernier.valeurs[i], unite(i));
             const mesure = chiffreHeros(valeur, ['↓ ', '↑ '][i] + s.nom, petit ? { court: ['↓', '↑'][i] } : {});
             const debit = petit && metadonnees.suffixe === 'reseau' && valeur.match(/^(.+) (\S+\/s)$/u);
             if (debit) mesure.lastElementChild.replaceChildren(debit[1] + ' ', el('span', { classe: 'viz-heros-unite', texte: debit[2] }));
-            return el('div', { classe: 'viz-chiffre' }, mesure,
-              miniCourbe(valeursDe(i), { libelle: s.nom, unite: unite(i), formater: valeurStats, min: bas, max: haut, largeur: 160, hauteur: 30 }));
-          })));
+            const options = { libelle: s.nom, unite: unite(i), formater: valeurStats, min: bas, max: haut, largeur: 160, hauteur: 30 };
+            return { bloc: el('div', { classe: 'viz-chiffre' }, mesure, miniCourbe(valeursDe(i), options)), vals: valeursDe(i), options };
+          });
+          graphique.replaceChildren(el('div', { classe: 'viz-duo' }, sens.map(({ bloc }) => bloc)));
+          ajusterCourbes = compacte ? () => sens.forEach(({ bloc, vals, options }) => ajusterCourbe(bloc.lastElementChild, vals, options)) : null;
+          ajusterCourbes?.();
         }
       }
       etat.textContent = '';   // l’âge est porté une seule fois par le pied commun des widgets

@@ -5645,32 +5645,28 @@ html.transition-app::view-transition { pointer-events: none; }
 }
 .stats-petit:not(.stats-historique) .viz-heros { justify-content: center; }
 .stats-petit:not(.stats-historique) .viz-duo .viz-heros { grid-template-columns: auto auto; }
-/* Chaque mesure et sa courbe occupent leur propre ligne dans les cartes 2 × 2. */
-.supervision-compacte .stats-zone { justify-content: center; }
-.supervision-compacte .viz-chiffre { gap: 4px; }
-.carte:is(.supervision-compacte, .sante-petit) .viz-heros-valeur {
+.carte.sante-petit .viz-heros-valeur {
   font-size: 1rem;
   line-height: 1.15;
   overflow: visible;
   overflow-wrap: anywhere;
 }
-.supervision-compacte .viz-duo .viz-chiffre {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 4px;
-  row-gap: 2px;
-}
-.supervision-compacte .viz-duo .viz-heros { display: contents; }
-.carte.supervision-compacte .viz-duo .viz-heros-valeur {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  text-align: center;
-  font-size: .6875rem;
-}
-.supervision-compacte .viz-duo .viz-heros-libelle { font-size: .625rem; line-height: 1; }
-.supervision-compacte .viz-heros-unite { font-size: .75em; white-space: nowrap; }
-.supervision-compacte .viz-courbe { block-size: 26px; }
-.supervision-compacte .viz-duo .viz-courbe { block-size: 12px; }
+/* Petit 2 × 2 des mesures du serveur (8 décembre 2026) : la valeur en grand, puis la courbe dans toute la place restante.
+   Valeurs en unités du conteneur : elles grandissent avec la tuile et tiennent sur une ligne, texte agrandi compris. */
+/* Zone non rognée : le repère de la valeur actuelle déborde de quelques pixels au bord de la courbe, dans la marge de la carte. */
+.supervision-compacte .stats-zone { justify-content: stretch; overflow: visible; container-type: inline-size; }
+.supervision-compacte :is(.viz-chiffre, .viz-duo) { flex: 1 1 0; min-block-size: 0; }
+.supervision-compacte .viz-chiffre { display: flex; flex-direction: column; gap: 4px; }
+.supervision-compacte .viz-duo { grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.supervision-compacte .viz-courbe { flex: 1 1 0; min-block-size: 10px; }
+/* LAN : la flèche reste collée à sa valeur et à son unité, sur la même ligne. */
+.supervision-compacte .viz-heros { display: flex; justify-content: center; align-items: baseline; gap: .25em; }
+.carte.prive-stats.supervision-compacte .viz-heros-valeur { font-size: min(2.25rem, 26cqi); line-height: 1.1; white-space: nowrap; overflow: visible; }
+.carte.prive-stats.supervision-compacte .viz-duo .viz-heros-valeur { font-size: min(1.25rem, 13cqi); }
+.supervision-compacte .viz-duo .viz-heros-libelle { flex: none; font-size: min(1rem, 11cqi); line-height: 1; overflow: visible; }
+.supervision-compacte .viz-heros-unite { font-size: .7em; white-space: nowrap; }
+/* Titre réduit jusqu’à tenir sur une ligne (widgets.js) ; le pixel de marge garde la dernière lettre entière malgré l’arrondi de la mesure. */
+.carte.supervision-compacte header h3 > .titre-serveur { min-width: 0; padding-inline: 1px; white-space: nowrap; }
 /* Le rem suit déjà le réglage de taille de texte appliqué à la racine. */
 .carte:is(.supervision-compacte, .sante-petit) > .widget-releve { font-size: .625rem; }
 .viz-resume { margin: 0; color: var(--texte-2, var(--texte-secondaire)); font-size: calc(12px * var(--echelle-texte, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

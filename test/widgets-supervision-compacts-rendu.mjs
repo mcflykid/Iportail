@@ -9,6 +9,7 @@ import { argumentsChromium, exigerNavigateur } from '../outils/navigateur.mjs';
 const cartes = [
   { titre: 'CPU', type: 'prive-stats-cpu', valeurs: ['100 %'], courbes: ['CPU'] },
   { titre: 'RAM', type: 'prive-stats-memoire', valeurs: ['100 %'], courbes: ['RAM'] },
+  { titre: 'Température CPU', type: 'prive-stats-temperature-cpu', valeurs: ['47,5 °C'], courbes: ['Température CPU'] },
   { titre: 'LAN', type: 'prive-stats-reseau', valeurs: ['987,6 Mo/s', '123,4 Mo/s'], courbes: ['Réception', 'Émission'] },
   { titre: 'DOCKER', type: 'prive-conteneurs-sante', valeurs: ['123 / 128'], courbes: [] },
 ];
@@ -22,6 +23,7 @@ const historique = (noms, unite, precedent, actuel) => ({
 const reponses = {
   '/admin/api/prive/supervision/cpu': historique(['CPU'], '%', [87], [100]),
   '/admin/api/prive/supervision/memoire': historique(['RAM'], '%', [95], [100]),
+  '/admin/api/prive/supervision/temperatures': historique(['Processeur', 'Disque fictif'], '°C', [44, 35], [47.5, 36]),
   '/admin/api/prive/supervision/reseau': historique(['Réception', 'Émission'], 'o/s',
     [781_000_000, 98_200_000], [987_600_000, 123_400_000]),
   '/admin/api/prive/conteneurs-resume': {
@@ -132,6 +134,17 @@ try {
           const recouvre = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1
             && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
           const graphiques = visibles('.viz-courbe');
+          // Petit format : la courbe prend toute la largeur utile et, seule, une bonne part de la hauteur (8 décembre 2026).
+          const style = getComputedStyle(c);
+          const utile = cadre.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          const etroites = graphiques.filter(n => n.getBoundingClientRect().width < utile * .95
+            || (graphiques.length === 1 && n.getBoundingClientRect().height < cadre.height * .25)).length;
+          // LAN : chaque flèche est sur la ligne de sa valeur, jamais seule à côté de la courbe.
+          const orphelines = visibles('.viz-heros-libelle').filter(n => {
+            const valeur = n.parentElement.querySelector('.viz-heros-valeur')?.getBoundingClientRect();
+            const fleche = n.getBoundingClientRect();
+            return !valeur || Math.abs((fleche.top + fleche.bottom) / 2 - (valeur.top + valeur.bottom) / 2) > valeur.height / 2;
+          }).length;
           const zones = mesures.flatMap(m => m.fragments.flatMap(f => f.zones));
           return {
             textes: mesures.map(m => m.texte),
@@ -144,11 +157,12 @@ try {
             valeursSuperposees: mesures.slice(1).filter(m => m.fragments.some(f => f.zones
               .some(zone => obstacles.some(obstacle => recouvre(zone, obstacle))))).length,
             dimensions: [Math.round(cadre.width), Math.round(cadre.height)],
+            etroites, orphelines,
           };
         });
         const attendu = {
           textes: [titre, ...valeurs], coupes: [], courbes, courbesCoupees: 0,
-          courbesSuperposees: 0, valeursSuperposees: 0, dimensions: [132, 172],
+          courbesSuperposees: 0, valeursSuperposees: 0, dimensions: [132, 172], etroites: 0, orphelines: 0,
         };
         try {
           assert.deepEqual(rendu, attendu);
@@ -159,7 +173,7 @@ try {
     }
   }
   assert.deepEqual(ecarts, [], 'Lisibilité des cartes 2 × 2 dans les deux thèmes, à 100 % et à 200 %');
-  console.log(moteur + ' · 16 contrôles de cartes 2 × 2 réussis');
+  console.log(moteur + ' · ' + cartes.length * 4 + ' contrôles de cartes 2 × 2 réussis');
 } finally {
   await navigateur?.close();
   await new Promise(resolve => app.publique.close(resolve));
