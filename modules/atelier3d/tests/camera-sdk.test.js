@@ -1,7 +1,7 @@
 // #692 : un échec passager de lecture du lecteur vidéo ne doit pas rester en mémoire.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { projeterDiagnostic, projeterEchec, sdkAgora } from '../camera-agora.mjs';
+import { projeterEtapesCamera, projeterEchec, sdkAgora } from '../camera-agora.mjs';
 
 test('un échec de lecture du SDK n’est pas gardé : le nouvel essai relit la copie', async () => {
   let lectures = 0;
@@ -23,6 +23,6 @@ test('la projection de l’échec ne laisse sortir que des identifiants connus',
   assert.equal(projeterEchec({ raison: 'texte du Cloud' }).raison, 'reponse_inattendue');
   assert.equal(projeterEchec(undefined).raison, 'reponse_inattendue');
   assert.deepEqual(projeterEchec({ raison: 'identifiants_absents' }).diagnostic, []);
-  assert.equal(projeterDiagnostic('x'), null);
+  assert.equal(projeterEtapesCamera('x'), null);
   assert.ok(!JSON.stringify(echec).includes('jeton-fictif'));
 });

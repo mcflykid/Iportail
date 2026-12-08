@@ -14,7 +14,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { repondreJson, repondreErreur, lireJson, surFermetureReponse } from '../../server/securite.js';
 import { ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, consigneAdmise,
   ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIES } from './commandes.mjs';
-import { projeterDiagnostic, projeterEchec, SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
+import { projeterEtapesCamera, projeterEchec, SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 import { projeterDiagnostic } from './diagnostic-rapports.mjs';
 import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE, materialiserPourLecteur, migrerMateriel,
@@ -693,7 +693,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
       }
       // Seules la raison d’échec et les étapes de démarrage, d’un jeu fixe d’identifiants, sortent du lecteur.
       if (ouvrir && reponse.etat === 'indisponible') reponse.echec = projeterEchec(donnees.echec);
-      if (action === 'camera/diagnostic') reponse.diagnostic = projeterDiagnostic(donnees.diagnostic);
+      if (action === 'camera/diagnostic') reponse.diagnostic = projeterEtapesCamera(donnees.diagnostic);
       return repondreJson(res, 200, reponse, cache);
     } catch (err) {
       return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);

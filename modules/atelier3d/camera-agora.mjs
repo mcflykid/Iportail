@@ -17,7 +17,7 @@ const ETAPES = ['demande', 'session', 'acquittee', 'initialisee', 'canal_rejoint
   'initialisation_echouee', 'capture_echouee', 'envoi_arrete'];
 const ETATS_ETAPE = ['ok', 'echec', 'attente'];
 
-export function projeterDiagnostic(diagnostic) {
+export function projeterEtapesCamera(diagnostic) {
   if (!Array.isArray(diagnostic)) return null;
   return diagnostic.slice(0, ETAPES.length).filter(e => ETAPES.includes(e?.id) && ETATS_ETAPE.includes(e.etat))
     .map(({ id, etat }) => ({ id, etat }));
@@ -25,7 +25,7 @@ export function projeterDiagnostic(diagnostic) {
 
 export function projeterEchec(echec) {
   return { raison: RAISONS.includes(echec?.raison) ? echec.raison : 'reponse_inattendue',
-    diagnostic: projeterDiagnostic(echec?.diagnostic) ?? [] };
+    diagnostic: projeterEtapesCamera(echec?.diagnostic) ?? [] };
 }
 
 let copieAgora;
