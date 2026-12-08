@@ -4,19 +4,30 @@ import { urlPublique } from './reseau.js';
 const texte = (n, nom) => contenu(enfant(n, nom)).trim();
 const description = (n, nom) => contenu(enfant(n, nom), true).trim();
 const baseXml = (n, base) => n?.attrs['xml:base'] ? urlPublique(n.attrs['xml:base'], base)?.href : base;
+// Les chargeurs paresseux gardent la vraie adresse dans data-* et un espace réservé dans src.
+const ATTRIBUTS_IMAGE = ['data-lazy-src', 'data-src', 'data-original', 'src', 'data-srcset', 'srcset'];
+function adresseImg(attrs, base) {
+  // Un pixel de suivi (1 × 1) n’illustre pas l’article.
+  if ([attrs.width, attrs.height].some((v) => /^\s*[01](?:px)?\s*$/.test(v ?? ''))) return null;
+  for (const nom of ATTRIBUTS_IMAGE) {
+    // srcset : la première adresse de la liste « url largeur, url largeur ».
+    const valeur = nom.endsWith('srcset') ? attrs[nom]?.split(',')[0].trim().split(/\s+/)[0] : attrs[nom];
+    const url = urlPublique(valeur, base);
+    if (url) return url.href;
+  }
+  return null;
+}
 const imagesHtml = (html, base) => {
   const decoded = decoderHtml(html);
   const image = /<img\b/gi;
   while (image.exec(decoded)) {
     const fin = decoded.indexOf('>', image.lastIndex);
     if (fin < 0) break;
-    const balise = decoded.slice(image.lastIndex, fin);
-    const attributs = /(?:^|\s)(?:src|data-src|data-original)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`]+))/gi;
-    for (let attribut; (attribut = attributs.exec(balise));) {
-      const adresse = attribut[1] ?? attribut[2] ?? attribut[3];
-      const url = urlPublique(adresse, base);
-      if (url) return url.href;
-    }
+    const attrs = {};
+    const attributs = /(?:^|\s)([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`]+))/gi;
+    for (let a; (a = attributs.exec(decoded.slice(image.lastIndex, fin)));) attrs[a[1].toLowerCase()] ??= a[2] ?? a[3] ?? a[4];
+    const url = adresseImg(attrs, base);
+    if (url) return url;
     image.lastIndex = fin + 1;
   }
   return null;
@@ -25,10 +36,8 @@ function imageNoeud(noeud, base) {
   if (!noeud) return null;
   const courant = baseXml(noeud, base);
   if (noeud.local === 'img') {
-    for (const nom of ['src', 'data-src', 'data-original']) {
-      const url = urlPublique(noeud.attrs[nom], courant);
-      if (url) return url.href;
-    }
+    const url = adresseImg(noeud.attrs, courant);
+    if (url) return url;
   }
   for (const valeur of noeud.contenu) {
     const url = typeof valeur === 'string' ? imagesHtml(valeur, courant) : imageNoeud(valeur, courant);
@@ -36,7 +45,8 @@ function imageNoeud(noeud, base) {
   }
   return null;
 }
-const IMAGE = /^image\/(?:jpeg|png|webp)$/i;
+const IMAGE = /^image\/(?:jpe?g|pjpeg|png|webp)$/i;
+const AUTRE_MEDIA = /\.(?:mp[34]|m4[av]|mov|webm|og[gv]|aac|wav|pdf)$/i;
 function imageMedia(noeud, base, miniaturesSeulement) {
   if (!noeud) return null;
   const courant = baseXml(noeud, base);
@@ -46,12 +56,15 @@ function imageMedia(noeud, base, miniaturesSeulement) {
   const enclosureAtom = noeud.local === 'link' && noeud.attrs.rel === 'enclosure';
   const contenuMedia = noeud.local === 'content' && media;
   const enclosure = noeud.local === 'enclosure' || enclosureAtom;
+  const itunes = noeud.local === 'image' && media;   // <itunes:image href="…">
   const adresse = noeud.attrs.url ?? noeud.attrs.href ?? noeud.attrs.src;
   const url = urlPublique(adresse, courant);
   const extensionImage = url && /\.(?:jpe?g|png|webp)$/i.test(url.pathname);
+  // Un media:content sans type ni extension est le plus souvent une photo ; le téléchargement vérifie ses octets.
+  const autreMedia = url && (AUTRE_MEDIA.test(url.pathname) || ['video', 'audio', 'document', 'executable'].includes(noeud.attrs.medium));
   if (url && (miniaturesSeulement ? miniature : !miniature) &&
-      (miniature || enclosure || contenuMedia) &&
-      (miniature || IMAGE.test(type) || noeud.attrs.medium === 'image' || !type && extensionImage)) return url.href;
+      (miniature || enclosure || contenuMedia || itunes) &&
+      (miniature || itunes || IMAGE.test(type) || noeud.attrs.medium === 'image' || !type && (extensionImage || contenuMedia && !autreMedia))) return url.href;
   for (const enfant of noeud.enfants) {
     const resultat = imageMedia(enfant, courant, miniaturesSeulement);
     if (resultat) return resultat;
@@ -59,7 +72,8 @@ function imageMedia(noeud, base, miniaturesSeulement) {
   return null;
 }
 export const MAX_FLUX = 100;
-export const MAX_ARTICLES = 2000;
+// Articles gardés par chaîne, favoris non compris (comme le vidage de FreshRSS).
+export const MAX_ARTICLES = 300;
 
 export function lireDocumentFlux(xml, url, maintenant = Date.now()) {
   const racine = lireXml(xml);
@@ -77,7 +91,10 @@ export function lireDocumentFlux(xml, url, maintenant = Date.now()) {
     const baseEntree = baseXml(entree, baseFlux);
     const base = baseXml(noeudLien, baseEntree);
     const lien = urlPublique(atom ? noeudLien?.attrs.href : contenu(noeudLien).trim(), base)?.href ?? null;
-    const image = imageMedia(entree, baseFlux, true) ?? imageMedia(entree, baseFlux, false) ?? imageNoeud(entree, baseFlux);
+    // Sans xml:base déclaré, une adresse relative du texte se lit contre le lien de l’article, comme dans un navigateur.
+    const avecBase = [racine, parent, entree].some((n) => n.attrs['xml:base']);
+    const baseImages = avecBase || !lien ? baseFlux : lien;
+    const image = imageMedia(entree, baseImages, true) ?? imageMedia(entree, baseImages, false) ?? imageNoeud(entree, baseImages);
     const identifiant = (texte(entree, atom ? 'id' : 'guid') || lien || titre).slice(0, 1024);
     const date = Date.parse(atom ? texte(entree, 'published') || texte(entree, 'updated') : texte(entree, 'pubDate'));
     const corps = atom ? description(entree, 'content') || description(entree, 'summary') :

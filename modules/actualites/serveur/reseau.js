@@ -67,8 +67,11 @@ export function verifierHotePublic(url, signal, resoudre = lookup) {
   return adressesPubliques(url, resoudre, signal);
 }
 
-export const TAILLE_IMAGE = 512 * 1024;
+// Les photos d’article dépassent souvent 512 Kio (#744). Le cache des miniatures est borné en octets (publication.js).
+export const TAILLE_IMAGE = 3 * 1024 * 1024;
 const TYPES_IMAGES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+// Types annoncés par certains serveurs d’images. Seuls les premiers octets décident du format servi.
+const TYPES_IMAGES_ANNONCES = new Set([...TYPES_IMAGES, 'image/jpg', 'image/pjpeg', 'application/octet-stream', 'binary/octet-stream']);
 
 export function imageValide({ type, octets } = {}) {
   if (!TYPES_IMAGES.has(type) || !Buffer.isBuffer(octets) || octets.length < 12 || octets.length > TAILLE_IMAGE) return false;
@@ -186,8 +189,9 @@ export async function telechargerMiniature(brut, { resoudre = lookup, requete = 
   const signal = annulation ? reunirSignaux([delai, annulation]) : delai;
   const [adresse] = await adressesPubliques(url, resoudre, signal);
   const entetes = { Accept: [...TYPES_IMAGES].join(', '), 'Accept-Encoding': 'identity', 'User-Agent': 'Portail/Actualites' };
-  const image = await requete(url, { adresse, signal, entetes, types: TYPES_IMAGES, binaire: true });
-  return image.statut === 200 && imageValide(image) ? { type: image.type, octets: image.octets } : null;
+  const image = await requete(url, { adresse, signal, entetes, types: TYPES_IMAGES_ANNONCES, binaire: true });
+  const type = image.statut === 200 ? typeLogo(image.octets) : null;
+  return TYPES_IMAGES.has(type) ? { type, octets: image.octets } : null;
 }
 
 // Télécharge le logo d'une chaîne : mêmes protections que les miniatures (adresse publique vérifiée, HTTPS, délai court,
