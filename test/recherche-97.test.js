@@ -60,7 +60,7 @@ test('la recherche propose les chemins de Réglages uniquement pendant une sessi
 test('le catalogue du public garde les références publiques et range les catégories en français', () => {
   const catalogue = appsVisibles(disposition);
   assert.deepEqual(catalogue.map(([id]) => id), ['publique', 'libre', 'dossier']);
-  assert.deepEqual(categoriser([['plex', apps.publique], ...catalogue]).map(({ nom }) => nom), ['Médias', 'Autres']);
+  assert.deepEqual(categoriser([['plex', apps.publique], ...catalogue]).map(({ nom }) => nom), ['Jeux et médias', 'Autres']);
   definirModules(['fichiers']);
   assert.deepEqual(resultatsRecherche(disposition, 'fichiers'), []);
   assert.equal(resultatsRecherche(disposition, 'fichiers', { session: true, privees: true })[0].id, 'systeme:fichiers');
