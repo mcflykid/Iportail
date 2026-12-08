@@ -705,6 +705,7 @@ try {
         carnet.cumuls.heures = null;
         carnet.rappels.push({ id: 'buse-nettoyage', nom: 'Nettoyer la buse', unite: 'heures',
           intervalle: 50, actif: true, etat: 'inconnu', ecoule: null, historique: [] });
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true })); // revenir relit le carnet
         await activer(ouvrirCarnet);
         const rappelBuse = entretien.getByText('Nettoyer la buse', { exact: true });
         await activer(rappelBuse);
