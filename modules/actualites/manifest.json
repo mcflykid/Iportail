@@ -1,6 +1,5 @@
 {
   "id": "actualites",
-  "indispensable": true,
   "nom": "Actualités",
   "portee": "publique",
   "recherche": { "type": "Article" },

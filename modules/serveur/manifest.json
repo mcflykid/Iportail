@@ -1,5 +1,6 @@
 {
   "id": "serveur",
+  "indispensable": true,
   "nom": "Serveur",
   "portee": "privee",
   "sessionReelle": true,

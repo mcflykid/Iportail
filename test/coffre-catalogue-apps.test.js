@@ -35,7 +35,8 @@ test('migre et restaure les choix d’apps sur un catalogue initialisé automati
   const defaut = lireEtatCatalogue(destination, () => {}, { coffre, manifestes, hpDeplace: true });
   assert.deepEqual(defaut.installes, []);
   assert.ok(defaut.desactives.includes('maison'));
-  assert.ok(!defaut.desactives.includes('actualites') && !defaut.desactives.includes('appstore'));
+  assert.ok(defaut.desactives.includes('actualites'), 'hors du cœur sur un volume neuf');
+  assert.ok(!defaut.desactives.includes('meteo') && !defaut.desactives.includes('appstore'));
   const outil = creerPortabiliteCoffre(coffre, { MODULES_DESACTIVES: 'hp' });
   const plan = await outil.apercu(archive, phrase);
   assert.deepEqual(plan.conflits, []);
@@ -69,7 +70,7 @@ test('un ancien catalogue automatique vide garde ses apps actives après export 
   const coffre = creerCoffre({ dossier: destination, env: {} });
   const manifestes = lireManifestesModules(fileURLToPath(new URL('../modules', import.meta.url)));
   const options = { coffre, manifestes, hpDeplace: true };
-  assert.ok(lireEtatCatalogue(destination, () => {}, options).desactives.includes('horloge'));
+  assert.ok(lireEtatCatalogue(destination, () => {}, options).desactives.includes('maison'));
   const outil = creerPortabiliteCoffre(coffre, {});
   const plan = await outil.apercu(archive, phrase);
   assert.deepEqual(plan.ajouts, ['CATALOGUE_CHOIX_APPS']);
@@ -79,11 +80,11 @@ test('un ancien catalogue automatique vide garde ses apps actives après export 
   const dossierAncien = join(dossier, 'cible-ancienne');
   const coffreAncien = creerCoffre({ dossier: dossierAncien, env: {} });
   ecrireCatalogueCoffre(coffreAncien, dossierAncien, ancien);
-  ecrireCatalogueCoffre(coffreSource, source, { ...ancien, rev: 2, desactives: ['horloge'] });
+  ecrireCatalogueCoffre(coffreSource, source, { ...ancien, rev: 2, desactives: ['maison'] });
   const aRestaurer = await creerPortabiliteCoffre(coffreSource, {}).exporter(phrase);
   const outilAncien = creerPortabiliteCoffre(coffreAncien, {});
   const planAncien = await outilAncien.apercu(aRestaurer.archive, phrase);
   assert.deepEqual(planAncien.conflits, []);
   await outilAncien.importer(aRestaurer.archive, phrase, planAncien.empreinte);
-  assert.deepEqual(lireEtatCatalogue(dossierAncien, () => {}, { coffre: coffreAncien }).desactives, ['horloge']);
+  assert.deepEqual(lireEtatCatalogue(dossierAncien, () => {}, { coffre: coffreAncien }).desactives, ['maison']);
 });

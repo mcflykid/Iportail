@@ -75,15 +75,20 @@ test('la liste distingue intégrées, disponibles et indisponibles avec leur mot
     const s = await connecter(t);
     const apps = await liste(t, s);
     const par = Object.fromEntries(apps.map((a) => [a.id, a]));
-    assert.equal(par.horloge.statut, 'desactivee'); assert.equal(par.horloge.origine, 'integre');
-    assert.deepEqual(par.horloge.actions, ['activer']);
-    for (const id of ['actualites', 'calendrier', 'fichiers', 'meteo']) {
+    // Volume neuf : seul le cœur est actif ; les autres apps intégrées attendent d’être activées.
+    for (const id of ['actualites', 'calendrier', 'fichiers', 'synology', 'freebox']) {
+      assert.equal(par[id].statut, 'desactivee', id); assert.equal(par[id].origine, 'integre', id);
+      assert.equal(par[id].indispensable, false, id);
+      assert.deepEqual(par[id].actions, ['activer'], id);
+    }
+    for (const id of ['serveur', 'notifications', 'meteo', 'horloge']) {
       assert.equal(par[id].statut, 'active', id);
       assert.equal(par[id].indispensable, true, id);
-      assert.deepEqual(par[id].actions, ['ouvrir'], id);
     }
-    assert.equal(par.appstore.statut, 'active');
-    assert.equal((await operer(t, s, 'actualites', 'desactiver')).status, 409);
+    for (const id of ['serveur', 'meteo', 'horloge']) assert.deepEqual(par[id].actions, ['ouvrir'], id);
+    assert.equal(par.appstore.statut, 'active', 'l’App Store est ouvert sur un volume neuf'); assert.equal(par.appstore.indispensable, false);
+    assert.equal((await operer(t, s, 'serveur', 'desactiver')).status, 409);
+    assert.equal((await operer(t, s, 'meteo', 'desactiver')).status, 409);
     assert.equal(par['demo-notes'].statut, 'disponible'); assert.deepEqual(par['demo-notes'].actions, ['installer']);
     assert.equal(par['demo-futur'].statut, 'indisponible'); assert.equal(par['demo-futur'].motif.code, 'incompatible');
     assert.equal(par['demo-altere'].motif.code, 'integrite');
@@ -158,25 +163,25 @@ test('une app intégrée désactivée avant un redémarrage reste « en attente 
   let t2, t3;
   try {
     const s = await connecter(t);
-    assert.equal((await (await operer(t, s, 'horloge', 'desactiver')).json()).app.statut, 'desactivee');
-    assert.ok(!(await actifs(t, s)).includes('horloge'));
+    assert.equal((await (await operer(t, s, 'actualites', 'desactiver')).json()).app.statut, 'desactivee');
+    assert.ok(!(await actifs(t, s)).includes('actualites'));
     // Les projections publiques suivent la transition à chaud, sans session.
-    assert.ok(!(await (await fetch(t.base + '/api/modules')).json()).modules.includes('horloge'));
-    assert.ok(!(await (await fetch(t.base + '/api/disposition')).json()).modulesActifs.includes('horloge'));
-    assert.ok(!(await (await fetch(t.base + '/admin/api/prive/modules', { headers: entetes(s) })).json()).modules.includes('horloge'));
+    assert.ok(!(await (await fetch(t.base + '/api/modules')).json()).modules.includes('actualites'));
+    assert.ok(!(await (await fetch(t.base + '/api/disposition')).json()).modulesActifs.includes('actualites'));
+    assert.ok(!(await (await fetch(t.base + '/admin/api/prive/modules', { headers: entetes(s) })).json()).modules.includes('actualites'));
     t.fin();
     t2 = await demarrer({ dossier, distribution: t.distribution });
     const s2 = await connecter(t2);
-    assert.ok(!(await actifs(t2, s2)).includes('horloge'));
-    const reponse = await (await operer(t2, s2, 'horloge', 'activer')).json();
+    assert.ok(!(await actifs(t2, s2)).includes('actualites'));
+    const reponse = await (await operer(t2, s2, 'actualites', 'activer')).json();
     assert.equal(reponse.app.statut, 'active'); assert.equal(reponse.app.redemarrageRequis, true, 'pas de succès prématuré');
-    assert.ok(!(await actifs(t2, s2)).includes('horloge'));
-    assert.equal((await trouver(t2, s2, 'horloge')).redemarrageRequis, true, 'l’attente reste visible à chaque lecture');
+    assert.ok(!(await actifs(t2, s2)).includes('actualites'));
+    assert.equal((await trouver(t2, s2, 'actualites')).redemarrageRequis, true, 'l’attente reste visible à chaque lecture');
     t2.fin();
     t3 = await demarrer({ dossier, distribution: t.distribution });
     const s3 = await connecter(t3);
-    assert.equal((await trouver(t3, s3, 'horloge')).redemarrageRequis, false);
-    assert.ok((await actifs(t3, s3)).includes('horloge'));
+    assert.equal((await trouver(t3, s3, 'actualites')).redemarrageRequis, false);
+    assert.ok((await actifs(t3, s3)).includes('actualites'));
   } finally { t.fin(); t2?.fin(); t3?.fin(); }
 });
 
@@ -200,6 +205,7 @@ test('les dépendances bloquent installation, activation et désactivation', asy
 });
 
 test('MODULES_DESACTIVES reste prioritaire sur le catalogue', async () => {
+  // Horloge fait partie du cœur : MODULES_DESACTIVES reste seul à pouvoir la couper.
   const t = await demarrer({ env: { MODULES_DESACTIVES: 'horloge,demo-notes' } });
   try {
     const s = await connecter(t);
@@ -284,13 +290,13 @@ test('une app publique désactivée puis réactivée quitte puis rejoint /api/mo
     const s = await connecter(t);
     const publics = async () => ({ modules: (await (await fetch(t.base + '/api/modules')).json()).modules,
       actifs: (await (await fetch(t.base + '/api/disposition')).json()).modulesActifs });
-    assert.ok((await publics()).modules.includes('horloge') && (await publics()).actifs.includes('horloge'));
-    assert.equal((await operer(t, s, 'horloge', 'desactiver')).status, 200);
+    assert.ok((await publics()).modules.includes('actualites') && (await publics()).actifs.includes('actualites'));
+    assert.equal((await operer(t, s, 'actualites', 'desactiver')).status, 200);
     const off = await publics();
-    assert.ok(!off.modules.includes('horloge') && !off.actifs.includes('horloge'));
-    assert.equal((await operer(t, s, 'horloge', 'activer')).status, 200);
+    assert.ok(!off.modules.includes('actualites') && !off.actifs.includes('actualites'));
+    assert.equal((await operer(t, s, 'actualites', 'activer')).status, 200);
     const on = await publics();
-    assert.ok(on.modules.includes('horloge') && on.actifs.includes('horloge'), 'réactivation à chaud');
+    assert.ok(on.modules.includes('actualites') && on.actifs.includes('actualites'), 'réactivation à chaud');
   } finally { t.fin(); }
 });
 
@@ -392,4 +398,20 @@ test('la fiche expose les informations de distribution sans rendre les champs fa
     assert.ok(fiche.taille > 0);
     assert.equal(fiche.installee, false);
   } finally { t.fin(); }
+});
+
+test('installation existante : ses apps restent, une app du cœur désactivée est réactivée', async () => {
+  const dossier = mkdtempSync(join(tmpdir(), 'portail-catalogue-existant-'));
+  // État enregistré par une version précédente : Actualités et Calendrier actifs, Serveur et Freebox désactivés.
+  writeFileSync(join(dossier, 'modules-catalogue.json'), JSON.stringify({ version: 1, rev: 3, installes: [], desactives: ['serveur', 'freebox'], migrations: [] }));
+  const t = await demarrer({ dossier });
+  try {
+    const s = await connecter(t);
+    const par = Object.fromEntries((await liste(t, s)).map((a) => [a.id, a]));
+    for (const id of ['actualites', 'calendrier', 'fichiers', 'serveur']) assert.equal(par[id].statut, 'active', id);
+    assert.equal(par.freebox.statut, 'desactivee', 'un choix sur une app optionnelle est respecté');
+    assert.ok((await actifs(t, s)).includes('serveur'));
+    assert.equal((await operer(t, s, 'actualites', 'desactiver')).status, 200, 'Actualités n’est plus indispensable');
+    assert.equal(JSON.parse(readFileSync(join(dossier, 'modules-catalogue.json'), 'utf8')).desactives.includes('serveur'), false);
+  } finally { t.fin(); rmSync(dossier, { recursive: true, force: true }); }
 });

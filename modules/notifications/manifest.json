@@ -1,5 +1,6 @@
 {
   "id": "notifications",
+  "indispensable": true,
   "nom": "Notifications",
   "portee": "privee",
   "sessionReelle": true,

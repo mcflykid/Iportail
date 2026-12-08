@@ -70,6 +70,14 @@ export function lireDistribution(racine, journal = () => {}) {
   return paquets;
 }
 
+// Une app indispensable (le cœur) ne reste jamais désactivée par le catalogue : seul MODULES_DESACTIVES peut la couper.
+// L’état corrigé est réécrit à la prochaine opération du catalogue.
+function sansIndispensables(etat, manifestes) {
+  if (!manifestes) return etat;
+  const desactives = etat.desactives.filter((id) => manifestes.get(id)?.fiche?.indispensable !== true);
+  return desactives.length === etat.desactives.length ? etat : { ...etat, desactives };
+}
+
 function lireEtat(fichier, journal, coffre) {
   try {
     const brut = coffre && !existsSync(fichier) ? lireCatalogueEncode(coffre.lire(CLE_CATALOGUE)) ?? {}
@@ -85,14 +93,15 @@ function lireEtat(fichier, journal, coffre) {
 // État lu au démarrage : permet à l’application de ne pas charger un module désactivé ou d’ajouter les paquets installés.
 export function lireEtatCatalogue(dossierDonnees, journal, { hpDeplace = false, coffre, manifestes } = {}) {
   const { catalogueModules: fichier, disposition, auth, appareilsConfiance, modeLocal, supervision } = cheminsDonnees(dossierDonnees);
-  const etat = lireEtat(fichier, journal, coffre);
+  const etat = sansIndispensables(lireEtat(fichier, journal, coffre), manifestes);
   const migrerHp = hpDeplace && !etat.migrations.includes(MIGRATION_HP);
   const choixEnregistres = coffre?.lire(CLE_CATALOGUE) !== undefined;
   const installationExistante = [fichier, disposition, auth, appareilsConfiance, modeLocal, supervision].some(chemin => existsSync(chemin));
   const initialiser = manifestes && !installationExistante && !choixEnregistres;
   if (!initialiser && !migrerHp) return etat;
 
-  // L’App Store doit rester ouvert pour permettre le choix des apps.
+  // Volume neuf : seul le cœur (apps indispensables) reste actif, avec l’App Store qui permet de choisir les autres.
+  // L’App Store reste désactivable ensuite : Réglages > Apps garde le même catalogue.
   const desactives = initialiser ? [...manifestes].filter(([id, meta]) => id !== 'appstore' && !meta.fiche.indispensable)
     .map(([id]) => id).sort() : etat.desactives;
   const migrations = [...etat.migrations];
@@ -153,7 +162,7 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     try { return [id, inspecterDossier(meta.dossier, false).octets]; }
     catch { return [id, null]; }
   }));
-  let etat = etatInitial ?? lireEtat(fichierEtat, journal, coffre);
+  let etat = sansIndispensables(etatInitial ?? lireEtat(fichierEtat, journal, coffre), integres);
   let valeurInitiale = coffre?.lire(CLE_CATALOGUE);
 
   const fiche = (id) => (integres.get(id) ?? manifestesDistribues.get(id))?.fiche;

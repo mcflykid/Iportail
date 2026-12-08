@@ -1,5 +1,6 @@
 {
   "id": "horloge",
+  "indispensable": true,
   "nom": "Horloge",
   "portee": "publique",
   "libelle": "Horloge",
