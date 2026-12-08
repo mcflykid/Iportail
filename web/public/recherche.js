@@ -105,7 +105,7 @@ export function suggestionsRecherche(disposition, options = {}, apps = catalogue
 function iconeResultat(entree) {
   if (entree.app?.systeme) return iconeSysteme(entree.app.systeme).querySelector('.tuile');
   if (entree.app) return imageIconeApp(entree.app.icone, { classe: 'recherche-icone' }, { id: entree.id });
-  return el('span', { classe: 'recherche-symbole', 'aria-hidden': 'true', texte: { Page: '▤', Widget: '▦', Dossier: '▣', Réglage: '⚙', Article: '☰' }[entree.type] });
+  return el('span', { classe: 'recherche-symbole', 'aria-hidden': 'true', texte: { Page: '▤', Widget: '▦', Dossier: '▣', Réglage: '⚙', Article: '☰', Service: '◉' }[entree.type] });
 }
 
 export function installerRecherche({ lire, autorisee }) {
@@ -169,6 +169,7 @@ export function installerRecherche({ lire, autorisee }) {
       if (!autorisee) { rendre(); return; }
       if (disposition.reglages?.recherche?.recentes) memoriser(champ.value, session && privees);
       fermer();
+      if (autorisee.type === 'Service') { lire().ouvrirService?.(autorisee.id, document.getElementById('ouvrir-recherche')); return; }
       if (autorisee.type === 'Réglage') { lire().ouvrirReglages?.(autorisee.section, autorisee.sous); return; }
       if (autorisee.lien) {
         if (autorisee.app) noterOuvertureApp(autorisee.app);
@@ -210,6 +211,7 @@ export function installerRecherche({ lire, autorisee }) {
           }, iconeResultat(entree), el('span', { classe: 'recherche-libelle' }, el('span', { texte: entree.label }),
               sites ? el('small', { texte: entree.detail || entree.hote })
               : entree.chemin?.length > 1 ? el('small', { texte: entree.chemin.join(' › ') })   // chemin dans les Réglages
+                : entree.type === 'Service' ? el('small', { texte: 'Service · ' + entree.detail })
                 : !entree.app && !tuiles ? el('small', { texte: entree.type }) : null))));
       conteneur.classList.toggle('recherche-tuiles', tuiles);
       return el('section', { classe: 'recherche-section', role: 'group', 'aria-label': titre },
@@ -230,7 +232,8 @@ export function installerRecherche({ lire, autorisee }) {
           : suggestionsRecherche(disposition, options)),
         bloc('Apps', tout ? apps : apps.slice(0, APERCU_APPS)),
         bloc('Réglages', tout ? reglages : reglages.slice(0, APERCU_REGLAGES)),
-        bloc('Articles', articles, { sites: true }),
+        bloc('Articles', articles.filter((a) => a.type === 'Article'), { sites: true }),
+        bloc('Services', articles.filter((a) => a.type === 'Service')),
         bloc('Sites web', tousLesSites || tout ? sites : sites.slice(0, APERCU_SITES), {
           sites: true, action: sites.length > APERCU_SITES && !tousLesSites && !tout
             ? el('button', { type: 'button', classe: 'recherche-action recherche-plus', role: 'option', 'aria-selected': 'false', 'aria-label': 'Plus de sites web',
@@ -264,14 +267,20 @@ export function installerRecherche({ lire, autorisee }) {
         const controle = new AbortController(), delai = setTimeout(() => controle.abort(), 3000);
         annulerContenus = () => controle.abort();
         try {
-          const reponse = await fetch('/api/recherche?q=' + encodeURIComponent(saisie), { signal: controle.signal, credentials: 'omit', cache: 'no-store' });
+          // Avec une vraie session privée, la route privée ajoute les contenus privés ; sans elle, ou si elle refuse, la route publique.
+          const demande = (url, credentials) => fetch(url + '?q=' + encodeURIComponent(saisie), { signal: controle.signal, credentials, cache: 'no-store' });
+          let reponse = lire().contenusPrives ? await demande('/admin/api/prive/recherche', 'same-origin') : null;
+          if (!reponse?.ok) reponse = await demande('/api/recherche', 'omit');
           if (!reponse.ok) return;
           const { resultats } = await reponse.json();
           if (controle.signal.aborted || champ.value.trim() !== saisie) return;
           articles = (Array.isArray(resultats) ? resultats : []).slice(0, 12).flatMap((r) => {
-            const lien = typeof r?.lien === 'string' ? lienSur(r.lien) : null;
-            return lien && typeof r.titre === 'string' && r.titre ? [{ type: 'Article', id: lien, label: r.titre.slice(0, 160),
-              detail: typeof r.detail === 'string' ? r.detail.slice(0, 120) : '', lien }] : [];
+            const detail = typeof r?.detail === 'string' ? r.detail.slice(0, 120) : '';
+            if (typeof r?.titre !== 'string' || !r.titre) return [];
+            if (r.type === 'Service') return typeof r.cible === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(r.cible)
+              ? [{ type: 'Service', id: r.cible, label: r.titre.slice(0, 160), detail }] : [];
+            const lien = typeof r.lien === 'string' ? lienSur(r.lien) : null;
+            return lien ? [{ type: 'Article', id: lien, label: r.titre.slice(0, 160), detail, lien }] : [];
           });
           rendre({ conserverDefilement: true });
         } catch { /* Contenus facultatifs : annulation, délai ou réseau. */ }

@@ -3,6 +3,7 @@
   "nom": "Serveur",
   "portee": "privee",
   "sessionReelle": true,
+  "recherche": { "type": "Service" },
   "libelle": "Serveur",
   "categorie": "Appareils",
   "description": "Santé du serveur : processeur, mémoire, disques et services.",

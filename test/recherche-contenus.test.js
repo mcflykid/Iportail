@@ -7,15 +7,16 @@ import { Duplex } from 'node:stream';
 import test from 'node:test';
 import { lireManifestesModules } from '../server/prive/modules.js';
 import { creerRechercheContenus, fournisseursDeclares, requeteValide } from '../server/recherche-contenus.js';
+import { creerFournisseursRecherche } from '../server/recherche-routes.js';
 import { creerApplication } from './serveur-fixture.mjs';
 
-async function get(serveur, chemin, methode = 'GET') {
+async function get(serveur, chemin, methode = 'GET', entetes = '') {
   const blocs = [];
   const socket = new Duplex({ read() {}, write(bloc, _, finir) { blocs.push(bloc); finir(); } });
   Object.defineProperty(socket, 'remoteAddress', { value: '127.0.0.1' });
   const fin = once(socket, 'finish');
   serveur.emit('connection', socket);
-  socket.push(Buffer.from(`${methode} ${chemin} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`));
+  socket.push(Buffer.from(`${methode} ${chemin} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n${entetes}\r\n`));
   await fin;
   socket.destroy();
   const brut = Buffer.concat(blocs), separateur = brut.indexOf('\r\n\r\n');
@@ -63,6 +64,7 @@ test('une déclaration sans fournisseur est ignorée avec un diagnostic limité 
 test('le manifeste déclare le point d’extension et ignore une déclaration invalide', () => {
   const manifestes = lireManifestesModules(new URL('../modules/', import.meta.url).pathname);
   assert.deepEqual(manifestes.get('actualites').recherche, { type: 'Article' });
+  assert.deepEqual(manifestes.get('serveur').recherche, { type: 'Service' });
   assert.equal(manifestes.get('calendrier').recherche, null);
 });
 
@@ -88,4 +90,37 @@ test('un module Actualités désactivé ne renvoie rien', async (t) => {
   const reponse = await get(app.publique, '/api/recherche?q=ciel');
   assert.equal(reponse.statut, 200);
   assert.deepEqual(JSON.parse(reponse.corps).resultats, []);
+});
+
+test('un module privé n’est retenu que pour la route à session réelle, et sa cible reste un identifiant court', async () => {
+  const modules = new Map([['serveur', { portee: 'privee', recherche: { type: 'Service' } }], ['actualites', { portee: 'publique', recherche: { type: 'Article' } }]]);
+  const registre = creerFournisseursRecherche({ ouvrirActualites: async () => null, suiviServices: { lire: () => ({ services: [
+    { id: 'plex', nom: 'Plex', disponible: true }, { id: 'sonarr', nom: 'Sonarr', disponible: false }] }) } });
+  assert.deepEqual(fournisseursDeclares(modules, registre).map((f) => f.module), ['actualites']);
+  const prives = fournisseursDeclares(modules, registre, () => {}, new Set(), { prive: true });
+  assert.deepEqual(prives.map((f) => f.module), ['serveur', 'actualites']);
+  const { resultats } = await creerRechercheContenus({ fournisseurs: [prives[0]] })('PLEX');
+  assert.deepEqual(resultats, [{ module: 'serveur', type: 'Service', titre: 'Plex', detail: 'Disponible', lien: null, cible: 'plex' }]);
+  const { resultats: rejetes } = await creerRechercheContenus({ fournisseurs: [{ module: 'x', type: 'T',
+    chercher: () => [{ titre: 'a', cible: '../etc' }, { titre: 'b', cible: 'ok-1' }] }] })('a');
+  assert.deepEqual(rejetes.map((r) => r.cible), [undefined, 'ok-1']);
+  assert.equal(registre.serveur('Service').chercher('zzz').length, 0);
+});
+
+test('la route privée /admin/api/prive/recherche exige une vraie session, un GET borné et respecte les modules actifs', async (t) => {
+  const dossier = mkdtempSync(join(tmpdir(), 'recherche-contenus-prive-'));
+  t.after(() => rmSync(dossier, { recursive: true, force: true }));
+  const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
+  const cookie = 'Cookie: ' + app.auth.nomCookie + '=' + app.auth.creerSession().jeton + '\r\n';
+  const chemin = '/admin/api/prive/recherche?q=';
+  assert.equal((await get(app.admin, chemin + 'ciel')).statut, 401, 'sans session');
+  const avec = await get(app.admin, chemin + 'ciel', 'GET', cookie);
+  assert.equal(avec.statut, 200);
+  assert.ok(JSON.parse(avec.corps).resultats.every((r) => ['actualites', 'serveur'].includes(r.module)));
+  for (const q of ['', 'a'.repeat(101), 'ci%00el']) assert.equal((await get(app.admin, chemin + q, 'GET', cookie)).statut, 400);
+  assert.equal((await get(app.admin, chemin + 'a', 'POST', cookie)).statut, 405);
+  const sans = creerApplication({ dossierDonnees: mkdtempSync(join(tmpdir(), 'recherche-contenus-off2-')), role: 'tout',
+    env: { SUPERVISION_ACTIVE: '0', MODULES_DESACTIVES: 'actualites,serveur' }, journal() {} });
+  const cookieSans = 'Cookie: ' + sans.auth.nomCookie + '=' + sans.auth.creerSession().jeton + '\r\n';
+  assert.deepEqual(JSON.parse((await get(sans.admin, chemin + 'ciel', 'GET', cookieSans)).corps).resultats, []);
 });
