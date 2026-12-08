@@ -1,6 +1,6 @@
 # Refonte de Réglages — conception validée
 
-Validée par le propriétaire le 1er décembre 2026, sur la maquette interactive (dossier de session iportail-44, hors dépôt).
+Validée par le propriétaire le 1er décembre 2026, sur la maquette interactive (hors dépôt).
 
 ## Intention
 

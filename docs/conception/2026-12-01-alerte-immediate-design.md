@@ -30,9 +30,9 @@ Ce dernier cas est un complément de l’orchestrateur : un intrus ne doit pas p
    - le lieu approximatif, ou à défaut la provenance (réseau local, Internet) ;
    - la méthode (mot de passe, double authentification).
 
-   Ces informations passent par un détail **fermé et validé** : appareil pris dans la liste connue, navigateur selon un motif strict, lieu limité aux lettres, et méthode dans une liste fermée. Il n’y a jamais d’adresse IP, de nom de compte, de cookie ni de jeton. C’est la règle commune avec iportail-58 pour le centre de notifications.
+   Ces informations passent par un détail **fermé et validé** : appareil pris dans la liste connue, navigateur selon un motif strict, lieu limité aux lettres, et méthode dans une liste fermée. Il n’y a jamais d’adresse IP, de nom de compte, de cookie ni de jeton. C’est la règle commune avec l’app Notifications pour le centre de notifications.
 5. **Canaux.** Les trois types rejoignent la source et le thème « Sécurité ». Les réglages existants (Centre, bannière, pastille, Discord du thème Sécurité) choisissent donc les canaux, et tout est **activé par défaut**. Discord n’est utilisé que s’il est configuré.
-   - Ces entrées sont toujours ajoutées à l’historique, masquées si le Centre est coupé (règle d’iportail-58).
+   - Ces entrées sont toujours ajoutées à l’historique, masquées si le Centre est coupé (règle de l’app Notifications).
    - Elles ne s’effacent pas à la main (type de sécurité).
 6. **Limite de fréquence.** Au plus une alerte par type et par minute pour Discord. Les échecs rapprochés sont limités à une alerte par quart d’heure. Le journal garde tout dans tous les cas.
 
