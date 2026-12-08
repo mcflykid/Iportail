@@ -772,7 +772,7 @@ export function ouvrirApp({ source, autorise }) {
       fichiersImprimante.fermer();
     } else afficherSourceFichiers();
     if (vue === suivi) void apercuFile.actualiser(dernier?.imprimante);
-    // Le segment « Résumé » reste visible : il garde le focus ; Échap le rend à la rubrique quittée.
+    // Le segment « Résumé » reste visible : il garde le focus.
     (vue !== suivi ? vues.get(vue)[1] : document.activeElement === retourSuivi ? retourSuivi : origine).focus();
   }
   // « Gérer la file » ouvre la file complète dans Fichiers Cloud, où restent l’ordre, le retrait et le lancement.
@@ -803,11 +803,6 @@ export function ouvrirApp({ source, autorise }) {
   boutonParc.addEventListener('click', () => montrer(parc.element));
   boutonFichiers.addEventListener('click', () => montrer(fichiers));
   retourSuivi.addEventListener('click', () => montrer(suivi));
-  dialogue.addEventListener('cancel', event => {
-    if (!suivi.hidden) return;
-    event.preventDefault();
-    montrer(suivi);
-  });
   compte.addEventListener('toggle', () => { if (!compte.open) password.value = ''; });
 
   let requete, visible = false, ferme = false, dernier, ecriture = false;

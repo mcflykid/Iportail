@@ -211,20 +211,18 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
       await attendre("!document.querySelector('.atelier3d-tuile-camera iframe')", 'lecteur retiré');
       assert.equal(await evaluer("document.activeElement?.textContent"), 'Afficher la caméra', 'focus rendu au bouton de la caméra');
 
-      // Focus : Échap ramène au résumé et rend le focus au segment de la rubrique quittée ;
-      // activer « Résumé » laisse le focus sur « Résumé ».
+      // Échap ferme l’app depuis une rubrique, comme les autres apps (#807) ; « Résumé » garde le focus quand on l’active.
       // L’app est encore ouverte sur le résumé (dernier format essayé).
       await attendre("document.querySelector('#atelier3d-suivi')?.hidden === false", 'résumé avant le test du focus');
       const segment = (vue) => `document.querySelector('.atelier3d-segments button[aria-controls="atelier3d-${vue}"]')`;
-      // Vraies frappes clavier : Chrome n’autorise à retenir Échap qu’après un geste réel de l’utilisateur.
+      // Vraies frappes clavier : Chrome ne traite Échap comme un geste réel qu’ainsi.
       const activer = async (vue) => { await evaluer(`${segment(vue)}.focus()`); await navigateur.touche('Enter'); };
       await activer('historique');
       await attendre("!document.querySelector('#atelier3d-historique').hidden", 'historique ouvert');
       await navigateur.touche('Escape');
-      await attendre("!document.querySelector('#atelier3d-suivi').hidden", 'retour au résumé par Échap');
-      assert.deepEqual(await evaluer(`({ focus: document.activeElement === ${segment('historique')},
-        resume: ${segment('suivi')}.getAttribute('aria-pressed'), historique: ${segment('historique')}.getAttribute('aria-pressed') })`),
-      { focus: true, resume: 'true', historique: 'false' }, 'Échap rend le focus au segment Historique');
+      await attendre("!document.querySelector('dialog.atelier3d-fenetre[open]')", 'app fermée par Échap');
+      await evaluer(`dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))`);
+      await attendre("document.querySelector('dialog.atelier3d-fenetre[open] #atelier3d-suivi')?.hidden === false", 'app rouverte sur le résumé');
       await activer('parc');
       await attendre("!document.querySelector('#atelier3d-parc').hidden", 'parc ouvert');
       await activer('suivi');
