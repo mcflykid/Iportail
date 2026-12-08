@@ -140,11 +140,13 @@ class CameraAgora:
         if etape and str(rapport.get("msgid")) == lecture.msgid:
             lecture.vues.add(etape)
 
-    def diagnostic(self, session, lecteur):
-        dernier = self.dernier
-        if dernier is None or dernier[0] != (session, lecteur):
-            return None
-        return diagnostic_etapes(True, True, dernier[1])
+    async def diagnostic(self, session, lecteur):
+        """(état, étapes) du lecteur demandé, lus sous le verrou ; les étapes restent après la fermeture."""
+        async with self.verrou:
+            ouverte = self.lecture is not None and self.lecture.cle == (session, lecteur)
+            dernier = self.dernier
+            etapes = diagnostic_etapes(*dernier[1:]) if dernier and dernier[0] == (session, lecteur) else None
+            return ("ouverte" if ouverte else "fermee"), etapes
 
     def _planifier(self, lecture, delai):
         if self.minuterie is not None and self.minuterie is not asyncio.current_task():
@@ -208,21 +210,23 @@ class CameraAgora:
                 self.minuterie.cancel()
                 self.minuterie = self.lecture = None
                 await self._terminer(evenement, "rejetee")
-                return "indisponible", self._echec(reponse, None)
+                return "indisponible", self._echec(cle, reponse, lecture.vues)
             parametres = session_agora(reponse)
             lecture.msgid = identifiant_demande(reponse)
             await self._terminer(evenement, "acceptee" if parametres else "incertaine")
             if not parametres:
                 # Anycubic peut avoir démarré la vidéo avant une réponse perdue ou illisible.
                 await self._fermer(lecture)
-                return "indisponible", self._echec(reponse, None)
-            self.dernier = (cle, lecture.vues)
+                return "indisponible", self._echec(cle, reponse, lecture.vues)
+            self.dernier = (cle, True, True, lecture.vues)
             parametres["duree_s"] = max(1, math.ceil(lecture.expire - time.monotonic()))
             return "ouverte", parametres
 
-    @staticmethod
-    def _echec(reponse, session):
-        return {"raison": raison_echec(reponse), "diagnostic": diagnostic_etapes(reponse is not None, session, ())}
+    def _echec(self, cle, reponse, vues):
+        # La demande n’est « ok » que si le Cloud l’a acceptée ; un refus ou une absence de réponse est un échec.
+        demande = code_cloud(reponse) == 1
+        self.dernier = (cle, demande, False, vues)
+        return {"raison": raison_echec(reponse), "diagnostic": diagnostic_etapes(demande, False, vues)}
 
     async def maintenir(self, session, lecteur):
         async with self.verrou:

@@ -106,13 +106,24 @@ class Camera(unittest.IsolatedAsyncioTestCase):
             for secret in ("secret-fictif", "r-fictive", "fixture", "cle-fictive"):
                 self.assertNotIn(secret, texte)
 
+    async def test_diagnostic_d_un_echec_conserve_et_refus_non_ok(self):
+        for reponse, demande in (({"code": 2}, "echec"), (None, "echec"), ({"code": 1, "data": {"token": {}}}, "ok")):
+            camera = CameraAgora(Mock())
+            envoyer = AsyncMock(side_effect=[reponse, {"code": 1}])
+            await camera.ouvrir(PROPRIETAIRE, LECTEUR, envoyer)
+            await camera.arreter()
+            etat, etapes = await camera.diagnostic(PROPRIETAIRE, LECTEUR)
+            self.assertEqual(etat, "fermee")
+            self.assertEqual({e["id"]: e["etat"] for e in etapes}, {"demande": demande, **(
+                {"session": "echec"} if demande == "ok" else {})})
+
     async def test_diagnostic_des_etapes_mqtt_sans_secret(self):
         camera = CameraAgora(Mock())
         reponse = {"code": 1, "data": {**REPONSE["data"], "msgid": "msg-fictif-1"}}
         try:
             self.assertEqual((await camera.ouvrir(PROPRIETAIRE, LECTEUR, AsyncMock(return_value=reponse)))[0], "ouverte")
-            self.assertIsNone(camera.diagnostic(PROPRIETAIRE, "c" * 32))
-            self.assertIsNone(camera.diagnostic("d" * 64, LECTEUR))
+            self.assertIsNone((await camera.diagnostic(PROPRIETAIRE, "c" * 32))[1])
+            self.assertIsNone((await camera.diagnostic("d" * 64, LECTEUR))[1])
             rapport = lambda etat, msgid="msg-fictif-1", **plus: {"type": "video", "action": "startCapture",
                                                                   "state": etat, "msgid": msgid, **plus}
             camera.observer(rapport("done"))
@@ -120,19 +131,20 @@ class Camera(unittest.IsolatedAsyncioTestCase):
             camera.observer({**rapport("initSuccess"), "type": "print"})   # autre type : ignoré
             camera.observer(rapport("inconnu"))
             camera.observer(rapport("initSuccess", data={"token": "jeton-fictif"}))
-            etapes = {e["id"]: e["etat"] for e in camera.diagnostic(PROPRIETAIRE, LECTEUR)}
+            etapes = {e["id"]: e["etat"] for e in (await camera.diagnostic(PROPRIETAIRE, LECTEUR))[1]}
             self.assertEqual(etapes, {"demande": "ok", "session": "ok", "acquittee": "ok", "initialisee": "ok",
                                       "canal_rejoint": "attente", "envoi_demarre": "attente"})
             camera.observer(rapport("pushFailed"))
-            etapes = {e["id"]: e["etat"] for e in camera.diagnostic(PROPRIETAIRE, LECTEUR)}
+            etapes = {e["id"]: e["etat"] for e in (await camera.diagnostic(PROPRIETAIRE, LECTEUR))[1]}
             self.assertEqual(etapes["capture_echouee"], "echec")
-            texte = repr(camera.diagnostic(PROPRIETAIRE, LECTEUR))
+            texte = repr(await camera.diagnostic(PROPRIETAIRE, LECTEUR))
             for secret in ("msg-fictif-1", "jeton-fictif", "fixture", "cle-fictive", "video-fictive"):
                 self.assertNotIn(secret, texte)
         finally:
             await camera.arreter()
         # Le diagnostic survit à la fermeture pour expliquer un échec tardif.
-        self.assertIsNotNone(camera.diagnostic(PROPRIETAIRE, LECTEUR))
+        self.assertEqual((await camera.diagnostic(PROPRIETAIRE, LECTEUR))[0], "fermee")
+        self.assertIsNotNone((await camera.diagnostic(PROPRIETAIRE, LECTEUR))[1])
 
     async def test_presence_ne_prolonge_pas_la_limite_maximale(self):
         camera = CameraAgora(Mock())

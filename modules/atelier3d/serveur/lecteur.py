@@ -2151,8 +2151,8 @@ async def application():
             return web.json_response({"etat": etat, **({"session" if etat == "ouverte" else "echec": parametres}
                                                        if parametres else {})})
         if action == "diagnostic":
-            return web.json_response({"etat": "ouverte" if camera.lecture and camera.lecture.cle == (session_id, lecteur)
-                                      else "fermee", "diagnostic": camera.diagnostic(session_id, lecteur)})
+            etat, etapes = await camera.diagnostic(session_id, lecteur)
+            return web.json_response({"etat": etat, "diagnostic": etapes})
         etat = await (camera.maintenir(session_id, lecteur) if action == "presence" else camera.fermer(session_id, lecteur))
         return web.json_response({"etat": etat})
 
