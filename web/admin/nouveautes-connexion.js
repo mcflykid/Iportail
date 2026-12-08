@@ -60,10 +60,28 @@ function alerteIntegrite({ etat, ruptures = [], derniereAlteration, saturation }
   return alertes;
 }
 
-// Interroge le serveur et ouvre la feuille si nécessaire. Ne lève jamais : un échec laisse simplement la page tranquille.
-export async function afficherNouveautesConnexion({ api, ouvrirJournal }) {
+// La feuille s’affiche seule : tant qu’une fenêtre, un menu ou l’édition occupe l’écran, elle attend.
+function ecranLibre(occupe, actuelle) {
+  const pret = () => !actuelle() || !occupe();
+  if (pret()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const observateur = new MutationObserver(() => {
+      if (!pret()) return;
+      observateur.disconnect();
+      resolve();
+    });
+    observateur.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'hidden', 'class'] });
+  });
+}
+
+// Interroge le serveur et ouvre la feuille si nécessaire. Un échec de lecture laisse simplement la page tranquille.
+export async function afficherNouveautesConnexion({ api, ouvrirJournal, occupe, actuelle }) {
+  await ecranLibre(occupe, actuelle);
+  if (!actuelle()) return false;
   const r = await api('prive/securite/nouveautes');
-  if (!r.ok || !r.donnees || document.querySelector('dialog.nouveautes-feuille')) return false;
+  // Une fenêtre a pu s’ouvrir pendant la lecture.
+  await ecranLibre(occupe, actuelle);
+  if (!actuelle() || !r.ok || !r.donnees || document.querySelector('dialog.nouveautes-feuille')) return false;
   const { lignes = [], totaux = {}, appareilConnu, depuis, dernierId = 0, integrite = {} } = r.donnees;
   // Une altération reste signalée tant qu’elle dure ; seule une répétition dans le même onglet est évitée.
   const altere = integrite.etat === 'altere' || Boolean(integrite.saturation);

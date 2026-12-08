@@ -40,21 +40,28 @@ try {
   app = creerApplication({ dossierDonnees: dossier, env: { DEV: '1', EXIGER_2FA: '0' },
     journal: texte => { code ??= /15 minutes\) : (\S+)/.exec(texte)?.[1]; },
     sourcesPrivees: { async lire() { return { etat: 'ok' }; } } });
-  assert.equal((await app.auth.installer(code, randomBytes(24).toString('hex'), 'recette')).ok, true);
+  const motDePasse = randomBytes(24).toString('hex');
+  assert.equal((await app.auth.installer(code, motDePasse, 'recette')).ok, true);
   await new Promise(resolve => app.admin.listen(0, '127.0.0.1', resolve));
   const origine = 'http://127.0.0.1:' + app.admin.address().port;
   navigateur = await (process.env.MOTEUR === 'webkit' ? webkit : chromium).launch({ executablePath: process.env.CHROMIUM_BIN || undefined });
 
-  async function ouvrir(format, theme) {
+  async function ouvrir(format, theme, { connecte = true, retarder = false } = {}) {
     const contexte = await navigateur.newContext({ viewport: FORMATS[format], colorScheme: theme, hasTouch: format !== 'bureau' });
-    const session = app.auth.creerSession();
-    await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true }]);
+    if (connecte) {
+      const session = app.auth.creerSession();
+      await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true }]);
+    }
     await contexte.route('**/*', route => new URL(route.request().url()).origin === origine
       ? route.continue() : route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
     const page = await contexte.newPage();
     const erreurs = [];
     page.on('pageerror', e => erreurs.push(e.message));
-    await page.goto(origine + '/admin/');
+    if (retarder) await page.route(origine + '/admin/api/prive/securite/nouveautes', async route => {
+      await new Promise(fin => setTimeout(fin, 2000));
+      await route.continue();
+    });
+    await page.goto(origine + (connecte ? '/admin/' : '/'));
     return { contexte, page, erreurs };
   }
   const feuilleDe = page => page.locator('dialog.nouveautes-feuille[open]');
@@ -83,6 +90,42 @@ try {
       assert.deepEqual(erreurs, []);
       await contexte.close();
     }
+  }
+
+  // Connexion par la carte « Visiteur » de Réglages : retour à l’accueil, un seul élément ouvert (la feuille de sécurité).
+  for (const format of Object.keys(FORMATS)) {
+    const { contexte, page, erreurs } = await ouvrir(format, 'light', { connecte: false });
+    await page.locator('#dock [data-systeme="reglages"]').click();
+    await page.locator('dialog.fenetre-visiteur[open] .compte-portail').click();
+    const connexion = page.locator('dialog.connexion-carte[open]');
+    await connexion.getByLabel('Nom d’utilisateur').fill('recette');
+    await connexion.getByLabel('Mot de passe').fill(motDePasse);
+    await connexion.getByRole('button', { name: 'Se connecter' }).click();
+    await feuilleDe(page).waitFor();
+    await page.waitForTimeout(1000);   // laisse à Réglages le temps de s’ouvrir s’il le devait encore
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('dialog[open]')].map(d => d.className)),
+      ['nouveautes-feuille'], `${format} : un seul élément ouvert après la connexion`);
+    if (captures) await page.screenshot({ path: join(captures, `connexion-${format}.png`) });
+    await page.keyboard.press('Escape');
+    await feuilleDe(page).waitFor({ state: 'detached' });
+    assert.equal(await page.locator('dialog[open]').count(), 0, `${format} : l’accueil, rien d’autre`);
+    assert.equal(await page.locator('body.session-ouverte').count(), 1);
+    assert.deepEqual(erreurs, []);
+    await contexte.close();
+  }
+
+  // Une fenêtre déjà ouverte quand la réponse arrive : la feuille attend sa fermeture.
+  {
+    const { contexte, page } = await ouvrir('tablette', 'light', { retarder: true });
+    await page.locator('body.session-ouverte').waitFor();
+    await page.locator('#dock [data-systeme="reglages"]').click();
+    await page.locator('#reglages[open]').waitFor();
+    await page.waitForTimeout(2500);
+    assert.equal(await page.locator('dialog.nouveautes-feuille').count(), 0, 'jamais par-dessus une autre fenêtre');
+    await page.keyboard.press('Escape');
+    await feuilleDe(page).waitFor();
+    assert.equal(await page.locator('dialog[open]').count(), 1);
+    await contexte.close();
   }
 
   // 2. Échap ne marque rien comme vu ; « J’ai vu » fait disparaître la feuille pour CET appareil.

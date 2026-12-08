@@ -286,7 +286,10 @@ async function signalerNouveautesConnexion(session) {
   nouveautesSignalees = session;
   try {
     const { afficherNouveautesConnexion } = await import('/admin/app/nouveautes-connexion.js');
-    await afficherNouveautesConnexion({ api, ouvrirJournal: () => ouvrirReglages({ page: { section: 'journal' } }) });
+    await afficherNouveautesConnexion({ api, ouvrirJournal: () => ouvrirReglages({ page: { section: 'journal' } }),
+      actuelle: () => lireCsrf() === session,
+      occupe: () => enEdition || ouvertureEnCours || verrouServeur
+        || Boolean(document.querySelector('dialog[open], .menu-contextuel:not([hidden]), .bibliotheque-active')) });
   } catch { /* La feuille est une aide : son absence ne bloque jamais l’accueil. */ }
 }
 
@@ -326,7 +329,7 @@ async function reverrouiller(message, retourReglages = false) {
   afficherVuePublique();
   ecranVerrouille?.fermer();
   verrouillageEnCours = false;
-  if (retourReglages) ouvrirModeVisiteur(ouvrirReglages);
+  if (retourReglages) ouvrirModeVisiteur();
   if (message) avis(message);
   try { await chargerPublic(); }
   catch { /* la dernière vue publique reste affichée si le réseau est indisponible */ }
@@ -365,10 +368,15 @@ async function connecterDepuisCarte(suite, { sessionReelle = false } = {}) {
   return await reprendreSession(e) ? suite : 'Connexion administrateur indisponible.';
 }
 
-function ouvrirModeVisiteur(suite) {
+// Après une connexion, on reste sur l’accueil : Réglages visiteur se ferme et rien d’autre ne s’ouvre.
+function revenirAccueil() {
+  if (document.documentElement.dataset.entree === 'clavier') document.querySelector('#dock [data-systeme="reglages"]')?.focus({ preventScroll: true });
+}
+
+function ouvrirModeVisiteur() {
   if (fenetreVisiteur?.open || restaurerFenetre('reglages-visiteur')) return;
   fenetreVisiteur = ouvrirReglagesVisiteur({
-    connecter: () => connecterDepuisCarte(suite),
+    connecter: () => connecterDepuisCarte(revenirAccueil),
     lireReglages: () => reglagesVisiteur(dernierePublique.reglages),
     actualiser: appliquerReglages,
   });
@@ -398,7 +406,7 @@ async function ouvrirReglages({ edition = false, actionInitiale, page, source } 
   const depuisDock = Boolean(source?.closest('#dock'));
   ouvertureEnCours = true;
   try {
-    if (!(await sessionActive())) { if (!verrouServeur) ouvrirModeVisiteur(ouvrirReglages); return; }
+    if (!(await sessionActive())) { if (!verrouServeur) ouvrirModeVisiteur(); return; }
     if (page) fermerFenetreReduite('reglages');
     origineAnimation(document.querySelector('[data-systeme="reglages"]'));
     enEdition = true;
