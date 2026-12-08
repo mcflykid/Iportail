@@ -623,6 +623,14 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   color-scheme: dark;
 }
 .atelier3d-camera .atelier3d-actions { margin-block-start: .75rem; }
+/* Étapes de démarrage du flux, affichées après un échec : liste courte, texte seul. */
+.atelier3d-camera-diagnostic { margin: .5rem 0 0; padding: 0; list-style: none; font-size: .85rem; color: var(--ios-secondaire, GrayText); }
+.atelier3d-camera-diagnostic[hidden] { display: none; }
+.atelier3d-camera-diagnostic li { overflow-wrap: anywhere; padding-block: .1rem; }
+.atelier3d-camera-diagnostic li::before { content: "• "; }
+.atelier3d-camera-diagnostic li[data-etat="echec"] { color: var(--ios-rouge-texte, LinkText); font-weight: 600; }
+.atelier3d-camera-diagnostic li[data-etat="echec"]::before { content: "× "; }
+.atelier3d-camera-diagnostic li[data-etat="ok"]::before { content: "✓ "; }
 
 /* ── Résumé en tableau de bord (#438) ──
    Sur tablette et bureau, le résumé tient sur un écran : bandeau d’impression, puis trois zones
@@ -1133,6 +1141,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 .atelier3d-camera-integree .atelier3d-camera-ecran { inline-size: 100%; box-shadow: 0 0 0 1px #000; }
 #atelier3d-suivi .atelier3d-camera-integree .atelier3d-camera-ecran iframe { inline-size: 100%; }
 .atelier3d-camera-barre { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.atelier3d-camera-integree .atelier3d-camera-diagnostic { margin: 0; }
 .atelier3d-camera-barre [role="status"] { margin: 0; font-size: .85rem; color: var(--ios-secondaire, GrayText); }
 #atelier3d-suivi .atelier3d-camera-integree .atelier3d-camera-ecran iframe { max-block-size: none; }
 

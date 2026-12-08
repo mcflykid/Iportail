@@ -33,6 +33,54 @@ def identifiant_agora(valeur):
     return valeur if type(valeur) is int and 0 < valeur <= 0xFFFFFFFF else None
 
 
+# Raisons d’échec de l’ouverture, reconnues d’après la forme de la réponse du Cloud. Aucune valeur de la
+# réponse n’est reprise : seul l’identifiant fixe de la raison part vers le navigateur.
+RAISONS = ("transport_non_pris_en_charge", "identifiants_absents", "reponse_inattendue")
+
+
+def raison_echec(reponse):
+    data = reponse.get("data") if code_cloud(reponse) == 1 else None
+    if not isinstance(data, dict):
+        return "reponse_inattendue"
+    bloc = data.get("shengwang")
+    if bloc is None:
+        # Un bloc `token` (région, clés temporaires) annonce un flux Amazon Kinesis Video, non pris en charge.
+        return "transport_non_pris_en_charge" if isinstance(data.get("token"), dict) else "identifiants_absents"
+    if isinstance(bloc, dict) and any(bloc.get(c) in (None, "") for c in (*LIMITES, "client_uid", "encryption_mode")):
+        return "identifiants_absents"
+    return "reponse_inattendue"
+
+
+def identifiant_demande(reponse):
+    data = reponse.get("data") if code_cloud(reponse) == 1 else None
+    msgid = data.get("msgid") if isinstance(data, dict) else None
+    return msgid if isinstance(msgid, str) and re.fullmatch(r"[-\w.]{1,128}", msgid, re.ASCII) else None
+
+
+# Étapes de démarrage que l’imprimante annonce par MQTT (type video, action startCapture) pour la demande en cours.
+# Les clés sont les états du fournisseur (« pushStoped » s’écrit ainsi chez lui) ; les valeurs, nos identifiants.
+ETAPES_MQTT = {
+    "done": "acquittee", "initSuccess": "initialisee", "joinSuccess": "canal_rejoint", "pushStarted": "envoi_demarre",
+    "pushStoped": "envoi_arrete", "pushStopped": "envoi_arrete",
+    "initFailed": "initialisation_echouee", "pushFailed": "capture_echouee",
+}
+SEQUENCE = ("acquittee", "initialisee", "canal_rejoint", "envoi_demarre")
+ECHECS = ("initialisation_echouee", "capture_echouee")
+
+
+def diagnostic_etapes(demande, session, vues):
+    """Liste ordonnée {id, etat} : « ok », « echec » ou « attente ». Rien n’est tiré de la réponse du Cloud."""
+    lignes = [{"id": "demande", "etat": "ok" if demande else "echec"}]
+    if demande:
+        lignes.append({"id": "session", "etat": "ok" if session else "echec"})
+    if session:
+        lignes += [{"id": e, "etat": "ok" if e in vues else "attente"} for e in SEQUENCE]
+        lignes += [{"id": e, "etat": "echec"} for e in ECHECS if e in vues]
+        if "envoi_arrete" in vues:
+            lignes.append({"id": "envoi_arrete", "etat": "ok"})
+    return lignes
+
+
 def session_agora(reponse):
     data = reponse.get("data") if code_cloud(reponse) == 1 else None
     bloc = data.get("shengwang") if isinstance(data, dict) else None
@@ -66,6 +114,8 @@ class Lecture:
     fin_presence: float
     arret: bool = False
     evenement_arret: dict | None = None
+    msgid: str | None = field(default=None, repr=False)
+    vues: set = field(default_factory=set)
 
 
 class CameraAgora:
@@ -77,6 +127,24 @@ class CameraAgora:
         self.derniere_ouverture = float("-inf")
         self.departs = {}
         self.arret_service = False
+        # Diagnostic de la dernière ouverture : conservé après la fermeture pour expliquer un échec tardif.
+        self.dernier = None
+
+    def observer(self, rapport):
+        """Retient l’étape MQTT de démarrage de la demande en cours, sans garder le contenu du rapport."""
+        lecture = self.lecture
+        if (lecture is None or lecture.msgid is None or not isinstance(rapport, dict)
+                or rapport.get("type") != "video" or rapport.get("action") != "startCapture"):
+            return
+        etape = ETAPES_MQTT.get(rapport.get("state")) if isinstance(rapport.get("state"), str) else None
+        if etape and str(rapport.get("msgid")) == lecture.msgid:
+            lecture.vues.add(etape)
+
+    def diagnostic(self, session, lecteur):
+        dernier = self.dernier
+        if dernier is None or dernier[0] != (session, lecteur):
+            return None
+        return diagnostic_etapes(True, True, dernier[1])
 
     def _planifier(self, lecture, delai):
         if self.minuterie is not None and self.minuterie is not asyncio.current_task():
@@ -125,6 +193,7 @@ class CameraAgora:
                 return "journal_indisponible", None
             bail = min(DUREE_MAX, DUREE_PRESENCE)
             lecture = self.lecture = Lecture(cle, envoyer, maintenant + DUREE_MAX, maintenant + bail)
+            self.dernier = None
             self.derniere_ouverture = maintenant
             self._planifier(lecture, bail)
             reponse = None
@@ -139,15 +208,21 @@ class CameraAgora:
                 self.minuterie.cancel()
                 self.minuterie = self.lecture = None
                 await self._terminer(evenement, "rejetee")
-                return "indisponible", None
+                return "indisponible", self._echec(reponse, None)
             parametres = session_agora(reponse)
+            lecture.msgid = identifiant_demande(reponse)
             await self._terminer(evenement, "acceptee" if parametres else "incertaine")
             if not parametres:
                 # Anycubic peut avoir démarré la vidéo avant une réponse perdue ou illisible.
                 await self._fermer(lecture)
-                return "indisponible", None
+                return "indisponible", self._echec(reponse, None)
+            self.dernier = (cle, lecture.vues)
             parametres["duree_s"] = max(1, math.ceil(lecture.expire - time.monotonic()))
             return "ouverte", parametres
+
+    @staticmethod
+    def _echec(reponse, session):
+        return {"raison": raison_echec(reponse), "diagnostic": diagnostic_etapes(reponse is not None, session, ())}
 
     async def maintenir(self, session, lecteur):
         async with self.verrou:

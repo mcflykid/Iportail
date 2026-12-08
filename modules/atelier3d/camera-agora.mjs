@@ -11,6 +11,23 @@ const SORTIES = DOMAINES.flatMap(hote => ['https', 'wss'].map(protocole => proto
 const CSP_AGORA = CSP.replace("connect-src 'self'", "connect-src 'self' " + SORTIES.join(' '))
   .replace("frame-ancestors 'none'", "frame-ancestors 'self'") + '; worker-src blob:';
 
+// Jeux fermés d’identifiants : le navigateur ne reçoit jamais un texte venu du Cloud ou de l’imprimante.
+const RAISONS = ['transport_non_pris_en_charge', 'identifiants_absents', 'reponse_inattendue'];
+const ETAPES = ['demande', 'session', 'acquittee', 'initialisee', 'canal_rejoint', 'envoi_demarre',
+  'initialisation_echouee', 'capture_echouee', 'envoi_arrete'];
+const ETATS_ETAPE = ['ok', 'echec', 'attente'];
+
+export function projeterDiagnostic(diagnostic) {
+  if (!Array.isArray(diagnostic)) return null;
+  return diagnostic.slice(0, ETAPES.length).filter(e => ETAPES.includes(e?.id) && ETATS_ETAPE.includes(e.etat))
+    .map(({ id, etat }) => ({ id, etat }));
+}
+
+export function projeterEchec(echec) {
+  return { raison: RAISONS.includes(echec?.raison) ? echec.raison : 'reponse_inattendue',
+    diagnostic: projeterDiagnostic(echec?.diagnostic) ?? [] };
+}
+
 let copieAgora;
 async function lireSdkAgora() {
   const fichier = await readFile(new URL('./tiers/agora/agora-4.24.10.js.gz', import.meta.url));

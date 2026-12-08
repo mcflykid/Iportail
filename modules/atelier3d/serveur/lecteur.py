@@ -254,6 +254,8 @@ class Suivi:
 
     def recevoir_mqtt(self, rapport, instant):
         self.rapports_fichiers.recevoir(self.mqtt, rapport)
+        if self.camera:
+            self.camera.observer(rapport)
         avant = self.releves.numero_releve
         self.releves.mqtt(rapport)
         if (rapport.get("type") == "status" and rapport.get("action") == "workReport"
@@ -2146,7 +2148,11 @@ async def application():
         session_id, lecteur = corps["session"], corps["lecteur"]
         if action == "ouvrir":
             etat, parametres = await suivi.ouvrir_camera(session_id, lecteur, corps["imprimante"])
-            return web.json_response({"etat": etat, **({"session": parametres} if parametres else {})})
+            return web.json_response({"etat": etat, **({"session" if etat == "ouverte" else "echec": parametres}
+                                                       if parametres else {})})
+        if action == "diagnostic":
+            return web.json_response({"etat": "ouverte" if camera.lecture and camera.lecture.cle == (session_id, lecteur)
+                                      else "fermee", "diagnostic": camera.diagnostic(session_id, lecteur)})
         etat = await (camera.maintenir(session_id, lecteur) if action == "presence" else camera.fermer(session_id, lecteur))
         return web.json_response({"etat": etat})
 
@@ -2162,7 +2168,7 @@ async def application():
     async def couper_camera(_):
         await camera.arreter()
 
-    app.router.add_post(r"/camera/{action:ouvrir|presence|fermer}", action_camera)
+    app.router.add_post(r"/camera/{action:ouvrir|presence|fermer|diagnostic}", action_camera)
     app.router.add_get("/pilotage/journal", lire_journal, allow_head=False)
     app.on_shutdown.append(couper_camera)
 
