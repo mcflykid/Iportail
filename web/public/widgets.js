@@ -1165,7 +1165,8 @@ function conteneursSante(w, it) {
         return;
       }
       const nombreMajImages = nombreMaj(d.elements);
-      const lignesMaj = nombreMajImages ? [etat('attention', resumeMaj(nombreMajImages))] : [];
+      const lignesMaj = nombreMajImages ? [Object.assign(etat('attention', resumeMaj(nombreMajImages)),
+        { title: resumeMaj(nombreMajImages) })] : [];
       if (moyen && d.elements.length && !surveiller.length) {
         contenu.replaceChildren(etat('ok', 'Tout est en service'), ...lignesMaj);
         return;
@@ -1185,7 +1186,7 @@ function conteneursSante(w, it) {
         liste.append(el('li', { classe: 'sante-tuile' }, el('span', { classe: 'sante-ligne' }, ligne), infos));
       }
       const defilement = contenu.firstElementChild?.scrollTop;
-      contenu.replaceChildren(...(elements.length ? [liste, ...lignesMaj] : [message('Aucun conteneur')]));
+      contenu.replaceChildren(...(elements.length ? [liste] : [message('Aucun conteneur')]), ...lignesMaj);
       if (defilement) liste.scrollTop = defilement;
     } catch (e) {
       if (e?.nonConfiguree === 'docker' && signalerDockerNonConfigure(noeud, contenu, 'sante-message')) return;

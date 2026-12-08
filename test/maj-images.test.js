@@ -224,6 +224,7 @@ test('widget : libellés de mise à jour et décompte, sans rien afficher pour u
   assert.equal(nombreMaj([{ maj: 'disponible' }, { maj: 'a-jour' }, {}, { maj: 'disponible' }]), 2);
   assert.equal(resumeMaj(1), '1 mise à jour d’image disponible');
   assert.equal(resumeMaj(3), '3 mises à jour d’images disponibles');
+  for (const nul of [0, -1, NaN, undefined]) assert.equal(resumeMaj(nul), '', String(nul));
 });
 
 test('fiches : le résumé et le détail portent l’état de mise à jour, jamais une écriture Docker', async () => {
