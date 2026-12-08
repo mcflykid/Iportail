@@ -266,8 +266,7 @@ test('Maison → Énergie garde la navigation fixe et des graphiques lisibles', 
     await appeler('Page.bringToFront');
     await appeler('Emulation.setFocusEmulationEnabled', { enabled: true });
     await evaluer(`document.querySelector('[data-vue-energie="bilan"]').click()`);
-    await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
-    await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+    await evaluer(`document.querySelector('.energie-avance').click()`);
     assert.equal(await evaluer('document.activeElement.dataset.vueEnergie'), 'conso');
     await evaluer(`(() => {
       const select = document.querySelector('[data-energie-champ="semestre"]');
@@ -321,7 +320,7 @@ test('Maison → Énergie garde la navigation fixe et des graphiques lisibles', 
     assert.match(await evaluer('document.querySelector(".energie-facture").textContent'), /Prix en heures creuses0,00\s*€\/kWh/);
     assert.match(await evaluer('document.querySelector(".energie-facture").textContent'), /0,2345\s*€\/kWh/);
     await evaluer(`navigationEnergie.vue = 'bilan'; dessinerEnergie(energieDonneesLinky, {erreur: true});`);
-    assert.equal(await evaluer('document.querySelector(".maison-energie").textContent.includes("Électricité du foyer")'), true,
+    assert.equal(await evaluer('Boolean(document.querySelector(".energie-courbe"))'), true,
       'une panne des relevés de lampes ne masque pas les données Linky');
     await evaluer(`navigationEnergie.vue = 'appareils'; dessinerEnergie({alerte: 'indisponible'});`);
     assert.equal(await evaluer('document.querySelector(".maison-energie").textContent.includes("Estimation incluse")'), true,

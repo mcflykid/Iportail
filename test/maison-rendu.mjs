@@ -295,7 +295,9 @@ try {
     }
     await actionOnglet('Électricité', chercher('.maison-energie, .maison-contenu [role=status]'));
     const vueEnergie = chercher('.maison-energie');
-    await attendre(vueEnergie);
+    // La courbe n’est là qu’une fois les relevés lus : c’est ce graphique qui doit être réutilisé au retour.
+    await attendre(chercher('.energie-courbe'));
+    await pause(3200); // La lecture des lampes (retardée de 3 s par la recette) redessine la vue une dernière fois.
     await evaluer('recette.energie = ' + vueEnergie);
     const lecturesEnergie = compteurs.get('/admin/api/prive/maison/energie');
     const journal = 'document.querySelector(".maison-journal[open]")';

@@ -128,7 +128,7 @@ test('Calendrier et Maison reprennent leur vue depuis le portail et respectent l
   assert.equal(await evaluer("Boolean(document.querySelector('.dock-fenetre-reduite[aria-label=\"Restaurer Maison\"]'))"), false);
   await fermer(maison);
   await ouvrir({ systeme: 'maison' });
-  await onglet('Maison');
+  await onglet('Électricité');
   await fermer(maison);
 
   await evaluer(`(() => {

@@ -425,10 +425,11 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     const nouveauPanneau = vue.querySelector('.energie-panneau');
     nouveauPanneau.scrollTop = position;
     if (focus) {
-      const cible = vue.querySelector(focus) ?? vue.querySelector('[aria-selected="true"]');
-      const option = releve && [...(cible.options ?? [])].find((o) => o.textContent === releve);
+      // L’élément d’origine a pu disparaître (« Réessayer » réussi) : onglet actif, sinon « Avancé ».
+      const cible = vue.querySelector(focus) ?? vue.querySelector('[aria-selected="true"], [data-energie-champ="avance"]');
+      const option = releve && [...(cible?.options ?? [])].find((o) => o.textContent === releve);
       if (option) cible.value = option.value;
-      cible.focus({ preventScroll: true });
+      cible?.focus({ preventScroll: true });
     }
   }
 
@@ -457,6 +458,8 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       if (energieAffichee) afficherEnergie();
       afficherResume();
     }, () => {
+      // Panne déjà signalée : la courbe affichée reste en place au lieu d’être redessinée à chaque relecture.
+      if (donneesEnedis?.alerte === 'indisponible') return;
       donneesEnedis = { ...donneesEnedis, alerte: 'indisponible' };
       vuesEnergie.clear();
       if (energieAffichee) afficherEnergie();

@@ -142,7 +142,12 @@ test('Maison s’ouvre sur ses tuiles, sur un écran', { skip: !chromium }, asyn
       const suspension = "[...document.querySelectorAll('.maison-tuile')].find((b) => b.querySelector('strong').textContent === 'Suspension')";
       const etat = `${suspension}.querySelector('small').textContent`;
       // Clic droit (et touche Menu) : la feuille s’ouvre sans commander, puis rend le focus.
-      await evaluer(`${suspension}.focus(); ${suspension}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+      // De vrais clics : sans geste de l’utilisateur, Chromium ferme la feuille et la fenêtre d’un seul Échap.
+      const cliquer = async (noeud, button = 'left') => {
+        const centre = await evaluer(`(() => { const r = ${noeud}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+        for (const type of ['mousePressed', 'mouseReleased']) await appeler('Input.dispatchMouseEvent', { type, button, clickCount: 1, ...centre });
+      };
+      await cliquer(suspension, 'right');
       await attendre("document.querySelector('.maison-detail-lampe[open] input[type=range]')", 'feuille de lampe');
       await touche('Escape', 27);
       await attendre(`!document.querySelector('.maison-detail-lampe') && document.activeElement === ${suspension}`, 'retour de focus à la tuile');
@@ -158,13 +163,13 @@ test('Maison s’ouvre sur ses tuiles, sur un écran', { skip: !chromium }, asyn
       await evaluer('window.__repondreCommande(200); window.__confirmerExtinction()');
       await attendre(`${etat} === 'Éteinte'`, 'extinction confirmée');
       // Une lampe injoignable ne commande rien : le toucher en montre l’état.
-      await evaluer("document.querySelector('.maison-tuile.etat-indisponible').click()");
+      await cliquer("document.querySelector('.maison-tuile.etat-indisponible')");
       await attendre("document.querySelector('.maison-detail-lampe[open]')", 'feuille de la lampe injoignable');
       await touche('Escape', 27);
       await attendre("!document.querySelector('.maison-detail-lampe')", 'feuille fermée');
       assert.equal(await evaluer('window.__commandes.length'), 2);
       // Activité : feuille puis retour du focus à la puce.
-      await evaluer("document.querySelector('[data-puce=\"activite\"]').focus(); document.querySelector('[data-puce=\"activite\"]').click()");
+      await cliquer("document.querySelector('[data-puce=\"activite\"]')");
       await attendre("document.querySelectorAll('.maison-journal[open] .maison-activite-ligne').length === 3", 'journal');
       await touche('Escape', 27);
       await attendre("!document.querySelector('.maison-journal') && document.activeElement?.dataset.puce === 'activite'", 'retour à la puce');
