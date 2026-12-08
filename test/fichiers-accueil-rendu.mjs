@@ -62,8 +62,10 @@ try {
     await fichiers.waitFor({ state: 'detached' });
     await page.waitForFunction(selecteur => document.activeElement?.matches(selecteur), selecteurLanceur);
   };
-  const verifierBarre = async () => {
-    assert.equal(await fichiers.locator('.fi-quitter, [aria-label="Fermer Fichiers"]').count(), 0);
+  // Barre propre à Fichiers : on ferme par Accueil. Écran vide : barre d’app commune, donc sa croix (#840).
+  const verifierBarre = async (croixCommune = 0) => {
+    assert.equal(await fichiers.locator('.fi-quitter').count(), 0);
+    assert.equal(await fichiers.locator('[aria-label="Fermer Fichiers"]').count(), croixCommune);
     assert.ok(await accueil.isVisible());
   };
   const verifierMenu = async () => {
@@ -106,7 +108,7 @@ try {
   await afficherPage();
   await lanceur.click();
   await fichiers.getByText('Aucun dossier à afficher').waitFor();
-  await verifierBarre();
+  await verifierBarre(1);
   await accueil.press('Enter');
   await ferme();
   await page.unroute(etatFichiers);
@@ -225,7 +227,8 @@ try {
       }));
       console.log(JSON.stringify({ moteur, colorScheme, viewport: width, fenetre: await largeur(), navigation: geometrie }));
       await recents.press('Enter');
-      await fichiers.getByRole('heading', { name: '« Récents » est vide' }).waitFor();
+      // Récents liste les fichiers modifiés dernièrement sur le volume d’essai (78169e8e) : il n’est plus vide.
+      await fichiers.locator('.fi-zone').getByText('Notes.txt', { exact: true }).first().waitFor();
       await fichiers.locator('.fi-commandes').getByRole('button', { name: 'Partagé', exact: true }).tap();
       await fichiers.getByText('Rapport partagé', { exact: true }).waitFor();
       await fichiers.getByRole('button', { name: 'Explorer', exact: true }).press('Enter');

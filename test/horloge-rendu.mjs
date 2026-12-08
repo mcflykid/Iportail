@@ -75,6 +75,8 @@ try {
     // Clavier : flèches entre les onglets.
     await d.getByRole('tab', { name: 'Horloges' }).focus();
     await page.keyboard.press('ArrowRight');
+    // L’onglet change après le traitement de la touche : attendre l’état plutôt que le lire aussitôt.
+    await d.locator('[role="tab"][aria-selected="true"]', { hasText: 'Chrono' }).waitFor({ timeout: 5000 }).catch(() => {});
     assert.equal(await d.getByRole('tab', { name: 'Chrono' }).getAttribute('aria-selected'), 'true', cas);
     await d.getByRole('button', { name: 'Démarrer' }).click();
     await page.waitForTimeout(250);

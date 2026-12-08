@@ -37,8 +37,9 @@ jobs:
   recettes:
     name: Recettes navigateur Linux
     runs-on: ubuntu-24.04
-    # 5 min d’ordinaire, mais l’installation des paquets système de WebKit dépend d’un miroir Ubuntu parfois lent.
-    timeout-minutes: 30
+    # 5 min d’ordinaire, mais l’installation des paquets système de WebKit dépend d’un miroir Ubuntu parfois lent,
+    # et un gros lot relance beaucoup de recettes de modules touchés.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
