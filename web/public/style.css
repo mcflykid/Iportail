@@ -3196,7 +3196,8 @@ body[data-icones="teinte"] :is(#pages, #dock) .cal-date { filter: grayscale(1); 
 .cal-resume-jour small { padding: 0 4px; }
 .cal-agenda section { padding: 10px 0; border-top: 1px solid var(--cal-filet); }
 .cal-agenda h2 { margin: 0; font-size: calc(1.03rem * var(--echelle-titres, .92)); }
-.cal-agenda h2 button { padding: 10px 8px; border-radius: 9px; text-align: left; text-transform: capitalize; }
+.cal-agenda h2 button { display: block; padding: 10px 8px; border-radius: 9px; text-align: left; }
+:is(.cal-periode, .cal-agenda h2 button, .cal-detail h2)::first-letter { text-transform: uppercase; }
 .cal-agenda h2 button[aria-current="date"] { color: var(--cal-rouge); }
 .cal-vide { color: var(--cal-secondaire); margin: 18px 0; }
 .cal-fenetre ul { list-style: none; margin: 0; padding: 0; }
@@ -3208,7 +3209,7 @@ body[data-icones="teinte"] :is(#pages, #dock) .cal-date { filter: grayscale(1); 
   color: var(--cal-texte); background: var(--cal-fond); border: 1px solid var(--cal-filet); border-radius: 19px;
 }
 .cal-detail::backdrop { background: #20142965; }
-.cal-detail h2 { margin: 0; font-size: 1.2rem; text-transform: capitalize; }
+.cal-detail h2 { margin: 0; font-size: 1.2rem; }
 .cal-detail .cal-evenement { border-top: 1px solid var(--cal-filet); }
 .cal-detail header { margin-bottom: 8px; }
 @media (orientation: portrait), (max-width: 740px) {
@@ -5543,6 +5544,11 @@ html.transition-app::view-transition { pointer-events: none; }
 .cal-planning-jour[aria-current="date"] strong { color: var(--cal-sur-rouge); background: var(--cal-rouge); }
 .cal-planning-cellule { position: relative; min-width: 0; min-height: 0; border-left: 1px solid var(--cal-filet); }
 .cal-planning-heure .cal-planning-cellule { border-top: 0; }
+.cal-maintenant { position: absolute; inset-inline: 0; z-index: 1; height: 2px; margin-block-start: -1px; background: var(--cal-rouge); pointer-events: none; }
+.cal-maintenant::before { content: ''; position: absolute; inset: -3px auto auto -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--cal-rouge); }
+.cal-agenda button.cal-evenement { display: flex; width: 100%; min-height: var(--cible-tactile, 44px); border: 0; color: inherit; background: transparent; font: inherit; text-align: start; cursor: pointer; }
+button.cal-evenement > span:last-child { display: grid; gap: 2px; min-width: 0; }
+button.cal-evenement span span { color: var(--cal-secondaire); font-size: .83rem; }
 .cal-planning-evenement { display: flex; align-items: center; gap: 4px; width: calc(100% - 2px); min-width: 0; min-height: 0; padding: 1px 3px; border: 0; border-radius: 4px; color: var(--cal-texte); text-align: start; background: var(--cal-appui); overflow: hidden; }
 .cal-planning-evenement strong { min-width: 0; overflow: hidden; font-size: .8rem; text-overflow: ellipsis; white-space: nowrap; }
 .cal-planning-evenement small { flex: none; font-size: .6rem; }
