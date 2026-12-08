@@ -19,5 +19,8 @@
     "recettes:interface": "IPORTAIL_EXIGER_NAVIGATEUR=1 node outils/lancer-recettes.mjs appstore-rendu notifications-699-rendu activite-accueil-rendu",
     "recettes": "node outils/lancer-recettes.mjs",
     "recettes:version": "IPORTAIL_EXIGER_NAVIGATEUR=1 node outils/lancer-recettes.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10"
   }
 }
