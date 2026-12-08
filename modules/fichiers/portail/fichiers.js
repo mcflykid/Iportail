@@ -360,7 +360,8 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     const pref = preferences.get(cible);
     const nouvelleVue = pref?.vue ?? (typeof cible === 'string' ? vueDefaut : 'liste');
     let r, cols = [];
-    if (cible === RECENTS) r = { ok: true, donnees: { elements: [...recents.values()] } };
+    // Récents : les fichiers modifiés dernièrement sur le volume, complétés par ceux ouverts depuis l’ouverture de l’app.
+    if (cible === RECENTS) r = { ok: true, donnees: { elements: [...new Map([...((await api(CHEMIN + 'recents')).donnees?.resultats ?? []).map((e) => [e.chemin, { ...e, rel: e.chemin, visite: e.modifie }]), ...recents]).values()] } };
     else if (cible === PARTAGE) r = await api(CHEMIN + 'partages');
     else if (cible === SUPPRESSIONS) r = await api(CHEMIN + 'corbeille');
     else if (nouvelleVue === 'colonnes') {

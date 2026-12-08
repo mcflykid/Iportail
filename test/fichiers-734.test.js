@@ -1,7 +1,7 @@
 // Fichiers (#734) : conflits à l'envoi, recherche dans les sous-dossiers et étiquettes. Arborescence fictive, liens compris.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, symlink, rm, realpath } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, symlink, rm, realpath, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -204,4 +204,12 @@ test('routes : envoi avec conflit, recherche et étiquette exigent session, orig
   assert.equal((await requete('prive/fichiers/reglages', { methode: 'POST', corps, csrf: session.csrf })).statut, 200);
   assert.equal((await requete('prive/fichiers/reglages')).donnees.etiquettes.Dossier, 'orange');
   assert.equal((await requete('prive/fichiers/recherche?q=x', { methode: 'POST', corps: {}, csrf: session.csrf })).statut, 405);
+});
+
+test('récents : les fichiers du volume du plus récent au plus ancien, sans dossiers ni liens', async (t) => {
+  const { f, racine } = await prepare(t);
+  await utimes(join(racine, 'Albums', 'carte-albums.txt'), new Date('2020-01-01'), new Date('2020-01-01'));
+  const { resultats } = await f.chercher('', '', { recents: true });
+  assert.deepEqual(resultats.map((r) => r.type), ['fichier', 'fichier', 'fichier']);
+  assert.equal(resultats.at(-1).chemin, 'Albums/carte-albums.txt');
 });

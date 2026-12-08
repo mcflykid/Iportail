@@ -22,7 +22,7 @@ const MAX_ENTREES_QUOTA = 200_000, MAX_PROFONDEUR_QUOTA = 64, DUREE_MESURE_QUOTA
 const MAX_FAVORIS = 30, MAX_STYLES = 300, MAX_ETIQUETTES = 2000;
 // Recherche dans les sous-dossiers : bornes par défaut (résultats, profondeur, dossiers parcourus, entrées lues, durée).
 const LIMITES_RECHERCHE = Object.freeze({ resultats: 200, profondeur: 12, dossiers: 5000, entrees: 100_000, dureeMs: 5000 });
-const MAX_REQUETE = 100;
+const MAX_REQUETE = 100, MAX_RECENTS = 40;
 // Conflit à l'envoi : refuser (défaut), remplacer le fichier existant ou garder les deux (nom numéroté).
 const CONFLITS = Object.freeze(['refuser', 'remplacer', 'garder']);
 const MAX_ELEMENTS = 3000, MAX_COPIE = 20000, MAX_TEXTE = 512 * 1024;
@@ -658,15 +658,17 @@ export function creerFichiers({ racine, dossierDonnees, coffre, journal = () => 
   // de lien, identités contrôlées) ; seuls les vrais dossiers sont empilés, donc un lien ne mène jamais hors du volume.
   // Bornes : résultats, profondeur, dossiers, entrées lues, durée ; annulable par le signal reçu. Un dossier illisible est ignoré.
   const normaliserRecherche = (texte) => texte.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr');
-  async function chercher(rel, requete, { signal: signalExterne, fermeture, limites } = {}) {
+  // `recents` : même parcours borné, sans requête ; ne garde que les fichiers modifiés le plus récemment.
+  async function chercher(rel, requete, { signal: signalExterne, fermeture, limites, recents = false } = {}) {
     const annulation = new AbortController();
     fermeture?.(() => annulation.abort());
     const signal = signalExterne ?? annulation.signal;
-    if (typeof requete !== 'string' || !requete.trim() || requete.length > MAX_REQUETE || /[\u0000-\u001f\u007f]/.test(requete)) throw erreur(400, 'Recherche invalide.');
+    if (!recents && (typeof requete !== 'string' || !requete.trim() || requete.length > MAX_REQUETE || /[\u0000-\u001f\u007f]/.test(requete))) throw erreur(400, 'Recherche invalide.');
     const lim = { ...LIMITES_RECHERCHE, ...limites };
     const racineRecherche = segments(rel).join('/');
     await existant(racineRecherche);
-    const motif = normaliserRecherche(requete.trim());
+    const motif = recents ? '' : normaliserRecherche(requete.trim());
+    const parDate = (a, b) => b.modifie - a.modifie;
     const debut = Date.now(), resultats = [], file = [{ rel: racineRecherche, profondeur: 0 }];
     let tronque = null, dossiers = 0, entrees = 0;
     const arret = () => (signal?.aborted ? 'annule' : Date.now() - debut > lim.dureeMs ? 'duree' : null);
@@ -685,16 +687,17 @@ export function creerFichiers({ racine, dossierDonnees, coffre, journal = () => 
           if (!estDossier && !entree.isFile()) continue;       // liens, tubes, sockets : jamais suivis
           const relEntree = joinRel(courant.rel, entree.name);
           if (estDossier && courant.profondeur < lim.profondeur) file.push({ rel: relEntree, profondeur: courant.profondeur + 1 });
-          if (!normaliserRecherche(entree.name).includes(motif)) continue;
+          if ((recents && estDossier) || !normaliserRecherche(entree.name).includes(motif)) continue;
           const infos = await lstat(join(dossier.reel, entree.name)).catch(() => null);
           if (!infos || (!infos.isDirectory() && (!infos.isFile() || infos.nlink !== 1))) continue;
-          if (resultats.length >= lim.resultats) { tronque = 'resultats'; break; }
+          if (!recents && resultats.length >= lim.resultats) { tronque = 'resultats'; break; }
           resultats.push({ nom: entree.name, chemin: relEntree, type: infos.isDirectory() ? 'dossier' : 'fichier',
             taille: infos.isDirectory() ? null : infos.size, modifie: Math.floor(infos.mtimeMs) });
+          if (recents && resultats.length > 4 * MAX_RECENTS) resultats.sort(parDate).length = MAX_RECENTS;
         }
       })();
     }
-    return { resultats, tronque };
+    return { resultats: recents ? resultats.sort(parDate).slice(0, MAX_RECENTS) : resultats, tronque };
   }
 
   // ---- Accès confiné à un dossier PARTAGÉ (utilisé par les liens publics) ----

@@ -1712,7 +1712,7 @@ export function creerApplication(opts = {}) {
         if (req.method === 'GET' && action === 'reglages') return repondreJson(res, 200, await fichiers.lireReglages(), { 'Cache-Control': 'no-store' });
         if (req.method === 'GET' && action === 'partages') return repondreJson(res, 200, { partages: await partages.lister(), urlPublique: urlPubliquePartage }, { 'Cache-Control': 'no-store' });
         if (req.method === 'GET' && action === 'corbeille') return repondreJson(res, 200, await fichiers.listerCorbeille(), { 'Cache-Control': 'no-store' });
-        if (req.method === 'GET' && (action === 'liste' || action === 'recherche')) return repondreJson(res, 200, action === 'liste' ? await fichiers.lister(rel) : await fichiers.chercher(rel, parametres.get('q') ?? '', { fermeture: (annuler) => surFermetureReponse(res, annuler) }), { 'Cache-Control': 'no-store' });
+        if (req.method === 'GET' && ['liste', 'recherche', 'recents'].includes(action)) return repondreJson(res, 200, action === 'liste' ? await fichiers.lister(rel) : await fichiers.chercher(rel, parametres.get('q') ?? '', { recents: action === 'recents', fermeture: (annuler) => surFermetureReponse(res, annuler) }), { 'Cache-Control': 'no-store' });
         if (req.method === 'GET' && action === 'contenu') {
           const f = await fichiers.lire(rel, { telecharger: parametres.get('telecharger') === '1', plage: req.headers.range });
           if (res.destroyed || req.socket.destroyed) return f.flux?.destroy();
