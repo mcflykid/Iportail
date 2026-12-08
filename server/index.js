@@ -122,7 +122,7 @@ export function creerApplication(opts = {}) {
   verifierRangementDemarrage(env, role, dossierDonnees);
   // Comme le registre des modules, le chargement ESM synchrone conserve le contrat de creerApplication.
   const {
-    creerEcouteAnnonces, nomsCameras, creerCamerasPortail, identifiantMaison,
+    creerEcouteAnnonces, nomsCameras, creerCamerasPortail, creerPontHomekit, identifiantMaison,
     etatLumiereActuel, causeLumiere, LIBELLES_CAUSES, creerReglagesAiDot,
     creerSondesServices, creerLecteurSauvegardes, creerInventaireReseau, TYPE_NOTIFICATION_RESEAU,
     creerSondesEcheances, creerSondeVpn, creerSourcesPrivees, creerFreeboxPlayer,
@@ -380,6 +380,9 @@ export function creerApplication(opts = {}) {
   const cameras = coffre && creerCamerasPortail({ env, coffre, cameras: camerasConfigurees, embarquer: camerasEmbarquees,
     envImages: envSources, journal, spectateur: (res) => spectateursCamera.get(res)?.(), creerGo2rtc: opts.creerGo2rtc,
     appelerHttp: opts.appelerHttp, dureeFluxCamera: opts.dureeFluxCamera });
+  // Pont Apple Maison (HomeKit) : désactivé sans HOMEKIT_ADRESSE, jamais en rôle public.
+  const homekit = cameras && camerasEmbarquees ? (opts.creerPontHomekit ?? creerPontHomekit)({ env, coffre, dossierDonnees,
+    cameras: () => cameras.noms(), journal }) : null;
   const noterDiscord = (db, evenement) => supervision.noterDiscord(db, evenement);
   const echeances = coffre && creerEcheances({
     fichier: chemins.supervision,
@@ -962,13 +965,14 @@ export function creerApplication(opts = {}) {
     if (!exceptionVerrou && sessionReelle?.verrouillee) return refuserSessionVerrouillee(res);
     const actualitesSensible = /^\/admin\/api\/prive\/actualites\/(?:vues|import-opml)(?:\/|$)/.test(chemin);
     const actionCoffre = /^\/admin\/api\/prive\/coffre\/(exporter|apercu|importer)$/.exec(chemin)?.[1];
-    if (ecriture && (actualitesSensible || actionCoffre ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
+    const routeHomekit = /^\/admin\/api\/prive\/maison\/homekit(?:\/([a-z][a-z0-9_]{0,23})(?:\/(appairer|revoquer))?)?$/.exec(chemin);
+    if (ecriture && (actualitesSensible || actionCoffre || routeHomekit ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
     if (sansAuth && !connexionLocale(req)) return repondreErreur(res, 403);
     const ouvert = accesLocalSansMotDePasse(req, ecriture);
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
     const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
-    const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|maison\/homekit|reseau|catalogue-apps|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
     if (!exceptionVerrou && sessionReelle) suivreReponsePrivee(req, res, sessionReelle);
@@ -1584,6 +1588,43 @@ export function creerApplication(opts = {}) {
         return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' });
       } catch { return repondreErreur(res, 503); }
     }
+    // Apple Maison : lecture et interrupteur par caméra ; le code d'appairage et la révocation exigent le mot de passe.
+    if (routeHomekit) {
+      if (!modules.has('maison')) return repondreErreur(res, 404);
+      if (!sessionReelle) return repondreErreur(res, 401);
+      const entetes = { 'Cache-Control': 'no-store' };
+      const [, nom, action] = routeHomekit;
+      if (!nom && req.method === 'GET') {
+        if (!homekit) return repondreJson(res, 200, { disponible: false, cameras: [] }, entetes);
+        try { return repondreJson(res, 200, { disponible: true, ...(await homekit.etat()) }, entetes); }
+        catch { return repondreErreur(res, 503); }
+      }
+      if (!nom || req.method !== 'POST') return repondreErreur(res, 405);
+      if (!homekit) return repondreErreur(res, 404);
+      const corps = await lireJson(req, 4096);
+      try {
+        if (!action) {
+          await homekit.activer(nom, corps?.actif);
+          return repondreJson(res, 200, { disponible: true, ...(await homekit.etat()) }, entetes);
+        }
+        const cleLimite = 'r:' + ip;
+        if (!limiteurConnexion.verifier(cleLimite).ok) return repondreErreur(res, 429);
+        const ok = await surCalcul(res, () => auth.verifierMotDePasse(corps?.motDePasse));
+        if (ok === undefined || res.writableEnded) return;
+        if (!ok) {
+          limiteurConnexion.echec(cleLimite);
+          return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }, entetes);
+        }
+        if (action === 'revoquer') {
+          await homekit.revoquer(nom);
+          journal('[homekit] « ' + nom + ' » retirée de tous les appareils Apple depuis ' + ipComplete);
+          return repondreJson(res, 200, { disponible: true, ...(await homekit.etat()) }, entetes);
+        }
+        const appairage = await homekit.ouvrirAppairage(nom);
+        journal('[homekit] Code d’ajout de « ' + nom + ' » affiché depuis ' + ipComplete);
+        return repondreJson(res, 200, appairage, entetes);
+      } catch (e) { return repondreErreur(res, [400, 404, 409].includes(e?.statut) ? e.statut : 503); }
+    }
     if (chemin === '/admin/api/prive/maison/energie' && req.method === 'GET') {
       const source = privees.energieMaison;
       const tarifKwh = stockage.lire().reglages.maison?.tarifKwh ?? null;
@@ -2162,6 +2203,13 @@ export function creerApplication(opts = {}) {
   }
   const admin = role === 'public' ? null : creer(true);
   const publique = role === 'prive' ? null : creer(false);
+  // L'adresse LAN réservée à HomeKit (macvlan) ne sert jamais le portail : toute connexion web qui y arrive est coupée.
+  const adresseHomekit = env.HOMEKIT_ADRESSE?.trim();
+  if (adresseHomekit) {
+    for (const serveur of [admin, publique]) serveur?.on('connection', (socket) => {
+      if (socket.localAddress?.replace(/^::ffff:/, '') === adresseHomekit) socket.destroy();
+    });
+  }
   const controlePrechauffage = env.PRECHAUFFAGE_WIDGETS === '1' ? new AbortController() : null;
   if (controlePrechauffage) {
     const ecoute = admin ?? publique;
@@ -2184,6 +2232,7 @@ export function creerApplication(opts = {}) {
       modules.get('atelier3d')?.demarrer?.();
       if (env.NODE_ENV === 'production' && env.DEV !== '1') annoncesLan.demarrer();
       cameras.demarrer();
+      if (modules.has('maison')) void homekit?.demarrer();
       if (modules.has('actualites')) {
         void ouvrirActualites().then(service => { if (admin.listening) service?.moteur.demarrer(); });
       }
@@ -2203,6 +2252,7 @@ export function creerApplication(opts = {}) {
       annoncesLan.arreter();
       connexions.fermer();
       void cameras.arreter().catch(() => journal('[camera] Arrêt du relais indisponible.'));
+      void homekit?.arreter();
       void actualites?.then(service => service?.moteur.arreter());
       if (suivreReseau) reseau.arreter();
       void suiviServices.arreter()?.catch(() => {});
@@ -2233,6 +2283,7 @@ export function creerApplication(opts = {}) {
     await Promise.race([Promise.allSettled([arretSupervision, attendreSources(1_000)]), pause(1_000)]);
     await Promise.allSettled([
       Promise.resolve().then(() => cameras?.arreter?.()).catch(() => journal('[camera] Arrêt du relais indisponible.')),
+      Promise.resolve().then(() => homekit?.arreter()),
       arreterModules(),
     ]);
     await Promise.allSettled(ecoutes.filter(Boolean).map((serveur) => new Promise((resoudre) => serveur.close(() => resoudre()))));

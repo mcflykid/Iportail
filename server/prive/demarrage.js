@@ -2,6 +2,7 @@
 export { creerEcouteAnnonces } from './sources/annonces-lan.js';
 export { nomsCameras } from './sources/camera.js';
 export { cleRtsp, creerCamerasPortail } from './sources/camera-portail.js';
+export { creerPontHomekit } from './sources/homekit.js';
 export { identifiantMaison } from './sources/energie-maison.js';
 export { etatLumiereActuel, causeLumiere, LIBELLES_CAUSES } from './sources/lumieres.js';
 export { creerReglagesAiDot } from './sources/aidot-reglages.js';
