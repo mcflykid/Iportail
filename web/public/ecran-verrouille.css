@@ -29,17 +29,16 @@
 .ev-heure { margin: 0; font-size: clamp(88px, 17vw, 184px); line-height: 1; font-weight: 650; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
 
 .ev-widgets {
-  list-style: none; margin: var(--espace-4) 0 0; padding: 0; width: 100%; display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--espace-3); text-shadow: none;
+  list-style: none; margin: var(--espace-4) 0 0; padding: 0; width: 100%; display: flex;
+  flex-wrap: wrap; justify-content: center; gap: var(--espace-3); text-shadow: none;
 }
 .ev-widgets[hidden] { display: none; }
 .ev-widget {
-  min-width: 0; min-height: 76px; box-sizing: border-box; padding: var(--espace-2) var(--espace-4);
+  width: min(222px, calc(50% - var(--espace-3) / 2)); min-width: 0; min-height: 84px; box-sizing: border-box; padding: var(--espace-2) var(--espace-4);
   display: grid; align-content: center; gap: 2px; border-radius: var(--rayon-widget);
   background: color-mix(in srgb, var(--sur-accent-plein) 18%, transparent);
   -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
 }
-.ev-widget-vide { visibility: hidden; }
 .ev-widget-titre { display: inline-flex; gap: var(--espace-1); align-items: center; font-size: var(--texte-corps); font-weight: 650; font-variant-numeric: tabular-nums; }
 .ev-widget-libelle { font-size: calc(var(--texte-corps) * var(--echelle-titres, .92)); }
 .ev-widget small { font-size: var(--meta-widget); opacity: .92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -73,7 +72,6 @@
 }
 @media (max-width: 760px) {
   .ev-heure { font-size: clamp(72px, 24vw, 120px); }
-  .ev-widgets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* Préférences : verre remplacé par un aplat lisible, pas d'ombre de texte superflue. */
 body:is(.transparence-reduite, .contraste) :is(.ev-widget, .ev-notifs, .ev-ouvrir) {

@@ -60,7 +60,7 @@ try {
   const verrou = (page) => page.locator('#ecran-verrouille[open]');
   async function verifierEcran(page, nom) {
     await verrou(page).waitFor();
-    await page.locator('#ecran-verrouille .ev-widget:not(.ev-widget-vide)').nth(1).waitFor();
+    await page.locator('#ecran-verrouille .ev-widget').nth(1).waitFor();
     await verrou(page).getByText('2 notifications', { exact: true }).waitFor();
     const texte = await verrou(page).innerText();
     assert.match(texte, /Verrouillé/);
@@ -179,16 +179,17 @@ try {
         assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('iportail-verrou-widgets'))),
           ['actualites', 'actualites', 'calendrier', 'horloge', 'meteo']);
         if (!tactile) {
-          const avant = await ev.locator('.ev-widget').nth(2).boundingBox();
           await personnaliser.click();
           await choix.nth(1).selectOption('');
           await ev.getByRole('button', { name: 'Enregistrer' }).click();
-          const horloge = ev.locator('.ev-widget').filter({ hasText: 'Europe/Paris' });
-          await page.waitForFunction(() => {
-            const elements = [...document.querySelectorAll('.ev-widget')];
-            return elements.filter(e => !e.classList.contains('ev-widget-vide')).length === 3;
+          await page.waitForFunction(() => document.querySelectorAll('.ev-widget').length === 3);
+          // La rangée reste centrée sous l'heure : aucune place n'est réservée à un emplacement vide.
+          const ecart = await ev.evaluate((d) => {
+            const cartes = [...d.querySelectorAll('.ev-widget')].map((e) => e.getBoundingClientRect());
+            const h = d.querySelector('.ev-heure').getBoundingClientRect();
+            return Math.abs((cartes[0].left + cartes.at(-1).right) / 2 - (h.left + h.right) / 2);
           });
-          assert.equal((await horloge.boundingBox()).x, avant.x, 'Horloge doit rester au troisième emplacement');
+          assert.ok(ecart <= 2, nom + ` : widgets décentrés de ${ecart} px`);
         }
         if (!tactile) {
           const refuser = (route) => route.fulfill({ status: 503, json: {} });

@@ -235,13 +235,13 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
       icone(ligne), el('span', { classe: ligne === 'horloge' ? 'ev-widget-heure' : null, texte: resumeLigne,
         title: ligne === 'calendrier' || ligne === 'actualites' ? resumeLigne : null }),
     ] : []));
-    vue.widgets.replaceChildren(...cartes.map((id) => {
-      if (!donnees[id]) return el('li', { classe: 'ev-widget ev-widget-vide', 'aria-hidden': 'true' });
+    // Seuls les widgets remplis occupent une place : la rangée reste centrée sous l'heure.
+    vue.widgets.replaceChildren(...cartes.filter((id) => donnees[id]).map((id) => {
       return el('li', { classe: 'ev-widget', 'aria-label': WIDGETS.get(id) },
         el('span', { classe: id === 'actualites' ? 'ev-widget-titre ev-widget-libelle' : 'ev-widget-titre' }, contenu(id)),
         el('small', { texte: donnees[id][1], title: donnees[id][1] }));
     }));
-    vue.widgets.hidden = !cartes.some((id) => donnees[id]);
+    vue.widgets.hidden = !vue.widgets.childElementCount;
   }
 
   function fermerVue() {
