@@ -63,8 +63,8 @@ html body .appstore-entete.barre-fenetre.barre-app { block-size: auto; max-block
 @media (max-width: 640px) {
   .appstore-entete { order: 1; }
   html body .appstore-entete.barre-fenetre.barre-app { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto; grid-auto-rows: auto; column-gap: 8px; row-gap: 4px; padding-block: 4px max(18px, env(safe-area-inset-bottom)); }
-  html body .appstore-entete.barre-fenetre.barre-app:has(.appstore-champ:is(:focus-within, :has(input:not(:placeholder-shown)))) > .barre-app-fin { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; grid-row: 1; }
-  html body .appstore-entete.barre-fenetre.barre-app:has(.appstore-champ:is(:focus-within, :has(input:not(:placeholder-shown)))) > :is(.barre-app-debut, .barre-app-centre) { grid-row: 2; }
+  html body .appstore-entete.barre-fenetre.barre-app:has(.appstore-recherche:is(:focus, :not(:placeholder-shown))) > .barre-app-fin { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; grid-row: 1; }
+  html body .appstore-entete.barre-fenetre.barre-app:has(.appstore-recherche:is(:focus, :not(:placeholder-shown))) > :is(.barre-app-debut, .barre-app-centre) { grid-row: 2; }
   .appstore-champ:is(:focus-within, :has(input:not(:placeholder-shown))) { flex: 1; inline-size: auto; }
   html body .appstore-entete.barre-app > .appstore-rubriques { justify-self: stretch; }
   .appstore-rubriques li { flex: 1; }
