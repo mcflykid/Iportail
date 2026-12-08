@@ -106,8 +106,9 @@ async function recette(navigateur, viewport, hasTouch, colorScheme) {
     await secours.first().waitFor();
     assert.equal(await secours.count(), 8);
     const codeSecours = await secours.first().textContent();
-    const valeursConfidentielles = [cle, codeSecours, motDePasse, ...(amorce ? [code] : [])];
-    assert.ok(journaux.every(message => valeursConfidentielles.every(secret => !message.includes(secret))));
+    assert.ok(journaux.every(message => [cle, codeSecours, motDePasse].every(secret => !message.includes(secret))));
+    // Seul le code d’installation, temporaire, est écrit dans le journal (#646), et sur sa seule ligne dédiée.
+    assert.ok(journaux.every(message => !message.includes(code) || message.includes('Code d’installation : ' + code)));
     await verifierLargeur(page);
     await page.getByRole('button', { name: 'J’ai noté mes codes' })[action]();
     await page.getByRole('link', { name: 'Ouvrir le portail pour se connecter' })[action]();
