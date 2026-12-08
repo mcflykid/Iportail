@@ -177,7 +177,7 @@ try {
             document.querySelector('.ios-detail-contenu .compte-deconnexion').classList.contains('rouge')`), 'sécurité ' + taille + ' : pages privées et déconnexion rouge');
           // Refonte, étape 3b : seules Mentions légales et Crédits restent des sous-pages de Général.
           if (id === 'general') assert.equal(await evaluer(`document.querySelectorAll('.ios-detail-contenu [data-destination] .ios-chevron').length`),2);
-          if (id === 'accueil') assert.ok(await evaluer(`!!document.querySelector('button[aria-pressed=true] svg.ios-coche')`), 'accueil ' + taille + ' : choix coché');
+          if (id === 'accueil') assert.ok(await evaluer(`!!document.querySelector('.ios-placement-accueil [aria-checked=true]')`), 'accueil ' + taille + ' : choix coché');
           await capturer(taille + '-' + id);
         }
         console.log(taille, 'sept rubriques contrôlées');

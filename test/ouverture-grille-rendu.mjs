@@ -14,8 +14,9 @@ const accueil = (await lire('web/public/index.html')).toString().replace('/app/m
   .replace('</head>', '<link rel="stylesheet" href="/admin/app/editeur.css"></head>');
 const disposition = {
   version: 3, rev: 1, apps: {}, dossiers: {}, piles: {}, reglages: { accessibilite: {}, multitache: { mode: 'fenetres' } },
-  dock: ['reglages'], widgets: { horloge: { type: 'horloge', label: 'Horloge', config: {} } },
-  pages: [{ id: 'publique', elements: [{ id: 'horloge', type: 'widget', col: 10, lig: 0, w: 2, h: 2 }] }],
+  dock: ['reglages'], // L’horloge n’a plus qu’un format : le redimensionnement se vérifie sur la météo (2 × 2 ou 4 × 2).
+  widgets: { meteo: { type: 'meteo', label: 'Météo', config: { variante: 'actuelle', ville: 'Ville fictive', lat: 48, lon: 2 } } },
+  pages: [{ id: 'publique', elements: [{ id: 'meteo', type: 'widget', col: 8, lig: 0, w: 2, h: 2 }] }],
 };
 const script = `
   import { rendre } from '/app/affichage.js';
@@ -110,15 +111,15 @@ try {
 
   await evaluer('recette.editer()');
   await attendre('document.body.classList.contains("edition")');
-  await evaluer(`document.querySelector('[data-id=horloge]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+  await evaluer(`document.querySelector('.element[data-id=meteo]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
     document.querySelector('[aria-label="Taille du widget"] button:nth-child(2)').click();
     [...document.querySelectorAll('#panneau button')].find(b => b.textContent === 'Appliquer').click()`);
   await attendre('!document.querySelector("#panneau[open]")');
   await evaluer(`for (let i = 0; i < 12; i++) {
-    document.querySelector('[data-id=horloge]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, cancelable: true }));
+    document.querySelector('.element[data-id=meteo]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, cancelable: true }));
   }
-  document.querySelector('#barre button[aria-label="Ajouter"]').click()`);
-  assert.equal(await evaluer('document.querySelector("[data-id=horloge]").style.gridRowStart'), '13');
+  [...document.querySelectorAll('#barre button')].find(b => b.textContent.trim() === 'Ajouter un widget').click()`);
+  assert.equal(await evaluer('document.querySelector(".element[data-id=meteo]").style.gridRowStart'), '13');
   await evaluer(`document.querySelector('.galerie-ligne[aria-label^="Horloge"]').click();
     [...document.querySelectorAll('#panneau button')].find(b => b.textContent === 'Ajouter le widget').click();
     document.querySelector('#panneau button[aria-label=Fermer]').click()`);
@@ -127,8 +128,8 @@ try {
   await attendre('Boolean(window.enregistrement)');
   const elements = await evaluer('window.enregistrement.pages[0].elements');
   assert.equal(elements.length, 2);
-  const horloge = elements.find((it) => it.id === 'horloge');
-  assert.deepEqual([horloge.lig, horloge.w, horloge.h], [12, 4, 2]);
+  const meteo = elements.find((it) => it.id === 'meteo');
+  assert.deepEqual([meteo.lig, meteo.w, meteo.h], [12, 4, 2]);
   console.log('Recette Chromium 90 réussie.');
 } finally {
   await chrome?.fermer();

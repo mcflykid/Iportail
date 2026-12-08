@@ -60,6 +60,8 @@ try {
             await ctx.addCookies([{ name: nomCookie, value: valeurCookie, url: origine }]);
             await ctx.route('**/*', route => route.request().url().startsWith(origine + '/') ? route.continue() : route.abort());
             const page = await ctx.newPage();
+            await page.addLocatorHandler(page.locator('dialog.nouveautes-feuille[open]'),
+              (feuille) => feuille.getByRole('button', { name: 'J’ai vu' }).click());
             page.setDefaultTimeout(9500);
             await page.clock.setFixedTime(new Date('2026-12-01T04:30:00Z'));
             await page.goto(origine);

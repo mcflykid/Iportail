@@ -38,6 +38,7 @@ try {
   await writeFile(join(dossier, 'recette.js'), `
     import { base, demandes, donnees } from './reponses.js';
     import '/admin/app/atelier.js';
+    import { viderSourcesPrivees } from '/app/rafraichissement.js';
     const resultat = document.querySelector('#recette');
     const verifier = (condition, message) => { if (!condition) throw Error(message); };
     const stabiliser = () => new Promise((resolve) => setTimeout(resolve, 60));
@@ -47,32 +48,35 @@ try {
       await stabiliser();
       for (const sombre of [false, true]) {
         if (document.body.classList.contains('sombre') !== sombre) theme().click();
-        verifier(cadres().length === 3, 'formats 4×2, 4×4 et 4×6');
+        verifier(cadres().length === 2, 'formats 4×2 et 4×4');
         for (const [i, carte] of cadres().entries()) {
           const contexte = (sombre ? 'sombre' : 'clair') + ' · format ' + i;
           const tuiles = [...carte.querySelectorAll('.lumiere')];
           verifier(tuiles.length === 4, contexte + ' · quatre lampes');
           verifier(getComputedStyle(carte.querySelector('.lumieres-nav')).display === 'none', contexte + ' · flèches masquées');
-          const [active, eteinte] = tuiles.map(t => getComputedStyle(t));
+          // Les lampes sont rangées par nom : on les choisit par leur état.
+          const [active, eteinte] = [carte.querySelector('.lumiere.on'), carte.querySelector('.lumiere:not(.on)')].map(t => getComputedStyle(t));
           verifier(active.backgroundColor === 'rgb(255, 242, 205)' && active.color === 'rgb(46, 33, 21)', contexte + ' · lampe chaude et texte sombre');
-          verifier(eteinte.color === 'rgb(247, 247, 250)' && eteinte.backgroundColor.startsWith('rgba('), contexte + ' · lampe éteinte en verre');
+          // Même matière que les autres widgets : texte de la carte sur un voile translucide (docs/DECISIONS.md).
+          verifier(eteinte.color === getComputedStyle(carte).color && (eteinte.backgroundColor.startsWith('rgba(') || eteinte.backgroundColor.includes(' / ')), contexte + ' · lampe éteinte en verre');
           const rects = tuiles.map(t => t.getBoundingClientRect());
-          verifier(new Set(rects.map(r => r.left)).size === (i ? 4 : 2), contexte + ' · colonnes');
-          verifier(new Set(rects.map(r => r.top)).size === (i ? 1 : 2), contexte + ' · rangées');
-          const nom = tuiles[0].querySelector('b');
-          verifier(nom.getBoundingClientRect().height > 1.7 * parseFloat(getComputedStyle(nom).lineHeight), contexte + ' · nom sur deux lignes');
-          verifier(tuiles.map(t => t.querySelector('small').textContent).join('|') === '75 %|Éteinte|Allumée|Éteinte', contexte + ' · états');
+          verifier(new Set(rects.map(r => r.left)).size === 2, contexte + ' · colonnes');
+          verifier(new Set(rects.map(r => r.top)).size === 2, contexte + ' · rangées');
+          verifier(tuiles.every(t => getComputedStyle(t.querySelector('b')).textOverflow === 'ellipsis'), contexte + ' · nom abrégé sur une ligne');
+          verifier(tuiles.map(t => t.querySelector('small').textContent).join('|') === 'Éteinte|Allumée|75 %|Éteinte', contexte + ' · états');
           for (const [j, tuile] of tuiles.entries()) {
             const ico = tuile.querySelector('svg').getBoundingClientRect();
             const b = tuile.querySelector('b').getBoundingClientRect();
             const etat = tuile.querySelector('small').getBoundingClientRect();
-            verifier(ico.left <= b.left && ico.bottom <= b.top + 1 && b.bottom <= etat.top + 1, contexte + ' · empilement');
+            verifier(ico.right <= b.left + 1 && b.bottom <= etat.top + 1, contexte + ' · icône à gauche, nom puis état');
             verifier(etat.bottom <= rects[j].bottom, contexte + ' · état dans la tuile : ' + (etat.bottom - rects[j].bottom));
           }
           verifier(!carte.querySelector('.frise-titre, .lumieres-frise, .lumieres-reglages'), contexte + ' · aucun historique ni réglage');
         }
       }
       donnees.inventaire = [...base, ...base.map(l => ({ ...l, id: l.id + 'bis', nom: l.nom + ' bis' }))];
+      // La lecture précédente est encore en mémoire : on l’oublie pour que le nouvel inventaire soit lu.
+      viderSourcesPrivees();
       const filtre = document.querySelector('#atelier-barre input');
       filtre.dispatchEvent(new Event('input'));
       await stabiliser();
@@ -80,7 +84,7 @@ try {
       const suivant = moyen.querySelector('button[aria-label="Lumières suivantes"]');
       verifier(getComputedStyle(suivant.parentElement).display !== 'none' && !suivant.disabled, 'pagination disponible');
       suivant.click();
-      verifier(moyen.querySelector('.lumiere b').textContent.endsWith(' bis') && suivant.disabled, 'seconde page');
+      verifier(moyen.querySelector('.lumiere b').textContent.startsWith('Lampe de la chambre') && suivant.disabled, 'seconde page');
       verifier(cadres().slice(1).every(c => c.querySelectorAll('.lumiere').length === 8), 'deux rangées dans les grands formats');
       verifier(demandes.every(url => url.endsWith('/prive/lumieres')), 'requêtes limitées à l’état des lampes');
       if (document.body.classList.contains('sombre') !== new URLSearchParams(location.search).has('sombre')) theme().click();
@@ -93,7 +97,7 @@ try {
   const resultat = await verifierDansChromium(CHROMIUM, join(dossier, 'profil'), adresse.href,
     "document.querySelector('#recette')?.textContent");
   assert.equal(resultat, 'OK');
-  console.log('Atelier Lumières · 4×2, 4×4 et 4×6, clair et sombre, deux lignes et pagination.');
+  console.log('Atelier Lumières · 4×2 et 4×4, clair et sombre, deux lignes et pagination.');
 } finally {
   await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

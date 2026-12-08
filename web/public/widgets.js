@@ -169,7 +169,8 @@ function meteo(w, it) {
   noeud.setAttribute('role', 'button'); noeud.setAttribute('tabindex', '0'); noeud.classList.add('cliquable');
   const ouvrir = () => { if (derniere && !document.body.classList.contains('edition')) ouvrirDetailMeteo(derniere, { iconeMeteo, libelle: LIBELLES, ciel, depuis: noeud }); };
   noeud.addEventListener('click', ouvrir);
-  noeud.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ouvrir(); } });
+  // En modification, la touche reste à l’éditeur, qui ouvre les réglages du widget.
+  noeud.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !document.body.classList.contains('edition')) { e.preventDefault(); ouvrir(); } });
   async function maj(lire) {
     try {
       const m = it.apercu ? exempleMeteo(w.config.ville) : await lire();

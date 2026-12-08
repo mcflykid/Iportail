@@ -131,11 +131,13 @@ try {
   for (const section of ['journal', 'notifications']) {
     await reglages.locator(`[data-destination="${section}"]`).click();
     if (section === 'journal') await reglages.locator('.journal-lignes li').first().waitFor();
-    await page.waitForFunction(() => {
-      const contenu = document.querySelector('#reglages .ios-detail-contenu');
+    // Le Journal défile dans sa propre liste ; les autres rubriques font défiler le panneau.
+    const zone = section === 'journal' ? '.journal-defilement' : '.ios-detail-contenu';
+    await page.waitForFunction((selecteur) => {
+      const contenu = document.querySelector('#reglages ' + selecteur);
       return contenu && contenu.scrollHeight > contenu.clientHeight;
-    });
-    assert.ok(await defiler() > 0, section);
+    }, zone);
+    assert.ok(await reglages.locator(zone).evaluate(n => { n.scrollTop = n.scrollHeight; return n.scrollTop; }) > 0, section);
     assert.ok((await mesurer()).atteint, section);
   }
   await reglages.locator('[data-destination="apparence"]').click();

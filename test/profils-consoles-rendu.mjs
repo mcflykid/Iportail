@@ -124,6 +124,8 @@ try {
       });
       try {
         const page = await navigateur.newPage({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce' });
+        await page.addLocatorHandler(page.locator('dialog.nouveautes-feuille[open]'),
+          (feuille) => feuille.getByRole('button', { name: 'J’ai vu' }).click());
         page.setDefaultTimeout(6000);
         const erreurs = [], externes = [];
         page.on('pageerror', (e) => erreurs.push(e.message));
@@ -149,22 +151,24 @@ try {
           const sony = nom === 'playstation';
           const carte = (format) => page.locator('[data-id="' + nom + '-' + format + '"]');
           const petit = carte('petit'), moyen = carte('moyen'), grand = carte('grand');
-          const fond = sony ? (colorScheme === 'dark' ? 'rgb(8, 25, 68)' : 'rgb(10, 36, 93)')
-            : (colorScheme === 'dark' ? 'rgb(11, 16, 10)' : 'rgb(17, 23, 16)');
-          await expect(moyen).toHaveCSS('background-color', fond);
-          await expect(petit.locator('h3')).toHaveText(label);
-          await expect(petit.locator('.console-profil')).toHaveText('PortailDemoHors ligne');
-          await expect(petit.locator('.console-score b')).toHaveText(sony ? '309' : /50\s880/);
+          // Même matière que les autres widgets (docs/DECISIONS.md) : verre clair ou sombre, la marque reste en accents.
+          await expect(moyen).toHaveCSS('background-color', colorScheme === 'dark' ? /^rgba?\(27, 29, 38/ : /^rgba?\(255, 255, 255/);
+          // PlayStation n’existe plus qu’en moyen : les deux autres cartes de la disposition y sont ramenées par le serveur.
+          await expect((sony ? moyen : petit).locator('h3')).toHaveText(label);
+          await expect((sony ? moyen : petit).locator('.console-profil')).toHaveText('PortailDemoHors ligne');
+          await expect((sony ? moyen : petit).locator('.console-score b')).toHaveText(sony ? '309' : /50\s880/);
           await expect(moyen.locator('.console-compteur b')).toHaveText(sony ? ['2', '184', '537', /2\s320/] : ['3', '1', '0']);
           await expect(moyen.locator('time').first()).toHaveText(sony ? /15\/06\/2026.*19:47/ : /21\/11\/2026.*23:21/);
           if (sony) {
             await expect(moyen.locator('progress')).toHaveAttribute('value', '64');
             await expect(moyen.locator('.console-trophee')).toHaveCount(4);
           } else await expect(moyen.locator('.console-infos')).toHaveText('Gold · Game Pass inactif');
-          await expect(grand.locator('.console-liste')).toHaveCount(2);
-          await expect(grand.locator('.console-liste li')).toHaveCount(6);
-          await expect(grand.getByText('Premier podium')).toBeVisible();
-          for (const widget of [petit, moyen, grand]) {
+          // Les trophées et réalisations récents ne tiennent qu’en 4 × 6 : le grand format garde la liste des jeux.
+          if (!sony) {
+            await expect(grand.locator('.console-liste')).toHaveCount(1);
+            await expect(grand.locator('.console-liste li')).toHaveCount(3);
+          }
+          for (const widget of sony ? [moyen] : [petit, moyen, grand]) {
             const dimensions = await widget.evaluate((element) => {
               const bord = element.getBoundingClientRect();
               const debordements = [...element.querySelectorAll('.console-entete, .console-score, .console-compteurs, .console-dates, .console-infos, .console-liste')].filter((n) => {
@@ -185,8 +189,8 @@ try {
             assert.deepEqual(dimensions, { debordements: [], masques: [], chevauchements: [], imagesInvalides: false },
               nom + ' ' + width + ' ' + JSON.stringify(await widget.boundingBox()));
           }
-          await expect.poll(() => grand.locator('.console-miniature').evaluateAll((images) =>
-            images.length >= 4 && images.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
+          if (!sony) await expect.poll(() => grand.locator('.console-miniature').evaluateAll((images) =>
+            images.length >= 3 && images.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
           await page.screenshot({ animations: 'disabled', path: join(images, width + 'x' + height + '-' + colorScheme + '-' + nom + '.png') });
         }
         assert.deepEqual(erreurs, []);
