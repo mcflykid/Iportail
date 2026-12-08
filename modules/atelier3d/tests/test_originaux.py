@@ -106,6 +106,27 @@ class Originaux(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(OSError):
             self.archive.lister(self.cle)
 
+    async def test_projet_piege_est_refuse_avant_lecture_de_son_repertoire(self):
+        def projet(entrees, gcode=True):
+            tampon = io.BytesIO()
+            with ZipFile(tampon, "w") as archive:
+                archive.writestr("[Content_Types].xml", "<Types/>")
+                if gcode:
+                    archive.writestr("Metadata/plate_1.gcode", self.gcode)
+                for numero in range(entrees):
+                    archive.writestr(f"Pieces/{numero}.txt", b"x")
+            return tampon.getvalue()
+
+        valide = projet(0)
+        # Trop d’entrées, absence de G-code, répertoire final tronqué ou suivi d’octets en trop.
+        pieges = {"trop_entrees": projet(2100), "sans_gcode": projet(0, gcode=False),
+                  "tronque": valide[:-10], "octets_en_trop": valide + b"zz"}
+        for nom, contenu in pieges.items():
+            with self.subTest(nom=nom), self.assertRaises(ValueError):
+                await self.deposer(contenu, "Piège.gcode.3mf")
+        self.assertEqual(list((self.prive / "originaux").iterdir()), [])
+        await self.deposer(valide, "Valide.gcode.3mf")
+
     def test_cle_issue_dune_fiche_terminee_et_stable_apres_reconnexion(self):
         suivi = Suivi(None)
         suivi.etat, suivi.selection, suivi.cible = "disponible", "a" * 32, (12, None)
