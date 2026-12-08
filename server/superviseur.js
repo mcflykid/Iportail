@@ -1,6 +1,6 @@
 // Point d’entrée du conteneur. Lancé en root avec les seules capacités SETUID et SETGID (compose.yaml de la version),
 // le superviseur démarre deux enfants sous des comptes distincts :
-// - le proxy Docker (compte 1001), seul à pouvoir ouvrir la socket du moteur, montée dans /docker-moteur ;
+// - le proxy Docker (compte 1001), seul à pouvoir ouvrir la socket du moteur, montée dans /iportail-moteur ;
 // - le portail (compte 1000), qui ne parle au proxy que par la socket filtrée.
 // Il n’ouvre aucun port et ne lit aucune donnée externe. Lancé sous un autre compte (ancienne configuration
 // en 1000:1000), il démarre le portail directement, sans lecture de Docker interne.
@@ -18,7 +18,7 @@ const ARRET_MAX_MS = 10_000;
 const SERVICE_STABLE_MS = 60_000;
 export const delaiRelance = (essais) => Math.min(60_000, 1000 * 2 ** essais);
 
-// Montages du processus : sous un compte sans droit sur /docker-moteur, seule cette table révèle la socket montée.
+// Montages du processus : sous un compte sans droit sur /iportail-moteur, seule cette table révèle la socket montée.
 const socketMontee = (lireMontages) => {
   try { return lireMontages().split('\n').some((ligne) => ligne.split(' ')[4] === SOCKET_MOTEUR); } catch { return false; }
 };
@@ -44,7 +44,7 @@ export const EVENEMENT_PLAN = { active: 'docker_lecture_active', sans_root: 'doc
 // Environnement du proxy : réglages du journal et chemin de sa socket, sans aucun secret du portail.
 const VARIABLES_PROXY = ['PATH', 'NODE_ENV', 'TZ', 'IPORTAIL_LOG_FORMAT', 'IPORTAIL_LOG_COULEUR', 'IPORTAIL_LOG_DETAIL', 'NO_COLOR'];
 const environnementProxy = (env) => ({ ...Object.fromEntries(VARIABLES_PROXY.filter((n) => env[n] !== undefined).map((n) => [n, env[n]])),
-  ROLE: 'prive', DOCKER_PROXY_SOCKET: SOCKET_FILTREE });
+  ROLE: 'prive', DOCKER_MOTEUR_SOCKET: SOCKET_MOTEUR, DOCKER_PROXY_SOCKET: SOCKET_FILTREE });
 
 export function superviser({ plan, env = process.env, journal, lancer = spawn, sortir = (code) => process.exit(code),
   signaux = process, minuteur = setTimeout, annuler = clearTimeout, maintenant = Date.now, executable = process.execPath }) {

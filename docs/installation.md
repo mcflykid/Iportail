@@ -362,12 +362,12 @@ Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans 
 
 ## Lecture de Docker
 
-Le `compose.yaml` publié monte la socket `/var/run/docker.sock` de l’hôte, en lecture seule, dans `/docker-moteur` : l’état, les mesures et les fiches des conteneurs fonctionnent dès `docker compose up -d`, sans réglage. Le journal l’indique au démarrage (`docker_lecture_active`). Si la socket est ailleurs (Docker sans root, par exemple), corrigez la ligne `source` ; pour vous passer de la lecture de Docker, retirez les lignes de ce montage. Le portail fonctionne alors aussi : ses widgets de conteneurs affichent « Lecture de Docker non configurée » avec un lien vers cette section.
+Le `compose.yaml` publié monte la socket `/var/run/docker.sock` de l’hôte, en lecture seule, dans `/iportail-moteur` : l’état, les mesures et les fiches des conteneurs fonctionnent dès `docker compose up -d`, sans réglage. Le journal l’indique au démarrage (`docker_lecture_active`). Si la socket est ailleurs (Docker sans root, par exemple), corrigez la ligne `source` ; pour vous passer de la lecture de Docker, retirez les lignes de ce montage. Le portail fonctionne alors aussi : ses widgets de conteneurs affichent « Lecture de Docker non configurée » avec un lien vers cette section.
 
 **Un seul conteneur, deux comptes.** La socket Docker donne le contrôle total du serveur : qui l’ouvre peut lancer n’importe quel conteneur avec les droits de l’administrateur. Au démarrage, un petit superviseur (`server/superviseur.js`) lance deux processus sous des comptes différents :
 
 - le lecteur de Docker, compte 1001, seul à pouvoir ouvrir la socket du moteur. Il expose une seconde socket, filtrée, qui n’accepte que la liste des conteneurs et des images, des statistiques ponctuelles et une inspection réduite ;
-- le portail, compte 1000, exposé sur le Web, qui ne parle qu’à la socket filtrée. Il ne peut pas traverser le dossier `/docker-moteur` (réservé au groupe du lecteur) et n’a pas le groupe de la socket.
+- le portail, compte 1000, exposé sur le Web, qui ne parle qu’à la socket filtrée. Il ne peut pas traverser le dossier `/iportail-moteur` (réservé au groupe du lecteur) et n’a pas le groupe de la socket.
 
 Le conteneur démarre en root avec deux capacités seulement, `SETUID` et `SETGID`, et `no-new-privileges`. Chaque processus les perd en prenant son compte et vérifie qu’un retour en root est impossible, sinon il s’arrête. Le superviseur n’ouvre aucun port et ne lit aucune donnée externe ; il relance le lecteur s’il tombe, et arrête tout si le portail s’arrête, pour que Docker relance le conteneur. Le système de fichiers est en lecture seule, sauf le volume de données et deux espaces temporaires (`/tmp` et la socket filtrée).
 

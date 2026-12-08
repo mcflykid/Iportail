@@ -54,9 +54,9 @@ COPY outils/verifier-image.mjs outils/etat-prive.mjs /tmp/
 # Les répertoires d'un contexte extrait sous umask 077 doivent rester traversables par le processus.
 RUN node /tmp/verifier-image.mjs /app && rm /tmp/verifier-image.mjs /tmp/etat-prive.mjs \
     && find /app -type d -exec chmod a+rx {} +
-# Lecture de Docker (server/superviseur.js) : la socket du moteur est montée dans /docker-moteur, que seul le groupe 1001
+# Lecture de Docker (server/superviseur.js) : la socket du moteur est montée dans /iportail-moteur, que seul le groupe 1001
 # du proxy peut traverser ; la socket filtrée vit dans /run/iportail-docker (compte 1001, groupe 1002 partagé avec le portail).
-RUN install -d -o 0 -g 1001 -m 0750 /docker-moteur \
+RUN install -d -o 0 -g 1001 -m 0750 /iportail-moteur \
     && install -d -o 1001 -g 1002 -m 0750 /run/iportail-docker
 
 USER 1000:1000

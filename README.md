@@ -51,7 +51,7 @@ Il faut Docker Engine et Docker Compose 2.24.4 ou plus récent.
          # Lecture de Docker, facultative : retirez ces lignes pour s’en passer.
          - type: bind
            source: /var/run/docker.sock
-           target: /docker-moteur/docker.sock
+           target: /iportail-moteur/docker.sock
            read_only: true
            bind:
              create_host_path: false

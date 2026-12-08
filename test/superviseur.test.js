@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
-import { identitePortail, identiteProxy, prendreIdentite, SOCKET_FILTREE } from '../server/identite.js';
+import { identitePortail, identiteProxy, prendreIdentite, SOCKET_FILTREE, SOCKET_MOTEUR } from '../server/identite.js';
 import { delaiRelance, planifierDocker, superviser } from '../server/superviseur.js';
 
 // Processus fictif : reproduit le noyau, qui retire les capacités dès que root quitte ses trois identifiants.
@@ -63,7 +63,7 @@ test('la lecture de Docker reste facultative et compatible avec les anciennes co
   // Gardien séparé d’une ancienne installation : DOCKER_SOCKET déjà fourni, pas de proxy interne.
   assert.equal(planifierDocker({ env: { DOCKER_SOCKET: '/docker-lecture/proxy.sock' }, uid: 0, lire: socket(998) }).motif, 'externe');
   // user: 1000:1000 forcé : socket montée signalée par la table des montages, lecture désactivée avec avertissement.
-  const montages = (avec) => () => `36 25 0:5 / /donnees rw - ext4 /dev/x rw\n${avec ? '40 25 0:6 /docker.sock /docker-moteur/docker.sock ro - tmpfs tmpfs rw\n' : ''}`;
+  const montages = (avec) => () => `36 25 0:5 / /donnees rw - ext4 /dev/x rw\n${avec ? '40 25 0:6 /docker.sock /iportail-moteur/docker.sock ro - tmpfs tmpfs rw\n' : ''}`;
   assert.equal(planifierDocker({ env: {}, uid: 1000, lireMontages: montages(true) }).motif, 'sans_root');
   assert.equal(planifierDocker({ env: {}, uid: 1000, lireMontages: montages(false) }).motif, 'absente');
 });
@@ -92,6 +92,7 @@ test('le superviseur lance le proxy sous son compte, avec un environnement rédu
   assert.deepEqual(proxy.args.slice(1), ['proxy', '998']);
   assert.equal(proxy.options.env.SECRET_FICTIF, undefined);
   assert.equal(proxy.options.env.DOCKER_PROXY_SOCKET, SOCKET_FILTREE);
+  assert.equal(proxy.options.env.DOCKER_MOTEUR_SOCKET, SOCKET_MOTEUR);
   assert.equal(portail.options.env.DOCKER_SOCKET, SOCKET_FILTREE);
   assert.equal(portail.options.env.SECRET_FICTIF, 'x');
   // Sans socket : le portail seul, sans DOCKER_SOCKET.

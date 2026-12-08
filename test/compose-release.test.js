@@ -86,7 +86,7 @@ test('le conteneur unique garde le durcissement et ne monte la socket du moteur 
     /^    cap_add:\n      - SETUID\n      - SETGID\n    security_opt:$/m,
     /^    security_opt:\n      - no-new-privileges:true$/m, /^    restart: unless-stopped$/m,
     /^      - \/run\/iportail-docker:size=1m,uid=1001,gid=1002,mode=0750$/m,
-    /^      - type: bind\n        source: \/var\/run\/docker\.sock\n        target: \/docker-moteur\/docker\.sock\n        read_only: true\n        bind:\n          create_host_path: false$/m,
+    /^      - type: bind\n        source: \/var\/run\/docker\.sock\n        target: \/iportail-moteur\/docker\.sock\n        read_only: true\n        bind:\n          create_host_path: false$/m,
   ]) assert.match(publie, ligne);
   assert.doesNotMatch(publie, /^    (privileged|group_add|devices|pid|ipc|network_mode):/m);
   assert.deepEqual(publie.match(/^    cap_add:\n((?: {6}- .+\n)+)/m)?.[1].split('\n').filter(Boolean).map((l) => l.trim()),

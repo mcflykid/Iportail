@@ -36,7 +36,7 @@ assert.ok(superviseur && proxy && portail, 'superviseur, proxy et portail attend
 
 const groupeSocket = statSync(SOCKET_MOTEUR).gid;
 // Première barrière : le dossier de la socket n’est traversable que par le groupe du proxy.
-const dossier = statSync('/docker-moteur');
+const dossier = statSync('/iportail-moteur');
 assert.deepEqual([dossier.uid, dossier.gid, dossier.mode & 0o777], [0, 1001, 0o750]);
 const ids = (s, champ) => s[champ].split(/\s+/).map(Number);
 const groupes = (s) => (s.Groups ? s.Groups.split(/\s+/).filter(Boolean).map(Number) : []);
