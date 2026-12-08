@@ -188,6 +188,8 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
     const session = epingle && candidates.length === 1 ? candidates[0] : memeSortie.length === 1 ? memeSortie[0]
       : !epingle && !vpn?.ip ? candidates[0] ?? null : null;
     const appareilSuivi = epingle ?? session?.appareil ?? null;
+    // Comment la session suivie a été choisie, pour l’expliquer sous « Avancé ».
+    const choixAppareil = !session ? null : epingle ? 'epingle' : memeSortie.length === 1 ? 'sortie' : 'premiere';
     const projeter = ({ adresses: ips, ...donnees }) => ({
       ...donnees, adressesDisponibles: Object.values(ips).some(Boolean), ...(adresses && { adresses: ips }),
     });
@@ -205,7 +207,7 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
       serveur: session?.serveur ?? null, pays: session?.pays ?? null, depuis: session?.depuis ?? null,
     };
     return {
-      gluetun, appareilSuivi,
+      gluetun, appareilSuivi, choixAppareil,
       sessionSuivie: session ? { ...projeter(session), releve: compteCourant.releve } : null,
       compte: compteCourant?.compte ?? { etat: cleCourante.presente ? 'indisponible' : 'non-configure' },
       sessions: sessions.filter(autre => autre !== session).map(projeter),

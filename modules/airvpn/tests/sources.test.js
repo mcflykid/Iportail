@@ -56,6 +56,7 @@ test('la collecte projette les données de lecture et applique un cache commun',
   assert.deepEqual(donnees.sessions, []);
   assert.equal(donnees.sessionSuivie.appareil, 'Routeur Exemple');
   assert.equal(donnees.appareilSuivi, 'Routeur Exemple');
+  assert.equal(donnees.choixAppareil, 'sortie');
   assert.equal(donnees.sessionSuivie.ville, 'Ville de test');
   assert.equal(donnees.sessionSuivie.debitEnvoi, 20000);
   assert.equal(donnees.sessionSuivie.debitReception, 15000);
@@ -145,11 +146,13 @@ test('un appareil épinglé est comparé sans distinction de casse et n’a pas 
   appareil = 'tablette exemple';
   const autre = await lire();
   assert.equal(autre.sessionSuivie.appareil, 'Tablette Exemple');
+  assert.equal(autre.choixAppareil, 'epingle');
   assert.equal(autre.sessions[0].appareil, 'Routeur Exemple');
   appareil = 'inconnu';
   const absent = await lire();
   assert.equal(absent.sessionSuivie, null);
   assert.equal(absent.appareilSuivi, 'inconnu');
+  assert.equal(absent.choixAppareil, null);
 });
 
 test('Gluetun peut remplacer son champ port historique par une liste', async () => {
