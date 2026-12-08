@@ -132,6 +132,10 @@ html body .barre-app .barre-app-fermer {
   background: var(--remplissage); color: var(--texte-principal); font: inherit; font-size: 1.375rem; line-height: 1; cursor: pointer;
 }
 html body .barre-app .barre-app-fermer:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-/* Téléphone : si d’autres commandes occupent déjà le début, on sort par la barre d’accueil et le titre reste centré. */
-@media (max-width: 600px) { html body .barre-app .barre-app-fermer:not(:only-child) { display: none; } }
+/* Barre étroite (téléphone ou petite fenêtre) : si d’autres commandes visibles accompagnent la croix, elle s’efface pour que
+   le titre reste entier (on sort par la barre d’accueil ou les commandes de la fenêtre). */
+html body .barre-fenetre.barre-app { container: barre-app / inline-size; }
+@container barre-app (max-width: 600px) {
+  html body .barre-app .barre-app-fermer:is(:has(~ :not([hidden])), :not([hidden]) ~ *) { display: none; }
+}
 html body .app-plein-ecran .barre-app :is(.airvpn-fermer, .appstore-fermer, .freebox-fermer, .synology-fermer) { display: inline-grid; }
