@@ -11,6 +11,12 @@ const RELATIF = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' });
 const FILTRES = [['tous', 'Aujourd’hui'], ['non-lus', 'Non lus'], ['favoris', 'Favoris']];
 const bouton = (texte, onclick, attributs = {}) => el('button', { type: 'button', texte, onclick, ...attributs });
 
+function signer(noeud, signe, texte) {
+  noeud.title = texte;
+  noeud.replaceChildren(el('span', { classe: 'actualites-signe', 'aria-hidden': 'true', texte: signe }),
+    el('span', { classe: 'actualites-texte', texte }));
+}
+
 function age(date) {
   const minutes = Math.round((date.getTime() - Date.now()) / 60_000);
   if (Math.abs(minutes) < 60) return RELATIF.format(minutes, 'minute');
@@ -302,6 +308,7 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
       lecteur.replaceChildren();
       barreRecherche.hidden = false;
       liste.hidden = false;
+      ouvrirNav.hidden = false;
     }
     if (!retour) {
       afficherListe();
@@ -450,6 +457,12 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
       lien ? el('a', { href: lien, target: '_blank', rel: 'noopener noreferrer', texte: 'Ouvrir l’original ↗' }) : null,
       ...[[-1, '‹', 'Article précédent (K)'], [1, '›', 'Article suivant (J)']].map(([sens, signe, nom]) => bouton(signe,
         () => lireVoisin(sens), { classe: 'actualites-voisin', 'aria-label': nom.slice(0, -4), title: nom, 'data-voisin': sens })));
+    const lu = actions.querySelector('[data-action="lu"]');
+    if (lu) signer(lu, a.lu ? '●' : '○', lu.textContent);
+    const favori = actions.querySelector('[data-action="favori"]');
+    if (favori) signer(favori, a.favori ? '★' : '☆', 'Favori');
+    const original = actions.querySelector('a');
+    if (original) signer(original, '↗', 'Ouvrir l’original');
     const photo = image(a, { lecteur: true });
     const activeAvant = lecteur.contains(document.activeElement) ? document.activeElement.dataset.action : null;
     lecteur.replaceChildren(actions, ...(photo ? [el('div', { classe: 'actualites-photo' }, photo)] : []), meta(a), h,
@@ -513,6 +526,8 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
         if (!depuisLecteur) { positionListe = positionAvantChargement; parcouru = false; }
         clearTimeout(delaiRecherche);
         vue = 'lecteur';
+        // « Retour » suffit pendant la lecture : « Rubriques » ferait doublon.
+        ouvrirNav.hidden = true;
         barreRecherche.hidden = true;
         liste.hidden = true;
         lecteur.hidden = false;
@@ -533,7 +548,8 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
       if (!r.ok) return;
       a.lu = true;
       // Seul le libellé change : redessiner le lecteur ferait perdre le focus de lecture.
-      if (courant === a) lecteur.querySelector('[data-action="lu"]')?.replaceChildren('Marquer non lu');
+      const commande = courant === a && lecteur.querySelector('[data-action="lu"]');
+      if (commande) signer(commande, '●', 'Marquer non lu');
       void actualiserPastilleActualites(autorise);
     }, () => {});
     marquage = ecriture;
@@ -555,6 +571,7 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     if (!active(numero)) return;
     navigation(false, false);
     vue = 'suivi';
+    ouvrirNav.hidden = false;
     clearTimeout(delaiRecherche);
     barreRecherche.hidden = true;
     dessinerFiltres();
