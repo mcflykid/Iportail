@@ -76,7 +76,7 @@ def resume_historique(ligne):
     depart, _, minutes, _ = dates_et_duree(ligne)
     return {
         "nom": next((v.strip()[:300] for cle in ("task_name", "gcode_name", "model")
-                     if isinstance(v := ligne.get(cle), str) and v.strip()), "Impression"),
+                     if isinstance(v := ligne.get(cle), str) and any(c.isalnum() for c in v)), "Impression sans nom"),
         "etat": _ETATS.get(chiffre(ligne.get("print_status"))),
         "depart": date_iso(depart), "minutes": minutes,
     }

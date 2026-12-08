@@ -2,6 +2,9 @@ export const TAILLE_PAGE = 20;
 export const PLAGES_HISTORIQUE = [20, 100, 200];
 export const PLAGE_PAR_DEFAUT = 100;
 
+// Une fiche sans nom se distingue par sa date, ajoutée au titre plutôt qu’au seul nom accessible.
+export const titreImpression = (nom, contexte) => nom === 'Impression sans nom' ? [nom + contexte, ''] : [nom, contexte];
+
 const normaliser = valeur => valeur.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr').trim();
 
 export async function rechercherHistorique({ texte, etat, plage }, lirePage, signal) {

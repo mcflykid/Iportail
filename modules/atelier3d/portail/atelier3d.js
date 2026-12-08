@@ -21,7 +21,7 @@ import { creerVisionneuseCamera } from './visionneuse-camera.js';
 import { creerCatalogueFilaments } from './filaments.js';
 import { FAMILLES_CONSIGNE, consignePossible, libelleValeur, limiteConsigne, modeChauffe, valeurChauffe, valeurOption } from './consignes.js';
 import { PROFILS_ACE } from './profils-ace.js';
-import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
+import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE, titreImpression } from './historique.js';
 import { complementNonLus, creerNotificationsAnycubic } from './notifications-anycubic.js';
 
 const ACTIONS_CAMERA = { 'ouvrir-camera': 'Démarrage caméra', 'fermer-camera': 'Arrêt caméra' };
@@ -1639,14 +1639,15 @@ export function ouvrirApp({ source, autorise }) {
 
   function afficherImpressions(impressions) {
     liste.replaceChildren(...impressions.map(impression => {
-      const { nom, etat, depart, minutes, reference } = impression;
+      const { etat, depart, minutes, reference } = impression;
       const date = depart && new Date(depart);
-      const contexte = date && Number.isFinite(date.getTime()) ? ' du ' + HEURE.format(date) : '';
+      const [nom, contexte] = titreImpression(impression.nom,
+        date && Number.isFinite(date.getTime()) ? ' du ' + HEURE.format(date) : '');
       const fiche = typeof reference === 'string' && /^[a-f0-9]{32}$/.test(reference)
         ? el('button', { type: 'button', classe: 'atelier3d-ouvrir-fiche', texte: nom, 'aria-haspopup': 'dialog',
           'aria-label': 'Ouvrir la fiche de ' + nom + contexte, title: nom,
         }) : el('strong', { texte: nom, title: nom });
-      if (fiche.tagName === 'BUTTON') fiche.addEventListener('click', () => void ouvrirDetail(impression, fiche));
+      if (fiche.tagName === 'BUTTON') fiche.addEventListener('click', () => void ouvrirDetail({ ...impression, nom }, fiche));
       return el('li', { classe: 'atelier3d-carte' },
         fiche,
         el('span', { 'data-etat': etat, texte: IMPRESSIONS[etat] ?? 'État non renseigné' }),
