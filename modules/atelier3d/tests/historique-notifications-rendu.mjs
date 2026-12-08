@@ -88,7 +88,7 @@ try {
         const historique = page.getByRole('button', { name: 'Historique', exact: true });
         // L’actualisation de l’état se fait depuis le Résumé ; le retour dans l’Historique relit la vue affichée.
         const actualiserEtat = async () => {
-          await page.getByRole('button', { name: 'Résumé', exact: true }).click();
+          await page.getByRole('button', { name: 'Maintenant', exact: true }).click();
           const reponse = page.waitForResponse(r => r.url().endsWith('/atelier3d/etat'));
           await page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true }).click();
           await reponse;

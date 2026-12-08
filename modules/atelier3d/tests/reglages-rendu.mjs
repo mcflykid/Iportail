@@ -815,7 +815,7 @@ try {
         await vueCloud.getByRole('link', { name: 'Télécharger <Plateau>.gcode' }).waitFor();
         assert.equal(await vueCloud.getByRole('button', { name: 'Envoyer un fichier', exact: true }).isVisible(), false);
         assert.equal(await vueCloud.getByRole('button', { name: 'Gérer <Plateau>.gcode' }).isVisible(), false);
-        await activer(page.getByRole('button', { name: 'Résumé', exact: true }));
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));
         await activer(page.getByRole('button', { name: 'Historique', exact: true }));
         await activer(page.getByRole('button', { name: /Ouvrir la fiche de Pièce d’essai/ }));
         const ficheLectureSeule = page.getByRole('dialog', { name: 'Pièce d’essai.gcode' });

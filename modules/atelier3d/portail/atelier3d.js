@@ -399,7 +399,7 @@ export function ouvrirApp({ source, autorise }) {
   const boutonReglages = el('button', { type: 'button', texte: 'Réglages', 'aria-controls': 'atelier3d-reglages' });
   const boutonHistorique = el('button', { type: 'button', texte: 'Historique', 'aria-controls': 'atelier3d-historique' });
   const boutonFichiers = el('button', { type: 'button', texte: 'Fichiers', 'aria-controls': 'atelier3d-fichiers' });
-  const retourSuivi = el('button', { type: 'button', texte: 'Résumé', 'aria-controls': 'atelier3d-suivi', 'aria-pressed': 'true' });
+  const retourSuivi = el('button', { type: 'button', texte: 'Maintenant', 'aria-controls': 'atelier3d-suivi', 'aria-pressed': 'true' });
   // Barre d’app commune (#431), variante à contrôle segmenté comme le Calendrier : les rubriques au centre, toujours
   // sur une ligne ; « Atelier 3D » reste le nom de la fenêtre pour les lecteurs d’écran.
   const titre = el('h1', { id: 'atelier3d-titre', classe: 'sr-only', texte: 'Atelier 3D' });
@@ -732,7 +732,7 @@ export function ouvrirApp({ source, autorise }) {
   ]);
   for (const [bouton] of vues.values()) bouton.setAttribute('aria-pressed', 'false');
   function montrer(vue) {
-    const origine = [...vues].find(([page]) => !page.hidden)?.[1][0] ?? boutonParc;
+    const origine = [...vues].find(([page]) => !page.hidden)?.[1][0] ?? retourSuivi;
     parc.element.hidden = vue !== parc.element;
     reglages.hidden = vue !== reglages;
     historique.hidden = vue !== historique;
@@ -772,7 +772,7 @@ export function ouvrirApp({ source, autorise }) {
       fichiersImprimante.fermer();
     } else afficherSourceFichiers();
     if (vue === suivi) void apercuFile.actualiser(dernier?.imprimante);
-    // Le segment « Résumé » reste visible : il garde le focus.
+    // Le segment « Maintenant » reste visible : il garde le focus.
     (vue !== suivi ? vues.get(vue)[1] : document.activeElement === retourSuivi ? retourSuivi : origine).focus();
   }
   // « Gérer la file » ouvre la file complète dans Fichiers Cloud, où restent l’ordre, le retrait et le lancement.
@@ -1755,6 +1755,9 @@ export function ouvrirApp({ source, autorise }) {
       ...imprimantes.map(({ id, nom }) => el('option', { value: id, texte: nom })));
     choisir.value = resultat?.imprimante ?? '';
     choisir.disabled = ecriture || !imprimantes.length;
+    // « Parc » n’a de sens qu’avec plusieurs imprimantes : seule, la Kobra est déjà dans « Maintenant ».
+    boutonParc.hidden = imprimantes.length < 2;
+    if (boutonParc.hidden && !parc.element.hidden) montrer(suivi);
     renommage.actualiser(resultat);
     reconnecter.hidden = !resultat?.compte_associe;
     dissocier.hidden = Boolean(resultat && !resultat.compte_associe && resultat.connexion?.compte !== 'session_obtenue');
