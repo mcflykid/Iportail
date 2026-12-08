@@ -56,7 +56,7 @@ Consulter Modern Web Guidance avant un changement HTML, CSS ou JavaScript côté
 
 Pour chaque bug confirmé, ouvrir une issue avec une reproduction sur données fictives, le résultat attendu et le test de régression. Fermer l’issue après vérification du correctif dans le dépôt. Avant de supprimer du code supposé orphelin, vérifier les imports dynamiques, les routes publiques et privées ainsi que les usages des widgets.
 
-Lancer la suite Node avant de terminer. Pour un changement de lecteur Python, exécuter aussi ses tests et vérifier les widgets concernés dans le navigateur. Distinguer dans le compte rendu les résultats simulés et les essais sur du matériel réel.
+Lancer `npm run lint` (Biome, code de sortie 0) et la suite Node avant de terminer. Un fichier source ne dépasse pas 1000 lignes (`test/taille-fichiers.test.js`) : découper plutôt que d’agrandir. Les générateurs `outils/nouveau/` créent app, widget et source conformes. Pour un changement de lecteur Python, exécuter aussi ses tests et vérifier les widgets concernés dans le navigateur. Distinguer dans le compte rendu les résultats simulés et les essais sur du matériel réel.
 
 ## Sécurité
 

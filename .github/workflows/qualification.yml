@@ -25,6 +25,10 @@ jobs:
         run: |
           git diff --check HEAD^ HEAD
           node outils/verifier-publication.mjs
+      - name: Linter JavaScript
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run lint
       - name: Tests Python du lecteur PlayStation
         run: python3 -B -m unittest discover -s test -p 'test_*.py'
       - uses: ./.github/actions/navigateurs
