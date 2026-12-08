@@ -173,8 +173,10 @@ try {
   // Cycle réel de la santé des conteneurs dans le navigateur : la plus longue des deux bornes partagées.
   const cadenceSante = Math.max(minimumSource('/admin/api/prive/conteneurs-resume'), CADENCES.rapide);
   let derniereLectureSante = 0;
+  const datesSante = [];
   await page.route('**/admin/api/prive/conteneurs-resume', async route => {
     hits.push('conteneurs-resume');
+    datesSante.push(Date.now());
     derniereLectureSante = Date.now();
     if (resumeDiffere) {
       const { attente, recue, elements: suivants } = resumeDiffere;
@@ -348,16 +350,30 @@ try {
     assert.equal(hits.filter(hit => hit === 'conteneurs-resume').length, 1,
       'les changements de taille réutilisent le relevé récent');
     // Balayage rapide des quatre formats, aller-retour : toujours la même lecture partagée, jamais de rafale.
-    const lecturesAvantBalayage = hits.length;
-    for (const taille of ['Petit', 'Moyen', 'Grand', 'Énorme', 'Grand', 'Moyen', 'Petit']) {
-      await panneau.getByRole('button', { name: taille, exact: true }).click();
-    }
-    await panneau.locator('.galerie-slide[aria-hidden="false"][aria-label*="· Petit ·"] .galerie-widget-apercu')
-      .getByText('13 / 13', { exact: true }).waitFor();
-    // Une lecture tardive de l’inventaire ou d’un groupe déjà quitté (machine lente) n’est pas un effet du balayage :
-    // seule la source de Santé des conteneurs compte ici.
-    assert.deepEqual(hits.slice(lecturesAvantBalayage).filter(hit => hit === 'conteneurs-resume'), [],
-      'balayer les formats ne relance aucune lecture de source');
+    const balayer = async (pause = 0) => {
+      const avant = datesSante.length;
+      for (const taille of ['Petit', 'Moyen', 'Grand', 'Énorme', 'Grand', 'Moyen', 'Petit']) {
+        await panneau.getByRole('button', { name: taille, exact: true }).click();
+        if (pause) await page.waitForTimeout(pause);
+      }
+      await panneau.locator('.galerie-slide[aria-hidden="false"][aria-label*="· Petit ·"] .galerie-widget-apercu')
+        .getByText('13 / 13', { exact: true }).waitFor();
+      // Le relevé partagé expire à la cadence de la source : sur une machine lente, une lecture pendant le balayage est donc
+      // légitime. Ce qui est interdit, c’est une lecture plus rapprochée que la cadence, soit une rafale due aux formats.
+      const lectures = datesSante.slice(avant - 1);
+      return lectures.slice(1).map((date, i) => date - lectures[i]);
+    };
+    const verifierSansRafale = ecarts => {
+      if (ecarts.length) console.log('Relevés pendant le balayage (ms depuis le précédent, cadence ' + cadenceSante + ') :', ecarts);
+      assert.ok(ecarts.every(ecart => ecart >= cadenceSante - 100),
+        `balayer les formats ne relance aucune lecture plus rapprochée que la cadence : ${ecarts}`);
+    };
+    verifierSansRafale(await balayer());
+    // Balayage lent (machine lente) : il dure plus que la cadence, donc le relevé expire et l’aperçu affiché le renouvelle.
+    // Les lectures restent espacées d’au moins une cadence : une par cycle partagé, jamais une par format.
+    const ecartsLent = await balayer(1_800);
+    assert.ok(ecartsLent.length >= 1, 'un balayage plus long que la cadence renouvelle le relevé');
+    verifierSansRafale(ecartsLent);
     // Quitter le groupe pendant qu’un défilement du carrousel est en attente : l’ancienne galerie ne doit pas effacer
     // l’aperçu de la suivante (événement de défilement traité après le changement de groupe, fréquent sur une machine lente).
     await panneau.locator('.galerie-piste').evaluate(piste => {
