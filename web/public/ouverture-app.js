@@ -35,13 +35,18 @@ export function ouvrirAppAnimee(e) {
   ouverture = { panneau, fermer };
   document.body.append(panneau);
   const transition = depuisIcone(tuile, panneau);
-  panneau.addEventListener('click', (clic) => { if (!clic.target.closest('a')) fermer(); }, options);
+  panneau.addEventListener('click', (clic) => { if (!clic.target.closest('a, button')) fermer(); }, options);
   window.addEventListener('keydown', (touche) => {
     if (touche.key === 'Escape') { touche.preventDefault(); fermer(); }
   }, options);
 
+  // Onglet bloqué : le lien reste à toucher, avec un bouton Fermer visible (revue du 8 décembre 2026 : seul un toucher
+  // dans le vide ou Échap ramenait à l’accueil, sans que rien ne l’indique).
   function proposerLien() {
-    panneau.append(el('a', { href, target: '_blank', rel: 'noopener noreferrer', texte: 'Ouvrir ' + ancre.title, onclick: fermer }));
+    panneau.setAttribute('role', 'dialog');
+    panneau.setAttribute('aria-label', 'Ouvrir ' + ancre.title);
+    panneau.append(el('a', { href, target: '_blank', rel: 'noopener noreferrer', texte: 'Ouvrir ' + ancre.title, onclick: fermer }),
+      el('button', { type: 'button', classe: 'zoom-application-fermer', texte: 'Fermer', onclick: fermer }));
     panneau.querySelector('a').focus();
   }
   minuteur = setTimeout(() => {

@@ -643,6 +643,9 @@ body:not(.edition):not(.reduire-animations) .page.defilement-actif > .element {
 .zoom-application.zoom-fermeture { pointer-events: none; }
 .zoom-application img { width: min(28vw, 180px); aspect-ratio: 1; object-fit: contain; }
 .zoom-application a { color: inherit; }
+.zoom-application-fermer { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 20px; min-height: var(--cible-tactile, 44px); padding: 0 18px;
+  border: 0; border-radius: var(--rayon-pilule, 999px); font: inherit; font-weight: 600; color: var(--texte); background: var(--remplissage); cursor: pointer; }
+.zoom-application-fermer:focus-visible { outline: var(--focus-largeur, 3px) solid var(--focus); outline-offset: 2px; }
 
 /* Deux zones de verre : la surface diffuse le fond, le bord supérieur garde un reflet plus fin. */
 body.verre-renforce {
