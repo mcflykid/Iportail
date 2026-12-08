@@ -105,6 +105,8 @@ Quand l’imprimante sélectionnée est en ligne et au repos, **Envoyer et prép
 
 Après le prévol, le dialogue affiche le fichier, l’imprimante et les bobines. Pour lancer, cochez le contrôle du plateau et saisissez `PLATEAU DÉGAGÉ`. Le serveur contrôle la confirmation et revérifie l’état avant l’ordre. Le bouton **Annuler** ferme le dialogue sans envoyer d’ordre.
 
+Le prévol ajoute un avis consultatif lorsque le reste mesuré d’une bobine (pourcentage qualifié de l’ACE 2 Pro, sur une bobine supposée de 1 kg) est inférieur au besoin du fichier, relais compris quand le remplacement automatique est actif. L’avis ne bloque pas le lancement, qui exige toujours la confirmation habituelle. Le contrôle du quota Cloud se fait avant la réservation du dépôt.
+
 ## File d’attente manuelle
 
 Dans **Fichiers Cloud**, ajoutez un G-code à la **File d’attente** de l’imprimante suivie. Chaque compte et imprimante a sa propre file locale, conservée au redémarrage et limitée à 30 fichiers. Utilisez **Monter**, **Descendre** ou **Retirer** pour la modifier. La consultation reste disponible en lecture seule. La modification et le lancement exigent une session administrateur et `ATELIER3D_COMMANDES=1`.
@@ -144,6 +146,10 @@ L’archive accepte jusqu’à 100 Mio par fichier, 12 fichiers par fiche, 2 000
 Si un compte a été remplacé, une imprimante retirée ou des fiches effacées d’Anycubic, leurs originaux peuvent encore occuper le quota. Pour libérer cet espace, téléchargez d’abord les originaux encore accessibles que vous souhaitez conserver dans la nouvelle archive. Arrêtez Iportail et déplacez **le seul répertoire `private/originaux` de l’Atelier 3D** vers un emplacement de sauvegarde privé hors du volume actif. Conservez les permissions du dossier (`0700`) et des fichiers (`0600`). Après redémarrage, la consultation affiche une archive vide qui dispose de tout le quota. Le prochain dépôt recrée le répertoire.
 
 Cette rotation porte sur toute l’archive. La sauvegarde reste isolée du compte actif. Pour la restaurer, arrêtez Iportail, mettez l’éventuelle nouvelle archive de côté et remettez l’ancien dossier à son emplacement. Les fiches et le compte correspondant restent nécessaires pour consulter les originaux restaurés.
+
+## Diagnostic
+
+**Réglages → Ouvrir le diagnostic** est en lecture seule et ne s’adresse jamais à l’imprimante. Il signale une lecture Cloud trop ancienne, un flux MQTT muet ou déconnecté et un écart d’horloge de plus de deux minutes entre les rapports MQTT et le serveur. **Capturer la forme des rapports** enregistre pendant cinq minutes, en mémoire, les noms et les types des champs des rapports MQTT et des réponses Cloud de l’imprimante suivie, sans aucune valeur ni identifiant. Les clés qui ressemblent à un numéro de série sont masquées. La capture reste consultable trente minutes, puis disparaît au redémarrage. Elle sert à qualifier un nouveau micrologiciel sans exposer de données. Le lancement de la capture exige une session réelle, la même origine et le jeton CSRF ; sa lecture reste disponible quand `ATELIER3D_COMMANDES` vaut `0`.
 
 ## Carnet d’entretien
 

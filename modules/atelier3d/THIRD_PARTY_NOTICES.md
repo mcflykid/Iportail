@@ -20,6 +20,8 @@ La lecture des emplacements ACE et du séchage suit les formats décrits dans la
 
 Les dépendances Python installées sont épinglées dans `serveur/requirements.txt` et dans les fichiers `requirements-*.lock`. Les distributions livrent leurs avis de licence dans leurs métadonnées `.dist-info`.
 
+Trois fonctions reprennent le principe de l’ancienne application autonome du même auteur (GPL-3.0-or-later), avec un code réécrit pour Iportail : `serveur/capture_rapports.py` (capture de la forme des rapports, sans valeur ; idée venue de `printer_capture.py` de hass-anycubic_cloud_v3, GPL-3.0), `serveur/constats_diagnostic.py` (constats d’incohérence et écart d’horloge MQTT) et `serveur/manque_filament.py` (avis de manque de filament au prévol). Aucun libellé d’erreur, texte ou donnée d’Anycubic n’y figure.
+
 Anycubic, Kobra, ACE et Agora sont des marques de leurs titulaires. Le lecteur utilise le protocole du constructeur ; Iportail n’est ni affilié à ces sociétés ni présenté comme un service officiel. Aucune ressource d’Anycubic Slicer Next (code, catalogue de profils, traductions, textes ou visuels) n’est redistribuée.
 
 ## SDK vidéo Agora

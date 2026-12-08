@@ -127,6 +127,10 @@ try {
             if ([miniature, ficheCube].includes(url.searchParams.get('ref'))) return route.fulfill({ contentType: 'image/png', body: png });
             return route.fulfill({ status: 404, json: {} });
           }
+          if (action === 'diagnostic') {
+            return route.fulfill({ json: { constats: ['mqtt_muet'], age_cloud_s: 12, flux_mqtt: 'muet', ecart_horloge_s: null,
+              capture: null } });
+          }
           if (action === 'filaments') {
             const ref = url.searchParams.get('ref');
             if (ref === ficheFabricant.id) return route.fulfill({ json: ficheFabricant });
@@ -453,7 +457,9 @@ try {
             preparerCommande = 'lancer';
             return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id,
               fichier: corps.reference === fichierDepose ? 'Bobine fictive.gcode' : '<Plateau>.gcode',
-              bobines: ['ACE 1 · emplacement 1 · PLA'] } });
+              bobines: ['ACE 1 · emplacement 1 · PLA'],
+              alertes: corps.reference === fichierDepose ? [{ code: 'filament_insuffisant', ace: 1, emplacement: 1,
+                restant_g: 100, besoin_g: 125.5, relais: [] }] : [] } });
           }
           if (action === 'commandes/lancer-usb/preparer' || action === 'commandes/reimprimer/preparer') {
             preparerCommande = action.split('/')[1];
@@ -616,6 +622,13 @@ try {
         await reglages.getByRole('button', { name: 'Reconnecter le compte' }).waitFor();
         await choix.selectOption(id);
         await choix.locator('option:checked').filter({ hasText: 'Kobra S1 · 1' }).waitFor({ state: 'attached' });
+
+        await activer(reglages.getByRole('button', { name: 'Ouvrir le diagnostic' }));
+        const diagnostic = page.getByRole('dialog', { name: 'Diagnostic', exact: true });
+        await diagnostic.getByText('Le flux MQTT est silencieux alors qu’une impression est en cours.').waitFor();
+        await diagnostic.getByRole('button', { name: /Capturer la forme des rapports/ }).waitFor();
+        await activer(diagnostic.getByRole('button', { name: 'Terminé' }));
+        await diagnostic.waitFor({ state: 'hidden' });
 
         const ouvrirCarnet = reglages.getByRole('button', { name: 'Ouvrir le carnet' });
         await activer(ouvrirCarnet);
@@ -1141,6 +1154,8 @@ try {
         await choisirGcode();
         await activer(preparerApresEnvoi);
         await lancement.getByText('Bobine fictive.gcode', { exact: true }).waitFor();
+        // L'avis de manque de filament est consultatif : visible, sans bloquer la confirmation.
+        await lancement.getByText(/Reste estimé insuffisant : ACE 1, emplacement 1/).waitFor();
         await activer(lancement.getByText('Le plateau est dégagé et les bobines indiquées sont prêtes.'));
         assert.equal(await lancer.isDisabled(), true);
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsAvant);

@@ -141,6 +141,17 @@ class LancementCloud(unittest.IsolatedAsyncioTestCase):
               patch("lecteur.transmettre_lancement", new_callable=AsyncMock, return_value="incertaine") as envoyer):
             fiche = await suivi.preparer_lancement_cloud("b" * 32)
             self.assertEqual(fiche["fichier"], FICHIER[-1])
+            self.assertEqual(fiche["alertes"], [])
+            # Le reste mesuré de la bobine PLA (emplacement 1) est inférieur au besoin du fichier (10 g) :
+            # l’avis est consultatif, il ne change ni la preuve ni la possibilité de lancer.
+            ligne = {**ACE, "slots": [{**slot, "status": 5, "edit_status": 0, "consumables_percent": 0.5}
+                                      if slot["index"] == 0 else slot for slot in ACE["slots"]]}
+            suivi.releves.noter_ace(1, ligne, "cloud_http", "2026-12-01T10:00:00.000Z")
+            alerte = (await suivi.preparer_lancement_cloud("b" * 32))
+            self.assertEqual(alerte["alertes"], [{"code": "filament_insuffisant", "ace": 2, "emplacement": 1,
+                                                  "restant_g": 5, "besoin_g": 10, "relais": []}])
+            self.assertEqual(alerte["preuve"], fiche["preuve"])
+            suivi.releves.ace.clear()
             ordre = {"action": "lancer", "imprimante": suivi.selection, "reference": "b" * 32,
                      "preuve": fiche["preuve"], "expireA": round(time.time() * 1000) + 59_000}
 
