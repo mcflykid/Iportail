@@ -10,6 +10,7 @@ import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js'
 import { creerEnvoiFichier } from './envoi-fichier.js';
 import { creerEntretien } from './entretien.js';
 import { creerRenommage } from './renommage.js';
+import { creerDiagnostic } from './diagnostic.js';
 import { creerFileAttente } from './file-attente.js';
 import { creerApercuFile } from './apercu-file.js';
 import { creerOriginaux } from './originaux.js';
@@ -700,11 +701,12 @@ export function ouvrirApp({ source, autorise }) {
   const boutonCertificats = el('button', { type: 'button', classe: 'atelier3d-certificats-action',
     texte: RECUPERER_CERTIFICATS });
   const entretien = creerEntretien(() => dernier?.imprimante ?? null, () => visible && autorise());
+  const diagnostic = creerDiagnostic(() => dernier?.imprimante ?? null, () => visible && autorise());
   const renommage = creerRenommage(() => dernier?.imprimante ?? null, () => visible && autorise(), () => void charger());
   const reglages = el('section', { id: 'atelier3d-reglages', 'aria-labelledby': titreReglages.id, hidden: true },
     titreReglages, el('div', { classe: 'atelier3d-reglages-grille' },
       section('Connexion et suivi', connexion, etapesConnexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection,
-        renommage.bouton),
+        renommage.bouton, diagnostic.bouton),
       compte,
       section('Entretien', entretien.bouton),
       section('Dernière actualisation', actualisation, dateLecture, actualiser),
@@ -715,7 +717,7 @@ export function ouvrirApp({ source, autorise }) {
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
   document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue,
-    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue, renommage.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
+    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue, diagnostic.dialogue, renommage.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
 
   document.body.append(confirmationCompte);
 
@@ -743,6 +745,7 @@ export function ouvrirApp({ source, autorise }) {
     if (reglages.hidden) {
       password.value = '';
       entretien.fermer();
+      diagnostic.fermer();
       renommage.fermer();
     }
     if (historique.hidden) {
@@ -1070,7 +1073,11 @@ export function ouvrirApp({ source, autorise }) {
     titreConfirmation.textContent = reimpression ? 'Réimprimer ?' : 'Lancer l’impression ?';
     nomCommande.textContent = dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1';
     resumeLancement.replaceChildren(el('li', { texte: plan.fichier }), el('li', { texte: SOURCES_LANCEMENT[action] }),
-      ...plan.bobines.map(bobine => el('li', { texte: bobine })));
+      ...plan.bobines.map(bobine => el('li', { texte: bobine })),
+      ...(Array.isArray(plan.alertes) ? plan.alertes : []).map(alerte => el('li', { classe: 'atelier3d-alerte-prevol',
+        texte: 'Reste estimé insuffisant : ACE ' + alerte.ace + ', emplacement ' + alerte.emplacement + ', environ ' +
+          nombre(alerte.restant_g, ' g') + ' pour ' + nombre(alerte.besoin_g, ' g') + ' demandés' +
+          (alerte.relais.length ? ' (relais compris)' : '') + '. Estimation sur une bobine de 1 kg ; le lancement reste possible.' })));
     etapeArret.hidden = !saisieRequise;
     saisieAttendue = 'PLATEAU DÉGAGÉ';
     libelleSaisie.textContent = 'Saisissez PLATEAU DÉGAGÉ pour confirmer.';
@@ -1875,6 +1882,7 @@ export function ouvrirApp({ source, autorise }) {
       if (selectionChangee) {
         tendances.fermer();
         entretien.fermer();
+        diagnostic.fermer();
         fermerConsignes();
         fermerDetail();
         reinitialiserRecherche();
@@ -2012,6 +2020,7 @@ export function ouvrirApp({ source, autorise }) {
         if (confirmationCompte.open) confirmationCompte.close('annuler');
         catalogueFilaments.fermer();
         entretien.fermer();
+        diagnostic.fermer();
         renommage.fermer();
         fermerConsignes();
         apercuFichier.fermer();
@@ -2049,7 +2058,9 @@ export function ouvrirApp({ source, autorise }) {
     catalogueFilaments.fermer();
     catalogueFilaments.dialogue.remove();
     entretien.fermer();
+    diagnostic.fermer();
     entretien.dialogue.remove();
+    diagnostic.dialogue.remove();
     renommage.fermer();
     renommage.dialogue.remove();
     for (const { feuille } of Object.values(consignes)) feuille.remove();

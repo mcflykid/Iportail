@@ -428,3 +428,12 @@ Sur un serveur organisé comme [Deployrr](https://github.com/SimpleHomelab/Deplo
 | `docker_amont_socket_montee` | La socket du moteur est encore montée : elle n’est pas utilisée. Activez l’option par `.env` pour retirer son montage. |
 
 **À savoir.** Le portail et le lecteur partagent le réseau du conteneur. Si le portail était compromis, il pourrait interroger le proxy directement, sans le lecteur : c’est pourquoi le proxy doit lui-même refuser les écritures, et pourquoi Iportail le vérifie au démarrage. Un ancien réglage `DOCKER_SOCKET` reste prioritaire : retirez-le pour utiliser l’amont.
+
+### Mises à jour d’images disponibles
+
+Le widget Santé des conteneurs indique les images dont une version plus récente est publiée pour le même tag. Il ne met rien à jour : aucun `pull`, aucun redémarrage, aucune écriture Docker. Le proxy de lecture ne laisse passer que la liste des images, avec leurs empreintes (`RepoDigests`).
+
+- **Registres interrogés** : Docker Hub, `ghcr.io`, `lscr.io` (alias de `ghcr.io`) et `quay.io`, par HTTPS, avec un jeton anonyme. Les autres registres, les registres privés et les erreurs donnent « mise à jour inconnue », sans erreur bloquante. Aucun identifiant de registre n’est lu.
+- **Comparaison** : l’empreinte publiée pour le tag est comparée à celle de l’image locale. Si elles diffèrent, le portail compare le manifeste de l’architecture de l’hôte dans l’index multi-architecture publié et dans l’index local : un changement limité à une autre architecture n’est pas signalé. Les images épinglées par empreinte sont indiquées « épinglées ».
+- **Limites** : deux requêtes en parallèle, 8 secondes par requête, 512 Kio par manifeste, aucune redirection suivie, adresses résolues publiques seulement et connexion à l’adresse vérifiée, TLS vérifié. Résultats gardés 6 heures. Un « 429 » ou un quota Docker Hub presque épuisé suspend le registre concerné au moins une heure.
+- Seul le rôle privé affiche cet état. L’idée vient de [Diun](https://github.com/crazy-max/diun) (licence MIT, CrazyMax).

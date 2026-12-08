@@ -110,6 +110,25 @@ test('le retrait incomplet de la file est signalé sans changer l’accusé Clou
   assert.deepEqual(journal, ['en_cours', 'acceptee']);
 });
 
+test('le prévol transmet les avis de manque de filament sans jamais bloquer ni lancer', async () => {
+  const avis = { code: 'filament_insuffisant', ace: 1, emplacement: 2, restant_g: 100, besoin_g: 125.5, relais: [3] };
+  let alertes = [avis];
+  const transmissions = [];
+  const controle = new ControleCommandes({ actif: true,
+    lireEtat: async () => ({ imprimante, preuve: 'e'.repeat(32), fichier: 'cube.gcode', bobines: ['PLA'], alertes }),
+    noter: async () => {}, transmettre: async ordre => { transmissions.push(ordre); return 'acceptee'; },
+  });
+  assert.deepEqual((await controle.preparer('lancer', session, 'a'.repeat(32))).alertes, [avis]);
+  assert.deepEqual(transmissions, []);
+  // Une liste mal formée, trop longue ou chargée de champs inconnus est ignorée en bloc.
+  for (alertes of [undefined, 'texte', new Array(9).fill(avis), [{ ...avis, nom: 'x' }], [{ ...avis, ace: 5 }],
+    [{ ...avis, code: 'autre' }], [{ ...avis, restant_g: -1 }], [{ ...avis, relais: [1, 2, 3, 4] }], [null]]) {
+    const ticket = await controle.preparer('lancer', session, 'a'.repeat(32));
+    assert.deepEqual(ticket.alertes, []);
+    assert.equal(ticket.fichier, 'cube.gcode');
+  }
+});
+
 test('un changement de tâche pendant la journalisation bloque le départ', async () => {
   const contexte = fixture({ noter: async entree => {
     if (entree.resultat === 'en_cours') contexte.changer({ tache: 8 });

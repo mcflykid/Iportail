@@ -31,3 +31,9 @@ export function statutSante(c) {
   if (c.sante === 'aucune') return 'En cours';
   return libelle(SANTES, c.sante);
 }
+
+// Mise à jour d'image publiée (consultation seule : le portail n'installe rien).
+const MAJ = { disponible: 'Mise à jour disponible', 'a-jour': 'À jour', epinglee: 'Image épinglée', inconnu: 'Mise à jour inconnue' };
+export const libelleMaj = (c) => Object.hasOwn(MAJ, c?.maj) ? MAJ[c.maj] : null;
+export const nombreMaj = (elements) => elements.filter((c) => c.maj === 'disponible').length;
+export const resumeMaj = (n) => !(n > 0) ? '' : n + (n > 1 ? ' mises à jour d’images disponibles' : ' mise à jour d’image disponible');
