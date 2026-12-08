@@ -186,7 +186,7 @@ try {
         // La rubrique Réseau n’est plus dans Réglages : elle s’ouvre dans l’app Freebox (carte du réseau).
         await page.evaluate(() => dispatchEvent(new CustomEvent('ouvrir-freebox-reseau')));
         const fenetre = page.locator('.freebox-fenetre[open]');
-        await fenetre.locator('.fbr-branche[data-segment="wifi"] .fbr-appareil').first().waitFor();
+        await fenetre.locator('.fbr-colonne[data-segment="wifi"] .fbr-appareil').first().waitFor();   // la liste est la présentation par défaut
         assert.equal(await fenetre.evaluate(n => getComputedStyle(n).getPropertyValue('--fb-accent').trim()),
           colorScheme === 'dark' ? '#ffabb1' : '#9b3d41');
         const presentation = fenetre.getByRole('group', { name: 'Présentation du réseau' });
@@ -209,14 +209,11 @@ try {
           if (await menu.isVisible()) await menu.selectOption(nom);
           else await page.getByRole('tablist', { name: 'Sections Freebox' }).getByRole('tab', { name: nom }).click();
         };
-        await rubrique('Aperçu');
-        assert.equal(await fenetre.getByRole('tablist', { name: 'Vues Aperçu' }).evaluate(n => getComputedStyle(n).borderTopLeftRadius), '12px');
-        if (!await page.getByRole('tab', { name: 'Ports Ethernet' }).isVisible()) {
-          await page.getByRole('button', { name: 'Vues suivantes' }).click();
-        }
-        await page.getByRole('tab', { name: 'Ports Ethernet' }).click();
-        await capturer('apercu-ports');
-        await rubrique('Réseau');
+        await rubrique('Aperçu');   // l’Aperçu ouvre ses détails par des rangées, avec un retour nommé
+        await fenetre.getByRole('button', { name: /Tous les détails/ }).click();
+        assert.equal(await page.locator('.freebox-retour').evaluate(n => n === document.activeElement), true);
+        await capturer('apercu-details');
+        await rubrique('Appareils');   // ancienne rubrique « Réseau »
         const carte = page.locator('.fbr-carte');
         const ethernet = carte.locator('[data-segment="ethernet"]').filter({ hasText: 'Ethernet Freebox' });
         assert.match(await ethernet.textContent(), /Ports 2 \+ 3 \(agrégation\)/);
