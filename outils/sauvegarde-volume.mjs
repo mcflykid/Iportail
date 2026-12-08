@@ -28,7 +28,7 @@ try {
     ENOSPC: 'Espace insuffisant.',
     IMAGE: 'L’identifiant de l’image ne correspond pas à l’archive.',
     LIMITE: 'Limites de l’outil de sauvegarde dépassées.',
-    SQLITE: 'Impossible de vérifier SQLite. Utilisez Node.js 22.16 ou plus récent.',
+    SQLITE: 'Impossible de vérifier SQLite. Utilisez Node.js 24 ou plus récent.',
     VOLUME: 'Le volume a changé pendant la copie. Arrêtez toutes les écritures et réessayez.',
   };
   console.error(Object.hasOwn(messages, e.code) ? messages[e.code] : 'Stockage inaccessible ou écriture impossible.');

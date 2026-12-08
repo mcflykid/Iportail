@@ -37,7 +37,7 @@ if (!archive || !cle || !IMAGE.test(image) || reste.length) {
       IMAGE: 'L’identifiant de l’image ne correspond pas à l’archive.',
       ORIGINE: 'Choisissez un emplacement temporaire hors du volume d’origine.',
       MONTAGE: 'Montage Fichiers inaccessible. Vérifiez le dossier déclaré et ses droits.',
-      SQLITE: 'Impossible de vérifier SQLite. Utilisez Node.js 22.16 ou plus récent.',
+      SQLITE: 'Impossible de vérifier SQLite. Utilisez Node.js 24 ou plus récent.',
     };
     console.error(Object.hasOwn(messages, e.code) ? messages[e.code] : 'Exercice interrompu. Vérifiez le stockage temporaire et ses droits.');
     process.exitCode = 1;

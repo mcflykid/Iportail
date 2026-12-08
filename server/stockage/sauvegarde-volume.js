@@ -207,7 +207,7 @@ async function preparerBases(volume, entrees, travail, statfs) {
 }
 
 export async function sauvegarderVolume(options) {
-  if (typeof sqlite.backup !== 'function') throw erreur('SQLITE', 'Node.js 22.16 ou plus récent est requis.');
+  if (typeof sqlite.backup !== 'function') throw erreur('SQLITE', 'Node.js 24 ou plus récent est requis.');
   const { volume, archive, cleCoffre, materiel, image } = await cheminsOperation(options);
   const statfs = options.statfs ?? lireStatfs;
   if (await present(archive)) throw erreur('EEXIST', 'Une archive existe déjà à cet emplacement.');
