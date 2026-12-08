@@ -723,9 +723,9 @@ try {
         if (captures) await page.screenshot({
           path: join(captures, `atelier-${width}-${theme}.png`),
         });
-        await page.keyboard.press('Escape');
-        await entretien.waitFor({ state: 'hidden' });
-        assert.equal(await ouvrirCarnet.evaluate(n => n === document.activeElement), true);
+        await page.keyboard.press('Escape');   // #807 : Échap ferme l’app comme les autres, le focus revient à #ouvrir ; rouverte, elle montre « Maintenant ».
+        await page.locator('dialog.atelier3d-fenetre[open]').waitFor({ state: 'detached' });
+        assert.equal(await page.locator('#ouvrir').evaluate(n => n === document.activeElement), true); await activer(page.locator('#ouvrir'));
         const stats = suivi.getByRole('region', { name: 'Statistiques de la Kobra' });
         assert.equal(await suivi.getByRole('progressbar', { name: 'Progression de l’impression' }).getAttribute('value'), '42');
         for (const [libelle, valeur] of [
