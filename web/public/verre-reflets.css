@@ -1,5 +1,7 @@
 /* Reflet « Liquid Glass » commun (Réglages, Atelier 3D, centre de contrôle…).
-   Usage : class="verre-reflet" sur une commande ou un panneau de verre ; « reflet-fort » pour l’intensité forte.
+   Usage : class="verre-reflet" sur une commande ou un panneau de verre ; « reflet-fort » pour l’intensité forte ;
+   « reflet-seul » pour le liseré et l’éclat sans fond ni flou : cartes opaques, contenu d’une colonne qui défile
+   (WebKit peint mal un flou d’arrière-plan dans un conteneur qui défile : colonne laissée vide).
    - Fond : --commande-verre et le flou --verre-commande, avec une priorité nulle (:where) : un composant garde
      son propre fond ou son propre overflow (barre latérale qui défile, par exemple).
    - Liseré : ::before, toujours présent ; éclat : ::after, qui glisse au survol (pointeur fin) et à l’appui.
@@ -8,8 +10,8 @@
      navigateur sans backdrop-filter → aplat opaque ; reflets retirés (jetons.css met --reflet-permis à 0),
      même sur un élément « reflet-fort ».
    L’élément ne doit pas utiliser lui-même ::before ni ::after. */
-:where(.verre-reflet) {
-  position: relative; isolation: isolate; overflow: clip;
+:where(.verre-reflet) { position: relative; isolation: isolate; overflow: clip; }
+:where(.verre-reflet:not(.reflet-seul)) {
   background: var(--commande-verre);
   -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
 }

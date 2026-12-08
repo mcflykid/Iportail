@@ -14,7 +14,8 @@ const page = `<!doctype html><html lang="fr"><meta charset="utf-8"><style>${lire
 <style>${lire('web/public/verre-reflets.css')}</style>
 <body><button id="discret" class="verre-reflet" style="margin:40px;width:200px;height:60px;border:0;border-radius:var(--rayon-pilule)">Retour</button>
 <button id="fort" class="verre-reflet reflet-fort" style="width:200px;height:60px;border:0">Fort</button>
-<nav id="defile" class="verre-reflet" style="overflow:auto;height:40px"><p style="height:200px">Barre latérale</p></nav></body></html>`;
+<nav id="defile" class="verre-reflet" style="overflow:auto;height:40px"><p style="height:200px">Barre latérale</p></nav>
+<main style="overflow:auto;height:80px"><section id="carte" class="verre-reflet reflet-seul" style="background:var(--carte-opaque);height:200px">Groupe opaque</section></main></body></html>`;
 
 // Mesures d’un élément et de ses deux pseudo-éléments.
 const mesurer = (id) => `(() => {
@@ -48,6 +49,11 @@ test('le reflet de verre commun est discret, réglable et se retire avec les pr�
       assert.equal(discret.overflow, 'clip', 'l’éclat reste dans la commande');
       assert.equal((await p.evaluate(mesurer('fort'))).lisere, 1, 'reflet-fort : pleine intensité');
       assert.equal((await p.evaluate(mesurer('defile'))).overflow, 'auto', 'une barre qui défile garde son overflow');
+      // reflet-seul : carte opaque dans une colonne qui défile, liseré sans flou (WebKit vidait la colonne).
+      const carte = await p.evaluate(mesurer('carte'));
+      assert.equal(carte.flou, 'none', 'reflet-seul : pas de flou d’arrière-plan');
+      assert.equal(carte.fond, 'rgb(255, 255, 255)', 'reflet-seul : le fond du composant est gardé');
+      assert.ok(carte.lisere > 0, 'reflet-seul : le liseré reste');
 
       await p.hover('#discret');
       assert.equal((await p.evaluate(mesurer('discret'))).animation, 'verre-eclat', 'l’éclat glisse au survol');
