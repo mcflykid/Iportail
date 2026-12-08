@@ -20,14 +20,14 @@ import { groupe, interrupteur, menuChoix, rangee, segmente } from './composants-
 import { reglagesEcheances } from './echeances-reglages.js';
 import { reglagesNotifications, titreNotification } from './notifications-reglages.js';
 import { ouvrirHistoriqueDepuisReglages } from './navigation-notifications.js';
-import { serviceSansDocker } from '/app/services-modele.js';
+import { entreesReglages } from '/app/entrees-reglages.js';
 import { creerCatalogue, PREFIXE_FICHE, filtrerCatalogue } from './catalogue-apps.js';
 
 const PARENTS = { motdepasse: 'securite', coffre: 'securite', sessions: 'securite', credits: 'general', mentions: 'general', echeances: 'securite', airvpn: 'securite', pages: 'accueil' };
 const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparence: 'Apparence',
   accueil: 'Écran d’accueil et Dock', multitache: 'Multitâche et fenêtres', recherche: 'Recherche',
   journal: 'Journal', notifications: 'Notifications', activite: 'Activité', securite: 'Compte et sécurité', apps: 'Apps',
-  conteneurs: 'Conteneurs', pages: 'Pages',
+  conteneurs: 'Conteneurs', appareils: 'Appareils et services', pages: 'Pages',
   langue: 'Langue et région', reinitialisation: 'Réinitialiser',
   verre: 'Verre', programmation: 'Options d’apparence automatique', informations: 'Informations', credits: 'Crédits', mentions: 'Mentions légales', animation: 'Animation',
   texte: 'Affichage et taille du texte', echeances: 'Accès et échéances', airvpn: 'AirVPN', motdepasse: 'Mot de passe', coffre: 'Coffre et transfert', sessions: 'Sessions actives' };
@@ -35,7 +35,7 @@ const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparenc
 const ANCIENNES_PAGES = { informations: 'general', langue: 'general', reinitialisation: 'general', lisibilite: 'accessibilite', texte: 'accessibilite', animation: 'accessibilite', verre: 'apparence', programmation: 'apparence', dock: 'accueil' };
 const navigationPrincipale = (id) => PARENTS[id] ? navigationPrincipale(PARENTS[id]) : id;
 const MOTS = { general: 'langue région date fuseau réinitialiser', accueil: 'icônes activités lecture Plex taille survol masquer bibliothèque widgets pastilles',
-  accessibilite: 'contraste transparence étiquettes I/O taille texte police gras zoom animation mouvement réduire', informations: 'version conteneurs stockage',
+  accessibilite: 'contraste transparence étiquettes I/O taille texte police gras zoom animation mouvement réduire', informations: 'version conteneurs stockage', appareils: 'Apple TV Freebox Synology Xbox PlayStation imprimante Netgear accès',
   credits: 'licence polices photos DejaVu', mentions: 'confidentialité conditions cookies', multitache: 'fenêtres plein écran double clic',
   recherche: 'Spotlight suggestions recherches récentes',
   journal: 'connexions tentatives visites refus limitations sessions ip navigateur matériel localisation historique', notifications: 'Discord alerte supervision', apparence: 'clair sombre automatique programme horaires soleil verre flou icônes style teinte',
@@ -158,7 +158,8 @@ export function creerFenetre(ctx) {
   let donneesActivite = null, chargementActivite = null, numeroActivite = 0, periodeActivite = 'jour', appareilActivite = null, erreurActivite = false;
   const detailActivite = new Map();
   let informations, informationsLegales, commandes, fondFerme = false;
-  let rechercheConteneur = '', rechercheApps = '', conteneurOuvert = null;
+  const recherches = { conteneurs: '', appareils: '' };
+  let rechercheApps = '', conteneurOuvert = null;
   let attenteConteneur = null, revenirAppDepuisNotification = null;
   let diagnostic, etatsDocker;
   let focusNotificationsApp = false;
@@ -188,7 +189,7 @@ export function creerFenetre(ctx) {
     ['notifications', 'cloche', 'rouge', 3],
     // Compte et sécurité s’ouvre par la carte Administrateur (comme le compte en tête de Réglages Système) :
     // groupe 1, montré seulement dans les résultats de recherche.
-    ['securite', 'cadenas', 'rouge', 1], ['journal', 'liste', 'bleu', 4], ['apps', 'grille', 'violet', 5], ['conteneurs', 'dock', 'bleu', 5],
+    ['securite', 'cadenas', 'rouge', 1], ['journal', 'liste', 'bleu', 4], ['apps', 'grille', 'violet', 5], ['conteneurs', 'dock', 'bleu', 5], ['appareils', 'reseau', 'vert', 5],
   ].map(([id, pict, couleur, groupe]) => ({ id, titre: TITRES[id], pict, couleur, groupe }));
   let appCourante = null;                       // sous-page « Apps » : null (liste), l'identifiant d'une app ou « module:<id> » (fiche du catalogue)
   let retourCatalogue = null;
@@ -240,7 +241,7 @@ export function creerFenetre(ctx) {
   }
   function detailAvecHero(id) {
     const section = SECTIONS.find((s) => s.id === id);
-    const sousPage = PARENTS[id] || (id === 'notifications' && notificationCourante) || (id === 'apps' && appCourante) || (id === 'conteneurs' && conteneurOuvert) || (id === 'activite' && appareilActivite);
+    const sousPage = PARENTS[id] || (id === 'notifications' && notificationCourante) || (id === 'apps' && appCourante) || (Object.hasOwn(recherches, id) && conteneurOuvert) || (id === 'activite' && appareilActivite);
     const hero = section && DESCRIPTIONS[id] && !sousPage
       ? [el('section', { classe: 'ios-hero' }, pictogramme(section.pict, section.couleur), el('h3', { texte: section.titre }), el('p', { texte: DESCRIPTIONS[id] }))] : [];
     return [...hero, ...detail[id]()];
@@ -546,32 +547,6 @@ export function creerFenetre(ctx) {
     prowlarr: 'Prowlarr', sonarr: 'Sonarr', radarr: 'Radarr', seerr: 'Seerr', posterizarr: 'Posterizarr',
     filebrowser: 'File Browser', dockhand: 'Dockhand', nexus: 'Serveur',
   })[id] ?? id ?? '';
-
-  function entreesConteneurs(m) {
-    const docker = new Map(), appareils = [], services = [];
-    for (const [id, w] of Object.entries(m.widgets)) {
-      const c = w.config;
-      if (w.type === 'prive-conteneur' && !serviceSansDocker(c.service)) {
-        if (!docker.has(c.conteneur)) docker.set(c.conteneur, { id, w, nom: c.conteneur, source: c.service, docker: true, suiviDocker: c.conteneur });
-      } else if (w.type === 'prive-appareil' || w.type === 'prive-conteneur') {
-        const source = c.appareil || c.machine || c.service;
-        const suivi = w.type === 'prive-appareil' && c.variante && ['synology', 'freebox'].includes(source) ? 'serveur-' + source : source === 'netgear' ? 'appareil-netgear' : 'service-' + source;
-        appareils.push({ id, w, nom: w.label, source, suivi });
-      } else if (w.type === 'prive-catalogue') {
-        services.push({ id, w, nom: w.label, source: c.service, suivi: 'service-' + c.service, suiviDocker: c.conteneur });
-      }
-    }
-    const tries = (entrees) => entrees.toSorted((a, b) => a.w.label.localeCompare(b.w.label, 'fr', { numeric: true }));
-    // Un appareil n'apparaît qu'une fois (signalé le 26/11/2026 : « 2 fois la Freebox », un widget Débits et un widget Freebox) :
-    // on garde de préférence un widget posé sur une page, puis le premier rencontré. Ses accès sont les mêmes.
-    const places = new Set(m.pages.flatMap((p) => p.elements.filter((e) => e.type === 'widget').map((e) => e.id)));
-    const parSource = new Map();
-    for (const a of appareils) {
-      const deja = parSource.get(a.source);
-      if (!deja || (!places.has(deja.id) && places.has(a.id))) parSource.set(a.source, a);
-    }
-    return [['Conteneurs Docker', tries([...docker.values()])], ['Appareils et hôtes', tries([...parSource.values()])], ['Services du catalogue', tries(services)]];
-  }
 
   function iconeService({ w, source, nom }) {
     const apps = ctx.modele().apps;
@@ -1155,11 +1130,14 @@ export function creerFenetre(ctx) {
         el('div', { classe: 'ios-apps-outils' }, champ, versAppStore, resultats), zone)];
 
     },
-    conteneurs() {
+    appareils() { return this.conteneurs('appareils'); },
+    // Une même page pour les deux listes : seuls les conteneurs portent les propositions Docker, seuls les appareils la détection réseau.
+    conteneurs(section = 'conteneurs') {
+      const estDocker = section === 'conteneurs';
       const m = ctx.modele();
       const statut = el('p', { classe: 'ios-pied', role: 'status' });
       const annoncer = (texte, erreur) => { statut.textContent = texte; statut.classList.toggle('rouge', Boolean(erreur)); };
-      const entree = conteneurOuvert && entreesConteneurs(m).flatMap(([, entrees]) => entrees).find(({ id }) => id === conteneurOuvert);
+      const entree = conteneurOuvert && entreesReglages(m)[section].flatMap(([, entrees]) => entrees).find(({ id }) => id === conteneurOuvert);
       if (entree) {
         const { nom, w, source, docker } = entree;
         const icone = iconeService(entree);
@@ -1211,7 +1189,7 @@ export function creerFenetre(ctx) {
       }
       // Sans lecture de Docker (le serveur répond alors par la démonstration), dire l’étape manquante avec un lien vers le guide.
       const docker = el('div');
-      (etatsDocker ??= api('prive/conteneurs')).then((r) => {
+      if (estDocker) (etatsDocker ??= api('prive/conteneurs')).then((r) => {
         if (!r.ok || r.donnees?.demo !== true || !docker.isConnected) return;
         docker.replaceChildren(groupe('Docker', [el('a', { classe: 'ios-ligne avec-icone lien-guide-docker', href: GUIDE_LECTURE_DOCKER, target: '_blank',
           rel: 'noopener noreferrer', 'aria-label': 'Lecture de Docker non configurée. Voir le guide (nouvel onglet)' },
@@ -1220,9 +1198,11 @@ export function creerFenetre(ctx) {
         el('span', { classe: 'ios-valeur', texte: 'Voir le guide' }))],
         'La lecture passe par un conteneur séparé : Iportail ne reçoit jamais l’accès complet à Docker.'));
       });
-      if (sectionsPriveesVisibles()) api('prive/appareils-detectes').then(r => {
+      if (!estDocker && sectionsPriveesVisibles()) api('prive/appareils-detectes').then(r => {
         if (!r.ok || !materiels.isConnected) return;
-        annonces = r.donnees.appareils || []; dessinerMateriels(rechercheConteneur);
+        annonces = r.donnees.appareils || []; dessinerMateriels(recherches.appareils);
+        // Sans redessiner la liste (le focus y est) : retirer seulement le message « Aucun élément » devenu faux.
+        if (materiels.childElementCount) zone.querySelector(':scope > .ios-pied')?.remove();
       });
       async function chargerSuggestions(source) {
         const r = await api('prive/suggestions-docker');
@@ -1230,7 +1210,7 @@ export function creerFenetre(ctx) {
         suggestionsDocker = r.ok && Array.isArray(r.donnees?.suggestions) ? r.donnees.suggestions : [];
         erreurSuggestions = !r.ok && r.statut !== 404 && r.statut !== 401;
         const actif = zone.contains(document.activeElement) ? document.activeElement.dataset.destination : null;
-        dessiner(rechercheConteneur);
+        dessiner(recherches[section]);
         if (actif) (zone.querySelector(`[data-destination="${CSS.escape(actif)}"]`)
           ?? (source && zone.querySelector('[data-destination^="suggestion-docker-"]')) ?? champ.querySelector('input')).focus();
       }
@@ -1241,7 +1221,7 @@ export function creerFenetre(ctx) {
         if (!zone.isConnected || !sectionsPriveesVisibles()) return;
         decouverte = r.ok && Array.isArray(r.donnees?.propositions) ? r.donnees.propositions : [];
         ignores = r.ok && Number.isSafeInteger(r.donnees?.refuses) ? r.donnees.refuses : 0;
-        dessiner(rechercheConteneur);
+        dessiner(recherches[section]);
         apres?.();
       }
       const actionDecouverte = (action, corps) => api('prive/decouverte-conteneurs/' + action, { method: 'POST', corps });
@@ -1251,7 +1231,7 @@ export function creerFenetre(ctx) {
         annoncer(r.ok ? '« ' + nom + ' » ignoré. Il ne sera plus proposé.' : 'Impossible d’ignorer « ' + nom + ' ».', !r.ok);
         if (!r.ok) return;
         decouverte = decouverte.filter((p) => p.nom !== nom); ignores += 1;
-        dessiner(rechercheConteneur);
+        dessiner(recherches[section]);
         // Le bouton disparaît avec la ligne : le focus passe à la proposition suivante, ou au champ de recherche.
         const boutons = [...zone.querySelectorAll('[data-decouverte-ajouter]')];
         (boutons[Math.min(rang, boutons.length - 1)] ?? champ.querySelector('input')).focus({ preventScroll: true });
@@ -1272,7 +1252,7 @@ export function creerFenetre(ctx) {
             const erreur = groupe ? ctx.ajouterConteneurSuggere(suggestion) : ctx.ajouterConteneurDetecte(id);
             annoncer(erreur || '« ' + nom + ' » ajouté sur une page privée.', erreur);
             if (erreur) return;
-            dessiner(rechercheConteneur);
+            dessiner(recherches[section]);
             const widget = ctx.widgetDuConteneur(id)?.[0];
             const prochaine = widget && zone.querySelector(`[data-destination="conteneur-${CSS.escape(widget)}"]`);
             (prochaine || champ.querySelector('input')).focus({ preventScroll: true });
@@ -1281,9 +1261,9 @@ export function creerFenetre(ctx) {
       }
 
       const dessiner = (valeur) => {
-        rechercheConteneur = valeur;
+        recherches[section] = valeur;
         const pastilles = [];
-        const groupes = entreesConteneurs(ctx.modele());
+        const groupes = entreesReglages(ctx.modele())[section];
         // Une seule liste alphabétique avec l'index A-Z à droite, comme les Apps et l'app Contacts d'iOS (26/11/2026) ;
         // le type (conteneur Docker, appareil, service) reste écrit sous le nom.
         const genres = new Map(groupes.flatMap(([titre, entrees]) => entrees.map((e) => [e, titre])));
@@ -1304,7 +1284,7 @@ export function creerFenetre(ctx) {
         // les « Nouveaux appareils » d'iOS. Home Assistant reste exclu (pas de widget, décision du 25/11/2026).
         const suivis = new Set(Object.values(ctx.modele().widgets).filter((w) =>
           w.type === 'prive-conteneur' || w.type === 'prive-catalogue').map((w) => w.config?.conteneur));
-        const prive = sectionsPriveesVisibles();
+        const prive = estDocker && sectionsPriveesVisibles();
         const etiquetes = new Set(prive ? suggestionsDocker.map(({ id }) => id) : []);
         const suggestions = prive ? suggestionsDocker.filter(({ id, groupe, nom }) =>
           !suivis.has(id) && correspondRecherche(valeur, id, groupe, nom)) : [];
@@ -1333,16 +1313,16 @@ export function creerFenetre(ctx) {
           return ligne({ icone: iconeService({ w: { config: {} }, source: service, nom }), pict: 'dock', couleur: 'gris', titre: nom,
             sousTitre: 'Conteneur sans widget', controle: actions, destination: 'docker-detecte-' + nom });
         }), ...reafficher], detectes.length ? 'Ces conteneurs tournent sur le serveur mais n’ont pas encore de widget. Rien n’est ajouté sans votre accord.' : undefined) : null;
+        if (!estDocker) dessinerMateriels(valeur);
         zone.replaceChildren(...[
-          liste || (!groupeSuggestions && !groupeDetectes ? el('p', { classe: 'ios-pied', texte: 'Aucun élément ne correspond.' }) : null),
+          liste || (!groupeSuggestions && !groupeDetectes && !materiels.childElementCount ? el('p', { classe: 'ios-pied', texte: 'Aucun élément ne correspond.' }) : null),
           groupeSuggestions, groupeDetectes,
         ].filter(Boolean));
-        dessinerMateriels(valeur);
         chargerEtatsConteneurs(pastilles);
       };
-      const champ = rechercheDetail('Rechercher un conteneur', rechercheConteneur, dessiner, zone);
-      dessiner(rechercheConteneur);
-      if (sectionsPriveesVisibles()) { void chargerSuggestions(); void chargerDecouverte(); }
+      const champ = rechercheDetail(estDocker ? 'Rechercher un conteneur' : 'Rechercher un appareil ou un service', recherches[section], dessiner, zone);
+      dessiner(recherches[section]);
+      if (estDocker && sectionsPriveesVisibles()) { void chargerSuggestions(); void chargerDecouverte(); }
       return [docker, champ, resultats, materiels, zone, statut];
     },
     pages() { return [el('div', { classe: 'ios-bloc libre' }, ctx.contenuPages(() => afficher()))]; },
@@ -1602,7 +1582,7 @@ export function creerFenetre(ctx) {
   const titreCourant = () => courante === 'notifications' && notificationCourante ? titreNotification(notificationCourante, infosSupervision) || TITRES.notifications
     : courante === 'activite' && appareilActivite ? detailActivite.get(appareilActivite + ':' + periodeActivite)?.donnees?.nom || 'Appareil'
     : courante === 'apps' && appCourante ? (appCourante.startsWith(PREFIXE_FICHE) ? catalogue.trouver(appCourante.slice(PREFIXE_FICHE.length))?.nom : ctx.modele().apps[appCourante]?.label) || TITRES.apps
-      : courante === 'conteneurs' && conteneurOuvert ? ctx.modele().widgets[conteneurOuvert]?.label || TITRES.conteneurs : TITRES[courante];
+      : Object.hasOwn(recherches, courante) && conteneurOuvert ? ctx.modele().widgets[conteneurOuvert]?.label || TITRES[courante] : TITRES[courante];
   const indexe = SECTIONS.concat(Object.keys(PARENTS).map((id) => {
     const parent = SECTIONS.find((s) => s.id === navigationPrincipale(id));
     return { ...parent, id, titre: TITRES[id], sous: TITRES[PARENTS[id]] };
@@ -1624,7 +1604,7 @@ export function creerFenetre(ctx) {
   function carteAdministrateur() {
     const pagesPrivees = interrupteur(ctx.privees(), (v) => {
       ctx.setPrivees(v);
-      if (sectionPrivee(courante) || courante === 'conteneurs') afficher(); else majListe();
+      if (sectionPrivee(courante) || Object.hasOwn(recherches, courante)) afficher(); else majListe();
       racine.querySelector('.compte-bloc [role="switch"]')?.focus();
     });
     return el('div', { classe: 'compte-bloc' },
@@ -1656,8 +1636,7 @@ export function creerFenetre(ctx) {
     if (id === 'notifications') { infosSupervision = null; numeroChargementSupervision += 1; chargementSupervision = null; }
     if (id === 'general') informations = null;
     if (id !== 'activite') appareilActivite = null;
-    if (id === 'conteneurs') diagnostic = null;
-    if (id === 'conteneurs') etatsDocker = null;
+    if (Object.hasOwn(recherches, id)) diagnostic = etatsDocker = null;
     revenirAppDepuisNotification = null;
     focusNotificationsApp = false;
     courante = id; notificationCourante = notificationParente = null; appCourante = retourFiche = null; conteneurOuvert = null; detailOuvert = true; animerDetail = true; afficher();
@@ -1696,7 +1675,7 @@ export function creerFenetre(ctx) {
       if (!versFiche) retourCatalogue = null;
       return;
     }
-    if (courante === 'conteneurs' && conteneurOuvert) { retourConteneur(); return; }
+    if (Object.hasOwn(recherches, courante) && conteneurOuvert) { retourConteneur(); return; }
     if (courante === 'activite' && appareilActivite) { appareilActivite = null; animerDetail = true; afficher(); return; }
     const parent = parentCourant();
     if (parent) {
@@ -1756,7 +1735,7 @@ export function creerFenetre(ctx) {
       + (courante === 'accessibilite' ? ' ios-accessibilite' : '')
       + (animerDetail ? ' pousse' : '') },
       ...blocsDetail(courante));
-    const sous = Boolean(PARENTS[courante] || courante === 'notifications' && notificationCourante || courante === 'apps' && appCourante || courante === 'conteneurs' && conteneurOuvert || courante === 'activite' && appareilActivite);
+    const sous = Boolean(PARENTS[courante] || courante === 'notifications' && notificationCourante || courante === 'apps' && appCourante || Object.hasOwn(recherches, courante) && conteneurOuvert || courante === 'activite' && appareilActivite);
     const parent = notificationParente ? titreNotification(notificationParente, infosSupervision)
       : revenirAppDepuisNotification ? ctx.modele().apps[revenirAppDepuisNotification]?.label || 'Apps'
       : TITRES[parentCourant()] || (sous ? TITRES[courante] : 'Réglages');
@@ -1841,10 +1820,13 @@ export function creerFenetre(ctx) {
       conteneurOuvert = null;
       if (section === 'conteneurs' && sousPage) {
         const m = ctx.modele(), config = Object.hasOwn(m.widgets, sousPage) ? m.widgets[sousPage].config : null;
-        const entrees = entreesConteneurs(m).flatMap(([, liste]) => liste);
+        const classees = entreesReglages(m);
+        const entrees = Object.values(classees).flat().flatMap(([, liste]) => liste);
         const source = config?.appareil || config?.service || config?.machine;
         conteneurOuvert = (entrees.find(({ id }) => id === sousPage) ||
           (source && entrees.find(entree => entree.source === source)))?.id ?? null;
+        // Les liens « Configurer l’accès » visent « conteneurs » : suivre l’entrée vers sa liste réelle.
+        if (classees.appareils.some(([, liste]) => liste.some(({ id }) => id === conteneurOuvert))) courante = 'appareils';
       }
       detailOuvert = section !== 'general' || pageDemandee; recherche = ''; ouverte = true;
       fondFerme = false; animerOuverture = true; afficher();
