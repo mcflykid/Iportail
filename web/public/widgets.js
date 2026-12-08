@@ -1,5 +1,6 @@
 import { graduations } from './graduations.js';
 import { carteVarianteServeur } from './widgets-serveurs.js';
+import { cielHoraire } from './meteo-heures.js';
 import { lireSource, surveillerSource } from './rafraichissement.js';
 import { CADENCES } from './cadences-sources.js';
 import { infoReleveDepuisDate, marquerReleve } from './releve.js';
@@ -193,7 +194,7 @@ function meteo(w, it) {
       cond.textContent = LIBELLES(m.code);
       temp.textContent = nf.format(enTemperature(m.temperature)) + '°';
       maxmin.textContent = m.max == null || m.min == null ? '' : `Max ${enTemperature(m.max)}° · Min ${enTemperature(m.min)}°`;
-      prevision.replaceChildren(...(m.heures || []).slice(0, it.w >= 6 ? 6 : 4).map((h, i) => el('div', { classe: 'm-heure' }, el('span', { classe: 'm-h', texte: i === 0 ? 'Maint.' : String(h.h).padStart(2, '0') + ' h' }), el('div', { classe: 'm-h-ico' }, iconeMeteo(h.code, h.h >= 7 && h.h < 20)), el('b', { texte: enTemperature(h.temperature) + '°' }))));
+      prevision.replaceChildren(...(m.heures || []).slice(0, it.w >= 6 ? 6 : 4).map((h, i) => el('div', { classe: 'm-heure' }, el('span', { classe: 'm-h', texte: i === 0 ? 'Maint.' : String(h.h).padStart(2, '0') + ' h' }), el('div', { classe: 'm-h-ico' }, iconeMeteo(...cielHoraire(m, h, i))), el('b', { texte: enTemperature(h.temperature) + '°' }))));
       if (joursEl) {
         const jours = (Array.isArray(m.jours) ? m.jours : []).slice(0, 5);
         const bas = jours.length ? Math.min(...jours.map((j) => j.min)) : 0, hautT = jours.length ? Math.max(...jours.map((j) => j.max)) : 1, etendue = Math.max(1, hautT - bas);

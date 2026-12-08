@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { cielHoraire, faitJour } from '../web/public/meteo-heures.js';
 import { chargerInterface } from './charger-interface.mjs';
 
 const { joursAgenda } = await chargerInterface('calendrier', 'calendrier.js');
@@ -22,4 +23,13 @@ test('l’agenda du mois en cours commence aujourd’hui, les autres mois resten
   const decembre = { mois: '2026-12-01', fin: '2027-01-01' };
   assert.deepEqual(joursAgenda(jours, decembre, '2026-12-08'), ['2026-12-08', '2026-12-12']);
   assert.deepEqual(joursAgenda(jours, decembre, '2026-11-20'), ['2026-12-02', '2026-12-08', '2026-12-12']);
+});
+
+test('la météo horaire suit le temps actuel puis le lever et le coucher du soleil', () => {
+  const m = { code: 0, jour: true, details: { lever: '07:45', coucher: '16:55' } };
+  assert.deepEqual(cielHoraire(m, { h: 13, code: 3 }, 0), [0, true]);
+  assert.deepEqual(cielHoraire(m, { h: 7, code: 0 }, 1), [0, false]);
+  assert.deepEqual(cielHoraire(m, { h: 8, code: 0 }, 2), [0, true]);
+  assert.deepEqual(cielHoraire(m, { h: 17, code: 0 }, 3), [0, false]);
+  assert.equal(faitJour(12, undefined, undefined), true);
 });

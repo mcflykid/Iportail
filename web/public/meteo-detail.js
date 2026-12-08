@@ -3,6 +3,7 @@ import { equiperFenetre, restaurerFenetre } from './fenetres.js';
 // puis cartes de détails (ressenti, humidité, vent, UV, soleil, pression). Fermeture par la croix ou Échap.
 // Tout est construit avec createElement/textContent ; les positions des barres passent par le CSSOM (pas de style en ligne).
 import { el, tenirSurUneLigne } from './dom.js';
+import { cielHoraire } from './meteo-heures.js';
 import { temperature as enTemperature } from './region.js';   // Langue et région : °C ou °F
 
 export const texteVigilance = (a) => `Vigilance ${a.niveau} · ${a.phenomene}`;
@@ -102,7 +103,7 @@ export function ouvrirDetailMeteo(m, options) {
   // (colonnes d'au moins 42 px), une seule rangée quand la largeur le permet ; recalculé si la fenêtre change.
   const colonne = (h, i) => el('div', { classe: 'md-heure' },
     el('span', { classe: 'md-h', texte: i === 0 ? 'Maint.' : String(h.h).padStart(2, '0') + ' h' }),
-    el('div', { classe: 'md-ico' }, iconeMeteo(h.code, h.h >= 7 && h.h < 20)),
+    el('div', { classe: 'md-ico' }, iconeMeteo(...cielHoraire(m, h, i))),
     h.pluie ? el('span', { classe: 'md-pluie', texte: h.pluie + ' %' }) : el('span', { classe: 'md-pluie vide', texte: '·' }),
     el('b', { texte: enTemperature(h.temperature) + '°' }));
   const bandeau = el('div', { classe: 'md-heures' });
