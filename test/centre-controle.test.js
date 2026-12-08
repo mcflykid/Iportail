@@ -235,3 +235,10 @@ test('Imprimante 3D : statut, progression et temps restant, sans rien inventer',
   assert.equal(resumeImpression(null).statut, 'Indisponible');
   assert.equal(resumeImpression({ etat: 'compte_absent' }).statut, 'Indisponible');
 });
+
+test('chaque tuile du centre de contrôle prend la taille calculée par l’équilibrage', () => {
+  // Une taille écrite en dur (« cc-1x1 ») annulait l’élargissement et laissait un trou à côté de « Tout éteindre ».
+  const source = lire('web/public/centre-controle.js');
+  assert.doesNotMatch(source, /classe: ['"`]cc-tuile cc-[12]x1/, 'aucune tuile élargissable à taille figée (Réseau et Maison restent 2×2)');
+  assert.match(source, /tuileScene\('eteindre', 'Tout éteindre', 'eteindre', taille\)/);
+});

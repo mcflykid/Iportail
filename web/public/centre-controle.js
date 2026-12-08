@@ -353,9 +353,9 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
     }
 
     // Scènes favorites de l'app Maison (aucune nouvelle capacité côté serveur) : une tuile par scène.
-    function tuileScene(id, nom, dessin) {
+    function tuileScene(id, nom, dessin, taille) {
       const lampes = lampesMaison();
-      return el('button', { type: 'button', classe: 'cc-tuile cc-1x1 cc-scene', 'data-tuile': id, disabled: !lampes,
+      return el('button', { type: 'button', classe: `cc-tuile cc-${taille} cc-scene`, 'data-tuile': id, disabled: !lampes,
         'aria-label': lampes ? `Scène ${nom}` : `Scène ${nom}, indisponible`,
         onclick: () => !occupe && commanderLampes(planScene(id, lampes.filter((l) => !l.groupe && !l.sansCommande)).map(({ lampe, action, valeur }) =>
           ({ lampe, action: action === 'basculer' ? (lampe.etat === 'on' ? 'eteindre' : 'allumer') : action, valeur })), nom) },
@@ -417,8 +417,8 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       const tuiles = grille.tuiles.map(({ cle, taille, ronds }) => {
         if (cle === 'reseau') return tuileReseau(ronds);
         if (cle === 'maison') return tuileMaison();
-        if (cle === 'soiree') return tuileScene('soiree', 'Soirée', 'scene');
-        if (cle === 'eteindre') return tuileScene('eteindre', 'Tout éteindre', 'eteindre');
+        if (cle === 'soiree') return tuileScene('soiree', 'Soirée', 'scene', taille);
+        if (cle === 'eteindre') return tuileScene('eteindre', 'Tout éteindre', 'eteindre', taille);
         if (cle === 'lecture') return tuileLecture(taille);
         if (cle === 'imprimante') return tuileImprimante(taille);
         if (cle === 'theme') {
