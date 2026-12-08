@@ -645,8 +645,7 @@ function conteneurs(w) {
 const nombreMetrique = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1, useGrouping: 'always' });
 const unitesOctets = ['o', 'Ko', 'Mo', 'Go', 'To', 'Po'];
 function formatOctets(o, suffixe = '') {
-  let rang = 0;
-  while (o >= 1000 && rang < unitesOctets.length - 1) { o /= 1000; rang++; }
+  let rang = 0; while (o >= 1000 && rang < unitesOctets.length - 1) { o /= 1000; rang++; }
   return `${nombreMetrique.format(o)} ${unitesOctets[rang]}${suffixe}`;
 }
 
