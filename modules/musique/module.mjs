@@ -31,6 +31,8 @@ export const LIMITES = Object.freeze({
   duree: 60 * 60_000,       // durée maximale d’une réponse
   attente: 15_000,          // délai de premier octet de Plex
   simultanes: 6,            // flux privés ouverts en même temps
+  jaquettes: 4,             // jaquettes demandées à Plex en même temps (privé et public confondus)
+  jaquettesAttente: 32,     // jaquettes en file au-delà : 503 avec « Retry-After », Plex n’est jamais submergé
 });
 export const LIMITES_PUBLIQUES = Object.freeze({
   plage: 2 * 1024 * 1024,   // une réponse publique ne dépasse jamais 2 Mio : la lecture avance par plages successives
@@ -42,12 +44,29 @@ export const LIMITES_PUBLIQUES = Object.freeze({
 });
 
 export function creerModule({ lireAccesPlex, journal = () => {}, transport, resoudre,
-  limites = LIMITES, limitesPubliques = LIMITES_PUBLIQUES } = {}) {
+  limites: limitesDemandees, limitesPubliques = LIMITES_PUBLIQUES } = {}) {
+  // Une borne omise garde sa valeur par défaut : jamais de file sans limite.
+  const limites = { ...LIMITES, ...limitesDemandees };
   const plex = creerClientPlex({ lireAcces: lireAccesPlex, transport, resoudre });
   const prive = plex.creerVue();
   const publique = plex.creerVue({ opaque: true });
   const limiteur = creerLimiteur({ max: limitesPubliques.requetes, fenetreMs: limitesPubliques.fenetre });
   const flux = { prives: 0, publics: 0, parAdresse: new Map() };
+  const jaquettes = { actives: 0, file: [] };
+  // Une jaquette à la fois par place : les suivantes attendent dans une file bornée ; une requête dont le navigateur est
+  // parti pendant l’attente n’est jamais envoyée à Plex.
+  async function avecPlace(res, travail) {
+    if (jaquettes.actives < limites.jaquettes) jaquettes.actives++;
+    else if (jaquettes.file.length >= limites.jaquettesAttente) throw Object.assign(new Error('Jaquettes en attente'), { statut: 503, occupe: true });
+    else await new Promise((suite) => jaquettes.file.push(suite));   // la place est transmise par la jaquette qui se termine
+    try {
+      if (res.destroyed) throw Object.assign(new Error('Navigateur parti'), { statut: 499 });
+      return await travail();
+    } finally {
+      const suivante = jaquettes.file.shift();
+      if (suivante) suivante(); else jaquettes.actives--;
+    }
+  }
   let prochainJournal = 0;
   const signaler = (message) => {
     if (Date.now() < prochainJournal) return;
@@ -147,7 +166,7 @@ export function creerModule({ lireAccesPlex, journal = () => {}, transport, reso
   async function lister(req, res, vue, [, liste, idListe, idImage], entetes) {
     try {
       if (idImage) {
-        const { octets, type } = await vue.image(idImage);
+        const { octets, type } = await avecPlace(res, () => vue.image(idImage));
         res.writeHead(200, { ...ENTETES_IMAGE, 'Content-Type': type, 'Content-Length': octets.length });
         return res.end(req.method === 'HEAD' ? undefined : octets);
       }
@@ -156,6 +175,11 @@ export function creerModule({ lireAccesPlex, journal = () => {}, transport, reso
       const { artistes, tronque } = await vue.artistes();
       return repondreJson(res, 200, { etat: 'pret', artistes, tronque }, entetes);
     } catch (erreur) {
+      if (erreur?.statut === 499) return res.destroy();
+      if (erreur?.occupe) {
+        res.writeHead(503, { ...ENTETES, 'Retry-After': '2', 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end('{"erreur":"Trop de jaquettes en attente"}');
+      }
       const statut = erreur?.statut === 404 ? 404 : 503;
       if (statut === 503) signaler('Bibliothèque Plex indisponible.');
       return repondreErreur(res, statut);

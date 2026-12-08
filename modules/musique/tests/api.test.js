@@ -342,7 +342,7 @@ test('un ancien réglage « écoute publique désactivée » est ignoré sans er
   assert.ok(journal.every((ligne) => !/musique/i.test(ligne) || !/erreur|impossible/i.test(ligne)));
 });
 
-test('sans Plex configuré, le visiteur reçoit 404 sans appel réseau', async (t) => {
+test('sans Plex configuré, le visiteur reçoit 404', async (t) => {
   const { appeler } = await montage(t);
   for (const chemin of ['bibliotheque', 'artistes/' + 'a'.repeat(22), 'images/' + 'a'.repeat(22)]) {
     assert.equal((await appeler(PUB + chemin, { avecSession: false })).status, 404, chemin);
@@ -434,4 +434,32 @@ test('un titre dont Plex omet la bibliothèque reste lisible dans la bibliothèq
   for (const chemin of ['bibliotheque', 'artistes/101', 'albums/201']) assert.equal((await servirDirect(module, API + chemin)).statut, 200);
   const flux = await servirDirect(module, API + 'titres/301/flux', { range: 'bytes=0-99' });
   assert.equal(flux.statut, 206);
+});
+
+test('jaquettes : Plex n’en reçoit que quelques-unes à la fois, la file est bornée et les listes ne sont pas bloquées', async (t) => {
+  const plex = await demarrerPlexFictif({ nombreux: 60, delaiImage: 150 });
+  t.after(plex.arreter);
+  const module = creerModule({ lireAccesPlex: () => ({ url: plex.url, jeton: JETON }),
+    limites: { jaquettes: 3, jaquettesAttente: 20 } });
+  const appeler = await serveurDirect(t, module);
+  const { artistes } = await (await appeler(API + 'bibliotheque')).json();
+  assert.equal(artistes.length, 63);
+  // 60 jaquettes demandées d’un coup : 3 chez Plex à la fois, 20 en file, le reste refusé tout de suite (503, Retry-After).
+  // Sur un poste chargé, quelques places peuvent se libérer pendant la rafale : on vérifie les bornes, pas un compte exact.
+  const reponses = await Promise.all(artistes.slice(0, 60).map((a) => appeler(API + 'images/' + a.id)));
+  const statuts = reponses.map((r) => r.status);
+  assert.ok(statuts.every((s) => s === 200 || s === 503), statuts.join());
+  assert.ok(statuts.filter((s) => s === 200).length >= 23);
+  assert.ok(statuts.filter((s) => s === 503).length > 0, 'la file est bornée');
+  assert.ok(reponses.filter((r) => r.status === 503).every((r) => r.headers.get('retry-after') === '2'));
+  assert.equal(plex.images.maximum, 3);
+  // Pendant qu’une rafale de jaquettes attend, la liste des albums répond sans attendre la fin de la file.
+  let rafaleTerminee = false;
+  const rafale = Promise.all(artistes.slice(0, 20).map((a) => appeler(API + 'images/' + a.id).then((r) => r.arrayBuffer())))
+    .then(() => { rafaleTerminee = true; });
+  const temoin = artistes.find((a) => a.nom === 'Ensemble Témoin');
+  assert.deepEqual(await (await appeler(API + 'artistes/' + temoin.id)).json(), { albums: [] });
+  assert.equal(rafaleTerminee, false, 'albums retardés par les jaquettes');
+  await rafale;
+  assert.equal(plex.images.maximum, 3);
 });

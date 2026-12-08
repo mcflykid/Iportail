@@ -71,8 +71,15 @@ const COULEURS = { 101: [[255, 149, 0], [255, 45, 85]], 102: [[88, 86, 214], [0,
 // options.interrompre : ids dont le premier flux est coupé à mi-chemin.
 // options.tenir : ids dont le flux envoie un premier morceau puis reste ouvert (essais de concurrence).
 // options.sansSection : les métadonnées d’un titre omettent librarySectionID (certaines versions de Plex).
-export async function demarrerPlexFictif({ vide: videInitial = false, interrompre = [], tenir = [], sansSection = false } = {}) {
+// options.nombreux : artistes fictifs supplémentaires, sans album, chacun avec sa jaquette (grandes bibliothèques).
+// options.delaiImage : délai de réponse d’une jaquette, en millisecondes (Plex occupé à réduire les images).
+export async function demarrerPlexFictif({ vide: videInitial = false, interrompre = [], tenir = [], sansSection = false, nombreux = 0, delaiImage = 0 } = {}) {
   let vide = videInitial;
+  // Clés 5000 et suivantes : « Artiste fictif 0001 »… ; aucune ne recoupe les identifiants fixes ci-dessus.
+  const supplementaires = Array.from({ length: nombreux }, (_, i) => ({ ratingKey: String(5000 + i), type: 'artist',
+    title: 'Artiste fictif ' + String(i + 1).padStart(4, '0'), thumb: pochette(5000 + i) }));
+  const tousArtistes = [...ARTISTES, ...supplementaires];
+  const images = { enCours: 0, maximum: 0, total: 0 };
   const requetes = [];
   const sons = new Map();
   const coupes = new Set();
@@ -92,8 +99,9 @@ export async function demarrerPlexFictif({ vide: videInitial = false, interrompr
     }
     if (p === `/library/sections/${SECTION}/all`) {
       const debut = Number(url.searchParams.get('X-Plex-Container-Start') ?? 0);
-      const metadonnees = vide ? [] : ARTISTES.slice(debut);
-      return json(res, { size: metadonnees.length, totalSize: vide ? 0 : ARTISTES.length, librarySectionID: SECTION, Metadata: metadonnees });
+      const taille = Number(url.searchParams.get('X-Plex-Container-Size') ?? tousArtistes.length);
+      const metadonnees = vide ? [] : tousArtistes.slice(debut, debut + taille);
+      return json(res, { size: metadonnees.length, totalSize: vide ? 0 : tousArtistes.length, librarySectionID: SECTION, Metadata: metadonnees });
     }
     if (p === `/library/sections/${SECTION_RESERVEE}/all`) {
       return json(res, { size: 1, totalSize: 1, librarySectionID: SECTION_RESERVEE, Metadata: vide ? [] : ARTISTES_RESERVES });
@@ -102,6 +110,7 @@ export async function demarrerPlexFictif({ vide: videInitial = false, interrompr
     if (m && !vide) {
       if (m[1] === '900') return json(res, { librarySectionID: SECTION_FILMS, Metadata: [] });
       if (ALBUMS[m[1]]) return json(res, { librarySectionID: SECTION_DE(m[1]), Metadata: ALBUMS[m[1]] });
+      if (Number(m[1]) >= 5000 && Number(m[1]) < 5000 + nombreux) return json(res, { librarySectionID: SECTION, Metadata: [] });
       if (TITRES[m[1]]) {
         return json(res, { librarySectionID: SECTION_DE(m[1]), Metadata: TITRES[m[1]].map(([ratingKey, title, index]) => ({ ratingKey, type: 'track', title, index,
           parentIndex: 1, duration: SECONDES * 1000, grandparentTitle: 'Les Lucioles Fictives', thumb: pochette(m[1]) })) });
@@ -116,10 +125,13 @@ export async function demarrerPlexFictif({ vide: videInitial = false, interrompr
     }
     if (p === '/photo/:/transcode') {
       const id = /^\/library\/metadata\/(\d+)\/thumb\/\d+$/.exec(url.searchParams.get('url') ?? '')?.[1];
-      const couleurs = COULEURS[id];
+      const couleurs = COULEURS[id] ?? (Number(id) >= 5000 && Number(id) < 5000 + nombreux ? COULEURS[102] : null);
       if (!couleurs) return res.writeHead(404).end();
       const image = png(64, ...couleurs);
-      return res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': image.length }).end(image);
+      images.total++;
+      images.maximum = Math.max(images.maximum, ++images.enCours);
+      const envoyer = () => { images.enCours--; res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': image.length }).end(image); };
+      return delaiImage ? setTimeout(envoyer, delaiImage) : envoyer();
     }
     m = /^\/library\/parts\/4(\d+)\/1700000000\/file\.wav$/.exec(p);
     if (m && titreParId.has(m[1])) {
@@ -151,6 +163,7 @@ export async function demarrerPlexFictif({ vide: videInitial = false, interrompr
   return {
     url: 'http://127.0.0.1:' + serveur.address().port,
     requetes,
+    images,
     son,
     vider: (valeur) => { vide = valeur; },
     arreter: () => new Promise((fin) => { serveur.closeAllConnections(); serveur.close(fin); }),

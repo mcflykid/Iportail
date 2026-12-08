@@ -14,6 +14,8 @@ import { creerFile, duree, dureeParlee, filtrerArtistes, numero, pluriel } from 
 
 const FEUILLE = '/app/modules/musique/musique.css';
 const ROUTE = 'prive/musique/';
+const JAQUETTES = 4;          // jaquettes demandées en même temps : le reste des connexions sert aux listes et au son
+const DELAI = 15_000;         // une liste qui ne répond pas devient une erreur avec « Réessayer », jamais une attente sans fin
 // Pictogrammes Iportail : un trait de 2 px, bouts arrondis.
 const TRACES = {
   note: ['M9 18V5l12-2v13', 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
@@ -66,11 +68,36 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   document.body.append(dialogue);
 
   const annoncer = (texte) => { statut.textContent = ''; requestAnimationFrame(() => { statut.textContent = texte; }); };
+  // Jaquettes : demandées seulement une fois visibles, et JAQUETTES à la fois au plus. Safari ignore loading="lazy"
+  // dans une liste qui défile : sans cette file, il demandait toute la bibliothèque d’un coup, saturait les connexions du
+  // navigateur et bloquait la lecture des albums derrière des centaines d’images.
+  const enAttente = new Set();
+  let enCours = 0;
+  const lancerJaquettes = () => {
+    for (const img of enAttente) {
+      if (enCours >= JAQUETTES) return;
+      enAttente.delete(img);
+      observateur.unobserve(img);
+      if (!img.isConnected) continue;
+      enCours++;
+      const fin = () => { enCours--; lancerJaquettes(); };
+      img.addEventListener('load', fin, { once: true });
+      img.addEventListener('error', fin, { once: true });
+      img.src = img.dataset.src;
+    }
+  };
+  const observateur = new IntersectionObserver((entrees) => {
+    for (const { target, isIntersecting } of entrees) {
+      if (isIntersecting) enAttente.add(target); else enAttente.delete(target);
+    }
+    lancerJaquettes();
+  });
   const image = (id, present, classe, alt = '') => {
     const repli = el('span', { classe: classe + ' mus-repli', 'aria-hidden': 'true' }, picto('note'));
     if (!present) return repli;
-    const img = el('img', { classe, src: BASE + 'images/' + encodeURIComponent(id), alt, loading: 'lazy', decoding: 'async', width: '160', height: '160' });
+    const img = el('img', { classe, 'data-src': BASE + 'images/' + encodeURIComponent(id), alt, decoding: 'async', width: '160', height: '160' });
     img.addEventListener('error', () => img.replaceWith(repli), { once: true });
+    observateur.observe(img);
     return img;
   };
   // Commandes de liste : flèches haut et bas, Début et Fin déplacent le focus d’une ligne à l’autre.
@@ -98,10 +125,10 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   async function lire(chemin, options) {
     if (!accessible()) { dialogue.close(); return null; }
     let rep;
-    if (prive) rep = await api(ROUTE + chemin, options);
+    if (prive) rep = await api(ROUTE + chemin, { ...options, signal: AbortSignal.timeout(DELAI) });
     else {
       try {
-        const r = await fetch(BASE + chemin, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: AbortSignal.timeout(15_000) });
+        const r = await fetch(BASE + chemin, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: AbortSignal.timeout(DELAI) });
         rep = { ok: r.ok, statut: r.status, donnees: await r.json().catch(() => null) };
       } catch { rep = { ok: false, statut: 0, donnees: null }; }
     }
@@ -437,6 +464,8 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   dialogue.addEventListener('close', () => {
     // Fermeture réelle (la réduction dans le Dock garde la lecture) : le son s’arrête et le flux est libéré.
     revision++;
+    observateur.disconnect();
+    enAttente.clear();
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
