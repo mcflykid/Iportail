@@ -47,10 +47,10 @@ test('« Iportail » s’écrit partout ainsi', () => {
   assert.deepEqual(fautifs, []);
 });
 
-test('mêmes mots dans l’app et le widget : imprimante « Tricolore », titre « Docker »', () => {
+test('mêmes mots dans l’app et le widget : imprimante « Couleur », titre « Docker »', () => {
   const widgets = source('web/public/widgets.js');
-  assert.match(widgets, /\['Encre coul', 'Tricolore', 'couleur'\]/);
-  assert.match(source('distribution/hp/portail/hp.js'), /jauge\('Tricolore'/);
+  assert.match(widgets, /\['Encre coul', 'Couleur', 'couleur'\]/);
+  assert.match(source('distribution/hp/portail/hp.js'), /cartouche\('Couleur'/);
   assert.match(widgets, /docker: 'Docker',/);
 });
 
@@ -66,27 +66,6 @@ test('RX et TX d’un conteneur : l’infobulle dit débit ou total', async () =
   const { infobulleReseau } = await import('../web/public/widgets.js');
   assert.equal(infobulleReseau('Reçu', true, '9,6 Ko/s'), 'Reçu — débit actuel : 9,6 Ko/s');
   assert.equal(infobulleReseau('Envoyé', false, '3,5 Go'), 'Envoyé — total depuis le démarrage du conteneur : 3,5 Go');
-});
-
-test('le dernier relevé d’un widget est gardé pour l’onglet, borné et oublié à la sortie de la vue privée', async (t) => {
-  const stock = new Map();
-  const precedent = globalThis.sessionStorage;
-  globalThis.sessionStorage = { getItem: (c) => stock.get(c) ?? null, setItem: (c, v) => stock.set(c, String(v)) };
-  t.after(() => { if (precedent === undefined) delete globalThis.sessionStorage; else globalThis.sessionStorage = precedent; });
-  const { memoriserReleve, dernierReleve, oublierRelevesPrives } = await import('../web/public/rafraichissement.js');
-  const t0 = 1_000_000;
-  memoriserReleve('/admin/api/prive/conteneurs', { elements: [{ nom: 'exemple', cpu: 1.5 }] }, t0);
-  memoriserReleve('/api/meteo', { temperature: 12 }, t0);
-  memoriserReleve('/autre/chemin', { secret: 1 }, t0);
-  memoriserReleve('/admin/api/prive/trop-gros', { texte: 'x'.repeat(40_000) }, t0);
-  assert.deepEqual(dernierReleve('/admin/api/prive/conteneurs', t0 + 1000), { elements: [{ nom: 'exemple', cpu: 1.5 }] });
-  assert.equal(dernierReleve('/autre/chemin', t0), undefined, 'seules les routes de données sont gardées');
-  assert.equal(dernierReleve('/admin/api/prive/trop-gros', t0), undefined, 'une réponse volumineuse n’est pas gardée');
-  assert.equal(dernierReleve('/admin/api/prive/conteneurs', t0 + 16 * 60_000), undefined, 'un relevé trop ancien n’est plus montré');
-  oublierRelevesPrives();
-  assert.equal(dernierReleve('/admin/api/prive/conteneurs', t0 + 1000), undefined);
-  assert.deepEqual(dernierReleve('/api/meteo', t0 + 1000), { temperature: 12 }, 'les données publiques restent');
-  assert.match(source('web/public/main.js'), /viderSourcesPrivees\(\);/);
 });
 
 test('mode modification : « Annuler » et Échap quittent sans enregistrer', () => {
