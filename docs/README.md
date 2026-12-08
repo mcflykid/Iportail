@@ -15,7 +15,7 @@ Index des documents, classés par thème. Les règles d’architecture, de donn�
 
 - [../SECURITY.md](../SECURITY.md) : signaler une vulnérabilité, versions prises en charge.
 - [journal-connexions.md](journal-connexions.md) : journal des connexions dans Réglages.
-- [csp-cloudflare-issue-80.md](csp-cloudflare-issue-80.md) : passation sur la politique CSP derrière Cloudflare.
+- [csp-cloudflare-issue-80.md](csp-cloudflare-issue-80.md) : la politique CSP derrière Cloudflare.
 
 ## Apps, widgets et réglages
 

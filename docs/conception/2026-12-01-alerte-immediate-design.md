@@ -8,7 +8,7 @@ Le propriétaire veut être prévenu tout de suite, et pas seulement à sa proch
 - des échecs de connexion s’enchaînent ;
 - quelqu’un coupe les alertes de sécurité.
 
-Ce dernier cas est un complément de l’orchestrateur : un intrus ne doit pas pouvoir couper les alertes en silence. Cette PR s’empile sur #532 (journal inaltérable), dont elle réutilise le repère d’appareil et le journal.
+Ce dernier cas complète la demande : un intrus ne doit pas pouvoir couper les alertes en silence. La fonction réutilise, depuis #532 (journal inaltérable), le repère d’appareil et le journal.
 
 ## Décisions
 
