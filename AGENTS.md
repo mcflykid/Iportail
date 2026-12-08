@@ -36,6 +36,16 @@ Ne pas employer `AbortSignal.any` côté serveur : sur Node 22, il retient de la
 
 Écrire des fonctions lisibles et des commentaires en français lorsque le choix mérite une explication. Ajouter un test pour chaque correction reproductible. Vérifier les fichiers indexés avant chaque envoi. Le dossier `test/exemples/` contient les jeux de migration et de démonstration nécessaires aux tests.
 
+## Créer une app, un widget ou une source
+
+Partir des générateurs plutôt que d’une copie à la main : ils posent une base conforme (manifeste valide, jetons du portail, nœuds texte, refus testés), n’écrasent jamais un fichier existant et acceptent `--plan` (rien n’est écrit) et `--racine <dossier>`. Ils affichent les étapes de branchement qui restent à faire.
+
+- `node outils/nouveau/app.mjs <id> [--privee|--publique] [--serveur]` crée `modules/<id>/` : manifeste, interface minimale, test de chargement et de retrait par `MODULES_DESACTIVES` ; `--serveur` ajoute `module.mjs` (route GET en lecture, rappel du contrôle d’écriture du routeur, privé seulement).
+- `node outils/nouveau/widget.mjs <app> <nom>` crée dans une app existante le widget (petit, moyen, grand, états, aide), sa feuille de style et son test de rendu.
+- `node outils/nouveau/source.mjs <nom> [--publique|--locale|--boucle-locale]` crée `server/sources/<nom>.js` et son test de refus (protocole, destination, redirection, délai, taille) sur le transport épinglé de `server/prive/sources/destinations.js`.
+
+`test/generateurs.test.js` lance chaque générateur dans un dossier temporaire et exécute les tests produits ; le dépôt reste inchangé.
+
 ## Interface et vérification
 
 Pour toute nouvelle interface ou refonte, suivre le [canevas du portail de gestion](docs/direction-artistique.md). Le widget résume, l’app donne accès aux détails et aux options avancées. Vérifier les parcours existants et les infobulles.
