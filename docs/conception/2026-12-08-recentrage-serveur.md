@@ -18,6 +18,8 @@ Précision du propriétaire : « nous, on a un portail et on affiche les informa
 - **une app n’existe que pour les fonctions avancées** ou le détail d’un domaine ;
 - **une intégration peut n’avoir que des widgets**, sans app. Le format le permet déjà : `portail/` est facultatif dans un module (voir `AGENTS.md`).
 
+Règle générale du propriétaire : « on cloisonne bien les infos entre les appareils ». **Chaque appareil ou service a ses propres données, dans son app et son widget** : Serveur hôte, Synology, Freebox, Apple TV, imprimante, consoles, Maison, AirVPN, etc. Détail et garde-fous dans la section « Cloisonner les appareils ».
+
 ## 1. Inventaire des modules
 
 Le socle n’est pas un module. Il comprend l’accueil, la bibliothèque, Réglages, la sécurité, le coffre, la lecture Docker (`server/prive/sources/docker.js`, `server/prive/decouverte-conteneurs.js`), la supervision (`server/supervision/` : hôte, services, stockage, échéances, journal) et le centre de notifications (`server/notifications.js`, `server/supervision/centre-notifications.js`). Ces pièces sont toujours chargées.
@@ -76,9 +78,19 @@ Relecture de chaque app face à ses widgets (code des dossiers `portail/` et typ
 | Musique | « En cours d’écoute » | Facultatif : le widget Plex « lectures » couvre déjà en partie. |
 | Fichiers | Liens de partage actifs, espace libre du dossier | Facultatif, faible priorité. |
 
-### Serveur et NAS : bien séparer
+### Cloisonner les appareils
 
-Consigne du propriétaire : « le serveur c’est le serveur, et le nas synology c’est le nas synology ».
+Consignes du propriétaire : « on cloisonne bien les infos entre les appareils » ; « le serveur c’est le serveur, et le nas synology c’est le nas synology ».
+
+**Principe général.** Un appareil ou un service = une source, une app (si besoin) et ses widgets. Un widget ne lit que la source de son appareil et ne montre jamais de données d’un autre. Si l’intégration est désactivée, ses données n’apparaissent nulle part ailleurs.
+
+**Garde-fous.**
+
+1. **Chaque widget indique sa source.** Le registre des widgets déclare pour chaque type l’appareil lu (`hote`, `synology`, `freebox`, `appletv`, `hp`, `playstation`, `xbox`, `maison`, `airvpn`, service suivi…). L’interface l’affiche : nom de l’appareil dans le titre ou le sous-titre, icône de l’appareil, et la ligne « Source : … » dans l’infobulle ou le détail.
+2. **Un test vérifie le cloisonnement.** Pour chaque type de widget, le test liste les routes et sources qu’il lit et échoue si une seule n’appartient pas à l’appareil déclaré. Un second test désactive chaque module à tour de rôle et vérifie qu’aucune réponse des autres ne contient ses données.
+3. **Les widgets de comparaison** (températures de plusieurs appareils, liste de machines) sont les seules exceptions : ils déclarent explicitement plusieurs sources, nomment chaque série par son appareil et masquent celles des intégrations désactivées.
+
+#### Cas le plus urgent : serveur et NAS
 
 - **Serveur** = la machine qui héberge Iportail. C’est le cœur : app Serveur, widgets système, disques et SMART de cette machine.
 - **Synology** = un NAS séparé. C’est l’app optionnelle Synology et ses propres widgets.
@@ -95,7 +107,7 @@ Mélanges relevés dans le code actuel :
 | `server/prive/sources/serveurs.js` (`demoServeur('synology')`), `server/index.js` (`prive-serveur` avec `machine: 'synology'`) | Le Synology est traité comme une variante du « serveur ». |
 | Identifiant interne `nexus` pour la machine hôte | Nom propre d’une installation dans le code (déjà suivi par #752) ; à remplacer par un identifiant neutre (`hote`) avec migration des dispositions et relevés. |
 
-Règles pour la suite :
+Règles pour le serveur et le NAS :
 
 1. Le mot **Serveur** désigne uniquement la machine hôte ; le NAS s’appelle toujours **Synology** (ou « NAS Synology »).
 2. Une source, un widget et une app par machine. Le widget « Disques » du cœur ne lit que la machine hôte ; le Synology a son widget « Disques Synology » dans son app.
@@ -215,7 +227,7 @@ Chaque étape est une PR, testée en local, poussée une fois. Les étapes 1 à 
 | **E5b. Widget « Alertes en cours »** | Nouveau widget du cœur pour l’app Notifications (non lues, plus récente, lien vers l’app). | Aucun |
 | **E6. Un seul conteneur et page visiteur** | `ROLE=unique` présenté comme l’installation conseillée (`docs/installation.md`, exemples Compose) ; état vide clair de la page visiteur si aucun module public n’est actif. | Aucun : les variables existantes restent acceptées |
 | **E7. Documentation** | `docs/catalogue-apps.md`, `docs/installation.md`, README : le cœur, les apps optionnelles, le mode démo. | — |
-| **E10. Serveur et NAS séparés** | Sources, widgets et libellés séparés selon les règles ci-dessus ; `prive-machines` et « Disques » limités à la machine hôte ; widget « Disques Synology » dans l’app Synology ; lien Synology retiré de l’app Serveur ; test de garde « aucune donnée Synology dans le cœur si le module est désactivé ». Le renommage `nexus` → `hote` suit #752. | Les widgets « Disques » réglés sur le Synology deviennent « Disques Synology » par migration de la disposition |
+| **E10. Cloisonnement des appareils** | Déclaration de la source de chaque type de widget, affichage « Source : … », tests de cloisonnement (sources lues, module désactivé). Premier cas traité : serveur et NAS, sources, widgets et libellés séparés ; `prive-machines` et « Disques » limités à la machine hôte ; widget « Disques Synology » dans l’app Synology ; lien Synology retiré de l’app Serveur ; test de garde « aucune donnée Synology dans le cœur si le module est désactivé ». Le renommage `nexus` → `hote` suit #752. | Les widgets « Disques » réglés sur le Synology deviennent « Disques Synology » par migration de la disposition |
 | **E9. Mode développeur caché** | Routes et page réservées à `modeEssai` en boucle locale, refus testés ; simulateur d’états et état JSON. Le mode démo de E2 s’y rattache. | Aucun : absent en production |
 | **E8. Assistant de premier lancement** | Plus tard, sur un plan à part : compte, lecture Docker, choix des apps, première disposition. | — |
 
@@ -228,7 +240,7 @@ Les étapes sont regroupées en lots livrables (une branche, une PR, un push cha
 | Lot | Étapes | Dépend de | Pourquoi dans cet ordre |
 | --- | --- | --- | --- |
 | **L1. Cœur par défaut** | E1 | — | Petit, sans risque pour l’installation existante ; fixe ce qu’une installation neuve contient. **À lancer en premier.** |
-| **L1b. Serveur et NAS séparés** | E10 | L1 | Avant les widgets vedettes (L4) qui s’appuient sur les sources du serveur ; évite de rétablir des widgets mélangés. |
+| **L1b. Cloisonnement des appareils** | E10 | L1 | Pose les garde-fous (source déclarée, tests) et corrige le mélange serveur / NAS avant les widgets vedettes (L4) ; les autres appareils suivent dans le même lot si le test révèle des écarts, sinon dans un lot à part. |
 | **L2. Plus de fausses données** | E2 + E3 | L1 conseillé, #802 fusionnée | Le plus visible pour un débutant : chaque widget dit vrai ou dit quoi configurer. |
 | **L3. Mode développeur** | E9 | L2 | Reprend les fictions retirées de la production dans un cadre réservé au poste de dev. |
 | **L4. Accueil serveur** | E4 + E5 + E5b | L1, L1b | Galerie par intégration, widgets vedettes, levée des refus, widget « Alertes en cours », disposition par défaut. |
@@ -237,7 +249,7 @@ Les étapes sont regroupées en lots livrables (une branche, une PR, un push cha
 
 ## 6. Décisions du propriétaire (8 décembre 2026)
 
-1. **Synology hors du cœur.** Le cœur est la machine qui héberge Iportail ; le NAS Synology est un stockage séparé, intégration optionnelle. Les deux ne partagent ni données ni libellés (section « Serveur et NAS : bien séparer »).
+1. **Synology hors du cœur.** Le cœur est la machine qui héberge Iportail ; le NAS Synology est un stockage séparé, intégration optionnelle. Les deux ne partagent ni données ni libellés (section « Cloisonner les appareils »).
 2. **Météo et Horloge dans le cœur** (« meteo dans le coeur ») : actives dès l’installation, non désactivables dans le catalogue.
 3. **Mode démo réservé aux essais**, rangé dans un **mode développeur caché** pour le poste de dev en boucle locale, avec des outils pour les agents.
 4. **Un seul conteneur.** Le propriétaire a cité `ROLE=tout` ; dans le code, `tout` sert aux essais locaux avec deux écoutes, et le mode « un seul conteneur » de production est `ROLE=unique`. Le plan retient `ROLE=unique` (à confirmer d’un mot).
