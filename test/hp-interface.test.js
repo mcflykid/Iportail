@@ -6,7 +6,8 @@ import test from 'node:test';
 class Element extends EventTarget {
   enfants = [];
   attributs = {};
-  classList = { contains: () => false };
+  dataset = {};
+  classList = { contains: () => false, add() {} };
 
   constructor(tag) {
     super();
@@ -14,59 +15,63 @@ class Element extends EventTarget {
   }
 
   setAttribute(nom, valeur) { this.attributs[nom] = valeur; }
+  getAttribute(nom) { return this.attributs[nom] ?? null; }
   append(...enfants) { this.enfants.push(...enfants); }
   replaceChildren(...enfants) { this.enfants = enfants; }
   showModal() { this.open = true; }
+  focus() { Element.focus = this; }
   lister() { return [this, ...this.enfants.filter((e) => e instanceof Element).flatMap((e) => e.lister())]; }
-  querySelector(selecteur) {
-    if (selecteur === '.hp-etat i') return this.lister().find((e) => e.className === 'hp-etat').enfants[0];
-    return this.lister().find((e) => e.tag === selecteur);
-  }
 }
 
-test('HP garde ses niveaux si la route appareil tombe en panne après ouverture', async (t) => {
+test('Imprimante : niveaux, alerte, panne sans faux zéro et retour de focus depuis Avancé', async (t) => {
   const fichier = new URL('../distribution/hp/portail/hp.js', import.meta.url);
   const dom = new URL('../web/public/dom.js', import.meta.url).href;
   const fenetres = 'data:text/javascript,export function equiperFenetre() {} export function restaurerFenetre() { return false }';
-  const code = (await readFile(fichier, 'utf8')).replace('/app/dom.js', dom).replace('/app/fenetres.js', fenetres);
+  const barre = 'data:text/javascript;base64,' + Buffer.from(`import { el } from '${dom}';
+    export const actionBarre = (nom, _i, onclick, classe) => el('button', { 'aria-label': nom, classe, onclick });
+    export const equiperBarreApp = (n, { titre, debut, fin }) => { n.append(...debut, titre, ...fin); return n; };`).toString('base64');
+  const code = (await readFile(fichier, 'utf8')).replace('/app/dom.js', dom).replace('/app/fenetres.js', fenetres).replace('/app/barre-app.js', barre);
   const { ouvrirHP } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 
   globalThis.document = {
-    body: new Element('body'),
-    head: new Element('head'),
-    querySelector: () => null,
-    createElement: (tag) => new Element(tag),
-    createElementNS: (_espace, tag) => new Element(tag),
+    body: new Element('body'), head: new Element('head'), querySelector: () => null,
+    createElement: (tag) => new Element(tag), createElementNS: (_espace, tag) => new Element(tag),
   };
   t.after(() => { delete globalThis.document; });
 
-  const valeurs = [{ libelle: 'Encre N.', valeur: 87 }, { libelle: 'Encre coul', valeur: 52 }];
-  let appareilEnPanne = false;
-  let serviceEnPanne = false;
+  let valeurs = [{ libelle: 'État', valeur: 'Au repos' }, { libelle: 'Encre N.', valeur: 87 }, { libelle: 'Encre coul', valeur: 12 }];
+  let enPanne = false;
   t.mock.method(globalThis, 'fetch', async (route) => {
-    if (route === '/admin/api/prive/appareil/hp') {
-      return Response.json({}, { status: appareilEnPanne ? 503 : 200 });
-    }
+    if (route === '/admin/api/prive/hp/historique') return Response.json({ historique: [] });
     assert.equal(route, '/admin/api/prive/service/imprimante');
-    return serviceEnPanne ? Response.json({}, { status: 503 }) : Response.json({ valeurs });
+    return enPanne ? Response.json({}, { status: 503 }) : Response.json({ valeurs });
   });
 
   const dialogue = await ouvrirHP({ autorise: () => true });
-  const niveaux = () => dialogue.lister().filter((e) => e.tag === 'progress').map((e) => e.attributs.value);
-  const statut = dialogue.lister().find((e) => e.className === 'hp-statut');
-  const actualiser = dialogue.lister().find((e) => e.className === 'hp-actualiser');
-  await setImmediate();
-  assert.deepEqual(niveaux(), ['87', '52']);
+  const tous = () => dialogue.lister();
+  const trouver = (classe) => tous().find((e) => e.className?.split(' ').includes(classe));
+  const niveaux = () => tous().filter((e) => e.attributs.role === 'meter').map((e) => e.attributs['aria-valuenow']);
+  const etat = () => trouver('hp-etat').lister().find((e) => e.tag === 'h2').textContent;
+  const bouton = (nom) => tous().find((e) => e.attributs['aria-label'] === nom);
+  const actualiser = async () => { bouton('Actualiser l’imprimante').dispatchEvent(new Event('click')); await setImmediate(); await setImmediate(); };
+  await actualiser();
+  assert.deepEqual(niveaux(), ['87', '12']);
+  assert.equal(etat(), 'Prête');
+  assert.match(trouver('hp-alerte').textContent, /couleur presque vide/);
 
-  appareilEnPanne = true;
-  actualiser.dispatchEvent(new Event('click'));
-  await setImmediate();
-  assert.deepEqual(niveaux(), ['87', '52']);
-  assert.equal(statut.textContent, '');
+  // Le bourrage annoncé par le serveur est affiché.
+  valeurs = [{ libelle: 'État', valeur: 'Arrêtée' }, { libelle: 'Papier', valeur: 'Bourrage' }];
+  await actualiser();
+  assert.equal(etat(), 'Bourrage papier');
 
-  serviceEnPanne = true;
-  actualiser.dispatchEvent(new Event('click'));
-  await setImmediate();
-  assert.deepEqual(niveaux(), []);
-  assert.equal(statut.textContent, 'Lecture momentanément indisponible');
+  enPanne = true;
+  await actualiser();
+  assert.deepEqual(niveaux(), [undefined, undefined], 'une panne ne fabrique pas un niveau nul');
+  assert.equal(etat(), 'Lecture impossible');
+
+  trouver('hp-rangee').dispatchEvent(new Event('click'));
+  assert.equal(trouver('hp-avance').hidden, false);
+  bouton('Revenir à l’imprimante').dispatchEvent(new Event('click'));
+  assert.equal(trouver('hp-avance').hidden, true);
+  assert.equal(Element.focus, trouver('hp-rangee'));
 });
