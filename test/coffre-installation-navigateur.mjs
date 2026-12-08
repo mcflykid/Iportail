@@ -90,7 +90,7 @@ try {
           await page.locator('#dock [data-systeme="reglages"]').click();
           const reglages = page.locator('#reglages[open]');
           // Échec rare non reproduit en 10 passages à la suite ni sous CPU ralenti (les Réglages ne s’ouvrent pas) : relever l’état.
-          await reglages.locator('.compte-portail').click().catch(async (erreur) => {
+          await reglages.locator('#ios-groupes [data-destination="coffre"]').click().catch(async (erreur) => {
             console.log('État à l’échec', moteur, width, colorScheme, await page.evaluate(() => JSON.stringify({
               body: document.body.className,
               dialogues: [...document.querySelectorAll('dialog[open]')].map(d => d.id || d.className),
@@ -99,14 +99,14 @@ try {
             })), JSON.stringify(traces.slice(-20)));
             throw erreur;
           });
-          await reglages.getByRole('button', { name: 'Coffre et transfert' }).click();
-          const coffre = reglages.locator('.coffre-transfert');
+          // Restaurer : le second bloc du coffre (Sauvegarder est à côté).
+          const coffre = reglages.locator('.coffre-transfert').filter({ has: page.locator('input[type=file]') });
           const verifier = coffre.getByRole('button', { name: 'Vérifier le fichier' });
           const restaurer = coffre.getByRole('button', { name: 'Restaurer le coffre' });
           const bilan = coffre.locator('.coffre-bilan');
           const remplir = async (saisie = motDePasse) => {
             await coffre.getByLabel('Mot de passe actuel').fill(saisie);
-            await coffre.getByLabel('Phrase de passe de l’archive').fill(phrase);
+            await coffre.getByLabel('Phrase de passe du fichier').fill(phrase);
           };
           assert.equal(await verifier.isDisabled(), true);
           assert.equal(await restaurer.isDisabled(), true);
@@ -114,9 +114,10 @@ try {
             name: nomArchive, mimeType: 'application/json', buffer: tampon,
           });
           await coffre.getByText(nomArchive, { exact: true }).waitFor();
+          // Les deux blocs (Sauvegarder, Restaurer) occupent ensemble la largeur du panneau, sans débordement.
           assert.equal(await coffre.evaluate(n => {
-            const panneau = n.closest('.ios-detail-col');
-            return n.scrollWidth <= n.clientWidth + 1 && n.clientWidth >= panneau.clientWidth * 0.85;
+            const blocs = n.closest('.coffre-blocs'), panneau = n.closest('.ios-detail-col');
+            return n.scrollWidth <= n.clientWidth + 1 && blocs.scrollWidth <= blocs.clientWidth + 1 && blocs.clientWidth >= panneau.clientWidth * 0.85;
           }), true, 'Le coffre occupe la largeur du panneau sans débordement');
           if (numero === 1) {
             await remplir('mot-de-passe-invalide');

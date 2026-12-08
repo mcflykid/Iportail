@@ -1,4 +1,4 @@
-// Général (refonte, étape 3b) : Informations, Langue et région et Réinitialiser sur un seul panneau.
+// Général (refonte, étape 3b, puis variante iPadOS du 8/12/2026) : Informations en sous-page, Langue et région et Réinitialiser sur le panneau.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import paquet from '../package.json' with { type: 'json' };
@@ -9,38 +9,40 @@ const DEBORDE = `(() => { const c = document.querySelector('#reglages .ios-detai
 const LIGNES = `[...document.querySelectorAll('#reglages .ios-detail-contenu .ios-titre, #reglages .ios-detail-contenu label > span:first-child')].map((n) => n.textContent)`;
 const VERS = `[...document.querySelectorAll('#reglages .ios-detail-contenu [data-destination]')].map((n) => n.dataset.destination)`;
 
-test('Général réunit le portail, la langue et la région et la réinitialisation', { skip: !chromium }, async () => {
+test('Général : Informations en sous-page, langue et région, à propos et réinitialisation', { skip: !chromium }, async () => {
   const temoin = await temoinReglages();
   const { evaluer, ouvrir, attendre } = temoin;
   try {
     await ouvrir('general', 1180, 820);
-    await attendre(`${LIGNES}.includes('Version')`);   // les informations du portail arrivent après coup
     const lignes = await evaluer(LIGNES);
-    for (const nom of ['Version', 'Inventaire', 'Utilisé par le dossier', 'Langue des formats', 'Fuseau horaire', 'Format 24 h',
+    for (const nom of ['Informations', 'Langue des formats', 'Fuseau horaire', 'Format 24 h',
       'Premier jour de la semaine', 'Température', 'Réinitialiser la disposition publique', 'Mentions légales', 'Crédits']) {
       assert.ok(lignes.includes(nom), `Général contient « ${nom} » (${lignes.join(', ')})`);
     }
-    assert.deepEqual((await evaluer(VERS)).filter((d) => ['informations', 'langue', 'reinitialisation'].includes(d)), [],
-      'plus de sous-page Informations, Langue et région ni Réinitialiser');
+    // Décision du 8/12/2026 : les informations techniques quittent la première page (comme Général › Informations sur iPad).
+    for (const nom of ['Version', 'Contenu', 'Utilisée par Iportail']) assert.ok(!lignes.includes(nom), `« ${nom} » n’est plus sur Général`);
+    const vers = await evaluer(VERS);
+    assert.ok(vers.includes('informations'), 'lien vers Informations');
+    assert.deepEqual(vers.filter((d) => ['langue', 'reinitialisation'].includes(d)), [], 'plus de sous-page Langue et région ni Réinitialiser');
     assert.match(await evaluer(`[...document.querySelectorAll('#reglages .ios-pied')].map((p) => p.textContent).find((t) => t.startsWith('Exemple')) ?? ''`),
       /^Exemple : /, 'l’exemple de format tient en une phrase');
 
-    // Les informations du portail arrivent après coup (parcours disque) : leur arrivée ne doit pas détruire les réglages voisins.
-    await evaluer(`(() => {
-      const fetchInitial = window.fetch;
-      window.fetch = async (url, ...reste) => {
-        if (String(url).includes('/prive/informations')) await new Promise((r) => setTimeout(r, 900));
-        return fetchInitial(url, ...reste);
-      };
-      document.querySelector('#ios-groupes [data-destination="general"]').click();   // recharge les informations
-    })()`);
-    await attendre(`!!document.querySelector('#reglages button[aria-label^="Fuseau horaire : "]')`);
-    await evaluer(`window.fuseauAvant = document.querySelector('#reglages button[aria-label^="Fuseau horaire : "]'); window.fuseauAvant.focus()`);
+    // Informations : valeurs en lecture seule arrivées après coup, détails techniques repliés ; Retour rend le focus au lien.
+    await evaluer(`document.querySelector('#reglages .ios-detail-contenu [data-destination="informations"]').click()`);
+    await attendre(`${TITRE} === 'Informations'`);
     await attendre(`${LIGNES}.includes('Version')`);
-    assert.equal(await evaluer(`document.activeElement === window.fuseauAvant && window.fuseauAvant.isConnected`), true,
-      'le menu Fuseau horaire garde le focus quand les informations arrivent');
+    const infos = await evaluer(LIGNES);
+    for (const nom of ['Nom', 'Version', 'Dernier enregistrement', 'Contenu', 'Conteneurs', 'Utilisée par Iportail', 'Libre sur le disque']) {
+      assert.ok(infos.includes(nom), `Informations contient « ${nom} » (${infos.join(', ')})`);
+    }
+    assert.equal(await evaluer(`document.querySelector('#reglages .ios-detail-contenu details.cat-technique')?.open`), false, 'détails techniques repliés');
+    assert.equal(await evaluer(`document.querySelector('#reglages .ios-retour').getAttribute('aria-label')`), 'Retour à Général');
+    await evaluer(`document.querySelector('#reglages .ios-retour').click()`);
+    await attendre(`${TITRE} === 'Général'`);
+    assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'informations', 'focus rendu au lien Informations');
 
     // Le même composant que Langue des formats conserve les fuseaux et permet de les rechercher.
+    await evaluer(`window.fuseauAvant = document.querySelector('#reglages button[aria-label^="Fuseau horaire : "]')`);
     assert.equal(await evaluer(`window.fuseauAvant.className === document.querySelector('#reglages button[aria-label^="Langue des formats : "]').className`), true);
     await evaluer('window.fuseauAvant.click()');
     await attendre(`!!document.querySelector('dialog[aria-label="Fuseau horaire"][open] input[aria-label="Rechercher un fuseau horaire"]')`);
@@ -57,14 +59,16 @@ test('Général réunit le portail, la langue et la région et la réinitialisat
     await attendre(`${TITRE} === 'Général'`);
     assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'mentions', 'focus rendu au lien Mentions légales');
 
-    // Les anciens liens directs ouvrent Général.
-    for (const ancien of ['informations', 'langue', 'reinitialisation']) {
+    // Les anciens liens directs ouvrent Général ; « informations » ouvre de nouveau sa sous-page.
+    for (const ancien of ['langue', 'reinitialisation']) {
       await ouvrir(ancien, 1180, 820);
       assert.equal(await evaluer(TITRE), 'Général', `ouvrir('${ancien}')`);
     }
+    await ouvrir('informations', 1180, 820);
+    assert.equal(await evaluer(TITRE), 'Informations');
 
     // Sur téléphone, un ancien lien direct (« langue ») ouvre bien le panneau Général, pas la liste des rubriques.
-    for (const ancien of ['langue', 'informations', 'reinitialisation']) {
+    for (const ancien of ['langue', 'reinitialisation']) {
       await ouvrir(ancien, 420, 900);
       assert.ok(await evaluer(`(document.querySelector('#reglages button[aria-label^="Fuseau horaire : "]')?.getBoundingClientRect().width ?? 0) > 0`),
         `ouvrir('${ancien}') sur téléphone montre Général`);
@@ -74,8 +78,10 @@ test('Général réunit le portail, la langue et la région et la réinitialisat
     for (const [largeur, hauteur] of [[1180, 820], [820, 1180], [1440, 900]]) {
       for (const sombre of [false, true]) {
         await ouvrir('general', largeur, hauteur, sombre);
-        await attendre(`${LIGNES}.includes('Version')`);
         assert.ok(await evaluer(DEBORDE) <= 1, `Général à ${largeur} × ${hauteur}${sombre ? ' sombre' : ''} : ${await evaluer(DEBORDE)} px de trop`);
+        await ouvrir('informations', largeur, hauteur, sombre);
+        await attendre(`${LIGNES}.includes('Version')`);
+        assert.ok(await evaluer(DEBORDE) <= 1, `Informations à ${largeur} × ${hauteur}${sombre ? ' sombre' : ''} : ${await evaluer(DEBORDE)} px de trop`);
       }
     }
     assert.deepEqual([...temoin.erreurs], [], 'aucune erreur navigateur');
@@ -89,13 +95,12 @@ for (const [cas, env, attendu] of [
   ['image de développement', { IPORTAIL_VERSION_DEVELOPPEMENT: paquet.version + '-dev.9' }, paquet.version + '-dev.9 · Développement'],
   ['construction locale', { IPORTAIL_CANAL: 'developpement', IPORTAIL_REVISION: '0123456789abcdef0123456789abcdef01234567' },
     paquet.version + ' · Développement · révision 0123456789ab'],
-]) test(`Général affiche la version exacte et son canal (${cas}) en téléphone, tablette et bureau`, { skip: !chromium }, async () => {
+]) test(`Général › Informations affiche la version exacte et son canal (${cas}) en téléphone, tablette et bureau`, { skip: !chromium }, async () => {
   const temoin = await temoinReglages({ env });
   try {
     for (const [largeur, hauteur] of [[390, 844], [820, 1180], [1280, 900]]) {
       for (const sombre of [false, true]) {
-        await temoin.ouvrir('general', largeur, hauteur, sombre);
-        if (largeur < 600) await temoin.evaluer(`document.querySelector('#ios-groupes [data-destination="general"]')?.click()`);
+        await temoin.ouvrir('informations', largeur, hauteur, sombre);
         await temoin.attendre(`document.querySelector('#reglages .ios-detail-contenu')?.innerText.includes(${JSON.stringify(attendu)})`);
         const rendu = await temoin.evaluer(`(() => {
           const racine = document.querySelector('#reglages .ios-detail-contenu');

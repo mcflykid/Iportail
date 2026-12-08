@@ -36,8 +36,10 @@ test('voir les clés : session suffit ; modifier une clé : mot de passe redeman
   assert.match(reglages, /if \(reveler\) masquer\(\)/);
 });
 
-test('le coffre dans Réglages passe par les routes privées et propose une archive chiffrée', () => {
-  assert.match(reglages, /api\('prive\/coffre\/' \+ action, \{ method: 'POST', corps \}\)/);
-  assert.match(reglages, /new Blob\(\[r.donnees.archive\]/);
-  assert.match(reglages, /importer.disabled = enCours \|\| !selection/);
+test('le coffre dans Réglages passe par les routes privées et propose une archive chiffrée', async () => {
+  // Le coffre a son module depuis la refonte du 8/12/2026 (reglages-securite.js).
+  const coffre = await readFile(new URL('../web/admin/reglages-securite.js', import.meta.url), 'utf8');
+  assert.match(coffre, /api\('prive\/coffre\/' \+ action, \{ method: 'POST', corps \}\)/);
+  assert.match(coffre, /new Blob\(\[r.donnees.archive\]/);
+  assert.match(coffre, /importer.disabled = enCours \|\| !selection/);
 });
