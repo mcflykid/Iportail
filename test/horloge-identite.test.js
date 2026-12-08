@@ -1,4 +1,4 @@
-// Identité d’Horloge (étude iportail-7, fiche 7 « ambre sur graphite ») : grand cadran pour l’heure locale, accent ambre.
+// Identité d’Horloge calquée sur iPadOS : cadrans, accent orange.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -17,16 +17,10 @@ test('les aiguilles du cadran suivent l’heure murale du fuseau', () => {
   assert.equal(anglesAiguilles(new Date(Number.NaN), 'Europe/Paris'), null, 'date invalide');
 });
 
-test('Horloge porte l’ambre de son étude, lisible en clair et en sombre', () => {
-  const clair = /\.app-source-fenetre\[data-app-horloge\] \{[^}]*\}/.exec(css)[0];
-  const sombre = /body\.sombre \.app-source-fenetre\[data-app-horloge\] \{[^}]*\}/.exec(css)[0];
-  const accent = (bloc) => /--accent:\s*(#[0-9a-f]{6})/.exec(bloc)?.[1];
-  assert.equal(accent(clair), '#85511a');
-  assert.equal(accent(sombre), '#ffca88');
-  for (const s of ['#ffffff', '#f2f2f7']) assert.ok(ratio('#85511a', s) >= 4.5, `ambre sur ${s}`);
-  for (const s of ['#1c1c1e', '#2c2c2e']) assert.ok(ratio('#ffca88', s) >= 4.5, `ambre clair sur ${s}`);
-  // Pastille « Heure locale » : texte du fond de fenêtre sur l’ambre.
-  assert.ok(ratio('#f2f2f7', '#85511a') >= 4.5 && ratio('#1c1c1e', '#ffca88') >= 4.5, 'pastille lisible');
-  assert.match(clair, /--focus: var\(--accent\)/);
-  assert.match(css, /\.horloge-cadran/, 'cadran stylé');
+test('l’accent orange d’Horloge reste lisible en clair et en sombre', () => {
+  const accent = (selecteur) => new RegExp(selecteur + ' \\{[^}]*--accent:\\s*(#[0-9a-f]{6})').exec(css)?.[1];
+  const clair = accent('\n\\.app-source-fenetre\\[data-app-horloge\\]');
+  const sombre = accent('body\\.sombre \\.app-source-fenetre\\[data-app-horloge\\]');
+  for (const s of ['#ffffff', '#f2f2f7']) assert.ok(ratio(clair, s) >= 4.5, `orange sur ${s}`);
+  for (const s of ['#1c1c1e', '#2c2c2e']) assert.ok(ratio(sombre, s) >= 4.5, `orange clair sur ${s}`);
 });

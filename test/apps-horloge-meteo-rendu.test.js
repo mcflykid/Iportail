@@ -17,7 +17,7 @@ test('Horloge et Météo sont consultables depuis leurs modules publics', { skip
   app.publique.removeListener('request', gerer);
   app.publique.on('request', (req, res) => {
     if (req.url === '/temoin-apps') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
-      '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/apps-apparence.css"><body><main id="pages"></main></body></html>');
+      '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/apps-apparence.css"><link rel="stylesheet" href="/app/verre-reflets.css"><body><main id="pages"></main></body></html>');
     if (req.url === '/api/meteo') return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       ville: 'Paris', temperature: 18, code: 61, jour: true, min: 13, max: 20,
       heures: [{ h: 14, code: 61, temperature: 18 }],
@@ -66,12 +66,12 @@ test('Horloge et Météo sont consultables depuis leurs modules publics', { skip
       assert.equal(clock.title, 'Horloge', contexte);
       assert.equal(clock.count, 9, contexte);
       assert.equal(clock.dates, 9, contexte);
-      assert.ok(clock.values.every((x) => /\d{2}:\d{2}:\d{2}/.test(x)), `${contexte} ${JSON.stringify(clock)}`);
+      assert.ok(clock.values.every((x) => /\d{2}:\d{2}/.test(x)), `${contexte} ${JSON.stringify(clock)}`);
       assert.ok(clock.rect[0] >= -1 && clock.rect[1] >= -1 && clock.rect[2] <= width + 1 && clock.rect[3] <= height + 1, `${contexte} ${JSON.stringify(clock)}`);
       assert.ok(clock.scroll[0] <= 1 && (width < 700 || clock.scroll[1] <= 1), `${contexte} ${JSON.stringify(clock)}`);
       assert.equal(clock.bg, theme === 'sombre' ? '#1c1c1e' : '#f2f2f7', contexte);
       assert.equal(clock.scheme, theme === 'sombre' ? 'dark' : 'light', contexte);
-      await evaluer('window.horloge.querySelector("[data-commande=fermer]").click()');
+      await evaluer(`window.horloge.querySelector('[aria-label="Fermer l’horloge"]').click()`);
       await pause(280);
 
       await evaluer(`(async () => {

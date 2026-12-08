@@ -5,13 +5,13 @@
   "portee": "publique",
   "libelle": "Horloge",
   "categorie": "Utilitaires",
-  "description": "Horloge, fuseaux horaires et minuteur.",
+  "description": "Horloges du monde, chronomètre et minuteur.",
   "widgets": [
     "Horloge"
   ],
-  "sousTitre": "Heures locales et fuseaux horaires",
+  "sousTitre": "Villes du monde, chronomètre et minuteur",
   "donnees": [
-    "Fuseaux et préférences d’affichage"
+    "Villes choisies et préférences d’affichage"
   ],
   "emplacementDonnees": "Disposition et navigateur",
   "accesReseau": [

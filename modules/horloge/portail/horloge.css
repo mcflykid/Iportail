@@ -1,87 +1,96 @@
-/* Présentation propre à iPortail, identité « ambre sur graphite » (étude iportail-7, fiche 7) : grand cadran et heure locale,
-   puis les villes à comparer ; sur tablette et bureau, cadran et villes en regard. */
-/* La fenêtre (de hauteur fixée) devient un conteneur de taille, sous le même nom : le cadran se règle aussi sur sa hauteur. */
+/* Horloge : calquée sur celle d'iPadOS, accent orange, onglets flottants en verre (verre-reflets.css). */
 .app-source-fenetre[data-app-horloge] {
   container: app-source / size;
-  --accent: #85511a; --focus: var(--accent);
-  --h-jour: #f5c04a;
-  --h-nuit: #3a4a6b;
-  --h-repere: var(--app-accent);
+  --accent: #a34b00; --focus: var(--accent); --horloge-orange: #ff9500;
 }
-body.sombre .app-source-fenetre[data-app-horloge] {
-  --accent: #ffca88;
-  --h-jour: #c99a2e;
-  --h-nuit: #1b2540;
-}
-.horloge-contenu { overflow: auto; }
-.horloge-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.horloge-liste > li {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 14px;
-  padding: 12px 16px; border-radius: 14px; background: var(--app-surface); color: var(--app-texte);
-}
-.horloge-texte { display: grid; gap: 2px; min-width: 0; }
-.horloge-entete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
-.horloge-ville { font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
-.horloge-relatif { color: var(--app-secondaire); font-size: 13px; }
-.horloge-pastille {
-  font-size: 12px; font-weight: 650; padding: 2px 8px; border-radius: 999px;
-  background: var(--app-accent); color: var(--app-fond);
-}
-.horloge-liste time {
-  font-size: clamp(24px, 4.2cqi, 34px); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: end;
-}
-.horloge-liste small { color: var(--app-secondaire); font-size: 13px; }
-.horloge-local { padding: 18px 20px; border: 2px solid var(--app-accent); }
-.horloge-local .horloge-ville { font-size: 20px; }
-.horloge-local time { font-size: clamp(36px, 9cqi, 64px); font-weight: 700; }
-.horloge-local small { font-size: 15px; color: var(--app-texte); }
-.horloge-frise {
-  grid-column: 1 / -1; display: grid; grid-template-columns: repeat(24, 1fr); height: 10px; gap: 1px;
-  border-radius: 5px; overflow: hidden;
-}
-.horloge-frise i { background: var(--h-nuit); }
-.horloge-frise i[data-jour="jour"] { background: var(--h-jour); }
-.horloge-frise i[data-jour="absente"] { background: repeating-linear-gradient(135deg, var(--app-filet) 0 2px, transparent 2px 4px); }
-.horloge-frise i[data-actuelle] { box-shadow: inset 0 0 0 2px var(--h-repere); outline: 2px solid var(--h-repere); outline-offset: -2px; }
-.horloge-disposition { display: grid; gap: 14px; }
-.horloge-principale { display: grid; justify-items: center; gap: 12px; min-width: 0; container: horloge-principale / inline-size; }
-.horloge-principale > .horloge-liste { justify-self: stretch; }
-.horloge-cadran { width: min(100%, 220px); aspect-ratio: 1; }
-.horloge-cadran .cadran-fond { fill: var(--app-surface); stroke: var(--app-filet); stroke-width: 1.5; }
-.horloge-cadran .graduation { stroke: var(--app-secondaire); stroke-width: 2; stroke-linecap: round; }
-.horloge-cadran .graduation.repere { stroke: var(--app-texte); stroke-width: 5; }
-.horloge-cadran .aiguille { stroke: var(--app-texte); stroke-linecap: round; }
-.horloge-cadran .aiguille-heures { stroke-width: 8; }
-.horloge-cadran .aiguille-minutes { stroke-width: 5; }
-.horloge-cadran .aiguille-secondes { stroke: var(--accent); stroke-width: 2; }
-.horloge-cadran .cadran-centre { fill: var(--accent); }
-/* Tablette et bureau : cadran et heure locale à gauche, villes à droite, un seul écran. */
-@container app-source (min-width: 700px) {
-  .horloge-disposition { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: 18px; }
-  .horloge-autres { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .horloge-autres > li { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 8px 10px; }
-  .horloge-autres time { font-size: clamp(20px, 3cqi, 25px); text-align: start; }
-  .horloge-autres .horloge-ville { font-size: 15px; }
-  .horloge-autres .horloge-frise { height: 7px; }
-
-  /* Hauteur de fenêtre moins la barre, la carte locale (heure sous la date), la légende et le pied (environ 360 px),
-     120 px au moins. */
-  .horloge-cadran { width: min(100%, 300px, max(120px, calc(100cqh - 360px))); }
-  /* Sous le cadran, la colonne est plus étroite : l'heure locale reste grande sans écraser la date. */
-  .horloge-principale .horloge-local time { font-size: clamp(32px, 5.2cqi, 56px); }
-}
-.horloge-legende { margin: 10px 4px 0; color: var(--app-secondaire); font-size: 12px; }
+body.sombre .app-source-fenetre[data-app-horloge] { --accent: #ff9f0a; }
+.app-source-fenetre[data-app-horloge] [hidden] { display: none !important; }
+.app-source-fenetre .horloge-contenu { display: flex; flex-direction: column; overflow: auto; }
+.horloge-panneau { display: flex; flex: 1 0 auto; flex-direction: column; }
 .horloge-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@container app-source (max-width: 420px) {
-  .horloge-liste > li { grid-template-columns: minmax(0, 1fr); }
-  .horloge-liste time { text-align: start; }
+
+html body [data-app-horloge] .app-source-barre :is(.horloge-retour, .horloge-capsule) {
+  display: inline-grid; place-items: center; width: auto; inline-size: auto; min-inline-size: var(--cible); height: var(--cible); block-size: var(--cible);
+  padding: 0 14px; border: 0; border-radius: var(--rayon-pilule); background: var(--commande-verre);
+  color: var(--app-texte); font: inherit; font-weight: 600; cursor: pointer;
+}
+html body [data-app-horloge] .app-source-barre .horloge-retour { padding: 0; inline-size: var(--cible); }
+html body [data-app-horloge] .app-source-barre [aria-label="Ajouter une ville"] { font-size: 24px; font-weight: 400; }
+.horloge-retour svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.horloge-onglets { display: flex; gap: 2px; padding: 2px; border-radius: var(--rayon-pilule); white-space: nowrap; }
+[data-app-horloge] .horloge-onglet { min-height: var(--cible); padding: 0 16px; border: 0; border-radius: var(--rayon-pilule); background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+[data-app-horloge] .horloge-onglet[aria-selected="true"] { background: color-mix(in srgb, var(--horloge-orange) 18%, transparent); color: var(--accent); }
+
+/* Horloges : cadrans clairs le jour, sombres la nuit. */
+.horloge-grille { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; flex: 1; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.horloge-grille li { position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; min-width: 0; padding: 10px; border-radius: var(--rayon-groupe); background: var(--app-surface); }
+.horloge-grille .horloge-local { box-shadow: inset 0 0 0 2px var(--horloge-orange); }
+.horloge-cadran { flex: none; width: min(130px, 44%); aspect-ratio: 1; }
+.horloge-cadran .cadran-fond { fill: #fff; stroke: #d1d1d6; stroke-width: 2; }
+.horloge-cadran .graduation { stroke: #1c1c1e; stroke-width: 4; stroke-linecap: round; }
+.horloge-cadran .aiguille { stroke: #1c1c1e; stroke-linecap: round; }
+.horloge-cadran.nuit .cadran-fond { fill: #2c2c2e; stroke: #636366; }
+.horloge-cadran.nuit :is(.graduation, .aiguille) { stroke: #fff; }
+.horloge-cadran .aiguille-heures { stroke-width: 10; }
+.horloge-cadran .aiguille-minutes { stroke-width: 7; }
+.horloge-cadran .aiguille.aiguille-secondes { stroke: var(--horloge-orange); stroke-width: 3; }
+.horloge-texte { display: grid; min-width: 0; }
+.horloge-texte small { color: var(--app-secondaire); font-size: 13px; }
+.horloge-ville { font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
+.horloge-texte time { font-size: 28px; font-weight: 300; font-variant-numeric: tabular-nums; white-space: nowrap; }
+[data-app-horloge] .horloge-retirer { position: absolute; top: 4px; left: 4px; width: var(--cible); height: var(--cible); border: 0; border-radius: 50%; background: var(--erreur); color: var(--app-surface); font: inherit; font-size: 24px; line-height: 1; cursor: pointer; }
+
+/* Chronomètre et minuteur. */
+.horloge-centre { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; gap: 20px; }
+.horloge-chiffres { margin: 0; font-size: min(17cqw, 140px); font-weight: 200; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
+.horloge-commandes { display: flex; justify-content: space-between; width: min(440px, 90%); }
+[data-app-horloge] .horloge-rond { width: 88px; height: 88px; border: 0; border-radius: 50%; background: var(--remplissage); color: var(--app-texte); font: inherit; font-weight: 600; cursor: pointer; }
+[data-app-horloge] .horloge-rond[data-ton="depart"] { background: color-mix(in srgb, #30d158 30%, var(--app-surface)); }
+[data-app-horloge] .horloge-rond[data-ton="arret"] { background: color-mix(in srgb, #ff453a 30%, var(--app-surface)); }
+[data-app-horloge] .horloge-rond[data-ton="minuteur"] { background: color-mix(in srgb, var(--horloge-orange) 32%, var(--app-surface)); }
+[data-app-horloge] .horloge-rond:disabled { opacity: .45; cursor: default; }
+.horloge-tours { width: min(440px, 100%); max-height: 28cqh; overflow: auto; margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.horloge-tours li { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: var(--filet) solid var(--app-filet); }
+.horloge-anneau { position: relative; display: grid; place-items: center; width: min(300px, 70cqw, 40cqh); min-width: 180px; aspect-ratio: 1; }
+.horloge-anneau svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.horloge-anneau circle { fill: none; stroke-width: 3; }
+.horloge-piste { stroke: var(--app-filet); }
+.horloge-arc { stroke: var(--horloge-orange); stroke-dasharray: 100; stroke-linecap: round; }
+.horloge-anneau .horloge-chiffres { position: relative; font-size: min(12cqw, 64px); }
+.horloge-durees { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+[data-app-horloge] .horloge-duree { min-height: var(--cible); padding: 0 16px; border: 0; border-radius: var(--rayon-pilule); background: var(--app-surface); color: inherit; font: inherit; cursor: pointer; }
+[data-app-horloge] .horloge-duree[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 0 0 2px var(--horloge-orange); }
+.horloge-note { margin: 0; color: var(--app-secondaire); font-size: 12px; text-align: center; }
+
+/* Feuille d'ajout d'une ville. */
+.horloge-feuille { width: min(420px, 92vw); height: min(520px, 80dvh); padding: 12px; border: var(--filet) solid var(--app-filet); border-radius: var(--rayon-feuille); background: var(--app-fond); color: var(--app-texte); }
+.horloge-feuille[open] { display: flex; flex-direction: column; gap: 10px; }
+.horloge-feuille::backdrop { background: var(--voile); }
+.horloge-feuille-tete { display: flex; gap: 8px; }
+.horloge-feuille input { flex: 1; min-width: 0; min-height: var(--cible); padding: 0 14px; border: 0; border-radius: var(--rayon-pilule); background: var(--app-surface); color: inherit; font: inherit; font-size: 16px; }
+.horloge-feuille .horloge-capsule { border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.horloge-resultats { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0; list-style: none; border-radius: var(--rayon-groupe); background: var(--app-surface); }
+[data-app-horloge] .horloge-resultat { width: 100%; min-height: var(--cible); padding: 0 16px; border: 0; border-bottom: var(--filet) solid var(--app-filet); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+[data-app-horloge] :is(button, input):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+@container app-source (max-width: 820px) {
+  .horloge-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Téléphone : liste, onglets flottants en bas. */
+@container app-source (max-width: 600px) {
+  html body [data-app-horloge] .horloge-onglets { position: fixed; bottom: calc(30px + env(safe-area-inset-bottom)); left: 50%; translate: -50%; z-index: 2; }
+  .app-source-fenetre .horloge-contenu { padding-block-end: 100px; }
+  .horloge-grille { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; gap: 0; }
+  .horloge-grille li { justify-content: flex-start; gap: 12px; padding: 6px 4px; border-radius: 0; background: none; border-bottom: var(--filet) solid var(--app-filet); }
+  .horloge-grille .horloge-local { box-shadow: none; }
+  .horloge-local .horloge-ville { color: var(--accent); }
+  .horloge-grille .horloge-cadran { width: 48px; }
+  .horloge-texte { flex: 1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .horloge-texte .horloge-ville { grid-area: 1 / 1; }
+  .horloge-texte small { grid-area: 2 / 1; }
+  .horloge-texte time { grid-area: 1 / 2 / 3 / 3; }
+  [data-app-horloge] .horloge-retirer { position: static; flex: none; }
 }
 @media (forced-colors: active) {
-  .horloge-frise i { background: GrayText; }
-  .horloge-frise i[data-jour="jour"] { background: Highlight; }
-}
-/* Colonne de l'heure locale étroite (bas de la plage à deux colonnes, format 12 h) : l'heure passe sous la date, qui garde sa largeur. */
-@container horloge-principale (max-width: 520px) {
-  .horloge-liste > .horloge-local { grid-template-columns: minmax(0, 1fr); }
-  .horloge-liste > .horloge-local time { text-align: start; font-size: clamp(36px, 14cqi, 56px); }   /* la plus grande heure de l'écran */
+  .horloge-onglet[aria-selected="true"], .horloge-duree[aria-pressed="true"] { outline: 2px solid Highlight; }
 }
