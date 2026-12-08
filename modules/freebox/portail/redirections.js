@@ -34,6 +34,6 @@ export function vueRedirections({ redirections, dmz, upnp } = {}) {
     regles('Règles UPnP actives', upnp?.regles, 'freebox-regle-upnp', r => [
       ligne('Protocole', r.protocole), ligne('Port WAN', r.externe), ligne('Port LAN', r.local),
       ligne('IP source', r.source), ligne('Destination', r.destination), ligne('Description', r.description),
-      ligne('Temps restant', r.restant == null ? null : r.restant + ' s'),
+      ligne('Temps restant', r.restant == null ? null : r.restant === 0 ? 'Sans limite' : r.restant + ' s'),
     ]));
 }

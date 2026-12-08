@@ -10,6 +10,7 @@ installerDom();
 registerHooks({ resolve: (id, contexte, suite) => id.startsWith('/app/')
   ? { url: new URL('../../../web/public/' + id.slice(5), import.meta.url).href, shortCircuit: true } : suite(id, contexte) });
 const { vueDhcp, typeAppareil } = await import('../portail/dhcp.js');
+const { vueRedirections } = await import('../portail/redirections.js');
 const { rubriques } = await import('../portail/freebox.js');
 
 const fiche = (vue) => Object.fromEntries(vue.tous('dl > div').map((n) => [n.enfants[0].textContent, n.enfants[1]]));
@@ -44,4 +45,9 @@ test('appels : un numéro recopié en nom donne le contact « Inconnu »', () =>
   assert.deepEqual(appels.map((a) => a.nom), [undefined, 'Contact Fictif']);
   const [journal] = rubriques('Appels', { details: { appels } });
   assert.deepEqual(journal.elements.map((a) => a.nom), ['Inconnu', 'Contact Fictif']);
+});
+
+test('UPnP : une durée nulle signifie « Sans limite »', () => {
+  const vue = vueRedirections({ upnp: { regles: [{ protocole: 'UDP', externe: 1, local: 1, restant: 0 }] } });
+  assert.equal(fiche(vue)['Temps restant'].textContent, 'Sans limite');
 });
