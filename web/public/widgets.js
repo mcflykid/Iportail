@@ -371,10 +371,9 @@ function sorties(w, it) {
 // Santé SMART (#753) : rendu fourni par l'app Serveur, chargé à la demande (rien ne s'affiche si l'app est retirée).
 function santeDisques(w, it) {
   const noeud = carte('sante-disques' + (it.w === 2 ? ' petit' : ''), el('header', {}, el('h3', {}, iconeMono('disques'), el('span', { texte: w.label }))));
-  void import('/app/modules/serveur/widget-sante-disques.js').then(({ dessinerSanteDisques: dessiner, APERCU_SANTE_DISQUES }) => {
-    if (it.apercu) return dessiner(noeud, APERCU_SANTE_DISQUES, { petit: it.w === 2 });
-    vivant(noeud, '/admin/api/prive/smart', (d) => dessiner(noeud, d, { petit: it.w === 2 }));
-  }).catch(() => sansDonnees(noeud, true));
+  void import('/app/modules/serveur/widget-sante-disques.js').then(({ dessinerSanteDisques: dessiner, APERCU_SANTE_DISQUES }) => it.apercu
+    ? dessiner(noeud, APERCU_SANTE_DISQUES, { petit: it.w === 2 }) : vivant(noeud, '/admin/api/prive/smart', (d) => dessiner(noeud, d, { petit: it.w === 2 })))
+    .catch(() => sansDonnees(noeud, true));
   return noeud;
 }
 
@@ -980,13 +979,10 @@ export function creerHistoriqueMini(cartes) {
   return { equiper, memoriser, restaurer, cacher };
 }
 
-// La courbe d’un petit format occupe la place que lui laisse la mise en page : redessinée aux dimensions mesurées,
-// elle remplit toute la largeur sans être déformée (le repère reste rond). Carte cachée : la courbe garde ses proportions.
+// Courbe d’un petit format redessinée aux dimensions mesurées : toute la largeur, sans déformation. Carte cachée : proportions gardées.
 function ajusterCourbe(courbe, valeurs, options) {
-  const { width, height } = courbe?.getBoundingClientRect() ?? {};
-  const [largeur, hauteur] = [Math.round(width), Math.round(height)];
-  const viewBox = `0 0 ${largeur} ${hauteur}`;
-  if (largeur >= 8 && hauteur >= 8 && courbe.getAttribute('viewBox') !== viewBox) courbe.replaceWith(miniCourbe(valeurs, { ...options, largeur, hauteur }));
+  const { width = 0, height = 0 } = courbe?.getBoundingClientRect() ?? {}, largeur = Math.round(width), hauteur = Math.round(height);
+  if (largeur >= 8 && hauteur >= 8 && courbe.getAttribute('viewBox') !== `0 0 ${largeur} ${hauteur}`) courbe.replaceWith(miniCourbe(valeurs, { ...options, largeur, hauteur }));
 }
 
 function statsPrivees(w, it) {
@@ -1030,10 +1026,9 @@ function statsPrivees(w, it) {
     graphique, cartes, el('div', { classe: 'stats-recapitulatif' }, legende, autres, resume), tableau, etat);
   if (historiqueAppareils) noeud.classList.add('stats-historique');
   if (petit) noeud.classList.add('stats-petit');
-  // Petit 2 × 2 des mesures du serveur : la valeur en grand, la courbe dans toute la place restante (8 décembre 2026).
+  // Petit 2 × 2 des mesures du serveur : la valeur en grand, la courbe dans toute la place restante, qui suit la taille de la tuile.
   const compacte = petit && metadonnees.suffixe !== 'freebox';
   if (compacte) noeud.classList.add('supervision-compacte');
-  // Le titre tient sur une ligne, texte agrandi compris ; la courbe suit la taille de la tuile (rotation de l’iPad, grille redimensionnée).
   if (compacte && ressourceServeur) tenirSurUneLigne(texteTitre, 9);
   let ajusterCourbes = null;
   if (compacte && typeof ResizeObserver === 'function') new ResizeObserver(() => ajusterCourbes?.()).observe(graphique);
@@ -1113,8 +1108,7 @@ function statsPrivees(w, it) {
             enfants.push(el('p', { classe: 'viz-resume', texte: `Moyenne ${valeurStats(moyenne, unite(0))} · pic ${valeurStats(vals[iPic], unite(0))} à ${heureStats(points[iPic].date)}` }));
           }
           graphique.replaceChildren(el('div', { classe: 'viz-chiffre' }, enfants));
-          ajusterCourbes = compacte ? () => ajusterCourbe(graphique.querySelector('.viz-courbe'), vals, options) : null;
-          ajusterCourbes?.();
+          (ajusterCourbes = compacte ? () => ajusterCourbe(graphique.querySelector('.viz-courbe'), vals, options) : null)?.();
         } else {
           const toutes = [0, 1].flatMap(valeursDe).filter(Number.isFinite);
           const bas = Math.min(0, ...toutes), haut = Math.max(1, ...toutes);
@@ -1127,8 +1121,7 @@ function statsPrivees(w, it) {
             return { bloc: el('div', { classe: 'viz-chiffre' }, mesure, miniCourbe(valeursDe(i), options)), vals: valeursDe(i), options };
           });
           graphique.replaceChildren(el('div', { classe: 'viz-duo' }, sens.map(({ bloc }) => bloc)));
-          ajusterCourbes = compacte ? () => sens.forEach(({ bloc, vals, options }) => ajusterCourbe(bloc.lastElementChild, vals, options)) : null;
-          ajusterCourbes?.();
+          (ajusterCourbes = compacte ? () => sens.forEach(({ bloc, vals, options }) => ajusterCourbe(bloc.lastElementChild, vals, options)) : null)?.();
         }
       }
       etat.textContent = '';   // l’âge est porté une seule fois par le pied commun des widgets
