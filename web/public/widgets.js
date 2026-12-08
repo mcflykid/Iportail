@@ -488,6 +488,16 @@ function classement(w, it) {
   return noeud;
 }
 
+// Infobulle d’une semaine de l’activité Plex : l’année est toujours écrite, car la grille couvre douze mois glissants et la
+// première case (la plus ancienne) tombe le même mois que la semaine en cours (revue du 8 décembre 2026).
+const JOUR_MOIS = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const JOUR_SEUL = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', timeZone: 'UTC' });
+export function texteSemainePlex(debut, fin) {
+  const [a, b] = [debut, fin].map((iso) => new Date(iso + 'T12:00:00Z'));
+  const memeAnnee = a.getUTCFullYear() === b.getUTCFullYear(), memeMois = memeAnnee && a.getUTCMonth() === b.getUTCMonth();
+  const depart = memeMois ? JOUR_SEUL.format(a) : JOUR_MOIS.format(a) + (memeAnnee ? '' : ' ' + a.getUTCFullYear());
+  return `Semaine du ${depart} au ${JOUR_MOIS.format(b)} ${b.getUTCFullYear()}`;
+}
 const dureePlex = (minutes) => minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
 // Forme courte pour les colonnes étroites de la semaine (« 3 h 14 ») : la durée complète reste dans l'infobulle.
 const dureePlexCourte = (minutes) => minutes >= 60 ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}` : `${minutes} min`;
@@ -528,13 +538,11 @@ function historique(w, it) {
     ...['0', '1', '2', '3', '4'].map((n) => { const c = el('i'); c.dataset.n = n; return c; }), el('span', { texte: 'Plus de lecture' }));
   const bulle = el('div', { classe: 'chaleur-bulle', role: 'tooltip', hidden: true });
   const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), legende, grille, total);
-  const SEMAINE = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
   let courant = null;
   // Infobulle immédiate : le jour et le nombre de lectures (rien d'autre).
   function remplir(c) {
     const n = Number(c.dataset.lectures);
-    const debut = new Date(c.dataset.debut + 'T12:00:00'), fin = new Date(c.dataset.fin + 'T12:00:00');
-    bulle.replaceChildren(el('strong', { texte: 'Semaine du ' + SEMAINE.format(debut) + ' au ' + SEMAINE.format(fin) }),
+    bulle.replaceChildren(el('strong', { texte: texteSemainePlex(c.dataset.debut, c.dataset.fin) }),
       el('span', { classe: 'bulle-total', texte: n === 0 ? 'Aucune lecture' : n === 1 ? '1 lecture' : `${n} lectures` }));
     placer(c);
   }
@@ -555,7 +563,8 @@ function historique(w, it) {
   grille.addEventListener('pointerleave', () => { courant = null; bulle.hidden = true; bulle.remove(); });
   vivant(noeud, cheminWidget(it, 'historique'), (d) => {
     // Un carré = une semaine, sur 12 mois glissants : on regroupe les 364 jours fournis en 52 semaines (décision du propriétaire, 25 novembre 2026).
-    const jours = Array.isArray(d.jours) ? d.jours : [];
+    // Du plus ancien au plus récent, quel que soit l’ordre reçu : la première case est la semaine d’il y a un an.
+    const jours = (Array.isArray(d.jours) ? d.jours : []).toSorted((a, b) => String(a.date).localeCompare(String(b.date)));
     const semaines = [];
     for (let i = Math.max(0, jours.length - 364); i + 7 <= jours.length; i += 7) {
       const bloc = jours.slice(i, i + 7);
