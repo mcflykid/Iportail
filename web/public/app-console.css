@@ -1,6 +1,6 @@
 /* Apps de console : complète vues-machine.css. Chaque module donne son accent et le dégradé de sa marque (--cs-a, --cs-b). */
 .console-fenetre { --vm-accent: var(--accent); --vm-sur-accent: var(--sur-accent-plein); }
-.console-fenetre .vm-primaire { background: var(--accent-plein); }
+.console-fenetre .vm-primaire { background: var(--accent-plein); color: var(--sur-accent-plein); }
 .console-fenetre .vm-corps { padding-block-start: 14px; }
 .cs-duo { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .cs-duo > div { display: grid; gap: 12px; min-inline-size: 0; }
@@ -47,7 +47,7 @@
 .cs-anneau svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; rotate: -90deg; fill: none; stroke-width: 3.6; }
 .cs-anneau > span { display: grid; }
 .cs-anneau b { font-size: 19px; font-variant-numeric: tabular-nums; }
-.cs-anneau small { font-size: 11px !important; }
+.console-fenetre .cs-anneau small { font-size: 11px; }
 .cs-fond-anneau { stroke: var(--vm-relief); }
 .cs-arc { stroke: var(--accent); }
 .cs-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }

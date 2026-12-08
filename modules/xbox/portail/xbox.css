@@ -1,6 +1,20 @@
 /* Identité Xbox sur le squelette commun des consoles : vert, Gamerscore en barres et code de liaison. */
-.xbox-fenetre { --accent: #32641d; --accent-plein: #32641d; --focus: #32641d; --cs-a: #0b2a0b; --cs-b: #107c10; }
-body.sombre .xbox-fenetre { --accent: #abdf95; --accent-plein: #3a7a22; --focus: #abdf95; --cs-a: #081f08; --cs-b: #0f5a14; }
+/* Neutres, police et rayon viennent des jetons ; le dégradé presque noir se distingue de PlayStation même en niveaux de gris. */
+.xbox-fenetre {
+  --xb-fond: var(--fond-app); --xb-surface: var(--surface); --xb-texte: var(--texte-principal);
+  --xb-secondaire: var(--texte-secondaire); --xb-filet: var(--filet-couleur);
+  --vm-fond: var(--xb-fond); --vm-surface: var(--xb-surface); --vm-texte: var(--xb-texte);
+  --vm-secondaire: var(--xb-secondaire); --vm-filet: var(--xb-filet);
+  --xb-accent: #32641d; --xb-bouton: #32641d; --xb-bouton-texte: #fff;
+  --accent: var(--xb-accent); --accent-plein: var(--xb-bouton); --sur-accent-plein: var(--xb-bouton-texte); --focus: var(--xb-accent);
+  --xb-hero-a: #0b2a0b; --xb-hero-b: #12401a; --cs-a: var(--xb-hero-a); --cs-b: var(--xb-hero-b);
+  font-family: var(--police); border-radius: var(--rayon-fenetre);
+}
+body.sombre .xbox-fenetre {
+  --xb-accent: #abdf95; --xb-bouton: #3a7a22; --xb-bouton-texte: #fff;
+  --xb-hero-a: #081f08; --xb-hero-b: #0f3514;
+}
+@media (max-width: 640px) { .xbox-fenetre { border-radius: 0; } }
 .xbox-barres { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
 .xbox-barres li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; font-size: 14px; }
 .xbox-barres span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
