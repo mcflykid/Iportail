@@ -31,6 +31,11 @@ function cles(magasin) {
   return liste;
 }
 
+// Date d’écriture d’une entrée ; une entrée illisible compte comme la plus ancienne et part en premier.
+function dateEntree(magasin, cle) {
+  try { return Number(JSON.parse(magasin.getItem(cle) ?? '{}')?.t) || 0; } catch { return 0; }
+}
+
 function effacer(magasin) {
   if (!magasin) return;
   try { for (const cle of cles(magasin)) magasin.removeItem(cle); } catch { /* stockage indisponible */ }
@@ -87,7 +92,7 @@ export function memoriser(chemin, valeur, info, jeton = jetonMemoire(), maintena
     const cle = PREFIXE + chemin;
     if (magasin.getItem(cle) === null) {
       // Nouvelle route : les plus anciennes entrées laissent la place.
-      const existantes = cles(magasin).map((k) => [k, Number(JSON.parse(magasin.getItem(k) ?? '{}').t) || 0])
+      const existantes = cles(magasin).map((k) => [k, dateEntree(magasin, k)])
         .sort((a, b) => a[1] - b[1]);
       for (const [k] of existantes.slice(0, Math.max(0, existantes.length - BORNES.entrees + 1))) magasin.removeItem(k);
     }
@@ -100,9 +105,11 @@ export function memoriser(chemin, valeur, info, jeton = jetonMemoire(), maintena
 export function relire(chemin, maintenant = Date.now()) {
   const magasin = magasinPour(chemin, session);
   if (!magasin) return null;
+  let brut;
+  try { brut = magasin.getItem(PREFIXE + chemin); } catch { return null; }
+  if (!brut) return null;
   try {
-    const brut = magasin.getItem(PREFIXE + chemin);
-    if (!brut || brut.length > ENTREE_MAX) return null;
+    if (brut.length > ENTREE_MAX) throw new RangeError('entrée trop grande');
     const { m, c, d } = JSON.parse(brut);
     const age = maintenant - m;
     if (!Number.isFinite(age) || age < 0 || age > BORNES.age || typeof d !== 'string') {
@@ -112,5 +119,9 @@ export function relire(chemin, maintenant = Date.now()) {
     const valeur = JSON.parse(d);
     if (valeur == null || typeof valeur !== 'object') return null;
     return { valeur, info: { age, recu: maintenant, cycle: c > 0 ? c : null, echec: false } };
-  } catch { return null; }
+  } catch {
+    // Entrée illisible (corrompue, tronquée ou trop grande) : on la retire pour qu’elle ne revienne pas.
+    try { magasin.removeItem(PREFIXE + chemin); } catch { /* stockage indisponible */ }
+    return null;
+  }
 }

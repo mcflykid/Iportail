@@ -141,3 +141,18 @@ test('la valeur gardée s’affiche aussitôt, puis la lecture réseau la rempla
   // Une source déjà lue n’est pas réamorcée.
   o.amorcer('/api/vitrine/0', charger, () => assert.fail('ne relit pas la mémoire'));
 });
+
+test('une entrée corrompue ne bloque pas les écritures et disparaît à la relecture', () => {
+  installer();
+  const corrompue = 'iportail-memoire-widgets:/api/meteo';
+  localStorage.setItem(corrompue, '{pas du JSON');
+  // Nouvelle route : le tri des entrées existantes ne doit pas échouer sur l’entrée corrompue.
+  memoriser('/api/widget/sorties', { elements: [] }, null, jetonMemoire(), 1_000);
+  assert.ok(localStorage.getItem('iportail-memoire-widgets:/api/widget/sorties'), 'la nouvelle route est gardée');
+  assert.equal(relire('/api/meteo', 2_000), null);
+  assert.equal(localStorage.getItem(corrompue), null, 'l’entrée illisible est retirée');
+  // Donnée interne illisible : même traitement.
+  localStorage.setItem(corrompue, JSON.stringify({ t: 1_000, m: 1_000, c: null, d: '{tronqué' }));
+  assert.equal(relire('/api/meteo', 2_000), null);
+  assert.equal(localStorage.getItem(corrompue), null);
+});
