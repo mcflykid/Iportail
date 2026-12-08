@@ -28,20 +28,6 @@ const serveur = createServer(async (req, res) => {
 <script type="module">localStorage.setItem('nexus-ouverture-apps', new URLSearchParams(location.search).get('mode') || 'plein-ecran');
 const p = new URLSearchParams(location.search), mod = await import('/app/modules/' + p.get('app') + '/' + p.get('app') + '.js');
 document.getElementById('lanceur').addEventListener('click', (e) => mod[p.get('ouvrir')]({ nom: 'Appareil fictif', source: e.currentTarget }));
-if (p.has('source-stockage')) {
-  const { ouvrirApp } = await import('/app/modules/serveur/serveur.js');
-  const source = document.createElement('button');
-  source.id = 'lancer-serveur';
-  source.textContent = 'Serveur';
-  const dock = document.createElement('div');
-  dock.id = 'dock';
-  document.querySelector('#pages').append(source, dock);
-  source.addEventListener('click', () => ouvrirApp({ source, synologyDisponible: () => true }));
-  addEventListener('click', (e) => {
-    const lien = e.target.closest('[data-systeme="synology"][data-rubrique-synology]');
-    if (lien) void mod.ouvrirSynology({ source: lien, rubrique: lien.dataset.rubriqueSynology });
-  });
-}
 // ?auto=1 : essai manuel dans le simulateur iOS — ouvre, sort par la barre d'accueil, affiche le résultat dans la page.
 if (p.get('auto')) {
   const sortie = document.createElement('pre'); sortie.id = 'resultat'; sortie.style.cssText = 'font-size:28px;padding:16px'; document.body.append(sortie);
@@ -123,21 +109,5 @@ try {
     await ouvert(page).waitFor({ state: 'detached' });
     await contexte.close();
   }
-  const parcours = await moteur.newPage({ viewport: { width: 1440, height: 900 } });
-  await parcours.goto(`${origine}/?mode=fenetres&app=synology&ouvrir=ouvrirSynology&source-stockage`);
-  await parcours.locator('#lanceur').click();
-  const synologyOuverte = parcours.locator('.synology-fenetre[open]');
-  await synologyOuverte.getByRole('button', { name: 'Afficher les commandes de la fenêtre' }).click();
-  await synologyOuverte.getByRole('button', { name: 'Réduire vers le dock' }).click();
-  await parcours.locator('.synology-fenetre:not([open])').waitFor({ state: 'attached' });
-  await parcours.locator('#lancer-serveur').click();
-  const serveurOuvert = parcours.locator('.serveur-fenetre[open]');
-  await serveurOuvert.getByRole('tab', { name: 'Stockage' }).click();
-  await serveurOuvert.getByRole('button', { name: 'Ouvrir le stockage Synology' }).click();
-  const stockage = parcours.locator('.synology-fenetre[open]').getByRole('tab', { name: 'Stockage' });
-  await stockage.waitFor();
-  assert.equal(await stockage.getAttribute('aria-selected'), 'true');
-  assert.equal(await parcours.locator('.synology-fenetre').count(), 1, 'l’ouverture depuis Serveur ne duplique pas la fenêtre réduite');
-  await parcours.close();
   console.log('Accueil Synology, Freebox et HP (vrai fenetres.js) : plein écran sans croix, clic/toucher, clavier, glissement, focus rendu, croix gardée en mode Fenêtres.');
 } finally { await moteur.close(); serveur.close(); }

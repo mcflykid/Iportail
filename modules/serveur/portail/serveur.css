@@ -252,18 +252,6 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
   .srv-trace-capteur .stats-trace { block-size: clamp(9rem, 24dvh, 14rem); }
 }
 
-.srv-lien-synology {
-  min-block-size: var(--cible-tactile, 44px);
-  padding-inline: 14px;
-  border: 0;
-  border-radius: var(--rayon-commande);
-  background: var(--sv-relief);
-  color: var(--sv-texte);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
 /* Santé des disques (#753) : un disque par <details>, marqueur dessiné à côté du libellé, tableau d'attributs défilant seul. */
 .srv-smart { display: grid; gap: 10px; }
 .srv-smart-synthese { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: baseline; padding: 12px 16px; border-radius: 18px; background: var(--sv-surface); border: 1px solid var(--sv-filet); --ton: var(--sv-secondaire); }

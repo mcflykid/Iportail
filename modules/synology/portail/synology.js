@@ -233,15 +233,10 @@ function vue(donnees, onglet) {
   return el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucune information disponible.' });
 }
 
-export async function ouvrirSynology({ source, nom, rubrique, autorise = () => document.body.classList.contains('session-ouverte') } = {}) {
+export async function ouvrirSynology({ source, nom, autorise = () => document.body.classList.contains('session-ouverte') } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
-  const selectionInitiale = ONGlets.includes(rubrique) ? rubrique : null;
   const dejaOuverte = document.querySelector('.synology-fenetre[open]');
-  if (dejaOuverte || restaurerFenetre('synology')) {
-    const fenetre = dejaOuverte ?? document.querySelector('.synology-fenetre[open]');
-    if (selectionInitiale) fenetre?.dispatchEvent(new CustomEvent('selection-synology', { detail: selectionInitiale }));
-    return fenetre;
-  }
+  if (dejaOuverte || restaurerFenetre('synology')) return dejaOuverte ?? document.querySelector('.synology-fenetre[open]');
   // Serveur peut garder son dialogue ouvert et empêcher la restauration de Synology.
   fermerFenetreReduite('synology');
   if (!document.querySelector('link[href="/app/modules/synology/synology.css"]'))
@@ -342,16 +337,7 @@ export async function ouvrirSynology({ source, nom, rubrique, autorise = () => d
     if (!autorise() || document.body.classList.contains('edition')) { event.preventDefault(); return; }
     // Le nouveau contexte reçoit une annonce native via le libellé « dans un nouvel onglet ».
   });
-  dialogue.addEventListener('selection-synology', ({ detail }) => {
-    if (!autorise() || !boutons.has(detail)) return;
-    afficher(detail);
-    boutons.get(detail).focus();
-  });
   dialogue.showModal();
-  if (selectionInitiale) {
-    afficher(selectionInitiale);
-    boutons.get(selectionInitiale).focus();
-  }
   void actualiser();
   return dialogue;
 }
