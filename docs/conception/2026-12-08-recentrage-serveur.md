@@ -31,7 +31,7 @@ Les modules sont les 17 dossiers de `modules/` et les 2 paquets de `distribution
 | `appstore` | privée | non (toujours gardé actif) | **cœur** | — | Seule porte d’entrée vers les apps optionnelles |
 | `synology` | privée | non | optionnel (stockage séparé, décision 1) | Synology (disques, santé) | Sources `server/supervision/synology.js`, `sauvegardes-synology.js` ; compte DSM dans le coffre |
 | `freebox` | privée | non | optionnel | Freebox (débit, appareils) | `server/supervision/freebox.js`, `inventaire-reseau.js`, widget `prive-stats-freebox` |
-| `airvpn` | privée | non | optionnel | — | Gluetun, clé API ; mesure `vpn` des notifications |
+| `airvpn` | privée | non | optionnel (hors cœur, décision 6) | — | Gluetun, clé API ; mesure `vpn` des notifications |
 | `actualites` | publique | **oui** | optionnel | Actualités (aperçu) | `server/actualites/`, `server/prive/actualites-coffre.js`, recherche « Article », page visiteur |
 | `calendrier` | publique | **oui** | optionnel | Calendrier | Sources médias (`server/medias/`, Sonarr, Radarr) |
 | `fichiers` | privée | **oui** | optionnel | — | `server/prive/fichiers.js`, `fichiers-coffre.js`, liens de partage (`web/public/partage.*`) |
@@ -40,11 +40,11 @@ Les modules sont les 17 dossiers de `modules/` et les 2 paquets de `distribution
 | `maison` | privée | non | optionnel | Énergie, Lumières | Enedis, lampes (`aidot.js`, `lampes.js`), widgets `prive-consommation`, `prive-lumieres`, `prive-activite` |
 | `atelier3d` | privée | non | optionnel | Atelier 3D | Python embarqué, coffre (`coffre-compte-atelier3d.js`, `coffre-filaments.js`, `coffre-materiel-atelier3d.js`), statistiques d’impression |
 | `musique` | publique | non | optionnel | — | `server/medias/plex.js`, jeton Plex dans le coffre |
-| `appletv` | privée | non | optionnel | Apple TV | Python embarqué, télécommande (`web/public/telecommande.js`) |
+| `appletv` | privée | non | optionnel (hors cœur, décision 6) | Apple TV | Python embarqué, télécommande (`web/public/telecommande.js`) |
 | `playstation` | privée | non | optionnel | PlayStation | Python embarqué, avatars de démonstration |
 | `xbox` | privée | non | optionnel | Xbox | Compte Xbox |
 | `guide` (distribution) | privée | non | optionnel, non installé | — | Aucun |
-| `hp` (distribution) | privée | non | optionnel, non installé sur un volume neuf | Imprimante HP | Source d’encre partagée (le widget survit au retrait de l’app) |
+| `hp` (distribution) | privée | non | optionnel, non installé sur un volume neuf (hors cœur, décision 6) | Imprimante HP | Source d’encre partagée (le widget survit au retrait de l’app) |
 
 Remarques :
 
@@ -57,13 +57,13 @@ Relecture de chaque app face à ses widgets (code des dossiers `portail/` et typ
 
 **Apps justifiées (fonctions avancées ou détail).** Serveur (jauges, grappe RAID, disques un par un), Synology (baies, paquets), Freebox (Wi-Fi, DHCP, redirections, carte du réseau), Maison (scènes, commandes, énergie détaillée), Atelier 3D, Actualités (lecture des articles), Calendrier (vues Jour, Semaine, Mois), Horloge (fuseaux, minuteur), PlayStation et Xbox (trophées, jeux, amis), Notifications (historique, filtres, pause par source), Musique (écoute), Fichiers (explorateur, partage). App Store et Guide sont des outils du portail.
 
-**Apps qui ne font que répéter leur widget** (candidates à devenir « widget seul ») :
+**Apps qui ne font que répéter leur widget.** Décision du propriétaire : « apple tv, imprimante, airvpn, pas dans le coeur ». Elles restent des **apps optionnelles du catalogue**, désactivées sur une installation neuve ; aucune n’est supprimée. Le constat ci-dessous reste une piste d’amélioration de leur contenu, sans lot prévu.
 
-| App | Constat | Proposition |
+| App | Constat | Piste (sans lot) |
 | --- | --- | --- |
-| Apple TV | L’app est la vue générique `ouvrirSource` : mêmes données que le widget (`modules/appletv/portail/appletv.js`, 5 lignes). | Widget seul ; la télécommande s’ouvre depuis le widget. |
-| Imprimante (`hp`) | État, encre et lien vers le tableau de bord de l’imprimante, comme le widget. | Widget seul, avec le lien « Ouvrir le tableau de bord ». |
-| Météo | L’app réutilise le détail `web/public/meteo-detail.js`, déjà ouvert depuis le widget. | Widget seul, son détail suffit. À confirmer en parcourant les deux. |
+| Apple TV | L’app est la vue générique `ouvrirSource` : mêmes données que le widget (`modules/appletv/portail/appletv.js`, 5 lignes). | Enrichir l’app (télécommande, historique) ou la laisser telle quelle. |
+| Imprimante (`hp`) | État, encre et lien vers le tableau de bord de l’imprimante, comme le widget. | Idem. |
+| Météo | L’app réutilise le détail `web/public/meteo-detail.js`, déjà ouvert depuis le widget. | Reste active par défaut (décision 2, champ `actifParDefaut`). |
 
 **Intégrations sans app, avec widgets (conformes à la règle).** Conteneurs (widgets + fiche), services suivis (Sonarr, Radarr, qBittorrent, Tautulli, Plex, Kavita : widgets médias + fiche de service), caméra, statistiques `prive-stats-*`, Enedis (widget d’appareil, détail dans Maison).
 
@@ -72,7 +72,7 @@ Relecture de chaque app face à ses widgets (code des dossiers `portail/` et typ
 | App | Widget manquant | Remarque |
 | --- | --- | --- |
 | Notifications (**cœur**) | « Alertes en cours » : nombre d’alertes non lues et la plus récente | Aucun type de widget n’existe pour les alertes. Priorité, car les alertes font partie du cœur. |
-| AirVPN | État du tunnel | Le widget VPN a été retiré le 24 novembre 2026 à la demande du propriétaire : ne le recréer que sur son accord (question ouverte, lot L6). |
+| AirVPN | État du tunnel | Le widget VPN a été retiré le 24 novembre 2026 à la demande du propriétaire : pas recréé. AirVPN reste une app optionnelle, hors du cœur. |
 | Musique | « En cours d’écoute » | Facultatif : le widget Plex « lectures » couvre déjà en partie. |
 | Fichiers | Liens de partage actifs, espace libre du dossier | Facultatif, faible priorité. |
 
@@ -186,7 +186,6 @@ Chaque étape est une PR, testée en local, poussée une fois. Les étapes 1 à 
 | **E4. Galerie selon les intégrations actives** | La galerie propose les widgets d’une intégration active, qu’elle ait une app ou non ; ceux d’une intégration désactivée ne sont plus proposés, ceux déjà posés restent (règle actuelle). Les widgets système sont mis en tête comme vedettes. | Aucun retrait de widget posé |
 | **E5. Widgets vedettes** | Levée des refus : `prive-reseau`, `prive-serveur`, `prive-stats-equipements` ne sont plus supprimés à la lecture de la disposition (`server/disposition.js`) et reviennent dans la galerie. Disposition par défaut d’une nouvelle installation : CPU, mémoire, température, réseau, disques, conteneurs (au lieu de la seule horloge). | Aucun : la disposition existante n’est pas modifiée |
 | **E5b. Widget « Alertes en cours »** | Nouveau widget du cœur pour l’app Notifications (non lues, plus récente, lien vers l’app). | Aucun |
-| **E5c. Apps qui répètent leur widget** | Si le propriétaire l’accepte (question ouverte) : Apple TV, Imprimante et Météo deviennent « widget seul » (module sans `portail/`). Les raccourcis existants vers ces apps sont retirés de la disposition par une migration ; les widgets restent. | Raccourcis retirés, widgets gardés |
 | **E6. Un seul conteneur et page visiteur** | `ROLE=unique` présenté comme l’installation conseillée (`docs/installation.md`, exemples Compose) ; état vide clair de la page visiteur si aucun module public n’est actif. | Aucun : les variables existantes restent acceptées |
 | **E7. Documentation** | `docs/catalogue-apps.md`, `docs/installation.md`, README : le cœur, les apps optionnelles, le mode démo. | — |
 | **E9. Mode développeur caché** | Routes et page réservées à `modeEssai` en boucle locale, refus testés ; simulateur d’états et état JSON. Le mode démo de E2 s’y rattache. | Aucun : absent en production |
@@ -205,8 +204,7 @@ Les étapes sont regroupées en lots livrables (une branche, une PR, un push cha
 | **L3. Mode développeur** | E9 | L2 | Reprend les fictions retirées de la production dans un cadre réservé au poste de dev. |
 | **L4. Accueil serveur** | E4 + E5 + E5b | L1 | Galerie par intégration, widgets vedettes, levée des refus, widget « Alertes en cours », disposition par défaut. |
 | **L5. Un conteneur et visiteur** | E6 + E7 | L1 | Documentation et état vide visiteur. |
-| **L6. Apps en double** | E5c | réponse du propriétaire | Seulement après sa réponse sur Apple TV, Imprimante, Météo et AirVPN. |
-| **L7. Assistant** | E8 | L1 à L5 | Plan séparé. |
+| **L6. Assistant** | E8 | L1 à L5 | Plan séparé. |
 
 ## 6. Décisions du propriétaire (8 décembre 2026)
 
@@ -216,4 +214,24 @@ Les étapes sont regroupées en lots livrables (une branche, une PR, un push cha
 4. **Un seul conteneur.** Le propriétaire a cité `ROLE=tout` ; dans le code, `tout` sert aux essais locaux avec deux écoutes, et le mode « un seul conteneur » de production est `ROLE=unique`. Le plan retient `ROLE=unique` (à confirmer d’un mot).
 5. **Pas de bouton « Revenir au cœur seulement ».**
 
-Question encore ouverte : la réponse 5 portait sur le bouton. Reste à trancher : **Apple TV, Imprimante et Météo n’apportent rien de plus que leur widget. Peut-on supprimer ces apps et garder seulement le widget ? Faut-il recréer un widget AirVPN ?** (lot L6).
+6. **Apple TV, Imprimante et AirVPN hors du cœur** : apps optionnelles du catalogue, désactivées sur une installation neuve, non supprimées. Météo n’entre pas dans le cœur : `actifParDefaut` suffit pour qu’elle soit active dès l’installation tout en restant désactivable.
+
+Plus aucune question ouverte. Reste un mot de confirmation pour `ROLE=unique` (décision 4).
+
+### Premier lot : L1, cœur par défaut
+
+Taille estimée : petite, environ 150 à 250 lignes modifiées, dont la moitié en tests.
+
+| Fichier | Changement |
+| --- | --- |
+| `modules/{actualites,calendrier,fichiers,meteo}/manifest.json` | Retrait de `indispensable` |
+| `modules/{serveur,notifications,appstore}/manifest.json` | Ajout de `indispensable: true` |
+| `modules/{meteo,horloge}/manifest.json` | Ajout de `actifParDefaut: true` |
+| `server/prive/modules.js` | Lecture du champ `actifParDefaut` dans la fiche (booléen strict) |
+| `server/prive/catalogue-apps.js` | Initialisation d’un volume neuf : ne pas désactiver `actifParDefaut` ; « indispensable » prime sur `desactives` au démarrage (sauf `MODULES_DESACTIVES`) ; cas particulier `appstore` remplacé par son manifeste |
+| `test/serveur-fixture.mjs` | Les modules `actifParDefaut` ne sont plus comptés comme optionnels à l’initialisation |
+| `test/catalogue-apps.test.js` | Nouvelle liste des apps indispensables ; volume neuf (cœur + Météo + Horloge actifs) ; volume existant inchangé ; Serveur désactivé réactivé ; `MODULES_DESACTIVES` toujours prioritaire |
+| `test/dissociation-atelier3d.test.js`, `test/migration-hp.test.js`, `test/coffre-catalogue-apps.test.js` | Ajustés si leurs attentes reposent sur l’ancienne liste |
+| `docs/catalogue-apps.md`, `AGENTS.md` | Champ `actifParDefaut` documenté ; liste du cœur |
+
+Risque à surveiller : des tests qui démarrent sur un volume neuf et supposent Actualités, Calendrier ou Fichiers actifs. La suite Node complète dira lesquels ; on les corrige en activant explicitement le module dans le test.
