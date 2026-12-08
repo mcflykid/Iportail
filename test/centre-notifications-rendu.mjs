@@ -216,12 +216,12 @@ try {
         assert.equal(depot.lire(maintenant).find((e) => e.id === ancien).lu, true);
       }
 
-      const idBanniere = ajouter('service-plex', maintenant);
+      ajouter('service-plex', maintenant);
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));   // provoque la relecture du centre
       await page.locator('.notification-banniere').waitFor();
       if (nom === '1920x1080-dark') {
         await capturer('-banniere');
-        const idRemplacement = depot.ajouter({ type: 'service-plex', variante: 'test', date: maintenant, gravite: 'info', banniere: true });
+        depot.ajouter({ type: 'service-plex', variante: 'test', date: maintenant, gravite: 'info', banniere: true });
         await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
         await page.locator('.notification-banniere').getByText('Notification de test.').waitFor();
         assert.equal(await page.locator('.notification-banniere').count(), 1);

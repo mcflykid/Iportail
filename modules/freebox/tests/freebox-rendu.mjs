@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { access, readdir } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { exigerNavigateur } from '../../../outils/navigateur.mjs';
 // Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
@@ -14,19 +11,6 @@ const executer = promisify(execFile);
 
 const racine = new URL('../../../', import.meta.url);
 const lire = (chemin) => readFileSync(new URL(chemin, racine));
-async function trouverShellHeadless() {
-  const dossiers = [join(homedir(), 'Library/Caches/ms-playwright'), join(homedir(), '.cache/ms-playwright')];
-  const executables = ['chrome-headless-shell-mac-arm64/chrome-headless-shell', 'chrome-headless-shell-mac-x64/chrome-headless-shell',
-    'chrome-headless-shell-linux64/chrome-headless-shell'];
-  for (const dossier of dossiers) {
-    const versions = (await readdir(dossier).catch(() => [])).filter((nom) => /^chromium_headless_shell-\d+$/.test(nom)).sort().reverse();
-    for (const version of versions) for (const executable of executables) {
-      const chemin = join(dossier, version, executable);
-      if (await access(chemin, 1).then(() => true, () => false)) return chemin;
-    }
-  }
-  return null;
-}
 const chrome = CHROMIUM;
 const resume = {
   // Forme réellement servie par lireCarteFreebox : l’état de la ligne est un champ à part, pas une mesure.
@@ -129,7 +113,6 @@ let relevesOccupation = 0;
 const serveur = createServer((req, res) => {
   if (req.url === '/' || req.url.startsWith('/?')) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    const url = new URL(req.url, 'http://localhost');
     return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Freebox module test</title><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/apps-apparence.css"><style>body{font-family:system-ui,sans-serif;margin:0}output{position:absolute;clip-path:inset(50%)}</style><body class="session-ouverte"><output id="resultat">En attente</output><script type="module">
       try {
       const module = await import('/app/modules/freebox/freebox.js');

@@ -7,28 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { creerBoutique } from '../server/prive/boutique.js';
 import { projectionPublique, valider } from '../server/disposition.js';
 
-const prefixe = 'sensor.sejour_freebox_v7_r1_';
 const date = Math.floor(Date.now() / 300_000) * 300_000;
-const donnees = [
-  ['device_tracker.freebox_v7_r1', 'home'],
-  ['device_tracker.telephone_personnel', 'home'],
-  [prefixe + 'debit_descendant', '3700', { anciens: [[-361, '300'], [-10, '100'], [-9, '120'], [-5, 'unavailable']] }],
-  [prefixe + 'debit_montant', '42', { anciens: [[-10, '7']] }],
-  [prefixe + 'temperature_cpu_maitre', '63'],
-  [prefixe + 'temperature_cpu_esclave', '76'],
-  [prefixe + 'temperature_cpu_ap', '70'],
-  [prefixe + 'sonde_1', '90'],
-  [prefixe + 'disque_dur_1', '44'],
-  [prefixe + 'espace_libre_du_disque', '28.5'],
-  [prefixe + 'appels_manques', '0'],
-  [prefixe + 'ventilateur_1', '0'],
-  [prefixe + 'ventilateur_2', '1240'],
-  ['switch.sejour_freebox_v7_r1_wi_fi', 'off'],
-  ['button.sejour_freebox_v7_r1_redemarrer', '192.0.2.20'],
-  [prefixe + 'temperature_cpu_inactive', '120', { disabled_by: 'user' }],
-  [prefixe + 'temperature_cpu_autre', '130', { platform: 'autre' }],
-];
-
 async function baseHa(t, lignes) {
   const dossier = await mkdtemp(join(tmpdir(), 'nexus-freebox-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
