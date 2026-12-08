@@ -14,7 +14,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { repondreJson, repondreErreur, lireJson, surFermetureReponse } from '../../server/securite.js';
 import { ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, consigneAdmise,
   ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIES } from './commandes.mjs';
-import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
+import { projeterEtapesCamera, projeterEchec, SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 import { projeterDiagnostic } from './diagnostic-rapports.mjs';
 import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE, materialiserPourLecteur, migrerMateriel,
@@ -50,7 +50,7 @@ const ENTRETIEN = 'entretien';
 const MODIFIER_ENTRETIEN = ENTRETIEN + '/modifier';
 const TAILLE_CARNET = 2 * 1024 * 1024 + 32 * 1024;
 const ACTIONS_FILE_ATTENTE = new Set(['ajouter', 'retirer', 'monter', 'descendre']);
-const ACTIONS_CAMERA = new Set(['camera/ouvrir', 'camera/presence', 'camera/fermer']);
+const ACTIONS_CAMERA = new Set(['camera/ouvrir', 'camera/presence', 'camera/fermer', 'camera/diagnostic']);
 const ETATS_CAMERA = new Set(['ouverte', 'fermee', 'occupee', 'indisponible', 'arret_en_cours', 'journal_indisponible']);
 const GESTION_FICHIERS = new Map([
   ['fichiers-cloud/gestion/preparer', new Map([['renommer', 'nom'], ['deplacer', 'destination'], ['supprimer', null]])],
@@ -691,6 +691,9 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
         reponse.session = { appid, channel, rtc_token, client_uid, printer_uid,
           encryption_mode, encryption_key, encryption_kdf_salt, duree_s };
       }
+      // Seules la raison d’échec et les étapes de démarrage, d’un jeu fixe d’identifiants, sortent du lecteur.
+      if (ouvrir && reponse.etat === 'indisponible') reponse.echec = projeterEchec(donnees.echec);
+      if (action === 'camera/diagnostic') reponse.diagnostic = projeterEtapesCamera(donnees.diagnostic);
       return repondreJson(res, 200, reponse, cache);
     } catch (err) {
       return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
