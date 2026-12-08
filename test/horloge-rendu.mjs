@@ -47,9 +47,10 @@ try {
     const tient = async (nom) => {
       assert.ok(await d.locator('.horloge-contenu').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), `largeur ${nom} ${cas}`);
       if (width >= 800 && height >= 800) assert.ok(await d.locator('.horloge-contenu').evaluate((e) => e.scrollHeight <= e.clientHeight + 1), `un écran ${nom} ${cas}`);
+      const fenetre = await d.boundingBox();
       for (const onglet of await d.getByRole('tab').all()) {
         const b = await onglet.boundingBox();
-        assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= width + 1 && b.y + b.height <= height + 1 && b.height >= 43.5, `onglet visible ${nom} ${cas} ${JSON.stringify(b)}`);
+        assert.ok(b.x >= fenetre.x - 1 && b.y >= fenetre.y - 1 && b.x + b.width <= fenetre.x + fenetre.width + 1 && b.y + b.height <= fenetre.y + fenetre.height + 1 && b.height >= 43.5, `onglet visible ${nom} ${cas} ${JSON.stringify(b)}`);
       }
       await capture(nom);
     };
@@ -64,7 +65,7 @@ try {
     assert.equal(await lignes.count(), 9, cas);
     await d.getByRole('button', { name: 'Modifier' }).click();
     await d.getByRole('button', { name: 'Retirer Tokyo' }).click();
-    await d.getByRole('button', { name: 'OK' }).click();
+    await d.getByRole('button', { name: 'Terminer' }).click();
     assert.equal(await lignes.count(), 8, cas);
     await d.getByRole('button', { name: 'Ajouter une ville' }).click();
     await d.getByRole('searchbox').fill('toronto');

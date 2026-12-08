@@ -54,6 +54,10 @@ test('chronomètre et minuteur suivent les instants, pas le nombre de battements
   assert.deepEqual(chrono.tours(), [2500]);
   chrono.tour();
   assert.equal(chrono.ecoule(), 0);
+  chrono.basculer();
+  for (let i = 0; i < 120; i++) { t += 1000; chrono.tour(); }
+  assert.equal(chrono.tours().length, 99);
+  assert.equal(chrono.tours().at(-1), 1000, 'au-delà de 99 tours, la durée reste celle du dernier');
   const minuteur = m.creerMinuteur(() => t);
   minuteur.choisir(60_000); minuteur.basculer(); t += 20_000; minuteur.basculer(); t += 99_000;
   assert.equal(minuteur.restant(), 40_000, 'la pause arrête le décompte');

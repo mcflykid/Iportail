@@ -15,7 +15,7 @@ html body [data-app-horloge] .app-source-barre :is(.horloge-retour, .horloge-cap
   color: var(--app-texte); font: inherit; font-weight: 600; cursor: pointer;
 }
 html body [data-app-horloge] .app-source-barre .horloge-retour { padding: 0; inline-size: var(--cible); }
-html body [data-app-horloge] .app-source-barre [aria-label="Ajouter une ville"] { font-size: 24px; font-weight: 400; }
+html body [data-app-horloge] .app-source-barre .barre-app-action { border-radius: 50%; background: var(--commande-verre); }
 .horloge-retour svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .horloge-onglets { display: flex; gap: 2px; padding: 2px; border-radius: var(--rayon-pilule); white-space: nowrap; }
 [data-app-horloge] .horloge-onglet { min-height: var(--cible); padding: 0 16px; border: 0; border-radius: var(--rayon-pilule); background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -78,7 +78,9 @@ html body [data-app-horloge] .app-source-barre [aria-label="Ajouter une ville"] 
 }
 /* Téléphone : liste, onglets flottants en bas. */
 @container app-source (max-width: 600px) {
-  html body [data-app-horloge] .horloge-onglets { position: fixed; bottom: calc(30px + env(safe-area-inset-bottom)); left: 50%; translate: -50%; z-index: 2; }
+  /* La barre ne sert pas de repère : les onglets s'accrochent au bas de la fenêtre, même petite. */
+  html body [data-app-horloge] .app-source-barre { position: static; }
+  html body [data-app-horloge] .horloge-onglets { position: absolute; bottom: calc(30px + env(safe-area-inset-bottom)); left: 50%; translate: -50%; z-index: 2; }
   .app-source-fenetre .horloge-contenu { padding-block-end: 100px; }
   .horloge-grille { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; gap: 0; }
   .horloge-grille li { justify-content: flex-start; gap: 12px; padding: 6px 4px; border-radius: 0; background: none; border-bottom: var(--filet) solid var(--app-filet); }

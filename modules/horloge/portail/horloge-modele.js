@@ -66,14 +66,16 @@ export function formaterDuree(ms, centiemes = false) {
 
 // Chronomètre et minuteur : calculés à partir d'instants, ils restent justes même si l'onglet a été ralenti.
 export function creerChrono(horloge = Date.now) {
-  let debut = null, cumul = 0, tours = [];
+  let debut = null, cumul = 0, marque = 0, tours = [];
   const ecoule = () => cumul + (debut === null ? 0 : horloge() - debut);
   return {
     ecoule, tours: () => tours, enMarche: () => debut !== null,
     basculer() { if (debut === null) debut = horloge(); else { cumul = ecoule(); debut = null; } },
     tour() {
-      if (debut !== null) tours = [...tours, ecoule() - tours.reduce((t, d) => t + d, 0)].slice(-99);
-      else { cumul = 0; tours = []; }
+      if (debut === null) { cumul = marque = 0; tours = []; return; }
+      const instant = ecoule();
+      tours = [...tours, instant - marque].slice(-99);
+      marque = instant;
     },
   };
 }

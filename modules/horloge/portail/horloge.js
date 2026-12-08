@@ -2,7 +2,7 @@ import { el, svg } from '/app/dom.js';
 import { fuseauReglages, localeReglages, formaterHeure } from '/app/region.js';
 import { villeDuFuseau } from '/app/widgets-variantes.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { equiperBarreApp } from '/app/barre-app.js';
+import { actionBarre, equiperBarreApp } from '/app/barre-app.js';
 import { anglesAiguilles, decalageMinutes, ecartJours, libelleDecalage, estNuit, lireVilles, VILLES_MAX,
   formaterDuree, creerChrono, creerMinuteur, fuseauAffichable } from './horloge-modele.js';
 
@@ -200,8 +200,10 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
   });
   const retour = el('button', { type: 'button', classe: 'horloge-retour verre-reflet', 'aria-label': 'Fermer l’horloge', onclick: () => dialogue.close() },
     svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: 'M15 5l-7 7 7 7' })));
-  const modifier = bouton('horloge-capsule verre-reflet', 'Modifier', () => { edition = !edition; dessiner(); });
-  const ajouter = bouton('horloge-capsule verre-reflet', '+', choisirVille, { 'aria-label': 'Ajouter une ville' });
+  // Barre commune : actions en pictogrammes à l'accent de l'app, libellé et infobulle identiques.
+  const pictogramme = (d) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'barre-app-icone' }, svg('path', { d }));
+  const modifier = actionBarre('Modifier les villes', pictogramme(''), () => { edition = !edition; dessiner(); }, 'verre-reflet');
+  const ajouter = actionBarre('Ajouter une ville', pictogramme('M12 5v14M5 12h14'), choisirVille, 'verre-reflet');
   const barre = el('header', { classe: 'app-source-barre' }, el('h1', { classe: 'horloge-sr', texte: 'Horloge' }));
   const dialogue = el('dialog', { classe: 'app-source-fenetre', 'data-app-horloge': '', 'aria-label': 'Horloge' },
     barre, el('main', { classe: 'app-source-contenu horloge-contenu' }, panneau));
@@ -212,7 +214,10 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
     onglets.forEach((o, i) => { const actif = VUES[i][0] === vue; o.setAttribute('aria-selected', String(actif)); o.tabIndex = actif ? 0 : -1; });
     panneau.setAttribute('aria-labelledby', 'horloge-onglet-' + vue);
     modifier.hidden = ajouter.hidden = vue !== 'monde';
-    modifier.textContent = edition ? 'OK' : 'Modifier';
+    const nomModifier = edition ? 'Terminer' : 'Modifier les villes';
+    modifier.setAttribute('aria-label', nomModifier);
+    modifier.title = nomModifier;
+    modifier.replaceChildren(pictogramme(edition ? 'M5 12.5l4.5 4.5L19 7.5' : 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4'));
     ajouter.disabled = villes.length >= VILLES_MAX;
     panneau.replaceChildren(VUES.find(([id]) => id === vue)[2]());
     reglerHorloges();
