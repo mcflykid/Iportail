@@ -80,3 +80,14 @@ test('Freebox : attente puis accord, jeton écrit dans le coffre et jamais renvo
   assert.deepEqual(reponses.map((r) => JSON.parse(r.texte)), [{ etat: 'attente' }, { etat: 'attente' }, { etat: 'accorde' }]);
   for (const r of reponses) assert.ok(!r.texte.includes(JETON), 'aucun jeton dans la réponse');
 });
+
+test('chaque route d’autorisation ou d’appairage a un parcours dans l’interface (#755)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const lire = (chemin) => readFile(new URL('../' + chemin, import.meta.url), 'utf8');
+  const [autorisation, freebox, appairage, reglages] = await Promise.all(['modules/freebox/portail/autorisation.js',
+    'modules/freebox/portail/freebox.js', 'modules/maison/portail/hue-appairage.js', 'modules/maison/portail/maison-reglages.js'].map(lire));
+  assert.match(autorisation, /prive\/freebox\/autoriser/);
+  assert.match(freebox, /vueAutorisation\(/);
+  assert.match(appairage, /prive\/hue\/appairer/);
+  assert.match(reglages, /vueAppairageHue\(/);
+});

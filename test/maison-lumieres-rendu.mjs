@@ -76,6 +76,19 @@ try {
             const fiche = await feuille.boundingBox();
             assert.ok(Math.abs((fiche.x + fiche.width / 2) - (cadre.x + cadre.width / 2)) <= 2, nom);
             assert.ok(Math.abs((fiche.y + fiche.height / 2) - (cadre.y + cadre.height / 2)) <= 2, nom);
+            // Appairage du pont Hue : explication, attente du bouton du pont, puis succès (faux pont, aucune clé affichée).
+            let essaisHue = 0;
+            await page.route('**/admin/api/prive/hue/appairer', route => {
+              essaisHue++;
+              return route.fulfill({ json: { etat: essaisHue < 2 ? 'attente' : 'ok' } });
+            });
+            const appairer = feuille.getByRole('button', { name: 'Appairer le pont Hue', exact: true });
+            assert.match(await feuille.locator('#maison-hue-aide').innerText(), /bouton/, nom);
+            assert.ok((await appairer.boundingBox()).height >= 44, nom);
+            await appairer.press('Enter');
+            await feuille.getByText('En attente : appuyez sur le bouton du pont Hue').waitFor();
+            await feuille.getByText('Pont appairé').waitFor({ timeout: 6000 });
+            assert.equal(essaisHue, 2, nom);
             await page.keyboard.press('Escape');
             await feuille.waitFor({ state: 'detached' });
           }

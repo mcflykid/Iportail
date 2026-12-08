@@ -1,6 +1,7 @@
 import { el } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { vueReglagesAiDot } from './aidot-reglages.js';
+import { vueAppairageHue } from './hue-appairage.js';
 import { ouvrirFeuilleMaison } from './maison-feuille.js';
 
 export function ouvrirReglagesMaison(feuilles, { scenes, apresTarif, apresLumieres, focusTarif = false, retour = document.activeElement }) {
@@ -10,7 +11,7 @@ export function ouvrirReglagesMaison(feuilles, { scenes, apresTarif, apresLumier
   const barre = el('header', { classe: 'maison-feuille-entete' }, titre, el('form', { method: 'dialog' }, terminer));
   const listeScenes = el('ul', { classe: 'maison-feuille-groupe' });
   const contenu = el('div', { classe: 'maison-feuille-corps' },
-    vueTarif(apresTarif, focusTarif), vueReglagesAiDot(apresLumieres),
+    vueTarif(apresTarif, focusTarif), vueAppairageHue({ apres: apresLumieres }), vueReglagesAiDot(apresLumieres),
     el('section', {}, el('h2', { texte: 'Scènes' }), listeScenes));
   const feuille = el('dialog', { classe: 'maison-feuille', 'aria-labelledby': titre.id }, barre, contenu);
   feuille.addEventListener('close', () => {
