@@ -280,6 +280,17 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
     nomUtilisateur: () => compte?.utilisateur || null,
     nombreSessions: () => { purger(); return sessions.size; },
     secoursRestants: () => (compte?.totp?.secours?.length ?? 0),
+    // Nouveaux codes de secours : mot de passe ET code à 6 chiffres actuel (un code de secours ne suffit pas). Les nouvelles
+    // empreintes remplacent les anciennes en une seule écriture ; les codes en clair sont renvoyés une fois, jamais journalisés.
+    async renouvelerSecours(motDePasse, codeTotp) {
+      if (!exiger2fa || !complet() || typeof motDePasse !== 'string' || motDePasse.length > 200) return null;
+      const mdpOk = egalSansFuite(await hacher(motDePasse, compte.sel, compte), compte.hash);
+      const pas = verifierTotp(compte.totp.secret, codeTotp, compte.totp.dernierPas);  // lu après le calcul : anti-rejeu à jour
+      if (!mdpOk || pas === null) return null;
+      const secours = codesSecours();
+      sauver({ ...compte, totp: { ...compte.totp, dernierPas: pas, secours: secours.map(empreinte) } });
+      return secours;
+    },
 
     // contexte : description de la connexion (decrireConnexion) ; seuls des libellés courts et l'adresse abrégée sont gardés.
     creerSession(contexte = {}) {

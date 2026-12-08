@@ -23,13 +23,14 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { idMaintenance, repondreMaintenance } from './supervision/routes-maintenance.js';
 import { CHEMIN_SMART, etatSmartProcessus, repondreSmart } from './smart/routes.js';
-import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts, surFermetureReponse } from './securite.js';
-import { bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from './securite.js';
+import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts, surFermetureReponse,
+  bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from './securite.js';
 import { creerStatique, empreinteDossiers } from './statique.js';
 import { creerVersionsIcones } from './versions-icones.js';
 import { ICONES_APPS, cheminSecoursApp, ICONES_RETIREES, iconeRemplacee } from '../web/public/icones-apps.js';
 import { creerStockage, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
 import { creerAuth, cookieSession, cookieEfface } from './auth.js';
+import { CHEMIN_CODES_SECOURS, creerRouteCodesSecours } from './codes-secours-routes.js';
 import { creerSuiviServices } from './supervision/services.js';
 import { cartesDuService } from '../web/public/services-cartes.js';
 import { choixNotification, decrireSourcesNotifications, entreeAuCentre } from './supervision/centre-notifications.js';
@@ -538,6 +539,7 @@ export function creerApplication(opts = {}) {
     calculsEnCours += 1;
     try { return await travail(); } finally { calculsEnCours -= 1; }
   };
+  const routeCodesSecours = creerRouteCodesSecours({ auth, journal, noterConnexion, surCalcul });
   // Mots de passe des liens de partage : plafond SÉPARÉ (un calcul à la fois). Une rafale venue d'Internet sur un lien
   // ne prend donc ni les places de la connexion du propriétaire, ni tous les fils de calcul qui servent aussi les fichiers.
   let calculsPartage = 0;
@@ -1167,6 +1169,7 @@ export function creerApplication(opts = {}) {
     if (ecriture && !egalSansFuite(req.headers['x-csrf'] || '', s.csrf)) return repondreErreur(res, 403);
 
     // Sessions actives : lecture et révocation réservées à une vraie session, origine exacte pour toute révocation.
+    if (chemin === CHEMIN_CODES_SECOURS) return routeCodesSecours(req, res, { sessionReelle, origine: origineAdmin(req), ip });
     const routeSessions = /^\/admin\/api\/prive\/securite\/sessions(?:\/([^/]*))?$/.exec(chemin);
     if (routeSessions) {
       const cache = { 'Cache-Control': 'private, no-store' };
@@ -1387,8 +1390,7 @@ export function creerApplication(opts = {}) {
         if (idIncident && !incident) return repondreErreur(res, 404);
         return repondreJson(res, 200, { ...fiche, cartes: cartesDuService(stockage.lire(), ficheService),
           ...(incident && { incident }) }, cache);
-      }
-      catch { return repondreErreur(res, 503); }
+      } catch { return repondreErreur(res, 503); }
     }
     const mesure = /^\/admin\/api\/prive\/supervision\/([a-z-]+)$/.exec(chemin)?.[1];
     if (mesure && req.method === 'GET') {
@@ -1990,11 +1992,9 @@ export function creerApplication(opts = {}) {
           compteProtegeJusqua: verrouCompte.jusqua('compte'),
           ...(atelier3d && { diagnostics: { atelier3d } }),
         }, { 'Cache-Control': 'private, no-store' });
-      }
-      catch { return repondreErreur(res, 503); }
+      } catch { return repondreErreur(res, 503); }
     }
-    if (chemin === '/admin/api/journal-acces' && req.method === 'GET')
-      return repondreJson(res, 200, { secoursRestants: auth.secoursRestants() }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/admin/api/journal-acces' && req.method === 'GET') return repondreJson(res, 200, { secoursRestants: auth.secoursRestants() }, { 'Cache-Control': 'no-store' });
     if (chemin === '/admin/api/ressources' && req.method === 'GET') {
       const lister = (sous, ext) => readdirSync(join(RACINE, 'assets', sous)).filter((f) => ext.test(f) && !f.startsWith('.')).sort();
       return repondreJson(res, 200, { icones: lister('icons', /\.(svg|png|webp)$/i), fonds: lister('fond', /\.(webp|jpg|png|svg)$/i) }, { 'Cache-Control': 'no-store' });
