@@ -7,20 +7,12 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { creerApplication } from './serveur-fixture.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
 
 process.on('unhandledRejection', (e) => { console.error(e); process.exitCode = 1; });
-if (!process.env.PLAYWRIGHT_MODULE) {
-  if (process.env.RECETTE_SANS_NAVIGATEUR === '1') {
-    console.log('IGNORÉE · Recherche universelle : RECETTE_SANS_NAVIGATEUR=1, rien n’a été vérifié.');
-    process.exit(77);
-  }
-  console.error('ÉCHEC · Recherche universelle : navigateur introuvable. Définir PLAYWRIGHT_MODULE (ou RECETTE_SANS_NAVIGATEUR=1).');
-  process.exit(1);
-}
-const playwright = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
-const { chromium, webkit } = playwright.chromium ? playwright : playwright.default;
+const { playwright } = await exigerNavigateur('Recherche universelle', { playwright: true });
+const { chromium, webkit } = playwright;
 
 const FORMATS = [['telephone', { width: 390, height: 844 }, true], ['tablette', { width: 1024, height: 1366 }, true], ['bureau', { width: 1366, height: 900 }, false]];
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-recherche-universelle-'));

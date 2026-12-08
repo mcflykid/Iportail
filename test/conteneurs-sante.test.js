@@ -11,7 +11,7 @@ import { obtenirRegistre } from '../outils/verifier-registre.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { chromiumPourTests, chromiumSurDemande } from '../outils/navigateur.mjs';
+import { chromiumPourTests, chromiumSurDemande, navigateurExige } from '../outils/navigateur.mjs';
 
 const type = 'prive-conteneurs-sante';
 const formats = [[2, 2], [4, 2], [4, 4], [4, 6]];
@@ -89,7 +89,7 @@ test('l’atelier rend les quatre formats aux quatre échelles dans les deux th�
     app.admin.listen(0, '127.0.0.1');
     await once(app.admin, 'listening');
   } catch (e) {
-    if (['EACCES', 'EPERM'].includes(e.code)) return t.skip('Écoute locale interdite par le bac à sable.');
+    if (!navigateurExige() && ['EACCES', 'EPERM'].includes(e.code)) return t.skip('Écoute locale interdite par le bac à sable.');
     throw e;
   }
   const origine = 'http://127.0.0.1:' + app.admin.address().port;
