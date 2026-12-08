@@ -14,7 +14,6 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 
 TAILLE_PAGE = 20
-MAX_TOTAL = 5000
 MAX_CLES = 1000
 MAX_SELECTION = 100
 _MAX_TIMESTAMP = 4102444800
@@ -220,34 +219,6 @@ def page(source, reponse, numero, cles, imprimantes=None, non_lus=None, total=No
         "non_lus": non_lus,
         "suite": numero * TAILLE_PAGE < total if total is not None else len(reponse["data"]) == TAILLE_PAGE,
     }
-
-
-class CollecteIds:
-    """Rassemble tous les identifiants du journal du slicer avant « Tout effacer ».
-
-    Chaque page doit annoncer le même total, ne rien répéter et contenir exactement le nombre attendu :
-    au moindre écart, rien n’est envoyé.
-    """
-
-    def __init__(self):
-        self.ids = set()
-        self.attendu = None
-
-    def ajouter(self, reponse):
-        """Ajoute une page ; renvoie ``True`` quand la collecte est complète, lève ``ValueError`` sinon."""
-        if not reponse_valide(reponse):
-            raise ValueError("Collecte incomplète")
-        total = total_slicer(reponse)
-        if self.attendu is None:
-            self.attendu = total
-        lignes = reponse["data"]
-        ids = {i for l in lignes if isinstance(l, dict) and (i := identifiant(l.get("id")))}
-        if (total is None or total > MAX_TOTAL or total != self.attendu
-                or len(lignes) != min(TAILLE_PAGE, total - len(self.ids))
-                or len(lignes) != len(ids) or self.ids & ids):
-            raise ValueError("Collecte incomplète")
-        self.ids |= ids
-        return len(self.ids) == total
 
 
 def corps_mutation(source, action, numeros):
