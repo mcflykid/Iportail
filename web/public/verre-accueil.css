@@ -1,0 +1,23 @@
+/* Liquid Glass d’iPadOS 26 pour le Dock et les cartes de widgets, au-dessus de verre-reflets.css.
+   Bords réfractés : ombres intérieures sur le liseré (aucun flou ni filtre ajouté, rien d’animé au repos).
+   Les replis (transparence réduite, contraste, couleurs forcées) passent par --reflet-permis. */
+.carte.verre-reflet::before { content: ""; }   /* certaines cartes retiraient leur ::before */
+:is(.carte, #dock).verre-reflet::before {
+  box-shadow: inset 0 1px 0 var(--reflet-lisere),
+    inset 0 0 0 var(--filet) color-mix(in srgb, var(--reflet-lisere) 45%, transparent),
+    inset 8px 8px 18px -12px var(--reflet-lisere),
+    inset -8px -8px 18px -12px color-mix(in srgb, var(--reflet-lisere) 70%, transparent);
+}
+/* Le Dock ne rogne rien (icônes agrandies, zone de rappel) : sa lueur apparaît sur place au lieu de glisser. */
+#dock.verre-reflet { overflow: visible; position: absolute; }
+#dock.verre-reflet::after { transform: none; background: radial-gradient(120% 100% at 50% 0, var(--reflet-eclat), transparent 70%); }
+@media (prefers-reduced-motion: no-preference) {
+  #dock.verre-reflet:is(:hover, :active)::after { animation-name: verre-lueur; }
+}
+@keyframes verre-lueur {
+  0% { opacity: 0; }
+  35% { opacity: calc(var(--reflet-force) * var(--reflet-permis)); }
+  100% { opacity: 0; }
+}
+/* Dock masqué : ::before devient la zone qui le rappelle, sans liseré. */
+body.dock-masque:not(.edition) #dock.verre-reflet::before { box-shadow: none; }

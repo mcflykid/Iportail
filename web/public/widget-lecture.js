@@ -50,7 +50,7 @@ export function lectureIOS(w, it) {
   const taille = it.w < 4 ? 'petit' : it.h < 3 ? 'moyen' : 'grand';
   // Le contenu vit dans un conteneur interne : l'éditeur ajoute à `noeud` la poignée de taille et le bouton « − », qu'un rafraîchissement ne doit jamais effacer.
   const corps = el('div', { classe: 'lec-corps' });
-  const noeud = el('article', { classe: 'carte lecture-ios t-' + taille, 'aria-label': w.label }, corps);
+  const noeud = el('article', { classe: 'carte verre-reflet lecture-ios t-' + taille, 'aria-label': w.label }, corps);
   const prive = it.sourcesPrivees;
   const cheminImage = prive ? '/admin/api/prive/widget-image/' : '/api/image/';
   let derniere = null, index = 0, cle = null;

@@ -76,7 +76,7 @@ export function carteFreebox(titre, format, { lire, formater }, exemple) {
   const badge = el('small', { classe: 'freebox-demo', texte: 'Démo', hidden: true });
   const corps = el('div', { classe: 'freebox-contenu' });
   const marque = iconeMono('freebox');   // silhouette de la Freebox Delta (plus le « F » rouge), même famille que les autres icônes d'en-tête
-  const carte = el('article', { classe: 'carte widget-freebox', 'data-format': petit ? 'petit' : grand ? 'grand' : 'moyen' },
+  const carte = el('article', { classe: 'carte verre-reflet widget-freebox', 'data-format': petit ? 'petit' : grand ? 'grand' : 'moyen' },
     el('header', {}, el('h3', {}, marque, el('span', { texte: titre, title: titre })), badge, petit ? null : etat),
     corps, petit ? etat : null);
 

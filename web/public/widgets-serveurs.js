@@ -235,7 +235,7 @@ export function carteVarianteServeur(w, it, formater) {
   const corps = el('div', { classe: 'serveur-corps', tabindex: 0, role: 'region', 'aria-label': libelle,
     onclick: (e) => e.stopPropagation() });
   if (format === 'petit' || format === 'moyen') masquerDebordement(corps);
-  const carte = el('article', { classe: 'carte prive-carte conteneur serveur-variante', 'data-machine': machine,
+  const carte = el('article', { classe: 'carte verre-reflet prive-carte conteneur serveur-variante', 'data-machine': machine,
     'data-variante': variante, 'data-format': format },
   el('header', {}, el('h3', {},
     svg('svg', { class: 'ctr-icone', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'aria-hidden': 'true' },

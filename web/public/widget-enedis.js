@@ -194,7 +194,7 @@ export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.n
   const badge = el('small', { classe: 'enedis-demo', texte: 'Démo', hidden: true });
   const etat = el('small', { classe: 'enedis-alerte', role: 'status' });
   const corps = el('div', { classe: 'enedis-corps', role: 'status', texte: 'Chargement…' });
-  const carte = el('article', { classe: 'carte widget-enedis', 'data-variante': variante, 'data-format': petit ? 'petit' : grand ? 'grand' : 'moyen' },
+  const carte = el('article', { classe: 'carte verre-reflet widget-enedis', 'data-variante': variante, 'data-format': petit ? 'petit' : grand ? 'grand' : 'moyen' },
     el('header', {}, el('h3', {}, iconeMono('activite'), tenirSurUneLigne(el('span', { classe: 'enedis-titre', texte: titre, title: titre }))), badge, etat), corps);
 
   function afficher(d) {

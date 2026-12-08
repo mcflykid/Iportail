@@ -34,7 +34,7 @@ import { widgetReservePrive } from './widgets-visibilite.js';
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
 
 let compteur = 0;
-const carte = (classe, ...e) => el('article', { classe: 'carte ' + classe }, ...e);
+const carte = (classe, ...e) => el('article', { classe: 'carte verre-reflet ' + classe }, ...e);
 
 // ---------- Horloge : analogique façon iOS (par défaut) ou numérique ----------
 function heureDans(f) {
