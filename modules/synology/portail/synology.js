@@ -1,6 +1,7 @@
 import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fenetres.js';
 import { actionBarre, equiperBarreApp, iconeBarre } from '/app/barre-app.js';
 import { el, jsonGet, svg } from '/app/dom.js';
+import { duree } from '/app/durees.js';
 import { capaciteVolumes, disquesDuChassis, etatBaie, formaterDebit, resumeBaies } from './synology-facade.js';
 
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
@@ -31,7 +32,7 @@ function listeMesures(mesures) {
   const lignes = Array.isArray(mesures) ? mesures.filter((m) => m && typeof m === 'object') : [];
   if (!lignes.length) return el('p', { classe: 'synology-vide', role: 'status', texte: 'Aucune mesure disponible.' });
   return el('dl', { classe: 'synology-mesures' }, ...lignes.map((mesure) => {
-    const valeur = mesure.valeur == null ? '—' : mesure.unite === 'o/s' ? formaterDebit(mesure.valeur) : mesure.unite === 'date' && Number.isFinite(mesure.valeur)
+    const valeur = mesure.valeur == null ? '—' : mesure.unite === 's' ? duree(mesure.valeur) ?? '—' : mesure.unite === 'o/s' ? formaterDebit(mesure.valeur) : mesure.unite === 'date' && Number.isFinite(mesure.valeur)
       ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(mesure.valeur))
       : `${typeof mesure.valeur === 'number' ? nombre(mesure.valeur) : texte(String(mesure.valeur))}${mesure.unite ? ` ${mesure.unite}` : ''}`;
     return ligne(nomMesure(mesure), valeur);

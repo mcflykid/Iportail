@@ -2,10 +2,11 @@ import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { equiperBarreApp } from '/app/barre-app.js';
 import { api } from '/app/connexion.js';
 import { el, svg } from '/app/dom.js';
+import { duree } from '/app/durees.js';
 import { creerVueCapteurs } from './serveur-capteurs.js';
 import { creerPageSante } from './serveur-smart.js';
 import { TON_SMART, causesSmart, lireSmart, phraseSmart, resume } from './smart-modele.js';
-import { AIDE_VOLUMES, SEUILS_JAUGE, activite, debit, degres, duree, lireServeur, octets, pct, rubriques, sante, tonJauge } from './serveur-modele.js';
+import { AIDE_VOLUMES, SEUILS_JAUGE, activite, debit, degres, lireServeur, octets, pct, rubriques, sante, tonJauge } from './serveur-modele.js';
 
 const HEURE = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Paris' });
 const JOUR = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });

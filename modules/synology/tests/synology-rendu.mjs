@@ -26,7 +26,7 @@ const donnees = {
   // Forme réelle de la réponse du serveur (DS1813+ : bond et quatre ports, huit baies), valeurs fictives.
   mesures: [{ libelle: 'Processeur', valeur: 24, unite: '%' }, { libelle: 'Charge 5m', valeur: 0.8 }, { libelle: 'RAM', valeur: 61, unite: '%' },
     { libelle: 'Temp. NAS', valeur: 43, unite: '°C' }, { libelle: 'Démarrage', valeur: 1800000000000, unite: 'date' },
-    { libelle: 'RAID', valeur: 'Normal' }],
+    { libelle: 'RAID', valeur: 'Normal' }, { libelle: 'En service', valeur: 90_000, unite: 's' }],
   sections: [{ titre: 'Système', mesures: [{ libelle: 'Temp. CPU', valeur: 47, unite: '°C' }, { libelle: 'Boîtier', valeur: 38, unite: '°C' },
       { libelle: 'Mode', valeur: 'Silencieux' }, { libelle: 'Ventilo 1', valeur: 1100, unite: 'tr/min' }, { libelle: 'Ventilo 2', valeur: 1080, unite: 'tr/min' }] },
     { titre: 'Conseiller de sécurité', mesures: [{ libelle: 'État', valeur: 'Sain' }, { libelle: 'Score', valeur: 92, unite: '%' },
@@ -214,6 +214,7 @@ try {
     const titres = () => dialogue.locator('.synology-contenu h2, .synology-contenu h3').allTextContents();
     await activerOnglet('Système');
     for (const t of ['Mesures du NAS', 'Système', 'Conseiller de sécurité', 'Mises à jour DSM']) assert.ok((await titres()).includes(t), `Système montre « ${t} »`);
+    await dialogue.getByText('1 j 1 h', { exact: true }).waitFor();   // « En service » en durée, jamais en secondes (#817)
     await activerOnglet('Services');
     await dialogue.getByText('Sauvegarde').waitFor();
     await activerOnglet('Réseau');

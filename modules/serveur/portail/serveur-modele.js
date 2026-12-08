@@ -23,14 +23,6 @@ export function octets(v) {
 }
 export const debit = (v) => { const o = octets(v); return o === null ? null : o + '/s'; };
 
-export function duree(s) {
-  if (fini(s) === null || s < 0) return null;
-  const j = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), min = Math.floor(s % 3600 / 60);
-  if (j) return j + ' j ' + h + ' h';
-  if (h) return h + ' h ' + min + ' min';
-  return Math.max(1, min) + ' min';
-}
-
 export const pct = (v) => fini(v) === null ? null : (v >= 10 ? entier : NOMBRE).format(v) + ' %';
 export const degres = (v) => fini(v) === null ? null : NOMBRE.format(v) + ' °C';
 

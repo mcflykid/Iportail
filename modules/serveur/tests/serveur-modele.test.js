@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { debit, duree, lireServeur, octets, rubriques, sante, tonJauge } from '../portail/serveur-modele.js';
+import { debit, lireServeur, octets, rubriques, sante, tonJauge } from '../portail/serveur-modele.js';
+import { duree } from '../../../web/public/durees.js';
 
 const l = (libelle, valeur, unite, etat) => ({ libelle, valeur, ...(unite ? { unite } : {}), ...(etat ? { etat } : {}) });
 const complet = () => ({ demo: false, nom: 'Serveur', mesures: [l('Processeur', 24, '%'), l('Charge 5m', 0.4), l('RAM', 61, '%'),
