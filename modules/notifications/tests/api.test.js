@@ -110,3 +110,19 @@ test('une pause se pose avec une durée connue, jamais sur la sécurité, et se 
   assert.equal((await ecrire('DELETE', PAUSES + '/stockage')).statut, 200);
   assert.deepEqual((await requete(app.admin, HISTORIQUE, { cookie })).json.pauses, []);
 });
+
+test('chaque écriture refuse l’absence de session, un jeton faux ou une origine étrangère, sans rien changer', async (t) => {
+  const { app, dossier, cookie, csrf } = await montage(t);
+  const [raid] = ajouter(dossier, [{ type: 'raid' }]);
+  const bon = { cookie, csrf, origine: 'http://localhost' };
+  for (const [methode, route, corps] of [['POST', HISTORIQUE + '/lire', { ids: [raid] }], ['POST', HISTORIQUE + '/effacer', { ids: [raid] }],
+    ['PUT', PAUSES, { source: 'stockage', duree: '1h' }], ['DELETE', PAUSES + '/stockage']]) {
+    for (const [extra, statut] of [[{ cookie: undefined }, 401], [{ csrf: undefined }, 403], [{ csrf: 'incorrect' }, 403],
+      [{ origine: 'https://ailleurs.example' }, 403]]) {
+      assert.equal((await requete(app.admin, route, { ...bon, ...extra, methode, corps })).statut, statut, `${methode} ${route} ${JSON.stringify(extra)}`);
+    }
+  }
+  const { entrees, pauses } = (await requete(app.admin, HISTORIQUE, { cookie })).json;
+  assert.deepEqual(entrees.map((e) => [e.id, e.lu]), [[raid, false]]);
+  assert.deepEqual(pauses, []);
+});
