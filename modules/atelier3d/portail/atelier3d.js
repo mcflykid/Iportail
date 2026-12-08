@@ -404,7 +404,10 @@ export function ouvrirApp({ source, autorise }) {
   const titre = el('h1', { id: 'atelier3d-titre', classe: 'sr-only', texte: 'Atelier 3D' });
   const segments = el('div', { classe: 'atelier3d-segments', role: 'group', 'aria-label': 'Rubriques de l’Atelier 3D' },
     retourSuivi, boutonFichiers, boutonHistorique, boutonParc, boutonReglages);
-  const barre = equiperBarreApp(el('header', { classe: 'atelier3d-entete' }, titre), { centre: segments, fin: [actualiserSuivi] });
+  // Une réponse marquée « demonstration » vient d’un jeu de données fictives : la barre le dit en permanence.
+  const pastilleDemo = el('span', { classe: 'atelier3d-demonstration', role: 'note', hidden: true, texte: 'Démonstration',
+    title: 'Données fictives : aucune imprimante réelle' });
+  const barre = equiperBarreApp(el('header', { classe: 'atelier3d-entete' }, titre), { centre: segments, fin: [pastilleDemo, actualiserSuivi] });
   const statut = el('p', { role: 'status', tabindex: '-1', classe: 'atelier3d-statut', texte: 'Lecture du Cloud Anycubic…' });
   // Résumé : trois zones persistantes ; seules les cartes de mesures sont reconstruites à chaque lecture,
   // pour ne pas déplacer le focus posé sur une commande, la caméra ou le journal.
@@ -1860,7 +1863,9 @@ export function ouvrirApp({ source, autorise }) {
     try {
       const resultat = await jsonGet(RACINE + 'etat', { signal: controle.signal });
       if (controle.signal.aborted || !visible || !autorise()) return;
-      const message = [ETATS[resultat.etat], FLUX[resultat.connexion?.flux] ?? MQTT[resultat.mqtt]].filter(Boolean).join(' ');
+      pastilleDemo.hidden = resultat.demonstration !== true;
+      const message = [resultat.demonstration === true && 'Démonstration : données fictives.', ETATS[resultat.etat],
+        FLUX[resultat.connexion?.flux] ?? MQTT[resultat.mqtt]].filter(Boolean).join(' ');
       messageCloud(message);
       const selectionChangee = dernier?.imprimante !== resultat.imprimante;
       if (selectionChangee) {
