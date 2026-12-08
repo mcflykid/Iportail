@@ -1368,7 +1368,7 @@ function blocDocker(w, it) {
       for (const [libelle, valeur, sens] of [['↓ RX', enDebit ? c?.rx : c?.rxTotal, 'Reçu'], ['↑ TX', enDebit ? c?.tx : c?.txTotal, 'Envoyé']]) {
         const mesure = Number.isFinite(valeur);
         const texte = mesure ? formatMesure(valeur, unite) : indisponible;
-        if (mesure || quatreMesures) mesures.push(celluleMetrique(libelle, texte, 12, infobulleReseau(sens, enDebit, texte)));
+        if (mesure || quatreMesures) mesures.push(celluleMetrique(libelle, texte, 12, infobulleReseau(sens, enDebit, mesure ? texte : 'mesure indisponible')));
       }
     }
     grille.classList.toggle('sans-reseau', mesures.length === 2);

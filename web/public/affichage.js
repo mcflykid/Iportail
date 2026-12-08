@@ -597,7 +597,10 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     }
     // Tablette debout : une page trop haute pour l’écran reçoit des cases plus petites ; les autres gardent leur taille.
     if (debout && !edition) {
-      const reduite = plafonnerCelluleDebout(grille, hauteurPages, lignesEmpilees(elements, cols));
+      const lignes = lignesEmpilees(elements, cols);
+      const reduite = plafonnerCelluleDebout(grille, hauteurPages, lignes);
+      // Seule une page qui tient perd la marge réservée au Dock ; une page trop chargée, même réduite, la garde pour défiler.
+      page.toggleAttribute('data-tient', 64 + lignes * reduite.cell + (lignes - 1) * reduite.gap <= hauteurPages * .95);
       if (reduite !== grille) {
         page.style.setProperty('--cell', reduite.cell + 'px');
         page.style.setProperty('--cell-h', reduite.cell + 'px');
