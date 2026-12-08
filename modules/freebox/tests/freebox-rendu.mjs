@@ -51,6 +51,8 @@ const details = {
 const reponses = {
   '/admin/api/prive/serveur/freebox': { ...resume, complements: { ports: resume.ports } },
   '/admin/api/prive/freebox/details': details,
+  '/admin/api/prive/service/freebox': { valeurs: [{ libelle: 'Historique des débits', valeur: Array.from({ length: 12 },
+    (_, i) => ({ date: (1_800_000_000 + i * 300) * 1000, valeurs: [90000 + i * 1000, 20000] })) }] },
   '/admin/api/prive/freebox/wifi': { cartes: resume.bornes },
   '/admin/api/prive/appareil/freebox': { nom: 'Freebox Delta', etat: 'ok' },   // valeur réelle de la sonde : joignable
   '/admin/api/prive/reseau': { configure: true, appareils: [], compteurs: { enLigne: 0, horsLigne: 0, nouveaux: 0 } },
@@ -211,6 +213,7 @@ const serveur = createServer((req, res) => {
         await new Promise((ok) => setTimeout(ok, 100));
         const apercu = dialogue.querySelector('.freebox-apercu');
         verifie(apercu?.textContent.includes('Réseau avancé') && apercu.textContent.includes('Désarmée'), 'cartes de l’Aperçu');
+        verifie(apercu.querySelectorAll('.freebox-signature [role=img] path').length === 2, 'courbe des débits');
         verifie(innerWidth < 760 || apercu.scrollHeight <= apercu.clientHeight + 1, 'Aperçu sans défilement en tablette et bureau');
         apercu.querySelector('[data-ouvrir="Détails"]').click();
         verifie(dialogue.querySelector('.freebox-tableau').textContent.includes('Micrologiciel') &&

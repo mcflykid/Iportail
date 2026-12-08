@@ -260,7 +260,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     ];
     // L’historique des débits est celui du widget : lu à part, son absence retire seulement la courbe.
     void jsonGet('/admin/api/prive/service/freebox').then((d) => {
-      historique = d?.historique;
+      historique = d?.valeurs?.find((m) => m.libelle === 'Historique des débits')?.valeur;
       if (dialogue.isConnected && generation === revision && selection === 'Aperçu' && !sous && donnees.resume) rendre();
     }).catch(() => {});
     const [resultats] = await Promise.all([Promise.allSettled(routes.map(([, route]) => jsonGet(route))), reseau.actualiser()]);

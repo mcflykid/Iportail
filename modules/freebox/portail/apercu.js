@@ -13,7 +13,7 @@ export function etatAvance({ dhcp, dmz } = {}) {
 }
 
 function courbe(historique) {
-  const points = (historique?.points ?? []).map((p) => ({ ...p, date: p.date / 1000 }));
+  const points = (Array.isArray(historique) ? historique : []).map((p) => ({ ...p, date: p.date / 1000 }));
   return points.length ? courbeDebits({ points, debut: points[0].date, fin: points.at(-1).date }) : null;
 }
 

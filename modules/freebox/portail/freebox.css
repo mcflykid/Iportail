@@ -253,7 +253,7 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
 .fbr-switch { border-color: var(--fbr-switch); border-width: 2px; }
 .fbr-carte-liste { align-items: center; }
 /* Large : les branches de la Freebox se lisent côte à côte, reliées à la box par un rail horizontal. */
-@container fbr (min-width: 820px) {
+@container fbr (min-width: 1160px) {   /* cinq branches de 210 px et leurs écarts */
   .fbr-carte > .fbr-internet, .fbr-carte > .fbr-box { align-self: center; margin-inline-start: 0; }
   .fbr-carte > .fbr-internet { align-items: center; }
   .fbr-carte > .fbr-internet::after { margin-inline-start: 0; }
