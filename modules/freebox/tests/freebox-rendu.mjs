@@ -73,6 +73,7 @@ const reponses = {
 };
 const fichiers = new Map([
   ['/app/modules/freebox/freebox.js', lire('modules/freebox/portail/freebox.js')],
+  ['/app/modules/freebox/autorisation.js', lire('modules/freebox/portail/autorisation.js')],
   ['/app/modules/freebox/dhcp.js', lire('modules/freebox/portail/dhcp.js')],
   ['/app/modules/freebox/redirections.js', lire('modules/freebox/portail/redirections.js')],
   ['/app/modules/freebox/freebox.css', lire('modules/freebox/portail/freebox.css')],
@@ -155,8 +156,18 @@ const serveur = createServer((req, res) => {
         'lien à droite du titre, à portée au toucher');
       if (location.search.includes('offline')) {
         verifie(dialogue.querySelector('.freebox-app-statut').textContent.includes('indisponible'), 'erreur explicite');
+        // Sans lecture possible, le parcours d’autorisation est proposé : explication liée au bouton, cible tactile, état annoncé.
+        const autoriser = dialogue.querySelector('.freebox-autoriser');
+        verifie(autoriser?.textContent === 'Autoriser la Freebox' && autoriser.getAttribute('aria-describedby') === 'freebox-autorisation-aide'
+          && dialogue.querySelector('#freebox-autorisation-aide')?.textContent.includes('écran de la box'), 'bouton Autoriser la Freebox et son explication');
+        verifie(autoriser?.getBoundingClientRect().height >= 44, 'cible tactile du bouton Autoriser');
+        autoriser.click();
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        verifie(dialogue.querySelector('.freebox-autorisation-etat').textContent.includes('ne répond pas'), 'échec de la demande annoncé');
+        verifie(!autoriser.disabled, 'bouton de nouveau disponible après un échec');
       } else {
         verifie(dialogue.textContent.includes('Freebox Delta'), 'nom du matériel');
+        verifie(!dialogue.querySelector('.freebox-autorisation'), 'autorisation masquée quand la Freebox répond');
         verifie(dialogue.textContent.includes('Connectée'), 'fibre');
         verifie(dialogue.querySelector('.freebox-etat')?.textContent === 'Connexion active', 'signature : état de la ligne écrit');
         verifie(dialogue.querySelector('.freebox-signature')?.textContent.includes('2,5 Mo/s'), 'signature : réception');

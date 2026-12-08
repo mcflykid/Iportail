@@ -25,8 +25,11 @@ body.sombre .maison-energie { --energie-accent: #83b9ff; }
 }
 .energie-onglets { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 2px; }
 .energie-periodes {
-  flex: 0 1 20rem;
-  min-inline-size: 0;
+  /* La largeur suit le libellé le plus large (polices plus larges de Linux ou d'Android) ; colonnes égales grâce à 1fr. */
+  flex: 0 1 auto;
+  inline-size: max-content;
+  min-inline-size: min(20rem, 100%);
+  max-inline-size: 100%;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
 }

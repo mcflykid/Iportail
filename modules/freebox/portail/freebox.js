@@ -8,6 +8,7 @@ import { creerRubriqueReseau } from './reseau.js';
 import { debit, etatSource, joignabilite, resumeConnexion } from './freebox-resume.js';
 import { creerVueWifi } from './wifi.js';
 import { creerSuiviOccupation } from './occupation.js';
+import { vueAutorisation } from './autorisation.js';
 
 // « Réseau » regroupe la topologie, les appareils et leurs fiches (ancienne app Réseau et page Réseau de Réglages).
 export const SECTIONS = ['Aperçu', 'Réseau', 'Wi-Fi', 'Appels', 'DHCP', 'Redirections', 'Maison', 'Switch'];
@@ -197,6 +198,11 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
       contenu.replaceChildren(el('h2', { texte: selection }), vueDhcp(donnees.details?.dhcp));
       return;
     }
+    // Aucune lecture possible : la Freebox n’est probablement pas (ou plus) autorisée, on propose de la relier.
+    if (selection === 'Aperçu' && indisponible) {
+      contenu.replaceChildren(el('h2', { texte: selection }), vueAutorisation({ apres: () => void actualiser() }));
+      return;
+    }
     const vues = rubriques(selection, donnees);
     indexVue = Math.min(indexVue, vues.length - 1);
     const vue = vues[indexVue];
@@ -264,7 +270,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     contenu.replaceChildren(titreVue, ...(signature ? [signature] : []), ...(accesCarte ? [accesCarte] : []), panneauSousVue);
     liberer = paginer(vue, zone, pied);
   }
-  let donnees = {}, selection = 'Aperçu', revision = 0, wifi, wifiEnCours = false;
+  let donnees = {}, indisponible = false, selection = 'Aperçu', revision = 0, wifi, wifiEnCours = false;
   const boutons = new Map();
   function onglet(nom) {
     if (selection !== nom) indexVue = 0;
@@ -317,6 +323,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     donnees = Object.fromEntries(resultats.flatMap((resultat, i) => resultat.status === 'fulfilled'
       ? [[routes[i][0], routes[i][0] === 'resume' ? { ...resultat.value, ...resultat.value.complements } : resultat.value]] : []));
     const erreurs = resultats.filter((r) => r.status === 'rejected').length;
+    indisponible = erreurs === routes.length;
     statut.hidden = !erreurs;
     statut.textContent = erreurs === routes.length ? 'La Freebox est indisponible. Vérifiez sa connexion et les droits accordés.'
       : erreurs ? 'Certaines informations ne sont pas disponibles avec les droits actuels.' : '';
