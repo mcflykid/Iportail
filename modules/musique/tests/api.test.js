@@ -166,7 +166,7 @@ test('parcours artistes → albums → titres → flux, jeton absent de tout ce 
   const image = await garder(await appeler(API + 'images/201'));
   assert.equal(image.status, 200);
   assert.equal(image.headers.get('content-type'), 'image/png');
-  assert.equal(image.headers.get('cache-control'), 'private, max-age=600');
+  assert.equal(image.headers.get('cache-control'), 'private, max-age=86400');
 
   const complet = await garder(await appeler(API + 'titres/301/flux'));
   assert.equal(complet.status, 200);
@@ -462,4 +462,94 @@ test('jaquettes : Plex n’en reçoit que quelques-unes à la fois, la file est 
   assert.equal(rafaleTerminee, false, 'albums retardés par les jaquettes');
   await rafale;
   assert.equal(plex.images.maximum, 3);
+});
+
+test('cache des listes : réouverture sans Plex, « Actualiser » relit Plex, bornes de taille et de durée', async (t) => {
+  const plex = await demarrerPlexFictif();
+  t.after(plex.arreter);
+  const module = creerModule({ lireAccesPlex: () => ({ url: plex.url, jeton: JETON }), cacheListes: { entrees: 3, duree: 300 } });
+  const appeler = await serveurDirect(t, module);
+  const lister = async (chemin, entetes = {}) => {
+    const avant = plex.requetes.length;
+    const corps = await (await appeler(chemin, { headers: entetes })).json();
+    return { corps, plex: plex.requetes.slice(avant).filter((r) => r.chemin !== '/library/sections') };
+  };
+  const premiere = await lister(API + 'bibliotheque');
+  assert.ok(premiere.plex.length > 0);
+  // Réouverture : même liste, aucune requête Plex, en privé comme en public (même bibliothèque musicale).
+  const seconde = await lister(API + 'bibliotheque');
+  assert.deepEqual(seconde.corps, premiere.corps);
+  assert.deepEqual(seconde.plex, []);
+  assert.deepEqual((await lister(PUB + 'bibliotheque')).plex, []);
+  // « Actualiser » (Cache-Control: no-cache) relit Plex, en privé comme en public.
+  assert.ok((await lister(API + 'bibliotheque', { 'cache-control': 'no-cache' })).plex.length > 0);
+  assert.ok((await lister(PUB + 'bibliotheque', { 'cache-control': 'no-cache' })).plex.length > 0);
+  // Nombre d’entrées borné : au-delà de 3 listes, les plus anciennes sont relues chez Plex.
+  await lister(API + 'artistes/101');
+  await lister(API + 'albums/201');
+  await lister(API + 'albums/202');
+  assert.ok((await lister(API + 'bibliotheque')).plex.length > 0, 'entrée la plus ancienne évincée');
+  assert.deepEqual((await lister(API + 'albums/202')).plex, []);
+  // Durée bornée : passé 300 ms, Plex est relu.
+  await new Promise((fin) => setTimeout(fin, 350));
+  assert.ok((await lister(API + 'albums/202')).plex.length > 0, 'entrée expirée');
+  // Le cache n’ouvre aucune autre bibliothèque : un film ou un identifiant jamais listé reste refusé.
+  assert.equal((await appeler(API + 'artistes/900')).status, 404);
+  assert.equal((await appeler(PUB + 'artistes/' + 'A'.repeat(22))).status, 404);
+});
+
+test('cache des listes : une réponse Plex qui contient le jeton n’est jamais gardée ni renvoyée', async (t) => {
+  const plex = await demarrerPlexFictif({ fuiteJeton: true });
+  t.after(plex.arreter);
+  const module = creerModule({ lireAccesPlex: () => ({ url: plex.url, jeton: JETON }) });
+  const appeler = await serveurDirect(t, module);
+  for (const chemin of [API + 'bibliotheque', PUB + 'bibliotheque']) {
+    const avant = plex.requetes.length;
+    const texte = await (await appeler(chemin)).text();
+    assert.ok(!texte.includes(JETON), chemin);
+    assert.ok(plex.requetes.slice(avant).some((r) => r.chemin.includes('/all')), 'liste relue chez Plex : rien n’a été gardé');
+  }
+});
+
+test('petites jaquettes : taille réduite demandée à Plex, mêmes refus que les jaquettes normales', async (t) => {
+  const plex = await demarrerPlexFictif();
+  t.after(plex.arreter);
+  const { appeler, origine, csrf } = await montage(t, { plex });
+  const visiteur = (chemin, options = {}) => appeler(PUB + chemin, { ...options, avecSession: false });
+  // Sans session : refus en privé ; identifiant brut ou forgé : 404 en public.
+  assert.equal((await appeler(API + 'images/101/petite', { avecSession: false })).status, 401);
+  for (const chemin of ['images/101/petite', 'images/' + 'A'.repeat(22) + '/petite', 'images/' + 'A'.repeat(22) + '/grande']) {
+    assert.equal((await visiteur(chemin)).status, 404, chemin);
+  }
+  for (const method of ['PUT', 'DELETE']) {
+    assert.equal((await appeler(API + 'images/101/petite', { method, headers: { origin: origine, 'x-csrf': csrf } })).status, 405);
+    assert.equal((await visiteur('images/' + 'A'.repeat(22) + '/petite', { method })).status, 405);
+  }
+  const { artistes } = await (await visiteur('bibliotheque')).json();
+  const avant = plex.requetes.length;
+  const petite = await visiteur('images/' + artistes[0].id + '/petite');
+  assert.equal(petite.status, 200);
+  assert.equal(petite.headers.get('cache-control'), 'private, max-age=86400');
+  const normale = await visiteur('images/' + artistes[0].id);
+  assert.equal(normale.status, 200);
+  const largeurs = plex.requetes.slice(avant).map((r) => new URL(r.chemin, 'http://plex').searchParams.get('width'));
+  assert.deepEqual(largeurs, ['128', '480']);
+  // Connecté, la petite jaquette est servie de la même façon.
+  await appeler(API + 'bibliotheque');
+  assert.equal((await appeler(API + 'images/101/petite')).status, 200);
+});
+
+test('cache des listes : « Actualiser » relit aussi les bibliothèques, et un échec garde la liste en mémoire', async (t) => {
+  const plex = await demarrerPlexFictif();
+  t.after(plex.arreter);
+  const module = creerModule({ lireAccesPlex: () => ({ url: plex.url, jeton: JETON }) });
+  const appeler = await serveurDirect(t, module);
+  const attendu = await (await appeler(API + 'bibliotheque')).json();
+  const avant = plex.requetes.length;
+  await appeler(API + 'bibliotheque', { headers: { 'cache-control': 'no-cache' } });
+  assert.ok(plex.requetes.slice(avant).some((r) => r.chemin === '/library/sections'), 'bibliothèques relues');
+  // Plex tombe : « Actualiser » échoue (503), mais la réouverture suivante sert toujours la liste gardée.
+  await plex.arreter();
+  assert.equal((await appeler(API + 'bibliotheque', { headers: { 'cache-control': 'no-cache' } })).status, 503);
+  assert.deepEqual(await (await appeler(API + 'bibliotheque')).json(), attendu);
 });

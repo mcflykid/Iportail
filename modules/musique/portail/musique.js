@@ -95,7 +95,9 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   const image = (id, present, classe, alt = '') => {
     const repli = el('span', { classe: classe + ' mus-repli', 'aria-hidden': 'true' }, picto('note'));
     if (!present) return repli;
-    const img = el('img', { classe, 'data-src': BASE + 'images/' + encodeURIComponent(id), alt, decoding: 'async', width: '160', height: '160' });
+    // Vignette de la liste d’artistes (36 px) : petite image ; pochettes et lecteur : image normale.
+    const taille = classe === 'mus-avatar' ? '/petite' : '';
+    const img = el('img', { classe, 'data-src': BASE + 'images/' + encodeURIComponent(id) + taille, alt, decoding: 'async', width: '160', height: '160' });
     img.addEventListener('error', () => img.replaceWith(repli), { once: true });
     observateur.observe(img);
     return img;
@@ -122,13 +124,15 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     if (statutHttp === 401) dispatchEvent(new Event('session-expiree'));
     return true;
   }
-  async function lire(chemin, options) {
+  // `frais` : « Actualiser » demande au portail de relire Plex au lieu de sa liste gardée en mémoire.
+  async function lire(chemin, { frais = false, ...options } = {}) {
+    const entetes = frais ? { 'Cache-Control': 'no-cache' } : {};
     if (!accessible()) { dialogue.close(); return null; }
     let rep;
-    if (prive) rep = await api(ROUTE + chemin, { ...options, signal: AbortSignal.timeout(DELAI) });
+    if (prive) rep = await api(ROUTE + chemin, { ...options, entetes, signal: AbortSignal.timeout(DELAI) });
     else {
       try {
-        const r = await fetch(BASE + chemin, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: AbortSignal.timeout(DELAI) });
+        const r = await fetch(BASE + chemin, { headers: { ...entetes, Accept: 'application/json' }, credentials: 'same-origin', signal: AbortSignal.timeout(DELAI) });
         rep = { ok: r.ok, statut: r.status, donnees: await r.json().catch(() => null) };
       } catch { rep = { ok: false, statut: 0, donnees: null }; }
     }
@@ -140,7 +144,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     const generation = ++revision;
     etat.erreur = null;
     if (!etat.artistes) dessinerArtistes();
-    const rep = await lire('bibliotheque');
+    const rep = await lire('bibliotheque', { frais: annonce });
     if (!rep || generation !== revision) return;
     if (rep.ok && rep.donnees?.etat === 'non-configure') etat.erreur = 'non-configure';
     // Visiteur : 404 = musique non servie par ce portail (Plex non configuré, rôle public séparé) → vitrine.

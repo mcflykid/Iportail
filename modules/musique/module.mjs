@@ -18,11 +18,11 @@ import { creerLimiteur, repondreErreur, repondreJson, surFermetureReponse } from
 import { reunirSignaux } from '../../server/sources/annulation.js';
 import { creerClientPlex, fluxNode, ID } from './plex.mjs';
 
-const PRIVE = /^\/admin\/api\/prive\/musique\/(?:(bibliotheque)|(artistes|albums)\/(\d{1,12})|images\/(\d{1,12})|titres\/(\d{1,12})\/flux)$/;
-const PUBLIC = /^\/api\/musique\/(?:(bibliotheque)|(artistes|albums)\/([A-Za-z0-9_-]{22})|images\/([A-Za-z0-9_-]{22})|titres\/([A-Za-z0-9_-]{22})\/flux)$/;
+const PRIVE = /^\/admin\/api\/prive\/musique\/(?:(bibliotheque)|(artistes|albums)\/(\d{1,12})|images\/(\d{1,12})(\/petite)?|titres\/(\d{1,12})\/flux)$/;
+const PUBLIC = /^\/api\/musique\/(?:(bibliotheque)|(artistes|albums)\/([A-Za-z0-9_-]{22})|images\/([A-Za-z0-9_-]{22})(\/petite)?|titres\/([A-Za-z0-9_-]{22})\/flux)$/;
 const ENTETES = { 'Cache-Control': 'private, no-store' };
-// Jaquettes : cache du navigateur seulement, jamais d’un intermédiaire.
-const ENTETES_IMAGE = { 'Cache-Control': 'private, max-age=600' };
+// Jaquettes : cache du navigateur seulement (une journée), jamais d’un intermédiaire.
+const ENTETES_IMAGE = { 'Cache-Control': 'private, max-age=86400' };
 const PLAGE = /^bytes=(\d{1,15})-(\d{0,15})$/;
 const PLAGE_REPONSE = /^bytes (\d{1,15})-(\d{1,15})\/(?:\d{1,15}|\*)$/;
 export const LIMITES = Object.freeze({
@@ -43,11 +43,11 @@ export const LIMITES_PUBLIQUES = Object.freeze({
   fenetre: 10 * 60_000,
 });
 
-export function creerModule({ lireAccesPlex, journal = () => {}, transport, resoudre,
+export function creerModule({ lireAccesPlex, journal = () => {}, transport, resoudre, cacheListes,
   limites: limitesDemandees, limitesPubliques = LIMITES_PUBLIQUES } = {}) {
   // Une borne omise garde sa valeur par défaut : jamais de file sans limite.
   const limites = { ...LIMITES, ...limitesDemandees };
-  const plex = creerClientPlex({ lireAcces: lireAccesPlex, transport, resoudre });
+  const plex = creerClientPlex({ lireAcces: lireAccesPlex, transport, resoudre, cache: cacheListes });
   const prive = plex.creerVue();
   const publique = plex.creerVue({ opaque: true });
   const limiteur = creerLimiteur({ max: limitesPubliques.requetes, fenetreMs: limitesPubliques.fenetre });
@@ -163,16 +163,18 @@ export function creerModule({ lireAccesPlex, journal = () => {}, transport, reso
   }
 
   // Listes et jaquettes, communes aux deux vues.
-  async function lister(req, res, vue, [, liste, idListe, idImage], entetes) {
+  // « Actualiser » envoie Cache-Control: no-cache : les listes sont relues chez Plex au lieu du cache mémoire.
+  async function lister(req, res, vue, [, liste, idListe, idImage, petite], entetes) {
+    const frais = /(?:^|,)\s*no-cache\s*(?:,|$)/i.test(req.headers['cache-control'] ?? '');
     try {
       if (idImage) {
-        const { octets, type } = await avecPlace(res, () => vue.image(idImage));
+        const { octets, type } = await avecPlace(res, () => vue.image(idImage, { petite: Boolean(petite) }));
         res.writeHead(200, { ...ENTETES_IMAGE, 'Content-Type': type, 'Content-Length': octets.length });
         return res.end(req.method === 'HEAD' ? undefined : octets);
       }
-      if (liste === 'artistes') return repondreJson(res, 200, { albums: await vue.albums(idListe) }, entetes);
-      if (liste === 'albums') return repondreJson(res, 200, { titres: await vue.titres(idListe) }, entetes);
-      const { artistes, tronque } = await vue.artistes();
+      if (liste === 'artistes') return repondreJson(res, 200, { albums: await vue.albums(idListe, { frais }) }, entetes);
+      if (liste === 'albums') return repondreJson(res, 200, { titres: await vue.titres(idListe, { frais }) }, entetes);
+      const { artistes, tronque } = await vue.artistes({ frais });
       return repondreJson(res, 200, { etat: 'pret', artistes, tronque }, entetes);
     } catch (erreur) {
       if (erreur?.statut === 499) return res.destroy();
@@ -194,11 +196,11 @@ export function creerModule({ lireAccesPlex, journal = () => {}, transport, reso
         res.writeHead(405, { ...ENTETES, Allow: 'GET, HEAD' });
         return res.end();
       }
-      const id = route[3] ?? route[4] ?? route[5];
+      const id = route[3] ?? route[4] ?? route[6];
       if (id !== undefined && !ID.test(id)) return repondreErreur(res, 404);
-      if (route[5]) return relayer(req, res, prive, route[5]);
+      if (route[6]) return relayer(req, res, prive, route[6]);
       if (!route[4] && !plex.configure()) return repondreJson(res, 200, { etat: 'non-configure' }, ENTETES);
-      return lister(req, res, prive, [null, route[2], route[3], route[4]], ENTETES);
+      return lister(req, res, prive, [null, ...route.slice(2, 6)], ENTETES);
     },
 
     // Écoute publique : appelée par le routeur sans session, en GET ou HEAD seulement (voir server/index.js).
@@ -218,8 +220,8 @@ export function creerModule({ lireAccesPlex, journal = () => {}, transport, reso
       limiteur.echec(adresse);   // chaque requête publique compte
       const route = PUBLIC.exec(url.pathname);
       if (url.search) return repondreErreur(res, 404);
-      if (route[5]) return relayer(req, res, publique, route[5], { public: true, adresse });
-      return lister(req, res, publique, [null, route[2], route[3], route[4]], ENTETES);
+      if (route[6]) return relayer(req, res, publique, route[6], { public: true, adresse });
+      return lister(req, res, publique, [null, ...route.slice(2, 6)], ENTETES);
     },
   };
 }

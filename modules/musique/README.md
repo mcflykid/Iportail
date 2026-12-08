@@ -12,7 +12,7 @@ App qui parcourt la bibliothèque musicale Plex (artistes → albums → titres)
 
 ## Routes
 
-- Privées, sous `/admin/api/prive/musique/` : `bibliotheque`, `artistes/<id>`, `albums/<id>`, `images/<id>`, `titres/<id>/flux` en lecture (`GET`, `HEAD`). Toute autre méthode reçoit 405. Sans session : 401. Aucune route d’écriture.
+- Privées, sous `/admin/api/prive/musique/` : `bibliotheque`, `artistes/<id>`, `albums/<id>`, `images/<id>` et `images/<id>/petite`, `titres/<id>/flux` en lecture (`GET`, `HEAD`). Toute autre méthode reçoit 405. Sans session : 401. Aucune route d’écriture.
 - Publiques, sous `/api/musique/` : les mêmes, en `GET` et `HEAD` seulement (405 sinon). Tant que Plex n’est pas configuré : 404, sans aucun appel réseau.
 
 ## Sécurité
@@ -24,6 +24,8 @@ App qui parcourt la bibliothèque musicale Plex (artistes → albums → titres)
 - Flux privé : une seule plage simple (`Range`), 1 Gio au plus par réponse, coupure après 60 s sans transfert (le navigateur reprend par une plage), 1 h au plus par réponse, 6 flux simultanés.
 - Flux public : plage **obligatoire** (416 sinon, aucun fichier complet d’un seul tenant), réduite à 2 Mio par réponse, 2 min au plus, 4 flux simultanés en tout et 2 par adresse (503 au-delà) ; 600 requêtes publiques par adresse et par tranche de 10 min (429 au-delà). Paramètres d’URL refusés.
 - Jaquettes : le navigateur ne les demande qu’une fois visibles, 4 à la fois (Safari ignore `loading="lazy"` dans une liste qui défile) ; le serveur en transmet 4 au plus à Plex, 32 en file, 503 avec `Retry-After` au-delà. Une liste qui ne répond pas devient une erreur avec « Réessayer » après 15 s.
+- Cache des listes (artistes, albums, titres) : en mémoire du serveur, 30 min, 64 listes et 16 Mio au plus, partagé par les vues privée et publique (même bibliothèque musicale). Jamais de flux, de jaquette ni de jeton : une réponse Plex qui contiendrait le jeton n’est pas gardée. « Actualiser » envoie `Cache-Control: no-cache` et relit Plex. Les identifiants restent vérifiés à chaque requête.
+- Jaquettes en deux tailles demandées au transcodeur photo de Plex : `images/<id>/petite` (128 px, vignettes de la liste d’artistes) et `images/<id>` (480 px, pochettes et lecteur). Cache du navigateur seulement (`private, max-age=86400`).
 - Type audio fixé par le portail d’après le conteneur déclaré (mp3, flac, m4a, aac, ogg, opus, wav) ; un autre format reçoit 415.
 - Réponses `private, no-store` ; jaquettes `private, max-age=600` (cache du navigateur seulement, jamais d’un intermédiaire). Aucune donnée personnelle dans les réponses publiques.
 

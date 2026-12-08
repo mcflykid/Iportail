@@ -34,9 +34,10 @@ export const setCsrf = (v) => {
 export const lireCsrf = () => csrf;   // pour les envois de fichiers (corps binaire, hors JSON)
 globalThis.addEventListener?.('session-expiree', () => renouvelerContextesPrives(false));
 
-export async function api(chemin, { method = 'GET', corps, signal } = {}) {
+// `entetes` : en-têtes de lecture en plus (par exemple Cache-Control: no-cache pour « Actualiser »).
+export async function api(chemin, { method = 'GET', corps, signal, entetes: autres = {} } = {}) {
   const sessionRequete = csrf;
-  const entetes = { Accept: 'application/json' };
+  const entetes = { ...autres, Accept: 'application/json' };
   if (corps !== undefined) entetes['Content-Type'] = 'application/json';
   if (sessionRequete && method !== 'GET') entetes['X-CSRF'] = sessionRequete;
   let r;

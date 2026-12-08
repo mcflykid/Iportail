@@ -25,6 +25,10 @@ const PAGE_ARTISTES = 500;
 export const MAX_ARTISTES = 5000;
 const MAX_REFERENCES = 50_000;
 const DUREE_SECTIONS = 5 * 60_000;
+// Listes Plex (artistes, albums, titres) gardées en mémoire pour rouvrir l’app sans attendre Plex : durée, nombre
+// d’entrées et taille totale bornés. Jamais de flux, de jaquette ni de jeton ; une réponse qui contiendrait le jeton
+// n’est pas gardée. « Actualiser » relit Plex (en-tête Cache-Control: no-cache).
+export const CACHE_LISTES = Object.freeze({ duree: 30 * 60_000, entrees: 64, octets: 16 * 1024 * 1024 });
 // Formats lus directement par les navigateurs, d’après le conteneur déclaré par Plex. Le type renvoyé au navigateur
 // vient de cette table, jamais de l’en-tête du serveur Plex.
 export const FORMATS = Object.freeze({
@@ -49,7 +53,8 @@ const imageValide = (...chemins) => chemins.find((c) => typeof c === 'string' &&
 
 // lireAcces() → { url, jeton, fichier } relu à chaque appel : un changement dans le coffre est pris en compte
 // sans redémarrage, et les références de l’ancien serveur sont alors oubliées.
-export function creerClientPlex({ lireAcces, transport = creerTransportPrive, resoudre } = {}) {
+export function creerClientPlex({ lireAcces, transport = creerTransportPrive, resoudre , cache: bornesCache } = {}) {
+  const cache = { ...CACHE_LISTES, ...bornesCache };
   let courant = null;
 
   function configuration() {
@@ -91,9 +96,10 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
       if (!reponse.ok || type !== 'application/json' || Number(reponse.headers.get('content-length')) > LIMITE_JSON) {
         throw refus(503, 'Réponse Plex refusée');
       }
-      const conteneur = JSON.parse(await lireCorps(reponse.body, LIMITE_JSON))?.MediaContainer;
+      const corps = await lireCorps(reponse.body, LIMITE_JSON);
+      const conteneur = JSON.parse(corps)?.MediaContainer;
       if (!conteneur || typeof conteneur !== 'object') throw refus(503, 'Réponse Plex invalide');
-      return { conteneur, secret };
+      return { conteneur, secret, taille: Buffer.byteLength(corps), avecJeton: corps.includes(secret) || corps.includes(encodeURIComponent(secret)) };
     } catch (erreur) {
       throw erreur?.statut ? erreur : refus(503, 'Plex indisponible');
     } finally {
@@ -101,9 +107,36 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
     }
   }
 
+  // Liste Plex lue à travers le cache (clé : génération de la configuration + chemin). `frais` : relit Plex.
+  const listes = new Map();
+  let octetsListes = 0;
+  async function liste(etat, chemin, frais = false) {
+    const cle = etat.generation + ' ' + chemin;
+    const garde = listes.get(cle);
+    if (garde && !frais && Date.now() < garde.expiration) {
+      listes.delete(cle);
+      listes.set(cle, garde);   // replacée en fin : les entrées les moins récemment lues partent les premières
+      const secret = await lireSecret(etat.jeton, etat.fichier).catch(() => { throw refus(503, 'Jeton Plex indisponible'); });
+      return { conteneur: garde.conteneur, secret };
+    }
+    // Une relecture qui échoue laisse l’ancienne entrée en place ; une relecture réussie la remplace.
+    const { conteneur, secret, taille, avecJeton } = await json(etat, chemin);
+    if (listes.get(cle)) { octetsListes -= listes.get(cle).taille; listes.delete(cle); }
+    if (!avecJeton && taille <= cache.octets) {
+      listes.set(cle, { conteneur, taille, expiration: Date.now() + cache.duree });
+      octetsListes += taille;
+      for (const [ancienne, entree] of listes) {
+        if (listes.size <= cache.entrees && octetsListes <= cache.octets) break;
+        listes.delete(ancienne);
+        octetsListes -= entree.taille;
+      }
+    }
+    return { conteneur, secret };
+  }
+
   // Bibliothèques musicales du serveur (type « artist »), relues toutes les 5 minutes : [{ id, titre }].
-  async function sectionsMusique(etat) {
-    if (etat.sections && Date.now() < etat.sections.expiration) return etat.sections.liste;
+  async function sectionsMusique(etat, frais = false) {
+    if (!frais && etat.sections && Date.now() < etat.sections.expiration) return etat.sections.liste;
     const { conteneur, secret } = await json(etat, '/library/sections');
     const liste = (Array.isArray(conteneur.Directory) ? conteneur.Directory : [])
       .filter((s) => s?.type === 'artist' && ID.test(String(s.key ?? '')))
@@ -123,7 +156,7 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
       if (etat && etat.generation !== generation) { references = new Map(); generation = etat.generation; }
       return etat;
     }
-    const autorisees = async (etat) => new Set((await sectionsMusique(etat)).map((s) => s.id));
+    const autorisees = async (etat, frais) => new Set((await sectionsMusique(etat, frais)).map((s) => s.id));
     function nommer(type, cle, section, image) {
       const id = opaque ? createHmac('sha256', cleSignature).update(type + ':' + cle).digest('base64url').slice(0, 22) : cle;
       if (!references.has(id) && references.size >= MAX_REFERENCES) references.delete(references.keys().next().value);
@@ -137,10 +170,10 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
       return ref;
     }
     // Enfants d’un élément listé, à condition que la réponse appartienne à une bibliothèque permise.
-    async function enfants(etat, ref, typeAttendu) {
+    async function enfants(etat, ref, typeAttendu, frais) {
       const permis = await autorisees(etat);
       if (!permis.has(ref.section)) throw refus(404, 'Introuvable');
-      const { conteneur, secret } = await json(etat, '/library/metadata/' + ref.cle + '/children');
+      const { conteneur, secret } = await liste(etat, '/library/metadata/' + ref.cle + '/children', frais);
       const section = String(conteneur.librarySectionID ?? ref.section);
       if (section !== ref.section || !permis.has(section)) throw refus(404, 'Introuvable');
       const elements = (Array.isArray(conteneur.Metadata) ? conteneur.Metadata : [])
@@ -151,15 +184,15 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
     return {
       configure: () => Boolean(configuration()),
 
-      async artistes() {
+      async artistes({ frais = false } = {}) {
         const etat = etatCourant();
         if (!etat) return null;
         const artistes = [];
         let tronque = false;
-        for (const section of await autorisees(etat)) {
+        for (const section of await autorisees(etat, frais)) {
           for (let debut = 0; ; debut += PAGE_ARTISTES) {
-            const { conteneur, secret } = await json(etat, `/library/sections/${section}/all?type=8`
-              + `&X-Plex-Container-Start=${debut}&X-Plex-Container-Size=${PAGE_ARTISTES}`);
+            const { conteneur, secret } = await liste(etat, `/library/sections/${section}/all?type=8`
+              + `&X-Plex-Container-Start=${debut}&X-Plex-Container-Size=${PAGE_ARTISTES}`, frais);
             const page = Array.isArray(conteneur.Metadata) ? conteneur.Metadata : [];
             for (const m of page) {
               const cle = String(m?.ratingKey ?? '');
@@ -179,10 +212,10 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
         return { artistes: artistes.map(({ tri, ...a }) => a), tronque };
       },
 
-      async albums(id) {
+      async albums(id, { frais = false } = {}) {
         const etat = etatCourant();
         if (!etat) return null;
-        const { elements, secret, section } = await enfants(etat, reference(id, 'artist'), 'album');
+        const { elements, secret, section } = await enfants(etat, reference(id, 'artist'), 'album', frais);
         return elements.map((m) => {
           const image = imageValide(m.thumb, m.parentThumb);
           return { id: nommer('album', String(m.ratingKey), section, image), titre: texte(m.title, secret) || 'Album sans titre',
@@ -190,19 +223,20 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
         });
       },
 
-      async titres(id) {
+      async titres(id, { frais = false } = {}) {
         const etat = etatCourant();
         if (!etat) return null;
         const album = reference(id, 'album');
-        const { elements, secret, section } = await enfants(etat, album, 'track');
+        const { elements, secret, section } = await enfants(etat, album, 'track', frais);
         return elements.map((m) => ({ id: nommer('track', String(m.ratingKey), section, album.image),
           titre: texte(m.title, secret) || 'Titre sans nom', numero: entier(m.index, 0, 9999),
           disque: entier(m.parentIndex, 0, 999), duree: entier(m.duration, 0, 24 * 3_600_000),
           artiste: texte(m.originalTitle, secret) || texte(m.grandparentTitle, secret) }));
       },
 
-      // Jaquette d’un artiste, d’un album ou d’un titre déjà listé, réduite par Plex.
-      async image(id) {
+      // Jaquette d’un artiste, d’un album ou d’un titre déjà listé, réduite par Plex (transcodeur photo) : `petite` pour
+      // les vignettes de liste (36 à 72 px affichés), sinon pour les pochettes et le lecteur (240 px au plus).
+      async image(id, { petite = false } = {}) {
         const etat = etatCourant();
         if (!etat || !(opaque ? ID_OPAQUE : ID).test(id ?? '')) throw refus(404, 'Introuvable');
         const ref = references.get(id);
@@ -210,7 +244,8 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
         const controle = new AbortController();
         const signal = reunirSignaux([AbortSignal.timeout(8000), controle.signal]);
         try {
-          const parametres = new URLSearchParams({ url: ref.image, width: '320', height: '320', minSize: '1' });
+          const cote = petite ? '128' : '480';
+          const parametres = new URLSearchParams({ url: ref.image, width: cote, height: cote, minSize: '1' });
           const { reponse } = await demander(etat, '/photo/:/transcode?' + parametres, { accepte: 'image/jpeg, image/png, image/webp', signal });
           const type = reponse.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
           if (!reponse.ok || !['image/jpeg', 'image/png', 'image/webp'].includes(type)
