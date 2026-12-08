@@ -1,6 +1,6 @@
 {
   "id": "hp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "nom": "Imprimante",
   "portee": "privee",
   "sessionReelle": true,
@@ -15,7 +15,7 @@
   ],
   "sousTitre": "État et niveaux d’encre",
   "donnees": [
-    "État de l’imprimante et dernier niveau d’encre connu"
+    "État de l’imprimante, dernier niveau d’encre et un relevé par jour sur 90 jours"
   ],
   "emplacementDonnees": "Imprimante et cache partagé dans le volume Iportail",
   "accesReseau": [

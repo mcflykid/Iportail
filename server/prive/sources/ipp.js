@@ -1,7 +1,8 @@
 import { texteAppareil } from './appareils-riches.js';
 import { creerTransportPrive } from './destinations.js';
 import { lireHPLEDM } from './hp-ledm.js';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { lireOctetsNatifs, adresseNative } from './natif-http.js';
 
 const ATTRIBUTS = ['printer-state', 'printer-state-reasons', 'printer-make-and-model', 'marker-names', 'marker-levels', 'marker-colors', 'printer-up-time', 'printer-impressions-completed'];
@@ -109,6 +110,18 @@ export function lireDernierReleve(fichier) {
   } catch { return null; }
 }
 
+// Historique d'encre, dans le même fichier : un point par jour (heure de Paris), le dernier niveau du jour, 90 au plus.
+const JOURS_GARDES = 90;
+const FORMAT_JOUR = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Paris' });
+export function lireHistoriqueEncre(fichier) {
+  if (!fichier) return [];
+  try {
+    return JSON.parse(readFileSync(fichier, 'utf8')).historique
+      .filter((p) => /^\d{4}-\d\d-\d\d$/.test(p?.jour) && niveauValide(p.noir) && niveauValide(p.couleur))
+      .slice(-JOURS_GARDES).map(({ jour, noir, couleur }) => ({ jour, noir, couleur }));
+  } catch { return []; }
+}
+
 export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichier } = {}) {
   if (!env.IMPRIMANTE_URL) return null;
   const base = adresseNative(env.IMPRIMANTE_URL);
@@ -116,6 +129,7 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
   const appeler = appelerAvecEtiquette(appelerBrut ?? creerTransportPrive(base));
   let candidatMemorise = null;
   let dernier = lireDernierReleve(fichier);   // dernier relevé réussi : { noir, couleur, date }
+  let historique = lireHistoriqueEncre(fichier);
   const adresseHpMemeHote = new URL(base.href);
   adresseHpMemeHote.protocol = 'http:';
   adresseHpMemeHote.port = '';
@@ -124,10 +138,16 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
     if (noir === null && couleur === null) return;
     const change = noir !== dernier?.noir || couleur !== dernier?.couleur;
     dernier = { noir: noir ?? dernier?.noir ?? null, couleur: couleur ?? dernier?.couleur ?? null, date: horloge() };
-    if (fichier && change) {
-      try { writeFileSync(fichier, JSON.stringify(dernier), { mode: 0o600 }); }
-      catch { /* Le relevé reste disponible en mémoire si le disque est indisponible. */ }
-    }
+    const jour = FORMAT_JOUR.format(dernier.date);
+    if (!change && historique.at(-1)?.jour === jour) return;
+    historique = [...historique.filter((p) => p.jour !== jour), { jour, noir: dernier.noir, couleur: dernier.couleur }].slice(-JOURS_GARDES);
+    if (!fichier) return;
+    try {
+      // Écriture atomique : un arrêt en cours d'écriture ne laisse jamais un fichier tronqué.
+      mkdirSync(dirname(fichier), { recursive: true, mode: 0o700 });
+      writeFileSync(fichier + '.tmp', JSON.stringify({ ...dernier, historique }), { mode: 0o600 });
+      renameSync(fichier + '.tmp', fichier);
+    } catch { /* Le relevé reste disponible en mémoire si le disque est indisponible. */ }
   }
   async function lireMesuresHP(adresse, options) {
     const hp = await lireHPLEDM(adresse, appelerBrut ?? creerTransportPrive(adresse, options));
