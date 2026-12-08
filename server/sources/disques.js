@@ -64,9 +64,12 @@ async function lireSynology(json, _env, _horloge, sensibles = []) {
 // Disques du serveur Serveur (remplace Beszel) : lus directement dans /sys (monté en lecture seule dans le conteneur) :
 // nom (modèle) et température actuelle donnés par le noyau (module drivetemp). Aucun droit particulier, aucun service à part.
 // Pas d'état SMART détaillé (smartctl exigerait des droits système élevés sur un conteneur exposé) : l'état est déduit de la
-// température (≥ 60 °C attention, ≥ 70 °C erreur).
+// température, par la seule règle etatThermique (widget, app et fiche du serveur : #816).
 export const NOM_DISQUE_PHYSIQUE = /^(?:sd[a-z]{1,24}|nvme[0-9]{1,24}n1)$/;
 export const MAX_DISQUES_SUPERVISION = 12;
+
+// Attention dès le seuil du composant (disque rotatif 55 °C, SSD 60, NVMe 70), erreur 15 °C au-dessus.
+export const etatThermique = (t, seuil = 55) => t === null ? 'inconnu' : t >= seuil + 15 ? 'erreur' : t >= seuil ? 'attention' : 'ok';
 
 export async function lireInfosDisques(racine, { seuils = false } = {}) {
   if (!racine) return [];
@@ -107,9 +110,9 @@ export async function lireInfosDisques(racine, { seuils = false } = {}) {
 }
 
 async function lireSysteme(racine) {
-  const disques = await lireInfosDisques(racine);
-  const baies = disques.slice(0, 10).map(({ nom, temperature }, i) =>
-    baie(i, temperature >= 70 ? 'erreur' : temperature >= 60 ? 'attention' : 'ok', temperature, nom));
+  const disques = await lireInfosDisques(racine, { seuils: true });
+  const baies = disques.slice(0, 10).map(({ nom, temperature, seuil }, i) =>
+    baie(i, temperature === null ? 'ok' : etatThermique(temperature, seuil ?? undefined), temperature, nom));
   if (!baies.length) throw new Error('Aucun disque lisible');
   return { nom: 'Serveur', baies };
 }

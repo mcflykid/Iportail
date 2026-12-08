@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { creerCollecteur, lireCapacitesVolumes, lireRaidSysfs } from '../../supervision/collecte.js';
 import { texteAppareil } from './appareils-riches.js';
-import { lireInfosDisques } from '../../sources/disques.js';
+import { etatThermique as statutThermique, lireInfosDisques } from '../../sources/disques.js';
 import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { CHEMIN_STOCKAGE_DSM, mesuresSynology, lireDisquesSynology, disquesInternesSynology, numeroBaieSynology, etatSmartSynology } from '../../supervision/synology.js';
 
@@ -11,7 +11,6 @@ import { lireDsmOptionnel, lireComplementsDsm, lireAttributsSmart, sectionsSante
 const NOMS = { nexus: 'Serveur', synology: 'Synology', freebox: 'Freebox' };
 const nombre = (v) => (typeof v === 'string' && /^-?\d+(?:\.\d+)?$/.test(v) ? Number(v) : Number.isFinite(v) ? v : null);
 const lire = (racine, f) => readFile(join(racine, f), 'utf8').catch(() => '');
-const statutThermique = (t, seuil = 55) => t === null ? 'inconnu' : t >= seuil + 15 ? 'erreur' : t >= seuil ? 'attention' : 'ok';
 const ligne = (libelle, valeur, unite, etat) => ({ libelle, valeur: valeur ?? null, ...(unite ? { unite } : {}), ...(etat ? { etat } : {}) });
 const section = (titre, mesures) => ({ titre, mesures });
 const pourcentage = (partie, total) => Number.isFinite(partie) && total > 0 && partie >= 0 && partie <= total ? Math.round(partie / total * 10000) / 100 : null;
@@ -82,7 +81,7 @@ export function creerCarteNexus(env, horloge = Date.now) {
       section('Réseau', [ligne('Réception', mesures.reception, 'o/s'), ligne('Émission', mesures.emission, 'o/s')])],
     volumes: volumes.map(({ id, utilise, libre }, i) => ({ position: i + 1, nom: NOMS_VOLUMES_NEXUS[id], utilise, libre, total: utilise + libre })),
     disques: disques.map((d, i) => ({ position: i + 1, modele: d.nom === d.dev ? '' : texteAppareil(d.nom)?.slice(0, 60) ?? '',
-      etat: statutThermique(d.temperature, d.seuil ?? 55), temperature: d.temperature })) };
+      etat: statutThermique(d.temperature, d.seuil ?? undefined), temperature: d.temperature })) };
   };
 }
 
