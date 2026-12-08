@@ -135,7 +135,7 @@ export function journalConnexions() {
     options.map(([id, nom]) => el('option', { value: id, texte: nom, selected: id === valeur })));
   const periode = choisir('Période', [['1', '24 heures'], ['7', '7 jours']], '7');
   const type = choisir('Événement', [['', 'Tous'], ...Object.entries(TYPES).map(([id, [titre]]) => [id, titre])], '');
-  const recherche = el('input', { type: 'search', maxlength: 80, placeholder: 'IP, compte, ville, navigateur', 'aria-label': 'Rechercher dans le journal' });
+  const recherche = el('input', { type: 'search', maxlength: 80, placeholder: 'IP, compte, ville…', 'aria-label': 'Rechercher dans le journal' });
   const chercher = el('button', { type: 'submit', texte: 'Rechercher' });
   const filtres = el('form', { classe: 'journal-filtres' },
     el('label', {}, 'Période', periode), el('label', {}, 'Événement', type),
