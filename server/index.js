@@ -51,13 +51,12 @@ import donneesDefaut from '../data/disposition.defaut.json' with { type: 'json' 
 import { PAS } from './supervision/stockage.js';
 import { mesureDemo } from './supervision/demo.js';
 import { creerReponseRecherche } from './recherche-routes.js';
-import { creerCacheVitrine, presenterVitrine, trouverWidgetVitrine } from './vitrine.js';
+import { creerCacheVitrine, creerSourcesVisiteur, presenterVitrine, trouverWidgetVitrine } from './vitrine.js';
 
 const charger = createRequire(import.meta.url);
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const iconesLivrees = creerVersionsIcones(join(RACINE, 'assets'));
 const ROBOTS = 'User-agent: *\nDisallow: /\nContent-Signal: search=no, ai-input=no, ai-train=no\n';
-const SORTES = new Set(['recents', 'livres']);
 const VERSION_DEVELOPPEMENT = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-dev\.(?:0|[1-9]\d*)$/;
 
 const REVISION = /^[0-9a-f]{12,40}$/;
@@ -327,6 +326,7 @@ export function creerApplication(opts = {}) {
   };
   const sources = opts.sources || creerSources({ env, journal, lireFuseau, observerIntegration: coffre ? undefined : diagnostic.integration });
   const sourcesWidgetsPrives = coffre && (opts.sources || creerSources({ env: envSources, journal, lireFuseau, observerIntegration: diagnostic.integration }));
+  const visiteur = creerSourcesVisiteur({ lireDisposition: () => stockage.lire(), projeter: dispositionPublique, medias, mediasCoffre: lireMediasPrives, sources, sourcesCoffre: sourcesWidgetsPrives });
   if (!opts.sources) (sourcesWidgetsPrives ?? sources).prechauffer({ synology: role !== 'public' });
   let activite = null;
   const privees = role === 'public' ? null : (opts.sourcesPrivees || creerSourcesPrivees({
@@ -815,18 +815,17 @@ export function creerApplication(opts = {}) {
     }
     let m = /^\/api\/medias\/([a-z]+)$/.exec(chemin);
     if (m) {
-      if (!SORTES.has(m[1])) return repondreErreur(res, 404);
-      try { return repondreJson(res, 200, await medias.lister(m[1]), { 'Cache-Control': 'private, max-age=30' }); }
-      catch { signalerPanneWidget('[medias] ' + m[1] + ' : indisponible'); return repondreErreur(res, 503); }
+      try { return repondreJson(res, 200, await visiteur.medias(m[1]).lister(m[1]), { 'Cache-Control': 'private, max-age=30' }); }
+      catch (e) { if (e.statut === 404) return repondreErreur(res, 404); signalerPanneWidget('[medias] ' + m[1] + ' : indisponible'); return repondreErreur(res, 503); }
     }
     m = /^\/api\/widget\/([a-z]+)(?:\/([a-z0-9-]+))?$/.exec(chemin);
     if (m) {
-      return servirSourceWidget(res, m, sources, 'private, max-age=15');
+      return servirSourceWidget(res, m, visiteur.widgets(m[1]), 'private, max-age=15');
     }
     m = /^\/api\/image\/([a-f0-9]{24})$/.exec(chemin);
     if (m) {
       try {
-        const img = (await medias.image(m[1])) || (await sources.image(m[1]));
+        const img = await visiteur.image(m[1]);
         if (!img) return repondreErreur(res, 404);
         enTetesSecurite(res, { cache: 'private, max-age=300' });
         res.writeHead(200, { 'Content-Type': img.type, 'Content-Length': img.octets.length });

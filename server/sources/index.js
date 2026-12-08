@@ -37,21 +37,21 @@ function demoHistorique() {
 
 const DEMO = {
   lecture: () => ({ demo: true, flux: 1, debitTotal: 12_000, lectures: [{
-    titre: 'Spider-Man: Brand New Day', sousTitre: '', annee: 2026, progression: 68, restant: 39,
+    titre: 'Film d’exemple', sousTitre: '', annee: 2026, progression: 68, restant: 39,
     etat: 'lecture', resolution: '1080p', mode: 'direct', debit: 12_000, imageId: null,
   }] }),
   sorties: () => ({ demo: true, elements: [
-    { date: '2026-11-25', heure: '', titre: 'Billie, à la croisée des mondes', detail: 'Au cinéma', type: 'film' },
-    { date: '2026-12-03', heure: '21 h', titre: 'Blade Runner 2099', detail: 'S1 · É1–8 · Première', type: 'serie' },
-    { date: '2026-12-09', heure: '09 h', titre: 'The Lord of the Rings: The Rings of Power', detail: 'S3 · É7', type: 'serie' },
+    { date: '2026-11-25', heure: '', titre: 'Film d’exemple', detail: 'Au cinéma', type: 'film' },
+    { date: '2026-12-03', heure: '21 h', titre: 'Série d’exemple', detail: 'S1 · É1–8 · Première', type: 'serie' },
+    { date: '2026-12-09', heure: '09 h', titre: 'Autre série d’exemple', detail: 'S3 · É7', type: 'serie' },
   ] }),
   disques: (source) => ({ demo: true, nom: source === 'synology' ? 'Synology' : 'Serveur',
     baies: Array.from({ length: source === 'synology' ? 8 : 10 }, (_, i) => ({ numero: i + 1, etat: i < (source === 'synology' ? 8 : 7) ? 'ok' : 'vide', temperature: i < 7 ? 33 + (i % 4) : null })) }),
   classement: (periode) => ({ demo: true, ...periode, elements: [
-    { rang: 1, titre: 'The Good Wife', detail: 'Série · 95 h 25 min', imageId: null },
-    { rang: 2, titre: 'Engrenages', detail: 'Série · 63 h 28 min', imageId: null },
-    { rang: 3, titre: 'iZombie', detail: 'Série · 45 h 30 min', imageId: null },
-    { rang: 4, titre: 'Game of Thrones', detail: 'Série · 45 h 27 min', imageId: null },
+    { rang: 1, titre: 'Série d’exemple A', detail: 'Série · 95 h 25 min', imageId: null },
+    { rang: 2, titre: 'Série d’exemple B', detail: 'Série · 63 h 28 min', imageId: null },
+    { rang: 3, titre: 'Série d’exemple C', detail: 'Série · 45 h 30 min', imageId: null },
+    { rang: 4, titre: 'Série d’exemple D', detail: 'Série · 45 h 27 min', imageId: null },
   ] }),
   historique: () => { const jours = demoHistorique(); return { demo: true, total: 1343, jours }; },
 };

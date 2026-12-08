@@ -376,6 +376,16 @@ test('les médias d’un coffre importé à chaud sont réservés à une vraie s
   assert.ok(journaux.every(message => ![phrase, motDePasse, plex.base, kavita.base].some(valeur => message.includes(valeur))));
 
 
+  // Garde du coffre (#651, précisée par #802) : sans widget Plex ou Kavita posé sur une page publique,
+  // aucune donnée ni affiche du coffre ne sort sans vraie session. Le cas « posé en public » est couvert
+  // par test/visiteur-medias-coffre.test.js.
+  const disposition = structuredClone(app.stockage.lire());
+  const SOURCES_COFFRE = new Set(['lecture', 'sorties', 'media-recents', 'media-livres', 'media-classement', 'media-historique']);
+  for (const page of disposition.pages) {
+    if (!page.prive) page.elements = page.elements.filter(it => !(it.type === 'widget' && SOURCES_COFFRE.has(disposition.widgets[it.id]?.type)));
+  }
+  assert.ok(app.stockage.ecrire(disposition).ok);
+
   const lecturePrivee = '/admin/api/prive/lecture';
   assert.equal((await fetch(admin + lecturePrivee)).status, 401);
   assert.equal((await fetch(publicSeulement + lecturePrivee, { headers: session })).status, 404);

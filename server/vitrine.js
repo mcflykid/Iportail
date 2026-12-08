@@ -152,3 +152,34 @@ export function presenterVitrine(widget, donnees) {
   }).filter(Number.isFinite);
   return { lignes, ...(points.length >= 2 ? { points } : {}) };
 }
+
+// Widgets publics alimentés par une source configurée dans le coffre (#802).
+// En rôle `tout`, les accès Plex, Kavita, Tautulli, Sonarr et Radarr vivent dans le coffre : un visiteur
+// n'en lit les données (déjà réduites aux champs publics) que pour une source dont le widget est posé sur
+// une page publique. Sinon, il garde le lecteur du conteneur et sa démonstration.
+const WIDGET_PAR_SOURCE = Object.freeze({ recents: 'media-recents', livres: 'media-livres', sorties: 'sorties',
+  lecture: 'lecture', classement: 'media-classement', historique: 'media-historique' });
+
+export function creerSourcesVisiteur({ lireDisposition, projeter, medias, mediasCoffre, sources, sourcesCoffre }) {
+  const types = new WeakMap();
+  const publiee = (source) => {
+    if (!mediasCoffre || !Object.hasOwn(WIDGET_PAR_SOURCE, source)) return false;
+    const disposition = lireDisposition();
+    if (!types.has(disposition)) types.set(disposition, new Set(Object.values(projeter(disposition).widgets).map(w => w?.type)));
+    return types.get(disposition).has(WIDGET_PAR_SOURCE[source]);
+  };
+  return {
+    medias: (sorte) => publiee(sorte) ? mediasCoffre() : medias,
+    widgets: (nom) => publiee(nom) ? sourcesCoffre : sources,
+    // Une affiche du coffre n'est servie que si elle figure dans une liste publiée (identifiant opaque, jamais d'URL).
+    // Chaque source n'est cherchée que chez son lecteur : pas de double relecture du même service.
+    async image(id) {
+      const [coffre, conteneur] = ['recents', 'livres'].reduce(([c, e], s) => publiee(s) ? [[...c, s], e] : [c, [...e, s]], [[], []]);
+      const lectures = ['lecture', 'classement'].filter(publiee).length;
+      return (coffre.length ? await mediasCoffre().image(id, coffre) : null)
+        ?? (conteneur.length ? await medias.image(id, conteneur) : null)
+        ?? (lectures ? await sourcesCoffre.image(id) : null)
+        ?? (lectures < 2 ? await sources.image(id) : null);
+    },
+  };
+}
