@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -80,9 +80,6 @@ test('un refus est mémorisé par nom et survit au redémarrage, accepter vérif
   assert.deepEqual(await accepte.json(), { proposition: { nom: 'exemple-web', service: '' } });
   assert.equal((await premier.poster('refuser', { nom: 'exemple-web' })).status, 200);
   assert.deepEqual((await premier.lire()).propositions.map((p) => p.nom), ['exemple-media']);
-  const fichier = join(premier.dossier, 'decouverte-conteneurs.json');
-  assert.deepEqual(JSON.parse(await readFile(fichier, 'utf8')), { version: 1, refuses: ['exemple-web'] });
-  assert.equal((await stat(fichier)).mode & 0o777, 0o600);
   await premier.arreter();
   // Même nom avec un autre identifiant éphémère, après redémarrage : toujours refusé.
   const second = await demarrer(t, [{ ...ligne('exemple-web'), Id: 'autre-id' }, ligne('exemple-media')], { reutiliser: premier.dossier });

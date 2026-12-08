@@ -1,34 +1,41 @@
 // Découverte des conteneurs : propose d'ajouter à l'accueil un conteneur qui tourne sans widget.
 // Lecture seule côté Docker : la liste vient du cache déjà alimenté par le proxy de lecture (aucun appel de plus).
 // Rien n'est ajouté ici : l'administrateur accepte dans l'interface, qui pose le widget par l'édition de l'accueil.
-// Un refus est mémorisé par NOM de conteneur (stable), jamais par identifiant éphémère, dans un petit fichier privé.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+// Un refus est mémorisé par NOM de conteneur (stable), jamais par identifiant éphémère. La liste vit dans le coffre,
+// donc dans l'export et l'import par phrase de passe, avec les mêmes bornes et la même validation.
+import { cheminsDonnees } from '../chemins-donnees.js';
+import { synchroniserDossier } from '../stockage/reprise-coffre.js';
 import { SERVICES_PRIVES } from '../disposition.js';
 
+export const CLE_DECOUVERTE = 'DECOUVERTE_CONTENEURS_REFUS';
 const NOM = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 const HOME_ASSISTANT = /^home-?assistant\d*$/i;
 const REFUS_MAX = 200;
 const PROPOSITIONS_MAX = 50;
-const LIMITE_FICHIER = 16 * 1024;
+const LIMITE_REFUS = 24 * 1024;
+export const LIMITE_REFUS_ENCODEE = Math.ceil(LIMITE_REFUS / 3) * 4;
 
 const serviceDuConteneur = (nom) => nom === 'cloudflare' ? 'cloudflared' : SERVICES_PRIVES.includes(nom) ? nom : '';
 const nomValide = (nom) => typeof nom === 'string' && NOM.test(nom);
 
-export function creerDecouverteConteneurs({ fichier, lireNoms, lireSuivis, lireEtiquetes = () => [] }) {
-  function lireRefus() {
-    try {
-      const contenu = readFileSync(fichier);
-      if (contenu.length > LIMITE_FICHIER) return [];
-      const refuses = JSON.parse(contenu.toString('utf8'))?.refuses;
-      return Array.isArray(refuses) ? [...new Set(refuses.filter(nomValide))].slice(0, REFUS_MAX) : [];
-    } catch { return []; }
-  }
+// Contenu strict : { version: 1, refuses: [noms valides, sans doublon, 200 au plus] }, rien d'autre.
+function analyserRefus(valeur) {
+  if (typeof valeur !== 'string' || valeur.length > LIMITE_REFUS_ENCODEE) return null;
+  const octets = Buffer.from(valeur, 'base64');
+  if (octets.length > LIMITE_REFUS || octets.toString('base64') !== valeur) return null;
+  try {
+    const { version, refuses, ...autres } = JSON.parse(octets.toString('utf8'));
+    return version === 1 && !Object.keys(autres).length && Array.isArray(refuses) && refuses.length <= REFUS_MAX
+      && refuses.every(nomValide) && new Set(refuses).size === refuses.length ? refuses : null;
+  } catch { return null; }
+}
+export const refusEncodesValides = (valeur) => analyserRefus(valeur) !== null;
+
+export function creerDecouverteConteneurs({ coffre, dossier, lireNoms, lireSuivis, lireEtiquetes = () => [] }) {
+  const lireRefus = () => analyserRefus(coffre.lire(CLE_DECOUVERTE)) ?? [];
   function ecrireRefus(refuses) {
-    mkdirSync(dirname(fichier), { recursive: true, mode: 0o700 });
-    const temporaire = fichier + '.tmp';
-    writeFileSync(temporaire, JSON.stringify({ version: 1, refuses }), { mode: 0o600 });
-    renameSync(temporaire, fichier);
+    coffre.ecrire(CLE_DECOUVERTE, Buffer.from(JSON.stringify({ version: 1, refuses })).toString('base64'));
+    synchroniserDossier(cheminsDonnees(dossier).coffre);
   }
 
   // Conteneurs en marche, sans widget, non refusés ; ceux déjà proposés par étiquette restent dans leur propre groupe.

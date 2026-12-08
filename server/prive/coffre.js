@@ -18,6 +18,7 @@ import { CLE_COMPTE_ATELIER3D, COMPTE_ATELIER3D_COFFRE, lireCompteAtelier3dHisto
 import { synchroniserDossier } from '../stockage/reprise-coffre.js';
 import { CLE_DISPOSITION, decoderDisposition, LIMITE_DISPOSITION, lireDispositionHistorique } from './disposition-coffre.js';
 import { valider } from '../disposition.js';
+import { CLE_DECOUVERTE, LIMITE_REFUS_ENCODEE, refusEncodesValides } from './decouverte-conteneurs.js';
 import { CLE_MENTIONS, LIMITE_MENTIONS_ENCODEES, lireMentionsLocales, mentionsEncodeesValides } from '../mentions.js';
 import { CLE_CONNECTEURS, LIMITE_CONNECTEURS_ENCODES, connecteursValides, lireConnecteursLocaux } from './coffre-connecteurs.js';
 import { CLE_FICHES_FILAMENT, LIMITE_FICHES_ENCODEES, fichesFilamentValides } from './coffre-filaments.js';
@@ -57,6 +58,7 @@ export const REGLAGES_PRIVES_COFFRE = Object.freeze({
     catch { return false; }
   } },
   [CLE_MENTIONS]: { limite: LIMITE_MENTIONS_ENCODEES, valider: mentionsEncodeesValides },
+  [CLE_DECOUVERTE]: { limite: LIMITE_REFUS_ENCODEE, valider: refusEncodesValides },
   [CLE_CONNECTEURS]: { limite: LIMITE_CONNECTEURS_ENCODES, valider: connecteursValides },
   [CLE_FICHES_FILAMENT]: { limite: LIMITE_FICHES_ENCODEES, valider: fichesFilamentValides },
 });

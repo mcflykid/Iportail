@@ -397,7 +397,7 @@ export function creerApplication(opts = {}) {
     horloge: opts.horlogeSupervision, reglages: () => stockage.lire().reglages, journal, noterDiscord,
   });
   const decouverteConteneurs = role === 'public' ? null : creerDecouverteConteneurs({
-    fichier: chemins.decouverteConteneurs,
+    coffre, dossier: dossierDonnees,
     lireNoms: () => privees.lireNomsDocker?.() ?? null,
     lireSuivis: () => conteneursAttendus(stockage.lire()),
     lireEtiquetes: () => privees.lireSuggestionsDocker?.() ?? [],
