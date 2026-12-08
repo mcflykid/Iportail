@@ -137,6 +137,41 @@ test('les widgets Docker affichent le message et le lien du guide sans Docker', 
     await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
     assert.equal(await evaluer(`document.activeElement?.closest('.docker-non-configure') ? document.activeElement.textContent : document.activeElement?.outerHTML.slice(0, 120)`),
       'Voir le guide');
+
+    // Docker raccordé ensuite (portail redémarré, page non rechargée) : chaque carte retrouve son rôle de lien d’origine.
+    await appeler('Page.navigate', { url: origine + '/temoin-docker' });
+    await pause(100);
+    for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete"')); i++) await pause(30);
+    // Horloge de la page avançable : la relève qui suit un échec attend son délai de recul sans ralentir le test.
+    await evaluer(`(() => { window.__decalage = 0; const n0 = performance.now.bind(performance);
+      performance.now = () => n0() + window.__decalage; window.__reponses = ${JSON.stringify(REPONSES)};
+      window.fetch = async (url) => { const r = window.__reponses[new URL(url, location.href).pathname];
+        return r ? new Response(JSON.stringify(r.corps), { status: r.status, headers: { 'Content-Type': 'application/json', ...r.entetes } })
+          : new Response('{}', { status: 404 }); }; })()`);
+    const origines = await evaluer(`(async () => {
+      const { fabriquerWidget } = await import('/app/widgets.js');
+      const roles = {};
+      for (const [id, w, l, h] of ${JSON.stringify(WIDGETS)}) {
+        const n = fabriquerWidget({ ...w }, { w: l, h });
+        n.dataset.test = id; n.style.inlineSize = '364px'; n.style.blockSize = '364px';
+        roles[id] = [n.getAttribute('role'), n.getAttribute('tabindex')];
+        document.querySelector('#grille').append(n);
+      }
+      return roles;
+    })()`);
+    await pause(900);
+    assert.equal(await evaluer('document.querySelectorAll("[data-test] .docker-non-configure").length'), WIDGETS.length);
+    const present = { nom: 'exemple', etat: 'running', sante: 'healthy', cpu: 1, memoire: 1000, limiteMemoire: 4000 };
+    await evaluer(`window.__reponses = Object.fromEntries(${JSON.stringify(ROUTES.slice(0, 2))}.map((p) => [p,
+      { status: 200, entetes: {}, corps: { demo: false, nomServeur: 'serveur-fictif', elements: [${JSON.stringify(present)}] } }]));
+      window.__decalage = 3_600_000; document.dispatchEvent(new Event('visibilitychange'));`);
+    for (let i = 0; i < 60 && await evaluer('document.querySelector("[data-test] .docker-non-configure") !== null'); i++) await pause(100);
+    const apres = await evaluer(`Object.fromEntries([...document.querySelectorAll('[data-test]')].map((n) => [n.dataset.test,
+      { roles: [n.getAttribute('role'), n.getAttribute('tabindex')], message: Boolean(n.querySelector('.docker-non-configure')),
+        suspendu: 'lienSuspendu' in n.dataset }]))`);
+    for (const [id, r] of Object.entries(apres)) {
+      assert.deepEqual(r, { roles: origines[id], message: false, suspendu: false }, id);
+    }
   } finally {
     await navigateur?.fermer?.();
     await fermer(app.publique);

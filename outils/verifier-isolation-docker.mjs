@@ -18,7 +18,8 @@ const ouvrir = (chemin) => new Promise((resolve) => {
 
 if (process.argv[2] === '--sonde') {
   prendreIdentite(identitePortail(true));
-  process.stdout.write(JSON.stringify({ moteur: await ouvrir(SOCKET_MOTEUR), filtree: await ouvrir(SOCKET_FILTREE) }));
+  process.stdout.write(JSON.stringify({ uid: process.getuid(), gid: process.getgid(), groupes: process.getgroups().sort(),
+    moteur: await ouvrir(SOCKET_MOTEUR), filtree: await ouvrir(SOCKET_FILTREE) }));
   process.exit(0);
 }
 
@@ -55,5 +56,5 @@ for (const enfant of [proxy, portail]) {
 const sonde = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--sonde'], { encoding: 'utf8' });
 assert.equal(sonde.status, 0, sonde.stderr);
 const acces = JSON.parse(sonde.stdout);
-assert.deepEqual(acces, { moteur: 'EACCES', filtree: 'ok' });
+assert.deepEqual(acces, { uid: 1000, gid: 1000, groupes: [1000, 1002], moteur: 'EACCES', filtree: 'ok' });
 console.log(JSON.stringify({ groupeSocket, portail: groupes(portail.statut), proxy: groupes(proxy.statut), acces }));

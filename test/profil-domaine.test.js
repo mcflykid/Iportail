@@ -93,6 +93,9 @@ test('le domaine HTTPS permet la connexion et réserve le bootstrap au canal op�
   const publie = spawnSync(process.execPath, ['outils/compose-release.mjs', 'ghcr.io/exemple/iportail', 'sha256:' + 'b'.repeat(64),
     '--bundle', tmp], { cwd: racine, encoding: 'utf8' });
   assert.equal(publie.status, 0, publie.stderr);
+  // Le fichier publié par la release est exactement celui vérifié plus haut.
+  assert.equal(await readFile(join(tmp, 'compose.domaine.yaml'), 'utf8'),
+    await readFile(new URL('deploiement/options/compose.domaine.yaml', racine), 'utf8'));
   const lireCompose = IPORTAIL_DOMAINE => lancerCompose([
     '--env-file', '/dev/null', '-f', 'compose.yaml', '-f', 'compose.domaine.yaml', 'config', '--format', 'json',
   ], { cwd: tmp, encoding: 'utf8', env: { PATH: process.env.PATH, IPORTAIL_DOMAINE } });

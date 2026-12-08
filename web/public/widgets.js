@@ -286,7 +286,7 @@ function media(sorte, titre) {
 // Charge les données, redessine à chaque réponse, affiche un message sobre en cas d'échec.
 function vivant(noeud, chemin, dessiner) {
   surveillerSource(noeud, chemin, async (lire) => {
-    try { dessiner(await lire()); noeud.classList.remove('hors-ligne'); sansDonnees(noeud, false); }
+    try { dessiner(await lire()); noeud.classList.remove('hors-ligne'); sansDonnees(noeud, false); retablirLienDocker(noeud); }
     catch (e) {
       // Premier chargement encore en cours côté serveur (#529) : l'état « Chargement… » reste affiché, sans alerte.
       if (e?.preparation && !('donneesRecues' in noeud.dataset)) return;
@@ -589,10 +589,20 @@ function signalerDockerNonConfigure(noeud, conteneur, classe) {
   if ('donneesRecues' in noeud.dataset) return false;
   // Déjà affiché : ne pas recréer le lien à chaque relève, le focus clavier y reste.
   if (!conteneur.querySelector('.docker-non-configure')) conteneur.replaceChildren(messageDockerNonConfiguree(classe));
-  noeud.classList.add('docker-absent');
+  if (!('lienSuspendu' in noeud.dataset)) {
+    noeud.dataset.lienSuspendu = JSON.stringify([noeud.getAttribute('role'), noeud.getAttribute('tabindex')]);
+  }
   noeud.removeAttribute('role');
   noeud.removeAttribute('tabindex');
   return true;
+}
+// Docker raccordé depuis (portail redémarré sans recharger la page) : la carte redevient un lien.
+function retablirLienDocker(noeud) {
+  if (!noeud || !('lienSuspendu' in noeud.dataset)) return;
+  const [role, tabindex] = JSON.parse(noeud.dataset.lienSuspendu);
+  delete noeud.dataset.lienSuspendu;
+  if (role !== null) noeud.setAttribute('role', role);
+  if (tabindex !== null) noeud.setAttribute('tabindex', tabindex);
 }
 function conteneurs(w) {
   const liste = el('ul', { classe: 'conteneurs' }), titre = el('h3', {}, iconeMono('liste'), el('span', { texte: w.label, title: w.label })), resume = el('span', { classe: 'resume' });
@@ -1139,6 +1149,7 @@ function conteneursSante(w, it) {
   async function maj(lire) {
     try {
       const d = await lire();
+      retablirLienDocker(noeud);
       texteTitre.textContent = libelleServeur('docker', d.nomServeur, w.label);
       if (contenu.matches(':focus-within')) return;
       // Idée 7 (choix du propriétaire, 1er décembre 2026) : chaque état en forme + mot ; si tout va bien, un seul résumé,
@@ -1328,6 +1339,7 @@ function blocDocker(w, it) {
       const c = d.elements.find((e) => e.nom === nom);
       recu = true;
       grille.classList.remove('grille-indisponible');
+      retablirLienDocker(carteSuivie);
       afficher(c, d.demo);
     } catch (e) {
       afficher(null, false, true);

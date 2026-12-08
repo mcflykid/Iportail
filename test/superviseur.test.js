@@ -38,6 +38,12 @@ test('chaque enfant quitte root pour son compte, sans retour possible', () => {
   assert.throws(() => prendreIdentite(identitePortail(false), processusFictif({ sansCapacites: true })), /EPERM/);
   // Un noyau qui laisserait revenir en root fait échouer le démarrage.
   assert.throws(() => prendreIdentite(identitePortail(false), processusFictif({ garderRoot: true })), /incomplet/);
+  // Groupes obtenus différents des groupes demandés (en trop ou manquant) : refus.
+  for (const obtenus of [[1000, 1002, 0], [1000]]) {
+    const incomplet = processusFictif();
+    incomplet.getgroups = () => obtenus;
+    assert.throws(() => prendreIdentite(identitePortail(true), incomplet), /incomplet/, JSON.stringify(obtenus));
+  }
 });
 
 test('le groupe de la socket du moteur ne va qu’au proxy, jamais au portail', () => {

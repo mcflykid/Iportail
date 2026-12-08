@@ -25,7 +25,8 @@ export function prendreIdentite({ uid, gid, groupes }, processus = process) {
   try { processus.setuid(0); retour = true; } catch { /* attendu : le noyau a retiré toutes les capacités */ }
   const obtenus = processus.getgroups();
   if (retour || processus.getuid() !== uid || processus.geteuid() !== uid || processus.getgid() !== gid
-    || processus.getegid() !== gid || obtenus.some((g) => !groupes.includes(g) && g !== gid)) {
+    || processus.getegid() !== gid || obtenus.some((g) => !groupes.includes(g) && g !== gid)
+    || groupes.some((g) => !obtenus.includes(g))) {
     throw new Error('Changement de compte incomplet');
   }
 }
