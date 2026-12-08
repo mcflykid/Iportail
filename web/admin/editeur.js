@@ -2572,6 +2572,12 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       quitter(); surFin(enregistree, privees);
     } finally { terminaisonEnCours = false; }
   }
+  // « Annuler » (et Échap) quitte sans enregistrer : l’accueil reprend la dernière version enregistrée, après confirmation
+  // s’il y a des changements. Un brouillon éventuel du serveur n’est pas touché.
+  function abandonner() {
+    if (quitte || terminaisonEnCours || deconnexionEnCours || !perdre()) return;
+    quitter(); surFin(enregistree, privees);
+  }
   let deconnexionEnCours = false;
   async function verrouillerSession() {
     if (quitte || deconnexionEnCours || terminaisonEnCours || !perdre()) return;
@@ -2616,7 +2622,9 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   barre.replaceChildren(
     el('div', { classe: 'pastille-barre gauche' }, personnaliser, boutonAnnuler),
     menuPersonnaliser, msg,
-    el('div', { classe: 'pastille-barre droite' }, pastilleBouton('Terminer', 'coche', terminer, 'pb-verre ok')));
+    el('div', { classe: 'pastille-barre droite' },
+      el('button', { type: 'button', classe: 'pb pb-verre texte', texte: 'Annuler', title: 'Quitter sans enregistrer', onclick: abandonner }),
+      pastilleBouton('Terminer', 'coche', terminer, 'pb-verre ok')));
 
   const bloquerLiens = (e) => {
     if (document.body.classList.contains('edition') && e.target.closest('a')) e.preventDefault();
@@ -2782,7 +2790,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     if (e.key === 'Escape' && annulerGlisser) { e.preventDefault(); annulerGlisser(); return; }
     if (e.key !== 'Escape' || e.defaultPrevented || !enEdition || document.querySelector('dialog[open], .menu-personnaliser:popover-open, .menu-contextuel:not([hidden])') || document.body.classList.contains('perso')) return;
     e.preventDefault();
-    void terminer();
+    abandonner();
   };
   addEventListener('keydown', sortirAuClavier);
   function conserverBrouillon() {
