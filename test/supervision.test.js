@@ -92,7 +92,7 @@ test('température hôte : priorité au fichier monté, puis capteur CPU reconnu
 test('deux relevés distincts, hystérésis et rétablissement après redémarrage', async (t) => {
   const fichier = join(await bac(t), 'supervision.sqlite');
   let maintenant = Date.parse('2026-11-23T11:00:00Z');
-  let temperature = 56;
+  let temperature = 86;
   const messages = [];
   const notifier = creerWebhooks({ destinations: { nexus: { valeur: URL_FACTICE } },
     appeler: async (_url, options) => {
@@ -112,7 +112,7 @@ test('deux relevés distincts, hystérésis et rétablissement après redémarra
   temperature = null;
   await relever();
   maintenant += PAS;
-  temperature = 56;
+  temperature = 86;
   await relever();
   assert.equal(messages.length, 0);
   maintenant += PAS;
@@ -123,10 +123,10 @@ test('deux relevés distincts, hystérésis et rétablissement après redémarra
   supervision = creerSupervision(configuration);
   t.after(() => supervision.fermer());
   maintenant += PAS;
-  temperature = 53;
+  temperature = 82;
   await relever();
   maintenant += PAS;
-  temperature = 51;
+  temperature = 79;
   await relever();
   assert.equal(messages.length, 1);
   maintenant += PAS;
@@ -227,7 +227,7 @@ test('une limite Discord reste active pour une nouvelle alerte arrivant dans la 
   await ecrire(racine, 'sys/temperature', '46000\n');
   await supervision.relever();
   maintenant += PAS;
-  await ecrire(racine, 'sys/temperature', '58000\n');
+  await ecrire(racine, 'sys/temperature', '88000\n');
   await supervision.relever();
   assert.equal(appels, 1);
   maintenant += PAS;

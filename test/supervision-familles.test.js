@@ -23,7 +23,7 @@ test('les alertes de mémoire, volumes, conteneurs et systemd ont des signaux di
 
 test('les signaux thermiques, RAID et Synology normalisent les états connus sans divulguer de noms', () => {
   const mesures = {
-    temperature: 55,
+    temperature: 85,
     t_sda: 56, seuil_sda: 55,
     t_nvme0n1: 70, seuil_nvme0n1: 70,
     raidAnomalie: 1,
@@ -122,4 +122,16 @@ test('les mesures supervision retiennent uniquement les champs privés numériqu
   assert.equal(mesures.nas_t_33, undefined);
   assert.equal(mesures.cifs_9, undefined);
   assert.equal(mesures.seuil_sda, 55);
+});
+
+test('processeur : alerte à partir de 85 °C, fin d’alerte sous 80 °C, même critère que les images de bilan', async () => {
+  const { SEUIL_PROCESSEUR, RETOUR_PROCESSEUR } = await import('../server/supervision/rapport-modele.js');
+  assert.deepEqual([SEUIL_PROCESSEUR, RETOUR_PROCESSEUR], [85, 80]);
+  const presente = (temperature, actif = false) =>
+    issuesDepuisMesures({ temperature }, () => actif, [], 8).find(({ nom }) => nom === 'temperature').presente;
+  assert.equal(presente(60), false, 'un processeur à 60 °C n’est plus en alerte');
+  assert.equal(presente(84.9), false);
+  assert.equal(presente(85), true);
+  assert.equal(presente(81, true), true, 'une alerte en cours le reste jusqu’à 80 °C');
+  assert.equal(presente(79.9, true), false);
 });

@@ -1,5 +1,6 @@
 import { baieSynologyValide, MAX_BAIES_SYNOLOGY } from '../sources/disques.js';
 import { detailConteneurs, messageNotification } from './centre-notifications.js';
+import { RETOUR_PROCESSEUR, SEUIL_PROCESSEUR } from './rapport-modele.js';
 
 // Les noms Docker validés ne servent qu’au texte de l’alerte privée, sans être enregistrés comme mesures.
 // Les textes viennent de la table des notifications précises (une seule table pour le Centre et Discord).
@@ -33,7 +34,7 @@ export function issuesDepuisMesures(mesures, estActif = () => false, conteneursE
   };
   simple('raid', mesures.raidAnomalie ?? (NOMBRE(mesures.raidDegrades) === null ? null : Number(mesures.raidDegrades > 0)),
     1, 1, 'RAID du serveur dégradé.', 'RAID du serveur rétabli.');
-  seuil('temperature', 'temperature', mesures.temperature, 55, 52, ['serveur-chaud', 'serveur-refroidi']);
+  seuil('temperature', 'temperature', mesures.temperature, SEUIL_PROCESSEUR, RETOUR_PROCESSEUR, ['serveur-chaud', 'serveur-refroidi']);
   seuil('volume', 'espace', mesures.volume, 90, 88, ['volume-plein', 'volume-libere'], 'principal');
   simple('memoire', mesures.memoire, 80, 78, 'Mémoire Serveur au-dessus de 80 %.', 'Mémoire Serveur revenue sous 78 %.');
 

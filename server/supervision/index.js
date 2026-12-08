@@ -21,18 +21,6 @@ const REGLES = {
     champ: 'vpn', seuil: 1, retour: 1,
     incident: 'VPN Gluetun non sécurisé ou état indéterminé.', retabli: 'VPN Gluetun de nouveau sécurisé.',
   },
-  raid: {
-    champ: 'raidDegrades', seuil: 1, retour: 1,
-    incident: 'RAID du serveur dégradé.', retabli: 'RAID du serveur rétabli.',
-  },
-  temperature: {
-    champ: 'temperature', seuil: 55, retour: 52,
-    incident: 'Température élevée sur le serveur.', retabli: 'Température du serveur revenue sous le seuil.',
-  },
-  volume: {
-    champ: 'volume', seuil: 90, retour: 88,
-    incident: 'Volume Serveur proche de la saturation.', retabli: 'Espace de nouveau disponible sur le volume Serveur.',
-  },
 };
 
 const BORNES = {

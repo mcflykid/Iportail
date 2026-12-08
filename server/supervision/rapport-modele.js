@@ -2,7 +2,10 @@
 // Aucun dessin ici : le moteur PNG (rapport-png.js) ne fait que mettre ce modèle en page.
 // Chaque appareil ne montre que ses propres relevés, et une case sans donnée n’est pas créée.
 
-export const SEUIL_PROCESSEUR = 85;   // °C : au-delà, le processeur chauffe anormalement (marge sous ~100 °C)
+// Processeur : alerte à partir de 85 °C (marge sous ~100 °C), fin d’alerte sous 80 °C.
+// Ce critère unique sert aux images de bilan comme aux alertes du portail.
+export const SEUIL_PROCESSEUR = 85;
+export const RETOUR_PROCESSEUR = 80;
 const SEUIL_DISQUE = 55;
 const PAS = 300_000, HEURE = 3_600_000, JOUR = 24 * HEURE;
 const forme = (d) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: d });
