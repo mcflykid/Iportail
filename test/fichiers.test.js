@@ -100,7 +100,7 @@ test('fichiers : la suppression met à la corbeille, jamais d’effacement direc
 
 test('fichiers : envoi borné, sans écrasement, sans résidu en cas d’échec', async (t) => {
   const { f, racine } = await prepare(t);
-  assert.deepEqual(await f.televerser('Films', 'a.bin', Readable.from([Buffer.alloc(300)])), { taille: 300 });
+  assert.deepEqual(await f.televerser('Films', 'a.bin', Readable.from([Buffer.alloc(300)])), { taille: 300, nom: 'a.bin', remplace: false });
   await refus(f.televerser('Films', 'a.bin', Readable.from([Buffer.alloc(3)])), 409);
   await refus(f.televerser('Films', 'gros.bin', Readable.from([Buffer.alloc(600), Buffer.alloc(600)])), 413);
   await refus(f.televerser('Films', 'gros2.bin', Readable.from([Buffer.alloc(1)]), { taille: 5000 }), 413);
@@ -171,7 +171,7 @@ test('fichiers : favoris et styles de dossiers validés, retenus, et suivis au r
   const f = creerFichiers({ racine, dossierDonnees: donnees });
   await f.ecrireReglages({ favoris: ['Films', 'Films', 'Films'] });
   await f.ecrireReglages({ style: { chemin: 'Films', couleur: 'rouge', icone: 'film' } });
-  assert.deepEqual(await f.lireReglages(), { favoris: ['Films'], styles: { Films: { couleur: 'rouge', icone: 'film' } } });
+  assert.deepEqual(await f.lireReglages(), { favoris: ['Films'], styles: { Films: { couleur: 'rouge', icone: 'film' } }, etiquettes: {} });
   // Rien de libre : couleur et icône viennent de listes fermées, les chemins doivent être de vrais dossiers.
   await refus(f.ecrireReglages({ style: { chemin: 'Films', couleur: 'url(javascript:1)', icone: 'film' } }), 400);
   await refus(f.ecrireReglages({ style: { chemin: 'Films', couleur: 'rouge', icone: '<img>' } }), 400);
@@ -182,9 +182,9 @@ test('fichiers : favoris et styles de dossiers validés, retenus, et suivis au r
   // Persistance : une nouvelle instance relit le fichier.
   assert.deepEqual((await creerFichiers({ racine, dossierDonnees: donnees }).lireReglages()).favoris, ['Films']);
   await f.renommer('Films', 'Cinema');
-  assert.deepEqual(await f.lireReglages(), { favoris: ['Cinema'], styles: { Cinema: { couleur: 'rouge', icone: 'film' } } });
+  assert.deepEqual(await f.lireReglages(), { favoris: ['Cinema'], styles: { Cinema: { couleur: 'rouge', icone: 'film' } }, etiquettes: {} });
   await f.supprimer('Cinema');
-  assert.deepEqual(await f.lireReglages(), { favoris: [], styles: {} });
+  assert.deepEqual(await f.lireReglages(), { favoris: [], styles: {}, etiquettes: {} });
   // Le style par défaut n'est pas conservé.
   await f.creerDossier('Neutre');
   await f.ecrireReglages({ style: { chemin: 'Neutre', couleur: 'bleu', icone: 'aucune' } });

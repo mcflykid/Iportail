@@ -19,7 +19,12 @@ const COULEURS_DOSSIER = Object.freeze(['bleu', 'rouge', 'orange', 'jaune', 'ver
 const ICONES_DOSSIER = Object.freeze(['aucune', 'etoile', 'coeur', 'musique', 'film', 'photo', 'document', 'maison', 'jeu', 'telechargement', 'outil']);
 const QUOTA_DEFAUT = 1024 ** 4, RESERVE_DEFAUT = 1024 ** 3;
 const MAX_ENTREES_QUOTA = 200_000, MAX_PROFONDEUR_QUOTA = 64, DUREE_MESURE_QUOTA = 30_000;
-const MAX_FAVORIS = 30, MAX_STYLES = 300;
+const MAX_FAVORIS = 30, MAX_STYLES = 300, MAX_ETIQUETTES = 2000;
+// Recherche dans les sous-dossiers : bornes par défaut (résultats, profondeur, dossiers parcourus, entrées lues, durée).
+const LIMITES_RECHERCHE = Object.freeze({ resultats: 200, profondeur: 12, dossiers: 5000, entrees: 100_000, dureeMs: 5000 });
+const MAX_REQUETE = 100;
+// Conflit à l'envoi : refuser (défaut), remplacer le fichier existant ou garder les deux (nom numéroté).
+const CONFLITS = Object.freeze(['refuser', 'remplacer', 'garder']);
 const MAX_ELEMENTS = 3000, MAX_COPIE = 20000, MAX_TEXTE = 512 * 1024;
 const TAILLE_LOT_LISTE = 64;
 // Ouverture d'un fichier : jamais par un lien (dernier élément), jamais bloquante (tube nommé), puis on contrôle le type SUR le descripteur ouvert.
@@ -510,20 +515,24 @@ export function creerFichiers({ racine, dossierDonnees, coffre, journal = () => 
   }
 
   // ---- Copier, dupliquer, créer un fichier, modifier un texte ----
-  async function nomVariante(dossier, nom, mot) {
+  // Nom + suffixe, tronqué pour rester valide (200 caractères, 255 octets) ; chaîne vide si rien ne reste du nom.
+  function suffixer(nom, suffixe) {
     const ext = extname(nom), base = ext ? nom.slice(0, -ext.length) : nom;
+    const fin = suffixe + ext;
+    const limiteCaracteres = MAX_NOM - fin.length, limiteOctets = 255 - Buffer.byteLength(fin);
+    let prefixe = '', octets = 0;
+    for (const caractere of base) {
+      const taille = Buffer.byteLength(caractere);
+      if (prefixe.length + caractere.length > limiteCaracteres || octets + taille > limiteOctets) break;
+      prefixe += caractere;
+      octets += taille;
+    }
+    return prefixe ? prefixe + fin : '';
+  }
+  async function nomVariante(dossier, nom, mot) {
     for (let n = 1; n < 1000; n++) {
-      const suffixe = `${mot}${n > 1 ? ' ' + n : ''}${ext}`;
-      const limiteCaracteres = MAX_NOM - suffixe.length, limiteOctets = 255 - Buffer.byteLength(suffixe);
-      let prefixe = '', octets = 0;
-      for (const caractere of base) {
-        const taille = Buffer.byteLength(caractere);
-        if (prefixe.length + caractere.length > limiteCaracteres || octets + taille > limiteOctets) break;
-        prefixe += caractere;
-        octets += taille;
-      }
-      const candidat = prefixe + suffixe;
-      if (prefixe && (await libre(join(dossier, candidat)))) return candidat;
+      const candidat = suffixer(nom, `${mot}${n > 1 ? ' ' + n : ''}`);
+      if (candidat && (await libre(join(dossier, candidat)))) return candidat;
     }
     throw erreur(409, 'Trop de copies du même nom.');
   }
@@ -596,28 +605,96 @@ export function creerFichiers({ racine, dossierDonnees, coffre, journal = () => 
     const apres = await stat(reel);
     return { modifie: Math.floor(apres.mtimeMs), taille: apres.size };
   }
-  // Envoi d'un fichier : flux borné, écrit sous un nom temporaire puis renommé ; jamais d'écrasement.
-  async function televerser(dossierRel, nom, req, { taille } = {}) {
+  // Envoi d'un fichier : flux borné, écrit sous un nom temporaire puis publié ; jamais d'écrasement silencieux.
+  // conflit = « refuser » (409), « remplacer » (le fichier existant, et lui seul) ou « garder » (les deux : nom numéroté).
+  // La publication est atomique : link() échoue si le nom existe, même apparu pendant l'envoi ; « garder » essaie les noms
+  // un à un avec link() (création exclusive), sans jamais vérifier puis écrire.
+  async function televerser(dossierRel, nom, req, { taille, conflit = 'refuser' } = {}) {
     if (!nomValide(nom)) throw erreur(400, 'Nom invalide.');
+    if (!CONFLITS.includes(conflit)) throw erreur(400, 'Choix de conflit invalide.');
     const dest = await existant(dossierRel);
     if (!dest.infos.isDirectory()) throw erreur(400, 'La destination n’est pas un dossier.');
     const cible = join(dest.reel, nom);
-    if (!(await libre(cible))) throw erreur(409, 'Ce nom existe déjà.');
+    let ancienne = 0;
+    const present = await lstat(cible).catch((e) => { if (e.code !== 'ENOENT') throw e; return null; });
+    if (present && conflit === 'refuser') throw erreur(409, 'Ce nom existe déjà.');
+    if (present && conflit === 'remplacer') {
+      if (!present.isFile() || present.nlink !== 1) throw erreur(409, 'Seul un fichier ordinaire peut être remplacé.');
+      ancienne = present.size;
+    }
     if (Number.isFinite(taille) && taille > limiteEnvoi) throw erreur(413, 'Fichier trop volumineux.');
-    const budget = await budgetEcriture(dest.reel);
+    const budget = await budgetEcriture(dest.reel, { remplace: ancienne });
     if (Number.isFinite(taille) && taille > budget) throw espaceInsuffisant();
     const temporaire = join(dest.reel, `.envoi-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-    let recu = 0;
+    let recu = 0, nomFinal = nom, remplace = false;
     const borne = borneEcriture(budget, taille => (recu += taille), limiteEnvoi);
     try {
       await pipeline(req, borne, createWriteStream(temporaire, { flags: 'wx', mode: 0o664 }));
-      // link() échoue si le nom existe déjà (même s'il est apparu pendant l'envoi) : jamais d'écrasement silencieux.
-      try { await link(temporaire, cible); } catch (e) { throw e.code === 'EEXIST' ? erreur(409, 'Ce nom existe déjà.') : e; }
+      if (conflit === 'remplacer') {
+        // Le fichier visé a pu devenir un dossier ou un lien pendant l'envoi : on revérifie le type juste avant ;
+        // rename() refuse de poser un fichier sur un dossier, et remplace un lien lui-même (jamais sa cible).
+        const courant = await lstat(cible).catch((e) => { if (e.code !== 'ENOENT') throw e; return null; });
+        if (courant && (!courant.isFile() || courant.nlink !== 1)) throw erreur(409, 'Seul un fichier ordinaire peut être remplacé.');
+        try { await rename(temporaire, cible); }
+        catch (e) { throw ['EISDIR', 'ENOTDIR', 'ENOTEMPTY'].includes(e.code) ? erreur(409, 'Seul un fichier ordinaire peut être remplacé.') : e; }
+        remplace = Boolean(courant);
+      } else {
+        for (let n = 0; ; n++) {
+          const candidat = n === 0 ? nom : conflit === 'garder' && n < 1000 ? suffixer(nom, ` (${n})`) : null;
+          if (!candidat) throw erreur(409, n === 0 ? 'Ce nom existe déjà.' : 'Trop de fichiers du même nom.');
+          try { await link(temporaire, join(dest.reel, candidat)); nomFinal = candidat; break; }
+          catch (e) { if (e.code !== 'EEXIST') throw e; }
+        }
+      }
     } catch (e) { mesureQuota = null; await unlink(temporaire).catch(() => {}); throw e; }
     await unlink(temporaire).catch(() => {});
-    ajusterQuota(recu);
+    if (remplace) mesureQuota = null; else ajusterQuota(recu);
     journal('[fichiers] fichier reçu');
-    return { taille: recu };
+    return { taille: recu, nom: nomFinal, remplace };
+  }
+
+  // ---- Recherche dans les sous-dossiers ----
+  // Parcours en largeur sous un dossier donné. Chaque dossier est rouvert composant par composant par existant() (sans suivre
+  // de lien, identités contrôlées) ; seuls les vrais dossiers sont empilés, donc un lien ne mène jamais hors du volume.
+  // Bornes : résultats, profondeur, dossiers, entrées lues, durée ; annulable par le signal reçu. Un dossier illisible est ignoré.
+  const normaliserRecherche = (texte) => texte.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr');
+  async function chercher(rel, requete, { signal: signalExterne, fermeture, limites } = {}) {
+    const annulation = new AbortController();
+    fermeture?.(() => annulation.abort());
+    const signal = signalExterne ?? annulation.signal;
+    if (typeof requete !== 'string' || !requete.trim() || requete.length > MAX_REQUETE || /[\u0000-\u001f\u007f]/.test(requete)) throw erreur(400, 'Recherche invalide.');
+    const lim = { ...LIMITES_RECHERCHE, ...limites };
+    const racineRecherche = segments(rel).join('/');
+    await existant(racineRecherche);
+    const motif = normaliserRecherche(requete.trim());
+    const debut = Date.now(), resultats = [], file = [{ rel: racineRecherche, profondeur: 0 }];
+    let tronque = null, dossiers = 0, entrees = 0;
+    const arret = () => (signal?.aborted ? 'annule' : Date.now() - debut > lim.dureeMs ? 'duree' : null);
+    for (let i = 0; i < file.length && !tronque; i++) {
+      tronque = arret() ?? (++dossiers > lim.dossiers ? 'dossiers' : null);
+      if (tronque) break;
+      const courant = file[i];
+      await operation(async () => {
+        let dossier, flux;
+        try { dossier = await existant(courant.rel); flux = await opendir(dossier.reel); } catch { return; }
+        for await (const entree of flux) {
+          if (++entrees > lim.entrees) { tronque = 'entrees'; break; }
+          if ((entrees & 63) === 0 && (tronque = arret())) break;
+          if (!nomValide(entree.name)) continue;
+          const estDossier = entree.isDirectory();
+          if (!estDossier && !entree.isFile()) continue;       // liens, tubes, sockets : jamais suivis
+          const relEntree = joinRel(courant.rel, entree.name);
+          if (estDossier && courant.profondeur < lim.profondeur) file.push({ rel: relEntree, profondeur: courant.profondeur + 1 });
+          if (!normaliserRecherche(entree.name).includes(motif)) continue;
+          const infos = await lstat(join(dossier.reel, entree.name)).catch(() => null);
+          if (!infos || (!infos.isDirectory() && (!infos.isFile() || infos.nlink !== 1))) continue;
+          if (resultats.length >= lim.resultats) { tronque = 'resultats'; break; }
+          resultats.push({ nom: entree.name, chemin: relEntree, type: infos.isDirectory() ? 'dossier' : 'fichier',
+            taille: infos.isDirectory() ? null : infos.size, modifie: Math.floor(infos.mtimeMs) });
+        }
+      })();
+    }
+    return { resultats, tronque };
   }
 
   // ---- Accès confiné à un dossier PARTAGÉ (utilisé par les liens publics) ----
@@ -685,7 +762,7 @@ export function creerFichiers({ racine, dossierDonnees, coffre, journal = () => 
   let reglages = null;
   async function chargerReglages() {
     if (!coffre && reglages) return reglages;
-    const propres = { favoris: [], styles: {} };
+    const propres = { favoris: [], styles: {}, etiquettes: {} };
     if (!fichierReglages) return propres;
     try {
       const brut = coffre ? lireEtatFichiers(CLE_REGLAGES_FICHIERS, coffre.lire(CLE_REGLAGES_FICHIERS))
@@ -693,6 +770,10 @@ export function creerFichiers({ racine, dossierDonnees, coffre, journal = () => 
       for (const f of brut?.favoris ?? []) { try { segments(f); propres.favoris.push(f); } catch { /* entrée ignorée */ } }
       for (const [c, v] of Object.entries(brut?.styles ?? {})) {
         try { segments(c); if (COULEURS_DOSSIER.includes(v?.couleur) && ICONES_DOSSIER.includes(v?.icone)) propres.styles[c] = { couleur: v.couleur, icone: v.icone }; } catch { /* entrée ignorée */ }
+      }
+      for (const [c, v] of Object.entries(brut?.etiquettes ?? {})) {
+        if (Object.keys(propres.etiquettes).length >= MAX_ETIQUETTES) break;
+        try { segments(c); if (COULEURS_DOSSIER.includes(v)) propres.etiquettes[c] = v; } catch { /* entrée ignorée */ }
       }
     } catch { /* premier démarrage ou fichier illisible : on repart de zéro */ }
     if (!coffre) reglages = propres;
@@ -710,7 +791,7 @@ export function creerFichiers({ racine, dossierDonnees, coffre, journal = () => 
     await rename(temporaire, fichierReglages);
   }
   const lireReglages = async () => structuredClone(await chargerReglages());
-  async function ecrireReglages({ favoris, style }) {
+  async function ecrireReglages({ favoris, style, etiquette }) {
     const avant = coffre?.lire(CLE_REGLAGES_FICHIERS);
     const g = await chargerReglages();
     if (favoris !== undefined) {
@@ -733,6 +814,15 @@ export function creerFichiers({ racine, dossierDonnees, coffre, journal = () => 
       else if (Object.keys(g.styles).length >= MAX_STYLES && !g.styles[style.chemin]) throw erreur(400, 'Trop de dossiers personnalisés.');
       else g.styles[style.chemin] = { couleur: style.couleur, icone: style.icone };
     }
+    // Étiquette : une couleur de la liste fermée (ou null pour l'ôter) sur un élément existant ; stockée ici, jamais dans les fichiers.
+    if (etiquette !== undefined) {
+      if (!etiquette || typeof etiquette !== 'object' || !segments(etiquette.chemin).length) throw erreur(400, 'Élément invalide.');
+      if (etiquette.couleur !== null && !COULEURS_DOSSIER.includes(etiquette.couleur)) throw erreur(400, 'Étiquette invalide.');
+      await existant(etiquette.chemin);
+      if (etiquette.couleur === null) delete g.etiquettes[etiquette.chemin];
+      else if (Object.keys(g.etiquettes).length >= MAX_ETIQUETTES && !g.etiquettes[etiquette.chemin]) throw erreur(400, 'Trop d’éléments étiquetés.');
+      else g.etiquettes[etiquette.chemin] = etiquette.couleur;
+    }
     await sauverReglages(g, avant);
   }
   // Un dossier renommé, déplacé ou mis à la corbeille emporte (ou perd) son style et ses favoris.
@@ -742,6 +832,7 @@ export function creerFichiers({ racine, dossierDonnees, coffre, journal = () => 
     const change = (c) => (c === ancien || c.startsWith(ancien + '/') ? (nouveau === null ? null : nouveau + c.slice(ancien.length)) : c);
     g.favoris = g.favoris.map(change).filter((c) => c !== null);
     g.styles = Object.fromEntries(Object.entries(g.styles).flatMap(([c, v]) => { const n = change(c); return n === null ? [] : [[n, v]]; }));
+    g.etiquettes = Object.fromEntries(Object.entries(g.etiquettes).flatMap(([c, v]) => { const n = change(c); return n === null ? [] : [[n, v]]; }));
     await sauverReglages(g, avant).catch(() => {});
     try { await surChemin(ancien, nouveau); } catch { /* le suivi des partages ne doit jamais faire échouer l'action */ }
   }
@@ -752,7 +843,7 @@ export function creerFichiers({ racine, dossierDonnees, coffre, journal = () => 
 
   const operations = { lister, lire, creerDossier, renommer: renommerSuivi, deplacer: deplacerSuivi,
     supprimer: serialiserCorbeille(supprimerSuivi), televerser: transferer(televerser), lireReglages, ecrireReglages,
-    infosPartage, listerSous, lireSous, archiveSous, copier: transferer(copier), creerFichier, ecrireTexte: transferer(ecrireTexte),
+    chercher, infosPartage, listerSous, lireSous, archiveSous, copier: transferer(copier), creerFichier, ecrireTexte: transferer(ecrireTexte),
     listerCorbeille: serialiserCorbeille(listerCorbeille), restaurer: serialiserCorbeille(restaurer), purger: serialiserCorbeille(purger),
     existant: async (rel) => { const { cible } = await existant(rel); return { cible, reel: cible }; },
   };

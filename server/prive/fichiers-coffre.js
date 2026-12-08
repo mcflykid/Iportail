@@ -17,7 +17,8 @@ function lireJson(contenu) {
 const descriptions = Object.freeze({
   [CLE_REGLAGES_FICHIERS]: {
     fichier: 'fichiersReglages',
-    valide: v => objet(v) && (v.favoris === undefined || Array.isArray(v.favoris)) && (v.styles === undefined || objet(v.styles)),
+    valide: v => objet(v) && (v.favoris === undefined || Array.isArray(v.favoris)) && (v.styles === undefined || objet(v.styles)) &&
+      (v.etiquettes === undefined || objet(v.etiquettes)),
   },
   [CLE_PARTAGES_FICHIERS]: {
     fichier: 'fichiersPartages',

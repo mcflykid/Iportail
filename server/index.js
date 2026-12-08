@@ -1713,7 +1713,7 @@ export function creerApplication(opts = {}) {
       try { await privees.lire('scenes-activer', c?.id); return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store' }); }
       catch (e) { limiteurConnexion.echec('scene:' + ip); return repondreJson(res, [404, 409, 503].includes(e?.statut) ? e.statut : 400, { erreur: 'refus' }, { 'Cache-Control': 'no-store' }); }
     }
-    const fichiersRoute = /^\/admin\/api\/prive\/fichiers\/(etat|liste|contenu|dossier|renommer|deplacer|supprimer|envoi|reglages|partages|partager|revoquer|copier|fichier|ecrire|corbeille|restaurer|purger)$/.exec(chemin);
+    const fichiersRoute = /^\/admin\/api\/prive\/fichiers\/(etat|liste|contenu|dossier|renommer|deplacer|supprimer|envoi|reglages|recherche|partages|partager|revoquer|copier|fichier|ecrire|corbeille|restaurer|purger)$/.exec(chemin);
     if (fichiersRoute) {
       const action = fichiersRoute[1];
       if (action === 'etat' && req.method === 'GET') return repondreJson(res, 200, { actif: Boolean(fichiers) }, { 'Cache-Control': 'no-store' });
@@ -1725,7 +1725,7 @@ export function creerApplication(opts = {}) {
         if (req.method === 'GET' && action === 'reglages') return repondreJson(res, 200, await fichiers.lireReglages(), { 'Cache-Control': 'no-store' });
         if (req.method === 'GET' && action === 'partages') return repondreJson(res, 200, { partages: await partages.lister(), urlPublique: urlPubliquePartage }, { 'Cache-Control': 'no-store' });
         if (req.method === 'GET' && action === 'corbeille') return repondreJson(res, 200, await fichiers.listerCorbeille(), { 'Cache-Control': 'no-store' });
-        if (req.method === 'GET' && action === 'liste') return repondreJson(res, 200, await fichiers.lister(rel), { 'Cache-Control': 'no-store' });
+        if (req.method === 'GET' && (action === 'liste' || action === 'recherche')) return repondreJson(res, 200, action === 'liste' ? await fichiers.lister(rel) : await fichiers.chercher(rel, parametres.get('q') ?? '', { fermeture: (annuler) => surFermetureReponse(res, annuler) }), { 'Cache-Control': 'no-store' });
         if (req.method === 'GET' && action === 'contenu') {
           const f = await fichiers.lire(rel, { telecharger: parametres.get('telecharger') === '1', plage: req.headers.range });
           if (res.destroyed || req.socket.destroyed) return f.flux?.destroy();
@@ -1739,7 +1739,7 @@ export function creerApplication(opts = {}) {
         }
         if (req.method === 'POST' && action === 'envoi') {
           const taille = Number(req.headers['content-length']);
-          const r = await fichiers.televerser(parametres.get('dossier') ?? '', parametres.get('nom') ?? '', req, { taille });
+          const r = await fichiers.televerser(parametres.get('dossier') ?? '', parametres.get('nom') ?? '', req, { taille, conflit: parametres.get('conflit') ?? 'refuser' });
           return repondreJson(res, 200, { ok: true, ...r }, { 'Cache-Control': 'no-store' });
         }
         if (req.method === 'POST') {
@@ -1753,7 +1753,7 @@ export function creerApplication(opts = {}) {
           else if (action === 'renommer') await fichiers.renommer(c?.chemin, c?.nom);
           else if (action === 'deplacer') await fichiers.deplacer(c?.chemin, c?.vers);
           else if (action === 'supprimer') await fichiers.supprimer(c?.chemin);
-          else if (action === 'reglages') await fichiers.ecrireReglages({ favoris: c?.favoris, style: c?.style });
+          else if (action === 'reglages') await fichiers.ecrireReglages({ favoris: c?.favoris, style: c?.style, etiquette: c?.etiquette });
           else if (action === 'partager') { const lien = await partages.creer({ chemin: c?.chemin, duree: c?.duree, motDePasse: c?.motDePasse ?? '', limite: c?.limite ?? null }); return repondreJson(res, 200, { ...lien, url: urlPubliquePartage ? urlPubliquePartage + '/partage/' + lien.id : '' }, { 'Cache-Control': 'no-store' }); }
           else if (action === 'revoquer') await partages.revoquer(c?.id);
           else return repondreErreur(res, 405);
