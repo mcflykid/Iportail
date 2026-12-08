@@ -11,6 +11,8 @@ import { grouperLumieresParPiece, planScene, reglerCurseur } from './maison-mode
 import { envoyerCommandeLampe } from './maison-commandes.js';
 import { zoneBordHaut } from './gestes-centres.js';
 import { ouvrirTelecommande } from './telecommande.js';
+import { appliquerDispositionCentre, chargerDispositionCentre, enregistrerDispositionCentre } from './centre-controle-disposition.js';
+import { installerEdition } from './centre-controle-edition.js';
 import { lignesEmpilees } from './grille-accueil.js';
 
 const INTERVALLE = 10_000;      // actualisation tant que le panneau est ouvert
@@ -34,6 +36,9 @@ const DESSINS = {
   lecture: ['M4 5h16v11H4z', 'M9 20h6', 'M12 16v4', 'M10.5 8.5v4l3.5-2z'],
   imprimante: ['M4 4h16v4H4z', 'M10 8v4l2 2 2-2V8', 'M5 20h14', 'M7 20v-3h10v3'],
 };
+// Pictogramme de chaque tuile dans la feuille d'ajout.
+const PICTOS = { reseau: 'wifi', lecture: 'lecture', telecommande: 'telecommande', maison: 'maison', soiree: 'scene', eteindre: 'eteindre',
+  theme: 'theme', verrou: 'cadenas', silence: 'lune', reglages: 'reglage', imprimante: 'imprimante' };
 // Moitié pleine du pictogramme Thème : l'état se lit aussi sans couleur.
 const PLEINS = { theme: 'M12 3a9 9 0 0 0 0 18z' };
 const icone = (cle) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'cc-icone' },
@@ -77,7 +82,8 @@ export function resumeFreebox(carte) {
     debit: debit !== null && debit >= 0 ? debit : null };
 }
 
-// Ordre fixe de la grille (maquette validée). Une tuile dont le module est désactivé disparaît ; les autres se resserrent.
+// Ordre par défaut de la grille (maquette validée), que l'utilisateur peut personnaliser sur chaque appareil
+// (centre-controle-edition.js). Une tuile dont le module est désactivé disparaît ; les autres se resserrent.
 // Pas de tuile Notifications (elle n'existe pas sur iPadOS) : le Centre de notifications s'ouvre par son geste, la touche N
 // et le bouton date et heure de la barre d'état (gestes-centres.js).
 export function tuilesActives(moduleDisponible, { lecture = true } = {}) {
@@ -117,13 +123,15 @@ export function equilibrerTuiles(tuiles, colonnes = 4) {
   return resultat;
 }
 // iPad en paysage : huit colonnes seulement si elles se remplissent sans trou ; sinon quatre, toujours pleines.
-export function grilleCentre(tuiles, large) {
-  const pleine = (liste, colonnes) => {
-    const placees = liste.map((t, i) => ({ col: i, lig: 0, w: Number(t.taille[0]), h: Number(t.taille[2]) }));
-    return lignesEmpilees(placees, colonnes) * colonnes === placees.reduce((n, t) => n + t.w * t.h, 0);
-  };
-  const huit = large ? equilibrerTuiles(tuiles, 8) : null;
-  return huit && pleine(huit, 8) ? { colonnes: 8, tuiles: huit } : { colonnes: 4, tuiles: equilibrerTuiles(tuiles, 4) };
+// Une disposition personnalisée garde les tailles choisies (equilibrer: false) : seul le nombre de colonnes s'adapte.
+const pleine = (liste, colonnes) => {
+  const placees = liste.map((t, i) => ({ col: i, lig: 0, w: Number(t.taille[0]), h: Number(t.taille[2]) }));
+  return lignesEmpilees(placees, colonnes) * colonnes === placees.reduce((n, t) => n + t.w * t.h, 0);
+};
+export function grilleCentre(tuiles, large, { equilibrer = true } = {}) {
+  const ajuster = (colonnes) => (equilibrer ? equilibrerTuiles(tuiles, colonnes) : tuiles);
+  const huit = large ? ajuster(8) : null;
+  return huit && pleine(huit, 8) ? { colonnes: 8, tuiles: huit } : { colonnes: 4, tuiles: ajuster(4) };
 }
 
 // Maison : une entrée par pièce, groupes exclus. La tuile en affiche au plus quatre (les pièces allumées d'abord quand il
@@ -214,10 +222,11 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
     if (dialogue || !session || !autorise()) return false;
     const etat = { vpn: undefined, freebox: undefined, lumieres: undefined, plex: undefined, appletv: undefined, atelier: undefined, maj: null };
     let occupe = 0;   // commandes Maison ou curseur en cours : on ne redessine pas sous le doigt
-    const libre = () => !occupe && !zone.querySelector('.cc-bascule:disabled');
+    const libre = () => !occupe && !edition?.active() && !zone.querySelector('.cc-bascule:disabled');
     const zone = el('div', { classe: 'cc-grille' });
     const panneau = el('div', { classe: 'cc-panneau', tabindex: '-1', autofocus: true },
       zone, el('p', { classe: 'cc-maj', role: 'status' }), el('p', { classe: 'cc-message', role: 'status' }));
+    let edition = null;
     dialogue = el('dialog', { id: 'centre-controle', 'aria-label': 'Centre de contrôle', closedby: 'any' }, panneau);
     const instance = dialogue;
     instance.addEventListener('close', () => {
@@ -232,8 +241,9 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       return clientX < left || clientX > right || clientY < top || clientY > bottom;
     };
     let appuiExterieur = null;
+    // La feuille d'ajout est un dialogue dans le Centre : un appui dedans (ou sur son voile) ne ferme qu'elle.
     instance.addEventListener('pointerdown', (e) => {
-      appuiExterieur = e.isPrimary && e.button === 0 && horsPanneau(e) ? e.pointerId : null;
+      appuiExterieur = e.isPrimary && e.button === 0 && horsPanneau(e) && !e.target.closest?.('.cc-feuille') ? e.pointerId : null;
     });
     instance.addEventListener('pointercancel', () => { appuiExterieur = null; });
     instance.addEventListener('pointerup', (e) => {
@@ -406,48 +416,61 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
         i.progression === null ? null : el('progress', { classe: 'cc-progression', max: '100', value: String(i.progression), 'aria-hidden': 'true' })));
     }
 
+    // Tuiles réellement présentes (Verrouiller et Ne pas déranger peuvent manquer).
+    const presentes = () => {
+      const lecture = resumeLecture(etat.plex, etat.appletv).etat !== 'aucune';
+      return tuilesActives(moduleDisponible, { lecture }).filter(({ cle }) => (cle !== 'verrou' || verrouiller) && (cle !== 'silence' || etatSilence(lireDisposition())));
+    };
+    const large = () => matchMedia('(pointer: coarse) and (min-width: 1100px)').matches;
+    const grilleParDefaut = () => grilleCentre(presentes(), large());
+    // Disposition de cet appareil si elle existe, sinon la grille par défaut équilibrée sans trou.
+    function grilleAffichee() {
+      const enregistree = chargerDispositionCentre();
+      return enregistree ? grilleCentre(appliquerDispositionCentre(enregistree, presentes()), large(), { equilibrer: false }) : grilleParDefaut();
+    }
+
+    function rendreTuile({ cle, taille, ronds }) {
+      const d = lireDisposition();
+      if (cle === 'reseau') return tuileReseau(ronds);
+      if (cle === 'maison') return tuileMaison();
+      if (cle === 'soiree') return tuileScene('soiree', 'Soirée', 'scene', taille);
+      if (cle === 'eteindre') return tuileScene('eteindre', 'Tout éteindre', 'eteindre', taille);
+      if (cle === 'lecture') return tuileLecture(taille);
+      if (cle === 'imprimante') return tuileImprimante(taille);
+      if (cle === 'theme') {
+        const sombre = sombreAffiche();
+        const auto = !['clair', 'sombre'].includes(d?.reglages?.apparence);
+        return tuileBascule({ cle, taille, titre: 'Thème', dessin: 'theme', actif: sombre,
+          sousTitre: (sombre ? 'Sombre' : 'Clair') + (auto ? ' · auto' : ''),
+          etiquette: `Thème ${sombre ? 'sombre' : 'clair'}${auto ? ', automatique' : ''}. Passer en ${sombre ? 'clair' : 'sombre'}`,
+          action: () => ecrireReglages((r) => ({ ...r, apparence: basculeTheme(r.apparence, sombreAffiche()) }), 'le thème') });
+      }
+      if (cle === 'silence') {
+        const s = etatSilence(d);
+        if (!s) return null;
+        return tuileBascule({ cle, taille, titre: 'Ne pas déranger', dessin: 'lune', actif: s.actif,
+          sousTitre: s.actif ? (s.enCours ? 'Jusqu’à ' + s.fin : 'Programmé ' + s.debut + ' – ' + s.fin) : 'Désactivé',
+          action: () => ecrireReglages((r) => {
+            const silence = r?.alertesPortail?.silence;
+            if (!silence) throw new Error('lecture');
+            return { ...r, alertesPortail: { ...r.alertesPortail, silence: { ...silence, actif: !silence.actif } } };
+          }, '« Ne pas déranger »') });
+      }
+      // Verrouiller : le panneau se ferme d'abord, puis l'écran verrouillé recouvre tout le portail.
+      if (cle === 'verrou') return verrouiller ? tuileLien({ cle, taille, titre: 'Verrouiller', sousTitre: 'Le portail', dessin: 'cadenas',
+        etiquette: 'Verrouiller le portail', action: verrouiller }) : null;
+      // Télécommande : la feuille vérifie elle-même la session ; le serveur contrôle chaque commande.
+      if (cle === 'telecommande') return tuileLien({ cle, taille, titre: 'Apple TV', sousTitre: 'Ouvrir', dessin: 'telecommande',
+        etiquette: 'Ouvrir la télécommande Apple TV', action: () => ouvrirTelecommande('appletv') });
+      return tuileLien({ cle, taille, titre: 'Réglages', sousTitre: 'Ouvrir', dessin: 'reglage', etiquette: 'Ouvrir Réglages', action: ouvrirReglages });
+    }
+
     function dessiner() {
       if (!instance.isConnected) return;
-      const d = lireDisposition();
-      const lecture = resumeLecture(etat.plex, etat.appletv).etat !== 'aucune';
-      // Tuiles réellement présentes (Verrouiller et Ne pas déranger peuvent manquer), puis grille équilibrée sans trou.
-      const presentes = tuilesActives(moduleDisponible, { lecture }).filter(({ cle }) => (cle !== 'verrou' || verrouiller) && (cle !== 'silence' || etatSilence(d)));
-      const grille = grilleCentre(presentes, matchMedia('(pointer: coarse) and (min-width: 1100px)').matches);
+      if (edition?.active()) { edition.dessiner(); return; }
+      const grille = grilleAffichee();
       zone.dataset.colonnes = String(grille.colonnes);
-      const tuiles = grille.tuiles.map(({ cle, taille, ronds }) => {
-        if (cle === 'reseau') return tuileReseau(ronds);
-        if (cle === 'maison') return tuileMaison();
-        if (cle === 'soiree') return tuileScene('soiree', 'Soirée', 'scene', taille);
-        if (cle === 'eteindre') return tuileScene('eteindre', 'Tout éteindre', 'eteindre', taille);
-        if (cle === 'lecture') return tuileLecture(taille);
-        if (cle === 'imprimante') return tuileImprimante(taille);
-        if (cle === 'theme') {
-          const sombre = sombreAffiche();
-          const auto = !['clair', 'sombre'].includes(d?.reglages?.apparence);
-          return tuileBascule({ cle, taille, titre: 'Thème', dessin: 'theme', actif: sombre,
-            sousTitre: (sombre ? 'Sombre' : 'Clair') + (auto ? ' · auto' : ''),
-            etiquette: `Thème ${sombre ? 'sombre' : 'clair'}${auto ? ', automatique' : ''}. Passer en ${sombre ? 'clair' : 'sombre'}`,
-            action: () => ecrireReglages((r) => ({ ...r, apparence: basculeTheme(r.apparence, sombreAffiche()) }), 'le thème') });
-        }
-        if (cle === 'silence') {
-          const s = etatSilence(d);
-          if (!s) return null;
-          return tuileBascule({ cle, taille, titre: 'Ne pas déranger', dessin: 'lune', actif: s.actif,
-            sousTitre: s.actif ? (s.enCours ? 'Jusqu’à ' + s.fin : 'Programmé ' + s.debut + ' – ' + s.fin) : 'Désactivé',
-            action: () => ecrireReglages((r) => {
-              const silence = r?.alertesPortail?.silence;
-              if (!silence) throw new Error('lecture');
-              return { ...r, alertesPortail: { ...r.alertesPortail, silence: { ...silence, actif: !silence.actif } } };
-            }, '« Ne pas déranger »') });
-        }
-        // Verrouiller : le panneau se ferme d'abord, puis l'écran verrouillé recouvre tout le portail.
-        if (cle === 'verrou') return verrouiller ? tuileLien({ cle, taille, titre: 'Verrouiller', sousTitre: 'Le portail', dessin: 'cadenas',
-          etiquette: 'Verrouiller le portail', action: verrouiller }) : null;
-        // Télécommande : la feuille vérifie elle-même la session ; le serveur contrôle chaque commande.
-        if (cle === 'telecommande') return tuileLien({ cle, taille, titre: 'Apple TV', sousTitre: 'Ouvrir', dessin: 'telecommande',
-          etiquette: 'Ouvrir la télécommande Apple TV', action: () => ouvrirTelecommande('appletv') });
-        return tuileLien({ cle, taille, titre: 'Réglages', sousTitre: 'Ouvrir', dessin: 'reglage', etiquette: 'Ouvrir Réglages', action: ouvrirReglages });
-      });
+      const tuiles = grille.tuiles.map(rendreTuile);
       // Un redessin remplace les tuiles : la commande qui avait le focus (clavier, VoiceOver) le retrouve ensuite.
       const actif = zone.contains(document.activeElement) ? document.activeElement : null;
       const retrouver = actif && cleFocus(actif);
@@ -491,6 +514,12 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       if (libre()) dessiner();
     }
 
+    edition = installerEdition({ instance, panneau, zone, rendre: rendreTuile, disponibles: presentes, affichees: () => grilleAffichee().tuiles,
+      defaut: () => grilleParDefaut().tuiles, colonnes: () => Number(zone.dataset.colonnes) || 4, pictogramme: (cle) => icone(PICTOS[cle]),
+      enregistrer: (liste) => { if (!enregistrerDispositionCentre(liste)) message('Disposition non enregistrée : le stockage du navigateur est indisponible.'); },
+      apres: dessiner });
+    panneau.prepend(edition.barre);
+    instance.append(edition.feuille);
     instance.addEventListener('cc-redessiner', () => { if (libre()) dessiner(); });
     document.body.append(instance);
     bouton.setAttribute('aria-expanded', 'true');
