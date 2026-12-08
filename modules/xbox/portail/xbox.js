@@ -21,7 +21,9 @@ function lire(donnees) {
   const p = lireProfil(donnees);
   const jour = (nom, iso) => iso ? [[nom, quand(iso, jourHeure)]] : [];
   const elements = (liste, nomDate) => liste.map((e) => ({ ...e, progression: null, court: g(e.score),
-    detail: [...(e.score === null ? [] : [['Gamerscore', g(e.score)]]), ...jour(nomDate, e.date)] }));
+    detail: [...(e.score === null ? [] : [['Gamerscore', g(e.score)]]),
+      ...(e.total ? [['Gamerscore du jeu', g(e.total)]] : []), ...(e.succes === undefined ? [] : [['Succès débloqués', nombres.format(e.succes)]]),
+      ...jour(nomDate, e.date)] }));
   return {
     pseudo: p.pseudo, imageId: p.imageId, pochetteId: p.pochetteId,
     enCours: p.statut?.ton === 'jeu' ? p.enCours : null,
@@ -31,7 +33,7 @@ function lire(donnees) {
     score: p.gamerscore === null ? null : el('span', { classe: 'cs-score' }, el('b', { texte: nombres.format(p.gamerscore) }), el('small', { texte: 'Gamerscore' })),
     jeux: elements(p.jeux, 'Dernière partie'),
     faits: elements(p.succes, 'Débloqué le'),
-    avecFaits: p.succes.length > 0,
+    avecFaits: p.succes.length > 0, faitsLarges: true,
     resume: () => resume(p),
     avance: [['Offre', p.offre], ['Abonnés', p.abonnes], ['Abonnements', p.abonnements],
       ['Dernière connexion', quand(p.derniereConnexion, jourHeure)], ['Présence relevée', quand(p.presenceReleve, jourHeure)]],
