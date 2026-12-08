@@ -12,8 +12,10 @@ export const SOCKET_FILTREE = '/run/iportail-docker/proxy.sock';
 export const identitePortail = (lectureDocker) => ({
   uid: COMPTE_PORTAIL, gid: COMPTE_PORTAIL, groupes: lectureDocker ? [COMPTE_PORTAIL, GROUPE_LECTURE] : [COMPTE_PORTAIL],
 });
+// Sans socket du moteur (proxy de socket amont, groupeSocket null) : ni groupe de socket, ni accès à /iportail-moteur.
 export const identiteProxy = (groupeSocket) => ({
-  uid: COMPTE_PROXY, gid: GROUPE_LECTURE, groupes: [...new Set([GROUPE_LECTURE, GROUPE_MOTEUR, groupeSocket])],
+  uid: COMPTE_PROXY, gid: GROUPE_LECTURE,
+  groupes: groupeSocket === null ? [GROUPE_LECTURE] : [...new Set([GROUPE_LECTURE, GROUPE_MOTEUR, groupeSocket])],
 });
 
 // Ordre imposé : groupes supplémentaires, groupe, puis utilisateur (après setuid, plus aucun changement n’est permis).
