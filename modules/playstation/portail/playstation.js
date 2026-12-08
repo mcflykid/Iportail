@@ -31,6 +31,8 @@ function lire(donnees) {
     faits: m.tropheesRecents.map((f) => ({ ...f, detail: jour(f.date) })),
     avecFaits: m.vues.includes('trophees'),
     resume: () => resume(m),
+    // Le détail des trophées reste dans son onglet ; présence inconnue : le plus souvent un accès à renouveler (#843).
+    resumeAccueil: false, renouveler: m.compte.etat === 'inconnu',
     // Compte et console restent deux états distincts (#35) : l’un ne remplace jamais l’autre.
     avance: [['Compte', m.compte.libelle], ['Console', m.console.libelle], ['Plateforme', m.console.plateforme],
       ['Progression du niveau', m.progression === null ? null : m.progression + ' %'], ['Dernière connexion', quand(m.derniereConnexion, date)]],

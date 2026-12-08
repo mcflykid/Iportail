@@ -103,8 +103,12 @@ export function ouvrirConsole({ id, nom, classe, motFaits, lire, vue: lireVue = 
     if (probleme) etat.dataset.ton = 'attention';
     return el('div', { classe: 'cs-duo cs-accueil' },
       el('div', {}, noeud, el('section', { classe: 'vm-carte cs-identite', 'aria-label': 'Profil' }, vignette(m.imageId, m.pseudo, 'cs-ronde'),
-        el('span', {}, el('h2', { texte: m.pseudo ?? 'Profil ' + nom }), m.abonnement ? el('small', { texte: m.abonnement }) : null), m.score), etat),
-      el('div', {}, m.resume(), liste('Joués récemment', autres, 'a', ficheJeu)));
+        el('span', {}, el('h2', { texte: m.pseudo ?? 'Profil ' + nom }), m.abonnement ? el('small', { texte: m.abonnement }) : null), m.score), etat,
+        m.renouveler ? bouton('Renouveler l’accès', () => {
+          dialogue.close();
+          dispatchEvent(new CustomEvent('ouvrir-rubrique-reglages', { detail: { section: 'conteneurs', appareil: id } }));
+        }, 'renouveler', false) : null),
+      el('div', {}, m.resumeAccueil === false ? null : m.resume(), liste('Joués récemment', autres, 'a', ficheJeu)));
   }
 
   const pages = {
@@ -113,7 +117,7 @@ export function ouvrirConsole({ id, nom, classe, motFaits, lire, vue: lireVue = 
       vignette(j.imageId, j.titre), el('strong', { texte: j.titre }), el('small', {}, j.court, j.court && j.date ? ' · ' : null, quand(j.date)),
       j.progression === null ? null : el('progress', { value: j.progression, max: 100, 'aria-label': 'Progression de ' + j.titre }))))),
     faits: (m) => el('div', { classe: 'cs-duo' }, el('div', {}, m.resume()),
-      el('div', {}, liste('Obtenus récemment', m.faits, 'f', ficheElement, 'cs-ronde'))),
+      el('div', {}, liste('Obtenus récemment', m.faits, 'f', (f) => ficheElement(f, m.faitsLarges ? vignette(f.imageId, f.titre, 'cs-grande cs-large') : null), m.faitsLarges ? 'cs-large' : 'cs-ronde'))),
   };
 
   function message(titre, texte, actions = [], extra = null) {

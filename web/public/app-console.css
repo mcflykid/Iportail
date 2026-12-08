@@ -25,6 +25,10 @@
 .cs-ronde { border-radius: var(--rayon-pilule); }
 .cs-grande { inline-size: 96px; block-size: 96px; border-radius: var(--rayon-groupe); font-size: 40px; justify-self: center; margin: 8px auto; }
 
+/* Les images de succès Xbox sont au format 16:9 : un rond les rognait de travers. */
+.cs-large { inline-size: 64px; block-size: 36px; }
+.cs-grande.cs-large { inline-size: min(100%, 360px); block-size: auto; aspect-ratio: 16 / 9; }
+
 .cs-identite { display: flex; align-items: center; gap: 12px; }
 .cs-identite > span:nth-child(2) { flex: 1; min-inline-size: 0; display: grid; }
 .console-fenetre .cs-identite h2 { margin: 0; color: var(--vm-texte); font-size: 19px; }
