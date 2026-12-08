@@ -46,7 +46,7 @@ async function verifierFermeture(page, moteur, tactile) {
   const ouvrir = async (mode) => {
     await page.evaluate((choix) => localStorage.setItem('nexus-ouverture-apps', choix), mode);
     await (tactile ? icone.tap() : icone.click());
-    try { await maison.waitFor(); } catch (e) { throw new Error(`${moteur} ${mode} : Maison absente. Erreurs de la page : ${JSON.stringify(erreursPage)} ; URL ${page.url()} ; dialogues : ${await page.locator('dialog').count()} ; corps : ${(await page.locator('body').innerText().catch(() => '')).slice(0, 300)}`, { cause: e }); }
+    try { await maison.waitFor(); } catch (e) { const diag = `DIAGNOSTIC ${moteur} ${mode} erreurs=${JSON.stringify(erreursPage)} url=${page.url()} dialogues=${await page.locator('dialog').count()} corps=${JSON.stringify((await page.locator('body').innerText().catch(() => '')).slice(0, 200))}`; process.on('exit', () => console.error(diag)); throw e; }
     assert.equal(await maison.locator('.maison-fermer').count(), 0);
   };
   const retour = async () => {
