@@ -78,6 +78,9 @@ function pilotePlaywright(playwright, moteur) {
         });
         if (horloge) await contexte.addInitScript({ content: horloge });
         page = await contexte.newPage();
+        if (process.env.ATELIER3D_RALENTI && moteur === 'chromium') {
+          await (await contexte.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.ATELIER3D_RALENTI) });
+        }
         page.on('pageerror', (e) => noter(e.message));
         page.on('console', (m) => { if (m.type() === 'error') noter([m.text(), m.location()?.url].filter(Boolean).join(' · ')); });
         await page.goto(origine + '/');

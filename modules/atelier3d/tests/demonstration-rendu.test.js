@@ -145,7 +145,7 @@ test('la démonstration de l’Atelier 3D reste lisible, identifiée et utilisab
         if (captures) await navigateur.capture(join(captures, `${pilote.moteur}-${format}-entretien-guide-${sombre ? 'sombre' : 'clair'}.png`));
         await navigateur.touche('Escape');
         await attendre("!document.querySelector('.atelier3d-entretien[open]')", `fermeture (${cas})`);
-        assert.equal(await evaluer("document.activeElement?.textContent"), 'Ouvrir le carnet', `focus rendu au bouton (${cas})`);
+        await attendre("document.activeElement?.textContent === 'Ouvrir le carnet'", `focus rendu au bouton (${cas})`);
       }
       assert.deepEqual(ecritures, [], 'aucune écriture');
       assert.deepEqual([...navigateur.erreurs], [], 'aucune erreur navigateur');
