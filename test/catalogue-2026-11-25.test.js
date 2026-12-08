@@ -83,7 +83,8 @@ test('imprimante : le dernier relevé d’encre survit à un redémarrage, jamai
     };
     const config = { IMPRIMANTE_URL: 'http://imprimante.invalid' };
     await creerImprimanteIPP(config, async () => ipp([70, 35]), () => 1_000, { fichier })();
-    assert.deepEqual(JSON.parse(await readFile(fichier, 'utf8')), { noir: 70, couleur: 35, date: 1_000 });
+    assert.deepEqual(JSON.parse(await readFile(fichier, 'utf8')), { noir: 70, couleur: 35, date: 1_000,
+      historique: [{ jour: '1970-01-01', noir: 70, couleur: 35 }] });
     // Nouveau démarrage, imprimante endormie : les niveaux viennent du fichier, avec l'heure du relevé.
     const endormie = creerImprimanteIPP(config, async () => { throw new TypeError('fetch failed'); }, () => 2_000, { fichier });
     const lignes = await endormie();
