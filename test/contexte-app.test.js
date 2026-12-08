@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { contexteApp, renouvelerContextesPrives } from '../web/public/contexte-app.js';
-import { api, setCsrf } from '../web/public/connexion.js';
+import { api, lireCsrf, setCsrf } from '../web/public/connexion.js';
 
 test('la reprise valide le mode, les choix disponibles et la destination explicite', () => {
   const options = { id: 'temoin', mode: 'plein-ecran', choix: ['Accueil', 'Section', 'Autre'], accueil: 'Accueil' };
@@ -53,4 +53,30 @@ test('le contexte privé appartient à la session et les anciennes fenêtres per
   assert.equal(sessionB.ouvrir(), 'Accueil');
   assert.equal(priveApp().ouvrir(), 'Accueil');
   assert.equal(publicApp.ouvrir(), 'Public');
+});
+
+test('seule la fin d’une vraie session annonce « fin-session-privee » aux lecteurs restés actifs', (t) => {
+  // Node n’a pas de « window » : une cible d’événements tient lieu de page le temps du test.
+  const page = new EventTarget();
+  const avant = globalThis.dispatchEvent;
+  globalThis.dispatchEvent = page.dispatchEvent.bind(page);
+  t.after(() => { globalThis.dispatchEvent = avant; });
+  let annonces = 0;
+  page.addEventListener('fin-session-privee', () => {
+    annonces++;
+    assert.ok(!lireCsrf() || lireCsrf() === 'essai', 'l’annonce suit le retrait du jeton');
+  });
+  setCsrf(null);
+  setCsrf('essai');
+  setCsrf(null);
+  assert.equal(annonces, 0, 'mode d’essai : aucune session réelle ne se termine');
+  setCsrf('session-fictive-A');
+  setCsrf('session-fictive-B');
+  assert.equal(annonces, 0, 'un renouvellement de jeton ne coupe pas la musique');
+  setCsrf(null);
+  assert.equal(annonces, 1, 'déconnexion');
+  setCsrf('session-fictive-C');
+  setCsrf('essai');
+  assert.equal(annonces, 2, 'retour au mode d’essai');
+  setCsrf(null);
 });

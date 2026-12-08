@@ -25,11 +25,15 @@ export function signalerChangementVerrou() {
 }
 
 export const setCsrf = (v) => {
-  if (v !== csrf) {
+  const avant = csrf;
+  if (v !== avant) {
     invaliderReponsesPrivees();
     renouvelerContextesPrives(Boolean(v && v !== 'essai'));
   }
   csrf = v;
+  // Fin d’une vraie session (déconnexion, expiration), annoncée une fois le jeton retiré : les lecteurs encore actifs
+  // hors des fenêtres s’arrêtent.
+  if (avant && avant !== 'essai' && (!v || v === 'essai')) globalThis.dispatchEvent?.(new Event('fin-session-privee'));
 };
 export const lireCsrf = () => csrf;   // pour les envois de fichiers (corps binaire, hors JSON)
 globalThis.addEventListener?.('session-expiree', () => renouvelerContextesPrives(false));

@@ -149,7 +149,8 @@ try {
             const premier = fenetre.locator('[data-titre="301"]');
             if (ecran.toucher) await activer(premier);
             else { await titres.first().focus(); await page.keyboard.press('Enter'); }
-            const audio = fenetre.locator('audio');
+            // Le lecteur vit au niveau de la page (hors de la fenêtre) : la musique continue quand l’app est fermée.
+            const audio = page.locator('audio.mus-audio');
             await expect.poll(() => audio.evaluate((a) => !a.paused && a.currentTime > 0.6), { timeout: 15_000 }).toBe(true);
             sonore ||= await audio.evaluate((a) => !a.muted || a.volume > 0);
             await expect(premier).toHaveAttribute('aria-current', 'true');
@@ -222,7 +223,7 @@ try {
               await activer(vue.getByRole('button', { name: 'Les Lucioles Fictives' }));
               await expect(vue.locator('.mus-titres button')).toHaveCount(3);
               await activer(vue.locator('.mus-titres button').first());
-              const audioVisiteur = vue.locator('audio');
+              const audioVisiteur = pageVisiteur.locator('audio.mus-audio');
               await expect.poll(() => audioVisiteur.evaluate((a) => !a.paused && a.currentTime > 0.4), { timeout: 15_000 }).toBe(true);
               sonore ||= await audioVisiteur.evaluate((a) => !a.muted || a.volume > 0);
               assert.match(await audioVisiteur.evaluate((a) => a.currentSrc), /\/api\/musique\/titres\/[A-Za-z0-9_-]{22}\/flux$/);
@@ -234,6 +235,10 @@ try {
               assert.deepEqual(debordeVisiteur, [], `${etiquette} : débordement chez le visiteur`);
               await pageVisiteur.keyboard.press('Escape');
               await expect(vue).toHaveCount(0);
+              // App fermée : la musique continue, et un événement de session du portail ne coupe pas l’écoute du visiteur.
+              const avantVisiteur = await audioVisiteur.evaluate((a) => a.currentTime);
+              await pageVisiteur.evaluate(() => { dispatchEvent(new Event('session-expiree')); dispatchEvent(new Event('fermer-editeur-verrou')); });
+              await expect.poll(() => audioVisiteur.evaluate((a) => !a.paused && a.currentTime), { timeout: 10_000 }).toBeGreaterThan(avantVisiteur + 0.3);
               assert.ok(!(await pageVisiteur.content()).includes(JETON), `${etiquette} : jeton dans la page du visiteur`);
             } finally { await visiteur.close(); }
 
@@ -244,10 +249,41 @@ try {
             if (ecran.toucher) assert.deepEqual(await petites(fenetre), [], `${etiquette} : cibles tactiles trop petites`);
             assert.ok(!(await page.content()).includes(JETON), `${etiquette} : jeton dans la page`);
 
-            // Fermeture : le son s’arrête, le focus revient sur la page.
+            // Fermeture de l’app : la musique continue ; à la réouverture, le lecteur montre le titre en cours et la pause
+            // fonctionne. Puis le verrouillage (ou la déconnexion, selon l’écran) arrête l’écoute connectée.
+            // Les sons fictifs durent 6 s : on repart du premier titre de l’album pour avoir 18 s de lecture devant soi.
+            if (ecran.nom === 'telephone') await activer(artiste);
+            await activer(premier);
+            await expect.poll(() => audio.evaluate((a) => !a.paused && a.currentSrc.includes('/titres/301/'))).toBe(true);
             await page.keyboard.press('Escape');
             await expect(fenetre).toHaveCount(0);
-            assert.equal(await page.locator('audio').count(), 0);
+            const avant = await audio.evaluate((a) => a.currentTime);
+            await expect.poll(() => audio.evaluate((a) => !a.paused && a.currentTime), { timeout: 10_000 }).toBeGreaterThan(avant + 0.3);
+            const enCours = await audio.evaluate((a) => a.currentSrc.match(/titres\/(\d+)\/flux/)?.[1]);
+            await ouvrir();
+            await expect(fenetre.locator('.mus-lecteur-titre')).not.toHaveText('Aucune lecture');
+            await activer(fenetre.getByRole('button', { name: 'Pause' }));
+            await expect.poll(() => audio.evaluate((a) => a.paused)).toBe(true);
+            assert.equal(await audio.evaluate((a) => a.currentSrc.match(/titres\/(\d+)\/flux/)?.[1]), enCours, `${etiquette} : même titre après réouverture`);
+            await activer(fenetre.getByRole('button', { name: 'Lecture', exact: true }));
+            await expect.poll(() => audio.evaluate((a) => !a.paused)).toBe(true);
+            await page.keyboard.press('Escape');
+            await expect(fenetre).toHaveCount(0);
+            // Verrouillage (téléphone, iPad), expiration (iPad portrait) ou vraie déconnexion (bureau), comme Réglages.
+            if (ecran.nom === 'bureau') {
+              // L’arrêt est immédiat : il ne dépend pas d’une requête refusée plus tard.
+              const arreteAussitot = await page.evaluate(async () => {
+                // Même module que le portail : le serveur versionne les adresses (« ?v=… »).
+                const version = new URL(document.querySelector('script[src*="/app/main.js"]').src).search;
+                const { api, setCsrf } = await import('/app/connexion.js' + version);
+                await api('deconnexion', { method: 'POST', corps: {} });
+                setCsrf(null);
+                const lecteurAudio = document.querySelector('audio.mus-audio');
+                return lecteurAudio.paused && !lecteurAudio.getAttribute('src');
+              });
+              assert.equal(arreteAussitot, true, `${etiquette} : la déconnexion n’arrête pas aussitôt l’écoute connectée`);
+            } else await page.evaluate((nom) => dispatchEvent(new Event(nom)), ecran.nom === 'ipad-portrait' ? 'session-expiree' : 'fermer-editeur-verrou');
+            await expect.poll(() => audio.evaluate((a) => a.paused && !a.getAttribute('src'))).toBe(true);
             assert.equal(sonore, false, `${etiquette} : un lecteur a joué sans sourdine`);
             assert.deepEqual(erreurs, [], `${etiquette} : erreurs de page`);
             assert.deepEqual(fuites, [], `${etiquette} : jeton reçu par le navigateur`);
