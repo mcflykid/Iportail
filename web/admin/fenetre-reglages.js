@@ -1248,13 +1248,16 @@ export function creerFenetre(ctx) {
       if (sectionPrivee(courante) || Object.hasOwn(recherches, courante)) afficher(); else majListe();
       racine.querySelector('.compte-bloc [role="switch"]')?.focus();
     });
-    // Comme sous le compte des Réglages d’iPad : la ligne qui corrige, avec sa pastille rouge chiffrée (la carte reste lisible).
+    // Pastille rouge chiffrée sur l’avatar, comme sur l’icône d’une app : la barre garde sa hauteur et la carte reste lisible.
+    // La carte ouvre Compte et sécurité, dont le Contrôle de sécurité propose l’action en tête.
     const points = etatCompte.points();
     const carte = carteCompte({ connecte: true, nom: ctx.nomAdministrateur, ouvrir: () => aller('securite'), choisie: !recherche.trim() && sectionCourante() === 'securite' });
-    if (points) carte.setAttribute('aria-label', carte.getAttribute('aria-label') + `, ${points} point à vérifier`);
-    const creer = points ? [ligne({ titre: 'Créer des codes de secours', controle: badge(points), onclick: (e) => creerCodes(e.currentTarget) })] : [];
+    if (points) {
+      carte.setAttribute('aria-label', carte.getAttribute('aria-label') + `, ${points} point à vérifier`);
+      carte.querySelector('.compte-avatar')?.append(badge(points));
+    }
     return el('div', { classe: 'compte-bloc' }, carte,
-      groupe(null, [...creer, ligne({ pict: 'oeil', couleur: 'bleu', titre: 'Pages privées', controle: pagesPrivees })]));
+      groupe(null, [ligne({ pict: 'oeil', couleur: 'bleu', titre: 'Pages privées', controle: pagesPrivees })]));
   }
   // Remplace un bloc déjà affiché en rendant le focus à la commande équivalente du nouveau bloc.
   function remplacer(anciens, nouveaux) {

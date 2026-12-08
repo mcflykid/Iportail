@@ -50,6 +50,9 @@ body:is(.transparence-reduite, .contraste) .ios-surface .ios-fenetre .ios-liste-
   border-radius: var(--rayon-pilule); background: var(--erreur); color: var(--surface); font-size: .8125rem; font-weight: 700; font-variant-numeric: tabular-nums;
 }
 
+/* Sur l’avatar de la carte Administrateur, en haut à droite, comme sur l’icône d’une app. */
+.compte-avatar > .reg-badge { position: absolute; inset-block-start: -4px; inset-inline-end: -6px; }
+
 /* Contrôle de sécurité : action « Créer » en pilule, comme un bouton de liste d’iPadOS. */
 .secours-creer {
   flex: none; min-block-size: 32px; padding: 4px 14px; border: 0; border-radius: var(--rayon-pilule);
