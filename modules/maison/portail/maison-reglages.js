@@ -1,7 +1,6 @@
 import { el } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { vueReglagesAiDot } from './aidot-reglages.js';
-import { vueAppairageHue } from './hue-appairage.js';
 import { ouvrirFeuilleMaison } from './maison-feuille.js';
 
 export function ouvrirReglagesMaison(feuilles, { scenes, apresTarif, apresLumieres, focusTarif = false, retour = document.activeElement }) {
@@ -10,8 +9,12 @@ export function ouvrirReglagesMaison(feuilles, { scenes, apresTarif, apresLumier
   const terminer = el('button', { type: 'submit', classe: 'maison-action', autofocus: true, texte: 'Terminé' });
   const barre = el('header', { classe: 'maison-feuille-entete' }, titre, el('form', { method: 'dialog' }, terminer));
   const listeScenes = el('ul', { classe: 'maison-feuille-groupe' });
+  // L'appairage Hue n'est chargé qu'à l'ouverture des réglages : l'ouverture de Maison ne dépend pas de ce module.
+  const sectionHue = el('section');
+  void import('./hue-appairage.js').then((m) => sectionHue.replaceWith(m.vueAppairageHue({ apres: apresLumieres })),
+    () => sectionHue.replaceChildren(el('p', { classe: 'maison-feuille-note', texte: 'Appairage Hue indisponible.' })));
   const contenu = el('div', { classe: 'maison-feuille-corps' },
-    vueTarif(apresTarif, focusTarif), vueAppairageHue({ apres: apresLumieres }), vueReglagesAiDot(apresLumieres),
+    vueTarif(apresTarif, focusTarif), sectionHue, vueReglagesAiDot(apresLumieres),
     el('section', {}, el('h2', { texte: 'Scènes' }), listeScenes));
   const feuille = el('dialog', { classe: 'maison-feuille', 'aria-labelledby': titre.id }, barre, contenu);
   feuille.addEventListener('close', () => {

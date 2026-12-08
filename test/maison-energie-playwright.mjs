@@ -39,10 +39,14 @@ async function verifierFermeture(page, moteur, tactile) {
     document.querySelector('#ecran').append(icone);
   });
   const icone = page.getByRole('button', { name: 'Ouvrir Maison' });
+  // Erreurs de la page : affichées si l'ouverture échoue, pour diagnostiquer une recette qui ne passe qu'en local.
+  const erreursPage = [];
+  page.on('pageerror', (erreur) => erreursPage.push('pageerror: ' + erreur.message));
+  page.on('console', (m) => { if (m.type() === 'error') erreursPage.push('console: ' + m.text()); });
   const ouvrir = async (mode) => {
     await page.evaluate((choix) => localStorage.setItem('nexus-ouverture-apps', choix), mode);
     await (tactile ? icone.tap() : icone.click());
-    await maison.waitFor();
+    try { await maison.waitFor(); } catch (e) { console.error('Erreurs de la page :', erreursPage); throw e; }
     assert.equal(await maison.locator('.maison-fermer').count(), 0);
   };
   const retour = async () => {

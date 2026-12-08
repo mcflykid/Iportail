@@ -89,5 +89,5 @@ test('chaque route d’autorisation ou d’appairage a un parcours dans l’inte
   assert.match(autorisation, /prive\/freebox\/autoriser/);
   assert.match(freebox, /vueAutorisation\(/);
   assert.match(appairage, /prive\/hue\/appairer/);
-  assert.match(reglages, /vueAppairageHue\(/);
+  assert.match(reglages, /import\('\.\/hue-appairage\.js'\)/);
 });

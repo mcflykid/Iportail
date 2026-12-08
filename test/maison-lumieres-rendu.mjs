@@ -83,6 +83,7 @@ try {
               return route.fulfill({ json: { etat: essaisHue < 2 ? 'attente' : 'ok' } });
             });
             const appairer = feuille.getByRole('button', { name: 'Appairer le pont Hue', exact: true });
+            await appairer.waitFor();
             assert.match(await feuille.locator('#maison-hue-aide').innerText(), /bouton/, nom);
             assert.ok((await appairer.boundingBox()).height >= 44, nom);
             await appairer.press('Enter');
