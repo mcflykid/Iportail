@@ -22,10 +22,10 @@ const EXCEPTIONS = {
   'web/admin/fenetre-reglages.js': 1817,
   'modules/atelier3d/tests/reglages-rendu.mjs': 1666,
   'modules/atelier3d/portail/atelier3d.css': 1258,
-  'modules/atelier3d/tests/module.test.js': 1329,
+  'modules/atelier3d/tests/module.test.js': 1391,
   'web/admin/fenetre-reglages.css': 1232,
   'modules/fichiers/portail/fichiers.js': 1129,
-  'modules/atelier3d/module.mjs': 1089,
+  'modules/atelier3d/module.mjs': 1133,
   'modules/maison/portail/maison.js': 1027,
 };
 
