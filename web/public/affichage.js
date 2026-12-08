@@ -5,7 +5,7 @@ import { appliquerAccessibilite, definirEchellePortrait, lireEchellePortrait, PL
 import { actualiserFenetresReduites } from './fenetres.js';
 import { ouvrirDialogueDossier } from './dossiers.js';
 // Affichage du portail, partagé par la page publique et l'éditeur d'administration.
-import { calculerGrille, projeterPage } from './grille-accueil.js';
+import { calculerGrille, facteurContenuWidget, lignesEmpilees, plafonnerCelluleDebout, projeterPage } from './grille-accueil.js';
 import { dockFixe, iconesDock, pagesSelonProfil } from './accueil-modele.js';
 import { el, svg, lienSur, arreterMinuteurs } from './dom.js';
 import { lireCsrf } from './connexion.js';
@@ -40,8 +40,7 @@ function ajusterGrille(dimensions, maximum, edition) {
   ecran.style.setProperty('--cell-h', cell + 'px');
   // Contenu des widgets : il est dessiné pour un widget de 2 × 2 cases de 140 px (petit) ; le facteur le fait remplir toute la place d'un widget
   // de la grille moyenne 12 × 6 (2 cases + 1 espacement = 172 px en 1280 × 800, soit 1,23). Les autres grilles gardent l'ancienne règle.
-  const facteurWidget = cols === 12 ? Math.max(1, Math.round((2 * cell + gap) / 140 * 100) / 100) : Math.max(1, Math.round(cell / 72 * 100) / 100);
-  ecran.style.setProperty('--zoom-el', String(placee ? facteurWidget : 1));
+  ecran.style.setProperty('--zoom-el', String(facteurContenuWidget({ cell, cols, placee, gap })));
 }
 
 // Apparence : clair, sombre ou automatique (suit le réglage de l'appareil), comme « Luminosité et affichage » d'iOS.
@@ -576,6 +575,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   const debout = !portrait && $('ecran').clientHeight > $('ecran').clientWidth;   // téléphone ou tablette debout : la page entière doit tenir en hauteur
   const maximum = portrait || edition || debout ? Math.max(0, ...visibles.flatMap(({ elements }) => elements.map((it) => it.lig + it.h))) : 0;
   ajusterGrille(dimensions, maximum, edition);
+  const hauteurPages = pages.clientHeight || innerHeight;
   pages.style.setProperty('--cols', cols);
   pages.replaceChildren();
   visibles.forEach(({ p, i, elements: places }, rang) => {
@@ -592,6 +592,15 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
       if (placee) { noeud.style.gridColumn = `${it.col + 1} / span ${it.w}`; noeud.style.gridRow = `${it.lig + 1} / span ${it.h}`; }
       else { noeud.style.gridColumn = `span ${Math.min(it.w, cols)}`; noeud.style.gridRow = `span ${it.h}`; }      // fenêtre étroite : les éléments se réempilent
       page.append(noeud);
+    }
+    // Tablette debout : une page trop haute pour l’écran reçoit des cases plus petites ; les autres gardent leur taille.
+    if (debout && !edition) {
+      const reduite = plafonnerCelluleDebout(grille, hauteurPages, lignesEmpilees(elements, cols));
+      if (reduite !== grille) {
+        page.style.setProperty('--cell', reduite.cell + 'px');
+        page.style.setProperty('--cell-h', reduite.cell + 'px');
+        page.style.setProperty('--zoom-el', String(facteurContenuWidget(reduite)));
+      }
     }
     pages.append(page);
   });
