@@ -14,7 +14,6 @@ import { exigerNavigateur } from '../outils/navigateur.mjs';
 import { creerApplication } from './serveur-fixture.mjs';
 
 const { playwright } = await exigerNavigateur('Revue visuelle de décembre', { playwright: true });
-const { expect } = playwright;
 const captures = process.env.CAPTURES;
 if (captures) await mkdir(captures, { recursive: true });
 
@@ -159,30 +158,30 @@ try {
         const menu = page.locator('.menu-contextuel');
         const icone = page.locator('#dock [data-systeme="appstore"]');
         await icone.click({ button: 'right' });
-        await expect(menu).toBeVisible();
+        await menu.waitFor({ state: 'visible' });
         const [ri, rm] = [await icone.boundingBox(), await menu.boundingBox()];
         const chevauche = ri.x < rm.x + rm.width && rm.x < ri.x + ri.width && ri.y < rm.y + rm.height && rm.y < ri.y + ri.height;
         assert.equal(chevauche, false, `${theme} : le menu couvre l’icône`);
         assert.ok(await menu.evaluate((m) => m.classList.contains('menu-sans-survol')), 'aucun survol avant un mouvement');
         await menu.getByRole('menuitem', { name: 'Options' }).click();
-        await expect(menu.getByRole('menuitem').first()).toHaveText(/Retour/);
+        assert.match(await menu.getByRole('menuitem').first().innerText(), /Retour/);
         await menu.getByRole('menuitem', { name: /Retour/ }).click();
-        await expect(menu.getByRole('menuitem', { name: 'Options' })).toBeVisible();
+        await menu.getByRole('menuitem', { name: 'Options' }).waitFor({ state: 'visible' });
         await page.keyboard.press('Escape');
-        await expect(menu).toBeHidden();
+        await menu.waitFor({ state: 'hidden' });
         // Fond : le clic droit ouvre un petit menu ; en modification, « Annuler » puis Échap quittent sans enregistrer.
         const fond = page.locator('#pages > .page[data-p]').nth(2);
         const boite = await fond.boundingBox();
         await page.mouse.click(boite.x + boite.width - 12, boite.y + boite.height - 8, { button: 'right' });
         await menu.getByRole('menuitem', { name: 'Modifier l’écran d’accueil' }).click();
-        await expect(page.locator('body')).toHaveClass(/(?:^|\s)edition(?:\s|$)/);
+        await page.waitForFunction(() => document.body.classList.contains('edition'));
         await page.locator('#barre').getByRole('button', { name: 'Annuler', exact: true }).click();
-        await expect(page.locator('body')).not.toHaveClass(/(?:^|\s)edition(?:\s|$)/);
+        await page.waitForFunction(() => !document.body.classList.contains('edition'));
         await page.mouse.click(boite.x + boite.width - 12, boite.y + boite.height - 8, { button: 'right' });
         await menu.getByRole('menuitem', { name: 'Modifier l’écran d’accueil' }).click();
-        await expect(page.locator('body')).toHaveClass(/(?:^|\s)edition(?:\s|$)/);
+        await page.waitForFunction(() => document.body.classList.contains('edition'));
         await page.keyboard.press('Escape');
-        await expect(page.locator('body')).not.toHaveClass(/(?:^|\s)edition(?:\s|$)/);
+        await page.waitForFunction(() => !document.body.classList.contains('edition'));
       }
       await page.locator('#dock [data-systeme="appstore"]').click();
       await page.getByRole('button', { name: 'Installées' }).or(page.getByRole('link', { name: 'Installées' })).first().click();
