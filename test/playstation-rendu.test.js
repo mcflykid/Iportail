@@ -64,11 +64,11 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
     const ouvrir = async (nom, largeur = 1280, sombre = false) => {
       scenario = nom;
       await fermerApp();
-      await appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: largeur < 700 ? 800 : 820, deviceScaleFactor: 1, mobile: largeur < 700 });
+      await appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: largeur < 700 ? 844 : 820, deviceScaleFactor: 1, mobile: largeur < 700 });
       await evaluer(`(async () => { document.body.classList.toggle('sombre', ${sombre});
         const { ouvrirApp } = await import('/app/modules/playstation/playstation.js'); ouvrirApp({ autorise: () => true }); })()`);
-      await attendre('document.querySelector(".ps-contenu")?.textContent.length > 5 && !document.querySelector(".ps-contenu[aria-busy]")');
-      await attendre('document.querySelector("link[data-playstation-style]")?.sheet');
+      await attendre('document.querySelector(".ps-fenetre .vm-corps[aria-busy=false]")');
+      await attendre('[...document.styleSheets].filter(s => /app-console|vues-machine|playstation/.test(s.href)).length === 3');
     };
     const capture = async (nom) => {
       if (!process.env.PS_CAPTURES) return;
@@ -89,73 +89,95 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
         definirRegion({ region: { fuseau: '${fuseau}', locale: 'fr-FR' } });
       })()`);
       await ouvrir('complet');
-      await evaluer('document.querySelectorAll(".ps-onglets [role=tab]")[1].click()');
-      assert.equal(await evaluer(`document.querySelector('.ps-contenu time[datetime="2026-01-01T00:30:00Z"]')?.textContent`), jour);
+      await evaluer('document.querySelectorAll(".ps-fenetre [role=tab]")[1].click()');
+      assert.equal(await evaluer(`document.querySelector('.ps-fenetre time[datetime="2026-01-01T00:30:00Z"]')?.textContent`), jour);
       await fermerApp();
       await evaluer(`(async () => {
         const { ouvrirApp } = await import('/app/modules/xbox/xbox.js');
         await ouvrirApp({ autorise: () => true });
       })()`);
-      await attendre('document.querySelector(".xbox-note")');
-      assert.ok(await evaluer(`document.querySelector('.xbox-corps').textContent.includes('${jour}')`));
+      await attendre('document.querySelector(".xbox-fenetre .cs-etat")');
+      await evaluer('document.querySelector(".xbox-fenetre .cs-etat").click()');
+      assert.ok(await evaluer(`document.querySelector('.xbox-fenetre .vm-fiche').textContent.includes('${jour}')`));
     }
     await evaluer(`import(${JSON.stringify(urlRegion)}).then(({ definirRegion }) => definirRegion({}))`);
+    const corps = 'document.querySelector(".ps-fenetre .vm-corps")';
+    const texte = () => evaluer(corps + '.textContent');
+    const sansDefilement = async (nom) => assert.ok(await evaluer(`${corps}.scrollHeight - ${corps}.clientHeight`) <= 1
+      && await evaluer(`${corps}.scrollWidth <= ${corps}.clientWidth`), nom + ' : tient sur un écran');
+    const fiche = 'document.querySelector(".ps-fenetre .vm-fiche")';
+
     await ouvrir('complet');
-    assert.equal(await evaluer('document.querySelectorAll(".ps-onglets [role=tab]").length'), 3);
-    const texte = await evaluer('document.querySelector(".ps-contenu").textContent');
-    assert.match(texte, /PortailDemo/);
-    assert.doesNotMatch(texte, /null|undefined/);
-    assert.match(texte, /Jeu <b>fictif<\/b>/, 'le titre reste du texte');
-    assert.equal(await evaluer('document.querySelectorAll(".ps-contenu b").length > 0 && !document.querySelector(".ps-jeu-actuel h3 b")'), true);
-    assert.equal(await evaluer('document.querySelectorAll(".ps-etat").length'), 2);
+    assert.equal(await evaluer('document.querySelectorAll(".ps-fenetre [role=tab]").length'), 3);
+    assert.match(await texte(), /PortailDemo/);
+    assert.doesNotMatch(await texte(), /null|undefined/);
+    assert.match(await texte(), /Jeu <b>fictif<\/b>/, 'le titre reste du texte');
+    await sansDefilement('accueil bureau');
     await capture('accueil-clair-bureau');
+    // La fiche s’ouvre, se termine et rend le focus à son bouton.
+    await evaluer('document.querySelector(".ps-fenetre .cs-ligne").click()');
+    assert.match(await evaluer(fiche + '.textContent'), /Temps de jeu/);
+    await capture('fiche-clair-bureau');
+    assert.equal(await evaluer(fiche + '.querySelector("header button").textContent'), 'Terminé');
+    await evaluer(fiche + '.querySelector("header button").click()');
+    await attendre('!' + fiche);
+    assert.equal(await evaluer('document.activeElement.classList.contains("cs-ligne")'), true, 'focus rendu à la ligne');
     // Clavier : flèche droite déplace la sélection et le focus.
-    await evaluer('document.querySelector(".ps-onglets [aria-selected=true]").focus()');
+    await evaluer('document.querySelector(".ps-fenetre [aria-selected=true]").focus()');
     await evaluer(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`);
     assert.equal(await evaluer('document.activeElement.textContent'), 'Jeux');
-    assert.match(await evaluer('document.querySelector(".ps-contenu").textContent'), /Circuit nocturne/);
+    assert.match(await texte(), /Circuit nocturne/);
+    await sansDefilement('jeux bureau');
     await capture('jeux-clair-bureau');
     await evaluer(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))`);
     assert.equal(await evaluer('document.activeElement.textContent'), 'Trophées');
+    await sansDefilement('trophées bureau');
     await capture('trophees-clair-bureau');
-    // Actualiser conserve la rubrique.
-    await evaluer(`document.querySelector('.app-source-barre [aria-label="Actualiser PlayStation"]').click()`);
-    await pause(300);
-    assert.equal(await evaluer('document.querySelector(".ps-onglets [aria-selected=true]").textContent'), 'Trophées');
-    // Activation par clic : le focus reste sur l'onglet (le bouton est recréé).
-    await evaluer('document.querySelectorAll(".ps-onglets [role=tab]")[1].click()');
-    assert.equal(await evaluer('document.activeElement.textContent'), 'Jeux');
-    await ouvrir('complet', 1280, true); await capture('accueil-sombre-bureau');
-    await ouvrir('complet', 390); await capture('accueil-clair-telephone');
-    await ouvrir('complet', 390, true); await capture('accueil-sombre-telephone');
-    await ouvrir('complet', 820); await capture('accueil-clair-tablette');
-    assert.equal(await evaluer('document.querySelector(".ps-contenu").scrollWidth <= document.querySelector(".ps-contenu").clientWidth'), true, 'pas de débordement horizontal');
-
-    await ouvrir('contradictoire');
-    assert.equal(await evaluer('document.querySelectorAll(".ps-onglets [role=tab]").length'), 1 + 1, 'niveau seul alimente Trophées');
-    assert.match(await evaluer('document.querySelector(".ps-note").textContent'), /Apparaître hors ligne/);
-    assert.deepEqual(await evaluer('[...document.querySelectorAll(".ps-puce")].map(p => p.dataset.etat)'), ['hors-ligne', 'en-ligne']);
-    await capture('contradictoire-clair');
-    await ouvrir('demo'); assert.match(await evaluer('document.querySelector(".ps-bandeau").textContent'), /Aucun compte/); await capture('demo-clair-bureau');
-    await ouvrir('partiel'); assert.match(await evaluer('document.querySelector(".ps-contenu").textContent'), /Données partielles/);
-    assert.equal(await evaluer('document.querySelector(".ps-onglets").hidden'), true);
-    await capture('partiel-clair');
-    await ouvrir('indisponible'); assert.match(await evaluer('document.querySelector(".ps-message").textContent'), /Service indisponible/);
-    await capture('indisponible-clair');
-    await evaluer('document.querySelector(".ps-bouton").focus()');
-    scenario = 'complet';
-    await evaluer('document.querySelector(".ps-bouton").click()');
-    await attendre('document.querySelector(".ps-profil")');
-    assert.ok(await evaluer('document.querySelector(".ps-profil")'));
-    // Après « Réessayer » le focus reste dans l’app (le bouton cliqué a disparu avec le message d’erreur).
-    assert.equal(await evaluer('document.querySelector("dialog[data-app-source=playstation]").contains(document.activeElement) && document.activeElement !== document.body'), true, 'focus conservé après Réessayer');
-    // « Actualiser » est désactivé pendant la lecture : il reprend le focus à la fin.
-    await evaluer(`document.querySelector('.app-source-barre [aria-label="Actualiser PlayStation"]').focus()`);
-    await evaluer('document.activeElement.click()');
+    // Actualiser conserve la rubrique et le focus.
+    await evaluer(`document.querySelector('[aria-label="Actualiser PlayStation"]').focus(); document.activeElement.click()`);
     await pause(400);
+    assert.equal(await evaluer('document.querySelector(".ps-fenetre [aria-selected=true]").textContent'), 'Trophées');
     assert.equal(await evaluer('document.activeElement.getAttribute("aria-label")'), 'Actualiser PlayStation', 'focus rendu à Actualiser');
-    await ouvrir('expire'); assert.match(await evaluer('document.querySelector(".ps-message").textContent'), /Session expirée/);
-    assert.equal(await evaluer('document.querySelector(".ps-bouton")'), null);
+    for (const [nom, largeur, sombre] of [['accueil-sombre-bureau', 1280, true], ['accueil-clair-telephone', 390], ['accueil-sombre-telephone', 390, true], ['accueil-clair-tablette', 820]]) {
+      await ouvrir('complet', largeur, sombre);
+      await sansDefilement(nom);
+      await capture(nom);
+    }
+
+    // Compte et console : deux états distincts, expliqués sous « Avancé ».
+    await ouvrir('contradictoire');
+    assert.equal(await evaluer('document.querySelector(".ps-fenetre .cs-etat").dataset.ton'), 'attention');
+    await evaluer('document.querySelector(".ps-fenetre .cs-etat").click()');
+    assert.match(await evaluer(fiche + '.textContent'), /CompteHors ligne.*ConsoleEn ligne.*Apparaître hors ligne/s);
+    await capture('contradictoire-clair');
+    // Sans compte relié : aucun jeu inventé.
+    await ouvrir('demo');
+    assert.match(await texte(), /Compte PlayStation à relier/);
+    assert.equal(await evaluer('document.querySelector(".ps-fenetre [role=tablist]").hidden'), true);
+    await capture('a-relier-clair');
+    await ouvrir('partiel');
+    assert.match(await texte(), /accès refusé/);
+    await evaluer('document.querySelector(".ps-fenetre .cs-etat").click()');
+    assert.match(await evaluer(fiche + '.textContent'), /Données partielles/);
+    assert.equal(await evaluer('document.querySelector(".ps-fenetre [role=tablist]").hidden'), true);
+    await capture('partiel-clair');
+    await ouvrir('indisponible'); assert.match(await texte(), /PlayStation est indisponible/);
+    await capture('indisponible-clair');
+    scenario = 'complet';
+    await evaluer(corps + '.querySelector(".vm-primaire").focus(); document.activeElement.click()');
+    await attendre('document.querySelector(".ps-fenetre .cs-affiche")');
+    // Après « Réessayer » le focus reste dans l’app (le bouton cliqué a disparu avec le message d’erreur).
+    assert.equal(await evaluer(corps + '.contains(document.activeElement)'), true, 'focus conservé après Réessayer');
+    // Panne passagère : les données restent. Session perdue : plus aucune donnée privée, fiche comprise.
+    scenario = 'indisponible';
+    await evaluer(`document.querySelector('[aria-label="Actualiser PlayStation"]').click()`);
+    await attendre(corps + '.textContent.includes("Actualisation impossible")');
+    assert.match(await texte(), /PortailDemo/);
+    await evaluer('document.querySelector(".ps-fenetre .cs-ligne").click()');
+    scenario = 'expire';
+    await evaluer(`document.querySelector('[aria-label="Actualiser PlayStation"]').click()`);
+    await attendre(corps + '.textContent.includes("Session iPortail expirée")');
+    assert.doesNotMatch(await evaluer('document.querySelector(".ps-fenetre").textContent'), /PortailDemo|Circuit nocturne/);
     await evaluer('document.querySelector("dialog[open]").close()');
     await attendre('!document.querySelector("dialog[data-app-source=playstation]")');
     assert.equal(await evaluer('document.querySelector("dialog[data-app-source=playstation]")'), null);
@@ -176,7 +198,7 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
       await evaluer(`window.nomConsoleEssai=${JSON.stringify(nom)}`);
       const origine = await evaluer("(()=>{const r=document.querySelector('.dossier-grille .app').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
       for (const type of ['mousePressed', 'mouseReleased']) await appeler('Input.dispatchMouseEvent', { type, ...origine, button: 'left', clickCount: 1 });
-      await attendre(`!!document.querySelector('dialog[open].${nom}-fenetre, dialog[data-app-source="${nom}"][open]')`);
+      await attendre(`!!document.querySelector('dialog[data-app-source="${nom}"][open]')`);
       await pause(150);
       const accueil = await evaluer("(()=>{const r=document.querySelector('dialog[open] .trait-accueil').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
       for (const type of ['mousePressed', 'mouseReleased']) await appeler('Input.dispatchMouseEvent', { type, ...accueil, button: 'left', clickCount: 1 });

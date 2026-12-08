@@ -1,0 +1,74 @@
+/* Apps de console : complète vues-machine.css. Chaque module donne son accent et le dégradé de sa marque (--cs-a, --cs-b). */
+.console-fenetre { --vm-accent: var(--accent); --vm-sur-accent: var(--sur-accent-plein); }
+.console-fenetre .vm-primaire { background: var(--accent-plein); }
+.console-fenetre .vm-corps { padding-block-start: 14px; }
+.cs-duo { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.cs-duo > div { display: grid; gap: 12px; min-inline-size: 0; }
+.console-fenetre button { font: inherit; color: inherit; cursor: pointer; }
+.console-fenetre :is(strong, h2) { overflow-wrap: anywhere; }
+.console-fenetre small { color: var(--vm-secondaire); font-size: 13px; }
+.console-fenetre progress { inline-size: 100%; block-size: 6px; accent-color: var(--accent); }
+
+.cs-affiche { position: relative; isolation: isolate; overflow: hidden; display: grid; align-content: end; justify-items: start; gap: 4px; min-block-size: 230px; padding: 20px; border: 0; border-radius: var(--rayon-widget); text-align: start; background: linear-gradient(150deg, var(--cs-a), var(--cs-b)); }
+.console-fenetre .cs-affiche, .console-fenetre .cs-affiche small { color: var(--media-texte); }
+.cs-affiche strong { font-size: calc(32px * var(--echelle-titres, .92)); line-height: 1.1; }
+/* La jaquette, assombrie, laisse le texte blanc lisible quelle que soit l’image. */
+.cs-affiche .cs-fond { position: absolute; z-index: -1; inset: 0; inline-size: 100%; block-size: 100%; border-radius: 0; background: none; }
+.cs-fond b { display: none; }
+.cs-fond img { filter: brightness(.42); }
+.cs-puce { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border-radius: var(--rayon-pilule); background: var(--voile-texte); font-size: 13px; font-weight: 600; }
+.cs-puce::before { content: ''; inline-size: 9px; block-size: 9px; border-radius: var(--rayon-pilule); border: 2px solid var(--media-texte); box-sizing: border-box; }
+.cs-puce:is([data-ton='jeu'], [data-ton='ligne'])::before { border: 0; background: var(--succes-vif); }
+
+.cs-vignette { position: relative; flex: none; display: grid; place-items: center; overflow: hidden; inline-size: 44px; block-size: 44px; border-radius: var(--rayon-commande); background: linear-gradient(150deg, var(--cs-a), var(--cs-b)); color: var(--media-texte); }
+.cs-vignette img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.cs-ronde { border-radius: var(--rayon-pilule); }
+.cs-grande { inline-size: 96px; block-size: 96px; border-radius: var(--rayon-groupe); font-size: 40px; justify-self: center; margin: 8px auto; }
+
+.cs-identite { display: flex; align-items: center; gap: 12px; }
+.cs-identite > span:nth-child(2) { flex: 1; min-inline-size: 0; display: grid; }
+.console-fenetre .cs-identite h2 { margin: 0; color: var(--vm-texte); font-size: 19px; }
+.cs-score { font-size: 24px; font-variant-numeric: tabular-nums; text-align: end; display: grid; }
+
+.cs-etat { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-block-size: 44px; padding: 6px 14px; border: 0; border-radius: var(--rayon-commande); background: var(--vm-surface); font-size: 14px; text-align: start; }
+.console-fenetre .cs-etat b { color: var(--accent); white-space: nowrap; }
+.console-fenetre .cs-etat[data-ton='attention'] { color: var(--vm-attention); box-shadow: inset 0 0 0 1px currentColor; }
+
+.cs-liste, .cs-jeux { margin: 0; padding: 0; list-style: none; }
+.cs-liste li + li { border-block-start: 1px solid var(--vm-filet); }
+.cs-ligne { display: flex; align-items: center; gap: 12px; inline-size: 100%; min-block-size: 56px; padding: 6px 0; border: 0; background: none; text-align: start; }
+.cs-ligne > span:nth-child(2) { flex: 1; min-inline-size: 0; display: grid; gap: 2px; }
+.cs-ligne > b { color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cs-jeux { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cs-jeu { inline-size: 100%; block-size: 100%; }
+.cs-jeu .cs-vignette { inline-size: 100%; block-size: auto; aspect-ratio: 1; font-size: 40px; }
+
+.cs-anneau { position: relative; display: grid; place-items: center; flex: none; inline-size: 96px; block-size: 96px; justify-self: center; margin-inline: auto; text-align: center; line-height: 1.1; }
+.cs-anneau svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; rotate: -90deg; fill: none; stroke-width: 3.6; }
+.cs-anneau > span { display: grid; }
+.cs-anneau b { font-size: 19px; font-variant-numeric: tabular-nums; }
+.cs-anneau small { font-size: 11px !important; }
+.cs-fond-anneau { stroke: var(--vm-relief); }
+.cs-arc { stroke: var(--accent); }
+.cs-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.cs-secondaire { min-block-size: 48px; padding-inline: 20px; border: 1.5px solid var(--accent); border-radius: var(--rayon-pilule); background: transparent; display: inline-flex; align-items: center; text-decoration: none; font-weight: 600; }
+.console-fenetre .cs-secondaire { color: var(--accent); }
+.console-fenetre .vm-fiche header button { inline-size: auto; padding-inline: 16px; border-radius: var(--rayon-pilule); font-size: 16px; font-weight: 600; color: var(--accent); }
+
+/* Fiche en verre ; transparence réduite : les jetons la rendent opaque. */
+.console-fenetre .vm-fiche { background: var(--commande-verre); -webkit-backdrop-filter: var(--verre-surface); backdrop-filter: var(--verre-surface); }
+
+@container machine (max-width: 640px) {
+  .console-fenetre .vm-corps { padding-block-start: 4px; }
+  .cs-duo { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .cs-duo > div { gap: 8px; }
+  .cs-affiche { min-block-size: 132px; padding: 14px; }
+  .cs-affiche strong { font-size: calc(24px * var(--echelle-titres, .92)); }
+  .cs-accueil .cs-resume { display: none; }
+  .cs-ligne { min-block-size: 48px; padding: 4px 0; }
+  .cs-jeux { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .cs-jeu { grid-template-columns: 64px minmax(0, 1fr); column-gap: 12px; align-items: center; }
+  .cs-jeu .cs-vignette { inline-size: 64px; grid-row: span 3; font-size: 24px; }
+  .cs-jeu > :not(.cs-vignette) { grid-column: 2; }
+}
+@media (forced-colors: active) { .cs-arc { stroke: Highlight; } .cs-ligne, .cs-etat, .cs-affiche { border: 1px solid ButtonText; } }
