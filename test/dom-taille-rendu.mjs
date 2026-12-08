@@ -57,15 +57,19 @@ try {
       n.click();
       return true;
     }, id);
-    if (!ouvert) continue;
+    assert.ok(ouvert, `l'écran « ${id} » ne s'ouvre pas : il échapperait au garde-fou`);
     await p.waitForTimeout(1500);
     mesures[id === 'reglages' ? 'reglages' : 'app:' + id] = await p.evaluate(mesurer);
   }
 } finally {
-  await nav.close();
-  await app.arreterModules?.();
-  await new Promise((ok) => app.admin.close(ok));
-  await rm(donnees, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  try {
+    await nav.close();
+    await app.arreterModules?.();
+  } finally {
+    try { await new Promise((ok) => app.admin.close(ok)); } finally {
+      await rm(donnees, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  }
 }
 
 const ecrire = process.env.DOM_ECRIRE_PLAFONDS === '1';

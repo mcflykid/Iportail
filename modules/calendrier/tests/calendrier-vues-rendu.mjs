@@ -261,6 +261,28 @@ try {
     assert.ok(m.bas <= m.grilleBas + .5, `${ou} : marqueur non coupé par le bas de la grille`);
     await page.close();
   }
+  // Le mini-calendrier n'existe que dans la feuille des calendriers : construit à son ouverture sur le mois affiché, vidé à sa fermeture.
+  for (const theme of ['clair', 'sombre']) {
+    const page = await navigateur.newPage({ viewport: { width: 1180, height: 820 }, colorScheme: theme === 'sombre' ? 'dark' : 'light' });
+    await page.goto(`${origine}?theme=${theme}&donnees=chargees&maintenant=2026-12-01`);
+    const fenetre = page.locator('.cal-fenetre');
+    await fenetre.waitFor({ state: 'visible' });
+    await fenetre.getByRole('button', { name: 'Mois', exact: true }).click();
+    assert.equal(await page.locator('.cal-mini > *').count(), 0, `${theme} : pas de mini-calendrier tant que la feuille est fermée`);
+    await fenetre.locator('.cal-navigation button[aria-label^="Période suivante"]').click();
+    const mois = (await fenetre.locator('.cal-periode').textContent()).trim().split(/\s+/)[0].toLowerCase();
+    const ouvrir = fenetre.getByRole('button', { name: 'Calendriers et filtres' });
+    await ouvrir.click();
+    const feuille = page.locator('dialog.cal-detail[open]');
+    await feuille.waitFor();
+    assert.match(await feuille.locator('.cal-mini strong').textContent(), new RegExp(mois, 'i'), `${theme} : le mini-calendrier suit le mois affiché`);
+    assert.equal(await feuille.locator('.cal-mini .cal-jour').count(), 42, `${theme} : mini-calendrier complet`);
+    await page.keyboard.press('Escape');
+    await feuille.waitFor({ state: 'detached' }).catch(() => {});
+    assert.equal(await page.locator('.cal-mini > *').count(), 0, `${theme} : mini-calendrier vidé à la fermeture`);
+    assert.ok(await ouvrir.evaluate((n) => n === document.activeElement), `${theme} : le focus revient au bouton des calendriers`);
+    await page.close();
+  }
   console.log('Calendrier : six semaines pleines (mois de 6, 5 et 4 semaines) et pastille du jour ronde et centrée dans Jour, Semaine, Mois et Année.');
 } finally {
   try { await navigateur?.close(); }
