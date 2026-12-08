@@ -103,6 +103,8 @@ test('historique, observation manquante et alertes persistantes sur panne, retou
   finally { db.close(); }
 });
 
+const sansHistorique = ({ incidents, maintenance, ...fiche }) => fiche;
+
 test('la fiche distingue les quatre causes et garde le dernier succès après la purge', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'portail-fiche-service-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -121,11 +123,11 @@ test('la fiche distingue les quatre causes et garde le dernier succès après la
   const historiqueSeul = new DatabaseSync(fichier);
   try { historiqueSeul.exec('DROP TABLE suivi_services_fiches'); }
   finally { historiqueSeul.close(); }
-  assert.deepEqual(suivi().lireFiche('plex'), { id: 'plex', nom: 'Plex', etat: 'ok', date, dernierSucces: succes });
+  assert.deepEqual(sansHistorique(suivi().lireFiche('plex')), { id: 'plex', nom: 'Plex', etat: 'ok', date, dernierSucces: succes });
   date += PAS_SERVICES;
   statut = 403;
   await suivi().relever();
-  assert.deepEqual(suivi().lireFiche('plex'), { id: 'plex', nom: 'Plex', etat: 'refuse', date, dernierSucces: succes });
+  assert.deepEqual(sansHistorique(suivi().lireFiche('plex')), { id: 'plex', nom: 'Plex', etat: 'refuse', date, dernierSucces: succes });
   date += PAS_SERVICES;
   statut = 0;
   await suivi().relever();
@@ -134,7 +136,7 @@ test('la fiche distingue les quatre causes et garde le dernier succès après la
   assert.equal(suivi().lireFiche('plex').etat, 'perime');
   date += 8 * 86_400_000;
   await suivi().relever();
-  assert.deepEqual(suivi().lireFiche('plex'), { id: 'plex', nom: 'Plex', etat: 'injoignable', date, dernierSucces: succes });
+  assert.deepEqual(sansHistorique(suivi().lireFiche('plex')), { id: 'plex', nom: 'Plex', etat: 'injoignable', date, dernierSucces: succes });
 });
 
 test('sauvegardes : date locale, succès DSM et copie du portail sans consulter une ancienne adresse HA', async (t) => {

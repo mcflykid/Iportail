@@ -13,6 +13,9 @@ const JOUR = 24 * HEURE;
 const SEMAINE = 7 * JOUR;
 const DERNIERE_LECTURE = 30 * JOUR;
 const RELEVE_SAUVEGARDES = HEURE;
+const MAX_INCIDENTS_PAR_SERVICE = 50;  // borne de stockage ; la fiche n'en affiche que les plus récents
+const INCIDENTS_AFFICHES = 10;
+export const MAX_MAINTENANCE_MINUTES = 24 * 60;
 const ETATS_MESURES = new Set(['ok', 'injoignable', 'refuse', 'non-configure']);
 const donneesVides = () => ({ services: [], sauvegardes: [] });
 const creneau = (date, pas) => Math.floor(date / pas) * pas;
@@ -44,6 +47,9 @@ function avecBase(fichier, action) {
       ) STRICT;
       CREATE INDEX IF NOT EXISTS suivi_services_incident_actif
         ON suivi_services_incidents(service, cle, id DESC) WHERE resolution IS NULL;
+      CREATE TABLE IF NOT EXISTS suivi_services_maintenances (
+        service TEXT PRIMARY KEY, debut INTEGER NOT NULL, jusqua INTEGER NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS suivi_sauvegardes_alertes (source TEXT PRIMARY KEY) STRICT;
       CREATE TABLE IF NOT EXISTS suivi_sauvegardes (
         source TEXT NOT NULL, id TEXT NOT NULL, date INTEGER NOT NULL, observe INTEGER NOT NULL,
@@ -220,18 +226,25 @@ export function creerSuiviServices({ fichier, sondes, lireSauvegardes, horloge =
     ]);
     avecBase(fichier, (db) => {
       const centre = creerCentreNotifications(db);
+      // Un service en maintenance ne produit ni bannière, ni salon Discord ; l'entrée du centre est conservée, masquée.
+      const enMaintenance = db.prepare('SELECT 1 FROM suivi_services_maintenances WHERE service=? AND jusqua>?');
       const notifier = (type, variante, incident) => {
+        const silence = type.startsWith('service-') && Boolean(enMaintenance.get(type.slice('service-'.length), maintenant));
         const gravite = graviteNotification(type, variante);
         const choix = choixNotification(reglages(), type, {}, { gravite, date: maintenant });
         const evenement = { type, variante, gravite, date: maintenant, banniere: choix.banniere };
-        centre.ajouter({ ...evenement, incident, masquee: !entreeAuCentre(choix) });
-        noterDiscord?.(db, evenement);
+        centre.ajouter({ ...evenement, incident, masquee: silence || !entreeAuCentre(choix) });
+        if (!silence) noterDiscord?.(db, evenement);
       };
       transaction(db, () => {
         if (aRelever && dernierCreneau(db, 'services') < date) {
           for (const releve of releves) releverService(db, releve, date, notifier);
           db.prepare('DELETE FROM suivi_services_releves WHERE date <= ?').run(date - SEMAINE);
           db.prepare('DELETE FROM suivi_services_incidents WHERE date <= ?').run(date - DERNIERE_LECTURE);
+          db.prepare(`DELETE FROM suivi_services_incidents WHERE id IN (SELECT id FROM (
+            SELECT id, ROW_NUMBER() OVER (PARTITION BY service ORDER BY id DESC) rang FROM suivi_services_incidents) WHERE rang > ?)`)
+            .run(MAX_INCIDENTS_PAR_SERVICE);
+          db.prepare('DELETE FROM suivi_services_maintenances WHERE jusqua <= ?').run(maintenant);
           marquerCreneau(db, 'services', date);
         }
         if (aVerifier && dernierCreneau(db, 'sauvegardes') < dateSauvegardes) {
@@ -259,6 +272,18 @@ export function creerSuiviServices({ fichier, sondes, lireSauvegardes, horloge =
         return incident ? { ...incident } : null;
       } finally { db.close(); }
     },
+    // Pose la maintenance d'un service configuré pour une durée bornée (elle expire seule). Renvoie sa fin, ou null si refusée.
+    mettreEnMaintenance(id, minutes) {
+      if (!actif || !Number.isInteger(minutes) || minutes < 1 || minutes > MAX_MAINTENANCE_MINUTES) return null;
+      if (!Object.hasOwn(SERVICES_SUIVIS, id) || !sondes().some((s) => s.id === id)) return null;
+      const debut = horloge(), jusqua = debut + minutes * 60_000;
+      avecBase(fichier, (db) => db.prepare('INSERT OR REPLACE INTO suivi_services_maintenances VALUES (?, ?, ?)').run(id, debut, jusqua));
+      return { debut, jusqua };
+    },
+    leverMaintenance(id) {
+      if (!actif || !Object.hasOwn(SERVICES_SUIVIS, id) || !existsSync(fichier)) return false;
+      return avecBase(fichier, (db) => db.prepare('DELETE FROM suivi_services_maintenances WHERE service=?').run(id).changes > 0);
+    },
     lireFiche(id) {
       if (id === 'homeassistant' || !Object.hasOwn(SERVICES_SUIVIS, id)) return null;
       const fiche = { id, nom: SERVICES_SUIVIS[id], etat: 'non-configure', date: null, dernierSucces: null };
@@ -280,6 +305,12 @@ export function creerSuiviServices({ fichier, sondes, lireSauvegardes, horloge =
           if (releve) recente = { date: releve.date, etat: releve.ok ? 'ok' : 'injoignable',
             dernierSucces: dernierSucces(db, id, sonde.cle, maintenant) };
         }
+        fiche.maintenance = table.get('suivi_services_maintenances')
+          ? db.prepare('SELECT debut, jusqua FROM suivi_services_maintenances WHERE service=? AND jusqua>?').get(id, maintenant) ?? null : null;
+        if (fiche.maintenance) fiche.maintenance = { ...fiche.maintenance };
+        fiche.incidents = table.get('suivi_services_incidents')
+          ? db.prepare(`SELECT debut, date, resolution FROM suivi_services_incidents WHERE service=? AND cle=? AND date>?
+            ORDER BY id DESC LIMIT ?`).all(id, sonde.cle, maintenant - DERNIERE_LECTURE, INCIDENTS_AFFICHES).map((i) => ({ ...i })) : [];
         if (!recente) return fiche;
         const etat = maintenant - recente.date < 2 * PAS_SERVICES && ETATS_MESURES.has(recente.etat) ? recente.etat : 'perime';
         return { ...fiche, date: recente.date, dernierSucces: recente.dernierSucces, etat };

@@ -21,6 +21,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, unlink
 import { lstat, opendir, statfs } from 'node:fs/promises';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { idMaintenance, repondreMaintenance } from './supervision/routes-maintenance.js';
 import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts, surFermetureReponse } from './securite.js';
 import { bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from './securite.js';
 import { creerStatique, empreinteDossiers } from './statique.js';
@@ -1002,7 +1003,7 @@ export function creerApplication(opts = {}) {
     const routeHomekit = /^\/admin\/api\/prive\/maison\/homekit(?:\/([a-z][a-z0-9_]{0,23})(?:\/(appairer|revoquer))?)?$/.exec(chemin);
     const routeDecouverte = /^\/admin\/api\/prive\/decouverte-conteneurs(?:\/(accepter|refuser|reinitialiser))?$/.exec(chemin);
     const appairage = /^\/admin\/api\/prive\/(?:(?:freebox|xbox)\/autoriser|hue\/appairer)$/.test(chemin);
-    if (ecriture && (actualitesSensible || actionCoffre || routeHomekit || appairage || routeDecouverte ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
+    if (ecriture && (actualitesSensible || actionCoffre || routeHomekit || appairage || idMaintenance(chemin) || routeDecouverte ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
     if (sansAuth && !connexionLocale(req)) return repondreErreur(res, 403);
     const ouvert = accesLocalSansMotDePasse(req, ecriture);
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
@@ -1384,6 +1385,7 @@ export function creerApplication(opts = {}) {
       const cookies = modeLocalPermis(req, true) ? [effacer, 'nexus_visiteur_local=1; Path=/; HttpOnly; SameSite=Strict'] : effacer;
       return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store', 'Set-Cookie': cookies });
     }
+    if (idMaintenance(chemin)) return repondreMaintenance(req, res, idMaintenance(chemin), suiviServices);
     const ficheService = /^\/admin\/api\/prive\/services-supervises\/([a-z][a-z0-9-]{0,39})$/.exec(chemin)?.[1];
     if (chemin === '/admin/api/prive/services-supervises' || ficheService) {
       if (req.method !== 'GET') {
