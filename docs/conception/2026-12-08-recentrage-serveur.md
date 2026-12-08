@@ -1,13 +1,13 @@
 # Recentrage : Iportail, portail de gestion de serveur
 
-Date : 8 décembre 2026. Statut : **plan à valider** (phase 1, aucun code de production).
+Date : 8 décembre 2026. Statut : **plan validé** le 8 décembre 2026, décisions en section 6 (phase 1, aucun code de production).
 
 ## Le principe validé
 
-Iportail devient d’abord un **portail de gestion de serveur** : il donne le plus d’informations possible sur la machine, avec un visuel iOS.
+Iportail devient d’abord un **portail de gestion de serveur** : il donne le plus d’informations possible sur la machine, avec un visuel iOS. Le serveur géré est **la machine qui héberge Iportail** ; un NAS séparé (Synology) reste une intégration de stockage, hors du cœur.
 
 - **Le cœur** est installé et actif par défaut : état du serveur, conteneurs (lecture seule), services et pannes, disques et SMART, alertes et notifications, accueil et Réglages.
-- **Tout le reste** devient une app optionnelle du catalogue. Ces apps sont désactivées sur une nouvelle installation. Une installation existante garde ses apps.
+- **Tout le reste** devient une app optionnelle du catalogue. Ces apps sont désactivées sur une nouvelle installation, sauf Météo et Horloge, actives par défaut mais désactivables. Une installation existante garde ses apps.
 - **Les widgets système** (processeur, mémoire, température, réseau) deviennent les widgets vedettes. Les anciens refus « Réseau domestique », « Serveur » et « Températures des équipements » sont levés.
 - **Les données fictives** ne s’affichent que dans un mode démo explicite.
 - Un assistant de premier lancement viendra ensuite (hors de ce plan, voir la dernière étape).
@@ -29,14 +29,14 @@ Les modules sont les 17 dossiers de `modules/` et les 2 paquets de `distribution
 | `serveur` | privée | non | **cœur** | Serveur (mesures), Disques | Supervision du socle, recherche « Service », SMART (#753, en cours) |
 | `notifications` | privée | non | **cœur** | — | Centre de notifications du socle, règles d’alerte |
 | `appstore` | privée | non (toujours gardé actif) | **cœur** | — | Seule porte d’entrée vers les apps optionnelles |
-| `synology` | privée | non | optionnel, **proposé** pour les NAS | Synology (disques, santé) | Sources `server/supervision/synology.js`, `sauvegardes-synology.js` ; compte DSM dans le coffre |
+| `synology` | privée | non | optionnel (stockage séparé, décision 1) | Synology (disques, santé) | Sources `server/supervision/synology.js`, `sauvegardes-synology.js` ; compte DSM dans le coffre |
 | `freebox` | privée | non | optionnel | Freebox (débit, appareils) | `server/supervision/freebox.js`, `inventaire-reseau.js`, widget `prive-stats-freebox` |
 | `airvpn` | privée | non | optionnel | — | Gluetun, clé API ; mesure `vpn` des notifications |
 | `actualites` | publique | **oui** | optionnel | Actualités (aperçu) | `server/actualites/`, `server/prive/actualites-coffre.js`, recherche « Article », page visiteur |
 | `calendrier` | publique | **oui** | optionnel | Calendrier | Sources médias (`server/medias/`, Sonarr, Radarr) |
 | `fichiers` | privée | **oui** | optionnel | — | `server/prive/fichiers.js`, `fichiers-coffre.js`, liens de partage (`web/public/partage.*`) |
-| `meteo` | publique | **oui** | optionnel (voir décision 2) | Météo, Vigilance | `server/meteo.js`, `server/supervision/vigilance.js`, page visiteur |
-| `horloge` | publique | non | optionnel (voir décision 2) | Horloge | Seul widget de `data/disposition.defaut.json` |
+| `meteo` | publique | **oui** | optionnel, **actif par défaut** (décision 2) | Météo, Vigilance | `server/meteo.js`, `server/supervision/vigilance.js`, page visiteur |
+| `horloge` | publique | non | optionnel, **actif par défaut** (décision 2) | Horloge | Seul widget de `data/disposition.defaut.json` |
 | `maison` | privée | non | optionnel | Énergie, Lumières | Enedis, lampes (`aidot.js`, `lampes.js`), widgets `prive-consommation`, `prive-lumieres`, `prive-activite` |
 | `atelier3d` | privée | non | optionnel | Atelier 3D | Python embarqué, coffre (`coffre-compte-atelier3d.js`, `coffre-filaments.js`, `coffre-materiel-atelier3d.js`), statistiques d’impression |
 | `musique` | publique | non | optionnel | — | `server/medias/plex.js`, jeton Plex dans le coffre |
@@ -72,7 +72,7 @@ Relecture de chaque app face à ses widgets (code des dossiers `portail/` et typ
 | App | Widget manquant | Remarque |
 | --- | --- | --- |
 | Notifications (**cœur**) | « Alertes en cours » : nombre d’alertes non lues et la plus récente | Aucun type de widget n’existe pour les alertes. Priorité, car les alertes font partie du cœur. |
-| AirVPN | État du tunnel | Le widget VPN a été retiré le 24 novembre 2026 à la demande du propriétaire : ne le recréer que sur son accord (décision 5). |
+| AirVPN | État du tunnel | Le widget VPN a été retiré le 24 novembre 2026 à la demande du propriétaire : ne le recréer que sur son accord (question ouverte, lot L6). |
 | Musique | « En cours d’écoute » | Facultatif : le widget Plex « lectures » couvre déjà en partie. |
 | Fichiers | Liens de partage actifs, espace libre du dossier | Facultatif, faible priorité. |
 
@@ -88,15 +88,16 @@ Le mécanisme existe déjà (#645, `lireEtatCatalogue` dans `server/prive/catalo
 Le recentrage revient donc surtout à **changer les manifestes** :
 
 - retirer `indispensable` de `actualites`, `calendrier`, `fichiers`, `meteo` ;
-- ajouter `indispensable: true` à `serveur` et `notifications` (et à `appstore`, pour remplacer le cas particulier codé en dur).
+- ajouter `indispensable: true` à `serveur` et `notifications` (et à `appstore`, pour remplacer le cas particulier codé en dur) ;
+- ajouter un nouveau booléen facultatif **`actifParDefaut: true`** à `meteo` et `horloge` : l’initialisation d’un volume neuf ne les met pas dans `desactives`, mais l’utilisateur peut les désactiver. Un champ invalide est ignoré, comme les autres champs du catalogue.
 
 Effet sur une installation existante : les quatre apps restent actives, elles deviennent seulement désactivables. Serveur et Notifications, s’ils étaient désactivés, sont réactivés au prochain démarrage (la règle « indispensable » doit alors primer sur `desactives`, sauf `MODULES_DESACTIVES`). Le test `test/catalogue-apps.test.js` (liste des apps indispensables) est à mettre à jour.
 
 Écarts à traiter :
 
 1. Une installation qui n’a **que** `.env` et un coffre vide est vue comme neuve : c’est voulu.
-2. La page visiteur dépend aujourd’hui de Météo, Horloge, Actualités et Calendrier. Sur une installation neuve, elle sera presque vide. Il faut un état vide clair (« Rien à montrer aux visiteurs pour l’instant ») et un lien vers l’App Store pour l’administrateur.
-3. Le conteneur `public` séparé ne lit pas le catalogue (limite connue). Il continue à servir les modules publics présents dans l’image. À documenter ou à aligner (décision 4).
+2. La page visiteur dépend aujourd’hui de Météo, Horloge, Actualités et Calendrier. Avec Météo et Horloge actives par défaut, elle n’est pas vide sur une installation neuve. Il faut quand même un état vide clair si l’administrateur les désactive.
+3. **Un seul conteneur** (décision 4). Le mode recommandé et documenté devient `ROLE=unique` : accueil et administration sur la même écoute, catalogue respecté. `ROLE=tout` reste réservé aux essais locaux (deux écoutes) ; `ROLE=public`/`prive` séparés ne sont plus présentés comme une installation conseillée, et leur limite (le rôle public ne lit pas le catalogue) reste notée.
 
 ## 3. Le mode démo
 
@@ -127,10 +128,24 @@ Côté navigateur, le badge « Démonstration » existe dans `web/public/widgets
 
 ### Réserver les fictions à un mode démo explicite
 
-- Un seul interrupteur côté serveur : **mode démo = essai local** (`DEV=1`, hors production, boucle locale), comme `server/supervision/demo.js` aujourd’hui. Une option visible plus tard (décision 3) pourra s’y ajouter, jamais en rôle public.
+- Un seul interrupteur côté serveur : **mode démo = essai local** (`DEV=1`, hors production, boucle locale), comme `server/supervision/demo.js` aujourd’hui. Aucun interrupteur dans Réglages (décision 3) ; le mode démo fait partie du mode développeur ci-dessous.
 - Hors mode démo, une source non raccordée répond **`{ etat: 'non_configuree' }`** (ou 503 avec `X-Source-Non-Configuree: <source>`), sans aucune donnée inventée. On généralise ce que fait déjà Docker.
 - Les fonctions `demo…` restent dans le code pour l’essai local, les aperçus de la galerie et les tests ; un test de garde vérifie qu’aucune réponse de production ne contient `demo: true`.
 - Les notifications ignorent déjà les données de démonstration : rien à changer.
+
+### Mode développeur caché (décision 3)
+
+Idée du propriétaire : un mode caché qui apporte des outils à toute IA qui développe Iportail. Cadre proposé :
+
+- **Qui y accède.** Uniquement quand `modeEssai` est vrai : `DEV=1`, image non signée production, rôle `prive` ou `tout`, requête venue de la boucle locale (même règle que `essaiLocal` dans `server/index.js`). Ailleurs, les routes répondent 404 et rien n’apparaît dans l’interface. Un test de garde le vérifie avec et sans session, et en rôle public.
+- **Lecture seule par défaut.** Les outils lisent ; les rares écritures (bascule d’un état simulé) ne touchent qu’au navigateur ou à la mémoire du processus, jamais au volume ni au coffre.
+- **Contenu, par ordre d’utilité pour un agent :**
+  1. le **mode démo** : données fictives de toutes les sources, badge « Démonstration » visible ;
+  2. un **simulateur d’états** : forcer un widget en « à configurer », « en panne », « en préparation », « démo » pour vérifier ses écrans sans matériel ;
+  3. un **état JSON du portail** : modules chargés, état du catalogue, état de chaque source (`ok`, `demo`, `non_configuree`, panne), version et SHA, sans aucun secret ni adresse ;
+  4. un **inventaire des widgets** : chaque type, ses tailles et ses états, pour les captures téléphone, tablette et bureau en clair et sombre ;
+  5. un rappel des **générateurs** (`outils/nouveau/`) et des commandes de vérification (`npm run lint`, suite Node).
+- **Entrée cachée.** Une adresse dédiée (par exemple `/admin/dev/`), sans icône ni entrée dans les menus ; la recherche ⌘K l’ignore.
 
 ### Ce qu’un widget affiche à la place
 
@@ -165,25 +180,40 @@ Chaque étape est une PR, testée en local, poussée une fois. Les étapes 1 à 
 
 | Étape | Contenu | Risque sur une installation existante |
 | --- | --- | --- |
-| **E1. Manifestes du cœur** | `indispensable` retiré de Actualités, Calendrier, Fichiers, Météo ; ajouté à Serveur, Notifications, App Store. « Indispensable » prime sur `desactives` au démarrage. Tests catalogue et retrait par `MODULES_DESACTIVES` mis à jour. | Aucun : les apps actives le restent |
+| **E1. Manifestes du cœur** | `indispensable` retiré de Actualités, Calendrier, Fichiers, Météo ; ajouté à Serveur, Notifications, App Store ; nouveau champ `actifParDefaut` pour Météo et Horloge, lu à l’initialisation. « Indispensable » prime sur `desactives` au démarrage. Tests catalogue et retrait par `MODULES_DESACTIVES` mis à jour. | Aucun : les apps actives le restent |
 | **E2. Fin des fictions en production** | Sources : `non_configuree` hors essai local, source par source (Docker sert de modèle). Test de garde « aucun `demo: true` hors essai local ». S’aligne sur #802 (Plex, Kavita, Sorties). | Les widgets non reliés passent de « faux chiffres » à « À configurer » |
 | **E3. État vide commun** | Composant partagé « À configurer » (texte, lien, petit format), branché sur tous les widgets et les apps ; libellés relus pour un débutant. | Visuel seulement |
 | **E4. Galerie selon les intégrations actives** | La galerie propose les widgets d’une intégration active, qu’elle ait une app ou non ; ceux d’une intégration désactivée ne sont plus proposés, ceux déjà posés restent (règle actuelle). Les widgets système sont mis en tête comme vedettes. | Aucun retrait de widget posé |
 | **E5. Widgets vedettes** | Levée des refus : `prive-reseau`, `prive-serveur`, `prive-stats-equipements` ne sont plus supprimés à la lecture de la disposition (`server/disposition.js`) et reviennent dans la galerie. Disposition par défaut d’une nouvelle installation : CPU, mémoire, température, réseau, disques, conteneurs (au lieu de la seule horloge). | Aucun : la disposition existante n’est pas modifiée |
 | **E5b. Widget « Alertes en cours »** | Nouveau widget du cœur pour l’app Notifications (non lues, plus récente, lien vers l’app). | Aucun |
-| **E5c. Apps qui répètent leur widget** | Selon la décision 5 : Apple TV, Imprimante et Météo deviennent « widget seul » (module sans `portail/`). Les raccourcis existants vers ces apps sont retirés de la disposition par une migration ; les widgets restent. | Raccourcis retirés, widgets gardés |
-| **E6. Page visiteur vide** | État vide clair quand aucun module public n’est actif ; lien App Store pour l’administrateur. Documenter le conteneur `public`. | Aucun |
+| **E5c. Apps qui répètent leur widget** | Si le propriétaire l’accepte (question ouverte) : Apple TV, Imprimante et Météo deviennent « widget seul » (module sans `portail/`). Les raccourcis existants vers ces apps sont retirés de la disposition par une migration ; les widgets restent. | Raccourcis retirés, widgets gardés |
+| **E6. Un seul conteneur et page visiteur** | `ROLE=unique` présenté comme l’installation conseillée (`docs/installation.md`, exemples Compose) ; état vide clair de la page visiteur si aucun module public n’est actif. | Aucun : les variables existantes restent acceptées |
 | **E7. Documentation** | `docs/catalogue-apps.md`, `docs/installation.md`, README : le cœur, les apps optionnelles, le mode démo. | — |
+| **E9. Mode développeur caché** | Routes et page réservées à `modeEssai` en boucle locale, refus testés ; simulateur d’états et état JSON. Le mode démo de E2 s’y rattache. | Aucun : absent en production |
 | **E8. Assistant de premier lancement** | Plus tard, sur un plan à part : compte, lecture Docker, choix des apps, première disposition. | — |
 
 Hors plan : mémoire « Widgets refusés » à mettre à jour côté pilote (levée des refus).
 
-## 6. Décisions pour le propriétaire
+### Livraisons
 
-1. **Synology dans le cœur ?** Pour un serveur Synology, ses disques et sa santé sont centraux. Proposition : optionnel, mais proposé en premier dans l’App Store.
-2. **Météo et Horloge.** Sur une nouvelle installation, faut-il les garder actives (page visiteur non vide) ou les rendre optionnelles comme le reste ? Proposition : optionnelles, la page visiteur affiche un message clair.
-3. **Mode démo visible ?** Seulement pour l’essai sur le Mac (proposition), ou aussi un interrupteur « Mode démo » dans Réglages pour montrer le portail à quelqu’un ?
-4. **Conteneur visiteur séparé.** Il ne lit pas les choix du catalogue. Le laisser ainsi (documenté) ou le relier au catalogue ?
-5. **Apps en double avec leur widget.** Apple TV, Imprimante et Météo n’apportent rien de plus que leur widget. Peut-on les supprimer et garder seulement le widget ? Et AirVPN, qui n’a plus de widget depuis votre retrait du 24 novembre : faut-il en recréer un ?
+Les étapes sont regroupées en lots livrables (une branche, une PR, un push chacun), dans cet ordre :
 
-Question reportée (pas urgente) : un bouton « Revenir au cœur seulement » dans l’App Store pour une installation existante.
+| Lot | Étapes | Dépend de | Pourquoi dans cet ordre |
+| --- | --- | --- | --- |
+| **L1. Cœur par défaut** | E1 | — | Petit, sans risque pour l’installation existante ; fixe ce qu’une installation neuve contient. **À lancer en premier.** |
+| **L2. Plus de fausses données** | E2 + E3 | L1 conseillé, #802 fusionnée | Le plus visible pour un débutant : chaque widget dit vrai ou dit quoi configurer. |
+| **L3. Mode développeur** | E9 | L2 | Reprend les fictions retirées de la production dans un cadre réservé au poste de dev. |
+| **L4. Accueil serveur** | E4 + E5 + E5b | L1 | Galerie par intégration, widgets vedettes, levée des refus, widget « Alertes en cours », disposition par défaut. |
+| **L5. Un conteneur et visiteur** | E6 + E7 | L1 | Documentation et état vide visiteur. |
+| **L6. Apps en double** | E5c | réponse du propriétaire | Seulement après sa réponse sur Apple TV, Imprimante, Météo et AirVPN. |
+| **L7. Assistant** | E8 | L1 à L5 | Plan séparé. |
+
+## 6. Décisions du propriétaire (8 décembre 2026)
+
+1. **Synology hors du cœur.** Le cœur est la machine qui héberge Iportail ; le NAS Synology est un stockage séparé, intégration optionnelle.
+2. **Météo et Horloge actives par défaut** sur une nouvelle installation, désactivables.
+3. **Mode démo réservé aux essais**, rangé dans un **mode développeur caché** pour le poste de dev en boucle locale, avec des outils pour les agents.
+4. **Un seul conteneur.** Le propriétaire a cité `ROLE=tout` ; dans le code, `tout` sert aux essais locaux avec deux écoutes, et le mode « un seul conteneur » de production est `ROLE=unique`. Le plan retient `ROLE=unique` (à confirmer d’un mot).
+5. **Pas de bouton « Revenir au cœur seulement ».**
+
+Question encore ouverte : la réponse 5 portait sur le bouton. Reste à trancher : **Apple TV, Imprimante et Météo n’apportent rien de plus que leur widget. Peut-on supprimer ces apps et garder seulement le widget ? Faut-il recréer un widget AirVPN ?** (lot L6).
