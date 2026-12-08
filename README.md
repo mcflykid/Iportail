@@ -81,7 +81,7 @@ L’état des conteneurs fonctionne dès l’installation, sans réglage. La soc
 Les options avancées sont facultatives et s’ajoutent sans modifier `compose.yaml` : téléchargez les fichiers complémentaires de la version, copiez `iportail.env.exemple` en `.env`, renseignez la ligne de l’option voulue, puis relancez `docker compose up -d`.
 
 ```sh
-for f in compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.fichiers.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
+for f in compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.fichiers.yaml compose.homekit.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
 cp iportail.env.exemple .env
 ```
 
@@ -91,6 +91,7 @@ cp iportail.env.exemple .env
 | Réseau Docker existant | `IPORTAIL_RESEAU_MEDIA` | [Réseau média](docs/installation.md#réinstaller-avec-un-réseau-média-existant) |
 | Mesures de l’hôte Linux | `IPORTAIL_MESURES_HOTE=1` | [Mesures de l’hôte](docs/installation.md#lire-les-mesures-de-lhôte-linux) |
 | Dossier partagé de Fichiers | `IPORTAIL_DOSSIER_FICHIERS` | [App Fichiers](docs/installation.md#raccorder-le-dossier-de-lapp-fichiers) |
+| Caméras dans Apple Maison (HomeKit) | `IPORTAIL_HOMEKIT_ADRESSE` | [Apple Maison](docs/apple-maison.md#réseau-macvlan) |
 
 ## Versions et canaux
 

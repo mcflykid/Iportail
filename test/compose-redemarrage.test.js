@@ -16,7 +16,8 @@ const servicesDe = (texte) => {
 };
 
 test('les fichiers d’options sont tous couverts, dont le service proxy du domaine', () => {
-  assert.ok(FICHIERS.length >= 6);
+  assert.ok(FICHIERS.length >= 7);
+  assert.ok(FICHIERS.includes('deploiement/options/compose.homekit.yaml'));
   const domaine = servicesDe(readFileSync(new URL('../deploiement/options/compose.domaine.yaml', import.meta.url), 'utf8'));
   assert.ok(domaine.proxy);
 });

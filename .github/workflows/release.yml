@@ -133,6 +133,7 @@ jobs:
             "$dossier/compose.yaml" \
             "$dossier/compose.domaine.yaml" \
             "$dossier/compose.fichiers.yaml" \
+            "$dossier/compose.homekit.yaml" \
             "$dossier/compose.reseau-media.yaml" \
             "$dossier/compose.supervision-hote.yaml" \
             "$dossier/iportail.env.exemple" \

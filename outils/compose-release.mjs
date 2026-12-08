@@ -29,7 +29,8 @@ const composePublie = source.replace(IMAGE_PUBLIEE, '    ' + reference);
 // Fichiers complémentaires publiés à plat à côté de compose.yaml : options avancées activées
 // par leur variable dans .env (voir iportail.env.exemple).
 const COMPLEMENTS = ['deploiement/options/compose.domaine.yaml', 'deploiement/options/compose.fichiers.yaml',
-  'deploiement/options/compose.reseau-media.yaml', 'deploiement/options/compose.supervision-hote.yaml', 'iportail.env.exemple'];
+  'deploiement/options/compose.homekit.yaml', 'deploiement/options/compose.reseau-media.yaml',
+  'deploiement/options/compose.supervision-hote.yaml', 'iportail.env.exemple'];
 
 if (dossierSortie) {
   const sortie = resolve(dossierSortie);
