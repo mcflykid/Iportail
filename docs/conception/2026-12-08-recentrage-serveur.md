@@ -1,0 +1,154 @@
+# Recentrage : Iportail, portail de gestion de serveur
+
+Date : 8 décembre 2026. Statut : **plan à valider** (phase 1, aucun code de production).
+
+## Le principe validé
+
+Iportail devient d’abord un **portail de gestion de serveur** : il donne le plus d’informations possible sur la machine, avec un visuel iOS.
+
+- **Le cœur** est installé et actif par défaut : état du serveur, conteneurs (lecture seule), services et pannes, disques et SMART, alertes et notifications, accueil et Réglages.
+- **Tout le reste** devient une app optionnelle du catalogue. Ces apps sont désactivées sur une nouvelle installation. Une installation existante garde ses apps.
+- **Les widgets système** (processeur, mémoire, température, réseau) deviennent les widgets vedettes. Les anciens refus « Réseau domestique », « Serveur » et « Températures des équipements » sont levés.
+- **Les données fictives** ne s’affichent que dans un mode démo explicite.
+- Un assistant de premier lancement viendra ensuite (hors de ce plan, voir la dernière étape).
+
+## 1. Inventaire des modules
+
+Le socle n’est pas un module. Il comprend l’accueil, la bibliothèque, Réglages, la sécurité, le coffre, la lecture Docker (`server/prive/sources/docker.js`, `server/prive/decouverte-conteneurs.js`), la supervision (`server/supervision/` : hôte, services, stockage, échéances, journal) et le centre de notifications (`server/notifications.js`, `server/supervision/centre-notifications.js`). Ces pièces sont toujours chargées.
+
+Les modules sont les 17 dossiers de `modules/` et les 2 paquets de `distribution/`.
+
+| Module | Portée | `indispensable` aujourd’hui | Proposition | Widgets du manifeste | Ce qui en dépend |
+| --- | --- | --- | --- | --- | --- |
+| `serveur` | privée | non | **cœur** | Serveur (mesures), Disques | Supervision du socle, recherche « Service », SMART (#753, en cours) |
+| `notifications` | privée | non | **cœur** | — | Centre de notifications du socle, règles d’alerte |
+| `appstore` | privée | non (toujours gardé actif) | **cœur** | — | Seule porte d’entrée vers les apps optionnelles |
+| `synology` | privée | non | optionnel, **proposé** pour les NAS | Synology (disques, santé) | Sources `server/supervision/synology.js`, `sauvegardes-synology.js` ; compte DSM dans le coffre |
+| `freebox` | privée | non | optionnel | Freebox (débit, appareils) | `server/supervision/freebox.js`, `inventaire-reseau.js`, widget `prive-stats-freebox` |
+| `airvpn` | privée | non | optionnel | — | Gluetun, clé API ; mesure `vpn` des notifications |
+| `actualites` | publique | **oui** | optionnel | Actualités (aperçu) | `server/actualites/`, `server/prive/actualites-coffre.js`, recherche « Article », page visiteur |
+| `calendrier` | publique | **oui** | optionnel | Calendrier | Sources médias (`server/medias/`, Sonarr, Radarr) |
+| `fichiers` | privée | **oui** | optionnel | — | `server/prive/fichiers.js`, `fichiers-coffre.js`, liens de partage (`web/public/partage.*`) |
+| `meteo` | publique | **oui** | optionnel (voir décision 2) | Météo, Vigilance | `server/meteo.js`, `server/supervision/vigilance.js`, page visiteur |
+| `horloge` | publique | non | optionnel (voir décision 2) | Horloge | Seul widget de `data/disposition.defaut.json` |
+| `maison` | privée | non | optionnel | Énergie, Lumières | Enedis, lampes (`aidot.js`, `lampes.js`), widgets `prive-consommation`, `prive-lumieres`, `prive-activite` |
+| `atelier3d` | privée | non | optionnel | Atelier 3D | Python embarqué, coffre (`coffre-compte-atelier3d.js`, `coffre-filaments.js`, `coffre-materiel-atelier3d.js`), statistiques d’impression |
+| `musique` | publique | non | optionnel | — | `server/medias/plex.js`, jeton Plex dans le coffre |
+| `appletv` | privée | non | optionnel | Apple TV | Python embarqué, télécommande (`web/public/telecommande.js`) |
+| `playstation` | privée | non | optionnel | PlayStation | Python embarqué, avatars de démonstration |
+| `xbox` | privée | non | optionnel | Xbox | Compte Xbox |
+| `guide` (distribution) | privée | non | optionnel, non installé | — | Aucun |
+| `hp` (distribution) | privée | non | optionnel, non installé sur un volume neuf | Imprimante HP | Source d’encre partagée (le widget survit au retrait de l’app) |
+
+Remarques :
+
+- Les widgets lisent des sources partagées. Désactiver une app retire son lien, pas forcément le widget de la galerie (`docs/catalogue-apps.md`, « Vocabulaire »). L’étape E4 vérifie et corrige ce point.
+- Les services suivis (Sonarr, Radarr, qBittorrent, Tautulli…) sont des **services** du cœur, pas des apps : ils restent des cartes de supervision.
+
+## 2. « Désactivé par défaut » avec le catalogue existant
+
+Le mécanisme existe déjà (#645, `lireEtatCatalogue` dans `server/prive/catalogue-apps.js`).
+
+- **Nouvelle installation.** Le serveur la reconnaît quand aucun de ces fichiers n’existe : état du catalogue, disposition, authentification, appareils de confiance, mode local, supervision ; et quand le coffre ne contient pas de choix de catalogue. Il écrit alors dans `modules-catalogue.json` la liste `desactives` = tous les modules sauf `appstore` et sauf ceux marqués `indispensable`. Il note la migration `INITIALISATION_APPS` pour ne plus le refaire.
+- **Installation existante.** Rien n’est écrit. Les apps déjà actives le restent, même si leur manifeste perd `indispensable`.
+- **`MODULES_DESACTIVES`** reste prioritaire et l’emporte sur tout.
+- **`indispensable: true`** interdit la désactivation dans le catalogue.
+
+Le recentrage revient donc surtout à **changer les manifestes** :
+
+- retirer `indispensable` de `actualites`, `calendrier`, `fichiers`, `meteo` ;
+- ajouter `indispensable: true` à `serveur` et `notifications` (et à `appstore`, pour remplacer le cas particulier codé en dur).
+
+Effet sur une installation existante : les quatre apps restent actives, elles deviennent seulement désactivables. Serveur et Notifications, s’ils étaient désactivés, sont réactivés au prochain démarrage (la règle « indispensable » doit alors primer sur `desactives`, sauf `MODULES_DESACTIVES`). Le test `test/catalogue-apps.test.js` (liste des apps indispensables) est à mettre à jour.
+
+Écarts à traiter :
+
+1. Une installation qui n’a **que** `.env` et un coffre vide est vue comme neuve : c’est voulu.
+2. La page visiteur dépend aujourd’hui de Météo, Horloge, Actualités et Calendrier. Sur une installation neuve, elle sera presque vide. Il faut un état vide clair (« Rien à montrer aux visiteurs pour l’instant ») et un lien vers l’App Store pour l’administrateur.
+3. Le conteneur `public` séparé ne lit pas le catalogue (limite connue). Il continue à servir les modules publics présents dans l’image. À documenter ou à aligner (décision 4).
+
+## 3. Le mode démo
+
+### Où apparaissent les données fictives aujourd’hui
+
+Il existe deux cas différents.
+
+**A. Essai local seulement (correct).** `server/supervision/demo.js` (courbes processeur, mémoire, réseau, disques, températures, Freebox, équipements) n’est servi que si `essaiLocal(req)` : `DEV=1`, hors production, connexion depuis la boucle locale (`server/index.js`, autour de la route des mesures). Les machines (`lireMachines({ demonstration })`) suivent la même règle.
+
+**B. Toute source non raccordée, même en production (à corriger).** Quand une source n’est pas configurée, le serveur renvoie des données inventées avec `demo: true` :
+
+| Source | Fichier | Données fictives |
+| --- | --- | --- |
+| Conteneurs | `server/prive/sources/index.js` (`DEMO_CONTENEURS`), `docker.js` | Conteneurs « -demo » |
+| Services (Freebox, qBittorrent, Tautulli, infrastructure…) | `server/prive/sources/index.js` (`DEMO_SERVICES`, `DEMO_TELECHARGEMENTS`, `DEMO_LECTURES`), `infrastructure.js`, `freebox.js` | Débits, téléchargements, lectures |
+| Sonarr, Radarr, demandes | `server/prive/sources/services-riches.js` (`demoServiceRiche`) | « Série de démonstration », prénoms fictifs |
+| Serveur, Synology, Freebox (cartes) | `server/prive/sources/serveurs.js` (`demoServeur`) | « Disque de démonstration » |
+| Réseau | `server/prive/sources/reseau-natif.js` (`DEMO_RESEAU`) | « Serveur de démonstration » |
+| Énergie | `server/prive/sources/enedis.js` (`demoEnedis`) | Une année de consommation |
+| Lumières | `server/prive/sources/lumieres.js` (`DEMO_LUMIERES`) | Lampes fictives |
+| Activité | `server/prive/sources/activite-tableaux.js` (`demoActivite`) | Tableaux fictifs |
+| Actualités | `server/prive/sources/actualites.js`, `modules/actualites/serveur/publication.js` | « Journal d’exemple » (aussi en visiteur et dans la recherche) |
+| Plex, Kavita, Sorties (visiteur) | `server/medias/index.js` (`DEMO`), `server/sources/index.js` | Lectures, sorties, disques — **traité par #802 (session visiteur-posters)** |
+| Consoles, Apple TV | `server/prive/sources/index.js` (lignes PlayStation, Xbox, Apple TV), `avatars.js` | « Course de démonstration », avatars |
+| Aperçus du catalogue | `server/prive/boutique.js` | Exemples pour les fiches |
+
+Côté navigateur, le badge « Démonstration » existe dans `web/public/widgets.js`, `app-source.js` et plusieurs apps (`serveur`, `synology`, `maison`, `musique`, `calendrier`, `atelier3d`, consoles, `hp`). Seule la lecture Docker sait déjà dire « non configurée » : en-tête `X-Source-Non-Configuree: docker`, puis message et lien vers le guide (`web/public/dom.js`). La galerie (#685) traite déjà `demo: true` comme « non configurée ».
+
+### Réserver les fictions à un mode démo explicite
+
+- Un seul interrupteur côté serveur : **mode démo = essai local** (`DEV=1`, hors production, boucle locale), comme `server/supervision/demo.js` aujourd’hui. Une option visible plus tard (décision 3) pourra s’y ajouter, jamais en rôle public.
+- Hors mode démo, une source non raccordée répond **`{ etat: 'non_configuree' }`** (ou 503 avec `X-Source-Non-Configuree: <source>`), sans aucune donnée inventée. On généralise ce que fait déjà Docker.
+- Les fonctions `demo…` restent dans le code pour l’essai local, les aperçus de la galerie et les tests ; un test de garde vérifie qu’aucune réponse de production ne contient `demo: true`.
+- Les notifications ignorent déjà les données de démonstration : rien à changer.
+
+### Ce qu’un widget affiche à la place
+
+Un état vide honnête, sur le modèle du message Docker :
+
+- titre du widget inchangé, une icône grise, une phrase courte : « Freebox non reliée », « Aucun conteneur lu », « Aucune actualité suivie » ;
+- un lien d’action : « Configurer » (ouvre le bon panneau de Réglages ou l’app), ou « Voir le guide » ;
+- en petit format, seulement l’icône et « À configurer » ;
+- jamais de chiffres, de courbes ou de noms inventés ; jamais le mot « Démonstration » hors mode démo.
+
+En mode démo, le badge « Démonstration » reste affiché partout, y compris en petit format.
+
+## 4. Comparaison rapide
+
+| | Homepage | Homarr | Dashy |
+| --- | --- | --- | --- |
+| Au premier lancement | Fichiers YAML d’exemple, une page presque vide | Assistant : compte administrateur, import, premier tableau vide | `conf.yml` d’exemple avec quelques liens |
+| Widgets système | Bloc « resources » (CPU, mémoire, disque) dans `widgets.yaml` | Widgets « System » à ajouter en mode édition | Widgets à déclarer dans la configuration |
+| Ajouter le reste | Déclarer un service et son widget dans le YAML, ou étiquettes Docker | Ajouter une intégration (adresse, clé) puis un widget, depuis l’interface | Éditer la configuration (fichier ou éditeur intégré) |
+| Rien de configuré | Le widget affiche une erreur explicite | Le widget demande de choisir une intégration | L’élément est absent ou en erreur |
+| Données d’exemple | Aucune donnée inventée | Aucune donnée inventée | Liens d’exemple, pas de mesures inventées |
+
+Leçons pour Iportail :
+
+- **Aucun des trois n’affiche de mesures inventées** en usage normal. Ils montrent une page vide ou une erreur claire.
+- Tout est livré dans l’image ; « ajouter » veut dire **relier une source**, pas télécharger du code. C’est déjà le modèle de notre catalogue.
+- Homarr est le plus proche de la cible (interface, assistant). Notre avantage : le cœur serveur est utile **sans rien configurer** (hôte, disques, mémoire lus localement).
+
+## 5. Écarts et étapes (petites PR ordonnées)
+
+Chaque étape est une PR, testée en local, poussée une fois. Les étapes 1 à 3 sont indépendantes ; 4 à 6 suivent.
+
+| Étape | Contenu | Risque sur une installation existante |
+| --- | --- | --- |
+| **E1. Manifestes du cœur** | `indispensable` retiré de Actualités, Calendrier, Fichiers, Météo ; ajouté à Serveur, Notifications, App Store. « Indispensable » prime sur `desactives` au démarrage. Tests catalogue et retrait par `MODULES_DESACTIVES` mis à jour. | Aucun : les apps actives le restent |
+| **E2. Fin des fictions en production** | Sources : `non_configuree` hors essai local, source par source (Docker sert de modèle). Test de garde « aucun `demo: true` hors essai local ». S’aligne sur #802 (Plex, Kavita, Sorties). | Les widgets non reliés passent de « faux chiffres » à « À configurer » |
+| **E3. État vide commun** | Composant partagé « À configurer » (texte, lien, petit format), branché sur tous les widgets et les apps ; libellés relus pour un débutant. | Visuel seulement |
+| **E4. Galerie selon les apps actives** | Les widgets d’une app désactivée ne sont plus proposés dans la galerie ; ceux déjà posés restent (règle actuelle). Les widgets système sont mis en tête comme vedettes. | Aucun retrait de widget posé |
+| **E5. Widgets vedettes** | Levée des refus : `prive-reseau`, `prive-serveur`, `prive-stats-equipements` ne sont plus supprimés à la lecture de la disposition (`server/disposition.js`) et reviennent dans la galerie. Disposition par défaut d’une nouvelle installation : CPU, mémoire, température, réseau, disques, conteneurs (au lieu de la seule horloge). | Aucun : la disposition existante n’est pas modifiée |
+| **E6. Page visiteur vide** | État vide clair quand aucun module public n’est actif ; lien App Store pour l’administrateur. Documenter le conteneur `public`. | Aucun |
+| **E7. Documentation** | `docs/catalogue-apps.md`, `docs/installation.md`, README : le cœur, les apps optionnelles, le mode démo. | — |
+| **E8. Assistant de premier lancement** | Plus tard, sur un plan à part : compte, lecture Docker, choix des apps, première disposition. | — |
+
+Hors plan : mémoire « Widgets refusés » à mettre à jour côté pilote (levée des refus).
+
+## 6. Décisions pour le propriétaire
+
+1. **Synology dans le cœur ?** Pour un serveur Synology, ses disques et sa santé sont centraux. Proposition : optionnel, mais proposé en premier dans l’App Store.
+2. **Météo et Horloge.** Sur une nouvelle installation, faut-il les garder actives (page visiteur non vide) ou les rendre optionnelles comme le reste ? Proposition : optionnelles, la page visiteur affiche un message clair.
+3. **Mode démo visible ?** Seulement pour l’essai sur le Mac (proposition), ou aussi un interrupteur « Mode démo » dans Réglages pour montrer le portail à quelqu’un ?
+4. **Conteneur visiteur séparé.** Il ne lit pas les choix du catalogue. Le laisser ainsi (documenté) ou le relier au catalogue ?
+5. **Installation existante.** Rien ne change pour vous (vos apps restent). Souhaitez-vous en plus un bouton « Revenir au cœur seulement » dans l’App Store ?
