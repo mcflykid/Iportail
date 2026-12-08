@@ -51,7 +51,7 @@ import donneesDefaut from '../data/disposition.defaut.json' with { type: 'json' 
 import { PAS } from './supervision/stockage.js';
 import { mesureDemo } from './supervision/demo.js';
 import { creerReponseRecherche } from './recherche-routes.js';
-import { creerCacheVitrine, creerSourcesVisiteur, presenterVitrine, trouverWidgetVitrine } from './vitrine.js';
+import { creerCacheVitrine, creerSourcesVisiteur, presenterVitrine, projeterWidgetPublic, trouverWidgetVitrine } from './vitrine.js';
 
 const charger = createRequire(import.meta.url);
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -820,7 +820,7 @@ export function creerApplication(opts = {}) {
     }
     m = /^\/api\/widget\/([a-z]+)(?:\/([a-z0-9-]+))?$/.exec(chemin);
     if (m) {
-      return servirSourceWidget(res, m, visiteur.widgets(m[1]), 'private, max-age=15');
+      return servirSourceWidget(res, m, visiteur.widgets(m[1]), 'private, max-age=15', projeterWidgetPublic);
     }
     m = /^\/api\/image\/([a-f0-9]{24})$/.exec(chemin);
     if (m) {
@@ -854,13 +854,13 @@ export function creerApplication(opts = {}) {
     return true;
   }
 
-  async function servirSourceWidget(res, route, lecteur, cache) {
+  async function servirSourceWidget(res, route, lecteur, cache, projeter = (_nom, _arg, donnees) => donnees) {
     const [, nom, arg] = route;
     // La source du classement valide la borne régionale avec le même instant que la collecte.
     const moisOk = nom === 'classement' && /^(?:[1-9]|1[0-2])$/.test(arg || '');
     const ok = nom === 'disques' ? DISQUES.has(arg) : WIDGETS_SOURCES.has(nom) && (arg === undefined || moisOk);
     if (!ok) return repondreErreur(res, 404);
-    try { return repondreJson(res, 200, await lireWidgetJournalise(nom, () => lecteur.lire(nom, arg)), { 'Cache-Control': cache }); }
+    try { return repondreJson(res, 200, projeter(nom, arg, await lireWidgetJournalise(nom, () => lecteur.lire(nom, arg))), { 'Cache-Control': cache }); }
     catch (e) {
       if (e.statut === 404) return repondreErreur(res, 404);
       // Premier chargement encore en cours (#529) : le navigateur revient dans 15 s au lieu d'attendre son long cycle.

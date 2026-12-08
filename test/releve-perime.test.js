@@ -64,7 +64,7 @@ test('la route d’un widget transmet l’état du relevé au navigateur', async
   let instant = 0, panne = false;
   const disques = cacheSource(async () => {
     if (panne) throw new Error('hors ligne');
-    return { etat: 'ok', disques: [] };
+    return { demo: false, nom: 'Serveur', baies: [{ numero: 1, etat: 'ok' }] };
   }, null, { duree: 30_000, horloge: () => instant });
   const app = creerApplication({ dossierDonnees: dossier, role: 'public', journal() {},
     sources: { lire: () => disques() } });
@@ -90,7 +90,7 @@ test('la route d’un widget transmet l’état du relevé au navigateur', async
   assert.equal(r.headers.get('x-releve-echec'), '1');
   const info = lireEnteteReleve(r.headers, 0);
   assert.deepEqual(info, { age: 100_000, cycle: 30_000, echec: true, recu: 0 });
-  assert.equal((await r.json()).etat, 'ok', 'le serveur ne modifie pas la donnée ; le navigateur la qualifie');
+  assert.equal((await r.json()).baies[0].etat, 'ok', 'le serveur ne modifie pas la donnée ; le navigateur la qualifie');
 });
 
 test('les widgets privés signalent les collectes en cours sans compter la réponse comme une panne', async (t) => {

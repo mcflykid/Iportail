@@ -90,6 +90,20 @@ export function creerCacheVitrine({ delai = 15_000, horloge = Date.now } = {}) {
   };
 }
 
+// Routes publiques des widgets. Baies de disques (Serveur, Synology) : les pastilles d'état seulement, avec ou sans session. Le modèle et la température
+// de chaque disque restent sur la route privée, qui exige une vraie session.
+const ETATS_BAIE = new Set(['ok', 'attention', 'erreur', 'vide']);
+export function projeterWidgetPublic(nom, source, donnees) {
+  if (nom !== 'disques') return donnees;
+  const baies = Array.isArray(donnees?.baies) ? donnees.baies.slice(0, 32) : [];
+  return {
+    demo: donnees?.demo === true,
+    nom: source === 'synology' ? 'Synology' : 'Serveur',
+    baies: baies.flatMap((baie) => Number.isSafeInteger(baie?.numero) && baie.numero > 0
+      ? [{ numero: baie.numero, etat: ETATS_BAIE.has(baie.etat) ? baie.etat : 'inconnu' }] : []),
+  };
+}
+
 export function libelleVitrine(type) { return LIBELLES[type] ?? 'Données'; }
 
 // Seules les mesures numériques et les états connus survivent à la copie vitrine.

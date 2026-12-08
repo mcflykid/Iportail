@@ -263,3 +263,24 @@ test('sans relevé réussi, un nouvel abonné attend la lecture au lieu de recev
   assert.deepEqual(recu, [['a', 'HTTP 503'], ['b', 'reprise']]);
   b.arreter();
 });
+
+test('à la perte de session, les relevés privés sont oubliés et une lecture en route n’est plus livrée', async () => {
+  let temps = 0, terminer;
+  const recu = [];
+  const o = creerOrdonnanceur({ maintenant: () => temps, reveiller: () => {}, minimum: () => 5_000 });
+  const prive = '/admin/api/prive/widget/disques/nexus', publique = '/api/widget/disques/nexus';
+  assert.equal((await o.lire(prive, () => ({ modele: 'MODELE-FICTIF' }))).modele, 'MODELE-FICTIF');
+  assert.equal((await o.lire(publique, () => ({ etat: 'ok' }))).etat, 'ok');
+  const abonne = o.abonner('/admin/api/prive/serveur/nexus', () => new Promise((ok) => { terminer = ok; }),
+    async (p) => recu.push(await p));
+  abonne.visible(true);
+  const enRoute = o.verifier();
+  await new Promise(setImmediate);
+  o.viderPrive();
+  terminer({ modele: 'MODELE-FICTIF' });
+  await enRoute;
+  assert.deepEqual(recu, [], 'la réponse arrivée après la purge n’est livrée à personne');
+  // Une nouvelle lecture privée repart du serveur, jamais du dernier relevé de la session précédente.
+  assert.equal((await o.lire(prive, () => ({ refus: 401 }))).refus, 401);
+  assert.equal((await o.lire(publique, () => ({ etat: 'autre' }))).etat, 'ok', 'le relevé public reste en cache');
+});

@@ -391,8 +391,10 @@ function disques(w, it) {
   // État écrit (26/11/2026) : une baie en panne ne se repérait qu'à la couleur de son voyant.
   const ETATS_BAIE = { ok: 'Bon état', attention: 'Attention', erreur: 'Erreur', vide: 'Baie vide' };
   const montrer = (b) => {
+    // En visiteur, la route publique ne transmet pas la température : seul l'état est écrit.
     const t = b.dataset.temperature, etat = ETATS_BAIE[b.dataset.etat] ?? 'État inconnu';
-    bulle.replaceChildren(el('strong', { texte: b.dataset.nom }), el('span', { classe: 'bulle-total', texte: b.dataset.etat === 'vide' ? 'Baie vide' : [etat, t ? `${t} °C` : 'température inconnue'].join(' · ') }));
+    const temperature = t === undefined ? null : t ? `${t} °C` : 'température inconnue';
+    bulle.replaceChildren(el('strong', { texte: b.dataset.nom }), el('span', { classe: 'bulle-total', texte: b.dataset.etat === 'vide' ? 'Baie vide' : [etat, temperature].filter(Boolean).join(' · ') }));
     montrerBulleDisque(bulle, b);
   };
   baies.addEventListener('pointerover', (e) => { const b = e.target.closest?.('.baie'); if (b && baies.contains(b)) montrer(b); });
@@ -415,7 +417,8 @@ function disques(w, it) {
       const etat = ETATS_BAIE[b.etat] ?? 'État inconnu';
       const c = el('div', { classe: 'baie ' + b.etat, tabindex: '0', role: 'img', 'aria-label': `${b.nom || 'Disque ' + b.numero} · ${etat}${b.temperature == null ? '' : ' · ' + b.temperature + ' °C'}` },
         el('i', { classe: 'led' }), el('span', { texte: b.etat === 'erreur' ? '!' : String(b.numero) }));
-      c.dataset.nom = b.nom || 'Disque ' + b.numero; c.dataset.etat = b.etat; c.dataset.temperature = b.temperature == null ? '' : String(b.temperature);
+      c.dataset.nom = b.nom || 'Disque ' + b.numero; c.dataset.etat = b.etat;
+      if (b.temperature !== undefined) c.dataset.temperature = b.temperature == null ? '' : String(b.temperature);
       return c;
     }));
   };
