@@ -4009,13 +4009,10 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
 @media (max-width: 640px) {
   /* Plus spécifique que la forme commune (apps-apparence.css, chargée après). */
   html body .cal-outils.barre-fenetre.barre-app { grid-template-rows: minmax(var(--entete-app), auto) auto; block-size: auto; max-block-size: none; padding-block-end: 8px; }
-  html body .cal-outils.barre-fenetre.barre-app > .barre-app-fin { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; }
-  /* Jamais de seconde ligne de segments : la rangée défile horizontalement si la place manque. */
-  /* Centrés par des marges automatiques (et non justify-content: center) : si la rangée déborde, le premier segment reste atteignable. */
-  .cal-segments { justify-content: flex-start; flex-wrap: nowrap; max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
-  .cal-segments button { flex: none; }
-  .cal-segments > :first-child { margin-inline-start: auto; }
-  .cal-segments > :last-child { margin-inline-end: auto; }
+  /* Les quatre vues prennent toute la seconde ligne ; la recherche se loge à côté des options. */
+  html body .cal-outils.barre-fenetre.barre-app > .barre-app-fin { grid-area: 1 / 2 / 2 / -1; justify-self: stretch; }
+  html body .cal-outils.barre-fenetre.barre-app > .cal-segments { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; }
+  .cal-segments button { flex: 1; min-width: 0; }
   .cal-recherche { width: 100%; }
 }
 body:is(.transparence-reduite, .contraste) .cal-outils :is(.cal-commandes, .cal-segments, .cal-recherche) { backdrop-filter: none; }
@@ -5563,7 +5560,6 @@ button.cal-evenement span span { color: var(--cal-secondaire); font-size: .83rem
 .cal-navigation button:hover { background: var(--cal-appui); }
 @media (max-width: 640px) {
   .cal-outils { gap: 7px; }
-  .cal-segments { flex-wrap: nowrap; overflow-x: auto; }
   .cal-segments button { padding-inline: 8px; font-size: .8rem; }
   .cal-principale { padding: 8px 8px 12px; }
   .cal-navigation { gap: 4px; }

@@ -39,7 +39,8 @@ test('la vue mensuelle de six semaines tient dans la fenêtre et garde le jour c
   assert.match(css, /\.cal-zone > \.cal-grille:not\(\.cal-semaine\)\s*\{[^}]*grid-template-rows:\s*28px repeat\(6, minmax\(0, 1fr\)\)/s);
   assert.match(css, /\.cal-jour\[aria-current="date"\] > \.cal-numero\s*\{[^}]*background:\s*var\(--cal-rouge\)/s);
   assert.match(css, /\.cal-annee\s*\{[^}]*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/s);
-  assert.match(css, /\.cal-planning-grille\s*\{[^}]*repeat\(24, minmax\(0, 1fr\)\)/s);
+  // Les 24 heures se partagent la hauteur ; une heure chargée grandit au lieu de recouvrir la suivante.
+  assert.match(css, /\.cal-planning-grille\s*\{[^}]*repeat\(24, minmax\(min-content, 1fr\)\)/s);
   assert.match(js, /tabindex:\s*cle === jourActif \? 0 : -1/);
   assert.match(js, /'aria-current':\s*cle === aujourdHui \? 'date' : null/);
   const { jours } = calendrier.calendrierMois('2026-11-01');

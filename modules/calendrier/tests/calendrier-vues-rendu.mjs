@@ -66,7 +66,7 @@ const serveur = createServer((req, res) => {
   }
   if (url.pathname === '/app/region.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
-    return res.end(`export const jourCivil=d=>new Intl.DateTimeFormat('fr-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);export const localeReglages=()=> 'fr-FR';export const ordreSemaine=a=>a;export const rangDansSemaine=n=>(n+6)%7`);
+    return res.end(`export const jourCivil=d=>new Intl.DateTimeFormat('fr-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);export const localeReglages=()=> 'fr-FR';export const ordreSemaine=a=>a;export const rangDansSemaine=n=>(n+6)%7;export const fuseauReglages=()=>'Europe/Paris';export const partiesHeure=d=>({heure:String(d.getUTCHours()+1),minute:String(d.getUTCMinutes())})`);
   }
   if (url.pathname === '/app/barre-app.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
