@@ -133,6 +133,9 @@ html body .appstore-entete.barre-fenetre.barre-app { block-size: auto; max-block
 .appstore-app-texte p {
   margin: 1px 0 0; overflow: hidden; color: var(--texte-secondaire); font-size: 13px; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis;
 }
+.appstore-cartes-detaillees .appstore-app-texte p {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-overflow: clip;
+}
 .appstore-app-lien {
   padding: 0; border: 0; color: inherit; background: none; font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere;
 }
@@ -210,6 +213,9 @@ html body .appstore-fenetre .cat-hero p { margin: 0; color: var(--texte-secondai
 .appstore-fenetre :is(.ios-titre-groupe, .ios-pied, .ios-sous, .ios-valeur) { color: var(--texte-secondaire); }
 .appstore-fenetre .ios-ligne.rouge { color: var(--erreur); }
 .appstore-fenetre .ios-ligne:not(.cat-texte) .ios-titre { flex: none; }
+/* Le libellé garde sa largeur, la valeur longue passe à la ligne : plus de « Emplace… » dans la fiche (8/12/2026). */
+.appstore-fenetre .ios-ligne:not(.cat-texte) > .ios-texte { flex: 0 0 auto; max-width: 60%; }
+.appstore-fenetre .ios-ligne:not(.cat-texte) > .ios-valeur { flex: 1 1 auto; }
 .appstore-fenetre .ios-ligne .ios-valeur { min-width: 0; white-space: normal; overflow-wrap: break-word; text-align: end; }
 .appstore-fenetre .ios-ligne.cat-texte { font-size: 14px; padding-block: 8px; }
 .appstore-fenetre button.ios-ligne:active { background: var(--remplissage); }

@@ -169,7 +169,8 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
     if (!icones.has(cle)) icones.set(cle, catalogue.icone(e, 'ios-pict photo'));
     return icones.get(cle);
   }
-  const cartes = (entrees) => el('ul', { classe: 'appstore-cartes' }, entrees.map(carte));
+  // Installées et Recherche : la description s’écrit sur deux lignes au lieu d’être coupée (revue du 8 décembre 2026).
+  const cartes = (entrees, detaillees = false) => el('ul', { classe: 'appstore-cartes' + (detaillees ? ' appstore-cartes-detaillees' : '') }, entrees.map(carte));
   const parNom = (a, b) => a.nom.localeCompare(b.nom, 'fr');
 
   // Mise en avant : la seule grande surface de l’écran.
@@ -261,12 +262,12 @@ export function ouvrirApp({ source, autorise = () => document.body.classList.con
       resultats.textContent = requete.trim() ? `${entrees.length} résultat${entrees.length > 1 ? 's' : ''}` : '';
       contenu.replaceChildren(titreVue('Recherche'),
         !requete.trim() ? el('p', { classe: 'appstore-vide', texte: 'Saisissez le nom, la catégorie ou l’usage d’une app.' })
-          : entrees.length ? cartes(entrees)
+          : entrees.length ? cartes(entrees, true)
             : el('p', { classe: 'appstore-vide', texte: `Aucune app ne correspond à « ${requete.trim()} ». Essayez un autre mot.` }));
     } else if (rubrique === 'installees') {
       const entrees = filtrerCatalogue(apps, { vue: 'installees' }).sort(parNom);
       contenu.replaceChildren(titreVue('Installées'),
-        entrees.length ? cartes(entrees) : el('p', { classe: 'appstore-vide', texte: 'Aucune app installée pour le moment. Découvrez-en une dans Découvrir.' }));
+        entrees.length ? cartes(entrees, true) : el('p', { classe: 'appstore-vide', texte: 'Aucune app installée pour le moment. Découvrez-en une dans Découvrir.' }));
     } else {
       contenu.replaceChildren(titreVue('Nouveautés'), ...catalogue.nouvelles(apps, ouvrirFiche));
     }

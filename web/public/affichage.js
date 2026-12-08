@@ -7,7 +7,7 @@ import { ouvrirDialogueDossier } from './dossiers.js';
 // Affichage du portail, partagé par la page publique et l'éditeur d'administration.
 import { calculerGrille, facteurContenuWidget, lignesEmpilees, plafonnerCelluleDebout, projeterPage } from './grille-accueil.js';
 import { dockFixe, iconesDock, pagesSelonProfil } from './accueil-modele.js';
-import { el, svg, lienSur, arreterMinuteurs } from './dom.js';
+import { el, svg, lienSur, arreterMinuteurs, tenirSurUneLigne } from './dom.js';
 import { lireCsrf } from './connexion.js';
 import { ouvrirAppAnimee } from './ouverture-app.js';
 import { coordonneesMeteo, sombreMaintenant } from './heure-apparence.js';
@@ -255,7 +255,7 @@ export function iconeApp(app, { dansDock = false, id, action } = {}) {
     ouvrirAppAnimee(e);
     if (doitNoter) ouverturesRecentes.get(app)?.(e.currentTarget);
   }), 'aria-label': app.label, title: app.label, draggable: 'false' }, tuile,
-    dansDock ? null : el('span', { classe: 'etiquette', texte: app.label }));
+    dansDock ? null : etiquetteIcone(app.label));
 }
 
 // Libellés et tracés de secours des apps système.
@@ -270,6 +270,8 @@ const SYSTEME = {
   synology: { label: 'Synology', chemins: ['M3 6h18v12H3z', 'M7 9v6m3-6v6m3-6v6m3-6v6'] },
   hp: { label: 'Imprimante', chemins: ['M7 8V3h10v5', 'M7 17H3V8h18v9h-4', 'M7 14h10v7H7z'] },
 };
+// Nom sous une icône : la police se réduit (10 px au plus petit) avant de couper (« Profilarr Pars… », revue du 8/12/2026).
+const etiquetteIcone = (texte) => tenirSurUneLigne(el('span', { classe: 'etiquette', texte }), 10);
 let nomSynology = '';
 const libelleSysteme = (id) => (id === 'synology' ? nomSynology : '') || SYSTEME[id].label;
 export function appsNativesVisibles({ session = false, privees = false, apps = {} } = {}) {
@@ -319,19 +321,19 @@ export function iconeSysteme(id, { dansDock = false, action } = {}) {
       el('b', { texte: jour.toLocaleDateString(locale, { ...options, day: 'numeric' }) }),
     );
     const tuile = el('span', { classe: 'tuile cal-icone', 'aria-hidden': 'true' }, date);
-    return el('button', attributs, tuile, dansDock ? null : el('span', { classe: 'etiquette', texte: libelle }));
+    return el('button', attributs, tuile, dansDock ? null : etiquetteIcone(libelle));
   }
   const dessin = id === 'reglages' ? rouePrincipale() : svg('svg', { viewBox: '0 0 24 24', class: 'ico-systeme', 'aria-hidden': 'true' }, d.chemins.map((c) => svg('path', { d: c })));
   return el('button', attributs,
     tuileSysteme(id, id === 'actualites' ? 'actualites-icone' : d.couleur, dessin),
-    id === 'actualites' ? el('span', { classe: 'actualites-pastille', hidden: true, 'aria-hidden': 'true' }) : null, dansDock ? null : el('span', { classe: 'etiquette', texte: libelle }));
+    id === 'actualites' ? el('span', { classe: 'actualites-pastille', hidden: true, 'aria-hidden': 'true' }) : null, dansDock ? null : etiquetteIcone(libelle));
 }
 
 function iconeDossier(dossier, apps) {
   const mini = el('span', { classe: 'tuile dossier-tuile' },
     dossier.enfants.slice(0, 9).map((c) => imageIconeApp(apps[c].icone, {}, { id: c })));
   return el('button', { classe: 'app', type: 'button', 'aria-label': 'Dossier ' + dossier.label, title: dossier.label, onclick: (e) => ouvrirDossier(dossier, apps, e.currentTarget) },
-    mini, el('span', { classe: 'etiquette', texte: dossier.label }));
+    mini, etiquetteIcone(dossier.label));
 }
 
 // Fenêtre de dossier : élément <dialog> natif (Échap, focus et blocage de l'arrière-plan gérés par le navigateur).

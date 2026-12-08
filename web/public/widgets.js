@@ -1560,7 +1560,7 @@ function appareilWidget(w, it) {
   const pastille = el('i', { classe: 'badge-etat gris', role: 'img', 'aria-label': 'État inconnu' });
   // L'état s'écrit aussi en toutes lettres : une simple pastille n'était pas reconnaissable (audit du 25/11/2026).
   const libelleEtat = el('p', { classe: 'appareil-simple-etat', role: 'status', texte: 'Chargement…' });
-  const noeud = carte('prive-carte appareil-simple', el('header', {}, el('h3', {}, iconeMono('appareil'), el('span', { texte: w.label || APPAREILS[id], title: w.label || APPAREILS[id] })), pastille), libelleEtat);
+  const noeud = carte('prive-carte appareil-simple', el('header', {}, el('h3', {}, iconeMono('appareil'), tenirSurUneLigne(el('span', { texte: w.label || APPAREILS[id], title: w.label || APPAREILS[id] }), 9)), pastille), libelleEtat);
   function afficher(etat, ms) {
     const etatValide = Object.hasOwn(ETATS_APPAREILS, etat) ? etat : 'inconnu';
     const [couleur, texte] = ETATS_APPAREILS[etatValide];
@@ -1686,7 +1686,7 @@ function lumieresWidget(w, it) {
     let t = tuiles.get(l.id);
     if (!t) {
       const bouton = el('button', { type: 'button', classe: 'lumiere' });
-      const nom = el('b'), etat = el('small');
+      const nom = tenirSurUneLigne(el('b'), 9), etat = el('small');   // « Lampadaire » en entier plutôt que « Lampada… » (8/12/2026)
       bouton.append(svg('svg', { viewBox: '0 0 24 24', class: 'lumiere-ico', 'aria-hidden': 'true' },
         ['M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0012 3z', 'M10 19h4'].map((p) => svg('path', { d: p }))), nom, etat);
       const autorise = () => !demo && bouton.isConnected && !document.body.classList.contains('edition')

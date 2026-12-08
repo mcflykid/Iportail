@@ -203,7 +203,7 @@ export function tenirSurUneLigne(noeud, min = 10) {
     new ResizeObserver(programmer).observe(noeud);
     // Un texte qui arrive plus tard (données chargées) sans changer la largeur du noeud doit aussi être réajusté.
     if (typeof MutationObserver === 'function') new MutationObserver(programmer).observe(noeud, { childList: true, characterData: true, subtree: true });
-  } else requestAnimationFrame(ajuster);
+  } else if (typeof requestAnimationFrame === 'function') requestAnimationFrame(ajuster);
   return noeud;
 }
 

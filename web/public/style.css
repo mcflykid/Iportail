@@ -5361,6 +5361,7 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 /* Le tracé laisse 5 unités libres de chaque côté dans une vue large de 130. */
 .enedis-heures { grid-column: 2; margin-inline: calc(100% * 5 / 130); display: flex; justify-content: space-between; font-size: 10px; color: var(--texte-2); }
 .enedis-heures span { inline-size: 0; display: grid; justify-content: center; white-space: nowrap; }
+.enedis-heures span:last-child { justify-content: end; }   /* « 24 h » finit sur sa graduation au lieu d’être rogné (8/12/2026) */
 .enedis-hchp-mois { flex: 1 1 30px; min-height: 30px; max-height: 40px; }
 .enedis-hchp-mois rect.hc { fill: var(--enedis); }
 .enedis-hchp-mois rect.hp { fill: var(--enedis-hp); }
