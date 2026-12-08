@@ -559,13 +559,12 @@ try {
         const bouton = page.getByRole('button', { name: 'Réglages', exact: true });
         await activer(bouton);
         const reglages = page.getByRole('region', { name: 'Réglages', exact: true });
-        await reglages.getByText('Compte associé.').or(reglages.getByText('Aucun compte associé.')).first().waitFor();
+        await reglages.getByText(/^Connexion : (?!vérification)/).waitFor();
         assert.equal(await page.evaluate(() => document.activeElement.id), 'atelier3d-titre-reglages');
         // En surface : l’imprimante, la ligne de connexion et le compte ; la technique est repliée dans « Avancé ».
         const hauts = await cadres(reglages.locator('.atelier3d-reglages-grille').first().locator(':scope > *'));
         assert.equal(hauts.length, 3);
         if (width >= 1000) assert.equal(hauts[0].y, hauts[1].y);
-        await reglages.getByText(/^Connexion : /).waitFor();
         const avance = reglages.locator('details.atelier3d-avance');
         assert.equal(await avance.evaluate(n => n.open), false);
         await activer(reglages.getByRole('button', { name: 'Voir le détail', exact: true }));
