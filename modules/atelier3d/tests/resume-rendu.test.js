@@ -224,7 +224,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
       await evaluer(`dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))`);
       await attendre("document.querySelector('dialog.atelier3d-fenetre[open] #atelier3d-suivi')?.hidden === false", 'app rouverte sur le résumé');
       // Une seule imprimante : « Parc » reste masqué.
-      assert.equal(await evaluer(`${segment('parc')}.hidden`), true, 'Parc masqué avec une imprimante');
+      await attendre(`${segment('parc')}.hidden`, 'Parc masqué avec une imprimante, une fois l’app rouverte et relue');
       await activer('fichiers');
       await attendre("!document.querySelector('#atelier3d-fichiers').hidden", 'fichiers ouverts');
       await activer('suivi');

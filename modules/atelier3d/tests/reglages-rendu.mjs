@@ -825,7 +825,7 @@ try {
         assert.equal(await ficheLectureSeule.getByRole('button', { name: 'Archiver le fichier' }).isVisible(), false);
         assert.equal(await ficheLectureSeule.getByRole('button', { name: 'Retirer Original arrêté.gcode' }).count(), 0);
         await activer(ficheLectureSeule.getByRole('button', { name: 'Fermer' }));
-        await page.keyboard.press('Escape');
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));   // Échap fermerait l’app (#807)
         fluxMqtt = 'muet';
         commandesActives = true;
         await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
