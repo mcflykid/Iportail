@@ -57,10 +57,18 @@ class ManquesFilament(unittest.TestCase):
         avis = manques_filament(inventaire, [besoin(0, 125), besoin(1, 125)])
         self.assertEqual([(a["emplacement"], a["relais"]) for a in avis], [(1, []), (2, [])])
 
-    def test_besoin_invalide_annule_l_estimation(self):
-        for mauvais in ([besoin(0, -1)], [besoin(0, 10**9)], [besoin(0, "100")], [besoin("0", 100)],
-                        [besoin(0, float("nan"))]):
-            self.assertEqual(manques_filament(ace(bobine(1)), mauvais), [])
+    def test_ligne_invalide_est_ignoree_sans_masquer_les_autres(self):
+        for mauvaise in (besoin(0, -1), besoin(0, 10**9), besoin(0, "100"), besoin("0", 100),
+                         besoin(0, float("nan")), "texte", None):
+            self.assertEqual(manques_filament(ace(bobine(1)), [mauvaise]), [])
+            avis = manques_filament(ace(bobine(1), bobine(1)), [mauvaise, besoin(1, 500)])
+            self.assertEqual([a["emplacement"] for a in avis], [2])
+
+    def test_un_relais_n_est_compte_qu_une_fois_pour_deux_besoins(self):
+        inventaire = ace(bobine(10), bobine(10), bobine(30), relais=True)
+        avis = manques_filament(inventaire, [besoin(0, 450), besoin(1, 450)])
+        self.assertEqual([(a["emplacement"], a["relais"], a["restant_g"]) for a in avis],
+                         [(1, [3], 400), (2, [], 100)])
 
     def test_position_globale_du_second_boitier(self):
         inventaire = {1: {"mesures": {}, "emplacements": {2: bobine(5)}}}

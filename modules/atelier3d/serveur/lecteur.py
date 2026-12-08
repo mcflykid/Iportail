@@ -590,8 +590,11 @@ class Suivi:
     def diagnostic(self):
         """Constats et capture de la forme des rapports, sans valeur de mesure ni identifiant."""
         age = None
-        if self.derniere_actualisation:
+        # Une date absente ou mal formée donne un état dégradé (âge inconnu), jamais une erreur 500.
+        with suppress(TypeError, ValueError, OverflowError):
             depuis = datetime.fromisoformat(self.derniere_actualisation)
+            if depuis.tzinfo is None:
+                depuis = depuis.replace(tzinfo=timezone.utc)
             age = max(0, round((datetime.now(timezone.utc) - depuis).total_seconds()))
         flux = self.etat_flux_mqtt(time.monotonic())
         return {"constats": constats(etat=self.etat, age_cloud_s=age, flux_mqtt=flux,

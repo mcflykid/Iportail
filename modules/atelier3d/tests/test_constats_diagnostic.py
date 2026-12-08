@@ -36,3 +36,7 @@ class Constats(unittest.TestCase):
         self.assertEqual(ecart_horloge(1_800_000_000_000, 1_800_000_000 - 3), 3.0)
         for valeur in (None, "1800000000", 0, 5, 9_999_999_999_999_999, float("nan")):
             self.assertIsNone(ecart_horloge(valeur, 1_800_000_000), valeur)
+
+    def test_ecart_horloge_ne_renvoie_jamais_nan_ni_inf(self):
+        for recu in (float("nan"), float("inf"), float("-inf")):
+            self.assertIsNone(ecart_horloge(1_800_000_000, recu))

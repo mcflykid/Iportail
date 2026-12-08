@@ -51,6 +51,16 @@ class DiagnosticSuivi(unittest.TestCase):
         suivi.recevoir_mqtt(rapport(timestamp="hier"), time.monotonic())
         self.assertIsNone(suivi.diagnostic()["ecart_horloge_s"])
 
+    def test_date_de_lecture_vide_ou_mal_formee_donne_un_etat_degrade(self):
+        suivi = self.suivi()
+        for valeur in ("", "pas-une-date", "2026-13-45T99:00:00", 12345, None):
+            suivi.derniere_actualisation = valeur
+            diagnostic = suivi.diagnostic()
+            self.assertIsNone(diagnostic["age_cloud_s"], valeur)
+            self.assertNotIn("cloud_ancien", diagnostic["constats"])
+        suivi.derniere_actualisation = "2020-01-01T00:00:00"
+        self.assertIn("cloud_ancien", suivi.diagnostic()["constats"])
+
 
 class DiagnosticRoutes(unittest.IsolatedAsyncioTestCase):
     async def test_lecture_et_demarrage_de_la_capture_sans_ordre_machine(self):

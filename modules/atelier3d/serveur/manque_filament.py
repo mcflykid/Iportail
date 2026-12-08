@@ -32,9 +32,12 @@ def manques_filament(ace, correspondances):
     (`ams_index` = 4 × boîtier + emplacement − 1, `filament_used` en grammes)."""
     besoins = {}
     for ligne in correspondances:
+        if not isinstance(ligne, dict):
+            continue
         position, grammes = ligne.get("ams_index"), ligne.get("filament_used")
+        # Choix volontaire : une ligne invalide est ignorée seule, les autres bobines restent contrôlées.
         if type(position) is not int or not _nombre(grammes, 0, BESOIN_MAX_G):
-            return []
+            continue
         besoins[position] = besoins.get(position, 0) + grammes
     avis = []
     for boite, contenu in sorted(ace.items()):

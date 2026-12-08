@@ -21,7 +21,8 @@ def ecart_horloge(horodatage, recu_a):
     if type(horodatage) not in (int, float) or not 946684800 <= horodatage <= 4102444800000:
         return None
     secondes = horodatage / 1000 if horodatage > 4102444800 else horodatage
-    return round(secondes - recu_a, 3)
+    ecart = secondes - recu_a
+    return round(ecart, 3) if math.isfinite(ecart) else None
 
 
 def constats(*, etat, age_cloud_s, flux_mqtt, ecart_horloge_s):
