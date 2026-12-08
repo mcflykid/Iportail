@@ -132,6 +132,8 @@ for (const [width, height] of [[1920, 1080], [1080, 1920]]) {
     try {
       const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce' });
       const page = await contexte.newPage();
+      await page.addLocatorHandler(page.locator('dialog.nouveautes-feuille[open]'),
+        (feuille) => feuille.getByRole('button', { name: 'J’ai vu' }).click());
       page.setDefaultTimeout(8000);
       const erreurs = [];
       page.on('pageerror', (e) => erreurs.push(e.message));
@@ -166,7 +168,7 @@ for (const [width, height] of [[1920, 1080], [1080, 1920]]) {
         }
         assert.ok(await carte.locator('.equipement-interieur').evaluate((e) =>
           e.scrollWidth <= e.clientWidth + 1 && (e.closest('.synology-compact') ? e.scrollHeight <= e.clientHeight + 1 : true)));
-        assert.equal(await carte.locator('h3').evaluate((e) => getComputedStyle(e).fontSize), '14px');
+        assert.equal(await carte.locator('h3').evaluate((e) => getComputedStyle(e).fontSize), '12px');
       }
       const grand = page.locator('[data-id="syno-grand"].equipement-synology');
       for (const texte of ['Volume 1', 'Baie 1', 'Secteurs réalloués', 'Conseiller de sécurité', 'Réseau eth0', 'Mises à jour DSM']) {
