@@ -27,6 +27,27 @@
 .ev-inline[hidden] { display: none; }
 .ev-inline span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ev-heure { margin: 0; font-size: clamp(88px, 17vw, 184px); line-height: 1; font-weight: 650; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+/* Verre liquide : chiffres translucides, liseré clair et reflet lent. Sans découpe du fond par le texte, blanc plein. */
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .ev-heure {
+    color: transparent; text-shadow: none;
+    background:
+      linear-gradient(105deg, transparent 38%, var(--sur-accent-plein) 50%, transparent 62%) 100% 0 / 300% 100%,
+      linear-gradient(178deg, var(--sur-accent-plein) 8%, color-mix(in srgb, var(--sur-accent-plein) 62%, transparent) 52%,
+        color-mix(in srgb, var(--sur-accent-plein) 86%, transparent) 96%);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-stroke: 1px color-mix(in srgb, var(--sur-accent-plein) 65%, transparent);
+    filter: drop-shadow(0 4px 14px var(--voile-texte));
+    animation: ev-reflet 9s ease-in-out infinite;
+  }
+}
+@keyframes ev-reflet { 0%, 55% { background-position: 100% 0, 0 0; } 85%, 100% { background-position: 0 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) { .ev-heure { animation: none; } }
+body.reduire-animations .ev-heure { animation: none; }
+body:is(.transparence-reduite, .contraste) .ev-heure {
+  color: var(--sur-accent-plein); background: none; -webkit-text-stroke: 0; filter: none; animation: none; text-shadow: 0 1px 6px var(--voile-texte);
+}
+@media (forced-colors: active) { .ev-heure { color: CanvasText; background: none; -webkit-text-stroke: 0; filter: none; } }
 
 .ev-widgets {
   list-style: none; margin: var(--espace-4) 0 0; padding: 0; width: 100%; display: flex;
