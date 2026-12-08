@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lireProfil, urlImage, vueDepuisReponse } from '../modules/xbox/portail/xbox-modele.js';
+import { lireProfil, vueDepuisReponse } from '../modules/xbox/portail/xbox-modele.js';
 
 const IMAGE = 'a'.repeat(24);
 const valeurs = (paires) => paires.map(([libelle, valeur]) => ({ libelle, valeur }));
@@ -44,8 +44,6 @@ test('Xbox : les valeurs inattendues sont ignorées', () => {
   assert.equal(profil.gamePass, null);
   assert.equal(profil.derniereConnexion, null);
   assert.deepEqual(profil.jeux, [{ titre: 'Jeu', score: null, date: null, imageId: null, type: 'jeu' }]);
-  assert.equal(urlImage(IMAGE), '/admin/api/prive/avatar/' + IMAGE);
-  assert.equal(urlImage('../x'), null);
 });
 
 test('Xbox : la vue dépend de la réponse HTTP', () => {

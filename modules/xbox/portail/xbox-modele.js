@@ -14,8 +14,6 @@ function date(v) {
 }
 const image = (v) => typeof v === 'string' && ID_IMAGE.test(v) ? v : null;
 
-export const urlImage = (id) => image(id) ? '/admin/api/prive/avatar/' + id : null;
-
 function elements(liste, type) {
   if (!Array.isArray(liste)) return [];
   return liste.slice(0, 8).flatMap((e) => {
