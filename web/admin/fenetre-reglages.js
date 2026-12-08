@@ -1355,7 +1355,7 @@ export function creerFenetre(ctx) {
       if (e.key !== 'ArrowDown') return;
       e.preventDefault(); racine.querySelector('.ios-liste-col button.compte-portail, #ios-groupes button')?.focus();
     });
-    const colonneListe = el('nav', { classe: 'ios-liste-col', 'aria-label': 'Catégories des réglages' },
+    const colonneListe = el('nav', { classe: 'ios-liste-col verre-reflet', 'aria-label': 'Catégories des réglages' },
       el('div', { classe: 'ios-navigation-haut' }, el('div', { classe: 'ios-statut' }, el('b', { texte: 'Réglages Iportail' })),
         el('label', { classe: 'ios-recherche-cadre' }, pictogramme('loupe', 'rien'), champ)),
       carteAdministrateur(),

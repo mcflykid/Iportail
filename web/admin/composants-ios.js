@@ -11,7 +11,7 @@ export function groupe(titre, lignes, pied, { panneau = false, nomChoix = titre 
   const toutes = elements.length > 0 && elements.every(estOption);
   const nom = nomChoix || null;
   if (toutes) {
-    const liste = el('div', { classe: 'ios-liste', role: 'radiogroup', 'aria-label': nom }, elements);
+    const liste = el('div', { classe: 'ios-liste verre-reflet', role: 'radiogroup', 'aria-label': nom }, elements);
     clavierChoix(liste, elements);
     return section(liste);
   }
@@ -23,7 +23,7 @@ export function groupe(titre, lignes, pied, { panneau = false, nomChoix = titre 
     else enfants.push(el('div', { classe: 'ios-choix-options', role: 'radiogroup', 'aria-label': nom }, l));
   }
   for (const g of enfants) if (g.classList?.contains('ios-choix-options')) clavierChoix(g, [...g.children]);
-  return section(el('div', { classe: 'ios-liste' }, enfants));
+  return section(el('div', { classe: 'ios-liste verre-reflet' }, enfants));
   function section(liste) {
     return el('section', { classe: 'ios-groupe' + (panneau ? ' bloc' : '') },
       titre ? el('h3', { classe: 'ios-titre-groupe', texte: titre }) : null, liste, description);

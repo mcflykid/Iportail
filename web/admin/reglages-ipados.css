@@ -14,6 +14,12 @@
   }
   .ios-surface .ios-fenetre .ios-liste-col .ios-navigation-haut { background: transparent; }
 }
+/* Le reflet de verre ne vaut que pour la barre flottante : sur téléphone, la liste occupe tout l’écran. */
+@container reglages (max-width: 760px) {
+  .ios-liste-col.verre-reflet::before, .ios-liste-col.verre-reflet::after { display: none; }
+}
+/* Dans la barre latérale, les groupes sont transparents : seule la barre porte le reflet. */
+.ios-liste-col .ios-liste.verre-reflet::before, .ios-liste-col .ios-liste.verre-reflet::after { display: none; }
 /* Sans flou (Moins de transparence, contraste, navigateur sans backdrop-filter) : un fond uni, sans liseré. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .ios-surface .ios-fenetre .ios-liste-col { background: var(--reg-navigation); }
