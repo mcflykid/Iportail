@@ -132,4 +132,6 @@ html body .barre-app .barre-app-fermer {
   background: var(--remplissage); color: var(--texte-principal); font: inherit; font-size: 1.375rem; line-height: 1; cursor: pointer;
 }
 html body .barre-app .barre-app-fermer:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Téléphone : si d’autres commandes occupent déjà le début, on sort par la barre d’accueil et le titre reste centré. */
+@media (max-width: 600px) { html body .barre-app .barre-app-fermer:not(:only-child) { display: none; } }
 html body .app-plein-ecran .barre-app :is(.airvpn-fermer, .appstore-fermer, .freebox-fermer, .synology-fermer) { display: inline-grid; }

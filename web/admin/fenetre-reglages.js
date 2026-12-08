@@ -239,7 +239,7 @@ export function creerFenetre(ctx) {
     journal: 'Connexions, tentatives et changements de sécurité des sept derniers jours.',
   };
   // Panneaux faits de listes groupées : les groupes se répartissent en colonnes quand la place le permet (voir le CSS).
-  const EN_COLONNES = new Set(['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche', 'securite']);
+  const EN_COLONNES = new Set(['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche', 'securite', 'motdepasse']);
   // Pastilles d’origine d’un réglage : enregistré dans ce navigateur, ou imposé par le serveur (raison en infobulle).
   // Une seule source pour la raison : un texte masqué à l’écran, lu avec la pastille. Pas de title natif (ni clavier, ni toucher,
   // illisible aux bords) ; la raison visible est dans la note du groupe concerné.

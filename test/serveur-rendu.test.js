@@ -133,7 +133,7 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     assert.equal(await evaluer('document.querySelector(".vm-onglets").getBoundingClientRect().top < 100'), true, 'onglets en haut sur grand écran');
     assert.match(await texte('.vm-zone'), /Serveur en bon état/);
     assert.doesNotMatch(await texte('.serveur-fenetre'), /null|undefined|NaN/);
-    assert.equal(await evaluer('!!document.querySelector(".serveur-fenetre .vm-barre [aria-label^=Fermer]")'), false, 'aucune croix : on sort par la barre d’accueil');
+    assert.equal(await evaluer('!!document.querySelector(".serveur-fenetre .vm-barre [aria-label^=Fermer]")'), true, 'croix commune à toutes les barres d’app (#840)');
     // Une tuile ouvre sa rubrique et le focus suit sur l'onglet.
     await evaluer('document.querySelector("[data-cle=\\"tuile-Réception\\"]").click()');
     assert.equal(await onglet(), 'activite');
