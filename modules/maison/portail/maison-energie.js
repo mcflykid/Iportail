@@ -1,6 +1,6 @@
 import { el, svg } from '/app/dom.js';
 import { formatDate, formaterHeure, jourCivil } from '/app/region.js';
-import { bilanCompteur, periodeCompteur } from './maison-bilan-electricite.js';
+import { bilanCompteur, ecartPeriode, periodeCompteur } from './maison-bilan-electricite.js';
 import { bilanEnergie, formatDuree, joursEnergie, PERIODES_ENERGIE } from '/app/maison-energie.js';
 import { bilansTempo, comparaisonAnnuelle, courbesTempo, moisElectricite } from '/app/electricite-modele.js';
 
@@ -206,20 +206,6 @@ const jourSemaine = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', timeZon
 const PERIODES_BILAN = [['semaine', 'Semaine', '7 derniers jours'], ['mois', 'Mois', '30 derniers jours'], ['annuel', 'Année', '12 derniers mois']];
 const kwhCourt = (wh) => Number.isFinite(wh) ? nombresCourts.format(wh / 1000) + ' kWh' : '—';
 const signe = (n) => (n > 0 ? '+' : '') + pourcentages.format(n);
-
-// Écart avec la période précédente, sur les seuls jours relevés des deux côtés.
-function ecartPeriode(jours, serie, periode) {
-  if (periode === 'annuel') return null;
-  const veille = new Date(Date.parse(serie[0].date + 'T12:00:00Z') - 86_400_000).toISOString().slice(0, 10);
-  const avant = periodeCompteur(jours, veille, periode);
-  let courant = 0, precedent = 0;
-  for (const [i, { wh }] of serie.entries()) {
-    if (wh === null || avant[i]?.wh === null) continue;
-    courant += wh;
-    precedent += avant[i].wh;
-  }
-  return precedent > 0 ? courant / precedent - 1 : null;
-}
 
 function courbeConsommation(d, date, periode) {
   const brute = periodeCompteur(d.jours, date, periode);

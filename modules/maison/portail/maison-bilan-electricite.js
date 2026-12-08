@@ -43,3 +43,18 @@ export function periodeCompteur(jours, date, periode) {
     return { date: jour, wh: valeurs.get(jour) ?? null, nombre: Number(valeurs.has(jour)) };
   });
 }
+
+// Écart avec la période précédente, sur les seuls jours relevés des deux côtés.
+export function ecartPeriode(jours, serie, periode) {
+  if (periode === 'annuel') return null;
+  const debut = serie[0].date;
+  // Les relevés antérieurs seuls : la période précédente finit toujours la veille, même si ce jour-là manque.
+  const avant = periodeCompteur((jours ?? []).filter((j) => j.date < debut), debut, periode);
+  let courant = 0, precedent = 0;
+  for (const [i, { wh }] of serie.entries()) {
+    if (wh === null || avant[i].wh === null) continue;
+    courant += wh;
+    precedent += avant[i].wh;
+  }
+  return precedent > 0 ? courant / precedent - 1 : null;
+}
