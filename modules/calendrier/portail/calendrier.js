@@ -98,12 +98,15 @@ const stockageLocal = () => {
   try { return globalThis.localStorage; } catch { return undefined; }
 };
 
+// Les sorties publiques n’ont ni source ni état : rien d’« indisponible » à annoncer.
+export const mentionsSortie = (e) => [e.heure || 'Toute la journée', SOURCES[e.source] || 'Sorties publiques',
+  ETATS[e.etat] || (e.source ? 'État indisponible' : null)].filter(Boolean).join(' · ');
+
 // Avec `ouvrir`, la ligne entière est un bouton qui ouvre la fiche de la sortie.
 function fiche(e, ouvrir) {
   const texte = (bloc, ligne) => [el(bloc.titre, { texte: e.titre }),
     e.detail ? el(ligne, { texte: e.detail }) : null,
-    el(ligne, { texte: [e.heure || 'Toute la journée', SOURCES[e.source] || 'Sorties publiques',
-      ETATS[e.etat] || 'État indisponible'].join(' · ') })];
+    el(ligne, { texte: mentionsSortie(e) })];
   if (!ouvrir) return el('li', { classe: 'cal-evenement' }, pastille(e.type), el('div', {}, texte({ titre: 'strong' }, 'p')));
   return el('li', {}, el('button', { type: 'button', classe: 'cal-evenement', 'aria-haspopup': 'dialog', onclick: ouvrir },
     pastille(e.type), el('span', {}, texte({ titre: 'strong' }, 'span'))));
