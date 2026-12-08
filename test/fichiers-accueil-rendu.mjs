@@ -138,14 +138,38 @@ try {
   assert.ok(await apercu.getByRole('button', { name: 'Télécharger' }).isVisible());
   await page.keyboard.press('Escape');
   await apercu.waitFor({ state: 'detached' });
+  // Sans clavier ni commandes de fenêtre (plein écran), « Terminé » reste la sortie de l'aperçu.
+  await note.click();
+  await apercu.getByRole('button', { name: 'Terminé' }).tap();
+  await apercu.waitFor({ state: 'detached' });
   assert.ok(await fichiers.isVisible());
 
-  await note.click({ button: 'right' });
-  await page.getByText('Modifier', { exact: true }).click();
   const editeur = page.locator('.fi-editeur');
   const texte = editeur.locator('textarea');
-  await texte.fill('Brouillon fictif');
   const confirmation = page.getByRole('dialog', { name: 'Abandonner les modifications ?' });
+  const terminer = editeur.getByRole('button', { name: 'Terminé' });
+  const modifier = async () => {
+    await note.click({ button: 'right' });
+    await page.getByText('Modifier', { exact: true }).click();
+    await texte.waitFor();
+  };
+  // « Terminé » ferme l'éditeur intact sans question, et protège un brouillon.
+  await modifier();
+  await terminer.tap();
+  await editeur.waitFor({ state: 'detached' });
+  await modifier();
+  await texte.fill('Brouillon fictif');
+  await terminer.tap();
+  await confirmation.getByRole('button', { name: 'Annuler' }).click();
+  assert.equal(await texte.inputValue(), 'Brouillon fictif');
+  await terminer.tap();
+  await confirmation.getByRole('button', { name: 'Abandonner', exact: true }).click();
+  await editeur.waitFor({ state: 'detached' });
+  assert.ok(await fichiers.isVisible());
+  assert.equal(await readFile(join(racine, 'Notes.txt'), 'utf8'), 'Texte fictif');
+
+  await modifier();
+  await texte.fill('Brouillon fictif');
   const accueilEditeur = editeur.getByRole('button', { name: 'Accueil', exact: true });
   await accueilEditeur.tap();
   await confirmation.getByRole('button', { name: 'Annuler' }).click();
