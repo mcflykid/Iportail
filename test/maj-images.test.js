@@ -104,7 +104,7 @@ test('jeton anonyme demandé sur l’hôte prévu, avec la portée en lecture du
 });
 
 test('un défi qui désigne un autre hôte ou un autre protocole est refusé : aucun jeton demandé', async () => {
-  for (const realm of ['https://pirate.example.test/token', 'http://auth.docker.io/token', 'https://auth.docker.io:8443/token', 'https://user:mdp@auth.docker.io/token']) {
+  for (const realm of ['https://pirate.example.test/token', 'http://auth.docker.io/token', 'https://auth.docker.io:8443/token', 'https://utilisateur:secret-fictif' + '@auth.docker.io/token']) {
     const registre = fauxRegistre(() => ({ statut: 401, entetes: { 'www-authenticate': `Bearer realm="${realm}",service="registry.docker.io"` } }));
     assert.equal(await verificateur(registre).verifier({ reference: 'exemple/app:1', repoDigests: ['exemple/app@' + h('9')] }), 'inconnu', realm);
     assert.equal(registre.requetes.length, 1, realm);
