@@ -52,7 +52,6 @@ function classesSources(sources) {
   if (/(?:^|[\s'"])t-['"]\s*\+\s*taille\b/.test(texte)) ['t-petit', 't-moyen', 't-grand'].forEach((nom) => classes.add(nom));
   if (texte.includes("'tele-ligne etat-' + t.etat")) ['etat-telechargement', 'etat-attente', 'etat-pause', 'etat-erreur'].forEach((nom) => classes.add(nom));
   // Les autres classes sont produites par des expressions explicites plutôt que des chaînes littérales complètes.
-  if (/class:\s*i\s*%\s*5\s*===\s*0\s*\?\s*'cad-heure'\s*:\s*'cad-minute'/.test(texte)) ['cad-heure', 'cad-minute'].forEach((nom) => classes.add(nom));
   if (/\(it\.w\s*>=\s*4\s*\?\s*' large'/.test(texte)) classes.add('large');
   if (/\(it\.h\s*>=\s*4\s*\?\s*' haut'/.test(texte)) classes.add('haut');
   if (/\(synology\s*\?\s*' synology'\s*:\s*''\)/.test(texte)) classes.add('synology');

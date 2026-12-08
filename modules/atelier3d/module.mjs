@@ -14,8 +14,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { repondreJson, repondreErreur, lireJson, surFermetureReponse } from '../../server/securite.js';
 import { ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, consigneAdmise,
   ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIES } from './commandes.mjs';
-import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
+import { projeterEtapesCamera, projeterEchec, SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
+import { projeterDiagnostic } from './diagnostic-rapports.mjs';
 import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE, materialiserPourLecteur, migrerMateriel,
   telechargerMateriel } from './materiel-client.mjs';
 import { creerJournalAtelier } from './journal-technique.mjs';
@@ -42,11 +43,14 @@ const DEPOSER_ORIGINAL = ORIGINAUX + '/depot';
 const RETIRER_ORIGINAL = ORIGINAUX + '/retirer';
 const FILE_ATTENTE = 'file-attente';
 const MODIFIER_FILE_ATTENTE = FILE_ATTENTE + '/modifier';
+// Diagnostic en lecture seule ; démarrer la capture ne touche qu’à la mémoire du lecteur, jamais à l’imprimante.
+const DIAGNOSTIC = 'diagnostic';
+const CAPTURE_DIAGNOSTIC = DIAGNOSTIC + '/capture';
 const ENTRETIEN = 'entretien';
 const MODIFIER_ENTRETIEN = ENTRETIEN + '/modifier';
 const TAILLE_CARNET = 2 * 1024 * 1024 + 32 * 1024;
 const ACTIONS_FILE_ATTENTE = new Set(['ajouter', 'retirer', 'monter', 'descendre']);
-const ACTIONS_CAMERA = new Set(['camera/ouvrir', 'camera/presence', 'camera/fermer']);
+const ACTIONS_CAMERA = new Set(['camera/ouvrir', 'camera/presence', 'camera/fermer', 'camera/diagnostic']);
 const ETATS_CAMERA = new Set(['ouverte', 'fermee', 'occupee', 'indisponible', 'arret_en_cours', 'journal_indisponible']);
 const GESTION_FICHIERS = new Map([
   ['fichiers-cloud/gestion/preparer', new Map([['renommer', 'nom'], ['deplacer', 'destination'], ['supprimer', null]])],
@@ -76,7 +80,7 @@ const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indispo
 const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
 const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', FILE_ATTENTE,
   FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, ...APERCUS, TELECHARGER, VISIONNEUSE_AGORA, SDK_AGORA,
-  ENTRETIEN, ORIGINAUX, LIRE_ORIGINAL, 'commandes/journal', NOTIFICATIONS].map(action => PRE + action));
+  ENTRETIEN, ORIGINAUX, LIRE_ORIGINAL, 'commandes/journal', NOTIFICATIONS, DIAGNOSTIC].map(action => PRE + action));
 const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
@@ -86,7 +90,7 @@ const PREPARATIONS = new Map([
 ]);
 const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER,
   PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, PREPARER_RENOMMAGE, CONFIRMER_RENOMMAGE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
-  MODIFIER_FILE_ATTENTE, MODIFIER_ENTRETIEN, DEPOSER_ORIGINAL, RETIRER_ORIGINAL, ...PREPARATIONS.keys(),
+  MODIFIER_FILE_ATTENTE, MODIFIER_ENTRETIEN, DEPOSER_ORIGINAL, RETIRER_ORIGINAL, CAPTURE_DIAGNOSTIC, ...PREPARATIONS.keys(),
   ...ECRITURES_NOTIFICATIONS].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
 const cache = { 'Cache-Control': 'private, no-store' };
@@ -687,10 +691,37 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
         reponse.session = { appid, channel, rtc_token, client_uid, printer_uid,
           encryption_mode, encryption_key, encryption_kdf_salt, duree_s };
       }
+      // Seules la raison d’échec et les étapes de démarrage, d’un jeu fixe d’identifiants, sortent du lecteur.
+      if (ouvrir && reponse.etat === 'indisponible') reponse.echec = projeterEchec(donnees.echec);
+      if (action === 'camera/diagnostic') reponse.diagnostic = projeterEtapesCamera(donnees.diagnostic);
       return repondreJson(res, 200, reponse, cache);
     } catch (err) {
       return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
     } finally { ecritures--; }
+  }
+
+  async function servirDiagnostic(req, res, action) {
+    const capture = action === CAPTURE_DIAGNOSTIC;
+    if (capture && installation) return repondreErreur(res, 409);
+    if (capture) ecritures++;
+    try {
+      const corps = capture ? await lireJson(req, 64) : undefined;
+      if (capture && (!corps || Array.isArray(corps) || typeof corps !== 'object' || Object.keys(corps).length)) {
+        return repondreErreur(res, 400);
+      }
+      const { statut, donnees } = await appeler(await connecter(), '/' + action, corps, 512 * 1024);
+      if (capture) {
+        if (statut === 409) return repondreErreur(res, 409);
+        if (statut !== 200 || donnees?.etat !== 'demarree') return repondreErreur(res, 503);
+        return repondreJson(res, 200, { etat: 'demarree' }, cache);
+      }
+      if (statut !== 200) return repondreErreur(res, 503);
+      return repondreJson(res, 200, projeterDiagnostic(donnees), cache);
+    } catch (err) {
+      return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
+    } finally {
+      if (capture) ecritures--;
+    }
   }
 
   async function servirFileAttente(req, res, action, chemin, imprimante) {
@@ -884,6 +915,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
       if (ACTIONS_COMPTE.has(action)) return servirCompte(req, res, action);
       if (action === VISIONNEUSE_AGORA || action === SDK_AGORA) return servirCameraAgora(res, action);
       if (ACTIONS_CAMERA.has(action)) return servirActionCamera(req, res, action, contexte?.sessionId);
+      if (action === DIAGNOSTIC || action === CAPTURE_DIAGNOSTIC) return servirDiagnostic(req, res, action);
       if (action === FILE_ATTENTE || action === MODIFIER_FILE_ATTENTE) {
         return servirFileAttente(req, res, action, chemin, url.searchParams.get('imprimante'));
       }

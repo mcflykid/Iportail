@@ -57,6 +57,8 @@ from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from apercu_impression import telecharger_apercu, url_apercu
 from archives_thermiques import ArchivesThermiques
 from camera_agora import CameraAgora
+from capture_rapports import CaptureRapports, etiquette
+from constats_diagnostic import constats, ecart_horloge
 from consignes import (ACTION_FAMILLE, CIBLES, analyser, entier as entier_consigne, famille, limites_eclairage,
                        limites_impression, limites_repos, limites_ventilation, limites_vitesse, mode_detail)
 from consultation_fichiers import LIMITE_OCTETS, origine_stockage, ouvrir_telechargement, url_telechargement
@@ -80,6 +82,7 @@ from journal_commandes import JournalCommandes
 from boite_notifications import BoiteNotifications
 from messages_compte import texte as texte_cloud
 from lancement_cloud import prevol, prevol_stockage
+from manque_filament import manques_filament
 from originaux import ArchiveOriginaux, ArchivePleine, nom_original
 from parc import ParcMachines
 from pilotage import (FICHIERS_DOSSIER_CLOUD, PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
@@ -246,6 +249,8 @@ class Suivi:
         self.envois_cloud = {}
         self.cle_filament = secrets.token_bytes(32)
         self.rapports_fichiers = RapportsFichiers()
+        self.capture = CaptureRapports()
+        self.ecart_horloge_mqtt = None
         self.catalogue_imprimante = CatalogueImprimante(secrets.token_bytes(32))
         self.tickets_stockage = {}
         self.derniere_suppression_imprimante = float("-inf")
@@ -253,7 +258,13 @@ class Suivi:
         self.dernier_renommage = float("-inf")
 
     def recevoir_mqtt(self, rapport, instant):
+        if self.cible:
+            self.capture.enregistrer(self.cible[0], "mqtt", etiquette(rapport.get("type")) or "autre", rapport)
+        if (ecart := ecart_horloge(rapport.get("timestamp"), time.time())) is not None:
+            self.ecart_horloge_mqtt = ecart
         self.rapports_fichiers.recevoir(self.mqtt, rapport)
+        if self.camera:
+            self.camera.observer(rapport)
         avant = self.releves.numero_releve
         self.releves.mqtt(rapport)
         if (rapport.get("type") == "status" and rapport.get("action") == "workReport"
@@ -333,7 +344,7 @@ class Suivi:
     def changer_releves(self):
         self.releves = Releves()
         self.cumuls_entretien = cumuls_entretien({})
-        self.dernier_mqtt = self.dernier_mqtt_le = self.impression_depuis = None
+        self.dernier_mqtt = self.dernier_mqtt_le = self.impression_depuis = self.ecart_horloge_mqtt = None
         self.travail_mqtt = None
         self.etat_pilotage = None
         self.reinitialiser_stockage_imprimante()
@@ -561,6 +572,7 @@ class Suivi:
         self.etat = "detail_indisponible"
         try:
             details = await client.lire(API_ENDPOINT.printer_info, query={"id": str(cible[0])})
+            self.capture.enregistrer(cible[0], "cloud", "printer_info", details)
             if isinstance(details, dict) and chiffre(details.get("id")) == cible[0]:
                 self.releves.cloud(entree, details)
                 base = objet(details.get("base"))
@@ -576,6 +588,21 @@ class Suivi:
                 self.mqtt is None or client.revision != revision
             ):
                 await self.connecter_mqtt(entree)
+
+    def diagnostic(self):
+        """Constats et capture de la forme des rapports, sans valeur de mesure ni identifiant."""
+        age = None
+        # Une date absente ou mal formée donne un état dégradé (âge inconnu), jamais une erreur 500.
+        with suppress(TypeError, ValueError, OverflowError):
+            depuis = datetime.fromisoformat(self.derniere_actualisation)
+            if depuis.tzinfo is None:
+                depuis = depuis.replace(tzinfo=timezone.utc)
+            age = max(0, round((datetime.now(timezone.utc) - depuis).total_seconds()))
+        flux = self.etat_flux_mqtt(time.monotonic())
+        return {"constats": constats(etat=self.etat, age_cloud_s=age, flux_mqtt=flux,
+                                     ecart_horloge_s=self.ecart_horloge_mqtt),
+                "age_cloud_s": age, "flux_mqtt": flux, "ecart_horloge_s": self.ecart_horloge_mqtt,
+                "capture": self.capture.exporter(self.cible[0]) if self.cible else None}
 
     async def actualiser(self):
         async with self.lock:
@@ -1702,7 +1729,8 @@ class Suivi:
             try:
                 _, plan, preuve = await self.prevol_cloud(reference)
                 return {"imprimante": self.selection, "preuve": preuve,
-                        "fichier": plan["fichier"], "bobines": plan["bobines"]}
+                        "fichier": plan["fichier"], "bobines": plan["bobines"],
+                        "alertes": manques_filament(self.releves.ace, plan["correspondances"])}
             except Exception:
                 return {}
 
@@ -1774,7 +1802,8 @@ class Suivi:
             try:
                 _, plan, preuve = await self.prevol_lancement_source(action, reference)
                 return {"imprimante": self.selection, "preuve": preuve,
-                        "fichier": plan["fichier"], "bobines": plan["bobines"]}
+                        "fichier": plan["fichier"], "bobines": plan["bobines"],
+                        "alertes": manques_filament(self.releves.ace, plan["correspondances"])}
             except Exception:
                 return {}
 
@@ -2146,7 +2175,11 @@ async def application():
         session_id, lecteur = corps["session"], corps["lecteur"]
         if action == "ouvrir":
             etat, parametres = await suivi.ouvrir_camera(session_id, lecteur, corps["imprimante"])
-            return web.json_response({"etat": etat, **({"session": parametres} if parametres else {})})
+            return web.json_response({"etat": etat, **({"session" if etat == "ouverte" else "echec": parametres}
+                                                       if parametres else {})})
+        if action == "diagnostic":
+            etat, etapes = await camera.diagnostic(session_id, lecteur)
+            return web.json_response({"etat": etat, "diagnostic": etapes})
         etat = await (camera.maintenir(session_id, lecteur) if action == "presence" else camera.fermer(session_id, lecteur))
         return web.json_response({"etat": etat})
 
@@ -2162,7 +2195,7 @@ async def application():
     async def couper_camera(_):
         await camera.arreter()
 
-    app.router.add_post(r"/camera/{action:ouvrir|presence|fermer}", action_camera)
+    app.router.add_post(r"/camera/{action:ouvrir|presence|fermer|diagnostic}", action_camera)
     app.router.add_get("/pilotage/journal", lire_journal, allow_head=False)
     app.on_shutdown.append(couper_camera)
 
@@ -2341,6 +2374,19 @@ async def application():
 
     async def lecture(_):
         return web.json_response(await suivi.actualiser())
+
+    async def lire_diagnostic(req):
+        if req.query:
+            raise web.HTTPBadRequest()
+        return web.json_response(suivi.diagnostic())
+
+    async def lancer_capture(req):
+        if req.query or objet(await req.json()):
+            return web.json_response({"etat": "invalide"}, status=400)
+        if not suivi.cible:
+            return web.json_response({"etat": "sans_imprimante"}, status=409)
+        suivi.capture.demarrer(suivi.cible[0])
+        return web.json_response({"etat": "demarree"})
 
     async def apercu(req):
         reference = req.query.get("ref", "")
@@ -2640,6 +2686,8 @@ async def application():
                 coffre_compte.fermer()
 
     app.router.add_get("/etat", lecture, allow_head=False)
+    app.router.add_get("/diagnostic", lire_diagnostic, allow_head=False)
+    app.router.add_post("/diagnostic/capture", lancer_capture)
     app.router.add_get("/apercu-impression", apercu, allow_head=False)
     app.router.add_get("/historique", impressions, allow_head=False)
     app.router.add_get("/tendances", tendances, allow_head=False)

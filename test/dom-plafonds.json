@@ -1,0 +1,30 @@
+{
+  "accueil": {
+    "elements": 882,
+    "profondeur": 16
+  },
+  "reglages": {
+    "elements": 1137,
+    "profondeur": 16
+  },
+  "app:actualites": {
+    "elements": 938,
+    "profondeur": 16
+  },
+  "app:appstore": {
+    "elements": 1192,
+    "profondeur": 16
+  },
+  "app:calendrier": {
+    "elements": 1158,
+    "profondeur": 16
+  },
+  "app:fichiers": {
+    "elements": 1010,
+    "profondeur": 16
+  },
+  "app:meteo": {
+    "elements": 920,
+    "profondeur": 16
+  }
+}
