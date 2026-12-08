@@ -338,6 +338,7 @@ try {
             if (!ecran.toucher) await expect(lanceur).toBeFocused();
             // 9. En édition, les deux icônes fixes partagent le même état visuel et les mêmes protections.
             await page.locator('#pages .page').first().evaluate((n) => n.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })));
+            await page.getByRole('menuitem', { name: 'Modifier l’écran d’accueil' }).click();
             await expect(page.locator('body')).toHaveClass(/edition/);
             const fixes = page.locator('#dock [data-dock-fixe]');
             await expect(fixes).toHaveCount(2);

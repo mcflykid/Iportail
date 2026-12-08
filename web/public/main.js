@@ -537,9 +537,11 @@ async function demarrer() {
     surFond: () => { if (deverrouille && !enEdition) ouvrirReglages({ actionInitiale: [{}, 'edition'] }); },
     async options(n) {
       const session = deverrouille;
-      // Le fond d'une page n'a plus de menu : l'appui long, le clic droit et la touche Menu entrent directement en mode modification
-      // (comme sur iPadOS). Le fond d'écran reste à un geste, dans le menu de la pastille pinceau.
-      if (n.classList.contains('page')) return [];
+      // Fond d'une page : l'appui long entre directement en modification (comme sur iPadOS) ; le clic droit et la touche Menu
+      // ouvrent ce petit menu (comme sur un bureau).
+      if (n.classList.contains('page')) return deverrouille && !enEdition ? [
+        { texte: 'Modifier l’écran d’accueil', action: () => ouvrirReglages({ actionInitiale: [{}, 'edition'] }) },
+        { texte: 'Modifier le fond d’écran', action: () => ouvrirReglages({ actionInitiale: [{}, 'fond'] }) }] : [];
       const ouvrir = ouvertureContextuelle(n);
       const systeme = n.dataset.systeme;
       const fenetres = fenetresDeLApp(systeme, session);

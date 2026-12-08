@@ -703,7 +703,8 @@ body[data-icones="sombre"]:is(.transparence-reduite,.contraste) :where(#pages) {
 /* Sur iPad, l’appui long utilise le menu du portail et évite l’aperçu système qui voile la page. */
 :is(.element[data-type='app'], #dock a[data-dock], .element[data-type='widget'], .element[data-type='pile'], .element[data-type='dossier']) { -webkit-touch-callout: none; }
 .menu-contextuel button { display: block; width: 100%; border: 0; border-radius: 10px; padding: 9px 10px; text-align: left; background: transparent; }
-.menu-contextuel button:is(:hover,:focus-visible) { background: #0a84ff25; outline: 2px solid #0a84ff; outline-offset: -2px; }
+.menu-contextuel:not(.menu-sans-survol) button:hover, .menu-contextuel button:focus-visible { background: #0a84ff25; outline: 2px solid #0a84ff; outline-offset: -2px; }
+.menu-contextuel .menu-retour { display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; }
 .menu-contextuel:not([hidden]) { backdrop-filter: var(--verre-surface); -webkit-backdrop-filter: var(--verre-surface); }
 .menu-contextuel button[aria-haspopup] { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .menu-contextuel .menu-danger { color: #af1927; }

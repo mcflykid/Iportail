@@ -244,6 +244,7 @@ try {
             await expect(accueil(autre)).not.toHaveClass(/(?:^|\s)edition(?:\s|$)/);
             if (viaPages) {
               await autre.locator('#pages > .page[data-page-id]').first().dispatchEvent('contextmenu', { bubbles: true, button: 2 });
+              await autre.getByRole('menuitem', { name: 'Modifier l’écran d’accueil' }).click();
               const conflit = autre.getByRole('dialog', { name: 'Reprendre le brouillon' });
               await expect(conflit).toBeVisible();
               await conflit.getByRole('button', { name: 'Annuler', exact: true }).click();
