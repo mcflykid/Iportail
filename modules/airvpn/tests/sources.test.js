@@ -177,6 +177,26 @@ test('Gluetun suit la seule origine serveur sélectionnée dans le coffre et gar
     ['/v1/vpn/status', '/v1/publicip/ip', '/v1/portforward'].map(chemin => origine + chemin)));
 });
 
+test('une adresse Gluetun importée avec le coffre est suivie, comme pour le reste du portail', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-gluetun-importe-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  // Aucune origine dans l'environnement : seule l'approbation enregistrée par l'import du coffre l'autorise.
+  const env = { GLUETUN_API_KEY: 'cle-fictive-gluetun' };
+  const coffre = creerCoffre({ dossier, env: {} });
+  coffre.importerLot([['GLUETUN_URL', origineGluetun]], [{ variable: 'GLUETUN_URL', origine: origineGluetun }]);
+  const selection = creerEnvironnementPrive(env, coffre);
+  assert.equal(selection.GLUETUN_URL, origineGluetun, 'le portail accepte déjà cette adresse');
+  const { lire } = sources({ env, lireAdresseGluetun: () => selection.GLUETUN_URL,
+    lireOrigineGluetun: () => coffre.origineImportee('GLUETUN_URL') });
+  const donnees = await lire();
+  assert.equal(donnees.gluetun.etat, 'actif');
+  assert.equal(donnees.sessionSuivie?.serveur, 'Serveur Démo');
+  // Une autre origine que celle approuvée reste refusée.
+  const refus = sources({ env, lireAdresseGluetun: () => 'http://autre-origine.test:8000',
+    lireOrigineGluetun: () => coffre.origineImportee('GLUETUN_URL') });
+  assert.equal((await refus.lire()).gluetun.etat, 'non-configure');
+});
+
 test('seule une modification de la clé renouvelle le compte, dont le retrait masque les données', async t => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-airvpn-revision-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));

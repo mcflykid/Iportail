@@ -201,7 +201,7 @@ export function creerApplication(opts = {}) {
     accesAirvpn: {
       lireCle: () => coffre?.lire('AIRVPN_API_KEY'),
       etatCle: () => ({ presente: coffre?.existe('AIRVPN_API_KEY') === true, revision: coffre?.version('AIRVPN_API_KEY') ?? 0 }),
-      lireAppareil: () => coffre?.lire('AIRVPN_APPAREIL'),
+      lireAppareil: () => coffre?.lire('AIRVPN_APPAREIL'), lireOrigineGluetun: () => coffre?.origineImportee?.('GLUETUN_URL'),
     },
     // App Notifications : accès au centre, résolu à la requête (la supervision est créée après le registre).
     accesNotifications: {

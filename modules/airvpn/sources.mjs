@@ -59,7 +59,7 @@ function respecterReessai(appeler, horloge) {
 }
 
 export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCleGluetun = () => env.GLUETUN_API_KEY,
-  lireAdresseGluetun = () => env.GLUETUN_URL,
+  lireAdresseGluetun = () => env.GLUETUN_URL, lireOrigineGluetun = () => undefined,
   lireAppareil = () => undefined, etatCle = () => ({ presente: false, revision: 0 }),
   appelerAirvpn = creerTransportPrive(AIRVPN, { publiqueSeulement: true, delai: 4000 }),
   appelerGluetun,
@@ -91,9 +91,10 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
   }
 
   function origineGluetun() {
-    // L’accès existant sélectionne une origine déclarée côté serveur. Les trois chemins restent fixes.
+    // L’accès existant sélectionne une origine déclarée côté serveur ou approuvée à l’import du coffre,
+    // comme pour le reste du portail. Les trois chemins restent fixes.
     const origine = origineService(lireAdresseGluetun());
-    return origineAutorisee(env, 'GLUETUN_URL', origine) ? origine : null;
+    return origineAutorisee(env, 'GLUETUN_URL', origine, undefined, lireOrigineGluetun()) ? origine : null;
   }
 
   function creerLectureGluetun(origine) {
