@@ -101,10 +101,13 @@ export function creerMoteur({ dossier, coffre, horloge = Date.now, telecharger =
               const lienSite = document?.articles.find((a) => a.lien?.startsWith('https://'))?.lien;
               base.enregistrer(source, r, document?.articles ?? [], { logo: document?.logo, site: lienSite && new URL(lienSite).origin });
             }
-          } catch {
+          } catch (e) {
             if (!controle.signal.aborted) {
-              base.echec(source.id);
-              journal('[actualites] Un flux est indisponible.');
+              // 429/503 : on respecte l'attente demandée. 410 : le flux est signalé disparu, relu seulement une fois par semaine.
+              if (e?.statut === 410) base.reporter(source.id, horloge() + 7 * 86400_000, true);
+              else if (e?.reessayerApres !== undefined) base.reporter(source.id, horloge() + e.reessayerApres);
+              else base.echec(source.id);
+              journal(e?.statut === 410 ? '[actualites] Un flux a disparu (410).' : '[actualites] Un flux est indisponible.');
             }
           }
         }

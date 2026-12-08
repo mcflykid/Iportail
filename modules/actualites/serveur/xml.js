@@ -1,4 +1,5 @@
-// Sous-ensemble XML 1.0 UTF-8, sans DTD ni résolution d'entités personnalisées.
+// Sous-ensemble XML 1.0, sans DTD ni résolution d'entités personnalisées. Le texte arrive déjà décodé (voir decoderTexte,
+// reseau.js) : la déclaration d'encodage du prologue n'a donc plus d'effet ici.
 export const TAILLE_XML = 2 * 1024 * 1024;
 const XML = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const HTML = { ...XML, nbsp: ' ', eacute: 'é', egrave: 'è', ecirc: 'ê', agrave: 'à', ccedil: 'ç',
@@ -42,8 +43,7 @@ export function lireXml(texte) {
     if (brut.startsWith('<!--')) continue;
     if (brut.startsWith('<?')) {
       // Les instructions de présentation ne sont jamais interprétées.
-      if (/^<\?xml(?:\s|\?)/i.test(brut) && (pos !== brut.length ||
-          /\bencoding\s*=\s*(['"])(?!utf-8\1)[^'"]+/i.test(brut))) throw new Error('Déclaration XML non prise en charge.');
+      if (/^<\?xml(?:\s|\?)/i.test(brut) && pos !== brut.length) throw new Error('Déclaration XML non prise en charge.');
       continue;
     }
     if (!brut.startsWith('<') || brut.startsWith('<![CDATA[')) {
