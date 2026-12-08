@@ -12,7 +12,7 @@ Pour toute nouvelle icône : la licence d’un dépôt ne suffit pas à elle seu
 
 Restent à traiter : les textes de licence manquants dans `licences/` et les anciens fichiers placés directement dans `assets/icons-v2/`, non couverts par ce relevé, dont certains reprennent des logos (par exemple `appletv.svg`, `playstation.svg`, `hp.svg`).
 
-Le lot natif reprend l’étude de la session iportail-7. Le Guide a une couverture fermée pour le distinguer de Kavita. Le Calendrier superpose la date calculée au nouveau fond. Générer les PNG des deux thèmes avec `node outils/icones/generer.mjs`. [Crédits des icônes natives](../assets/icons-v2/apps/CREDITS-NATIVES.md).
+Le Guide a une couverture fermée pour le distinguer de Kavita. Le Calendrier superpose la date calculée au nouveau fond. Générer les PNG des deux thèmes avec `node outils/icones/generer.mjs`. [Crédits des icônes natives](../assets/icons-v2/apps/CREDITS-NATIVES.md).
 
 ## Historique de la première famille
 
