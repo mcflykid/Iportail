@@ -40,3 +40,19 @@ test('la mémoire des débits respecte les créneaux, déduplique et repart avec
   assert.equal(h.envoi.at(-1), null);
   assert.equal(h.reception.at(-1), null);
 });
+
+test('des relevés espacés d’une minute forment une courbe continue, un long trou reste visible', () => {
+  const origine = 1_800_000_000_000;
+  const appareil = 'Routeur Exemple';
+  let h = memoriserDebits(undefined, { debitEnvoi: 100, debitReception: 1_000 }, appareil, origine);
+  // Le compte AirVPN change toutes les 60 à 90 s : sans comblement, un trou séparait chaque relevé (aucun trait).
+  h = memoriserDebits(h, { debitEnvoi: 300, debitReception: 1_000 }, appareil, origine + 60_000);
+  h = memoriserDebits(h, { debitEnvoi: 600, debitReception: 4_000 }, appareil, origine + 150_000);
+  assert.deepEqual(h.envoi, [100, 200, 300, 400, 500, 600]);
+  assert.deepEqual(h.reception, [1_000, 1_000, 1_000, 2_000, 3_000, 4_000]);
+  h = memoriserDebits(h, { debitEnvoi: 600, debitReception: 4_000 }, appareil, origine + 150_000 + 5 * 60_000);
+  assert.deepEqual(h.envoi.slice(6), [...Array(9).fill(null), 600]);
+  // Une valeur inconnue n’est jamais inventée.
+  h = memoriserDebits(h, { debitEnvoi: null, debitReception: 4_000 }, appareil, origine + 150_000 + 6 * 60_000);
+  assert.deepEqual(h.envoi.slice(-2), [null, null]);
+});

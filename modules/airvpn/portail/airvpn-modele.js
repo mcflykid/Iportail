@@ -34,6 +34,7 @@ export function drapeau(code) {
 // Une heure de créneaux de 30 s, conservée seulement pendant l’ouverture de la fenêtre.
 export const INTERVALLE_RELEVES = 30_000;
 export const RELEVES_MAX = 120;
+const ECART_COMBLE = 6;
 const debitConnu = valeur => Number.isSafeInteger(valeur) && valeur >= 0 ? valeur : null;
 export function memoriserDebits(historique, session, appareil, releve) {
   if (!session || !Number.isSafeInteger(releve) || releve <= 0) {
@@ -43,8 +44,17 @@ export function memoriserDebits(historique, session, appareil, releve) {
   const precedent = historique?.creneau != null && historique.appareil === appareil ? historique : null;
   const ecart = precedent ? creneau - precedent.creneau : 1;
   if (ecart <= 0) return precedent;
-  const trous = Array(Math.min(ecart, RELEVES_MAX) - 1).fill(null);
-  const ajouter = (serie, valeur) => [...(serie ?? []), ...trous, debitConnu(valeur)].slice(-RELEVES_MAX);
+  // Le compte AirVPN n’est relu qu’une fois par minute environ : deux relevés voisins sont séparés d’un ou deux créneaux.
+  // Un écart court est comblé en ligne droite entre les deux valeurs connues, sinon chaque relevé restait un point isolé
+  // et la courbe paraissait vide. Au-delà de trois minutes, le trou reste visible.
+  const intermediaires = Math.min(ecart, RELEVES_MAX) - 1;
+  const ajouter = (serie, valeur) => {
+    const avant = serie?.at(-1) ?? null, apres = debitConnu(valeur);
+    const comble = ecart <= ECART_COMBLE && avant !== null && apres !== null;
+    const trous = Array.from({ length: intermediaires }, (_, i) =>
+      comble ? Math.round(avant + (apres - avant) * (i + 1) / ecart) : null);
+    return [...(serie ?? []), ...trous, apres].slice(-RELEVES_MAX);
+  };
   return { appareil, creneau, envoi: ajouter(precedent?.envoi, session.debitEnvoi),
     reception: ajouter(precedent?.reception, session.debitReception) };
 }
