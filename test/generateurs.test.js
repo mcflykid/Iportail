@@ -46,7 +46,8 @@ before(() => {
 });
 
 function lancer(script, args) {
-  const resultat = spawnSync(process.execPath, [generateur(script), ...args, '--racine', racine], { encoding: 'utf8' });
+  const resultat = spawnSync(process.execPath, [generateur(script), ...args, '--racine', racine], { encoding: 'utf8', cwd: racine });
+  assert.ifError(resultat.error);
   return { code: resultat.status, sortie: resultat.stdout, erreur: resultat.stderr };
 }
 const contenu = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -146,6 +147,7 @@ test('les tests générés passent, apps, widget et sources ensemble', () => {
   ];
   for (const fichier of fichiers) assert.ok(existsSync(join(racine, fichier)), fichier);
   const resultat = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...fichiers], { cwd: racine, env, encoding: 'utf8', timeout: 180_000 });
+  assert.ifError(resultat.error);
   assert.equal(resultat.status, 0, resultat.stdout.slice(-4000) + resultat.stderr.slice(-2000));
   assert.match(resultat.stdout, /^# fail 0$/m);
   assert.doesNotMatch(resultat.stdout, /^# pass 0$/m);

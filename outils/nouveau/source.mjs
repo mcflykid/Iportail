@@ -170,6 +170,13 @@ function fausseRequete({ statut = 200, entetes = JSON_OK, corps = [Buffer.from('
   return fonction;
 }
 
+// AbortSignal.timeout ne retient pas la boucle d'événements : sans minuteur actif, Node peut terminer le test avant
+// l'abandon attendu (constaté sous Linux). Ce minuteur tient la boucle ouverte le temps de l'attente.
+async function tenir(promesse) {
+  const minuteur = setTimeout(() => {}, 10_000);
+  try { return await promesse; } finally { clearTimeout(minuteur); }
+}
+
 function lecteur({ adresse = ADRESSE, resolution = ${accepte}, requete = fausseRequete(), delai = 50, ...options } = {}) {
   const adresses = [resolution].flat().map((address) => ({ address, family: address.includes(':') ? 6 : 4 }));
   const transport = creerTransportPrive(adresse, { resoudre: async () => adresses, http: requete, https: requete,
@@ -222,14 +229,14 @@ test('une redirection n’est jamais suivie', async () => {
 test('un service qui ne répond pas est abandonné au délai', async () => {
   const debut = Date.now();
   const { lire } = lecteur({ requete: fausseRequete({ attendre: 'reponse' }), delai: 30 });
-  await assert.rejects(lire('/etat'));
+  await assert.rejects(tenir(lire('/etat')));
   assert.ok(Date.now() - debut < 2_000, 'abandon rapide');
 });
 
 test('un corps qui n’en finit pas est abandonné au délai', async () => {
   const debut = Date.now();
   const { lire } = lecteur({ requete: fausseRequete({ attendre: 'corps' }), delai: 30 });
-  await assert.rejects(lire('/etat'));
+  await assert.rejects(tenir(lire('/etat')));
   assert.ok(Date.now() - debut < 2_000, 'abandon rapide');
 });
 
@@ -254,7 +261,7 @@ test('le signal de l’appelant interrompt la lecture', async () => {
   const { lire } = lecteur({ requete: fausseRequete({ attendre: 'reponse' }), delai: 5_000 });
   const lecture = lire('/etat', { signal: controle.signal });
   controle.abort();
-  await assert.rejects(lecture);
+  await assert.rejects(tenir(lecture));
 });
 `;
 }
