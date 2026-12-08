@@ -186,7 +186,7 @@ export function creerSupervision({
           mesures.t_synology != null && 'Température · ' + mesures.t_synology + ' °C',
           raid && 'Stockage · ' + raid,
           mesures.nas_count != null && 'Disques · ' + mesures.nas_count + ' détecté(s)',
-          mesures.nas_smb != null && 'Partages SMB · ' + (mesures.nas_smb === 1 ? 'en ligne' : 'indisponibles'),
+          mesures.nas_smb != null && 'Partages SMB · ' + (mesures.nas_smb === 0 ? 'en ligne' : 'le NAS ne répond pas'),
           mesures.nas_maj != null && 'DSM · ' + (mesures.nas_maj === 1 ? 'mise à jour disponible' : 'à jour'),
         ].filter(Boolean);
         // Pas de bilan vide : sans mesure ni indicateur NAS, rien n’est envoyé.
