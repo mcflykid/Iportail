@@ -2,7 +2,7 @@
 """Capture bornée de la forme des rapports d’une imprimante : noms et types des champs, jamais leurs valeurs.
 
 Elle sert à qualifier un nouveau micrologiciel sans laisser fuiter de mesure, de nom ni d’identifiant.
-L’idée vient de l’ancienne application privée de l’Atelier (même auteur, GPL-3.0-or-later), elle-même
+L’idée vient de l’ancienne application autonome du même auteur (GPL-3.0-or-later), elle-même
 inspirée de `printer_capture.py` de hass-anycubic_cloud_v3 (GPL-3.0). Cette version est réécrite : aucune
 valeur n’est gardée, seulement les étiquettes de protocole (type, action, état) qui ont une forme sûre.
 """

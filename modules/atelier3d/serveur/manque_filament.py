@@ -2,7 +2,7 @@
 """Avis de manque de filament au prévol : le reste mesuré des bobines face au besoin du fichier.
 
 Le principe (compter les bobines de relais de même matière et même couleur) est repris de l’ancienne
-application privée de l’Atelier (même auteur, GPL-3.0-or-later) et réécrit pour la projection d’Iportail.
+application autonome du même auteur (GPL-3.0-or-later) et réécrit pour la projection d’Iportail.
 Le calcul ne lit que des mesures déjà qualifiées (`quantite_pct`, ACE 2 Pro) et ne lance rien.
 """
 

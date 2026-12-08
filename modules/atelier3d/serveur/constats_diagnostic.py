@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Constats de diagnostic : incohérences relevées dans l’état du suivi, en codes stables et en lecture seule.
 
-La démarche (des codes stables, expliqués par l’interface) vient de l’ancienne application privée de
-l’Atelier (même auteur, GPL-3.0-or-later). Les règles sont réécrites pour les relevés d’Iportail.
+La démarche (des codes stables, expliqués par l’interface) vient de l’ancienne application autonome
+du même auteur (GPL-3.0-or-later). Les règles sont réécrites pour les relevés d’Iportail.
 """
 
 import math
