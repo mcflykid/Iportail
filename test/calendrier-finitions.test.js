@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chargerInterface } from './charger-interface.mjs';
 
-const { lireFiltres, retenirFiltres } = await chargerInterface('calendrier', 'calendrier.js');
+const { lireFiltres, retenirFiltres, sensBalayage } = await chargerInterface('calendrier', 'calendrier.js');
 
 test('un calendrier décoché le reste à la réouverture, et un réglage abîmé est ignoré', () => {
   const donnees = new Map();
@@ -20,4 +20,11 @@ test('un calendrier décoché le reste à la réouverture, et un réglage abîm�
   assert.equal(lireFiltres(refus).size, 4);
   assert.doesNotThrow(() => retenirFiltres(refus, new Set()));
   assert.equal(lireFiltres(undefined).size, 4);
+});
+
+test('seul un geste nettement horizontal change de période', () => {
+  assert.equal(sensBalayage(-80, 10), 1);
+  assert.equal(sensBalayage(80, -10), -1);
+  assert.equal(sensBalayage(-40, 0), 0);
+  assert.equal(sensBalayage(-90, 70), 0);
 });

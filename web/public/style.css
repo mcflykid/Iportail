@@ -4002,6 +4002,7 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
 .cal-annee-jours span { display: grid; place-items: center; min-width: 0; min-height: 0; line-height: 1; font-variant-numeric: tabular-nums; }
 /* Jour courant : un cercle parfait centré dans sa case, jamais plus haut que la rangée (l'ovale débordait, signalé le 1er décembre 2026). */
 .cal-annee-jours span[data-aujourdhui] { justify-self: center; align-self: center; width: auto; height: 100%; max-height: 2em; aspect-ratio: 1; border-radius: 50%; }
+.cal-zone { touch-action: pan-y pinch-zoom; }
 .cal-titre-recherche { margin-block-end: 8px; font-size: 1.125rem; }
 .cal-fenetre :is(button, input):focus-visible { outline-width: var(--ios-focus-largeur); }
 .cal-agenda h2 button { text-transform: none; }

@@ -34,6 +34,11 @@ export function retenirFiltres(stockage, filtres) {
   catch { /* navigation privée : le choix vaut pour cette ouverture */ }
 }
 
+// Un geste du doigt nettement horizontal change de période : vers la gauche pour la suivante.
+export function sensBalayage(dx, dy) {
+  return Math.abs(dx) < 60 || Math.abs(dx) < 1.5 * Math.abs(dy) ? 0 : dx < 0 ? 1 : -1;
+}
+
 // Rang du jour dans la semaine affichée (0 = premier jour choisi dans Langue et région ; lundi par défaut).
 const rangSemaine = (jour) => rangDansSemaine(date(jour).getUTCDay());
 
@@ -183,6 +188,35 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
   dialogue.append(outils, el('div', { classe: 'cal-corps' },
     el('section', { classe: 'cal-principale' }, navigation, statut, zone)));
   filtresDialogue.addEventListener('close', () => mini.replaceChildren());
+  // Comme sur iPad : un balayage change de période ; au clavier, ← → et T (aujourd’hui) hors des champs et des grilles.
+  let depart, balaye = false;
+  zone.addEventListener('pointerdown', (e) => {
+    balaye = false;
+    depart = e.pointerType === 'touch' && e.isPrimary ? { id: e.pointerId, x: e.clientX, y: e.clientY } : undefined;
+  });
+  zone.addEventListener('pointercancel', () => { depart = undefined; });
+  zone.addEventListener('pointerup', (e) => {
+    if (depart?.id !== e.pointerId) return;
+    const sens = sensBalayage(e.clientX - depart.x, e.clientY - depart.y);
+    depart = undefined;
+    if (!sens) return;
+    balaye = true;
+    avancer(sens);
+  });
+  // Le clic qui termine un balayage ne doit pas ouvrir le jour resté sous le doigt.
+  zone.addEventListener('click', (e) => {
+    if (!balaye || !e.detail) return;
+    balaye = false;
+    e.stopPropagation();
+  }, true);
+  dialogue.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('input, textarea, select')) return;
+    const sens = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!sens && e.key.toLowerCase() !== 't') return;
+    e.preventDefault();
+    if (sens) avancer(sens);
+    else naviguer(aujourdHui);
+  });
   const origine = document.activeElement;
   const horloge = setInterval(placerMaintenant, 60_000);
   dialogue.addEventListener('close', () => {
