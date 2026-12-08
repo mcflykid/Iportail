@@ -2,7 +2,8 @@
 // PLAYWRIGHT_MODULE=/chemin/vers/playwright/index.mjs [CAPTURES=/dossier] node test/revue-visuelle-decembre-rendu.mjs
 // Contrôles : chaque page de tablette debout tient sans défiler ; sur téléphone, un bandeau de verre passe sous l’heure
 // quand la page défile ; sur bureau, aucun libellé d’icône ne déborde et le titre des disques reste
-// stable ; la fiche App Store garde ses libellés entiers. Clair et sombre à chaque format.
+// stable ; les menus contextuels se posent à côté de l’élément, avec « ‹ Retour » ; « Annuler » et Échap quittent la modification ;
+// la fiche App Store garde ses libellés entiers. Clair et sombre à chaque format.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -13,6 +14,7 @@ import { exigerNavigateur } from '../outils/navigateur.mjs';
 import { creerApplication } from './serveur-fixture.mjs';
 
 const { playwright } = await exigerNavigateur('Revue visuelle de décembre', { playwright: true });
+const { expect } = playwright;
 const captures = process.env.CAPTURES;
 if (captures) await mkdir(captures, { recursive: true });
 
@@ -54,7 +56,7 @@ function dispositionDense() {
     ['qbit', 8, 2, 4, 2], ['historique', 0, 4, 4, 2], ['conso', 4, 4, 4, 2], ['appareils', 8, 4, 4, 2]]);
   page([['recents', 0, 0, 4, 4], ['services', 4, 0, 4, 4], ['conteneurs', 8, 0, 4, 4], ['cout', 0, 4, 4, 2], ['prowlarr', 4, 4, 4, 2],
     ['imprimante', 8, 4, 4, 2]]);
-  page([['recents', 0, 0, 4, 6], ['services', 4, 0, 4, 6], ['conteneurs', 8, 0, 4, 6]]);
+  page([['recents', 0, 0, 4, 6], ['conteneurs', 4, 0, 4, 4], ['services', 8, 0, 4, 4], ['cout', 4, 4, 4, 2], ['prowlarr', 8, 4, 4, 2]]);
   return { version: 3, rev: 1, reglages: { grilleMoyenne: true, langue: 'fr', region: { fuseau: 'Europe/Paris', locale: 'fr-FR' } },
     apps: {}, dossiers: {}, widgets, piles: {}, pages, dock: [], profils: [] };
 }
@@ -152,6 +154,35 @@ try {
         const titre = await page.locator('#pages [data-id="disques-page-2"]').innerText();
         assert.match(titre, /Disques - Synology/, 'le titre choisi reste après le chargement');
         await photographier(page, `bureau-${theme}`);
+
+        // Menus contextuels : posés à côté de l’élément, sans ligne surlignée par le pointeur, sous-menu avec « ‹ Retour ».
+        const menu = page.locator('.menu-contextuel');
+        const icone = page.locator('#dock [data-systeme="appstore"]');
+        await icone.click({ button: 'right' });
+        await expect(menu).toBeVisible();
+        const [ri, rm] = [await icone.boundingBox(), await menu.boundingBox()];
+        const chevauche = ri.x < rm.x + rm.width && rm.x < ri.x + ri.width && ri.y < rm.y + rm.height && rm.y < ri.y + ri.height;
+        assert.equal(chevauche, false, `${theme} : le menu couvre l’icône`);
+        assert.ok(await menu.evaluate((m) => m.classList.contains('menu-sans-survol')), 'aucun survol avant un mouvement');
+        await menu.getByRole('menuitem', { name: 'Options' }).click();
+        await expect(menu.getByRole('menuitem').first()).toHaveText(/Retour/);
+        await menu.getByRole('menuitem', { name: /Retour/ }).click();
+        await expect(menu.getByRole('menuitem', { name: 'Options' })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeHidden();
+        // Fond : le clic droit ouvre un petit menu ; en modification, « Annuler » puis Échap quittent sans enregistrer.
+        const fond = page.locator('#pages > .page[data-p]').nth(2);
+        const boite = await fond.boundingBox();
+        await page.mouse.click(boite.x + boite.width - 12, boite.y + boite.height - 8, { button: 'right' });
+        await menu.getByRole('menuitem', { name: 'Modifier l’écran d’accueil' }).click();
+        await expect(page.locator('body')).toHaveClass(/(?:^|\s)edition(?:\s|$)/);
+        await page.locator('#barre').getByRole('button', { name: 'Annuler', exact: true }).click();
+        await expect(page.locator('body')).not.toHaveClass(/(?:^|\s)edition(?:\s|$)/);
+        await page.mouse.click(boite.x + boite.width - 12, boite.y + boite.height - 8, { button: 'right' });
+        await menu.getByRole('menuitem', { name: 'Modifier l’écran d’accueil' }).click();
+        await expect(page.locator('body')).toHaveClass(/(?:^|\s)edition(?:\s|$)/);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('body')).not.toHaveClass(/(?:^|\s)edition(?:\s|$)/);
       }
       await page.locator('#dock [data-systeme="appstore"]').click();
       await page.getByRole('button', { name: 'Installées' }).or(page.getByRole('link', { name: 'Installées' })).first().click();
