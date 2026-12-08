@@ -1211,7 +1211,7 @@ test('le flux caméra authentifié fonctionne avec commandes physiques désactiv
       if (req.url === '/pilotage/journal') return res.end(JSON.stringify({ journal: [
         { action: 'ouvrir-camera', date: 1, resultat: 'acceptee' }, { action: 'pause', date: 2, resultat: 'acceptee' },
       ] }));
-      if (!['/camera/ouvrir', '/camera/presence', '/camera/fermer'].includes(req.url) || req.method !== 'POST') {
+      if (!['/camera/ouvrir', '/camera/presence', '/camera/fermer', '/camera/diagnostic'].includes(req.url) || req.method !== 'POST') {
         res.statusCode = 404; return res.end('{}');
       }
       let recu = '';
@@ -1222,6 +1222,12 @@ test('le flux caméra authentifié fonctionne avec commandes physiques désactiv
         res.statusCode = 400; return res.end('{}');
       }
       const ouvrir = req.url === '/camera/ouvrir';
+      if (champs.lecteur === 'f'.repeat(32)) {
+        return res.end(JSON.stringify(ouvrir
+          ? { etat: 'indisponible', echec: { raison: 'transport_non_pris_en_charge', interne: 'fictif',
+            diagnostic: [{ id: 'demande', etat: 'ok', interne: 'fictif' }, { id: 'inconnu', etat: 'ok' }] } }
+          : { etat: 'fermee', diagnostic: [{ id: 'acquittee', etat: 'ok', interne: 'fictif' }], interne: 'fictif' }));
+      }
       res.end(JSON.stringify({ etat: req.url === '/camera/fermer' ? 'fermee' : 'ouverte',
         ...(ouvrir && { session: { client_uid: 12, duree_s: 30, interne: 'fictif' } }), interne: 'fictif',
       }));
@@ -1246,6 +1252,11 @@ test('le flux caméra authentifié fonctionne avec commandes physiques désactiv
   assert.deepEqual(await debut.json(), { etat: 'ouverte', session: { client_uid: 12, duree_s: 30 } });
   assert.deepEqual(await (await envoyer(admin, 'presence', { lecteur })).json(), { etat: 'ouverte' });
   assert.deepEqual(await (await envoyer(admin, 'fermer', { lecteur })).json(), { etat: 'fermee' });
+  const echec = 'f'.repeat(32);
+  assert.deepEqual(await (await envoyer(admin, 'ouvrir', { lecteur: echec, imprimante })).json(), {
+    etat: 'indisponible', echec: { raison: 'transport_non_pris_en_charge', diagnostic: [{ id: 'demande', etat: 'ok' }] } });
+  assert.deepEqual(await (await envoyer(admin, 'diagnostic', { lecteur: echec })).json(), {
+    etat: 'fermee', diagnostic: [{ id: 'acquittee', etat: 'ok' }] });
   const journal = await fetch(admin + route + 'commandes/journal', { headers }).then(r => r.json());
   assert.deepEqual(journal, { actives: false, journal: [{ action: 'ouvrir-camera', date: 1, resultat: 'acceptee' }] });
 });
