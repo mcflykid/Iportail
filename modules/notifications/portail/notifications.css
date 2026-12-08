@@ -30,10 +30,9 @@
 .notif-bouton { display: inline-flex; align-items: center; justify-content: center; min-height: var(--cible); padding: 0 14px; border: 0;
   border-radius: var(--rayon-pilule); color: var(--accent); background: var(--carte-verre); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 
-/* Verre : un liseré clair en haut, comme une tranche qui accroche la lumière. */
-:is(.notif-resume, .notif-bandeau, .notif-carte, .notif-menu, .notif-annulation) { border: var(--filet) solid color-mix(in srgb, var(--texte-tertiaire) 25%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--sur-accent-plein) 30%, transparent), var(--ombre-carte); }
-.notif-resume { position: relative; overflow: hidden; margin-bottom: var(--espace-3); padding: 12px 16px; border-radius: 22px; background: var(--carte-verre); }
+/* Le verre et ses reflets viennent du socle (verre-reflets.css) ; ici, seulement l’ombre portée. */
+:is(.notif-resume, .notif-bandeau, .notif-carte, .notif-menu, .notif-annulation) { border: var(--filet) solid transparent; box-shadow: var(--ombre-carte); }
+.notif-resume { margin-bottom: var(--espace-3); padding: 12px 16px; border-radius: 22px; background: var(--carte-verre); }
 .notif-resume p { margin: 4px 0 0; color: var(--texte-secondaire); }
 .notif-bandeau { display: flex; align-items: center; gap: var(--espace-3); margin-bottom: var(--espace-3); padding: 8px 8px 8px 16px; border-radius: 22px;
   background: color-mix(in srgb, var(--attention-vif) 14%, var(--surface)); }
@@ -46,7 +45,8 @@
 .notif-rangee { position: relative; z-index: 0; margin-bottom: 8px; }
 .notif-face { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .notif-carte { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--espace-3); width: 100%; padding: 12px 14px; border-radius: 22px;
-  color: inherit; background: var(--carte-verre); font: inherit; text-align: left; cursor: pointer; }
+  color: inherit; background: var(--carte-verre); font: inherit; text-align: left; cursor: pointer;
+  -webkit-backdrop-filter: none; backdrop-filter: none; }   /* pas de flou par carte : la liste peut être longue */
 .notif-icone { width: 40px; height: 40px; border-radius: var(--rayon-icone-app); object-fit: cover; }
 .notif-tuile { display: inline-grid; place-items: center; color: var(--sur-accent-plein); background: var(--neutre); }
 .notif-tuile[data-teinte="rouge"] { background: var(--erreur); }
@@ -89,7 +89,7 @@ body.sombre .notif-tuile:not([data-teinte="bleu"]) { color: var(--fond-app); }
   color: var(--texte-principal); background: var(--carte-verre); font: inherit; font-size: 16px; }
 
 .notif-menu { position: fixed; inset: auto; margin: 0; padding: 6px; width: min(280px, calc(100vw - 16px)); border-radius: 18px;
-  color: var(--texte-principal); background: var(--commande-verre); -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
+  color: var(--texte-principal);
   font: calc(15px * var(--echelle-texte, 1))/1.35 var(--police); }
 .notif-menu button { min-height: var(--cible); padding: 0 12px; border: 0; border-radius: 12px; color: inherit; background: transparent; font: inherit; cursor: pointer; }
 .notif-menu > button { display: block; width: 100%; text-align: left; }
@@ -101,18 +101,14 @@ body.sombre .notif-tuile:not([data-teinte="bleu"]) { color: var(--fond-app); }
 .notif-menu p { margin: 6px 12px; color: var(--texte-secondaire); font-size: 13px; }
 
 .notif-annulation { position: absolute; z-index: 3; left: 50%; bottom: 16px; translate: -50% 0; display: flex; align-items: center; gap: var(--espace-3);
-  padding: 4px 4px 4px 18px; border-radius: var(--rayon-pilule); background: var(--commande-verre); white-space: nowrap;
-  -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande); }
+  padding: 4px 4px 4px 18px; border-radius: var(--rayon-pilule); white-space: nowrap; }
 
-@keyframes notif-reflet { 0%, 60% { background-position: 120% 0; } 100% { background-position: -20% 0; } }
 @keyframes notif-deplier { from { opacity: 0; translate: 0 -8px; } }
 @media (prefers-reduced-motion: no-preference) {
-  body:not(.reduire-animations) .notif-resume::after { content: ''; position: absolute; inset: 0; pointer-events: none; background-size: 300% 100%;
-    background-repeat: no-repeat; background-image: linear-gradient(105deg, transparent 40%, color-mix(in srgb, var(--sur-accent-plein) 28%, transparent) 50%, transparent 60%);
-    animation: notif-reflet 7s ease-in-out infinite; }
   body:not(.reduire-animations) .notif-depliee .notif-rangee { animation: notif-deplier var(--duree-feuille) ease-out; }
   body:not(.reduire-animations) .notif-rangee:not([data-glisse]) > .notif-face { transition: transform var(--duree-feuille) ease-out; }
 }
+body.reduire-animations .notifications-fenetre .verre-reflet::after { animation: none; }
 @media (prefers-contrast: more) {
   :is(.notif-resume, .notif-bandeau, .notif-carte, .notif-menu, .notif-annulation) { border-color: var(--contour-fort); }
 }

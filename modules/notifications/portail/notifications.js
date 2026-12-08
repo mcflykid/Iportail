@@ -94,8 +94,8 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   const liste = el('main', { classe: 'notif-liste', tabindex: '-1', 'aria-busy': 'true', 'aria-label': 'Historique des notifications' },
     el('div', { classe: 'notif-colonne' }, el('div', { classe: 'notif-segmente', role: 'group', 'aria-label': 'Filtre' }, filtres), contenu, avance));
   const statut = el('p', { classe: 'notif-statut', role: 'status', 'aria-live': 'polite' });
-  const annulation = el('div', { classe: 'notif-annulation', hidden: true });
-  const menu = el('div', { classe: 'notif-menu', role: 'menu', popover: 'manual' });
+  const annulation = el('div', { classe: 'notif-annulation verre-reflet', hidden: true });
+  const menu = el('div', { classe: 'notif-menu verre-reflet', role: 'menu', popover: 'manual' });
   dialogue.append(barre, statut, annulation, liste, menu);
   document.body.append(dialogue);
 
@@ -213,7 +213,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     const sort = e.masquee ? 'Masquée par vos réglages' : repliee ? null : sortDiscord(e.discord);
     const etiquette = [nonLue ? 'Non lue' : null, e.nomSource, e.titre, e.texte, GRAVITES[e.gravite], heureCourte(e.date),
       nombre > 1 ? pluriel(nombre, 'notification') : null, sort].filter(Boolean).join(', ');
-    const bouton = el('button', { type: 'button', classe: 'notif-carte', 'data-focus': cle, 'aria-label': etiquette,
+    const bouton = el('button', { type: 'button', classe: 'notif-carte verre-reflet', 'data-focus': cle, 'aria-label': etiquette,
       ...(repliee && { 'aria-expanded': 'false' }) },
     icone(e),
     el('span', { classe: 'notif-carte-corps' },
@@ -265,12 +265,12 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     const urgentes = visibles.filter((e) => estNonLue(e) && estImportante(e)).toSorted((a, b) => b.date - a.date);
     if (!urgentes.length) return null;
     const reste = urgentes.length - 3;
-    return el('section', { classe: 'notif-resume', 'aria-label': 'Résumé' }, el('strong', { texte: `${urgentes.length} à regarder` }),
+    return el('section', { classe: 'notif-resume verre-reflet reflet-fort', 'aria-label': 'Résumé' }, el('strong', { texte: `${urgentes.length} à regarder` }),
       el('p', { texte: urgentes.slice(0, 3).map((e) => `${e.nomSource} : ${e.titre}`).join(' · ') + (reste > 0 ? ` · et ${pluriel(reste, 'autre')}` : '') }));
   }
   function bandeauxPauses() {
     const noms = new Map(etat.entrees.map((e) => [e.source, e.nomSource]));
-    return etat.pauses.filter((p) => p.jusqua > Date.now()).map((p) => el('div', { classe: 'notif-bandeau' },
+    return etat.pauses.filter((p) => p.jusqua > Date.now()).map((p) => el('div', { classe: 'notif-bandeau verre-reflet' },
       el('p', {}, el('strong', { texte: `${noms.get(p.source) ?? p.source} : envois Discord en pause jusqu’à ${heureCourte(p.jusqua)}.` }),
         ' La collecte et cet historique continuent.'),
       el('button', { type: 'button', classe: 'notif-bouton', 'data-focus': 'reprendre-' + p.source, texte: 'Reprendre', onclick: () => void reprendre(p.source) })));
