@@ -47,7 +47,7 @@ test('partages : création et révocation exigent session, origine exacte et X-C
   assert.equal(ok.status, 200);
   const lien = await ok.json();
   assert.equal(Buffer.from(lien.id, 'base64url').length, 16, 'identifiant de 128 bits');
-  assert.equal(lien.expire - lien.cree, 86400e3, 'durée par défaut courte : 1 jour');
+  assert.equal(lien.expire - lien.cree, 7 * 86400e3, 'durée par défaut : 7 jours');
   const liste = await (await fetch(admin + '/admin/api/prive/fichiers/partages', { headers: { cookie } })).json();
   assert.deepEqual(liste.partages.map((p) => p.id), [lien.id]);
   const revocation = { id: lien.id };
@@ -102,7 +102,9 @@ test('partages : révocation, expiration par défaut et sortie du dossier', asyn
   await p.revoquer(a.id);
   assert.equal(await p.trouver(a.id), null);
   assert.deepEqual((await p.lister()).map((x) => x.id), [b.id]);
-  horloge += 86400e3 + 1;                                  // la durée par défaut (1 jour) est écoulée
+  horloge += 86400e3 + 1;                                  // après 1 jour, le lien par défaut reste valable
+  assert.ok(await p.trouver(b.id));
+  horloge += 6 * 86400e3;                                  // la durée par défaut (7 jours) est écoulée
   assert.equal(await p.trouver(b.id), null);
   assert.equal((await p.lister())[0].actif, false);
   await p.attendre();
