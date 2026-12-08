@@ -105,7 +105,7 @@ export function suggestionsRecherche(disposition, options = {}, apps = catalogue
 function iconeResultat(entree) {
   if (entree.app?.systeme) return iconeSysteme(entree.app.systeme).querySelector('.tuile');
   if (entree.app) return imageIconeApp(entree.app.icone, { classe: 'recherche-icone' }, { id: entree.id });
-  return el('span', { classe: 'recherche-symbole', 'aria-hidden': 'true', texte: { Page: '▤', Widget: '▦', Dossier: '▣', Réglage: '⚙' }[entree.type] });
+  return el('span', { classe: 'recherche-symbole', 'aria-hidden': 'true', texte: { Page: '▤', Widget: '▦', Dossier: '▣', Réglage: '⚙', Article: '☰' }[entree.type] });
 }
 
 export function installerRecherche({ lire, autorisee }) {
@@ -130,18 +130,21 @@ export function installerRecherche({ lire, autorisee }) {
   function ouvrir() {
     if (dialogue || !autorisee()) return false;
     ouverture = document.activeElement;
-    const champ = el('input', { type: 'search', 'aria-label': 'Rechercher dans le portail', placeholder: 'Recherche',
-      autocomplete: 'off', maxlength: 100, autofocus: true });
+    // Motif combobox à liste : le focus reste dans le champ, l’option active est désignée par aria-activedescendant.
+    const champ = el('input', { type: 'search', role: 'combobox', 'aria-label': 'Rechercher dans le portail', placeholder: 'Recherche',
+      'aria-autocomplete': 'list', 'aria-controls': 'recherche-liste', 'aria-expanded': 'true', 'aria-haspopup': 'listbox',
+      autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go', maxlength: 100, autofocus: true });
     const loupe = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
       svg('circle', { cx: 11, cy: 11, r: 6.5 }), svg('path', { d: 'M16 16l4.5 4.5' }));
-    const zone = el('div', { classe: 'recherche-resultats' });
-    const statut = el('p', { classe: 'recherche-statut', role: 'status' });
-    const choix = el('p', { classe: 'recherche-annonce', role: 'status' });
-    let actif = 0, boutons = [], tout = false, tousLesSites = false;
+    const zone = el('div', { classe: 'recherche-resultats', id: 'recherche-liste', role: 'listbox', 'aria-label': 'Résultats' });
+    const statut = el('p', { classe: 'recherche-statut', 'aria-hidden': 'true' });   // l’annonce vocale passe par `choix`
+    // Annonce du nombre de résultats (zone vocale visuellement masquée).
+    const choix = el('p', { classe: 'recherche-annonce', role: 'status', 'aria-live': 'polite' });
+    let actif = 0, boutons = [], tout = false, tousLesSites = false, articles = [], minuterieContenus, annulerContenus;
     dialogue = el('dialog', { classe: 'recherche-rapide', 'aria-label': 'Recherche rapide', closedby: 'any' },
       el('label', { classe: 'recherche-entete' }, loupe, champ), statut, zone, choix);
     const instance = dialogue;
-    instance.addEventListener('close', () => { if (dialogue === instance) fermer(); });
+    instance.addEventListener('close', () => { clearTimeout(minuterieContenus); annulerContenus?.(); if (dialogue === instance) fermer(); });
     instance.addEventListener('keydown', (e) => {
       // Un champ de recherche natif peut consommer Échap pour effacer le texte.
       if (e.key !== 'Escape' || e.isComposing) return;
@@ -160,7 +163,7 @@ export function installerRecherche({ lire, autorisee }) {
 
     function selectionner(entree) {
       const { disposition, session, privees } = lire();
-      const courants = champ.value.trim() ? Object.values(sectionsRecherche(disposition, champ.value, { session, privees })).flat()
+      const courants = champ.value.trim() ? [...Object.values(sectionsRecherche(disposition, champ.value, { session, privees })).flat(), ...articles]
         : suggestionsRecherche(disposition, { session, privees });
       const autorisee = courants.find((r) => r.type === entree.type && r.id === entree.id && r.lien === entree.lien && r.page === entree.page);
       if (!autorisee) { rendre(); return; }
@@ -168,7 +171,7 @@ export function installerRecherche({ lire, autorisee }) {
       fermer();
       if (autorisee.type === 'Réglage') { lire().ouvrirReglages?.(autorisee.section, autorisee.sous); return; }
       if (autorisee.lien) {
-        noterOuvertureApp(autorisee.app);
+        if (autorisee.app) noterOuvertureApp(autorisee.app);
         window.open(autorisee.lien, '_blank', 'noopener,noreferrer');
         return;
       }
@@ -189,62 +192,98 @@ export function installerRecherche({ lire, autorisee }) {
       if (!cible.matches('a,button,[tabindex]')) cible.tabIndex = -1;
       cible.focus({ preventScroll: true });
     }
-    function marquer(annoncer = false) {
-      boutons.forEach((bouton, i) => bouton.classList.toggle('selectionne', i === actif));
-      choix.textContent = annoncer ? boutons[actif]?.innerText ?? '' : '';
+    function marquer() {
+      boutons.forEach((bouton, i) => {
+        bouton.classList.toggle('selectionne', i === actif);
+        bouton.setAttribute('aria-selected', String(i === actif));
+      });
+      if (boutons[actif]) champ.setAttribute('aria-activedescendant', boutons[actif].id);
+      else champ.removeAttribute('aria-activedescendant');
     }
     function bloc(titre, lignes, { tuiles = false, sites = false, action } = {}) {
       if (!lignes.length) return null;
       const conteneur = el('div', { classe: 'recherche-liste' },
           lignes.map((entree) => el(sites ? 'a' : 'button', {
-            type: sites ? null : 'button', classe: 'recherche-action',
+            type: sites ? null : 'button', classe: 'recherche-action', role: 'option', 'aria-selected': 'false',
             href: sites ? entree.lien : null, target: sites ? '_blank' : null, rel: sites ? 'noopener noreferrer' : null,
             onclick: (e) => { e.preventDefault(); selectionner(entree); },
           }, iconeResultat(entree), el('span', { classe: 'recherche-libelle' }, el('span', { texte: entree.label }),
-              sites ? el('small', { texte: entree.hote })
+              sites ? el('small', { texte: entree.detail || entree.hote })
               : entree.chemin?.length > 1 ? el('small', { texte: entree.chemin.join(' › ') })   // chemin dans les Réglages
                 : !entree.app && !tuiles ? el('small', { texte: entree.type }) : null))));
       conteneur.classList.toggle('recherche-tuiles', tuiles);
-      return el('section', { classe: 'recherche-section' },
-        el('header', { classe: 'recherche-section-entete' }, el('h2', { texte: titre }), action), conteneur);
+      return el('section', { classe: 'recherche-section', role: 'group', 'aria-label': titre },
+        el('header', { classe: 'recherche-section-entete' }, el('h2', { texte: titre, 'aria-hidden': 'true' }), action), conteneur);
     }
     const rendre = ({ conserverDefilement = false } = {}) => {
+      const precedent = actif;
       const defilement = zone.scrollTop;
       const { disposition, session, privees } = lire();
       const options = { session, privees };
       const saisie = champ.value.trim();
       const { meilleurs, apps, sites, destinations, reglages, suggestions } = sectionsRecherche(disposition, saisie, options);
       const recentes = !saisie && disposition.reglages?.recherche?.recentes ? lireRecentes(session && privees) : [];
-      statut.textContent = saisie && !meilleurs.length ? 'Aucun résultat.' : '';
+      statut.textContent = saisie && !meilleurs.length && !articles.length ? 'Aucun résultat.' : '';
       const contenus = [
         bloc('Meilleur résultat', meilleurs, { tuiles: true }),
         bloc('Suggestions', saisie ? [...suggestions, ...(tout ? destinations : destinations.slice(0, APERCU_DESTINATIONS))]
           : suggestionsRecherche(disposition, options)),
         bloc('Apps', tout ? apps : apps.slice(0, APERCU_APPS)),
         bloc('Réglages', tout ? reglages : reglages.slice(0, APERCU_REGLAGES)),
+        bloc('Articles', articles, { sites: true }),
         bloc('Sites web', tousLesSites || tout ? sites : sites.slice(0, APERCU_SITES), {
           sites: true, action: sites.length > APERCU_SITES && !tousLesSites && !tout
-            ? el('button', { type: 'button', classe: 'recherche-action recherche-plus', 'aria-label': 'Plus de sites web',
+            ? el('button', { type: 'button', classe: 'recherche-action recherche-plus', role: 'option', 'aria-selected': 'false', 'aria-label': 'Plus de sites web',
               texte: 'Plus', onclick: () => { tousLesSites = true; rendre({ conserverDefilement: true }); champ.focus({ preventScroll: true }); } }) : null,
         }),
-        recentes.length ? el('section', { classe: 'recherche-section' }, el('h2', { texte: 'Récentes' }),
-          el('div', { classe: 'recherche-liste' }, recentes.map((v) => el('button', { type: 'button', classe: 'recherche-action',
+        recentes.length ? el('section', { classe: 'recherche-section', role: 'group', 'aria-label': 'Récentes' }, el('h2', { texte: 'Récentes', 'aria-hidden': 'true' }),
+          el('div', { classe: 'recherche-liste' }, recentes.map((v) => el('button', { type: 'button', classe: 'recherche-action', role: 'option', 'aria-selected': 'false',
             texte: v, onclick: () => { champ.value = v; saisir(); champ.focus(); } })))) : null,
       ];
       zone.replaceChildren(...contenus.filter(Boolean));
       if (!tout && (apps.length > APERCU_APPS || sites.length > APERCU_SITES && !tousLesSites || destinations.length > APERCU_DESTINATIONS || reglages.length > APERCU_REGLAGES)) {
         zone.append(el('button', { type: 'button', classe: 'recherche-action recherche-plus-resultats', texte: 'Afficher plus de résultats',
-          onclick: () => { tout = true; rendre({ conserverDefilement: true }); champ.focus({ preventScroll: true }); } }));
+          role: 'option', 'aria-selected': 'false', onclick: () => { tout = true; rendre({ conserverDefilement: true }); champ.focus({ preventScroll: true }); } }));
       }
       boutons = [...zone.querySelectorAll('.recherche-action')];
-      actif = 0;
+      boutons.forEach((bouton, i) => { bouton.id = 'recherche-option-' + i; });
+      actif = conserverDefilement && precedent < boutons.length ? precedent : 0;
       zone.scrollTop = conserverDefilement ? defilement : 0;
       marquer();
+      champ.setAttribute('aria-expanded', String(boutons.length > 0));
+      const nombre = boutons.filter((b) => !b.matches('.recherche-plus, .recherche-plus-resultats')).length;
+      choix.textContent = saisie ? (nombre ? nombre + (nombre > 1 ? ' résultats' : ' résultat') : 'Aucun résultat') : '';
     };
+    // Contenus des apps (articles…) : une requête GET bornée, annulée à chaque frappe et à la fermeture.
+    function chercherContenus() {
+      clearTimeout(minuterieContenus);
+      annulerContenus?.();
+      const saisie = champ.value.trim();
+      if (saisie.length < 2 || lire().disposition.reglages?.recherche?.apps === false) return;
+      minuterieContenus = setTimeout(async () => {
+        const controle = new AbortController(), delai = setTimeout(() => controle.abort(), 3000);
+        annulerContenus = () => controle.abort();
+        try {
+          const reponse = await fetch('/api/recherche?q=' + encodeURIComponent(saisie), { signal: controle.signal, credentials: 'omit', cache: 'no-store' });
+          if (!reponse.ok) return;
+          const { resultats } = await reponse.json();
+          if (controle.signal.aborted || champ.value.trim() !== saisie) return;
+          articles = (Array.isArray(resultats) ? resultats : []).slice(0, 12).flatMap((r) => {
+            const lien = typeof r?.lien === 'string' ? lienSur(r.lien) : null;
+            return lien && typeof r.titre === 'string' && r.titre ? [{ type: 'Article', id: lien, label: r.titre.slice(0, 160),
+              detail: typeof r.detail === 'string' ? r.detail.slice(0, 120) : '', lien }] : [];
+          });
+          rendre({ conserverDefilement: true });
+        } catch { /* Contenus facultatifs : annulation, délai ou réseau. */ }
+        finally { clearTimeout(delai); }
+      }, 250);
+    }
     function saisir() {
       tout = false;
       tousLesSites = false;
+      articles = [];
       rendre();
+      chercherContenus();
     }
     champ.addEventListener('input', saisir);
     champ.addEventListener('keydown', (e) => {
@@ -252,7 +291,7 @@ export function installerRecherche({ lire, autorisee }) {
       e.preventDefault();
       if (e.key === 'Enter') { boutons[actif].click(); return; }
       actif = (actif + (e.key === 'ArrowDown' ? 1 : -1) + boutons.length) % boutons.length;
-      marquer(true);
+      marquer();
       boutons[actif].scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
     document.body.append(dialogue);
