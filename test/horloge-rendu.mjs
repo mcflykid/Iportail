@@ -54,6 +54,10 @@ try {
       await capture(nom);
     };
     await tient('monde');
+    if (width >= 800) {
+      const vide = await d.evaluate((e) => e.getBoundingClientRect().bottom - e.querySelector('.horloge-grille').getBoundingClientRect().bottom);
+      assert.ok(vide <= 48, `la grille remplit la hauteur : ${vide} px vides ${cas}`);
+    }
 
     // Villes : ajout par recherche, retrait, choix gardé après réouverture.
     const lignes = d.locator('.horloge-grille li');

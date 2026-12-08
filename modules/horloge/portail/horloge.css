@@ -5,7 +5,7 @@
 }
 body.sombre .app-source-fenetre[data-app-horloge] { --accent: #ff9f0a; }
 .app-source-fenetre[data-app-horloge] [hidden] { display: none !important; }
-.app-source-fenetre .horloge-contenu { display: flex; flex-direction: column; overflow: auto; }
+.app-source-fenetre .horloge-contenu { display: flex; flex: 1; flex-direction: column; overflow: auto; }
 .horloge-panneau { display: flex; flex: 1 0 auto; flex-direction: column; }
 .horloge-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
