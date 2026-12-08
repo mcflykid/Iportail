@@ -63,7 +63,7 @@ function mesures(lignes) {
 }
 
 function cadre(label, chemin, afficher, {
-  titreRecu = false, diagnostic = null, messageErreur = null, lire = null, conserverRendu = false, centrerEtatVide = false,
+  diagnostic = null, messageErreur = null, lire = null, conserverRendu = false, centrerEtatVide = false,
 } = {}) {
   const etat = el('p', { classe: 'equipement-message', role: 'status', texte: 'Chargement…' });
   const interieur = el('div', { classe: 'equipement-interieur', role: 'region', 'aria-label': label, tabindex: '0' });
@@ -83,7 +83,6 @@ function cadre(label, chemin, afficher, {
   async function actualiser(lireDonnees) {
     try {
       const donnees = await lireDonnees();
-      if (titreRecu && donnees.nom) { titre.textContent = donnees.nom; titre.title = donnees.nom; }
       const releve = conserverRendu ? JSON.stringify(donnees) : null;
       if (!conserverRendu || releve !== dernierReleve) {
         const ouvert = interieur.querySelector('details')?.open === true;
@@ -112,7 +111,7 @@ function cadre(label, chemin, afficher, {
 export function equipementSynology(w, it) {
   const petit = it.w === 2, compact = it.h <= 2;
   const source = '/admin/api/prive/serveur/synology' + (compact ? '/baies' : '');
-  const noeud = cadre(w.label, source, (d) => {
+  const noeud = cadre(w.label || 'Synology', source, (d) => {
     // RAID en forme + mot (idée 7, 1er décembre 2026), hors de la grille des mesures.
     const raid = (d.mesures ?? []).find((m) => m.libelle === 'RAID' && typeof m.valeur === 'string' && m.valeur);
     const [niveauRaid, motRaid] = { ok: ['ok', 'RAID normal'], attention: ['attention', 'RAID en reconstruction'],
@@ -185,7 +184,7 @@ export function equipementSynology(w, it) {
       ...disques,
     ];
     return contenu.length ? contenu : [el('p', { texte: 'Aucun relevé disponible' })];
-  }, { titreRecu: true, conserverRendu: compact, centrerEtatVide: true });
+  }, { conserverRendu: compact, centrerEtatVide: true });   // le titre reste celui du widget : il ne change plus au chargement (8/12/2026)
   noeud.classList.add('equipement-synology');
   if (petit) noeud.classList.add('synology-petit');
   else noeud.classList.add('equipement-ligne');

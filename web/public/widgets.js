@@ -383,7 +383,8 @@ function disques(w, it) {
   const synology = w.config.source === 'synology';
   if (synology && (sessionWidgets || it.apercu)) return equipementSynology(w, it);
   const petit = it.w === 2;   // le format grand (4 × 4) n'existe plus (25 novembre 2026)
-  const titreTexte = el('span', { texte: w.label }), titre = el('header', {}, el('h3', {}, iconeMono('disques'), titreTexte)), baies = el('div', { classe: 'baies' });
+  // Le titre reste celui du widget : il ne se remplace plus par le nom reçu après le chargement (revue du 8 décembre 2026).
+  const titreTexte = el('span', { texte: w.label || 'Disques' }), titre = el('header', {}, el('h3', {}, iconeMono('disques'), titreTexte)), baies = el('div', { classe: 'baies' });
   const bulle = el('div', { classe: 'chaleur-bulle dessous', role: 'tooltip', hidden: true });
   const noeud = carte('disques', titre, baies, bulle);
   if (petit) noeud.classList.add('disques-petit');
@@ -406,7 +407,6 @@ function disques(w, it) {
     if (e.pointerType === 'touch' && baie) { baie.focus({ preventScroll: true }); montrer(baie); }
   });
   const afficher = (d) => {
-    titreTexte.textContent = d.nom;
     if (petit) {
       baies.replaceChildren(el('strong', { texte: `${d.baies.filter((b) => b.etat === 'ok').length} / ${d.baies.length}` }),
         el('span', { texte: 'en bon état' }));
