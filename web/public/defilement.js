@@ -65,3 +65,19 @@ export function suivrePageAuRedimensionnement(pages, vue, { lirePage, restaurerP
     return true;
   };
 }
+
+// Barre d’état sur téléphone : quand la page visible défile sous l’heure et la date, la barre prend un fond de verre opaque
+// (comme le bord de défilement d’iOS) pour que le texte reste lisible en clair comme en sombre (revue du 8 décembre 2026).
+// Chaque page défile seule : un écouteur en capture lit la page regardée, sans frise de défilement CSS.
+export function suivreVoileStatut(pages, corps = document.body) {
+  let image = null;
+  function mettreAJour() {
+    image = null;
+    const zone = pages.clientWidth;
+    const index = zone > 0 ? Math.round(pages.scrollLeft / zone) : 0;
+    const page = pages.children[index];
+    corps.classList.toggle('statut-voile', Boolean(page?.matches('.page[data-p]') && page.scrollTop > 2));
+  }
+  pages.addEventListener('scroll', () => { if (image === null) image = requestAnimationFrame(mettreAJour); }, { passive: true, capture: true });
+  return mettreAJour;
+}

@@ -6,7 +6,7 @@ import { directionPage } from './navigation-clavier.js';
 // Page du portail : Réglages s’ouvre en visiteur, la session débloque la gestion.
 import { el, svg, jsonGet, invaliderReponsesPrivees } from './dom.js';
 import { $, appliquerFond, rendre, majPoints, pageCourante, allerPage } from './affichage.js';
-import { suivreDefilement, suivrePageAuRedimensionnement } from './defilement.js';
+import { suivreDefilement, suivrePageAuRedimensionnement, suivreVoileStatut } from './defilement.js';
 import { dockFixe } from './accueil-modele.js';
 import { installerRecherche } from './recherche.js';
 import { ouvrirReglagesVisiteur, reglagesVisiteur } from './reglages-visiteur.js';
@@ -719,5 +719,6 @@ async function demarrer() {
     },
   });
   suivreDefilement(pages, () => { if (finDefilement()) majPoints(); });
+  suivreVoileStatut(pages);
 }
 demarrer();
