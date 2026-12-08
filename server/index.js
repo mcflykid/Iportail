@@ -40,7 +40,7 @@ import { suspendreSources, reprendreSources, attendreSources, annulerSources } f
 import { prechaufferWidgets } from './prechauffage-widgets.js';
 import { fuseauRegional, jourCivil } from '../web/public/region.js';
 import { creerMentions } from './mentions.js';
-import { creerDecouverteConteneurs } from './prive/decouverte-conteneurs.js';
+import { creerDecouverteConteneurs, repondreDecouverte } from './prive/decouverte-conteneurs.js';
 import { creerSalonsDiscord } from './supervision/webhooks.js';
 import { mesurerAvecFreebox } from './supervision/freebox.js';
 import { creerLecteurActiviteBilan } from './supervision/bilan.js';
@@ -1833,24 +1833,7 @@ export function creerApplication(opts = {}) {
         return repondreJson(res, 200, { suggestions }, { 'Cache-Control': 'no-store' });
       } catch { return repondreErreur(res, 503); }
     }
-    if (routeDecouverte) {
-      const action = routeDecouverte[1];
-      const cache = { 'Cache-Control': 'no-store' };
-      if (req.method !== (action ? 'POST' : 'GET')) { res.setHeader('Allow', action ? 'POST' : 'GET'); return repondreErreur(res, 405); }
-      if (parametres.size) return repondreErreur(res, 400);
-      try {
-        if (!action) return repondreJson(res, 200, await decouverteConteneurs.proposer(), cache);
-        const corps = await lireJson(req, 512);
-        if (action === 'reinitialiser') {
-          decouverteConteneurs.reinitialiser();
-          return repondreJson(res, 200, { ok: true }, cache);
-        }
-        if (!corps || typeof corps !== 'object' || Object.keys(corps).some((cle) => cle !== 'nom') || typeof corps.nom !== 'string') return repondreErreur(res, 400);
-        if (action === 'refuser') return decouverteConteneurs.refuser(corps.nom) ? repondreJson(res, 200, { ok: true }, cache) : repondreErreur(res, 400);
-        const proposition = await decouverteConteneurs.accepter(corps.nom);
-        return proposition ? repondreJson(res, 200, { proposition }, cache) : repondreErreur(res, 404);
-      } catch (e) { return repondreErreur(res, e?.statut === 400 || e?.statut === 413 ? e.statut : 503); }
-    }
+    if (routeDecouverte) return repondreDecouverte(decouverteConteneurs, req, res, routeDecouverte[1], parametres);
     const prefixeConteneur = '/admin/api/prive/conteneur/';
     const resumeConteneurs = chemin === '/admin/api/prive/conteneurs-resume';
     // Sans socket de lecture, l’interface distingue « non configurée » d’une panne et renvoie vers le guide.
