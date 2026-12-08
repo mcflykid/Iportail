@@ -1476,6 +1476,8 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
 .sante-contenu:has(> .viz-etat) { grid-template-rows: minmax(0, 1fr) auto; gap: 5px; }
 .sante-contenu > .viz-etat { min-width: 0; }
 .sante-contenu > .viz-etat > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Compteur Docker en 2 × 2 : chiffre plein, dans la couleur du texte, jamais grisé (revue du 8 décembre 2026). */
+.carte.sante-petit .sante-contenu .viz-heros-valeur { color: var(--texte); font-size: 1.375rem; font-weight: 600; }
 .sante-petit .sante-contenu > .viz-heros {
   position: absolute;
   inset-inline: 16px;

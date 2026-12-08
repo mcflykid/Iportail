@@ -11,7 +11,7 @@ const cartes = [
   { titre: 'RAM', type: 'prive-stats-memoire', valeurs: ['100 %'], courbes: ['RAM'] },
   { titre: 'Température CPU', type: 'prive-stats-temperature-cpu', valeurs: ['47,5 °C'], courbes: ['Température CPU'] },
   { titre: 'LAN', type: 'prive-stats-reseau', valeurs: ['987,6 Mo/s', '123,4 Mo/s'], courbes: ['Réception', 'Émission'] },
-  { titre: 'DOCKER', type: 'prive-conteneurs-sante', valeurs: ['123 / 128'], courbes: [] },
+  { titre: 'Docker', type: 'prive-conteneurs-sante', valeurs: ['123 / 128'], courbes: [] },
 ];
 const fin = Date.now() - 60_000;
 const historique = (noms, unite, precedent, actuel) => ({

@@ -670,7 +670,7 @@ const STATS = {
   'prive-stats-temperature-cpu': { suffixe: 'temperature-cpu', titre: 'Température CPU', unite: '°C' },
 };
 const TITRES_SERVEUR = {
-  cpu: 'CPU', memoire: 'RAM', reseau: 'LAN', disques: 'Disque E/S', temperatures: 'Disque température', 'temperature-cpu': 'Température CPU', docker: 'DOCKER',
+  cpu: 'CPU', memoire: 'RAM', reseau: 'LAN', disques: 'Disque E/S', temperatures: 'Disque température', 'temperature-cpu': 'Température CPU', docker: 'Docker',   // nom propre, pas un sigle (revue du 8 décembre 2026)
 };
 
 const LIBELLES_SERVEUR_DEFAUT = {

@@ -132,7 +132,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         ['Disque température', true, '24 h', false],
         ['CPU', true, null, false],
         ['RAM', true, null, false],
-        ['DOCKER', true, null, false],
+        ['Docker', true, null, false],
         ['LAN', true, null, false],
       ]);
       await evaluer(`(async () => {
@@ -153,7 +153,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         carte.style.cssText = 'width:132px;height:172px;position:fixed;left:0;top:0';
         document.querySelector('#temoin').append(carte);
       })()`);
-      await attendre(`document.querySelector('#titre-docker-hote h3 > span')?.textContent === 'DOCKER · Orion'`);
+      await attendre(`document.querySelector('#titre-docker-hote h3 > span')?.textContent === 'Docker · Orion'`);
       await evaluer(`document.querySelector('#titre-docker-hote')?.remove()`);
       assert.equal(await evaluer(`(async () => {
         const { fabriquerWidget } = await import('/app/widgets.js');
