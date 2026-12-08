@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { identitePortail, identiteProxy, prendreIdentite, SOCKET_FILTREE, SOCKET_MOTEUR } from '../server/identite.js';
-import { delaiRelance, planifierDocker, superviser } from '../server/superviseur.js';
+import { EVENEMENT_PLAN, delaiRelance, planifierDocker, superviser } from '../server/superviseur.js';
 
 // Processus fictif : reproduit le noyau, qui retire les capacités dès que root quitte ses trois identifiants.
 function processusFictif({ uid = 0, garderRoot = false, sansCapacites = false } = {}) {
@@ -105,6 +105,45 @@ test('le superviseur lance le proxy sous son compte, avec un environnement rédu
   const seul = scene({ motif: 'absente', proxy: null });
   assert.deepEqual(seul.lances.map(role), ['portail']);
   assert.equal(seul.lances[0].options.env.DOCKER_SOCKET, undefined);
+});
+
+test('avec un proxy de socket amont, le proxy interne n’a ni socket du moteur, ni groupe de socket', () => {
+  const amont = 'tcp://socket-proxy-fictif:2375';
+  const absente = () => { throw Object.assign(new Error('absente'), { code: 'ENOENT' }); };
+  const plan = planifierDocker({ env: { IPORTAIL_DOCKER_AMONT: ` ${amont} ` }, uid: 0, lire: absente });
+  assert.deepEqual(plan, { motif: 'amont', proxy: { uid: 1001, gid: 1002, groupes: [1002] }, amont });
+  assert.equal(EVENEMENT_PLAN.amont, undefined, 'le proxy interne journalise lui-même le résultat de sa sonde');
+  const proxy = processusFictif();
+  prendreIdentite(plan.proxy, proxy);
+  assert.deepEqual([proxy.etat.uid, proxy.etat.gid, proxy.etat.groupes], [1001, 1002, [1002]]);
+  // Socket du moteur encore montée : avertissement, et son groupe n’est pas donné au proxy.
+  const avecSocket = planifierDocker({ env: { IPORTAIL_DOCKER_AMONT: amont }, uid: 0, lire: socket(998) });
+  assert.equal(avecSocket.motif, 'amont_avec_socket');
+  assert.deepEqual(avecSocket.proxy.groupes, [1002]);
+  assert.equal(EVENEMENT_PLAN.amont_avec_socket, 'docker_amont_socket_montee');
+  // Adresse invalide ou conteneur sans root : pas de lecture de Docker, avec un avertissement.
+  for (const valeur of ['http://socket-proxy:2375', 'unix:///var/run/docker.sock', 'tcp://proxy.exemple.test:2375']) {
+    assert.deepEqual(planifierDocker({ env: { IPORTAIL_DOCKER_AMONT: valeur }, uid: 0, lire: socket(998) }),
+      { motif: 'amont_invalide', proxy: null }, valeur);
+  }
+  assert.deepEqual(planifierDocker({ env: { IPORTAIL_DOCKER_AMONT: amont }, uid: 1000 }), { motif: 'amont_sans_root', proxy: null });
+  for (const motif of ['amont_invalide', 'amont_sans_root']) assert.match(EVENEMENT_PLAN[motif], /^docker_amont_/);
+  // Modes existants inchangés : DOCKER_SOCKET externe reste prioritaire, une variable vide ne change rien.
+  assert.equal(planifierDocker({ env: { DOCKER_SOCKET: '/docker-lecture/proxy.sock', IPORTAIL_DOCKER_AMONT: amont }, uid: 0 }).motif, 'externe');
+  assert.deepEqual(planifierDocker({ env: { IPORTAIL_DOCKER_AMONT: ' ' }, uid: 0, lire: socket(998) }), planActif);
+});
+
+test('le superviseur transmet l’amont au seul proxy interne, sans la socket du moteur', () => {
+  const s = scene({ motif: 'amont', proxy: identiteProxy(null), amont: 'tcp://socket-proxy-fictif:2375' });
+  const [proxy, portail] = s.lances;
+  assert.deepEqual(proxy.args.slice(1), ['proxy', 'amont']);
+  assert.equal(proxy.options.env.DOCKER_AMONT, 'tcp://socket-proxy-fictif:2375');
+  assert.equal(proxy.options.env.DOCKER_MOTEUR_SOCKET, undefined);
+  assert.equal(proxy.options.env.DOCKER_PROXY_SOCKET, SOCKET_FILTREE);
+  assert.equal(proxy.options.env.SECRET_FICTIF, undefined);
+  assert.equal(portail.options.env.DOCKER_SOCKET, SOCKET_FILTREE);
+  // Mode socket du moteur : le proxy ne reçoit pas d’amont.
+  assert.equal(scene(planActif).lances[0].options.env.DOCKER_AMONT, undefined);
 });
 
 test('un proxy qui tombe est relancé avec une attente croissante et plafonnée', () => {
