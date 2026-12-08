@@ -131,6 +131,7 @@ jobs:
           test "$images" = "$REFERENCE_IMAGE@$DIGEST_IMAGE"
           gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             "$dossier/compose.yaml" \
+            "$dossier/compose.docker-amont.yaml" \
             "$dossier/compose.domaine.yaml" \
             "$dossier/compose.fichiers.yaml" \
             "$dossier/compose.homekit.yaml" \

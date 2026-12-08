@@ -6,12 +6,21 @@ const description = (n, nom) => contenu(enfant(n, nom), true).trim();
 const baseXml = (n, base) => n?.attrs['xml:base'] ? urlPublique(n.attrs['xml:base'], base)?.href : base;
 // Les chargeurs paresseux gardent la vraie adresse dans data-* et un espace réservé dans src.
 const ATTRIBUTS_IMAGE = ['data-lazy-src', 'data-src', 'data-original', 'src', 'data-srcset', 'srcset'];
+// srcset : la plus grande variante jusqu’à 1 600 px de large (une densité x compte pour 800 px), sinon la plus petite.
+function choisirSrcset(valeur) {
+  const variantes = valeur.split(/,\s+/).map((v) => {
+    const [adresse, descripteur = '1x'] = v.trim().split(/\s+/);
+    const n = Number.parseFloat(descripteur);
+    return { adresse, largeur: descripteur.endsWith('w') ? n : n * 800 };
+  }).filter(({ adresse, largeur }) => adresse && Number.isFinite(largeur));
+  variantes.sort((a, b) => a.largeur - b.largeur);
+  return (variantes.findLast(({ largeur }) => largeur <= 1600) ?? variantes[0])?.adresse;
+}
 function adresseImg(attrs, base) {
   // Un pixel de suivi (1 × 1) n’illustre pas l’article.
   if ([attrs.width, attrs.height].some((v) => /^\s*[01](?:px)?\s*$/.test(v ?? ''))) return null;
   for (const nom of ATTRIBUTS_IMAGE) {
-    // srcset : la première adresse de la liste « url largeur, url largeur ».
-    const valeur = nom.endsWith('srcset') ? attrs[nom]?.split(',')[0].trim().split(/\s+/)[0] : attrs[nom];
+    const valeur = nom.endsWith('srcset') && attrs[nom] ? choisirSrcset(attrs[nom]) : attrs[nom];
     const url = urlPublique(valeur, base);
     if (url) return url.href;
   }
@@ -78,8 +87,11 @@ export const MAX_ARTICLES = 300;
 export function lireDocumentFlux(xml, url, maintenant = Date.now()) {
   const racine = lireXml(xml);
   const atom = racine.local === 'feed';
-  const parent = atom ? racine : racine.local === 'rss' && racine.attrs.version === '2.0' ? enfant(racine, 'channel') : null;
-  if (!parent) throw new Error('Flux RSS 2.0 ou Atom attendu.');
+  // RSS 0.9x et 2.0 : <rss><channel><item>. RSS 1.0 (RDF) : <rdf:RDF><channel/><item>, les articles étant frères de la chaîne.
+  const rdf = racine.local === 'RDF';
+  const parent = atom ? racine : racine.local === 'rss' ? enfant(racine, 'channel') : rdf ? racine : null;
+  if (!parent) throw new Error('Flux RSS, RDF ou Atom attendu.');
+  const chaine = rdf ? enfant(racine, 'channel') ?? racine : parent;
   const articles = [];
   for (const entree of parent.enfants) {
     if (entree.local !== (atom ? 'entry' : 'item')) continue;
@@ -96,7 +108,7 @@ export function lireDocumentFlux(xml, url, maintenant = Date.now()) {
     const baseImages = avecBase || !lien ? baseFlux : lien;
     const image = imageMedia(entree, baseImages, true) ?? imageMedia(entree, baseImages, false) ?? imageNoeud(entree, baseImages);
     const identifiant = (texte(entree, atom ? 'id' : 'guid') || lien || titre).slice(0, 1024);
-    const date = Date.parse(atom ? texte(entree, 'published') || texte(entree, 'updated') : texte(entree, 'pubDate'));
+    const date = Date.parse(atom ? texte(entree, 'published') || texte(entree, 'updated') : texte(entree, 'pubDate') || texte(entree, 'date'));   // RSS 1.0 : dc:date
     const corps = atom ? description(entree, 'content') || description(entree, 'summary') :
       description(entree, 'encoded') || description(entree, 'description');
     articles.push({ identifiant, titre, lien, date: Number.isFinite(date) ? Math.min(date, maintenant) : null,
@@ -104,9 +116,9 @@ export function lireDocumentFlux(xml, url, maintenant = Date.now()) {
   }
   // Logo de la chaîne : <image><url> en RSS, <logo> ou <icon> en Atom. Adresse publique seulement ; le portail la
   // télécharge lui-même plus tard (le navigateur ne la contacte jamais).
-  const noeudLogo = atom ? enfant(parent, 'logo') ?? enfant(parent, 'icon') : enfant(enfant(parent, 'image'), 'url');
+  const noeudLogo = atom ? enfant(parent, 'logo') ?? enfant(parent, 'icon') : enfant(enfant(parent, 'image') ?? enfant(chaine, 'image'), 'url');
   const logo = noeudLogo ? urlPublique(contenu(noeudLogo).trim(), baseXml(parent, baseXml(racine, url)))?.href : undefined;
-  return { titre: texteBrut(texte(parent, 'title'), 100), articles, ...(logo && { logo }) };
+  return { titre: texteBrut(texte(chaine, 'title'), 100), articles, ...(logo && { logo }) };
 }
 
 export function lireFlux(xml, url, maintenant) {

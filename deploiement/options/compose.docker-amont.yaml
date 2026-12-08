@@ -1,0 +1,41 @@
+# Option « proxy de socket existant » : Iportail lit Docker par le socket-proxy déjà en place sur le serveur
+# (installations de type Deployrr, avec linuxserver/socket-proxy ou tecnativa/docker-socket-proxy).
+# Activation : IPORTAIL_DOCKER_AMONT et IPORTAIL_DOCKER_RESEAU dans .env (modèle iportail.env.exemple).
+# Ce fichier complète compose.yaml : seuls les réglages ajoutés ou remplacés y figurent. Guide : docs/installation.md.
+
+services:
+  # =============================================================================
+  # PORTAIL — lecture de Docker par le proxy de socket existant
+  # =============================================================================
+  # Rôle :
+  # - retire le montage de la socket du moteur : elle n’est plus du tout dans le conteneur Iportail ;
+  # - le lecteur de Docker interne (compte 1001) interroge le proxy existant par le réseau, et garde sa propre liste
+  #   de lectures autorisées : deux filtres indépendants, toute écriture reste refusée.
+  #
+  # Remarques :
+  # - le proxy existant doit refuser les écritures (POST=0) et autoriser au moins CONTAINERS=1 et IMAGES=1 ;
+  # - au démarrage, Iportail vérifie qu’il refuse une écriture d’essai sans effet ; sinon, le journal l’indique
+  #   (docker_amont_permissif) ;
+  # - ce fichier doit suivre directement compose.yaml : il remplace la liste des montages, que les autres options
+  #   complètent ensuite (l’ordre de COMPOSE_FILE dans iportail.env.exemple le respecte déjà).
+  portail:
+    # Même liste que compose.yaml, sans la socket du moteur.
+    volumes: !override
+      - donnees-portail:/donnees
+
+    # Réseau habituel conservé (accès aux intégrations), réseau du proxy ajouté.
+    networks:
+      default: {}
+      docker-amont: {}
+
+    environment:
+      # Forme attendue : tcp://nom-du-service:port. Nom de service Docker ou adresse privée seulement, sans chemin.
+      IPORTAIL_DOCKER_AMONT: ${IPORTAIL_DOCKER_AMONT:?Renseigner l’adresse du proxy, par exemple tcp://socket-proxy:2375}
+
+networks:
+  # Réseau où le proxy de socket est joignable. Conseil : un réseau dédié et interne (« internal: true »), partagé
+  # seulement entre le proxy et Iportail : aucun autre conteneur ne peut alors interroger le proxy par ce chemin.
+  docker-amont:
+    # « external » : Docker utilise le réseau existant et ne le crée ni ne le supprime.
+    external: true
+    name: ${IPORTAIL_DOCKER_RESEAU:?Renseigner le nom du réseau Docker partagé avec le proxy}

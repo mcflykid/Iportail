@@ -38,6 +38,7 @@ Chaque option avancée s’active en renseignant sa variable dans `.env`, puis e
 | Réseau Docker existant | `IPORTAIL_RESEAU_MEDIA` : nom du réseau. |
 | Mesures de l’hôte Linux | `IPORTAIL_MESURES_HOTE=1`. |
 | Dossier partagé de Fichiers | `IPORTAIL_DOSSIER_FICHIERS` : chemin absolu d’un dossier existant. |
+| Socket-proxy existant | `IPORTAIL_DOCKER_AMONT` : adresse du proxy, par exemple `tcp://socket-proxy:2375`, et `IPORTAIL_DOCKER_RESEAU` : son réseau. Voir [Brancher Iportail sur un socket-proxy existant](#brancher-iportail-sur-un-socket-proxy-existant-installations-de-type-deployrr). |
 
 Sans `.env`, ajoutez les fichiers en ligne de commande, par exemple `docker compose -f compose.yaml -f compose.domaine.yaml up -d`, et répétez les mêmes `-f` à chaque commande Compose.
 
@@ -160,6 +161,7 @@ Pour un outil de collecte, `IPORTAIL_LOG_FORMAT=json` écrit à la place un obje
 | `docker_proxy_indisponible` | Vérifiez le montage de la socket Docker et les droits du dossier de la socket filtrée (`/run/iportail-docker`). |
 | `docker_lecture_sans_root` | Le conteneur tourne sous un compte fixe : reprenez `user: "0:0"` et `cap_add` du `compose.yaml` de la version. |
 | `docker_socket_groupe_refuse` | La socket appartient au compte ou au groupe du portail : rendez-lui son groupe habituel (`chgrp docker /var/run/docker.sock`). |
+| `docker_amont_actif`, `docker_amont_permissif`, `docker_amont_refuse`, `docker_amont_injoignable`, `docker_amont_invalide`, `docker_amont_sans_root`, `docker_amont_socket_montee` | Lecture de Docker par un socket-proxy existant : voir [Brancher Iportail sur un socket-proxy existant](#brancher-iportail-sur-un-socket-proxy-existant-installations-de-type-deployrr). |
 | `identite_refusee` | Ajoutez `cap_add: [SETUID, SETGID]`, ou lancez le conteneur en `user: "1000:1000"` (sans lecture de Docker). |
 
 Pour le mode détaillé, transmettez `IPORTAIL_LOG_DETAIL=1` au service `portail` dans votre surcharge Compose et recréez le conteneur. Le fichier `.env` sert à l’interpolation Compose. La configuration doit transmettre la variable au processus. Retirez la variable et recréez le service après le diagnostic.
@@ -394,3 +396,35 @@ labels:
 ```
 
 Les groupes sont **Médias**, **Automatisation**, **Maison**, **Appareils**, **Serveur** et **Utilitaires**. Le nom affiché comporte au plus 40 caractères, avec des lettres, des chiffres, des espaces ou une ponctuation simple. Deux services peuvent porter le même nom affiché. Leur identifiant les distingue. Iportail ignore les autres étiquettes et attend une confirmation de l’administrateur avant d’ajouter un widget sur une page privée.
+
+### Brancher Iportail sur un socket-proxy existant (installations de type Deployrr)
+
+Sur un serveur organisé comme [Deployrr](https://github.com/SimpleHomelab/Deployrr), un socket-proxy (`linuxserver/socket-proxy` ou `tecnativa/docker-socket-proxy`) donne déjà accès à Docker aux autres outils, par le réseau (`tcp://socket-proxy:2375`). Iportail peut s’y brancher de la même façon. La socket du moteur n’est alors plus montée dans Iportail, et son lecteur de Docker interne reste devant le proxy : deux filtres indépendants, chacun arrête ce que l’autre laisserait passer.
+
+1. **Réglez le proxy en lecture seule.** `POST=0` (valeur par défaut), `CONTAINERS=1` et `IMAGES=1`. Laissez à `0` tout le reste (`EXEC`, `VOLUMES`, `ALLOW_START`, `ALLOW_STOP`…). Iportail ne lit que la liste des conteneurs et des images, l’inspection d’un conteneur et ses statistiques ponctuelles.
+2. **Donnez-lui un réseau dédié.** Créez un réseau interne, par exemple `docker network create --internal proxy-iportail`, et ajoutez-le au service du proxy dans son propre Compose (bloc `networks`, avec `external: true`). Ne mettez sur ce réseau que le proxy et Iportail : un réseau interne n’a pas de sortie vers Internet, et aucun autre conteneur ne peut interroger le proxy par ce chemin.
+3. **Activez l’option.** Téléchargez `compose.docker-amont.yaml` avec les autres fichiers d’options (voir le README), puis renseignez dans `.env` :
+
+   ```sh
+   IPORTAIL_DOCKER_AMONT=tcp://socket-proxy:2375
+   IPORTAIL_DOCKER_RESEAU=proxy-iportail
+   ```
+
+   Vérifiez avec `docker compose config --quiet`, puis lancez `docker compose up -d`. L’option retire le montage de la socket du moteur et ajoute le réseau du proxy. Elle se place juste après `compose.yaml` dans `COMPOSE_FILE` : les autres options s’ajoutent normalement.
+4. **Contrôlez le journal** (`docker compose logs portail`). `docker_amont_actif` confirme que le proxy refuse les écritures et que la lecture de Docker passe par lui.
+
+**Règles appliquées.** `IPORTAIL_DOCKER_AMONT` n’accepte que `tcp://`, vers un nom de service Docker (sans point) ou une adresse IP, avec un port facultatif (2375 par défaut), sans identifiant, chemin ni paramètre. À chaque lecture, le nom est résolu, toutes les adresses obtenues doivent appartenir à un réseau privé (10.x, 172.16 à 172.31, 192.168.x, ou IPv6 privée) : boucle locale, lien local, adresse publique et réponse mêlée sont refusées. La connexion se fait à l’adresse vérifiée. Aucune redirection n’est suivie ; chaque lecture est limitée à 1 Mio et à quelques secondes. Le lecteur interne (compte 1001) n’a ni socket ni groupe de socket. Il ne transmet que sa liste de lectures et refuse toute écriture, même si le proxy l’accepterait.
+
+**Sonde au démarrage.** Le lecteur envoie au proxy `POST /containers/json?all=true` sans corps. Docker ne définit cette route qu’en lecture : la requête ne peut rien modifier. Un proxy en lecture seule répond `403` ou `405`.
+
+| Journal | Signification |
+| --- | --- |
+| `docker_amont_actif` | Le proxy refuse les écritures : les deux filtres sont en place. |
+| `docker_amont_permissif` | Le proxy a accepté l’écriture d’essai. Iportail continue de filtrer, mais le second filtre manque : réglez `POST=0`. |
+| `docker_amont_refuse` | Le nom ne désigne pas une adresse de réseau privé. Utilisez le nom du service du proxy sur le réseau partagé. |
+| `docker_amont_injoignable` | Le proxy ne répond pas : vérifiez son nom, son port et le réseau partagé. Les widgets affichent « Docker indisponible » en attendant, le reste du portail fonctionne. |
+| `docker_amont_invalide` | L’adresse n’a pas la forme `tcp://nom-du-service:2375`. La lecture de Docker est désactivée. |
+| `docker_amont_sans_root` | Le conteneur ne démarre pas en root : reprenez `user: "0:0"` et `cap_add` du `compose.yaml` de la version. |
+| `docker_amont_socket_montee` | La socket du moteur est encore montée : elle n’est pas utilisée. Activez l’option par `.env` pour retirer son montage. |
+
+**À savoir.** Le portail et le lecteur partagent le réseau du conteneur. Si le portail était compromis, il pourrait interroger le proxy directement, sans le lecteur : c’est pourquoi le proxy doit lui-même refuser les écritures, et pourquoi Iportail le vérifie au démarrage. Un ancien réglage `DOCKER_SOCKET` reste prioritaire : retirez-le pour utiliser l’amont.
