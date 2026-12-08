@@ -183,7 +183,7 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
 /* Safari (WebKit) ignore la hauteur minimale d’un menu déroulant natif et le réduit à une ligne de texte :
    une hauteur explicite, qui suit la taille du texte, garde la cible tactile de 44 px (#438). */
 :is(.atelier3d-fenetre, .atelier3d-contenu) select:not([multiple], [size]) { block-size: max(2.75rem, var(--cible-tactile, 44px)); }
-.atelier3d-actions > :is(button, .atelier3d-telecharger), .atelier3d-carte button,
+.atelier3d-actions > :is(button, .atelier3d-telecharger), .atelier3d-carte button, .atelier3d-ouvrir-envoi,
 .atelier3d-tuile-camera button, .atelier3d-pied button {
   min-inline-size: var(--cible-tactile, 44px);
   color: inherit;
@@ -582,8 +582,23 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 }
 
 .atelier3d-envoi-cloud { margin-block: .75rem; }
+/* « Envoyer un fichier » ouvre une feuille par-dessus l’écran (choix du propriétaire, #438). */
+.atelier3d-feuille-envoi form { display: grid; }
+.atelier3d-feuille-envoi > .atelier3d-actions { margin-block-start: .75rem; }
 .atelier3d-envoi-cloud form { gap: .5rem; }
-.atelier3d-envoi-cloud input[type="file"] { padding: .5rem; }
+/* Choix du fichier en français (#438) : le champ natif, masqué, reste focalisable et activable au clavier. */
+.atelier3d-contenu .atelier3d-choix-fichier { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.atelier3d-choix-fichier > span:first-child { flex-basis: 100%; }
+.atelier3d-envoi-cloud .atelier3d-choix-fichier input[type="file"] {
+  position: absolute; inline-size: 1px; block-size: 1px; min-block-size: 0; padding: 0; overflow: hidden; clip-path: inset(50%); opacity: 0;
+}
+.atelier3d-choisir-fichier {
+  display: inline-flex; align-items: center; min-block-size: max(2.75rem, var(--cible-tactile, 44px)); padding-inline: .9rem;
+  background: var(--ios-groupe, Canvas); border: 1px solid var(--ios-filet, GrayText); border-radius: .7rem; cursor: pointer;
+}
+.atelier3d-choix-fichier:has(input:focus-visible) .atelier3d-choisir-fichier { outline: 2px solid var(--atelier3d-accent); outline-offset: 2px; }
+.atelier3d-choix-fichier:has(input:disabled) .atelier3d-choisir-fichier { opacity: .5; cursor: default; }
+.atelier3d-nom-fichier { min-inline-size: 0; color: var(--ios-secondaire, GrayText); overflow-wrap: anywhere; }
 .atelier3d-envoi-cloud form button { justify-self: start; }
 .atelier3d-envoi-cloud progress[hidden], .atelier3d-envoi-cloud [role="status"]:empty { display: none; }
 .atelier3d-envoi-cloud p { margin: .25rem 0; overflow-wrap: anywhere; }
@@ -1047,6 +1062,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 .atelier3d-panneau-cloud > p { font-size: .85rem; color: var(--ios-secondaire, GrayText); }
 .atelier3d-panneau-cloud > p:empty, .atelier3d-panneau-cloud > [role="status"]:empty { display: none; }
 #atelier3d-fichiers .atelier3d-panneau-cloud > details { flex: 1 1 14rem; margin: 0; padding-block: 0; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-envoi-cloud { margin: 0; }
 #atelier3d-fichiers .atelier3d-panneau-cloud > details[open] { flex-basis: 100%; }
 #atelier3d-fichiers .atelier3d-panneau-cloud > details > summary { min-block-size: var(--cible-tactile, 44px); padding-block: 0; align-content: center; }
 #atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres:not([hidden]) { display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; }

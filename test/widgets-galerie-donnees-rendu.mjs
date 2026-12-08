@@ -9,6 +9,7 @@ import { creerReponsesWidgetsEditoriaux } from './exemples/widgets-sources-edito
 import { creerApplication } from './serveur-fixture.mjs';
 
 import { argumentsChromium, exigerNavigateur } from '../outils/navigateur.mjs';
+import { CADENCES, minimumSource } from '../web/public/cadences-sources.js';
 
 const editoriauxSeuls = process.env.IPORTAIL_WIDGETS_EDITORIAUX === '1';
 const aChaud = process.env.IPORTAIL_WIDGETS_A_CHAUD === '1';
@@ -169,10 +170,15 @@ try {
   });
   // Relevé suivant différé (#685) : l’aperçu garde le dernier relevé jusqu’à l’arrivée du nouveau.
   let resumeDiffere = null;
+  // Cycle réel de la santé des conteneurs dans le navigateur : la plus longue des deux bornes partagées.
+  const cadenceSante = Math.max(minimumSource('/admin/api/prive/conteneurs-resume'), CADENCES.rapide);
+  let derniereLectureSante = 0;
   await page.route('**/admin/api/prive/conteneurs-resume', async route => {
     hits.push('conteneurs-resume');
+    derniereLectureSante = Date.now();
     if (resumeDiffere) {
-      const { attente, elements: suivants } = resumeDiffere;
+      const { attente, recue, elements: suivants } = resumeDiffere;
+      recue.resolve();
       await attente;
       return reponse(route, { elements: suivants, nomServeur: 'Hôte de santé fictif' });
     }
@@ -383,13 +389,17 @@ try {
       'la Météo de démonstration est écartée sans exposer de fausses valeurs');
     meteoDemo = false;
 
+    // Échéance observable : un cycle complet s’est écoulé depuis la dernière lecture reçue par la source fictive,
+    // et, pour vérifier une absence de lecture, depuis l’action elle-même.
+    const attendreCycleSante = (depuis = 0) => page.waitForFunction(fin => Date.now() >= fin,
+      Math.max(derniereLectureSante, depuis) + cadenceSante + 250, { timeout: cadenceSante * 2 + 1_000 });
     const lignesActuelles = panneau.locator('.galerie-ligne');
     const nomsActuels = await lignesActuelles.allTextContents();
     const autreGroupe = nomsActuels.findIndex(nom => !nom.includes('Conteneurs'));
     assert.notEqual(autreGroupe, -1, 'un autre groupe permet de vérifier le nettoyage');
     const lecturesAvantChangement = hits.filter(hit => hit === 'conteneurs-resume').length;
     await lignesActuelles.nth(autreGroupe).click();
-    await page.waitForTimeout(5_200);
+    await attendreCycleSante(Date.now());
     assert.equal(hits.filter(hit => hit === 'conteneurs-resume').length, lecturesAvantChangement,
       'changer de groupe arrête toute nouvelle lecture de l’aperçu conteneurs');
 
@@ -405,24 +415,32 @@ try {
 
     // #685 : au retour sur l’aperçu, le dernier relevé s’affiche aussitôt, pendant que le suivant est demandé à la source.
     await lignesActuelles.nth(autreGroupe).click();
-    await page.waitForTimeout(5_200);
-    const liberation = Promise.withResolvers();
-    resumeDiffere = { attente: liberation.promise,
+    // La source est due au retour : sans le correctif, l’aperçu attendrait la lecture différée sur « Chargement… ».
+    await attendreCycleSante();
+    const liberation = Promise.withResolvers(), recue = Promise.withResolvers();
+    resumeDiffere = { attente: liberation.promise, recue,
       elements: elements.map((conteneur, index) => index === 4 ? { ...conteneur, etat: 'exited' } : conteneur) };
-    const lecturesAvantRetour = lecturesSante();
-    await ouvrirSantePetit();
-    await apercuSante.getByText('13 / 13', { exact: true }).waitFor({ timeout: 2_000 });
-    for (let i = 0; lecturesSante() === lecturesAvantRetour && i < 160; i++) await page.waitForTimeout(50);
-    assert.equal(lecturesSante(), lecturesAvantRetour + 1, 'le retour sur l’aperçu demande un seul nouveau relevé');
-    assert.equal(await apercuSante.getByText('13 / 13', { exact: true }).isVisible(), true,
-      'le dernier relevé reste affiché pendant la lecture différée');
-    assert.equal(await panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-etat-source:not([hidden])').count(), 0);
-    liberation.resolve();
-    await apercuSante.getByText('12 / 13', { exact: true }).waitFor({ timeout: 7_000 });
-    resumeDiffere = null;
+    try {
+      const lecturesAvantRetour = lecturesSante();
+      await ouvrirSantePetit();
+      await apercuSante.getByText('13 / 13', { exact: true }).waitFor({ timeout: 2_000 });
+      const delaiLecture = Promise.withResolvers();
+      const garde = setTimeout(() => delaiLecture.reject(new Error('aucune lecture du relevé suivant')), cadenceSante * 2);
+      try { await Promise.race([recue.promise, delaiLecture.promise]); } finally { clearTimeout(garde); }
+      assert.equal(lecturesSante(), lecturesAvantRetour + 1, 'le retour sur l’aperçu demande un seul nouveau relevé');
+      assert.equal(await apercuSante.getByText('13 / 13', { exact: true }).isVisible(), true,
+        'le dernier relevé reste affiché pendant la lecture différée');
+      assert.equal(await panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-etat-source:not([hidden])').count(), 0);
+      liberation.resolve();
+      await apercuSante.getByText('12 / 13', { exact: true }).waitFor({ timeout: 7_000 });
+    } finally {
+      // Une assertion en échec ne doit pas laisser la source fictive suspendue pour la suite du fichier.
+      liberation.resolve();
+      resumeDiffere = null;
+    }
     const lecturesAvantFermeture = hits.filter(hit => hit === 'conteneurs-resume').length;
     await panneau.getByRole('button', { name: 'Fermer' }).click();
-    await page.waitForTimeout(5_200);
+    await attendreCycleSante(Date.now());
     assert.equal(hits.filter(hit => hit === 'conteneurs-resume').length, lecturesAvantFermeture,
       'fermer le panneau arrête les lectures de l’aperçu');
 

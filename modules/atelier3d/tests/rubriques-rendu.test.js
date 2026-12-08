@@ -105,6 +105,71 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
                 .filter((n) => n.offsetParent && n.title !== n.textContent).length };
           })()`);
           if (captures) await navigateur.capture(join(captures, `${pilote.moteur}-${format}-${nom}-${sombre ? 'sombre' : 'clair'}.png`));
+          // Détails dépliables (#438) : chacun s’ouvre et se referme depuis son résumé, garde une cible de 44 px
+          // et ne fait jamais déborder la rubrique en largeur, ouvert comme fermé.
+          const details = await evaluer(`(async () => {
+            const c = document.querySelector('.atelier3d-contenu');
+            const vue = document.querySelector(${JSON.stringify('#atelier3d-' + nom)});
+            const images = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const res = [];
+            for (const d of [...vue.querySelectorAll('details')].filter((n) => n.getClientRects().length)) {
+              const s = d.querySelector(':scope > summary');
+              const avant = d.open;
+              s.click(); await images();
+              const ouvert = d.open, h = c.scrollWidth - c.clientWidth;
+              s.click(); await images();
+              res.push({ resume: s.textContent.trim().slice(0, 40), basculee: ouvert !== avant && d.open === avant, hauteur: s.offsetHeight, h });
+            }
+            return res;
+          })()`);
+          for (const d of details) {
+            assert.ok(d.basculee, `« ${d.resume} » s’ouvre et se referme (${cas})`);
+            assert.ok(d.hauteur >= 44, `« ${d.resume} » garde une cible de 44 px (${cas})`);
+            assert.ok(d.h <= 1, `« ${d.resume} » ouvert ne déborde pas en largeur (${cas})`);
+          }
+          if (nom === 'fichiers') {
+            assert.deepEqual(details.map((d) => d.resume), ['File d’attente'], `détails de Fichiers (${cas})`);
+            // « Envoyer un fichier » s’ouvre dans une feuille (choix du propriétaire, #438) : la rubrique ne s’allonge pas,
+            // la feuille ne défile pas sur iPad ni sur bureau, Échap et un geste sur le voile la ferment, le focus revient au bouton.
+            const feuille = (geste) => evaluer(`(async () => {
+              const images = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+              const bouton = document.querySelector('#atelier3d-fichiers .atelier3d-ouvrir-envoi');
+              const d = document.querySelector('.atelier3d-feuille-envoi');
+              const c = document.querySelector('.atelier3d-contenu');
+              ${geste}
+              await images();
+              const r = d.getBoundingClientRect();
+              return { ouverte: d.open, focusDedans: d.contains(document.activeElement), focusBouton: document.activeElement === bouton,
+                defilementFeuille: d.scrollHeight - d.clientHeight, horsEcran: r.top < 0 || r.bottom > innerHeight + 1 || r.left < 0 || r.right > innerWidth + 1,
+                v: c.scrollHeight - c.clientHeight, h: c.scrollWidth - c.clientWidth, cible: bouton.offsetHeight,
+                choisir: d.querySelector('.atelier3d-choisir-fichier')?.offsetHeight ?? 0,
+                texteChoix: [...d.querySelector('label').children].map((n) => n.innerText).filter(Boolean),
+                voile: [Math.max(4, r.left / 2), Math.max(4, r.top / 2)],
+                centreBouton: (({ x, y, width, height }) => [x + width / 2, y + height / 2])(bouton.getBoundingClientRect()) };
+            })()`);
+            // Ouverture par un vrai clic : sans geste de l’utilisateur, Chromium regroupe la feuille avec la fenêtre
+            // modale d’Atelier et un seul Échap fermerait les deux (règle anti-abus des fenêtres modales).
+            const ouvrir = async () => { await navigateur.cliquer(...(await feuille('')).centreBouton); return feuille(''); };
+            let f = await ouvrir();
+            assert.ok(f.ouverte && f.focusDedans, `feuille ouverte, focus dedans (${cas})`);
+            assert.ok(f.cible >= 44 && f.choisir >= 44, `boutons d’ouverture et de choix de 44 px (${cas})`);
+            assert.deepEqual(f.texteChoix, ['Fichier G-code', 'Choisir un fichier…', 'Aucun fichier'], `choix du fichier en français (${cas})`);
+            assert.ok(!f.horsEcran && f.h <= 1, `feuille entière à l’écran (${cas})`);
+            if (format !== 'telephone') {
+              assert.ok(f.defilementFeuille <= 1, `la feuille ne défile pas, ${f.defilementFeuille} px de trop (${cas})`);
+              assert.ok(f.v <= 1, `la rubrique ne s’allonge pas (${cas})`);
+            }
+            if (captures) await navigateur.capture(join(captures, `${pilote.moteur}-${format}-envoi-${sombre ? 'sombre' : 'clair'}.png`));
+            await navigateur.touche('Escape');
+            f = await feuille('');
+            assert.ok(!f.ouverte && f.focusBouton, `Échap ferme et rend le focus au bouton (${cas})`);
+            f = await ouvrir();
+            assert.ok(f.ouverte, `feuille rouverte (${cas})`);
+            await navigateur.cliquer(...f.voile);
+            f = await feuille('');
+            assert.ok(!f.ouverte && f.focusBouton, `un geste sur le voile ferme et rend le focus (${cas})`);
+          }
+          if (nom === 'reglages') assert.deepEqual(details.map((d) => d.resume), ['Compte Anycubic'], `détails de Réglages (${cas})`);
           assert.ok(m.affichee, `rubrique affichée (${cas})`);
           assert.ok(m.h <= 1, `aucun débordement horizontal (${cas})`);
           if (format !== 'telephone') assert.ok(m.v <= 1, `aucun défilement vertical, ${m.v} px de trop (${cas})`);
