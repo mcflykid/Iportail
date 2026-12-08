@@ -176,6 +176,7 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     assert.equal(await evaluer('document.activeElement.dataset.rubrique'), 'systeme');
     await touche('End');
     assert.equal(await evaluer('document.activeElement.dataset.rubrique'), 'materiel');
+    assert.equal(await texte('.srv-titre'), 'Serveur', 'le titre de la barre reste le nom du serveur (#818)');
     assert.match(await texte('.srv-zone'), /1150 tr\/min/);
     await attendre('document.querySelector(".srv-trace-capteur .stats-point")');
     assert.match(await texte('.srv-resume-capteur'), /42 °C.*Min\. 0 °C/);

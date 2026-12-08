@@ -262,7 +262,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     onglets.hidden = false; lecture.hidden = false;
     synchroniserOnglets(liste);
     retourBouton.hidden = !(origineDetail && rubrique !== 'apercu');
-    titre.textContent = rubrique === 'apercu' ? s.nom : liste.find((r) => r.id === rubrique).libelle;
+    titre.textContent = s.nom;
     zone.dataset.rubrique = rubrique;
     zone.replaceChildren(...[].concat(PAGES[rubrique](s)).filter(Boolean));
     capteurs.suivre(rubrique === 'materiel' && !s.demo);
