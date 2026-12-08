@@ -2,6 +2,7 @@ import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fen
 import { actionBarre, equiperBarreApp, iconeBarre } from '/app/barre-app.js';
 import { el, jsonGet, svg } from '/app/dom.js';
 import { duree } from '/app/durees.js';
+import { SEUILS_VOLUME } from '/app/seuils.js';
 import { capaciteVolumes, disquesDuChassis, etatBaie, formaterDebit, resumeBaies } from './synology-facade.js';
 
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
@@ -73,6 +74,17 @@ function octetsConnus(valeur) {
   return Number.isFinite(valeur) && valeur >= 0;
 }
 
+// Volume au-delà d'un seuil de remplissage : le mot et le pourcentage accompagnent toujours la couleur.
+function remplissage(volume) {
+  if (!(volume?.total > 0) || !octetsConnus(volume.utilise)) return null;
+  const part = Math.min(1, volume.utilise / volume.total);
+  if (part < SEUILS_VOLUME.attention) return null;
+  const critique = part >= SEUILS_VOLUME.critique;
+  return { ton: critique ? 'erreur' : 'alerte', texte: `${critique ? 'Presque plein' : 'Bientôt plein'} : ${Math.round(part * 100)} %` };
+}
+const alerteRemplissage = (alerte, nom) => alerte
+  ? el('p', { classe: 'synology-alerte', 'data-ton': alerte.ton, texte: nom ? `${nom} · ${alerte.texte}` : alerte.texte }) : null;
+
 function syntheseVolumes(volumes) {
   const { utilise, libre } = capaciteVolumes(volumes);
   return el('section', { classe: 'synology-section synology-capacite' },
@@ -97,6 +109,7 @@ function vueVolumes(volumes, sections) {
         el('div', { classe: 'synology-volume-ligne' }, el('h3', { texte: nom }),
           el('span', { classe: 'synology-volume-etat', 'data-ton': etat.ton, texte: etat.ton ? etat.libelle : texte(volume.etat, etat.libelle) }),
           el('span', { texte: `${mesure('utilise')} utilisé · ${mesure('libre')} disponible` })),
+        alerteRemplissage(remplissage(volume)),
         el('details', { classe: 'synology-volume-details', name: 'synology-volume-details' },
           el('summary', { 'aria-label': `Détails de ${nom}`, texte: 'Détails' }),
           el('dl', { classe: 'synology-mesures' }, ligne('Capacité', mesure('total')),
@@ -126,7 +139,8 @@ function resumeApercu(donnees, mesures) {
     el('dl', { classe: 'synology-resume-faits' },
       ligne('État du RAID', texte(raid?.valeur)),
       ligne('Volumes suivis', volumes ? String(volumes.length) : 'Non communiqué'),
-      ligne('Disques internes', inventaireDisques)));
+      ligne('Disques internes', inventaireDisques)),
+    ...(volumes ?? []).map((v, i) => alerteRemplissage(remplissage(v), `Volume ${v?.position ?? i + 1}`)));
 }
 
 function ouvrirBaie(facade, bouton, baie, disque) {

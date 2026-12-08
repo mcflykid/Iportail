@@ -72,7 +72,8 @@ const serveur = createServer(async (req, res) => {
     lecturesSynology++;
     if (indisponible) { res.writeHead(503); return res.end('{}'); }
     res.writeHead(200, { 'content-type': 'application/json' });
-    return res.end(JSON.stringify({ ...donnees, mesures: critique ? donnees.mesures.map((m) => m.libelle === 'RAID' ? { ...m, valeur: 'Critique' } : m) : donnees.mesures,
+    return res.end(JSON.stringify({ ...donnees, volumes: critique ? donnees.volumes.map((v, i) => i ? v : { ...v, utilise: v.total * 0.92 }) : donnees.volumes,
+      mesures: critique ? donnees.mesures.map((m) => m.libelle === 'RAID' ? { ...m, valeur: 'Critique' } : m) : donnees.mesures,
       disques: vingtCinq ? Array.from({ length: 32 }, (_, i) => ({ position: i + 1, etat: i === 31 ? 'erreur' : 'ok', modele: 'Disque fictif', temperature: 34 }))
         : donnees.disques.slice(0, nombreDisques) }));
   }
@@ -305,6 +306,7 @@ try {
     assert.equal(await valeur.evaluate((n) => getComputedStyle(n).color), await rouge.evaluate(() => {
       const t = document.createElement('i'); t.style.color = getComputedStyle(document.querySelector('.synology-fenetre')).getPropertyValue('--sy-erreur');
       document.body.append(t); return getComputedStyle(t).color; }), 'couleur d’erreur en ' + schema);
+    assert.equal(await rouge.locator('.synology-alerte').textContent(), 'Volume 1 · Presque plein : 92 %');   // #821
     await rouge.close();
   }
   // NAS de 32 baies (maximum renvoyé par DSM) : liste bornée, donc toutes les baies ensemble, en grille dense, sans pagination.

@@ -6,3 +6,6 @@
 export const SEUIL_COMPACT = 760;
 
 export const estCompact = (largeur) => largeur <= SEUIL_COMPACT;
+
+// Remplissage d’un volume : « à surveiller » dès 80 %, « presque plein » dès 90 % (widgets et app Synology, #821).
+export const SEUILS_VOLUME = Object.freeze({ attention: 0.8, critique: 0.9 });

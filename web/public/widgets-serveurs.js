@@ -2,6 +2,7 @@ import { lireSource, surveillerSource } from './rafraichissement.js';
 import { el, svg } from './dom.js';
 import { chiffreHeros, etat, listeBarres, miniCourbe } from './visualisation.js';
 import { NOMS_SERVEURS, varianteWidget } from './widgets-variantes.js';
+import { SEUILS_VOLUME } from './seuils.js';
 
 const ETATS = { ok: 'Normal', attention: 'À surveiller', erreur: 'En défaut', vide: 'Vide' };
 const PICTOS = {
@@ -33,7 +34,6 @@ function mesures(lignes, formater, titre) {
 // Idées 2 et 3 de la planche (choix du propriétaire, 1er décembre 2026) : une barre de capacité par volume, toutes alignées,
 // le pourcentage écrit, et la couleur d’état avec son mot à partir de 80 % (à surveiller) puis 90 % (critique).
 // Le grand format ajoute les valeurs exactes, l’état, le RAID et la reconstruction de chaque volume.
-const SEUILS_VOLUME = Object.freeze({ attention: 0.8, critique: 0.9 });
 // Niveau du socle tiré de l’état d’un volume (forme + mot) : sert quand sa taille est inconnue.
 const NIVEAUX_VOLUME = { ok: 'ok', attention: 'attention', erreur: 'critique' };
 function occupation(volumes, formater, compact) {

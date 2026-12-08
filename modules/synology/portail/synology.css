@@ -298,3 +298,5 @@ body.sombre .synology-fenetre {
 .synology-technique-baie summary:focus-visible { outline: 3px solid var(--sy-accent); outline-offset: -3px; border-radius: var(--rayon-commande); }
 
 .synology-onglets button[hidden] { display: none; }
+.synology-alerte { margin: 0; padding: 8px 16px; color: var(--sy-alerte); font-size: 14px; font-weight: 650; }
+.synology-alerte[data-ton="erreur"] { color: var(--sy-erreur); }
