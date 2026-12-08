@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { creerScenes } from '../server/prive/sources/scenes.js';
 
@@ -27,33 +26,6 @@ test('une scène locale masque les ordres et n’agit que sur une lampe connue',
   await assert.rejects(scenes.lancer('inconnue'), { statut: 503 });
   await scenes.lancer('nuit');
   assert.deepEqual(ordres, [[id, 'eteindre', undefined]]);
-});
-
-test('le mode registres utilise un modèle fixe de consultation et projette les métadonnées', async (t) => {
-  let appel;
-  const serveur = createServer(async (req, res) => {
-    const contenu = [];
-    for await (const fragment of req) contenu.push(fragment);
-    appel = { methode: req.method, chemin: req.url, contenu: JSON.parse(Buffer.concat(contenu).toString()) };
-    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end(JSON.stringify([
-      { domaine: 'light', nom: 'Lampe de démonstration', piece: 'Salon', appareil: 'Lampe', integration: 'hue',
-        entity_id: 'light.exemple', emplacement: [15, 39] },
-      { domaine: 'device_tracker', nom: 'http://192.0.2.5', piece: null, integration: 'freebox' },
-    ]));
-  });
-  await new Promise((r) => serveur.listen(0, '127.0.0.1', r));
-  t.after(() => { serveur.close(); serveur.closeAllConnections(); });
-  const inventaire = await inventorierHomeAssistant({ HOME_ASSISTANT_URL: 'http://127.0.0.1:' + serveur.address().port,
-    HOME_ASSISTANT_TOKEN: 'jeton-fictif' }, { registres: true });
-  assert.equal(appel.methode, 'POST');
-  assert.equal(appel.chemin, '/api/template');
-  assert.deepEqual(Object.keys(appel.contenu), ['template']);
-  assert.match(appel.contenu.template, /area_name.*config_entry_attr/s);
-  assert.doesNotMatch(appel.contenu.template, /jeton-fictif|light\.exemple/);
-  assert.deepEqual(inventaire, [
-    { domaine: 'device_tracker', nom: null, piece: null, appareil: null, integration: 'freebox' },
-    { domaine: 'light', nom: 'Lampe de démonstration', piece: 'Salon', appareil: 'Lampe', integration: 'hue' },
-  ]);
 });
 
 test('Maison retrouve et rappelle les scènes du pont Hue sans configuration Home Assistant', async () => {
