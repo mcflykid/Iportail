@@ -66,6 +66,11 @@ try {
           hasTouch: width < 1200, reducedMotion: 'reduce' });
         try {
           const page = await contexte.newPage();
+          // Journal de la page, relevé seulement si l’ouverture des Réglages échoue (#761).
+          const traces = [];
+          page.on('console', m => { if (m.type() === 'error') traces.push('console: ' + m.text().slice(0, 200)); });
+          page.on('pageerror', e => traces.push('erreur de page: ' + e.message.slice(0, 200)));
+          page.on('requestfailed', r => traces.push('requête échouée: ' + new URL(r.url()).pathname));
           await page.route('**/*', route => route.request().url().startsWith(origine + '/') ? route.continue() : route.abort());
           await page.goto(origine);
           const connexion = await page.request.post(origine + '/admin/api/connexion', {
@@ -84,14 +89,14 @@ try {
           }
           await page.locator('#dock [data-systeme="reglages"]').click();
           const reglages = page.locator('#reglages[open]');
-          // Échec rare non reproduit (les Réglages ne s’ouvrent pas) : relever l’état pour en trouver la cause.
+          // Échec rare non reproduit en 10 passages à la suite ni sous CPU ralenti (les Réglages ne s’ouvrent pas) : relever l’état.
           await reglages.locator('.compte-portail').click().catch(async (erreur) => {
             console.log('État à l’échec', moteur, width, colorScheme, await page.evaluate(() => JSON.stringify({
               body: document.body.className,
               dialogues: [...document.querySelectorAll('dialog[open]')].map(d => d.id || d.className),
               menu: Boolean(document.querySelector('.menu-contextuel')),
               editeur: Boolean(document.querySelector('link[href*="editeur.css"]')),
-            })));
+            })), JSON.stringify(traces.slice(-20)));
             throw erreur;
           });
           await reglages.getByRole('button', { name: 'Coffre et transfert' }).click();

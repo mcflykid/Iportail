@@ -8,7 +8,7 @@ import { ouvrirChromium } from '../../../outils/banc/chromium.mjs';
 import { chargerPlaywright, chromiumPourTests } from '../../../outils/navigateur.mjs';
 
 const FUSEAU = 'Europe/Paris';
-const TOUCHES = { Enter: ['Enter', 13, '\r'], Escape: ['Escape', 27] };
+const TOUCHES = { Enter: ['Enter', 13, '\r'], Escape: ['Escape', 27], Tab: ['Tab', 9] };
 
 // Même forme de message dans les deux pilotes : adresses locales réduites à leur chemin, adresses externes masquées.
 function noteur(origine, erreurs) {
