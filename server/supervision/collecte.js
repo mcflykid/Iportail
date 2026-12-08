@@ -82,8 +82,11 @@ function lireRaid(texte, degrades) {
   const detail = {};
   if (bloc && manquants !== null && attendus !== null) {
     const enConversion = /\breshape\s*=/.test(bloc);
-    const nominal = /^md0[ \t]*:[ \t]+active(?:-idle)?[ \t]+raid6\b/.test(bloc) && attendus === 7 && manquants === 0;
-    detail.raidAnomalie = Number(enConversion ? manquants > 1 : !nominal);
+    // Saine = active et complète, quels que soient le niveau et le nombre de membres.
+    const nominal = /^md0[ \t]*:[ \t]+active(?:-idle)?(?:[ \t]+\(auto-read-only\))?[ \t]+raid\d/.test(bloc) && manquants === 0;
+    // Pendant la conversion d’un RAID 6, un membre manquant reste toléré.
+    const toleres = /^md0\b.*\braid6\b/.test(bloc) ? 1 : 0;
+    detail.raidAnomalie = Number(enConversion ? manquants > toleres : !nominal);
     if (enConversion || nominal && progression === null) detail.raidConversion = Number(enConversion);
   }
   return {
