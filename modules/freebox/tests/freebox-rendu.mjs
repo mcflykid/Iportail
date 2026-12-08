@@ -217,6 +217,9 @@ const serveur = createServer((req, res) => {
           document.activeElement.matches('.freebox-retour'), 'détails de la box');
         document.activeElement.click();
         verifie(document.activeElement?.dataset.ouvrir === 'Détails', 'retour de focus sur la carte');
+        dialogue.querySelector('[data-ouvrir="Détails"]').click();
+        ongletsPrincipaux[0].click();
+        verifie(dialogue.querySelector('.freebox-apercu'), 'toucher l’onglet Aperçu referme le détail');
         rubrique('Appels');
         const zone = dialogue.querySelector('.freebox-tableau');
         const suivant = dialogue.querySelector('[aria-label="Page suivante"]');

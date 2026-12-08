@@ -237,7 +237,8 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
   for (const [index, nom] of SECTIONS.entries()) {
     const bouton = el('button', { type: 'button', role: 'tab', id: `freebox-tab-${index}`, 'aria-controls': 'freebox-app-contenu', 'aria-selected': 'false', tabindex: '-1', texte: nom });
     bouton.prepend(svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: SYMBOLES[nom] })));
-    bouton.addEventListener('click', () => onglet(nom));
+    // Toucher l’onglet, même déjà choisi, ramène à sa première page, comme sur iPadOS.
+    bouton.addEventListener('click', () => { if (nom === 'Aperçu') sous = null; onglet(nom); });
     bouton.addEventListener('keydown', (event) => {
       if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
