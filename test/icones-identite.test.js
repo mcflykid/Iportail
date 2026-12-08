@@ -153,7 +153,7 @@ test('les fiches, les placements Accueil et le Dock résolvent l’identité des
     });
   }
   await t.test('un raccourci web conserve son titre et son icône choisis dans le Dock', () => {
-    const icone = '/assets/icons/komga.svg';
+    const icone = '/assets/icons/lidarr.svg';
     const label = 'Bibliothèque fictive';
     const validation = valider({
       apps: { essai: { label, icone, href: 'https://exemple.invalid/' } },

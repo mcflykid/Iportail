@@ -27,7 +27,6 @@ export const ICONES_APPS = Object.freeze({
   kavita: ['Kavita', 'kavita.svg'],
   seerr: ['Seerr', 'seerr.svg', 'jellyseerr.svg'],
   qbittorrent: ['qBittorrent', 'qbittorrent.svg'],
-  homeassistant: ['Home Assistant', 'home-assistant.svg', 'homeassistant.svg'],
   tautulli: ['Tautulli', 'tautulli.svg'],
   prowlarr: ['Prowlarr', 'prowlarr.svg'],
   sonarr: ['Sonarr', 'sonarr.svg'],
@@ -44,30 +43,22 @@ export const ICONES_APPS = Object.freeze({
   hp: ['HP DeskJet', 'hp.svg'],
   netgear: ['NetGear', 'netgear.svg'],
   dockhand: ['Dockhand', 'dockhand.svg'],
-  'adguard-home': ['AdGuard Home', 'adguard-home.svg'],
   'audiobookshelf': ['Audiobookshelf', 'audiobookshelf.svg'],
   'bazarr': ['Bazarr', 'bazarr.svg'],
   'beszel': ['Beszel', 'beszel.svg'],
   'cloudflared': ['Cloudflare Tunnel', 'cloudflared.svg'],
-  'emby': ['Emby', 'emby.svg'],
   'filebrowser': ['File Browser', 'filebrowser.svg'],
   'freshrss': ['FreshRSS', 'freshrss.svg'],
   'frigate': ['Frigate', 'frigate.svg'],
   'gluetun': ['Gluetun', 'gluetun.svg'],
   'gotify': ['Gotify', 'gotify.png'],
-  'grafana': ['Grafana', 'grafana.svg'],
   'healthchecks': ['Healthchecks', 'healthchecks.svg'],
   'immich': ['Immich', 'immich.svg'],
   'jellyfin': ['Jellyfin', 'jellyfin.svg'],
-  'komga': ['Komga', 'komga.svg'],
   'lidarr': ['Lidarr', 'lidarr.svg'],
-  'nextcloud': ['Nextcloud', 'nextcloud.svg'],
   'nginx-proxy-manager': ['NGINX Proxy Manager', 'nginx-proxy-manager.svg'],
-  'octoprint': ['OctoPrint', 'octoprint.svg'],
   'pihole': ['Pi-hole', 'pihole.svg'],
   'portainer': ['Portainer', 'portainer.svg'],
-  'prometheus': ['Prometheus', 'prometheus.svg'],
-  'proxmox': ['Proxmox', 'proxmox.svg'],
   'speedtest': ['Speedtest', 'speedtest.png'],
   'syncthing': ['Syncthing', 'syncthing.svg'],
   'traefik': ['Traefik', 'traefik.svg'],
@@ -82,7 +73,7 @@ const variantesApps = new Map(Object.keys(ICONES_APPS).flatMap((id) => ['', '-18
 )));
 
 // Ces chemins historiques gardent leur dessin dédié même pour un raccourci renommé.
-const aliasVersId = new Map(Object.entries({ 'jellyseerr.svg': 'seerr', 'homeassistant.svg': 'homeassistant', 'plex.png': 'plex' })
+const aliasVersId = new Map(Object.entries({ 'jellyseerr.svg': 'seerr', 'plex.png': 'plex' })
   .flatMap(([nom, id]) => [[dossierAncien + nom, id], ['/assets/icons-v2/' + nom, id]]));
 
 // Les anciens raccourcis de Plex, Kavita et Seerr gardent le grand PNG dédié en repli.
@@ -95,7 +86,22 @@ const FICHIER_DOSSIER = new RegExp(`^/assets/icons-v2/dossiers/(${DOSSIERS})(?:-
 const FICHIER_FAMILLE = new RegExp(`^/assets/icons-v2/familles/(${FAMILLES})(?:-sombre)?(?:-180)?\\.(?:svg|png)$`);
 const FICHIER_DIVERS = /^\/assets\/(?:icons|icons-v2)(?:\/divers)?\/(hue|imprimante|prive-camera|portail)(?:-sombre)?(?:-180)?\.(?:svg|png)$/;
 
-function varianteNavigation(chemin) {
+// Logos retirés à la demande du propriétaire (#725). Les dispositions enregistrées gardent leurs chemins :
+// ils mènent au dessin générique de leur famille, jamais à une image cassée.
+export const ICONES_RETIREES = Object.freeze({
+  'adguard-home': 'automatisation', homeassistant: 'maison', 'home-assistant': 'maison',
+  komga: 'medias', octoprint: 'appareils', prometheus: 'serveur', proxmox: 'serveur',
+  emby: 'medias', grafana: 'serveur', nextcloud: 'utilitaires',
+});
+const FICHIER_RETIRE = new RegExp(`^/assets/(?:icons|icons-v2)(?:/apps)?/(${Object.keys(ICONES_RETIREES).join('|')})(-sombre)?(-180)?\\.(svg|png)$`);
+
+export function iconeRemplacee(chemin) {
+  const [, id, sombre = '', petit = '', format] = FICHIER_RETIRE.exec(chemin) ?? [];
+  return id ? `/assets/icons-v2/familles/${ICONES_RETIREES[id]}${format === 'png' ? sombre + petit : ''}.${format}` : chemin;
+}
+
+function varianteNavigation(demande) {
+  const chemin = iconeRemplacee(demande);
   const dossier = FICHIER_DOSSIER.exec(chemin);
   const famille = FICHIER_FAMILLE.exec(chemin);
   const divers = FICHIER_DIVERS.exec(chemin);

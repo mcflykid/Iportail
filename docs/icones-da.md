@@ -4,7 +4,13 @@
 
 Utiliser le logo d’origine pour identifier une marque ou un service quand ses conditions couvrent l’usage. Partir d’un fichier publié par la marque ou le projet, conserver les formes et prévoir la marge du gabarit. Reporter la provenance, les conditions d’usage et les adaptations dans les crédits à côté des icônes. Les fonctions propres à Iportail et les cas où les conditions excluent l’intégration utilisent un dessin Iportail.
 
-Ces règles ont été fixées pour un dépôt privé à usage personnel. Le dépôt et l’image sont publics depuis le 7 décembre 2026 : chaque logo et chaque dessin proche d’une marque doit être réexaminé au regard du droit des marques et des conditions de diffusion applicables ([#725](https://github.com/mcflykid/Iportail/issues/725)).
+Ces règles ont été fixées pour un dépôt privé à usage personnel. Le dépôt et l’image sont publics depuis le 7 décembre 2026 : les icônes de `assets/icons-v2/apps/` ont été réexaminées une par une (#725). Le détail et les sources sont dans `CREDITS-SERVICES.md` et `CREDITS-NATIVES.md`.
+
+Après les décisions du propriétaire, 44 icônes restent liées à une marque ou à un projet : 14 conservées et 30 conservées avec mention. Les icônes AdGuard Home, Emby, Grafana, Home Assistant, Komga, Nextcloud, OctoPrint, Prometheus et Proxmox sont retirées : leurs anciens chemins mènent au dessin générique de leur famille (`ICONES_RETIREES` dans `web/public/icones-apps.js`).
+
+Pour toute nouvelle icône : la licence d’un dépôt ne suffit pas à elle seule, il faut aussi lire la page de marque ; un dessin Iportail ne doit reprendre ni la forme ni la composition d’un logo.
+
+Restent à traiter : les textes de licence manquants dans `licences/` et les anciens fichiers placés directement dans `assets/icons-v2/`, non couverts par ce relevé, dont certains reprennent des logos (par exemple `appletv.svg`, `playstation.svg`, `hp.svg`).
 
 Le lot natif reprend l’étude de la session iportail-7. Le Guide a une couverture fermée pour le distinguer de Kavita. Le Calendrier superpose la date calculée au nouveau fond. Générer les PNG des deux thèmes avec `node outils/icones/generer.mjs`. [Crédits des icônes natives](../assets/icons-v2/apps/CREDITS-NATIVES.md).
 
@@ -12,8 +18,8 @@ Le lot natif reprend l’étude de la session iportail-7. Le Guide a une couvert
 
 ### Périmètre
 
-- **Famille Iportail** (dessinée ici) : Réglages, Bibliothèque, Fichiers, Maison, TV, Kavita, Seerr, Plex (icône générique de lecture) et Home Assistant (icône générique de domotique). Ces neuf entrées n’avaient qu’un gabarit « + » identique ; elles ont maintenant chacune leur pictogramme.
-- **Logos de services tiers** : Sonarr, Radarr, qBittorrent, Synology, Freebox, HP, NetGear, etc. gardent leurs fichiers, leurs usages et leurs droits. Ils ne sont pas redessinés. Plex et Home Assistant n’affichent pas le logo de la marque : le pictogramme est original.
+- **Famille Iportail** (dessinée ici) : Réglages, Bibliothèque, Fichiers, Maison, TV, Kavita, Seerr, Plex (icône générique de lecture). Ces entrées n’avaient qu’un gabarit « + » identique ; elles ont maintenant chacune leur pictogramme.
+- **Logos de services tiers** : Sonarr, Radarr, qBittorrent, Synology, Freebox, HP, NetGear, etc. gardent leurs fichiers, leurs usages et leurs droits. Ils ne sont pas redessinés. Plex n’affiche pas le logo de la marque : le pictogramme est original.
 - **Icônes de navigation** (pictogrammes `pictos/`, familles, dossiers) : inchangées.
 - Les identifiants, alias et chemins (`web/public/icones-apps.js`, dispositions existantes) sont inchangés ; seuls les contenus des PNG changent.
 

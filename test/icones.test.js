@@ -152,7 +152,7 @@ test('les chemins historiques Apple TV suivent le thème des raccourcis sans rem
 
 test('les apps du registre ont leurs quatre PNG et résolvent le thème sans modifier la disposition', async () => {
   const { ICONES_APPS, cheminIconeApp } = await import('../web/public/icones-apps.js');
-  const ids = 'plex kavita seerr qbittorrent homeassistant tautulli prowlarr sonarr radarr profilarr agregarr posterizarr synology freebox hp netgear dockhand'.split(' ');
+  const ids = 'plex kavita seerr qbittorrent tautulli prowlarr sonarr radarr profilarr agregarr posterizarr synology freebox hp netgear dockhand'.split(' ');
   assert.ok(ids.every(id => Object.hasOwn(ICONES_APPS, id)), 'les anciens choix restent disponibles');
   const idsRegistre = Object.keys(ICONES_APPS);
   const natives = ['airvpn', 'appletv', 'appstore', 'atelier3d', 'playstation', 'serveur', 'xbox', 'meteo', 'horloge', 'guide', 'notifications', 'musique'];   // voir test/icones-natives.test.js
@@ -173,10 +173,10 @@ test('les apps du registre ont leurs quatre PNG et résolvent le thème sans mod
     assert.equal(cheminIconeApp(ancien, false), '/assets/icons-v2/apps/seerr-180.png');
   }
   // Les deux alias historiques sans fichier restent résolus.
-  assert.equal(cheminIconeApp('/assets/icons/homeassistant.svg', true, 'domotique'), '/assets/icons-v2/apps/homeassistant-sombre-180.png');
+  assert.equal(cheminIconeApp('/assets/icons/homeassistant.svg', true, 'domotique'), '/assets/icons-v2/familles/maison-sombre-180.png');
   // Choix de l’utilisateur préservés : une autre icône, un ancien Seerr sous un autre id ou TV restent intacts.
   assert.equal(cheminIconeApp('/assets/icons/seerr.svg', false, 'autre'), '/assets/icons/seerr.svg');
-  assert.equal(cheminIconeApp('/assets/icons/komga.svg', false, 'kavita'), '/assets/icons/komga.svg');
+  assert.equal(cheminIconeApp('/assets/icons/lidarr.svg', false, 'kavita'), '/assets/icons/lidarr.svg');
   assert.equal(cheminIconeApp('/assets/icons/kavita.svg', false, 'plex'), '/assets/icons/kavita.svg');
   assert.equal(cheminIconeApp('/assets/icons-v2/apps/kavita.png', true, 'plex'), '/assets/icons-v2/apps/kavita-sombre-180.png');
   assert.equal(cheminIconeApp('/assets/icons/filebrowser.svg', true, 'filebrowser'), '/assets/icons-v2/apps/filebrowser-sombre-180.png');
@@ -247,5 +247,7 @@ test('le repli des raccourcis Plex, Kavita et Seerr garde un dessin dédié', as
   assert.equal(cheminSecoursApp(null, 'seerr', true), '/assets/icons-v2/apps/seerr.png');
   // Les autres apps gardent leur repli d’origine ; un choix personnalisé n’est pas touché.
   assert.equal(cheminSecoursApp('/assets/icons/sonarr.svg', 'sonarr'), '/assets/icons/sonarr.svg');
-  assert.equal(cheminSecoursApp('/assets/icons/komga.svg', 'kavita'), '/assets/icons/komga.svg');
+  assert.equal(cheminSecoursApp('/assets/icons/lidarr.svg', 'kavita'), '/assets/icons/lidarr.svg');
+  // Un logo retiré a pour repli le dessin vectoriel de sa famille.
+  assert.equal(cheminSecoursApp('/assets/icons/komga.svg', 'kavita'), '/assets/icons-v2/familles/medias.svg');
 });
