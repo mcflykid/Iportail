@@ -82,7 +82,7 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
       await attendre('!document.querySelector("dialog.serveur-fenetre")');
       await evaluer(`(async () => {
         const { ouvrirApp } = await import('/app/modules/${app_}/${app_}.js'); ouvrirApp({ autorise: () => true }); })()`);
-      await attendre(app_ === 'serveur' ? 'document.querySelector(".srv-corps")?.getAttribute("aria-busy") === "false"'
+      await attendre(app_ === 'serveur' ? 'document.querySelector(".serveur-fenetre .vm-corps")?.getAttribute("aria-busy") === "false"'
         : 'document.querySelector(".a3d-zone")?.getAttribute("aria-busy") === "false"');
       await pause(60);
     };
@@ -93,7 +93,7 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
       const debordements = [];
       const verifierHauteur = async (contexte) => {
         const dimensions = await evaluer(`(() => {
-          const corps = document.querySelector('.srv-corps');
+          const corps = document.querySelector('.vm-corps');
           return { contenu: corps.scrollHeight, visible: corps.clientHeight, horizontal: corps.scrollWidth > corps.clientWidth };
         })()`);
         if (dimensions.contenu > dimensions.visible || dimensions.horizontal) debordements.push({ ...contexte, ...dimensions });
@@ -102,29 +102,15 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
         for (const sombre of [false, true]) {
           await evaluer('document.body.classList.toggle("sombre", ' + sombre + ')');
           await ouvrir('serveur', 'dense', largeur, hauteur);
-          for (const rubrique of ['apercu', 'systeme', 'stockage', 'reseau', 'materiel']) {
+          for (const rubrique of ['apercu', 'activite', 'stockage', 'materiel']) {
             await evaluer(`document.querySelector('[data-rubrique="${rubrique}"]').click()`);
             if (rubrique === 'materiel') await attendre('document.querySelector(".srv-resume-capteur")');
             await verifierHauteur({ largeur, hauteur, sombre, rubrique });
-            if (captures && ['stockage', 'materiel'].includes(rubrique)) {
+            if (captures) {
               const image = await appeler('Page.captureScreenshot', { format: 'png' });
               await writeFile(join(captures, `${largeur}x${hauteur}-${sombre ? 'sombre' : 'clair'}-${rubrique}.png`), Buffer.from(image.data, 'base64'));
             }
-            const listes = { stockage: [['sto-vol', 5], ['sto-dis', 9]], materiel: [['mat-temp', 9], ['mat-vent', 6]] };
-            for (const [id, nombre] of listes[rubrique] ?? []) {
-              const selecteur = `[aria-labelledby="srv-${id}"]`;
-              const resultat = await evaluer(`(() => {
-                const groupe = document.querySelector('${selecteur}');
-                const corps = groupe.closest('.srv-corps').getBoundingClientRect();
-                const lignes = [...groupe.querySelectorAll('li, .srv-info')];
-                return { nombre: lignes.length, visibles: lignes.every(ligne => {
-                  const cadre = ligne.getBoundingClientRect();
-                  return cadre.height > 0 && cadre.top >= corps.top && cadre.bottom <= corps.bottom;
-                }), navigation: !!groupe.querySelector('.srv-pagination, .srv-inventaire-long') };
-              })()`);
-              if (resultat.nombre !== nombre || !resultat.visibles || resultat.navigation)
-                debordements.push({ largeur, hauteur, sombre, rubrique, id, attendu: nombre, ...resultat });
-            }
+            if (rubrique === 'stockage') assert.deepEqual(await evaluer('[document.querySelectorAll(".vm-disque").length, document.querySelectorAll(".vm-volume").length]'), [9, 5]);
           }
         }
       }
@@ -133,63 +119,45 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     if (disposition) return await verifierHauteurs();
 
     // ---- Serveur ----
-    // Fenêtre étroite et basse : au retour d'un détail, la tuile qui l'avait ouvert reprend le focus ET reste visible.
-    await ouvrir('serveur', 'complet', 390, 320);
-    await evaluer(`document.querySelector('[data-cle="tuile-Réception"]').focus(); document.querySelector('[data-cle="tuile-Réception"]').click()`);
-    await attendre('document.querySelector(".srv-onglets [aria-selected=true]")?.dataset.rubrique === "reseau"');
-    await touche('ArrowLeft', { altKey: true });
-    await attendre('document.activeElement?.dataset?.cle === "tuile-Réception"');
-    assert.equal(await evaluer(`(() => { const t = document.activeElement.getBoundingClientRect(), c = document.querySelector('.srv-corps').getBoundingClientRect();
-      return t.top >= c.top - 1 && t.bottom <= c.bottom + 1; })()`), true, 'tuile Réception visible après le retour');
-    // Ce qui tourne et l'annexe partagent les mêmes pistes à chaque largeur : bords alignés, aucune tuile orpheline.
-    for (const largeur of [1280, 710, 400]) {
-      await ouvrir('serveur', 'complet', largeur);
-      const grille = await evaluer(`(() => {
-        const gauches = (sel) => [...document.querySelectorAll(sel + ' > .srv-tuile')].map((t) => Math.round(t.getBoundingClientRect().left));
-        const activite = gauches('.srv-activite'), annexe = gauches('.srv-annexe');
-        const colonnes = new Set(activite).size;
-        return JSON.stringify({ alignees: annexe.every((g) => activite.includes(g)), pleines: activite.length % colonnes === 0, colonnes });
-      })()`);
-      const { alignees, pleines } = JSON.parse(grille);
-      assert.ok(alignees && pleines, `grille de l'Aperçu à ${largeur} px : ${grille}`);
-    }
+    const onglet = () => evaluer('document.querySelector(".vm-onglets [aria-selected=true]")?.dataset.rubrique');
+    const aller = (id) => evaluer(`document.querySelector('.vm-onglets [data-rubrique="${id}"]').click()`);
+    // Quatre onglets tiennent sur un téléphone, en bas de l'écran, libellés entiers.
     for (const largeur of [320, 390]) {
       await ouvrir('serveur', 'complet', largeur);
-      assert.equal(await sansDebordement('.srv-onglets'), true, 'cinq rubriques visibles à ' + largeur + ' px');
-      assert.equal(await evaluer('[...document.querySelectorAll(".srv-onglet")].every((o) => o.scrollWidth <= o.clientWidth + 1)'), true, 'libellés entiers à ' + largeur + ' px');
+      assert.equal(await sansDebordement('.vm-onglets'), true, 'quatre rubriques visibles à ' + largeur + ' px');
+      assert.equal(await evaluer('[...document.querySelectorAll(".vm-onglets button")].every((o) => o.scrollWidth <= o.clientWidth + 1)'), true, 'libellés entiers à ' + largeur + ' px');
+      assert.equal(await evaluer('document.querySelector(".vm-onglets").getBoundingClientRect().top > innerHeight / 2'), true, 'onglets en bas à ' + largeur + ' px');
     }
     await ouvrir('serveur', 'complet');
-    assert.equal(await evaluer('document.querySelectorAll(".srv-onglets [role=tab]").length'), 5);
-    assert.match(await texte('.srv-zone'), /Serveur en bon état/);
+    assert.equal(await evaluer('document.querySelectorAll(".vm-onglets [role=tab]").length'), 4);
+    assert.equal(await evaluer('document.querySelector(".vm-onglets").getBoundingClientRect().top < 100'), true, 'onglets en haut sur grand écran');
+    assert.match(await texte('.vm-zone'), /Serveur en bon état/);
     assert.doesNotMatch(await texte('.serveur-fenetre'), /null|undefined|NaN/);
-    assert.equal(await evaluer('document.querySelector(".srv-retour").hidden'), true);
-    assert.equal(await evaluer('!!document.querySelector(".srv-barre [aria-label^=Fermer]")'), false, 'aucune croix : on sort par la barre d’accueil');
-    // Détail en une action : la tuile Stockage ouvre la rubrique, le retour est explicite et rend le focus à la tuile.
-    await evaluer('document.querySelector("[data-cle=\\"tuile-Stockage\\"]").focus()');
-    await evaluer('document.activeElement.click()');
-    assert.equal(await evaluer('document.querySelector(".srv-retour").hidden'), false);
-    assert.equal(await evaluer('document.querySelector(".srv-onglets [aria-selected=true]").dataset.rubrique'), 'stockage');
-    assert.match(await texte('.srv-zone'), /50 %/);
-    assert.match(await texte('.srv-zone'), /4 To utilisés sur 8 To/);
-    assert.match(await texte('.srv-zone'), /Disque <b>fictif<\/b>/, 'les textes du serveur restent du texte');
-    const etatModele = '(() => { const m = document.querySelector(".srv-modele"), s = getComputedStyle(m); return [m.title, m.getAttribute("aria-expanded"), s.textOverflow, s.whiteSpace]; })()';
-    assert.deepEqual(await evaluer(etatModele), ['Disque <b>fictif</b>', 'false', 'ellipsis', 'nowrap'], 'modèle abrégé par ellipse (#819)');
-    await evaluer('document.querySelector(".srv-modele").click()');
-    assert.deepEqual((await evaluer(etatModele)).slice(1), ['true', 'ellipsis', 'normal'], 'un appui montre le nom complet');
-    await evaluer('document.querySelector("[data-rubrique=systeme]").click(); document.querySelector("[data-rubrique=stockage]").click()');
-    assert.equal((await evaluer(etatModele))[1], 'true', 'le nom reste déplié après un nouveau rendu');
-    await evaluer('document.querySelector(".srv-modele").click()');
-    await evaluer('document.querySelector(".srv-retour").click()');
-    assert.equal(await evaluer('document.activeElement.dataset.cle'), 'tuile-Stockage', 'focus rendu à la tuile');
-    assert.equal(await evaluer('document.querySelector(".srv-retour").hidden'), true);
+    assert.equal(await evaluer('!!document.querySelector(".serveur-fenetre .vm-barre [aria-label^=Fermer]")'), false, 'aucune croix : on sort par la barre d’accueil');
+    // Une tuile ouvre sa rubrique et le focus suit sur l'onglet.
+    await evaluer('document.querySelector("[data-cle=\\"tuile-Réception\\"]").click()');
+    assert.equal(await onglet(), 'activite');
+    assert.equal(await evaluer('document.activeElement.dataset.rubrique'), 'activite');
+    assert.match(await texte('.vm-zone'), /2,4 Mo\/s/);
+    // Disque : la fiche donne le nom complet, en texte, et rend le focus au disque.
+    await aller('stockage');
+    assert.match(await texte('.vm-zone'), /50 %/);
+    assert.match(await texte('.vm-zone'), /4 To utilisés sur 8 To/);
+    await evaluer('document.querySelector(".vm-disque").focus(); document.querySelector(".vm-disque").click()');
+    assert.match(await texte('.vm-fiche'), /Disque <b>fictif<\/b>/, 'les textes du serveur restent du texte');
+    assert.match(await texte('.vm-fiche'), /33 °C/);
+    await evaluer('document.querySelector(".vm-fiche header button").click()');
+    await attendre('!document.querySelector(".vm-fiche")');
+    assert.equal(await evaluer('document.activeElement.dataset.cle'), 'disque-1', 'focus rendu au disque');
     // Clavier sur les rubriques.
-    await evaluer('document.querySelector(".srv-onglets [aria-selected=true]").focus()');
+    await evaluer('document.querySelector(".vm-onglets [aria-selected=true]").focus()');
     await touche('ArrowRight');
-    assert.equal(await evaluer('document.activeElement.dataset.rubrique'), 'systeme');
-    await touche('End');
     assert.equal(await evaluer('document.activeElement.dataset.rubrique'), 'materiel');
+    await touche('Home');
+    assert.equal(await evaluer('document.activeElement.dataset.rubrique'), 'apercu');
+    await touche('End');
     assert.equal(await texte('.srv-titre'), 'Serveur', 'le titre de la barre reste le nom du serveur (#818)');
-    assert.match(await texte('.srv-zone'), /1150 tr\/min/);
+    assert.match(await texte('.vm-zone'), /1150 tr\/min/);
     await attendre('document.querySelector(".srv-trace-capteur .stats-point")');
     assert.equal(await evaluer('!CSS.supports("appearance", "base-select") || getComputedStyle(document.querySelector("#srv-choix-capteur")).appearance === "base-select"'),
       true, 'listes déroulantes au style du portail (#824)');
@@ -206,48 +174,35 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     await attendre('/Aucun relevé pour ce capteur/.test(document.querySelector(".srv-capteurs [role=status]")?.textContent)');
     assert.equal(await evaluer('document.activeElement.id'), 'srv-periode-capteurs');
     assert.equal(await evaluer('document.querySelector("#srv-choix-capteur").value'), 'hfictive2');
-    await evaluer('document.querySelector("[data-rubrique=reseau]").click()');
-    assert.match(await texte('.srv-zone'), /2,4 Mo\/s/);
-    assert.equal(await sansDebordement('.srv-corps'), true);
     // Dernière lecture conservée quand l’actualisation échoue.
+    await aller('activite');
     scenario = 'erreur';
     await evaluer('document.querySelector(".srv-actualiser").click()');
-    await attendre('/conservée/.test(document.querySelector(".srv-lecture")?.textContent)');
-    assert.match(await texte('.srv-zone'), /2,4 Mo\/s/);
+    await attendre('/conservée/.test(document.querySelector(".vm-lecture")?.textContent)');
+    assert.match(await texte('.vm-zone'), /2,4 Mo\/s/);
     // Dégradé, téléphone.
     await ouvrir('serveur', 'degrade', 390);
-    assert.match(await texte('.srv-zone'), /Anomalie détectée/);
-    assert.match(await texte('.srv-zone'), /RAID dégradé/);
-    assert.equal(await evaluer('document.querySelectorAll(".srv-onglets [role=tab]").length'), 4, 'Matériel donne accès aux courbes même sans relevé instantané');
-    await evaluer('document.querySelector(".srv-cause").click()');
-    assert.equal(await evaluer('document.querySelector(".srv-onglets [aria-selected=true]").dataset.rubrique'), 'stockage');
-    assert.match(await texte('.srv-zone'), /Aucun volume remonté/);
-    assert.equal(await sansDebordement('.srv-corps'), true);
+    assert.match(await texte('.vm-zone'), /Anomalie détectée/);
+    assert.match(await texte('.vm-zone'), /RAID dégradé/);
+    await evaluer('document.querySelector("[data-cle=cause-raid]").click()');
+    assert.equal(await onglet(), 'stockage');
+    assert.match(await texte('.vm-zone'), /Aucun volume remonté/);
+    assert.equal(await sansDebordement('.vm-corps'), true);
     // Réponse 200 sans aucune mesure : pas d’état rassurant.
     await ouvrir('serveur', 'vide');
-    assert.match(await texte('.srv-synthese'), /Relevés indisponibles/);
-    assert.doesNotMatch(await texte('.srv-synthese'), /bon état/);
-    assert.equal(await evaluer('document.querySelector(".srv-synthese").dataset.ton'), 'inconnu');
-    // Deux alertes de même rubrique : le retour rend le focus à l’alerte activée.
-    await ouvrir('serveur', 'deuxalertes');
-    assert.equal(await evaluer('document.querySelectorAll(".srv-cause").length'), 2);
-    for (const i of [0, 1]) {
-      const attendu = await evaluer(`document.querySelectorAll(".srv-cause")[${i}].textContent`);
-      await evaluer(`document.querySelectorAll(".srv-cause")[${i}].focus()`);
-      await evaluer('document.activeElement.click()');
-      await evaluer('document.querySelector(".srv-retour").click()');
-      assert.equal(await evaluer('document.activeElement.textContent'), attendu, 'focus rendu à l’alerte ' + i);
-    }
+    assert.match(await texte('.vm-etat'), /Relevés indisponibles/);
+    assert.doesNotMatch(await texte('.vm-etat'), /bon état/);
+    assert.equal(await evaluer('document.querySelector(".vm-etat").dataset.ton'), 'inconnu');
     // Erreur puis réessai : le focus reste dans l’app.
     await ouvrir('serveur', 'erreur');
-    assert.match(await texte('.srv-zone'), /Serveur injoignable/);
-    await evaluer('document.querySelector(".srv-primaire").focus()');
+    assert.match(await texte('.vm-zone'), /Serveur injoignable/);
+    await evaluer('document.querySelector(".vm-primaire").focus()');
     scenario = 'complet';
-    await evaluer('document.querySelector(".srv-primaire").click()');
-    await attendre('document.querySelector(".srv-synthese")');
+    await evaluer('document.querySelector(".vm-primaire").click()');
+    await attendre('document.querySelector(".vm-etat")');
     assert.equal(await evaluer('document.querySelector("dialog.serveur-fenetre").contains(document.activeElement) && document.activeElement !== document.body'), true);
     await ouvrir('serveur', 'expire');
-    assert.match(await texte('.srv-zone'), /Session expirée/);
+    assert.match(await texte('.vm-zone'), /Session expirée/);
 
     await verifierHauteurs();
     await evaluer(`(() => {
@@ -260,26 +215,18 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
         return intervalle(action, delai, ...arguments_);
       };
     })()`);
+    // Un grand inventaire tient sur un écran ; la relecture automatique garde le focus.
     await ouvrir('serveur', 'inventaire', 1280, 720);
-    await evaluer('document.querySelector("[data-rubrique=stockage]").click()');
+    await aller('stockage');
     assert.equal(await evaluer(`(() => {
-      const zone = document.querySelector('.srv-inventaire-long[aria-label="Disques"]');
-      const corps = zone.closest('.srv-corps');
-      zone.focus();
-      zone.scrollTop = zone.scrollHeight;
-      const dernier = zone.querySelector('li:last-child').getBoundingClientRect();
-      window.inventaireAvant = zone;
-      window.positionInventaire = zone.scrollTop;
-      return zone.querySelectorAll('li').length === 24 && document.activeElement === zone &&
-        zone.scrollTop > 0 && dernier.bottom <= zone.getBoundingClientRect().bottom + 1 &&
-        corps.scrollHeight <= corps.clientHeight;
-    })()`), true, 'Les 24 disques restent accessibles dans la zone de défilement interne');
+      const c = document.querySelector('.vm-corps'), d = document.querySelectorAll('.vm-disque');
+      d[23].focus();
+      window.disqueAvant = d[23];
+      return d.length === 24 && c.scrollHeight <= c.clientHeight;
+    })()`), true, '24 disques visibles ensemble');
     await evaluer('window.relireServeur()');
-    await attendre('document.querySelector(".srv-inventaire-long") !== window.inventaireAvant');
-    assert.equal(await evaluer(`(() => {
-      const inventaire = document.querySelector('.srv-inventaire-long');
-      return inventaire.scrollTop === window.positionInventaire && document.activeElement === inventaire;
-    })()`), true, 'L’actualisation automatique conserve la position et le focus dans l’inventaire');
+    await attendre('!window.disqueAvant.isConnected');
+    assert.equal(await evaluer('document.activeElement.dataset.cle'), 'disque-24');
 
   } finally {
     await navigateur?.fermer?.();

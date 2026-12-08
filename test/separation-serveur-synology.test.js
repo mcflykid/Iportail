@@ -24,7 +24,8 @@ test('la carte Serveur ne lit ni le NAS ni la box, même configurés', async () 
 
 test('chaque app ne demande que les données de sa machine', async () => {
   const routes = (texte) => [...new Set(texte.match(/prive\/(?:serveur\/\w+|supervision\/\w+|freebox[\w/]*|synology[\w/]*)/g))].sort();
-  assert.deepEqual(routes(await lire('serveur')), ['prive/serveur/nexus', 'prive/supervision/capteurs']);
+  assert.deepEqual(routes(await lire('serveur')), ['prive/serveur/nexus', 'prive/supervision/capteurs', 'prive/supervision/cpu', 'prive/supervision/memoire',
+    'prive/supervision/reseau']);
   assert.deepEqual(routes(await lire('synology')), ['prive/serveur/synology', 'prive/synology/dsm']);
   // Aucun lien ni libellé d’une autre machine dans l’app Serveur, feuille de style comprise.
   const feuille = await readFile(new URL('../modules/serveur/portail/serveur.css', import.meta.url), 'utf8');

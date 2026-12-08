@@ -116,7 +116,7 @@ export function phraseSmart(s) {
 // Causes de l'aperçu de l'app Serveur, reliées à la rubrique Santé.
 export function causesSmart(s) {
   return s.disques.filter((d) => ['attention', 'critique'].includes(d.etat)).map((d) => ({
-    id: 'smart-' + d.nom, ton: TON_SMART[d.etat], rubrique: 'sante',
+    id: 'smart-' + d.nom, ton: TON_SMART[d.etat], rubrique: 'stockage',
     texte: `Disque ${d.nom} : ${RAISONS_SMART[d.raisons[0]?.code] ?? ETAT_SMART[d.etat]}`,
   }));
 }
@@ -129,12 +129,4 @@ export function age(releve, maintenant = Date.now()) {
   if (minutes < 1) return 'à l’instant';
   if (minutes < 60) return 'il y a ' + minutes + ' min';
   return 'il y a ' + Math.floor(minutes / 60) + ' h';
-}
-
-// Un disque à surveiller s’ouvre d’office. Seul un choix contraire de l’utilisateur est retenu : un <details> créé
-// ouvert émet aussi « toggle », qui ne doit pas figer l’ouverture une fois le disque revenu en bon état.
-export const ouvertParDefaut = (etat) => etat === 'attention' || etat === 'critique';
-export function memoriserOuverture(ouverts, nom, ouvert, defaut) {
-  if (ouvert === defaut) ouverts.delete(nom);
-  else ouverts.set(nom, ouvert);
 }

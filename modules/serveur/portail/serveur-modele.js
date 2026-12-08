@@ -48,7 +48,7 @@ export function lireServeur(d) {
     return { position: fini(v?.position) ?? i + 1, nom: texte(v?.nom) ?? 'Volume ' + (i + 1), total, utilise, libre, occupation };
   });
   const disques = (Array.isArray(d.disques) ? d.disques : []).slice(0, 24).map((x, i) => ({
-    position: fini(x?.position) ?? i + 1, modele: texte(x?.modele, 60), etat: tonValide(x?.etat), temperature: fini(x?.temperature),
+    position: fini(x?.position) ?? i + 1, appareil: texte(x?.appareil, 16), modele: texte(x?.modele, 60), etat: tonValide(x?.etat), temperature: fini(x?.temperature),
   }));
   const ventilation = section(d, 'Ventilation').map((x) => ({ nom: texte(x?.libelle) ?? 'Ventilateur', rpm: fini(x?.valeur) })).filter((x) => x.rpm !== null);
   const raid = m('RAID');
@@ -79,14 +79,14 @@ export function sante(s) {
   else if (s.reconstruction !== null && s.reconstruction >= 0 || s.raid?.etat === 'attention') {
     ajoute('raid', 'attention', 'Reconstruction du RAID' + (s.reconstruction !== null ? ' : ' + pct(s.reconstruction) : ''), 'stockage');
   }
-  if (s.temperature.etat === 'erreur') ajoute('temperature', 'erreur', 'Température processeur trop élevée', 'systeme');
-  else if (s.temperature.etat === 'attention') ajoute('temperature', 'attention', 'Température processeur élevée', 'systeme');
+  if (s.temperature.etat === 'erreur') ajoute('temperature', 'erreur', 'Température processeur trop élevée', 'materiel');
+  else if (s.temperature.etat === 'attention') ajoute('temperature', 'attention', 'Température processeur élevée', 'materiel');
   for (const x of s.disques) {
     if (x.etat === 'erreur') ajoute('disque-' + x.position, 'erreur', 'Disque ' + x.position + ' en défaut', 'stockage');
     else if (x.etat === 'attention') ajoute('disque-' + x.position, 'attention', 'Disque ' + x.position + ' à surveiller', 'stockage');
   }
-  if (tonJauge(s.ram) !== 'ok' && s.ram !== null) ajoute('memoire', tonJauge(s.ram), 'Mémoire fortement utilisée (' + pct(s.ram) + ')', 'systeme');
-  if (tonJauge(s.cpu) !== 'ok' && s.cpu !== null) ajoute('processeur', tonJauge(s.cpu), 'Processeur très sollicité (' + pct(s.cpu) + ')', 'systeme');
+  if (tonJauge(s.ram) !== 'ok' && s.ram !== null) ajoute('memoire', tonJauge(s.ram), 'Mémoire fortement utilisée (' + pct(s.ram) + ')', 'activite');
+  if (tonJauge(s.cpu) !== 'ok' && s.cpu !== null) ajoute('processeur', tonJauge(s.cpu), 'Processeur très sollicité (' + pct(s.cpu) + ')', 'activite');
   for (const v of s.volumes) {
     if (v.occupation !== null && tonJauge(v.occupation) !== 'ok') ajoute('volume-' + v.position, tonJauge(v.occupation), v.nom + ' presque plein (' + pct(v.occupation) + ')', 'stockage');
   }
@@ -100,26 +100,23 @@ export function sante(s) {
   return { ton, titre, causes };
 }
 
-// Rubriques utiles : une rubrique sans aucune donnée n’est pas proposée.
-export function rubriques(s) {
+// Quatre rubriques au plus, pour tenir sur un téléphone. Une rubrique sans aucune donnée n’est pas proposée.
+export function rubriques(s, avecSmart = false) {
   const r = [{ id: 'apercu', libelle: 'Aperçu' }];
-  if (s.cpu !== null || s.ram !== null || s.charge !== null || s.temperature.valeur !== null || s.enService !== null) r.push({ id: 'systeme', libelle: 'Système' });
-  if (s.volumes.length || s.disques.length || s.raid || s.configuration !== null) r.push({ id: 'stockage', libelle: 'Stockage' });
-  if (s.reception !== null || s.emission !== null) r.push({ id: 'reseau', libelle: 'Réseau' });
-  if (!s.demo || s.ventilation.length || s.disques.some((x) => x.temperature !== null)) r.push({ id: 'materiel', libelle: 'Matériel' });
+  if (s.cpu !== null || s.ram !== null || s.charge !== null || s.reception !== null || s.emission !== null) r.push({ id: 'activite', libelle: 'Activité' });
+  if (avecSmart || s.volumes.length || s.disques.length || s.raid || s.configuration !== null) r.push({ id: 'stockage', libelle: 'Stockage' });
+  if (!s.demo || s.ventilation.length || s.temperature.valeur !== null || s.enService !== null) r.push({ id: 'materiel', libelle: 'Matériel' });
   return r;
 }
 
 // Ce qui tourne, en tête de l’Aperçu : processeur, mémoire, réception et émission.
-// Une mesure absente reste absente (null) ; le lien vers une rubrique n’existe que si elle est proposée.
+// Une mesure absente reste absente (null) ; le lien vers l’Activité n’existe que si la mesure est connue.
 export function activite(s) {
-  const proposees = new Set(rubriques(s).map((r) => r.id));
-  const lien = (id, valeur) => valeur !== null && proposees.has(id) ? id : undefined;
+  const lien = (valeur) => valeur !== null ? 'activite' : undefined;
   return [
-    { nom: 'Processeur', symbole: 'processeur', valeur: pct(s.cpu), jaugeValeur: s.cpu, cible: lien('systeme', s.cpu),
-      aide: s.charge !== null ? 'Charge moyenne 5 min : ' + CHARGE.format(s.charge) : 'Occupation actuelle' },
-    { nom: 'Mémoire', symbole: 'memoire', valeur: pct(s.ram), jaugeValeur: s.ram, cible: lien('systeme', s.ram), aide: 'Part de la RAM utilisée' },
-    { nom: 'Réception', symbole: 'reception', valeur: debit(s.reception), cible: lien('reseau', s.reception), aide: 'Octets reçus par seconde' },
-    { nom: 'Émission', symbole: 'emission', valeur: debit(s.emission), cible: lien('reseau', s.emission), aide: 'Octets émis par seconde' },
+    { nom: 'Processeur', valeur: pct(s.cpu), cible: lien(s.cpu), aide: s.charge !== null ? 'Charge ' + CHARGE.format(s.charge) : 'Occupation' },
+    { nom: 'Mémoire', valeur: pct(s.ram), cible: lien(s.ram), aide: 'RAM utilisée' },
+    { nom: 'Réception', valeur: debit(s.reception), cible: lien(s.reception), aide: 'Octets reçus' },
+    { nom: 'Émission', valeur: debit(s.emission), cible: lien(s.emission), aide: 'Octets émis' },
   ];
 }

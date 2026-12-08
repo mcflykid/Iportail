@@ -80,7 +80,7 @@ export function creerCarteNexus(env, horloge = Date.now) {
       ...(ventilation.length ? [section('Ventilation', ventilation)] : []),
       section('Réseau', [ligne('Réception', mesures.reception, 'o/s'), ligne('Émission', mesures.emission, 'o/s')])],
     volumes: volumes.map(({ id, utilise, libre }, i) => ({ position: i + 1, nom: NOMS_VOLUMES_NEXUS[id], utilise, libre, total: utilise + libre })),
-    disques: disques.map((d, i) => ({ position: i + 1, modele: d.nom === d.dev ? '' : texteAppareil(d.nom)?.slice(0, 60) ?? '',
+    disques: disques.map((d, i) => ({ position: i + 1, appareil: d.dev, modele: d.nom === d.dev ? '' : texteAppareil(d.nom)?.slice(0, 60) ?? '',
       etat: statutThermique(d.temperature, d.seuil ?? undefined), temperature: d.temperature })) };
   };
 }
