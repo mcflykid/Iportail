@@ -3,6 +3,7 @@
 import { equiperFenetre } from './fenetres.js';
 import { el, invaliderReponsesPrivees, lireReponsePortail } from './dom.js';
 import { renouvelerContextesPrives } from './contexte-app.js';
+import { definirSessionMemoire } from './memoire-widgets.js';
 
 let csrf = null;
 const sessionsNavigateur = typeof window !== 'undefined' && typeof window.BroadcastChannel === 'function'
@@ -29,6 +30,8 @@ export const setCsrf = (v) => {
   if (v !== avant) {
     invaliderReponsesPrivees();
     renouvelerContextesPrives(Boolean(v && v !== 'essai'));
+    // `csrf` est encore l’ancien jeton : en quitter un (déconnexion, autre session) efface les relevés gardés.
+    definirSessionMemoire(Boolean(v), Boolean(csrf));
   }
   csrf = v;
   // Fin d’une vraie session (déconnexion, expiration), annoncée une fois le jeton retiré : les lecteurs encore actifs

@@ -512,7 +512,8 @@ async function demarrer() {
       e = await etat() ?? e;
     }
     if (versionSession !== versionInitiale) return false;
-    if (e?.connecte === false) memoriserMasquagePrivees(false);
+    // Aucune session à reprendre : la mémoire de session d’un onglet restauré disparaît.
+    if (e?.connecte === false) { memoriserMasquagePrivees(false); viderSourcesPrivees(); }
     return reprendreSession(e, { restaurerPrivees: true, session: versionInitiale });
   }).catch(() => {}).finally(() => {
     initialisationSession = false;
