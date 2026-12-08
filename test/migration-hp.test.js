@@ -75,6 +75,8 @@ test('la migration conserve HP, le raccourci et le cache d’encre dans une inst
   const seconde = await demarrer(t, dossier);
   assert.equal(seconde.hp.statut, 'disponible');
   assert.equal((await seconde.lire('/app/modules/hp/hp.js')).status, 404);
+  assert.equal((await seconde.lire('/admin/api/prive/hp/historique')).status, 404);
+  assert.equal((await seconde.lire('/admin/api/etat')).status, 200, 'le portail répond sans l’app');
   assert.equal(JSON.parse(await readFile(etat, 'utf8')).rev, apresRetrait.rev);
 });
 
