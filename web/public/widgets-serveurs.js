@@ -335,7 +335,7 @@ export function carteVarianteServeur(w, it, formater) {
           bloc(recents, 'Appels récents')];
         break;
       }
-      case 'freebox-appareils':
+      case 'freebox-appareils': {
         const lignes = section(d, 'Appareils').map((m) => ({ ...m, libelle: m.libelle === 'Non classé' ? 'Accès inconnu' : m.libelle }));
         // Petit et Moyen : l'essentiel seulement (nombre d'appareils, une ligne par borne Wi-Fi). Le détail des stations, des players et des ports
         // est réservé au Grand : avec les vraies données, il faisait défiler la carte (audit du 25/11/2026).
@@ -352,6 +352,7 @@ export function carteVarianteServeur(w, it, formater) {
               enLigne?.valeur > 0 ? el('meter', { min: 0, max: enLigne.valeur, value: valeur, 'aria-label': libelle }) : null)))) : null,
           ...radios, ...(fbx.players ?? []).map(player), bloc(ports, 'Ports Ethernet')];
         break;
+      }
     }
     const visible = contenu.filter((bloc) => bloc?.childElementCount);
     const baieActive = corps.contains(document.activeElement) ? document.activeElement.dataset.baie : null;

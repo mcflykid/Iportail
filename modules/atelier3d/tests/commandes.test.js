@@ -8,7 +8,7 @@ const imprimante = 'c'.repeat(32);
 
 function fixture(options = {}) {
   let maintenant = 100_000;
-  let etat = { imprimante, tache: 7, phase: 'en_cours', luA: maintenant };
+  const etat = { imprimante, tache: 7, phase: 'en_cours', luA: maintenant };
   const journal = [], transmissions = [];
   const controle = new ControleCommandes({
     actif: true, horloge: () => maintenant, lireEtat: async () => ({ ...etat }),

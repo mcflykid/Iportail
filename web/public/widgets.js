@@ -238,7 +238,7 @@ function affiche(e, cheminImage = '/api/image/') {
   return p;
 }
 function media(sorte, titre) {
-  return function (w, it) {
+  return (w, it) => {
     const cheminListe = (it.sourcesPrivees ? '/admin/api/prive/medias/' : '/api/medias/') + sorte;
     const cheminImage = it.sourcesPrivees ? '/admin/api/prive/medias/image/' : '/api/image/';
     const piste = el('div', { classe: 'piste', hidden: true });

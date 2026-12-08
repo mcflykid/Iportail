@@ -23,7 +23,7 @@ test('les routes conteneurs vérifient la session, le nom, la méthode et la pro
   const dossier = await mkdtemp('/tmp/nexus-routes-');
   const socket = join(dossier, 'proxy.sock');
   const vus = [];
-  let maintenant = Date.now();
+  const maintenant = Date.now();
   t.mock.method(Date, 'now', () => maintenant);
   const proxy = createServer((req, res) => {
     res.setHeader('X-Iportail-Docker-Proxy', '1');

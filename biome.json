@@ -1,0 +1,33 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": ["**/*.js", "**/*.mjs", "!**/node_modules", "!distribution", "!test/exemples", "!**/vendor", "!**/*.min.js", "!data", "!assets", "!licences", "!**/*.css", "!**/*.json", "!**/*.html"]
+  },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "correctness": {
+        "noUndeclaredVariables": "error",
+        "noUnusedFunctionParameters": "off"
+      },
+      "style": { "useTemplate": "off" },
+      "complexity": {
+        "noAdjacentSpacesInRegex": "off",
+        "noUselessEscapeInRegex": "off",
+        "useLiteralKeys": "off",
+        "useOptionalChain": "off",
+        "useMathMinMax": "off"
+      },
+      "suspicious": {
+        "noControlCharactersInRegex": "off",
+        "noAssignInExpressions": "off",
+        "noTemplateCurlyInString": "off",
+        "useIterableCallbackReturn": "off"
+      },
+      "performance": { "useDomNodeTextContent": "off" }
+    }
+  }
+}

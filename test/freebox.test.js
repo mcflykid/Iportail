@@ -4,7 +4,6 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { creerBoutique } from '../server/prive/boutique.js';
 import { projectionPublique, valider } from '../server/disposition.js';
 

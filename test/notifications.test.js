@@ -60,7 +60,6 @@ test('alertes de connexion : seulement si activées dans Réglages > Notificatio
   const dossier = dossierTemp(); const envoyes = [];
   let code; const app = creerApplication({ dossierDonnees: dossier, env: { EXIGER_2FA: '0' }, journal: (m) => { code ??= /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(m)?.[1]; }, notifieur: { disponible: true, envoyer: async (t) => { envoyes.push(t); return true; } } });
   const base = await new Promise((ok) => app.admin.listen(0, '127.0.0.1', () => ok(`http://127.0.0.1:${app.admin.address().port}`)));
-  const post = (c, extra = {}) => fetch(base + '/admin/api/' + c, { method: 'POST', headers: { 'content-type': 'application/json', ...extra }, body: JSON.stringify(arguments[2] ?? {}) });
   const json = (chemin, corps, extra = {}) => fetch(base + '/admin/api/' + chemin, { method: 'POST', headers: { 'content-type': 'application/json', ...extra }, body: JSON.stringify(corps) });
   try {
     assert.equal((await json('installer', { code, utilisateur: 'proprietaire', motDePasse: 'un-mot-de-passe-de-test-solide', confirmationMotDePasse: 'un-mot-de-passe-de-test-solide' })).status, 200);

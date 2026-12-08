@@ -48,7 +48,7 @@ await writeFile(join(dossier, 'disposition.json'), JSON.stringify(donnees));
 const compte = { utilisateur: 'recette-reseau', motDePasse: randomBytes(24).toString('hex') };
 const appels = [{ type: 'missed', new: true, datetime: 1750000000, name: 'Contact fictif', number: '0612345678' }];
 const maintenant = Math.floor(Date.now() / 1000);
-let complement = true;
+const complement = true;
 const donneesBox = {
   'login/': { challenge: 'challenge-fictif' }, 'login/session/': { session_token: 'session-fictive' },
   'connection/': simulation.connexion, 'lan/browser/interfaces/': [{ name: 'pub' }], 'lan/browser/pub/': simulation.hotes,

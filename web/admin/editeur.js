@@ -2001,7 +2001,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     const typeInitial = initial.mode === 'image' ? 'paire' : initial.mode;   // plus de photo envoyée : seules les images du portail sont proposées
     let type = typeInitial, flou = initial.flou, luminosite = r.luminosite;
     const defaut = fondLivre(FOND_ARDOISE);
-    let paire = type === 'paire' ? { ...initial } : { chemin: defaut.chemin, repli: defaut.repli, x: defaut.x, y: defaut.y };
+    const paire = type === 'paire' ? { ...initial } : { chemin: defaut.chemin, repli: defaut.repli, x: defaut.x, y: defaut.y };
     let couleur = initial.couleur || '#38617b', baseDegrade = couleur;
     let couleurFin = initial.couleurFin || '#152735';
     let enCours = false;

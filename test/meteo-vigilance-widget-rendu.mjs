@@ -1,6 +1,5 @@
 // Recette navigateur : vigilance uniquement simulée, aucune requête Météo-France.
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

@@ -80,7 +80,6 @@ export function mesuresValides(mesures) {
     if (nas || cifs) {
       const [min, max] = cle.startsWith('nas_t_') ? [-40, 150] : [0, 1];
       propres[cle] = Number.isFinite(valeur) && valeur >= min && valeur <= max ? valeur : null;
-      continue;
     }
   }
   const hwmon = capteursHwmonValides(mesures?.hwmon);
