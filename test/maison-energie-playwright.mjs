@@ -35,17 +35,18 @@ async function verifierFermeture(page, moteur, tactile) {
     const icone = document.createElement('button');
     icone.id = 'lancer-maison';
     icone.textContent = 'Ouvrir Maison';
-    icone.addEventListener('click', () => {
-      window.__clics = (window.__clics ?? 0) + 1;
-      ouvrirMaison({ exemple: true, source: icone }).then((d) => { window.__retour = d ? 'ouvert' : 'null'; }, (x) => { window.__retour = 'rejet ' + x.message; });
-    });
+    icone.addEventListener('click', () => void ouvrirMaison({ exemple: true, source: icone }));
     document.querySelector('#ecran').append(icone);
   });
   const icone = page.getByRole('button', { name: 'Ouvrir Maison' });
   const ouvrir = async (mode) => {
     await page.evaluate((choix) => localStorage.setItem('nexus-ouverture-apps', choix), mode);
-    await (tactile ? icone.tap() : icone.click());
-    await maison.waitFor();
+    // Après le geste de balayage envoyé par CDP, Chromium peut encore finir son défilement inertiel : le premier toucher
+    // l'interrompt alors sans produire de clic (constaté en CI : 2 clics reçus pour 3 touchers). On retouche jusqu'à 3 fois.
+    for (let essai = 1; ; essai++) {
+      await (tactile ? icone.tap() : icone.click());
+      try { await maison.waitFor({ timeout: essai < 3 ? 2000 : 7500 }); break; } catch (e) { if (essai === 3) throw e; }
+    }
     assert.equal(await maison.locator('.maison-fermer').count(), 0);
   };
   const retour = async () => {
@@ -262,15 +263,6 @@ try {
                   dialogues: [...document.querySelectorAll('dialog')].map((d) => d.className + (d.open ? ' ouvert' : '')).join(',') }))
                   .catch((x) => ({ html: 'évaluation impossible : ' + x.message }));
                 ligne('contexte', `${moteur} ${format} ${theme} tactile=${format !== 'bureau'} url=${page.url()} pointeurGrossier=${etat.grossier} stockage=${etat.stockage} dialogues=${etat.dialogues}`);
-                // Rappel direct de l'ouverture : distingue un retour anticipé (null), un blocage et une ouverture réussie.
-                const direct = await page.evaluate(async () => {
-                  const { ouvrirMaison } = await import('/app/modules/maison/maison.js');
-                  const lien = document.querySelector('link[href="/app/maison.css"]');
-                  const attente = new Promise((r) => setTimeout(() => r('bloqué 3 s'), 3000));
-                  const retour = await Promise.race([ouvrirMaison({ exemple: true }).then((d) => d ? 'ouvert ' + d.className : 'null').catch((x) => 'rejet ' + x.message), attente]);
-                  return `clics=${window.__clics} retourClic=${window.__retour} | ${retour} | lien=${lien ? 'présent sheet=' + Boolean(lien.sheet) : 'absent'} | session=${document.body.classList.contains('session-ouverte')} edition=${document.body.classList.contains('edition')} fenetresDOM=${document.querySelectorAll('.maison-fenetre').length}`;
-                }).catch((x) => 'évaluation impossible : ' + x.message);
-                ligne('direct', direct);
                 ligne('erreurs', JSON.stringify(erreursPage));
                 ligne('pageerror', JSON.stringify(erreurs));
                 ligne('html', etat.html);
