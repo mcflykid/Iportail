@@ -23,6 +23,7 @@ const ancien = '2026-11-29T12:04:00Z';
 const recent = '2026-11-30T12:04:00Z';
 const mesure = (valeur, horodatage) => ({ valeur, horodatage, source: 'cloud_http', fraicheur: 'fraiche' });
 const minute = Date.parse(recent) / 1000;
+const cadres = liste => liste.evaluateAll(noeuds => noeuds.map(n => n.getBoundingClientRect()).map(({ x, y, right }) => ({ x, y, right })));
 const id = 'a'.repeat(32);
 const dossierExemple = 'e'.repeat(32);
 const autreCloud = '2'.repeat(32);
@@ -561,34 +562,23 @@ try {
         await reglages.getByText('Compte associé.').or(reglages.getByText('Aucun compte associé.')).first().waitFor();
         assert.equal(await page.evaluate(() => document.activeElement.id), 'atelier3d-titre-reglages');
         // En surface : l’imprimante, la ligne de connexion et le compte ; la technique est repliée dans « Avancé ».
-        const grille = reglages.locator('.atelier3d-reglages-grille').first();
-        const hauts = await grille.locator(':scope > *').evaluateAll(noeuds => noeuds.map(n => {
-          const { x, y, right } = n.getBoundingClientRect();
-          return { x, y, right };
-        }));
+        const hauts = await cadres(reglages.locator('.atelier3d-reglages-grille').first().locator(':scope > *'));
         assert.equal(hauts.length, 3);
         if (width >= 1000) assert.equal(hauts[0].y, hauts[1].y);
         await reglages.getByText(/^Connexion : /).waitFor();
         const avance = reglages.locator('details.atelier3d-avance');
         assert.equal(await avance.evaluate(n => n.open), false);
         await activer(reglages.getByRole('button', { name: 'Voir le détail', exact: true }));
-        assert.equal(await avance.evaluate(n => n.open), true);
-        assert.equal(await avance.locator('summary').evaluate(n => n === document.activeElement), true);
+        assert.deepEqual(await avance.evaluate(n => [n.open, n.querySelector('summary') === document.activeElement]), [true, true]);
         await reglages.getByText('iPortail 0.2.23').waitFor();
         const blocConnexion = reglages.getByRole('heading', { name: 'Connexion et suivi' }).locator('..');
         await blocConnexion.getByText('Broker MQTT', { exact: true }).waitFor();
         await blocConnexion.getByText('État inconnu', { exact: true }).waitFor();
         assert.equal(await reglages.getByText('Dernière actualisation', { exact: true }).locator('..').locator('time').first().getAttribute('datetime'), recent);
-        const rects = await avance.locator('.atelier3d-reglages-grille > *').evaluateAll(noeuds => noeuds.map(n => {
-          const { x, y, right } = n.getBoundingClientRect();
-          return { x, y, right };
-        }));
+        const rects = await cadres(avance.locator('.atelier3d-reglages-grille > *'));
         assert.equal(rects.length, 6);
         assert.equal(new Set(rects.map(r => r.x)).size, width < 1000 ? 1 : 2);
-        if (width >= 1000) {
-          assert.equal(rects[0].y, rects[1].y);
-          assert.equal(rects[2].y, rects[3].y);
-        }
+        if (width >= 1000) assert.deepEqual([rects[0].y, rects[2].y], [rects[1].y, rects[3].y]);
         assert.ok(rects.every(r => r.x >= 0 && r.right <= width));
         const carteMqtt = reglages.getByRole('heading', { name: 'Certificats MQTT', exact: true }).locator('..');
         const reessayer = carteMqtt.getByRole('button', { name: 'Réessayer', exact: true });
