@@ -12,6 +12,12 @@ Iportail devient d’abord un **portail de gestion de serveur** : il donne le pl
 - **Les données fictives** ne s’affichent que dans un mode démo explicite.
 - Un assistant de premier lancement viendra ensuite (hors de ce plan, voir la dernière étape).
 
+Précision du propriétaire : « nous, on a un portail et on affiche les informations avec des widgets ; on a des apps pour les fonctions avancées de certains trucs ». Ce plan applique donc trois règles :
+
+- **le portail, c’est l’accueil** : des widgets qui affichent l’information ;
+- **une app n’existe que pour les fonctions avancées** ou le détail d’un domaine ;
+- **une intégration peut n’avoir que des widgets**, sans app. Le format le permet déjà : `portail/` est facultatif dans un module (voir `AGENTS.md`).
+
 ## 1. Inventaire des modules
 
 Le socle n’est pas un module. Il comprend l’accueil, la bibliothèque, Réglages, la sécurité, le coffre, la lecture Docker (`server/prive/sources/docker.js`, `server/prive/decouverte-conteneurs.js`), la supervision (`server/supervision/` : hôte, services, stockage, échéances, journal) et le centre de notifications (`server/notifications.js`, `server/supervision/centre-notifications.js`). Ces pièces sont toujours chargées.
@@ -44,6 +50,31 @@ Remarques :
 
 - Les widgets lisent des sources partagées. Désactiver une app retire son lien, pas forcément le widget de la galerie (`docs/catalogue-apps.md`, « Vocabulaire »). L’étape E4 vérifie et corrige ce point.
 - Les services suivis (Sonarr, Radarr, qBittorrent, Tautulli…) sont des **services** du cœur, pas des apps : ils restent des cartes de supervision.
+
+### Apps et widgets : ce qui respecte la règle, ce qui la contredit
+
+Relecture de chaque app face à ses widgets (code des dossiers `portail/` et types de `server/disposition.js`).
+
+**Apps justifiées (fonctions avancées ou détail).** Serveur (jauges, grappe RAID, disques un par un), Synology (baies, paquets), Freebox (Wi-Fi, DHCP, redirections, carte du réseau), Maison (scènes, commandes, énergie détaillée), Atelier 3D, Actualités (lecture des articles), Calendrier (vues Jour, Semaine, Mois), Horloge (fuseaux, minuteur), PlayStation et Xbox (trophées, jeux, amis), Notifications (historique, filtres, pause par source), Musique (écoute), Fichiers (explorateur, partage). App Store et Guide sont des outils du portail.
+
+**Apps qui ne font que répéter leur widget** (candidates à devenir « widget seul ») :
+
+| App | Constat | Proposition |
+| --- | --- | --- |
+| Apple TV | L’app est la vue générique `ouvrirSource` : mêmes données que le widget (`modules/appletv/portail/appletv.js`, 5 lignes). | Widget seul ; la télécommande s’ouvre depuis le widget. |
+| Imprimante (`hp`) | État, encre et lien vers le tableau de bord de l’imprimante, comme le widget. | Widget seul, avec le lien « Ouvrir le tableau de bord ». |
+| Météo | L’app réutilise le détail `web/public/meteo-detail.js`, déjà ouvert depuis le widget. | Widget seul, son détail suffit. À confirmer en parcourant les deux. |
+
+**Intégrations sans app, avec widgets (conformes à la règle).** Conteneurs (widgets + fiche), services suivis (Sonarr, Radarr, qBittorrent, Tautulli, Plex, Kavita : widgets médias + fiche de service), caméra, statistiques `prive-stats-*`, Enedis (widget d’appareil, détail dans Maison).
+
+**Widgets qui manquent alors que l’app existe.**
+
+| App | Widget manquant | Remarque |
+| --- | --- | --- |
+| Notifications (**cœur**) | « Alertes en cours » : nombre d’alertes non lues et la plus récente | Aucun type de widget n’existe pour les alertes. Priorité, car les alertes font partie du cœur. |
+| AirVPN | État du tunnel | Le widget VPN a été retiré le 24 novembre 2026 à la demande du propriétaire : ne le recréer que sur son accord (décision 5). |
+| Musique | « En cours d’écoute » | Facultatif : le widget Plex « lectures » couvre déjà en partie. |
+| Fichiers | Liens de partage actifs, espace libre du dossier | Facultatif, faible priorité. |
 
 ## 2. « Désactivé par défaut » avec le catalogue existant
 
@@ -137,8 +168,10 @@ Chaque étape est une PR, testée en local, poussée une fois. Les étapes 1 à 
 | **E1. Manifestes du cœur** | `indispensable` retiré de Actualités, Calendrier, Fichiers, Météo ; ajouté à Serveur, Notifications, App Store. « Indispensable » prime sur `desactives` au démarrage. Tests catalogue et retrait par `MODULES_DESACTIVES` mis à jour. | Aucun : les apps actives le restent |
 | **E2. Fin des fictions en production** | Sources : `non_configuree` hors essai local, source par source (Docker sert de modèle). Test de garde « aucun `demo: true` hors essai local ». S’aligne sur #802 (Plex, Kavita, Sorties). | Les widgets non reliés passent de « faux chiffres » à « À configurer » |
 | **E3. État vide commun** | Composant partagé « À configurer » (texte, lien, petit format), branché sur tous les widgets et les apps ; libellés relus pour un débutant. | Visuel seulement |
-| **E4. Galerie selon les apps actives** | Les widgets d’une app désactivée ne sont plus proposés dans la galerie ; ceux déjà posés restent (règle actuelle). Les widgets système sont mis en tête comme vedettes. | Aucun retrait de widget posé |
+| **E4. Galerie selon les intégrations actives** | La galerie propose les widgets d’une intégration active, qu’elle ait une app ou non ; ceux d’une intégration désactivée ne sont plus proposés, ceux déjà posés restent (règle actuelle). Les widgets système sont mis en tête comme vedettes. | Aucun retrait de widget posé |
 | **E5. Widgets vedettes** | Levée des refus : `prive-reseau`, `prive-serveur`, `prive-stats-equipements` ne sont plus supprimés à la lecture de la disposition (`server/disposition.js`) et reviennent dans la galerie. Disposition par défaut d’une nouvelle installation : CPU, mémoire, température, réseau, disques, conteneurs (au lieu de la seule horloge). | Aucun : la disposition existante n’est pas modifiée |
+| **E5b. Widget « Alertes en cours »** | Nouveau widget du cœur pour l’app Notifications (non lues, plus récente, lien vers l’app). | Aucun |
+| **E5c. Apps qui répètent leur widget** | Selon la décision 5 : Apple TV, Imprimante et Météo deviennent « widget seul » (module sans `portail/`). Les raccourcis existants vers ces apps sont retirés de la disposition par une migration ; les widgets restent. | Raccourcis retirés, widgets gardés |
 | **E6. Page visiteur vide** | État vide clair quand aucun module public n’est actif ; lien App Store pour l’administrateur. Documenter le conteneur `public`. | Aucun |
 | **E7. Documentation** | `docs/catalogue-apps.md`, `docs/installation.md`, README : le cœur, les apps optionnelles, le mode démo. | — |
 | **E8. Assistant de premier lancement** | Plus tard, sur un plan à part : compte, lecture Docker, choix des apps, première disposition. | — |
@@ -151,4 +184,6 @@ Hors plan : mémoire « Widgets refusés » à mettre à jour côté pilote (lev
 2. **Météo et Horloge.** Sur une nouvelle installation, faut-il les garder actives (page visiteur non vide) ou les rendre optionnelles comme le reste ? Proposition : optionnelles, la page visiteur affiche un message clair.
 3. **Mode démo visible ?** Seulement pour l’essai sur le Mac (proposition), ou aussi un interrupteur « Mode démo » dans Réglages pour montrer le portail à quelqu’un ?
 4. **Conteneur visiteur séparé.** Il ne lit pas les choix du catalogue. Le laisser ainsi (documenté) ou le relier au catalogue ?
-5. **Installation existante.** Rien ne change pour vous (vos apps restent). Souhaitez-vous en plus un bouton « Revenir au cœur seulement » dans l’App Store ?
+5. **Apps en double avec leur widget.** Apple TV, Imprimante et Météo n’apportent rien de plus que leur widget. Peut-on les supprimer et garder seulement le widget ? Et AirVPN, qui n’a plus de widget depuis votre retrait du 24 novembre : faut-il en recréer un ?
+
+Question reportée (pas urgente) : un bouton « Revenir au cœur seulement » dans l’App Store pour une installation existante.
