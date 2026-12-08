@@ -1578,7 +1578,8 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       taille = { value: `${it.w}×${it.h}` };
       const zoneTailles = el('div');
       actualiserTailles = () => {
-        const v = varianteWidget(objet.type, choixVariante?.value);
+        // Seuls l'horloge et la météo portent leur choix dans choixVariante ; les autres gardent la variante enregistrée.
+        const v = varianteWidget(objet.type, choixVariante ? choixVariante.value : objet.config.variante);
         const formats = v ? v.tailles.filter(([w]) => w <= colonnesAffichees())
           : taillesWidget({ ...objet, config: { ...objet.config, variante: undefined } }, it);
         const options = optionsTailles(formats);
