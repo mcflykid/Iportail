@@ -58,6 +58,10 @@
 /* Fiche en verre ; transparence réduite : les jetons la rendent opaque. */
 .console-fenetre .vm-fiche { background: var(--commande-verre); -webkit-backdrop-filter: var(--verre-surface); backdrop-filter: var(--verre-surface); }
 
+/* Le portail réduit toute la page en paysage sous 1280 × 800 : les commandes gardent 44 px réels. */
+.console-fenetre :is(.vm-onglets button, .cs-etat, .vm-fiche header button) { min-block-size: calc(44px / var(--zoom-page, 1)); }
+@media (max-width: 640px) { .console-fenetre nav.vm-onglets button { min-block-size: 50px; } }
+
 @container machine (max-width: 640px) {
   .console-fenetre .vm-corps { padding-block-start: 4px; }
   .cs-duo { grid-template-columns: minmax(0, 1fr); gap: 8px; }
