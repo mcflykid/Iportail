@@ -14,8 +14,10 @@ export function reglagesEcheances() {
   async function charger(action, corps) {
     verifier.disabled = true;
     statut.textContent = action === 'verifier' ? 'Vérification en cours…' : 'Chargement…';
+    statut.classList.add('indicateur-chargement');
     const resultat = await api(action ? ROUTE + '/' + action : ROUTE, { method: action ? 'POST' : 'GET', corps });
     verifier.disabled = false;
+    statut.classList.remove('indicateur-chargement');
     if (!resultat.ok) {
       statut.textContent = resultat.statut === 401 ? 'Connectez-vous pour consulter les accès.'
         : 'Accès et échéances indisponibles.';

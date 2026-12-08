@@ -1,0 +1,32 @@
+/* Contrôles natifs communs (menus, cases, choix de fichier) : mêmes jetons partout, comportement natif conservé.
+   :where garde une spécificité nulle, les feuilles d’app peuvent toujours ajuster. */
+:where(select) {
+  min-height: 36px; max-width: 100%; padding: 4px 10px; border: 1px solid var(--filet-couleur); border-radius: var(--rayon-commande);
+  background-color: var(--remplissage); color: var(--texte-principal); font: inherit;
+}
+/* Chevron dessiné en CSS : appearance:none est nécessaire pour que Safari applique le fond et la bordure. */
+select:not([multiple]):not([size]) {
+  appearance: none; -webkit-appearance: none; padding-inline-end: 30px; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--texte-secondaire) 50%),
+    linear-gradient(135deg, var(--texte-secondaire) 50%, transparent 50%);
+  background-position: right 15px center, right 10px center; background-size: 5px 5px; background-repeat: no-repeat;
+}
+:where(option, optgroup) { background-color: var(--surface-elevee); color: var(--texte-principal); }
+:where(input[type='checkbox']:not([role='switch'])) { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--accent-plein); }
+:where(input[type='file']) { max-width: 100%; color: var(--texte-secondaire); font: inherit; }
+input[type='file']::file-selector-button {
+  min-height: 36px; margin-inline-end: 10px; padding: 4px 14px; border: 0; border-radius: var(--rayon-pilule);
+  background: var(--remplissage); color: var(--accent); font: inherit; font-weight: 600; cursor: pointer;
+}
+:where(input, select, textarea):focus-visible { outline: var(--focus-largeur) solid var(--focus); outline-offset: 1px; }
+
+/* Indicateur de chargement : roue et phrase. */
+.indicateur-chargement { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.indicateur-chargement::before {
+  content: ''; width: 16px; height: 16px; flex: none; border-radius: 50%;
+  border: 2px solid var(--filet-couleur); border-block-start-color: var(--texte-secondaire);
+  animation: indicateur-tourne .8s linear infinite;
+}
+@keyframes indicateur-tourne { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .indicateur-chargement::before { animation: none; } }
+body.reduire-animations .indicateur-chargement::before { animation: none; }

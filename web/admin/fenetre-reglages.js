@@ -236,10 +236,10 @@ export function creerFenetre(ctx) {
     coffre: 'Vos secrets (accès aux services, clés) dans un fichier chiffré, pour les sauvegarder ou les passer sur un autre serveur.',
     echeances: 'Les clés et certificats qui expirent : Iportail vous prévient avant qu’ils cessent de marcher.',
     airvpn: 'Votre compte AirVPN : le tunnel qu’utilisent vos téléchargements.',
+    journal: 'Connexions, tentatives et changements de sécurité des sept derniers jours.',
   };
   // Panneaux faits de listes groupées : les groupes se répartissent en colonnes quand la place le permet (voir le CSS).
-  const EN_COLONNES = new Set(['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche', 'securite',
-    'motdepasse']);
+  const EN_COLONNES = new Set(['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche', 'securite']);
   // Pastilles d’origine d’un réglage : enregistré dans ce navigateur, ou imposé par le serveur (raison en infobulle).
   // Une seule source pour la raison : un texte masqué à l’écran, lu avec la pastille. Pas de title natif (ni clavier, ni toucher,
   // illisible aux bords) ; la raison visible est dans la note du groupe concerné.
@@ -1123,8 +1123,8 @@ export function creerFenetre(ctx) {
     // Sessions actives (#594) : « Cet appareil » d’abord, puis les autres, avec révocation confirmée.
     // Le serveur ne fournit qu’une adresse abrégée et des libellés courts ; la session courante se ferme par « Se déconnecter ».
     sessions() {
-      const zone = el('div', { classe: 'ios-bloc libre sessions-actives', 'aria-busy': 'true' },
-        el('p', { classe: 'ios-pied', texte: 'Chargement des sessions…' }));
+      const zone = el('div', { classe: 'sessions-actives', 'aria-busy': 'true' },
+        el('p', { classe: 'ios-pied indicateur-chargement', texte: 'Chargement des sessions…' }));
       const statut = el('p', { classe: 'ios-pied', role: 'status' });
       const signaler = (texte, erreur = false) => { statut.textContent = texte; statut.classList.toggle('rouge', erreur); };
       const pictSession = (s) => /iPhone|Téléphone/.test(s.appareil) ? 'telephone' : /iPad/.test(s.appareil) && !/Mac/.test(s.appareil) ? 'tablette' : 'ordinateur';
