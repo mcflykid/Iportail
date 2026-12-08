@@ -313,7 +313,8 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     const p = parametres();
     p.set('page', page);
     try {
-      if (marquage) await marquage;
+      // Le retour à la liste attend l’écriture « lu » en cours, une seconde et demie au plus.
+      if (marquage) await Promise.race([marquage, new Promise((fin) => setTimeout(fin, 1500))]);
       if (!active(numero)) return;
       const adressePublique = '/api/actualites?vue=app' + (recherche ? '&' + p : '');
       const resultat = await jsonGet(prive ? URL_API + 'articles?' + p : adressePublique);
@@ -498,12 +499,17 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     } catch { if (active(numero)) statut.textContent = 'Article indisponible.'; }
   }
 
-  // Ouvrir un article le marque comme lu, comme FreshRSS. Le retour à la liste attend cette écriture.
+  // Ouvrir un article le marque comme lu, comme FreshRSS. L’état « lu » n’est affiché qu’après l’accord du serveur.
   function marquerOuvert(a) {
-    a.lu = true;
-    marquage = api(CHEMIN + 'article/' + a.id, { method: 'POST', corps: { lu: true } })
-      .then((r) => { if (r.ok) void actualiserPastilleActualites(autorise); }, () => {})
-      .finally(() => { marquage = null; });
+    const ecriture = api(CHEMIN + 'article/' + a.id, { method: 'POST', corps: { lu: true } }).then((r) => {
+      if (!r.ok) return;
+      a.lu = true;
+      // Seul le libellé change : redessiner le lecteur ferait perdre le focus de lecture.
+      if (courant === a) lecteur.querySelector('[data-action="lu"]')?.replaceChildren('Marquer non lu');
+      void actualiserPastilleActualites(autorise);
+    }, () => {});
+    marquage = ecriture;
+    ecriture.finally(() => { if (marquage === ecriture) marquage = null; });
   }
 
   async function afficherGestion() {
