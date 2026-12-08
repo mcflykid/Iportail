@@ -25,6 +25,8 @@ jobs:
         run: |
           git diff --check HEAD^ HEAD
           node outils/verifier-publication.mjs
+      - name: Tests Python du lecteur PlayStation
+        run: python3 -B -m unittest discover -s test -p 'test_*.py'
       - uses: ./.github/actions/navigateurs
       - name: Exécuter la suite complète
         run: npm run test:version -- --test-concurrency=2
@@ -36,13 +38,20 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
       - uses: ./.github/actions/navigateurs
+      # Liste de base, plus les recettes du module ou des recettes modifiés par la PR (outils/recettes-touchees.mjs).
       - name: Vérifier les parcours modifiés
-        run: npm run recettes:version -- coffre-installation centre-notifications-rendu fiche-service-navigateur widgets-prechauffage-rendu widgets-releves-rendu widgets-services-rendu
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          touchees="$(node outils/recettes-touchees.mjs "$BASE")"
+          echo "Recettes du module modifié : ${touchees:-aucune}"
+          npm run recettes:version -- coffre-installation centre-notifications-rendu fiche-service-navigateur widgets-prechauffage-rendu widgets-releves-rendu widgets-services-rendu widgets-actualites-chargement $touchees
   image:
     name: Image et installation Compose
     runs-on: ubuntu-24.04

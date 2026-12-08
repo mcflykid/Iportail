@@ -40,6 +40,7 @@ try {
     for (const theme of ['light', 'dark']) {
       const articles = initiaux();
       const ecritures = [];
+      const scenario = { echec: false, lenteur: 0 };   // réponse du serveur aux écritures « lu »
       const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme: theme, hasTouch: width <= 820, reducedMotion: 'reduce' });
       try {
         const page = await contexte.newPage();
@@ -68,6 +69,8 @@ try {
             if (requete.method() === 'POST') {
               const corps = requete.postDataJSON();
               ecritures.push({ id: article.id, corps });
+              if (scenario.echec) return route.fulfill({ status: 503, json: {} });
+              if (scenario.lenteur) await new Promise((ok) => setTimeout(ok, scenario.lenteur));
               Object.assign(article, corps);
             }
             return route.fulfill({ json: article });
@@ -117,14 +120,18 @@ try {
           const boite = await actions.boundingBox();
           const ligne = await app.locator(`[data-article="${id}"]`).boundingBox();
           assert.ok(boite.width <= 30 && boite.height <= 30, `carré visible compact (${boite.width}×${boite.height})`);
+          // Mesure de la zone qui répond au toucher, par pas d’un quart de pixel depuis le centre du bouton.
           const zone = await actions.evaluate((n) => {
             const r = n.getBoundingClientRect();
-            const touche = (x, y) => document.elementFromPoint(x, y) === n;
-            return { coins: [touche(r.left - 7, r.top - 7), touche(r.right + 7, r.bottom + 7), touche(r.left - 7, r.bottom + 7)],
-              horsZone: touche(r.left - 10, r.bottom + 10) };
+            const [cx, cy] = [r.left + r.width / 2, r.top + r.height / 2];
+            const etendue = (dx, dy) => {
+              let d = 0;
+              while (d < 40 && document.elementFromPoint(cx + dx * (d + .25), cy + dy * (d + .25)) === n) d += .25;
+              return d;
+            };
+            return { largeur: etendue(-1, 0) + etendue(1, 0), hauteur: etendue(0, -1) + etendue(0, 1) };
           });
-          assert.deepEqual(zone.coins, [true, true, true], 'la zone tactile atteint 44 × 44 px');
-          assert.equal(zone.horsZone, false);
+          for (const cote of [zone.largeur, zone.hauteur]) assert.ok(cote >= 43.5 && cote <= 44.5, `zone tactile de 44 px mesurée (${zone.largeur} × ${zone.hauteur})`);
           assert.ok(boite.x + boite.width + 8 <= ligne.x + ligne.width + .5 && boite.y - 8 >= ligne.y - .5, 'la zone reste dans la carte');
         }
         const actions = app.locator('[data-actions-article="article-0"]');
@@ -165,6 +172,27 @@ try {
         await app.getByRole('button', { name: 'Retour aux articles' }).click();
         await expect(app.locator('[data-article]')).toHaveCount(titres.length);
         assert.equal(ecritures.length, 1);
+        if (format === 'telephone' && theme === 'light') {
+          // Écriture refusée : l’article reste non lu, dans le lecteur comme dans la liste.
+          scenario.echec = true;
+          await app.locator('[data-article="article-2"]').click();
+          await expect.poll(() => ecritures.length).toBe(2);
+          await page.waitForTimeout(300);
+          await expect(app.getByRole('button', { name: 'Marquer lu', exact: true })).toBeVisible();
+          await app.getByRole('button', { name: 'Retour aux articles' }).click();
+          await expect(app.locator('[data-article="article-2"]')).toBeVisible();
+          await expect(app.locator('[data-article="article-2"] .actualites-deja-lu')).toHaveCount(0);
+          scenario.echec = false;
+          // Écriture lente (8 s) : le retour à la liste n’attend pas plus de quelques instants.
+          scenario.lenteur = 8000;
+          await app.locator('[data-article="article-3"]').click();
+          await expect.poll(() => ecritures.length).toBe(3);
+          const debut = Date.now();
+          await app.getByRole('button', { name: 'Retour aux articles' }).click();
+          await expect(app.locator('[data-article="article-3"]')).toBeVisible({ timeout: 6000 });
+          assert.ok(Date.now() - debut < 4000, `liste rendue en ${Date.now() - debut} ms malgré l’écriture lente`);
+          scenario.lenteur = 0;
+        }
         assert.deepEqual(erreurs, []);
         console.log(`ok · ${moteur} · ${format} · ${theme}`);
       } finally {

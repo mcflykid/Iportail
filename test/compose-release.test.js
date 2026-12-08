@@ -13,10 +13,12 @@ const digest = 'sha256:' + 'a'.repeat(64);
 
 const sauterCompose = composePresent || process.env.IPORTAIL_EXIGER_COMPOSE === '1' ? false : 'Docker Compose requis.';
 
-const FICHIERS_RELEASE = ['compose.domaine.yaml', 'compose.fichiers.yaml', 'compose.homekit.yaml', 'compose.reseau-media.yaml',
-  'compose.supervision-hote.yaml', 'compose.yaml', 'iportail.env.exemple'];
+const FICHIERS_RELEASE = ['compose.docker-amont.yaml', 'compose.domaine.yaml', 'compose.fichiers.yaml', 'compose.homekit.yaml',
+  'compose.reseau-media.yaml', 'compose.supervision-hote.yaml', 'compose.yaml', 'iportail.env.exemple'];
 // Chaque option s’active par une variable du .env, qui ajoute son fichier complémentaire à COMPOSE_FILE.
 const OPTIONS = [
+  // En premier : l’option remplace la liste des montages, que les options suivantes complètent.
+  ['IPORTAIL_DOCKER_AMONT', 'tcp://socket-proxy:2375', 'compose.docker-amont.yaml', { IPORTAIL_DOCKER_RESEAU: 'reseau-socket-proxy' }],
   ['IPORTAIL_DOMAINE', 'portail.example.test', 'compose.domaine.yaml'],
   ['IPORTAIL_RESEAU_MEDIA', 'reseau-recette', 'compose.reseau-media.yaml'],
   ['IPORTAIL_MESURES_HOTE', '1', 'compose.supervision-hote.yaml'],
@@ -146,6 +148,13 @@ test('chaque combinaison d’options du .env donne la configuration du dépôt',
     attendu.services.portail.image = image + '@' + digest;
     for (const c of [actuel, attendu]) delete c.services.portail.env_file;
     assert.deepEqual(actuel, attendu, choix.map(([variable]) => variable).join(', ') || 'standard');
+    // Proxy de socket amont : plus de socket du moteur, mais les montages des autres options restent.
+    const cibles = actuel.services.portail.volumes.map(({ target }) => target);
+    const avec = (variable) => choix.some(([nom]) => nom === variable);
+    assert.equal(cibles.includes('/iportail-moteur/docker.sock'), !avec('IPORTAIL_DOCKER_AMONT'), 'socket du moteur');
+    assert.ok(cibles.includes('/donnees'));
+    if (avec('IPORTAIL_DOSSIER_FICHIERS')) assert.ok(cibles.includes('/fichiers'));
+    if (avec('IPORTAIL_MESURES_HOTE')) assert.ok(cibles.includes('/lecture/sys/block'));
   }
 });
 
@@ -192,6 +201,29 @@ test('le modèle sélectionne le fragment Fichiers seulement quand un dossier es
   assert.equal(montage(absent, '/fichiers').source, cheminAbsent);
   assert.equal(montage(absent, '/fichiers').bind?.create_host_path ?? false, false);
   await assert.rejects(access(cheminAbsent));
+});
+
+test('l’option proxy de socket existant retire la socket du moteur et ajoute seulement le réseau du proxy', async () => {
+  const texte = await readFile(new URL('deploiement/options/compose.docker-amont.yaml', racine), 'utf8');
+  const code = texte.replace(/^[ \t]*#.*\n/gm, '');
+  // Montages remplacés par la seule donnée du portail : aucune socket Docker dans le conteneur.
+  assert.match(code, /^    volumes: !override\n      - donnees-portail:\/donnees\n\n/m);
+  assert.doesNotMatch(code, /docker\.sock|\/iportail-moteur|\/var\/run|DOCKER_SOCKET/);
+  // Réseau habituel conservé, réseau existant du proxy ajouté, sans le créer.
+  assert.match(code, /^    networks:\n      default: \{\}\n      docker-amont: \{\}$/m);
+  assert.match(code, /^  docker-amont:\n    external: true\n    name: \$\{IPORTAIL_DOCKER_RESEAU:\?[^}]+\}$/m);
+  assert.match(code, /^      IPORTAIL_DOCKER_AMONT: \$\{IPORTAIL_DOCKER_AMONT:\?[^}]+\}$/m);
+  // Aucun service ajouté, aucun droit supplémentaire, aucune adresse réelle.
+  assert.deepEqual([...code.matchAll(/^  ([a-z][a-z0-9-]*):$/gm)].map(([, nom]) => nom), ['portail', 'docker-amont']);
+  assert.doesNotMatch(code, /^    (image|build|privileged|cap_add|group_add|devices|user|ports):/m);
+  assert.doesNotMatch(texte, /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/);
+  // Même style commenté que les autres options, et conseil d’un réseau interne réservé au proxy.
+  assert.match(texte, /^  # Rôle :$/m);
+  assert.match(texte, /^  # Remarques :$/m);
+  assert.match(texte, /internal: true/);
+  // Le fichier suit directement compose.yaml, pour que les montages des autres options s’ajoutent après lui.
+  const env = await readFile(new URL('iportail.env.exemple', racine), 'utf8');
+  assert.match(env, /^COMPOSE_FILE=compose\.yaml\$\{IPORTAIL_DOCKER_AMONT:\+:compose\.docker-amont\.yaml\}\$\{/m);
 });
 
 test('l’option HomeKit donne au portail une adresse propre sans gw_priority ni adresse réelle', async () => {

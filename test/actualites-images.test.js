@@ -239,7 +239,10 @@ test('l’extraction couvre les formats d’image courants des flux', () => {
     ['enclosure de type image/pjpeg', '<enclosure url="https://cdn.example/b" type="image/pjpeg" length="1"/>', 'https://cdn.example/b'],
     ['media:content sans type ni extension', '<media:content url="https://cdn.example/photo?id=3"/>', 'https://cdn.example/photo?id=3'],
     ['itunes:image', '<itunes:image href="https://cdn.example/episode.jpg"/>', 'https://cdn.example/episode.jpg'],
-    ['srcset seul après un espace réservé', html('<img src="data:image/gif;base64,R0lGOD" srcset="https://cdn.example/s-320.jpg 320w, https://cdn.example/s-960.jpg 960w">'), 'https://cdn.example/s-320.jpg'],
+    // srcset : la plus grande variante jusqu’à 1 600 px (ou 2x), pas la plus petite.
+    ['srcset seul après un espace réservé', html('<img src="data:image/gif;base64,R0lGOD" srcset="https://cdn.example/s-320.jpg 320w, https://cdn.example/s-960.jpg 960w, https://cdn.example/s-3000.jpg 3000w">'), 'https://cdn.example/s-960.jpg'],
+    ['srcset à densités', html('<img srcset="https://cdn.example/d.jpg 1x, https://cdn.example/d-2x.jpg 2x, https://cdn.example/d-4x.jpg 4x">'), 'https://cdn.example/d-2x.jpg'],
+    ['srcset sans descripteur', html('<img srcset="https://cdn.example/unique.jpg">'), 'https://cdn.example/unique.jpg'],
     ['data-lazy-src', html('<img data-lazy-src="https://cdn.example/paresseuse.jpg">'), 'https://cdn.example/paresseuse.jpg'],
     ['pixel de suivi ignoré', html('<img src="https://stats.example/p.gif" width="1" height="1"><img src="https://cdn.example/vraie.jpg">'), 'https://cdn.example/vraie.jpg'],
     ['adresse relative résolue contre le lien de l’article', html('<img src="/medias/une.jpg">'), 'https://journal.example/medias/une.jpg'],

@@ -312,6 +312,13 @@ try {
         await expect(titreListe).toBeVisible();
         await expect(article).toBeFocused();
         await expect.poll(() => zoneDefilement.evaluate((zone) => zone.scrollTop)).toBe(Number(positionActivation));
+        // Ouvrir l’article l’a marqué comme lu (#744) : la carte porte la pastille, puis le menu « ⋯ » le remet en non lu.
+        await expect(article).toHaveAttribute('data-lu', 'true');
+        await expect(article.locator('.actualites-deja-lu')).toBeVisible();
+        await app.getByRole('button', { name: 'Actions pour Balades sur le littoral' }).click();
+        await app.getByRole('button', { name: 'Marquer comme non lu', exact: true }).click();
+        await expect(article).toHaveAttribute('data-lu', 'false');
+        await expect(article.locator('.actualites-deja-lu')).toHaveCount(0);
         await declencheur.press('Enter');
         await expect(nature).toHaveAttribute('aria-pressed', 'true');
         await expect(nature).toBeFocused();
@@ -434,10 +441,17 @@ try {
       await rubriques();
       await accueillir();
       await expect(article).toBeVisible();
+      const idArticle = await article.getAttribute('data-article');
       await article.click();
-      await lecteur.getByRole('button', { name: 'Marquer lu', exact: true }).focus();
+      // Ouvrir un article le marque comme lu (#744) : le serveur l’enregistre, puis le lecteur propose « Marquer non lu ».
+      await expect(lecteur.getByRole('button', { name: 'Marquer non lu', exact: true })).toBeVisible();
+      await expect.poll(() => relire().lire(idArticle).lu).toBe(true);
+      await lecteur.getByRole('button', { name: 'Marquer non lu', exact: true }).focus();
       await page.keyboard.press('Enter');
-      await expect(lecteur.getByRole('button', { name: 'Marquer non lu' })).toBeFocused();
+      await expect(lecteur.getByRole('button', { name: 'Marquer lu', exact: true })).toBeFocused();
+      await expect.poll(() => relire().lire(idArticle).lu).toBe(false);
+      await page.keyboard.press('Enter');
+      await expect(lecteur.getByRole('button', { name: 'Marquer non lu', exact: true })).toBeFocused();
       const favori = lecteur.getByRole('button', { name: /Favori/ });
       await favori.click();
       await expect(favori).toHaveAttribute('aria-pressed', 'true');

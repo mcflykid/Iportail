@@ -1,0 +1,27 @@
+# https://editorconfig.org
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# Python : l'existant utilise 4 espaces.
+[*.py]
+indent_size = 4
+
+# Markdown : deux espaces en fin de ligne forment un saut de ligne.
+[*.md]
+trim_trailing_whitespace = false
+
+# Textes de licence tiers : octets conservés à l'identique (voir .gitattributes).
+[{assets/polices/LICENSE,modules/playstation/LICENSE-PSNAWP,licences/**}]
+charset = unset
+end_of_line = unset
+indent_style = unset
+indent_size = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset

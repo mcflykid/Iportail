@@ -1,4 +1,4 @@
-# Issue #80 · Passation à Claude Code
+# Issue #80 · Désactiver l’injection RUM de Cloudflare
 
 ## Choix retenu
 
