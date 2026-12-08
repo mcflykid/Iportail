@@ -1,6 +1,6 @@
 // App Notifications : historique de 7 jours façon Centre de notifications d’iPadOS (maquette validée le 1er décembre 2026).
 // Barre latérale de filtres, historique par jour en piles (seule zone qui défile), détail du groupe choisi avec la pause
-// des envois Discord. En compact (≤ 760 px), une seule colonne : la liste, puis le détail avec un retour nommé.
+// des envois Discord. Jusqu’à 1000 px, la liste puis le détail avec un retour nommé ; à 760 px, une seule colonne.
 import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fenetres.js';
 import { actionBarre, equiperBarreApp } from '/app/barre-app.js';
 import { el, svg } from '/app/dom.js';
@@ -89,7 +89,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   dialogue.append(barre, corps, statut);
   document.body.append(dialogue);
 
-  const compact = matchMedia('(max-width: 760px)');
+  const compact = matchMedia('(max-width: 1000px)');   // le détail remplace la liste
   const mouvementReduit = matchMedia('(prefers-reduced-motion: reduce)');
   const recherche = el('input', { type: 'search', classe: 'notif-recherche', placeholder: 'Rechercher', 'aria-label': 'Rechercher dans les notifications',
     autocomplete: 'off', enterkeyhint: 'search' });

@@ -171,6 +171,16 @@ body.sombre .notifications-fenetre { --notif-sur-teinte: var(--fond-app); }
   .notif-entete, .notif-jour > h2 { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--fond-app); }
 }
 
+/* Tablette en portrait : trois colonnes seraient trop serrées ; le détail remplace la liste. */
+@media (max-width: 1000px) {
+  .notif-corps { grid-template-columns: minmax(220px, 248px) minmax(0, 1fr); }
+  .notif-detail { display: none; border-left: 0; }
+  .notifications-fenetre[data-detail] .notif-detail { display: flex; grid-row: 1 / -1; grid-column: -2; }
+  .notifications-fenetre[data-detail] .notif-liste { display: none; }
+  .notif-retour { display: inline-flex; align-items: center; gap: 2px; align-self: start; min-height: var(--cible); padding: 0 8px 0 0;
+    border: 0; color: var(--accent); background: transparent; font: inherit; font-size: 17px; cursor: pointer; }
+}
+
 /* Compact (≤ 760 px) : filtres en rangées défilantes, puis la liste ; le détail remplace la liste avec un retour nommé. */
 @media (max-width: 760px) {
   .notifications-fenetre { inset: 0; max-height: 100dvh; border: 0; border-radius: 0; }
@@ -182,9 +192,5 @@ body.sombre .notifications-fenetre { --notif-sur-teinte: var(--fond-app); }
   .notif-ligne .notif-ligne-libelle { overflow: visible; }
   .notif-liste { padding: var(--espace-2) var(--espace-3) var(--espace-6); }
   .notif-jour > h2 { margin-inline: calc(-1 * var(--espace-3)); padding-inline: var(--espace-3); top: calc(-1 * var(--espace-2)); }
-  .notif-detail { display: none; border-left: 0; }
-  .notifications-fenetre[data-detail] .notif-detail { display: flex; grid-row: 1 / -1; }
-  .notifications-fenetre[data-detail] :is(.notif-laterale, .notif-liste) { display: none; }
-  .notif-retour { display: inline-flex; align-items: center; gap: 2px; align-self: start; min-height: var(--cible); padding: 0 8px 0 0;
-    border: 0; color: var(--accent); background: transparent; font: inherit; font-size: 17px; cursor: pointer; }
+  .notifications-fenetre[data-detail] .notif-laterale { display: none; }
 }
