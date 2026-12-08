@@ -19,16 +19,24 @@ export async function trouverChromium() {
 
 export async function ouvrirChromium(executable, profil, origine) {
   const navigateur = spawn(executable, ['--headless', '--disable-background-networking', '--disable-extensions', '--no-first-run',
-    '--remote-debugging-port=0', '--user-data-dir=' + profil, 'about:blank'], { stdio: 'ignore' });
+    '--remote-debugging-port=0', '--user-data-dir=' + profil, 'about:blank'], { stdio: 'ignore', detached: process.platform !== 'win32' });
   let socket, erreurDepart;
   navigateur.once('error', (e) => { erreurDepart = e; });
+  // Chromium lance des processus enfants (GPU, utilitaires) qui continuent d’écrire dans le profil après la sortie du
+  // processus principal : on arrête tout le groupe, sinon le nettoyage du profil échoue parfois en ENOTEMPTY.
+  const arreterGroupe = (signal) => {
+    try { process.kill(process.platform === 'win32' ? navigateur.pid : -navigateur.pid, signal); } catch { /* déjà arrêté */ }
+  };
   async function fermer() {
     socket?.close();
-    if (navigateur.exitCode !== null || navigateur.signalCode !== null || !navigateur.pid) return;
-    const fin = new Promise((resolve) => navigateur.once('exit', resolve));
-    navigateur.kill('SIGTERM');
-    const limite = setTimeout(() => navigateur.kill('SIGKILL'), 1500);
-    try { await fin; } finally { clearTimeout(limite); }
+    if (!navigateur.pid) return;
+    if (navigateur.exitCode === null && navigateur.signalCode === null) {
+      const fin = new Promise((resolve) => navigateur.once('exit', resolve));
+      arreterGroupe('SIGTERM');
+      const limite = setTimeout(() => arreterGroupe('SIGKILL'), 1500);
+      try { await fin; } finally { clearTimeout(limite); }
+    }
+    arreterGroupe('SIGKILL');
   }
   try {
     let fichier;

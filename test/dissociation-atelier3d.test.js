@@ -145,11 +145,16 @@ test('arrête le lecteur avant la purge, coupe la réponse A et associe B après
   await writeFile(lanceur, '#!/bin/sh\nexec "' + process.execPath + '" "' + moteur + '" "$3"\n');
   await chmod(lanceur, 0o700);
   await writeFile(moteur, `
-    const { readFileSync, writeFileSync, existsSync } = require('node:fs');
+    const { readFileSync, writeFileSync, renameSync, existsSync } = require('node:fs');
     const { join } = require('node:path');
     const prive = join(process.env.ATELIER3D_DONNEES, 'private');
     const fichier = join(prive, 'anycubic-account');
-    const marquer = (nom, valeur = '') => writeFileSync(join(prive, nom), valeur);
+    // Écriture atomique : le test lit le témoin dès qu'il existe, il ne doit jamais le voir créé mais encore vide.
+    const marquer = (nom, valeur = '') => {
+      const provisoire = join(prive, '.' + nom + '.tmp');
+      writeFileSync(provisoire, valeur);
+      renameSync(provisoire, join(prive, nom));
+    };
     process.on('SIGTERM', () => {
       marquer('arret-fictif', JSON.stringify({
         phase: readFileSync(join(prive, 'compte-dissociation'), 'utf8'),
