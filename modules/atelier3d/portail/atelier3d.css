@@ -1,7 +1,9 @@
+/* Bleu d’Anycubic : l’accent du socle. L’orange (rôle « attention ») est réservé à ce qui chauffe. */
 .atelier3d-fenetre, .atelier3d-confirmation {
-  --atelier3d-accent: #a63e0b;
-  --atelier3d-accent-fond: #fff0e4;
+  --atelier3d-accent: var(--accent);
+  --atelier3d-accent-fond: color-mix(in srgb, var(--accent) 14%, transparent);
 }
+.atelier3d-chaleur dd > strong { color: var(--attention); }
 .atelier3d-fenetre {
   inline-size: min(55rem, calc(100% - 1.5rem));
   max-block-size: calc(100% - 1.5rem);
@@ -10,10 +12,6 @@
   border-radius: 1.5rem;
   background: var(--ios-fond, Canvas);
   color: var(--ios-texte, CanvasText);
-}
-body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
-  --atelier3d-accent: #ffad76;
-  --atelier3d-accent-fond: #3a251a;
 }
 .atelier3d-contenu {
   inline-size: min(100%, 70rem);

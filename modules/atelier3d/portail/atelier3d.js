@@ -210,7 +210,7 @@ function carteMachine(mesures = {}, nom = 'Kobra S1', reglages = []) {
   const actions = reglages.filter(Boolean);
   return el('section', { classe: 'atelier3d-carte', 'aria-labelledby': 'atelier3d-kobra' },
     el('h2', { id: 'atelier3d-kobra', texte: nom }),
-    el('dl', {}, ligne('Buse', mesures.buse_c, v => nombre(v, ' °C')),
+    el('dl', { classe: 'atelier3d-chaleur' }, ligne('Buse', mesures.buse_c, v => nombre(v, ' °C')),
       ligne('Plateau', mesures.plateau_c, v => nombre(v, ' °C')),
       mesures.consigne_buse_c && ligne('Consigne de buse', mesures.consigne_buse_c, v => nombre(v, ' °C')),
       mesures.consigne_plateau_c && ligne('Consigne du plateau', mesures.consigne_plateau_c, v => nombre(v, ' °C'))),
