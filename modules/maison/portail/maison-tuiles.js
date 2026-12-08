@@ -10,7 +10,7 @@ const dessin = (classe, d) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 
 export function creerTuileLampe({ lampe, file, bloquee, basculer, ouvrir, surActualisation }) {
   const etat = el('small', { classe: 'maison-tuile-etat' });
   const nom = lampe.nom || 'Lumière';
-  const bouton = el('button', { type: 'button', classe: 'maison-tuile', title: 'Maintenir pour régler' },
+  const bouton = el('button', { type: 'button', classe: 'maison-tuile verre-reflet', title: 'Maintenir pour régler' },
     el('span', { classe: 'maison-tuile-picto' }, dessin('maison-tuile-ampoule', AMPOULE), dessin('maison-tuile-alerte', ALERTE)),
     el('span', { classe: 'maison-tuile-texte' }, el('strong', { texte: nom }), etat));
   installerAppuiLong(bouton, () => ouvrir(bouton));

@@ -16,7 +16,7 @@ export function creerResume({ voirInjoignable, ouvrirElectricite, ouvrirActivite
     const nom = el('strong', { texte: titre });
     const etat = el('small');
     const action = actions[id];
-    const noeud = el(action ? 'button' : 'div', { classe: 'maison-puce', 'data-puce': id },
+    const noeud = el(action ? 'button' : 'div', { classe: 'maison-puce verre-reflet', 'data-puce': id },
       el('span', { classe: 'maison-puce-picto' }, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, PICTOS[id].map((d) => svg('path', { d })))),
       el('span', { classe: 'maison-puce-texte' }, nom, etat));
     if (action) {

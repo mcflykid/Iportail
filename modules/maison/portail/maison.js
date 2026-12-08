@@ -224,7 +224,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
 
   function afficherScenes() {
     scenes.replaceChildren(...[...scenesNatives.map((sc) => [sc, true]), ...SCENES.map((sc) => [sc, false])]
-      .map(([sc, native]) => el('button', { type: 'button', classe: 'maison-scene' + (native ? ' maison-scene-native' : ''),
+      .map(([sc, native]) => el('button', { type: 'button', classe: 'maison-scene verre-reflet' + (native ? ' maison-scene-native' : ''),
         onclick: () => lancerScene(sc, native), texte: sc.nom })));
     actualiserBoutonsScenes();
   }
@@ -706,7 +706,7 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
       const nom = a.id === 'appletv' ? 'Apple TV' : 'Freebox Player';
       const bouton = boutonTelecommande(a.id, { surFermeture: reafficherTrait });
       if (!bouton) return null;
-      bouton.className = 'maison-tuile';
+      bouton.className = 'maison-tuile verre-reflet';
       bouton.dataset.appareil = a.id;
       bouton.setAttribute('aria-label', `Télécommande ${nom} : ${etatTelecommande(a)}`);
       bouton.firstElementChild.classList.add('maison-tuile-picto');

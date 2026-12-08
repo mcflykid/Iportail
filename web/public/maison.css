@@ -435,8 +435,6 @@ body:is(.transparence-reduite, .contraste) .maison-fenetre .maison-onglets { bac
 .maison-panneau.maison-panneau-maison { max-width: 1760px; }
 .maison-fenetre :is(.maison-puce, .maison-scene, .maison-tuile) {
   border: .5px solid var(--ios-filet); font: inherit; color: var(--texte-principal); text-align: start;
-  background: var(--commande-verre); backdrop-filter: var(--verre-commande); -webkit-backdrop-filter: var(--verre-commande);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .18);
 }
 .maison-fenetre :is(button.maison-puce, .maison-scene, .maison-tuile):not(:disabled) { cursor: pointer; }
 .maison-resume { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 4px 14px; }
@@ -479,10 +477,6 @@ body:is(.transparence-reduite, .contraste) .maison-fenetre .maison-onglets { bac
 .maison-detail-suivi { display: grid; justify-items: start; gap: 8px; margin-block-start: 14px; }
 .maison-detail-suivi .maison-frise-bloc { justify-self: stretch; margin: 0; }
 .maison-detail-suivi .maison-pastille { min-height: 44px; align-items: center; background: var(--commande-verre); }
-body:is(.transparence-reduite, .contraste) .maison-fenetre :is(.maison-puce, .maison-scene, .maison-tuile:not(.etat-on)) { background: var(--commande-opaque); backdrop-filter: none; }
-@media (prefers-reduced-transparency: reduce) {
-  .maison-fenetre :is(.maison-puce, .maison-scene, .maison-tuile:not(.etat-on)) { background: var(--commande-opaque); backdrop-filter: none; }
-}
 
 /* Réglages de Maison : un seul « Enregistrer », toujours visible en pied de feuille. */
 .maison-feuille-pied { display: flex; flex: none; justify-content: flex-end; padding: 10px 16px; border-block-start: 1px solid var(--filet-couleur); }
