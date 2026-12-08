@@ -13,8 +13,9 @@ const MESSAGES = {
 export function creerEnvoiFichier(autorise, actualiser, preparerLancement) {
   // Le champ natif reste le vrai contrôle (focus, clavier, lecteurs d’écran) mais est masqué visuellement :
   // son bouton affiche « Choose File » dans la langue du navigateur. Un libellé en français le remplace.
+  // Le nom choisi décrit le champ (aria-describedby) : il ne doit jamais être masqué aux lecteurs d’écran.
   const nomFichier = el('span', { id: 'atelier3d-envoi-nom', classe: 'atelier3d-nom-fichier',
-    'aria-hidden': 'true', texte: 'Aucun fichier' });
+    texte: 'Aucun fichier' });
   const intituleFichier = el('span', { id: 'atelier3d-envoi-intitule', texte: 'Fichier G-code' });
   const fichier = el('input', { type: 'file', accept: '.gcode', required: true,
     'aria-labelledby': intituleFichier.id, 'aria-describedby': nomFichier.id });

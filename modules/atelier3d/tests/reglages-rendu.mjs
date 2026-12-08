@@ -1030,7 +1030,22 @@ try {
         assert.equal(await champEnvoi.evaluate(n => n === document.activeElement), true);
         assert.notEqual(await formulaireEnvoi.locator('.atelier3d-choisir-fichier').evaluate(n => getComputedStyle(n).outlineStyle), 'none');
         await champEnvoi.setInputFiles({ name: 'Bobine fictive.gcode', mimeType: 'application/octet-stream', buffer: contenuCloud });
-        await formulaireEnvoi.locator('.atelier3d-nom-fichier').getByText('Bobine fictive.gcode', { exact: true }).waitFor();
+        const nomChoisi = formulaireEnvoi.locator('.atelier3d-nom-fichier');
+        await nomChoisi.getByText('Bobine fictive.gcode', { exact: true }).waitFor();
+        // Le nom choisi est annoncé comme description du champ : jamais masqué aux lecteurs d’écran.
+        assert.equal(await champEnvoi.evaluate(n => {
+          const d = document.getElementById(n.getAttribute('aria-describedby'));
+          return d && !d.closest('[aria-hidden="true"]') ? d.textContent : null;
+        }), 'Bobine fictive.gcode');
+        if (process.env.MOTEUR !== 'webkit') {
+          // Description calculée par le moteur d’accessibilité de Chromium, telle que la lit un lecteur d’écran.
+          const cdp = await page.context().newCDPSession(page);
+          const { result } = await cdp.send('Runtime.evaluate', { expression: "document.querySelector('.atelier3d-feuille-envoi input[type=file]')" });
+          const { nodes } = await cdp.send('Accessibility.getPartialAXTree', { objectId: result.objectId, fetchRelatives: false });
+          assert.equal(nodes[0].description?.value, 'Bobine fictive.gcode');
+          assert.equal(nodes[0].name?.value, 'Fichier G-code');
+          await cdp.detach();
+        }
         assert.equal(await formulaireEnvoi.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         if (captures) await page.screenshot({ path: join(captures, `envoi-cloud-${process.env.MOTEUR}-${width}-${theme}.png`) });
         const ordresAvantEnvoi = ecritures.length;
@@ -1046,7 +1061,8 @@ try {
           assert.equal(await feuilleEnvoi.getByRole('progressbar', { name: 'Envoi vers le Cloud' }).isVisible(), true);
         } finally { depotEnCours.resolve(); attenteDepot = null; }
         await feuilleEnvoi.getByText('Fichier ajouté au Cloud.', { exact: true }).waitFor();
-        await vueCloud.getByText('Bobine fictive.gcode', { exact: true }).waitFor();
+        await vueCloud.getByText('Bobine fictive.gcode', { exact: true }).first().waitFor();
+        assert.equal(await nomChoisi.textContent(), 'Aucun fichier');
         assert.equal(ecritures.length, ordresAvantEnvoi);
         await fermerEnvoi();
         const apercuCloud = vueCloud.getByRole('button', { name: 'Aperçu de <Plateau>.gcode' });
@@ -1099,6 +1115,7 @@ try {
         } finally { depot.resolve(); attenteDepot = null; }
         await reponseDepotAnnule;
         await vueCloud.getByText('Fichier ajouté au Cloud. Préparation annulée.', { exact: true }).waitFor();
+        assert.equal(await nomChoisi.textContent(), 'Aucun fichier');
         assert.equal(ecritures.filter(([a]) => a === 'commandes/lancer/preparer').length, preparerDepose);
         assert.deepEqual(ecritures.slice(ecrituresAvantAnnulation), []);
         assert.equal(await lancement.isVisible(), false);
@@ -1116,6 +1133,7 @@ try {
         } finally { prevol.resolve(); attentePrevol = null; }
         await reponsePrevol;
         await vueCloud.getByText('Fichier ajouté au Cloud. Préparation annulée.', { exact: true }).waitFor();
+        assert.equal(await nomChoisi.textContent(), 'Aucun fichier');
         assert.equal(await lancement.isVisible(), false);
         // Seul le contrôle préalable, en lecture, a été demandé : ni confirmation, ni pause, ni arrêt.
         assert.deepEqual(ecritures.slice(ecrituresAvantAnnulation).map(([a]) => a), ['commandes/lancer/preparer']);
