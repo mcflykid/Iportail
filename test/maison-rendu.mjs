@@ -271,7 +271,9 @@ try {
       await evaluer(`recette.camera = ${chercher('.maison-camera .carte')}; recette.image = recette.camera.querySelector('img'); recette.src = recette.image.src`);
       const nombre = compteurs.get('/admin/api/prive/camera/liste');
       const images = compteurs.get('/admin/api/prive/camera/chambre');
-      await evaluer(`${bouton('.maison-filtres-cameras .maison-pastille', 'Bureau')}.click(); ${bouton('.maison-filtres-cameras .maison-pastille', 'Toutes les caméras')}.click()`);
+      await evaluer(bouton('.maison-filtres-cameras .maison-pastille', 'Bureau') + '.click()');
+      assert.equal(await evaluer("[...recette.maison.querySelectorAll('.maison-camera > .carte')].filter((c) => c.checkVisibility()).length"), 1, 'Le filtre masque les autres caméras');
+      await evaluer(bouton('.maison-filtres-cameras .maison-pastille', 'Toutes les caméras') + '.click()');
       await evaluer(`${onglet('Maison')}.click(); recette.lampe = ${bascule};`);
       commandes = [];
       pic = 0;

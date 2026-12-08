@@ -139,6 +139,7 @@ test('Maison s’ouvre sur ses tuiles, sur un écran', { skip: !chromium }, asyn
       if (width >= 744) assert.ok(m.defilement <= 1, `${ou} : l’écran Maison défile (${m.defilement} px)`);
 
       if (width !== 1180 || sombre) continue;
+      assert.equal(await evaluer("(() => { const p = document.querySelector('.maison-puce'); const avant = p.hidden; p.hidden = true; const vu = p.checkVisibility(); p.hidden = avant; return vu; })()"), false, 'une puce masquée disparaît');
       const suspension = "[...document.querySelectorAll('.maison-tuile')].find((b) => b.querySelector('strong').textContent === 'Suspension')";
       const etat = `${suspension}.querySelector('small').textContent`;
       // Clic droit (et touche Menu) : la feuille s’ouvre sans commander, puis rend le focus.
