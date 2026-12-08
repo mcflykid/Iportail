@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
@@ -11,6 +11,8 @@ import { argumentsChromium, exigerNavigateur } from '../outils/navigateur.mjs';
 
 const { playwright: { chromium, webkit } } = await exigerNavigateur('Widgets de l’écran verrouillé', { playwright: true });
 const dossierDonnees = await mkdtemp(join(tmpdir(), 'iportail-59-verrou-'));
+// Catalogue déjà enregistré : toutes les apps restent actives (un volume neuf n’active que le cœur, sans Calendrier).
+await writeFile(join(dossierDonnees, 'modules-catalogue.json'), JSON.stringify({ version: 1, rev: 0, installes: [], desactives: [], migrations: [] }));
 let code;
 const application = creerApplication({ role: 'unique', dossierDonnees, env: { EXIGER_2FA: '0' }, sources: {}, sourcesPrivees: { lire: async () => ({}) },
   journal(t) { code ??= /15 minutes\) : (\S+)/.exec(t)?.[1]; } });
