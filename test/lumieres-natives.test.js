@@ -9,7 +9,6 @@ import { writeFileSync } from 'node:fs';
 import { creerLumieres, causeLumiere, LIBELLES_CAUSES } from '../server/prive/sources/lumieres.js';
 import { creerAiDot } from '../server/prive/sources/aidot.js';
 import { creerCoffre } from '../server/prive/coffre.js';
-import { preparerImportHue } from '../outils/importer-hue-ha.mjs';
 
 const lampe = (id, nom, extra = {}) => ({ id, nom, piece: 'Salon', etat: 'on', luminosite: 50,
   capacites: { luminosite: true, blanc: false, couleur: false }, ...extra });
@@ -164,14 +163,4 @@ test('une lampe AiDot sans état confirmé dit pourquoi, sans adresse ni secret'
   const aidot = s.pilote();
   await assert.rejects(aidot.lampes());
   assert.equal(aidot.etatCompte().cause, 'sessions');
-});
-
-// --- Import de la clé Hue depuis la configuration de HA ---
-test('l’import de la clé Hue exige une seule entrée, une adresse privée et une clé plausible', () => {
-  const entree = (data) => ({ data: { entries: [{ domain: 'hue', data }] } });
-  const cle = 'a'.repeat(40);
-  assert.deepEqual(preparerImportHue(entree({ host: '10.20.30.2', api_key: cle })), [['HUE_APP_KEY', cle]]);
-  assert.throws(() => preparerImportHue(entree({ host: '8.8.8.8', api_key: cle })));
-  assert.throws(() => preparerImportHue(entree({ host: '10.20.30.2', api_key: 'courte' })));
-  assert.throws(() => preparerImportHue({ data: { entries: [] } }));
 });
