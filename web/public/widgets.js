@@ -1,3 +1,4 @@
+import { graduations } from './graduations.js';
 import { carteVarianteServeur } from './widgets-serveurs.js';
 import { lireSource, surveillerSource } from './rafraichissement.js';
 import { CADENCES } from './cadences-sources.js';
@@ -739,12 +740,15 @@ export function graphiqueStats({ points, series, escalier = false, historique = 
   const valeurs = points.flatMap((point) => point.valeurs).filter(Number.isFinite);
   const brutMin = Math.min(...valeurs), brutMax = Math.max(...valeurs);
   const ecart = brutMax - brutMin || Math.max(Math.abs(brutMax) * 0.1, 1);
-  const min = unite === '°C' ? brutMin - ecart * 0.08 : Math.max(0, brutMin - ecart * 0.08);
-  const max = unite === '%' ? Math.min(100, brutMax + ecart * 0.08) : brutMax + ecart * 0.08;
+  const bas = unite === '°C' ? brutMin - ecart * 0.08 : Math.max(0, brutMin - ecart * 0.08);
+  const haut = unite === '%' ? Math.min(100, brutMax + ecart * 0.08) : brutMax + ecart * 0.08;
+  // Les débits s'affichent en unités binaires : une graduation « ronde » en octets n'y serait pas ronde.
+  const reperesY = debit || !valeurs.length ? [haut, (haut + bas) / 2, bas] : graduations(brutMin, brutMax, unite);
+  const [max, , min] = reperesY;
   const longueur = largeur - marge.gauche - marge.droite, pas = longueur / Math.max(1, points.length - 1);
   const x = (i) => marge.gauche + i * pas;
   const y = (v) => marge.haut + (max - v) * (hauteur - marge.haut - marge.bas) / (max - min);
-  const axes = [max, (max + min) / 2, min].flatMap((valeur) => {
+  const axes = reperesY.flatMap((valeur) => {
     const yy = y(valeur);
     return [svg('line', { x1: marge.gauche, y1: yy, x2: largeur - marge.droite, y2: yy, class: 'stats-grille' }),
       svg('text', { x: marge.gauche - 6, y: yy, class: 'stats-axe', 'text-anchor': 'end', 'dominant-baseline': 'central', texte: valeurStats(valeur, unite) })];
