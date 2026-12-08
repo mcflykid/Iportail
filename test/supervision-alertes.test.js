@@ -19,6 +19,8 @@ const SEUILS = [
   ['systemd', { systemdEchecs: 1 }, { systemdEchecs: 0 }, /service.*échec/i, /services.*sains/i],
   ['temperature', { t_sda: 56, seuil_sda: 55 }, { t_sda: 51, seuil_sda: 55 }, /température.*disque/i, /température.*revenue/i],
   ['raid', { raidDegrades: 1, raidAnomalie: 1 }, { raidDegrades: 0, raidAnomalie: 0 }, /RAID.*dégradé/, /RAID.*rétabli/],
+  // Volume principal du serveur (90 % / 88 %), porté par familles.js et non plus par REGLES.
+  ['espace', { volume: 91 }, { volume: 85 }, /volume principal du serveur dépasse 90 %/, /volume principal du serveur est revenu sous 88 %/],
 ];
 
 function cycle(famille) {
