@@ -263,6 +263,27 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     }
   }
 
+  // Feuille d’action comme sur iPad : le marquage groupé ne s’annule pas, il se confirme.
+  function confirmerToutLu(declencheur, nombre) {
+    const feuille = el('dialog', { classe: 'actualites-feuille', 'aria-labelledby': 'actualites-titre-feuille' },
+      el('h2', { id: 'actualites-titre-feuille',
+        texte: nombre > 1 ? `Marquer ${nombre} articles comme lus ?` : 'Marquer 1 article comme lu ?' }),
+      bouton('Tout marquer comme lu', () => {
+        feuille.close();
+        void ecrire('tout-lire?' + parametres(), {}, () => {
+          modification = false;
+          void chargerListe({ focus: true });
+        });
+      }),
+      bouton('Annuler', () => feuille.close(), { autofocus: true }));
+    feuille.addEventListener('close', () => {
+      feuille.remove();
+      if (declencheur.isConnected) declencheur.focus({ preventScroll: true });
+    });
+    fenetre.append(feuille);
+    feuille.showModal();
+  }
+
   async function ecrire(chemin, corps, suite) {
     if (modification || !autorise()) return;
     modification = true;
@@ -386,10 +407,8 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
       dialogueVue(e.currentTarget, enregistree, supprimer);
     }, { 'aria-haspopup': 'dialog', 'data-action-vue': '' });
     const enTete = el('div', { classe: 'actualites-actions actualites-titre-page' }, el('h2', { tabindex: '-1', texte: nom }),
-      prive && nonLusSelection > 0 ? bouton('Tout marquer comme lu', () => ecrire('tout-lire?' + parametres(), {}, () => {
-        modification = false;
-        void chargerListe({ focus: true });
-      })) : null,
+      prive && nonLusSelection > 0 ? bouton('Tout marquer comme lu', (e) => confirmerToutLu(e.currentTarget, nonLusSelection),
+        { 'aria-haspopup': 'dialog' }) : null,
       avecVues && !enregistree ? actionVue('Enregistrer cette vue') : null,
       enregistree ? actionVue('Renommer la vue') : null,
       enregistree ? actionVue('Supprimer la vue', true) : null);
