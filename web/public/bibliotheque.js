@@ -21,14 +21,25 @@ export function appsVisibles(d, { session = false, privees = false } = {}) {
 }
 
 // Catégories automatiques (comme la bibliothèque d'iPadOS : on ne les choisit pas). Une app inconnue va dans « Autres ».
-export const CATEGORIES = [
-  ['Médias', ['plex', 'kavita', 'seerr', 'tautulli', 'agregarr', 'posterizarr', 'systeme:actualites', 'systeme:musique']],
-  ['Automatisation', ['sonarr', 'radarr', 'prowlarr', 'profilarr', 'qbittorrent']],
-  ['Appareils', ['freebox', 'synology', 'systeme:freebox', 'systeme:synology', 'systeme:serveur', 'systeme:playstation', 'systeme:xbox', 'systeme:appletv', 'systeme:atelier3d', 'hp', 'imprimante']],
-  ['Serveur', ['admin']],
-  ['Maison', ['homeassistant', 'systeme:maison']],
-  ['Utilitaires', ['systeme:reglages', 'systeme:fichiers', 'systeme:guide', 'systeme:horloge', 'systeme:meteo']],   // apps natives du portail : jamais supprimées, toujours dans la bibliothèque
-];
+// Apps natives : le champ « categorie » de leur manifeste, recopié ici pour ne pas ajouter de route (le rôle public ne reçoit
+// aucun manifeste). test/bibliotheque-categories.test.js refuse tout écart avec les manifestes. Réglages n'a pas de manifeste.
+export const CATEGORIES_NATIVES = {
+  Appareils: ['atelier3d', 'freebox', 'hp', 'serveur', 'synology'],
+  Information: ['actualites', 'calendrier', 'meteo', 'notifications'],
+  'Jeux et médias': ['appletv', 'musique', 'playstation', 'xbox'],
+  Maison: ['maison'],
+  Utilitaires: ['airvpn', 'appstore', 'fichiers', 'guide', 'horloge', 'reglages'],
+};
+// Services externes : pas de manifeste, liste tenue ici.
+const SERVICES = {
+  Appareils: ['freebox', 'synology', 'hp', 'imprimante'],
+  'Jeux et médias': ['plex', 'kavita', 'seerr', 'tautulli', 'agregarr', 'posterizarr'],
+  Maison: ['homeassistant'],
+  Automatisation: ['sonarr', 'radarr', 'prowlarr', 'profilarr', 'qbittorrent'],
+  Serveur: ['admin'],
+};
+export const CATEGORIES = ['Appareils', 'Information', 'Jeux et médias', 'Maison', 'Utilitaires', 'Automatisation', 'Serveur']
+  .map((nom) => [nom, [...(SERVICES[nom] ?? []), ...(CATEGORIES_NATIVES[nom] ?? []).map((id) => 'systeme:' + id)]]);
 export function categoriser(liste) {   // liste : [[id, app]] → [{ nom, apps }]
   const connues = new Set(CATEGORIES.flatMap(([, ids]) => ids));
   const groupes = CATEGORIES.map(([nom, ids]) => ({ nom, apps: liste.filter(([id]) => ids.includes(id)) }));
@@ -91,7 +102,7 @@ export function groupesAlphabetiques(toutes) {
 export function bibliotheque(apps, rang, icone, placer) {
   // Le champ de recherche identifie aussi la bibliothèque.
   const recherche = el('input', { type: 'search', 'aria-label': 'Rechercher une app', placeholder: 'Bibliothèque d’apps', autocomplete: 'off' });
-  const champ = el('label', { classe: 'biblio-recherche' }, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('circle', { cx: 11, cy: 11, r: 6.5 }), svg('path', { d: 'M16 16l4.5 4.5' })), recherche);
+  const champ = el('label', { classe: 'biblio-recherche verre-reflet' }, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('circle', { cx: 11, cy: 11, r: 6.5 }), svg('path', { d: 'M16 16l4.5 4.5' })), recherche);
   const annuler = el('button', { type: 'button', classe: 'biblio-annuler', texte: 'Annuler', hidden: true });
   const resultats = el('div', { classe: 'bibliotheque-resultats' });
   const statut = el('p', { classe: 'bibliotheque-statut', role: 'status' });
@@ -115,7 +126,7 @@ export function bibliotheque(apps, rang, icone, placer) {
     if (reste.length) cases.push(el('button', { type: 'button', classe: 'biblio-mini', 'aria-label': `Voir tout : ${titre} (${liste.length} apps)`,
       onclick: ouvrir }, reste.slice(0, 4).map(([id, app]) => icone(app, id).querySelector('.tuile'))));
     return el('section', { classe: 'biblio-bloc' + (ouverte === titre ? ' ouverte' : ''), 'aria-label': titre },
-      el('div', { classe: 'biblio-bloc-grille' }, cases),
+      el('div', { classe: 'biblio-bloc-grille verre-reflet' }, cases),
       el('button', { type: 'button', classe: 'biblio-bloc-nom', 'aria-expanded': String(ouverte === titre), texte: titre, onclick: ouvrir }));
   }
   function listeApps(liste) {
