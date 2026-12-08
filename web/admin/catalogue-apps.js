@@ -196,7 +196,7 @@ export function creerCatalogue({ ligne, groupe, rafraichir, ouvrirPlacement, fer
       ? new Intl.NumberFormat('fr', { maximumFractionDigits: 1 }).format(e.taille / 1000) + ' ko' : null;
     const informations = [
       ligne({ titre: 'Portée', valeur: e.portee === 'publique' ? 'Publique' : e.sessionReelle ? 'Privée · session requise' : 'Privée' }),
-      ligne({ titre: 'Origine', valeur: e.origine === 'integre' ? 'Intégrée à l’image' : 'Distribuée avec iPortail' }),
+      ligne({ titre: 'Origine', valeur: e.origine === 'integre' ? 'Intégrée à l’image' : 'Distribuée avec Iportail' }),
       ligne({ titre: 'Version', valeur: version(e) }),
       taille || !compacte ? ligne({ titre: 'Taille du code', valeur: taille ?? 'Non renseignée' }) : null,
     ].filter(Boolean);

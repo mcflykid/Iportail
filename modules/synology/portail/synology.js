@@ -19,7 +19,7 @@ const TONS = [[/^(normal|ok|bon|à jour|actif|healthy|sain)$/i, 'ok'], [/^(dégr
 const ton = (valeur) => TONS.find(([motif]) => motif.test(String(valeur).trim()))?.[1] ?? null;
 
 
-// Pictogrammes des onglets (visibles sur téléphone) : traits propres à iPortail.
+// Pictogrammes des onglets (visibles sur téléphone) : traits propres à Iportail.
 const RUBRIQUES = [
   ['apercu', 'Aperçu', 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z'],
   ['activite', 'Activité', 'M3 12h4l2-5 4 10 2-5h6'],

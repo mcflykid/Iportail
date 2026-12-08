@@ -30,8 +30,8 @@ Une désactivation est réversible : réglages, disposition et données restent 
 - `distribution/catalogue.json` liste chaque paquet avec une empreinte SHA-256 de son dossier. Il est produit par `node outils/empreintes-distribution.mjs --ecrire` et vérifié par un test. Un paquet est chargé seulement s’il est installé **et** si son contenu correspond à l’empreinte, au démarrage comme à l’installation. Liens symboliques et fichiers spéciaux sont refusés.
 - `.dockerignore` écarte `*.md`, les bases et les clés : un paquet ne doit contenir aucun fichier ainsi exclu, sinon son contenu dans l’image ne correspondrait plus à l’empreinte et il serait refusé.
 - Aucun téléchargement, aucune URL libre, aucun accès au moteur Docker.
-- Ajouter un module optionnel = ajouter son dossier à `distribution/`, régénérer le catalogue et reconstruire l’image. Premier module officiel : **Guide iPortail** (`distribution/guide`), disponible au départ, non installé.
-- Un module référencé mais absent de l’image, d’une version d’iPortail trop ancienne (`iportailMin`) ou altéré apparaît « Indisponible » avec son motif.
+- Ajouter un module optionnel = ajouter son dossier à `distribution/`, régénérer le catalogue et reconstruire l’image. Premier module officiel : **Guide Iportail** (`distribution/guide`), disponible au départ, non installé.
+- Un module référencé mais absent de l’image, d’une version d’Iportail trop ancienne (`iportailMin`) ou altéré apparaît « Indisponible » avec son motif.
 
 ## Manifeste (champs facultatifs ajoutés)
 

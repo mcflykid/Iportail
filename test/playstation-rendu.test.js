@@ -179,7 +179,7 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
     await evaluer('document.querySelector(".ps-fenetre .cs-ligne").click()');
     scenario = 'expire';
     await evaluer(`document.querySelector('[aria-label="Actualiser PlayStation"]').click()`);
-    await attendre(corps + '.textContent.includes("Session iPortail expirée")');
+    await attendre(corps + '.textContent.includes("Session Iportail expirée")');
     assert.doesNotMatch(await evaluer('document.querySelector(".ps-fenetre").textContent'), /PortailDemo|Circuit nocturne/);
     await evaluer('document.querySelector("dialog[open]").close()');
     await attendre('!document.querySelector("dialog[data-app-source=playstation]")');

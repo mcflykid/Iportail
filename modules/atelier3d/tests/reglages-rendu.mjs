@@ -569,7 +569,7 @@ try {
         assert.equal(await avance.evaluate(n => n.open), false);
         await activer(reglages.getByRole('button', { name: 'Voir le détail', exact: true }));
         assert.deepEqual(await avance.evaluate(n => [n.open, n.querySelector('summary') === document.activeElement]), [true, true]);
-        await reglages.getByText('iPortail 0.2.23').waitFor();
+        await reglages.getByText('Iportail 0.2.23').waitFor();
         const blocConnexion = reglages.getByRole('heading', { name: 'Connexion et suivi' }).locator('..');
         await blocConnexion.getByText('Broker MQTT', { exact: true }).waitFor();
         await blocConnexion.getByText('État inconnu', { exact: true }).waitFor();

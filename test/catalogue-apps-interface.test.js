@@ -7,7 +7,7 @@ const { filtrerCatalogue, libelleEtat } = await import('../web/admin/catalogue-a
 const base = { categorie: 'Utilitaires', description: '', operation: null, redemarrageRequis: false };
 const apps = [
   { ...base, id: 'a', nom: 'Horloge', statut: 'active' },
-  { ...base, id: 'b', nom: 'Guide iPortail', statut: 'disponible', description: 'Mode d’emploi' },
+  { ...base, id: 'b', nom: 'Guide Iportail', statut: 'disponible', description: 'Mode d’emploi' },
   { ...base, id: 'c', nom: 'Météo', statut: 'desactivee', categorie: 'Information' },
   { ...base, id: 'd', nom: 'Futur', statut: 'indisponible' },
 ];

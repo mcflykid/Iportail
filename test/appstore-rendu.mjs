@@ -254,7 +254,7 @@ try {
             const carteGuide = store.locator('[data-destination="vedette-guide"]');
             await activer(carteGuide);
             const fiche = store.locator('.appstore-fiche');
-            await expect(fiche.getByRole('heading', { name: 'Guide iPortail', level: 3 })).toBeFocused();
+            await expect(fiche.getByRole('heading', { name: 'Guide Iportail', level: 3 })).toBeFocused();
             await expect(fiche.getByRole('heading', { name: 'Compatibilité, widgets et données' })).toBeVisible();
             await expect(fiche.locator('.cat-hero .cat-bouton')).toHaveCount(1);
             await expect(fiche.locator('.cat-hero > :is(.ios-pict, .tuile)')).toHaveCount(1);
@@ -273,7 +273,7 @@ try {
             const obtenir = fiche.locator('.cat-hero .cat-bouton[data-action="installer"]');
             await expect(obtenir).toHaveText('Obtenir');
             await activer(obtenir);
-            await expect(fiche.getByText('L’app Guide iPortail est installée et active.')).toBeVisible();
+            await expect(fiche.getByText('L’app Guide Iportail est installée et active.')).toBeVisible();
             const ouvrir = fiche.locator('.cat-hero .cat-bouton[data-action="ouvrir"]');
             await expect(ouvrir).toBeFocused();
             // Le portail a reçu la nouvelle liste : l’app est dans la bibliothèque.
@@ -282,14 +282,14 @@ try {
             // Désinstaller avec confirmation ; Échap annule et rend le focus.
             const retrait = fiche.locator('[data-destination="desinstaller"]');
             await activer(retrait);
-            const confirmation = page.getByRole('dialog', { name: 'Désinstaller « Guide iPortail » ?' });
+            const confirmation = page.getByRole('dialog', { name: 'Désinstaller « Guide Iportail » ?' });
             await expect(confirmation.getByRole('button', { name: 'Annuler' })).toBeFocused();
             await page.keyboard.press('Escape');
             await expect(confirmation).toBeHidden();
             await expect(retrait).toBeFocused();
             await activer(retrait);
             await activer(confirmation.getByRole('button', { name: 'Désinstaller' }));
-            await expect(fiche.getByText('L’app Guide iPortail est désinstallée. Réglages et données conservés.')).toBeVisible();
+            await expect(fiche.getByText('L’app Guide Iportail est désinstallée. Réglages et données conservés.')).toBeVisible();
             await activer(store.locator('.appstore-retour'));
             await expect(carteGuide).toBeFocused();
 
@@ -299,7 +299,7 @@ try {
             const pastille = store.locator('.appstore-app[data-app="guide"] .appstore-pastille');
             await expect(pastille).toHaveText('Obtenir');
             await activer(pastille);
-            await expect(store.locator('.appstore-statut')).toHaveText('L’app Guide iPortail est installée et active.');
+            await expect(store.locator('.appstore-statut')).toHaveText('L’app Guide Iportail est installée et active.');
             await expect(pastille).toHaveText('Ouvrir');
             await expect(pastille).toBeFocused();
             // L’App Store ne propose pas de s’ouvrir lui-même.
@@ -308,7 +308,7 @@ try {
             await activer(pastille);
             await expect(store).toBeHidden();
             const guide = page.locator('dialog[data-app-guide][open]');
-            await expect(guide.getByRole('heading', { name: 'Guide iPortail', level: 1 })).toBeFocused();
+            await expect(guide.getByRole('heading', { name: 'Guide Iportail', level: 1 })).toBeFocused();
             await page.keyboard.press('Escape');
             await expect(page.locator('dialog[data-app-guide][open]')).toHaveCount(0);
             // Remise à l’état initial pour l’écran suivant.

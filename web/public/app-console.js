@@ -128,7 +128,7 @@ export function ouvrirConsole({ id, nom, classe, motFaits, lire, vue: lireVue = 
   function contenu() {
     if (vue === 'ok') return pages[onglet](modele);
     if (vue === 'chargement') return el('section', { classe: 'vm-central' }, el('p', { texte: 'Chargement…' }));
-    if (vue === 'connexion') return message('Session iPortail expirée', `Votre session a expiré. Quittez ${nom}, puis reconnectez-vous au portail.`);
+    if (vue === 'connexion') return message('Session Iportail expirée', `Votre session a expiré. Quittez ${nom}, puis reconnectez-vous au portail.`);
     if (vue === 'erreur') return message(nom + ' est indisponible', 'Le service ne répond pas pour le moment.', [bouton('Réessayer', () => void charger(), 'reessayer')]);
     if (rattachee) return rattachee.page(vue, { message, bouton });
     return message(`Compte ${nom} à relier`, `Ajoutez l’accès ${nom} dans Réglages, aux accès de l’app, puis actualisez.`,

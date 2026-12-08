@@ -143,7 +143,7 @@ html body .appstore-entete.barre-fenetre.barre-app { block-size: auto; max-block
 .appstore-app:has(.appstore-app-lien:active) { background: var(--remplissage); }
 @media (hover: hover) { .appstore-app:has(.appstore-app-lien:hover) h3 { color: var(--accent); } }
 
-/* Icônes : gabarit iPortail (23 % d’arrondi), même pour les tracés de secours. */
+/* Icônes : gabarit Iportail (23 % d’arrondi), même pour les tracés de secours. */
 .appstore-fenetre :is(.appstore-app, .appstore-vedette, .cat-hero) > :is(.ios-pict, .tuile) {
   width: var(--as-icone); height: var(--as-icone); border-radius: 23%; overflow: hidden; box-shadow: inset 0 0 0 var(--filet) var(--filet-couleur);
 }

@@ -259,7 +259,7 @@ test('le catalogue de distribution livré est à jour', () => {
     'lancez node outils/empreintes-distribution.mjs --ecrire après toute modification de distribution/');
 });
 
-test('le Guide iPortail livré est proposé au départ, s’installe, puis sert son interface', async () => {
+test('le Guide Iportail livré est proposé au départ, s’installe, puis sert son interface', async () => {
   const dossier = mkdtempSync(join(tmpdir(), 'portail-guide-'));
   const journaux = [];
   const app = creerApplication({ dossierDonnees: dossier, env: { EXIGER_2FA: '0' }, role: 'prive', journal: (m) => journaux.push(m) });

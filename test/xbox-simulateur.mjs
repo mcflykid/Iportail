@@ -1,4 +1,4 @@
-// Recette manuelle : sert iPortail (données fictives, mode essai local) sur un port réel pour Safari dans le simulateur iOS.
+// Recette manuelle : sert Iportail (données fictives, mode essai local) sur un port réel pour Safari dans le simulateur iOS.
 // Utilisation : node test/xbox-simulateur.mjs [port]  puis  xcrun simctl openurl booted "http://127.0.0.1:<port>/#en-jeu"
 // Le fragment choisit l’état fictif ; la page ouvre l’app Xbox toute seule. Aucun secret, aucun compte réel.
 import { createServer } from 'node:http';

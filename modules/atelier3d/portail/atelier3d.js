@@ -408,7 +408,7 @@ export function ouvrirApp({ source, autorise }) {
   const dissocier = el('button', { type: 'button', texte: 'Dissocier le compte', 'aria-haspopup': 'dialog', hidden: true });
   const titreDissociation = el('h1', { id: 'atelier3d-titre-dissociation', texte: 'Dissocier le compte Anycubic' });
   const effetsDissociation = el('p', { id: 'atelier3d-effets-dissociation',
-    texte: 'iPortail arrêtera les flux Anycubic et supprimera les accès enregistrés. Les données locales et les certificats MQTT seront conservés.' });
+    texte: 'Iportail arrêtera les flux Anycubic et supprimera les accès enregistrés. Les données locales et les certificats MQTT seront conservés.' });
   const saisieDissociation = el('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters',
     spellcheck: 'false', maxlength: 9 });
   const confirmerDissociation = el('button', { type: 'submit', value: 'dissocier', texte: 'Dissocier', disabled: true });
@@ -422,7 +422,7 @@ export function ouvrirApp({ source, autorise }) {
     el('label', {}, 'Mot de passe Anycubic', password), enregistrer);
   const compte = el('details', { classe: 'atelier3d-carte' }, el('summary', { texte: 'Compte Anycubic' }),
     statutCompte, reconnecter, dissocier,
-    el('p', { texte: 'iPortail conserve les identifiants Anycubic dans son volume privé pour renouveler la session.' }),
+    el('p', { texte: 'Iportail conserve les identifiants Anycubic dans son volume privé pour renouveler la session.' }),
     formulaire, retour);
   const boutonCertificatsSuivi = el('button', { type: 'button', classe: 'atelier3d-certificats-action',
     texte: RECUPERER_CERTIFICATS, hidden: true });
@@ -1778,7 +1778,7 @@ export function ouvrirApp({ source, autorise }) {
       etape('Imprimante', statutKobra ?? 'État inconnu'),
       etape('Dernier relevé MQTT', etapes?.dernier_rapport_mqtt
         ? horodatage(etapes.dernier_rapport_mqtt, true) : 'Aucun reçu'));
-    if (resultat?.version) numeroVersion.textContent = 'iPortail ' + resultat.version;
+    if (resultat?.version) numeroVersion.textContent = 'Iportail ' + resultat.version;
   }
 
   let certificats, affichageCertificats, recuperation = false, erreurCertificats = false;

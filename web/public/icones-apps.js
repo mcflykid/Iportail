@@ -7,7 +7,7 @@ export const ICONE_TV = baseTV + '.png';
 const FICHIERS_TV = /^\/assets\/icons-v2\/divers\/tv(?:-sombre)?(?:-180)?\.png$/;
 const FICHIERS_APPLE_TV = /^\/assets\/(?:icons(?:-v2)?\/appletv\.svg|icons-v2\/apps\/appletv(?:-sombre)?(?:-180)?\.png)$/;
 
-// Apps natives et système dont la tuile est un PNG de la famille iPortail : identifiant → dossier de assets/icons-v2.
+// Apps natives et système dont la tuile est un PNG de la famille Iportail : identifiant → dossier de assets/icons-v2.
 // Chacune a ses quatre fichiers (clair/sombre, 1024 et 180). Sans image chargée, le tracé SVG de la tuile reste affiché.
 export const ICONES_SYSTEME = Object.freeze({
   reglages: 'systeme', bibliotheque: 'systeme', fichiers: 'systeme', maison: 'systeme', actualites: 'systeme', calendrier: 'systeme',

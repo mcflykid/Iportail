@@ -50,7 +50,7 @@ function creerLiaison({ redessiner, recharger, vivant }) {
   function page(raison, { message, bouton }) {
     const intro = raison === 'expiree'
       ? { t: 'Session Xbox expirée', c: 'Xbox n’accepte plus la liaison actuelle. Reliez de nouveau votre compte Microsoft pour retrouver votre profil.' }
-      : { t: 'Compte Xbox à relier', c: 'Aucun compte Xbox n’est relié à iPortail. Reliez votre compte Microsoft pour afficher votre profil, votre présence, vos jeux et vos succès.' };
+      : { t: 'Compte Xbox à relier', c: 'Aucun compte Xbox n’est relié à Iportail. Reliez votre compte Microsoft pour afficher votre profil, votre présence, vos jeux et vos succès.' };
     let extra = null;
     if (liaison?.etat === 'attente') {
       const lien = lienSur(liaison.verification);

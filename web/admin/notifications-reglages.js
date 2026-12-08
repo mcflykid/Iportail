@@ -454,7 +454,7 @@ export function reglagesNotifications({ ctx, info, page, ouvrir, ouvrirHistoriqu
     };
     return [
       bloc(null, [bascule('Autoriser les notifications', autoriser, (v) => changer('autoriser', v), 'autoriser', null, iconeApplication(application))]),
-      ...(autoriser ? [bloc('Afficher dans iPortail', [
+      ...(autoriser ? [bloc('Afficher dans Iportail', [
         bascule('Centre de notifications', regles.centre !== false, (v) => changer('centre', v), 'centre', null, pict('cloche', 'rouge')),
         bascule('Bannières', regles.banniere !== false, (v) => changer('banniere', v), 'banniere', null, pict('banniere', 'bleu')),
         bascule('Pastilles', regles.pastille ?? pref.centre !== false, (v) => changer('pastille', v), 'pastille', null, pict('cloche', 'rouge')),

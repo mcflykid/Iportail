@@ -51,7 +51,7 @@ export function lireProfil(d) {
 }
 
 // Vue à montrer d’après la réponse HTTP : « ok », « a-relier » (données de démonstration, aucun compte relié),
-// « expiree » (session Xbox refusée), « connexion » (session iPortail perdue) ou « erreur ».
+// « expiree » (session Xbox refusée), « connexion » (session Iportail perdue) ou « erreur ».
 export function vueDepuisReponse({ ok, statut, donnees } = {}) {
   if (statut === 401) return 'connexion';
   if (!ok) return statut === 503 && donnees?.erreur === MESSAGE_SESSION_XBOX ? 'expiree' : 'erreur';

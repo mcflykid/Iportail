@@ -14,7 +14,7 @@ export const APPS_SOURCES = {
   playstation: { label: 'PlayStation', chemins: ['M7 7h10l5 10-3 2-4-4H9l-4 4-3-2z', 'M6 11h4M8 9v4M16 10h.1M18 12h.1'] },
   xbox: { label: 'Xbox', chemins: ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20', 'M5 5l14 14M19 5 5 19'] },
   appletv: { label: 'Apple TV', chemins: ['M3 4h18v14H3zM8 22h8M12 18v4', 'm10 8 5 3-5 3z'] },
-  guide: { label: 'Guide iPortail', chemins: ['M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z', 'M9 8h6M9 12h6'] },
+  guide: { label: 'Guide Iportail', chemins: ['M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z', 'M9 8h6M9 12h6'] },
   // Devanture à auvent et tuile d’app en vitrine : dessin Iportail, aucun logo de boutique existante.
   appstore: { label: 'App Store', chemins: ['M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7', 'M4 4h16l1 5a2.4 2.4 0 0 1-4.5 0 2.4 2.4 0 0 1-4.5 0 2.4 2.4 0 0 1-4.5 0A2.4 2.4 0 0 1 3 9z', 'M10 14h4v4h-4z'] },
   atelier3d: { label: 'Atelier 3D',
