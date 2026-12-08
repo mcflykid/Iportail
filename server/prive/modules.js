@@ -47,7 +47,9 @@ export function lireManifestesModules(racine, journal = () => {}) {
       if (meta.id !== id || !['publique', 'privee'].includes(meta.portee)) throw new Error();
       if (meta.sessionReelle !== undefined && typeof meta.sessionReelle !== 'boolean') throw new Error();
       if (meta.activationAChaud !== undefined && typeof meta.activationAChaud !== 'boolean') throw new Error();
-      manifestes.set(id, { portee: meta.portee, sessionReelle: meta.sessionReelle === true,
+      // Point d’extension de la recherche universelle : `"recherche": { "type": "Article" }`. Une déclaration invalide est ignorée.
+      const typeRecherche = typeof meta.recherche?.type === 'string' ? meta.recherche.type.trim().slice(0, 30) : '';
+      manifestes.set(id, { portee: meta.portee, sessionReelle: meta.sessionReelle === true, recherche: typeRecherche ? { type: typeRecherche } : null,
         activationAChaud: meta.activationAChaud === true, fiche: lireFiche(meta), dossier: join(racine, id) });
     } catch {
       journal('[modules] Impossible de charger le module ' + id + '.');

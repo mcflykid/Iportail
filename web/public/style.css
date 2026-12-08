@@ -1461,6 +1461,10 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
   padding: var(--widget-marge-bloc) var(--widget-marge-laterale);   /* matière et textes communs des widgets */
 }
 .sante-contenu { flex: 1; min-height: 0; display: grid; }
+/* Résumé des mises à jour d'images sous la liste : la liste cède la place, elle défile si besoin. */
+.sante-contenu:has(> .viz-etat) { grid-template-rows: minmax(0, 1fr) auto; gap: 5px; }
+.sante-contenu > .viz-etat { min-width: 0; }
+.sante-contenu > .viz-etat > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sante-petit .sante-contenu > .viz-heros {
   position: absolute;
   inset-inline: 16px;

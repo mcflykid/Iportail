@@ -47,6 +47,7 @@ import paquet from '../package.json' with { type: 'json' };
 import donneesDefaut from '../data/disposition.defaut.json' with { type: 'json' };
 import { PAS } from './supervision/stockage.js';
 import { mesureDemo } from './supervision/demo.js';
+import { creerRechercheContenus, fournisseursDeclares, requeteValide } from './recherche-contenus.js';
 import { creerCacheVitrine, presenterVitrine, trouverWidgetVitrine } from './vitrine.js';
 
 const charger = createRequire(import.meta.url);
@@ -719,6 +720,20 @@ export function creerApplication(opts = {}) {
     return { ...projectionPublique(disposition, new Set(modulesActifs)), modulesActifs };
   }
 
+  // Registre des fournisseurs de la recherche universelle, par ID de module : seules les données déjà servies par la route
+  // publique de l’app sont lues. Ajouter ici le fournisseur d’un module qui déclare `recherche` dans son manifeste.
+  const fournisseursRecherche = {
+    actualites: (type) => ({ module: 'actualites', type, async chercher(requete) {
+      const publication = await import('./actualites/publication.js');
+      const service = await ouvrirActualites();
+      const recherche = publication.recherchePublication(new URLSearchParams({ recherche: requete }));
+      const donnees = service ? await service.moteur.publication.lister(true, recherche)
+        : publication.chercherPublication(publication.applicationDemo, recherche);
+      return donnees.articles.map((a) => ({ titre: a.titre, detail: a.source, lien: a.lien }));
+    } }),
+  };
+  const rechercheSignalee = new Set();
+
   async function apiPublique(req, res, chemin, parametres) {
     const lien = /^\/api\/partage\/([A-Za-z0-9_-]{22})\/(info|acces|liste|fichier|zip)$/.exec(chemin);
     if (lien) return servirPartage(req, res, lien[1], lien[2]);
@@ -730,6 +745,13 @@ export function creerApplication(opts = {}) {
       return repondreJson(res, 200, { ok: true }, entetes);
     }
     if (chemin === '/api/modules') return repondreJson(res, 200, { modules: applicationsPubliques() }, { 'Cache-Control': 'no-store' });
+    // Recherche universelle (#743) : contenus publics des apps qui déclarent `recherche` dans leur manifeste, sans session.
+    if (chemin === '/api/recherche') {
+      const requete = requeteValide(parametres.get('q'));
+      if (!requete) return repondreErreur(res, 400);
+      const fournisseurs = fournisseursDeclares(modules, fournisseursRecherche, journal, rechercheSignalee);
+      return repondreJson(res, 200, await creerRechercheContenus({ fournisseurs })(requete), { 'Cache-Control': 'no-store' });
+    }
     if (chemin === '/api/disposition') {
       return repondreJson(res, 200, dispositionPublique(stockage.lire()), { 'Cache-Control': 'no-store' });
     }
