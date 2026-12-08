@@ -1105,12 +1105,8 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 .ios-fenetre .ios-gestion-apps .ios-ligne { min-height: max(52px, var(--cible-tactile, 44px)); }
 .ios-fenetre .ios-apps-resultats > .ios-groupe + .ios-groupe { margin-block-start: 18px; }
 .ios-apps-resultats > .ios-groupe .ios-pied { margin-block: 0; padding-block: 12px; }
-@media (orientation: landscape) {
-  @container detail (min-width: 760px) {
-    .ios-gestion-apps { grid-template-columns: minmax(0, 3fr) minmax(0, 7fr); gap: 24px; }
-    .ios-apps-outils { position: sticky; inset-block-start: 0; padding-block-end: 8px; background: var(--reg-fond); }
-  }
-}
+/* Refonte du 8/12/2026 : recherche et App Store côte à côte en haut, les listes prennent toute la largeur. */
+@container detail (min-width: 760px) { .ios-apps-outils { grid-template-columns: minmax(0, 1fr) minmax(0, 18em); align-items: center; } }
 .ios-fenetre .cat-intro { margin-block-end: 18px; }
 .cat-note { padding: 4px 16px 12px; margin: 0; overflow-wrap: anywhere; }
 .ios-fenetre .cat-ligne .ios-valeur, .ios-fenetre .cat-info .ios-valeur { white-space: normal; overflow-wrap: anywhere; text-align: end; max-width: 44%; }

@@ -21,8 +21,9 @@ import { reglagesEcheances } from './echeances-reglages.js';
 import { reglagesNotifications, titreNotification } from './notifications-reglages.js';
 import { ouvrirHistoriqueDepuisReglages } from './navigation-notifications.js';
 import { entreesReglages } from '/app/entrees-reglages.js';
-import { creerCatalogue, PREFIXE_FICHE, filtrerCatalogue } from './catalogue-apps.js';
+import { creerCatalogue, PREFIXE_FICHE } from './catalogue-apps.js';
 import { sectionConteneurs } from './reglages-conteneurs.js';
+import { sectionApps } from './reglages-apps.js';
 
 const PARENTS = { motdepasse: 'securite', coffre: 'securite', sessions: 'securite', credits: 'general', mentions: 'general', echeances: 'securite', airvpn: 'securite', pages: 'accueil' };
 const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparence: 'Apparence',
@@ -160,7 +161,7 @@ export function creerFenetre(ctx) {
   const detailActivite = new Map();
   let informations, informationsLegales, commandes, fondFerme = false;
   const recherches = { conteneurs: '', appareils: '' };
-  let rechercheApps = '', conteneurOuvert = null;
+  let rechercheApps = '', conteneurOuvert = null, basculeApp = null;
   let attenteConteneur = null, revenirAppDepuisNotification = null;
   let diagnostic, etatsDocker, resumeDocker;
   let focusNotificationsApp = false;
@@ -207,8 +208,13 @@ export function creerFenetre(ctx) {
     rafraichir: () => {
       const depuisFiche = racine.querySelector('.cat-hero');
       const focus = depuisFiche && (racine.contains(document.activeElement) || document.activeElement === document.body);
+      // Depuis la liste, le focus revient à l’interrupteur de l’app basculée (ou à son nom pendant l’opération).
+      const bascule = !depuisFiche && basculeApp;
       afficher();
       if (focus) (racine.querySelector('.cat-hero .cat-bouton') ?? racine.querySelector('.cat-statut'))?.focus({ preventScroll: true });
+      else if (bascule) (racine.querySelector(`[data-bascule="${CSS.escape(bascule)}"]`)
+        ?? racine.querySelector(`[data-destination="app-${CSS.escape(bascule)}"]`)
+        ?? racine.querySelector('[data-destination="recherche-catalogue"]'))?.focus({ preventScroll: true });
     },
     ouvrirPlacement: (id) => { retourFiche = id; appCourante = id; afficherSousPage(); },
     fermerReglages: () => fermer(false),
@@ -1067,69 +1073,22 @@ export function creerFenetre(ctx) {
         const entete = el('section', { classe: 'ios-hero ios-hero-conteneur', 'aria-label': 'App' },
           a.icone ? imageIconeApp(a.icone, { classe: 'ios-pict photo' }, { id }) : pictogramme('grille', 'gris'),
           el('h3', { texte: a.label }), el('p', { texte: etat.libelle }));
-        return [entete, groupe(`Autoriser ${a.label} à accéder à :`, [notification,
-          placement('Placer sur la page actuelle', 'page', 'grille', 'bleu', etat.page, ctx.placerApp),
-          placement('Placer dans le Dock', 'dock', 'dock', 'violet', etat.dock, ctx.placerAppDock),
+        return [entete, groupe('Sur l’écran d’accueil', [notification,
+          placement('Sur la page actuelle', 'page', 'grille', 'bleu', etat.page, ctx.placerApp),
+          placement('Dans le Dock', 'dock', 'dock', 'violet', etat.dock, ctx.placerAppDock),
         ]), ...(surEcran ? [groupe(null, [ligne({ titre: 'Retirer de l’écran', rouge: true, onclick: () =>
           confirmerRetrait(a.label, 'L’app reste disponible dans la bibliothèque.', () => {
             placer(ctx.retirerApp, 'page');
           }) })])] : []), statut];
       }
 
-      const zone = el('div', { classe: 'ios-apps-resultats' });
-      const resultats = el('p', { classe: 'ios-visuellement-cache', role: 'status' });
-      const ouvrirFiche = (cle, destination) => { retourCatalogue = destination; appCourante = cle; afficherSousPage(); };
-      const champ = rechercheDetail('Rechercher dans les apps', rechercheApps, (valeur) => {
-        rechercheApps = valeur;
-        dessiner();
-      }, zone);
-      champ.querySelector('input').dataset.destination = 'recherche-catalogue';
-      function dessiner() {
-        const apps = catalogue.apps();
-        const idsModules = new Set(apps.map((a) => a.id));
-        const etat = catalogue.etat();
-        const entrees = etat === 'ok'
-          ? filtrerCatalogue(apps, { vue: 'installees', recherche: rechercheApps }).toSorted((a, b) => a.nom.localeCompare(b.nom, 'fr')) : [];
-        const raccourcis = Object.entries(m.apps).filter(([id, a]) =>
-          !idsModules.has(id) && !idsModules.has(a.systeme)
-          && correspondRecherche(rechercheApps, a.label, emplacementApp(m, id, ctx.pageActuelle()).libelle));
-        const total = entrees.length + raccourcis.length;
-        const rechercheActive = Boolean(rechercheApps.trim());
-        resultats.textContent = rechercheActive && etat === 'ok' ? `${total} résultat${total === 1 ? '' : 's'}` : '';
-        const focusAvant = zone.contains(document.activeElement) ? document.activeElement.dataset.destination : null;
-        const contenu = etat === 'ok'
-          ? entrees.map((a) => catalogue.ligneApp(a, ouvrirFiche))
-          : etat === 'erreur'
-            ? [ligne({ titre: 'Catalogue indisponible', sousTitre: 'Réessayer', destination: 'actualiser-apps', onclick: charger })]
-            : [el('p', { classe: 'ios-pied', role: 'status', texte: etat === 'session'
-              ? 'Une session administrateur est nécessaire pour gérer les apps.'
-              : 'Chargement des apps installées…' })];
-        const groupes = [
-          groupe('Apps installées', contenu.length ? contenu : [el('p', { classe: 'ios-pied',
-            texte: rechercheActive && !total ? 'Aucun résultat.' : 'Aucune app installée correspondante.' })]),
-          raccourcis.length ? groupe('Services et raccourcis',
-            raccourcis.toSorted(([, a], [, b]) => a.label.localeCompare(b.label, 'fr')).map(([id, a]) =>
-              ligne({ icone: a.icone ? imageIconeApp(a.icone, { classe: 'ios-pict photo' }, { id }) : null,
-                pict: 'grille', couleur: 'gris', titre: a.label, sousTitre: emplacementApp(m, id, ctx.pageActuelle()).libelle,
-                destination: 'app-' + id, chevron: true, onclick: () => ouvrirFiche(id, 'app-' + id) }))) : null];
-        zone.replaceChildren(...groupes.filter(Boolean));
-        if (focusAvant) (zone.querySelector(`[data-destination="${CSS.escape(focusAvant)}"]`)
-          ?? champ.querySelector('input')).focus({ preventScroll: true });
-      }
-      async function charger() {
-        const attente = catalogue.charger();
-        dessiner();
-        await attente;
-        if (zone.isConnected) dessiner();
-      }
-      dessiner();
-      if (catalogue.etat() === 'attente') void charger();
       const versAppStore = moduleDisponible('appstore') ? groupe(null, [ligne({ icone: catalogue.icone({ id: 'appstore', categorie: 'Utilitaires' }),
         titre: 'Ouvrir l’App Store', chevron: true, destination: 'ouvrir-appstore',
         onclick: async () => { await fermer(false); dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'appstore' } })); } })]) : null;
-      return [el('div', { classe: 'ios-gestion-apps' },
-        el('div', { classe: 'ios-apps-outils' }, champ, versAppStore, resultats), zone)];
-
+      return sectionApps({ ctx, catalogue, ligne, racine, rechercheDetail, versAppStore,
+        recherche: (v) => (v === undefined ? rechercheApps : (rechercheApps = v)),
+        bascule: (id) => (id === undefined ? basculeApp : (basculeApp = id)),
+        ouvrirFiche: (cle, destination) => { retourCatalogue = destination; appCourante = cle; basculeApp = null; afficherSousPage(); } });
     },
     appareils() { return this.conteneurs('appareils'); },
     // Une même page pour les deux listes : seuls les conteneurs portent les propositions Docker, seuls les appareils la détection réseau.
@@ -1455,7 +1414,7 @@ export function creerFenetre(ctx) {
     if (Object.hasOwn(recherches, id)) diagnostic = etatsDocker = resumeDocker = null;
     revenirAppDepuisNotification = null;
     focusNotificationsApp = false;
-    courante = id; notificationCourante = notificationParente = null; appCourante = retourFiche = null; conteneurOuvert = null; detailOuvert = true; animerDetail = true; afficher();
+    courante = id; notificationCourante = notificationParente = null; appCourante = retourFiche = basculeApp = null; conteneurOuvert = null; detailOuvert = true; animerDetail = true; afficher();
     racine.querySelector('.ios-titre-barre, .informations-titre-barre')?.focus({ preventScroll: true });
   }
   function retour() {
