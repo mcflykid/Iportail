@@ -1,6 +1,23 @@
 # Issue #80 · Désactiver l’injection RUM de Cloudflare
 
-## Choix retenu
+## Décision du 8 décembre 2026 : garder JavaScript Detections
+
+**Symptôme.** Derrière le tunnel Cloudflare, la console affiche à chaque page des erreurs « Executing inline script violates the following Content Security Policy directive 'script-src 'self'' ». L’empreinte `sha256-…` proposée change à chaque chargement. Le DOM ne contient alors que `/app/main.js` et un script en ligne sans attribut qui crée une iframe et charge `/cdn-cgi/challenge-platform/…` : c’est l’injection de **JavaScript Detections**, activée d’office avec Bot Fight Mode. Le portail ne livre aucun script en ligne (`test/csp-sans-script-en-ligne.test.js`).
+
+**Décision.** Le propriétaire garde la protection de Cloudflare. Le portail laisse donc fonctionner ce script sans affaiblir sa CSP, par le nonce décrit plus bas. On ne coupe ni JavaScript Detections ni Bot Fight Mode, et on n’autorise pas d’empreinte : elle change à chaque page.
+
+**Ce que dit Cloudflare** ([JavaScript Detections et CSP](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/javascript-detections/#if-you-have-a-content-security-policy-csp)) : Cloudflare lit le nonce dans l’**en-tête** CSP de la réponse et l’ajoute aux scripts qu’il injecte (pas de nonce par balise `<meta>`). Tout ce qui se trouve sous `/cdn-cgi/challenge-platform/` doit être autorisé : `script-src 'self'` et `connect-src 'self'` le couvrent déjà, car le chemin est sur la même origine. `unsafe-inline` est déconseillé. Un en-tête `Cache-Control: no-transform` empêcherait l’injection.
+
+**Ce que fait déjà le portail** (testé par `test/csp-cloudflare.test.js`) quand `CLOUDFLARE_JSD_HOST` vaut le nom d’hôte reçu de Cloudflare :
+
+- un nonce de 16 octets aléatoires, différent à chaque réponse, ajouté à `script-src 'self' 'nonce-…'` ;
+- uniquement sur les pages HTML servies pour cet hôte, jamais sur les scripts, les feuilles de style ni l’API ;
+- ces pages sortent en `private, no-store`, sans ETag ni réponse 304, pour qu’aucun nonce ne soit resservi depuis un cache ;
+- la CSP garde `default-src 'none'`, sans `unsafe-inline`, sans `strict-dynamic` et sans hôte extérieur.
+
+**Activation sur une instance** (décision de déploiement, hors du dépôt) : ajouter dans `iportail.env` la ligne `CLOUDFLARE_JSD_HOST=portail.example.test`, en remplaçant l’exemple par le nom exact de l’adresse publique, sans `https://` ni port, puis recréer le conteneur. Contrôles : la console ne montre plus de blocage CSP, le script en ligne porte l’attribut `nonce`, deux chargements donnent deux nonces différents, et les requêtes vers `/cdn-cgi/challenge-platform/` répondent sans erreur. Si une erreur `frame-src` apparaissait pour l’iframe du script, la signaler avant tout réglage : l’iframe vide de Cloudflare n’en a pas besoin d’après les essais ci-dessous.
+
+## Choix retenu (avant la décision du 8 décembre 2026)
 
 Sur l’hôte iPortail, désactiver l’injection automatique de **Web Analytics (RUM)** avec une seule règle Cloudflare. Dans **Rules → Configuration Rules**, choisir **Hostname equals** et activer le réglage **Disable Real User Monitoring (RUM)**. Exemple avec un hôte fictif, à remplacer uniquement dans la configuration locale. Cette règle prend le dessus sur les règles Web Analytics. Dans **Manage site → Advanced options**, les règles Web Analytics proposent aussi un ciblage par hôte et chemin pour les sites proxifiés. La Configuration Rule suffit et protège la portée de l’exclusion même si une règle Analytics autorise une zone entière. [Paramètres Configuration Rules](https://developers.cloudflare.com/rules/configuration-rules/settings/#disable-real-user-monitoring-rum) · [Règles Web Analytics](https://developers.cloudflare.com/web-analytics/configuration-options/rules/)
 
