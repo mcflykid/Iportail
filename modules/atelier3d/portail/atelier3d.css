@@ -966,7 +966,8 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 
 /* ── Barre d’app commune et rubriques en contrôle segmenté (#438, étape 3) ──
    Comme le Calendrier : pilules au centre de la barre, segment actif sur la teinte de sélection.
-   Une seule ligne en toutes circonstances ; sur une fenêtre étroite, le groupe défile horizontalement. */
+   Une seule ligne en toutes circonstances ; sur une fenêtre étroite, le groupe défile horizontalement.
+   Le verre et son reflet viennent de la classe commune .verre-reflet (verre-reflets.css), posée par atelier3d.js. */
 .atelier3d-fenetre > .atelier3d-entete.barre-app { inline-size: auto; margin: 0; }
 .atelier3d-segments {
   display: flex;
@@ -977,14 +978,6 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   overflow-x: auto;
   scrollbar-width: none;
   border-radius: var(--rayon-pilule);
-}
-/* Verre d’iPadOS 26 des commandes et de la navigation : jetons du socle, aplat opaque sans flou ou en transparence
-   réduite (jetons.css). Une seule classe, à remplacer par celle du jeu de verre commun quand il existera. */
-.atelier3d-verre {
-  background: var(--commande-verre);
-  -webkit-backdrop-filter: var(--verre-commande);
-  backdrop-filter: var(--verre-commande);
-  box-shadow: inset 0 0 0 .5px var(--ios-filet, GrayText);
 }
 .atelier3d-segments::-webkit-scrollbar { display: none; }
 .atelier3d-fenetre .atelier3d-segments > button {

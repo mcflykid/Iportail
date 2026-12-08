@@ -378,7 +378,7 @@ export function ouvrirApp({ source, autorise }) {
   // Barre d’app commune (#431), variante à contrôle segmenté comme le Calendrier : les rubriques au centre, toujours
   // sur une ligne ; « Atelier 3D » reste le nom de la fenêtre pour les lecteurs d’écran.
   const titre = el('h1', { id: 'atelier3d-titre', classe: 'sr-only', texte: 'Atelier 3D' });
-  const segments = el('div', { classe: 'atelier3d-segments atelier3d-verre', role: 'group', 'aria-label': 'Rubriques de l’Atelier 3D' },
+  const segments = el('div', { classe: 'atelier3d-segments verre-reflet', role: 'group', 'aria-label': 'Rubriques de l’Atelier 3D' },
     retourSuivi, boutonFichiers, boutonHistorique, boutonEntretien, boutonParc, boutonReglages);
   // Une réponse marquée « demonstration » vient d’un jeu de données fictives : la barre le dit en permanence.
   const pastilleDemo = el('span', { classe: 'atelier3d-demonstration', role: 'note', hidden: true, texte: 'Démonstration',
