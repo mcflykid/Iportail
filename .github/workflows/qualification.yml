@@ -54,7 +54,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Vérifier le Compose distribué et ses seize combinaisons
+      - name: Vérifier le Compose distribué et chaque combinaison d’options
         run: |
           dossier="$RUNNER_TEMP/compose-release"
           ref="ghcr.io/exemple/iportail"

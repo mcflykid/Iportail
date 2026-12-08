@@ -26,6 +26,9 @@ const fichiers = {
   'test/plans-fictifs.test.js': "export const hotes = ['10.20.30.2', '192.168.99.7', '10.0.0.3', '192.168.1.4'];\n",
   'server/adresse-documentaire.js': "export const cible = '192.0.2.12';\n",
   'server/exemple.js': "export const cible = '10.99.1.5';\n",
+  // Option Compose publiée : même un plan fictif listé y est signalé ; l’exemple « 192.168.X.0/24 » ne l’est pas.
+  'deploiement/options/compose.homekit.yaml': 'networks:\n  homekit:\n    ipam:\n      config:\n        - subnet: 192.168.X.0/24\n'
+    + 'services:\n  portail:\n    networks:\n      homekit:\n        ipv4_address: 192.168.42.60\n',
   'modules/exemple/tests/url.test.js': [
     "const refusee = 'https://compte@box.example.test/';",
     `const contact = 'personne${AROBASE}exemple.fr';`,
@@ -54,6 +57,7 @@ test('le contrôle de publication protège le plan hors liste partout et ne tol�
     'adresse du réseau local · 3', // modules/exemple/tests/plan.test.js : passerelle du plan hors liste
     'adresse du réseau local · 4', // modules/exemple/tests/plan.test.js : plan privé non listé
     'adresse du réseau local · 1', // server/exemple.js : adresse privée hors tests
+    'adresse du réseau local · 10', // deploiement/options/compose.homekit.yaml : adresse fixée dans une option publiée
     'adresse du réseau local · 1', // test/plan-non-liste.test.js : plan hors liste, même sous test/
   ].sort());
   // Le constat ne révèle jamais la valeur ni le fichier.

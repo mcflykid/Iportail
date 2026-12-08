@@ -19,11 +19,12 @@ Ce fichier démarre un seul conteneur (volume de données, port local 8081, [lec
 | `compose.reseau-media.yaml` | Option [réseau Docker existant](#réinstaller-avec-un-réseau-média-existant). |
 | `compose.supervision-hote.yaml` | Option [mesures de l’hôte Linux](#lire-les-mesures-de-lhôte-linux). |
 | `compose.fichiers.yaml` | Option [dossier partagé de Fichiers](#raccorder-le-dossier-de-lapp-fichiers). |
+| `compose.homekit.yaml` | Option [caméras dans Apple Maison](apple-maison.md#réseau-macvlan) : adresse propre sur le réseau de la maison (macvlan). |
 
 Pour tout télécharger d’un coup depuis la dernière version stable (remplacez `latest/download` par `download/vX.Y.Z` pour une version précise) :
 
 ```sh
-for f in compose.yaml compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.fichiers.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
+for f in compose.yaml compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.fichiers.yaml compose.homekit.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
 cp iportail.env.exemple .env
 ```
 

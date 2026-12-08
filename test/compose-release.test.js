@@ -13,7 +13,7 @@ const digest = 'sha256:' + 'a'.repeat(64);
 
 const sauterCompose = composePresent || process.env.IPORTAIL_EXIGER_COMPOSE === '1' ? false : 'Docker Compose requis.';
 
-const FICHIERS_RELEASE = ['compose.domaine.yaml', 'compose.fichiers.yaml', 'compose.reseau-media.yaml',
+const FICHIERS_RELEASE = ['compose.domaine.yaml', 'compose.fichiers.yaml', 'compose.homekit.yaml', 'compose.reseau-media.yaml',
   'compose.supervision-hote.yaml', 'compose.yaml', 'iportail.env.exemple'];
 // Chaque option s’active par une variable du .env, qui ajoute son fichier complémentaire à COMPOSE_FILE.
 const OPTIONS = [
@@ -21,6 +21,8 @@ const OPTIONS = [
   ['IPORTAIL_RESEAU_MEDIA', 'reseau-recette', 'compose.reseau-media.yaml'],
   ['IPORTAIL_MESURES_HOTE', '1', 'compose.supervision-hote.yaml'],
   ['IPORTAIL_DOSSIER_FICHIERS', '/srv/partage-fictif', 'compose.fichiers.yaml'],
+  // HomeKit exige aussi le réseau de la maison : variables complémentaires renseignées avec l’option.
+  ['IPORTAIL_HOMEKIT_ADRESSE', '192.168.42.60', 'compose.homekit.yaml', { IPORTAIL_HOMEKIT_SOUS_RESEAU: '192.168.42.0/24' }],
 ];
 
 async function produireLot(t) {
@@ -134,11 +136,12 @@ test('chaque combinaison d’options du .env donne la configuration du dépôt',
   for (let masque = 0; masque < 1 << OPTIONS.length; masque++) {
     const choix = OPTIONS.filter((_, indice) => masque & (1 << indice));
     let env = modele;
-    for (const [variable, valeur] of choix) env = env.replace(new RegExp(`^${variable}=$`, 'm'), `${variable}=${valeur}`);
+    const renseignees = choix.flatMap(([variable, valeur, , autres = {}]) => [[variable, valeur], ...Object.entries(autres)]);
+    for (const [variable, valeur] of renseignees) env = env.replace(new RegExp(`^${variable}=$`, 'm'), `${variable}=${valeur}`);
     await writeFile(join(dossier, '.env'), env);
     // Parcours du README : aucune option en ligne de commande, le .env choisit les fichiers.
     const actuel = config([], {}, dossier);
-    const variables = Object.fromEntries(choix.map(([variable, valeur]) => [variable, valeur]));
+    const variables = Object.fromEntries(renseignees);
     const attendu = config(['compose.yaml', ...choix.map(([, , fichier]) => 'deploiement/options/' + fichier)], variables, racine);
     attendu.services.portail.image = image + '@' + digest;
     for (const c of [actuel, attendu]) delete c.services.portail.env_file;
@@ -189,4 +192,21 @@ test('le modèle sélectionne le fragment Fichiers seulement quand un dossier es
   assert.equal(montage(absent, '/fichiers').source, cheminAbsent);
   assert.equal(montage(absent, '/fichiers').bind?.create_host_path ?? false, false);
   await assert.rejects(access(cheminAbsent));
+});
+
+test('l’option HomeKit donne au portail une adresse propre sans gw_priority ni adresse réelle', async () => {
+  const texte = await readFile(new URL('deploiement/options/compose.homekit.yaml', racine), 'utf8');
+  assert.match(texte, /^  homekit:\n    driver: macvlan$/m);
+  assert.match(texte, /^      parent: \$\{IPORTAIL_HOMEKIT_INTERFACE:-eth0\}$/m);
+  assert.match(texte, /^        - subnet: \$\{IPORTAIL_HOMEKIT_SOUS_RESEAU:\?[^}]+\}$/m);
+  assert.match(texte, /^      HOMEKIT_ADRESSE: \$\{IPORTAIL_HOMEKIT_ADRESSE:\?[^}]+\}$/m);
+  assert.match(texte, /^        ipv4_address: \$\{IPORTAIL_HOMEKIT_ADRESSE:\?[^}]+\}$/m);
+  assert.match(texte, /^      HOMEKIT_PORT: \$\{IPORTAIL_HOMEKIT_PORT:-51826\}$/m);
+  assert.match(texte, /^      HOMEKIT_PORT_SRTP: \$\{IPORTAIL_HOMEKIT_PORT_SRTP:-51827\}$/m);
+  // La route par défaut reste sur le réseau Docker habituel.
+  assert.match(texte, /^    networks:\n      default: \{\}\n      homekit:$/m);
+  assert.doesNotMatch(texte.replace(/^\s*#.*$/gm, ''), /gw_priority/);
+  // Aucune adresse ni interface réelle dans le fichier publié, et aucun service ajouté.
+  assert.doesNotMatch(texte, /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/);
+  assert.deepEqual([...texte.matchAll(/^  ([a-z][a-z0-9-]*):$/gm)].map(([, nom]) => nom), ['portail', 'homekit']);
 });

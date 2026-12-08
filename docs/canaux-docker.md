@@ -118,6 +118,7 @@ L’utilisateur n’a besoin que de `compose.yaml`, à la racine : c’est le bl
 | `compose.yaml` | Installation : le conteneur Iportail, lecture de Docker comprise, image publiée de la version. | `docker compose up -d` |
 | `deploiement/options/compose.domaine.yaml` | HTTPS sur un nom de domaine (`IPORTAIL_DOMAINE`). | Variable du `.env` (release) |
 | `deploiement/options/compose.fichiers.yaml` | Dossier partagé de l’app Fichiers (`IPORTAIL_DOSSIER_FICHIERS`). | Variable du `.env` (release) |
+| `deploiement/options/compose.homekit.yaml` | Adresse propre sur le réseau de la maison (macvlan) pour Apple Maison (`IPORTAIL_HOMEKIT_ADRESSE`). | Variable du `.env` (release) |
 | `deploiement/options/compose.reseau-media.yaml` | Rejoint un réseau Docker existant (`IPORTAIL_RESEAU_MEDIA`). | Variable du `.env` (release) |
 | `deploiement/options/compose.supervision-hote.yaml` | Mesures d’un hôte Linux, en lecture seule (`IPORTAIL_MESURES_HOTE`). | Variable du `.env` (release) |
 | `deploiement/developpement/construction.yaml` | Construit l’image depuis le clone. | `-f compose.yaml -f deploiement/developpement/construction.yaml up -d --build` |

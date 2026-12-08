@@ -12,35 +12,22 @@ La fonction est **désactivée par défaut**. Elle n’existe qu’en rôle priv
 
 ## Réseau macvlan
 
-Le `compose.yaml` livré n’active pas ce réseau. Ajoutez le bloc ci-dessous à votre propre `compose.yaml`, dans le service `portail` existant et à la racine du fichier. Si vous avez déjà une section `networks:` (par exemple pour l’option médias), fusionnez les entrées au lieu de les dupliquer.
+Le réseau s’active comme les autres options, sans modifier `compose.yaml` : le fichier `compose.homekit.yaml`, joint à chaque version (`deploiement/options/compose.homekit.yaml` dans le dépôt), le déclare. Téléchargez-le à côté de `compose.yaml` (voir [Options](../README.md#options)), puis renseignez dans `.env` :
 
-Exemple avec des valeurs fictives, où `X` est à remplacer par le troisième nombre de votre réseau : réseau de la maison `192.168.X.0/24`, interface de l’hôte `eth0`, adresse réservée `192.168.X.60` (choisissez une adresse hors de la plage DHCP de la box).
+| Variable | Rôle | Exemple fictif |
+| --- | --- | --- |
+| `IPORTAIL_HOMEKIT_ADRESSE` | Adresse libre réservée au pont, hors de la plage DHCP de la box. L’option s’active quand elle est renseignée. | `192.168.X.60` |
+| `IPORTAIL_HOMEKIT_SOUS_RESEAU` | Réseau de la maison qui contient cette adresse. | `192.168.X.0/24` |
+| `IPORTAIL_HOMEKIT_INTERFACE` | Interface de l’hôte qui porte ce réseau (`eth0` si vide). | `eth0` |
 
-```yaml
-services:
-  portail:
-    environment:
-      HOMEKIT_ADRESSE: 192.168.X.60
-    networks:
-      default: {}
-      homekit:
-        ipv4_address: 192.168.X.60
-
-networks:
-  homekit:
-    driver: macvlan
-    driver_opts:
-      parent: eth0
-    ipam:
-      config:
-        - subnet: 192.168.X.0/24
-```
+`X` est à remplacer par le troisième nombre de votre réseau. Relancez ensuite `docker compose up -d`. Le fichier n’utilise pas `gw_priority`, que Synology Container Manager ne connaît pas.
 
 - Le réseau `default` reste listé : la route par défaut du conteneur doit rester sur le réseau Docker habituel. Avec macvlan, l’hôte et le conteneur ne se joignent pas par l’adresse macvlan. Si la route par défaut passait par `homekit`, le portail ne joindrait plus le NAS lui-même. Au démarrage du pont, Iportail vérifie `/proc/net/route` et signale ce cas dans le journal et dans l’app.
-- Sur Synology, l’interface parente est celle qui porte l’adresse du NAS, par exemple `eth0` ou `bond0` pour un lien agrégé.
+- **Trouver l’interface.** C’est celle qui porte l’adresse de l’hôte sur le réseau de la maison. Sur l’hôte, en SSH, `ip route show default` affiche son nom après `dev`. `ip -br link` liste toutes les interfaces. Sur Synology, ce n’est souvent pas `eth0` : avec Open vSwitch (activé notamment par Virtual Machine Manager) ou une agrégation de liens, l’interface est plutôt `ovs_eth0`, `bond0` ou `ovs_bond0`. Renseignez alors `IPORTAIL_HOMEKIT_INTERFACE`.
+- **L’hôte ne joint pas l’adresse macvlan, c’est normal.** Depuis l’hôte lui-même (le NAS), un `ping` ou une connexion vers `IPORTAIL_HOMEKIT_ADRESSE` échoue : macvlan sépare volontairement l’hôte de cette adresse. Vérifiez depuis un autre appareil du réseau, par exemple l’iPhone ou le Mac, qui la joignent normalement.
 - Sous Docker Desktop (Mac, Windows), macvlan ne donne pas accès au réseau de la maison : la fonction n’y est pas utilisable.
 
-Variables facultatives : `HOMEKIT_PORT` (port HomeKit TCP, `51826` par défaut) et `HOMEKIT_PORT_SRTP` (port vidéo UDP, `51827` par défaut).
+Variables facultatives dans `.env` : `IPORTAIL_HOMEKIT_PORT` (port HomeKit TCP, `51826` par défaut) et `IPORTAIL_HOMEKIT_PORT_SRTP` (port vidéo UDP, `51827` par défaut), transmises au portail sous les noms `HOMEKIT_PORT` et `HOMEKIT_PORT_SRTP`.
 
 ## Ajouter la caméra
 
