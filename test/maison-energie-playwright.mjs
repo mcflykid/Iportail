@@ -38,14 +38,11 @@ async function verifierFermeture(page, moteur, tactile) {
     icone.addEventListener('click', () => void ouvrirMaison({ exemple: true, source: icone }));
     document.querySelector('#ecran').append(icone);
   });
-  await page.evaluate(() => addEventListener('pointerup', () => { window.__dernierToucher = performance.now(); }, true));
   const icone = page.getByRole('button', { name: 'Ouvrir Maison' });
   const ouvrir = async (mode) => {
     await page.evaluate((choix) => localStorage.setItem('nexus-ouverture-apps', choix), mode);
     // Après le balayage envoyé par CDP, le défilement inertiel peut durer : un toucher pendant ce temps l'interrompt sans clic.
     // On attend donc que les positions de défilement restent identiques pendant deux images consécutives, puis on touche une fois.
-    // Un toucher qui suit de près un autre peut aussi être pris pour la suite d'un double toucher (pas de clic) : délai minimal de 600 ms.
-    await page.waitForFunction(() => performance.now() - (window.__dernierToucher ?? -1e9) > 600);
     await page.waitForFunction(() => new Promise((resolve) => {
       const positions = () => [document.scrollingElement, document.querySelector('#ecran')].map((n) => (n ? n.scrollTop + ',' + n.scrollLeft : ''));
       let precedent = positions().join(), stables = 0;
@@ -57,7 +54,10 @@ async function verifierFermeture(page, moteur, tactile) {
       };
       requestAnimationFrame(image);
     }));
+    // Constaté en CI Linux (Chromium) : le premier toucher qui suit le balayage CDP ne produit aucun clic, même après la fin du
+    // défilement et un délai de 600 ms testé (2 clics reçus pour 3 touchers) ; le second aboutit. On retouche donc une fois.
     await (tactile ? icone.tap() : icone.click());
+    if (!(await maison.waitFor({ timeout: 2000 }).then(() => true, () => false))) await (tactile ? icone.tap() : icone.click());
     await maison.waitFor();
     assert.equal(await maison.locator('.maison-fermer').count(), 0);
   };
