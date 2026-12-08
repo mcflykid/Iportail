@@ -78,6 +78,7 @@ export const MOTIFS_MAJ = Object.freeze({
   reference: 'référence d’image illisible',
   registre: 'registre non pris en charge',
   'liste-images': 'liste des images refusée par le proxy Docker',
+  'proxy-perime': 'liste des images sans empreinte, proxy de lecture Docker probablement périmé',
   'sans-empreinte': 'image locale sans empreinte de registre',
   quota: 'quota du registre atteint',
   acces: 'accès refusé par le registre',
@@ -219,7 +220,7 @@ export function creerVerificateurImages({ transport, plateforme = plateformeHote
     if (!ref) return inconnu('reference');
     if (ref.digest) return { etat: 'epinglee', duree: DUREES.resultat };
     if (!ref.supporte) return inconnu('registre');
-    if (entree.repoDigests === null) return inconnu('liste-images', DUREES.incident);
+    if (entree.repoDigests === null) return inconnu(entree.liste === 'sans-empreintes' ? 'proxy-perime' : 'liste-images', DUREES.incident);
     const locales = empreintesLocales(ref, entree.repoDigests);
     if (!locales.length) return inconnu('sans-empreinte');
     const reste = (blocages.get(ref.registre) ?? 0) - maintenant();
@@ -233,7 +234,7 @@ export function creerVerificateurImages({ transport, plateforme = plateformeHote
     }
   }
 
-  const cleEntree = (e) => JSON.stringify([e.reference, e.repoDigests === null ? null : e.repoDigests ?? []]);
+  const cleEntree = (e) => JSON.stringify([e.reference, e.repoDigests === null ? null : e.repoDigests ?? [], e.liste ?? null]);
 
   async function parcourir(aVerifier) {
     const file = [...aVerifier];

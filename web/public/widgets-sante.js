@@ -39,6 +39,7 @@ export const libelleMaj = (c) => Object.hasOwn(MAJ, c?.maj) ? MAJ[c.maj] : null;
 const MOTIFS_MAJ = {
   reference: 'référence d’image illisible', registre: 'registre non pris en charge',
   'liste-images': 'liste des images refusée par le proxy Docker (autorisez la lecture des images, IMAGES=1)',
+  'proxy-perime': 'empreintes absentes : le conteneur du proxy de lecture Docker doit utiliser la même image que le portail',
   'sans-empreinte': 'image locale sans empreinte de registre (construite sur place ?)', quota: 'quota du registre atteint, nouvel essai plus tard',
   acces: 'accès refusé par le registre (registre privé ?)', introuvable: 'tag absent du registre',
   reponse: 'réponse du registre inexploitable', injoignable: 'registre injoignable depuis le serveur',

@@ -1198,9 +1198,10 @@ function conteneursSante(w, it) {
         const age = 'Âge : ' + ageConteneur(c.age);
         const redemarrages = 'Redémarrages : ' + (c.redemarrages ?? 'inconnue');
         const textesMaj = libelleMaj(c) && 'Image : ' + libelleMaj(c).toLowerCase();
+        const raison = raisonMaj(c);
         const infos = detaille ? el('span', { classe: 'sante-infos' },
           el('small', { texte: age, title: age }), el('small', { texte: redemarrages, title: redemarrages }),
-          textesMaj ? el('small', { texte: textesMaj, title: textesMaj + (raisonMaj(c) ? ' : ' + raisonMaj(c) : '') }) : null) : null;
+          textesMaj ? el('small', { texte: textesMaj, title: textesMaj + (raison ? ' : ' + raison : '') }) : null) : null;
         liste.append(el('li', { classe: 'sante-tuile' }, el('span', { classe: 'sante-ligne' }, ligne), infos));
       }
       const defilement = contenu.firstElementChild?.scrollTop;

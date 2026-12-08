@@ -1187,16 +1187,16 @@ export function creerFenetre(ctx) {
           }
         })))] : []));
       }
-      // Sans lecture de Docker (le serveur répond alors par la démonstration), dire l’étape manquante avec un lien vers le guide.
+      // Sans lecture de Docker (démonstration) ou avec un proxy de lecture resté sur une autre image (#741) : l’étape manquante et le guide.
       const docker = el('div');
       if (estDocker) (etatsDocker ??= api('prive/conteneurs')).then((r) => {
-        if (!r.ok || r.donnees?.demo !== true || !docker.isConnected) return;
-        docker.replaceChildren(groupe('Docker', [el('a', { classe: 'ios-ligne avec-icone lien-guide-docker', href: GUIDE_LECTURE_DOCKER, target: '_blank',
-          rel: 'noopener noreferrer', 'aria-label': 'Lecture de Docker non configurée. Voir le guide (nouvel onglet)' },
+        const titre = !r.ok || !docker.isConnected ? null : r.donnees?.demo === true ? 'Lecture de Docker non configurée' : r.donnees?.proxyPerime === true ? 'Proxy de lecture Docker à mettre à jour' : null;
+        if (titre) docker.replaceChildren(groupe('Docker', [el('a', { classe: 'ios-ligne avec-icone lien-guide-docker', href: GUIDE_LECTURE_DOCKER, target: '_blank',
+          rel: 'noopener noreferrer', 'aria-label': titre + '. Voir le guide (nouvel onglet)' },
         pictogramme('dock', 'gris'), el('span', { classe: 'ios-texte' },
-          el('span', { classe: 'ios-titre', texte: 'Lecture de Docker non configurée' })),
+          el('span', { classe: 'ios-titre', texte: titre })),
         el('span', { classe: 'ios-valeur', texte: 'Voir le guide' }))],
-        'La lecture passe par un conteneur séparé : Iportail ne reçoit jamais l’accès complet à Docker.'));
+        r.donnees.demo ? 'La lecture passe par un conteneur séparé : Iportail ne reçoit jamais l’accès complet à Docker.' : 'Le conteneur du proxy de lecture doit utiliser la même image que le portail.'));
       });
       if (!estDocker && sectionsPriveesVisibles()) api('prive/appareils-detectes').then(r => {
         if (!r.ok || !materiels.isConnected) return;

@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { request } from 'node:http';
 import { isAbsolute, normalize } from 'node:path';
-import { ENTETE_PROXY_DOCKER, projeterLectureDocker } from '../../docker-proxy.js';
+import { ENTETE_CONSTRUCTION_PROXY, ENTETE_PROXY_DOCKER, construction, projeterLectureDocker } from '../../docker-proxy.js';
 import { LIMITE_JSON, lireCorps } from './http.js';
 import { creerVerificateurImages } from './maj-images.js';
 
@@ -75,6 +75,11 @@ function requeteSocket(options, traiter) {
   });
 }
 
+// Construction annoncée par le dernier proxy de lecture interrogé (null : pas encore lu, ou proxy partagé sans en-tête).
+let constructionProxy = null;
+// Vrai quand le proxy de lecture ne tourne pas sur la même image que le portail (en-tête absent : proxy antérieur au contrôle).
+export const proxyDockerPerime = (attendue = construction()) => constructionProxy !== null && constructionProxy !== attendue;
+
 function lireSocket(options, partage = false, projeter = projeterLectureDocker) {
   return requeteSocket({ ...options, headers: { accept: 'application/json' } }, async reponse => {
     const type = reponse.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
@@ -82,6 +87,7 @@ function lireSocket(options, partage = false, projeter = projeterLectureDocker) 
         || type !== 'application/json' || Number(reponse.headers['content-length']) > LIMITE_JSON) {
       throw Object.assign(new Error('Réponse Docker refusée'), { statutHttp: reponse.statusCode });
     }
+    if (!partage) constructionProxy = String(reponse.headers[ENTETE_CONSTRUCTION_PROXY] ?? 'ancienne').slice(0, 40);
     const donnees = JSON.parse(await lireCorps(reponse, LIMITE_JSON));
     return partage ? projeter(options.path, donnees) : donnees;
   });
@@ -318,7 +324,7 @@ export function creerConteneurs(socketPath, appeler, lireListe) {
       resultat.push(...lot);
     }
     points = nouveauxPoints;
-    return { elements: resultat };
+    return { elements: resultat, ...(proxyDockerPerime() ? { proxyPerime: true } : {}) };
   };
 }
 
@@ -464,6 +470,8 @@ function entreeMaj(brut, images) {
   if (typeof reference !== 'string') return null;
   // Liste des images illisible (proxy Docker amont sans accès aux images, par exemple) : `null`, distinct d’une image sans empreinte.
   if (!Array.isArray(images)) return { reference, repoDigests: null };
+  // Aucune image ne porte le champ RepoDigests : le proxy de lecture est antérieur à #741 et le retire.
+  if (images.length && !images.some((i) => Object.hasOwn(i ?? {}, 'RepoDigests'))) return { reference, repoDigests: null, liste: 'sans-empreintes' };
   const meta = ID_IMAGE.test(brut?.Image ?? '') ? images.find((i) => i?.Id === brut.Image) : null;
   return { reference, repoDigests: Array.isArray(meta?.RepoDigests) ? meta.RepoDigests : [] };
 }
@@ -471,6 +479,7 @@ function entreeMaj(brut, images) {
 export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now, lireListe, { journal = () => {}, majImages = creerVerificateurImages({ journal }) } = {}) {
   const lire = socketPath ? creerClientDocker(socketPath, appeler, { images: true, detail: true }) : null;
   const inspections = new Map();
+  let proxySignale = false;
   const imagesCourantes = lire && cacheSource(() => lire(IMAGES), null, { duree: CADENCES.dockerImages, horloge: maintenant, enFond: false });
   async function lister(signal) {
     const brut = await (lireListe ? lireListe() : lire(LISTE, signal));
@@ -537,7 +546,11 @@ export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now
       let k = 0;
       for (const e of elements) { Object.assign(e, majOptionnel(majImages, e.entreeMaj, e.entreeMaj && etatsMaj[k++])); delete e.entreeMaj; }
       elements.sort((a, b) => urgence(a) - urgence(b) || (b.redemarrages ?? 0) - (a.redemarrages ?? 0) || a.nom.localeCompare(b.nom));
-      return { demo: false, elements };
+      const perime = proxyDockerPerime();
+      if (perime !== proxySignale) journal(perime ? '[docker] Proxy de lecture Docker sur une autre image que le portail : mettez son conteneur à jour avec la même image.'
+        : '[docker] Proxy de lecture Docker à jour.');
+      proxySignale = perime;
+      return { demo: false, elements, ...(perime ? { proxyPerime: true } : {}) };
     } catch { throw erreurDetail(503); }
   }
   return { detail, resume };
