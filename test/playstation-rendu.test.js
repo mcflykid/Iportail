@@ -157,6 +157,9 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
     await capture('a-relier-clair');
     await ouvrir('partiel');
     assert.match(await texte(), /accès refusé/);
+    // Présence inconnue : l’accès se renouvelle depuis l’accueil, et le résumé des trophées reste dans son onglet.
+    assert.equal(await evaluer('document.querySelector(".ps-fenetre [data-cle=renouveler]")?.textContent'), 'Renouveler l’accès');
+    assert.equal(await evaluer('document.querySelector(".ps-fenetre .cs-accueil .ps-resume")'), null);
     await evaluer('document.querySelector(".ps-fenetre .cs-etat").click()');
     assert.match(await evaluer(fiche + '.textContent'), /Données partielles/);
     assert.equal(await evaluer('document.querySelector(".ps-fenetre [role=tablist]").hidden'), true);
