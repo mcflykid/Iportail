@@ -1195,7 +1195,7 @@ export function creerFenetre(ctx) {
       const resultats = el('p', { classe: 'ios-visuellement-cache', role: 'status' });
       const materiels = el('div');
       const nomsDetectes = { freebox: 'Freebox', synology: 'Synology', imprimante: 'Imprimante HP', xbox: 'Xbox', appletv: 'Apple TV' };
-      let annonces = [], suggestionsDocker = [], erreurSuggestions = false;
+      let annonces = [], suggestionsDocker = [], erreurSuggestions = false, decouverte = [], ignores = 0;
       function dessinerMateriels(valeur) {
         const connus = new Set(Object.values(m.widgets).map(w => w.config?.appareil));
         const choix = annonces.filter(id => Object.hasOwn(nomsDetectes, id) && !connus.has(id) && correspondRecherche(valeur, nomsDetectes[id]));
@@ -1232,6 +1232,37 @@ export function creerFenetre(ctx) {
         dessiner(rechercheConteneur);
         if (actif) (zone.querySelector(`[data-destination="${CSS.escape(actif)}"]`)
           ?? (source && zone.querySelector('[data-destination^="suggestion-docker-"]')) ?? champ.querySelector('input')).focus();
+      }
+
+      // Découverte : conteneurs en marche sans widget, proposés par le serveur (qui exclut déjà ceux ignorés).
+      async function chargerDecouverte(apres) {
+        const r = await api('prive/decouverte-conteneurs');
+        if (!zone.isConnected || !sectionsPriveesVisibles()) return;
+        decouverte = r.ok && Array.isArray(r.donnees?.propositions) ? r.donnees.propositions : [];
+        ignores = r.ok && Number.isSafeInteger(r.donnees?.refuses) ? r.donnees.refuses : 0;
+        dessiner(rechercheConteneur);
+        apres?.();
+      }
+      const actionDecouverte = (action, corps) => api('prive/decouverte-conteneurs/' + action, { method: 'POST', corps });
+      async function ignorerConteneur(nom) {
+        const rang = decouverte.findIndex((p) => p.nom === nom);
+        const r = await actionDecouverte('refuser', { nom });
+        statut.textContent = r.ok ? '« ' + nom + ' » ignoré. Il ne sera plus proposé.' : 'Impossible d’ignorer « ' + nom + ' ».';
+        statut.classList.toggle('rouge', !r.ok);
+        if (!r.ok) return;
+        decouverte = decouverte.filter((p) => p.nom !== nom);
+        ignores += 1;
+        dessiner(rechercheConteneur);
+        // Le bouton disparaît avec la ligne : le focus passe à la proposition suivante, ou au champ de recherche.
+        const boutons = [...zone.querySelectorAll('[data-decouverte-ajouter]')];
+        (boutons[Math.min(rang, boutons.length - 1)] ?? champ.querySelector('input')).focus({ preventScroll: true });
+      }
+      async function ajouterDecouvert(proposition, source) {
+        const r = await actionDecouverte('accepter', { nom: proposition.nom });
+        if (r.ok) return confirmerDocker({ id: proposition.nom, nom: proposition.nom }, source);
+        statut.textContent = '« ' + proposition.nom + ' » n’est plus disponible.';
+        statut.classList.add('rouge');
+        void chargerDecouverte(() => champ.querySelector('input').focus({ preventScroll: true }));
       }
 
       function confirmerDocker(suggestion, source) {
@@ -1288,11 +1319,24 @@ export function creerFenetre(ctx) {
           titre: 'Suggestions Docker indisponibles', valeur: 'Réessayer', destination: 'suggestion-docker-reessayer',
           onclick: ({ currentTarget }) => void chargerSuggestions(currentTarget),
         })]) : null;
-        const detectes = ctx.conteneursConnus().filter((n) => !etiquetes.has(n) && !suivis.has(n) && !/^home-?assistant\d*$/i.test(n)
-          && correspondRecherche(valeur, n)).sort((a, b) => a.localeCompare(b, 'fr'));
-        const groupeDetectes = detectes.length ? groupe('Détectés sur le serveur', detectes.map((n) => ligne({
-          pict: 'dock', couleur: 'gris', titre: n, sousTitre: 'Conteneur sans widget', valeur: 'Ajouter', accent: true,
-          destination: 'docker-detecte-' + n, onclick: ({ currentTarget }) => confirmerDocker({ id: n, nom: n }, currentTarget), })), 'Ces conteneurs tournent sur le serveur mais n’ont pas encore de widget.') : null;
+        const detectes = prive ? decouverte.filter(({ nom }) => !etiquetes.has(nom) && !suivis.has(nom) && correspondRecherche(valeur, nom)) : [];
+        const reafficher = prive && ignores ? [ligne({ pict: 'dock', couleur: 'gris', titre: 'Réafficher les conteneurs ignorés',
+          valeur: String(ignores), destination: 'docker-reafficher', onclick: async () => {
+            const r = await actionDecouverte('reinitialiser', {});
+            statut.textContent = r.ok ? 'Les conteneurs ignorés sont de nouveau proposés.' : 'Impossible de réafficher les conteneurs ignorés.';
+            statut.classList.toggle('rouge', !r.ok);
+            if (r.ok) void chargerDecouverte(() => champ.querySelector('input').focus({ preventScroll: true }));
+          } })] : [];
+        // Noms et icônes viennent du serveur : texte brut seulement (nœuds texte), jamais de HTML.
+        const groupeDetectes = detectes.length || reafficher.length ? groupe('Nouveaux conteneurs', [...detectes.map(({ nom, service }) => {
+          const actions = el('span', { classe: 'ios-actions-ligne' },
+            el('button', { type: 'button', classe: 'ios-action-ligne', 'data-decouverte-ajouter': nom, 'aria-label': 'Ajouter ' + nom + ' à l’accueil',
+              texte: 'Ajouter', onclick: ({ currentTarget }) => void ajouterDecouvert({ nom }, currentTarget) }),
+            el('button', { type: 'button', classe: 'ios-action-ligne discret', 'aria-label': 'Ignorer ' + nom,
+              texte: 'Ignorer', onclick: () => void ignorerConteneur(nom) }));
+          return ligne({ icone: iconeService({ w: { config: {} }, source: service, nom }), pict: 'dock', couleur: 'gris', titre: nom,
+            sousTitre: 'Conteneur sans widget', controle: actions, destination: 'docker-detecte-' + nom });
+        }), ...reafficher], detectes.length ? 'Ces conteneurs tournent sur le serveur mais n’ont pas encore de widget. Rien n’est ajouté sans votre accord.' : undefined) : null;
         zone.replaceChildren(...[
           liste || (!groupeSuggestions && !groupeDetectes ? el('p', { classe: 'ios-pied', texte: 'Aucun élément ne correspond.' }) : null),
           groupeSuggestions, groupeDetectes,
@@ -1302,7 +1346,7 @@ export function creerFenetre(ctx) {
       };
       const champ = rechercheDetail('Rechercher un conteneur', rechercheConteneur, dessiner, zone);
       dessiner(rechercheConteneur);
-      if (sectionsPriveesVisibles()) void chargerSuggestions();
+      if (sectionsPriveesVisibles()) { void chargerSuggestions(); void chargerDecouverte(); }
       return [docker, champ, resultats, materiels, zone, statut];
     },
     pages() { return [el('div', { classe: 'ios-bloc libre' }, ctx.contenuPages(() => afficher()))]; },
