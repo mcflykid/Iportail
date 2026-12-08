@@ -245,7 +245,14 @@ try {
         if (width === 430) await dock.tap();
         else { await dock.focus(); await page.keyboard.press('Enter'); }
         assert.equal(await page.locator('#ios-groupes [data-destination="reseau"]').count(), 0);
+        // Depuis #834, la Freebox est un appareil : absente de Conteneurs, sa fiche s’ouvre depuis Appareils et services.
         await page.locator('#ios-groupes [data-destination="conteneurs"]').click();
+        await page.locator('#reglages .reg-conteneurs').waitFor();
+        assert.equal(await page.locator('#reglages [data-destination$="-freebox"]').count(), 0);
+        // Sur téléphone, la liste des rubriques est masquée tant qu’une rubrique est ouverte.
+        const retourRubriques = page.locator('#reglages .ios-retour');
+        if (await retourRubriques.isVisible()) await retourRubriques.click();
+        await page.locator('#ios-groupes [data-destination="appareils"]').click();
         await page.locator('#reglages [data-destination="conteneur-freebox"]').click();
         await page.getByText('Droit à accorder', { exact: true }).waitFor();
         await page.getByText('Port Freebox du switch Netgear', { exact: true }).click();
