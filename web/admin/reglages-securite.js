@@ -10,16 +10,17 @@ const etat = (valeur, texte) => el('span', { classe: 'ios-etat', 'data-etat': va
 // État du compte, partagé par la carte Administrateur (pastille rouge) et la page Compte et sécurité.
 // Lu une fois par ouverture de Réglages, relu après la création de nouveaux codes.
 export function creerEtatCompte(apresChargement) {
-  let donnees = null, enCours = null;
+  let donnees = null, enCours = null, indisponible = false;
   const charger = () => (enCours ??= Promise.all([api('etat'), api('journal-acces')]).then(([e, j]) => {
     donnees = e.ok && j.ok ? { exige2fa: e.donnees.exige2fa === true, sansAuth: e.donnees.sansAuth === true, secours: j.donnees.secoursRestants } : null;
+    indisponible = !donnees;
     enCours = null;
     apresChargement();
     return donnees;
   }));
   return {
-    lire: () => donnees, charger,
-    oublier() { donnees = null; },
+    lire: () => donnees, charger, indisponible: () => indisponible,
+    oublier() { donnees = null; indisponible = false; },
     // Un seul point peut manquer aujourd’hui : plus aucun code de secours alors que la double authentification est exigée.
     points: () => (donnees?.exige2fa && donnees.secours === 0 ? 1 : 0),
   };
@@ -84,7 +85,10 @@ export function controleSecurite({ etatCompte, ligne, aller, creerCodes }) {
   api('prive/securite/sessions').then((r) => {
     sessions.textContent = r.ok ? `${r.donnees.sessions.length} appareil${r.donnees.sessions.length > 1 ? 's' : ''}` : 'Indisponible';
   });
-  if (!d) return groupe('Contrôle de sécurité', [ligne({ titre: 'Vérification en cours…' })]);
+  // Un échec de lecture se dit, avec de quoi réessayer, au lieu d’une vérification qui ne finit jamais.
+  if (!d) return groupe('Contrôle de sécurité', [etatCompte.indisponible()
+    ? ligne({ titre: 'Vérification impossible', valeur: 'Réessayer', accent: true, onclick: () => { void etatCompte.charger(); } })
+    : ligne({ titre: 'Vérification en cours…' })]);
   const lignes = [
     ligne({ titre: 'Mot de passe', sousTitre: d.sansAuth ? 'Désactivé sur ce poste local' : 'Demandé à chaque connexion',
       controle: d.sansAuth ? etat('attention', 'Désactivé') : etat('ok', 'Actif') }),
