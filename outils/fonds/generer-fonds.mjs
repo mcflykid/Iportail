@@ -3,7 +3,7 @@
 // Sorties : assets/fond/<id>.webp (2048 × 1280), assets/fond/miniatures/<id>.webp (360 × 225).
 // Dépend de `cwebp` (libwebp). Un générateur pseudo-aléatoire à graine fixe rend le résultat déterministe.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';

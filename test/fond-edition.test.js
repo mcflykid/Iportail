@@ -1,13 +1,7 @@
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { Readable, Writable } from 'node:stream';
 import test from 'node:test';
 import { projectionPublique, valider } from '../server/disposition.js';
-import { creerApplication } from './serveur-fixture.mjs';
 import { peintureFond, peindreApercuFond } from '../web/public/affichage.js';
 
 const defaut = () => JSON.parse(readFileSync(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
