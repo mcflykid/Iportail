@@ -74,9 +74,18 @@ export function creerEntretien(lireCible, autorise) {
     fermerEditeur();
   }
 
+  // Le navigateur rend le focus au bouton à la fermeture ; on le garantit aussi pour toutes les voies (Échap, « Terminé »,
+  // fermeture par l’Atelier) sans écraser un focus que l’utilisateur a déjà placé ailleurs.
+  function rendreFocus() {
+    const actif = document.activeElement;
+    if (bouton.isConnected && !bouton.hidden && (!actif || actif === document.body || dialogue.contains(actif))) bouton.focus();
+  }
+
   function fermer() {
     reinitialiser();
-    if (dialogue.open) dialogue.close();
+    if (!dialogue.open) return;
+    dialogue.close();
+    rendreFocus();
   }
 
   async function charger() {
@@ -273,6 +282,6 @@ export function creerEntretien(lireCible, autorise) {
   });
   terminer.addEventListener('click', fermer);
   relire.addEventListener('click', () => void charger());
-  dialogue.addEventListener('close', () => { if (!dialogue.open) reinitialiser(); });
+  dialogue.addEventListener('close', () => { if (dialogue.open) return; reinitialiser(); rendreFocus(); });
   return { bouton, dialogue, fermer };
 }
