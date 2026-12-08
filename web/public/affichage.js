@@ -1,6 +1,6 @@
 import { surveillerSource } from './rafraichissement.js';
 import { APPS_SOURCES } from './apps-sources-modele.js';
-import { moduleDisponible, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
+import { SANS_ICONE, moduleDisponible, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
 import { appliquerAccessibilite, definirEchellePortrait, lireEchellePortrait, PLANCHER_PORTRAIT } from './accessibilite.js';
 import { actualiserFenetresReduites } from './fenetres.js';
 import { ouvrirDialogueDossier } from './dossiers.js';
@@ -275,7 +275,7 @@ let nomSynology = '';
 const libelleSysteme = (id) => (id === 'synology' ? nomSynology : '') || SYSTEME[id].label;
 export function appsNativesVisibles({ session = false, privees = false, apps = {} } = {}) {
   const ids = session && privees ? Object.keys(SYSTEME) : ['reglages', 'actualites', 'calendrier', ...Object.keys(APPS_SOURCES).filter(id => APPS_SOURCES[id].publique)];
-  return ids.filter(moduleDisponible).map((id) => ['systeme:' + id, { label: libelleSysteme(id), systeme: id }]);
+  return ids.filter((id) => moduleDisponible(id) && !SANS_ICONE.has(id)).map((id) => ['systeme:' + id, { label: libelleSysteme(id), systeme: id }]);
 }
 
 export function noterOuvertureApp(app) {
@@ -583,7 +583,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     const elements = places.toSorted((a, b) => a.lig - b.lig || a.col - b.col);
     const placee = grillePleine() && elements.every((it) => it.col + it.w <= cols);
     for (const it of elements) {
-      if (it.type === 'systeme' && (!moduleDisponible(it.id) || (['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) || APPS_SOURCES[it.id]?.sessionReelle) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
+      if (it.type === 'systeme' && (!moduleDisponible(it.id) || SANS_ICONE.has(it.id) || (['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) || APPS_SOURCES[it.id]?.sessionReelle) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
       const noeud = fabriquerElementPage(dispositionVue, { ...it, pagePrivee: Boolean(p.prive), sourcesPrivees });
       if (!noeud) continue;
       noeud.classList.add('element'); noeud.style.setProperty('--i', String(page.childElementCount));
@@ -647,7 +647,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     } }, tuileSysteme('bibliotheque', '',
       svg('svg', { viewBox: '0 0 24 24', class: 'icone-biblio' }, [[3.5, 3.5], [13.5, 3.5], [3.5, 13.5], [13.5, 13.5]].map(([x, y], i) => svg('rect', { x, y, width: 7, height: 7, rx: 2, class: 'biblio-c' + i })))));
   const dock = $('dock');
-  const ids = iconesDock(dispositionVue.dock, { appStoreVisible: session && moduleDisponible('appstore') });
+  const ids = iconesDock(dispositionVue.dock.filter((id) => !SANS_ICONE.has(id)), { appStoreVisible: session && moduleDisponible('appstore') });
   const debutFixes = ids.findIndex(dockFixe);
   dock.replaceChildren(...ids.flatMap((id, i) => {
     const systeme = Object.hasOwn(SYSTEME, id) && !['actualites', 'freebox', 'synology'].includes(id);

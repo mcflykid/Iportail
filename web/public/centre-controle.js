@@ -10,6 +10,7 @@ import { formaterHeure } from './region.js';
 import { grouperLumieresParPiece, planScene, reglerCurseur } from './maison-modele.js';
 import { envoyerCommandeLampe } from './maison-commandes.js';
 import { zoneBordHaut } from './gestes-centres.js';
+import { ouvrirTelecommande } from './telecommande.js';
 
 const INTERVALLE = 10_000;      // actualisation tant que le panneau est ouvert
 const APPUI_LONG = 500;         // toucher prolongé (ms) : ouvre l'app du module, comme le geste « options » d'iPadOS
@@ -23,6 +24,7 @@ const DESSINS = {
   internet: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M3 12h18', 'M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z'],
   theme: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 3v18'],
   cadenas: ['M5 11h14v9H5z', 'M8 11V8a4 4 0 0 1 8 0v3'],
+  telecommande: ['M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'M10 8h4M10 13h4M11 17h2'],
   lune: ['M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'],
   maison: ['M3 11l9-7 9 7', 'M5.5 9.5V20h13V9.5', 'M10 20v-5h4v5'],
   ampoule: ['M9.5 18h5', 'M10.5 21h3', 'M12 3a6 6 0 0 0-4 10.5c.8.8 1.2 1.7 1.2 2.5h5.6c0-.8.4-1.7 1.2-2.5A6 6 0 0 0 12 3z'],
@@ -87,6 +89,7 @@ export function tuilesActives(moduleDisponible) {
     maison ? { cle: 'maison', taille: '2x2' } : null, maison ? { cle: 'intensite', taille: '1x2' } : null,
     // Verrouiller (étape 3a) : écran de confidentialité, à côté de Thème comme dans la maquette validée.
     { cle: 'theme', taille: '1x1' }, { cle: 'verrou', taille: '1x1' }, { cle: 'silence', taille: '2x1' }, { cle: 'reglages', taille: '1x1' },
+    moduleDisponible('appletv') ? { cle: 'telecommande', taille: '1x1' } : null,
     moduleDisponible('atelier3d') ? { cle: 'imprimante', taille: '2x1' } : null,
     maison ? { cle: 'scenes', taille: '2x1' } : null,
   ].filter(Boolean);
@@ -489,6 +492,9 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
         // Verrouiller : le panneau se ferme d'abord, puis l'écran verrouillé recouvre tout le portail.
         if (cle === 'verrou') return verrouiller ? tuileLien({ cle, taille, titre: 'Verrouiller', sousTitre: 'Le portail', dessin: 'cadenas',
           etiquette: 'Verrouiller le portail', action: verrouiller }) : null;
+        // Télécommande : la feuille vérifie elle-même la session ; le serveur contrôle chaque commande.
+        if (cle === 'telecommande') return tuileLien({ cle, taille, titre: 'Apple TV', sousTitre: 'Télécommande', dessin: 'telecommande',
+          etiquette: 'Ouvrir la télécommande Apple TV', action: () => ouvrirTelecommande('appletv') });
         return tuileLien({ cle, taille, titre: 'Réglages', sousTitre: 'Ouvrir', dessin: 'reglage', etiquette: 'Ouvrir Réglages', action: ouvrirReglages });
       });
       // Un redessin remplace les tuiles : la commande qui avait le focus (clavier, VoiceOver) le retrouve ensuite.

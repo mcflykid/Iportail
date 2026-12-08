@@ -36,8 +36,9 @@ test('les tuiles suivent les modules actifs, dans l’ordre fixe de la maquette'
   const tous = () => true;
   // Tuile Notifications retirée à l'étape 2 : le Centre de notifications s'ouvre par son geste, la touche N et le bouton date et heure.
   assert.deepEqual(tuilesActives(tous).map((t) => t.cle),
-    ['reseau', 'lecture', 'maison', 'intensite', 'theme', 'verrou', 'silence', 'reglages', 'imprimante', 'scenes']);
-  assert.deepEqual(tuilesActives((id) => id !== 'maison' && id !== 'atelier3d').map((t) => t.cle), ['reseau', 'lecture', 'theme', 'verrou', 'silence', 'reglages']);
+    ['reseau', 'lecture', 'maison', 'intensite', 'theme', 'verrou', 'silence', 'reglages', 'telecommande', 'imprimante', 'scenes']);
+  assert.ok(!tuilesActives((id) => id !== 'appletv').some((t) => t.cle === 'telecommande'), 'sans le module Apple TV, aucune tuile');
+  assert.deepEqual(tuilesActives((id) => id !== 'maison' && id !== 'atelier3d').map((t) => t.cle), ['reseau', 'lecture', 'theme', 'verrou', 'silence', 'reglages', 'telecommande']);
   assert.deepEqual(tuilesActives(tous)[0].ronds, ['vpn', 'freebox', 'wifi', 'internet']);
   const sansFreebox = (id) => id !== 'freebox';
   assert.deepEqual(tuilesActives(sansFreebox)[0].ronds, ['vpn']);
@@ -119,7 +120,9 @@ test('le centre de contrôle n’invente aucune route de redémarrage (tuile Con
   assert.doesNotMatch(source, /prive\/serveur\/nexus|supervision\/reseau/);
   assert.doesNotMatch(source, /data-tuile['"]?: ?['"]privees|basculerPrivees/);
   // Étape 1c : Lecture en cours en affichage seul, Imprimante 3D en lecture seule (décision du propriétaire).
-  assert.doesNotMatch(source, /telecommande|atelier3d\/commandes|atelier3d\/pilotage/);
+  assert.doesNotMatch(source, /prive\/telecommande|atelier3d\/commandes|atelier3d\/pilotage/);
+  // Apple TV (maquette validée le 8 décembre 2026) : le panneau ouvre seulement la télécommande existante, il n’envoie rien lui-même.
+  assert.deepEqual(source.match(/ouvrirTelecommande\([^)]*\)/g), ["ouvrirTelecommande('appletv')"]);
   // La tuile reste en lecture sans l'afficher : badge retiré à la demande du propriétaire.
   assert.doesNotMatch(source + lire('web/public/centre-controle.css'), /cc-lecture-seule|Lecture seule/);
   // Étape 2 : plus de tuile ni de pastille de notifications dans le Centre de contrôle.

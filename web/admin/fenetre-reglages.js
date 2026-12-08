@@ -1038,7 +1038,9 @@ export function creerFenetre(ctx) {
       if (appCourante?.startsWith(PREFIXE_FICHE)) {
         const id = appCourante.slice(PREFIXE_FICHE.length);
         if (!catalogue.trouver(id) && catalogue.etat() === 'attente') void catalogue.charger().then(() => { if (appCourante === PREFIXE_FICHE + id) afficher(); });
-        return catalogue.fiche(id, { racine, placee: Object.hasOwn(m.apps, id) });
+        const fiche = catalogue.fiche(id, { racine, placee: Object.hasOwn(m.apps, id) });
+        // Sans app à part, l’adresse et le jumelage de l’Apple TV se règlent sur sa fiche.
+        return id === 'appletv' && moduleDisponible(id) && sectionsPriveesVisibles() ? [...fiche, accesDuService(id)] : fiche;
       }
       if (appCourante && Object.hasOwn(m.apps, appCourante)) {
         const statut = el('p', { classe: 'ios-pied', role: 'status' });
