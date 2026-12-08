@@ -1230,3 +1230,10 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 body.sombre .ios-fenetre .sessions-revoquer { background: color-mix(in srgb, #ff453a 20%, transparent); color: #ff6961; }
 .ios-fenetre .sessions-revoquer:hover { background: color-mix(in srgb, #ff3b30 20%, transparent); }
 .ios-fenetre .sessions-actives .ios-sous { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+
+/* Découverte des conteneurs : deux vrais boutons par proposition (Ajouter, Ignorer), cibles tactiles complètes. */
+.ios-actions-ligne { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 4px 8px; }
+.ios-action-ligne { min-height: var(--cible-tactile, 44px); padding: 4px 12px; border: 0; border-radius: var(--rayon-commande); background: transparent; font: inherit;
+  font-weight: 600; color: var(--reg-accent); cursor: pointer; }
+.ios-action-ligne.discret { font-weight: 400; color: var(--reg-secondaire); }
+.ios-action-ligne:active { opacity: .6; }

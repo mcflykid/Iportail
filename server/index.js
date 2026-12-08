@@ -40,6 +40,7 @@ import { suspendreSources, reprendreSources, attendreSources, annulerSources } f
 import { prechaufferWidgets } from './prechauffage-widgets.js';
 import { fuseauRegional, jourCivil } from '../web/public/region.js';
 import { creerMentions } from './mentions.js';
+import { creerDecouverteConteneurs, repondreDecouverte } from './prive/decouverte-conteneurs.js';
 import { creerSalonsDiscord } from './supervision/webhooks.js';
 import { mesurerAvecFreebox } from './supervision/freebox.js';
 import { creerLecteurActiviteBilan } from './supervision/bilan.js';
@@ -394,6 +395,12 @@ export function creerApplication(opts = {}) {
     fichier: chemins.supervision,
     sondes: opts.sondesEcheances ?? creerSondesEcheances({ env: envSources, privees, cameras, coffre, appeler: opts.appelerHttp }),
     horloge: opts.horlogeSupervision, reglages: () => stockage.lire().reglages, journal, noterDiscord,
+  });
+  const decouverteConteneurs = role === 'public' ? null : creerDecouverteConteneurs({
+    coffre, dossier: dossierDonnees,
+    lireNoms: () => privees.lireNomsDocker?.() ?? null,
+    lireSuivis: () => conteneursAttendus(stockage.lire()),
+    lireEtiquetes: () => privees.lireSuggestionsDocker?.() ?? [],
   });
   const suiviServices = coffre && creerSuiviServices({
     fichier: chemins.supervision,
@@ -993,14 +1000,15 @@ export function creerApplication(opts = {}) {
     const actualitesSensible = /^\/admin\/api\/prive\/actualites\/(?:vues|import-opml)(?:\/|$)/.test(chemin);
     const actionCoffre = /^\/admin\/api\/prive\/coffre\/(exporter|apercu|importer)$/.exec(chemin)?.[1];
     const routeHomekit = /^\/admin\/api\/prive\/maison\/homekit(?:\/([a-z][a-z0-9_]{0,23})(?:\/(appairer|revoquer))?)?$/.exec(chemin);
+    const routeDecouverte = /^\/admin\/api\/prive\/decouverte-conteneurs(?:\/(accepter|refuser|reinitialiser))?$/.exec(chemin);
     const appairage = /^\/admin\/api\/prive\/(?:(?:freebox|xbox)\/autoriser|hue\/appairer)$/.test(chemin);
-    if (ecriture && (actualitesSensible || actionCoffre || routeHomekit || appairage ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
+    if (ecriture && (actualitesSensible || actionCoffre || routeHomekit || appairage || routeDecouverte ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
     if (sansAuth && !connexionLocale(req)) return repondreErreur(res, 403);
     const ouvert = accesLocalSansMotDePasse(req, ecriture);
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
     const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
-    const sessionObligatoire = suggestionsDocker || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|maison\/homekit|reseau|catalogue-apps|(?:freebox|xbox)\/autoriser|hue\/appairer|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = suggestionsDocker || routeDecouverte || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|maison\/homekit|reseau|catalogue-apps|(?:freebox|xbox)\/autoriser|hue\/appairer|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
     if (!exceptionVerrou && sessionReelle) suivreReponsePrivee(req, res, sessionReelle);
@@ -1825,6 +1833,7 @@ export function creerApplication(opts = {}) {
         return repondreJson(res, 200, { suggestions }, { 'Cache-Control': 'no-store' });
       } catch { return repondreErreur(res, 503); }
     }
+    if (routeDecouverte) return repondreDecouverte(decouverteConteneurs, req, res, routeDecouverte[1], parametres);
     const prefixeConteneur = '/admin/api/prive/conteneur/';
     const resumeConteneurs = chemin === '/admin/api/prive/conteneurs-resume';
     // Sans socket de lecture, l’interface distingue « non configurée » d’une panne et renvoie vers le guide.

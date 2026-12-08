@@ -23,7 +23,7 @@ import { creerEnergieMaison, identifiantMaison } from './energie-maison.js';
 import { creerAiDot } from './aidot.js';
 import { configurationAiDot } from './aidot-reglages.js';
 import { creerLumieres, commanderLumiere, DEMO_LUMIERES, lampesPourEnergie } from './lumieres.js';
-import { creerFichesConteneurs, creerConteneurs, creerInventaireSupervision, creerListeDocker, creerProxyDockerPartage } from './docker.js';
+import { nomsEtatsDocker, creerFichesConteneurs, creerConteneurs, creerInventaireSupervision, creerListeDocker, creerProxyDockerPartage } from './docker.js';
 import { sonderSmbSynology } from '../../supervision/synology.js';
 import { creerLecteurInfrastructure, creerLecteurSynologySupervision, creerLecteurDockhandSupervision, DEMO_INFRASTRUCTURE } from './infrastructure.js';
 import { comparerSorties, creerLecteurServiceRiche, demoServiceRiche, sonarrRadarrDemo } from './services-riches.js';
@@ -493,6 +493,11 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       return null;
     },
     lireSuggestionsDocker: proxyDocker?.lireSuggestions,
+    async lireNomsDocker() {
+      if (!listeDocker) return null;
+      await proxyDocker?.verifier();
+      return nomsEtatsDocker(await listeDocker());
+    },
     demarrerDocker: proxyDocker?.demarrer,
     arreterDocker: proxyDocker?.arreter,
     demarrerEnedis: () => planificateurEnedis.demarrer(),

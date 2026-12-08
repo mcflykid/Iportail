@@ -276,6 +276,10 @@ function conteneur(ligne) {
   };
 }
 
+// Noms et états seulement, depuis la liste déjà en cache : sert à la découverte, sans appel de plus au proxy.
+export const nomsEtatsDocker = (lignes) => (Array.isArray(lignes) ? lignes : []).map(conteneur).filter(Boolean)
+  .slice(0, NOMBRE_MAX).map(({ nom, etat }) => ({ nom, etat }));
+
 export function creerListeDocker(socketPath, appeler) {
   if (!socketPath) return null;
   const lire = creerClientDocker(socketPath, appeler);

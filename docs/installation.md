@@ -397,6 +397,8 @@ labels:
 
 Les groupes sont **Médias**, **Automatisation**, **Maison**, **Appareils**, **Serveur** et **Utilitaires**. Le nom affiché comporte au plus 40 caractères, avec des lettres, des chiffres, des espaces ou une ponctuation simple. Deux services peuvent porter le même nom affiché. Leur identifiant les distingue. Iportail ignore les autres étiquettes et attend une confirmation de l’administrateur avant d’ajouter un widget sur une page privée.
 
+**Nouveaux conteneurs.** Sans aucune étiquette, un conteneur en marche qui n’a pas de widget est proposé dans **Réglages → Conteneurs → Nouveaux conteneurs**, avec les boutons **Ajouter** et **Ignorer**. La découverte réutilise la liste déjà lue pour les widgets : aucune route ni écriture de plus vers le proxy. Rien n’est ajouté sans votre accord. Un conteneur ignoré est mémorisé par son nom dans le coffre (volume de données, donc dans l’export et l’import par phrase de passe) et n’est plus proposé, même après un redémarrage ; **Réafficher les conteneurs ignorés** efface cette liste.
+
 ### Brancher Iportail sur un socket-proxy existant (installations de type Deployrr)
 
 Sur un serveur organisé comme [Deployrr](https://github.com/SimpleHomelab/Deployrr), un socket-proxy (`linuxserver/socket-proxy` ou `tecnativa/docker-socket-proxy`) donne déjà accès à Docker aux autres outils, par le réseau (`tcp://socket-proxy:2375`). Iportail peut s’y brancher de la même façon. La socket du moteur n’est alors plus montée dans Iportail, et son lecteur de Docker interne reste devant le proxy : deux filtres indépendants, chacun arrête ce que l’autre laisserait passer.
