@@ -1,0 +1,65 @@
+/* Fiche d’un service (fiche-service.js) : feuille iOS sur fond groupé, barre d’app commune avec « Fermer » à gauche,
+   groupes en cartes, lignes séparées par un filet, durée de maintenance en segments. Jetons du socle seulement. */
+dialog.fiche-etat-service {
+  width: min(560px, calc(100vw - 32px)); border-radius: var(--rayon-feuille); background: var(--fond-app); color: var(--texte-principal);
+}
+.fiche-etat-service .suivi-services-barre { background: var(--fond-app); }
+.fiche-service-fermer {
+  min-block-size: var(--cible-tactile, var(--cible)); padding: 0 var(--espace-2); border: 0; border-radius: var(--rayon-commande);
+  background: transparent; color: var(--accent); font: inherit; font-size: var(--texte-corps); cursor: pointer;
+}
+.fiche-service-fermer:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.fiche-etat-service :is(.fiche-service-fermer, .fiche-service-acces, input):focus-visible {
+  outline: var(--focus-largeur) solid var(--focus); outline-offset: var(--focus-decalage);
+}
+
+.fiche-etat-service .suivi-services-panneau {
+  gap: var(--espace-4); padding: var(--espace-2) var(--espace-4) var(--espace-6); overflow-wrap: anywhere;
+  font-size: var(--texte-secondaire-taille); line-height: var(--ligne-secondaire);
+}
+.fiche-etat-service .suivi-services-panneau > p:empty { display: none; }
+.fiche-etat-service .suivi-services-panneau > div { display: grid; gap: var(--espace-4); }
+
+/* Chaque section est un groupe : surface claire, coins du socle, titre dans le groupe. */
+.fiche-etat-service :is(.suivi-services-fiche, .fiche-etat-cartes, .fiche-service-conseil) {
+  margin: 0; padding: var(--espace-3) var(--espace-4); border-radius: var(--rayon-groupe); background: var(--surface);
+}
+.fiche-etat-service :is(.suivi-services-fiche, .fiche-etat-cartes, .fiche-service-conseil) h3 {
+  margin: 0 0 var(--espace-2); font-size: var(--texte-corps); font-weight: 600;
+}
+.fiche-etat-service .suivi-services-fiche header { align-items: center; }
+.fiche-etat-service .suivi-services-fiche header h3 { margin: 0; }
+.fiche-etat-service .suivi-services-fiche .suivi-services-etat { font-size: var(--meta-widget); color: var(--texte-secondaire); }
+.fiche-etat-service .suivi-services-fiche dl { display: grid; margin: var(--espace-2) 0 0; font-size: 1em; }
+.fiche-etat-service .suivi-services-fiche dl div { padding-block: var(--espace-2); align-items: baseline; }
+.fiche-etat-service :is(.suivi-services-fiche dl div, .fiche-etat-cartes li) + :is(div, li) {
+  border-top: var(--filet) solid var(--filet-couleur);
+}
+.fiche-etat-service .suivi-services-fiche dt { color: var(--texte-principal); }
+.fiche-etat-service .suivi-services-fiche dd { color: var(--texte-secondaire); text-align: end; }
+.fiche-etat-cartes ul { margin: 0; padding: 0; list-style: none; }
+.fiche-etat-cartes li { padding-block: var(--espace-2); }
+.fiche-etat-cartes p { margin: 0; color: var(--texte-secondaire); }
+.fiche-service-incidents ul { max-height: 9em; overflow: auto; }
+.fiche-service-conseil p { margin: 0; }
+
+/* Commandes : bouton d’action teinté, segments natifs pour la durée. */
+.fiche-service-acces {
+  min-height: calc(var(--cible) / var(--zoom-page, 1)); margin-top: var(--espace-2); padding: var(--espace-1) var(--espace-4); border: 0;
+  border-radius: var(--rayon-commande); background: var(--remplissage); color: var(--accent); font: inherit; font-weight: 600; cursor: pointer;
+}
+.fiche-service-maintenance > p { margin: 0 0 var(--espace-3); }
+.fiche-service-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-2); }
+.fiche-service-actions .fiche-service-acces { margin-top: 0; }
+.fiche-service-durees {
+  display: flex; flex: 1 1 220px; margin: 0; padding: 2px; border: 0; border-radius: var(--rayon-commande); background: var(--remplissage);
+}
+.fiche-service-durees[hidden] { display: none; }
+.fiche-service-durees legend { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.fiche-service-durees label {
+  position: relative; flex: 1; display: grid; place-items: center; min-height: calc((var(--cible) - 4px) / var(--zoom-page, 1));
+  border-radius: inherit; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.fiche-service-durees input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.fiche-service-durees label:has(input:checked) { background: var(--surface-elevee); box-shadow: var(--ombre-carte); }
+.fiche-service-durees label:has(input:focus-visible) { outline: var(--focus-largeur) solid var(--focus); outline-offset: 1px; }

@@ -1,3 +1,4 @@
+import { equiperBarreApp } from './barre-app.js';
 import { api } from './connexion.js';
 import { el } from './dom.js';
 import { equiperFenetre } from './fenetres.js';
@@ -23,7 +24,7 @@ function dateFiche(date, repli) {
   return Number.isFinite(date) ? el('time', { datetime: new Date(date).toISOString(), texte: dateHeure.format(date) }) : repli;
 }
 
-const DUREES_MAINTENANCE = [[15, '15 minutes'], [60, '1 heure'], [240, '4 heures'], [1440, '24 heures']];
+const DUREES_MAINTENANCE = [[15, '15 min', '15 minutes'], [60, '1 h', '1 heure'], [240, '4 h', '4 heures'], [1440, '24 h', '24 heures']];
 
 // Durée lisible d'un incident : « 12 min », « 3 h 05 », « 2 j 4 h ».
 export function dureeIncident(ms) {
@@ -40,7 +41,10 @@ function ligne(libelle, valeur) {
 export function ouvrirFicheService(id, { source, autorise, nomCarte = () => null, carteAvecAcces = () => false, ouvrirAcces, incident, surFermeture }) {
   if (!autorise() || !Object.hasOwn(SERVICES_SUIVIS, id) || document.querySelector('.fiche-etat-service[open]')) return;
   const titre = el('h2', { id: 'etat-service-titre', texte: 'État du service', tabindex: '-1' });
-  const barre = el('header', { classe: 'suivi-services-barre' }, titre);
+  // Feuille iOS : « Fermer » nommé à gauche, titre centré (docs/direction-artistique.md, « Barre d’app »).
+  const fermer = el('button', { type: 'button', classe: 'fiche-service-fermer', texte: 'Fermer', 'aria-label': 'Fermer l’état du service',
+    onclick: () => fenetre.querySelector('[data-commande="fermer"]')?.click() });
+  const barre = equiperBarreApp(el('header', { classe: 'suivi-services-barre' }), { titre, debut: [fermer] });
   const statut = el('p', { role: 'status', texte: 'Chargement de la fiche…' });
   const contenu = el('div');
   const texteConseil = el('p');
@@ -55,8 +59,10 @@ export function ouvrirFicheService(id, { source, autorise, nomCarte = () => null
     el('h3', { texte: 'Première vérification' }), texteConseil, acces);
   // Maintenance : posée ou levée par l'administrateur (session, origine et jeton CSRF vérifiés par le serveur) ; elle expire seule.
   const etatMaintenance = el('p', { role: 'status' });
-  const duree = el('select', { 'aria-label': 'Durée de la maintenance' },
-    DUREES_MAINTENANCE.map(([minutes, texte]) => el('option', { value: minutes, texte })));
+  // Durée en segments (boutons radio natifs : flèches du clavier et lecteurs d’écran sans code), à la place d’un menu natif.
+  const duree = el('fieldset', { classe: 'fiche-service-durees' }, el('legend', { texte: 'Durée de la maintenance' }),
+    DUREES_MAINTENANCE.map(([minutes, court, long], i) => el('label', { title: long },
+      el('input', { type: 'radio', name: 'duree-maintenance', value: minutes, 'aria-label': long, checked: i === 0 }), el('span', { texte: court }))));
   const basculer = el('button', { type: 'button', classe: 'fiche-service-acces' });
   const maintenance = el('section', { classe: 'fiche-etat-cartes fiche-service-maintenance', hidden: true },
     el('h3', { texte: 'Maintenance' }), etatMaintenance, el('div', { classe: 'fiche-service-actions' }, duree, basculer));
@@ -64,8 +70,9 @@ export function ouvrirFicheService(id, { source, autorise, nomCarte = () => null
   function afficherMaintenance(fin) {
     jusqua = Number.isFinite(fin) ? fin : null;
     maintenance.hidden = false;
-    etatMaintenance.replaceChildren(jusqua === null ? 'Aucune maintenance : les alertes de ce service sont actives.'
-      : ['Alertes suspendues jusqu’à ', dateFiche(jusqua), '.']);
+    // Un tableau passé tel quel serait converti en texte (« [object HTMLTimeElement] ») : les nœuds sont étalés.
+    etatMaintenance.replaceChildren(...(jusqua === null ? ['Aucune maintenance : les alertes de ce service sont actives.']
+      : ['Alertes suspendues jusqu’à ', dateFiche(jusqua), '.']));
     duree.hidden = jusqua !== null;
     basculer.textContent = jusqua === null ? 'Mettre en maintenance' : 'Lever la maintenance';
   }
@@ -75,7 +82,7 @@ export function ouvrirFicheService(id, { source, autorise, nomCarte = () => null
     basculer.disabled = true;
     const pose = jusqua === null;
     const chemin = 'prive/services-supervises/' + id + '/maintenance';
-    const reponse = await api(chemin, pose ? { method: 'POST', corps: { minutes: Number(duree.value) } } : { method: 'DELETE' });
+    const reponse = await api(chemin, pose ? { method: 'POST', corps: { minutes: Number(duree.querySelector('input:checked')?.value ?? DUREES_MAINTENANCE[0][0]) } } : { method: 'DELETE' });
     occupe = false;
     basculer.disabled = false;
     if (!fenetre.open) return;
@@ -111,7 +118,7 @@ export function ouvrirFicheService(id, { source, autorise, nomCarte = () => null
         ? el('ul', {}, recents.map((i) => el('li', {}, dateFiche(i.debut), i.resolution
           ? ' · résolu, durée ' + dureeIncident(i.resolution - i.debut) : ' · en cours depuis ' + dureeIncident(Date.now() - i.debut))))
         : el('p', { texte: 'Aucun incident récent.' }));
-      contenu.replaceChildren(
+      contenu.replaceChildren(...[
         el('article', { classe: 'suivi-services-fiche' },
           el('header', {}, el('h3', { texte: SERVICES_SUIVIS[id] }),
             el('span', { classe: 'suivi-services-etat', 'data-etat': etat === 'ok' ? 'ok' : !etatConnu || etat === 'perime' ? 'mixte' : 'panne',
@@ -122,7 +129,8 @@ export function ouvrirFicheService(id, { source, autorise, nomCarte = () => null
           el('dl', {}, ligne('Début', dateFiche(historique.debut)), ligne('Dernière mesure de l’incident', dateFiche(historique.date)),
             ligne('Résolution', dateFiche(historique.resolution, 'Non confirmée')))),
         el('section', { classe: 'fiche-etat-cartes' }, el('h3', { texte: 'Cartes liées' }),
-          noms.length ? el('ul', {}, noms.map((nom) => el('li', { texte: nom }))) : el('p', { texte: 'Aucune carte liée.' })));
+          noms.length ? el('ul', {}, noms.map((nom) => el('li', { texte: nom }))) : el('p', { texte: 'Aucune carte liée.' })),
+      ].filter(Boolean));   // sans incident, rien à la place de la section (et non le texte « undefined »)
     } catch {
       if (!autorise() || !fenetre.open) return;
       if (document.activeElement === acces) titre.focus({ preventScroll: true });

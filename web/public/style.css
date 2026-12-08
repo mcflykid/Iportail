@@ -4307,29 +4307,7 @@ dialog.suivi-services-detail {
 .suivi-services-fiche table { width: 100%; text-align: start; font-variant-numeric: tabular-nums; }
 .suivi-services-fiche caption { padding: 4px 0; text-align: start; }
 .suivi-services-fiche th, .suivi-services-fiche td { padding: 2px; text-align: start; }
-dialog.fiche-etat-service { width: min(560px, calc(100vw - 32px)); }
-.fiche-etat-service .suivi-services-panneau { gap: 12px; overflow-wrap: anywhere; }
-.fiche-service-conseil h3 { margin: 0 0 .25em; font-size: 1em; }
-.fiche-service-conseil p { margin: 0; }
-.fiche-service-acces {
-  min-height: calc(44px / var(--zoom-page, 1)); margin-top: 6px; padding: 4px 12px; border: 0; border-radius: 12px;
-  background: var(--commande-verre); color: var(--accent); font: inherit; cursor: pointer;
-}
-.fiche-service-acces:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.fiche-etat-service .suivi-services-panneau > p:empty { display: none; }
-.fiche-etat-service .suivi-services-fiche :is(h3, dl) { font-size: 1em; }
-.fiche-etat-service .suivi-services-fiche .suivi-services-etat { font-size: .85em; }
-.fiche-etat-service .suivi-services-fiche dl { display: grid; gap: .6em; }
-.fiche-etat-cartes { margin-top: 20px; }
-.fiche-service-maintenance, .fiche-service-incidents { margin-top: 0; }
-.fiche-service-maintenance p { margin: 0 0 .4em; }
-.fiche-service-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.fiche-service-actions select { min-height: calc(44px / var(--zoom-page, 1)); font: inherit; border-radius: var(--rayon-commande); }
-.fiche-service-actions .fiche-service-acces { margin-top: 0; }
-.fiche-service-incidents ul { max-height: 9em; overflow: auto; }
-.fiche-etat-cartes h3 { margin: 0 0 .45em; font-size: 1em; }
-.fiche-etat-cartes ul { margin: 0; padding-inline-start: 1.25em; }
-.fiche-etat-cartes li + li { margin-top: .3em; }
+/* Fiche d’un service : feuille iOS, voir fiche-service.css. */
 
 /* Profil et progression des consoles, dans les cartes de marque existantes. */
 body .appareil-multimedia[data-marque] { gap: 5px; }

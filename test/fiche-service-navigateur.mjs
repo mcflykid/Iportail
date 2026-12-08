@@ -132,6 +132,13 @@ try {
       const lever = fiche.getByRole('button', { name: 'Lever la maintenance' });
       await expect(lever).toBeFocused();
       await expect(fiche.getByText('Alertes suspendues jusqu’à')).toBeVisible();
+      // La fin de la maintenance est un vrai <time>, et aucune valeur vide n’est écrite en texte (revue du 8/12/2026).
+      await expect(fiche.locator('.fiche-service-maintenance p time')).toHaveCount(1);
+      const texteFiche = await fiche.innerText();
+      assert.doesNotMatch(texteFiche, /undefined|\[object /, 'ni « undefined » ni « [object … » dans la fiche');
+      const fermerFiche = fiche.getByRole('button', { name: 'Fermer l’état du service' });
+      await expect(fermerFiche).toBeVisible();
+      assert.ok((await fermerFiche.boundingBox()).height >= 43.9, 'Fermer : cible de 44 px');
       assert.ok(await fiche.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
       await page.screenshot({ animations: 'disabled', path: join(images, width + 'x' + height + '-' + colorScheme + '.png') });
       if (tactile) await lever.tap(); else await page.keyboard.press('Enter');
@@ -146,7 +153,9 @@ try {
         await expect(acces).toBeHidden();
         await expect(fiche.locator('time').first()).toHaveAttribute('datetime', new Date(date).toISOString());
       }
-      await page.keyboard.press('Escape');
+      // « Fermer » de la barre ferme la fiche comme Échap et rend le focus à la carte.
+      if (tactile) await fiche.getByRole('button', { name: 'Fermer l’état du service' }).tap();
+      else await fiche.getByRole('button', { name: 'Fermer l’état du service' }).click();
       await expect(fiche).toHaveCount(0);
       await expect(carte).toBeFocused();
       await page.locator('#bouton-notifications').click();
