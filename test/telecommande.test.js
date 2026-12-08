@@ -15,7 +15,7 @@ test('Télécommande privée, capacités projetées et cadence indépendante par
   let horloge = 0;
   const env = { ...acces, DEV: '1', EXIGER_2FA: '0' };
   const adressePlayer = '192.168.99.32', codePlayer = '01234567';
-  const app = creerApplication({ dossierDonnees, env, connecterAppleTv: connecter, horlogeTelecommande: () => horloge,
+  const app = creerApplication({ modulesActifs: ['appletv'], dossierDonnees, env, connecterAppleTv: connecter, horlogeTelecommande: () => horloge,
     fetchFreeboxPlayer: async (url, options) => {
       appels.push([url, options]);
       return url.searchParams.has('key') ? new Response(null) : new Response(null, { status: 400 });
@@ -69,6 +69,24 @@ test('Télécommande privée, capacités projetées et cadence indépendante par
     assert.ok(!liste.corps.toString().includes(valeur));
     assert.ok(!journaux.join('\n').includes(valeur));
   }
+});
+
+test('sans le module Apple TV, la télécommande ne la liste plus et refuse ses touches', async (t) => {
+  const dossierDonnees = await mkdtemp(join(tmpdir(), 'telecommande-sans-appletv-'));
+  t.after(() => rm(dossierDonnees, { recursive: true, force: true }));
+  const { connecter, commandes } = simuler();
+  const app = creerApplication({ dossierDonnees, env: { ...acces, DEV: '1', EXIGER_2FA: '0', MODULES_DESACTIVES: 'appletv' },
+    connecterAppleTv: connecter, journal() {} });
+  const session = app.auth.creerSession();
+  const cookie = app.auth.nomCookie + '=' + session.jeton;
+  const headers = { cookie, 'x-csrf': app.auth.session({ headers: { cookie } }).csrf };
+  const route = '/admin/api/prive/telecommande';
+  const liste = await viaMemoire(app.admin, route, { headers });
+  assert.deepEqual(JSON.parse(liste.corps).appareils.filter(({ id }) => id === 'appletv'), []);
+  const ordre = await viaMemoire(app.admin, route, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ appareil: 'appletv', touche: 'retour' }) });
+  assert.equal(ordre.statut, 400);
+  assert.deepEqual(commandes, []);
 });
 
 test('le clavier Companion exige un champ actif et insère du texte Unicode sans le renvoyer', async () => {

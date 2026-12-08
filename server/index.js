@@ -1225,7 +1225,8 @@ export function creerApplication(opts = {}) {
       const cache = { 'Cache-Control': 'no-store' };
       if (parametres.size) return repondreErreur(res, 400);
       if (req.method === 'GET') {
-        const [apple, freebox] = await Promise.all([appleTv.etat(), freeboxPlayer.etat()]);
+        // Module Apple TV retiré : ni tuile ni commande, même si son jumelage reste dans le coffre.
+        const [apple, freebox] = await Promise.all([modules.has('appletv') ? appleTv.etat() : null, freeboxPlayer.etat()]);
         if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
         return repondreJson(res, 200, { ...freebox, appareils: [apple, ...freebox.appareils].filter(Boolean) }, cache);
       }
@@ -1240,7 +1241,7 @@ export function creerApplication(opts = {}) {
             typeof touche !== 'string' || (saisie && !texteAppleTvValide(texte))) return repondreErreur(res, 400);
         if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
         let statut = 400;
-        if (appareil === 'appletv' && toucheAppleTvValide(touche)) statut = await appleTv.commander(touche, { telecommande: true, texte });
+        if (appareil === 'appletv' && modules.has('appletv') && toucheAppleTvValide(touche)) statut = await appleTv.commander(touche, { telecommande: true, texte });
         if (appareil === 'freebox-player') statut = await freeboxPlayer.commander(touche);
         if (statut === 429) res.setHeader('Retry-After', '1');
         return statut === 200 ? repondreJson(res, 200, { ok: true }, cache) : repondreErreur(res, statut);
