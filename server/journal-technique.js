@@ -57,7 +57,7 @@ const valeurTexte = (v) => {
   return t === '' || /[\s"=]/.test(t) ? JSON.stringify(t) : t;
 };
 
-// Ligne lisible, une par événement : heure locale, niveau aligné, [phase], message, puis les champs utiles en clé=valeur.
+// Ligne lisible, une par événement : date UTC, niveau aligné, [phase], message, puis les champs utiles en clé=valeur.
 // La version et le rôle ne figurent que sur la ligne de démarrage ; l'identifiant reste en fin de ligne pour la recherche.
 function ligneTexte(evenement, couleur) {
   const { date, niveau, id, version, role, phase, integration, message, details } = evenement;
@@ -65,7 +65,8 @@ function ligneTexte(evenement, couleur) {
   if (niveau === 'DETAIL' && couleur) return teinte(COULEURS.DETAIL, ligneTexte(evenement, false));   // détail : ligne grisée
   const champs = { ...details, ...(integration && { integration }), ...(id === 'demarrage' && { version, role }), id };
   const fin = Object.entries(champs).map(([cle, valeur]) => teinte(GRIS, cle + '=') + valeurTexte(valeur)).join(' ');
-  const heure = new Date(date).toLocaleTimeString('fr-FR', { hour12: false });
+  // Date UTC au format ISO 8601, sans millisecondes : identique au champ `date` du format JSON, sans ambiguïté de fuseau.
+  const heure = date.replace(/\.\d{3}Z$/, 'Z');
   return `${teinte(GRIS, heure)} ${teinte(COULEURS[niveau], niveau.padEnd(13))} ${teinte(GRIS, '[' + phase + ']')} ${nettoyer(message)}  ${fin}`;
 }
 

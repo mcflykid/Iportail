@@ -249,6 +249,6 @@ test('une erreur non rattrapée devient un événement structuré et expurgé, p
   assert.equal(texte.status, 1);
   assert.doesNotMatch(texte.stdout + texte.stderr, /sentinelle|    at |Error: /);
   const lignesTexte = texte.stderr.trim().split('\n');
-  assert.ok(lignesTexte.every(ligne => /^\u001b\[90m\d{2}:\d{2}:\d{2}\u001b\[0m /.test(ligne)), 'aucune pile brute sur stderr');
+  assert.ok(lignesTexte.every(ligne => /^\u001b\[90m\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\u001b\[0m /.test(ligne)), 'aucune pile brute sur stderr');
   assert.match(lignesTexte.at(-1).replace(/\u001b\[[\d;]*m/g, ''), /ERREUR.*codes=EFICTIF .*pile=panne-fictive\.mjs:1 .*id=erreur_inattendue$/);
 });
