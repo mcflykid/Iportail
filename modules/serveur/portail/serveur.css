@@ -153,11 +153,15 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
 @container serveur (max-width: 440px) {
   .srv-synthese { grid-template-columns: auto minmax(0, 1fr); padding: 14px; }
   .srv-demo { grid-column: 1 / -1; justify-self: start; }
-  .srv-onglets { inline-size: 100%; }
   .srv-tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .srv-tuile strong { font-size: 24px; }
   .srv-disque { grid-template-columns: auto minmax(0, 1fr); }
   .srv-disque > :nth-child(n+3) { grid-column: 2; justify-self: start; }
+}
+/* Étroit : pictogramme au-dessus du mot et pistes égales, pour que toutes les rubriques restent à l’écran. */
+@container serveur (max-width: 560px) {
+  .srv-onglets { inline-size: 100%; gap: 2px; }
+  .srv-onglet { flex: 1 1 0; flex-direction: column; gap: 2px; min-inline-size: 0; padding: 4px 1px; font-size: 12px; }
 }
 @media (max-width: 640px) {
   .serveur-fenetre { inline-size: 100%; block-size: 100dvh; border-width: 0; border-radius: 0; }

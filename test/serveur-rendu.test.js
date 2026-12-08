@@ -153,6 +153,11 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
       const { alignees, pleines } = JSON.parse(grille);
       assert.ok(alignees && pleines, `grille de l'Aperçu à ${largeur} px : ${grille}`);
     }
+    for (const largeur of [320, 390]) {
+      await ouvrir('serveur', 'complet', largeur);
+      assert.equal(await sansDebordement('.srv-onglets'), true, 'cinq rubriques visibles à ' + largeur + ' px');
+      assert.equal(await evaluer('[...document.querySelectorAll(".srv-onglet")].every((o) => o.scrollWidth <= o.clientWidth + 1)'), true, 'libellés entiers à ' + largeur + ' px');
+    }
     await ouvrir('serveur', 'complet');
     assert.equal(await evaluer('document.querySelectorAll(".srv-onglets [role=tab]").length'), 5);
     assert.match(await texte('.srv-zone'), /Serveur en bon état/);
