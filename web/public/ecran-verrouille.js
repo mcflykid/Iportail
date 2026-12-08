@@ -95,7 +95,12 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     const date = el('span', { classe: 'ev-date' });
     const widgetLigne = el('span', { classe: 'ev-inline', hidden: true });
     const widgets = el('ul', { classe: 'ev-widgets', 'aria-label': 'Widgets publics' });
-    const notifs = el('p', { classe: 'ev-notifs', role: 'status', hidden: true });
+    // Pile façon iPadOS, aperçus masqués : seul le nombre est connu ici. La toucher revient à « Ouvrir ».
+    const nombre = el('b');
+    const pile = el('button', { type: 'button', classe: 'ev-pile', onclick: () => ouvrir() },
+      el('span', { classe: 'ev-pastille' }, icone('cloche')),
+      el('span', {}, nombre, el('small', { texte: 'Contenu masqué · ouvrez pour lire' })));
+    const notifs = el('div', { classe: 'ev-notifs', role: 'status', hidden: true }, pile);
     const erreur = el('p', { role: 'alert' });
     const ouvrirBouton = el('button', { type: 'button', classe: 'ev-ouvrir', texte: 'Ouvrir', onclick: () => ouvrir() });
     const centre = el('div', { classe: 'ev-centre' }, el('p', { classe: 'ev-ligne' }, date, widgetLigne), heure, widgets);
@@ -116,7 +121,7 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     });
     d.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab') return;
-      const controles = vue?.edition ? [...vue.edition.querySelectorAll('select, button')] : [ouvrirBouton, personnaliser];
+      const controles = vue?.edition ? [...vue.edition.querySelectorAll('select, button')] : [...(notifs.hidden ? [] : [pile]), ouvrirBouton, personnaliser];
       const index = controles.indexOf(document.activeElement);
       const suivant = index < 0 ? (e.shiftKey ? controles.length - 1 : 0)
         : (index + (e.shiftKey ? -1 : 1) + controles.length) % controles.length;
@@ -147,7 +152,7 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     // Fond d'écran public de l'accueil (déjà affiché à tous) ; le fond privé n'est jamais repris ici.
     const fond = getComputedStyle(document.getElementById('fond') ?? document.body).backgroundImage;
     if (fond && fond !== 'none') d.style.setProperty('--ev-fond', fond);
-    return { d, heure, date, widgetLigne, widgets, notifs, ouvrirBouton, personnaliser, centre, bas, annulerAppui, erreur };
+    return { d, heure, date, widgetLigne, widgets, notifs, nombre, ouvrirBouton, personnaliser, centre, bas, annulerAppui, erreur };
   }
 
   let vue = null;
@@ -168,8 +173,9 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     if (!r.ok || !Number.isSafeInteger(r.donnees?.nonLues)) return;
     const total = Math.max(0, r.donnees.nonLues);
     vue.notifs.hidden = !total;
-    vue.notifs.replaceChildren(icone('cloche'), `${total} notification${total > 1 ? 's' : ''}`);
-    vue.notifs.setAttribute('aria-label', `${total} notification${total > 1 ? 's' : ''}, contenu masqué tant que le portail est verrouillé`);
+    vue.notifs.classList.toggle('ev-plusieurs', total > 1);
+    const libelle = `${total} notification${total > 1 ? 's' : ''}`;
+    if (vue.nombre.textContent !== libelle) vue.nombre.textContent = libelle;   // pas de nouvelle annonce à chaque relevé
   }
 
   function fermerEdition() {

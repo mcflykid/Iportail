@@ -11,7 +11,7 @@
 }
 #ecran-verrouille[open] { display: flex; }
 #ecran-verrouille::before { content: ""; position: absolute; inset: 0; background: var(--voile); pointer-events: none; }
-#ecran-verrouille > * { position: relative; }
+#ecran-verrouille > * { position: relative; flex: none; }
 /* Opaque : rien du portail ne transparaît, même pendant l'ouverture du dialogue. */
 #ecran-verrouille::backdrop { background: var(--fond-app); overflow: hidden; overscroll-behavior: contain; }
 
@@ -64,13 +64,29 @@ body:is(.transparence-reduite, .contraste) .ev-heure {
 .ev-widget-libelle { font-size: calc(var(--texte-corps) * var(--echelle-titres, .92)); }
 .ev-widget small { font-size: var(--meta-widget); opacity: .92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.ev-notifs {
-  margin: auto 0 var(--espace-4); display: inline-flex; gap: var(--espace-2); align-items: center; min-height: 48px; padding: 0 var(--espace-6);
-  border-radius: var(--rayon-pilule); font-size: var(--texte-corps); font-weight: 600; text-shadow: none;
+.ev-notifs { margin: auto 0 var(--espace-4); width: min(100% - 2 * var(--espace-4), 380px); padding-bottom: 16px; text-shadow: none; }
+.ev-notifs[hidden] { display: none; }
+.ev-pile, .ev-plusieurs::before, .ev-plusieurs::after {
   background: color-mix(in srgb, var(--sur-accent-plein) 18%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--sur-accent-plein) 45%, transparent);
   -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
 }
-.ev-notifs[hidden] { display: none; }
+.ev-pile {
+  position: relative; z-index: 1; width: 100%; display: flex; gap: var(--espace-3); align-items: center; text-align: start;
+  padding: var(--espace-3) var(--espace-4); border: 0; border-radius: var(--rayon-widget); color: var(--sur-accent-plein); font: inherit; cursor: pointer;
+}
+.ev-pile:focus-visible { outline: var(--focus-largeur) solid var(--sur-accent-plein); outline-offset: var(--focus-decalage); }
+.ev-pile b, .ev-pile small { display: block; }
+.ev-pile b { font-size: var(--texte-corps); }
+.ev-pile small { font-size: var(--meta-widget); opacity: .92; }
+.ev-pastille { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--erreur-vif); font-size: 19px; }
+/* Cartes du dessous : décor seul, rien n'est déplié tant que le portail est verrouillé. */
+.ev-notifs { position: relative; }
+.ev-plusieurs::before, .ev-plusieurs::after {
+  content: ""; position: absolute; left: 16px; right: 16px; bottom: 8px; height: 8px;
+  border-radius: 0 0 var(--rayon-widget) var(--rayon-widget);
+}
+.ev-plusieurs::after { left: 34px; right: 34px; bottom: 0; opacity: .7; }
 .ev-notifs:not([hidden]) + .ev-bas { margin-top: 0; }
 
 .ev-bas { margin: auto 0 var(--espace-6); display: grid; justify-items: center; gap: var(--espace-2); }
@@ -95,7 +111,7 @@ body:is(.transparence-reduite, .contraste) .ev-heure {
   .ev-heure { font-size: clamp(72px, 24vw, 120px); }
 }
 /* Préférences : verre remplacé par un aplat lisible, pas d'ombre de texte superflue. */
-body:is(.transparence-reduite, .contraste) :is(.ev-widget, .ev-notifs, .ev-ouvrir) {
+body:is(.transparence-reduite, .contraste) :is(.ev-widget, .ev-pile, .ev-ouvrir) {
   -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface); color: var(--texte-principal);
 }
 
