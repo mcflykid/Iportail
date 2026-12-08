@@ -272,15 +272,20 @@ try {
     await fenetre.locator('.cal-navigation button[aria-label^="Période suivante"]').click();
     const mois = (await fenetre.locator('.cal-periode').textContent()).trim().split(/\s+/)[0].toLowerCase();
     const ouvrir = fenetre.getByRole('button', { name: 'Calendriers et filtres' });
-    await ouvrir.click();
-    const feuille = page.locator('dialog.cal-detail[open]');
-    await feuille.waitFor();
-    assert.match(await feuille.locator('.cal-mini strong').textContent(), new RegExp(mois, 'i'), `${theme} : le mini-calendrier suit le mois affiché`);
-    assert.equal(await feuille.locator('.cal-mini .cal-jour').count(), 42, `${theme} : mini-calendrier complet`);
-    await page.keyboard.press('Escape');
-    await feuille.waitFor({ state: 'detached' }).catch(() => {});
-    assert.equal(await page.locator('.cal-mini > *').count(), 0, `${theme} : mini-calendrier vidé à la fermeture`);
-    assert.ok(await ouvrir.evaluate((n) => n === document.activeElement), `${theme} : le focus revient au bouton des calendriers`);
+    // Toutes les voies de fermeture passent par l'événement « close », émis après coup : on attend la fermeture réelle, pas un délai.
+    for (const voie of ['Échap', 'bouton', 'jour du mini-calendrier']) {
+      await ouvrir.click();
+      const feuille = page.locator('dialog.cal-detail[open]');
+      await feuille.waitFor();
+      assert.match(await feuille.locator('.cal-mini strong').textContent(), new RegExp(mois, 'i'), `${theme} / ${voie} : le mini-calendrier suit le mois affiché`);
+      assert.equal(await feuille.locator('.cal-mini .cal-jour').count(), 42, `${theme} / ${voie} : mini-calendrier complet`);
+      if (voie === 'Échap') await page.keyboard.press('Escape');
+      else if (voie === 'bouton') await feuille.getByRole('button', { name: 'Fermer les calendriers' }).click();
+      else await feuille.locator('.cal-mini .cal-jour').nth(10).click();
+      await page.waitForFunction(() => ![...document.querySelectorAll('dialog.cal-detail')].some((d) => d.open));
+      await page.waitForFunction(() => document.querySelector('.cal-mini')?.children.length === 0);
+      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Calendriers et filtres');
+    }
     await page.close();
   }
   console.log('Calendrier : six semaines pleines (mois de 6, 5 et 4 semaines) et pastille du jour ronde et centrée dans Jour, Semaine, Mois et Année.');
