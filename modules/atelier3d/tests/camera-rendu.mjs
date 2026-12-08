@@ -227,7 +227,8 @@ try {
               if (refus.length) {
                 const etat = refus.shift();
                 appels.push('refus');
-                return etat === 503 ? route.fulfill({ status: 503, json: { ok: false } }) : route.fulfill({ json: { etat } });
+                return etat === 503 ? route.fulfill({ status: 503, json: { ok: false } })
+                  : route.fulfill({ json: typeof etat === 'object' ? etat : { etat } });
               }
               proprietaire = corps.lecteur;
               const channel = ouvertureSansPiste ? 'sans-piste' : 'fictif';
@@ -252,6 +253,10 @@ try {
             entrees.push({ action: 'fermer-camera', resultat: 'acceptee', date: Date.now() });
             return route.fulfill({ json: { etat: 'fermee' } });
           }
+          if (action === 'camera/diagnostic') return route.fulfill({ json: { etat: 'fermee', diagnostic: [
+            { id: 'demande', etat: 'ok' }, { id: 'session', etat: 'ok' }, { id: 'acquittee', etat: 'ok' },
+            { id: 'initialisee', etat: 'ok' }, { id: 'canal_rejoint', etat: 'attente' }, { id: 'envoi_demarre', etat: 'attente' },
+            { id: 'initialisation_echouee', etat: 'echec' }] } });
           return route.fulfill({ json: {} });
         });
         await page.goto(origine + '/recette-camera');
@@ -360,6 +365,12 @@ try {
           appels.length = 0;
           await reprendreDirect();
           await boite.getByText('Connectée, mais aucune image reçue.', { exact: true }).waitFor();
+          // Étapes de démarrage relevées côté imprimante, rendues en texte seul.
+          const etapes = boite.getByRole('list', { name: 'Étapes de démarrage de la caméra' });
+          await etapes.getByText('Vidéo initialisée par l’imprimante : fait', { exact: true }).waitFor();
+          await etapes.getByText('Canal vidéo rejoint : non reçu', { exact: true }).waitFor();
+          await etapes.getByText('L’imprimante n’a pas pu préparer la vidéo : échec', { exact: true }).waitFor();
+          assert.equal(await etapes.evaluate(n => n.scrollWidth <= n.clientWidth), true);
           assert.equal(await boite.locator('iframe').count(), 0);
           assert.equal(await boite.getByText('Caméra en direct', { exact: true }).count(), 0);
           await reprendre.focus();
@@ -402,7 +413,20 @@ try {
         assert.equal(await page.evaluate(() => Number(sessionStorage.getItem('camera-clients-quittes'))), maison ? 4 : 1);
         assert.deepEqual(appels, maison ? ['obtenir', 'liberer', 'obtenir', 'liberer', 'obtenir', 'liberer', 'obtenir', 'liberer']
           : ['obtenir', 'liberer']);
-        if (maison) await directChambre(page, tactile);
+        if (maison) {
+          // Flux Kinesis : message explicite, aucune reprise proposée, diagnostic sans valeur du Cloud.
+          refus.push({ etat: 'indisponible', echec: { raison: 'transport_non_pris_en_charge', diagnostic: [
+            { id: 'demande', etat: 'ok' }, { id: 'session', etat: 'echec' }] } });
+          if (tactile) await ouvrir.tap(); else await ouvrir.click();
+          await boite.getByText('Cette caméra envoie son image par un flux de type Kinesis, que l’Atelier ne sait pas lire.',
+            { exact: true }).waitFor();
+          assert.equal(await boite.getByRole('button', { name: 'Réessayer' }).isHidden(), true);
+          await boite.getByText('Accès vidéo reçus : échec', { exact: true }).waitFor();
+          assert.equal(await boite.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+          await boite.getByRole('button', { name: 'Fermer' }).click();
+          await boite.waitFor({ state: 'hidden' });
+          await directChambre(page, tactile);
+        }
         assert.deepEqual(sorties, []);
         console.log(width + ' × ' + height + ' ' + colorScheme + (sansStyleIframe ? ' · iframe sans feuille' : '') + ' · OK');
       } finally { await contexte.close(); }

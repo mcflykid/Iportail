@@ -168,7 +168,7 @@ try {
         // Recherche.
         await page.evaluate(() => document.activeElement?.blur?.());
         await page.keyboard.press('/');
-        await page.getByRole('searchbox', { name: 'Rechercher dans le portail' }).fill('réseau');
+        await page.getByRole('combobox', { name: 'Rechercher dans le portail' }).fill('réseau');
         const resultatReseau = page.locator('.recherche-resultats .recherche-action').filter({ hasText: 'Freebox › Réseau' }).first();
         await resultatReseau.waitFor();
         await capturer('recherche');

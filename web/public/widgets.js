@@ -75,7 +75,10 @@ function horlogeVilles(w, it) {
 }
 function horlogeAnalogique(w, it) {
   const fuseau = w.config.fuseau || fuseauReglages(), ville = (fuseau.split('/')[1] || fuseau).replace(/_/g, ' ');
-  const traits = Array.from({ length: 60 }, (_, i) => svg('line', { x1: 0, y1: i % 5 === 0 ? -80 : -88, x2: 0, y2: -92, class: i % 5 === 0 ? 'cad-heure' : 'cad-minute', transform: `rotate(${i * 6})` }));
+  // Deux tracés suffisent pour les 60 graduations : 12 heures (épaisses) et 48 minutes (fines).
+  const graduation = (haut, heures) => Array.from({ length: 60 }, (_, i) => i).filter((i) => (i % 5 === 0) === heures)
+    .map((i) => { const a = i * Math.PI / 30, c = Math.cos(a), sn = Math.sin(a); return `M${(sn * haut).toFixed(3)} ${(-c * haut).toFixed(3)}L${(sn * 92).toFixed(3)} ${(-c * 92).toFixed(3)}`; }).join('');
+  const traits = [svg('path', { d: graduation(88, false), class: 'cad-minute' }), svg('path', { d: graduation(80, true), class: 'cad-heure' })];
   const chiffres = [[12, 0, -64], [3, 64, 0], [6, 0, 64], [9, -64, 0]].map(([n, x, y]) => svg('text', { x, y, class: 'cad-chiffre', 'text-anchor': 'middle', 'dominant-baseline': 'central', texte: String(n) }));
   const aigH = svg('line', { x1: 0, y1: 8, x2: 0, y2: -46, class: 'cad-aig-h' }), aigM = svg('line', { x1: 0, y1: 10, x2: 0, y2: -68, class: 'cad-aig-m' });
   const aigS = svg('g', {}, svg('line', { x1: 0, y1: 16, x2: 0, y2: -76, class: 'cad-aig-s' }), svg('circle', { cx: 0, cy: 0, r: 4.5, class: 'cad-sec-pivot' }));

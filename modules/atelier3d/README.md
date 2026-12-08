@@ -76,7 +76,7 @@ Sur une Kobra au repos avec un ACE unique, **Configurer un emplacement** propose
 | Historique des impressions | Consultation paginée des tâches remontées par Anycubic pour la Kobra sélectionnée, avec statut, date et durée lorsque ces champs sont disponibles. Recherche par nom et état sur une plage de 20, 100 ou 200 fiches récentes. Le texte cherché reste dans le navigateur. La fiche privée indique le résultat, les durées, la masse totale et le code d’erreur lorsque ces valeurs sont qualifiées. Elle peut montrer un aperçu PNG du stockage documenté. Chaque page peut être réutilisée pendant une minute. |
 | Statistiques | Nombre d’impressions, temps cumulé et filament utilisé, selon les compteurs transmis par le détail Cloud. |
 | Tendances | Sur 7 ou 30 jours UTC, nombre et durée connue des impressions terminées ou arrêtées, par date de début. La lecture inspecte au plus 200 fiches Cloud et s’arrête si les dates décroissantes couvrent déjà la période. Une période partielle est signalée. La buse et le plateau ont chacun un minimum et un maximum par jour, issus des températures échantillonnées par le lecteur. Ces agrégats sont conservés dans le volume privé pendant 30 jours, pour 16 couples compte/imprimante au maximum, même après redémarrage du lecteur. |
-| Vidéo directe | Agora sur la Kobra S1 sélectionnée, dans la visionneuse privée. |
+| Vidéo directe | Agora sur la Kobra S1 sélectionnée, dans la visionneuse privée, une seule à la fois. Un flux de type Kinesis est reconnu et annoncé comme non pris en charge, sans nouvelle tentative. Les autres échecs d’ouverture (accès vidéo absents, refus ou réponse inattendue) ont chacun leur message. Après une session ouverte sans image, la visionneuse liste les étapes de démarrage annoncées par l’imprimante (demande acquittée, vidéo initialisée, canal rejoint, envoi démarré ou échec). Seuls des identifiants d’étapes fixes quittent le lecteur, jamais un jeton, un canal ni un identifiant de demande. |
 | Timelapses | Indisponibles dans le suivi. |
 | Bibliothèque Cloud | Consultation des dossiers, des fichiers paginés et du quota du compte. |
 | Lancement Cloud | Lancement d’un fichier `.gcode` qualifié sur une Kobra S1 sélectionnée au repos, après confirmation du plateau et des bobines. |
@@ -84,7 +84,8 @@ Sur une Kobra au repos avec un ACE unique, **Configurer un emplacement** propose
 | Lancement depuis l’imprimante et réimpression Cloud | Prévol d’un fichier interne, d’un G-code USB ou d’un G-code associé à une tâche terminée ou arrêtée. |
 | File d’attente | Indisponible dans le suivi. |
 | Entretien | Carnet d’entretien de l’imprimante suivie dans Réglages, avec rappels, interventions, pièces montées et guide Kobra S1. |
-| Axes, chauffe, ventilateurs, réglages de machine et micrologiciel | Indisponibles dans le suivi. |
+| Axes, chauffe, ventilateurs et réglages de machine | Indisponibles dans le suivi. |
+| Notes de version du micrologiciel | Lecture seule dans Réglages ; voir ci-dessous. L’installation d’un micrologiciel reste indisponible. |
 | Discord et notifications | Indisponibles dans le suivi. |
 
 ## Caméra Agora
@@ -151,6 +152,12 @@ Cette rotation porte sur toute l’archive. La sauvegarde reste isolée du compt
 
 **Réglages → Ouvrir le diagnostic** est en lecture seule et ne s’adresse jamais à l’imprimante. Il signale une lecture Cloud trop ancienne, un flux MQTT muet ou déconnecté et un écart d’horloge de plus de deux minutes entre les rapports MQTT et le serveur. **Capturer la forme des rapports** enregistre pendant cinq minutes, en mémoire, les noms et les types des champs des rapports MQTT et des réponses Cloud de l’imprimante suivie, sans aucune valeur ni identifiant. Les clés qui ressemblent à un numéro de série sont masquées. La capture reste consultable trente minutes, puis disparaît au redémarrage. Elle sert à qualifier un nouveau micrologiciel sans exposer de données. Le lancement de la capture exige une session réelle, la même origine et le jeton CSRF ; sa lecture reste disponible quand `ATELIER3D_COMMANDES` vaut `0`.
 
+## Notes du micrologiciel
+
+**Réglages → Notes du micrologiciel** affiche les notes de la version disponible puis celles de la version installée de la Kobra S1 suivie. Les notes de la version disponible viennent d’abord du Cloud ; à défaut, d’une page publique du wiki Anycubic. Celles de la version installée viennent du wiki. La fonction est en lecture seule : elle n’installe rien, n’envoie aucun ordre et ne propose aucune mise à jour. Cette lecture s’inspire de l’ancienne application autonome du même auteur.
+
+Le lecteur n’accède qu’à `wiki.anycubic.com`, liste figée dans le code, avec une adresse de page propre à chaque modèle. Chaque requête exige HTTPS sur le port 443 et un TLS vérifié, sans proxy d’environnement ni identifiant. Le DNS est résolu puis contrôlé : une adresse privée, de bouclage, de lien local ou réservée refuse la connexion, qui se fait sur l’adresse vérifiée. Les redirections sont suivies deux fois au plus et chaque cible est revalidée contre la même liste ; sinon elle est refusée. La page est limitée à 256 Kio, la requête à 6 secondes. Le journal des versions est conservé 6 heures (15 minutes après un échec, sans réessai plus fréquent) et le résultat par imprimante 5 minutes. Le HTML est réduit à des lignes de texte (60 lignes de 400 caractères au plus) puis rendu par des nœuds texte. Les erreurs ne renvoient qu’un état fixe, sans adresse ni détail. La route `GET /micrologiciel` exige une vraie session et refuse tout autre verbe et tout paramètre.
+
 ## Carnet d’entretien
 
 Dans **Réglages → Entretien → Ouvrir le carnet**, sélectionnez **Rappels** pour choisir un intervalle en jours, heures d’impression ou kilos de filament consommés. Notez une intervention pour démarrer le calcul. Vous pouvez consigner une intervention et sa note pendant une absence des compteurs Cloud, et saisir le compteur d’heures que vous connaissez. L’échéance reste inconnue tant qu’il manque une mesure ou que le compteur courant est inférieur à celui de l’intervention. Un rappel passe à **Bientôt** à partir de 80 % de l’intervalle. La date de pose et le jour d’une intervention utilisent le fuseau régional du portail.
@@ -190,6 +197,12 @@ Pour attribuer une consommation, il faudrait relever pour une même tâche l’a
 Le Cloud reste la source de l’application. La documentation de [Rinkhals](https://github.com/rinkhals-community/Rinkhals) indique le support de la Kobra S1, notamment pour les firmwares 2.7.0.9 et 2.7.2.7. Le contrôle de faisabilité en lecture seule utilise une adresse déjà connue, sur le port Moonraker configuré, avec `GET /server/info` puis `GET /printer/objects/list`. Ensuite, `GET /printer/objects/query?webhooks=state&print_stats=state&extruder=temperature&heater_bed=temperature` permet de qualifier le suivi Kobra. Interroger `mmu` seulement si l’objet existe. Son inventaire et ses champs ACE dépendent de la version et ne garantissent pas la température ou l’humidité de l’ACE 2 Pro. Voir la [documentation primaire Moonraker](https://moonraker.readthedocs.io/en/latest/external_api/printer/).
 
 Rinkhals est présent d’après le propriétaire. La version installée, l’adresse Moonraker et l’exposition réelle des objets ACE restent à relever sur cette machine. Cette recette est distincte et n’appelle ni changement de firmware, ni commande machine.
+
+## Démonstration et figures d’entretien
+
+`tests/donnees-demo.mjs` fournit un jeu entièrement fictif : trois machines (en impression, au repos, en erreur), des bobines dont une presque vide, un historique, un carnet d’entretien et des tendances. Les recettes et les captures l’emploient ; le serveur réel ne le produit jamais. Tout état marqué `demonstration: true` affiche en permanence la pastille **Démonstration** dans la barre et le message « Démonstration : données fictives. » en pied de fenêtre. `tests/demonstration-rendu.test.js` parcourt ces machines au téléphone, en tablette et sur bureau, en clair et en sombre, avec contrôle du clavier et de l’absence de débordement (`ATELIER3D_CAPTURES` désigne un dossier hors du dépôt pour les captures).
+
+Le guide du carnet (**Réglages → Entretien → Guide**) illustre chaque étape par un schéma SVG original, dessiné pour Iportail (`portail/figures-entretien-formes.js`), sans image ni logo de tiers. Chaque schéma porte un titre accessible et suit la couleur du texte, en clair comme en sombre.
 
 ## Vérification locale
 

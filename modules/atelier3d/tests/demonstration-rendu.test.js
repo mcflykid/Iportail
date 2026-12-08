@@ -1,0 +1,156 @@
+// Mode démonstration de l’Atelier 3D (lot J) : trois machines fictives (impression, repos, erreur) au téléphone, en
+// tablette et sur bureau, en clair et en sombre. Contrôle : pastille « Démonstration » toujours visible avec son
+// infobulle, aucun débordement horizontal, navigation au clavier dans la fenêtre, et figures du guide d’entretien
+// (titre accessible, sans débordement, focus rendu au bouton à la fermeture). Données fictives, aucune écriture.
+// Captures facultatives : ATELIER3D_CAPTURES=/dossier hors du dépôt. Chromium et WebKit si Playwright est disponible.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout as pause } from 'node:timers/promises';
+import { creerApplication } from '../../../test/serveur-fixture.mjs';
+import { MACHINES, reponseDemo } from './donnees-demo.mjs';
+import { GUIDE } from '../portail/guide-entretien.js';
+import { pilotesRendu } from './pilotes-moteurs.mjs';
+
+const pilotes = await pilotesRendu();
+const BASE = '/admin/api/prive/atelier3d/';
+const FORMATS = [['telephone', 390, 844], ['tablette', 834, 1194], ['bureau', 1440, 900]];
+
+test('la démonstration de l’Atelier 3D reste lisible, identifiée et utilisable au clavier', { skip: !pilotes.length }, async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'atelier3d-demo-'));
+  const app = creerApplication({ dossierDonnees: dossier, modulesActifs: ['atelier3d'], role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
+  let selection = MACHINES[0].id;
+  const ecritures = [];
+  const [servir] = app.admin.listeners('request');
+  app.admin.off('request', servir);
+  app.admin.on('request', (req, res) => {
+    const json = (statut, corps) => { res.writeHead(statut, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(corps)); };
+    if (req.url === '/api/meteo') return json(200, {});
+    if (!req.url.startsWith(BASE)) return servir(req, res);
+    if (!app.auth.session(req)) return json(401, { ok: false });
+    if (req.method !== 'GET') { ecritures.push(req.url); return json(403, { ok: false }); }
+    const [chemin, requete = ''] = req.url.slice(BASE.length).split('?');
+    const reponse = reponseDemo(chemin, new URLSearchParams(requete), { selection });
+    return reponse ? json(reponse.statut, reponse.corps) : json(404, {});
+  });
+  await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
+  t.after(async () => {
+    await app.arreterModules?.();
+    await new Promise((ok) => { app.admin.close(ok); app.admin.closeAllConnections(); });
+    await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+  const origine = 'http://127.0.0.1:' + app.admin.address().port;
+  const session = app.auth.creerSession();
+  const captures = process.env.ATELIER3D_CAPTURES;
+  if (captures) await mkdir(captures, { recursive: true });
+
+  // Un moteur après l’autre : un seul navigateur ouvert à la fois.
+  for (const pilote of pilotes) await t.test(pilote.moteur, async () => {
+    const navigateur = await pilote.ouvrir(origine, { cookie: { name: app.auth.nomCookie, value: session.jeton }, dossier });
+    try {
+      const { evaluer } = navigateur;
+      const attendre = async (expression, quoi) => {
+        for (let i = 0; i < 300; i++) { if (await evaluer(expression)) return; await pause(50); }
+        assert.fail('absent : ' + quoi);
+      };
+      const stabiliser = () => evaluer(`(async () => {
+        await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return true;
+      })()`);
+      const cliquer = (libelle) => evaluer(`[...document.querySelectorAll('.atelier3d-fenetre button, .atelier3d-entretien[open] button')]
+        .find((b) => b.textContent.trim() === ${JSON.stringify(libelle)} && b.getClientRects().length)?.click()`);
+      const nom = (format, machine, sombre, vue) => `${pilote.moteur}-${format}-${machine.scenario}-${sombre ? 'sombre' : 'clair'}-${vue}.png`;
+
+      for (const [format, width, height] of FORMATS) for (const machine of MACHINES) {
+        selection = machine.id;
+        await navigateur.page({ width, height });
+        await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail');
+        await evaluer("dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))");
+        await attendre("document.querySelector('.atelier3d-grille')?.getAttribute('aria-busy') === 'false'", `résumé (${format} ${machine.scenario})`);
+        for (const sombre of [false, true]) {
+          const cas = `${format} ${machine.scenario} ${sombre ? 'sombre' : 'clair'}`;
+          await evaluer(`document.body.classList.toggle('sombre', ${sombre})`);
+          await stabiliser();
+          const m = await evaluer(`(() => {
+            const c = document.querySelector('.atelier3d-contenu');
+            const p = document.querySelector('.atelier3d-demonstration');
+            const r = p?.getBoundingClientRect();
+            const barre = document.querySelector('.atelier3d-entete').getBoundingClientRect();
+            return { pastille: !!p && !p.hidden && r.width > 0, titre: p?.title, texte: p?.textContent,
+              dedans: !!r && r.left >= barre.left - 1 && r.right <= barre.right + 1,
+              statut: document.querySelector('.atelier3d-statut').textContent, h: c.scrollWidth - c.clientWidth,
+              page: document.documentElement.scrollWidth - innerWidth, nom: document.querySelector('#atelier3d-suivi').textContent };
+          })()`);
+          assert.ok(m.pastille, `pastille visible (${cas})`);
+          assert.equal(m.texte, 'Démonstration');
+          assert.match(m.titre, /fictives/, `infobulle de la pastille (${cas})`);
+          assert.ok(m.dedans, `pastille dans la barre (${cas})`);
+          assert.match(m.statut, /^Démonstration : données fictives\./, `message d’état (${cas})`);
+          assert.ok(m.h <= 1 && m.page <= 1, `aucun débordement horizontal (${cas})`);
+          if (machine.scenario === 'erreur') assert.match(m.nom, /Code 10107/, `erreur machine affichée (${cas})`);
+          if (machine.scenario === 'impression') assert.match(m.nom, /47\s?%|47/, `progression affichée (${cas})`);
+          assert.match(m.nom, /Restant\s?(3|5|7)\s?%/, `bobine presque vide affichée (${cas})`);
+          if (captures) await navigateur.capture(join(captures, nom(format, machine, sombre, 'resume')));
+        }
+      }
+
+      // Clavier : Tab reste dans la fenêtre de l’Atelier et chaque arrêt est visible à l’écran.
+      selection = MACHINES[0].id;
+      await navigateur.page({ width: 1440, height: 900 });
+      await attendre("document.body?.classList.contains('session-ouverte')", 'portail');
+      await evaluer("dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))");
+      await attendre("document.querySelector('.atelier3d-grille')?.getAttribute('aria-busy') === 'false'", 'résumé clavier');
+      for (let i = 0; i < 12; i++) {
+        // Safari ne parcourt les boutons qu’avec Alt+Tab (réglage par défaut du Mac).
+        await navigateur.touche(pilote.moteur === 'webkit' ? 'Alt+Tab' : 'Tab');
+        const arret = await evaluer(`(() => { const a = document.activeElement; const r = a.getBoundingClientRect();
+          return { dans: !!a.closest('.atelier3d-fenetre'), visible: r.width > 0 && r.bottom > 0 && r.top < innerHeight, nom: a.textContent.trim().slice(0, 30) }; })()`);
+        assert.ok(arret.dans && arret.visible, `Tab ${i + 1} reste dans l’Atelier et visible (« ${arret.nom} »)`);
+      }
+
+      // Guide d’entretien : figures titrées, sans débordement, focus rendu au bouton d’ouverture.
+      for (const [format, width, height] of FORMATS) for (const sombre of [false, true]) {
+        const cas = `${format} ${sombre ? 'sombre' : 'clair'}`;
+        await navigateur.page({ width, height });
+        await attendre("document.body?.classList.contains('session-ouverte')", 'portail');
+        await evaluer("dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))");
+        await attendre("document.querySelector('.atelier3d-grille')?.getAttribute('aria-busy') === 'false'", `résumé (${cas})`);
+        await evaluer(`document.body.classList.toggle('sombre', ${sombre})`);
+        await cliquer('Réglages');
+        await attendre("[...document.querySelectorAll('button')].some((b) => b.textContent === 'Ouvrir le carnet' && b.getClientRects().length)", `carnet (${cas})`);
+        await cliquer('Ouvrir le carnet');
+        await attendre("document.querySelector('.atelier3d-entretien[open] .atelier3d-entretien-liste')", `rappels (${cas})`);
+        await cliquer('Guide');
+        await attendre("document.querySelectorAll('.atelier3d-entretien[open] .atelier3d-figure').length > 0", `figures (${cas})`);
+        await evaluer(`document.querySelectorAll('.atelier3d-entretien[open] details').forEach((d) => { d.open = true; })`);
+        await stabiliser();
+        const g = await evaluer(`(() => {
+          const d = document.querySelector('.atelier3d-entretien[open]');
+          const figures = [...d.querySelectorAll('.atelier3d-figure')];
+          return { figures: figures.length, nommees: figures.every((s) => {
+              const t = document.getElementById(s.getAttribute('aria-labelledby'));
+              return s.getAttribute('role') === 'img' && t?.localName === 'title' && t.textContent.length > 10; }),
+            utiles: figures.every((s) => s.getBoundingClientRect().width > 60),
+            externe: d.querySelectorAll('svg image, svg use, svg foreignObject, img').length,
+            h: d.scrollWidth - d.clientWidth };
+        })()`);
+        assert.equal(g.figures, Object.keys(GUIDE).length, `une figure par étape du guide (${cas})`);
+        assert.ok(g.nommees, `figures titrées (${cas})`);
+        assert.ok(g.utiles, `figures visibles (${cas})`);
+        assert.equal(g.externe, 0, `aucune image externe (${cas})`);
+        assert.ok(g.h <= 1, `guide sans débordement horizontal (${cas})`);
+        if (captures) await navigateur.capture(join(captures, `${pilote.moteur}-${format}-entretien-guide-${sombre ? 'sombre' : 'clair'}.png`));
+        await navigateur.touche('Escape');
+        await attendre("!document.querySelector('.atelier3d-entretien[open]')", `fermeture (${cas})`);
+        await attendre("document.activeElement?.textContent === 'Ouvrir le carnet'", `focus rendu au bouton (${cas})`);
+      }
+      assert.deepEqual(ecritures, [], 'aucune écriture');
+      assert.deepEqual([...navigateur.erreurs], [], 'aucune erreur navigateur');
+    } finally {
+      await navigateur.fermer();
+    }
+  });
+});

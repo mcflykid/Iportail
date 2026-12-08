@@ -94,7 +94,7 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
   const semaineCourte = format({ weekday: 'short' });
   const JOURS = Array.from({ length: 7 }, (_, i) => semaineCourte.format(new Date(Date.UTC(2026, 10, 23 + i))));
   let jour = aujourdHui, vue = contexte.ouvrir(), jourDetail, origineDetail, lecture, cleLue;
-  let donnees = null;
+  let donnees = null, dernierRendu;   // [mois, groupes] du dernier rendu : la feuille des calendriers s'ouvre sur l'état affiché
   const filtres = new Set(Object.keys(FILTRES));
   const dialogue = el('dialog', { classe: 'cal-fenetre', 'aria-label': 'Calendrier des sorties' });
   const titre = el('h1', { classe: 'cal-periode', 'aria-live': 'polite', tabindex: -1 });
@@ -128,7 +128,7 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
       recherche.value = '';
       rendre();
     } });
-  const ouvrirFiltres = bouton('', () => filtresDialogue.showModal(), { 'aria-label': 'Calendriers et filtres', 'aria-haspopup': 'dialog' });
+  const ouvrirFiltres = bouton('', () => { rendreMini(...(dernierRendu ?? [])); filtresDialogue.showModal(); }, { 'aria-label': 'Calendriers et filtres', 'aria-haspopup': 'dialog' });
   ouvrirFiltres.append(picto('M4 4h16v16H4zM9 4v16M12 9h5m-5 6h5'));
   const ouvrirAgenda = bouton('', () => choisirVue(vue === 'Agenda' ? 'Mois' : 'Agenda'), {
     'aria-label': 'Agenda', 'aria-pressed': 'false',
@@ -155,6 +155,7 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
   el('div', { classe: 'cal-laterale' }, mini, filtresVisibles));
   dialogue.append(outils, el('div', { classe: 'cal-corps' },
     el('section', { classe: 'cal-principale' }, navigation, statut, zone)));
+  filtresDialogue.addEventListener('close', () => mini.replaceChildren());
   const origine = document.activeElement;
   dialogue.addEventListener('close', () => {
     lecture?.abort();
@@ -350,6 +351,10 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
     return root;
   }
 
+  function rendreMini(mois = calendrierMois(jour), groupes = evenements()) {
+    mini.replaceChildren(el('strong', { texte: MOIS.format(date(mois.mois)) }), grille(mois.jours, 'Mini-calendrier', groupes, { petit: true }));
+  }
+
   function rendre() {
     const actif = document.activeElement, cleActive = actif?.dataset.jour;
     const moisActif = actif?.dataset.mois;
@@ -365,7 +370,9 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
     }
     segments.forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === vue)));
     ouvrirAgenda.setAttribute('aria-pressed', String(vue === 'Agenda'));
-    mini.replaceChildren(el('strong', { texte: MOIS.format(date(mois.mois)) }), grille(mois.jours, 'Mini-calendrier', groupes, { petit: true }));
+    // Le mini-calendrier n'existe que dans la feuille des calendriers : il est construit à son ouverture, puis tenu à jour tant qu'elle reste ouverte.
+    dernierRendu = [mois, groupes];
+    if (filtresDialogue.open) rendreMini(mois, groupes); else mini.replaceChildren();
     const contenu = contenuVue(groupes, mois, semaine);
     zone.replaceChildren(...(contenu ? [contenu] : []));
     if (moisActif) {

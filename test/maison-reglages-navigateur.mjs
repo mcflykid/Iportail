@@ -49,6 +49,7 @@ modele.reglages.maison = { tarifKwh: 0.2 };
 const appareils = ['Chevet', 'Lampadaire'].map((nom, i) => ({ id: String(i), nom, adresseRenseignee: i === 1 }));
 let groupes = [];
 let ecritures = [];
+let appairagesHue = 0;
 const copieAiDot = () => ({ appareils, groupes });
 window.fetch = async (url, options = {}) => {
   const chemin = url.split('/admin/api/')[1];
@@ -70,6 +71,11 @@ window.fetch = async (url, options = {}) => {
     if (corps?.action === 'groupe') groupes = [...groupes.filter((g) => g.slug !== corps.slug), corps];
     if (corps?.action === 'supprimer-groupe') groupes = groupes.filter((g) => g.slug !== corps.slug);
     return Response.json(copieAiDot());
+  }
+  if (chemin === 'prive/hue/appairer') {
+    if (options.method !== 'POST' || options.headers['X-CSRF'] !== 'essai-local') return Response.json({}, { status: 403 });
+    appairagesHue++;
+    return Response.json({ etat: appairagesHue < 2 ? 'attente' : 'ok' });
   }
   if (chemin === 'ressources') return Response.json({ icones: [], fonds: [] });
   if (chemin === 'prive/scenes') return Response.json({ elements: [{ id: 'soir', nom: 'Lecture du soir' }] });
@@ -131,6 +137,18 @@ try {
   adresse.form.requestSubmit();
   await attendre();
   verifier(adresse.value === '' && adresse.form.textContent.includes('Configurée'), 'État de la lampe non actualisé');
+  // Appairage du pont Hue : explication, attente du bouton du pont, puis succès sans afficher de clé.
+  const boutonHue = [...feuille.querySelectorAll('button')].find((b) => b.textContent === 'Appairer le pont Hue');
+  verifier(boutonHue && boutonHue.getAttribute('aria-describedby') === 'maison-hue-aide' &&
+    feuille.querySelector('#maison-hue-aide').textContent.includes('bouton'), 'Bouton ou explication Hue absents');
+  verifier(boutonHue.getBoundingClientRect().height >= 44, 'Cible tactile Hue trop petite');
+  boutonHue.focus();
+  boutonHue.click();
+  await attendre();
+  verifier(boutonHue.disabled && boutonHue.closest('section').textContent.includes('En attente'), 'Attente du bouton du pont non annoncée');
+  for (let i = 0; i < 60 && boutonHue.disabled; i++) await new Promise((r) => setTimeout(r, 100));
+  verifier(!boutonHue.disabled && boutonHue.closest('section').textContent.includes('Pont appairé'), 'Appairage Hue non terminé');
+  verifier(appairagesHue === 2, 'Nombre de tentatives Hue inattendu');
   const ajouter = [...feuille.querySelectorAll('summary')].find((s) => s.textContent === 'Ajouter un groupe');
   ajouter.click();
   const formulaire = ajouter.parentElement.querySelector('form');

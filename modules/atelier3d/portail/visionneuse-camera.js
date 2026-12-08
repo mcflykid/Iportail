@@ -9,10 +9,29 @@ const TEXTES = {
   sans_image: 'Connectée, mais aucune image reçue.',
   interrompue: 'Vidéo interrompue.',
   expiree: 'Session vidéo expirée.',
+  transport_non_pris_en_charge: 'Cette caméra envoie son image par un flux de type Kinesis, que l’Atelier ne sait pas lire.',
+  identifiants_absents: 'Anycubic n’a pas fourni les accès au flux vidéo. Une autre session caméra du compte est peut-être ouverte.',
+  reponse_inattendue: 'Le Cloud Anycubic a refusé la demande ou répondu de façon inattendue.',
   arret_en_cours: 'La caméra est en cours de fermeture.',
   occupee: 'Une caméra est déjà ouverte ou vient de se fermer.',
   journal_indisponible: 'Journal indisponible. La caméra n’a pas été ouverte.',
 };
+
+// Étapes de démarrage du flux : identifiants fixes venus du serveur, libellés choisis ici.
+const ETAPES = {
+  demande: 'Demande envoyée au Cloud',
+  session: 'Accès vidéo reçus',
+  acquittee: 'Demande acquittée par l’imprimante',
+  initialisee: 'Vidéo initialisée par l’imprimante',
+  canal_rejoint: 'Canal vidéo rejoint',
+  envoi_demarre: 'Envoi de la vidéo démarré',
+  initialisation_echouee: 'L’imprimante n’a pas pu préparer la vidéo',
+  capture_echouee: 'La capture vidéo a échoué côté imprimante',
+  envoi_arrete: 'Envoi de la vidéo arrêté',
+};
+const ETATS_ETAPE = { ok: 'fait', echec: 'échec', attente: 'non reçu' };
+// Ces raisons ne se règlent pas en réessayant aussitôt.
+const SANS_REESSAI = ['transport_non_pris_en_charge'];
 
 function chargerStyleAtelier() {
   if (document.querySelector('link[data-atelier3d]')) return;
@@ -30,13 +49,14 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
   const reessayer = el('button', { type: 'button', texte: 'Réessayer', hidden: true });
   const actions = el('div', { classe: 'atelier3d-actions' }, reessayer, fermerBouton);
   const statut = el('p', { role: 'status' });
+  const diagnostic = el('ul', { classe: 'atelier3d-camera-diagnostic', 'aria-label': 'Étapes de démarrage de la caméra', hidden: true });
   const ecran = el('div', { classe: 'atelier3d-camera-ecran' });
   const dialogue = integree ? el('dialog', { classe: 'atelier3d-camera', 'aria-label': titre })
     : el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-camera',
-      'aria-label': titre }, el('h1', { texte: titre }), statut, ecran,
+      'aria-label': titre }, el('h1', { texte: titre }), statut, ecran, diagnostic,
     actions);
   const zone = el('div', { classe: 'atelier3d-camera-integree', role: 'group', 'aria-label': titre, hidden: true },
-    integree ? [el('div', { classe: 'atelier3d-camera-barre' }, statut, actions), ecran] : []);
+    integree ? [el('div', { classe: 'atelier3d-camera-barre' }, statut, actions), ecran, diagnostic] : []);
   const ouverte = () => integree ? !zone.hidden : dialogue.open;
   let origineFocus = null;
   function montrer(origine) {
@@ -53,6 +73,20 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
     const r = await api('prive/atelier3d/camera/ouvrir', { method: 'POST', corps: { imprimante, lecteur } });
     surCommande();
     return r.ok ? r.donnees : null;
+  }
+
+  // Étapes en nœuds texte ; un identifiant inconnu est ignoré, jamais affiché.
+  function afficherEtapes(etapes) {
+    const lignes = (Array.isArray(etapes) ? etapes : []).filter(e => Object.hasOwn(ETAPES, e?.id)
+      && Object.hasOwn(ETATS_ETAPE, e.etat)).map(e => el('li', { 'data-etat': e.etat,
+      texte: ETAPES[e.id] + ' : ' + ETATS_ETAPE[e.etat] }));
+    diagnostic.replaceChildren(...lignes);
+    diagnostic.hidden = !lignes.length;
+  }
+
+  async function diagnostiquer(lecture) {
+    const r = await api('prive/atelier3d/camera/diagnostic', { method: 'POST', corps: { lecteur: lecture.id } }).catch(() => null);
+    if (courante === lecture) afficherEtapes(r?.ok ? r.donnees?.diagnostic : null);
   }
 
   async function maintenir(lecteur) {
@@ -96,15 +130,19 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
     }
   }
 
-  function signalerEchec(lecture, etat) {
+  function signalerEchec(lecture, etat, etapes) {
+    const diagnostiquee = lecture.demandee && !etapes && ['sans_image', 'interrompue'].includes(etat);
     couper(lecture);
     statut.textContent = TEXTES[etat];
-    reessayer.hidden = !autorise(lecture.imprimante);
+    reessayer.hidden = !autorise(lecture.imprimante) || SANS_REESSAI.includes(etat);
+    if (etapes) afficherEtapes(etapes);
+    else if (diagnostiquee) void diagnostiquer(lecture);
   }
 
   function ouvrir(imprimante, origine) {
     if (ouverte() || !autorise(imprimante)) return;
     reessayer.hidden = true;
+    diagnostic.hidden = true;
     if (!window.isSecureContext || typeof crypto.randomUUID !== 'function') {
       statut.textContent = 'La caméra exige une connexion HTTPS.';
       montrer(origine);
@@ -121,6 +159,7 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
     const lecture = courante = { imprimante, id: crypto.randomUUID().replaceAll('-', ''), cadre,
       prete: false, demandee: false, attente: null, presence: null };
     statut.textContent = 'Connexion à la caméra…';
+    diagnostic.hidden = true;
     lecture.attente = setTimeout(() => {
       if (courante === lecture) signalerEchec(lecture, 'ouverture_impossible');
     }, 20_000);
@@ -139,8 +178,13 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
       const reponse = await obtenir(lecture.imprimante, lecture.id).catch(() => null);
       if (courante !== lecture || !lecture.cadre.isConnected || !ouverte()) return;
       if (!reponse?.session) {
-        signalerEchec(lecture, ['occupee', 'arret_en_cours', 'journal_indisponible'].includes(reponse?.etat)
-          ? reponse.etat : 'ouverture_impossible');
+        const echec = reponse?.echec;
+        if (reponse?.etat === 'indisponible' && Object.hasOwn(TEXTES, echec?.raison)) {
+          signalerEchec(lecture, echec.raison, echec.diagnostic ?? []);
+        } else {
+          signalerEchec(lecture, ['occupee', 'arret_en_cours', 'journal_indisponible'].includes(reponse?.etat)
+            ? reponse.etat : 'ouverture_impossible');
+        }
         return;
       }
       clearTimeout(lecture.attente);
@@ -174,6 +218,7 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
     if (reessayer.hidden || !lecture || !ouverte() || !autorise(lecture.imprimante)) return;
     fermerBouton.focus({ preventScroll: true });
     reessayer.hidden = true;
+    diagnostic.hidden = true;
     statut.textContent = 'Connexion à la caméra…';
     await liberation;
     if (courante === lecture && ouverte() && autorise(lecture.imprimante)) lancer(lecture.imprimante);

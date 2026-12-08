@@ -352,7 +352,8 @@ export async function verifierGeometrieWidgets({ page, viewport, colorScheme, no
   if (await cadenas.isVisible()) await cadenas.click();
   const placementsComplets = [
     ['page-1', 'horloge', { selecteur: '.cad-zone, .heure', local: true }],
-    ['page-1', 'meteo', { selecteur: '.m-temp', texte: '17°', pied: true }],
+    // La Météo masque son pied de relevé par choix d’interface (style.css), comme dans la galerie.
+    ['page-1', 'meteo', { selecteur: '.m-temp', texte: '17°', pied: false }],
     ['page-2', 'disques-nexus', { selecteur: '.baies .baie:nth-child(8)', pied: true }],
     ['page-2', 'disques-synology', { selecteur: '.synology-baies .baie.attention', pied: true }],
     ['page-4', 'app-xbox', { texte: 'Profil de la source', pied: true }],
