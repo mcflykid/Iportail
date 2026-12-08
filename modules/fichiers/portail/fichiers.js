@@ -936,7 +936,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     const contenu = el('div', { classe: 'fi-champs' }, champLien, bouton('Copier le lien', () => copierLien(adresse, champLien), 'fi-copier-lien', ICO.copie),
       rep.donnees.url ? null : el('p', { classe: 'fi-aide', texte: 'Adresse publique non configurée : ajoutez PARTAGE_URL_PUBLIQUE (par exemple https://portail.example.org) pour obtenir le lien complet à envoyer.' }),
       mdp.value ? el('p', { classe: 'fi-aide', texte: 'Donnez le mot de passe séparément du lien.' }) : null);
-    await boite('Lien créé', contenu, { valider: 'Terminé' });
+    await boite('Lien créé', contenu, { valider: 'Terminé', annulation: false });
   }
   function dessinerPartages() {
     const q = recherche.value.trim().toLocaleLowerCase('fr');

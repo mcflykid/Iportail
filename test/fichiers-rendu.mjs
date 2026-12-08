@@ -226,6 +226,7 @@ async function tester(fenetre) {
   cliquer('Créer le lien', partage);
   await attendre(() => chercher('dialog[aria-label="Lien créé"][open]'), 'Lien fictif créé');
   verifier(ecritures.some(([action, corps]) => action === 'partager' && corps.motDePasse === 'essai'), 'Protection transmise à l’API');
+  verifier(!chercher('dialog[aria-label="Lien créé"] .fi-actions').textContent.includes('Annuler'), 'Lien créé : seulement « Terminé »');
   cliquer('Terminé', chercher('dialog[aria-label="Lien créé"][open]'));
   cliquer('Partagé');
   await attendre(() => chercher('h1').textContent === 'Partagé' && chercher('.fi-partage-texte strong')?.textContent === 'Notes.txt', 'Onglet des liens existants');
