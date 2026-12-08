@@ -259,6 +259,15 @@ try {
                   dialogues: [...document.querySelectorAll('dialog')].map((d) => d.className + (d.open ? ' ouvert' : '')).join(',') }))
                   .catch((x) => ({ html: 'évaluation impossible : ' + x.message }));
                 ligne('contexte', `${moteur} ${format} ${theme} tactile=${format !== 'bureau'} url=${page.url()} pointeurGrossier=${etat.grossier} stockage=${etat.stockage} dialogues=${etat.dialogues}`);
+                // Rappel direct de l'ouverture : distingue un retour anticipé (null), un blocage et une ouverture réussie.
+                const direct = await page.evaluate(async () => {
+                  const { ouvrirMaison } = await import('/app/modules/maison/maison.js');
+                  const lien = document.querySelector('link[href="/app/maison.css"]');
+                  const attente = new Promise((r) => setTimeout(() => r('bloqué 3 s'), 3000));
+                  const retour = await Promise.race([ouvrirMaison({ exemple: true }).then((d) => d ? 'ouvert ' + d.className : 'null').catch((x) => 'rejet ' + x.message), attente]);
+                  return `${retour} | lien=${lien ? 'présent sheet=' + Boolean(lien.sheet) : 'absent'} | session=${document.body.classList.contains('session-ouverte')} edition=${document.body.classList.contains('edition')} fenetresDOM=${document.querySelectorAll('.maison-fenetre').length}`;
+                }).catch((x) => 'évaluation impossible : ' + x.message);
+                ligne('direct', direct);
                 ligne('erreurs', JSON.stringify(erreursPage));
                 ligne('pageerror', JSON.stringify(erreurs));
                 ligne('html', etat.html);
