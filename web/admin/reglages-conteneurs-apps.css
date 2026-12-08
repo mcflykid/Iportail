@@ -1,0 +1,26 @@
+/* Réglages > Conteneurs, Appareils et Apps (refonte du 8/12/2026, proposition A).
+   Une colonne par défaut ; deux ou trois colonnes quand le panneau de détail est assez large (requêtes de conteneur « detail »). */
+.ios-fenetre .reg-intro { margin: 0 16px 14px; color: var(--reg-secondaire); font-size: calc(15px * var(--echelle-texte, 1)); line-height: 1.4; }
+.reg-outils { display: grid; gap: var(--espace-3); margin-block-end: var(--espace-3); }
+.ios-fenetre .reg-outils .ios-recherche-detail { margin: 0; padding-block: 0; }
+.reg-filtre { justify-self: start; }
+.reg-haut, .reg-conteneurs { display: grid; gap: 18px; align-items: start; min-inline-size: 0; }
+.ios-fenetre :is(.reg-haut, .reg-conteneurs) > .ios-groupe { margin-block: 0; }
+.ios-fenetre .reg-conteneurs > * + *, .ios-fenetre .ios-apps-resultats > .reg-haut + .ios-groupe { margin-block-start: 0; }
+
+/* Pastilles des points à vérifier : panne en rouge, nouvelle version publiée en bleu (simple information). */
+.ios-fenetre .ios-etat[data-etat='defaillant'] { color: var(--erreur); }
+.ios-fenetre .ios-etat[data-etat='maj'] { color: var(--info); }
+
+/* Première installation : trois étapes numérotées (une vraie suite d’actions). */
+.ios-ligne.reg-etapes-ligne { display: block; padding-block: var(--espace-3); }
+.reg-etapes { margin: 0; padding-inline-start: 1.3em; display: grid; gap: var(--espace-2); line-height: 1.4; }
+
+@container detail (min-width: 760px) {
+  .reg-outils { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .reg-haut { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .reg-tous .ios-liste { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* En grille, chaque ligne garde son propre fond et le trait de séparation n’a plus de sens. */
+  .reg-tous .ios-ligne + .ios-ligne::before { content: none; }
+}
+@container detail (min-width: 1100px) { .reg-tous .ios-liste { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

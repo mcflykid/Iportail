@@ -2860,7 +2860,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         if (modifie) sauver();
       }
     });
-    for (const css of ['/admin/app/fenetre-reglages.css']) if (!document.querySelector(`link[href="${css}"]`)) document.head.append(el('link', { rel: 'stylesheet', href: css }));
+    for (const css of ['/admin/app/fenetre-reglages.css', '/admin/app/reglages-conteneurs-apps.css']) if (!document.querySelector(`link[href="${css}"]`)) document.head.append(el('link', { rel: 'stylesheet', href: css }));
     addEventListener('beforeunload', avantFermeture);
     adapterModele();
     if (!brouillon) {
