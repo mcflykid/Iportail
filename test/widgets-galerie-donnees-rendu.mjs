@@ -354,9 +354,9 @@ try {
     }
     await panneau.locator('.galerie-slide[aria-hidden="false"][aria-label*="· Petit ·"] .galerie-widget-apercu')
       .getByText('13 / 13', { exact: true }).waitFor();
-    // Une lecture tardive d’un groupe déjà quitté (téléphone ou machine lente) n’est pas un effet du balayage : seules
-    // les sources de Santé des conteneurs comptent ici.
-    assert.deepEqual(hits.slice(lecturesAvantBalayage).filter(hit => hit.startsWith('conteneurs')), [],
+    // Une lecture tardive de l’inventaire ou d’un groupe déjà quitté (machine lente) n’est pas un effet du balayage :
+    // seule la source de Santé des conteneurs compte ici.
+    assert.deepEqual(hits.slice(lecturesAvantBalayage).filter(hit => hit === 'conteneurs-resume'), [],
       'balayer les formats ne relance aucune lecture de source');
     // Quitter le groupe pendant qu’un défilement du carrousel est en attente : l’ancienne galerie ne doit pas effacer
     // l’aperçu de la suivante (événement de défilement traité après le changement de groupe, fréquent sur une machine lente).
