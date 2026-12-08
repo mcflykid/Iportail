@@ -82,6 +82,7 @@ from journal_commandes import JournalCommandes
 from boite_notifications import BoiteNotifications
 from messages_compte import texte as texte_cloud
 from lancement_cloud import prevol, prevol_stockage
+from manque_filament import manques_filament
 from originaux import ArchiveOriginaux, ArchivePleine, nom_original
 from parc import ParcMachines
 from pilotage import (FICHIERS_DOSSIER_CLOUD, PHASES_PILOTABLES, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
@@ -1723,7 +1724,8 @@ class Suivi:
             try:
                 _, plan, preuve = await self.prevol_cloud(reference)
                 return {"imprimante": self.selection, "preuve": preuve,
-                        "fichier": plan["fichier"], "bobines": plan["bobines"]}
+                        "fichier": plan["fichier"], "bobines": plan["bobines"],
+                        "alertes": manques_filament(self.releves.ace, plan["correspondances"])}
             except Exception:
                 return {}
 
@@ -1795,7 +1797,8 @@ class Suivi:
             try:
                 _, plan, preuve = await self.prevol_lancement_source(action, reference)
                 return {"imprimante": self.selection, "preuve": preuve,
-                        "fichier": plan["fichier"], "bobines": plan["bobines"]}
+                        "fichier": plan["fichier"], "bobines": plan["bobines"],
+                        "alertes": manques_filament(self.releves.ace, plan["correspondances"])}
             except Exception:
                 return {}
 

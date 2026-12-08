@@ -12,6 +12,8 @@ L’URL et les empreintes du lot figurent dans la table `SOURCES` du script. Pou
 
 Les dépendances installées sont épinglées dans `serveur/requirements.txt`. Les distributions Python livrent leurs avis de licence dans leurs métadonnées `.dist-info`. `THIRD_PARTY_NOTICES-historique.md` conserve la provenance et les avis relatifs à l’ancien Atelier.
 
+Trois fonctions reprennent le principe de l’ancienne application privée de l’Atelier (même auteur, révision `23027c2`, GPL-3.0-or-later), avec un code réécrit pour Iportail : `serveur/capture_rapports.py` (capture de la forme des rapports, sans valeur ; idée venue de `printer_capture.py` de hass-anycubic_cloud_v3, GPL-3.0), `serveur/constats_diagnostic.py` (constats d’incohérence et écart d’horloge MQTT) et `serveur/manque_filament.py` (avis de manque de filament au prévol). Aucun libellé d’erreur, texte ou donnée d’Anycubic n’y figure.
+
 Anycubic, Kobra et ACE sont des marques de leurs titulaires. Le lecteur utilise le protocole du constructeur et ne constitue pas un service officiel.
 
 ## SDK vidéo Agora

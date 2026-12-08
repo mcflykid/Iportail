@@ -43,6 +43,23 @@ const ETAT_MAX_AGE_MS = 15_000;
 const DELAI_COMMANDES_MS = 5_000;
 const MAX_TICKETS = 64;
 
+// Avis consultatifs du prévol : une liste mal formée est ignorée, jamais transmise telle quelle.
+export function alertesAdmises(valeur) {
+  const position = nombre => Number.isInteger(nombre) && nombre >= 1 && nombre <= 4;
+  const grammes = nombre => typeof nombre === 'number' && Number.isFinite(nombre) && nombre >= 0 && nombre <= 100_000;
+  if (!Array.isArray(valeur) || valeur.length > 8) return [];
+  const avis = [];
+  for (const ligne of valeur) {
+    const { code, ace, emplacement, restant_g: restant, besoin_g: besoin, relais, ...autres } = ligne ?? {};
+    if (Object.keys(autres).length || code !== 'filament_insuffisant' || !position(ace) || !position(emplacement) ||
+        !grammes(restant) || !grammes(besoin) || !Array.isArray(relais) || relais.length > 3 || !relais.every(position)) {
+      return [];
+    }
+    avis.push({ code, ace, emplacement, restant_g: restant, besoin_g: besoin, relais });
+  }
+  return avis;
+}
+
 function refuser(code) {
   throw Object.assign(new Error(code), { code });
 }
@@ -135,7 +152,7 @@ export class ControleCommandes {
     const cle = randomBytes(16).toString('hex');
     this.#tickets.set(cle, { action, session, imprimante, tache, creeA, reference, preuve });
     const ticket = { jeton: cle, imprimante };
-    if (lancement) return { ...ticket, fichier, bobines };
+    if (lancement) return { ...ticket, fichier, bobines, alertes: alertesAdmises(etat.alertes) };
     if (action === 'modifier-bobine') return { ...ticket, modele, emplacement, matiere, couleurs };
     if (reglageAce) return { ...ticket, modele, temperature, duree };
     if (filament) return { ...ticket, modele, emplacement, matiere, couleurs };

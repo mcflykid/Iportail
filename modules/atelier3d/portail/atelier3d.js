@@ -1072,7 +1072,11 @@ export function ouvrirApp({ source, autorise }) {
     titreConfirmation.textContent = reimpression ? 'Réimprimer ?' : 'Lancer l’impression ?';
     nomCommande.textContent = dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1';
     resumeLancement.replaceChildren(el('li', { texte: plan.fichier }), el('li', { texte: SOURCES_LANCEMENT[action] }),
-      ...plan.bobines.map(bobine => el('li', { texte: bobine })));
+      ...plan.bobines.map(bobine => el('li', { texte: bobine })),
+      ...(Array.isArray(plan.alertes) ? plan.alertes : []).map(alerte => el('li', { classe: 'atelier3d-alerte-prevol',
+        texte: 'Reste estimé insuffisant : ACE ' + alerte.ace + ', emplacement ' + alerte.emplacement + ', environ ' +
+          nombre(alerte.restant_g, ' g') + ' pour ' + nombre(alerte.besoin_g, ' g') + ' demandés' +
+          (alerte.relais.length ? ' (relais compris)' : '') + '. Estimation sur une bobine de 1 kg ; le lancement reste possible.' })));
     etapeArret.hidden = !saisieRequise;
     saisieAttendue = 'PLATEAU DÉGAGÉ';
     libelleSaisie.textContent = 'Saisissez PLATEAU DÉGAGÉ pour confirmer.';
