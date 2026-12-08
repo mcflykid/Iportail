@@ -15,7 +15,7 @@ test('la recherche du portail nomme la rubrique « Compte et sécurité » comme
   const securite = REGLAGES_RECHERCHABLES.find((r) => r.id === 'securite');
   const echeances = REGLAGES_RECHERCHABLES.find((r) => r.id === 'echeances');
   assert.equal(securite.label, titre);
-  assert.deepEqual(echeances.chemin, [titre, 'Accès et échéances']);
+  assert.deepEqual(echeances.chemin, ['Accès et échéances'], 'rubrique de premier niveau depuis la refonte du 8/12/2026');
   // L’ancien nom reste un mot de recherche : quelqu’un qui tape « code » trouve encore la rubrique.
   assert.ok(reglagesCorrespondants('code', { session: true }).some((r) => r.id === 'securite'));
 });
