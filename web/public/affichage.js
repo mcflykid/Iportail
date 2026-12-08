@@ -554,7 +554,10 @@ function mesurerContenuPage(page) {
   let bas = 0;
   for (const it of page.querySelectorAll(':scope > .element')) bas = Math.max(bas, it.getBoundingClientRect().bottom);
   if (!bas) return null;
-  const margeBasse = (parseFloat(getComputedStyle(page).paddingBottom) || 0) * k;
+  // Une page qui tient (data-tient) n'affiche qu'une petite marge, mais l'échelle se calcule toujours avec la marge du Dock :
+  // sinon l'échelle remonte à 1 et toute l'interface grossit, fenêtres d'app comprises (l'Atelier débordait en iPad debout).
+  const style = getComputedStyle(page);
+  const margeBasse = (parseFloat(style.getPropertyValue('--marge-dock')) || parseFloat(style.paddingBottom) || 0) * k;
   return { contenu: bas - cadre.top + page.scrollTop * k + margeBasse, dispo: cadre.height };
 }
 

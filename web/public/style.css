@@ -5456,7 +5456,7 @@ body.verre-renforce:not(.sombre, [data-icones="sombre"]) .carte.lecture-ios:not(
 html body .carte.prive-carte.conteneur .metriques.mesures-conteneur.grille-indisponible { display: grid; grid-template-columns: 1fr; place-items: center; flex: 1 1 auto;
   grid-column: 1 / -1; align-self: stretch; width: 100%; }
 /* Portrait : une page plus longue que l'écran défile (26/11/2026) ; marge basse pour que le dernier widget ne reste pas sous le Dock. */
-@media (orientation: portrait) { #pages > .page { padding-bottom: 120px; } }
+@media (orientation: portrait) { #pages > .page { --marge-dock: 120px; padding-bottom: var(--marge-dock); } }
 /* Tablette debout (8 colonnes) : la case suit la hauteur et la page tient sans défiler (8/12/2026) ; la marge reste celle du paysage. */
 @media (orientation: portrait) { #ecran[data-cols="8"]:not(.grille-portrait) #pages > .page[data-p][data-tient] { padding-bottom: 18px; } }
 
