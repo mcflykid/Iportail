@@ -647,7 +647,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     } }, tuileSysteme('bibliotheque', '',
       svg('svg', { viewBox: '0 0 24 24', class: 'icone-biblio' }, [[3.5, 3.5], [13.5, 3.5], [3.5, 13.5], [13.5, 13.5]].map(([x, y], i) => svg('rect', { x, y, width: 7, height: 7, rx: 2, class: 'biblio-c' + i })))));
   const dock = $('dock');
-  const ids = iconesDock(dispositionVue.dock.filter((id) => !SANS_ICONE.has(id)), { appStoreVisible: session && moduleDisponible('appstore') });
+  const ids = iconesDock(dispositionVue.dock.filter((id) => !SANS_ICONE.has(dispositionVue.apps[id]?.systeme)), { appStoreVisible: session && moduleDisponible('appstore') });
   const debutFixes = ids.findIndex(dockFixe);
   dock.replaceChildren(...ids.flatMap((id, i) => {
     const systeme = Object.hasOwn(SYSTEME, id) && !['actualites', 'freebox', 'synology'].includes(id);
