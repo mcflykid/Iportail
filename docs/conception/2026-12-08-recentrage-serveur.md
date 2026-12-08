@@ -6,8 +6,8 @@ Date : 8 décembre 2026. Statut : **plan validé** le 8 décembre 2026, décisio
 
 Iportail devient d’abord un **portail de gestion de serveur** : il donne le plus d’informations possible sur la machine, avec un visuel iOS. Le serveur géré est **la machine qui héberge Iportail** ; un NAS séparé (Synology) reste une intégration de stockage, hors du cœur.
 
-- **Le cœur** est installé et actif par défaut : état du serveur, conteneurs (lecture seule), services et pannes, disques et SMART, alertes et notifications, accueil et Réglages.
-- **Tout le reste** devient une app optionnelle du catalogue. Ces apps sont désactivées sur une nouvelle installation, sauf Météo et Horloge, actives par défaut mais désactivables. Une installation existante garde ses apps.
+- **Le cœur** est installé et actif par défaut : état du serveur, météo et horloge, conteneurs (lecture seule), services et pannes, disques et SMART, alertes et notifications, accueil et Réglages.
+- **Tout le reste** devient une app optionnelle du catalogue. Ces apps sont désactivées sur une nouvelle installation. Une installation existante garde ses apps.
 - **Les widgets système** (processeur, mémoire, température, réseau) deviennent les widgets vedettes. Les anciens refus « Réseau domestique », « Serveur » et « Températures des équipements » sont levés.
 - **Les données fictives** ne s’affichent que dans un mode démo explicite.
 - Un assistant de premier lancement viendra ensuite (hors de ce plan, voir la dernière étape).
@@ -35,8 +35,8 @@ Les modules sont les 17 dossiers de `modules/` et les 2 paquets de `distribution
 | `actualites` | publique | **oui** | optionnel | Actualités (aperçu) | `server/actualites/`, `server/prive/actualites-coffre.js`, recherche « Article », page visiteur |
 | `calendrier` | publique | **oui** | optionnel | Calendrier | Sources médias (`server/medias/`, Sonarr, Radarr) |
 | `fichiers` | privée | **oui** | optionnel | — | `server/prive/fichiers.js`, `fichiers-coffre.js`, liens de partage (`web/public/partage.*`) |
-| `meteo` | publique | **oui** | optionnel, **actif par défaut** (décision 2) | Météo, Vigilance | `server/meteo.js`, `server/supervision/vigilance.js`, page visiteur |
-| `horloge` | publique | non | optionnel, **actif par défaut** (décision 2) | Horloge | Seul widget de `data/disposition.defaut.json` |
+| `meteo` | publique | **oui** | **cœur** (décision 2) | Météo, Vigilance | `server/meteo.js`, `server/supervision/vigilance.js`, page visiteur |
+| `horloge` | publique | non | **cœur** (décision 2) | Horloge | Seul widget de `data/disposition.defaut.json` |
 | `maison` | privée | non | optionnel | Énergie, Lumières | Enedis, lampes (`aidot.js`, `lampes.js`), widgets `prive-consommation`, `prive-lumieres`, `prive-activite` |
 | `atelier3d` | privée | non | optionnel | Atelier 3D | Python embarqué, coffre (`coffre-compte-atelier3d.js`, `coffre-filaments.js`, `coffre-materiel-atelier3d.js`), statistiques d’impression |
 | `musique` | publique | non | optionnel | — | `server/medias/plex.js`, jeton Plex dans le coffre |
@@ -63,7 +63,7 @@ Relecture de chaque app face à ses widgets (code des dossiers `portail/` et typ
 | --- | --- | --- |
 | Apple TV | L’app est la vue générique `ouvrirSource` : mêmes données que le widget (`modules/appletv/portail/appletv.js`, 5 lignes). | Enrichir l’app (télécommande, historique) ou la laisser telle quelle. |
 | Imprimante (`hp`) | État, encre et lien vers le tableau de bord de l’imprimante, comme le widget. | Idem. |
-| Météo | L’app réutilise le détail `web/public/meteo-detail.js`, déjà ouvert depuis le widget. | Reste active par défaut (décision 2, champ `actifParDefaut`). |
+| Météo | L’app réutilise le détail `web/public/meteo-detail.js`, déjà ouvert depuis le widget. | Rangée dans le cœur (décision 2) ; l’app garde le détail des prévisions. |
 
 **Intégrations sans app, avec widgets (conformes à la règle).** Conteneurs (widgets + fiche), services suivis (Sonarr, Radarr, qBittorrent, Tautulli, Plex, Kavita : widgets médias + fiche de service), caméra, statistiques `prive-stats-*`, Enedis (widget d’appareil, détail dans Maison).
 
@@ -87,16 +87,16 @@ Le mécanisme existe déjà (#645, `lireEtatCatalogue` dans `server/prive/catalo
 
 Le recentrage revient donc surtout à **changer les manifestes** :
 
-- retirer `indispensable` de `actualites`, `calendrier`, `fichiers`, `meteo` ;
+- retirer `indispensable` de `actualites`, `calendrier`, `fichiers` ; le garder sur `meteo` ;
 - ajouter `indispensable: true` à `serveur` et `notifications` (et à `appstore`, pour remplacer le cas particulier codé en dur) ;
-- ajouter un nouveau booléen facultatif **`actifParDefaut: true`** à `meteo` et `horloge` : l’initialisation d’un volume neuf ne les met pas dans `desactives`, mais l’utilisateur peut les désactiver. Un champ invalide est ignoré, comme les autres champs du catalogue.
+- ajouter `indispensable: true` à `horloge`. Météo et Horloge font partie du cœur : actives dès l’installation, non désactivables dans le catalogue (`MODULES_DESACTIVES` reste possible). Aucun nouveau champ de manifeste n’est nécessaire.
 
 Effet sur une installation existante : les quatre apps restent actives, elles deviennent seulement désactivables. Serveur et Notifications, s’ils étaient désactivés, sont réactivés au prochain démarrage (la règle « indispensable » doit alors primer sur `desactives`, sauf `MODULES_DESACTIVES`). Le test `test/catalogue-apps.test.js` (liste des apps indispensables) est à mettre à jour.
 
 Écarts à traiter :
 
 1. Une installation qui n’a **que** `.env` et un coffre vide est vue comme neuve : c’est voulu.
-2. La page visiteur dépend aujourd’hui de Météo, Horloge, Actualités et Calendrier. Avec Météo et Horloge actives par défaut, elle n’est pas vide sur une installation neuve. Il faut quand même un état vide clair si l’administrateur les désactive.
+2. La page visiteur dépend aujourd’hui de Météo, Horloge, Actualités et Calendrier. Avec Météo et Horloge dans le cœur, elle n’est pas vide sur une installation neuve. Il faut quand même un état vide clair si le serveur les coupe par `MODULES_DESACTIVES`.
 3. **Un seul conteneur** (décision 4). Le mode recommandé et documenté devient `ROLE=unique` : accueil et administration sur la même écoute, catalogue respecté. `ROLE=tout` reste réservé aux essais locaux (deux écoutes) ; `ROLE=public`/`prive` séparés ne sont plus présentés comme une installation conseillée, et leur limite (le rôle public ne lit pas le catalogue) reste notée.
 
 ## 3. Le mode démo
@@ -180,7 +180,7 @@ Chaque étape est une PR, testée en local, poussée une fois. Les étapes 1 à 
 
 | Étape | Contenu | Risque sur une installation existante |
 | --- | --- | --- |
-| **E1. Manifestes du cœur** | `indispensable` retiré de Actualités, Calendrier, Fichiers, Météo ; ajouté à Serveur, Notifications, App Store ; nouveau champ `actifParDefaut` pour Météo et Horloge, lu à l’initialisation. « Indispensable » prime sur `desactives` au démarrage. Tests catalogue et retrait par `MODULES_DESACTIVES` mis à jour. | Aucun : les apps actives le restent |
+| **E1. Manifestes du cœur** | `indispensable` retiré de Actualités, Calendrier, Fichiers ; gardé sur Météo ; ajouté à Serveur, Notifications, App Store et Horloge. « Indispensable » prime sur `desactives` au démarrage. Tests catalogue et retrait par `MODULES_DESACTIVES` mis à jour. | Aucun : les apps actives le restent |
 | **E2. Fin des fictions en production** | Sources : `non_configuree` hors essai local, source par source (Docker sert de modèle). Test de garde « aucun `demo: true` hors essai local ». S’aligne sur #802 (Plex, Kavita, Sorties). | Les widgets non reliés passent de « faux chiffres » à « À configurer » |
 | **E3. État vide commun** | Composant partagé « À configurer » (texte, lien, petit format), branché sur tous les widgets et les apps ; libellés relus pour un débutant. | Visuel seulement |
 | **E4. Galerie selon les intégrations actives** | La galerie propose les widgets d’une intégration active, qu’elle ait une app ou non ; ceux d’une intégration désactivée ne sont plus proposés, ceux déjà posés restent (règle actuelle). Les widgets système sont mis en tête comme vedettes. | Aucun retrait de widget posé |
@@ -209,29 +209,26 @@ Les étapes sont regroupées en lots livrables (une branche, une PR, un push cha
 ## 6. Décisions du propriétaire (8 décembre 2026)
 
 1. **Synology hors du cœur.** Le cœur est la machine qui héberge Iportail ; le NAS Synology est un stockage séparé, intégration optionnelle.
-2. **Météo et Horloge actives par défaut** sur une nouvelle installation, désactivables.
+2. **Météo et Horloge dans le cœur** (« meteo dans le coeur ») : actives dès l’installation, non désactivables dans le catalogue.
 3. **Mode démo réservé aux essais**, rangé dans un **mode développeur caché** pour le poste de dev en boucle locale, avec des outils pour les agents.
 4. **Un seul conteneur.** Le propriétaire a cité `ROLE=tout` ; dans le code, `tout` sert aux essais locaux avec deux écoutes, et le mode « un seul conteneur » de production est `ROLE=unique`. Le plan retient `ROLE=unique` (à confirmer d’un mot).
 5. **Pas de bouton « Revenir au cœur seulement ».**
 
-6. **Apple TV, Imprimante et AirVPN hors du cœur** : apps optionnelles du catalogue, désactivées sur une installation neuve, non supprimées. Météo n’entre pas dans le cœur : `actifParDefaut` suffit pour qu’elle soit active dès l’installation tout en restant désactivable.
+6. **Apple TV, Imprimante et AirVPN hors du cœur** : apps optionnelles du catalogue, désactivées sur une installation neuve, non supprimées.
 
 Plus aucune question ouverte. Reste un mot de confirmation pour `ROLE=unique` (décision 4).
 
 ### Premier lot : L1, cœur par défaut
 
-Taille estimée : petite, environ 150 à 250 lignes modifiées, dont la moitié en tests.
+Taille estimée : petite, environ 100 à 200 lignes modifiées, dont la moitié en tests. Aucun nouveau champ de manifeste.
 
 | Fichier | Changement |
 | --- | --- |
-| `modules/{actualites,calendrier,fichiers,meteo}/manifest.json` | Retrait de `indispensable` |
-| `modules/{serveur,notifications,appstore}/manifest.json` | Ajout de `indispensable: true` |
-| `modules/{meteo,horloge}/manifest.json` | Ajout de `actifParDefaut: true` |
-| `server/prive/modules.js` | Lecture du champ `actifParDefaut` dans la fiche (booléen strict) |
-| `server/prive/catalogue-apps.js` | Initialisation d’un volume neuf : ne pas désactiver `actifParDefaut` ; « indispensable » prime sur `desactives` au démarrage (sauf `MODULES_DESACTIVES`) ; cas particulier `appstore` remplacé par son manifeste |
-| `test/serveur-fixture.mjs` | Les modules `actifParDefaut` ne sont plus comptés comme optionnels à l’initialisation |
+| `modules/{actualites,calendrier,fichiers}/manifest.json` | Retrait de `indispensable` |
+| `modules/{serveur,notifications,appstore,horloge}/manifest.json` | Ajout de `indispensable: true` (Météo l’a déjà) |
+| `server/prive/catalogue-apps.js` | « Indispensable » prime sur `desactives` au démarrage (sauf `MODULES_DESACTIVES`) ; cas particulier `appstore` remplacé par son manifeste |
 | `test/catalogue-apps.test.js` | Nouvelle liste des apps indispensables ; volume neuf (cœur + Météo + Horloge actifs) ; volume existant inchangé ; Serveur désactivé réactivé ; `MODULES_DESACTIVES` toujours prioritaire |
 | `test/dissociation-atelier3d.test.js`, `test/migration-hp.test.js`, `test/coffre-catalogue-apps.test.js` | Ajustés si leurs attentes reposent sur l’ancienne liste |
-| `docs/catalogue-apps.md`, `AGENTS.md` | Champ `actifParDefaut` documenté ; liste du cœur |
+| `docs/catalogue-apps.md` | Liste du cœur et priorité de « indispensable » |
 
 Risque à surveiller : des tests qui démarrent sur un volume neuf et supposent Actualités, Calendrier ou Fichiers actifs. La suite Node complète dira lesquels ; on les corrige en activant explicitement le module dans le test.
