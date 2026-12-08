@@ -6,14 +6,11 @@
 /* Barre latérale qui flotte au-dessus du fond (iPadOS 26), dès que les deux colonnes sont affichées. */
 @container reglages (min-width: 761px) {
   .ios-surface .ios-fenetre .ios-liste-col {
-    margin: 10px 0 10px 10px; border: 0; border-radius: var(--rayon-fenetre, 28px);
+    margin: 10px 0 10px 10px; border: 0; border-radius: var(--rayon-fenetre);
     background: color-mix(in srgb, var(--reg-navigation) 68%, transparent);
     -webkit-backdrop-filter: var(--verre-surface); backdrop-filter: var(--verre-surface);
-    /* Liseré clair à l’intérieur et ombre douce : la surface se détache sans trait de séparation. */
-    box-shadow: inset 0 0 0 .5px color-mix(in srgb, #fff 55%, transparent), 0 6px 24px rgb(0 0 0 / .08);
-  }
-  body.sombre .ios-surface .ios-fenetre .ios-liste-col {
-    box-shadow: inset 0 0 0 .5px color-mix(in srgb, #fff 16%, transparent), 0 6px 24px rgb(0 0 0 / .4);
+    /* Liseré fin à l’intérieur et ombre de carte (jetons clair et sombre) : la surface se détache du fond. */
+    box-shadow: inset 0 0 0 .5px var(--filet-couleur), var(--ombre-carte);
   }
   .ios-surface .ios-fenetre .ios-liste-col .ios-navigation-haut { background: transparent; }
 }
@@ -26,16 +23,17 @@
 }
 body:is(.transparence-reduite, .contraste) .ios-surface .ios-fenetre .ios-liste-col { background: var(--reg-navigation); box-shadow: none; }
 
-/* Pastille rouge chiffrée : un point à vérifier. */
+/* Pastille rouge chiffrée : un point à vérifier. Rouge d’erreur et chiffre couleur de surface :
+   blanc sur rouge foncé en clair, presque noir sur rouge clair en sombre, plus de 4,5:1 dans les deux thèmes. */
 .reg-badge {
   flex: none; display: inline-grid; place-items: center; min-inline-size: 22px; block-size: 22px; padding: 0 6px;
-  border-radius: 11px; background: #d70015; color: #fff; font-size: .8125rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  border-radius: var(--rayon-pilule); background: var(--erreur); color: var(--surface); font-size: .8125rem; font-weight: 700; font-variant-numeric: tabular-nums;
 }
 
 /* Contrôle de sécurité : action « Créer » en pilule, comme un bouton de liste d’iPadOS. */
 .secours-creer {
-  flex: none; min-block-size: 32px; padding: 4px 14px; border: 0; border-radius: var(--rayon-pilule, 999px);
-  background: var(--remplissage, rgb(120 120 128 / .16)); color: var(--reg-accent); font: inherit; font-weight: 600; cursor: pointer;
+  flex: none; min-block-size: 32px; padding: 4px 14px; border: 0; border-radius: var(--rayon-pilule);
+  background: var(--remplissage); color: var(--reg-accent); font: inherit; font-weight: 600; cursor: pointer;
 }
 .secours-creer:focus-visible { outline: 2px solid var(--reg-accent); outline-offset: 2px; }
 
@@ -45,7 +43,7 @@ body:is(.transparence-reduite, .contraste) .ios-surface .ios-fenetre .ios-liste-
 .secours-champ { display: grid; gap: 4px; font-size: .875rem; }
 .secours-champ input {
   min-block-size: 44px; padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--action-note) 40%, transparent);
-  border-radius: 12px; background: var(--action-carte); color: var(--action-encre); font: inherit;
+  border-radius: var(--rayon-commande); background: var(--action-carte); color: var(--action-encre); font: inherit;
 }
 .secours-champ input:focus-visible { outline: 2px solid var(--action-accent); outline-offset: 1px; }
 .feuille-secours .secours-erreur { margin: 0; color: var(--action-rouge); }
@@ -53,7 +51,7 @@ body:is(.transparence-reduite, .contraste) .ios-surface .ios-fenetre .ios-liste-
 .feuille-secours button.plein { background: var(--action-accent); color: var(--action-fond); font-weight: 600; }
 .secours-codes {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin: 0; padding: 12px 12px 12px 34px;
-  border-radius: 14px; background: var(--action-carte); font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 1rem;
+  border-radius: var(--rayon-commande); background: var(--action-carte); font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 1rem;
   user-select: all;
 }
 
