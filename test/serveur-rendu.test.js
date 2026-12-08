@@ -181,6 +181,8 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     assert.equal(await texte('.srv-titre'), 'Serveur', 'le titre de la barre reste le nom du serveur (#818)');
     assert.match(await texte('.srv-zone'), /1150 tr\/min/);
     await attendre('document.querySelector(".srv-trace-capteur .stats-point")');
+    assert.equal(await evaluer('!CSS.supports("appearance", "base-select") || getComputedStyle(document.querySelector("#srv-choix-capteur")).appearance === "base-select"'),
+      true, 'listes déroulantes au style du portail (#824)');
     assert.match(await texte('.srv-resume-capteur'), /42 °C.*Min\. 0 °C/);
     await evaluer(`(() => {
       const capteur = document.querySelector('#srv-choix-capteur');

@@ -191,6 +191,19 @@ body .serveur-fenetre.fenetre-portail :is(h1, h2, main)[tabindex="-1"]:focus-vis
   color: var(--sv-texte);
   font: inherit;
 }
+/* Liste déroulante au style du portail (#824) ; les navigateurs sans « base-select » gardent la liste native encadrée ci-dessus. */
+@supports (appearance: base-select) {
+  .srv-choix-capteurs select, .srv-choix-capteurs select::picker(select) { appearance: base-select; }
+  .srv-choix-capteurs select { align-items: center; justify-content: space-between; gap: var(--espace-2); background: var(--sv-relief); }
+  .srv-choix-capteurs select::picker-icon { color: var(--sv-accent); }
+  .srv-choix-capteurs select::picker(select) {
+    margin-block: var(--espace-1); padding: var(--espace-1); min-inline-size: anchor-size(inline);
+    border: 1px solid var(--sv-filet); border-radius: var(--rayon-commande);
+    background: var(--sv-surface); color: var(--sv-texte); box-shadow: var(--ombre-flottante);
+  }
+  .srv-choix-capteurs option { min-block-size: var(--cible-tactile, 44px); gap: var(--espace-2); padding-inline: var(--espace-2); border-radius: 8px; }
+  .srv-choix-capteurs option:is(:hover, :focus-visible) { background: var(--sv-relief); }
+}
 .srv-capteurs [role=status]:empty { position: absolute; clip-path: inset(50%); }
 .srv-trace-capteur:empty { display: none; }
 .srv-trace-capteur .stats-trace { block-size: clamp(8rem, 27vw, 18rem); }
