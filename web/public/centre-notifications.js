@@ -187,7 +187,7 @@ export function installerCentreNotifications({ surCompte, ouvrirIncident } = {})
       statut, reessayer, liste, toutAfficher), journal, accueil);
   const annonces = el('div', { classe: 'notifications-bannieres' });
   document.body.append(panneau, annonces);
-  let actif = false, minuteur, generation = 0, chargement, mutation, charge = false, plusRecente = 0, entrees = [];
+  let actif = false, minuteur, tours = 0, generation = 0, chargement, mutation, charge = false, plusRecente = 0, entrees = [];
   let erreur = '', banniere, derniereMinute, dernierJour, dernierFuseau, comptesApps = new Map();
   let misesAJourDockhand = null, arreterDockhand;
   const deplies = new Set();
@@ -456,6 +456,7 @@ export function installerCentreNotifications({ surCompte, ouvrirIncident } = {})
     if (actif === autorise) { if (actif) actualiserPastilles(); return; }
     actif = autorise; generation++;
     if (actif) {
+      tours = 0;
       void lire();
       actualiserPastilles();
       minuteur = setInterval(() => {
@@ -471,7 +472,9 @@ export function installerCentreNotifications({ surCompte, ouvrirIncident } = {})
             for (const t of liste.querySelectorAll('.notification-age')) t.textContent = repereDate(Date.parse(t.dateTime), maintenant);
           }
         }
-        void lire();
+        // Panneau fermé : le relevé suffit pour les pastilles et les bannières (moins d'une minute d'âge), une lecture
+        // sur quatre seulement. Panneau ouvert : la liste reste fraîche toutes les 8 s (#827).
+        if (panneau.open || ++tours % 4 === 0) void lire();
       }, 8000);
       return;
     }
