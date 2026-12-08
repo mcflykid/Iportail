@@ -55,7 +55,7 @@ test('mêmes mots dans l’app et le widget : imprimante « Couleur », titre «
 });
 
 test('l’infobulle d’une semaine Plex écrit l’année et garde sa majuscule de phrase', async () => {
-  const { texteSemainePlex } = await import('../web/public/widgets.js');
+  const { texteSemainePlex } = await import('../web/public/textes-infobulles.js');
   assert.equal(texteSemainePlex('2025-12-10', '2025-12-16'), 'Semaine du 10 au 16 déc. 2025');
   assert.equal(texteSemainePlex('2025-11-29', '2025-12-05'), 'Semaine du 29 nov. au 5 déc. 2025');
   assert.equal(texteSemainePlex('2025-12-29', '2026-01-04'), 'Semaine du 29 déc. 2025 au 4 janv. 2026');
@@ -63,7 +63,7 @@ test('l’infobulle d’une semaine Plex écrit l’année et garde sa majuscule
 });
 
 test('RX et TX d’un conteneur : l’infobulle dit débit ou total', async () => {
-  const { infobulleReseau } = await import('../web/public/widgets.js');
+  const { infobulleReseau } = await import('../web/public/textes-infobulles.js');
   assert.equal(infobulleReseau('Reçu', true, '9,6 Ko/s'), 'Reçu — débit actuel : 9,6 Ko/s');
   assert.equal(infobulleReseau('Envoyé', false, '3,5 Go'), 'Envoyé — total depuis le démarrage du conteneur : 3,5 Go');
 });

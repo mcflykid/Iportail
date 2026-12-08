@@ -5,6 +5,7 @@ import { lireSource, surveillerSource } from './rafraichissement.js';
 import { CADENCES } from './cadences-sources.js';
 import { infoReleveDepuisDate, marquerReleve } from './releve.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
+import { infobulleReseau, texteSemainePlex } from './textes-infobulles.js';
 import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
 import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from './maison-lampe.js';
@@ -383,7 +384,6 @@ function disques(w, it) {
   const synology = w.config.source === 'synology';
   if (synology && (sessionWidgets || it.apercu)) return equipementSynology(w, it);
   const petit = it.w === 2;   // le format grand (4 × 4) n'existe plus (25 novembre 2026)
-  // Le titre reste celui du widget : il ne se remplace plus par le nom reçu après le chargement (revue du 8 décembre 2026).
   const titreTexte = el('span', { texte: w.label || 'Disques' }), titre = el('header', {}, el('h3', {}, iconeMono('disques'), titreTexte)), baies = el('div', { classe: 'baies' });
   const bulle = el('div', { classe: 'chaleur-bulle dessous', role: 'tooltip', hidden: true });
   const noeud = carte('disques', titre, baies, bulle);
@@ -488,16 +488,6 @@ function classement(w, it) {
   return noeud;
 }
 
-// Infobulle d’une semaine de l’activité Plex : l’année est toujours écrite, car la grille couvre douze mois glissants et la
-// première case (la plus ancienne) tombe le même mois que la semaine en cours (revue du 8 décembre 2026).
-const JOUR_MOIS = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const JOUR_SEUL = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', timeZone: 'UTC' });
-export function texteSemainePlex(debut, fin) {
-  const [a, b] = [debut, fin].map((iso) => new Date(iso + 'T12:00:00Z'));
-  const memeAnnee = a.getUTCFullYear() === b.getUTCFullYear(), memeMois = memeAnnee && a.getUTCMonth() === b.getUTCMonth();
-  const depart = memeMois ? JOUR_SEUL.format(a) : JOUR_MOIS.format(a) + (memeAnnee ? '' : ' ' + a.getUTCFullYear());
-  return `Semaine du ${depart} au ${JOUR_MOIS.format(b)} ${b.getUTCFullYear()}`;
-}
 const dureePlex = (minutes) => minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
 // Forme courte pour les colonnes étroites de la semaine (« 3 h 14 ») : la durée complète reste dans l'infobulle.
 const dureePlexCourte = (minutes) => minutes >= 60 ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}` : `${minutes} min`;
@@ -1338,8 +1328,6 @@ function widgetMachines(w, it) {
 }
 
 const SERVICES_CARTES = ['qbittorrent', 'gluetun', 'cloudflared'];
-export const infobulleReseau = (sens, enDebit, texte) => enDebit
-  ? `${sens} — débit actuel : ${texte}` : `${sens} — total depuis le démarrage du conteneur : ${texte}`;
 
 function blocDocker(w, it) {
   const { conteneur: nom, service } = w.config;
@@ -1364,7 +1352,6 @@ function blocDocker(w, it) {
     // un conteneur avec réseau garde ses quatre tuiles en petit format, en tiret tant que la mesure manque.
     if (reseau) {
       const unite = enDebit ? 'o/s' : 'o';
-      // RX et TX sont soit un débit, soit un total selon le réglage du widget : l’infobulle dit lequel (revue du 8 décembre 2026).
       for (const [libelle, valeur, sens] of [['↓ RX', enDebit ? c?.rx : c?.rxTotal, 'Reçu'], ['↑ TX', enDebit ? c?.tx : c?.txTotal, 'Envoyé']]) {
         const mesure = Number.isFinite(valeur);
         const texte = mesure ? formatMesure(valeur, unite) : indisponible;
