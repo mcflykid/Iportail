@@ -279,7 +279,8 @@ try {
         await expect(actif.locator('.m-jour')).toHaveCount(5);
         await galerie.getByRole('button', { name: /Disques :/ }).click();
         await expect(actif.locator('.galerie-nom')).toHaveText('Disques du serveur');
-        await expect(galerie.getByRole('button', { name: 'Widget suivant' })).toHaveCount(0);
+        await galerie.getByRole('button', { name: 'Widget suivant' }).click();   // variante SMART (#753)
+        await expect(actif.locator('.galerie-nom')).toHaveText('Santé des disques');
         await galerie.getByRole('button', { name: /Horloge :/ }).click();
         for (const variante of ['Cadran clair', 'Cadran sombre', 'Heure d’une ville', 'Horloge mondiale']) {
           await expect(actif.locator('.galerie-nom')).toHaveText(variante);
