@@ -5511,11 +5511,11 @@ html.transition-app::view-transition { pointer-events: none; }
 .cal-fenetre .cal-principale { display: flex; flex: 1 1 0; flex-direction: column; width: 100%; min-width: 0; min-height: 0; }
 .cal-fenetre .cal-zone { display: flex; flex: 1 1 0; flex-direction: column; width: 100%; min-width: 0; min-height: 0; overflow: auto; }
 .cal-fenetre .cal-zone > .cal-planning { display: flex; flex: 1 1 0; flex-direction: column; width: 100%; min-width: 0; min-height: 0; overflow: hidden; }
-.cal-planning-grille { display: grid; flex: 1 1 0; grid-template-rows: 38px 38px repeat(24, minmax(0, 1fr)); min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--cal-filet); border-radius: 10px; background: var(--cal-fond); }
+.cal-planning-grille { display: grid; flex: 1 1 0; grid-template-rows: minmax(38px, max-content) minmax(38px, max-content) repeat(24, minmax(min-content, 1fr)); min-width: 0; min-height: 0; overflow: hidden auto; border: 1px solid var(--cal-filet); border-radius: 10px; background: var(--cal-fond); }
 .cal-planning-semaine .cal-planning-grille { grid-template-columns: 45px repeat(7, minmax(0, 1fr)); }
 .cal-planning:not(.cal-planning-semaine) .cal-planning-grille { grid-template-columns: 45px minmax(0, 1fr); }
 .cal-planning-entete, .cal-planning-toute-journee, .cal-planning-heure { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; min-width: 0; min-height: 0; }
-.cal-planning-entete { border-bottom: 1px solid var(--cal-filet); }
+.cal-planning-entete { position: sticky; top: 0; z-index: 2; border-bottom: 1px solid var(--cal-filet); background: var(--cal-fond); }
 .cal-planning-toute-journee { border-bottom: 1px solid var(--cal-filet); background: var(--cal-lateral); }
 .cal-planning-heure { border-bottom: 1px solid var(--cal-filet); }
 .cal-planning-heure:last-child { border-bottom: 0; }
@@ -5568,9 +5568,8 @@ button.cal-evenement span span { color: var(--cal-secondaire); font-size: .83rem
   .cal-navigation .cal-aujourdhui { margin-inline-end: 0; padding-inline: 6px; font-size: .78rem; }
   .cal-zone > .cal-grille:not(.cal-semaine) { grid-template-rows: 25px repeat(6, minmax(0, 1fr)); }
   .cal-annee { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(170px, 32vh); height: auto; }
-  .cal-planning-grille { grid-template-rows: 32px 34px repeat(24, minmax(0, 1fr)); }
-  .cal-planning-semaine .cal-planning-grille { grid-template-columns: 35px repeat(7, minmax(0, 1fr)); }
-  .cal-planning:not(.cal-planning-semaine) .cal-planning-grille { grid-template-columns: 35px minmax(0, 1fr); }
+  .cal-planning-semaine .cal-planning-grille { grid-template-columns: 42px repeat(7, minmax(0, 1fr)); }
+  .cal-planning:not(.cal-planning-semaine) .cal-planning-grille { grid-template-columns: 42px minmax(0, 1fr); }
   .cal-planning-jour small { font-size: .55rem; }
   .cal-planning-evenement { padding-inline: 1px; }
   .cal-planning-evenement strong { font-size: .75rem; }
