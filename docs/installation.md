@@ -122,15 +122,15 @@ docker compose logs --tail=100 portail
 docker compose logs --since=15m --follow portail
 ```
 
-Iportail écrit une ligne lisible par événement : heure locale du conteneur, niveau, étape entre crochets, message en français, puis les champs utiles au format `clé=valeur`. L’identifiant `id=` termine la ligne. Le niveau est coloré : `AVERTISSEMENT` en jaune, `ERREUR` en rouge, et les lignes `DETAIL` sont grisées. Les secrets, adresses et piles d’erreur n’apparaissent jamais.
+Iportail écrit une ligne lisible par événement : date et heure UTC au format ISO 8601 (identiques au champ `date` du format JSON), niveau, étape entre crochets, message en français, puis les champs utiles au format `clé=valeur`. L’identifiant `id=` termine la ligne. Le niveau est coloré : `AVERTISSEMENT` en jaune, `ERREUR` en rouge, et les lignes `DETAIL` sont grisées. Les secrets, adresses et piles d’erreur n’apparaissent jamais.
 
 ```text
-09:00:00 INFO          [demarrage] Démarrage d’Iportail.  version=0.2.46 role=unique id=demarrage
-09:00:01 INFO          [ecoute] Portail + administration disponibles.  id=admin_disponible
-09:05:12 AVERTISSEMENT [integration] Vérifiez la configuration et l’état du service.  integration=synology id=widget_indisponible
+2026-12-08T09:00:00Z INFO          [demarrage] Démarrage d’Iportail.  version=0.2.46 role=unique id=demarrage
+2026-12-08T09:00:01Z INFO          [ecoute] Portail + administration disponibles.  id=admin_disponible
+2026-12-08T09:05:12Z AVERTISSEMENT [integration] Vérifiez la configuration et l’état du service.  integration=synology id=widget_indisponible
 ```
 
-Ajoutez `-t` à `docker compose logs` pour afficher aussi la date. Les couleurs se coupent avec `IPORTAIL_LOG_COULEUR=0` ou `NO_COLOR=1`, utile si le journal est envoyé vers un fichier.
+Les couleurs se coupent avec `IPORTAIL_LOG_COULEUR=0` ou `NO_COLOR=1`, utile si le journal est envoyé vers un fichier.
 
 Pour un outil de collecte, `IPORTAIL_LOG_FORMAT=json` écrit à la place un objet JSON par ligne, sans couleur. Chaque objet contient `date` (UTC au format ISO 8601), `niveau`, `id`, `version`, `role`, `phase`, `message` et, selon l’événement, `integration` et `details`. Le journal de sécurité consultable dans Réglages garde son propre historique.
 
