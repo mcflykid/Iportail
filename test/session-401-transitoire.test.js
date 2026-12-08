@@ -93,30 +93,33 @@ test('le second 401 d’une lecture rejouée est rendu tel quel (un seul nouvel 
   assert.equal(appels.length, 3);
 });
 
-test('le serveur note, au plus une fois par minute et sans jeton, les cookies de session refusés', async (t) => {
+test('le serveur note, au plus une fois par minute et sans jeton, les lectures privées refusées faute de session', async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-401-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
   t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 0, 1) });
   const lignes = [];
-  const auth = creerAuth({ dossierDonnees: dossier, journal: (l) => { if (l.includes('Cookie de session')) lignes.push(l); } });
-  const requete = (jeton) => ({ headers: { cookie: `${auth.nomCookie}=${jeton}` } });
+  const auth = creerAuth({ dossierDonnees: dossier, journal: (l) => { if (l.includes('Session refusée')) lignes.push(l); } });
+  const PRIVE = '/admin/api/prive/notifications/centre';
+  const requete = (jeton, url = PRIVE) => ({ url, headers: jeton === undefined ? {} : { cookie: `${auth.nomCookie}=${jeton}` } });
   const { jeton } = auth.creerSession();
   assert.ok(auth.session(requete(jeton)));
-  assert.equal(auth.session({ headers: {} }), null);
-  assert.deepEqual(lignes, [], 'un visiteur sans cookie n’est pas un incident');
+  assert.equal(auth.session(requete(undefined, '/admin/api/etat')), null);
+  assert.equal(auth.session(requete(undefined, '/admin/api/disposition')), null);
+  assert.deepEqual(lignes, [], 'un visiteur sans cookie hors des routes privées n’est pas un incident');
 
+  // Lecture privée sans cookie : le navigateur ou un intermédiaire ne l'a pas présenté.
+  assert.equal(auth.session(requete(undefined)), null);
+  assert.deepEqual(lignes, ['[admin] Session refusée : 1 sans cookie, 0 cookie(s) inconnu(s), 0 expiré(s) depuis le dernier relevé.']);
   const faux = 'jeton-fictif-inconnu';
   for (let i = 0; i < 5; i++) assert.equal(auth.session(requete(faux)), null);
-  assert.equal(lignes.length, 1);
-  assert.match(lignes[0], /^\[admin\] Cookie de session refusé : 1 inconnu\(s\), 0 expiré\(s\)/);
+  assert.equal(lignes.length, 1, 'une ligne par minute au plus');
   t.mock.timers.tick(60_000);
   assert.equal(auth.session(requete(faux)), null);
-  assert.equal(lignes.length, 2);
-  assert.match(lignes[1], /5 inconnu\(s\)/);
+  assert.match(lignes[1], /0 sans cookie, 6 cookie\(s\) inconnu\(s\), 0 expiré\(s\)/);
   for (const ligne of lignes) assert.ok(!ligne.includes(faux) && !ligne.includes(jeton));
 
   // La durée n'est pas assouplie : au-delà des 7 jours, la session est refusée et comptée comme expirée.
   t.mock.timers.tick(7 * 24 * 3600 * 1000 + 1);
   assert.equal(auth.session(requete(jeton)), null);
-  assert.match(lignes.at(-1), /0 inconnu\(s\), 1 expiré\(s\)/);
+  assert.match(lignes.at(-1), /0 sans cookie, 0 cookie\(s\) inconnu\(s\), 1 expiré\(s\)/);
 });

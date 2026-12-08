@@ -114,15 +114,16 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
     // Ancien format sans identifiant : l'identifiant créé est enregistré aussitôt, pour rester stable après un redémarrage.
     if (idsCrees) sauverSessions();
   } catch { /* pas de sessions enregistrées */ }
-  // Cookie de session présenté mais inconnu ou expiré : une ligne par minute au plus, sans jeton ni empreinte. Elle
-  // distingue une session réellement perdue par ce portail d'un refus venu d'ailleurs (intermédiaire, autre instance).
-  const cookiesInconnus = { debut: -Infinity, inconnus: 0, expires: 0 };
-  const signalerCookieInconnu = (t, expiree) => {
-    cookiesInconnus[expiree ? 'expires' : 'inconnus']++;
-    if (t - cookiesInconnus.debut < 60_000) return;
-    const { inconnus, expires } = cookiesInconnus;
-    Object.assign(cookiesInconnus, { debut: t, inconnus: 0, expires: 0 });
-    journal(`[admin] Cookie de session refusé : ${inconnus} inconnu(s), ${expires} expiré(s) depuis le dernier relevé. Vérifiez qu’une seule instance répond à cette adresse.`);
+  // Lecture privée refusée faute de session : une ligne par minute au plus, sans jeton ni empreinte. Les trois motifs
+  // distinguent une session perdue par ce portail (expirée), un cookie que ce portail ne connaît pas (autre instance)
+  // et un cookie que le navigateur n'a pas présenté (intermédiaire, navigateur) : #826.
+  const refus = { debut: -Infinity, absents: 0, inconnus: 0, expires: 0 };
+  const signalerRefus = (t, motif) => {
+    refus[motif]++;
+    if (t - refus.debut < 60_000) return;
+    const { absents, inconnus, expires } = refus;
+    Object.assign(refus, { debut: t, absents: 0, inconnus: 0, expires: 0 });
+    journal(`[admin] Session refusée : ${absents} sans cookie, ${inconnus} cookie(s) inconnu(s), ${expires} expiré(s) depuis le dernier relevé.`);
   };
   let codeInstallation = null, codeExpire = 0;
   let installation = null;                            // réservation de l'installation en cours : { debut }
@@ -296,14 +297,17 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
     session(req, { passif = false } = {}) {
       const brut = req.headers.cookie || '';
       const m = brut.split(/;\s*/).find((c) => c.startsWith(nomCookie + '='));
-      if (!m) return null;
+      if (!m) {
+        if (String(req.url ?? '').startsWith('/admin/api/prive/')) signalerRefus(Date.now(), 'absents');
+        return null;
+      }
       const jeton = m.slice(nomCookie.length + 1);
       const cle = empreinteJeton(jeton);
       const s = sessions.get(cle);
       const t = Date.now();
       if (!s || t > s.expire) {
         if (s) { sessions.delete(cle); sauverSessions(); }
-        signalerCookieInconnu(t, Boolean(s));
+        signalerRefus(t, s ? 'expires' : 'inconnus');
         return null;
       }
       if (!passif && !s.verrouillee) s.dernier = t;
