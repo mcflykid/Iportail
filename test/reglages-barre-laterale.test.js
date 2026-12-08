@@ -63,7 +63,7 @@ test('la barre latérale de Réglages suit la grammaire validée', { skip: !chro
       assert.ok(trop <= 1, `la barre latérale tient sans défiler à ${largeur} × ${hauteur} (${trop} px de trop)`);
       // Reflet de verre commun sur la barre et sur les groupes du contenu.
       assert.ok(await evaluer('document.querySelector(".ios-liste-col").classList.contains("verre-reflet") && !!document.querySelector(".ios-detail-col .ios-liste.verre-reflet")'), 'reflet de verre');
-      // Les cartes du contenu restent opaques, sans flou d’arrière-plan (WebKit les peignait mal).
+      // Les cartes du contenu sont en « reflet-seul » : opaques, sans flou d’arrière-plan (WebKit les peignait mal).
       assert.equal(await evaluer('getComputedStyle(document.querySelector(".ios-detail-col .ios-liste.verre-reflet")).backdropFilter'), 'none', 'pas de flou sur les groupes');
       // Pictogrammes : couleur et tracé uniques par rubrique.
       const picts = await evaluer('[...document.querySelectorAll("#ios-groupes [data-destination] .ios-pict")].map((p) => p.dataset.c + p.innerHTML)');

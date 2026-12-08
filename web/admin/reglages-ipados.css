@@ -32,9 +32,6 @@
 @container reglages (max-width: 760px) {
   .ios-liste-col.verre-reflet::before, .ios-liste-col.verre-reflet::after { display: none; }
 }
-/* Les groupes du contenu sont des cartes opaques : liseré et éclat seulement, sans flou d’arrière-plan
-   (le verre reste à la navigation, et WebKit peignait mal ces cartes floutées dans une colonne qui défile). */
-.ios-fenetre .ios-liste.verre-reflet { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* Dans la barre latérale, les groupes sont transparents : seule la barre porte le reflet. */
 .ios-liste-col .ios-liste.verre-reflet::before, .ios-liste-col .ios-liste.verre-reflet::after { display: none; }
 /* Sans flou (Moins de transparence, contraste, navigateur sans backdrop-filter) : un fond uni, sans liseré. */
