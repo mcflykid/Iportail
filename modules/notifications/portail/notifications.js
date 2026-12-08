@@ -231,7 +231,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     detail.replaceChildren(retour,
       el('div', { classe: 'notif-tete' }, icone(derniere, 'notif-icone notif-grande'),
         el('div', {}, el('h2', { texte: pile.nomSource }), el('p', { texte: [pluriel(pile.entrees.length, 'notification'), nonLues.length ? pluriel(nonLues.length, 'non lue') : null].filter(Boolean).join(', ') }))),
-      chrono, actions, sectionPause,
+      chrono, actions, ...(sectionPause ? [sectionPause] : []),
       el('p', { classe: 'notif-note', texte: `Supprimées automatiquement à partir du ${dateLongue(pile.entrees.at(-1).date + etat.retention)}.` }));
   }
 

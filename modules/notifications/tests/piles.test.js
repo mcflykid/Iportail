@@ -129,5 +129,15 @@ for (const [compact, reduit] of [[false, true], [true, true], [false, false], [t
     assert.equal(detail().enfants.length, 1);
     assert.equal(dialogue.querySelector('[data-focus="effacer"]'), undefined);
     assert.equal(elements().some((e) => e.dataset.focus?.startsWith('pause-')), false);
+    if (compact) {
+      classe('notif-retour')[0].click();
+      if (!reduit) { animations.at(-1).finir(); await setImmediate(); }
+    }
+    // Une source sans envoi Discord n’a pas de section de pause : rien ne doit s’écrire à sa place.
+    entrees.push(entree(5, 'Sans Discord', { source: 'anycubic', nomSource: 'Anycubic', type: 'anycubic', discordDisponible: false }));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await setImmediate();
+    classe('notif-carte').find((e) => e.dataset.focus.endsWith('/anycubic/anycubic')).click();
+    assert.equal(elements().some((e) => e.enfants.includes(null)), false);
   });
 }
