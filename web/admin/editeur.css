@@ -214,6 +214,11 @@ body.reduire-animations #panneau[open] { animation: none; }
 #panneau .ios-segmente { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--feuille-trait); }
 #panneau .ios-segmente button { flex: 1; min-width: 0; min-height: 36px; padding: 5px 4px; border-radius: 9px; background: transparent; font-size: 13px; overflow-wrap: anywhere; }
 #panneau .ios-segmente button.choisie { background: var(--feuille-fond); box-shadow: 0 1px 4px #0003; }
+/* Contrôle de taille : pictogramme au-dessus du nom ; la taille choisie est teintée et pleine. */
+#panneau .ios-segmente button:has(.icone-taille) { display: grid; justify-items: center; align-content: center; gap: 3px; }
+#panneau .ios-segmente button.choisie:has(.icone-taille) { box-shadow: inset 0 0 0 2px var(--feuille-accent); font-weight: 700; }
+#panneau .ios-segmente .choisie .icone-taille { color: var(--feuille-accent); fill-opacity: 1; }
+#panneau .taille-seule { display: flex; align-items: center; gap: 8px; }
 #panneau .ajout-recherche { box-sizing: border-box; display: block; width: 100%; margin: 10px 0 4px; padding: 8px 12px; border: 1px solid var(--feuille-trait); border-radius: 10px; background: var(--feuille-liste); color: inherit; font: inherit; }
 .panneau-message { margin: 6px 10px 12px; color: var(--feuille-danger, #ad211e); font-size: 13px; }
 .panneau-message:empty { display: none; }
@@ -658,15 +663,6 @@ body.edition .element[data-type="widget"].cible-empile, body.edition .element[da
 @media (prefers-reduced-motion: reduce) { #panneau .ligne-vignette { transition: none; } }
 
 /* ===== Galerie « Ajouter » : grande feuille centrée façon iPadOS (écran large) ===== */
-.galerie-formats { display: flex; align-items: flex-end; justify-content: center; gap: 18px; margin: 4px 0 10px; }
-.galerie-format { display: grid; justify-items: center; gap: 5px; color: var(--feuille-muet); cursor: pointer; }
-.galerie-format i {
-  display: block; box-sizing: border-box; border: 2px solid currentColor; border-radius: 6px; opacity: .6;
-  width: calc(var(--fw, 2) * 13px); height: calc(var(--fh, 2) * 13px);
-}
-.galerie-format small { font-size: 11.5px; font-weight: 600; }
-.galerie-format.actif { color: var(--feuille-accent); }
-.galerie-format.actif i { opacity: 1; background: rgb(10 132 255 / .14); }
 @media (min-width: 761px) {
   #panneau[data-grande] {
     inset: 0; margin: auto; width: min(1100px, calc(100vw - 48px)); height: min(780px, calc(100dvh - 24px)); max-height: none;
@@ -711,9 +707,8 @@ body.transparence-reduite #panneau[data-grande]::backdrop { backdrop-filter: non
   #panneau[data-grande] .galerie-liste-laterale .galerie-ligne img.galerie-icone { width: 34px; height: 34px; }
   #panneau[data-grande] .galerie-liste-laterale .galerie-fleche { display: none; }
   .galerie-detail { min-width: 0; }
-  /* Le détail partage la feuille avec la liste : aperçu plus bas, et le sélecteur de taille suffit (les miniatures de formats sont en double). */
+  /* Le détail partage la feuille avec la liste : aperçu plus bas. */
   #panneau[data-grande] .galerie-detail .galerie-scene { min-height: 190px; }
-  #panneau[data-grande] .galerie-detail .galerie-formats { display: none; }
   #panneau[data-grande] .galerie-detail button.principal { width: min(100%, 320px); }
 }
 

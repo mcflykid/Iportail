@@ -1,4 +1,4 @@
-import { FORMATS_WIDGETS } from '/app/formats-widgets.js';
+import { FORMATS_WIDGETS, iconeTaille, libelleTaille, trierTailles } from '/app/formats-widgets.js';
 import { definirModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from '/app/modules-apps.js';
 import { FONDS_LIVRES, FOND_ARDOISE, FOND_PRIVE, estFondPrive, fondLivre } from '/app/fonds-livres.js';
 import { construireAvecSourcesReelles } from '/app/rafraichissement.js';
@@ -31,14 +31,7 @@ import { bordFeuille, groupe, horsRectangle, interrupteur, menuChoix, piloterFeu
 
 // Les quatre places du Dock sont réservées aux apps ordinaires, avant les icônes fixes.
 const GRILLE = { cols: 12, lignes: 16, dockMax: 5 };      // maximum ; le nombre réellement affiché (10 ou 12) vient de colonnesAffichees()
-export const libelleTaille = (w, h) => {
-  if (w === 2 && h === 2) return 'Petit';
-  if (w === 4 && h === 2) return 'Moyen';
-  if (w === 4 && h === 4) return 'Grand';
-  if (w === 4 && h === 6) return 'Énorme';
-  return `${w}×${h}`;
-};
-// Tailles autorisées par type de widget (largeur × hauteur en cases), comme les tailles petit / moyen / grand / très grand d'iOS.
+// Tailles autorisées par type de widget (largeur × hauteur en cases), comme les tailles Petit / Moyen / Grand / Énorme.
 export const TAILLES_AUTORISEES = {
   ...FORMATS_WIDGETS,
   horloge: [[2, 2]], meteo: [[2, 2], [4, 2], [4, 4]], lecture: [[2, 2], [4, 2], [4, 4], [4, 6]],
@@ -95,6 +88,8 @@ const taillesPour = (type, courante, formats = TAILLES_AUTORISEES[type] || [[2, 
   return l;
 };
 // Une pile compte comme « infos serveur » si l'un de ses widgets l'est (elle ne peut alors être que sur une page privée).
+// Choix d'un contrôle de taille : [clé, nom, pictogramme], du plus petit au plus grand.
+const optionsTailles = (formats) => trierTailles(formats).map(([w, h]) => [`${w}×${h}`, libelleTaille(w, h), iconeTaille(w, h)]);
 // Les services enrichis ont leurs propres formats. Les autres servent de synthèse Docker ou API.
 const SANS_API = new Set(['beszel', 'crossseed', 'filebrowser', 'homeassistant']);
 const serviceDuConteneur = (nom) => nom === 'cloudflare' ? 'cloudflared' : SERVICES.includes(nom) ? nom : '';
@@ -1410,7 +1405,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       pile.auto = actif; marquer(); redessiner();
       annonce.textContent = actif ? 'Rotation intelligente activée.' : 'Rotation intelligente désactivée.';
     });
-    const tailles = segmente('Taille de la pile', taillesDe('pile', id, it).map(([w, h]) => [`${w}×${h}`, libelleTaille(w, h)]),
+    const tailles = segmente('Taille de la pile', optionsTailles(taillesDe('pile', id, it)),
       `${it.w}×${it.h}`, (v) => {
         const [w, h] = v.split('×').map(Number);
         if (w === it.w && h === it.h) return;
@@ -1586,10 +1581,11 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         const v = varianteWidget(objet.type, choixVariante?.value);
         const formats = v ? v.tailles.filter(([w]) => w <= colonnesAffichees())
           : taillesWidget({ ...objet, config: { ...objet.config, variante: undefined } }, it);
-        const options = formats.map(([w, h]) => [`${w}×${h}`, libelleTaille(w, h)]);
-        if (!options.some(([cle]) => cle === taille.value)) taille.value = options[0][0];
+        const options = optionsTailles(formats);
+        // Sans taille valide, on prend la taille par défaut de la famille (la première de sa liste), pas la plus petite.
+        if (!options.some(([cle]) => cle === taille.value)) taille.value = formats[0].join('×');
         zoneTailles.replaceChildren(...(options.length > 1 ? [section('Taille', segmente('Taille du widget', options, taille.value,
-          (v) => { taille.value = v; }))] : choixVariante ? [section('Taille', el('p', { classe: 'muet', texte: options[0][1] }))] : []));
+          (v) => { taille.value = v; }))] : choixVariante ? [section('Taille', el('p', { classe: 'muet taille-seule' }, options[0][2], options[0][1]))] : []));
       };
       actualiserTailles();
       if (choixVariante || zoneTailles.childElementCount) contenu.push(zoneTailles);
@@ -1742,8 +1738,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       panneau.addEventListener('close', nettoyerGalerie, { once: true });
       const generation = generationGalerie, vivante = () => generation === generationGalerie;
       const lateral = hote !== zone;
-      const trier = (tailles) => tailles.toSorted((a, b) => a[0] * a[1] - b[0] * b[1]);
-      const vues = liste.flatMap((e, i) => trier(e.tailles).map((t) => ({ e, i, t })));
+      const vues = liste.flatMap((e, i) => trierTailles(e.tailles).map((t) => ({ e, i, t })));
       const choix = liste.map((e) => e.tailles[0]);
       const rang = (i, t) => Math.max(0, vues.findIndex((v) => v.i === i && v.t[0] === t[0] && v.t[1] === t[1]));
       let index = rang(0, choix[0]);
@@ -1810,15 +1805,8 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         rendreApercu(index);
         slides.forEach(({ slide }, k) => slide.setAttribute('aria-hidden', String(k !== index)));
         legende.textContent = `${e.nom} · ${libelleTaille(t[0], t[1])} · ${t[0]} × ${t[1]} cases`;
-        const tailles = trier(e.tailles);
-        // Miniatures des formats (purement visuelles : la commande accessible reste le sélecteur « Taille du widget »).
-        const formats = tailles.length > 1 ? el('div', { classe: 'galerie-formats', 'aria-hidden': 'true' }, tailles.map(([w, h]) => {
-          const m = el('div', { classe: 'galerie-format' + (w === t[0] && h === t[1] ? ' actif' : ''), onclick: () => aller(rang(i, [w, h])) },
-            el('i', {}), el('small', { texte: libelleTaille(w, h) }));
-          m.firstElementChild.style.setProperty('--fw', String(w)); m.firstElementChild.style.setProperty('--fh', String(h));
-          return m;
-        })) : null;
-        zoneTailles.replaceChildren(...(formats ? [formats] : []), ...(tailles.length > 1 ? [segmente('Taille du widget', tailles.map(([w, h]) => [`${w}×${h}`, libelleTaille(w, h)]), t.join('×'),
+        const tailles = trierTailles(e.tailles);
+        zoneTailles.replaceChildren(...(tailles.length > 1 ? [segmente('Taille du widget', optionsTailles(tailles), t.join('×'),
           (v) => aller(rang(i, v.split('×').map(Number))))] : []));
         // Points = les tailles du widget affiché (comme sur iPadOS), pas la liste de tous les widgets de l'app.
         points.replaceChildren(...(tailles.length > 1 ? tailles.map(([w, h]) => el('i', { classe: w === t[0] && h === t[1] ? 'actif' : '' })) : []));

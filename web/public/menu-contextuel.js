@@ -1,8 +1,5 @@
 import { el, lienSur } from './dom.js';
-
-// Noms des formats de widget (repris par la rangée de pictogrammes et par les tests).
-const nomTaille = (w, h) => w === 2 && h === 2 ? 'Petit' : w === 4 && h === 2 ? 'Moyen' : w === 4 && h === 4 ? 'Grand'
-  : w === 4 && h === 6 ? 'Très grand' : `${w} × ${h}`;
+import { iconeTaille, libelleTaille, trierTailles } from './formats-widgets.js';
 
 export function actionsContextuelles({ session, ouvrir, tailles = [], type, changer, biblio = null,
   fenetres = [], supprimable = true, widgetActif, variantes = [], empilable = false, raccourcis = [], etatService }) {
@@ -27,8 +24,9 @@ export function actionsContextuelles({ session, ouvrir, tailles = [], type, chan
   if (session && (type === 'widget' || type === 'pile')) {
     if (etatService) actions.push({ texte: 'État du service', action: etatService });
     // Comme sur iPadOS : une rangée de pictogrammes de taille en tête du menu (la taille actuelle est cochée).
-    if (tailles.length) actions.unshift({ texte: 'Taille', formats: tailles.toSorted((a, b) => a.w * a.h - b.w * b.h).map(({ w, h, coche }) => ({
-      w, h, coche, texte: nomTaille(w, h), action: () => changer('taille', [w, h]),
+    if (tailles.length) actions.unshift({ texte: 'Taille', formats: trierTailles(tailles.map(({ w, h }) => [w, h])).map(([w, h]) => ({
+      w, h, coche: tailles.some((t) => t.coche && t.w === w && t.h === h), texte: libelleTaille(w, h),
+      action: () => changer('taille', [w, h]),
     })) });
     if (type === 'widget') {
       // Variante : une entrée par variante, la variante actuelle cochée (application immédiate, sans panneau).
@@ -64,16 +62,12 @@ export function installerMenuContextuel({ options, autorise, surFond = null }) {
     menu.style.setProperty('--menu-x', Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8)) + 'px');
     menu.style.setProperty('--menu-y', Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8)) + 'px');
   }
-  // Rangée de pictogrammes de taille (un bouton radio par format, la forme du pictogramme suit le rapport largeur/hauteur).
+  // Rangée des tailles (un bouton radio par format : pictogramme à l'échelle de la grille et nom).
   function dessinerFormats(formats) {
-    const rangee = el('div', { classe: 'menu-formats', role: 'group', 'aria-label': 'Taille du widget' }, formats.map((f) => {
-      const icone = el('span', { classe: 'menu-format-icone', 'aria-hidden': 'true' });
-      icone.style.width = Math.round(24 * f.w / Math.max(f.w, f.h)) + 'px';
-      icone.style.height = Math.round(24 * f.h / Math.max(f.w, f.h)) + 'px';
-      return el('button', { type: 'button', role: 'menuitemradio', tabindex: '-1', 'aria-label': f.texte, title: f.texte,
-        'aria-checked': String(f.coche), onclick: () => { fermer(true); f.action(); } }, icone);
-    }));
-    return rangee;
+    return el('div', { classe: 'menu-formats', role: 'group', 'aria-label': 'Taille du widget' }, formats.map((f) =>
+      el('button', { type: 'button', role: 'menuitemradio', tabindex: '-1', 'aria-label': f.texte, title: `${f.texte} (${f.w} × ${f.h} cases)`,
+        'aria-checked': String(f.coche), onclick: () => { fermer(true); f.action(); } },
+      iconeTaille(f.w, f.h), el('span', { texte: f.texte }))));
   }
   function dessiner(actions, x, y, retourParent) {
     const lignes = actions.flatMap((a) => {

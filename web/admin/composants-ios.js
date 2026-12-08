@@ -84,10 +84,10 @@ export function segmente(libelle, options, valeur, changer, {
 } = {}) {
   const noeud = el('div', { classe: 'ios-segmente ' + classe,
     role: onglets ? 'tablist' : radios ? 'radiogroup' : 'group', 'aria-label': libelle });
-  const boutons = options.map(([id, titre]) => el('button', {
+  const boutons = options.map(([id, titre, icone]) => el('button', {
     type: 'button', role: onglets ? 'tab' : radios ? 'radio' : null, classe: classeBouton,
-    'aria-controls': controles, texte: titre, onclick: () => choisir(id),
-  }));
+    'aria-controls': controles, onclick: () => choisir(id),
+  }, icone, titre));
   function selectionner(id) {
     valeur = id;
     boutons.forEach((bouton, i) => {
