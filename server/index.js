@@ -1816,7 +1816,7 @@ export function creerApplication(opts = {}) {
         return repondreErreur(res, e?.statut === 404 ? 404 : 503);
       }
     }
-    let mp = /^\/admin\/api\/prive\/(conteneurs|service\/([a-z]+))$/.exec(chemin);
+    const mp = /^\/admin\/api\/prive\/(conteneurs|service\/([a-z]+))$/.exec(chemin);
     if (mp && req.method === 'GET') {
       const nom = mp[1] === 'conteneurs' ? 'conteneurs' : 'service', arg = mp[2];
       if (nom === 'service' && !SERVICES_PRIVES.includes(arg)) return repondreErreur(res, 404);

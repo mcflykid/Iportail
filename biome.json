@@ -24,6 +24,7 @@
       "suspicious": {
         "noControlCharactersInRegex": "off",
         "noAssignInExpressions": "off",
+        "noTemplateCurlyInString": "off",
         "useIterableCallbackReturn": "off"
       },
       "performance": { "useDomNodeTextContent": "off" }
