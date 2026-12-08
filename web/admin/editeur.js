@@ -523,7 +523,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       });
       return icone;
     }));
-    const { dialog, panneau } = ouvrirDialogueDossier({ label: dossier.label, titre, grille, message, depuis, edition: true });
+    const { dialog } = ouvrirDialogueDossier({ label: dossier.label, titre, grille, message, depuis, edition: true });
     if (renommer) { champ.focus(); champ.select(); }
     else (grille.querySelector('button') || effacer).focus();
   }

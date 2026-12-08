@@ -509,7 +509,6 @@ export function creerFichesConteneurs(socketPath, appeler, maintenant = Date.now
       const signal = AbortSignal.timeout(4000);
       const candidats = await lister(signal);
       const elements = [];
-      const entrees = [];
       const date = maintenant();
       const images = await imagesCourantes().catch(() => null);
       for (let i = 0; i < candidats.length; i += PARALLELISME) {

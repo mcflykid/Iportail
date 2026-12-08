@@ -419,6 +419,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
   });
   const scenes = creerScenes(env.MAISON_SCENES, lampesCourantes);
   // Une seule lecture native active et, après commande, au plus une relecture en attente.
+  // biome-ignore lint/correctness/noUnusedVariables: relectureLampes sert de verrou (`??=`), que Biome ne compte pas comme une lecture.
   let lectureLampes, relectureLampes;
   function lireLampesNatives(source = lampesCourantes()) {
     if (!lectureLampes) {
