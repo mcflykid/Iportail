@@ -56,12 +56,13 @@ services:
 
     restart: unless-stopped
 
-    # Journaux bornés : 3 fichiers de 10 Mo au plus.
+    # Journaux bornés à 100 Mo (5 fichiers de 20 Mo), comme le portail : assez d’historique des accès pour
+    # comprendre un incident, sans remplir le disque.
     logging:
       driver: local
       options:
-        max-size: "10m"
-        max-file: "3"
+        max-size: "20m"
+        max-file: "5"
 
     # Adresse fixe sur le réseau privé : c’est celle que le portail reconnaît (voir plus haut).
     networks:

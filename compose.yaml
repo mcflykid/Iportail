@@ -50,12 +50,13 @@ services:
     # Redémarre seul après un incident ou un redémarrage du serveur.
     restart: unless-stopped
 
-    # Journaux bornés : 3 fichiers de 10 Mo au plus. Toujours lisibles avec « docker compose logs ».
+    # Journaux bornés à 100 Mo (5 fichiers de 20 Mo) : ce conteneur remplace plusieurs outils et écrit donc davantage ;
+    # on garde assez d’historique pour comprendre un incident, sans remplir le disque. Lecture : « docker compose logs ».
     logging:
       driver: local
       options:
-        max-size: "10m"
-        max-file: "3"
+        max-size: "20m"
+        max-file: "5"
 
     ports:
       # 127.0.0.1 : joignable uniquement depuis la machine elle-même, pas depuis le réseau.

@@ -53,8 +53,8 @@ services:
     logging:
       driver: local
       options:
-        max-size: "10m"
-        max-file: "3"
+        max-size: "20m"
+        max-file: "5"
 
     ports:
       - "127.0.0.1:${PORTAIL_PORT_ADMIN:-8081}:8081"
