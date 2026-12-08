@@ -237,8 +237,9 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
       e.securite ? null : el('button', { type: 'button', classe: 'notif-glisser-effacer', tabindex: '-1', texte: 'Effacer', onclick: () => effacer(entrees) }),
       face);
     const consomme = gestes(face, rangee, entrees, cle);
-    bouton.addEventListener('click', () => {
-      if (consomme()) return;
+    bouton.addEventListener('click', (clic) => {
+      // Un clic au clavier (detail 0) n’est jamais la fin d’un geste.
+      if (consomme() && clic.detail !== 0) return;
       if (repliee) { etat.ouvertes.add(pile.cle); dessiner('n-' + e.id); return; }
       if (nonLue) { void lire([e.id]); return; }
       const rect = bouton.getBoundingClientRect?.() ?? {};
