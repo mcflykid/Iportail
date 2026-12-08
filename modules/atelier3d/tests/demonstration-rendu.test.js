@@ -53,15 +53,23 @@ test('la démonstration de l’Atelier 3D reste lisible, identifiée et utilisab
       const { evaluer } = navigateur;
       const attendre = async (expression, quoi) => {
         for (let i = 0; i < 300; i++) { if (await evaluer(expression)) return; await pause(50); }
-        assert.fail('absent : ' + quoi);
+        const actif = await evaluer("(() => { const a = document.activeElement; return a ? a.localName + '.' + a.className + ' « ' + a.textContent.trim().slice(0, 30) + ' »' : 'aucun'; })()");
+        assert.fail('absent : ' + quoi + ' ; élément actif : ' + actif);
       };
       const stabiliser = () => evaluer(`(async () => {
         await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         return true;
       })()`);
-      const cliquer = (libelle) => evaluer(`[...document.querySelectorAll('.atelier3d-fenetre button, .atelier3d-entretien[open] button')]
-        .find((b) => b.textContent.trim() === ${JSON.stringify(libelle)} && b.getClientRects().length)?.click()`);
+      // Vrai geste de souris : il donne l’activation utilisateur. Sans lui, Chrome regroupe les fenêtres empilées et
+      // un seul Échap ferme le carnet et la fenêtre de l’Atelier, ce qui n’arrive pas à un vrai utilisateur.
+      const cliquer = async (libelle) => {
+        const point = await evaluer(`(() => { const b = [...document.querySelectorAll('.atelier3d-fenetre button, .atelier3d-entretien[open] button')]
+          .find((b) => b.textContent.trim() === ${JSON.stringify(libelle)} && b.getClientRects().length);
+          if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        if (point) await navigateur.cliquer(point.x, point.y);
+      };
       const nom = (format, machine, sombre, vue) => `${pilote.moteur}-${format}-${machine.scenario}-${sombre ? 'sombre' : 'clair'}-${vue}.png`;
 
       for (const [format, width, height] of FORMATS) for (const machine of MACHINES) {
