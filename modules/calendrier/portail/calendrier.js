@@ -128,7 +128,7 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
       recherche.value = '';
       rendre();
     } });
-  const ouvrirFiltres = bouton('', () => filtresDialogue.showModal(), { 'aria-label': 'Calendriers et filtres', 'aria-haspopup': 'dialog' });
+  const ouvrirFiltres = bouton('', () => { rendreMini(); filtresDialogue.showModal(); }, { 'aria-label': 'Calendriers et filtres', 'aria-haspopup': 'dialog' });
   ouvrirFiltres.append(picto('M4 4h16v16H4zM9 4v16M12 9h5m-5 6h5'));
   const ouvrirAgenda = bouton('', () => choisirVue(vue === 'Agenda' ? 'Mois' : 'Agenda'), {
     'aria-label': 'Agenda', 'aria-pressed': 'false',
@@ -350,6 +350,10 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
     return root;
   }
 
+  function rendreMini(mois = calendrierMois(jour), groupes = evenements()) {
+    mini.replaceChildren(el('strong', { texte: MOIS.format(date(mois.mois)) }), grille(mois.jours, 'Mini-calendrier', groupes, { petit: true }));
+  }
+
   function rendre() {
     const actif = document.activeElement, cleActive = actif?.dataset.jour;
     const moisActif = actif?.dataset.mois;
@@ -365,7 +369,8 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
     }
     segments.forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === vue)));
     ouvrirAgenda.setAttribute('aria-pressed', String(vue === 'Agenda'));
-    mini.replaceChildren(el('strong', { texte: MOIS.format(date(mois.mois)) }), grille(mois.jours, 'Mini-calendrier', groupes, { petit: true }));
+    // Le mini-calendrier n'existe que dans la feuille des calendriers : il est construit à son ouverture, puis tenu à jour tant qu'elle reste ouverte.
+    if (filtresDialogue.open) rendreMini(mois, groupes); else mini.replaceChildren();
     const contenu = contenuVue(groupes, mois, semaine);
     zone.replaceChildren(...(contenu ? [contenu] : []));
     if (moisActif) {
