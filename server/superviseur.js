@@ -8,9 +8,10 @@
 // en 1000:1000), il démarre le portail directement, sans lecture de Docker interne.
 import { spawn } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { creerJournalDemarrage } from './journal-technique.js';
-import { COMPTE_PORTAIL, GROUPE_LECTURE, SOCKET_FILTREE, SOCKET_MOTEUR, identiteProxy } from './identite.js';
+import { COMPTE_PORTAIL, COMPTE_PROXY, GROUPE_LECTURE, SOCKET_FILTREE, SOCKET_MOTEUR, identiteProxy } from './identite.js';
 import { lireAmontDocker } from './docker-proxy.js';
 import { demarrerCollecteSmart, planifierSmart } from './smart/collecteur.js';
 import paquet from '../package.json' with { type: 'json' };
@@ -54,10 +55,31 @@ export function planifierDocker({ env = process.env, uid = process.getuid(), lir
   return { motif: 'active', proxy: identiteProxy(infos.gid), groupeSocket: infos.gid };
 }
 
+// Dossier de la socket filtrée (#866) : le relais (compte 1001) doit pouvoir y créer sa socket. Le compose de la version
+// y monte un tmpfs ; un ancien compose, avec l’image en lecture seule, ne laisse que le dossier de l’image, non inscriptible.
+// Sans lui, la lecture de Docker est désactivée avec un message qui donne la ligne tmpfs, au lieu d’un relais relancé en boucle.
+const DOSSIER_SOCKET = dirname(SOCKET_FILTREE);
+const montages = (lireMontages) => {
+  try { return lireMontages().split('\n').map((ligne) => ligne.split(' ')).filter((champs) => champs.length > 5); } catch { return null; }
+};
+export function exigerDossierSocket(plan, { lire = statSync, lireMontages = () => readFileSync('/proc/self/mountinfo', 'utf8') } = {}) {
+  if (!plan.proxy) return plan;
+  const refus = { motif: 'dossier_socket_absent', proxy: null };
+  let infos;
+  try { infos = lire(DOSSIER_SOCKET); } catch { return refus; }
+  if (!infos.isDirectory() || infos.uid !== COMPTE_PROXY || !(infos.mode & 0o200)) return refus;
+  const liste = montages(lireMontages);
+  // Table des montages illisible : le dossier semble correct, on laisse le relais essayer.
+  if (!liste || liste.some((champs) => champs[4] === DOSSIER_SOCKET)) return plan;
+  const racine = liste.findLast((champs) => champs[4] === '/');
+  return racine?.[5].split(',').includes('ro') ? refus : plan;
+}
+
 // Avec un amont valide, le proxy interne journalise lui-même le résultat de sa sonde (docker_amont_*).
 export const EVENEMENT_PLAN = { active: 'docker_lecture_active', sans_root: 'docker_lecture_sans_root',
   invalide: 'docker_socket_invalide', groupe_refuse: 'docker_socket_groupe_refuse', amont_avec_socket: 'docker_amont_socket_montee',
-  amont_invalide: 'docker_amont_invalide', amont_sans_root: 'docker_amont_sans_root' };
+  amont_invalide: 'docker_amont_invalide', amont_sans_root: 'docker_amont_sans_root',
+  dossier_socket_absent: 'docker_dossier_socket_absent' };
 
 // Environnement du proxy : réglages du journal, chemin de sa socket et source lue (socket du moteur ou amont),
 // sans aucun secret du portail. La révision (publique) de l’image lui fait annoncer la même construction que le portail (#868).
@@ -115,7 +137,7 @@ export function superviser({ plan, smart = { actif: false }, demarrerSmart = dem
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const journal = creerJournalDemarrage(process.env, undefined, { version: paquet.version });
   const uid = process.getuid();
-  const plan = planifierDocker({ uid });
+  const plan = exigerDossierSocket(planifierDocker({ uid }));
   if (EVENEMENT_PLAN[plan.motif]) journal.evenement(EVENEMENT_PLAN[plan.motif]);
   const smart = planifierSmart({ uid });
   if (smart.motif !== 'desactive') journal.evenement('smart_' + smart.motif);

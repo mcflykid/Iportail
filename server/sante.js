@@ -3,11 +3,12 @@
 import { get } from 'node:http';
 import { connect } from 'node:net';
 import { SOCKET_FILTREE, identitePortail, prendreIdentite } from './identite.js';
-import { planifierDocker } from './superviseur.js';
+import { exigerDossierSocket, planifierDocker } from './superviseur.js';
 
 const echec = () => process.exit(1);
 const uid = process.getuid();
-const plan = planifierDocker({ uid });
+// Même plan que le superviseur : sans dossier de socket (#866), le relais n’est pas attendu.
+const plan = exigerDossierSocket(planifierDocker({ uid }));
 if (uid === 0) { try { prendreIdentite(identitePortail(Boolean(plan.proxy))); } catch { echec(); } }
 const proxyRepond = () => new Promise((resolve) => {
   if (!plan.proxy) return resolve(true);
