@@ -15,4 +15,6 @@ body.sombre .synology-fenetre { --vm-accent: #63b4ff; --vm-sur-accent: #06233d; 
 @media (min-width: 641px) {
   .synology-fenetre .vm-corps { padding-block-end: 20px; }
   .synology-fenetre .vm-grande .viz-courbe { block-size: clamp(40px, 8dvh, 90px); }
+  .synology-facade .vm-disque { min-block-size: 56px; padding-block: 4px; }
+  .synology-facade .vm-disques { gap: 4px; }
 }
