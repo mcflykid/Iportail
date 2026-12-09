@@ -45,7 +45,8 @@ try {
           await page.route('**/*', (route) => route.request().url().startsWith(origine + '/') ? route.continue() : route.abort());
           await page.addLocatorHandler(page.locator('dialog.nouveautes-feuille[open]'),
             (feuille) => feuille.getByRole('button', { name: 'J’ai vu' }).click());
-          await page.goto(origine);
+          // Rechargement après la fin des premières requêtes : sinon WebKit signale chaque requête coupée comme une erreur.
+          await page.goto(origine, { waitUntil: 'networkidle' });
           const connexion = await page.request.post(origine + '/admin/api/connexion', { data: { utilisateur, motDePasse },
             headers: { Origin: origine } });
           assert.equal(connexion.status(), 200);
@@ -75,8 +76,9 @@ try {
             if (nombre === 1) {
               for (let i = 1; i < groupes.length; i++) {
                 const precedent = groupes[i - 1];
-                // « Écran d’accueil et Dock » est resserré en colonne unique pour tenir sur l’écran.
-                const attendu = rubrique === 'accueil' ? 14 : 22;
+                // « Écran d’accueil et Dock » et Accessibilité sont resserrés en colonne unique pour tenir sur l’écran
+                // (fenetre-reglages.css, polices plus hautes sous Linux).
+                const attendu = rubrique === 'accueil' ? 14 : rubrique === 'accessibilite' ? 12 : 22;
                 assert.ok(Math.abs(precedent.marge - attendu) <= 1, profil + ' · ' + rubrique + ' · marge basse');
                 // Espace affiché, ramené à l’échelle de la fenêtre : sous WebKit, offsetTop et offsetHeight s’arrondissent mal.
                 const espace = (groupes[i].cadre[0] - precedent.cadre[0] - precedent.cadre[1]) * precedent.taille / precedent.cadre[1];
