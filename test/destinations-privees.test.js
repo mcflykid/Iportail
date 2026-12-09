@@ -150,3 +150,37 @@ test('Hue autorise seulement le certificat épinglé avant les lectures et l’a
   await assert.rejects(approuve.verifierAcces(), /Pont Hue indisponible/);
   assert.equal(appels.length, 3);
 });
+
+// #867 : sur le réseau macvlan HomeKit, l’hôte n’est plus joignable par son adresse locale. Le transport disait
+// « Destination de service refusée », comme pour un refus de sécurité. Il distingue maintenant l’hôte injoignable, sans
+// citer l’adresse, et le diagnostic propose l’adresse du conteneur et *_URL_ORIGINES. Les refus restent des refus.
+test('hôte injoignable : erreur distincte du refus, sans adresse, avec un conseil', async () => {
+  const { diagnosticPanneWidget } = await import('../server/journal-technique.js');
+  const echouer = (code) => creerTransportPrive(destination, {
+    resoudre: async () => [{ address: '10.20.30.40', family: 4 }],
+    https() {
+      const req = new EventEmitter();
+      req.end = () => queueMicrotask(() => req.emit('error', Object.assign(new Error('connect ' + code + ' 10.20.30.40:8443'), { code })));
+      return req;
+    },
+  })(new URL('/lecture', destination));
+  for (const code of ['EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN']) {
+    const erreur = await echouer(code).catch((e) => e);
+    assert.equal(erreur.message, 'Hôte de service injoignable');
+    assert.equal(erreur.cause?.code, code);
+    assert.doesNotMatch(JSON.stringify({ m: erreur.message, c: erreur.cause }), /10\.20\.30\.40|service\.example/);
+    const diagnostic = diagnosticPanneWidget(erreur);
+    assert.match(diagnostic, /^widget_hote_injoignable · /);
+    assert.match(diagnostic, /http:\/\/nom:port/);
+    assert.match(diagnostic, /_URL_ORIGINES/);
+  }
+  // Port fermé ou délai : distincts du refus, conseil habituel.
+  assert.match(diagnosticPanneWidget(await echouer('ECONNREFUSED').catch((e) => e)), /^widget_reseau · /);
+  assert.match(diagnosticPanneWidget(await echouer('ETIMEDOUT').catch((e) => e)), /^widget_delai · /);
+  // Autre erreur de connexion : toujours un refus, sans cause transmise.
+  const autre = await echouer('EPROTO').catch((e) => e);
+  assert.equal(autre.message, 'Destination de service refusée');
+  assert.equal(autre.cause, undefined);
+  // Les contrôles de destination restent des refus, même pour une adresse injoignable.
+  await assert.rejects(epinglerDestination(destination, { resoudre: async () => [{ address: '127.0.0.1', family: 4 }] }), /refusée/);
+});

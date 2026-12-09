@@ -18,6 +18,11 @@ for (const [adresse, bits] of [['::', 96], ['::ffff:0:0', 96], ['2001:db8::', 32
 INTERDITES6.addAddress('fd00:ec2::254', 'ipv6');
 const HOTE_SPECIAL = /^(?:localhost|metadata|instance-data)(?:\.|$)/i;
 const refus = () => new Error('Destination de service refusée');
+// Échec de connexion vers une destination déjà validée (#867) : distinct d’un refus de sécurité. Seul le code système est
+// gardé, jamais l’adresse ni le message d’origine. Toute autre erreur reste un refus.
+const HOTE_INJOIGNABLE = new Set(['EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN']);
+const echecConnexion = (erreur) => HOTE_INJOIGNABLE.has(erreur?.code) ? new Error('Hôte de service injoignable', { cause: { code: erreur.code } })
+  : ['ECONNREFUSED', 'ETIMEDOUT'].includes(erreur?.code) ? new Error('Connexion au service impossible', { cause: { code: erreur.code } }) : refus();
 export const CERTIFICAT_TLS_DIFFERENT = 'CERTIFICAT_TLS_DIFFERENT';
 
 function ouvrirTlsEpingle(url, adresse, empreinte, nomTls, signal) {
@@ -139,7 +144,7 @@ export function creerTransportPrive(adresse, { resoudre, http = requeteHttp, htt
           resolve(new Response(sansCorps ? null : Readable.toWeb(reponse), { status: statut, headers: entetes }));
         } catch { reponse.destroy(); reject(refus()); }
       });
-      req.once('error', () => reject(refus()));
+      req.once('error', (erreur) => reject(echecConnexion(erreur)));
       req.end(corps);
     }).catch(erreur => {
       socket?.destroy();

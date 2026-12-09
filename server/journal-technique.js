@@ -314,7 +314,11 @@ export function diagnosticPanneWidget(erreur) {
     'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'].includes(code)) {
     return 'widget_tls_chaine · Vérifiez le certificat du service et son autorité de confiance.';
   }
-  if (code === 'ECONNREFUSED' || code === 'EHOSTUNREACH' || code === 'ENETUNREACH') {
+  // Hôte injoignable : cas typique d’un service publié sur l’hôte, visé par son adresse locale depuis le réseau macvlan (#867).
+  if (code === 'EHOSTUNREACH' || code === 'ENETUNREACH' || code === 'EHOSTDOWN') {
+    return 'widget_hote_injoignable · Hôte injoignable depuis le conteneur. Pour un service de la même machine, visez son conteneur (http://nom:port) et autorisez cette origine dans *_URL_ORIGINES.';
+  }
+  if (code === 'ECONNREFUSED') {
     return 'widget_reseau · Vérifiez que le service écoute et que son port est accessible depuis le conteneur.';
   }
   if (erreur?.name === 'TimeoutError' || code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT') {

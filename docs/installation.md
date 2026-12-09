@@ -152,6 +152,7 @@ Pour un outil de collecte, `IPORTAIL_LOG_FORMAT=json` écrit à la place un obje
 | `migration_degradee`, `migration_bloquee`, `coffre_indisponible` | Vérifiez le volume, la clé d’origine et l’intégrité du coffre. Conservez une copie avant toute récupération. |
 | `coffre_verification`, `coffre_application`, `coffre_import_applique`, `coffre_conflit`, `coffre_operation_refusee` | Suivez les étapes de l’import et consultez le résultat dans Coffre et transfert. |
 | `widget_dns`, `widget_reseau`, `widget_delai` | Vérifiez la résolution, le port, la connectivité et le temps de réponse depuis le conteneur. |
+| `widget_hote_injoignable` | L’hôte du service ne répond pas depuis le conteneur. Un service publié sur la machine d’Iportail n’est plus joignable par son adresse locale quand le réseau HomeKit (macvlan) est actif : visez son conteneur (`http://nom:port`) et autorisez cette origine dans `*_URL_ORIGINES`. |
 | `widget_tls_expire`, `widget_tls_refuse`, `widget_acces_refuse` | Vérifiez l’horloge, le certificat ou les droits de l’intégration. |
 | `mqtt_materiel_absent`, `mqtt_materiel_invalide` | Vérifiez le matériel client dans Atelier 3D ou le montage des fichiers MQTT. |
 | `mqtt_tls_expire`, `mqtt_tls_pas_encore_valide`, `mqtt_tls_chaine`, `mqtt_tls_nom`, `mqtt_tls_refuse` | Vérifiez selon la cause les dates du certificat, l’horloge, les intermédiaires, l’autorité de confiance ou le nom certifié du broker. |
