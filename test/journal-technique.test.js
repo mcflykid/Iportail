@@ -177,3 +177,18 @@ test('les couleurs ANSI suivent IPORTAIL_LOG_COULEUR, NO_COLOR et FORCE_COLOR ; 
   assert.doesNotMatch(json.join('\n'), /\u001b/);
   assert.deepEqual(json.map(l => JSON.parse(l).id), ['demarrage', 'proxy_confiance_absente', 'configuration_invalide', 'migration_reprise_verifiee']);
 });
+
+// #647 : un nom d’hôte, d’appareil ou de compte n’est ni un lien ni une adresse, mais c’est une donnée d’intégration.
+test('expurger masque noms d’hôte, noms d’appareil et de compte, en gardant la cause et les noms de fichiers', () => {
+  const cas = [
+    ['getaddrinfo ENOTFOUND nas-fictif.exemple.test', 'getaddrinfo ENOTFOUND [hôte]'],
+    ['getaddrinfo ENOTFOUND nas-fictif', 'getaddrinfo ENOTFOUND [hôte]'],
+    ['connect ECONNREFUSED nas-fictif.exemple.test:8883', 'connect ECONNREFUSED [hôte]'],
+    ['Host: broker.exemple.test. is not in the cert\'s altnames: DNS:autre.exemple.test',
+      'Host=[masqué] is not in the cert\'s altnames: DNS:[hôte]'],
+    ['connexion de user=jean-fictif sur serveur=salon-fictif', 'connexion de user=[masqué] sur serveur=[masqué]'],
+    ['imprimante : Kobra-Salon, sn=ABC1234567', 'imprimante=[masqué], sn=[masqué]'],
+    ['Erreur dans journal-technique.js:12 pour la version 0.2.43', 'Erreur dans journal-technique.js:12 pour la version 0.2.43'],
+  ];
+  for (const [entree, attendu] of cas) assert.equal(expurger(entree), attendu, entree);
+});
