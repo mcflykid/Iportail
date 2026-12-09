@@ -3,7 +3,7 @@
 import { equiperFenetre, restaurerFenetre } from './fenetres.js';
 import { actionBarre, equiperBarreApp } from './barre-app.js';
 import { api } from './connexion.js';
-import { el, svg } from './dom.js';
+import { el, imageSiDisponible, svg } from './dom.js';
 import { formaterDateRegionale, formaterHeure } from './region.js';
 import { carte, creerOnglets, feuilleMachine, lignes, ligne, ouvrirFiche } from './vues-machine.js';
 
@@ -31,7 +31,7 @@ function vignette(id, titre, classe = '') {
   const boite = el('span', { classe: ('cs-vignette ' + classe).trim(), 'aria-hidden': 'true' },
     el('b', { texte: [...titre ?? ''][0]?.toUpperCase() ?? '?' }));
   if (typeof id === 'string' && ID_IMAGE.test(id)) {
-    boite.append(el('img', { src: '/admin/api/prive/avatar/' + id, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => e.currentTarget.remove() }));
+    boite.append(imageSiDisponible('/admin/api/prive/avatar/' + id, { loading: 'lazy' }));
   }
   return boite;
 }

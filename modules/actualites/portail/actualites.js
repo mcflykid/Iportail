@@ -1,7 +1,7 @@
 import { equiperBalayage } from './actualites-balayage.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { equiperBarreApp } from '/app/barre-app.js';
-import { el, jsonGet, lienSur, svg } from '/app/dom.js';
+import { el, imageSiDisponible, jsonGet, lienSur, svg } from '/app/dom.js';
 import { api, lireCsrf } from '/app/connexion.js';
 import { creerTransitionArticle } from './transition-article.js';
 
@@ -384,13 +384,8 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
 
   function image(a, { lecteur = false, prioritaire = false } = {}) {
     if (!/^[a-f0-9]{24}$/.test(a.imageId ?? '')) return null;
-    const n = el('img', { src: apiLecture + 'image/' + a.imageId, alt: '', decoding: 'async',
-      loading: lecteur || prioritaire ? 'eager' : 'lazy' });
-    n.addEventListener('error', () => {
-      if (lecteur) n.parentElement?.remove();
-      else n.remove();
-    }, { once: true });
-    return n;
+    return imageSiDisponible(apiLecture + 'image/' + a.imageId, { loading: lecteur || prioritaire ? 'eager' : 'lazy' },
+      { auEchec: (n) => (lecteur ? n.parentElement : n)?.remove() });
   }
 
   function dessinerListe(imagePrioritaire) {

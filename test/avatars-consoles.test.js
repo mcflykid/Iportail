@@ -95,3 +95,32 @@ test('avatars Xbox : w et h seulement pour store-images (images-eds les refuse)'
   assert.ok(await avatars.image(id2));
   assert.equal(appelee.searchParams.get('w'), '256');
 });
+
+test('#878 : des avatars demandés ensemble attendent leur tour au lieu de répondre 404 au-delà de quatre', async () => {
+  const { creerAvatars } = await import('../server/prive/sources/avatars.js');
+  const PNG8 = Buffer.from('89504e470d0a1a0a0000', 'hex');
+  let enCours = 0, maximum = 0;
+  const avatars = creerAvatars(async () => {
+    maximum = Math.max(maximum, ++enCours);
+    await new Promise((fin) => setTimeout(fin, 10));
+    enCours--;
+    return new Response(PNG8, { headers: { 'Content-Type': 'image/png' } });
+  });
+  const ids = Array.from({ length: 8 }, (_, i) => avatars.inscrire('xbox', `https://store-images.s-microsoft.com/image/apps.${i}`));
+  const images = await Promise.all(ids.map((id) => avatars.image(id)));
+  assert.equal(images.filter(Boolean).length, 8, 'chaque identifiant inscrit donne son image');
+  assert.ok(maximum <= 4, 'la limite de téléchargements simultanés reste à quatre');
+});
+
+test('#878 : un avatar encore affiché reste disponible quand de nouveaux sont inscrits', async () => {
+  const { creerAvatars } = await import('../server/prive/sources/avatars.js');
+  const PNG8 = Buffer.from('89504e470d0a1a0a0000', 'hex');
+  const avatars = creerAvatars(async () => new Response(PNG8, { headers: { 'Content-Type': 'image/png' } }));
+  const adresse = (i) => `https://store-images.s-microsoft.com/image/apps.${i}`;
+  const affiche = avatars.inscrire('xbox', adresse(0));
+  for (let i = 1; i <= 15; i++) avatars.inscrire('xbox', adresse(i));
+  // Le relevé suivant redonne la même image : elle redevient la plus récente et survit aux nouvelles inscriptions.
+  assert.equal(avatars.inscrire('xbox', adresse(0)), affiche);
+  avatars.inscrire('xbox', adresse(16));
+  assert.ok(await avatars.image(affiche));
+});

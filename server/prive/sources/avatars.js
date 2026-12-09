@@ -39,11 +39,20 @@ function signatureImage(octets, type) {
 export function creerAvatars(appeler = fetch, horloge = Date.now, journal = () => {}) {
   const entrees = new Map();
   let actifs = 0;
+  const attente = [];   // téléchargements en attente d'une des quatre places
   function memoriser(cle, charger) {
     const date = horloge();
+    let existant;
     for (const [id, entree] of entrees) {
       if (entree.fin <= date) entrees.delete(id);
-      else if (entree.cle === cle) return id;
+      else if (entree.cle === cle) existant = id;
+    }
+    // Une image redonnée par le relevé suivant est encore affichée : elle passe en dernier dans l'ordre d'éviction (#878).
+    if (existant) {
+      const entree = entrees.get(existant);
+      entrees.delete(existant);
+      entrees.set(existant, entree);
+      return existant;
     }
     if (entrees.size >= 16) entrees.delete(entrees.keys().next().value);
     const id = randomBytes(12).toString('hex');
@@ -81,13 +90,18 @@ export function creerAvatars(appeler = fetch, horloge = Date.now, journal = () =
     const entree = entrees.get(id);
     if (!entree || entree.fin <= horloge()) return null;
     if (entree.resultat !== undefined) return entree.resultat;
-    if (!entree.enCours && actifs < 4) {
-      actifs++;
-      entree.enCours = entree.charger().catch(() => null)
-        .then((resultat) => (entree.resultat = resultat))
-        .finally(() => { actifs--; entree.enCours = null; });
-    }
-    return entree.enCours ?? null;
+    // Au-delà de quatre téléchargements simultanés, la demande attend sa place au lieu de répondre 404 (#878).
+    entree.enCours ??= (async () => {
+      if (actifs >= 4) await new Promise((suite) => attente.push(suite));
+      else actifs++;
+      try { return (entree.resultat = await entree.charger().catch(() => null)); }
+      finally {
+        entree.enCours = null;
+        if (attente.length) attente.shift()();   // la place passe directement au suivant
+        else actifs--;
+      }
+    })();
+    return entree.enCours;
   }
   return { inscrire, demo, image };
 }

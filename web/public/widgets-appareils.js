@@ -1,5 +1,5 @@
 import { surveillerSource } from './rafraichissement.js';
-import { el, svg } from './dom.js';
+import { el, imageSiDisponible, svg } from './dom.js';
 import { boutonTelecommande } from './telecommande.js';
 
 const dateConnexion = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris' });
@@ -23,8 +23,7 @@ function logoConsole(appareil) {
 
 function imagePrivee(id, attributs) {
   if (typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id)) return null;
-  return el('img', { ...attributs, alt: '', src: '/admin/api/prive/avatar/' + id, decoding: 'async',
-    onerror: (e) => e.currentTarget.remove() });
+  return imageSiDisponible('/admin/api/prive/avatar/' + id, attributs);
 }
 
 function ligne(libelle, valeur) {
