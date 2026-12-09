@@ -64,6 +64,7 @@ body:is(.transparence-reduite, .contraste) .ios-surface .ios-fenetre .ios-liste-
 .feuille-secours { text-align: start; }
 .feuille-secours :is(.secours-formulaire, .secours-resultat) { display: grid; gap: 10px; }
 .secours-champ { display: grid; gap: 4px; font-size: .875rem; }
+.secours-champ[hidden] { display: none; }   /* mot de passe masqué pendant la fenêtre de 15 minutes (#594) */
 .secours-champ input {
   min-block-size: 44px; padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--action-note) 40%, transparent);
   border-radius: var(--rayon-commande); background: var(--action-carte); color: var(--action-encre); font: inherit;
