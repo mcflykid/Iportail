@@ -21,6 +21,7 @@ function fixture({ joindre = async () => {}, sansPiste = false } = {}) {
     join: joindre,
     leave: async () => traces.push('quitter'),
     subscribe: async (utilisateur, type) => traces.push([utilisateur.uid, type]),
+    publish: async () => traces.push('publier'),
   };
   const sdk = {
     setLogLevel: niveau => traces.push(['journal', niveau]),
@@ -35,11 +36,14 @@ function fixture({ joindre = async () => {}, sansPiste = false } = {}) {
   return { reception, traces, images, piste, evenements, decodage: () => premiereImage() };
 }
 
+// #892 : en mode « live », un spectateur (« audience ») est invisible des autres membres du canal ; l’imprimante
+// n’envoie sa vidéo qu’à un membre qui se présente, comme l’app Anycubic et le client amont (rôle « host »).
 test('reçoit seulement la vidéo de la Kobra et quitte sur fermeture', async () => {
   const { reception, traces, images, piste, evenements } = fixture();
   await reception.ouvrir(session);
   assert.deepEqual(traces.slice(0, 4), [['journal', 4], 'couper les journaux',
-    { mode: 'live', codec: 'h264', role: 'audience' }, 'chiffrement']);
+    { mode: 'live', codec: 'h264', role: 'host' }, 'chiffrement']);
+  assert.ok(!traces.some(trace => trace === 'publier'), 'le lecteur ne publie jamais de piste');
   assert.deepEqual(traces.filter(trace => Array.isArray(trace) && trace[1] === 'video'), [[13, 'video']]);
   assert.equal(images.at(-1), piste);
   await reception.fermer();
@@ -171,4 +175,16 @@ test('une session sans piste libère son client, puis une session avec piste rep
   assert.equal(simultanes, 1, 'un seul client à la fois');
   await reception.fermer();
   assert.equal(vivants.size, 0);
+});
+
+// #892 : le Cloud ne donne pas toujours le numéro vidéo de l’imprimante ; la première vidéo publiée est alors retenue.
+test('sans numéro d’imprimante, la première vidéo publiée est affichée', async () => {
+  const { reception, traces, images, evenements } = fixture({ sansPiste: true });
+  await reception.ouvrir({ ...session, printer_uid: null });
+  assert.deepEqual(traces.filter(trace => Array.isArray(trace) && trace[1] === 'video'), [[14, 'video']]);
+  assert.ok(images.at(-1));
+  // Une seconde vidéo n’en remplace pas une déjà retenue.
+  await evenements.get('user-published')({ uid: 15, hasVideo: true, videoTrack: { getMediaStreamTrack: () => ({}) } }, 'video');
+  assert.equal(traces.filter(trace => Array.isArray(trace) && trace[1] === 'video').length, 1);
+  await reception.fermer();
 });
