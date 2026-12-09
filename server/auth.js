@@ -68,21 +68,16 @@ function codesSecours() {
 const DUREE_CODE_MS = 15 * 60 * 1000;               // durée de vie du code d'installation
 const ID_SESSION = /^[A-Za-z0-9_-]{16}$/;
 
-// Adresse abrégée : jamais l'adresse complète. IPv4 garde ses deux premiers octets, IPv6 ses deux premiers groupes.
-export function adresseAbregee(ip) {
-  const texte = typeof ip === 'string' ? ip : '';
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(texte)) return texte.split('.').slice(0, 2).join('.') + '.•.•';
-  if (texte.startsWith('::')) return '::…';
-  if (/^[0-9a-f:]+$/i.test(texte) && texte.includes(':')) {
-    const groupes = texte.split(':').filter(Boolean).slice(0, 2);
-    return groupes.length ? groupes.join(':').toLowerCase() + ':…' : '';
-  }
-  return '';
-}
 // Libellés bornés relus d'un enregistrement (connexion ou fichier) : un texte invalide devient vide.
 const libelle = (v) => typeof v === 'string' && v.length <= 40 && !/[\u0000-\u001f\u007f]/.test(v) ? v : '';
+// Aucune adresse n'est gardée avec la session (#594) : seulement le type d'appareil, le navigateur et la provenance.
 const descriptionAppareil = (s = {}) => ({ appareil: libelle(s.appareil), navigateur: libelle(s.navigateur),
-  origine: ['local', 'tunnel', 'direct'].includes(s.origine) ? s.origine : '', ip: libelle(s.ip) });
+  origine: ['local', 'tunnel', 'direct'].includes(s.origine) ? s.origine : '' });
+// Famille du navigateur seule (« Safari », « Chrome ») : la version précise n'est pas montrée dans la liste.
+const familleNavigateur = (n) => n.replace(/\s+\d+$/, '');
+// Identifiant affiché d'une session : HMAC tronqué (96 bits) de son identifiant interne, propre à la session qui consulte
+// et à ce démarrage du portail. Il ne révèle ni le jeton, ni son empreinte, ni l'identifiant interne.
+export const ID_OPAQUE = /^[A-Za-z0-9_-]{16}$/;
 
 export function creerAuth({ dossierDonnees, coffre, journal = console.log, exiger2fa = true, secure = false,
   codeDansFichier = false, diagnosticInstallation = null, annoncerCode = null }) {
@@ -90,9 +85,12 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
   let compte = lireCompteAdmin(dossierDonnees, coffre);
   // Sessions conservées sur disque (empreintes SHA-256 des jetons, jamais les jetons) : un redémarrage ou une mise à jour du
   // portail ne déconnecte pas le propriétaire pendant ses 7 jours.
-  // Chaque session porte aussi un identifiant public aléatoire (jamais dérivé du jeton) et une description minimale de
-  // l'appareil, pour la liste des sessions actives : type d'appareil, navigateur, provenance et adresse abrégée.
+  // Chaque session porte aussi un identifiant interne aléatoire (jamais dérivé du jeton) et une description minimale de
+  // l'appareil, pour la liste des sessions actives : type d'appareil, navigateur et provenance.
   const sessions = new Map();
+  // Clé des identifiants opaques de la liste : en mémoire seulement, renouvelée à chaque démarrage.
+  const cleOpaque = randomBytes(32);
+  const opaque = (idVue, id) => createHmac('sha256', cleOpaque).update(idVue + '\0' + id).digest('base64url').slice(0, 16);
   // Fin de la fenêtre de confirmation de chaque session (empreinte du jeton → instant), jamais enregistrée sur disque.
   const confirmations = new Map();
   const empreinteJeton = (jeton) => createHash('sha256').update(String(jeton)).digest('hex');
@@ -301,7 +299,7 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
       return secours;
     },
 
-    // contexte : description de la connexion (decrireConnexion) ; seuls des libellés courts et l'adresse abrégée sont gardés.
+    // contexte : description de la connexion (decrireConnexion) ; seuls des libellés courts sont gardés, jamais l'adresse.
     // motDePasseSaisi : connexion avec le mot de passe ; ouvre la fenêtre de confirmation de la nouvelle session.
     creerSession(contexte = {}, { motDePasseSaisi = false } = {}) {
       purger();
@@ -309,7 +307,7 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
       const t = Date.now();
       const csrf = randomBytes(24).toString('base64url');
       sessions.set(empreinteJeton(jeton), { expire: t + DUREE_MAX_MS, dernier: t, csrf, verrouillee: false, id: nouvelId(),
-        ...descriptionAppareil({ ...contexte, ip: adresseAbregee(contexte.ip) }) });
+        ...descriptionAppareil(contexte) });
       // Une session non enregistrée vit en mémoire seulement : un redémarrage la perdrait sans autre trace.
       if (!sauverSessions()) journal('[admin] ⚠ Session non enregistrée sur disque : elle sera perdue au redémarrage. Vérifiez le dossier secrets.');
       if (motDePasseSaisi) confirmations.set(empreinteJeton(jeton), t + DUREE_CONFIRMATION_MS);
@@ -336,15 +334,24 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
       // L’expiration est fixée à la création : elle permet de dater la session, même après un redémarrage.
       return { jeton, id: s.id, csrf: s.csrf, depuis: s.expire - DUREE_MAX_MS, verrouillee: s.verrouillee };
     },
-    // Sessions valides, la plus récemment active en tête ; jamais de jeton, d'empreinte ni de CSRF.
+    // Sessions valides vues par la session idCourant, la plus récemment active en tête. Jamais de jeton, d'empreinte, de
+    // CSRF, d'identifiant interne ni d'adresse : un identifiant opaque, l'appareil, la famille du navigateur et les dates.
+    // Une session verrouillée (#600) reste listée et révocable tant qu'elle est valide.
     listerSessions(idCourant) {
       purger();
       return [...sessions.values()].sort((a, b) => b.dernier - a.dernier).map((s) => ({
-        id: s.id, courante: s.id === idCourant, appareil: s.appareil, navigateur: s.navigateur, origine: s.origine, ip: s.ip,
-        depuis: s.expire - DUREE_MAX_MS, dernier: s.dernier, verrouillee: s.verrouillee,
+        id: opaque(idCourant, s.id), courante: s.id === idCourant, appareil: s.appareil, navigateur: familleNavigateur(s.navigateur),
+        origine: s.origine, depuis: s.expire - DUREE_MAX_MS, dernier: s.dernier, verrouillee: s.verrouillee,
       }));
     },
-    // Ferme une session par son identifiant public. Renvoie sa description, ou null si elle n'existe plus.
+    // Identifiant interne de la session que la session idCourant désigne par idOpaque, ou null.
+    idInterne(idCourant, idOpaque) {
+      purger();
+      if (typeof idCourant !== 'string' || typeof idOpaque !== 'string' || !ID_OPAQUE.test(idOpaque)) return null;
+      for (const s of sessions.values()) if (egalSansFuite(opaque(idCourant, s.id), idOpaque)) return s.id;
+      return null;
+    },
+    // Ferme une session par son identifiant interne. Renvoie sa description, ou null si elle n'existe plus.
     revoquerSession(id) {
       purger();
       const trouvee = typeof id === 'string' && parId(id);

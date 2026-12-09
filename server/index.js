@@ -31,6 +31,7 @@ import { ICONES_APPS, cheminSecoursApp, ICONES_RETIREES, iconeRemplacee } from '
 import { creerStockage, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
 import { creerAuth, cookieSession, cookieEfface } from './auth.js';
 import { CHEMIN_CODES_SECOURS, creerRouteCodesSecours } from './codes-secours-routes.js';
+import { ROUTE_SESSIONS, creerRouteSessions } from './sessions-routes.js';
 import { creerSuiviServices } from './supervision/services.js';
 import { cartesDuService } from '../web/public/services-cartes.js';
 import { choixNotification, decrireSourcesNotifications, entreeAuCentre } from './supervision/centre-notifications.js';
@@ -906,6 +907,7 @@ export function creerApplication(opts = {}) {
       else transport.destroy();
     }
   };
+  const sessionsActives = creerRouteSessions({ auth, journal, noterConnexion, surCalcul, couperSession });
 
   // Mesure logique des fichiers du dossier de données, sans ouvrir leur contenu.
   async function espaceDonnees() {
@@ -1168,34 +1170,10 @@ export function creerApplication(opts = {}) {
     if (!s) return repondreErreur(res, 401);
     if (ecriture && !egalSansFuite(req.headers['x-csrf'] || '', s.csrf)) return repondreErreur(res, 403);
 
-    // Sessions actives : lecture et révocation réservées à une vraie session, origine exacte pour toute révocation.
+    // Codes de secours et sessions actives : vraie session, origine exacte et CSRF pour toute écriture (fichiers dédiés).
     if (chemin === CHEMIN_CODES_SECOURS) return routeCodesSecours(req, res, { sessionReelle, origine: origineAdmin(req), ip });
-    const routeSessions = /^\/admin\/api\/prive\/securite\/sessions(?:\/([^/]*))?$/.exec(chemin);
-    if (routeSessions) {
-      const cache = { 'Cache-Control': 'private, no-store' };
-      if (!sessionReelle) return repondreErreur(res, 401);
-      const cible = routeSessions[1];
-      const methode = cible === undefined ? 'GET' : cible === 'revoquer-autres' ? 'POST' : /^[A-Za-z0-9_-]{16}$/.test(cible) ? 'DELETE' : null;
-      if (!methode) return repondreErreur(res, 404);
-      if (req.method !== methode) { res.setHeader('Allow', methode); return repondreErreur(res, 405); }
-      if (methode === 'GET') return repondreJson(res, 200, { sessions: auth.listerSessions(sessionReelle.id) }, cache);
-      if (req.headers.origin !== origineAdmin(req)) return repondreErreur(res, 403);
-      if (cible === 'revoquer-autres') {
-        const { fermees, enregistree } = auth.revoquerAutresSessions(sessionReelle.id);
-        if (!enregistree) journal('[admin] révocation appliquée mais non enregistrée sur disque');
-        for (const id of fermees) couperSession(id, req, res);
-        if (fermees.length) noterConnexion('reglage', req, true, `Sessions révoquées : ${fermees.length} autre${fermees.length > 1 ? 's' : ''}`);
-        return repondreJson(res, 200, { revoquees: fermees.length }, cache);
-      }
-      // La session courante se ferme par « Se déconnecter », jamais par révocation.
-      if (cible === sessionReelle.id) return repondreJson(res, 400, { erreur: 'Utilisez « Se déconnecter » pour cette session.' }, cache);
-      const fermee = auth.revoquerSession(cible);
-      if (!fermee) return repondreErreur(res, 404);
-      if (!fermee.enregistree) journal('[admin] révocation appliquée mais non enregistrée sur disque');
-      couperSession(fermee.id, req, res);
-      noterConnexion('reglage', req, true, 'Session révoquée : ' + [fermee.appareil, fermee.navigateur].filter(Boolean).join(', '));
-      return repondreJson(res, 200, { revoquees: 1 }, cache);
-    }
+    const routeSessions = ROUTE_SESSIONS.exec(chemin);
+    if (routeSessions) return sessionsActives(req, res, { action: routeSessions[1], sessionReelle, origine: origineAdmin(req), ip });
 
     // Catalogue des apps : lecture et opérations réservées à une vraie session administrateur (jamais l’accès local sans mot de passe).
     const routeCatalogue = /^\/admin\/api\/prive\/catalogue-apps(?:\/([a-z][a-z0-9-]*)\/(installer|activer|desactiver|desinstaller|supprimer-donnees))?$/.exec(chemin);
