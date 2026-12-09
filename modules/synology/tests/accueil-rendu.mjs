@@ -28,6 +28,7 @@ const serveur = createServer(async (req, res) => {
 <script type="module">localStorage.setItem('nexus-ouverture-apps', new URLSearchParams(location.search).get('mode') || 'plein-ecran');
 const p = new URLSearchParams(location.search), mod = await import('/app/modules/' + p.get('app') + '/' + p.get('app') + '.js');
 document.getElementById('lanceur').addEventListener('click', (e) => mod[p.get('ouvrir')]({ nom: 'Appareil fictif', source: e.currentTarget }));
+document.body.dataset.pret = '1';
 // ?auto=1 : essai manuel dans le simulateur iOS — ouvre, sort par la barre d'accueil, affiche le résultat dans la page.
 if (p.get('auto')) {
   const sortie = document.createElement('pre'); sortie.id = 'resultat'; sortie.style.cssText = 'font-size:28px;padding:16px'; document.body.append(sortie);
@@ -60,6 +61,8 @@ let app = APPS[0];
 const ouvert = (page) => page.locator(app.fenetre + '[open]');
 async function ouvrir(page, mode, clavier = false) {
   await page.goto(`${origine}/?mode=${mode}&app=${app.id}&ouvrir=${app.ouvrir}`);
+  // Le lanceur est dans le HTML avant que le module ne l'écoute : sous charge, un clic trop tôt serait perdu.
+  await page.locator('body[data-pret="1"]').waitFor();
   if (clavier) { await page.locator('#lanceur').focus(); await page.keyboard.press('Enter'); } else await page.locator('#lanceur').click();
   await ouvert(page).waitFor();
   await page.waitForFunction(() => !document.querySelector('dialog[open].ouverture-en-attente'));   // fin de l'animation d'ouverture
