@@ -3,6 +3,8 @@ import {
 } from './appareils-riches.js';
 import { createHash } from 'node:crypto';
 import { lireJsonNatif, lireOctetsNatifs } from './natif-http.js';
+import { CLE_JEU, MAX_JEUX, MAX_REALISATIONS, creerCacheFiches, metalPlayStation, metaux, nomComparable,
+  plateformePlayStation, rarete, trierFiche } from './consoles-jeux.js';
 import { LIBELLE_DISPONIBILITE, LIBELLE_ETAT, NOM_PLATEFORME, libellePresence } from './playstation-presence.js';
 
 const OAUTH = 'https://ca.account.sony.com/api/authz/v3/oauth/';
@@ -16,6 +18,8 @@ const jeton = (v) => typeof v === 'string' && /^[!-~]{1,4096}$/.test(v);
 const compte = (v) => typeof v === 'string' && /^\d{1,20}$/.test(v);
 const TROPHEES = [['Platine', 'platinum'], ['Or', 'gold'], ['Argent', 'silver'], ['Bronze', 'bronze']];
 const ETATS_PRESENCE = new Set(['online', 'offline']);
+// Une liste de 50 jeux ou les trophées d’un jeu tiennent largement dans 1 Mo.
+const LIMITE_REPONSE = 1024 * 1024;
 
 function minutesJeu(duree) {
   const parties = typeof duree === 'string' && /^PT(?=\d)(?:(\d{1,8})H)?(?:(\d{1,2})M)?(?:(\d{1,2})S)?$/.exec(duree);
@@ -81,45 +85,62 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
     }
     return { ok: true, date: echeance };
   }
-  function lire(nom, chemin, verifier) {
-    return relever(nom, chemin, async () => {
-      await verifierAcces();
-      const utilise = acces;
-      try {
-        return await lireJsonNatif(new URL(chemin, PSN), {
-          headers: { Authorization: 'Bearer ' + utilise.jeton, 'Accept-Language': 'fr-FR' },
-        }, { appeler });
-      } catch (erreur) {
-        if (erreur.statutHttp === 401 && acces === utilise) acces.fin = 0;
-        throw erreur;
-      }
-    }, verifier, { oublierSurRefus: nom === 'presence' });
+  async function requete(chemin) {
+    await verifierAcces();
+    const utilise = acces;
+    try {
+      return await lireJsonNatif(new URL(chemin, PSN), {
+        headers: { Authorization: 'Bearer ' + utilise.jeton, 'Accept-Language': 'fr-FR' },
+      }, { appeler, limite: LIMITE_REPONSE, delai: 8000 });
+    } catch (erreur) {
+      if (erreur.statutHttp === 401 && acces === utilise) acces.fin = 0;
+      throw erreur;
+    }
   }
+  function lire(nom, chemin, verifier) {
+    return relever(nom, chemin, () => requete(chemin), verifier, { oublierSurRefus: nom === 'presence' });
+  }
+  const versionTrophees = (jeu) => jeu?.npServiceName === 'trophy2' || /PS5|PSPC/.test(jeu?.trophyTitlePlatform ?? '') ? 'trophy2' : 'trophy';
+  const cheminTrophees = (cle, version) => '/npCommunicationIds/' + cle + '/trophyGroups/all/trophies?npServiceName=' + version;
+  // Jeux connus de la dernière lecture : seule une fiche de cette liste peut être demandée (#877).
+  let catalogue = new Map(), compteCourant = null;
+  const fiches = creerCacheFiches(horloge);
 
   async function dernieresRealisations(titres, id, texte) {
     const candidats = titres.filter((jeu) => /^NPWR[0-9]{5}_[0-9]{2}$/.test(jeu?.npCommunicationId ?? ''))
-      .slice(0, 2);
+      .slice(0, 3);
     const resultats = await Promise.all(candidats.map(async (jeu, index) => {
-      const version = jeu.npServiceName === 'trophy2' || /PS5|PSPC/.test(jeu.trophyTitlePlatform ?? '') ? 'trophy2' : 'trophy';
-      const chemin = '/npCommunicationIds/' + jeu.npCommunicationId + '/trophyGroups/all/trophies?npServiceName=' + version;
+      const chemin = cheminTrophees(jeu.npCommunicationId, versionTrophees(jeu));
       const [definitions, obtenus] = await Promise.all([
         lire('definitions' + index, '/api/trophy/v1' + chemin, (r) => Array.isArray(r?.trophies)),
         lire('obtenus' + index, '/api/trophy/v1/users/' + id + chemin, (r) => Array.isArray(r?.trophies)),
       ]);
       const parId = new Map(listeConsole(definitions.valeur?.trophies).map((item) => [item?.trophyId, item]));
-      const trophees = listeConsole(obtenus.valeur?.trophies).flatMap((item) => {
+      const trophees = listeConsole(obtenus.valeur?.trophies).slice(0, 400).flatMap((item) => {
         const date = dateConsole(item?.earnedDateTime);
         const definition = parId.get(item?.trophyId);
         const titre = texte(definition?.trophyName);
         return item?.earned === true && date && titre
-          ? [{ titre, date, imageId: inscrireAvatar('playstation', definition.trophyIconUrl) }] : [];
+          ? [{ titre, date, imageId: inscrireAvatar('playstation', definition.trophyIconUrl), metal: metalPlayStation(definition.trophyType),
+            jeu: texte(jeu.trophyTitleName), rarete: rarete(item.trophyEarnedRate) }] : [];
       });
       return { trophees, dates: [definitions, obtenus].filter((r) => r.erreur && r.date).map((r) => r.date) };
     }));
     return {
-      elements: resultats.flatMap((r) => r.trophees).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3),
+      elements: resultats.flatMap((r) => r.trophees).sort((a, b) => b.date.localeCompare(a.date)).slice(0, MAX_REALISATIONS),
       dates: resultats.flatMap((r) => r.dates),
     };
+  }
+
+  // Liste des trophées par jeu, paginée par 50 et bornée à deux pages (100 jeux).
+  async function titresTrophees(id) {
+    const verifier = (r) => Array.isArray(r?.trophyTitles);
+    const premiere = await lire('tropheesJeux', '/api/trophy/v1/users/' + id + '/trophyTitles?limit=50&offset=0', verifier);
+    const total = entierConsole(premiere.valeur?.totalItemCount);
+    const suite = premiere.valeur?.trophyTitles?.length === 50 && (total === null || total > 50)
+      ? await lire('tropheesJeux2', '/api/trophy/v1/users/' + id + '/trophyTitles?limit=50&offset=50', verifier) : {};
+    return { pages: [premiere, suite],
+      titres: [...listeConsole(premiere.valeur?.trophyTitles), ...listeConsole(suite.valeur?.trophyTitles)].slice(0, 100) };
   }
 
   const lireDonnees = async () => {
@@ -135,9 +156,9 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
     const id = [profil?.accountId, brut?.accountId, trophees?.accountId].find(compte);
     const [releve, listeJeux, listeTrophees] = compte(id) ? await Promise.all([
       lire('presence', '/api/userProfile/v1/internal/users/' + id + '/basicPresences?' + CHAMPS_PRESENCE, (r) => Boolean(r?.basicPresence)),
-      lire('jeux', '/api/gamelist/v2/users/' + id + '/titles?limit=8', (r) => Array.isArray(r?.titles)),
-      lire('tropheesJeux', '/api/trophy/v1/users/' + id + '/trophyTitles?limit=8', (r) => Array.isArray(r?.trophyTitles)),
-    ]) : [{}, {}, {}];
+      lire('jeux', '/api/gamelist/v2/users/' + id + '/titles?limit=50&offset=0', (r) => Array.isArray(r?.titles)),
+      titresTrophees(id),
+    ]) : [{}, {}, { pages: [], titres: [] }];
     if (!trophees && !profil && !releve.valeur) throw new Error('Données PlayStation indisponibles');
 
     const texte = (valeur) => texteAppareil(valeur, [id, npsso, rafraichissement, acces?.jeton, secretClient]);
@@ -168,12 +189,12 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
     const compteurs = TROPHEES.map(([libelle, cle]) => [libelle, entierConsole(trophees?.earnedTrophies?.[cle])]);
     const total = compteurs.every(([, valeur]) => valeur !== null)
       ? entierConsole(compteurs.reduce((somme, [, valeur]) => somme + valeur, 0)) : null;
-    const distinctions = listeConsole(listeTrophees.valeur?.trophyTitles).slice(0, 8);
-    const jeuxJoues = listeConsole(listeJeux.valeur?.titles).slice(0, 8).filter((item) => texte(item?.name))
-      .sort((a, b) => (dateConsole(b.lastPlayedDateTime) ?? '').localeCompare(dateConsole(a.lastPlayedDateTime) ?? ''))
-      .slice(0, 3);
+    const distinctions = listeTrophees.titres.toSorted((a, b) =>
+      (dateConsole(b?.lastUpdatedDateTime) ?? '').localeCompare(dateConsole(a?.lastUpdatedDateTime) ?? ''));
+    const jeuxJoues = listeConsole(listeJeux.valeur?.titles).slice(0, 50).filter((item) => texte(item?.name))
+      .sort((a, b) => (dateConsole(b.lastPlayedDateTime) ?? '').localeCompare(dateConsole(a.lastPlayedDateTime) ?? ''));
     const codes = [...new Set(jeuxJoues.map((jeu) => jeu.titleId)
-      .filter((code) => typeof code === 'string' && /^[A-Z]{4}\d{5}(?:_\d{2})?$/.test(code)))].sort();
+      .filter((code) => typeof code === 'string' && /^[A-Z]{4}\d{5}(?:_\d{2})?$/.test(code)))].slice(0, 5).sort();
     const plusProfil = profil?.plus ?? profil?.isPsPlus;
     const [progressions, ancienProfil, realisations] = await Promise.all([
       codes.length ? lire('progressions', '/api/trophy/v1/users/' + id + '/titles/trophyTitles?npTitleIds=' + codes.join(','),
@@ -183,14 +204,35 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
       dernieresRealisations(distinctions, id, texte),
     ]);
     const plus = plusProfil ?? ancienProfil.valeur?.profile?.plus;
-    const jeux = jeuxJoues.map((item) => {
+    // Jeux joués (jaquette, temps, dernière partie) reliés à leur liste de trophées, puis les jeux à trophées seuls.
+    const parNom = new Map();
+    for (const titre of distinctions) {
+      const nom = nomComparable(titre?.trophyTitleName);
+      if (nom) parNom.set(nom, parNom.has(nom) ? null : titre);
+    }
+    const relies = new Set();
+    const decrire = (distinction) => distinction ? {
+      progression: pourcentageConsole(distinction.progress), plateforme: plateformePlayStation(distinction.trophyTitlePlatform),
+      cle: CLE_JEU.test(distinction.npCommunicationId ?? '') ? distinction.npCommunicationId : null,
+      obtenus: metaux(distinction.earnedTrophies), definis: metaux(distinction.definedTrophies),
+    } : { progression: null };
+    const joues = jeuxJoues.map((item) => {
       const jeu = listeConsole(progressions.valeur?.titles).find((j) => j?.npTitleId === item.titleId);
-      const correspondances = jeu ? listeConsole(jeu.trophyTitles) : distinctions.filter((j) => j?.trophyTitleName === item.name);
+      const correspondances = jeu ? listeConsole(jeu.trophyTitles) : [parNom.get(nomComparable(item.name))].filter(Boolean);
       const distinction = correspondances.length === 1 ? correspondances[0] : null;
-      return { titre: texte(item.name), minutes: minutesJeu(item.playDuration), progression: pourcentageConsole(distinction?.progress),
+      if (distinction) relies.add(distinction.npCommunicationId ?? distinction);
+      return { titre: texte(item.name), minutes: minutesJeu(item.playDuration), date: dateConsole(item.lastPlayedDateTime), ...decrire(distinction),
         imageId: inscrireAvatar('playstation', item.imageUrl) ?? inscrireAvatar('playstation', distinction?.trophyTitleIconUrl) };
     });
-    const datesProfil = [resultatProfil, resume, listeJeux, listeTrophees, progressions, ancienProfil]
+    const seuls = distinctions.filter((d) => !relies.has(d?.npCommunicationId ?? d) && texte(d?.trophyTitleName)).map((d) => ({
+      titre: texte(d.trophyTitleName), date: dateConsole(d.lastUpdatedDateTime), ...decrire(d),
+      imageId: inscrireAvatar('playstation', d.trophyTitleIconUrl) }));
+    const jeux = [...joues, ...seuls].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, MAX_JEUX)
+      .map((j) => Object.fromEntries(Object.entries(j).filter(([, v]) => v !== null && v !== undefined)));
+    catalogue = new Map(distinctions.filter((d) => /^NPWR\d{5}_\d{2}$/.test(d?.npCommunicationId ?? ''))
+      .map((d) => [d.npCommunicationId, versionTrophees(d)]));
+    compteCourant = id;
+    const datesProfil = [resultatProfil, resume, listeJeux, ...listeTrophees.pages, progressions, ancienProfil]
       .filter((r) => r.erreur && r.date).map((r) => r.date);
     const dateProfil = [...datesProfil, ...realisations.dates].sort()[0];
     return [['Niveau', entierConsole(trophees?.trophyLevel)], ['Progression', pourcentageConsole(trophees?.progress)],
@@ -203,5 +245,27 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
       ['Présence relevée', releve.erreur || (etatPublie === 'offline' && !derniere) ? releve.date : null],
       ['Profil relevé', dateProfil], ['Jeux récents', jeux], ['Réalisations récentes', realisations.elements]].filter(([, v]) => v != null);
   };
-  return Object.assign(lireDonnees, { verifierAcces });
+  // Fiche d’un jeu : tous ses trophées, obtenus ou non, lus à la demande et gardés dix minutes.
+  async function lireJeu(cle) {
+    if (typeof cle !== 'string' || !/^NPWR\d{5}_\d{2}$/.test(cle) || !catalogue.has(cle) || !compte(compteCourant)) return null;
+    const id = compteCourant, version = catalogue.get(cle);
+    return fiches(cle, async () => {
+      const chemin = cheminTrophees(cle, version);
+      const [definitions, obtenus] = await Promise.all([requete('/api/trophy/v1' + chemin), requete('/api/trophy/v1/users/' + id + chemin)]);
+      const texte = (valeur) => texteAppareil(valeur, [id, npsso, rafraichissement, acces?.jeton, secretClient]);
+      const etats = new Map(listeConsole(obtenus?.trophies).slice(0, 400).map((item) => [item?.trophyId, item]));
+      const elements = listeConsole(definitions?.trophies).slice(0, 400).flatMap((definition) => {
+        const etat = etats.get(definition?.trophyId);
+        const obtenu = etat?.earned === true;
+        const cache = definition?.trophyHidden === true && !obtenu;
+        const titre = cache ? 'Trophée caché' : texte(definition?.trophyName);
+        if (!titre) return [];
+        return [{ titre, description: cache ? null : texte(definition.trophyDetail), obtenu, date: obtenu ? dateConsole(etat.earnedDateTime) : null,
+          metal: metalPlayStation(definition.trophyType), rarete: rarete(etat?.trophyEarnedRate),
+          imageId: cache ? null : inscrireAvatar('playstation', definition.trophyIconUrl) }];
+      });
+      return { elements: trierFiche(elements) };
+    });
+  }
+  return Object.assign(lireDonnees, { verifierAcces, lireJeu });
 }

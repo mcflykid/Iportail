@@ -507,6 +507,11 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     arreterEnedis: () => planificateurEnedis.arreter(),
     lireEtatNatif, lireServiceRiche, lireSorties, lireCalendrier,
     imageAvatar: avatars.image,
+    // Fiche d’un jeu de console (trophées ou succès), seulement pour un jeu de la dernière liste lue (#877).
+    async lireJeuConsole(nom, cle) {
+      if (nom !== 'playstation' && nom !== 'xbox') return null;
+      return await obtenirService(nom).lecture?.lireJeu?.(cle) ?? null;
+    },
     lireCarteSynology: () => cartesServeurs.get('synology')(),
     verifierAccesNatif(nom) {
       if (nom === 'freebox') return obtenirFreebox()?.verifierAcces();
