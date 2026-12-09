@@ -738,7 +738,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 #atelier3d-suivi .atelier3d-grille { grid-template-columns: minmax(0, 1fr); gap: .65rem; align-items: start; }
 .atelier3d-colonne { display: grid; gap: .65rem; align-content: start; min-inline-size: 0; }
 .atelier3d-zone-chronologie:empty, .atelier3d-zone-thermique:empty { display: none; }
-.atelier3d-zone-chronologie, .atelier3d-zone-thermique { display: contents; }
+.atelier3d-zone-chronologie, .atelier3d-zone-thermique, .atelier3d-zone-statistiques { display: contents; }
 @container atelier3d-resume (min-width: 720px) {
   /* Deux colonnes : la caméra et l’historique récent à gauche, Kobra puis ACE à droite. */
   #atelier3d-suivi .atelier3d-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -749,6 +749,8 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
     /* En portrait, garder les deux colonnes et compacter seulement la file ACE sous les mesures. */
     #atelier3d-suivi .atelier3d-colonne-ace { row-gap: .25rem; }
     #atelier3d-suivi .atelier3d-carte-file { padding-block: .4rem; }
+    /* Les commandes restent à côté de l’impression : une rangée de moins au zoom 1 (#863). */
+    #atelier3d-suivi .atelier3d-infos-impression { flex-basis: 24rem; }
   }
 }
 /* Trois zones en paysage seulement : un écran debout garde deux colonnes plus lisibles. */
@@ -814,16 +816,14 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   color: var(--ios-secondaire, GrayText);
 }
 #atelier3d-suivi :is(.atelier3d-colonne-machine > .atelier3d-carte:first-child, .atelier3d-ventilation, .atelier3d-boitier) > dl dd { text-align: start; }
-/* Trois zones en paysage : le boîtier ACE et la ventilation passent sur deux rangées, une de moins pour que la colonne
-   ne dépasse pas l’écran, même avec une police plus haute. */
-@container atelier3d-resume (min-width: 980px) {
-  @media (orientation: landscape) {
-    /* Six pistes : trois mesures courtes sur la première rangée, les libellés plus longs se partagent la seconde. */
-    #atelier3d-suivi .atelier3d-colonne-ace .atelier3d-carte .atelier3d-boitier > dl,
-    #atelier3d-suivi .atelier3d-colonne-machine .atelier3d-carte.atelier3d-ventilation > dl { grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: .6rem; }
-    #atelier3d-suivi :is(.atelier3d-boitier, .atelier3d-ventilation) > dl > .atelier3d-mesure { grid-column: span 2; }
-    #atelier3d-suivi :is(.atelier3d-boitier, .atelier3d-ventilation) > dl > .atelier3d-mesure:nth-child(n+4) { grid-column: span 3; }
-  }
+/* Deux et trois zones : le boîtier ACE et la ventilation passent sur deux rangées, une de moins pour que les colonnes
+   ne dépassent pas l’écran, même avec une police plus haute. */
+@container atelier3d-resume (min-width: 720px) {
+  /* Six pistes : trois mesures courtes sur la première rangée, les libellés plus longs se partagent la seconde. */
+  #atelier3d-suivi .atelier3d-colonne-ace .atelier3d-carte .atelier3d-boitier > dl,
+  #atelier3d-suivi .atelier3d-colonne-machine .atelier3d-carte.atelier3d-ventilation > dl { grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: .6rem; }
+  #atelier3d-suivi :is(.atelier3d-boitier, .atelier3d-ventilation) > dl > .atelier3d-mesure { grid-column: span 2; }
+  #atelier3d-suivi :is(.atelier3d-boitier, .atelier3d-ventilation) > dl > .atelier3d-mesure:nth-child(n+4) { grid-column: span 3; }
 }
 
 /* Statistiques et ACE : le bouton secondaire (tendances, catalogue) partage la rangée du titre */

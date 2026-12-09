@@ -13,7 +13,7 @@ import { etatResume } from './donnees-resume.mjs';
 import { pilotesRendu } from './pilotes-moteurs.mjs';
 const pilotes = await pilotesRendu();
 // Colonnes attendues pour les fiches et les fichiers (une page Cloud de vingt éléments).
-const COLONNES = { 'ipad-paysage': 4, 'ipad-portrait': 3, bureau: 4, telephone: 1 };
+const COLONNES = { 'ipad-paysage': 4, 'ipad-portrait': 3, 'ipad-portrait-zoom1': 3, bureau: 4, telephone: 1 };
 const RUBRIQUES = [['parc', 'Parc'], ['historique', 'Historique'], ['fichiers', 'Fichiers'], ['reglages', 'Réglages']];
 const BASE = '/admin/api/prive/atelier3d/';
 const ref = (i) => (i.toString(16).padStart(2, '0')).repeat(16);
@@ -73,7 +73,7 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         return true;
       })()`);
-      for (const [format, width, height] of [['ipad-paysage', 1194, 834], ['ipad-portrait', 834, 1194], ['bureau', 1440, 900], ['telephone', 390, 844]]) {
+      for (const [format, width, height] of [['ipad-paysage', 1194, 834], ['ipad-portrait', 834, 1194], ['bureau', 1440, 900], ['telephone', 390, 844], ['ipad-portrait-zoom1', 834, 1194]]) {
         await navigateur.page({ width, height });
         await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail');
         await evaluer("dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))");

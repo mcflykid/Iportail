@@ -14,6 +14,7 @@ import { creerRenommage } from './renommage.js';
 import { creerDiagnostic } from './diagnostic.js';
 import { creerMicrologiciel } from './micrologiciel.js';
 import { creerFileAttente } from './file-attente.js';
+import { equilibrerColonnes } from './disposition-resume.js';
 import { creerApercuFile } from './apercu-file.js';
 import { creerOriginaux } from './originaux.js';
 import { creerGestionFichiers } from './gestion-fichiers.js';
@@ -391,6 +392,8 @@ export function ouvrirApp({ source, autorise }) {
   const zoneChronologie = el('div', { classe: 'atelier3d-zone-chronologie' });
   const colonneMachine = el('div', { classe: 'atelier3d-colonne atelier3d-colonne-machine' });
   const zoneAce = el('div', { classe: 'atelier3d-zone-ace' });
+  const zoneStatistiques = el('div', { classe: 'atelier3d-zone-statistiques' });
+  colonneMachine.append(zoneStatistiques);
   const apercuFile = creerApercuFile(() => gererFile(), () => !suivi.hidden && corps.scrollHeight > corps.clientHeight + 1 &&
     getComputedStyle(grille).gridTemplateColumns.split(' ').length > 1);
   const colonneAce = el('div', { classe: 'atelier3d-colonne atelier3d-colonne-ace' }, zoneAce, apercuFile.element);
@@ -512,10 +515,11 @@ export function ouvrirApp({ source, autorise }) {
   const boutonProvenance = el('button', { type: 'button', classe: 'atelier3d-bouton-provenance', texte: 'Provenance',
     'aria-pressed': 'false', 'aria-controls': 'atelier3d-suivi' });
   const zoneThermique = el('div', { classe: 'atelier3d-zone-thermique' });
-  const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' },
-    el('div', { classe: 'atelier3d-colonne atelier3d-colonne-camera' }, tuileCamera, zoneChronologie, zoneThermique,
-      el('div', { classe: 'atelier3d-pied' }, statut, boutonProvenance)),
-    colonneMachine, colonneAce);
+  const pied = el('div', { classe: 'atelier3d-pied' }, statut, boutonProvenance);
+  const colonneCamera = el('div', { classe: 'atelier3d-colonne atelier3d-colonne-camera' }, tuileCamera, zoneChronologie, zoneThermique, pied);
+  const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' }, colonneCamera, colonneMachine, colonneAce);
+  equilibrerColonnes(grille, [{ bloc: zoneStatistiques, origine: colonneMachine, accueil: colonneCamera, avant: pied },
+    { bloc: apercuFile.element, origine: colonneAce, accueil: colonneCamera, avant: pied }]);
   const suivi = el('div', { id: 'atelier3d-suivi' }, suiviCertificats, alerteMachine, alertesThermiques.element,
     bandeau, grille);
   boutonProvenance.addEventListener('click', () => {
@@ -845,8 +849,8 @@ export function ouvrirApp({ source, autorise }) {
     infosBandeau.replaceChildren(...infosImpression(machine, apercu, archive).childNodes);
     zoneChronologie.replaceChildren(...[carteChronologie(chronologie)].filter(Boolean));
     zoneThermique.replaceChildren(...[carteThermique(temperatures, archive)].filter(Boolean));
-    colonneMachine.replaceChildren(...[carteMachine(machine, nom, reglagesMachine), carteVentilation(machine, reglageVitesse),
-      carteStatistiques(machine, dernier?.imprimante ? tendances.bouton : null)].filter(Boolean));
+    colonneMachine.replaceChildren(...[carteMachine(machine, nom, reglagesMachine), carteVentilation(machine, reglageVitesse)].filter(Boolean), ...(zoneStatistiques.parentNode === colonneCamera ? [] : [zoneStatistiques]));
+    zoneStatistiques.replaceChildren(...[carteStatistiques(machine, dernier?.imprimante ? tendances.bouton : null)].filter(Boolean));
     zoneAce.replaceChildren(carteBoitiers);
     apercuFile.ajuster();
     if (focusAce) focusAce.focus({ preventScroll: true });
@@ -1958,7 +1962,7 @@ export function ouvrirApp({ source, autorise }) {
       boiteNotifications.oublier();
       tendances.fermer();
       actualisation.textContent = 'Aucune actualisation Cloud';
-      for (const zone of [infosBandeau, zoneChronologie, zoneThermique, colonneMachine, zoneAce]) zone.replaceChildren();
+      for (const zone of [infosBandeau, zoneChronologie, zoneThermique, colonneMachine, zoneStatistiques, zoneAce]) zone.replaceChildren();
       alertesThermiques.afficher();
       if (action !== 'imprimante') parc.afficher();
       messageCloud('Lecture du Cloud Anycubic…');
