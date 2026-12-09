@@ -9,22 +9,32 @@ const texte = (v) => typeof v === 'string' && v.trim() && v !== '—' ? v.trim()
 const dateIso = (v) => typeof v === 'string' && Number.isFinite(Date.parse(v)) ? v : null;
 const idImage = (v) => typeof v === 'string' && ID_IMAGE.test(v) ? v : null;
 const etat = (v) => v === 'En ligne' ? 'en-ligne' : v === 'Hors ligne' ? 'hors-ligne' : 'inconnu';
+const PLATEFORMES = new Set(['PS5', 'PS4', 'PS3', 'PS Vita', 'PC']);
+const NOMS_METAUX = ['platine', 'or', 'argent', 'bronze'];
+const compteurs = (v) => v && typeof v === 'object' && NOMS_METAUX.every((c) => Number.isSafeInteger(v[c]) && v[c] >= 0)
+  ? Object.fromEntries(NOMS_METAUX.map((c) => [c, v[c]])) : null;
+// Champs facultatifs : présents seulement s’ils ont la forme attendue.
+const facultatifs = (paires) => Object.fromEntries(paires.filter(([, v]) => v !== null && v !== undefined));
 
 function listeJeux(valeur) {
   if (!Array.isArray(valeur)) return [];
-  return valeur.slice(0, 8).flatMap((j) => {
+  return valeur.slice(0, 48).flatMap((j) => {
     const titre = texte(j?.titre);
     if (!titre) return [];
     return [{ titre, minutes: nombre(j.minutes), progression: nombre(j.progression) !== null && j.progression <= 100 ? j.progression : null,
-      date: dateIso(j.date), imageId: idImage(j.imageId) }];
+      date: dateIso(j.date), imageId: idImage(j.imageId), ...facultatifs([
+        ['cle', typeof j.cle === 'string' && /^NPWR\d{5}_\d{2}$/.test(j.cle) ? j.cle : null],
+        ['plateforme', PLATEFORMES.has(j.plateforme) ? j.plateforme : null], ['obtenus', compteurs(j.obtenus)], ['definis', compteurs(j.definis)]]) }];
   });
 }
 
 function listeTrophees(valeur) {
   if (!Array.isArray(valeur)) return [];
-  return valeur.slice(0, 8).flatMap((t) => {
+  return valeur.slice(0, 12).flatMap((t) => {
     const titre = texte(t?.titre);
-    return titre ? [{ titre, date: dateIso(t.date), imageId: idImage(t.imageId) }] : [];
+    return titre ? [{ titre, date: dateIso(t.date), imageId: idImage(t.imageId), ...facultatifs([
+      ['metal', NOMS_METAUX.includes(t.metal) ? t.metal : null], ['jeu', texte(t.jeu)],
+      ['rarete', nombre(t.rarete) !== null && t.rarete <= 100 ? t.rarete : null]]) }] : [];
   });
 }
 

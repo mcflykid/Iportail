@@ -19,5 +19,9 @@ body.sombre .xbox-fenetre {
 .xbox-barres li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; font-size: 14px; }
 .xbox-barres span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xbox-barres progress { grid-column: 1 / -1; }
+/* Onglet Succès : Gamerscore du profil au-dessus des barres par jeu ; accueil : la collection en une ligne. */
+.xbox-total { display: grid; justify-items: center; margin-block: 4px 10px; }
+.xbox-total b { font-size: 30px; font-variant-numeric: tabular-nums; }
+.xbox-puces b { font-variant-numeric: tabular-nums; }
 .xbox-code { display: grid; justify-items: center; gap: 10px; padding: 16px; border-radius: 18px; background: var(--vm-surface); }
 .xbox-code-valeur { font: 700 32px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .14em; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }

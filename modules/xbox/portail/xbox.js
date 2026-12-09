@@ -8,22 +8,39 @@ const XBOX_NON_CONFIGUREE = 'L’application Xbox n’est pas encore configurée
 const jourHeure = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
 const g = (valeur) => valeur === null ? null : nombres.format(valeur) + ' G';
 
-// Gamerscore gagné par jeu récent, en barres.
+// Gamerscore : total du profil en anneau, puis le score des jeux les plus récents en barres.
 function resume(p) {
-  const jeux = p.jeux.filter((j) => j.score !== null);
-  if (!jeux.length) return null;
-  const max = Math.max(1, ...jeux.map((j) => j.score));
-  return carte('cs-resume', 'Gamerscore par jeu', el('ul', { classe: 'xbox-barres' }, jeux.map((j) => el('li', {},
-    el('span', { texte: j.titre }), el('b', { texte: g(j.score) }), el('progress', { value: j.score, max, 'aria-label': 'Gamerscore de ' + j.titre })))));
+  const jeux = p.jeux.filter((j) => j.score !== null).slice(0, 5);
+  if (!jeux.length && p.gamerscore === null) return null;
+  const max = Math.max(1, ...jeux.map((j) => j.total ?? j.score));
+  return carte('cs-resume', 'Gamerscore', p.gamerscore === null ? null : el('span', { classe: 'xbox-total' }, el('b', { texte: nombres.format(p.gamerscore) }), el('small', { texte: 'Gamerscore' })),
+    jeux.length ? el('ul', { classe: 'xbox-barres' }, jeux.map((j) => el('li', {},
+      el('span', { texte: j.titre }), el('b', { texte: g(j.score) }), el('progress', { value: j.score, max: j.total ?? max, 'aria-label': 'Gamerscore de ' + j.titre })))) : null);
+}
+
+// Sur l’accueil : la collection en une ligne (jeux, jeux terminés, succès débloqués).
+function collection(p) {
+  if (!p.jeux.length) return null;
+  const termines = p.jeux.filter((j) => j.progression === 100).length;
+  const succes = p.jeux.reduce((a, j) => a + (j.succes ?? 0), 0);
+  return el('section', { classe: 'vm-carte cs-collection', 'aria-label': 'Votre collection' }, el('header', {}, el('h2', { texte: 'Votre collection' })),
+    el('ul', { classe: 'xbox-puces' }, el('li', {}, el('b', { texte: nombres.format(p.jeux.length) }), p.jeux.length > 1 ? ' jeux récents' : ' jeu récent'),
+      termines ? el('li', {}, el('b', { texte: nombres.format(termines) }), termines > 1 ? ' terminés' : ' terminé') : null,
+      succes ? el('li', {}, el('b', { texte: nombres.format(succes) }), ' succès') : null));
 }
 
 function lire(donnees) {
   const p = lireProfil(donnees);
   const jour = (nom, iso) => iso ? [[nom, quand(iso, jourHeure)]] : [];
-  const elements = (liste, nomDate) => liste.map((e) => ({ ...e, progression: null, court: g(e.score),
-    detail: [...(e.score === null ? [] : [['Gamerscore', g(e.score)]]),
-      ...(e.total ? [['Gamerscore du jeu', g(e.total)]] : []), ...(e.succes === undefined ? [] : [['Succès débloqués', nombres.format(e.succes)]]),
-      ...jour(nomDate, e.date)] }));
+  const sur = (a, b) => a === null || a === undefined ? null : nombres.format(a) + (b ? ' sur ' + nombres.format(b) : '');
+  const jeux = p.jeux.map((j) => ({ ...j, progression: j.progression ?? null, court: g(j.score), valeur: g(j.score),
+    legende: j.score === null ? null : g(j.score) + (j.total ? ' sur ' + g(j.total) : ''),
+    detail: [...(j.score === null ? [] : [['Gamerscore', g(j.score) + (j.total ? ' sur ' + g(j.total) : '')]]),
+      ...(j.succes === undefined ? [] : [['Succès débloqués', sur(j.succes, j.succesTotal)]]),
+      ...(j.plateforme ? [['Plateforme', j.plateforme]] : []), ...jour('Dernière partie', j.date)] }));
+  const faits = p.succes.map((f) => ({ ...f, progression: null, court: g(f.score),
+    detail: [...(f.jeu ? [['Jeu', f.jeu]] : []), ...(f.score === null ? [] : [['Gamerscore', g(f.score)]]), ...jour('Débloqué le', f.date),
+      ...(f.rarete === undefined ? [] : [['Rareté', nombres.format(f.rarete) + ' % des joueurs']])] }));
   return {
     pseudo: p.pseudo, imageId: p.imageId, pochetteId: p.pochetteId,
     enCours: p.statut?.ton === 'jeu' ? p.enCours : null,
@@ -31,10 +48,10 @@ function lire(donnees) {
     abonnement: [p.gamePass === null ? null : 'Game Pass ' + (p.gamePass ? 'actif' : 'inactif'),
       p.amis === null ? null : nombres.format(p.amis) + (p.amis > 1 ? ' amis' : ' ami')].filter(Boolean).join(' · ') || null,
     score: p.gamerscore === null ? null : el('span', { classe: 'cs-score' }, el('b', { texte: nombres.format(p.gamerscore) }), el('small', { texte: 'Gamerscore' })),
-    jeux: elements(p.jeux, 'Dernière partie'),
-    faits: elements(p.succes, 'Débloqué le'),
+    jeux, faits,
     avecFaits: p.succes.length > 0, faitsLarges: true,
-    resume: () => resume(p),
+    resume: () => resume({ ...p, jeux }),
+    collection: () => collection(p),
     avance: [['Offre', p.offre], ['Abonnés', p.abonnes], ['Abonnements', p.abonnements],
       ['Dernière connexion', quand(p.derniereConnexion, jourHeure)], ['Présence relevée', quand(p.presenceReleve, jourHeure)]],
     notes: [],
@@ -111,5 +128,5 @@ function creerLiaison({ redessiner, recharger, vivant }) {
 export function ouvrirApp(options = {}) {
   // La présence change vite : relevé discret toutes les minutes tant que l’app est visible.
   return ouvrirConsole({ ...options, id: 'xbox', nom: 'Xbox', classe: 'xbox-fenetre', motFaits: 'Succès', lire,
-    vue: vueDepuisReponse, liaison: creerLiaison, intervalle: 60_000 });
+    motUnite: 'succès', vue: vueDepuisReponse, liaison: creerLiaison, intervalle: 60_000 });
 }

@@ -1,51 +1,112 @@
-/* Apps de console : complète vues-machine.css. Chaque module donne son accent et le dégradé de sa marque (--cs-a, --cs-b). */
+/* Apps de console : complète vues-machine.css. Chaque module donne son accent et le dégradé de sa marque (--cs-a, --cs-b).
+   Accueil : affiche et profil à gauche, jaquettes et derniers trophées à droite ; Jeux : grille paginée sans défilement. */
 .console-fenetre { --vm-accent: var(--accent); --vm-sur-accent: var(--sur-accent-plein); }
 .console-fenetre .vm-primaire { background: var(--accent-plein); color: var(--sur-accent-plein); }
 .console-fenetre .vm-corps { padding-block-start: 14px; }
-.cs-duo { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-.cs-duo > div { display: grid; gap: 12px; min-inline-size: 0; }
 .console-fenetre button { font: inherit; color: inherit; cursor: pointer; }
 .console-fenetre :is(strong, h2) { overflow-wrap: anywhere; }
 .console-fenetre small { color: var(--vm-secondaire); font-size: 13px; }
 .console-fenetre progress { inline-size: 100%; block-size: 6px; accent-color: var(--accent); }
+.console-fenetre .vm-carte > h2, .console-fenetre .vm-carte > header h2 { margin: 0; color: var(--vm-texte); font-size: 17px; font-weight: 650; }
+.console-fenetre .vm-carte > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cs-tout { min-block-size: 44px; padding-inline: 0 2px; border: 0; border-radius: var(--rayon-pilule); background: none; font-size: 15px; }
+.console-fenetre .cs-tout { color: var(--accent); }
 
+.cs-duo { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.cs-duo > div { display: grid; gap: 12px; min-inline-size: 0; align-content: start; }
+.cs-accueil { min-block-size: 100%; align-items: stretch; }
+.cs-accueil .cs-gauche { grid-template-rows: minmax(230px, 1fr); grid-auto-rows: auto; }
+
+/* Affiche du jeu en cours (ou du dernier jeu) : jaquette assombrie, texte blanc toujours lisible. */
 .cs-affiche { position: relative; isolation: isolate; overflow: hidden; display: grid; align-content: end; justify-items: start; gap: 4px; min-block-size: 230px; padding: 20px; border: 0; border-radius: var(--rayon-widget); text-align: start; background: linear-gradient(150deg, var(--cs-a), var(--cs-b)); }
 .console-fenetre .cs-affiche, .console-fenetre .cs-affiche small { color: var(--media-texte); }
 .cs-affiche strong { font-size: calc(32px * var(--echelle-titres, .92)); line-height: 1.1; }
-/* La jaquette, assombrie, laisse le texte blanc lisible quelle que soit l’image. */
 .cs-affiche .cs-fond { position: absolute; z-index: -1; inset: 0; inline-size: 100%; block-size: 100%; border-radius: 0; background: none; }
 .cs-fond b { display: none; }
 .cs-fond img { filter: brightness(.42); }
+.cs-ligne-prog { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; inline-size: min(100%, 360px); }
+.cs-affiche progress { accent-color: var(--media-texte); }
 .cs-puce { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border-radius: var(--rayon-pilule); background: var(--voile-texte); font-size: 13px; font-weight: 600; }
 .cs-puce::before { content: ''; inline-size: 9px; block-size: 9px; border-radius: var(--rayon-pilule); border: 2px solid var(--media-texte); box-sizing: border-box; }
 .cs-puce:is([data-ton='jeu'], [data-ton='ligne'])::before { border: 0; background: var(--succes-vif); }
 
+/* Vignettes : image du relais privé ; sans image, l’initiale (ou le titre sur une jaquette) sur le dégradé de la marque. */
 .cs-vignette { position: relative; flex: none; display: grid; place-items: center; overflow: hidden; inline-size: 44px; block-size: 44px; border-radius: var(--rayon-commande); background: linear-gradient(150deg, var(--cs-a), var(--cs-b)); color: var(--media-texte); }
 .cs-vignette img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
 .cs-ronde { border-radius: var(--rayon-pilule); }
 .cs-grande { inline-size: 96px; block-size: 96px; border-radius: var(--rayon-groupe); font-size: 40px; justify-self: center; margin: 8px auto; }
-
-/* Les images de succès Xbox sont au format 16:9 : un rond les rognait de travers. */
-.cs-large { inline-size: 64px; block-size: 36px; }
+.cs-jaquette { inline-size: 100%; block-size: auto; aspect-ratio: 1; place-items: end start; padding: 10px; box-sizing: border-box; }
+.cs-jaquette b { font-size: 14px; line-height: 1.15; text-align: start; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.cs-jaquette:has(img) b { visibility: hidden; }
+.cs-mini { inline-size: 44px; padding: 0; } .cs-mini b { display: none; }
+.cs-grande.cs-jaquette { inline-size: 132px; margin: 0; font-size: 15px; }
+/* Les images de succès Xbox sont au format 16:9 : un rond les rognait de travers (#844). */
+.cs-large { inline-size: 64px; block-size: 36px; border-radius: var(--rayon-commande); }
 .cs-grande.cs-large { inline-size: min(100%, 360px); block-size: auto; aspect-ratio: 16 / 9; }
+.cs-metal { position: absolute; inset-block-end: 3px; inset-inline-end: 3px; inline-size: 12px; block-size: 12px; border-radius: var(--rayon-pilule); background: var(--metal, var(--accent)); box-shadow: 0 0 0 2px var(--vm-surface); }
 
 .cs-identite { display: flex; align-items: center; gap: 12px; }
 .cs-identite > span:nth-child(2) { flex: 1; min-inline-size: 0; display: grid; }
 .console-fenetre .cs-identite h2 { margin: 0; color: var(--vm-texte); font-size: 19px; }
 .cs-score { font-size: 24px; font-variant-numeric: tabular-nums; text-align: end; display: grid; }
+.cs-collection ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; font-variant-numeric: tabular-nums; }
 
 .cs-etat { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-block-size: 44px; padding: 6px 14px; border: 0; border-radius: var(--rayon-commande); background: var(--vm-surface); font-size: 14px; text-align: start; }
 .console-fenetre .cs-etat b { color: var(--accent); white-space: nowrap; }
 .console-fenetre .cs-etat[data-ton='attention'] { color: var(--vm-attention); box-shadow: inset 0 0 0 1px currentColor; }
 
-.cs-liste, .cs-jeux { margin: 0; padding: 0; list-style: none; }
-.cs-liste li + li { border-block-start: 1px solid var(--vm-filet); }
-.cs-ligne { display: flex; align-items: center; gap: 12px; inline-size: 100%; min-block-size: 56px; padding: 6px 0; border: 0; background: none; text-align: start; }
-.cs-ligne > span:nth-child(2) { flex: 1; min-inline-size: 0; display: grid; gap: 2px; }
-.cs-ligne > b { color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.cs-jeux { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.cs-jeu { inline-size: 100%; block-size: 100%; }
-.cs-jeu .cs-vignette { inline-size: 100%; block-size: auto; aspect-ratio: 1; font-size: 40px; }
+/* Jeux en tuiles : jaquette carrée, titre sur une ligne, progression et date. */
+.cs-tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cs-tuile { display: grid; align-content: start; gap: 6px; min-inline-size: 0; padding: 0; border: 0; border-radius: var(--rayon-commande); background: none; text-align: start; }
+.cs-tuile strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 1.25; }
+.cs-meta { display: flex; justify-content: space-between; gap: 6px; min-block-size: 17px; }
+.cs-valeur { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cs-faits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
+.cs-fait { display: flex; align-items: center; gap: 10px; min-inline-size: 0; min-block-size: 52px; padding: 4px 0; border: 0; background: none; text-align: start; }
+.cs-fait > span:last-child { display: grid; min-inline-size: 0; }
+.cs-fait strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.console-fenetre .cs-fait small b { color: var(--accent); }
+
+/* Onglet Jeux : filtre, grille et pages. Le nombre de colonnes vient de la mesure de la fenêtre. */
+.cs-page-jeux { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; min-block-size: 100%; }
+.cs-filtres { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-inline-size: 0; }
+.cs-segment { display: flex; padding: 3px; border-radius: var(--rayon-pilule); background: var(--vm-relief); }
+.cs-segment button { min-block-size: 44px; padding-inline: 14px; border: 0; border-radius: var(--rayon-pilule); background: none; font-size: 14px; font-weight: 550; }
+.cs-segment [aria-pressed='true'] { background: var(--vm-surface); box-shadow: var(--ombre-carte); font-weight: 700; }
+.console-fenetre .cs-segment [aria-pressed='true'] { color: var(--accent); }
+.cs-grille { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px 12px; align-content: start; }
+/* Colonnes mesurées par l’app (la CSP stricte refuse un style en ligne) : 3 sur téléphone, 4 ou 5 sur tablette. */
+[data-colonnes='3'] > .cs-grille { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+[data-colonnes='4'] > .cs-grille { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+[data-colonnes='5'] > .cs-grille { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cs-grille .cs-meta { flex-wrap: wrap; }
+.cs-pages { display: flex; justify-content: center; gap: 6px; }
+.cs-pages button { min-inline-size: 44px; min-block-size: 44px; border: 0; border-radius: var(--rayon-pilule); background: var(--vm-surface); font-weight: 600; font-variant-numeric: tabular-nums; }
+.console-fenetre .cs-pages [aria-current='page'] { background: var(--accent-plein); color: var(--sur-accent-plein); }
+.cs-pages button:disabled { opacity: .4; cursor: default; }
+
+/* Onglet Trophées ou Succès : résumé, galerie des derniers obtenus, progression par jeu. */
+.cs-page-faits .cs-faits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cs-par-jeu { grid-column: 1 / -1; }
+.cs-par-jeu ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 24px; }
+.cs-ligne { display: flex; align-items: center; gap: 12px; inline-size: 100%; min-block-size: 52px; padding: 4px 0; border: 0; background: none; text-align: start; }
+.cs-ligne > span:nth-child(2) { flex: 1; min-inline-size: 0; display: grid; gap: 4px; }
+.cs-ligne strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.cs-ligne > b { color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 14px; }
+
+/* Fiche d’un jeu : jaquette et chiffres, puis la liste de ses trophées ou succès (la fiche défile). */
+.console-fenetre .cs-fiche { inline-size: min(46rem, 100%); }
+.cs-entete-jeu { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 16px; align-items: center; margin-block: 8px 12px; }
+.cs-entete-jeu > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.cs-liste-fiche h3 { margin: 4px 0 6px; font-size: 15px; }
+.cs-liste-fiche ul { margin: 0; padding: 0 14px; list-style: none; border-radius: var(--rayon-groupe); background: var(--vm-fond); }
+.cs-liste-fiche li { display: flex; align-items: center; gap: 12px; min-block-size: 56px; padding-block: 6px; }
+.cs-liste-fiche li + li { border-block-start: 1px solid var(--vm-filet); }
+.cs-liste-fiche li > span:nth-child(2) { flex: 1; min-inline-size: 0; display: grid; }
+.cs-liste-fiche li strong { font-size: 14px; }
+.cs-liste-fiche li > b { color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cs-liste-fiche [data-obtenu='false'] .cs-vignette { filter: grayscale(1); opacity: .5; }
+.cs-liste-fiche .cs-large { inline-size: 80px; block-size: 45px; }
 
 .cs-anneau { position: relative; display: grid; place-items: center; flex: none; inline-size: 96px; block-size: 96px; justify-self: center; margin-inline: auto; text-align: center; line-height: 1.1; }
 .cs-anneau svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; rotate: -90deg; fill: none; stroke-width: 3.6; }
@@ -63,20 +124,50 @@
 .console-fenetre .vm-fiche { background: var(--commande-verre); -webkit-backdrop-filter: var(--verre-surface); backdrop-filter: var(--verre-surface); }
 
 /* Le portail réduit toute la page en paysage sous 1280 × 800 : les commandes gardent 44 px réels. */
-.console-fenetre :is(.vm-onglets button, .cs-etat, .vm-fiche header button) { min-block-size: calc(44px / var(--zoom-page, 1)); }
+.console-fenetre :is(.vm-onglets button, .cs-etat, .vm-fiche header button, .cs-tout, .cs-segment button, .cs-pages button, .cs-fait, .cs-ligne) { min-block-size: calc(44px / var(--zoom-page, 1)); }
+.console-fenetre :is(.cs-pages button, .cs-segment button, .cs-tout) { min-inline-size: calc(44px / var(--zoom-page, 1)); }
 @media (max-width: 640px) { .console-fenetre nav.vm-onglets button { min-block-size: 50px; } }
 
+/* Tablette en portrait : une seule colonne, quatre jaquettes par rangée. */
+@container machine (max-width: 900px) and (min-width: 641px) {
+  .cs-page-faits { grid-template-columns: minmax(0, 1fr); }
+}
+/* iPad en portrait (écran haut) : une colonne, quatre jaquettes par rangée. Écran plus bas : on garde les deux colonnes. */
+@media (min-height: 1000px) {
+  @container machine (max-width: 900px) and (min-width: 641px) {
+    .cs-accueil { grid-template-columns: minmax(0, 1fr); min-block-size: 0; }
+    .cs-accueil .cs-gauche { grid-template-rows: none; }
+    .cs-tuiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .cs-tuiles > :nth-child(n+5) { display: none; }
+  }
+}
+@media (max-height: 999px) {
+  @container machine (max-width: 900px) and (min-width: 641px) {
+    .cs-accueil .cs-faits { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .cs-accueil .cs-gauche { grid-template-rows: minmax(160px, 1fr); }
+    .cs-accueil .cs-affiche { min-block-size: 160px; }
+  }
+}
+/* Téléphone : la page défile, les jaquettes récentes glissent sur une rangée. */
 @container machine (max-width: 640px) {
   .console-fenetre .vm-corps { padding-block-start: 4px; }
   .cs-duo { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .cs-duo > div { gap: 8px; }
-  .cs-affiche { min-block-size: 132px; padding: 14px; }
+  .cs-accueil { min-block-size: 0; }
+  .cs-accueil .cs-gauche { grid-template-rows: none; }
   .cs-affiche strong { font-size: calc(24px * var(--echelle-titres, .92)); }
-  .cs-accueil .cs-resume { display: none; }
-  .cs-ligne { min-block-size: 48px; padding: 4px 0; }
-  .cs-jeux { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .cs-jeu { grid-template-columns: 64px minmax(0, 1fr); column-gap: 12px; align-items: center; }
-  .cs-jeu .cs-vignette { inline-size: 64px; grid-row: span 3; font-size: 24px; }
-  .cs-jeu > :not(.cs-vignette) { grid-column: 2; }
+  .cs-accueil .cs-collection { display: none; }
+  .cs-tuiles { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; padding-block-end: 2px; }
+  .cs-tuiles > .cs-tuile { flex: 0 0 96px; scroll-snap-align: start; }
+  .cs-page-faits .cs-faits, .cs-par-jeu ul { grid-template-columns: minmax(0, 1fr); }
+  /* Accueil : les derniers trophées glissent aussi sur une rangée, pour que l’accueil tienne sur un écran. */
+  .cs-accueil .cs-faits { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px; }
+  .cs-accueil .cs-fait { flex: 0 0 min(230px, 78%); scroll-snap-align: start; }
+  .cs-accueil .vm-carte { padding-block: 10px; }
+  .cs-affiche { min-block-size: 112px; padding: 12px 14px; }
+  .cs-entete-jeu { grid-template-columns: 96px minmax(0, 1fr); }
+  .cs-grande.cs-jaquette { inline-size: 96px; }
+  .cs-entete-jeu > div { grid-template-columns: minmax(0, 1fr); }
+  .cs-entete-jeu .cs-anneau { display: none; }
 }
-@media (forced-colors: active) { .cs-arc { stroke: Highlight; } .cs-ligne, .cs-etat, .cs-affiche { border: 1px solid ButtonText; } }
+@media (forced-colors: active) { .cs-arc { stroke: Highlight; } .cs-ligne, .cs-etat, .cs-affiche, .cs-tuile, .cs-fait { border: 1px solid ButtonText; } }
