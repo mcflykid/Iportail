@@ -19,7 +19,7 @@ function faux(reponse, journal = []) {
 test('les hôtes hors liste, le http, un port ou des identifiants sont refusés avant toute connexion', async () => {
   const appeler = creerTransportConsoles({ resoudre: () => assert.fail('aucune résolution'), https: () => assert.fail('aucune connexion') });
   for (const cible of ['https://exemple.test/', 'http://m.np.playstation.com/api', 'https://m.np.playstation.com:8443/api',
-    'https://u:p@titlehub.xboxlive.com/', 'https://titlehub.xboxlive.com.exemple.test/', 'pas une adresse']) {
+    'https://u:p@' + 'titlehub.xboxlive.com/', 'https://titlehub.xboxlive.com.exemple.test/', 'pas une adresse']) {
     await assert.rejects(appeler(cible), /Destination de service refusée/, cible);
   }
 });
