@@ -200,6 +200,8 @@ test('l’aperçu de la galerie nomme la cause d’une source absente (#685)', a
   const echec = (statut, extra = {}) => () => Promise.reject(Object.assign(new Error('HTTP ' + statut), { statut, ...extra }));
   const cas = [
     ['/fictif/non-configuree', () => Promise.resolve({ demo: true, elements: [] }), 'non_configuree'],
+    // Les articles d'exemple d'Actualités illustrent le widget : l'aperçu de la galerie les montre (#876).
+    ['/api/actualites', () => Promise.resolve({ demo: true, elements: [{ titre: 'Exemple' }] }), 'disponible'],
     ['/fictif/session-absente', echec(401), 'privee'],
     ['/fictif/session-refusee', echec(403), 'privee'],
     ['/fictif/panne', echec(503), 'panne'],

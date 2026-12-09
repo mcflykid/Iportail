@@ -52,11 +52,21 @@ async function verifierLegende(page, contexte) {
   }
 }
 
+// 3. L'aperçu d'Actualités montre des articles (de démonstration tant qu'aucun flux n'est suivi), pas un fond vide.
+async function verifierApercuActualites(page, contexte) {
+  const apercu = page.locator('#panneau .galerie-slide[aria-hidden="false"] .galerie-widget-apercu');
+  await apercu.locator('.actu-titre', { hasText: /\S{3}/ }).first().waitFor({ timeout: 5000 })
+    .catch(() => assert.fail(`${contexte} : l'aperçu d'Actualités n'affiche aucun article`));
+  assert.equal(await apercu.evaluate((n) => n.classList.contains('galerie-source-absente')), false, `${contexte} : l'aperçu d'Actualités est masqué`);
+  assert.equal(await page.locator('#panneau .galerie-slide[aria-hidden="false"] .galerie-etat-source').isVisible(), false, `${contexte} : « source non configurée » affiché`);
+}
+
 const dossier = await mkdtemp(join(tmpdir(), 'galerie-876-'));
 let app;
 try {
   let code;
-  app = creerApplication({ dossierDonnees: dossier, env: { DEV: '1', EXIGER_2FA: '0', SUPERVISION_ACTIVE: '0' },
+  // Le module Actualités est actif, sans flux suivi : le serveur renvoie alors ses articles de démonstration.
+  app = creerApplication({ dossierDonnees: dossier, modulesActifs: ['actualites'], env: { DEV: '1', EXIGER_2FA: '0', SUPERVISION_ACTIVE: '0' },
     journal: (texte) => { code ??= /15 minutes\) : (\S+)/.exec(texte)?.[1] ?? /Code d'installation .* : ([A-Z0-9-]+)$/.exec(texte)?.[1]; } });
   assert.equal((await app.auth.installer(code, randomBytes(24).toString('hex'), 'recette')).ok, true);
   app.admin.listen(0, '127.0.0.1');
@@ -81,6 +91,7 @@ try {
         await verifierBoutonAnnuler(page, contexte);
         if (captures) await page.screenshot({ path: join(captures, `edition-${largeur}-${theme}.png`) });
         await ouvrirGalerie(page);
+        await verifierApercuActualites(page, contexte);
         await verifierLegende(page, contexte);
         console.log(`ok ${contexte}`);
       } finally { await ctx.close(); }
