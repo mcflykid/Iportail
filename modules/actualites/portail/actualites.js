@@ -441,8 +441,8 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
       const photo = enListe ? null : image(a, { prioritaire: enUne || a.id === imagePrioritaire });
       if (photo) visuel.append(photo);
       // Repère des articles déjà ouverts, dans le coin de la carte : un mot en plus de la forme, lu aussi par VoiceOver.
-      const dejaLu = prive && a.lu ? el('span', { classe: enListe ? 'sr-only' : 'actualites-deja-lu' },
-        enListe ? 'Déjà lu' : [el('span', { 'aria-hidden': 'true', texte: 'Lu' }), el('span', { classe: 'sr-only', texte: 'Déjà lu' })]) : null;
+      const dejaLu = !prive || !a.lu ? null : enListe ? el('span', { classe: 'sr-only', texte: 'Déjà lu' })
+        : el('span', { classe: 'actualites-deja-lu' }, el('span', { 'aria-hidden': 'true', texte: 'Lu' }), el('span', { classe: 'sr-only', texte: 'Déjà lu' }));
       const point = enListe && prive && !a.lu ? el('span', { classe: 'actualites-point', 'aria-hidden': 'true' }) : null;
       const article = el('button', { type: 'button', classe: 'actualites-article', 'data-lu': prive ? String(a.lu) : null,
         'data-article': a.id }, visuel, point,
@@ -471,7 +471,7 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
       return carte;
     });
     liste.replaceChildren(enTete,
-      cartes.length ? el('ul', { classe: enListe ? 'actualites-grille actualites-grille-liste' : 'actualites-grille' }, cartes) : el('p', { role: recherche ? 'status' : null, classe: 'actualites-statut', texte: vide }),
+      cartes.length ? el('ul', enListe ? { classe: 'actualites-grille actualites-grille-liste' } : { classe: 'actualites-grille' }, cartes) : el('p', { role: recherche ? 'status' : null, classe: 'actualites-statut', texte: vide }),
       ...(page || suivante ? [el('div', { classe: 'actualites-actions' },
         bouton('Précédente', () => { page--; void chargerListe({ focus: true }); }, { disabled: !page }),
         bouton('Suivante', () => { page++; void chargerListe({ focus: true }); }, { disabled: !suivante }))] : []));
