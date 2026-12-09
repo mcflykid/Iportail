@@ -319,3 +319,11 @@ test('le rôle public n’expose ni la liste, ni la révocation, ni le verrou', 
     }
   }
 });
+
+test('la famille de navigateur retire une version à points', async () => {
+  const source = (await import('node:fs')).readFileSync(new URL('../server/auth.js', import.meta.url), 'utf8');
+  const expression = /const familleNavigateur = \(n\) => n\.replace\((\/.*\/), ''\)/.exec(source)?.[1];
+  const familleNavigateur = (n) => n.replace(new RegExp(expression.slice(1, -1)), '');
+  assert.equal(familleNavigateur('Chrome 120.0.6099'), 'Chrome');
+  assert.equal(familleNavigateur('Firefox 133'), 'Firefox');
+});

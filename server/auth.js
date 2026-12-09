@@ -74,7 +74,7 @@ const libelle = (v) => typeof v === 'string' && v.length <= 40 && !/[\u0000-\u00
 const descriptionAppareil = (s = {}) => ({ appareil: libelle(s.appareil), navigateur: libelle(s.navigateur),
   origine: ['local', 'tunnel', 'direct'].includes(s.origine) ? s.origine : '' });
 // Famille du navigateur seule (« Safari », « Chrome ») : la version précise n'est pas montrée dans la liste.
-const familleNavigateur = (n) => n.replace(/\s+\d+$/, '');
+const familleNavigateur = (n) => n.replace(/\s+[\d.]+$/, '');   // « Chrome 120.0.6099 » → « Chrome »
 // Identifiant affiché d'une session : HMAC tronqué (96 bits) de son identifiant interne, propre à la session qui consulte
 // et à ce démarrage du portail. Il ne révèle ni le jeton, ni son empreinte, ni l'identifiant interne.
 export const ID_OPAQUE = /^[A-Za-z0-9_-]{16}$/;
