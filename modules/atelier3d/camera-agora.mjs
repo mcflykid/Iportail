@@ -7,7 +7,12 @@ export const VISIONNEUSE_AGORA = 'camera/visionneuse';
 export const SDK_AGORA = 'camera/agora-4.24.10.js';
 const EMPREINTE = 'Fryxcc/iPzIxW4hBocNoKhgrAirY/sADbjunHrckZ2n33q76zjpXZz6tv0qy9Jsc';
 const DOMAINES = ['agora.io', 'sd-rtn.com', 'rtnsvc.com', 'rtesvc.com'];
-const SORTIES = DOMAINES.flatMap(hote => ['https', 'wss'].map(protocole => protocole + '://*.' + hote));
+// Les passerelles vidéo (« <adresse>.edge.agora.io » et « .edge.sd-rtn.com ») reçoivent leur port du point
+// d’accès Agora, dans la plage 47xx (4710 relevé, #875). Le SDK ne fixe aucune liste : il ne retente le 443
+// qu’en repli. Une CSP ne sait pas écrire une plage : le port libre reste borné au wss de ces seuls hôtes.
+const PASSERELLES = ['edge.agora.io', 'edge.sd-rtn.com'].map(hote => 'wss://*.' + hote + ':*');
+const SORTIES = [...DOMAINES.flatMap(hote => ['https', 'wss'].map(protocole => protocole + '://*.' + hote)),
+  ...PASSERELLES];
 const CSP_AGORA = CSP.replace("connect-src 'self'", "connect-src 'self' " + SORTIES.join(' '))
   .replace("frame-ancestors 'none'", "frame-ancestors 'self'") + '; worker-src blob:';
 

@@ -17,11 +17,11 @@ import { widgetSupervisionServices } from './widgets-supervision-services.js';
 import { carteAppareilMultimedia } from './widgets-appareils.js';
 import { carteFreebox } from './widgets-freebox.js';
 import { carteEnedis } from './widget-enedis.js';
-import { equiperFenetre, fermerFenetreReduite } from './fenetres.js';
+import { fermerLecteurCamera, lecteurCameraOuvert, ouvrirLecteurCamera } from './lecteur-camera.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
 import { barreCapacite, chiffreHeros, etat, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
-import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, fermerAuClicExterieur, RELEVE,
+import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, RELEVE,
   messageDockerNonConfiguree } from './dom.js';
 import { equipementSynology, valeur as valeurEquipement, equipementActualites, equipementActivite } from './widgets-maison.js';
 import { ouvrirDetailMeteo, texteVigilance } from './meteo-detail.js';
@@ -31,6 +31,7 @@ import { api } from './connexion.js';
 import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
 import { ageConteneur, aSurveiller, libelleMaj, niveauConteneur, nombreMaj, raisonMaj, resumeMaj, statutSante } from './widgets-sante.js';
 import { widgetReservePrive } from './widgets-visibilite.js';
+import { verrouPrive } from './verrou-prive.js';
 
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
 
@@ -2057,11 +2058,8 @@ export function lireDirectCamera(video, chemin, {
 
 // Caméra (Freebox, pièce) : l'aperçu est FLOU par défaut ; seule la fenêtre ouverte en cliquant montre l'image nette en direct
 // (une image renouvelée toutes les ~1,2 s). Rien ne tourne quand la fenêtre est fermée ou que la page est cachée ; fermeture automatique après 2 minutes.
-let dialogueCamera, fermerFluxCamera;
-export function fermerDirectCamera() {
-  fermerFluxCamera?.();
-  dialogueCamera?.close();
-}
+// La fenêtre est le lecteur commun à toutes les caméras (lecteur-camera.js, #875).
+export { fermerLecteurCamera as fermerDirectCamera };
 export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, apercu = false, signal, surFermeture, texteVoile } = {}) {
   const camera = w.config?.camera;
   const chemin = '/admin/api/prive/camera' + (camera ? '/' + encodeURIComponent(camera) : '');
@@ -2081,7 +2079,7 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
     return joindreReleve(await r.blob(), r.headers);
   };
   const actualiserApercu = async (lire) => {
-    if (signal?.aborted || document.hidden || (!signal && dialogueCamera?.open)) return;
+    if (signal?.aborted || document.hidden || (!signal && lecteurCameraOuvert())) return;
     try {
       const octets = await lire();
       if (etat) etat.textContent = 'Caméra disponible';
@@ -2115,8 +2113,6 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
   if (rafraichir && !apercu) surveillerSource(noeud, chemin, actualiserApercu, { charger: chargerImage });
   else void actualiserApercu(() => lireSource(chemin, chargerImage));
   function ouvrirDirect() {
-    fermerFenetreReduite('camera');
-    fermerDirectCamera();
     const direct = el('img', { classe: 'camera-direct-image', alt: 'Image en direct de la caméra' });
     if (derniereImage) direct.src = derniereImage;   // image nette immédiate, remplacée par la suivante dès qu'elle arrive
     // Vidéo avec son (relayée par le portail depuis go2rtc) : le son est coupé au départ, le bouton l'active. Sans flux, les images continuent d'arriver.
@@ -2152,32 +2148,8 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
     const fixe = el('span', { classe: 'camera-direct-fixe', role: 'status', hidden: true, texte: 'Image fixe' });
     const audio = el('div', { classe: 'camera-direct-audio', role: 'group', 'aria-label': 'Audio du direct', hidden: true },
       son, volumeReglable ? volume : el('span', { classe: 'camera-direct-volume-systeme', texte: 'Volume système' }));
-    // Un dialogue ne peut pas être la cible de requestFullscreen.
-    const scene = el('div', { classe: 'camera-direct-scene' }, direct, video, fixe);
-    const demanderPleinEcran = scene.requestFullscreen || scene.webkitRequestFullscreen;
-    const icone = (...traces) => svg('svg', { viewBox: '0 0 24 24', class: 'camera-son-ico', 'aria-hidden': 'true' },
-      ...traces.map((d) => svg('path', { d })));
-    const pleinEcran = el('button', { type: 'button', classe: 'camera-direct-plein-ecran', 'aria-label': 'Plein écran', title: 'Plein écran',
-      hidden: !demanderPleinEcran && typeof video.webkitEnterFullscreen !== 'function' },
-    icone('M4 9V4h5', 'M20 9V4h-5', 'M4 15v5h5', 'M20 15v5h-5'));
-    // Barre de contrôles toujours visible, y compris en plein écran où la barre de fenêtre est masquée (#510).
-    const fermerDirect = el('button', { type: 'button', classe: 'camera-direct-fermer', 'aria-label': 'Fermer le direct', title: 'Fermer' },
-      icone('M6 6l12 12', 'M18 6L6 18'));
-    const commandes = el('div', { classe: 'camera-direct-commandes', role: 'group', 'aria-label': 'Commandes du direct' },
-      fermerDirect, el('span', { classe: 'camera-direct-espace' }), audio, pleinEcran);
-    const barre = el('header', { classe: 'detail-entete camera-barre' });
-    scene.append(commandes);
-    const dialogue = el('dialog', { classe: 'camera-direct', 'aria-label': w.label || 'Caméra' }, barre, scene);
-    fermerDirect.addEventListener('click', () => dialogue.close());
-    dialogueCamera = dialogue;
-    // Plein écran du navigateur : on demande la page entière (une fenêtre modale ne peut pas être mise seule en plein écran) ; Safari utilise l'écriture préfixée.
-    const sortirPleinEcran = () => (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
-    pleinEcran.addEventListener('click', () => {
-      if (document.fullscreenElement || document.webkitFullscreenElement) { try { Promise.resolve(sortirPleinEcran()).catch(() => {}); } catch { /* déjà sorti */ } }
-      else if (demanderPleinEcran) { try { Promise.resolve(demanderPleinEcran.call(scene)).catch(() => {}); } catch { /* refusé par le navigateur */ } }
-      else if (!video.hidden) video.webkitEnterFullscreen?.();
-    });
-    dialogue.addEventListener('close', () => { if (document.fullscreenElement || document.webkitFullscreenElement) { try { Promise.resolve(sortirPleinEcran()).catch(() => {}); } catch { /* déjà sorti */ } } }, { once: true });
+    const { dialogue, pleinEcran, fermerDirect } = ouvrirLecteurCamera({ titre, source: noeud, video, audio,
+      contenu: [direct, video, fixe], rappel: () => { if (noeud.isConnected) ouvrirDirect(); }, surFermeture: () => fin() });
     let boucle, arret, arreterFlux;
     let ouvert = true, lecture = false;
     const controleApercu = new AbortController();
@@ -2224,20 +2196,10 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
       clearTimeout(boucle); clearTimeout(arret);
       document.removeEventListener('visibilitychange', quandMasquee);
       if (direct.dataset.objet) URL.revokeObjectURL(direct.dataset.objet);
-      if (dialogueCamera === dialogue) {
-        dialogueCamera = null;
-        fermerFluxCamera = null;
-      }
-      dialogue.remove();
       surFermeture?.();
     };
-    dialogue.addEventListener('close', fin);
-    fermerAuClicExterieur(dialogue);
-    document.body.append(dialogue);
-    equiperFenetre(dialogue, barre, { id: 'camera', titre, privee: true, conserver: false,
-      source: noeud, rappel: () => { if (noeud.isConnected) ouvrirDirect(); } });
     if (dialogue.open) void api('prive/camera/' + encodeURIComponent(camera || 'chambre') + '/direct', { method: 'POST' }).catch(() => {});
-    arreterFlux = fermerFluxCamera = lireDirectCamera(video, chemin, {
+    arreterFlux = lireDirectCamera(video, chemin, {
       reprise: () => montrerImage(false),
       indisponible: () => montrerImage(true),
     });
@@ -2355,8 +2317,7 @@ export function fabriquerWidget(w, it) {
   }
   if (noeud && document.body.classList.contains('edition') && widgetReservePrive(w)) {
     noeud.classList.add('widget-prive-verrouille');
-    noeud.append(el('span', { classe: 'widget-verrou-prive', titre: 'Privé uniquement', ariaLabel: 'Privé uniquement' },
-      svg('svg', { viewBox: '0 0 16 16', focusable: 'false' }, svg('path', { d: 'M4.5 7V5a3.5 3.5 0 017 0v2M3.5 7h9v7h-9z' }))));
+    noeud.append(...verrouPrive());
   }
   return noeud ? attacherLien(noeud, w) : null;
 }

@@ -270,6 +270,8 @@ body.edition .page.privee::before { content: none; display: none; }
 .galerie-slide { flex: 0 0 100%; scroll-snap-align: center; display: grid; justify-items: center; gap: 4px; padding: 16px 8px 12px; box-sizing: border-box; }
 .galerie-scene { display: grid; place-items: center; min-height: 140px; width: 100%; }
 .galerie-nom { font-size: 14px; font-weight: 600; text-align: center; }
+/* Mention des widgets réservés à une session ouverte, sous la description. */
+.galerie-prive { margin: 0; font-size: 12px; font-weight: 600; text-align: center; color: var(--feuille-muet, #515159); }
 /* « Variante 1, 2, 3… » au-dessus de l'aperçu (25 novembre 2026) : petit libellé discret, comme une légende. */
 .galerie-variante { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--feuille-muet); text-transform: none; }
 #panneau .galerie-fleche-g, #panneau .galerie-fleche-d { position: absolute; top: 50%; translate: 0 -50%; width: 30px; height: 30px; margin: 0; padding: 0; border-radius: 50%; border: 0; font-size: 20px; line-height: 1; background: rgb(60 60 67 / .55); color: #fff; }
@@ -277,6 +279,8 @@ body.edition .page.privee::before { content: none; display: none; }
 .galerie-points { display: flex; justify-content: center; gap: 6px; margin: 8px 0 2px; font-size: 12px; color: var(--feuille-muet, #8e8e93); }
 .galerie-points i { width: 7px; height: 7px; border-radius: 50%; background: rgb(128 128 128 / .45); } .galerie-points i.actif { background: currentColor; }
 .galerie-tailles { margin: 6px 0; }
+/* La légende de taille se centre sous le sélecteur (#876). */
+.galerie-legende { margin: 4px 0; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .galerie-piste { scroll-behavior: auto; } }
 
 #panneau .panneau-aide { padding: 10px 20px; margin: 0; color: var(--feuille-muet); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
@@ -701,12 +705,21 @@ body.transparence-reduite #panneau[data-grande]::backdrop { backdrop-filter: non
 @media (min-width: 761px) {
   /* Grand écran : liste d'apps à gauche, détail du widget à droite. */
   .galerie-large { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 8px; }
-  #panneau[data-grande] .galerie-liste.galerie-liste-laterale { grid-template-columns: 1fr; gap: 2px; margin-top: 0; max-height: 470px; overflow-y: auto; }
+  /* La grande feuille est une colonne : la zone d'ajout, puis la liste et le détail, prennent toute la hauteur restante (#876). */
+  #panneau[data-grande][open] { display: flex; flex-direction: column; }
+  #panneau[data-grande] > .ajout-zone { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .galerie-large { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  #panneau[data-grande] .galerie-liste.galerie-liste-laterale { grid-template-columns: 1fr; gap: 2px; margin-top: 0; align-content: start; overflow-y: auto; }
   #panneau[data-grande] .galerie-liste-laterale .galerie-ligne { padding: 10px 12px; border-radius: 14px; background: transparent; }
   #panneau[data-grande] .galerie-liste-laterale .galerie-ligne[aria-current="true"] { background: rgb(120 120 135 / .26); }
   #panneau[data-grande] .galerie-liste-laterale .galerie-ligne img.galerie-icone { width: 34px; height: 34px; }
   #panneau[data-grande] .galerie-liste-laterale .galerie-fleche { display: none; }
-  .galerie-detail { min-width: 0; }
+  /* Le détail est une colonne : l'aperçu prend la place libre, les tailles, la légende et le bouton restent groupés en bas (#876). */
+  .galerie-detail { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .galerie-detail > .galerie-carrousel { flex: 1 1 0; min-height: 0; }
+  .galerie-detail .galerie-piste { height: 100%; }
+  .galerie-detail .galerie-slide { align-content: center; }
+  #panneau[data-grande] .galerie-detail button.principal { margin-bottom: 0; }
   /* Le détail partage la feuille avec la liste : aperçu plus bas. */
   #panneau[data-grande] .galerie-detail .galerie-scene { min-height: 190px; }
   #panneau[data-grande] .galerie-detail button.principal { width: min(100%, 320px); }
@@ -794,6 +807,7 @@ body.edition #ecran #statut { height: 34px; }
 /* Barre d'édition plus compacte (signalé le 25 novembre 2026 : les boutons Annuler / Rétablir et le pinceau mordaient sur le premier widget).
    Boutons de 30 px, capsules de 56 × 30 px : la barre (12 à 42 px) reste au-dessus de la grille, qui commence à 46 px. */
 body.edition #barre .pb-verre { width: 30px; height: 30px; }   /* même hauteur que les capsules (30 px) : tous les boutons de la barre s'alignent */
+body.edition #barre .pb-verre.texte { width: auto; flex: none; white-space: nowrap; }   /* « Annuler » porte du texte : sa largeur suit le mot, sinon il passe sous le bouton ✓ (#876) */
 body.edition #barre .pb-verre svg { width: 18px; height: 18px; }
 @media (min-width: 541px) {
   body.edition #barre .pb-verre:is(.menu-pinceau, .ok) { width: 56px; height: 30px; }
@@ -810,6 +824,5 @@ body.edition #barre .pb-verre::after { content: ''; position: absolute; inset: -
 @media (min-width: 761px) {
   #panneau[data-grande] .galerie-detail .galerie-scene { min-height: 150px; }
   #panneau[data-grande] .galerie-slide { padding: 10px 12px 8px; gap: 2px; }
-  #panneau[data-grande] .galerie-liste.galerie-liste-laterale { max-height: 520px; }
   #panneau[data-grande] .ajout-info:empty { display: none; }
 }

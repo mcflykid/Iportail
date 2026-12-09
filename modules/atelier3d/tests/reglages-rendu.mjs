@@ -553,8 +553,8 @@ try {
           await declencher(reessayerSuivi);
           await reessayerSuivi.waitFor({ state: 'hidden' });
           const statutSuivi = page.locator('.atelier3d-statut').filter({ hasText: 'Connexion MQTT en cours.' });
-          await statutSuivi.waitFor();
-          if (width >= 1000) assert.equal(await statutSuivi.evaluate(n => n === document.activeElement), true);
+          await statutSuivi.waitFor({ state: 'attached' }); // message technique masqué dans Maintenant, lu dans Réglages › Avancé
+          if (width >= 1000) assert.equal(await page.getByRole('button', { name: 'Maintenant', exact: true }).evaluate(n => n === document.activeElement), true);
         }
         const bouton = page.getByRole('button', { name: 'Réglages', exact: true });
         await activer(bouton);
@@ -726,7 +726,7 @@ try {
         await page.keyboard.press('Escape');   // #807 : Échap ferme l’app comme les autres, le focus revient à #ouvrir ; rouverte, elle montre « Maintenant ».
         await page.locator('dialog.atelier3d-fenetre[open]').waitFor({ state: 'detached' });
         assert.equal(await page.locator('#ouvrir').evaluate(n => n === document.activeElement), true); await activer(page.locator('#ouvrir'));
-        const stats = suivi.getByRole('region', { name: 'Statistiques de la Kobra' });
+        const mesures = page.locator('#atelier3d-historique-mesures'), stats = mesures.getByRole('region', { name: 'Statistiques de la Kobra' });
         assert.equal(await suivi.getByRole('progressbar', { name: 'Progression de l’impression' }).getAttribute('value'), '42');
         for (const [libelle, valeur] of [
           ['Temps restant estimé', '0 min'], ['Couche actuelle', '42'], ['Nombre de couches', '100'],
@@ -744,17 +744,21 @@ try {
         await boitier(1).getByText('#0C2D62', { exact: true }).waitFor();
         await boitier(1).getByText('Vide', { exact: true }).waitFor();
         assert.match(await boitier(1).getByText('PLA', { exact: true }).locator('..').innerText(), /Ancien relevé/);
-        assert.match(await boitier(1).getByRole('listitem').getByText('0 %', { exact: true })
-          .locator('..').innerText(), /MQTT/);
-        assert.equal(await boitier(1).locator('.atelier3d-nuancier > span')
-          .evaluate(n => getComputedStyle(n).backgroundColor), 'rgb(12, 45, 98)');
+        assert.match(await boitier(1).getByRole('listitem').getByText('0 %', { exact: true }).locator('..').innerText(), /MQTT/);
+        assert.equal(await boitier(1).locator('.atelier3d-nuancier > span').evaluate(n => getComputedStyle(n).backgroundColor), 'rgb(12, 45, 98)');
         await boitier(3).getByText('En cours', { exact: true }).waitFor();
         await boitier(3).getByText('Non qualifié', { exact: true }).waitFor();
         assert.ok(await suivi.locator('.atelier3d-emplacements > li')
           .evaluateAll(lignes => lignes.every(n => n.scrollWidth <= n.clientWidth)));
-        await stats.getByText('0', { exact: true }).waitFor();
-        await stats.getByText('2 h 5 min', { exact: true }).waitFor();
-        await stats.getByText('850 g', { exact: true }).waitFor();
+        // Statistiques, chronologie et courbes : Historique › Mesures ; « Maintenant » garde l’impression en cours.
+        await activer(page.getByRole('button', { name: 'Historique', exact: true })); await activer(page.getByRole('button', { name: 'Mesures', exact: true }));
+        for (const texte of ['0', '2 h 5 min', '850 g']) await stats.getByText(texte, { exact: true }).waitFor();
+        const cartesThermiques = mesures.getByRole('region', { name: 'Courbes de température' });
+        await cartesThermiques.getByRole('img', { name: /^Buse, dernier relevé/ }).waitFor();
+        const traceBuse = cartesThermiques.locator('figure').first().locator('[data-serie="mesure"]');
+        assert.equal((await traceBuse.getAttribute('d')).match(/M/g).length, 2);
+        assert.equal(await cartesThermiques.evaluate(n => n.scrollWidth <= n.clientWidth), true);
+        await activer(page.getByRole('button', { name: 'Impressions', exact: true })); await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));
         const alerte = page.getByRole('region', { name: 'Erreur machine' });
         await alerte.getByText('Problème de filament signalé. Code 10107').waitFor();
         await alerte.getByText('Signalée pendant l’impression suivie.').waitFor();
@@ -776,14 +780,10 @@ try {
         ]);
         await alerte.waitFor();
         assert.equal(await alerte.locator('time').getAttribute('datetime'), maintenant);
-        const cartesThermiques = suivi.getByRole('region', { name: 'Courbes de température' });
-        await cartesThermiques.getByRole('img', { name: /^Buse, dernier relevé/ }).waitFor();
-        const traceBuse = cartesThermiques.locator('figure').first().locator('[data-serie="mesure"]');
-        assert.equal((await traceBuse.getAttribute('d')).match(/M/g).length, 2);
         await suivi.getByText('Consigne du plateau', { exact: true }).locator('..')
           .getByText('0 °C', { exact: true }).waitFor();
-        assert.equal(await cartesThermiques.evaluate(n => n.scrollWidth <= n.clientWidth), true);
-        const ventilation = suivi.getByRole('region', { name: 'Ventilation et vitesse' });
+        await activer(suivi.getByRole('button', { name: /^Commandes/ })); const feuilleCommandes = page.getByRole('dialog', { name: 'Commandes de l’imprimante' });
+        const ventilation = feuilleCommandes.getByRole('region', { name: 'Ventilation et vitesse' });
         for (const [libelle, valeur, source] of [
           ['Ventilateur de pièce', '0 %', /MQTT/],
           ['Ventilateur de caisson', '3 %', /MQTT/],
@@ -795,11 +795,11 @@ try {
           await ligne.getByText(source).waitFor();
           assert.equal(await ligne.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         }
-        for (const [etat, texte] of [['repos', /Imprimante au repos/],
-          ['muet', /Flux MQTT muet/], ['actif', /Relevés MQTT reçus/]]) {
+        await activer(feuilleCommandes.getByRole('button', { name: 'Terminé', exact: true }));
+        for (const [etat, texte] of [['repos', /Imprimante au repos/], ['muet', /Flux MQTT muet/], ['actif', /Relevés MQTT reçus/]]) {
           fluxMqtt = etat;
           await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
-          await suivi.locator('..').getByRole('status').filter({ hasText: texte }).waitFor();
+          await suivi.locator('.atelier3d-statut').filter({ hasText: texte }).waitFor({ state: 'attached' });
         }
         const etatImpression = suivi.getByRole('region', { name: 'Impression suivie' })
           .getByText('État', { exact: true }).locator('..');
@@ -1437,8 +1437,8 @@ try {
         await impressionActive.getByText('12 min', { exact: true }).waitFor();
         assert.equal(await impressionActive.getByText('Fin estimée', { exact: true }).locator('..')
           .locator('time').first().getAttribute('datetime'), '2026-11-30T12:15:00Z');
-        const chronologie = suivi.getByRole('region', { name: 'Chronologie' });
-        assert.deepEqual(await chronologie.getByRole('listitem').locator('span').allTextContents(),
+        const chronologie = page.locator('#atelier3d-historique-mesures').getByRole('region', { name: 'Chronologie', includeHidden: true });
+        assert.deepEqual(await chronologie.getByRole('listitem', { includeHidden: true }).locator('span').allTextContents(),
           ['Préchauffage', 'Impression en cours']);
         const image = impressionActive.getByRole('img', { name: 'Aperçu du fichier d’impression' });
         await image.scrollIntoViewIfNeeded();
@@ -1452,7 +1452,7 @@ try {
         await impressionActive.getByText('Seconde tâche.gcode', { exact: true }).waitFor();
         assert.equal(await impressionActive.getByText(fichierActif, { exact: true }).count(), 0);
         assert.equal(await impressionActive.getByText('Fin estimée', { exact: true }).count(), 0);
-        assert.deepEqual(await chronologie.getByRole('listitem').locator('span').allTextContents(), ['En pause']);
+        assert.deepEqual(await chronologie.getByRole('listitem', { includeHidden: true }).locator('span').allTextContents(), ['En pause']);
         await suivi.getByText('RFID · PLA Basic · AHPLBK-105', { exact: true }).waitFor();
         const surveillance = page.getByRole('region', { name: 'Chauffe à surveiller' });
         const episodeBuse = { id: 'a'.repeat(32), zone: 'buse', type: 'baisse', mesure: 186, consigne: 200,
@@ -1513,8 +1513,8 @@ try {
         await catalogueFilaments.getByText('Fiche supprimée.').waitFor();
         await page.keyboard.press('Escape');
         await catalogueFilaments.waitFor({ state: 'hidden' });
-        const tendances = suivi.getByRole('button', { name: 'Voir les tendances' });
-        await activer(tendances);
+        await activer(page.getByRole('button', { name: 'Historique', exact: true })); await activer(page.getByRole('button', { name: 'Mesures', exact: true }));
+        const tendances = mesures.getByRole('button', { name: 'Voir les tendances' }); await activer(tendances);
         const feuilleTendances = page.getByRole('dialog', { name: 'Tendances' });
         const tendanceImpressions = feuilleTendances.getByRole('table', { name: 'Impressions' });
         const tendanceTemperatures = feuilleTendances.getByRole('table', { name: 'Températures mesurées' });
@@ -1540,7 +1540,7 @@ try {
         await page.keyboard.press('Escape');
         await feuilleTendances.waitFor({ state: 'hidden' });
         assert.equal(await tendances.evaluate(n => n === document.activeElement), true);
-        phaseCommande = 'au_repos';
+        phaseCommande = 'au_repos'; await activer(page.getByRole('button', { name: 'Impressions', exact: true })); await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));
         await activer(actualiserAtelier);
         await suivi.getByText('Au repos', { exact: true }).waitFor();
         const ouvrirHistorique = page.getByRole('button', { name: 'Historique', exact: true });

@@ -50,12 +50,11 @@ from anycubic_cloud_api.const.mqtt import (
     MQTT_HOST, MQTT_PORT, MQTT_ROOT_TOPIC_PLUS, MQTT_ROOT_TOPIC_PRINTER,
 )
 from anycubic_cloud_api.exceptions.exceptions import AnycubicAuthError, AnycubicMQTTClientError
-from anycubic_cloud_api.helpers.helpers import (
-    get_ssl_cert_directory, get_mqtt_ssl_path_ca, get_mqtt_ssl_path_cert, get_mqtt_ssl_path_key,
-)
 from anycubic_cloud_api.models.auth import AnycubicAuthMode
 from apercu_impression import telecharger_apercu, url_apercu
 from archives_thermiques import ArchivesThermiques
+from bilan_mqtt import DELAI_BILAN_S, BilanMqtt, sonder, trier
+from tls_mqtt import contexte_tls
 from camera_agora import CameraAgora
 from capture_rapports import CaptureRapports, etiquette
 from constats_diagnostic import constats, ecart_horloge
@@ -90,7 +89,7 @@ from pilotage import (FICHIERS_DOSSIER_CLOUD, PHASES_PILOTABLES, identifiant, li
                       modifier_stockage, transmettre_camera, transmettre_commande, transmettre_consigne,
                       transmettre_emplacement, transmettre_filament, transmettre_lancement,
                       transmettre_lancement_stockage, transmettre_relais, transmettre_renommage, transmettre_sechage,
-                      transmettre_message, transmettre_stockage_imprimante)
+                      transmettre_message, transmettre_sonde, transmettre_stockage_imprimante)
 from prevol_machine import verifier_machine_au_repos
 from releves import MODELES_KOBRA, VENTILATEURS, Releves, date, chiffre, objet
 from relais_ace import ETATS_AVANT_RELAIS, prevol_relais
@@ -146,18 +145,6 @@ class Client(SessionRecovery, CloudHTTPTransport):
         if code != 1 or "data" not in reponse:
             raise ValueError("Réponse du catalogue refusée")
         return reponse["data"]
-
-
-def contexte_tls():
-    """Compatibilité avec les signatures historiques, avec CA constructeur et contrôle du nom."""
-    racine = get_ssl_cert_directory()
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-    # Le broker et le client historique présentent des certificats signés en SHA-1.
-    ctx.set_ciphers("DEFAULT:!aNULL:!eNULL:!PSK:!SRP:@SECLEVEL=0")
-    ctx.load_cert_chain(get_mqtt_ssl_path_cert(racine), get_mqtt_ssl_path_key(racine))
-    ctx.load_verify_locations(get_mqtt_ssl_path_ca(racine))
-    return ctx
 
 
 def journal_mqtt(code):
@@ -222,7 +209,8 @@ class Suivi:
         self.dossier_selection = dossier_selection
         self.compte_catalogue = None
         self.sel_catalogue = secrets.token_bytes(32)
-        self.prochaine_mqtt = 0
+        self.prochaine_mqtt = self.prochaine_sonde = 0
+        self.bilan_mqtt = BilanMqtt(lambda code: journal_mqtt(code))
         self.pages_impressions = {}
         self.fiches_impressions = {}
         self.bibliotheque_cloud = None
@@ -275,10 +263,12 @@ class Suivi:
         if operation := self.operation_filament():
             operation.observer(rapport, instant)
         if self.releves.numero_releve != avant:
+            self.bilan_mqtt.releve()
             self.dernier_mqtt = instant
             self.dernier_mqtt_le = date()
 
     def etat_flux_mqtt(self, instant):
+        self.bilan_mqtt.verifier(instant)
         etat = self._etat_flux_mqtt(instant)
         if etat == "muet" and not self.flux_mqtt_muet:
             journal_mqtt("mqtt_telemetrie_perdue")
@@ -360,6 +350,7 @@ class Suivi:
         client, self.mqtt = self.mqtt, None
         self.mqtt_etat = etat
         self.abonnement_mqtt = None
+        self.bilan_mqtt.arrete()
         self.reinitialiser_stockage_imprimante()
         if client:
             client.disconnect()
@@ -378,14 +369,19 @@ class Suivi:
         sujets = (f"{MQTT_ROOT_TOPIC_PRINTER}{type_machine}/{cle}/#",
                   f"{MQTT_ROOT_TOPIC_PLUS}{type_machine}/{cle}/#")
 
-        def etat(client, valeur):
+        def etat(client, valeur, refuses=0):
             if client is self.mqtt:
                 self.mqtt_etat = valeur
                 self.abonnement_mqtt = time.monotonic() if valeur == "mqtt_connecte" else None
                 if valeur == "mqtt_connecte":
                     journal_mqtt("mqtt_connecte")
+                    # Abonnement accepté : bilan de réception après le délai, et demande d’état qui doit répondre par MQTT.
+                    self.bilan_mqtt.abonne(self.abonnement_mqtt, refuses)
+                    boucle.call_later(DELAI_BILAN_S + 1, lambda: client is self.mqtt and self.etat_flux_mqtt(time.monotonic()))
+                    self.lancer_sonde(client)
                 else:
                     journal_mqtt("mqtt_connexion_indisponible")
+                    self.bilan_mqtt.arrete()
                     self.reinitialiser_stockage_imprimante()
 
         def refuser(client):
@@ -394,9 +390,11 @@ class Suivi:
                 self.prochaine_mqtt = time.monotonic() + 300
                 asyncio.create_task(self.arreter_mqtt("mqtt_refuse"))
 
-        def arrivee(client, rapport):
+        def arrivee(client, sort, rapport):
             if client is self.mqtt:
-                self.recevoir_mqtt(rapport, time.monotonic())
+                self.bilan_mqtt.compter(sort)
+                if rapport is not None:
+                    self.recevoir_mqtt(rapport, time.monotonic())
 
         def connecte(client, _, flags, raison, properties):
             if raison.is_failure:
@@ -408,7 +406,7 @@ class Suivi:
             if all(r.is_failure for r in raisons):
                 boucle.call_soon_threadsafe(refuser, client)
             else:
-                boucle.call_soon_threadsafe(etat, client, "mqtt_connecte")
+                boucle.call_soon_threadsafe(etat, client, "mqtt_connecte", sum(r.is_failure for r in raisons))
 
         def connexion_impossible(client, _):
             boucle.call_soon_threadsafe(etat, client, "mqtt_indisponible")
@@ -417,20 +415,10 @@ class Suivi:
             boucle.call_soon_threadsafe(etat, client, "mqtt_indisponible")
 
         def message(client, _, rapport):
-            # Un message retenu par le broker peut précéder la connexion de plusieurs jours.
-            grand = len(rapport.payload) > 128 * 1024
             attente = self.rapports_fichiers.attente
-            if rapport.retain or (grand and (
-                    len(rapport.payload) > TAILLE_RAPPORT_APERCU or attente is None
-                    or attente.connexion is not client or attente.action != "fileDetails")):
-                return
-            try:
-                contenu = json.loads(rapport.payload)
-            except (ValueError, UnicodeError, RecursionError):
-                return
-            if isinstance(contenu, dict) and (not grand or (
-                    contenu.get("type") == "file" and contenu.get("action") == "fileDetails")):
-                boucle.call_soon_threadsafe(arrivee, client, contenu)
+            apercu = attente is not None and attente.connexion is client and attente.action == "fileDetails"
+            sort, contenu = trier(rapport.retain, rapport.payload, apercu, TAILLE_RAPPORT_APERCU, time.time())
+            boucle.call_soon_threadsafe(arrivee, client, sort, contenu)
 
         try:
             tls = contexte_tls()
@@ -465,6 +453,21 @@ class Suivi:
         except (OSError, ValueError, AnycubicMQTTClientError):
             journal_mqtt("mqtt_connexion_indisponible")
             self.mqtt_etat = "mqtt_indisponible"
+
+    def lancer_sonde(self, client):
+        """Une demande d’état (lecture de l’éclairage) au plus toutes les dix minutes, imprimante en ligne."""
+        imprimante, cloud = self.cible_en_ligne(), self.client
+        if imprimante is None or time.monotonic() < self.prochaine_sonde:
+            return
+        self.prochaine_sonde = time.monotonic() + 600
+
+        async def envoyer():
+            await cloud._cloud_request_budget.acquire()
+            if client is not self.mqtt or cloud is not self.client:
+                return None
+            return await transmettre_sonde(self.entetes_pilotage(), imprimante)
+
+        asyncio.create_task(sonder(envoyer, journal_mqtt))
 
     async def token(self):
         try:

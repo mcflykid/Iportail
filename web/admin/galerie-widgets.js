@@ -40,3 +40,34 @@ export function couleurDuGroupe(groupe) {
   for (const c of String(groupe)) h = (h * 31 + c.charCodeAt(0)) % 360;
   return `hsl(${h} 55% 38%)`;
 }
+
+// Libellé d'une entrée de la galerie : un nom connu garde sa graphie (qBittorrent…), les autres prennent une majuscule
+// (un conteneur « agregarr » s'affiche « Agregarr »). L'identifiant interne ne change pas.
+const NOMS_SERVICES = { qbittorrent: 'qBittorrent', crossseed: 'Cross-seed', cloudflared: 'Cloudflare', homeassistant: 'Home Assistant',
+  filebrowser: 'File Browser', beszel: 'Beszel', beszelagent: 'Beszel Agent', appletv: 'Apple TV', playstation: 'PlayStation', xbox: 'Xbox' };
+export const nomGroupe = (id) => Object.hasOwn(NOMS_SERVICES, id) ? NOMS_SERVICES[id] : String(id).charAt(0).toUpperCase() + String(id).slice(1);
+
+const ICONES_GALERIE = {
+  Plex: 'plex.png', Kavita: 'kavita.svg', Horloge: 'pictos/widget-activite.svg', Météo: 'pictos/meteo-variable.svg',
+  Calendrier: 'pictos/widget-sorties.svg', Disques: 'pictos/widget-disques.svg',
+  Maison: 'familles/maison.svg', Appareils: 'familles/appareils.svg',
+  Conteneurs: 'pictos/widget-conteneur.svg', Serveur: 'familles/serveur.svg', Électricité: 'pictos/widget-activite.svg',
+};
+const ICONE_PAR_DEFAUT = '/assets/icons-v2/portail.png';
+
+// Icône d'une entrée de la galerie : celle prévue, sinon celle de l'app (native, puis service d'assets/icons), sinon l'icône du portail.
+// L'identifiant peut s'écrire de plusieurs façons (« apple-tv », « appletv », « crossseed ») : chaque graphie est essayée.
+// `systeme` et `apps` sont ICONES_SYSTEME et ICONES_APPS ; `fichiers` la liste d'assets/icons.
+export function iconeGalerie(groupe, id, nomSlug, { fichiers = [], systeme = {}, apps = {} } = {}) {
+  if (ICONES_GALERIE[groupe]) return '/assets/icons-v2/' + ICONES_GALERIE[groupe];
+  if (['automatisation', 'medias', 'utilitaires'].includes(nomSlug)) return `/assets/icons-v2/familles/${nomSlug}.svg`;
+  const candidats = [...new Set([id, nomSlug].flatMap((c) => [c, c.replace(/-/g, '')]))];
+  const sansExtension = (f) => f.slice(0, f.lastIndexOf('.'));
+  const fichier = candidats.map((c) => fichiers.find((f) => sansExtension(f) === c)).find(Boolean)
+    ?? fichiers.find((f) => sansExtension(f) === id.replace(/-.*$/, ''));
+  if (fichier) return '/assets/icons/' + fichier;
+  const natif = candidats.find((c) => Object.hasOwn(systeme, c));
+  if (natif) return `/assets/icons-v2/${systeme[natif]}/${natif}${systeme[natif] === 'apps' ? '' : '-180'}.png`;
+  const tierce = candidats.find((c) => Object.hasOwn(apps, c));
+  return tierce ? `/assets/icons-v2/apps/${tierce}.png` : ICONE_PAR_DEFAUT;
+}

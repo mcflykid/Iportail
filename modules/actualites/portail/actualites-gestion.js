@@ -17,6 +17,14 @@ const champLigne = (libelle, entree) => el('label', { classe: 'ios-ligne champ' 
 const champNom = (valeur = '') => el('input', { type: 'text', maxlength: 100, value: valeur, required: true });
 const action = (titre, onclick) => rangee({ titre, accent: true, onclick });
 const erreurGroupe = () => el('p', { classe: 'ios-pied rouge', role: 'alert' });
+// Article complet (#872) : explication affichée sous l’interrupteur, selon le contrôle du flux.
+function aideLecture(fluxComplet, actif) {
+  if (fluxComplet === true) return 'Cette source envoie déjà l’article complet. Aucune page n’est téléchargée.';
+  if (fluxComplet === null || fluxComplet === undefined) return 'Le contrôle du flux aura lieu à la prochaine collecte.';
+  return actif ? 'Le flux n’envoie qu’un résumé. Iportail lit la page de chaque nouvel article et garde son texte. '
+    + 'Si la page ne peut pas être lue, le résumé reste affiché.' : 'Le flux n’envoie qu’un résumé. Seul ce résumé est affiché.';
+}
+let numeroAide = 0;
 const etatsSource = (s) => [s.suspendu && 'Collecte suspendue',
   (!s.visible || s.categorieMasquee) && 'Masqué', s.echec && 'Collecte en échec'].filter(Boolean);
 
@@ -238,6 +246,24 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
     return rangee({ titre: libelle, controle });
   }
 
+  // Groupe « Lecture » : interrupteur de l’article complet, grisé si le flux envoie déjà tout le texte.
+  function groupeLecture(fluxComplet, actif, changer, lignes = []) {
+    const id = 'actualites-aide-lecture-' + ++numeroAide;
+    const aide = el('p', { id, classe: 'ios-pied', texte: aideLecture(fluxComplet, actif) });
+    const ligne = bascule('Récupérer l’article complet', fluxComplet !== true && actif, (valeur, controle) => {
+      changer(valeur, controle);
+      aide.textContent = aideLecture(fluxComplet, controle.checked);
+    });
+    const controle = ligne.querySelector('input');
+    controle.setAttribute('aria-describedby', id);
+    if (fluxComplet === true) {
+      controle.disabled = true;
+      ligne.classList.add('desactivee');
+    }
+    const corpsGroupe = el('div', {}, aide);
+    return { groupe: groupe('Lecture', [ligne, ...lignes], corpsGroupe), aide, controle, corps: corpsGroupe };
+  }
+
   function pageCategories(categorie, choisir) {
     let valeur = categorie || '';
     return () => {
@@ -390,7 +416,7 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
   }
 
   function pageAjout() {
-    let adresse = '', apercu, nom = '', categorie = '';
+    let adresse = '', apercu, nom = '', categorie = '', articleComplet = true;
     return () => {
       const url = el('input', { type: 'url', maxlength: 2048, required: true, value: adresse,
         placeholder: 'https://…', autocapitalize: 'none', spellcheck: 'false' });
@@ -404,16 +430,19 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
           categorie = valeur;
           revenirDuChoix(controle);
         });
+        const lecture = groupeLecture(apercu.fluxComplet, articleComplet, (valeur) => { articleComplet = valeur; });
         resultat.replaceChildren(
           groupe('Aperçu', [champLigne('Nom', titre), choix,
             rangee({ titre: 'Adresse du flux', valeur: apercu.url })]),
+          lecture.groupe,
           groupe('Derniers articles', apercu.articles.length
             ? apercu.articles.map((a) => rangee({ titre: a.titre, classe: 'actualites-article-apercu' }))
             : [rangee({ titre: 'Aucun article dans ce flux' })]),
           groupe(null, [action('Ajouter', (e) => {
             if (!titre.reportValidity()) return;
             const bouton = e.currentTarget;
-            const donnees = { apercu: apercu.id, titre: titre.value, categorie };
+            const donnees = { apercu: apercu.id, titre: titre.value, categorie,
+              ...(apercu.fluxComplet !== true && { articleComplet }) };
             enregistrer('sources', () => donnees, bouton, erreurAjout, (ok, relu) => {
               if (!ok || !corps.contains(bouton)) return;
               revenir();
@@ -440,6 +469,7 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
           apercu = r.donnees;
           nom = apercu.titre;
           categorie = '';
+          articleComplet = true;
           statut.textContent = 'Flux vérifié.';
           dessinerApercu().focus();
         });
@@ -475,6 +505,22 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
       });
       const collecte = s.echec ? 'Échec le ' + dateCollecte.format(s.echec)
         : s.succes ? 'Réussie le ' + dateCollecte.format(s.succes) : 'En attente';
+      const erreurLecture = erreurGroupe();
+      const verifier = rangee({ titre: s.fluxComplet === null ? 'Vérifier maintenant' : 'Vérifier de nouveau', accent: true,
+        destination: 'verifier', onclick: (e) => {
+          const bouton = e.currentTarget;
+          envoyer('sources/' + s.id + '/verifier', () => ({}), bouton, erreurLecture, 'Vérification du flux…', async (r) => {
+            if (!r.ok) return;
+            const resultat = r.donnees?.source;
+            try { await actualiser(); } catch { if (resultat) Object.assign(source(), resultat); }
+            statut.textContent = source().fluxComplet ? 'Vérifié : la source envoie déjà l’article complet.'
+              : 'Vérifié : la source n’envoie qu’un résumé.';
+            if (corps.contains(bouton)) afficherSousPage({ retour: 'verifier' });
+          });
+        } });
+      const lecture = groupeLecture(s.fluxComplet, s.articleComplet, (articleComplet, controle) =>
+        modifier({ articleComplet }, controle, (flux) => { controle.checked = flux.articleComplet; }, erreurLecture), [verifier]);
+      lecture.corps.append(erreurLecture);
       const actionSupprimer = rangee({ titre: libelleSuppression, rouge: true,
         onclick: (e) => retirerSource(e.currentTarget, source(), erreurSuppression, revenir) });
       actionSupprimer.setAttribute('aria-haspopup', 'dialog');
@@ -488,6 +534,7 @@ export function gestionActualites({ ouvrirAjout = false, enteteSuivi, surModific
           (suspendu, controle) => modifier({ suspendu }, controle, (flux) => { controle.checked = flux.suspendu; }))],
         s.categorieMasquee ? 'La catégorie de ce flux est masquée.' : null),
         erreur,
+        lecture.groupe,
         groupe('Collecte', [rangee({ titre: 'Adresse du flux', valeur: s.url }),
           rangee({ titre: 'Dernière collecte', valeur: collecte })]),
         groupe(null, [actionSupprimer], erreurSuppression));

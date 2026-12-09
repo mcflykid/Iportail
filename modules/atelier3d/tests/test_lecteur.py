@@ -272,6 +272,46 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(suivi.mqtt_etat, "mqtt_refuse")
                     self.assertIn(("mqtt_broker_refuse",), [appel.args for appel in journal.call_args_list])
 
+    async def test_reception_qualifiee_et_demande_d_etat_apres_l_abonnement(self):
+        # #807 : l’abonnement accepté déclenche une demande d’état ; chaque message est compté selon son sort.
+        suivi = Suivi(AsyncMock())
+        suivi.client = Mock()
+        suivi.client.anycubic_auth.get_mqtt_login_info.return_value = ("fixture-compte", "fixture-jeton")
+        suivi.client._cloud_request_budget = AsyncMock()
+        suivi.cible_en_ligne = Mock(return_value=21)
+        suivi.entetes_pilotage = Mock(return_value={"XX-Token": "fixture-jeton"})
+        client = Mock()
+        client.loop_start.return_value = 0
+        ok, refus = Mock(is_failure=False), Mock(is_failure=True)
+        sonde = AsyncMock(return_value={"code": 1, "data": {"msgid": "fixture"}})
+        with patch("lecteur.contexte_tls"), patch("lecteur.ClientMqtt", return_value=client), \
+                patch("lecteur.transmettre_sonde", sonde), patch("lecteur.journal_mqtt") as journal:
+            await suivi.connecter_mqtt(KOBRA)
+            client.on_subscribe(client, None, 1, [ok, refus], None)
+            for _ in range(4):
+                await asyncio.sleep(0)
+            self.assertEqual(suivi.mqtt_etat, "mqtt_connecte")
+            sonde.assert_awaited_once_with({"XX-Token": "fixture-jeton"}, 21)
+            ancien = Mock(retain=True, payload=json.dumps({"type": "tempature", "timestamp": 946684800000,
+                                                            "data": {"curr_nozzle_temp": 200}}).encode())
+            client.on_message(client, None, ancien)
+            client.on_message(client, None, Mock(retain=False, payload=b"{illisible"))
+            await asyncio.sleep(0)
+            self.assertIsNone(suivi.dernier_mqtt)
+            suivi.etat_flux_mqtt(suivi.abonnement_mqtt + 91)
+            frais = Mock(retain=False, payload=json.dumps({"type": "tempature",
+                                                          "data": {"curr_nozzle_temp": 201}}).encode())
+            client.on_message(client, None, frais)
+            await asyncio.sleep(0)
+            self.assertIsNotNone(suivi.dernier_mqtt)
+            # Une seconde ouverture ne renvoie pas de demande d’état avant dix minutes.
+            client.on_subscribe(client, None, 2, [ok], None)
+            await asyncio.sleep(0)
+            sonde.assert_awaited_once()
+        self.assertEqual([appel.args[0] for appel in journal.call_args_list if appel.args[0] != "mqtt_materiel_charge"], [
+            "mqtt_connecte", "mqtt_abonnement_partiel", "mqtt_sonde_envoyee", "mqtt_premier_message",
+            "mqtt_messages_ecartes", "mqtt_premier_releve", "mqtt_connecte"])
+
     async def test_historique_filtre_sur_la_selection_et_cache_par_page(self):
         suivi = Suivi(AsyncMock())
         suivi.selection = "a" * 32

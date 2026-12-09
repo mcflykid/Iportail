@@ -16,7 +16,7 @@ function choisirSrcset(valeur) {
   variantes.sort((a, b) => a.largeur - b.largeur);
   return (variantes.findLast(({ largeur }) => largeur <= 1600) ?? variantes[0])?.adresse;
 }
-function adresseImg(attrs, base) {
+export function adresseImg(attrs, base) {
   // Un pixel de suivi (1 × 1) n’illustre pas l’article.
   if ([attrs.width, attrs.height].some((v) => /^\s*[01](?:px)?\s*$/.test(v ?? ''))) return null;
   for (const nom of ATTRIBUTS_IMAGE) {

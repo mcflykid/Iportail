@@ -214,6 +214,8 @@ try {
       await tablette.locator('#bouton-centre-controle').tap();
       const panneau = tablette.locator('#centre-controle');
       await panneau.waitFor();
+      // Le premier chargement redessine toute la grille : on attend sa fin pour que la tuile visée reste dans la page.
+      await panneau.locator('.cc-maj').filter({ hasText: /^Mis à jour à / }).waitFor({ state: 'attached' });
       await panneau.locator('[data-tuile="theme"]').evaluate(t => {
         const r = t.getBoundingClientRect();
         t.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerId: 7, pointerType: 'touch',

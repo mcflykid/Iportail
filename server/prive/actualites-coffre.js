@@ -21,7 +21,7 @@ const idUrl = (v) => {
 function valide(etat) {
   return objet(etat) && etat.v === 1 && Array.isArray(etat.flux) && etat.flux.length <= 100 &&
     etat.flux.every(f => objet(f) && entier(f.id) && idUrl(f.url) && taille(f.titre, 100) &&
-      taille(f.categorie, 100) && bit(f.visible) && bit(f.suspendu) &&
+      taille(f.categorie, 100) && bit(f.visible) && bit(f.suspendu) && (f.articleComplet === undefined || f.articleComplet === 0) &&
       (f.position === null || (Number.isSafeInteger(f.position) && f.position >= 0))) &&
     new Set(etat.flux.map(f => f.id)).size === etat.flux.length &&
     new Set(etat.flux.map(f => f.url)).size === etat.flux.length &&
@@ -50,9 +50,16 @@ export const ABONNEMENTS_COFFRE = Object.freeze({ limite: LIMITE_ENCODEE, valide
 
 export const encoderAbonnements = etat => Buffer.from(JSON.stringify(etat)).toString('base64');
 
+// « articleComplet: 0 » n’apparaît que si l’utilisateur a désactivé l’article complet (#872) : une configuration
+// sans ce choix garde exactement le même encodage qu’avant, et une ancienne base sans la colonne reste lisible.
 export function releverAbonnements(db, vues, lireAdresse) {
-  const flux = db.prepare(`SELECT id, url, titre, categorie, visible, suspendu, position
+  const choix = db.prepare("SELECT 1 FROM pragma_table_info('flux') WHERE name = 'article_complet'").get() ? ', article_complet' : '';
+  const flux = db.prepare(`SELECT id, url, titre, categorie, visible, suspendu, position${choix}
     FROM flux WHERE supprime IS NULL ORDER BY id LIMIT 101`).all();
+  for (const f of flux) {
+    if (f.article_complet === 0) f.articleComplet = 0;
+    delete f.article_complet;
+  }
   if (lireAdresse) for (const f of flux) f.url = lireAdresse(f.url);
   const categories = db.prepare(`SELECT nom, masquee FROM categories
     WHERE nom IN (SELECT categorie FROM flux WHERE supprime IS NULL) ORDER BY nom LIMIT 101`).all();

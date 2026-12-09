@@ -16,9 +16,24 @@ const EVENEMENTS = Object.freeze({
   mqtt_connexion_retablie: '[INFO] Abonnement MQTT rétabli.',
   mqtt_telemetrie_perdue: '[AVERTISSEMENT] Aucun rapport MQTT utile depuis cinq minutes pendant une impression.',
   mqtt_telemetrie_retablie: '[INFO] Rapports de télémétrie MQTT de nouveau reçus.',
+  // Bilan de réception après l'abonnement (#807) : de quoi distinguer, sur la vraie imprimante, une réception
+  // coupée (aucun message, même en réponse à la demande d'état) d'un format de rapport non reconnu.
+  mqtt_abonnement_partiel: '[AVERTISSEMENT] Le broker MQTT a refusé une partie des abonnements.',
+  mqtt_sonde_envoyee: '[INFO] Demande d’état envoyée à l’imprimante ; sa réponse est attendue par MQTT.',
+  mqtt_sonde_refusee: '[AVERTISSEMENT] Demande d’état refusée ou restée sans réponse du Cloud.',
+  mqtt_premier_message: '[INFO] Premier message MQTT reçu depuis l’abonnement.',
+  mqtt_premier_releve: '[INFO] Premier relevé MQTT reconnu depuis l’abonnement.',
+  mqtt_aucun_message: '[AVERTISSEMENT] Aucun message MQTT reçu 90 s après l’abonnement.',
+  mqtt_messages_ecartes: '[AVERTISSEMENT] Messages MQTT reçus, mais tous écartés (anciens, trop grands ou illisibles).',
+  mqtt_messages_non_reconnus: '[AVERTISSEMENT] Messages MQTT reçus, mais aucun reconnu comme relevé.',
   lecteur_indisponible: '[AVERTISSEMENT] Lecteur Cloud indisponible.',
   python_trop_ancien: '[ERREUR] Le lecteur Cloud exige Python 3.11 ou plus récent. Vérifiez ATELIER3D_PYTHON.',
   coffre_materiel_indisponible: '[AVERTISSEMENT] Matériel client indisponible dans le coffre.',
+  camera_injoignable: '[AVERTISSEMENT] Caméra de l’imprimante injoignable : aucune image dans le délai.',
+  camera_sans_image: '[AVERTISSEMENT] Caméra de l’imprimante connectée, mais aucune image reçue.',
+  camera_ouverture_impossible: '[AVERTISSEMENT] Session vidéo de l’imprimante impossible à ouvrir.',
+  camera_interrompue: '[AVERTISSEMENT] Vidéo de l’imprimante interrompue.',
+  camera_indisponible: '[AVERTISSEMENT] Lecteur vidéo de la caméra non chargé dans le navigateur.',
 });
 
 export function creerJournalAtelier(journal, { detail = false, publier, horloge = () => performance.now() } = {}) {

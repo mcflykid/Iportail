@@ -108,16 +108,19 @@ try {
         }, { csrf, versionWeb });
         await page.getByRole('button', { name: 'Ouvrir', exact: true }).click();
 
-        const carte = page.locator('section[aria-labelledby="atelier3d-kobra"]');
+        // Les réglages de la Kobra sont rangés dans la feuille « Commandes », ouverte depuis la carte de l’imprimante.
+        const ouvrirCommandes = page.locator('section[aria-labelledby="atelier3d-kobra"]').getByRole('button', { name: /^Commandes/ });
+        await ouvrirCommandes.click();
+        const carte = page.getByRole('dialog', { name: 'Commandes de l’imprimante' });
         const chauffe = carte.getByRole('button', { name: 'Chauffe de la buse et du plateau', exact: true });
         await chauffe.waitFor();
         assert.equal(await chauffe.getAttribute('title'), 'Chauffe de la buse et du plateau');
         const [l, h] = await chauffe.evaluate(n => [n.offsetWidth, n.offsetHeight]);
         assert.ok(l >= 44 && h >= 44, `bouton Chauffe de 44 px au moins : ${l} × ${h}`);
         const reglages = carte.locator('.atelier3d-reglages-machine');
-        assert.deepEqual(await reglages.locator('button').allTextContents(), ['Chauffe', 'Ventilation', 'Éclairage']);
-        assert.equal(await reglages.evaluate(n =>
-          new Set([...n.children].map(b => Math.round(b.getBoundingClientRect().y))).size), 1, 'une seule ligne de réglages');
+        assert.deepEqual(await reglages.locator('button').allTextContents(), ['Chauffe', 'Ventilation', 'Éclairage', 'Vitesse']);
+        assert.deepEqual(await reglages.evaluate(n => ['y', 'x'].map(axe =>
+          new Set([...n.children].map(b => Math.round(b.getBoundingClientRect()[axe]))).size)), [2, 2], 'réglages en grille 2 × 2');
 
         await chauffe.click();
         const feuille = page.getByRole('dialog', { name: 'Chauffe', exact: true });
@@ -187,7 +190,7 @@ try {
         await page.waitForTimeout(400);
         assert.equal(ecritures.length, prevols, 'aucune nouvelle requête après la fermeture');
         assert.equal(await page.getByRole('dialog', { name: 'Préchauffer ?' }).count(), 0, 'pas de confirmation après la fermeture');
-        assert.equal(await page.locator('dialog[open]').count(), 1, 'seule la fenêtre de l’Atelier reste ouverte');
+        assert.equal(await page.locator('dialog[open]').count(), 2, 'seules la fenêtre de l’Atelier et la feuille Commandes restent ouvertes');
 
 
         // Ventilation : seul le ventilateur relevé est proposé, saisie VENTILER.
@@ -242,13 +245,9 @@ try {
         assert.equal(await eclairage.evaluate(n => n === document.activeElement), true, 'Terminé rend le focus à Éclairage');
 
         // Vitesse : refusée au repos, puis seuls les modes annoncés par le projet en cours, saisie VITESSE.
-        // Le bouton Vitesse partage la rangée du titre de « Ventilation et vitesse » : la carte ne grandit pas.
-        const carteVitesse = page.locator('section[aria-labelledby="atelier3d-ventilation"]');
-        const vitesse = carteVitesse.getByRole('button', { name: 'Mode de vitesse de l’impression', exact: true });
-        assert.equal(await carteVitesse.evaluate(n => {
-          const centre = e => { const r = e.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); };
-          return Math.abs(centre(n.querySelector('h2')) - centre(n.querySelector('h2 + button'))) <= 2;
-        }), true, 'Vitesse sur la ligne du titre');
+        // Vitesse : dans la même feuille, sous les relevés de « Ventilation et vitesse ».
+        await carte.getByRole('region', { name: 'Ventilation et vitesse' }).getByText('Ventilateur de pièce', { exact: true }).waitFor();
+        const vitesse = carte.getByRole('button', { name: 'Mode de vitesse de l’impression', exact: true });
         const [lv2, hv2] = await vitesse.evaluate(n => [n.offsetWidth, n.offsetHeight]);
         assert.ok(lv2 >= 44 && hv2 >= 44, `bouton Vitesse de 44 px au moins : ${lv2} × ${hv2}`);
         await vitesse.click();
@@ -257,7 +256,11 @@ try {
         assert.equal(await feuilleVitesse.locator('button:visible').count(), 1, 'au repos, seul « Terminé » est proposé');
         await feuilleVitesse.getByRole('button', { name: 'Terminé', exact: true }).click();
         enImpression = true;
+        // La feuille Commandes est modale : elle se ferme avant l’actualisation, puis se rouvre.
+        await carte.getByRole('button', { name: 'Terminé', exact: true }).click();
+        assert.equal(await ouvrirCommandes.evaluate(n => n === document.activeElement), true, 'Terminé rend le focus à Commandes');
         await page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true }).click();
+        await ouvrirCommandes.click();
         await vitesse.click();
         await feuilleVitesse.getByText('Modes annoncés par le projet en cours.', { exact: true }).waitFor();
         await feuilleVitesse.getByText('État relevé : standard.', { exact: true }).waitFor();
@@ -277,7 +280,9 @@ try {
 
         // Interrupteur serveur coupé : aucun bouton de réglage.
         commandesActives = false;
+        await carte.getByRole('button', { name: 'Terminé', exact: true }).click();
         await page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true }).click();
+        await ouvrirCommandes.click();
         await chauffe.waitFor({ state: 'hidden' });
         await ventilation.waitFor({ state: 'hidden' });
         await eclairage.waitFor({ state: 'hidden' });

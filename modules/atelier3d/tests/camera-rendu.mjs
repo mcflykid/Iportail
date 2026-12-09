@@ -100,7 +100,7 @@ if (omis) {
   await mkdir(racineModules);
   await cp(new URL('../../maison/', import.meta.url), join(racineModules, 'maison'), { recursive: true });
 }
-const app = creerApplication({ dossierDonnees, modulesActifs: ['atelier3d', ...(maison ? ['maison'] : [])], role: 'tout',
+const app = creerApplication({ dossierDonnees, modulesActifs: [...(omis ? [] : ['atelier3d']), ...(maison ? ['maison'] : [])], role: 'tout',
   racineModules, env: { DEV: '1', ...(desactive && { MODULES_DESACTIVES: 'atelier3d' }) }, journal() {} });
 const session = app.auth.creerSession();
 try {
@@ -119,6 +119,12 @@ try {
       try {
         await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine }]);
         await contexte.addInitScript(() => {
+          // Délai borné du direct (#875) raccourci dans la page qui porte le lecteur.
+          if (location.pathname === '/recette-camera') {
+            const minuterie = window.setTimeout.bind(window);
+            window.setTimeout = (action, delai, ...args) => minuterie(action, delai === 25_000 ? 4_000 : delai, ...args);
+            return;
+          }
           if (!location.pathname.endsWith('/camera/visionneuse')) return;
           // Lecteur vidéo non chargé (réseau coupé, réponse 503) : le document ne reçoit pas de SDK (#692).
           if (sessionStorage.getItem('camera-sdk-absent')) return sessionStorage.removeItem('camera-sdk-absent');
@@ -179,6 +185,10 @@ try {
             '<button id="ouvrir" type="button">Ouvrir</button></main>',
         }));
         const appels = [];
+        const echecs = [];
+        // Caméra muette : la visionneuse ne se signale jamais, seul le délai borné peut conclure (#875).
+        let muette = false;
+        await page.route('**/camera-agora-lecteur.js*', route => muette ? route.abort() : route.continue());
         const lecteurs = new Set();
         let proprietaire = null;
         let ouvertureSansPiste = maison;
@@ -213,6 +223,14 @@ try {
             imprimante: id, imprimantes: [{ id, nom: 'Kobra S1 fictive' }],
             machine: {}, ace: { boitiers: [] }, version: '0.2.31',
           } });
+          if (action === 'camera/echec') {
+            assert.equal(requete.headers()['x-csrf'], csrf);
+            const corps = requete.postDataJSON();
+            assert.deepEqual(Object.keys(corps).sort(), ['lecteur', 'raison']);
+            assert.match(corps.lecteur, /^[a-f0-9]{32}$/);
+            echecs.push(corps.raison);
+            return route.fulfill({ json: { etat: 'notee' } });
+          }
           if (action === 'commandes/journal') return route.fulfill({ json: { actives: false, journal: entrees } });
           if (action === 'camera/ouvrir' || action === 'camera/fermer') {
             assert.equal(requete.method(), 'POST');
@@ -333,10 +351,7 @@ try {
           await page.getByText('Caméra disponible', { exact: true }).waitFor();
         }
         assert.equal(await page.locator('iframe').count(), 0);
-        if (maison) {
-          await page.evaluate(() => sessionStorage.setItem('camera-sdk-absent', '1'));
-          refus.push('occupee', 503);
-        }
+        if (maison) muette = true;
         if (maison && tactile) await ouvrir.tap();
         else await ouvrir.click();
         // Dans Maison, la caméra s’ouvre en fenêtre ; dans le résumé de l’Atelier, dans sa tuile (même lecteur, mêmes protections).
@@ -350,6 +365,21 @@ try {
         if (maison) {
           const reprendre = boite.getByRole('button', { name: 'Réessayer' });
           const reprendreDirect = () => tactile ? reprendre.tap() : reprendre.click();
+          // #875 : même lecteur plein écran que la chambre, sans commande de son ; un seul type de fenêtre.
+          assert.equal(await boite.evaluate(n => n.matches('dialog.camera-direct')), true);
+          assert.equal(await page.locator('dialog.atelier3d-camera').count(), 0);
+          assert.equal(await boite.getByRole('button', { name: 'Activer le son' }).count(), 0);
+          await boite.getByRole('button', { name: 'Plein écran' }).waitFor();
+          // Délai borné : « Caméra injoignable » et une reprise, au lieu de rester sur « Connexion… ».
+          await boite.getByText('Caméra injoignable.', { exact: true }).waitFor();
+          await reprendre.waitFor();
+          for (let i = 0; !echecs.length && i < 40; i++) await page.waitForTimeout(50);
+          assert.deepEqual(echecs, ['injoignable']);
+          assert.deepEqual(appels, []);
+          muette = false;
+          await page.evaluate(() => sessionStorage.setItem('camera-sdk-absent', '1'));
+          refus.push('occupee', 503);
+          await reprendreDirect();
           // #692 : chaque échec a son message et sa reprise ; aucune session n’est demandée sans lecteur vidéo.
           await boite.getByText('Lecteur vidéo non chargé. Réessayez dans un instant.', { exact: true }).waitFor();
           assert.deepEqual(appels, []);
@@ -400,7 +430,7 @@ try {
         const clairs = partPixelsClairs(await boite.locator('iframe').screenshot());
         assert.ok(clairs < .005, 'Zone claire dans le cadre vidéo : ' + clairs.toFixed(3));
         const fermeture = page.waitForResponse(r => r.url().endsWith('/camera/fermer'));
-        await boite.getByRole('button', { name: 'Fermer' }).click();
+        await boite.getByRole('button', { name: maison ? 'Fermer le direct' : 'Fermer', exact: true }).click();
         await fermeture;
         await boite.waitFor({ state: 'hidden' });
         assert.equal(await page.locator('iframe').count(), 0);
@@ -427,7 +457,7 @@ try {
           assert.equal(await boite.getByRole('button', { name: 'Réessayer' }).isHidden(), true);
           await boite.getByText('Accès vidéo reçus : échec', { exact: true }).waitFor();
           assert.equal(await boite.evaluate(n => n.scrollWidth <= n.clientWidth), true);
-          await boite.getByRole('button', { name: 'Fermer' }).click();
+          await boite.getByRole('button', { name: maison ? 'Fermer le direct' : 'Fermer', exact: true }).click();
           await boite.waitFor({ state: 'hidden' });
           await directChambre(page, tactile);
         }

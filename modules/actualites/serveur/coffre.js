@@ -80,12 +80,13 @@ export function creerCoffreActualites(coffre, dossier, horloge) {
     for (const { id } of db.prepare('SELECT id FROM flux WHERE supprime IS NULL').all()) {
       if (!ids.has(id)) { effacer.run(horloge(), id); effacerNonLus.run(id); }
     }
-    const lier = db.prepare(`INSERT INTO flux (id, url, titre, categorie, visible, suspendu, position)
-      VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET
+    const lier = db.prepare(`INSERT INTO flux (id, url, titre, categorie, visible, suspendu, position, article_complet)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET
       titre = excluded.titre, categorie = excluded.categorie, visible = excluded.visible,
-      suspendu = excluded.suspendu, position = excluded.position, supprime = NULL WHERE flux.url = excluded.url`);
+      suspendu = excluded.suspendu, position = excluded.position, article_complet = excluded.article_complet,
+      supprime = NULL WHERE flux.url = excluded.url`);
     for (const f of etat.flux) {
-      if (!lier.run(f.id, reference(f.url), f.titre, f.categorie, f.visible, f.suspendu, f.position).changes) {
+      if (!lier.run(f.id, reference(f.url), f.titre, f.categorie, f.visible, f.suspendu, f.position, f.articleComplet ?? 1).changes) {
         throw configurationIndisponible();
       }
     }

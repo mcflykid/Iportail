@@ -87,3 +87,27 @@ test('une interruption avant validation SQLite laisse une reprise sûre au déma
   assert.equal(reprise.aCollecter()[0].url, url);
   assert.ok(!(await readFile(cheminsDonnees(dossier).actualitesBase)).includes(jeton));
 });
+
+test('le choix « article complet » désactivé suit le coffre ; le choix par défaut ne change pas son encodage (#872)', async (t) => {
+  const parent = await mkdtemp(join(tmpdir(), 'iportail-abonnements-complet-'));
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  const dossier = join(parent, 'source');
+  const coffre = creerCoffre({ dossier, env: {} });
+  const base = ouvrirStockage(dossier, Date.now, { coffre });
+  const [source] = base.abonner([{ url, titre: 'Flux fictif', categorie: '' }]);
+  const lireEtat = () => JSON.parse(Buffer.from(coffre.lire('ACTUALITES_ABONNEMENTS'), 'base64').toString());
+  assert.deepEqual(Object.keys(lireEtat().flux[0]).sort(), ['categorie', 'id', 'position', 'suspendu', 'titre', 'url', 'visible']);
+  base.configurer(source.id, { visible: true, articleComplet: false });
+  assert.equal(lireEtat().flux[0].articleComplet, 0);
+  const { archive } = await creerPortabiliteCoffre(coffre, {}).exporter(phrase);
+  const dossierCible = join(parent, 'cible');
+  const cible = creerCoffre({ dossier: dossierCible, env: {} });
+  const restaure = ouvrirStockage(dossierCible, Date.now, { coffre: cible });
+  const outil = creerPortabiliteCoffre(cible, { MODULES_DESACTIVES: 'actualites' });
+  const plan = await outil.apercu(archive, phrase);
+  await outil.importer(archive, phrase, plan.empreinte);
+  assert.equal(restaure.reglages().sources[0].articleComplet, false);
+  restaure.configurer(source.id, { visible: true, articleComplet: true });
+  assert.equal(restaure.reglages().sources[0].articleComplet, true);
+  assert.equal(JSON.parse(Buffer.from(cible.lire('ACTUALITES_ABONNEMENTS'), 'base64').toString()).flux[0].articleComplet, undefined);
+});

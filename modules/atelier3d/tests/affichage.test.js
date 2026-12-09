@@ -21,3 +21,12 @@ test('une impression sans nom est titrée avec sa date', () => {
   assert.deepEqual(titreImpression('Impression sans nom', ' du 01/01 10:00'), ['Impression sans nom du 01/01 10:00', '']);
   assert.deepEqual(titreImpression('cube.gcode', ' du 01/01 10:00'), ['cube.gcode', ' du 01/01 10:00']);
 });
+
+test('le bouton Commandes résume seulement les relevés présents', async () => {
+  const { resumerCommandes } = await import('../portail/maintenant.js');
+  const mesure = valeur => ({ valeur });
+  assert.equal(resumerCommandes({ ventilateur_piece_pct: mesure(99.6), eclairage: mesure('allume'), mode_vitesse_libelle: mesure('Standard') }),
+    'Ventilation 100 % · Éclairage allumé · Vitesse standard');
+  assert.equal(resumerCommandes({ eclairage: mesure('inconnu'), ventilateur_piece_pct: mesure(Number.NaN) }), 'Ventilation, éclairage et vitesse');
+  assert.equal(resumerCommandes(), 'Ventilation, éclairage et vitesse');
+});

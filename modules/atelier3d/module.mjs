@@ -53,7 +53,9 @@ const ENTRETIEN = 'entretien';
 const MODIFIER_ENTRETIEN = ENTRETIEN + '/modifier';
 const TAILLE_CARNET = 2 * 1024 * 1024 + 32 * 1024;
 const ACTIONS_FILE_ATTENTE = new Set(['ajouter', 'retirer', 'monter', 'descendre']);
-const ACTIONS_CAMERA = new Set(['camera/ouvrir', 'camera/presence', 'camera/fermer', 'camera/diagnostic']);
+const ACTIONS_CAMERA = new Set(['camera/ouvrir', 'camera/presence', 'camera/fermer', 'camera/diagnostic', 'camera/echec']);
+// Échecs du direct signalés par le navigateur : un code fixe part au journal, sans adresse ni jeton (#875).
+const ECHECS_CAMERA = new Set(['injoignable', 'sans_image', 'ouverture_impossible', 'interrompue', 'indisponible']);
 const ETATS_CAMERA = new Set(['ouverte', 'fermee', 'occupee', 'indisponible', 'arret_en_cours', 'journal_indisponible']);
 const GESTION_FICHIERS = new Map([
   ['fichiers-cloud/gestion/preparer', new Map([['renommer', 'nom'], ['deplacer', 'destination'], ['supprimer', null]])],
@@ -681,6 +683,13 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
     ecritures++;
     try {
       const corps = await lireJson(req, 256);
+      if (action === 'camera/echec') {
+        if (!corps || Object.keys(corps).length !== 2 || !referenceFichier(corps.lecteur) || !ECHECS_CAMERA.has(corps.raison)) {
+          return repondreErreur(res, 400);
+        }
+        diagnostic.noter('camera_' + corps.raison);
+        return repondreJson(res, 200, { etat: 'notee' }, cache);
+      }
       const ouvrir = action === 'camera/ouvrir';
       if (!corps || Object.keys(corps).length !== (ouvrir ? 2 : 1) || !referenceFichier(corps.lecteur) ||
           (ouvrir && !referenceFichier(corps.imprimante))) return repondreErreur(res, 400);

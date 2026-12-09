@@ -214,10 +214,14 @@ export function construireAvecSourcesReelles(construire, signaler) {
 // État d’une source pour l’aperçu de la galerie (#685). Le serveur sert une démonstration quand la source
 // n’est pas configurée ; un refus de session la réserve au privé ; toute autre erreur est une panne.
 // Une source vide reste disponible : le widget affiche alors son propre état vide.
+// Actualités sert ses articles d'exemple tant qu'aucun flux n'est suivi : ils illustrent le widget (il porte lui-même la mention
+// « Données de démonstration »), l'aperçu ne doit donc pas rester vide (#876).
+const DEMO_ILLUSTRATIVE = new Set(['/api/actualites', '/admin/api/prive/actualites']);
+
 function lecturePourWidget(lecture, chemin, signaler) {
   if (!signaler) return lecture;
   return lecture.then(donnees => {
-    if (donnees == null || donnees.demo === true) {
+    if (donnees == null || (donnees.demo === true && !DEMO_ILLUSTRATIVE.has(chemin))) {
       throw Object.assign(new Error('Indisponible'), { etatSource: donnees?.demo === true ? 'non_configuree' : 'panne' });
     }
     signaler(chemin, 'disponible');

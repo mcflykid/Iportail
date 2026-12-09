@@ -550,12 +550,11 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
         const tuile = el('article', { classe: 'carte prive-carte camera maison-camera-imprimante' },
           el('header', {}, el('h3', {}, iconeMono('camera'), el('span', { texte: nom }))),
           el('div', { classe: 'camera-cadre' }, bouton));
-        const camera = cameraImprimante = creerVisionneuseCamera({
+        // Même lecteur plein écran que les autres caméras ; seules les commandes utiles à l'imprimante y figurent (#875).
+        const camera = cameraImprimante = creerVisionneuseCamera({ fenetre: true, surFermeture: reafficherTrait,
           autorise: (id) => Boolean(id && id === imprimanteCamera && actif === 'Caméras' && dialogue.open &&
             !controle.signal.aborted && atelierAccessible()),
         });
-        cameraImprimante.dialogue.addEventListener('close', reafficherTrait);
-        feuilles.append(cameraImprimante.dialogue);
         cameras.set(cleImprimante, { nom, tuile });
         rafraichirFiltresCameras();
         function afficherEtat(d) {

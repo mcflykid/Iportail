@@ -109,7 +109,8 @@ export function typeLogo(octets) {
 }
 export function logoValide({ type, octets } = {}) { return TYPES_LOGOS.has(type) && typeLogo(octets) === type; }
 
-function requeteEpinglee(url, { adresse, signal, entetes, types, binaire = false }) {
+// Exportée pour les tests du transport (taille, type, délai) sur un serveur local fictif.
+export function requeteEpinglee(url, { adresse, signal, entetes, types, binaire = false }) {
   const tailleMax = binaire ? TAILLE_IMAGE : TAILLE_XML;
   return new Promise((resolve, reject) => {
     const client = url.protocol === 'https:' ? https : http;
@@ -211,6 +212,33 @@ export async function telechargerPageArticle(brut, { resoudre = lookup, requete 
   const entetes = { Accept: TYPES_HTML.join(', '), 'Accept-Encoding': 'identity', 'User-Agent': 'Portail/Actualites' };
   const r = await requete(url, { adresse, signal, entetes, types });
   return r.statut === 200 && types.has(r.type) ? r.texte : null;
+}
+
+// Page d’un article pour l’article complet (#872). Même transport épinglé que les flux : adresse publique contrôlée à
+// chaque saut, trois redirections au plus, jamais de HTTPS vers HTTP, TLS vérifié, 2 Mio et 8 s au plus.
+// En-tête Accept limité au HTML, comme le type « html » de FreshRSS mais sans repli « */* ».
+const ACCEPT_PAGE = 'text/html,application/xhtml+xml;q=0.9';
+export async function telechargerArticleComplet(brut, { resoudre = lookup, requete = requeteEpinglee, annulation, delai = 8000, maintenant = Date.now } = {}) {
+  const minuteur = AbortSignal.timeout(delai);
+  const signal = annulation ? reunirSignaux([minuteur, annulation]) : minuteur;
+  const types = new Set(TYPES_HTML);
+  let url = urlPublique(brut);
+  for (let saut = 0; saut <= 3; saut++) {
+    signal.throwIfAborted();
+    if (!url) throw Object.assign(new Error('Adresse d’article interdite.'), { statut: 400 });
+    const [adresse] = await adressesPubliques(url, resoudre, signal);
+    const entetes = { Accept: ACCEPT_PAGE, 'Accept-Encoding': 'identity', 'User-Agent': 'Portail/Actualites' };
+    const r = await requete(url, { adresse, signal, entetes, types });
+    if ([301, 302, 303, 307, 308].includes(r.statut)) {
+      const suivante = urlPublique(r.entetes?.location, url);
+      url = suivante && !(url.protocol === 'https:' && suivante.protocol === 'http:') ? suivante : null;
+      continue;
+    }
+    if ([429, 503].includes(r.statut))
+      throw Object.assign(new Error('Site temporairement limité.'), { statut: r.statut, reessayerApres: delaiRetryAfter(r.entetes?.['retry-after'], maintenant()) });
+    return r.statut === 200 && types.has(r.type) ? { url: url.href, texte: r.texte } : null;
+  }
+  throw new Error('Trop de redirections.');
 }
 
 // Collecte des miniatures uniquement, avec DNS épinglé et sans suivre les redirections.

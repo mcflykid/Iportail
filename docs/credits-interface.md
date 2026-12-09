@@ -188,3 +188,7 @@ Utiliser l’exemple comme témoin d’apparence. Comparer **la lisibilité du p
 ## Robustesse des flux Actualités
 
 Le respect de `Retry-After` (429, 503), le signalement d’un flux disparu (410), le suivi d’un déplacement permanent (301, 308), le décodage des encodages hérités et la lecture de RSS 0.9x et 1.0 (RDF) s’inspirent du comportement de [FreshRSS](https://github.com/FreshRSS/FreshRSS) (AGPL-3.0) et de la bibliothèque SimplePie qu’il embarque (BSD-3-Clause). Le code d’Iportail est écrit pour son propre transport sécurisé : aucune ligne n’est recopiée, donc aucun fichier amont n’est joint à `licences/`. Suivi : [#754](https://github.com/mcflykid/Iportail/issues/754).
+
+## Article complet dans Actualités
+
+L’option « Récupérer l’article complet » par source, le repli sur le contenu du flux quand la page ne peut pas être lue et la pause d’un site qui répond 429 ou 503 reprennent la démarche de [FreshRSS](https://github.com/FreshRSS/FreshRSS) (AGPL-3.0, `getContentByParsing` et `loadCompleteContent`). Le choix du bloc principal d’une page (poids des classes et identifiants, densité de liens, score des paragraphes) suit les heuristiques publiées de [Readability](https://github.com/mozilla/readability) (Mozilla, Apache-2.0). Le code d’Iportail est écrit pour son propre transport sécurisé et son analyseur borné : aucune ligne n’est recopiée, donc aucun fichier amont n’est joint à `licences/`. Suivi : [#872](https://github.com/mcflykid/Iportail/issues/872).

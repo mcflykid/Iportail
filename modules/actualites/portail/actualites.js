@@ -485,10 +485,25 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     const photo = image(a, { lecteur: true });
     const activeAvant = lecteur.contains(document.activeElement) ? document.activeElement.dataset.action : null;
     lecteur.replaceChildren(actions, ...(photo ? [el('div', { classe: 'actualites-photo' }, photo)] : []), meta(a), h,
-      ...(a.texte ? a.texte.split(/\n\s*\n/).map((p) => el('p', { texte: p })) : [el('p', { texte: 'Ce flux fournit uniquement le titre.' })]));
+      ...corpsArticle(a));
     for (const b of actions.querySelectorAll('[data-voisin]')) b.disabled = !voisin(Number(b.dataset.voisin));
     if (focus) h.focus({ preventScroll: true });
     else if (activeAvant) actions.querySelector(`[data-action="${activeAvant}"]`)?.focus({ preventScroll: true });
+  }
+
+  // Article complet (#872) : blocs déjà nettoyés par le serveur, rendus en nœuds texte ; les images passent par le relais.
+  function corpsArticle(a) {
+    if (Array.isArray(a.blocs) && a.blocs.length) return a.blocs.map((b) => {
+      if (typeof b.h === 'string') return el('h3', { texte: b.h });
+      if (/^[a-f0-9]{24}$/.test(b.image ?? '')) {
+        const n = el('img', { src: apiLecture + 'image/' + b.image, alt: '', decoding: 'async', loading: 'lazy' });
+        n.addEventListener('error', () => n.parentElement?.remove(), { once: true });
+        return el('figure', { classe: 'actualites-figure' }, n);
+      }
+      return el('p', { texte: String(b.p ?? '') });
+    });
+    const mention = a.completIndisponible ? [el('p', { classe: 'actualites-mention', texte: 'Article complet indisponible : résumé du flux.' })] : [];
+    return [...mention, ...(a.texte ? a.texte.split(/\n\s*\n/).map((p) => el('p', { texte: p })) : [el('p', { texte: 'Ce flux fournit uniquement le titre.' })])];
   }
 
   function modifierArticle(valeurs) {
