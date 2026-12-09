@@ -134,7 +134,7 @@ body.transparence-reduite .maison-onglets { backdrop-filter: none; -webkit-backd
 .maison-feuille {
   position: fixed; inset: var(--maison-feuille-inset, 0); box-sizing: border-box;
   width: min(var(--maison-feuille-largeur, 100%) - 24px, 540px);
-  max-width: none; max-height: min(var(--maison-feuille-hauteur, 100%) - 24px, 680px);
+  max-width: none; max-height: min(var(--maison-feuille-hauteur, 100%) - 24px, 920px);
   margin: auto; padding: 0; overflow: hidden;
   container-type: inline-size;
   border: 1px solid var(--feuille-trait); border-radius: 24px;
@@ -176,6 +176,8 @@ body.sombre .maison-feuille {
 }
 .maison-feuille-ligne { overflow-wrap: anywhere; }
 .maison-feuille-actions { flex-wrap: wrap; justify-content: flex-end; }
+/* Retour d’enregistrement encore vide : pas de ligne blanche, la zone reste annoncée dès qu’elle reçoit un texte (#842). */
+.maison-feuille-actions:has(> [role="status"]:only-child:empty) { min-height: 0; padding-block: 0; border: 0; }
 .maison-feuille-actions .maison-feuille-note { flex: 1 1 9em; margin: 0; }
 .maison-feuille-note:empty { display: none; }
 .maison-feuille-note, .maison-feuille-secondaire { color: var(--feuille-note); font-size: .84em; }

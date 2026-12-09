@@ -1,4 +1,3 @@
-import { installerActiviteAccueil } from './activite-accueil.js';
 import { surveillerSource, viderSourcesPrivees } from './rafraichissement.js';
 import { APPS_SOURCES } from './apps-sources-modele.js';
 import { fenetresDeLApp, fermerFenetreReduite, fermerFenetresPrivees, restaurerFenetre } from './fenetres.js';
@@ -135,8 +134,6 @@ addEventListener('ouvrir-freebox-reseau', () => { void ouvrirFreeboxPortail('Ré
 function dispositionVisible() {
   return redirigerReseauHistorique(autoriseAppPrivee() ? avecEquipementsNatifs(disposition) : disposition);
 }
-const actualiserActiviteAccueil = installerActiviteAccueil($('activite-accueil'), $('pages'), $('activite-accueil-annonce'));
-const autoriseActiviteAccueil = () => autoriseAppPrivee() && sessionPourCentres();
 
 function afficher() {
   majCadenas();
@@ -144,7 +141,6 @@ function afficher() {
   actualiserPastilles(deverrouille, disposition.reglages.pastillesAppareils);
   actualiserCentre();
   suivrePastilleActualites(autoriseAppPrivee);
-  actualiserActiviteAccueil(autoriseActiviteAccueil());
 }
 // Cadenas en haut à droite : visible seulement quand la session est ouverte ; il déverrouille la modification (taille, déplacement).
 // En modification, le CSS fait s'effacer le cadenas en fondu pendant que la pastille « Terminer » prend sa place.
@@ -294,7 +290,6 @@ async function signalerNouveautesConnexion(session) {
 }
 
 function nettoyerVuePrivee() {
-  actualiserActiviteAccueil(false);
   centreNotifications?.actualiser(false);
   centreControle?.actualiser(false);
   gestesCentres?.actualiser(false);
@@ -410,7 +405,6 @@ async function ouvrirReglages({ edition = false, actionInitiale, page, source } 
     if (page) fermerFenetreReduite('reglages');
     origineAnimation(document.querySelector('[data-systeme="reglages"]'));
     enEdition = true;
-    actualiserActiviteAccueil(false);
     if (!document.querySelector('link[href="/admin/app/editeur.css"]')) {
       document.head.append(el('link', { rel: 'stylesheet', href: '/admin/app/editeur.css' }));
     }
@@ -459,7 +453,6 @@ async function ouvrirReglages({ edition = false, actionInitiale, page, source } 
     });
   } catch {
     enEdition = false;
-    actualiserActiviteAccueil(autoriseActiviteAccueil());
     const e = await etat();
     if (e && !e.connecte) await reverrouiller('Session expirée.', true);
     else avis('Impossible d’ouvrir les Réglages.');

@@ -1,6 +1,7 @@
 // Barre latérale de Réglages (refonte, étape 1) : carte de compte, Pages privées, groupes et clavier.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -121,4 +122,14 @@ test('la barre latérale de Réglages suit la grammaire validée', { skip: !chro
     if (app.admin.listening) await new Promise((resolve) => app.admin.close(resolve));
     await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
+});
+
+const lireAdmin = (chemin) => readFileSync(new URL(`../web/admin/${chemin}`, import.meta.url), 'utf8');
+
+test('Compte et sécurité montre un indicateur pendant sa vérification (#838)', () => {
+  assert.match(lireAdmin('reglages-securite.js'), /indicateur-chargement', role: 'status', texte: 'Vérification en cours…'/);
+});
+
+test('Crédits et Mentions légales gardent la barre des autres rubriques (#838)', () => {
+  assert.match(lireAdmin('reglages-ipados.css'), /\.ios-detail-informations \.informations-barre \{ border-bottom: 0; background: transparent; \}/);
 });

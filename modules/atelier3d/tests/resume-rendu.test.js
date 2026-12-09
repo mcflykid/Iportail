@@ -21,6 +21,7 @@ const FILE = ['Boîte à vis.gcode', 'Clip de câble ×8.gcode', 'Pied de lampe.
 // moment du test. Le cas « nuit » place la fin d'impression le lendemain (texte plus long).
 const JOUR = Date.parse('2026-11-30T11:00:00+01:00');
 const NUIT = Date.parse('2026-11-30T23:30:00+01:00');
+const imposerZoom = "for (const p of ['zoom', '--zoom-page']) document.documentElement.style.setProperty(p, '1')";
 const horlogeFigee = (instant) => `(() => {
   const Origine = Date, decalage = ${instant} - Origine.now();
   class DateFigee extends Origine {
@@ -29,7 +30,9 @@ const horlogeFigee = (instant) => `(() => {
   }
   globalThis.Date = DateFigee;
 })();`;
-const FORMATS = [['ipad-paysage', 1194, 834], ['ipad-portrait', 834, 1194], ['bureau', 1440, 900], ['telephone', 390, 844]];
+const FORMATS = [['ipad-paysage', 1194, 834], ['ipad-portrait', 834, 1194], ['bureau', 1440, 900], ['telephone', 390, 844],
+  // iPad debout avec un accueil léger (#863) : l’interface reste au zoom 1.
+  ['ipad-portrait-zoom1', 834, 1194], ['ipad-portrait-820-zoom1', 820, 1180]];
 
 test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur bureau', { skip: !pilotes.length }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'atelier3d-resume-'));
@@ -86,6 +89,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         alerte = avecAlerte;
         await navigateur.page({ width, height, horloge: horlogeFigee(maintenant) });
         await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail prêt');
+        if (format.endsWith('zoom1')) await evaluer(imposerZoom);
         await evaluer(`dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))`);
         await attendre("document.querySelector('.atelier3d-grille')?.getAttribute('aria-busy') === 'false' && !!document.querySelector('.atelier3d-bandeau progress')", `résumé chargé (${cas})`);
         if (avecAlerte) await attendre("!document.querySelector('.atelier3d-alerte-machine:not(.atelier3d-alertes-thermiques)').hidden", `alerte affichée (${cas})`);
@@ -185,7 +189,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         if (format === 'telephone') assert.equal(m.abscisses, 1, `une colonne sur téléphone (${cas})`);
         else {
           assert.ok(m.defilementV <= 1, `aucun défilement vertical, ${m.defilementV} px de trop (${cas})`);
-          assert.equal(m.abscisses, format === 'ipad-portrait' ? 2 : 3, `colonnes côte à côte (${cas})`);
+          assert.equal(m.abscisses, format.startsWith('ipad-portrait') ? 2 : 3, `colonnes côte à côte (${cas})`);
         }
       }
       // Caméra dans la tuile : rien avant le geste ; après « Afficher la caméra », le lecteur s’ouvre dans la tuile

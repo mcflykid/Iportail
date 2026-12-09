@@ -176,6 +176,28 @@ try {
     await attendre('!' + presence(feuille));
     await attendre(`[...document.querySelectorAll('${detail} button')].some(b => b.textContent === 'Mot de passeNon défini')`);
 
+    // Aide de la fenêtre « Adresse du service » (#870) : adresse du conteneur, origine à autoriser, clés à ressaisir.
+    for (const [largeur, hauteur] of [[390, 844], [820, 1180], [1440, 900]]) {
+      await dimensions(largeur, hauteur);
+      for (const sombre of [false, true]) {
+        await theme(sombre);
+        await attendre(`document.body.classList.contains('sombre') === ${sombre}`);
+        await bouton('Adresse du service');
+        await attendre(presence(feuille));
+        const aide = await texte(feuille + ' .ios-acces-aide');
+        assert.match(aide, /http:\/\/nom-du-conteneur:port/);
+        assert.match(aide, /QBITTORRENT_URL_ORIGINES dans iportail\.env, puis relancez Iportail/);
+        assert.match(aide, /ancienne clé ne doit pas lui être envoyée sans votre accord/);
+        assert.equal(await evaluer(`document.querySelector('${feuille} .ios-acces-aide a').rel`), 'noopener noreferrer');
+        assert.equal(await evaluer(`(() => { const f = document.querySelector('${feuille}'); return f.scrollWidth - f.clientWidth; })()`), 0, 'aucun débordement horizontal');
+        assert.equal(await evaluer(`document.activeElement === document.querySelector('${feuille} input')`), true, 'le focus est sur la saisie');
+        await capturer(`adresse-service-${largeur}-${sombre ? 'sombre' : 'clair'}`);
+        await clic(feuille + ' button[type="button"]');
+        await attendre('!' + presence(feuille));
+      }
+    }
+    await dimensions(1920, 1080);
+    await theme(false);
     await bouton('Adresse du service');
     // Quand l’adresse change, le portail fait ressaisir les secrets qui partiraient vers elle.
     const ressaisir = async () => {

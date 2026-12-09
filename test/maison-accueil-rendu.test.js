@@ -138,6 +138,19 @@ test('Maison s’ouvre sur ses tuiles, sur un écran', { skip: !chromium }, asyn
       assert.deepEqual(m.ecritures, [], `${ou} : l’ouverture n’écrit rien`);
       if (width >= 744) assert.ok(m.defilement <= 1, `${ou} : l’écran Maison défile (${m.defilement} px)`);
 
+      // Réglages sur tablette debout (#842) : la feuille entière tient, sans ligne vide sous le tarif.
+      if (width === 820) {
+        await evaluer("document.querySelector('.maison-ouvrir-reglages').click()");
+        await attendre("!!document.querySelector('.maison-feuille[open] .maison-feuille-aidot') && !document.querySelector('.maison-feuille[open] input[type=number]').disabled", 'réglages ' + ou);
+        const r = await evaluer(`(() => {
+          const corps = document.querySelector('.maison-feuille[open] .maison-feuille-corps');
+          return { defilement: corps.scrollHeight - corps.clientHeight, vide: corps.querySelector('.maison-feuille-actions').offsetHeight,
+            enregistrer: [...corps.closest('dialog').querySelectorAll('button')].filter((b) => b.checkVisibility() && b.textContent === 'Enregistrer').length };
+        })()`);
+        assert.deepEqual(r, { defilement: 0, vide: 0, enregistrer: 1 }, `${ou} : feuille de réglages`);
+        await evaluer("document.querySelector('.maison-feuille[open]').close()");
+      }
+
       if (width !== 1180 || sombre) continue;
       assert.equal(await evaluer("(() => { const p = document.querySelector('.maison-puce'); const avant = p.hidden; p.hidden = true; const vu = p.checkVisibility(); p.hidden = avant; return vu; })()"), false, 'une puce masquée disparaît');
       const suspension = "[...document.querySelectorAll('.maison-tuile')].find((b) => b.querySelector('strong').textContent === 'Suspension')";

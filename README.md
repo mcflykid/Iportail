@@ -122,7 +122,7 @@ Par sécurité, le port n’est ouvert **que sur cette machine** : un autre ordi
 
 ### 5. Entretenir
 
-- **Mettre à jour** : [sauvegardez le volume](docs/sauvegarde-volume.md), remplacez `compose.yaml` (et vos fichiers d’options) par ceux de la nouvelle version dans le même dossier, puis `docker compose up -d`.
+- **Mettre à jour** : [sauvegardez le volume](docs/sauvegarde-volume.md), remplacez `compose.yaml` (et vos fichiers d’options) par ceux de la nouvelle version dans le même dossier, puis `docker compose up -d`. Si vous gardez votre propre `compose.yaml`, reprenez au moins `user: "0:0"` et la ligne tmpfs `/run/iportail-docker:size=1m,uid=1001,gid=1002,mode=0750` de celui de la version.
 - **Arrêter** : `docker compose down` (vos données restent). N’ajoutez jamais `-v`, qui les efface.
 
 ## Options

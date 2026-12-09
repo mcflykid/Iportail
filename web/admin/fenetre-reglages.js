@@ -9,7 +9,7 @@ import { animerFermeture, choisirOuvertureApps, equiperFenetre, lireOuvertureApp
 // Fenêtre « Réglages » façon iPadOS : liste à gauche (titre, recherche, groupes, icônes colorées), détail à droite.
 // Sur petit écran (iPhone) : pile de navigation avec bouton retour. Elle pilote le même modèle que l'éditeur.
 import { el, svg } from '/app/dom.js';
-import { api, lireCsrf, setCsrf } from '/app/connexion.js';
+import { api, exigerMotDePasse, lireCsrf, masquerSiConfirme, setCsrf } from '/app/connexion.js';
 import { moduleDisponible } from '/app/modules-apps.js';
 import { cheminIconeSysteme, imageIconeApp } from '/app/icones-apps.js';
 import { contenuInformations } from '/app/informations.js';
@@ -23,6 +23,7 @@ import { entreesReglages } from '/app/entrees-reglages.js';
 import { creerCatalogue, PREFIXE_FICHE } from './catalogue-apps.js';
 import { sectionConteneurs } from './reglages-conteneurs.js';
 import { sectionApps } from './reglages-apps.js';
+import { aideAdresseService } from './aide-adresse-service.js';
 import { controleSecurite, creerEtatCompte, ouvrirNouveauxCodes, sectionCoffre } from './reglages-securite.js';
 
 const PARENTS = { motdepasse: 'securite', sessions: 'securite', informations: 'general', credits: 'general', mentions: 'general', pages: 'accueil' };
@@ -427,12 +428,13 @@ export function creerFenetre(ctx) {
         'aria-label': c.libelle + ' (à ressaisir si le serveur change)', placeholder: c.libelle }) })) : [];
     const blocCles = cles.length ? el('div', { classe: 'ios-acces-cles' },
       el('p', { classe: 'ios-pied', texte: 'Si le serveur change, ressaisissez aussi :' }), ...cles.map(({ saisie: s }) => s)) : null;
-    // Modifier ou effacer une clé demande le mot de passe administrateur (26/11/2026) ; il n'est jamais gardé.
+    // Modifier ou effacer une clé demande le mot de passe administrateur (26/11/2026, sauf fenêtre de 15 min #869) ; jamais gardé.
     const mdpAdmin = champ.secret || cles.length ? el('input', { type: 'password', autocomplete: 'current-password', maxlength: 200,
       'aria-label': 'Mot de passe administrateur', placeholder: 'Mot de passe administrateur' }) : null;
     const aide = champ.aide ? el('p', { classe: 'ios-pied', id: titre.id + '-aide', texte: champ.aide }) : null;
     if (aide) saisie.setAttribute('aria-describedby', aide.id);
-    const commandes = el('fieldset', { classe: 'ios-acces-commandes' }, aide, saisie, blocCles, mdpAdmin, erreur,
+    void masquerSiConfirme(mdpAdmin);
+    const commandes = el('fieldset', { classe: 'ios-acces-commandes' }, aide, champ.id === 'url' ? aideAdresseService({ variableOrigines: champ.variableOrigines, avecCles: cles.length > 0 }) : null, saisie, blocCles, mdpAdmin, erreur,
       el('div', { classe: 'ios-acces-boutons' }, annuler, enregistrer), effacer);
     feuille.append(titre, el('form', { onsubmit: (e) => {
       e.preventDefault();
@@ -453,17 +455,16 @@ export function creerFenetre(ctx) {
       saisie.value = '';
       for (const { saisie: s } of cles) s.value = '';
       if (mdpAdmin) { corps = { ...corps, motDePasse: mdpAdmin.value }; mdpAdmin.value = ''; }
-      const rep = await api('prive/acces/' + service, { method: 'POST', corps });
-      if (!feuille.open) return;
+      const rep = await api('prive/acces/' + service, { method: 'POST', corps }); if (!feuille.open) return;
       if (rep.ok && Array.isArray(rep.donnees?.champs)) {
         feuille.close();
         actualiser(rep.donnees.champs, champ.id);
         return;
       }
       // Le serveur dit pourquoi il refuse (format, serveur changé…) : on l'affiche au lieu d'un message vague (26/11/2026).
-      erreur.textContent = rep.statut === 429 ? 'Trop de tentatives. Réessayez dans un quart d’heure.' : rep.donnees?.erreur || 'Impossible de modifier cet accès.';
-      commandes.disabled = false;
-      saisie.focus();
+      const redemande = rep.donnees?.motDePasseRequis === true && exigerMotDePasse(mdpAdmin, mdpAdmin, false);
+      erreur.textContent = redemande ? 'Les 15 minutes sont écoulées : ressaisissez la valeur et le mot de passe administrateur.' : rep.statut === 429 ? 'Trop de tentatives. Réessayez dans un quart d’heure.' : rep.donnees?.erreur || 'Impossible de modifier cet accès.';
+      commandes.disabled = false; saisie.focus();
     }
     feuille.addEventListener('cancel', (e) => {
       e.stopPropagation();

@@ -89,8 +89,11 @@ test('route privée : écrire un accès demande une session, ne renvoie jamais l
     const c = await post('/admin/api/connexion', { utilisateur: 'proprietaire', motDePasse: MDP });
     assert.equal(c.status, 200);
     const session = { cookie: c.headers.get('set-cookie').split(';')[0], 'x-csrf': (await c.json()).csrf };
-    // Modifier une clé redemande le mot de passe administrateur (26/11/2026).
-    assert.equal((await post('/admin/api/prive/acces/sonarr', { champs: { cle: SECRET } }, session)).status, 400, 'clé sans mot de passe');
+    // Modifier une clé redemande le mot de passe administrateur (26/11/2026), hors des 15 minutes qui suivent une saisie
+    // dans la même session (#869) : une session ouverte sans saisie le demande.
+    const { jeton } = app.auth.creerSession();
+    const sansSaisie = { cookie: app.auth.nomCookie + '=' + jeton, 'x-csrf': app.auth.session({ headers: { cookie: app.auth.nomCookie + '=' + jeton } }).csrf };
+    assert.equal((await post('/admin/api/prive/acces/sonarr', { champs: { cle: SECRET } }, sansSaisie)).status, 400, 'clé sans mot de passe');
     const ok = await post('/admin/api/prive/acces/sonarr', { champs: { url: 'http://sonarr:8989', cle: SECRET }, motDePasse: MDP }, session);
     assert.equal(ok.status, 200);
     assert.ok(!(await ok.text()).includes(SECRET), 'la réponse ne contient jamais la clé');

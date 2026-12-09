@@ -1,0 +1,10 @@
+/* Aide de la fenêtre « Adresse du service » : carte claire dans la feuille, texte aligné à gauche. */
+.ios-acces-aide {
+  display: grid; gap: 10px; min-inline-size: 0; padding: 12px 14px; border-radius: var(--rayon-commande);
+  background: var(--action-carte); color: var(--action-note); text-align: start; font-size: .8125rem; line-height: 1.4;
+}
+.ios-feuille-actions .ios-acces-aide p { margin: 0; color: inherit; font-size: inherit; }
+.ios-acces-aide strong { color: var(--action-encre); }
+.ios-acces-aide code { color: var(--action-encre); font: 12px/1.4 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.ios-acces-aide a { justify-self: start; display: inline-flex; align-items: center; min-block-size: 44px; color: var(--action-accent); text-underline-offset: 3px; }
+.ios-acces-aide a:focus-visible { outline: 2px solid var(--action-accent); outline-offset: 2px; }

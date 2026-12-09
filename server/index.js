@@ -1008,7 +1008,7 @@ export function creerApplication(opts = {}) {
       return repondreJson(res, 200, {
         configure: modeLocalPermis(req) || auth.configure(), ...(choixVisiteurLocal(req) && modeLocalPermis(req) ? { repriseLocale: true } : {}), connecte: Boolean(s), csrf: s?.csrf ?? null,
         exige2fa: !ouvert && auth.exiger2fa, utilisateur: !ouvert && auth.utilisateurRequis(),
-        sansAuth: ouvert, modifiable: !sansAuth && essaiLocal(req) && auth.configure(), verrouillee: sessionReelle?.verrouillee ?? false,
+        sansAuth: ouvert, modifiable: !sansAuth && essaiLocal(req) && auth.configure(), verrouillee: sessionReelle?.verrouillee ?? false, confirmationRestanteMs: sessionReelle ? auth.confirmationRestante(sessionReelle.jeton) : 0,
         ...(sessionReelle ? { nomAdministrateur: auth.nomUtilisateur() } : {}),
       }, { 'Cache-Control': 'no-store' });
     }
@@ -1112,7 +1112,7 @@ export function creerApplication(opts = {}) {
       }
       if (ok) {
         verrouConnexion.reussite(cle);
-        const nouvelle = auth.creerSession(decrireConnexion(req, { proxyFiable, autorises }));
+        const nouvelle = auth.creerSession(decrireConnexion(req, { proxyFiable, autorises }), { motDePasseSaisi: true });
         noterConnexion('connexion', req, true, '', methode, repere);
         alerter('ok', req, methode);     // alerte de routine, selon Réglages > Notifications (inchangé)
         // Appareil ou navigateur inconnu depuis 30 jours : alerte immédiate détaillée, active par défaut (thème Sécurité).
@@ -1639,11 +1639,11 @@ export function creerApplication(opts = {}) {
         }
         const cleLimite = 'r:' + ip;
         if (!limiteurConnexion.verifier(cleLimite).ok) return repondreErreur(res, 429);
-        const ok = await surCalcul(res, () => auth.verifierMotDePasse(corps?.motDePasse));
+        const ok = await auth.confirmer(sessionReelle.jeton, corps?.motDePasse, { fenetre: action === 'revoquer', calculer: (f) => surCalcul(res, f) }); // code : à chaque fois
         if (ok === undefined || res.writableEnded) return;
         if (!ok) {
           limiteurConnexion.echec(cleLimite);
-          return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.' }, entetes);
+          return repondreJson(res, 400, { erreur: 'Mot de passe incorrect.', motDePasseRequis: true }, entetes);
         }
         if (action === 'revoquer') {
           await homekit.revoquer(nom);
@@ -1879,7 +1879,7 @@ export function creerApplication(opts = {}) {
       requeteCoffreEnCours = true;
       try {
         const c = await lireJson(req, actionCoffre === 'exporter' ? 4096 : portabiliteCoffre.LIMITE_REQUETE_COFFRE);
-        const ok = await surCalcul(res, () => auth.verifierMotDePasse(c?.motDePasse));
+        const ok = await auth.confirmer(sessionReelle.jeton, c?.motDePasse, { fenetre: false, calculer: (f) => surCalcul(res, f) }); // à chaque fois (#869)
         if (ok === undefined || res.writableEnded) return;
         if (!ok) {
           limiteurConnexion.echec(cleLimite);
@@ -1937,16 +1937,16 @@ export function creerApplication(opts = {}) {
       const lim = limiteurConnexion.verifier('k:' + ip);
       if (!lim.ok) return repondreErreur(res, 429);
       const c = await lireJson(req, accesService[1] === 'xbox' ? 20 * 1024 : 8192);
-      // Modifier ou effacer une CLÉ redemande le mot de passe (26/11/2026) ; adresses et réglages non secrets : la session suffit.
+      // Modifier ou effacer une CLÉ redemande le mot de passe (26/11/2026, fenêtre de 15 min #869) ; sinon la session suffit.
       const secrets = new Set((ACCES[accesService[1]] ?? []).filter((d) => d.secret).map((d) => d.id));
       const touches = [...Object.keys(c?.champs && typeof c.champs === 'object' ? c.champs : {}), ...(Array.isArray(c?.supprimer) ? c.supprimer : [])];
       if (!sessionReelle && accesService[1] === 'freebox' && ACCES.freebox.some(d => d.cablage && touches.includes(d.id))) {
         return repondreErreur(res, 401);
       }
       if (!sansAuth && auth.configure() && touches.some((id) => secrets.has(id))) {
-        const ok = await surCalcul(res, () => auth.verifierMotDePasse(c?.motDePasse));
+        const ok = await auth.confirmer(sessionReelle?.jeton, c?.motDePasse, { calculer: (f) => surCalcul(res, f) });
         if (ok === undefined || res.writableEnded) return;
-        if (!ok) { limiteurConnexion.echec('k:' + ip); return repondreJson(res, 400, { erreur: 'Mot de passe administrateur incorrect.' }); }
+        if (!ok) { limiteurConnexion.echec('k:' + ip); return repondreJson(res, 400, { erreur: 'Mot de passe administrateur incorrect.', motDePasseRequis: true }); }
       }
       try {
         const champs = acces.ecrire(accesService[1], c?.champs && typeof c.champs === 'object' && !Array.isArray(c.champs) ? c.champs : {}, c?.supprimer);

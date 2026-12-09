@@ -30,7 +30,18 @@ const MANQUES_RAID = {
   aucune: 'Aucune grappe RAID logicielle (Linux md) sur ce serveur.',
   'non-lu': 'L’état du RAID n’est pas lisible. Vérifiez que l’option « mesures de l’hôte » (IPORTAIL_MESURES_HOTE=1) est activée : elle monte le dossier /sys/block du serveur.',
 };
-export const AIDE_VOLUMES = 'Aucun volume à mesurer : aucun dossier du serveur n’est monté sous /lecture/supervision/volumes/ (systeme, data ou home). Voir « Mesurer l’espace des volumes » dans le guide d’installation.';
+// Aide pas à pas de la carte Stockage vide (texte seulement : le rendu est dans serveur-aide-volumes.js).
+export const AIDE_VOLUMES = Object.freeze({
+  titre: 'Aucun volume n’est encore mesuré.',
+  etapes: Object.freeze([
+    'Sur chaque disque à suivre, créez un dossier vide (par exemple /srv/donnees/iportail-mesure).',
+    'Dans le compose, sous portail › volumes, ajoutez une ligne par volume : ce dossier, monté en lecture seule (:ro) sous /lecture/supervision/volumes/ suivi de systeme, data ou home.',
+    'Relancez avec « docker compose up -d » : le volume apparaît ici en quelques secondes.',
+  ]),
+  exemple: 'services:\n  portail:\n    volumes:\n      - /srv/donnees/iportail-mesure:/lecture/supervision/volumes/data:ro',
+  pourquoi: ['Pourquoi un dossier vide ?', 'Iportail mesure l’espace du disque qui contient ce dossier, sans voir vos fichiers.'],
+  guide: 'https://github.com/mcflykid/Iportail/blob/main/docs/debutant.md#mesurer-lespace-dun-volume',
+});
 
 function mesure(liste, libelle) {
   const m = (Array.isArray(liste) ? liste : []).find((x) => x?.libelle === libelle);
@@ -104,7 +115,7 @@ export function sante(s) {
 export function rubriques(s, avecSmart = false) {
   const r = [{ id: 'apercu', libelle: 'Aperçu' }];
   if (s.cpu !== null || s.ram !== null || s.charge !== null || s.reception !== null || s.emission !== null) r.push({ id: 'activite', libelle: 'Activité' });
-  if (avecSmart || s.volumes.length || s.disques.length || s.raid || s.configuration !== null) r.push({ id: 'stockage', libelle: 'Stockage' });
+  if (avecSmart || s.volumesManquent || s.volumes.length || s.disques.length || s.raid || s.configuration !== null) r.push({ id: 'stockage', libelle: 'Stockage' });
   if (!s.demo || s.ventilation.length || s.temperature.valeur !== null || s.enService !== null) r.push({ id: 'materiel', libelle: 'Matériel' });
   return r;
 }

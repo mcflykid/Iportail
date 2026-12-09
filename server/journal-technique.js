@@ -119,6 +119,7 @@ const EVENEMENTS = Object.freeze({
   docker_amont_injoignable: ['AVERTISSEMENT', 'docker', 'Proxy de socket amont injoignable : vérifiez son nom, son port et le réseau partagé avec Iportail. Docker indisponible en attendant.'],
   docker_amont_invalide: ['AVERTISSEMENT', 'docker', 'IPORTAIL_DOCKER_AMONT invalide : forme attendue tcp://nom-du-service:2375, sans chemin ni identifiant. Lecture de Docker désactivée.'],
   docker_amont_sans_root: ['AVERTISSEMENT', 'docker', 'IPORTAIL_DOCKER_AMONT renseigné, mais le conteneur ne démarre pas en root : lecture de Docker désactivée. Reprenez user "0:0" et cap_add SETUID et SETGID du compose.yaml de la version.'],
+  docker_dossier_socket_absent: ['AVERTISSEMENT', 'docker', 'Le dossier /run/iportail-docker n’est pas inscriptible par le lecteur de Docker : lecture de Docker désactivée. Ajoutez sous tmpfs la ligne « /run/iportail-docker:size=1m,uid=1001,gid=1002,mode=0750 » du compose.yaml de la version.'],
   docker_amont_socket_montee: ['AVERTISSEMENT', 'docker', 'Proxy de socket amont configuré, mais la socket du moteur est encore montée : elle n’est pas utilisée. Retirez son montage (option compose.docker-amont.yaml).'],
   smart_active: ['INFO', 'supervision', 'Santé SMART active : le superviseur lit les disques partagés en lecture seule, toutes les 30 minutes.'],
   smart_sans_root: ['AVERTISSEMENT', 'supervision', 'IPORTAIL_SMART=1, mais le conteneur ne démarre pas en root : santé SMART désactivée.'],

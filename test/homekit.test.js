@@ -317,9 +317,14 @@ test('routes Apple Maison : vraie session, origine exacte, CSRF et mot de passe 
   assert.equal(code.statut, 200);
   assert.equal(JSON.parse(code.texte).code, '518-08-582');
   assert.equal(code.entetes['Cache-Control'], 'no-store');
-  assert.equal((await requete(app.admin, '/chambre/revoquer', { ...alice, corps: {} })).statut, 400);
-  assert.equal((await requete(app.admin, '/chambre/revoquer', { ...alice, corps: { motDePasse: 'mdp-fictif' } })).statut, 200);
-  assert.deepEqual(appels, [['activer', 'chambre', true], ['appairer', 'chambre'], ['revoquer', 'chambre']]);
+  // #869 : la révocation suit la fenêtre de 15 minutes ouverte par la saisie d’alice, pas d’une autre session ;
+  // le code d’appairage exige le mot de passe à chaque fois.
+  const bob = session(app);
+  assert.equal((await requete(app.admin, '/chambre/revoquer', { ...bob, corps: {} })).statut, 400);
+  assert.equal((await requete(app.admin, '/chambre/appairer', { ...alice, corps: {} })).statut, 400, 'code sans mot de passe');
+  assert.equal((await requete(app.admin, '/chambre/revoquer', { ...alice, corps: {} })).statut, 200);
+  assert.equal((await requete(app.admin, '/chambre/revoquer', { ...bob, corps: { motDePasse: 'mdp-fictif' } })).statut, 200);
+  assert.deepEqual(appels, [['activer', 'chambre', true], ['appairer', 'chambre'], ['revoquer', 'chambre'], ['revoquer', 'chambre']]);
   assert.ok(messages.every((m) => !m.includes('518') && !m.includes('mdp-fictif')));
 });
 

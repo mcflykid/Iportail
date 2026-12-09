@@ -7,7 +7,8 @@ import { bandeau, carte, creerHistorique, creerOnglets, disques, feuilleMachine,
 import { creerVueCapteurs } from './serveur-capteurs.js';
 import { ficheSmart } from './serveur-smart.js';
 import { ETAT_SMART, TON_SMART, age, causesSmart, lireSmart, phraseSmart, resume } from './smart-modele.js';
-import { AIDE_VOLUMES, SEUILS_JAUGE, activite, degres, lireServeur, octets, pct, rubriques, sante } from './serveur-modele.js';
+import { aideVolumes } from './serveur-aide-volumes.js';
+import { SEUILS_JAUGE, activite, degres, lireServeur, octets, pct, rubriques, sante } from './serveur-modele.js';
 
 const HEURE = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Paris' });
 const JOUR = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
@@ -92,7 +93,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     ? el('div', { classe: 'vm-volumes' }, s.volumes.map((v) => volume({ nom: v.nom, part: v.occupation === null ? null : v.occupation / 100,
       occupation: pct(v.occupation) ?? 'Occupation inconnue', seuils: SEUILS_VOLUMES,
       detail: v.total !== null ? (octets(v.utilise) ?? '—') + ' utilisés sur ' + octets(v.total) : 'Capacité non remontée' })))
-    : vide(s.volumesManquent ? AIDE_VOLUMES : 'Aucun volume remonté par le serveur.');
+    : (s.volumesManquent ? aideVolumes() : vide('Aucun volume remonté par le serveur.'));
   const raid = (s) => s.raidManque ? vide(s.raidManque) : !s.raid ? vide('État RAID non remonté.')
     : lignes(ligne('Grappe RAID', point(s.raid.etat, s.raid.libelle ?? TONS[s.raid.etat]),
       s.reconstruction !== null ? 'Reconstruction : ' + pct(s.reconstruction) : null));

@@ -69,7 +69,7 @@ docker compose up -d
 
 Depuis un clone du dépôt, [`deploiement/developpement/image.yaml`](../deploiement/developpement/image.yaml) démarre une autre image, privée ou locale : renseignez `IPORTAIL_IMAGE` et ajoutez `-f compose.yaml -f deploiement/developpement/image.yaml` aux commandes Compose.
 
-Pour autoriser des origines d’intégration sur cette instance, créez un fichier facultatif `iportail.env` à côté du Compose. Par exemple, `QBITTORRENT_URL_ORIGINES=https://qbittorrent.example.test` autorise cette adresse. Importez ensuite les accès dans le coffre. Gardez ce fichier dans le dossier privé de l’installation.
+Pour autoriser des origines d’intégration sur cette instance (le [guide pas à pas](debutant.md#donner-ladresse-dun-service) l’explique avec des exemples), créez un fichier facultatif `iportail.env` à côté du Compose. Par exemple, `QBITTORRENT_URL_ORIGINES=https://qbittorrent.example.test` autorise cette adresse. Importez ensuite les accès dans le coffre. Gardez ce fichier dans le dossier privé de l’installation.
 
 ### Installer avec un domaine HTTPS
 
@@ -162,6 +162,7 @@ Pour un outil de collecte, `IPORTAIL_LOG_FORMAT=json` écrit à la place un obje
 | `erreur_inattendue` | Le portail s’est arrêté sur une erreur non prévue et Docker le relance. `details` donne le type et les codes. Relancez avec `IPORTAIL_LOG_DETAIL=1` pour obtenir aussi les messages expurgés de l’erreur et de ses causes (`details.messages`) et les lignes de code concernées (`details.pile`), puis joignez ces lignes au ticket. |
 | `docker_proxy_indisponible` | Vérifiez le montage de la socket Docker et les droits du dossier de la socket filtrée (`/run/iportail-docker`). |
 | `docker_lecture_sans_root` | Le conteneur tourne sous un compte fixe : reprenez `user: "0:0"` et `cap_add` du `compose.yaml` de la version. |
+| `docker_dossier_socket_absent` | Le compose date d’avant le lecteur de Docker interne : ajoutez sous `tmpfs` la ligne `/run/iportail-docker:size=1m,uid=1001,gid=1002,mode=0750` (avec `user: "0:0"`) du `compose.yaml` de la version. |
 | `docker_socket_groupe_refuse` | La socket appartient au compte ou au groupe du portail : rendez-lui son groupe habituel (`chgrp docker /var/run/docker.sock`). |
 | `docker_amont_actif`, `docker_amont_permissif`, `docker_amont_refuse`, `docker_amont_injoignable`, `docker_amont_invalide`, `docker_amont_sans_root`, `docker_amont_socket_montee` | Lecture de Docker par un socket-proxy existant : voir [Brancher Iportail sur un socket-proxy existant](#brancher-iportail-sur-un-socket-proxy-existant-installations-de-type-deployrr). |
 | `identite_refusee` | Ajoutez `cap_add: [SETUID, SETGID]`, ou lancez le conteneur en `user: "1000:1000"` (sans lecture de Docker). |
@@ -367,7 +368,7 @@ Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans 
 
 ### Mesurer l’espace des volumes
 
-Iportail ne mesure que les volumes que vous lui montrez. Sur chaque volume à suivre, créez un **dossier vide** (le portail n’a ainsi accès à aucun de vos fichiers), puis ajoutez un fichier `compose.volumes.yaml` à côté de `compose.yaml` :
+Iportail ne mesure que les volumes que vous lui montrez. Sur chaque volume à suivre, créez un **dossier vide** : le portail mesure l’espace du disque qui le contient sans voir vos fichiers. La version [pas à pas pour débutants](debutant.md#mesurer-lespace-dun-volume) détaille chaque commande. Ajoutez un fichier `compose.volumes.yaml` à côté de `compose.yaml` :
 
 ```yaml
 services:

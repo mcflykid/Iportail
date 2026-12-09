@@ -31,7 +31,9 @@ test('la feuille utilise le contrat des accès pour enregistrer et effacer un ch
 
 test('voir les clés : session suffit ; modifier une clé : mot de passe redemandé (26/11/2026)', async () => {
   const serveur = await import('node:fs').then((fs) => fs.readFileSync(new URL('../server/index.js', import.meta.url), 'utf8'));
-  assert.match(serveur, /touches\.some\(\(id\) => secrets\.has\(id\)\)\)[\s\S]{0,120}auth\.verifierMotDePasse\(c\?\.motDePasse\)/);
+  // #869 : la confirmation passe par auth.confirmer (fenêtre de 15 minutes de la session réelle, testée dans
+  // confirmation-15-minutes.test.js) ; sans fenêtre, le mot de passe est vérifié.
+  assert.match(serveur, /touches\.some\(\(id\) => secrets\.has\(id\)\)\)[\s\S]{0,120}auth\.confirmer\(sessionReelle\?\.jeton, c\?\.motDePasse/);
   assert.match(reglages, /api\('prive\/acces\/' \+ service \+ '\/reveler', \{ method: 'POST', corps: \{\} \}\)/);
   assert.match(reglages, /if \(reveler\) masquer\(\)/);
 });

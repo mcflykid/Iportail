@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { identitePortail, identiteProxy, prendreIdentite, SOCKET_FILTREE, SOCKET_MOTEUR } from '../server/identite.js';
-import { EVENEMENT_PLAN, delaiRelance, planifierDocker, superviser } from '../server/superviseur.js';
+import { construction } from '../server/docker-proxy.js';
+import { EVENEMENT_PLAN, delaiRelance, exigerDossierSocket, planifierDocker, superviser } from '../server/superviseur.js';
+import { creerJournalDemarrage } from '../server/journal-technique.js';
 
 // Processus fictif : reproduit le noyau, qui retire les capacités dès que root quitte ses trois identifiants.
 function processusFictif({ uid = 0, garderRoot = false, sansCapacites = false } = {}) {
@@ -74,7 +76,7 @@ test('la lecture de Docker reste facultative et compatible avec les anciennes co
   assert.equal(planifierDocker({ env: {}, uid: 1000, lireMontages: montages(false) }).motif, 'absente');
 });
 
-function scene(plan) {
+function scene(plan, env = { PATH: '/bin', SECRET_FICTIF: 'x' }) {
   const lances = [], minuteurs = [], sorties = [], signaux = new EventEmitter(), journal = [];
   let instant = 0;
   const lancer = (executable, args, options) => {
@@ -82,7 +84,7 @@ function scene(plan) {
     lances.push(enfant);
     return enfant;
   };
-  const superviseur = superviser({ plan, env: { PATH: '/bin', SECRET_FICTIF: 'x' }, lancer, signaux,
+  const superviseur = superviser({ plan, env, lancer, signaux,
     journal: { evenement: (id) => journal.push(id) }, sortir: (code) => sorties.push(code), executable: 'node',
     minuteur: (f, ms) => { const m = { f, ms }; minuteurs.push(m); return m; }, annuler: (m) => { m.annule = true; },
     maintenant: () => instant });
@@ -144,6 +146,50 @@ test('le superviseur transmet l’amont au seul proxy interne, sans la socket du
   assert.equal(portail.options.env.DOCKER_SOCKET, SOCKET_FILTREE);
   // Mode socket du moteur : le proxy ne reçoit pas d’amont.
   assert.equal(scene(planActif).lances[0].options.env.DOCKER_AMONT, undefined);
+});
+
+// #868 : sans la révision de l’image, le relais interne annonçait la version du paquet et le portail le croyait
+// resté sur une autre image (« Relais de lecture Docker à mettre à jour »).
+test('le relais interne reçoit la révision de l’image et annonce la même construction que le portail', () => {
+  const env = { PATH: '/bin', SECRET_FICTIF: 'x', IPORTAIL_REVISION: '0123456789abcdef0123456789abcdef01234567' };
+  for (const plan of [planActif, { motif: 'amont', proxy: identiteProxy(null), amont: 'tcp://socket-proxy-fictif:2375' }]) {
+    const [proxy, portail] = scene(plan, env).lances;
+    assert.equal(proxy.options.env.IPORTAIL_REVISION, env.IPORTAIL_REVISION);
+    assert.equal(construction(proxy.options.env), construction(portail.options.env));
+    assert.equal(proxy.options.env.SECRET_FICTIF, undefined);
+  }
+});
+
+// #866 : sans le tmpfs /run/iportail-docker (ancien compose, image en lecture seule), le relais ne pouvait pas créer sa
+// socket ; le journal répétait un message vague et la santé passait à « unhealthy ».
+test('dossier de la socket filtrée inutilisable : lecture de Docker désactivée, avec la ligne tmpfs à reprendre', () => {
+  const montages = (...lignes) => () => lignes.join('\n');
+  const racine = (options) => `20 1 0:30 / / ${options} - overlay overlay ${options}`;
+  const tmpfs = '30 20 0:40 / /run/iportail-docker rw,nosuid,nodev - tmpfs tmpfs rw,size=1024k,mode=750,uid=1001,gid=1002';
+  const dossier = (uid = 1001, mode = 0o40750) => () => ({ isDirectory: () => true, uid, mode });
+  const absent = () => { throw Object.assign(new Error('absent'), { code: 'ENOENT' }); };
+  const amont = { motif: 'amont', proxy: identiteProxy(null), amont: 'tcp://socket-proxy-fictif:2375' };
+  for (const plan of [planActif, amont]) {
+    // Compose de la version : tmpfs monté, ou image modifiable (dossier de l’image, compte 1001).
+    assert.equal(exigerDossierSocket(plan, { lire: dossier(), lireMontages: montages(racine('ro'), tmpfs) }), plan);
+    assert.equal(exigerDossierSocket(plan, { lire: dossier(), lireMontages: montages(racine('rw,relatime')) }), plan);
+    // Ancien compose : image en lecture seule sans tmpfs, dossier absent, ou qui n’appartient pas au relais.
+    for (const [lire, lireMontages] of [[dossier(), montages(racine('ro,relatime'))], [absent, montages(racine('rw'))],
+      [dossier(0), montages(racine('rw'), tmpfs)], [dossier(1001, 0o40550), montages(racine('rw'), tmpfs)],
+      [() => ({ isDirectory: () => false, uid: 1001, mode: 0o100750 }), montages(racine('rw'))]]) {
+      assert.deepEqual(exigerDossierSocket(plan, { lire, lireMontages }), { motif: 'dossier_socket_absent', proxy: null });
+    }
+  }
+  // Sans relais prévu, rien n’est vérifié.
+  const sansProxy = { motif: 'absente', proxy: null };
+  assert.equal(exigerDossierSocket(sansProxy, { lire: absent, lireMontages: montages() }), sansProxy);
+  const lignes = [];
+  creerJournalDemarrage({ IPORTAIL_LOG_FORMAT: 'json' }, (ligne) => lignes.push(JSON.parse(ligne)), { version: '1.0.0' })
+    .evenement(EVENEMENT_PLAN.dossier_socket_absent);
+  assert.equal(lignes[0]?.id, 'docker_dossier_socket_absent');
+  assert.equal(lignes[0].niveau, 'AVERTISSEMENT');
+  assert.match(lignes[0].message, /tmpfs/);
+  assert.match(lignes[0].message, /\/run\/iportail-docker:size=1m,uid=1001,gid=1002,mode=0750/);
 });
 
 test('un proxy qui tombe est relancé avec une attente croissante et plafonnée', () => {
