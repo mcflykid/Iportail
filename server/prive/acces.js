@@ -160,6 +160,7 @@ export function creerAcces({ coffre, env = process.env }) {
       ...(c.longueurMax ? { longueurMax: c.longueurMax } : {}),
       ...(c.revelable === false ? { revelable: false } : {}),
       ...(c.aide ? { aide: c.aide } : {}),
+      ...(c.id === 'url' ? { variableOrigines: c.variable + '_ORIGINES' } : {}),
       etat: dansCoffre ? 'coffre' : serveur ? 'serveur' : 'absent',
       ...(c.secret ? {} : { valeur: (c.coffreSeulement ? coffre.lire(c.variable) : environnement[c.variable]) ?? c.defaut ?? '' }),
     };
@@ -262,12 +263,12 @@ export function creerAcces({ coffre, env = process.env }) {
       const final = new Map(entrees);                              // dernière valeur de chaque variable (une suppression l'emporte)
       const nouvelle = defUrl && final.get(defUrl.variable);
       if (nouvelle) {
-        if (!origineAutorisee(env, defUrl.variable, nouvelle, undefined, coffre.origineImportee?.(defUrl.variable))) throw refus('Origine non autorisée pour ce service par le serveur.');
+        if (!origineAutorisee(env, defUrl.variable, nouvelle, undefined, coffre.origineImportee?.(defUrl.variable))) throw refus('Adresse non autorisée par le serveur. Ajoutez « ' + (origineService(nouvelle) ?? 'protocole://hôte:port') + ' » à ' + defUrl.variable + '_ORIGINES dans iportail.env, puis relancez Iportail.');
         const ancienne = coffre.lire(defUrl.variable) ?? env[defUrl.variable];
         if (!ancienne || origine(ancienne) !== origine(nouvelle)) {
           for (const d of secretsLies(defs)) {
             if (secretPresent(d.variable) && !final.get(d.variable)) {
-              throw refus('Saisissez de nouveau « ' + d.libelle + ' » lorsque l’adresse du service change.');
+              throw refus('Saisissez de nouveau « ' + d.libelle + ' » : l’adresse change de serveur, et l’ancienne clé ne doit pas lui être envoyée sans votre accord.');
             }
           }
           for (const variable of SECRETS_LIES_HORS_FORMULAIRE[service] ?? []) {

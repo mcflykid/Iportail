@@ -23,6 +23,7 @@ import { entreesReglages } from '/app/entrees-reglages.js';
 import { creerCatalogue, PREFIXE_FICHE } from './catalogue-apps.js';
 import { sectionConteneurs } from './reglages-conteneurs.js';
 import { sectionApps } from './reglages-apps.js';
+import { aideAdresseService } from './aide-adresse-service.js';
 import { controleSecurite, creerEtatCompte, ouvrirNouveauxCodes, sectionCoffre } from './reglages-securite.js';
 
 const PARENTS = { motdepasse: 'securite', sessions: 'securite', informations: 'general', credits: 'general', mentions: 'general', pages: 'accueil' };
@@ -432,7 +433,7 @@ export function creerFenetre(ctx) {
       'aria-label': 'Mot de passe administrateur', placeholder: 'Mot de passe administrateur' }) : null;
     const aide = champ.aide ? el('p', { classe: 'ios-pied', id: titre.id + '-aide', texte: champ.aide }) : null;
     if (aide) saisie.setAttribute('aria-describedby', aide.id);
-    const commandes = el('fieldset', { classe: 'ios-acces-commandes' }, aide, saisie, blocCles, mdpAdmin, erreur,
+    const commandes = el('fieldset', { classe: 'ios-acces-commandes' }, aide, champ.id === 'url' ? aideAdresseService({ variableOrigines: champ.variableOrigines, avecCles: cles.length > 0 }) : null, saisie, blocCles, mdpAdmin, erreur,
       el('div', { classe: 'ios-acces-boutons' }, annuler, enregistrer), effacer);
     feuille.append(titre, el('form', { onsubmit: (e) => {
       e.preventDefault();
