@@ -66,7 +66,7 @@ export function pageAccueil(m, c) {
       : el('span', { classe: 'cs-ligne-prog' }, barre(jeu.progression, jeu.titre), el('small', { texte: jeu.legende ?? jeu.progression + ' %' }))];
   const affiche = jeu ? ouvreur('affiche', 'cs-affiche', () => c.ficheJeu(jeu), ...contenu) : el('div', { classe: 'cs-affiche' }, ...contenu);
   const autres = m.jeux.filter((_, i) => i !== rang).slice(0, 6);
-  const derniers = m.faits.slice(0, 3);
+  const derniers = m.faits.slice(0, 6);   // ceux qui débordent sont retirés après le rendu (ajusterDerniers)
   const toutVoir = (onglet, texte) => el('button', { type: 'button', classe: 'cs-tout', 'data-cle': 'tout-' + onglet, texte, onclick: () => c.choisir(onglet) });
   return el('div', { classe: 'cs-duo cs-accueil' },
     el('div', { classe: 'cs-gauche' }, affiche,
@@ -78,6 +78,18 @@ export function pageAccueil(m, c) {
         el('div', { classe: 'cs-tuiles' }, autres.map((j, i) => tuile('a' + (i + (rang === 0 ? 1 : 0)), j, c.ficheJeu)))) : null,
       derniers.length ? carte('cs-derniers', null, el('header', {}, el('h2', { texte: c.motDerniers }), toutVoir('faits', 'Tout voir')),
         el('div', { classe: 'cs-faits' }, derniers.map((f, i) => fait('d' + i, f, c.ficheFait, m.faitsLarges)))) : null));
+}
+
+// « Derniers succès » après le rendu : en deux colonnes la carte remplit la hauteur restante, et les lignes qui débordent
+// sortent du DOM (jamais seulement masquées : le focus clavier ne doit pas atteindre une ligne invisible).
+// Sur une colonne (téléphone, iPad en portrait), trois au plus, comme avant.
+export function ajusterDerniers(corps) {
+  const carte = corps.querySelector('.cs-derniers'), liste = carte?.querySelector('.cs-faits');
+  if (!liste) return;
+  const uneColonne = getComputedStyle(carte.parentElement).display !== 'flex';
+  while (uneColonne ? liste.childElementCount > 3 : liste.childElementCount > 1 && carte.scrollHeight - carte.clientHeight > 1) {
+    liste.lastElementChild.remove();
+  }
 }
 
 // Jeux : filtre, grille paginée qui tient sur l’écran (iPad et bureau), liste complète sur téléphone.

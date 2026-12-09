@@ -17,7 +17,8 @@ const SCENARIOS = {
     ['Platine', 2], ['Or', 184], ['Argent', 537], ['Bronze', 2320], ['Total', 3043], ['PS Plus', 'Actif'], ['En cours', 'Jeu <b>fictif</b>'],
     ['Dern. conn', '2026-11-24T17:30:00Z'],
     ['Jeux récents', [{ titre: 'Circuit nocturne', minutes: 1230, progression: 42, date: '2026-01-01T00:30:00Z' }, { titre: 'Les Phares de Brume', minutes: 95, progression: 71 }]],
-    ['Réalisations récentes', [{ titre: 'Premier podium', date: '2026-11-24T17:20:00Z' }]]]) } },
+    ['Réalisations récentes', ['Premier podium', 'Un tour complet sans aucune sortie de route', 'Cartographe', 'Veilleur de nuit', 'Mécanique parfaite', 'Collectionneur']
+      .map((titre, i) => ({ titre, date: `2026-11-${24 - i}T17:20:00Z` }))]]) } },
   contradictoire: { statut: 200, corps: { demo: false, pseudo: 'PortailDemo', valeurs: v([['Niveau', 12], ['Statut', 'Hors ligne'],
     ['Présence compte', 'Hors ligne'], ['Statut console', 'En ligne'], ['Plateforme', 'PS5'], ['Accès présence', 'Accessible']]) } },
   demo: { statut: 200, corps: { demo: true, valeurs: v([['Niveau', 309], ['Statut', 'En ligne'], ['En cours', 'Course de démonstration'], ['Pseudo', 'Joueur de démo']]) } },
@@ -114,6 +115,18 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
     assert.match(await texte(), /Jeu <b>fictif<\/b>/, 'le titre reste du texte');
     await sansDefilement('accueil bureau');
     await capture('accueil-clair-bureau');
+    // « Derniers succès » remplit la colonne droite : lignes entières, une ligne « date · points », rien d’invisible.
+    const derniers = await evaluer(`(() => {
+      const bas = (n) => n.getBoundingClientRect().bottom;
+      const carte = document.querySelector('.ps-fenetre .cs-derniers'), gauche = document.querySelector('.ps-fenetre .cs-gauche');
+      const lignes = [...carte.querySelectorAll('.cs-fait')];
+      return { ecart: Math.abs(bas(carte) - bas(gauche.lastElementChild)), nombre: lignes.length,
+        debordent: lignes.filter((l) => bas(l) > bas(carte) + .5).length,
+        surDeuxLignes: [...carte.querySelectorAll('small')].filter((s) => s.offsetHeight > 1.5 * parseFloat(getComputedStyle(s).fontSize) * 1.25).length };
+    })()`);
+    assert.ok(derniers.ecart <= 2, 'bas de la carte aligné sur la colonne gauche : ' + JSON.stringify(derniers));
+    assert.ok(derniers.nombre >= 1 && derniers.nombre <= 6, JSON.stringify(derniers));
+    assert.deepEqual([derniers.debordent, derniers.surDeuxLignes], [0, 0], 'aucune ligne coupée ni repliée');
     // La fiche s’ouvre, se termine et rend le focus à son bouton.
     await evaluer('document.querySelector(".ps-fenetre .cs-tuile").click()');
     assert.match(await evaluer(fiche + '.textContent'), /Temps de jeu/);
