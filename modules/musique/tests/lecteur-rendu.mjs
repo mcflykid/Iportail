@@ -146,7 +146,7 @@ try {
             await photo('2-album');
 
             // 3. Lecture : piste active, progression, pause, reprise.
-            const premier = fenetre.locator('[data-titre="301"]');
+            const premier = fenetre.locator('.mus-titres [data-titre="301"]');
             if (ecran.toucher) await activer(premier);
             else { await titres.first().focus(); await page.keyboard.press('Enter'); }
             // Le lecteur vit au niveau de la page (hors de la fenêtre) : la musique continue quand l’app est fermée.
@@ -178,13 +178,13 @@ try {
               await page.keyboard.press('Space');
               await expect(bouton).toHaveAccessibleName('Lecture');
               await fenetre.getByRole('button', { name: 'Titre suivant' }).press('Enter');
-              await expect(fenetre.locator('[data-titre="302"]')).toHaveAttribute('aria-current', 'true');
+              await expect(fenetre.locator('.mus-titres [data-titre="302"]')).toHaveAttribute('aria-current', 'true');
             }
 
             // 4. Interruption : le flux tombe, « Reprendre la lecture » relance au même endroit.
             const flux = '**/admin/api/prive/musique/titres/303/flux';
             await page.route(flux, (route) => route.abort('connectionreset'));
-            await activer(fenetre.locator('[data-titre="303"]'));
+            await activer(fenetre.locator('.mus-titres [data-titre="303"]'));
             const reprendre = fenetre.getByRole('button', { name: 'Reprendre la lecture' });
             await expect(reprendre).toBeVisible({ timeout: 15_000 });
             await expect(fenetre.locator('.mus-alerte')).toHaveText(/^Lecture interrompue/);
@@ -193,14 +193,80 @@ try {
             await activer(reprendre);
             await expect(reprendre).toBeHidden();
             await expect.poll(() => audio.evaluate((a) => !a.paused && a.currentTime > 0.3), { timeout: 15_000 }).toBe(true);
-            await expect(fenetre.locator('[data-titre="303"]')).toHaveAttribute('aria-current', 'true');
+            await expect(fenetre.locator('.mus-titres [data-titre="303"]')).toHaveAttribute('aria-current', 'true');
 
             // 5. Compact : retour nommé vers les artistes, focus rendu à l’artiste choisi.
             if (ecran.nom === 'telephone') {
-              await activer(fenetre.getByRole('button', { name: 'Artistes', exact: true }));
+              await activer(fenetre.locator('.mus-retour'));
               await expect(artiste).toBeVisible();
               await expect(fenetre.locator('.mus-lecteur')).toBeVisible();
             }
+
+            // 5 bis. Aléatoire et répétition dans le lecteur : état annoncé, le titre joué continue (#887).
+            const joue = await audio.evaluate((a) => a.currentSrc);
+            const melange = fenetre.getByRole('button', { name: 'Lecture aléatoire' });
+            if (ecran.toucher) await activer(melange); else await melange.press('Enter');
+            await expect(melange).toHaveAttribute('aria-pressed', 'true');
+            assert.equal(await audio.evaluate((a) => a.currentSrc), joue, `${etiquette} : l’aléatoire ne coupe pas le titre`);
+            await activer(fenetre.getByRole('button', { name: 'Répétition désactivée' }));
+            await activer(fenetre.getByRole('button', { name: 'Répéter tout' }));
+            await expect(fenetre.getByRole('button', { name: 'Répéter ce titre' })).toHaveAttribute('aria-pressed', 'true');
+            await photo('4b-modes');
+            await activer(fenetre.getByRole('button', { name: 'Répéter ce titre' }));
+            await activer(melange);
+            await expect(melange).toHaveAttribute('aria-pressed', 'false');
+            // Album : « Aléatoire » puis « Lecture » dans l’ordre.
+            if (ecran.nom === 'telephone') await activer(artiste);
+            await activer(fenetre.getByRole('button', { name: 'Lire l’album en aléatoire' }));
+            await expect(melange).toHaveAttribute('aria-pressed', 'true');
+            await activer(fenetre.getByRole('button', { name: 'Lire l’album', exact: true }));
+            await expect(melange).toHaveAttribute('aria-pressed', 'false');
+            await expect(premier).toHaveAttribute('aria-current', 'true');
+            if (ecran.nom === 'telephone') await activer(fenetre.locator('.mus-retour'));
+
+            // 5 ter. Vue Titres : toute la bibliothèque, recherche, tri, « Tout lire », « Aléatoire ».
+            const segmentTitres = fenetre.getByRole('button', { name: 'Titres', exact: true });
+            if (ecran.toucher) await activer(segmentTitres); else await segmentTitres.press('Enter');
+            const rangees = fenetre.locator('.mus-rangee');
+            await expect(rangees).toHaveCount(6);
+            await expect(fenetre.locator('.mus-compte')).toHaveText('6 titres');
+            await expect(fenetre.locator('.mus-laterale')).toBeHidden();
+            // Les pochettes arrivent vraiment : lignes de la liste et lecteur.
+            await expect(fenetre.locator('.mus-rangee img').first()).toHaveJSProperty('naturalWidth', 64);
+            await expect(fenetre.locator('.mus-lecteur img')).toHaveJSProperty('naturalWidth', 64);
+            await photo('5-titres');
+            const chercher = fenetre.getByRole('searchbox', { name: 'Rechercher un titre' });
+            await chercher.fill('echo');
+            await expect(rangees).toHaveCount(1);
+            await expect(rangees.first()).toContainText('Écho fictif');
+            await chercher.fill('introuvable');
+            await expect(fenetre.getByText('Aucun titre ne correspond. Essayez un autre mot.')).toBeVisible();
+            await chercher.fill('');
+            await expect(rangees).toHaveCount(6);
+            const tri = fenetre.getByRole('combobox', { name: 'Trier les titres par' });
+            await tri.selectOption('ajout');
+            await expect(rangees.first()).toContainText('Piste réservée');
+            await tri.selectOption('nom');
+            await expect(rangees.first()).toContainText('Coda imaginaire');
+            const dernier = fenetre.locator('.mus-rangee[data-titre="302"]');
+            if (ecran.toucher) await activer(dernier); else { await dernier.focus(); await page.keyboard.press('Enter'); }
+            await expect(dernier).toHaveAttribute('aria-current', 'true');
+            await expect(fenetre.locator('.mus-lecteur-titre')).toHaveText('Écho fictif');
+            await activer(fenetre.getByRole('button', { name: 'Tout lire' }));
+            await expect(fenetre.locator('.mus-rangee[data-titre="305"]')).toHaveAttribute('aria-current', 'true');
+            await activer(fenetre.locator('.mus-vue-titres').getByRole('button', { name: 'Aléatoire' }));
+            await expect(melange).toHaveAttribute('aria-pressed', 'true');
+            await expect.poll(() => audio.evaluate((a) => !a.paused)).toBe(true);
+            // Après un nouveau tri (lignes reconstruites), toutes les pochettes arrivent aussi.
+            await expect.poll(() => fenetre.locator('.mus-rangee img').evaluateAll((images) => images.filter((i) => i.naturalWidth === 64).length)).toBe(6);
+            await photo('6-titres-aleatoire');
+            if (ecran.toucher) assert.deepEqual(await petites(fenetre), [], `${etiquette} : cibles tactiles de la vue Titres`);
+            const debordeTitres = await fenetre.evaluate((f) => [...f.querySelectorAll('*')].filter((n) => n.checkVisibility?.() !== false
+              && n.getBoundingClientRect().right > f.getBoundingClientRect().right + 1).map((n) => n.className).slice(0, 5));
+            assert.deepEqual(debordeTitres, [], `${etiquette} : débordement dans la vue Titres`);
+            await activer(melange);
+            await activer(fenetre.getByRole('button', { name: 'Artistes', exact: true }).first());
+            await expect(fenetre.locator('.mus-vue-titres')).toBeHidden();
 
             // 6. Écoute publique, permise sans réglage : l’administrateur n’a plus de panneau « Écoute publique » et un visiteur
             //    sans compte écoute aussitôt toutes les bibliothèques musicales, depuis l’icône de l’accueil.
@@ -258,7 +324,7 @@ try {
             // fonctionne. Puis le verrouillage (ou la déconnexion, selon l’écran) arrête l’écoute connectée.
             // Les sons fictifs durent 6 s : on repart du premier titre de l’album pour avoir 18 s de lecture devant soi.
             if (ecran.nom === 'telephone') await activer(artiste);
-            await activer(premier);
+            await activer(fenetre.getByRole('button', { name: 'Lire l’album', exact: true }));
             await expect.poll(() => audio.evaluate((a) => !a.paused && a.currentSrc.includes('/titres/301/'))).toBe(true);
             await page.keyboard.press('Escape');
             await expect(fenetre).toHaveCount(0);

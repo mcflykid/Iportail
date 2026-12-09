@@ -1,7 +1,8 @@
 /* App Musique — DA d’Iportail (docs/direction-artistique.md), jetons du socle uniquement (web/public/jetons.css).
    La fenêtre est un conteneur : la mise en page suit sa largeur (fenêtre libre, plein écran, iPad, téléphone).
    ≥ 1100 px : artistes | albums et titres | lecteur. 761–1099 px : deux colonnes, lecteur en barre basse.
-   ≤ 760 px : un volet à la fois (artistes ou albums), lecteur en barre basse dès qu’un titre est choisi. */
+   ≤ 760 px : un volet à la fois (artistes ou albums), lecteur en capsule flottante dès qu’un titre est choisi.
+   Accent violet, repris de l’icône de l’app (contraste vérifié en clair et en sombre). */
 .musique-fenetre {
   position: fixed; inset: 3vh 3vw; display: none; width: auto; height: auto; max-width: none; max-height: 96dvh;
   padding: 0; overflow: clip; border: var(--filet) solid var(--filet-couleur); border-radius: var(--rayon-fenetre);
@@ -10,7 +11,9 @@
   container: musique / inline-size;
   /* Cible de 44 points à l’écran, même quand le portail réduit la page (téléphone, iPad). */
   --mus-cible: var(--cible-tactile, var(--cible));
+  --accent: #6240c8; --accent-plein: #6240c8; --focus: #6240c8; --selection: #e6defb;
 }
+body.sombre .musique-fenetre { --accent: #b9a3ff; --accent-plein: #7150d6; --focus: #b9a3ff; --selection: #3b3159; }
 .musique-fenetre[open] { display: flex; flex-direction: column; }
 .musique-fenetre::backdrop { background: var(--voile); }
 .musique-fenetre :is(button, input, [tabindex="-1"]):focus-visible { outline: var(--focus-largeur, 3px) solid var(--focus); outline-offset: 2px; }
@@ -56,8 +59,18 @@
 .mus-etat { display: flex; flex-direction: column; align-items: center; gap: var(--espace-2); padding: var(--espace-6) var(--espace-3);
   color: var(--texte-secondaire); text-align: center; text-wrap: pretty; }
 .mus-etat p { margin: 0; max-width: 34ch; }
-.mus-bouton { min-height: var(--mus-cible); padding: 0 var(--espace-4); border: 0; border-radius: var(--rayon-pilule);
-  color: var(--sur-accent-plein); background: var(--accent-plein); font: inherit; font-weight: 600; cursor: pointer; }
+.mus-bouton { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--mus-cible); padding: 0 var(--espace-4); border: 0;
+  border-radius: var(--rayon-pilule); color: var(--sur-accent-plein); background: var(--accent-plein); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.mus-bouton .mus-picto { width: 18px; height: 18px; }
+.mus-bouton .mus-picto path[d^="M7 4.5"] { fill: currentColor; }
+.mus-bouton-doux { color: var(--accent); background: var(--remplissage); }
+.mus-bouton:disabled { opacity: .45; cursor: default; }
+
+/* Barre : contrôle segmenté « Artistes | Titres ». */
+.mus-segments { display: flex; gap: 2px; padding: 2px; border-radius: var(--rayon-pilule); background: var(--remplissage); }
+.mus-segment { min-width: 92px; min-height: var(--mus-cible); padding: 0 var(--espace-3); border: 0; border-radius: var(--rayon-pilule);
+  color: inherit; background: transparent; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.mus-segment[aria-pressed="true"] { color: var(--accent); background: var(--surface); box-shadow: var(--ombre-carte); }
 
 /* Contenu : artiste, albums, titres. */
 .mus-contenu { grid-area: contenu; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
@@ -97,6 +110,42 @@
 .mus-titre-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mus-duree { color: var(--texte-secondaire); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
 
+.mus-album-entete { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--espace-2) var(--espace-4);
+  margin: var(--espace-6) 0 var(--espace-2); }
+.mus-album-entete .mus-section { margin: 0; }
+.mus-album-actions { display: flex; gap: var(--espace-2); }
+
+/* Vue Titres : les outils restent en place, seule la liste défile. */
+.mus-contenu[hidden], .mus-laterale[hidden], .mus-vue-titres[hidden] { display: none; }
+.mus-vue-titres { grid-column: 1 / 3; grid-row: 1; display: flex; flex-direction: column; gap: var(--espace-2); min-width: 0; min-height: 0;
+  padding: var(--espace-3) var(--espace-4) 0; }
+.mus-outils { display: flex; align-items: center; flex-wrap: wrap; gap: var(--espace-2); }
+.mus-outils > .mus-champ { flex: 1 1 220px; margin: 0; }
+.mus-tri { display: flex; align-items: center; gap: 6px; min-height: var(--mus-cible); padding-inline-start: 10px; border-radius: var(--rayon-pilule);
+  color: var(--accent); background: var(--remplissage); }
+.mus-tri:focus-within { outline: var(--focus-largeur, 3px) solid var(--focus); outline-offset: 2px; }
+.mus-tri-choix { min-height: var(--mus-cible); padding: 0 10px 0 0; border: 0; color: inherit; background: transparent; font: inherit; font-weight: 600; cursor: pointer; }
+.musique-fenetre .mus-tri-choix:focus-visible { outline: none; }
+.mus-tri-choix option { color: var(--texte-principal); background: var(--surface); }
+.mus-outils-lecture { display: flex; gap: var(--espace-2); }
+.mus-compte { margin: 0 var(--espace-1); }
+.mus-compte:empty { display: none; }
+.mus-defile { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--espace-4); }
+.mus-rangees { margin: 0; padding: 0; list-style: none; border-radius: var(--rayon-groupe); background: var(--surface); overflow: hidden; }
+.mus-rangees:empty { display: none; }
+.mus-rangees > li { position: relative; }
+.mus-rangees > li + li::before { content: ""; position: absolute; top: 0; left: 64px; right: 0; border-top: var(--filet) solid var(--filet-couleur); }
+.mus-rangee { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, .8fr) auto; align-items: center; gap: var(--espace-3); width: 100%;
+  min-height: 56px; padding: 6px var(--espace-4) 6px var(--espace-3); border: 0; color: inherit; background: transparent; font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+.musique-fenetre .mus-rangee:focus-visible { outline-offset: -3px; }
+.mus-rangee:active { background: var(--remplissage); }
+.mus-rangee[aria-current="true"] { background: var(--selection); font-weight: 600; }
+.mus-vignette-cadre { position: relative; display: block; width: 40px; height: 40px; }
+.mus-vignette { display: block; width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: var(--remplissage); }
+.mus-vignette.mus-repli { display: grid; }
+.mus-marque { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 8px; color: var(--sur-accent-plein); background: color-mix(in srgb, var(--accent-plein) 82%, transparent); }
+.mus-guet { height: 1px; }
+
 /* Vitrine : musique non servie par ce portail (Plex non configuré, rôle public séparé). */
 .mus-vitrine { display: flex; flex-direction: column; align-items: center; gap: var(--espace-2); max-width: 46ch; margin: var(--espace-8) auto;
   text-align: center; text-wrap: pretty; }
@@ -113,10 +162,16 @@
 .mus-lecteur-detail { margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mus-progression { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--espace-2); width: 100%; }
 .mus-temps { min-width: 4ch; color: var(--texte-secondaire); font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
-.mus-commandes { display: flex; align-items: center; justify-content: center; gap: var(--espace-4); }
+.mus-commandes, .mus-transport { display: flex; align-items: center; justify-content: center; gap: var(--espace-1); }
+.mus-mode { position: relative; color: var(--texte-secondaire); }
+.mus-mode .mus-picto { width: 20px; height: 20px; fill: none; }
+.mus-mode[aria-pressed="true"] { color: var(--accent); background: var(--selection); }
+.mus-un { position: absolute; top: 4px; right: 4px; min-width: 14px; border-radius: var(--rayon-pilule); color: var(--sur-accent-plein); background: var(--accent-plein);
+  font-size: 10px; font-weight: 700; line-height: 14px; }
+.mus-modes { min-height: 1.35em; margin: 0; text-align: center; }
 .mus-commande { display: inline-grid; place-items: center; width: var(--mus-cible); height: var(--mus-cible); padding: 0; border: 0; border-radius: 50%;
-  color: var(--texte-principal); background: transparent; cursor: pointer; }
-.mus-commande .mus-picto { width: 24px; height: 24px; fill: currentColor; }
+  color: var(--texte-principal); background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mus-transport .mus-picto { width: 24px; height: 24px; fill: currentColor; }
 .mus-commande-principale { width: calc(var(--mus-cible) + 12px); height: calc(var(--mus-cible) + 12px); color: var(--sur-accent-plein); background: var(--accent-plein); }
 .mus-commande-principale .mus-picto { width: 26px; height: 26px; }
 .mus-commande:disabled { opacity: .4; cursor: default; }
@@ -152,7 +207,8 @@
   .mus-lecteur-titre { font-size: 16px; }
   .mus-progression { grid-area: progression; }
   .mus-progression .mus-curseur { height: 28px; }
-  .mus-commandes { grid-area: commandes; gap: var(--espace-1); }
+  .mus-commandes { grid-area: commandes; }
+  .mus-modes { display: none; }
   .mus-commande-principale { width: var(--mus-cible); height: var(--mus-cible); }
   .mus-alerte-ligne { grid-area: alerte; flex-direction: row; justify-content: center; flex-wrap: wrap; }
   .mus-contenu { padding-inline: var(--espace-4); }
@@ -169,12 +225,27 @@
   .mus-artiste .mus-retour { flex-basis: 100%; }
   .mus-avatar-grand { width: 56px; height: 56px; }
   .mus-albums { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--espace-2); }
-  .mus-lecteur { grid-template-columns: 44px minmax(0, 1fr) auto; }
+  /* Capsule flottante : titre et transport en haut, aléatoire, position et répétition dessous. */
+  .mus-lecteur { grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "pochette textes transport" "modes modes modes" "alerte alerte alerte";
+    margin: 0 var(--espace-2) max(var(--espace-2), env(safe-area-inset-bottom)); padding: var(--espace-2) var(--espace-3);
+    border: var(--filet) solid var(--filet-couleur); border-radius: 28px; box-shadow: var(--ombre-flottante); }
   .mus-lecteur-pochette { width: 44px; }
+  .mus-commandes { display: contents; }
+  .mus-transport { grid-area: transport; gap: 0; }
+  .mus-progression { grid-area: modes; margin-inline: var(--mus-cible); width: auto; }
+  .mus-alea, .mus-rep { grid-area: modes; align-self: center; }
+  .mus-alea { justify-self: start; }
+  .mus-rep { justify-self: end; }
+  .mus-vue-titres { grid-area: volet; padding-inline: var(--espace-3); }
+  .mus-outils-lecture { flex: 1 1 100%; }
+  .mus-outils-lecture > * { flex: 1; }
+  .mus-rangee { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .mus-rangee-album { display: none; }
+  .mus-segment { min-width: 80px; }
 }
 
 @media (prefers-contrast: more) {
-  .mus-titres > li + li::before { border-top-color: var(--contour-fort); }
+  .mus-titres > li + li::before, .mus-rangees > li + li::before { border-top-color: var(--contour-fort); }
   .mus-secondaire, .mus-duree, .mus-temps { color: var(--texte-principal); }
 }
 @media (prefers-reduced-transparency: reduce) {
