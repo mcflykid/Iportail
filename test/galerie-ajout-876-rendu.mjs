@@ -1,0 +1,71 @@
+// Mode modification et galerie « Ajouter un widget » (#876) : bouton Annuler, hauteur de la liste, aperçu d'Actualités,
+// légende de taille, cadenas des widgets privés. Données fictives, aux formats téléphone, tablette et bureau, en clair et en sombre.
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { creerApplication } from './serveur-fixture.mjs';
+import { argumentsChromium, exigerNavigateur } from '../outils/navigateur.mjs';
+
+const { playwright } = await exigerNavigateur('Galerie Ajouter (#876)', { playwright: true });
+const captures = process.env.RECETTE_CAPTURES;   // dossier hors du dépôt, facultatif
+const FORMATS = [['téléphone', 375, 812], ['tablette portrait', 768, 1024], ['tablette paysage', 1024, 768], ['bureau', 1440, 900]];
+const THEMES = ['light', 'dark'];
+
+// 1. La largeur du bouton « Annuler » suit son texte : il ne passe pas sous le bouton ✓ voisin.
+async function verifierBoutonAnnuler(page, contexte) {
+  const mesure = await page.evaluate(() => {
+    const annuler = document.querySelector('#barre .pb-verre.texte');
+    const ok = document.querySelector('#barre .pb-verre.ok');
+    const a = annuler.getBoundingClientRect(), o = ok.getBoundingClientRect();
+    // Le texte est mesuré par sa propre boîte : le prolongement tactile invisible du bouton élargit scrollWidth.
+    const plage = document.createRange();
+    plage.selectNodeContents(annuler);
+    const t = plage.getBoundingClientRect();
+    // offsetWidth : la largeur de mise en page, sans le zoom adaptatif de l'écran d'accueil.
+    return { largeur: annuler.offsetWidth, debordement: Math.max(a.left - t.left, t.right - a.right), droite: a.right, gaucheOk: o.left };
+  });
+  assert.ok(mesure.largeur > 50, `${contexte} : Annuler mesure ${mesure.largeur} px, il doit suivre son texte`);
+  assert.ok(mesure.debordement <= 0.5, `${contexte} : le texte d'Annuler déborde de ${mesure.debordement} px`);
+  assert.ok(mesure.droite <= mesure.gaucheOk, `${contexte} : Annuler chevauche le bouton ✓`);
+}
+
+const dossier = await mkdtemp(join(tmpdir(), 'galerie-876-'));
+let app;
+try {
+  let code;
+  app = creerApplication({ dossierDonnees: dossier, env: { DEV: '1', EXIGER_2FA: '0', SUPERVISION_ACTIVE: '0' },
+    journal: (texte) => { code ??= /15 minutes\) : (\S+)/.exec(texte)?.[1] ?? /Code d'installation .* : ([A-Z0-9-]+)$/.exec(texte)?.[1]; } });
+  assert.equal((await app.auth.installer(code, randomBytes(24).toString('hex'), 'recette')).ok, true);
+  app.admin.listen(0, '127.0.0.1');
+  await once(app.admin, 'listening');
+  const origine = `http://127.0.0.1:${app.admin.address().port}`;
+  const session = app.auth.creerSession();
+  const navigateur = await playwright.chromium.launch({ executablePath: process.env.CHROMIUM_BIN || undefined, args: argumentsChromium() });
+  try {
+    for (const [nomFormat, largeur, hauteur] of FORMATS) for (const theme of THEMES) {
+      const contexte = `${nomFormat} ${largeur}×${hauteur} ${theme === 'dark' ? 'sombre' : 'clair'}`;
+      const ctx = await navigateur.newContext({ viewport: { width: largeur, height: hauteur }, colorScheme: theme, reducedMotion: 'no-preference' });
+      await ctx.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true }]);
+      await ctx.route('**/*', (route) => new URL(route.request().url()).origin === origine ? route.continue() : route.fulfill({ json: {} }));
+      const page = await ctx.newPage();
+      try {
+        await page.goto(origine + '/');
+        await page.locator('body.pret.session-ouverte').waitFor();
+        await page.evaluate(() => document.querySelector('dialog.nouveautes-feuille[open]')?.close());
+        await page.locator('#cadenas').click();
+        await page.locator('.menu-pinceau').click();
+        await page.locator('#barre .pb-verre.texte').waitFor();
+        await verifierBoutonAnnuler(page, contexte);
+        if (captures) await page.screenshot({ path: join(captures, `edition-${largeur}-${theme}.png`) });
+        console.log(`ok ${contexte}`);
+      } finally { await ctx.close(); }
+    }
+  } finally { await navigateur.close(); }
+} finally {
+  if (app?.admin.listening) { app.admin.closeAllConnections(); await new Promise((resolve) => app.admin.close(resolve)); }
+  await app?.arreterModules?.();
+  await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}

@@ -794,6 +794,7 @@ body.edition #ecran #statut { height: 34px; }
 /* Barre d'édition plus compacte (signalé le 25 novembre 2026 : les boutons Annuler / Rétablir et le pinceau mordaient sur le premier widget).
    Boutons de 30 px, capsules de 56 × 30 px : la barre (12 à 42 px) reste au-dessus de la grille, qui commence à 46 px. */
 body.edition #barre .pb-verre { width: 30px; height: 30px; }   /* même hauteur que les capsules (30 px) : tous les boutons de la barre s'alignent */
+body.edition #barre .pb-verre.texte { width: auto; flex: none; white-space: nowrap; }   /* « Annuler » porte du texte : sa largeur suit le mot, sinon il passe sous le bouton ✓ (#876) */
 body.edition #barre .pb-verre svg { width: 18px; height: 18px; }
 @media (min-width: 541px) {
   body.edition #barre .pb-verre:is(.menu-pinceau, .ok) { width: 56px; height: 30px; }
