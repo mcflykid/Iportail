@@ -207,6 +207,8 @@ const iconeSvg = (traces) => svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icon
 
 // ---------- Actualités : titres des flux natifs ----------
 // Petit 2×2 : un titre ; moyen 4×2 : trois titres ; grand 4×4 : six titres avec le flux et l'âge, sections Non lus / Favoris ; énorme 4×6 : dix titres.
+// Choix « Liste » de l'app (clé et événement d'actualites-affichage.js) : pas de miniatures.
+const enListe = () => { try { return localStorage.getItem('iportail-actualites-affichage') === 'liste'; } catch { return false; } };
 export function equipementActualites(w, it) {
   const grand = it.h >= 4, enorme = it.h >= 6, petit = !(it.w >= 4);
   const nombre = enorme ? 10 : grand ? 6 : petit ? 1 : 3;
@@ -245,6 +247,8 @@ export function equipementActualites(w, it) {
   });
   if (petit) noeud.classList.add('actu-petit');
   else if (!grand) noeud.classList.add('actu-moyen');
+  const suivreAffichage = () => { if (noeud.isConnected) { if (donnees) dessiner(); } else globalThis.removeEventListener?.('actualites-affichage', suivreAffichage); };
+  globalThis.addEventListener?.('actualites-affichage', suivreAffichage);
   function dessiner() {
     const sections = donnees?.sections ?? [];
     if (onglets) {
@@ -266,7 +270,7 @@ export function equipementActualites(w, it) {
       const contenu = [el('span', { classe: 'actu-source', texte: nomFlux, title: e.source || '' }), el('span', { classe: 'actu-titre', texte: e.titre || '', title: e.titre || '' }),
         grand ? el('span', { classe: 'actu-age', texte: ageDe(e.date ?? e.quand) }) : null,
         e.lu === true ? el('span', { classe: 'sr-only', texte: 'Déjà lu' }) : null].filter(Boolean);
-      const miniature = !prive() && typeof e.imageId === 'string' && /^[a-f0-9]{24}$/.test(e.imageId)
+      const miniature = !enListe() && !prive() && typeof e.imageId === 'string' && /^[a-f0-9]{24}$/.test(e.imageId)
         ? imageSiDisponible('/api/actualites/image/' + e.imageId, { classe: 'actu-miniature', width: 32, height: 32 }) : null;
       const article = lien ? el('a', { classe: 'actu-lien', href: lien, target: '_blank', rel: 'noopener noreferrer' }, ...contenu, miniature)
         : el('div', { classe: 'actu-lien' }, ...contenu, miniature);

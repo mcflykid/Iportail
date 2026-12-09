@@ -1,3 +1,4 @@
+import { lireAffichage, memoriserAffichage } from './actualites-affichage.js';
 import { equiperBalayage } from './actualites-balayage.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { equiperBarreApp } from '/app/barre-app.js';
@@ -73,6 +74,9 @@ export function pastilleChaine(nom, cle = nom, adresseLogo = null) {
 
 export function ouvrirActualites({ prive = true, autorise, source: origine }) {
   if (!autorise() || document.querySelector('.actualites-fenetre[open]')) return;
+  if (!document.querySelector('link[href="/app/modules/actualites/actualites-liste.css"]')) {
+    document.head.append(el('link', { rel: 'stylesheet', href: '/app/modules/actualites/actualites-liste.css' }));
+  }
   const idFenetre = prive ? 'actualites' : 'actualites-visiteur';
   if (restaurerFenetre(idFenetre)) return;
   const apiLecture = prive ? URL_API : '/api/actualites/';
@@ -389,6 +393,21 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
       { auEchec: (n) => (lecteur ? n.parentElement : n)?.remove() });
   }
 
+  // Commande segmentée : de vrais boutons radio (flèches, lecteur d’écran). Le changement redessine la liste,
+  // le focus revient donc sur le choix actif de la nouvelle commande.
+  function controleAffichage(enListe) {
+    const choix = [['cartes', 'Cartes'], ['liste', 'Liste']].map(([valeur, texte]) => el('label', { classe: 'actualites-segment' },
+      el('input', { type: 'radio', name: 'actualites-affichage', value: valeur, checked: (valeur === 'liste') === enListe,
+        onchange: () => {
+          if (modification || !donnees) return;
+          memoriserAffichage(valeur);
+          dessinerListe();
+          liste.querySelector('.actualites-segment input:checked')?.focus({ preventScroll: true });
+        } }),
+      el('span', { texte })));
+    return el('div', { classe: 'actualites-segmente', role: 'radiogroup', 'aria-label': 'Affichage des articles' }, choix);
+  }
+
   function dessinerListe(imagePrioritaire) {
     const { suivante, configure, nonLusSelection, sources } = donnees;
     const articles = prive ? donnees.articles : donnees.articles.filter((a) => {
@@ -402,7 +421,9 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
     const actionVue = (texte, supprimer = false) => bouton(texte, (e) => {
       dialogueVue(e.currentTarget, enregistree, supprimer);
     }, { 'aria-haspopup': 'dialog', 'data-action-vue': '' });
+    const enListe = lireAffichage() === 'liste';
     const enTete = el('div', { classe: 'actualites-actions actualites-titre-page' }, el('h2', { tabindex: '-1', texte: nom }),
+      controleAffichage(enListe),
       prive && nonLusSelection > 0 ? bouton('Tout marquer comme lu', (e) => confirmerToutLu(e.currentTarget, nonLusSelection),
         { 'aria-haspopup': 'dialog' }) : null,
       avecVues && !enregistree ? actionVue('Enregistrer cette vue') : null,
@@ -413,16 +434,18 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
         : filtre === 'non-lus' ? 'Aucun article non lu.' : filtre === 'favoris' ? 'Aucun favori.' : 'Aucun article dans cette sélection.';
     const balayage = {};
     const cartes = articles.map((a, index) => {
-      const enUne = une && index === 0;
-      const visuel = avecLogo(el('span', { classe: 'actualites-visuel', 'data-teinte': teinteChaine(a.sourceId), 'aria-hidden': 'true' }),
+      const enUne = !enListe && une && index === 0;
+      // Liste : ni photo ni logo, donc aucune requête vers les images.
+      const visuel = enListe ? null : avecLogo(el('span', { classe: 'actualites-visuel', 'data-teinte': teinteChaine(a.sourceId), 'aria-hidden': 'true' }),
         a.source, logoChaine(sources.find((s) => s.id === a.sourceId)?.logoId), 'actualites-logo');
-      const photo = image(a, { prioritaire: enUne || a.id === imagePrioritaire });
+      const photo = enListe ? null : image(a, { prioritaire: enUne || a.id === imagePrioritaire });
       if (photo) visuel.append(photo);
       // Repère des articles déjà ouverts, dans le coin de la carte : un mot en plus de la forme, lu aussi par VoiceOver.
-      const dejaLu = prive && a.lu ? el('span', { classe: 'actualites-deja-lu' },
-        el('span', { 'aria-hidden': 'true', texte: 'Lu' }), el('span', { classe: 'sr-only', texte: 'Déjà lu' })) : null;
+      const dejaLu = prive && a.lu ? el('span', { classe: enListe ? 'sr-only' : 'actualites-deja-lu' },
+        enListe ? 'Déjà lu' : [el('span', { 'aria-hidden': 'true', texte: 'Lu' }), el('span', { classe: 'sr-only', texte: 'Déjà lu' })]) : null;
+      const point = enListe && prive && !a.lu ? el('span', { classe: 'actualites-point', 'aria-hidden': 'true' }) : null;
       const article = el('button', { type: 'button', classe: 'actualites-article', 'data-lu': prive ? String(a.lu) : null,
-        'data-article': a.id }, visuel,
+        'data-article': a.id }, visuel, point,
         el('span', { classe: 'actualites-legende' }, meta(a), el('strong', { texte: a.titre })), dejaLu);
       const carte = el('li', {}, article);
       if (prive) {
@@ -448,7 +471,7 @@ export function ouvrirActualites({ prive = true, autorise, source: origine }) {
       return carte;
     });
     liste.replaceChildren(enTete,
-      cartes.length ? el('ul', { classe: 'actualites-grille' }, cartes) : el('p', { role: recherche ? 'status' : null, classe: 'actualites-statut', texte: vide }),
+      cartes.length ? el('ul', { classe: enListe ? 'actualites-grille actualites-grille-liste' : 'actualites-grille' }, cartes) : el('p', { role: recherche ? 'status' : null, classe: 'actualites-statut', texte: vide }),
       ...(page || suivante ? [el('div', { classe: 'actualites-actions' },
         bouton('Précédente', () => { page--; void chargerListe({ focus: true }); }, { disabled: !page }),
         bouton('Suivante', () => { page++; void chargerListe({ focus: true }); }, { disabled: !suivante }))] : []));
