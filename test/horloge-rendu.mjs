@@ -71,6 +71,9 @@ try {
     await d.getByRole('searchbox').fill('toronto');
     await d.getByRole('dialog').getByRole('button', { name: 'Toronto' }).first().click();
     assert.equal(await lignes.count(), 9, cas);
+    // La fenêtre d’ajout rend le focus à son bouton en se fermant : attendre sa fermeture complète avant de viser les onglets.
+    // L’évènement « close » arrive après close() : il retire la feuille et rend le focus en même temps.
+    await page.locator('.horloge-feuille').waitFor({ state: 'detached' });
 
     // Clavier : flèches entre les onglets.
     await d.getByRole('tab', { name: 'Horloges' }).focus();
