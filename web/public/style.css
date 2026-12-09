@@ -2158,7 +2158,8 @@ button.notification-annonce { align-items: start; }
 
 /* Réglages visiteurs et carte de compte commune. */
 :root {
-  --cible-tactile: calc(44px / var(--zoom-page, 1));
+  /* +0,25 px : Safari arrondit les tailles au 1/64 de pixel inférieur ; sans marge, 44 px réduits puis compensés donnaient 43,98 px. */
+  --cible-tactile: calc(44.25px / var(--zoom-page, 1));
   --coche-reglages: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12.5l5 5L20 6.5' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --reglages-fond: #f2f3f7;
   --reglages-carte: #fff;
