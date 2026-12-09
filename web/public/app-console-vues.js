@@ -1,6 +1,7 @@
 // Pages des apps de console (#877, #844) : accueil, jeux paginés, trophées ou succès et fiche d’un jeu.
 // Tout vient du modèle de l’app ; le texte passe par des nœuds texte, les images par le relais privé du portail.
-import { el, imageSiDisponible, svg } from './dom.js';
+import { el, svg } from './dom.js';
+import { imageSiDisponible } from './images.js';
 import { formaterDateRegionale } from './region.js';
 import { carte, lignes, ligne } from './vues-machine.js';
 

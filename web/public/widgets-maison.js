@@ -3,7 +3,8 @@ import { lireSource, surveillerSource } from './rafraichissement.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
 import { equiperFenetre, restaurerFenetre } from './fenetres.js';
 import { moduleDisponible } from './modules-apps.js';
-import { el, svg, imageSiDisponible, jsonGet, tenirSurUneLigne, lienSur, RELEVE } from './dom.js';
+import { el, svg, jsonGet, tenirSurUneLigne, lienSur, RELEVE } from './dom.js';
+import { imageSiDisponible } from './images.js';
 import { etat as etatVisuel } from './visualisation.js';
 
 const dates = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });   // court : « 22 nov. » tient dans une tuile

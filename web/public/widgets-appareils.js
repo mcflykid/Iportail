@@ -1,5 +1,6 @@
 import { surveillerSource } from './rafraichissement.js';
-import { el, imageSiDisponible, svg } from './dom.js';
+import { el, svg } from './dom.js';
+import { imageSiDisponible } from './images.js';
 import { boutonTelecommande } from './telecommande.js';
 
 const dateConnexion = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris' });

@@ -1,7 +1,8 @@
 import { equiperBalayage } from './actualites-balayage.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 import { equiperBarreApp } from '/app/barre-app.js';
-import { el, imageSiDisponible, jsonGet, lienSur, svg } from '/app/dom.js';
+import { el, jsonGet, lienSur, svg } from '/app/dom.js';
+import { imageSiDisponible } from '/app/images.js';
 import { api, lireCsrf } from '/app/connexion.js';
 import { creerTransitionArticle } from './transition-article.js';
 

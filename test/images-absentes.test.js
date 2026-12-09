@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { imageSiDisponible } from '../web/public/dom.js';
+import { imageSiDisponible } from '../web/public/images.js';
 
 class Noeud extends EventTarget {
   constructor(tag) { super(); this.tag = tag; this.attributs = {}; this.retire = false; }
