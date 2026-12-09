@@ -129,3 +129,46 @@ test('une coupure du flux en direct est signalée et une nouvelle session repren
   await reception.fermer();
   assert.equal(traces.filter(trace => trace === 'quitter').length, 2);
 });
+
+// #692 : une session valide sans piste vidéo ne bloque pas la reprise. La première tentative est libérée avant
+// la seconde, un seul client existe à la fois, et le direct n’est annoncé qu’après décodage de la première image.
+test('une session sans piste libère son client, puis une session avec piste reprend la lecture', async () => {
+  const vivants = new Set();
+  let simultanes = 0;
+  const traces = [], images = [];
+  let premiereImage;
+  const piste = {};
+  function nouveauClient(utilisateur) {
+    const client = {
+      remoteUsers: [utilisateur], on: () => {}, removeAllListeners: () => {}, setEncryptionConfig: () => {},
+      join: async () => {}, subscribe: async () => {},
+      leave: async () => { vivants.delete(client); },
+    };
+    vivants.add(client);
+    simultanes = Math.max(simultanes, vivants.size);
+    return client;
+  }
+  const utilisateurs = [
+    { uid: 13, hasVideo: true, videoTrack: undefined },
+    { uid: 13, hasVideo: true, videoTrack: { getMediaStreamTrack: () => piste } },
+  ];
+  const sdk = { setLogLevel() {}, disableLogUpload() {}, createClient: () => nouveauClient(utilisateurs.shift()) };
+  const reception = creerReceptionAgora({ sdk, image(image, prete) {
+    images.push(image);
+    if (image) premiereImage = prete;
+  }, etat: etat => traces.push(etat) });
+
+  await reception.ouvrir(session);
+  assert.deepEqual(traces, ['sans_image']);
+  assert.equal(vivants.size, 0, 'la première tentative est libérée');
+  assert.deepEqual(images, [null]);
+
+  await reception.ouvrir(session);
+  assert.equal(images.at(-1), piste);
+  assert.deepEqual(traces, ['sans_image'], 'aucun direct annoncé avant la première image décodée');
+  premiereImage();
+  assert.deepEqual(traces, ['sans_image', 'direct']);
+  assert.equal(simultanes, 1, 'un seul client à la fois');
+  await reception.fermer();
+  assert.equal(vivants.size, 0);
+});
