@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { decouvrirFlux } from './decouverte.js';
 import { analyserOpml, exporterOpml, lireDocumentFlux } from './formats.js';
 import { creerPublication, mesureCollecteActualites, reglesPubliques } from './publication.js';
-import { telechargerFlux, telechargerLogo as telechargerLogoParDefaut, telechargerMiniature, telechargerPageArticle } from './reseau.js';
+import { creerCompletude } from './complet.js';
+import { lireBlocs } from './extraction.js';
+import { telechargerArticleComplet, telechargerFlux, telechargerLogo as telechargerLogoParDefaut, telechargerMiniature, telechargerPageArticle } from './reseau.js';
 import { erreur, ouvrirStockage } from './stockage.js';
 
 export { exporterOpml, importerOpml, lireFlux } from './formats.js';
@@ -14,16 +16,33 @@ export { decouvrirFlux } from './decouverte.js';
 const INTERVALLE = CADENCES.fluxActualites;
 const PAGE = 30;
 
-export function creerMoteur({ dossier, coffre, horloge = Date.now, telecharger = telechargerFlux, decouvrir = decouvrirFlux, resoudre, telechargerImage = telechargerMiniature, telechargerLogo = telechargerLogoParDefaut, telechargerPage = telechargerPageArticle, journal = () => {} }) {
+export function creerMoteur({ dossier, coffre, horloge = Date.now, telecharger = telechargerFlux, decouvrir = decouvrirFlux, resoudre, telechargerImage = telechargerMiniature, telechargerLogo = telechargerLogoParDefaut, telechargerPage = telechargerPageArticle,
+  // Des flux simulés (tests, recettes) ne déclenchent jamais de lecture réelle des pages d’articles :
+  // l’extraction n’utilise le réseau que si la collecte l’utilise aussi, ou si on lui fournit son propre transport.
+  telechargerArticle = telecharger === telechargerFlux ? telechargerArticleComplet : async () => null, journal = () => {} }) {
   const base = ouvrirStockage(dossier, horloge, { coffre });
   const publication = creerPublication({ base, horloge, resoudre, telechargerImage, telechargerLogo, telechargerPage });
-  const presenterArticle = ({ image, ...article }) => ({ ...article, imageId: publication.identifiantPrive({ id: article.id, lien: article.lien, image }) });
+  const completude = creerCompletude({ base, telechargerArticle, resoudre, horloge });
+  // L’article complet part en blocs : texte en clair, images remplacées par un identifiant du relais du module.
+  // Sans texte extrait, le résumé du flux reste affiché ; la mention n’apparaît qu’après l’abandon des essais.
+  function presenterArticle({ image, complet, extraction, articleComplet, fluxComplet, ...article }) {
+    const resultat = { ...article, imageId: publication.identifiantPrive({ id: article.id, lien: article.lien, image }) };
+    const blocs = lireBlocs(complet);
+    if (blocs) resultat.blocs = blocs.flatMap((b) => {
+      if (!b.img) return [b];
+      if (b.img === image) return [];   // déjà affichée en tête d’article
+      const id = publication.identifiantIllustration(b.img);
+      return id ? [{ image: id }] : [];
+    });
+    else if (extraction === 0 && articleComplet === 1 && fluxComplet === 0) resultat.completIndisponible = true;
+    return resultat;
+  }
   const publierApres = (action) => (...args) => {
     const resultat = action(...args);
     publication.invalider();
     return resultat;
   };
-  let cycle, minuteur, previsualisations = 0;
+  let cycle, minuteur, previsualisations = 0, verifications = 0;
   const apercus = new Map();
   const lotsOpml = new Map();
   function apercuOpml(xml, session) {
@@ -65,20 +84,29 @@ export function creerMoteur({ dossier, coffre, horloge = Date.now, telecharger =
     previsualisations++;
     try {
       const flux = await decouvrir(url, { maintenant: horloge() });
+      // Contrôle de l’article complet dès l’ajout : au plus une page témoin, jamais bloquant pour l’ajout.
+      const fluxComplet = await completude.controler(flux.articles, AbortSignal.timeout(9000)).catch(() => null);
       for (const [id, a] of apercus) if (a.expire <= horloge()) apercus.delete(id);
       if (apercus.size >= 40) apercus.delete(apercus.keys().next().value);
       const id = randomUUID();
-      apercus.set(id, { url: flux.url, titre: flux.titre, session, expire: horloge() + 10 * 60_000 });
-      return { id, url: flux.url, titre: flux.titre, articles: flux.articles.toSorted((a, b) => (b.date ?? 0) - (a.date ?? 0))
+      apercus.set(id, { url: flux.url, titre: flux.titre, fluxComplet, session, expire: horloge() + 10 * 60_000 });
+      return { id, url: flux.url, titre: flux.titre, fluxComplet, articles: flux.articles.toSorted((a, b) => (b.date ?? 0) - (a.date ?? 0))
         .slice(0, 5).map(({ titre, date }) => ({ titre, date })) };
     } finally { previsualisations--; }
   }
 
-  function validerApercu(id, session, { titre, categorie }) {
+  function validerApercu(id, session, { titre, categorie, articleComplet }) {
     const a = apercus.get(id);
     if (!a || a.expire <= horloge() || a.session !== session)
       throw erreur(400, 'Vérifiez de nouveau le flux avant de l’ajouter.');
-    const resultat = base.abonner([{ url: a.url, titre: titre || a.titre, categorie }]);
+    if (articleComplet !== undefined && typeof articleComplet !== 'boolean') throw erreur(400);
+    let resultat = base.abonner([{ url: a.url, titre: titre || a.titre, categorie }]);
+    const ajoutee = resultat.find((s) => s.url === a.url);
+    if (ajoutee) {
+      base.noterVerification(ajoutee.id, a.fluxComplet);
+      if (articleComplet === false) base.configurer(ajoutee.id, { visible: ajoutee.visible, articleComplet });
+      resultat = base.reglages().sources;
+    }
     publication.invalider();
     apercus.delete(id);
     return resultat;
@@ -100,6 +128,9 @@ export function creerMoteur({ dossier, coffre, horloge = Date.now, telecharger =
               // Origine du site : celle du premier article public (le flux peut être sur un autre nom d'hôte que le site).
               const lienSite = document?.articles.find((a) => a.lien?.startsWith('https://'))?.lien;
               base.enregistrer(source, r, document?.articles ?? [], { logo: document?.logo, site: lienSite && new URL(lienSite).origin });
+              // Sources existantes ou importées : le contrôle de l’article complet tourne une fois, à leur première collecte.
+              if (source.aControler && document)
+                base.noterVerification(source.id, await completude.controler(document.articles, controle.signal).catch(() => null));
             }
           } catch (e) {
             if (!controle.signal.aborted) {
@@ -113,11 +144,32 @@ export function creerMoteur({ dossier, coffre, horloge = Date.now, telecharger =
         }
       }
       await Promise.all(Array.from({ length: Math.min(sources.length, 4) }, traiter));
+      if (!controle.signal.aborted) await completude.extraire(controle.signal);
       if (!controle.signal.aborted) await publication.collecterImages(controle.signal);
       if (!controle.signal.aborted) await publication.collecterLogos(controle.signal);
     }
     cycle = { controle, promesse: effectuer().finally(() => { cycle = null; }) };
     return cycle.promesse;
+  }
+  // « Vérifier de nouveau » : relit le flux et refait le contrôle de l’article complet pour cette source.
+  async function verifierSource(id) {
+    if (!Number.isSafeInteger(id) || id < 1) throw erreur(400);
+    const source = base.adresseSource(id);
+    if (verifications >= 2) throw erreur(429);
+    verifications++;
+    try {
+      const annulation = AbortSignal.timeout(15_000);
+      let document;
+      try {
+        const r = await telecharger(source.url, { url: source.destination }, { annulation });
+        document = lireDocumentFlux(r.texte, r.url, horloge());
+      } catch { throw erreur(422, 'Le flux est indisponible pour le moment. Réessayez plus tard.'); }
+      base.noterVerification(id, await completude.controler(document.articles, annulation).catch(() => null));
+      publication.invalider();
+      const resultat = base.reglages().sources.find((s) => s.id === id);
+      if (!resultat) throw erreur(404);
+      return resultat;
+    } finally { verifications--; }
   }
   const lancer = () => { collecter().catch(() => journal('[actualites] Collecte indisponible.')); };
   function lister({ page = 0, ...filtres } = {}) {
@@ -134,7 +186,7 @@ export function creerMoteur({ dossier, coffre, horloge = Date.now, telecharger =
 
   return {
     abonner: publierApres(base.abonner), configurer: publierApres(base.configurer), supprimer: publierApres(base.supprimer),
-    previsualiser, validerApercu, apercuOpml, confirmerOpml, configurerCategorie: publierApres(base.configurerCategorie),
+    previsualiser, validerApercu, verifierSource, apercuOpml, confirmerOpml, configurerCategorie: publierApres(base.configurerCategorie),
     publication, deplacer: publierApres(base.deplacer),
     reglages: base.reglages, lire: (id) => presenterArticle(base.lire(id)), lister,
     vues: base.vues, ajouterVue: base.ajouterVue, renommerVue: base.renommerVue, supprimerVue: base.supprimerVue,

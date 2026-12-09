@@ -56,6 +56,7 @@ export async function servirActualites(moteur, req, res, chemin, parametres, ses
   const source = /^sources\/([1-9]\d{0,8})$/.exec(chemin)?.[1];
   const retirer = /^sources\/([1-9]\d{0,8})\/supprimer$/.exec(chemin)?.[1];
   const deplacer = /^sources\/([1-9]\d{0,8})\/deplacer$/.exec(chemin)?.[1];
+  const verifier = /^sources\/([1-9]\d{0,8})\/verifier$/.exec(chemin)?.[1];
   const image = /^image\/([a-f0-9]{24})$/.exec(chemin)?.[1];
   const vue = /^vues\/([a-f0-9]{32})$/.exec(chemin)?.[1];
   const filtres = () => ({
@@ -91,6 +92,12 @@ export async function servirActualites(moteur, req, res, chemin, parametres, ses
       if (!corps || typeof corps.lot !== 'string' || Object.keys(corps).length !== 1
         || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(corps.lot)) throw erreur(400);
       return repondre(moteur.confirmerOpml(corps.lot, session));
+    }
+    // Contrôle de l’article complet à la demande : borné comme l’aperçu d’un flux (une requête sortante par appel).
+    if (req.method === 'POST' && verifier) {
+      if (!limiteurApercu.verifier('actualites').ok) return repondreErreur(res, 429);
+      limiteurApercu.echec('actualites');
+      return repondre({ source: await moteur.verifierSource(Number(verifier)) });
     }
     if (req.method === 'POST' && (id || source || retirer || deplacer || ['sources', 'apercu', 'categories', 'tout-lire'].includes(chemin))) {
       const corps = await lireJson(req, 8192);

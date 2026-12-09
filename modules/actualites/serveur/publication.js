@@ -4,6 +4,7 @@ import { illustrationsAnnoncees } from './entete-html.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { imageValide, logoValide, TAILLE_IMAGE, urlPublique, verifierHotePublic } from './reseau.js';
 import { LONGUEUR_RESUME, normaliserRecherche, termeRecherche } from './recherche.js';
+import { lireBlocs, texteDesBlocs } from './extraction.js';
 
 const DUREE = CADENCES.actualites;
 const AGE_MAX_LISTE = 10 * 60_000;   // au-delà, une liste expirée n'est plus servie pendant sa reconstruction (#493)
@@ -242,7 +243,9 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
     if (!entree) return null;
     const a = base.lire(entree.interne);
     if (a.archive) return null;
-    return { ...entree.article, texte: publication.regles.texte(a.texte, 20_000, true) };
+    // Article complet (#872) : en public, seul son texte est repris, avec les mêmes règles de nettoyage que le résumé.
+    const blocs = lireBlocs(a.complet);
+    return { ...entree.article, texte: publication.regles.texte(blocs ? texteDesBlocs(blocs) : a.texte, 20_000, true) };
   }
 
   function identifiantImage(adresse) {
@@ -328,6 +331,14 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
     return id;
   }
 
+  // Image d’un article complet (#872) : l’adresse reste sur le serveur, le navigateur reçoit un identifiant du relais.
+  function identifiantIllustration(adresse) {
+    if (typeof adresse !== 'string' || echecs.get(adresse) > horloge()) return null;
+    const id = identifiantImage(adresse) || idPublic('image:' + adresse);
+    memoriser(demandesPrivees, id, { image: adresse, lien: null }, 512);
+    return id;
+  }
+
   async function imagePrivee(id) {
     const disponible = image(id, true);
     if (disponible) return disponible;
@@ -379,5 +390,5 @@ export function creerPublication({ base, horloge, resoudre, telechargerImage, te
     return null;
   }
 
-  return { lister, lire, image, imagePrivee, identifiantPrive, identifiantImage, identifiantLogo, invalider, collecterImages, collecterLogos };
+  return { lister, lire, image, imagePrivee, identifiantPrive, identifiantIllustration, identifiantImage, identifiantLogo, invalider, collecterImages, collecterLogos };
 }

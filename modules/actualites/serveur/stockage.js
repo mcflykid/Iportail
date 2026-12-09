@@ -8,6 +8,8 @@ import { LONGUEUR_RESUME, motifRecherche, normaliserRecherche, termeRecherche } 
 import { creerCoffreActualites } from './coffre.js';
 
 const RETENTION = 90 * 86400_000;
+const MAX_COMPLETS = 60;
+const FENETRE_EXTRACTION = 7 * 86400_000;
 const ARCHIVAGE = 30 * 86400_000;
 const FILTRES = { tous: '1', 'non-lus': 'a.lu = 0', favoris: 'a.favori = 1' };
 const MAX_VUES = 20;
@@ -154,6 +156,9 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
       id INTEGER PRIMARY KEY, empreinte TEXT NOT NULL, assainie INTEGER NOT NULL)`);
     const colonnesArticles = db.prepare('PRAGMA table_info(articles)').all();
     if (!colonnesArticles.some(({ name }) => name === 'image')) db.exec('ALTER TABLE articles ADD COLUMN image TEXT');
+    // Texte extrait de la page (blocs JSON) et état de l’extraction : NULL à faire, 1 réussie, -1 à retenter, 0 abandonnée.
+    if (!colonnesArticles.some(({ name }) => name === 'complet')) db.exec('ALTER TABLE articles ADD COLUMN complet TEXT');
+    if (!colonnesArticles.some(({ name }) => name === 'extraction')) db.exec('ALTER TABLE articles ADD COLUMN extraction INTEGER');
     const colonnes = new Set(db.prepare('PRAGMA table_info(flux)').all().map((c) => c.name));
     if (!colonnes.has('suspendu')) db.exec('ALTER TABLE flux ADD COLUMN suspendu INTEGER NOT NULL DEFAULT 0');
     if (!colonnes.has('supprime')) db.exec('ALTER TABLE flux ADD COLUMN supprime INTEGER');
@@ -162,6 +167,13 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
     if (!colonnes.has('pause')) db.exec('ALTER TABLE flux ADD COLUMN pause INTEGER');   // pas de collecte avant cette date (Retry-After, 410)
     if (!colonnes.has('disparu')) db.exec('ALTER TABLE flux ADD COLUMN disparu INTEGER NOT NULL DEFAULT 0');   // le serveur répond 410
     if (!colonnes.has('site')) db.exec('ALTER TABLE flux ADD COLUMN site TEXT');   // origine du site (repli : icône standard)
+    // Article complet (#872) : choix de l’utilisateur (activé par défaut), résultat du contrôle du flux
+    // (NULL : pas encore contrôlé, 0 : résumé, 1 : déjà complet) et date de ce contrôle.
+    if (!colonnes.has('article_complet')) db.exec('ALTER TABLE flux ADD COLUMN article_complet INTEGER NOT NULL DEFAULT 1');
+    if (!colonnes.has('flux_complet')) db.exec('ALTER TABLE flux ADD COLUMN flux_complet INTEGER');
+    // Une seule fois, à la mise à jour : sans ETag ni Last-Modified, la collecte suivante relit chaque flux en entier
+    // (pas de 304) et peut donc contrôler toutes les sources existantes.
+    if (!colonnes.has('verifie')) db.exec('ALTER TABLE flux ADD COLUMN verifie INTEGER; UPDATE flux SET etag = NULL, modifie = NULL');
     const version = db.prepare('PRAGMA user_version').get().user_version;
     if (version < 1) {
       // La version 1 extrait aussi les <img> du contenu. Les anciens ETag/Last-Modified peuvent sinon provoquer
@@ -188,7 +200,7 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
   }
   function abonnements(db, nouvelles) {
     return db.prepare(`SELECT f.id, f.url, f.titre, f.categorie, f.visible, f.succes, f.echec, f.suspendu, f.disparu, f.logo, f.site,
-      COALESCE(c.masquee, 0) AS masquee FROM flux f LEFT JOIN categories c ON c.nom = f.categorie
+      f.article_complet, f.flux_complet, f.verifie, COALESCE(c.masquee, 0) AS masquee FROM flux f LEFT JOIN categories c ON c.nom = f.categorie
       WHERE f.supprime IS NULL
       ORDER BY f.position IS NULL, f.position, f.categorie COLLATE NOCASE, f.titre COLLATE NOCASE, f.id`).all().map(row => dechiffrerAdresses(row, nouvelles));
   }
@@ -211,8 +223,9 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
         [s.categorie, { nom: s.categorie, visible: !s.categorieMasquee }])).values()] };
     });
   }
-  function presenterSource({ visible, masquee, suspendu, disparu, logo, site, ...r }) {   // logo et site restent internes
-    return { ...r, disparu: Boolean(disparu), visible: Boolean(visible), suspendu: Boolean(suspendu), categorieMasquee: Boolean(masquee) };
+  function presenterSource({ visible, masquee, suspendu, disparu, logo, site, article_complet, flux_complet, ...r }) {   // logo et site restent internes
+    return { ...r, disparu: Boolean(disparu), visible: Boolean(visible), suspendu: Boolean(suspendu), categorieMasquee: Boolean(masquee),
+      articleComplet: Boolean(article_complet), fluxComplet: flux_complet === null ? null : Boolean(flux_complet) };
   }
   function lister(options, limite, page) {
     const ordre = !options.recherche ? '' : options.source === undefined ? 'articles_date' : 'articles_flux_date';
@@ -300,7 +313,8 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
         purger(db);
         const ajouter = db.prepare(`INSERT INTO flux (url, titre, categorie, visible) VALUES (?, ?, ?, ?)
           ON CONFLICT (url) DO UPDATE SET titre = excluded.titre, categorie = excluded.categorie,
-          supprime = NULL, suspendu = 0, visible = excluded.visible, etag = NULL, modifie = NULL, destination = NULL
+          supprime = NULL, suspendu = 0, visible = excluded.visible, etag = NULL, modifie = NULL, destination = NULL,
+          article_complet = 1, flux_complet = NULL, verifie = NULL
           WHERE flux.supprime IS NOT NULL`);
         let ajoutes = 0;
         for (const { url, titre, categorie } of sources) ajoutes += ajouter.run(protege ? protege.reference(url) : url, titre, categorie, Number(visible)).changes;
@@ -310,16 +324,18 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
         return bilan ? { ajoutes } : abonnements(db, nouvelles).map(presenterSource);
       });
     },
-    configurer(id, { visible, titre, categorie, suspendu } = {}) {
+    configurer(id, { visible, titre, categorie, suspendu, articleComplet } = {}) {
       if (!Number.isSafeInteger(id) || id < 1 || typeof visible !== 'boolean' || (suspendu !== undefined && typeof suspendu !== 'boolean') ||
+          (articleComplet !== undefined && typeof articleComplet !== 'boolean') ||
           (titre !== undefined && (typeof titre !== 'string' || titre.length > 100)) ||
           (categorie !== undefined && (typeof categorie !== 'string' || categorie.length > 100))) throw erreur(400);
       transaction((db) => {
-        const source = db.prepare('SELECT url, titre, categorie, suspendu FROM flux WHERE id = ? AND supprime IS NULL').get(id);
+        const source = db.prepare('SELECT url, titre, categorie, suspendu, article_complet FROM flux WHERE id = ? AND supprime IS NULL').get(id);
         if (!source) throw erreur(404);
         const valeur = abonnement({ url: protege ? protege.adresse(source.url) : source.url, titre: titre ?? source.titre, categorie: categorie ?? source.categorie });
-        db.prepare('UPDATE flux SET visible = ?, titre = ?, categorie = ?, suspendu = ? WHERE id = ?')
-          .run(Number(visible), valeur.titre, valeur.categorie, suspendu === undefined ? source.suspendu : Number(suspendu), id);
+        db.prepare('UPDATE flux SET visible = ?, titre = ?, categorie = ?, suspendu = ?, article_complet = ? WHERE id = ?')
+          .run(Number(visible), valeur.titre, valeur.categorie, suspendu === undefined ? source.suspendu : Number(suspendu),
+            articleComplet === undefined ? source.article_complet : Number(articleComplet), id);
         db.exec('DELETE FROM categories WHERE nom NOT IN (SELECT categorie FROM flux)');
         protege?.sauvegarder(db);
       });
@@ -377,7 +393,8 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
     },
     lire(id) {
       const { jointure, ou, params } = filtre({}, horloge(), 'a.id = ?');
-      const a = avecBase((db) => db.prepare(`SELECT ${champsArticle}, a.texte ${jointure} WHERE ${ou}`).get(...params, id));
+      const a = avecBase((db) => db.prepare(`SELECT ${champsArticle}, a.texte, a.complet, a.extraction,
+        f.article_complet AS articleComplet, f.flux_complet AS fluxComplet ${jointure} WHERE ${ou}`).get(...params, id));
       if (!a) throw erreur(404);
       return presenter(a);
     },
@@ -396,7 +413,8 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
     aCollecter() {
       return transaction((db) => {
         purger(db);
-        return db.prepare('SELECT id, url, destination, etag, modifie FROM flux WHERE supprime IS NULL AND suspendu = 0 AND (pause IS NULL OR pause <= ?) ORDER BY id').all(horloge()).map(row => dechiffrerAdresses(row));
+        return db.prepare(`SELECT id, url, destination, etag, modifie, verifie IS NULL AS aControler FROM flux
+          WHERE supprime IS NULL AND suspendu = 0 AND (pause IS NULL OR pause <= ?) ORDER BY id`).all(horloge()).map(row => dechiffrerAdresses(row));
       });
     },
     enregistrer(source, resultat, articles, { logo, site } = {}) {
@@ -423,6 +441,39 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
         }
         db.prepare('UPDATE flux SET succes = ?, echec = NULL, pause = NULL, disparu = 0 WHERE id = ?').run(date, source.id);
         if (resultat && (logo || site)) db.prepare('UPDATE flux SET logo = COALESCE(?, logo), site = COALESCE(?, site) WHERE id = ?').run(logo ?? null, site ?? null, source.id);
+      });
+    },
+    // Adresse d’un abonnement pour un contrôle à la demande (« Vérifier de nouveau »).
+    adresseSource(id) {
+      const ligne = avecBase((db) => db.prepare('SELECT id, url, destination FROM flux WHERE id = ? AND supprime IS NULL').get(id));
+      if (!ligne) throw erreur(404);
+      return avecBase(() => dechiffrerAdresses(ligne));
+    },
+    // Résultat du contrôle « le flux envoie-t-il déjà l’article complet ? ». null : rien à conclure, on retentera.
+    noterVerification(id, complet) {
+      if (typeof complet !== 'boolean') return;
+      avecBase((db) => db.prepare('UPDATE flux SET flux_complet = ?, verifie = ? WHERE id = ? AND supprime IS NULL')
+        .run(Number(complet), horloge(), id));
+    },
+    // Articles récents à compléter : option active, flux contrôlé et résumé, pas encore lus sur le site.
+    extractionsEnAttente(limite) {
+      return transaction((db) => {
+        // Stockage borné : seuls les MAX_COMPLETS articles les plus récents de chaque chaîne gardent leur texte extrait.
+        db.prepare(`UPDATE articles SET complet = NULL WHERE rowid IN (SELECT rowid FROM (SELECT rowid, row_number() OVER
+          (PARTITION BY flux ORDER BY date DESC, id DESC) AS rang FROM articles WHERE complet IS NOT NULL AND favori = 0) WHERE rang > ?)`)
+          .run(MAX_COMPLETS);
+        return db.prepare(`SELECT a.id, a.lien FROM articles a JOIN flux f ON f.id = a.flux
+          WHERE f.supprime IS NULL AND f.suspendu = 0 AND f.article_complet = 1 AND f.flux_complet = 0
+          AND (a.extraction IS NULL OR a.extraction = -1) AND a.lien IS NOT NULL AND a.date >= ?
+          ORDER BY a.date DESC, a.id DESC LIMIT ?`).all(horloge() - FENETRE_EXTRACTION, limite);
+      });
+    },
+    // Une page lue garde ses blocs ; un échec définitif (page sans contenu, adresse refusée) ou un second échec
+    // passager arrête les essais : le lecteur affiche alors le résumé du flux avec une mention.
+    noterExtraction(id, blocs, { definitif = true } = {}) {
+      avecBase((db) => {
+        if (blocs) db.prepare('UPDATE articles SET complet = ?, extraction = 1 WHERE id = ?').run(JSON.stringify(blocs), id);
+        else db.prepare('UPDATE articles SET extraction = CASE WHEN ? OR extraction = -1 THEN 0 ELSE -1 END WHERE id = ?').run(Number(definitif), id);
       });
     },
     // Flux à ne pas relire avant `jusqua` (attente demandée par le serveur) ; `disparu` : le serveur répond 410.
