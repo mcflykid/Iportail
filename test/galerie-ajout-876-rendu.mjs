@@ -89,6 +89,38 @@ async function verifierHauteurs(page, contexte) {
   assert.ok(!m.defile || m.videListe <= 8, `${contexte} : la liste défile alors qu'il reste de la place`);
 }
 
+// 5. Le cadenas d'un widget privé se comprend sans survol : bouton nommé, phrase affichée au toucher ; la galerie le dit aussi.
+async function verifierCadenas(page, contexte) {
+  await page.evaluate(async () => {
+    const { fabriquerWidget } = await import('/app/widgets.js');
+    const noeud = fabriquerWidget({ type: 'prive-lumieres', label: 'Lumières', config: {} }, { w: 2, h: 2 });
+    noeud.id = 'essai-verrou';
+    document.body.append(noeud);
+  });
+  // Le menu ouvert rend le reste de la page inerte pour l'arbre d'accessibilité : le nom est lu dans l'attribut.
+  const verrou = page.locator('#essai-verrou button.widget-verrou-prive');
+  assert.match(await verrou.getAttribute('aria-label') ?? '', /Privé uniquement.*connecté/, `${contexte} : le cadenas n'a pas de nom accessible`);
+  assert.match(await verrou.getAttribute('title'), /Privé uniquement/, `${contexte} : le cadenas n'a pas d'infobulle`);
+  const bulle = page.locator('#essai-verrou .widget-verrou-bulle');
+  assert.equal(await bulle.isVisible(), false, `${contexte} : la phrase s'affiche avant tout appui`);
+  await verrou.evaluate((n) => n.click());   // un appui (le clic synthétique évite le menu ouvert qui recouvre l'accueil)
+  assert.equal(await bulle.isVisible(), true, `${contexte} : un appui sur le cadenas n'affiche rien`);
+  assert.match(await bulle.textContent(), /visible seulement une fois connecté/i);
+  await page.evaluate(() => document.querySelector('#essai-verrou').remove());
+}
+
+async function verifierMentionPrive(page, contexte) {
+  const lignes = page.locator('#panneau .galerie-ligne');
+  for (const [groupe, prive] of [['Apple TV', true], ['Calendrier', false]]) {
+    if (!await lignes.count()) await page.locator('#panneau .ajout-retour').click();   // téléphone : retour à la liste d'apps
+    await lignes.filter({ hasText: groupe }).first().click();
+    await page.locator(`#panneau .galerie-piste[aria-label="Widgets ${groupe}"]`).waitFor();
+    const mention = page.locator('#panneau .galerie-slide[aria-hidden="false"] .galerie-prive');
+    assert.equal(await mention.count(), prive ? 1 : 0, `${contexte} : mention « visible seulement une fois connecté » pour ${groupe}`);
+    if (prive) assert.equal((await mention.textContent()).trim(), 'Visible seulement une fois connecté');
+  }
+}
+
 const dossier = await mkdtemp(join(tmpdir(), 'galerie-876-'));
 let app;
 try {
@@ -118,11 +150,13 @@ try {
         await page.locator('#barre .pb-verre.texte').waitFor();
         await verifierBoutonAnnuler(page, contexte);
         if (captures) await page.screenshot({ path: join(captures, `edition-${largeur}-${theme}.png`) });
+        await verifierCadenas(page, contexte);
         await ouvrirGalerie(page);
         await verifierApercuActualites(page, contexte);
         await verifierLegende(page, contexte);
         await verifierLegendeCentree(page, contexte);
         if (largeur >= 761) await verifierHauteurs(page, contexte);
+        await verifierMentionPrive(page, contexte);
         console.log(`ok ${contexte}`);
       } finally { await ctx.close(); }
     }

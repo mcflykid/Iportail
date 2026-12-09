@@ -31,6 +31,7 @@ import { api } from './connexion.js';
 import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
 import { ageConteneur, aSurveiller, libelleMaj, niveauConteneur, nombreMaj, raisonMaj, resumeMaj, statutSante } from './widgets-sante.js';
 import { widgetReservePrive } from './widgets-visibilite.js';
+import { verrouPrive } from './verrou-prive.js';
 
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
 
@@ -2316,8 +2317,7 @@ export function fabriquerWidget(w, it) {
   }
   if (noeud && document.body.classList.contains('edition') && widgetReservePrive(w)) {
     noeud.classList.add('widget-prive-verrouille');
-    noeud.append(el('span', { classe: 'widget-verrou-prive', titre: 'Privé uniquement', ariaLabel: 'Privé uniquement' },
-      svg('svg', { viewBox: '0 0 16 16', focusable: 'false' }, svg('path', { d: 'M4.5 7V5a3.5 3.5 0 017 0v2M3.5 7h9v7h-9z' }))));
+    noeud.append(...verrouPrive());
   }
   return noeud ? attacherLien(noeud, w) : null;
 }

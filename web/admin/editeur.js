@@ -1757,7 +1757,9 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         const slide = el('div', { classe: 'galerie-slide', role: 'group', 'aria-roledescription': 'aperçu',
           'aria-label': `${variante ? 'Variante ' + (i + 1) + ' · ' : ''}${e.nom} · ${libelleTaille(...vues[k].t)} · ${k + 1} sur ${vues.length}`, 'aria-hidden': String(k !== index) },
         variante, el('div', { classe: 'galerie-scene' }, apercu, indisponible), el('b', { classe: 'galerie-nom', texte: e.nom }),
-        el('p', { classe: 'galerie-description', texte: e.config?.appareil === 'enedis' ? 'Votre consommation électrique (compteur Linky) : hier, le mois, en kWh et en euros.' : descriptionWidget(e.type) }));
+        el('p', { classe: 'galerie-description', texte: e.config?.appareil === 'enedis' ? 'Votre consommation électrique (compteur Linky) : hier, le mois, en kWh et en euros.' : descriptionWidget(e.type) }),
+        // Le cadenas posé sur ces widgets en modification n'est pas évident : la galerie dit la règle en toutes lettres (#876).
+        widgetExigePrive(e) ? el('p', { classe: 'galerie-prive', texte: 'Visible seulement une fois connecté' }) : null);
         piste.append(slide);
         return { slide, apercu, indisponible };
       });

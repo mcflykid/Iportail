@@ -270,6 +270,8 @@ body.edition .page.privee::before { content: none; display: none; }
 .galerie-slide { flex: 0 0 100%; scroll-snap-align: center; display: grid; justify-items: center; gap: 4px; padding: 16px 8px 12px; box-sizing: border-box; }
 .galerie-scene { display: grid; place-items: center; min-height: 140px; width: 100%; }
 .galerie-nom { font-size: 14px; font-weight: 600; text-align: center; }
+/* Mention des widgets réservés à une session ouverte, sous la description. */
+.galerie-prive { margin: 0; font-size: 12px; font-weight: 600; text-align: center; color: var(--feuille-muet, #515159); }
 /* « Variante 1, 2, 3… » au-dessus de l'aperçu (25 novembre 2026) : petit libellé discret, comme une légende. */
 .galerie-variante { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--feuille-muet); text-transform: none; }
 #panneau .galerie-fleche-g, #panneau .galerie-fleche-d { position: absolute; top: 50%; translate: 0 -50%; width: 30px; height: 30px; margin: 0; padding: 0; border-radius: 50%; border: 0; font-size: 20px; line-height: 1; background: rgb(60 60 67 / .55); color: #fff; }
