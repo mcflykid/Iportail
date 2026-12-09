@@ -712,7 +712,12 @@ body.transparence-reduite #panneau[data-grande]::backdrop { backdrop-filter: non
   #panneau[data-grande] .galerie-liste-laterale .galerie-ligne[aria-current="true"] { background: rgb(120 120 135 / .26); }
   #panneau[data-grande] .galerie-liste-laterale .galerie-ligne img.galerie-icone { width: 34px; height: 34px; }
   #panneau[data-grande] .galerie-liste-laterale .galerie-fleche { display: none; }
-  .galerie-detail { min-width: 0; }
+  /* Le détail est une colonne : l'aperçu prend la place libre, les tailles, la légende et le bouton restent groupés en bas (#876). */
+  .galerie-detail { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .galerie-detail > .galerie-carrousel { flex: 1 1 0; min-height: 0; }
+  .galerie-detail .galerie-piste { height: 100%; }
+  .galerie-detail .galerie-slide { align-content: center; }
+  #panneau[data-grande] .galerie-detail button.principal { margin-bottom: 0; }
   /* Le détail partage la feuille avec la liste : aperçu plus bas. */
   #panneau[data-grande] .galerie-detail .galerie-scene { min-height: 190px; }
   #panneau[data-grande] .galerie-detail button.principal { width: min(100%, 320px); }

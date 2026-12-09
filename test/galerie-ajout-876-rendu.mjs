@@ -84,7 +84,7 @@ async function verifierHauteurs(page, contexte) {
       defile: liste.scrollHeight > liste.clientHeight + 1, feuille: feuille.getBoundingClientRect().height, fenetre: innerHeight,
       voisinage: fond - haut('#panneau .galerie-detail').bottom };
   });
-  // @@vide@@
+  assert.ok(m.vide <= 8, `${contexte} : ${Math.round(m.vide)} px de vide sous « Ajouter le widget »`);
   assert.ok(m.videListe <= 8, `${contexte} : la liste s'arrête ${Math.round(m.videListe)} px avant le bas de la feuille`);
   assert.ok(!m.defile || m.videListe <= 8, `${contexte} : la liste défile alors qu'il reste de la place`);
 }
