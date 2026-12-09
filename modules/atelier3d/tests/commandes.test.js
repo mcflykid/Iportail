@@ -159,9 +159,11 @@ test('un arrêt sans ticket valide ne touche ni au journal ni au transport', asy
   await assert.rejects(() => controle.executer('f'.repeat(32), session), { code: 'confirmation_invalide' });
   avancer(60_000);
   await assert.rejects(() => controle.executer(jeton, session), { code: 'confirmation_invalide' });
-  // Un ancien mot de confirmation n’est plus admis : seul le lancement garde une saisie.
-  const { jeton: avecMot } = await controle.preparer('arreter', session);
-  await assert.rejects(() => controle.executer(avecMot, session, 'ARRÊTER'), { code: 'confirmation_invalide' });
+  // Un ancien mot n’est plus admis, ni le mot du lancement : seul le lancement garde une saisie.
+  for (const mot of ['ARRÊTER', 'PLATEAU DÉGAGÉ']) {
+    const { jeton: avecMot } = await controle.preparer('arreter', session);
+    await assert.rejects(() => controle.executer(avecMot, session, mot), { code: 'confirmation_invalide' });
+  }
   assert.deepEqual(journal, []);
   assert.deepEqual(transmissions, []);
   const { jeton: neuf } = await controle.preparer('arreter', session);
