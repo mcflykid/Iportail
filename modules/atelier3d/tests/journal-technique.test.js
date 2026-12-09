@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { creerJournalAtelier } from '../journal-technique.mjs';
@@ -45,4 +46,16 @@ test('une panne TLS répétée conserve sa cause et annonce la reconnexion', () 
   ]);
   assert.match(traces[1][2], /horloge/);
   assert.doesNotMatch(JSON.stringify(traces), /fixture-/);
+});
+
+test('chaque code du bilan de réception MQTT a son message au journal (#807)', async () => {
+  const source = await readFile(new URL('../serveur/bilan_mqtt.py', import.meta.url), 'utf8');
+  const codes = [...new Set(source.match(/"mqtt_[a-z_]+"/g).map(c => c.slice(1, -1)))];
+  assert.ok(codes.length >= 8);
+  for (const code of codes) {
+    const traces = [];
+    creerJournalAtelier(message => traces.push(message)).lire(new PassThrough()).end('atelier:' + code + '\n');
+    assert.equal(traces.length, 1, code);
+    assert.match(traces[0], new RegExp('\\(' + code + '\\)$'));
+  }
 });

@@ -270,6 +270,14 @@ async def transmettre_camera(en_tetes, action, imprimante):
     return await envoyer_camera(transport, action, imprimante)
 
 
+async def transmettre_sonde(en_tetes, imprimante):
+    """Lecture de l’éclairage (ordre 1232, sans effet sur la machine) : la réponse ne revient que par MQTT (#807)."""
+    if not identifiant(imprimante):
+        raise ValueError("Imprimante invalide")
+    return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes,
+                                corps={"order_id": 1232, "printer_id": imprimante, "project_id": 0})
+
+
 async def transmettre_stockage_imprimante(en_tetes, ordre):
     if ordre.get("order_id") not in (101, 102, 103, 104, 1239) or not identifiant(ordre.get("printer_id")):
         raise ValueError("Ordre de stockage hors contrat")
