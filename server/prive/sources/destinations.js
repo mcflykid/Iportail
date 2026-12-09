@@ -109,7 +109,7 @@ export async function epinglerDestination(url, { signal, resoudre = lookup, loca
 }
 
 export function creerTransportPrive(adresse, { resoudre, http = requeteHttp, https = requeteHttps, ca, nomTls, empreinteTls,
-  localeSeulement, publiqueSeulement, boucleLocale = !localeSeulement && !publiqueSeulement, delai = 12_000 } = {}) {
+  localeSeulement, publiqueSeulement, boucleLocale = !localeSeulement && !publiqueSeulement, delai = 12_000, redirectionsLues = false } = {}) {
   const origine = origineService(adresse);
   return async (cible, options = {}) => {
     const url = new URL(cible);
@@ -131,7 +131,9 @@ export function creerTransportPrive(adresse, { resoudre, http = requeteHttp, htt
         ...(tls ? { minVersion: 'TLSv1.2', rejectUnauthorized: true, ...(ca ? { ca } : {}), ...(nomTls ? { servername: nomTls } : {}) } : {}),
       }, reponse => {
         const statut = reponse.statusCode;
-        if (statut < 200 || statut > 599 || statut >= 300 && statut < 400) {
+        // Une redirection n’est jamais suivie. Seul un appelant qui l’a demandée (redirect: 'manual') lit son statut et ses en-têtes.
+        const redirection = statut >= 300 && statut < 400;
+        if (statut < 200 || statut > 599 || redirection && !(redirectionsLues && options.redirect === 'manual')) {
           reponse.destroy(); reject(new Error('Réponse invalide')); return;
         }
         try {
@@ -139,7 +141,7 @@ export function creerTransportPrive(adresse, { resoudre, http = requeteHttp, htt
           for (const [nom, valeur] of Object.entries(reponse.headers)) {
             for (const element of Array.isArray(valeur) ? valeur : [valeur]) if (element !== undefined) entetes.append(nom, element);
           }
-          const sansCorps = ['HEAD'].includes(options.method) || statut === 204 || statut === 205;
+          const sansCorps = ['HEAD'].includes(options.method) || statut === 204 || statut === 205 || redirection;
           if (sansCorps) reponse.resume();
           resolve(new Response(sansCorps ? null : Readable.toWeb(reponse), { status: statut, headers: entetes }));
         } catch { reponse.destroy(); reject(refus()); }

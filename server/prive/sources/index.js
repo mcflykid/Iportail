@@ -4,6 +4,7 @@ import { creerEnvironnementPrive } from '../acces.js';
 import { creerActualites, DEMO_ACTUALITES } from './actualites.js';
 import { APPAREILS_ACTIVITE } from './activite-tableaux.js';
 import { creerAvatars } from './avatars.js';
+import { creerTransportConsoles } from './consoles-transport.js';
 import { creerScenes } from './scenes.js';
 import { APPAREILS_RICHES, presenterAppareil, texteAppareil } from './appareils-riches.js';
 import { creerEnedis, creerPlanificateurEnedis, demoEnedis } from './enedis.js';
@@ -138,7 +139,9 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
   const conteneurs = memoriser(creerConteneurs(env.DOCKER_SOCKET, appelerDocker, listeDocker), CADENCES.docker,
     () => journal('Source privée Docker indisponible'));
   const appelerNatif = appelerHttp ?? fetch;
-  const avatars = creerAvatars(appelerNatif, Date.now, journal);
+  // Consoles : hôtes Sony et Microsoft prévus, adresses publiques vérifiées, aucune redirection suivie (#877).
+  const appelerConsoles = appelerHttp ?? creerTransportConsoles();
+  const avatars = creerAvatars(appelerConsoles, Date.now, journal);
   let actualites;
   function lireActualites() {
     const version = coffre?.version() ?? 0;
@@ -148,7 +151,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     return actualites.lire ? actualites.lire() : structuredClone(DEMO_ACTUALITES);
   }
   const autoriserFreebox = creerAutorisationFreebox(env, coffre, appelerHttp);
-  const autoriserXbox = creerAutorisationXbox(env, coffre, appelerNatif);
+  const autoriserXbox = creerAutorisationXbox(env, coffre, appelerConsoles);
   let freeboxVersion = -1, freeboxNative;
   let enedisVersion = -1, lecteurEnedis = null;
   function obtenirFreebox() {
@@ -216,10 +219,10 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       { fichier: dossierDonnees ? cheminsDonnees(dossierDonnees).imprimanteEncre : undefined }),
     playstation: () => {
       // Les identifiants OAuth enregistrés par le propriétaire restent prioritaires.
-      if (env.PSN_CLIENT_ID && env.PSN_CLIENT_SECRET) return creerPlayStationNative(env, coffre, appelerNatif, Date.now, avatars.inscrire);
+      if (env.PSN_CLIENT_ID && env.PSN_CLIENT_SECRET) return creerPlayStationNative(env, coffre, appelerConsoles, Date.now, avatars.inscrire);
       return creerPlayStationPsnawp(env, executerPlayStation, avatars.inscrire);
     },
-    xbox: () => creerXboxNatif(env, coffre, appelerNatif, Date.now, avatars.inscrire),
+    xbox: () => creerXboxNatif(env, coffre, appelerConsoles, Date.now, avatars.inscrire),
     appletv: () => creerAppleTvNative(env),
   };
   const lecteurs = new Map();
