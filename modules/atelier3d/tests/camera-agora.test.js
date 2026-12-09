@@ -188,3 +188,17 @@ test('sans numéro d’imprimante, la première vidéo publiée est affichée', 
   assert.equal(traces.filter(trace => Array.isArray(trace) && trace[1] === 'video').length, 1);
   await reception.fermer();
 });
+
+// #892 : un direct sans image s’explique d’après les étapes de l’imprimante, plutôt qu’un « Connexion… » muet.
+test('les étapes de l’imprimante choisissent une explication simple', async () => {
+  const { expliquerEtapes } = await import('../portail/etapes-camera.js');
+  const etapes = (...paires) => paires.map(([id, etat]) => ({ id, etat }));
+  const base = [['demande', 'ok'], ['session', 'ok']];
+  assert.equal(expliquerEtapes(etapes(...base, ['acquittee', 'attente'], ['initialisee', 'attente'])), 'imprimante_muette');
+  assert.equal(expliquerEtapes(etapes(...base, ['acquittee', 'ok'], ['initialisation_echouee', 'echec'])), 'imprimante_en_echec');
+  assert.equal(expliquerEtapes(etapes(...base, ['acquittee', 'ok'], ['capture_echouee', 'echec'])), 'imprimante_en_echec');
+  assert.equal(expliquerEtapes(etapes(...base, ['acquittee', 'ok'], ['envoi_demarre', 'ok'])), 'flux_bloque');
+  assert.equal(expliquerEtapes(etapes(...base, ['acquittee', 'ok'], ['envoi_demarre', 'attente'])), null);
+  assert.equal(expliquerEtapes(etapes(['demande', 'echec'])), null);
+  for (const vide of [null, undefined, 'texte', [null, 3]]) assert.equal(expliquerEtapes(vide), null);
+});
