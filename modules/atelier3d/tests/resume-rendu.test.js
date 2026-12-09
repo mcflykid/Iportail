@@ -100,13 +100,13 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
           const contenu = document.querySelector('.atelier3d-contenu');
           const suivi = document.querySelector('#atelier3d-suivi');
           const bandeau = suivi.querySelector('.atelier3d-bandeau');
-          const colonnes = [...suivi.querySelectorAll('.atelier3d-colonne')].map((c) => c.getBoundingClientRect());
+          const colonnes = [bandeau, ...suivi.querySelectorAll('.atelier3d-colonne-machine > section, .atelier3d-zone-ace > section, .atelier3d-carte-file')].map((c) => c.getBoundingClientRect());
           const provenances = [...suivi.querySelectorAll('.atelier3d-grille .atelier3d-mesure small')];
           const visible = (n) => { const r = n.getBoundingClientRect(); return r.width > 1 && r.height > 1; };
           return {
             defilementV: contenu.scrollHeight - contenu.clientHeight, defilementH: contenu.scrollWidth - contenu.clientWidth,
             pageH: document.documentElement.scrollWidth - innerWidth,
-            bandeauAvantGrille: !!(bandeau.compareDocumentPosition(suivi.querySelector('.atelier3d-grille')) & Node.DOCUMENT_POSITION_FOLLOWING),
+            bandeauEnTete: suivi.querySelector('.atelier3d-grille')?.firstElementChild === bandeau,
             alertes: [...suivi.querySelectorAll('.atelier3d-alerte-machine:not([hidden])')].map((alerte) => ({
               titre: alerte.querySelector('h2').textContent,
               textes: [...alerte.querySelectorAll('p')].filter(visible).map((p) => p.textContent),
@@ -114,7 +114,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
             })),
             progression: bandeau.querySelector('progress[aria-label="Progression de l’impression"]')?.value,
             pause: [...bandeau.querySelectorAll('button')].some((b) => b.textContent === 'Mettre en pause' && visible(b)),
-            camera: [...suivi.querySelectorAll('.atelier3d-tuile-camera button')].some((b) => b.textContent === 'Afficher la caméra' && visible(b)),
+            camera: [...bandeau.querySelectorAll('.atelier3d-media-bascule button')].some((b) => b.textContent === 'Caméra' && visible(b)),
             colonnes: colonnes.length, abscisses: new Set(colonnes.map((r) => Math.round(r.x))).size,
             provenancesVisibles: provenances.filter(visible).length, provenances: provenances.length,
             textesProvenance: provenances.every((n) => n.textContent.length > 0),
@@ -140,7 +140,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
           };
         })()`);
         if (captures) await navigateur.capture(join(captures, `${pilote.moteur}-${format}-${sombre ? 'sombre' : 'clair'}${avecAlerte ? '-alerte' : ''}${nuit ? '-nuit' : ''}.png`));
-        assert.ok(m.bandeauAvantGrille, `bandeau d’impression au-dessus de la grille (${cas})`);
+        assert.ok(m.bandeauEnTete, `grande carte de l’impression en tête de la grille (${cas})`);
         if (avecAlerte) {
           assert.deepEqual(m.alertes.map((a) => a.titre), ['Erreur machine', 'Chauffe à surveiller'], `deux alertes visibles (${cas})`);
           assert.deepEqual(m.alertes.map((a) => a.textes.length), [3, 2], `explications et provenances visibles (${cas})`);
@@ -151,8 +151,8 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         }
         assert.equal(m.progression, 47, `progression dans le bandeau (${cas})`);
         assert.ok(m.pause, `commande de pause dans le bandeau (${cas})`);
-        assert.ok(m.camera, `tuile caméra avec son bouton (${cas})`);
-        assert.equal(m.colonnes, 3, `trois zones de contenu (${cas})`);
+        assert.ok(m.camera, `bascule Aperçu / Caméra sur la grande carte (${cas})`);
+        assert.equal(m.colonnes, 4, `grande carte, Kobra, filament et file (${cas})`);
         assert.ok(m.provenances > 10 && m.textesProvenance, `provenances conservées dans le document (${cas})`);
         assert.equal(m.provenancesVisibles, 0, `provenances en infobulle, masquées au repos (${cas})`);
         assert.ok(m.defilementH <= 1 && m.pageH <= 1, `aucun débordement horizontal (${cas})`);
@@ -189,15 +189,15 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         if (format === 'telephone') assert.equal(m.abscisses, 1, `une colonne sur téléphone (${cas})`);
         else {
           assert.ok(m.defilementV <= 1, `aucun défilement vertical, ${m.defilementV} px de trop (${cas})`);
-          assert.equal(m.abscisses, format.startsWith('ipad-portrait') ? 2 : 3, `colonnes côte à côte (${cas})`);
+          assert.equal(m.abscisses, 2, `deux colonnes côte à côte (${cas})`);
         }
       }
-      // Caméra dans la tuile : rien avant le geste ; après « Afficher la caméra », le lecteur s’ouvre dans la tuile
+      // Caméra dans la grande carte : rien avant le geste ; après « Caméra », le lecteur s’ouvre dans la tuile
       // (cadre isolé, sans fenêtre modale), le résumé tient encore sur l’écran ; « Fermer » retire le cadre.
       await navigateur.dimensionner(1194, 834);
       await attendre("document.querySelector('#atelier3d-suivi')?.hidden === false", 'résumé avant la caméra');
       assert.equal(await evaluer("document.querySelectorAll('iframe').length"), 0, 'aucun lecteur avant le geste');
-      await evaluer(`[...document.querySelectorAll('.atelier3d-tuile-camera button')].find((b) => b.textContent === 'Afficher la caméra').click()`);
+      await evaluer(`[...document.querySelectorAll('.atelier3d-media-bascule button')].find((b) => b.textContent === 'Caméra').click()`);
       await attendre("!!document.querySelector('.atelier3d-tuile-camera iframe')", 'lecteur dans la tuile');
       await pause(300);
       const c = await evaluer(`(() => {
@@ -213,7 +213,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
       assert.ok(c.defilement <= 1, `le résumé tient avec la caméra ouverte, ${c.defilement} px de trop`);
       await evaluer(`[...document.querySelectorAll('.atelier3d-tuile-camera button')].find((b) => b.textContent === 'Fermer').click()`);
       await attendre("!document.querySelector('.atelier3d-tuile-camera iframe')", 'lecteur retiré');
-      assert.equal(await evaluer("document.activeElement?.textContent"), 'Afficher la caméra', 'focus rendu au bouton de la caméra');
+      assert.deepEqual(await evaluer("[document.activeElement?.textContent, document.activeElement?.getAttribute('aria-pressed')]"), ['Caméra', 'false'], 'focus rendu au bouton de la caméra, Aperçu de nouveau choisi');
 
       // Échap ferme l’app depuis une rubrique, comme les autres apps (#807) ; « Résumé » garde le focus quand on l’active.
       // L’app est encore ouverte sur le résumé (dernier format essayé).
