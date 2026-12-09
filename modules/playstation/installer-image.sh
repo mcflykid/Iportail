@@ -8,4 +8,4 @@ python3 -m venv /opt/playstation
   --index-url https://pypi.org/simple --only-binary=:all: --require-hashes --no-compile \
   -r "/app/modules/playstation/requirements-$architecture.lock"
 /opt/playstation/bin/python -m pip check
-/opt/playstation/bin/python -c 'from importlib.metadata import version; import psnawp_api; assert version("psnawp") == "3.0.3"'
+/opt/playstation/bin/python -c 'from importlib.metadata import version; import psnawp_api; assert version("psnawp") == "3.1.0"'

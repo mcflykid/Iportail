@@ -109,10 +109,10 @@ class PlayStationFacadeTests(unittest.TestCase):
         user = SimpleNamespace(online_id="Profil fictif", profile=lambda: {}, get_presence=lambda: presence)
         self.assertEqual(lecteur.lire_client(None, user, client)["availability"], "offline")
 
-    @unittest.skipIf(Psnawp is None or PsnawpClient is None or PsnawpUser is None, "installer psnawp==3.0.3 pour l’autospec du contrat amont")
-    def test_signature_et_methode_autospec_sur_psnawp_303(self):
+    @unittest.skipIf(Psnawp is None or PsnawpClient is None or PsnawpUser is None, "installer psnawp==3.1.0 pour l’autospec du contrat amont")
+    def test_signature_et_methode_autospec_sur_psnawp_310(self):
         from importlib.metadata import version
-        self.assertEqual(version("psnawp"), "3.0.3")
+        self.assertEqual(version("psnawp"), "3.1.0")
         client = create_autospec(PsnawpClient(None), spec_set=True)
         client.trophy_summary.return_value = SimpleNamespace(trophy_level=7, progress=0,
             earned_trophies=SimpleNamespace(platinum=0, gold=0, silver=0, bronze=0))

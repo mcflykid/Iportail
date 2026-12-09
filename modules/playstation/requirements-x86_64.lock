@@ -3,12 +3,12 @@ certifi==2026.11.20 \
     --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f
 charset-normalizer==3.5.3 \
     --hash=sha256:9eba4613d45b49196af04a5cbadfc5e9379ba94aac85184b72cb1107ad31af0d
-idna==3.20 \
-    --hash=sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c
-psnawp==3.0.3 \
-    --hash=sha256:26008c950e91b30d3dbe508b3cba149c0de2bc88873c9e22057e2ad8faca589d
-pycountry==24.6.1 \
-    --hash=sha256:f1a4fb391cd7214f8eefd39556d740adcc233c778a27f8942c8dca351d6ce06f
+idna==3.21 \
+    --hash=sha256:387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7
+psnawp==3.1.0 \
+    --hash=sha256:559f0229bd33e8257b3631708b31b3018047bb475ce74dd37241f19db37690f8
+pycountry==26.2.16 \
+    --hash=sha256:115c4baf7cceaa30f59a4694d79483c9167dbce7a9de4d3d571c5f3ea77c305a
 pyrate-limiter==4.6.0 \
     --hash=sha256:d8275519d0c8466c6fec956d804d893355afce23ffeec2b21c88b8c9930941a6
 requests==2.34.2 \
