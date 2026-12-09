@@ -3041,6 +3041,10 @@ body:is(.transparence-reduite, .contraste) :is(.actualites-ligne .actualites-act
 .actualites-lecteur { max-width: 680px; margin-inline: auto; overflow-wrap: anywhere; }
 .actualites-lecteur h2 { margin: .35em 0 .65em; font: 700 clamp(1.5em, 2.9cqi, 2.25em) / 1.13 Georgia, serif; }
 .actualites-lecteur p { font-size: 1.125em; line-height: 1.6; white-space: pre-line; }
+.actualites-lecteur h3 { margin: 1.4em 0 .4em; font: 700 1.25em / 1.25 Georgia, serif; }
+.actualites-lecteur .actualites-figure { margin: 1.2em 0; }
+.actualites-lecteur .actualites-figure img { display: block; width: 100%; height: auto; border-radius: 14px; }
+.actualites-lecteur p.actualites-mention { font-size: .875em; color: var(--actu-discret); border-inline-start: 3px solid currentColor; padding-inline-start: 10px; }
 .actualites-photo { aspect-ratio: 16 / 9; overflow: hidden; border-radius: 16px; margin-bottom: 1.25em; }
 html[data-transition-actualites] { view-transition-name: none; }
 html[data-transition-actualites]::view-transition { pointer-events: none; }

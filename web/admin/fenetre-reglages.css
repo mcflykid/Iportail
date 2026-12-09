@@ -660,6 +660,9 @@ body.sombre .actualites-reglages :is(.ios-pied, .ios-ligne).rouge { color: #ff89
 .actualites-reglages .ios-ligne.accent { text-decoration: none; justify-content: flex-start; }
 .actualites-reglages .ios-pied:empty { margin: 0; }
 .actualites-reglages [aria-disabled='true'] { opacity: .65; cursor: progress; }
+/* Article complet (#872) : interrupteur grisé quand le flux envoie déjà tout le texte. */
+.actualites-reglages .ios-switch:disabled { opacity: .45; cursor: not-allowed; }
+.actualites-reglages .ios-ligne.desactivee .ios-titre { color: var(--reg-secondaire); }
 .actualites-reglages .ios-barre {
   grid-template-columns: 44px minmax(0, 1fr) 44px;
   padding: 0 0 10px; margin-bottom: 12px; min-height: 48px; background: transparent;
