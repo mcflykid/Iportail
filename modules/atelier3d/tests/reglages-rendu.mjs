@@ -864,8 +864,15 @@ try {
         assert.equal(await confirmerArret.isEnabled(), true);
         assert.notEqual(await confirmerArret.evaluate(n => getComputedStyle(n).color),
           await annulerArret.evaluate(n => getComputedStyle(n).color), 'bouton d’arrêt rouge');
+        // Clavier : Échap ferme sans rien envoyer et rend le focus à « Arrêter » ; Entrée sur le bouton rouge confirme.
+        const boutonArret = page.getByRole('button', { name: 'Arrêter', exact: true });
+        await page.keyboard.press('Escape');
+        await arret.waitFor({ state: 'hidden' });
+        assert.equal(await boutonArret.evaluate(n => n === document.activeElement), true, 'focus rendu à Arrêter');
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantArret);
-        await activer(confirmerArret);
+        await activer(boutonArret);
+        await confirmerArret.focus();
+        await page.keyboard.press('Enter');
         await page.getByText('Demande de fin d’impression reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantArret + 1);
         await boutonPause.waitFor({ state: 'hidden' });
