@@ -100,6 +100,9 @@ function pilotePlaywright(playwright, moteur) {
 }
 
 // Liste des pilotes disponibles ; vide quand aucun navigateur n’est trouvé (le test est alors sauté, sauf en mode exigé).
+// Échelle portrait de l’accueil ramenée à 1 (#863) : un accueil léger ne réduit pas l’interface.
+export const imposerZoom = "for (const p of ['zoom', '--zoom-page']) document.documentElement.style.setProperty(p, '1'); getComputedStyle(document.documentElement).zoom";
+
 export async function pilotesRendu() {
   const playwright = await chargerPlaywright();
   if (playwright) {

@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { etatResume } from './donnees-resume.mjs';
-import { pilotesRendu } from './pilotes-moteurs.mjs';
+import { imposerZoom, pilotesRendu } from './pilotes-moteurs.mjs';
 const pilotes = await pilotesRendu();
 // Colonnes attendues pour les fiches et les fichiers (une page Cloud de vingt éléments).
 const COLONNES = { 'ipad-paysage': 4, 'ipad-portrait': 3, 'ipad-portrait-zoom1': 3, bureau: 4, telephone: 1 };
@@ -76,6 +76,7 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
       for (const [format, width, height] of [['ipad-paysage', 1194, 834], ['ipad-portrait', 834, 1194], ['bureau', 1440, 900], ['telephone', 390, 844], ['ipad-portrait-zoom1', 834, 1194]]) {
         await navigateur.page({ width, height });
         await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail');
+        if (format.endsWith('zoom1')) assert.equal(String(await evaluer(imposerZoom)), '1', 'échelle portrait de 1 imposée');
         await evaluer("dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))");
         await attendre("document.querySelector('.atelier3d-grille')?.getAttribute('aria-busy') === 'false'", 'résumé');
         for (const sombre of [false, true]) for (const [nom, bouton] of RUBRIQUES) {

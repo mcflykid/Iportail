@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { etatResume } from './donnees-resume.mjs';
-import { pilotesRendu } from './pilotes-moteurs.mjs';
+import { imposerZoom, pilotesRendu } from './pilotes-moteurs.mjs';
 
 const pilotes = await pilotesRendu();
 const BASE = '/admin/api/prive/atelier3d/';
@@ -21,7 +21,6 @@ const FILE = ['Boîte à vis.gcode', 'Clip de câble ×8.gcode', 'Pied de lampe.
 // moment du test. Le cas « nuit » place la fin d'impression le lendemain (texte plus long).
 const JOUR = Date.parse('2026-11-30T11:00:00+01:00');
 const NUIT = Date.parse('2026-11-30T23:30:00+01:00');
-const imposerZoom = "for (const p of ['zoom', '--zoom-page']) document.documentElement.style.setProperty(p, '1')";
 const horlogeFigee = (instant) => `(() => {
   const Origine = Date, decalage = ${instant} - Origine.now();
   class DateFigee extends Origine {
@@ -89,7 +88,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         alerte = avecAlerte;
         await navigateur.page({ width, height, horloge: horlogeFigee(maintenant) });
         await attendre("document.readyState === 'complete' && document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')", 'portail prêt');
-        if (format.endsWith('zoom1')) await evaluer(imposerZoom);
+        if (format.endsWith('zoom1')) assert.equal(String(await evaluer(imposerZoom)), '1', 'échelle portrait de 1 imposée');
         await evaluer(`dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))`);
         await attendre("document.querySelector('.atelier3d-grille')?.getAttribute('aria-busy') === 'false' && !!document.querySelector('.atelier3d-bandeau progress')", `résumé chargé (${cas})`);
         if (avecAlerte) await attendre("!document.querySelector('.atelier3d-alerte-machine:not(.atelier3d-alertes-thermiques)').hidden", `alerte affichée (${cas})`);
