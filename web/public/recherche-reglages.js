@@ -6,8 +6,8 @@ import { moduleDisponible } from './modules-apps.js';
 // (relevé du 26 novembre 2026). Toute nouvelle entrée doit viser une page de `detail` dans fenetre-reglages.js.
 // Texte, Animation, Verre et Programmation ne sont plus des pages : `ANCIENNES_PAGES` (fenetre-reglages.js) ouvre leur rubrique.
 const CHEMINS = [
-  [['Général'], 'general', null, 'langue région date fuseau réinitialiser'],
-  [['Général', 'Informations'], 'informations', null, 'version conteneurs stockage'],
+  [['Général'], 'general', null, 'langue région date fuseau réinitialiser version'],
+  [['Général', 'Informations'], 'informations', null, 'version conteneurs stockage place inventaire'],
   [['Général', 'Langue et région'], 'langue', null, 'heure 24 h 12 h format semaine premier jour lundi dimanche unités température celsius fahrenheit exemple'],
   [['Général', 'Réinitialiser'], 'reinitialisation', null, 'réinitialiser pages publiques'],
   [['Accessibilité'], 'accessibilite', null, 'contraste transparence étiquettes'],
@@ -25,10 +25,13 @@ const CHEMINS = [
   [['Notifications', 'Salons Discord'], 'notifications', 'discord', 'webhook salon alertes équipements'],
   // Le parcours Réseau est dans l’app Freebox : le résultat y mène (voir `ouvrirReglages` dans main.js) et exige la session privée.
   [['Freebox', 'Réseau'], 'reseau', null, 'appareils Wi-Fi Ethernet topologie'],
-  [['Compte et sécurité'], 'securite', null, 'code mot de passe connexion double authentification administrateur compte session déconnexion coffre airvpn vpn'],
+  [['Compte et sécurité'], 'securite', null, 'code mot de passe connexion double authentification codes secours contrôle administrateur compte session déconnexion'],
   [['Compte et sécurité', 'Mot de passe'], 'motdepasse', null, 'changer demander code accès'],
-  [['Compte et sécurité', 'Coffre et transfert'], 'coffre', null, 'export import sauvegarde phrase archive restaurer'],
-  [['Compte et sécurité', 'Accès et échéances'], 'echeances', null, 'renouvellement certificat jeton domaine'],
+  [['Compte et sécurité', 'Sessions actives'], 'sessions', null, 'appareils navigateurs connectés révoquer déconnecter'],
+  // Sécurité et données : rubriques de premier niveau depuis la refonte du 8/12/2026.
+  [['Coffre et transfert'], 'coffre', null, 'export import sauvegarde phrase archive restaurer secrets'],
+  [['Accès et échéances'], 'echeances', null, 'renouvellement certificat jeton domaine expire'],
+  [['AirVPN'], 'airvpn', null, 'vpn tunnel clé téléchargements'],
   [['Apps'], 'apps', null, 'applications placer retirer'],
   [['Conteneurs'], 'conteneurs', null, 'docker services'],
   [['Appareils et services'], 'appareils', null, 'apple tv freebox synology xbox playstation imprimante netgear accès'],
@@ -43,11 +46,13 @@ export const REGLAGES_RECHERCHABLES = CHEMINS.map(([chemin, section, sous, mots]
 
 // Entrées dont tous les mots de la requête figurent dans le chemin ou les mots-clés ; le titre exact passe en premier.
 // L’entrée « Freebox › Réseau » exige la session privée ET l’app Freebox : sinon elle fermerait la recherche sans rien ouvrir.
+// AirVPN, de même, exige la session privée et son module actif (sinon sa page serait vide).
 export function reglagesCorrespondants(requete, { session = false, privees = true } = {}) {
   if (!session) return [];
   const mots = nettoyer(requete).split(/\s+/).filter(Boolean);
   if (!mots.length) return [];
   const cle = nettoyer(requete);
   const rang = (r) => { const t = nettoyer(r.label); return t === cle ? 0 : t.startsWith(cle) ? 1 : r.chemin.length; };
-  return REGLAGES_RECHERCHABLES.filter((r) => ((privees && moduleDisponible('freebox')) || r.section !== 'reseau') && mots.every((mot) => r.cle.includes(mot))).sort((a, b) => rang(a) - rang(b));
+  const offerte = (r) => !['reseau', 'airvpn'].includes(r.section) || (privees && moduleDisponible(r.section === 'reseau' ? 'freebox' : 'airvpn'));
+  return REGLAGES_RECHERCHABLES.filter((r) => offerte(r) && mots.every((mot) => r.cle.includes(mot))).sort((a, b) => rang(a) - rang(b));
 }

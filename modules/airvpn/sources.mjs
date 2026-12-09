@@ -2,6 +2,7 @@ import { isIP } from 'node:net';
 import { creerClient } from '../../server/medias/http.js';
 import { creerTransportPrive, origineAutorisee, origineService } from '../../server/prive/sources/destinations.js';
 import { cacheSource, nombre, textePublic } from '../../server/sources/commun.js';
+import { DUREE_RELEVE, memoriserReleve, projeterReleves } from './releves.mjs';
 
 const AIRVPN = 'https://airvpn.org';
 const COMPTE_AIRVPN = AIRVPN + '/api/userinfo/';
@@ -59,7 +60,7 @@ function respecterReessai(appeler, horloge) {
 }
 
 export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCleGluetun = () => env.GLUETUN_API_KEY,
-  lireAdresseGluetun = () => env.GLUETUN_URL,
+  lireAdresseGluetun = () => env.GLUETUN_URL, lireOrigineGluetun = () => undefined,
   lireAppareil = () => undefined, etatCle = () => ({ presente: false, revision: 0 }),
   appelerAirvpn = creerTransportPrive(AIRVPN, { publiqueSeulement: true, delai: 4000 }),
   appelerGluetun,
@@ -91,9 +92,10 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
   }
 
   function origineGluetun() {
-    // L’accès existant sélectionne une origine déclarée côté serveur. Les trois chemins restent fixes.
+    // L’accès existant sélectionne une origine déclarée côté serveur ou approuvée à l’import du coffre,
+    // comme pour le reste du portail. Les trois chemins restent fixes.
     const origine = origineService(lireAdresseGluetun());
-    return origineAutorisee(env, 'GLUETUN_URL', origine) ? origine : null;
+    return origineAutorisee(env, 'GLUETUN_URL', origine, undefined, lireOrigineGluetun()) ? origine : null;
   }
 
   function creerLectureGluetun(origine) {
@@ -153,7 +155,7 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
     };
   }), 60_000);
 
-  let derniereRevision, lireCompte, derniereOrigine, lireGluetun;
+  let derniereRevision, lireCompte, derniereOrigine, lireGluetun, historique;
   const lireTout = async ({ adresses = false } = {}) => {
     const cleInitiale = etatCle();
     if (cleInitiale.revision !== derniereRevision) {
@@ -186,22 +188,40 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
     const session = epingle && candidates.length === 1 ? candidates[0] : memeSortie.length === 1 ? memeSortie[0]
       : !epingle && !vpn?.ip ? candidates[0] ?? null : null;
     const appareilSuivi = epingle ?? session?.appareil ?? null;
+    // Comment la session suivie a été choisie, pour l’expliquer sous « Avancé ».
+    const choixAppareil = !session ? null : epingle ? 'epingle' : memeSortie.length === 1 ? 'sortie' : 'premiere';
     const projeter = ({ adresses: ips, ...donnees }) => ({
       ...donnees, adressesDisponibles: Object.values(ips).some(Boolean), ...(adresses && { adresses: ips }),
     });
+    // Une heure de chiffres par appareil suivi et par clé : un autre appareil ou une autre clé repart d’une heure vide.
+    const cleHistorique = session && compteCourant ? cleCourante.revision + ':' + (session.appareil ?? '') : null;
+    if (cleHistorique) {
+      historique = memoriserReleve(historique, cleHistorique, compteCourant.releve, {
+        reception: session.debitReception, envoi: session.debitEnvoi,
+        charge: statut?.get(session.serveur?.toLowerCase())?.charge,
+      });
+    }
     const gluetun = {
       etat: vpn?.etat ?? (origineCourante ? 'indisponible' : 'non-configure'),
       ipDisponible: Boolean(vpn?.ip), ...(adresses && { ip: vpn?.ip ?? null }), port: vpn?.port ?? null,
       serveur: session?.serveur ?? null, pays: session?.pays ?? null, depuis: session?.depuis ?? null,
     };
     return {
-      gluetun, appareilSuivi,
+      gluetun, appareilSuivi, choixAppareil,
       sessionSuivie: session ? { ...projeter(session), releve: compteCourant.releve } : null,
       compte: compteCourant?.compte ?? { etat: cleCourante.presente ? 'indisponible' : 'non-configure' },
       sessions: sessions.filter(autre => autre !== session).map(projeter),
       serveurs: compteCourant ? [...noms].map(([id, nom]) => ({ nom, ...(statut?.get(id) ?? { charge: null, etat: null }) })) : [],
+      releves: cleHistorique && historique.cle === cleHistorique ? projeterReleves(historique, horloge()) : null,
       releve: Math.max(vpn?.releve ?? 0, compteCourant?.releve ?? 0) || null,
     };
+  };
+  // Collecte de fond, une fois par minute et seulement avec une clé : la courbe couvre déjà une heure à l’ouverture.
+  // Les caches (compte 60 s, statut 300 s) et le plafond de 12 appels par 10 minutes s’appliquent comme à l’affichage.
+  lireTout.demarrer = () => {
+    const minuteur = setInterval(() => { if (etatCle().presente) void lireTout().catch(() => {}); }, DUREE_RELEVE);
+    minuteur.unref?.();
+    return () => clearInterval(minuteur);
   };
   // Attendre les renouvellements de fond déjà lancés : le plafond AirVPN les compte aussi.
   lireTout.attendre = () => Promise.allSettled([

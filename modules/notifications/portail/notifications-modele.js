@@ -1,4 +1,4 @@
-// Modèle de l’app Notifications : filtres, regroupement par jour et en piles, compteurs.
+// Modèle de l’app Notifications : filtres, regroupement par jour et en piles.
 // Sans DOM ni réseau, pour être testé seul (modules/notifications/tests/modele.test.js).
 
 const JOUR = 86_400_000;
@@ -20,55 +20,29 @@ export function libelleJour(date, maintenant = Date.now(), fuseau = 'Europe/Pari
 }
 
 const normaliser = (texte) => String(texte ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const enPause = (source, pauses, maintenant) => (pauses ?? []).some((p) => p.source === source && p.jusqua > maintenant);
-const GRAVITES = { importantes: ['avertissement', 'critique'], critiques: ['critique'] };
+export const estImportante = (entree) => entree.gravite !== 'info';
 
-// affichage : toutes | non-lues | securite | pause ; gravite : toutes | importantes | critiques.
-export function filtrer(entrees, { affichage = 'toutes', gravite = 'toutes', source = null, recherche = '', pauses = [] } = {},
-  maintenant = Date.now()) {
+// filtre : toutes | non-lues | importantes. Les entrées masquées par les réglages ne s’affichent que sur demande (« Avancé »).
+export function filtrer(entrees, { filtre = 'toutes', recherche = '', masquees = false } = {}) {
   const terme = normaliser(recherche.trim());
-  return entrees.filter((e) => (affichage !== 'non-lues' || estNonLue(e))
-    && (affichage !== 'securite' || e.securite)
-    && (affichage !== 'pause' || enPause(e.source, pauses, maintenant))
-    && (!GRAVITES[gravite] || GRAVITES[gravite].includes(e.gravite))
-    && (!source || e.source === source)
+  return entrees.filter((e) => (masquees || !e.masquee)
+    && (filtre !== 'non-lues' || estNonLue(e))
+    && (filtre !== 'importantes' || estImportante(e))
     && (!terme || [e.titre, e.texte, e.nomSource].some((t) => normaliser(t).includes(terme))));
 }
 
-// Jours du plus récent au plus ancien ; dans un jour, une pile par source et par type, ordonnée par sa dernière entrée.
+// Jours du plus récent au plus ancien ; dans un jour, une pile par app comme sur iPadOS, ordonnée par sa dernière entrée.
 export function grouper(entrees, maintenant = Date.now(), fuseau = 'Europe/Paris') {
   const jours = new Map();
   for (const e of entrees.toSorted((a, b) => b.date - a.date || b.id - a.id)) {
     const cleJour = jourCivil(e.date, fuseau);
-    if (!jours.has(cleJour)) jours.set(cleJour, { cle: cleJour, titre: libelleJour(e.date, maintenant, fuseau), nombre: 0, piles: new Map() });
-    const jour = jours.get(cleJour);
-    const clePile = cleJour + '/' + e.source + '/' + e.type;
-    if (!jour.piles.has(clePile)) jour.piles.set(clePile, { cle: clePile, source: e.source, type: e.type, nomSource: e.nomSource,
-      securite: Boolean(e.securite), entrees: [], nonLues: 0 });
-    const pile = jour.piles.get(clePile);
-    pile.entrees.push(e);
-    if (estNonLue(e)) pile.nonLues++;
-    jour.nombre++;
+    if (!jours.has(cleJour)) jours.set(cleJour, { cle: cleJour, titre: libelleJour(e.date, maintenant, fuseau), piles: new Map() });
+    const { piles } = jours.get(cleJour);
+    const cle = cleJour + '/' + e.source;
+    if (!piles.has(cle)) piles.set(cle, { cle, source: e.source, nomSource: e.nomSource, securite: Boolean(e.securite), entrees: [] });
+    piles.get(cle).entrees.push(e);
   }
   return [...jours.values()].map((jour) => ({ ...jour, piles: [...jour.piles.values()] }));
-}
-
-// Compteurs de la barre latérale ; les sources apparaissent dès qu’elles ont une entrée, la sécurité en premier.
-export function compter(entrees, pauses = [], maintenant = Date.now()) {
-  const sources = new Map();
-  for (const e of entrees) {
-    if (!sources.has(e.source)) sources.set(e.source, { id: e.source, nom: e.nomSource ?? e.source, total: 0, nonLues: 0 });
-    const s = sources.get(e.source);
-    s.total++;
-    if (estNonLue(e)) s.nonLues++;
-  }
-  return {
-    toutes: entrees.length,
-    nonLues: entrees.filter(estNonLue).length,
-    securite: entrees.filter((e) => e.securite).length,
-    pause: entrees.filter((e) => enPause(e.source, pauses, maintenant)).length,
-    sources: [...sources.values()].sort((a, b) => (b.id === 'securite') - (a.id === 'securite') || a.nom.localeCompare(b.nom, 'fr')),
-  };
 }
 
 // Le serveur accepte 500 identifiants par requête : une grande pile part en plusieurs lots, aucun n’est perdu.

@@ -1,13 +1,13 @@
 import { surveillerSource } from './rafraichissement.js';
 import { APPS_SOURCES } from './apps-sources-modele.js';
-import { moduleDisponible, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
+import { SANS_ICONE, moduleDisponible, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
 import { appliquerAccessibilite, definirEchellePortrait, lireEchellePortrait, PLANCHER_PORTRAIT } from './accessibilite.js';
 import { actualiserFenetresReduites } from './fenetres.js';
 import { ouvrirDialogueDossier } from './dossiers.js';
 // Affichage du portail, partagé par la page publique et l'éditeur d'administration.
-import { calculerGrille, projeterPage } from './grille-accueil.js';
+import { calculerGrille, facteurContenuWidget, lignesEmpilees, plafonnerCelluleDebout, projeterPage } from './grille-accueil.js';
 import { dockFixe, iconesDock, pagesSelonProfil } from './accueil-modele.js';
-import { el, svg, lienSur, arreterMinuteurs } from './dom.js';
+import { el, svg, lienSur, arreterMinuteurs, tenirSurUneLigne } from './dom.js';
 import { lireCsrf } from './connexion.js';
 import { ouvrirAppAnimee } from './ouverture-app.js';
 import { coordonneesMeteo, sombreMaintenant } from './heure-apparence.js';
@@ -40,8 +40,7 @@ function ajusterGrille(dimensions, maximum, edition) {
   ecran.style.setProperty('--cell-h', cell + 'px');
   // Contenu des widgets : il est dessiné pour un widget de 2 × 2 cases de 140 px (petit) ; le facteur le fait remplir toute la place d'un widget
   // de la grille moyenne 12 × 6 (2 cases + 1 espacement = 172 px en 1280 × 800, soit 1,23). Les autres grilles gardent l'ancienne règle.
-  const facteurWidget = cols === 12 ? Math.max(1, Math.round((2 * cell + gap) / 140 * 100) / 100) : Math.max(1, Math.round(cell / 72 * 100) / 100);
-  ecran.style.setProperty('--zoom-el', String(placee ? facteurWidget : 1));
+  ecran.style.setProperty('--zoom-el', String(facteurContenuWidget({ cell, cols, placee, gap })));
 }
 
 // Apparence : clair, sombre ou automatique (suit le réglage de l'appareil), comme « Luminosité et affichage » d'iOS.
@@ -256,7 +255,7 @@ export function iconeApp(app, { dansDock = false, id, action } = {}) {
     ouvrirAppAnimee(e);
     if (doitNoter) ouverturesRecentes.get(app)?.(e.currentTarget);
   }), 'aria-label': app.label, title: app.label, draggable: 'false' }, tuile,
-    dansDock ? null : el('span', { classe: 'etiquette', texte: app.label }));
+    dansDock ? null : etiquetteIcone(app.label));
 }
 
 // Libellés et tracés de secours des apps système.
@@ -271,11 +270,13 @@ const SYSTEME = {
   synology: { label: 'Synology', chemins: ['M3 6h18v12H3z', 'M7 9v6m3-6v6m3-6v6m3-6v6'] },
   hp: { label: 'Imprimante', chemins: ['M7 8V3h10v5', 'M7 17H3V8h18v9h-4', 'M7 14h10v7H7z'] },
 };
+// Nom sous une icône : la police se réduit (10 px au plus petit) avant de couper (« Profilarr Pars… », revue du 8/12/2026).
+const etiquetteIcone = (texte) => tenirSurUneLigne(el('span', { classe: 'etiquette', texte }), 10);
 let nomSynology = '';
 const libelleSysteme = (id) => (id === 'synology' ? nomSynology : '') || SYSTEME[id].label;
 export function appsNativesVisibles({ session = false, privees = false, apps = {} } = {}) {
   const ids = session && privees ? Object.keys(SYSTEME) : ['reglages', 'actualites', 'calendrier', ...Object.keys(APPS_SOURCES).filter(id => APPS_SOURCES[id].publique)];
-  return ids.filter(moduleDisponible).map((id) => ['systeme:' + id, { label: libelleSysteme(id), systeme: id }]);
+  return ids.filter((id) => moduleDisponible(id) && !SANS_ICONE.has(id)).map((id) => ['systeme:' + id, { label: libelleSysteme(id), systeme: id }]);
 }
 
 export function noterOuvertureApp(app) {
@@ -320,19 +321,19 @@ export function iconeSysteme(id, { dansDock = false, action } = {}) {
       el('b', { texte: jour.toLocaleDateString(locale, { ...options, day: 'numeric' }) }),
     );
     const tuile = el('span', { classe: 'tuile cal-icone', 'aria-hidden': 'true' }, date);
-    return el('button', attributs, tuile, dansDock ? null : el('span', { classe: 'etiquette', texte: libelle }));
+    return el('button', attributs, tuile, dansDock ? null : etiquetteIcone(libelle));
   }
   const dessin = id === 'reglages' ? rouePrincipale() : svg('svg', { viewBox: '0 0 24 24', class: 'ico-systeme', 'aria-hidden': 'true' }, d.chemins.map((c) => svg('path', { d: c })));
   return el('button', attributs,
     tuileSysteme(id, id === 'actualites' ? 'actualites-icone' : d.couleur, dessin),
-    id === 'actualites' ? el('span', { classe: 'actualites-pastille', hidden: true, 'aria-hidden': 'true' }) : null, dansDock ? null : el('span', { classe: 'etiquette', texte: libelle }));
+    id === 'actualites' ? el('span', { classe: 'actualites-pastille', hidden: true, 'aria-hidden': 'true' }) : null, dansDock ? null : etiquetteIcone(libelle));
 }
 
 function iconeDossier(dossier, apps) {
   const mini = el('span', { classe: 'tuile dossier-tuile' },
     dossier.enfants.slice(0, 9).map((c) => imageIconeApp(apps[c].icone, {}, { id: c })));
   return el('button', { classe: 'app', type: 'button', 'aria-label': 'Dossier ' + dossier.label, title: dossier.label, onclick: (e) => ouvrirDossier(dossier, apps, e.currentTarget) },
-    mini, el('span', { classe: 'etiquette', texte: dossier.label }));
+    mini, etiquetteIcone(dossier.label));
 }
 
 // Fenêtre de dossier : élément <dialog> natif (Échap, focus et blocage de l'arrière-plan gérés par le navigateur).
@@ -553,11 +554,31 @@ function mesurerContenuPage(page) {
   let bas = 0;
   for (const it of page.querySelectorAll(':scope > .element')) bas = Math.max(bas, it.getBoundingClientRect().bottom);
   if (!bas) return null;
-  const margeBasse = (parseFloat(getComputedStyle(page).paddingBottom) || 0) * k;
+  // Une page qui tient (data-tient) n'affiche qu'une petite marge, mais l'échelle se calcule toujours avec la marge du Dock :
+  // sinon l'échelle remonte à 1 et toute l'interface grossit, fenêtres d'app comprises (l'Atelier débordait en iPad debout).
+  const style = getComputedStyle(page);
+  const margeBasse = (parseFloat(style.getPropertyValue('--marge-dock')) || parseFloat(style.paddingBottom) || 0) * k;
   return { contenu: bas - cadre.top + page.scrollTop * k + margeBasse, dispo: cadre.height };
 }
 
-export function rendre(d, { privees = false, session = privees, profil = 'tout', placerApp = null, edition = false, masquees = lirePagesMasquees() } = {}) {
+// Le navigateur n’émet aucun clic si l’icône pressée quitte la page avant le relâchement (#761) : l’accueil garde donc
+// en place les icônes du Dock inchangées. L’éditeur, qui les décore, ne le demande pas : tout y est reconstruit.
+const originesDock = new WeakMap();
+function poserDock(dock, voulus) {
+  const libres = [...dock.children];
+  const places = voulus.map(({ noeud, app }) => {
+    const html = noeud.outerHTML;   // relevé avant le chargement des images, qui ajoute des classes
+    const rang = libres.findIndex((n) => originesDock.get(n)?.html === html && originesDock.get(n).app === app);
+    if (rang < 0) { originesDock.set(noeud, { html, app }); return noeud; }
+    const [garde] = libres.splice(rang, 1);
+    garde.onclick = noeud.onclick;   // la bibliothèque vise les pages du rendu courant
+    return garde;
+  });
+  for (const n of [...dock.children]) if (!places.includes(n)) n.remove();
+  places.forEach((n, i) => { if (dock.children[i] !== n) dock.insertBefore(n, dock.children[i] ?? null); });
+}
+
+export function rendre(d, { privees = false, session = privees, profil = 'tout', placerApp = null, edition = false, masquees = lirePagesMasquees(), garderDock = false } = {}) {
   const dispositionVue = redirigerReseauHistorique(redirigerElectriciteHistorique(d));
   const csrf = lireCsrf();
   const sourcesPrivees = session && Boolean(csrf) && csrf !== 'essai';
@@ -576,6 +597,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   const debout = !portrait && $('ecran').clientHeight > $('ecran').clientWidth;   // téléphone ou tablette debout : la page entière doit tenir en hauteur
   const maximum = portrait || edition || debout ? Math.max(0, ...visibles.flatMap(({ elements }) => elements.map((it) => it.lig + it.h))) : 0;
   ajusterGrille(dimensions, maximum, edition);
+  const hauteurPages = pages.clientHeight || innerHeight;
   pages.style.setProperty('--cols', cols);
   pages.replaceChildren();
   visibles.forEach(({ p, i, elements: places }, rang) => {
@@ -583,7 +605,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     const elements = places.toSorted((a, b) => a.lig - b.lig || a.col - b.col);
     const placee = grillePleine() && elements.every((it) => it.col + it.w <= cols);
     for (const it of elements) {
-      if (it.type === 'systeme' && (!moduleDisponible(it.id) || (['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) || APPS_SOURCES[it.id]?.sessionReelle) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
+      if (it.type === 'systeme' && (!moduleDisponible(it.id) || SANS_ICONE.has(it.id) || (['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) || APPS_SOURCES[it.id]?.sessionReelle) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
       const noeud = fabriquerElementPage(dispositionVue, { ...it, pagePrivee: Boolean(p.prive), sourcesPrivees });
       if (!noeud) continue;
       noeud.classList.add('element'); noeud.style.setProperty('--i', String(page.childElementCount));
@@ -592,6 +614,18 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
       if (placee) { noeud.style.gridColumn = `${it.col + 1} / span ${it.w}`; noeud.style.gridRow = `${it.lig + 1} / span ${it.h}`; }
       else { noeud.style.gridColumn = `span ${Math.min(it.w, cols)}`; noeud.style.gridRow = `span ${it.h}`; }      // fenêtre étroite : les éléments se réempilent
       page.append(noeud);
+    }
+    // Tablette debout : une page trop haute pour l’écran reçoit des cases plus petites ; les autres gardent leur taille.
+    if (debout && !edition) {
+      const lignes = lignesEmpilees(elements, cols);
+      const reduite = plafonnerCelluleDebout(grille, hauteurPages, lignes);
+      // Seule une page qui tient perd la marge réservée au Dock ; une page trop chargée, même réduite, la garde pour défiler.
+      page.toggleAttribute('data-tient', 64 + lignes * reduite.cell + (lignes - 1) * reduite.gap <= hauteurPages * .95);
+      if (reduite !== grille) {
+        page.style.setProperty('--cell', reduite.cell + 'px');
+        page.style.setProperty('--cell-h', reduite.cell + 'px');
+        page.style.setProperty('--zoom-el', String(facteurContenuWidget(reduite)));
+      }
     }
     pages.append(page);
   });
@@ -639,17 +673,17 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   traitBiblio.addEventListener('pointercancel', () => { glisseBiblio = null; });
   traitBiblio.addEventListener('click', (e) => { if (e.detail === 0) allerPage(departBibliotheque); });   // clavier (Entrée, Espace)
   sectionBiblio.append(traitBiblio);
-  const bibli = el('button', { classe: 'app bibliotheque-bouton', type: 'button', 'aria-label': 'Bibliothèque d’apps',
-    onclick: (e) => {
-      const rect = e.currentTarget.getBoundingClientRect(), zone = pages.getBoundingClientRect();
-      pages.querySelector('.bibliotheque').style.setProperty('--origine-biblio', `${rect.left + rect.width / 2 - zone.left}px 100%`);
-      ouvrirBibliotheque(e);
-    } }, tuileSysteme('bibliotheque', '',
+  const bibli = el('button', { classe: 'app bibliotheque-bouton', type: 'button', 'aria-label': 'Bibliothèque d’apps' }, tuileSysteme('bibliotheque', '',
       svg('svg', { viewBox: '0 0 24 24', class: 'icone-biblio' }, [[3.5, 3.5], [13.5, 3.5], [3.5, 13.5], [13.5, 13.5]].map(([x, y], i) => svg('rect', { x, y, width: 7, height: 7, rx: 2, class: 'biblio-c' + i })))));
+  bibli.onclick = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect(), zone = pages.getBoundingClientRect();
+    pages.querySelector('.bibliotheque').style.setProperty('--origine-biblio', `${rect.left + rect.width / 2 - zone.left}px 100%`);
+    ouvrirBibliotheque(e);
+  };
   const dock = $('dock');
-  const ids = iconesDock(dispositionVue.dock, { appStoreVisible: session && moduleDisponible('appstore') });
+  const ids = iconesDock(dispositionVue.dock.filter((id) => !SANS_ICONE.has(dispositionVue.apps[id]?.systeme)), { appStoreVisible: session && moduleDisponible('appstore') });
   const debutFixes = ids.findIndex(dockFixe);
-  dock.replaceChildren(...ids.flatMap((id, i) => {
+  const voulus = ids.flatMap((id, i) => {
     const systeme = Object.hasOwn(SYSTEME, id) && !['actualites', 'freebox', 'synology'].includes(id);
     const a = systeme ? iconeSysteme(id, { dansDock: true }) : iconeApp(dispositionVue.apps[id], { dansDock: true, id });
     if (id === 'maison' && dispositionVue.maisonEnergieDock) a.dataset.maisonEnergie = 'true';
@@ -657,8 +691,9 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     a.setAttribute('data-dock', id);
     if (dockFixe(id)) a.setAttribute('data-dock-fixe', '');
     const debutGroupe = i > 0 && i === debutFixes;
-    return debutGroupe ? [el('span', { classe: 'sep-dock', 'aria-hidden': 'true' }), a] : [a];
-  }));
+    const icone = { noeud: a, app: dispositionVue.apps[id] };
+    return debutGroupe ? [{ noeud: el('span', { classe: 'sep-dock', 'aria-hidden': 'true' }) }, icone] : [icone];
+  });
   if (d.reglages.dock?.recentes === true) {
     const autorisees = new Set(appsAutorisees.map(([id]) => id));
     const recentes = el('span', { classe: 'dock-apps-recentes', role: 'group', 'aria-label': 'Apps récentes' });
@@ -677,13 +712,15 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
       });
     }
     actualiser();
-    dock.append(recentes);
+    voulus.push({ noeud: recentes });
   }
   if (d.reglages.dock?.bibliotheque !== false) {
     // Réglages est seul à gauche : la bibliothèque forme alors le second groupe.
-    if (ids.length === 1) dock.append(el('span', { classe: 'sep-dock sep-dock-biblio', 'aria-hidden': 'true' }));
-    dock.append(bibli);
+    if (ids.length === 1) voulus.push({ noeud: el('span', { classe: 'sep-dock sep-dock-biblio', 'aria-hidden': 'true' }) });
+    voulus.push({ noeud: bibli });
   }
+  if (garderDock) poserDock(dock, voulus);
+  else dock.replaceChildren(...voulus.map(({ noeud }) => noeud));
   dock.hidden = false;
   lierZoomDock(dock);
   actualiserFenetresReduites();

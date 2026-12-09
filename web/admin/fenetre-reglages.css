@@ -995,8 +995,9 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 .journal-defilement { min-block-size: 0; }
 @container detail (min-width: 760px) {
   .ios-fenetre .ios-detail-contenu:has(> .journal-prive) { max-width: none; padding-block-end: 20px; }
+  .ios-fenetre .ios-detail-contenu:has(> .journal-prive) { display: flex; flex-direction: column; }
   .journal-prive {
-    block-size: 100%; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    flex: 1; min-block-size: 0; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     grid-template-rows: minmax(0, 1fr) auto; gap: 12px 24px;
   }
   .journal-apercu, .journal-defilement { overflow: auto; overscroll-behavior: contain; }
@@ -1019,14 +1020,16 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
 .journal-filtres label { display: grid; gap: 3px; flex: 1 1 8rem; min-width: 0; }
 /* Un libellé d’événement long ne doit pas élargir le menu au-delà de sa colonne (téléphone). */
 .journal-filtres select { width: 100%; min-width: 0; text-overflow: ellipsis; }
-.journal-recherche { flex: 2 1 14rem; flex-wrap: nowrap; }
+.journal-recherche { flex: 1 1 100%; flex-wrap: nowrap; }
 .journal-recherche input { flex: 1 1 auto; min-width: 0; appearance: none; }
 .journal-filtres :is(input, select) { height: max(44px, var(--cible-tactile, 44px), 2.4em); }
 .journal-filtres :is(input, select, button), .journal-action, .journal-fiche header button {
   max-width: 100%; min-height: max(44px, var(--cible-tactile, 44px));
-  border: 1px solid var(--opaque-lisere); border-radius: 12px;
-  background: var(--reg-carte); color: var(--reg-encre); padding: 4px 9px; font: inherit;
+  border: 0; border-radius: var(--rayon-commande);
+  background-color: var(--remplissage); color: var(--reg-encre); padding: 4px 12px; font: inherit;
 }
+.journal-filtres select { padding-inline-end: 30px; }
+.journal-filtres button, .journal-action { color: var(--reg-accent); font-weight: 600; }
 .journal-prive :is(.journal-ligne, select, input, button):focus-visible {
   outline: 3px solid var(--reg-accent); outline-offset: -3px;
 }
@@ -1038,7 +1041,7 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
   content: ''; position: absolute; inset: 0 0 auto 16px; height: .5px;
   background: var(--opaque-lisere); pointer-events: none;
 }
-.journal-lignes .journal-ligne { min-height: max(44px, var(--cible-tactile, 44px)); padding: 5px 10px; gap: 7px; }
+.ios-fenetre .ios-detail-contenu .journal-lignes .journal-ligne { min-height: max(44px, var(--cible-tactile, 44px)); padding: 4px 16px; gap: 7px; }
 .journal-lignes .ios-titre, .journal-fiche :is(dt, dd) { overflow-wrap: anywhere; }
 .journal-lignes .ios-etat { flex-shrink: 0; }
 .journal-lignes .ios-texte { min-width: 0; }
@@ -1053,7 +1056,7 @@ body .ios-fenetre .ios-liste-col .ios-groupe { margin-bottom: 6px; }
   padding: 12px; overflow: auto; overscroll-behavior: contain; box-sizing: border-box;
   background: var(--reg-fond); color: var(--reg-encre); border: 1px solid var(--opaque-lisere); border-radius: 14px;
 }
-.journal-fiche::backdrop { background: color-mix(in srgb, currentColor 32%, transparent); }
+.journal-fiche::backdrop { background: var(--voile); }
 .journal-fiche header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; }
 .journal-fiche :is(h3, dl, dd) { margin: 0; }
 .journal-fiche .ios-ligne { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -1105,12 +1108,8 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 .ios-fenetre .ios-gestion-apps .ios-ligne { min-height: max(52px, var(--cible-tactile, 44px)); }
 .ios-fenetre .ios-apps-resultats > .ios-groupe + .ios-groupe { margin-block-start: 18px; }
 .ios-apps-resultats > .ios-groupe .ios-pied { margin-block: 0; padding-block: 12px; }
-@media (orientation: landscape) {
-  @container detail (min-width: 760px) {
-    .ios-gestion-apps { grid-template-columns: minmax(0, 3fr) minmax(0, 7fr); gap: 24px; }
-    .ios-apps-outils { position: sticky; inset-block-start: 0; padding-block-end: 8px; background: var(--reg-fond); }
-  }
-}
+/* Refonte du 8/12/2026 : recherche et App Store côte à côte en haut, les listes prennent toute la largeur. */
+@container detail (min-width: 760px) { .ios-apps-outils { grid-template-columns: minmax(0, 1fr) minmax(0, 18em); align-items: center; } }
 .ios-fenetre .cat-intro { margin-block-end: 18px; }
 .cat-note { padding: 4px 16px 12px; margin: 0; overflow-wrap: anywhere; }
 .ios-fenetre .cat-ligne .ios-valeur, .ios-fenetre .cat-info .ios-valeur { white-space: normal; overflow-wrap: anywhere; text-align: end; max-width: 44%; }
@@ -1184,6 +1183,9 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 @container detail (max-width: 759px) {
   .ios-fenetre .ios-accessibilite { padding-block-end: 24px; }
   /* Le panneau réserve déjà l’espace sous le dernier groupe. */
+  /* Une seule colonne : espacements verticaux resserrés pour garder de la marge si la police est plus haute (Linux). */
+  .ios-fenetre .ios-accessibilite > .ios-hero { margin-block-end: 12px; }
+  .ios-fenetre .ios-accessibilite .ios-colonnes > .ios-groupe { margin-block-end: 12px; }
   .ios-fenetre .ios-accessibilite .ios-colonnes > .ios-groupe:last-child { margin-block-end: 0; }
   .ios-fenetre .ios-choix-apparence .ios-choix-visuel > .ios-echantillon { width: 76px; }
   .ios-fenetre .ios-choix-visuels.ios-choix-apparence { padding-block: 14px 10px; }
@@ -1237,3 +1239,10 @@ body.sombre .ios-fenetre .sessions-revoquer { background: color-mix(in srgb, #ff
   font-weight: 600; color: var(--reg-accent); cursor: pointer; }
 .ios-action-ligne.discret { font-weight: 400; color: var(--reg-secondaire); }
 .ios-action-ligne:active { opacity: .6; }
+
+/* Sessions actives : le bouton garde de l’air au-dessus et au-dessous, sans mordre sur les filets. */
+.ios-fenetre .sessions-actives .ios-ligne:has(.sessions-revoquer) { height: auto; padding-block: 10px; }
+/* Texte d’aide placé dans une carte : même retrait que les lignes. */
+.ios-fenetre .ios-liste > .ios-pied { margin: 0; padding: 10px 16px; }
+/* Mentions légales et Crédits dans Réglages : la barre donne déjà le titre (canevas, un seul titre). */
+.ios-detail-informations .informations-document > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

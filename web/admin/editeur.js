@@ -1,4 +1,4 @@
-import { FORMATS_WIDGETS } from '/app/formats-widgets.js';
+import { FORMATS_WIDGETS, iconeTaille, libelleTaille, trierTailles } from '/app/formats-widgets.js';
 import { definirModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from '/app/modules-apps.js';
 import { FONDS_LIVRES, FOND_ARDOISE, FOND_PRIVE, estFondPrive, fondLivre } from '/app/fonds-livres.js';
 import { construireAvecSourcesReelles } from '/app/rafraichissement.js';
@@ -31,14 +31,7 @@ import { bordFeuille, groupe, horsRectangle, interrupteur, menuChoix, piloterFeu
 
 // Les quatre places du Dock sont réservées aux apps ordinaires, avant les icônes fixes.
 const GRILLE = { cols: 12, lignes: 16, dockMax: 5 };      // maximum ; le nombre réellement affiché (10 ou 12) vient de colonnesAffichees()
-export const libelleTaille = (w, h) => {
-  if (w === 2 && h === 2) return 'Petit';
-  if (w === 4 && h === 2) return 'Moyen';
-  if (w === 4 && h === 4) return 'Grand';
-  if (w === 4 && h === 6) return 'Énorme';
-  return `${w}×${h}`;
-};
-// Tailles autorisées par type de widget (largeur × hauteur en cases), comme les tailles petit / moyen / grand / très grand d'iOS.
+// Tailles autorisées par type de widget (largeur × hauteur en cases), comme les tailles Petit / Moyen / Grand / Énorme.
 export const TAILLES_AUTORISEES = {
   ...FORMATS_WIDGETS,
   horloge: [[2, 2]], meteo: [[2, 2], [4, 2], [4, 4]], lecture: [[2, 2], [4, 2], [4, 4], [4, 6]],
@@ -95,6 +88,8 @@ const taillesPour = (type, courante, formats = TAILLES_AUTORISEES[type] || [[2, 
   return l;
 };
 // Une pile compte comme « infos serveur » si l'un de ses widgets l'est (elle ne peut alors être que sur une page privée).
+// Choix d'un contrôle de taille : [clé, nom, pictogramme], du plus petit au plus grand.
+const optionsTailles = (formats) => trierTailles(formats).map(([w, h]) => [`${w}×${h}`, libelleTaille(w, h), iconeTaille(w, h)]);
 // Les services enrichis ont leurs propres formats. Les autres servent de synthèse Docker ou API.
 const SANS_API = new Set(['beszel', 'crossseed', 'filebrowser', 'homeassistant']);
 const serviceDuConteneur = (nom) => nom === 'cloudflare' ? 'cloudflared' : SERVICES.includes(nom) ? nom : '';
@@ -533,6 +528,9 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     if (quitte) return;
     annulerGlisser?.();
     const pageVue = pageCourante();
+    // Le redessin remplace les éléments : on retient celui qui a le focus clavier pour le lui rendre.
+    const vise = document.activeElement?.matches?.('#pages .element') ? { ...document.activeElement.dataset,
+      p: document.activeElement.closest('.page').dataset.p } : null;
     adapterModele();
     appliquerFond(modele.reglages, modele);
     const placerApp = enEdition ? (id) => (id.startsWith('systeme:') ? (dejaPlace('systeme', id.slice(8)) || F().dock.includes(id.slice(8)) || placer('systeme', id.slice(8), 1, 1, Number([...$('pages').querySelectorAll('.page[data-p]')].at(-1)?.dataset.p ?? 0)))
@@ -591,6 +589,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       });
     });
     $('dock').hidden = false;
+    if (vise) ancreElement(vise.p, vise.type, vise.id)?.focus({ preventScroll: true });
   }
 
 
@@ -1410,7 +1409,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       pile.auto = actif; marquer(); redessiner();
       annonce.textContent = actif ? 'Rotation intelligente activée.' : 'Rotation intelligente désactivée.';
     });
-    const tailles = segmente('Taille de la pile', taillesDe('pile', id, it).map(([w, h]) => [`${w}×${h}`, libelleTaille(w, h)]),
+    const tailles = segmente('Taille de la pile', optionsTailles(taillesDe('pile', id, it)),
       `${it.w}×${it.h}`, (v) => {
         const [w, h] = v.split('×').map(Number);
         if (w === it.w && h === it.h) return;
@@ -1531,7 +1530,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       }
     }
     if (type === 'widget' && objet.type === 'disques') {
-      const src = optionsChoix(['nexus', 'synology'], objet.config.source || 'nexus', (v) => (v === 'nexus' ? 'Serveur' : 'Synology'));
+      const src = optionsChoix(['nexus', 'synology', 'smart'], objet.config.source || 'nexus', (v) => ({ nexus: 'Serveur', synology: 'Synology', smart: 'Santé SMART' })[v]);
       contenu.push(champChoix('Baie', src));
       extra = () => { objet.config = { source: src.value, ...(objet.config.variante ? { variante: src.value } : {}) }; };
     }
@@ -1583,13 +1582,15 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       taille = { value: `${it.w}×${it.h}` };
       const zoneTailles = el('div');
       actualiserTailles = () => {
-        const v = varianteWidget(objet.type, choixVariante?.value);
+        // Seuls l'horloge et la météo portent leur choix dans choixVariante ; les autres gardent la variante enregistrée.
+        const v = varianteWidget(objet.type, choixVariante ? choixVariante.value : objet.config.variante);
         const formats = v ? v.tailles.filter(([w]) => w <= colonnesAffichees())
           : taillesWidget({ ...objet, config: { ...objet.config, variante: undefined } }, it);
-        const options = formats.map(([w, h]) => [`${w}×${h}`, libelleTaille(w, h)]);
-        if (!options.some(([cle]) => cle === taille.value)) taille.value = options[0][0];
+        const options = optionsTailles(formats);
+        // Sans taille valide, on prend la taille par défaut de la famille (la première de sa liste), pas la plus petite.
+        if (!options.some(([cle]) => cle === taille.value)) taille.value = formats[0].join('×');
         zoneTailles.replaceChildren(...(options.length > 1 ? [section('Taille', segmente('Taille du widget', options, taille.value,
-          (v) => { taille.value = v; }))] : choixVariante ? [section('Taille', el('p', { classe: 'muet', texte: options[0][1] }))] : []));
+          (v) => { taille.value = v; }))] : choixVariante ? [section('Taille', el('p', { classe: 'muet taille-seule' }, options[0][2], options[0][1]))] : []));
       };
       actualiserTailles();
       if (choixVariante || zoneTailles.childElementCount) contenu.push(zoneTailles);
@@ -1742,8 +1743,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       panneau.addEventListener('close', nettoyerGalerie, { once: true });
       const generation = generationGalerie, vivante = () => generation === generationGalerie;
       const lateral = hote !== zone;
-      const trier = (tailles) => tailles.toSorted((a, b) => a[0] * a[1] - b[0] * b[1]);
-      const vues = liste.flatMap((e, i) => trier(e.tailles).map((t) => ({ e, i, t })));
+      const vues = liste.flatMap((e, i) => trierTailles(e.tailles).map((t) => ({ e, i, t })));
       const choix = liste.map((e) => e.tailles[0]);
       const rang = (i, t) => Math.max(0, vues.findIndex((v) => v.i === i && v.t[0] === t[0] && v.t[1] === t[1]));
       let index = rang(0, choix[0]);
@@ -1810,15 +1810,8 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         rendreApercu(index);
         slides.forEach(({ slide }, k) => slide.setAttribute('aria-hidden', String(k !== index)));
         legende.textContent = `${e.nom} · ${libelleTaille(t[0], t[1])} · ${t[0]} × ${t[1]} cases`;
-        const tailles = trier(e.tailles);
-        // Miniatures des formats (purement visuelles : la commande accessible reste le sélecteur « Taille du widget »).
-        const formats = tailles.length > 1 ? el('div', { classe: 'galerie-formats', 'aria-hidden': 'true' }, tailles.map(([w, h]) => {
-          const m = el('div', { classe: 'galerie-format' + (w === t[0] && h === t[1] ? ' actif' : ''), onclick: () => aller(rang(i, [w, h])) },
-            el('i', {}), el('small', { texte: libelleTaille(w, h) }));
-          m.firstElementChild.style.setProperty('--fw', String(w)); m.firstElementChild.style.setProperty('--fh', String(h));
-          return m;
-        })) : null;
-        zoneTailles.replaceChildren(...(formats ? [formats] : []), ...(tailles.length > 1 ? [segmente('Taille du widget', tailles.map(([w, h]) => [`${w}×${h}`, libelleTaille(w, h)]), t.join('×'),
+        const tailles = trierTailles(e.tailles);
+        zoneTailles.replaceChildren(...(tailles.length > 1 ? [segmente('Taille du widget', optionsTailles(tailles), t.join('×'),
           (v) => aller(rang(i, v.split('×').map(Number))))] : []));
         // Points = les tailles du widget affiché (comme sur iPadOS), pas la liste de tous les widgets de l'app.
         points.replaceChildren(...(tailles.length > 1 ? tailles.map(([w, h]) => el('i', { classe: w === t[0] && h === t[1] ? 'actif' : '' })) : []));
@@ -2579,6 +2572,12 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       quitter(); surFin(enregistree, privees);
     } finally { terminaisonEnCours = false; }
   }
+  // « Annuler » (et Échap) quitte sans enregistrer : l’accueil reprend la dernière version enregistrée, après confirmation
+  // s’il y a des changements. Un brouillon éventuel du serveur n’est pas touché.
+  function abandonner() {
+    if (quitte || terminaisonEnCours || deconnexionEnCours || !perdre()) return;
+    quitter(); surFin(enregistree, privees);
+  }
   let deconnexionEnCours = false;
   async function verrouillerSession() {
     if (quitte || deconnexionEnCours || terminaisonEnCours || !perdre()) return;
@@ -2623,7 +2622,9 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   barre.replaceChildren(
     el('div', { classe: 'pastille-barre gauche' }, personnaliser, boutonAnnuler),
     menuPersonnaliser, msg,
-    el('div', { classe: 'pastille-barre droite' }, pastilleBouton('Terminer', 'coche', terminer, 'pb-verre ok')));
+    el('div', { classe: 'pastille-barre droite' },
+      el('button', { type: 'button', classe: 'pb pb-verre texte', texte: 'Annuler', title: 'Quitter sans enregistrer', onclick: abandonner }),
+      pastilleBouton('Terminer', 'coche', terminer, 'pb-verre ok')));
 
   const bloquerLiens = (e) => {
     if (document.body.classList.contains('edition') && e.target.closest('a')) e.preventDefault();
@@ -2789,7 +2790,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     if (e.key === 'Escape' && annulerGlisser) { e.preventDefault(); annulerGlisser(); return; }
     if (e.key !== 'Escape' || e.defaultPrevented || !enEdition || document.querySelector('dialog[open], .menu-personnaliser:popover-open, .menu-contextuel:not([hidden])') || document.body.classList.contains('perso')) return;
     e.preventDefault();
-    void terminer();
+    abandonner();
   };
   addEventListener('keydown', sortirAuClavier);
   function conserverBrouillon() {
@@ -2872,7 +2873,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         if (modifie) sauver();
       }
     });
-    for (const css of ['/admin/app/fenetre-reglages.css']) if (!document.querySelector(`link[href="${css}"]`)) document.head.append(el('link', { rel: 'stylesheet', href: css }));
+    for (const css of ['/admin/app/fenetre-reglages.css', '/admin/app/reglages-conteneurs-apps.css', '/admin/app/reglages-ipados.css']) if (!document.querySelector(`link[href="${css}"]`)) document.head.append(el('link', { rel: 'stylesheet', href: css }));
     addEventListener('beforeunload', avantFermeture);
     adapterModele();
     if (!brouillon) {

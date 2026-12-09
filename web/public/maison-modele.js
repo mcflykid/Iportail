@@ -37,20 +37,6 @@ export function iconePiece(nom = '') {
   return 'maison';
 }
 
-// Pastilles de catégorie façon app Maison : résumé de l'état des lumières, et filtre au toucher.
-export function resumeLumieres(lampes = []) {
-  const r = { toutes: lampes.length, allumees: 0, eteintes: 0, indisponibles: 0 };
-  for (const l of lampes) { if (l.etat === 'on') r.allumees++; else if (l.etat === 'indisponible') r.indisponibles++; else r.eteintes++; }
-  return r;
-}
-export const FILTRES_LUMIERES = Object.freeze([['toutes', 'Toutes'], ['allumees', 'Allumées'], ['eteintes', 'Éteintes'], ['indisponibles', 'Indisponibles']]);
-export function filtrerLumieres(lampes = [], filtre = 'toutes') {
-  if (filtre === 'allumees') return lampes.filter((l) => l.etat === 'on');
-  if (filtre === 'eteintes') return lampes.filter((l) => l.etat !== 'on' && l.etat !== 'indisponible');
-  if (filtre === 'indisponibles') return lampes.filter((l) => l.etat === 'indisponible');
-  return lampes;
-}
-
 // Scènes favorites : suites de commandes sur les lumières déjà connues (aucune nouvelle capacité côté serveur).
 export const SCENES = Object.freeze([
   { id: 'allumer', nom: 'Tout allumer' },

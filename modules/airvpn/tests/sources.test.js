@@ -56,6 +56,7 @@ test('la collecte projette les données de lecture et applique un cache commun',
   assert.deepEqual(donnees.sessions, []);
   assert.equal(donnees.sessionSuivie.appareil, 'Routeur Exemple');
   assert.equal(donnees.appareilSuivi, 'Routeur Exemple');
+  assert.equal(donnees.choixAppareil, 'sortie');
   assert.equal(donnees.sessionSuivie.ville, 'Ville de test');
   assert.equal(donnees.sessionSuivie.debitEnvoi, 20000);
   assert.equal(donnees.sessionSuivie.debitReception, 15000);
@@ -145,11 +146,13 @@ test('un appareil épinglé est comparé sans distinction de casse et n’a pas 
   appareil = 'tablette exemple';
   const autre = await lire();
   assert.equal(autre.sessionSuivie.appareil, 'Tablette Exemple');
+  assert.equal(autre.choixAppareil, 'epingle');
   assert.equal(autre.sessions[0].appareil, 'Routeur Exemple');
   appareil = 'inconnu';
   const absent = await lire();
   assert.equal(absent.sessionSuivie, null);
   assert.equal(absent.appareilSuivi, 'inconnu');
+  assert.equal(absent.choixAppareil, null);
 });
 
 test('Gluetun peut remplacer son champ port historique par une liste', async () => {
@@ -175,6 +178,26 @@ test('Gluetun suit la seule origine serveur sélectionnée dans le coffre et gar
   assert.equal((await lire()).gluetun.etat, 'non-configure');
   assert.deepEqual(appels.map(([url]) => url.href), [origineGluetun, autre].flatMap(origine =>
     ['/v1/vpn/status', '/v1/publicip/ip', '/v1/portforward'].map(chemin => origine + chemin)));
+});
+
+test('une adresse Gluetun importée avec le coffre est suivie, comme pour le reste du portail', async t => {
+  const dossier = await mkdtemp(join(tmpdir(), 'iportail-gluetun-importe-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  // Aucune origine dans l'environnement : seule l'approbation enregistrée par l'import du coffre l'autorise.
+  const env = { GLUETUN_API_KEY: 'cle-fictive-gluetun' };
+  const coffre = creerCoffre({ dossier, env: {} });
+  coffre.importerLot([['GLUETUN_URL', origineGluetun]], [{ variable: 'GLUETUN_URL', origine: origineGluetun }]);
+  const selection = creerEnvironnementPrive(env, coffre);
+  assert.equal(selection.GLUETUN_URL, origineGluetun, 'le portail accepte déjà cette adresse');
+  const { lire } = sources({ env, lireAdresseGluetun: () => selection.GLUETUN_URL,
+    lireOrigineGluetun: () => coffre.origineImportee('GLUETUN_URL') });
+  const donnees = await lire();
+  assert.equal(donnees.gluetun.etat, 'actif');
+  assert.equal(donnees.sessionSuivie?.serveur, 'Serveur Démo');
+  // Une autre origine que celle approuvée reste refusée.
+  const refus = sources({ env, lireAdresseGluetun: () => 'http://autre-origine.test:8000',
+    lireOrigineGluetun: () => coffre.origineImportee('GLUETUN_URL') });
+  assert.equal((await refus.lire()).gluetun.etat, 'non-configure');
 });
 
 test('seule une modification de la clé renouvelle le compte, dont le retrait masque les données', async t => {
@@ -239,4 +262,44 @@ test('une adresse IPv6 avec zone ne rend pas les autres données indisponibles',
   const donnees = await lire({ adresses: true });
   assert.equal(donnees.compte.etat, 'disponible');
   assert.equal(donnees.sessionSuivie.adresses.vpn6, null);
+});
+
+test('une heure de relevés chiffrés suit la session, sans adresse, et repart à vide avec une autre clé', async () => {
+  const { lire, avancer, reponses, changerCle } = sources();
+  const premier = await lire();
+  assert.deepEqual(Object.keys(premier.releves), ['reception', 'envoi', 'charge']);
+  assert.deepEqual([premier.releves.reception.at(-1), premier.releves.envoi.at(-1), premier.releves.charge.at(-1)], [15000, 20000, 38]);
+  assert.equal(premier.releves.charge.length, 60);
+  reponses['/api/userinfo/'].sessions = [{ ...session, speed_write: 45000 }];
+  avancer(61_000);
+  await lire();
+  await lire.attendre();
+  const deuxieme = await lire();
+  assert.deepEqual(deuxieme.releves.reception.slice(-2), [15000, 45000]);
+  assert.doesNotMatch(JSON.stringify(deuxieme.releves), /203\.0\.113|2001:db8|198\.51\.100|Routeur/);
+  changerCle('autre-cle-fictive');
+  const autre = await lire();
+  assert.deepEqual(autre.releves.reception.filter(v => v !== null), [45000]);
+  changerCle('');
+  assert.equal((await lire()).releves, null);
+});
+
+test('la collecte de fond lit une fois par minute seulement avec une clé, et s’arrête', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let presente = false;
+  const { lire, appels } = sources({ etatCle: () => ({ presente, revision: 0 }) });
+  const arreter = lire.demarrer();
+  t.mock.timers.tick(60_000);
+  await lire.attendre();
+  assert.equal(appels.length, 0);
+  presente = true;
+  t.mock.timers.tick(60_000);
+  await new Promise(setImmediate);
+  await lire.attendre();
+  assert.ok(appels.some(([url]) => url.pathname === '/api/userinfo/'));
+  const avant = appels.length;
+  arreter();
+  t.mock.timers.tick(600_000);
+  await new Promise(setImmediate);
+  assert.equal(appels.length, avant);
 });

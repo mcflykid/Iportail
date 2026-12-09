@@ -49,7 +49,7 @@ test('les panneaux de Réglages se répartissent en colonnes et gardent un en-t�
     await ouvrir('accueil', 1180, 820);
     assert.equal(await evaluer(`document.querySelector('#reglages .choix-rythme-widgets')
       ?.closest('label')?.querySelector('.ios-pastille.appareil')?.textContent`),
-    'Cet appareil : Enregistré dans ce navigateur seulement', 'accueil › Rythme d’actualisation');
+    'Cet appareil : Enregistré dans ce navigateur seulement', 'accueil › Mise à jour des widgets');
     // Pastille « Géré par le serveur » : durée de session fixée par le serveur, avec sa raison.
     await ouvrir('securite', 1180, 820);
     const geree = await evaluer(`(() => {

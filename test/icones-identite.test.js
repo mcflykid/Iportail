@@ -20,7 +20,7 @@ if (!modules.registerHooks?.({ resolve: (...args) => resoudre(...args, racine) }
 
 const { creerCatalogue } = await import('../web/admin/catalogue-apps.js');
 const { rendre } = await import('../web/public/affichage.js');
-const { definirModules } = await import('../web/public/modules-apps.js');
+const { definirModules, SANS_ICONE } = await import('../web/public/modules-apps.js');
 
 class Noeud extends EventTarget {
   constructor(tag) { super(); this.tag = tag; }
@@ -116,7 +116,7 @@ test('les fiches, les placements Accueil et le Dock résolvent l’identité des
       rendre(validation.disposition, { privees: true, masquees: new Set() });
       const accueil = zones.pages.querySelectorAll('[data-id]').find((noeud) => noeud.dataset.id === id);
       const dock = zones.dock.children.find((noeud) => noeud.dataset.dock === id);
-      assert.equal(Boolean(accueil), id !== 'appstore', `${id} · Accueil · placement`);
+      assert.equal(Boolean(accueil), id !== 'appstore' && !SANS_ICONE.has(id), `${id} · Accueil · placement`);
       assert.equal(Boolean(dock), id === 'appstore', `${id} · Dock · placement fixe`);
       if (id !== 'appstore') {
         const poseDock = valider({ ...brut, dock: [id] }, { manifestes });
@@ -124,13 +124,13 @@ test('les fiches, les placements Accueil et le Dock résolvent l’identité des
       }
       const lanceur = accueil ?? dock;
       const surface = accueil ? 'Accueil' : 'Dock';
-      assert.equal(lanceur.attributs['aria-label'], id === 'synology' ? 'Stockage fictif' : nom, `${id} · ${surface} · nom`);
+      if (lanceur) assert.equal(lanceur.attributs['aria-label'], id === 'synology' ? 'Stockage fictif' : nom, `${id} · ${surface} · nom`);
       for (const theme of ['clair', 'sombre']) {
         body.dataset.icones = theme;
         for (const notifier of observateurs) notifier();
         const dossier = ['actualites', 'calendrier', 'maison', 'fichiers'].includes(id) ? 'systeme' : 'apps';
         const attendu = `/assets/icons-v2/${dossier}/${id}${theme === 'sombre' ? '-sombre' : ''}-180.png`;
-        for (const [nomSurface, noeud] of [['Boutique', fiche], [surface, lanceur]]) {
+        for (const [nomSurface, noeud] of [['Boutique', fiche], ...(lanceur ? [[surface, lanceur]] : [])]) {
           const contexte = `${id} · ${nomSurface} · ${theme}`;
           if (id === 'calendrier') {
             assert.ok(noeud.querySelector('.cal-icone'), contexte);

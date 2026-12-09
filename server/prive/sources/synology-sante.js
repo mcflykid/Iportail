@@ -18,7 +18,7 @@ export function mesureDsm(brut, min = 0, max = Number.MAX_SAFE_INTEGER) {
 const TABLE_FAN = { quietfan: 'Silencieux', coolfan: 'Frais', fullfan: 'Pleine vitesse', lowpowerfan: 'Économie' };
 const SECURITE = { safe: 'Sain', danger: 'Danger', info: 'Information', outOfDate: 'Analyse ancienne',
   risk: 'Risque', warning: 'Avertissement' };
-const SEVERITES = { danger: 'Critiques', risk: 'Risques', warning: 'Avertiss.', info: 'Infos' };
+const SEVERITES = { danger: 'Critiques', risk: 'Risques', warning: 'Avertissements', info: 'Infos' };
 const libelleConnu = (table, cle) => typeof cle === 'string' && Object.hasOwn(table, cle) ? table[cle] : null;
 const liste = (x, limite) => Array.isArray(x) ? x.slice(0, limite) : [];
 

@@ -13,7 +13,7 @@ export function widgetSupervisionServices(widget, emplacement) {
   const { w, h } = emplacement;
   const liste = el('ul', { classe: 'suivi-services-liste' });
   const bilan = el('p', { classe: 'suivi-services-bilan', texte: 'Collecte en cours' });
-  const carte = el('article', { classe: 'carte prive-carte suivi-services-widget' },
+  const carte = el('article', { classe: 'carte verre-reflet prive-carte suivi-services-widget' },
     el('header', {}, el('h3', {}, el('span', { texte: widget.label || TITRE }))), bilan, liste);
   // Idée 7 (choix du propriétaire, 1er décembre 2026) : chaque état en forme + mot. Si tout va bien, un seul résumé ;
   // sinon, seulement les sauvegardes anciennes et les services en panne (le grand format liste tous les services).

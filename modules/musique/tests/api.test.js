@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { cheminsDonnees } from '../../../server/chemins-donnees.js';
 import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { creerModule } from '../module.mjs';
 import { creerClientPlex } from '../plex.mjs';
@@ -15,8 +16,9 @@ const API = '/admin/api/prive/musique/';
 const PUB = '/api/musique/';
 const OPAQUE = /^[A-Za-z0-9_-]{22}$/;
 
-async function montage(t, { plex, env = {}, role, modulesActifs = ['musique', 'notifications'] } = {}) {
+async function montage(t, { plex, env = {}, role, modulesActifs = ['musique', 'notifications'], preparer } = {}) {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-musique-'));
+  await preparer?.(dossier);
   const journal = [];
   const app = creerApplication({ dossierDonnees: dossier, modulesActifs, ...(role && { role }), journal: (l) => journal.push(String(l)),
     env: { SUPERVISION_ACTIVE: '0', ...(plex && { PLEX_URL: plex.url, PLEX_TOKEN: JETON }), ...env } });
@@ -36,10 +38,7 @@ async function montage(t, { plex, env = {}, role, modulesActifs = ['musique', 'n
   const csrf = session ? app.auth.session({ headers: { cookie } }).csrf : '';
   const appeler = (chemin, { avecSession = true, headers = {}, ...options } = {}) =>
     fetch(origine + chemin, { ...options, headers: { ...(avecSession && cookie && { cookie }), ...headers } });
-  // Réglage d’écoute publique, écrit par la route privée (session, origine exacte, CSRF).
-  const regler = (corps) => appeler(API + 'reglages', { method: 'PUT', body: JSON.stringify(corps),
-    headers: { origin: origine, 'x-csrf': csrf, 'content-type': 'application/json' } });
-  return { app, origine, appeler, regler, csrf, journal };
+  return { app, origine, appeler, csrf, journal };
 }
 
 const lireJson = async (reponse) => ({ statut: reponse.status, json: await reponse.json().catch(() => null), entetes: reponse.headers });
@@ -51,14 +50,11 @@ test('sans session, en rôle public ou module désactivé : aucune route ni ress
   for (const chemin of [API + 'bibliotheque', API + 'artistes/101', API + 'titres/301/flux', API + 'images/201']) {
     assert.equal((await appeler(chemin, { avecSession: false })).status, 401, chemin);
   }
-  assert.equal((await appeler(API + 'reglages', { avecSession: false })).status, 401);
-  // L’app est publique (vitrine) ; l’écoute publique est désactivée par défaut : 404 sans aucune requête Plex.
+  // L’app est publique et son interface se charge sans session ; un identifiant jamais listé reste refusé.
   assert.equal((await appeler('/app/modules/musique/musique.js', { avecSession: false })).status, 200);
-  for (const chemin of ['bibliotheque', 'artistes/' + 'a'.repeat(22), 'titres/' + 'a'.repeat(22) + '/flux', 'images/' + 'a'.repeat(22)]) {
+  for (const chemin of ['artistes/' + 'a'.repeat(22), 'titres/' + 'a'.repeat(22) + '/flux', 'images/' + 'a'.repeat(22)]) {
     assert.equal((await appeler(PUB + chemin, { avecSession: false, headers: { range: 'bytes=0-' } })).status, 404, chemin);
   }
-  assert.deepEqual((await lireJson(await appeler(API + 'reglages'))).json?.publique, false);
-  assert.equal(plex.requetes.filter((r) => r.chemin !== '/library/sections').length, 0, 'aucune lecture Plex sans session');
 
   // Rôle public séparé : aucun module.mjs chargé, donc ni écoute ni route privée ; l’app reste une vitrine.
   const publique = await montage(t, { plex, role: 'public' });
@@ -83,19 +79,47 @@ test('lecture seule : les écritures sont refusées', async (t) => {
   const reponse = await appeler(API + 'bibliotheque', { method: 'DELETE', headers: { origin: origine, 'x-csrf': csrf } });
   assert.equal(reponse.status, 405);
   assert.equal(reponse.headers.get('allow'), 'GET, HEAD');
-  // Le seul réglage en écriture exige session, origine exacte et CSRF, et un corps valide.
-  const corps = JSON.stringify({ publique: true, sections: ['3'] });
-  assert.equal((await appeler(API + 'reglages', { method: 'PUT', body: corps, avecSession: false, headers: { origin: origine } })).status, 401);
-  assert.equal((await appeler(API + 'reglages', { method: 'PUT', body: corps, headers: { origin: origine } })).status, 403);
-  assert.equal((await appeler(API + 'reglages', { method: 'PUT', body: corps, headers: { origin: 'http://ailleurs.test', 'x-csrf': csrf } })).status, 403);
-  const envoyer = (contenu) => appeler(API + 'reglages', { method: 'PUT', body: JSON.stringify(contenu), headers: { origin: origine, 'x-csrf': csrf } });
-  for (const invalide of [{ publique: 'oui', sections: [] }, { publique: true }, { publique: true, sections: ['1'] },
-    { publique: true, sections: ['99'] }, { publique: true, sections: ['../3'] }]) {
-    assert.equal((await envoyer(invalide)).status, 400, JSON.stringify(invalide));
+  for (const method of ['PUT', 'PATCH']) {
+    assert.equal((await appeler(API + 'bibliotheque', { method, headers: { origin: origine, 'x-csrf': csrf } })).status, 405, method);
   }
-  // Écritures publiques : 405, réglage inchangé.
-  assert.equal((await appeler(PUB + 'bibliotheque', { method: 'POST', avecSession: false })).status, 405);
-  assert.equal((await lireJson(await appeler(API + 'reglages'))).json.publique, false);
+  // L’ancien réglage de l’écoute publique n’existe plus : aucune route, avec ou sans session.
+  const corps = JSON.stringify({ publique: false, sections: [] });
+  assert.equal((await appeler(API + 'reglages', { avecSession: false })).status, 401);
+  assert.equal((await appeler(API + 'reglages')).status, 404);
+  assert.equal((await appeler(API + 'reglages', { method: 'PUT', body: corps, headers: { origin: origine, 'x-csrf': csrf, 'content-type': 'application/json' } })).status, 404);
+  // Écritures publiques : 405, avec ou sans session ; l’écoute reste ouverte.
+  for (const avecSession of [false, true]) {
+    for (const method of ['POST', 'PUT', 'DELETE']) {
+      assert.equal((await appeler(PUB + 'bibliotheque', { method, avecSession, headers: { origin: origine, 'x-csrf': csrf } })).status, 405, method);
+    }
+  }
+  assert.equal((await appeler(PUB + 'reglages', { method: 'PUT', body: corps, avecSession: false })).status, 405);
+  assert.equal((await appeler(PUB + 'reglages', { avecSession: false })).status, 404);
+  assert.equal((await appeler(PUB + 'bibliotheque', { avecSession: false })).status, 200);
+});
+
+test('chemins détournés ou hors bibliothèque refusés, en public comme en privé', async (t) => {
+  const plex = await demarrerPlexFictif();
+  t.after(plex.arreter);
+  const { appeler, origine } = await montage(t, { plex });
+  await appeler(PUB + 'bibliotheque', { avecSession: false });
+  const avant = plex.requetes.length;
+  for (const chemin of ['images/..%2F..%2F..%2Fetc%2Fpasswd', 'images/' + '.'.repeat(22), 'titres/%2E%2E%2Flibrary%2Fsections/flux',
+    'artistes/' + 'a'.repeat(21) + '%2F', 'albums/' + 'a'.repeat(23), 'bibliotheque/', 'images/library%2Fsections%2F1']) {
+    assert.equal((await appeler(PUB + chemin, { avecSession: false, headers: { range: 'bytes=0-' } })).status, 404, chemin);
+    assert.equal((await appeler(API + chemin)).status, 404, chemin);
+  }
+  // Une requête brute (sans normalisation du client) ne remonte pas non plus hors des routes Musique.
+  const brut = await new Promise((fin, echec) => {
+    import('node:http').then(({ request }) => {
+      const req = request(origine + '/api/musique/../../etc/passwd', { path: '/api/musique/../../etc/passwd' }, (r) => { r.resume(); fin(r.statusCode); });
+      req.on('error', echec);
+      req.end();
+    });
+  });
+  assert.equal(brut, 404);
+  // Aucune de ces requêtes n’a atteint Plex.
+  assert.deepEqual(plex.requetes.slice(avant), []);
 });
 
 test('sans Plex configuré, l’app l’indique sans appel réseau', async (t) => {
@@ -142,7 +166,7 @@ test('parcours artistes → albums → titres → flux, jeton absent de tout ce 
   const image = await garder(await appeler(API + 'images/201'));
   assert.equal(image.status, 200);
   assert.equal(image.headers.get('content-type'), 'image/png');
-  assert.equal(image.headers.get('cache-control'), 'private, max-age=600');
+  assert.equal(image.headers.get('cache-control'), 'private, max-age=86400');
 
   const complet = await garder(await appeler(API + 'titres/301/flux'));
   assert.equal(complet.status, 200);
@@ -249,10 +273,10 @@ test('un flux plus grand que la borne ou d’un type inattendu est refusé', asy
   assert.equal(petit.corps.length, 100);
 });
 
-test('écoute publique : activée par l’administrateur, bibliothèque choisie seulement, identifiants opaques, jeton absent', async (t) => {
+test('écoute publique : permise sans réglage, bibliothèques musicales seulement, identifiants opaques, jeton absent', async (t) => {
   const plex = await demarrerPlexFictif();
   t.after(plex.arreter);
-  const { appeler, regler, journal } = await montage(t, { plex });
+  const { appeler, journal } = await montage(t, { plex });
   const visiteur = (chemin, options = {}) => appeler(PUB + chemin, { ...options, avecSession: false });
   const sorties = [];
   const garder = async (reponse) => {
@@ -260,22 +284,11 @@ test('écoute publique : activée par l’administrateur, bibliothèque choisie 
     return reponse;
   };
 
-  // Le panneau privé propose les seules bibliothèques musicales.
-  const reglage = await lireJson(await appeler(API + 'reglages'));
-  assert.deepEqual(reglage.json, { publique: false, sections: [],
-    bibliotheques: [{ id: '3', titre: 'Musique partagée' }, { id: '4', titre: 'Musique réservée' }] });
-  // Activé sans bibliothèque choisie : rien n’est ouvert.
-  assert.equal((await regler({ publique: true, sections: [] })).status, 200);
-  assert.equal((await visiteur('bibliotheque')).status, 404);
-  const avant = plex.requetes.length;
-  assert.equal((await regler({ publique: true, sections: ['3'] })).status, 200);
-  assert.deepEqual((await lireJson(await appeler(API + 'reglages'))).json.sections, ['3']);
-
   const bibliotheque = await lireJson(await garder(await visiteur('bibliotheque')));
   assert.equal(bibliotheque.statut, 200);
   assert.equal(bibliotheque.entetes.get('cache-control'), 'private, no-store');
-  // La bibliothèque réservée n’apparaît pas ; aucun identifiant Plex brut ne sort.
-  assert.deepEqual(bibliotheque.json.artistes.map((a) => a.nom), ['Ensemble Témoin', 'Les Lucioles Fictives']);
+  // Toutes les bibliothèques musicales sont ouvertes ; aucun identifiant Plex brut ne sort.
+  assert.deepEqual(bibliotheque.json.artistes.map((a) => a.nom), ['Ensemble Témoin', 'Les Lucioles Fictives', 'Voix Réservée']);
   assert.ok(bibliotheque.json.artistes.every((a) => OPAQUE.test(a.id)));
   const lucioles = bibliotheque.json.artistes[1].id;
 
@@ -303,42 +316,40 @@ test('écoute publique : activée par l’administrateur, bibliothèque choisie 
     for (const method of ['POST', 'PUT', 'DELETE']) assert.equal((await visiteur(chemin, { method })).status, 405);
   }
 
-  // Aucune donnée réservée, aucun identifiant brut, aucun chemin Plex, aucun jeton dans ce qui sort.
+  // Aucun identifiant brut, aucun chemin Plex, aucun jeton dans ce qui sort.
   for (const sortie of sorties) {
-    for (const interdit of [JETON, 'Voix Réservée', 'Album réservé', '"101"', '"201"', '"301"', '/library/', 'X-Plex']) {
+    for (const interdit of [JETON, '"101"', '"201"', '"301"', '/library/', 'X-Plex']) {
       assert.ok(!sortie.includes(interdit), interdit);
     }
   }
   for (const ligne of journal) assert.ok(!ligne.includes(JETON));
-  // La section réservée n’est jamais parcourue par l’écoute publique.
-  assert.ok(plex.requetes.slice(avant).every((r) => !r.chemin.startsWith('/library/sections/4/')));
+  // La bibliothèque de films n’est jamais parcourue.
+  assert.ok(plex.requetes.every((r) => !r.chemin.startsWith('/library/sections/1/')));
   assert.ok(plex.requetes.every((r) => !r.chemin.includes(JETON)));
-
-  // Désactiver ferme aussitôt l’écoute, y compris pour les identifiants déjà donnés.
-  assert.equal((await regler({ publique: false, sections: ['3'] })).status, 200);
-  assert.equal((await visiteur('bibliotheque')).status, 404);
-  assert.equal((await visiteur('titres/' + titre + '/flux', { headers: { range: 'bytes=0-' } })).status, 404);
 });
 
-test('écoute publique : un titre d’une bibliothèque retirée du choix n’est plus servi', async (t) => {
+test('un ancien réglage « écoute publique désactivée » est ignoré sans erreur', async (t) => {
   const plex = await demarrerPlexFictif();
   t.after(plex.arreter);
-  const { regler, appeler } = await montage(t, { plex });
-  const visiteur = (chemin, options = {}) => appeler(PUB + chemin, { ...options, avecSession: false });
-  await regler({ publique: true, sections: ['3', '4'] });
-  const { artistes } = await (await visiteur('bibliotheque')).json();
-  const reservee = artistes.find((a) => a.nom === 'Voix Réservée');
-  const [album] = (await (await visiteur('artistes/' + reservee.id)).json()).albums;
-  const [titre] = (await (await visiteur('albums/' + album.id)).json()).titres;
-  assert.equal((await visiteur('titres/' + titre.id + '/flux', { headers: { range: 'bytes=0-99' } })).status, 206);
-  await regler({ publique: true, sections: ['3'] });
-  for (const chemin of ['artistes/' + reservee.id, 'albums/' + album.id, 'images/' + album.id, 'titres/' + titre.id + '/flux']) {
-    assert.equal((await visiteur(chemin, { headers: { range: 'bytes=0-99' } })).status, 404, chemin);
-  }
-  assert.ok(!JSON.stringify(await (await visiteur('bibliotheque')).json()).includes('Voix Réservée'));
+  const { appeler, journal } = await montage(t, { plex, preparer: async (dossier) => {
+    const fichier = join(cheminsDonnees(dossier).modules, 'musique', 'reglages.json');
+    await mkdir(join(fichier, '..'), { recursive: true, mode: 0o700 });
+    await writeFile(fichier, JSON.stringify({ publique: false, sections: [] }), { mode: 0o600 });
+  } });
+  const bibliotheque = await lireJson(await appeler(PUB + 'bibliotheque', { avecSession: false }));
+  assert.equal(bibliotheque.statut, 200);
+  assert.equal(bibliotheque.json.artistes.length, 3);
+  assert.ok(journal.every((ligne) => !/musique/i.test(ligne) || !/erreur|impossible/i.test(ligne)));
 });
 
-// Serveur de test qui appelle directement le module, en privé (réglages) ou en public (adresse fixée par le test).
+test('sans Plex configuré, le visiteur reçoit 404', async (t) => {
+  const { appeler } = await montage(t);
+  for (const chemin of ['bibliotheque', 'artistes/' + 'a'.repeat(22), 'images/' + 'a'.repeat(22)]) {
+    assert.equal((await appeler(PUB + chemin, { avecSession: false })).status, 404, chemin);
+  }
+});
+
+// Serveur de test qui appelle directement le module, en privé ou en public (adresse fixée par le test).
 async function serveurDirect(t, module) {
   const serveur = createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
@@ -354,13 +365,10 @@ async function serveurDirect(t, module) {
 test('écoute publique bornée : taille des plages, flux simultanés et débit par adresse', async (t) => {
   const plex = await demarrerPlexFictif({ tenir: ['302', '303'] });
   t.after(plex.arreter);
-  const dossier = await mkdtemp(join(tmpdir(), 'iportail-musique-bornes-'));
-  t.after(() => rm(dossier, { recursive: true, force: true }));
   const journal = [];
-  const module = creerModule({ lireAccesPlex: () => ({ url: plex.url, jeton: JETON }), dossierDonnees: dossier, journal: (l) => journal.push(l),
+  const module = creerModule({ lireAccesPlex: () => ({ url: plex.url, jeton: JETON }), journal: (l) => journal.push(l),
     limitesPubliques: { plage: 1000, duree: 10_000, simultanes: 2, parAdresse: 1, requetes: 12, fenetre: 60_000 } });
   const appeler = await serveurDirect(t, module);
-  assert.equal((await appeler(API + 'reglages', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ publique: true, sections: ['3'] }) })).status, 200);
   const lire = async (chemin, adresse = 'a') => (await appeler(PUB + chemin, { headers: { 'x-adresse': adresse } })).json();
   const [, lucioles] = (await lire('bibliotheque')).artistes;
   const [album] = (await lire('artistes/' + lucioles.id)).albums;
@@ -426,4 +434,122 @@ test('un titre dont Plex omet la bibliothèque reste lisible dans la bibliothèq
   for (const chemin of ['bibliotheque', 'artistes/101', 'albums/201']) assert.equal((await servirDirect(module, API + chemin)).statut, 200);
   const flux = await servirDirect(module, API + 'titres/301/flux', { range: 'bytes=0-99' });
   assert.equal(flux.statut, 206);
+});
+
+test('jaquettes : Plex n’en reçoit que quelques-unes à la fois, la file est bornée et les listes ne sont pas bloquées', async (t) => {
+  const plex = await demarrerPlexFictif({ nombreux: 60, delaiImage: 150 });
+  t.after(plex.arreter);
+  const module = creerModule({ lireAccesPlex: () => ({ url: plex.url, jeton: JETON }),
+    limites: { jaquettes: 3, jaquettesAttente: 20 } });
+  const appeler = await serveurDirect(t, module);
+  const { artistes } = await (await appeler(API + 'bibliotheque')).json();
+  assert.equal(artistes.length, 63);
+  // 60 jaquettes demandées d’un coup : 3 chez Plex à la fois, 20 en file, le reste refusé tout de suite (503, Retry-After).
+  // Sur un poste chargé, quelques places peuvent se libérer pendant la rafale : on vérifie les bornes, pas un compte exact.
+  const reponses = await Promise.all(artistes.slice(0, 60).map((a) => appeler(API + 'images/' + a.id)));
+  const statuts = reponses.map((r) => r.status);
+  assert.ok(statuts.every((s) => s === 200 || s === 503), statuts.join());
+  assert.ok(statuts.filter((s) => s === 200).length >= 23);
+  assert.ok(statuts.filter((s) => s === 503).length > 0, 'la file est bornée');
+  assert.ok(reponses.filter((r) => r.status === 503).every((r) => r.headers.get('retry-after') === '2'));
+  assert.equal(plex.images.maximum, 3);
+  // Pendant qu’une rafale de jaquettes attend, la liste des albums répond sans attendre la fin de la file.
+  let rafaleTerminee = false;
+  const rafale = Promise.all(artistes.slice(0, 20).map((a) => appeler(API + 'images/' + a.id).then((r) => r.arrayBuffer())))
+    .then(() => { rafaleTerminee = true; });
+  const temoin = artistes.find((a) => a.nom === 'Ensemble Témoin');
+  assert.deepEqual(await (await appeler(API + 'artistes/' + temoin.id)).json(), { albums: [] });
+  assert.equal(rafaleTerminee, false, 'albums retardés par les jaquettes');
+  await rafale;
+  assert.equal(plex.images.maximum, 3);
+});
+
+test('cache des listes : réouverture sans Plex, « Actualiser » relit Plex, bornes de taille et de durée', async (t) => {
+  const plex = await demarrerPlexFictif();
+  t.after(plex.arreter);
+  const module = creerModule({ lireAccesPlex: () => ({ url: plex.url, jeton: JETON }), cacheListes: { entrees: 3, duree: 300 } });
+  const appeler = await serveurDirect(t, module);
+  const lister = async (chemin, entetes = {}) => {
+    const avant = plex.requetes.length;
+    const corps = await (await appeler(chemin, { headers: entetes })).json();
+    return { corps, plex: plex.requetes.slice(avant).filter((r) => r.chemin !== '/library/sections') };
+  };
+  const premiere = await lister(API + 'bibliotheque');
+  assert.ok(premiere.plex.length > 0);
+  // Réouverture : même liste, aucune requête Plex, en privé comme en public (même bibliothèque musicale).
+  const seconde = await lister(API + 'bibliotheque');
+  assert.deepEqual(seconde.corps, premiere.corps);
+  assert.deepEqual(seconde.plex, []);
+  assert.deepEqual((await lister(PUB + 'bibliotheque')).plex, []);
+  // « Actualiser » (Cache-Control: no-cache) relit Plex, en privé comme en public.
+  assert.ok((await lister(API + 'bibliotheque', { 'cache-control': 'no-cache' })).plex.length > 0);
+  assert.ok((await lister(PUB + 'bibliotheque', { 'cache-control': 'no-cache' })).plex.length > 0);
+  // Nombre d’entrées borné : au-delà de 3 listes, les plus anciennes sont relues chez Plex.
+  await lister(API + 'artistes/101');
+  await lister(API + 'albums/201');
+  await lister(API + 'albums/202');
+  assert.ok((await lister(API + 'bibliotheque')).plex.length > 0, 'entrée la plus ancienne évincée');
+  assert.deepEqual((await lister(API + 'albums/202')).plex, []);
+  // Durée bornée : passé 300 ms, Plex est relu.
+  await new Promise((fin) => setTimeout(fin, 350));
+  assert.ok((await lister(API + 'albums/202')).plex.length > 0, 'entrée expirée');
+  // Le cache n’ouvre aucune autre bibliothèque : un film ou un identifiant jamais listé reste refusé.
+  assert.equal((await appeler(API + 'artistes/900')).status, 404);
+  assert.equal((await appeler(PUB + 'artistes/' + 'A'.repeat(22))).status, 404);
+});
+
+test('cache des listes : une réponse Plex qui contient le jeton n’est jamais gardée ni renvoyée', async (t) => {
+  const plex = await demarrerPlexFictif({ fuiteJeton: true });
+  t.after(plex.arreter);
+  const module = creerModule({ lireAccesPlex: () => ({ url: plex.url, jeton: JETON }) });
+  const appeler = await serveurDirect(t, module);
+  for (const chemin of [API + 'bibliotheque', PUB + 'bibliotheque']) {
+    const avant = plex.requetes.length;
+    const texte = await (await appeler(chemin)).text();
+    assert.ok(!texte.includes(JETON), chemin);
+    assert.ok(plex.requetes.slice(avant).some((r) => r.chemin.includes('/all')), 'liste relue chez Plex : rien n’a été gardé');
+  }
+});
+
+test('petites jaquettes : taille réduite demandée à Plex, mêmes refus que les jaquettes normales', async (t) => {
+  const plex = await demarrerPlexFictif();
+  t.after(plex.arreter);
+  const { appeler, origine, csrf } = await montage(t, { plex });
+  const visiteur = (chemin, options = {}) => appeler(PUB + chemin, { ...options, avecSession: false });
+  // Sans session : refus en privé ; identifiant brut ou forgé : 404 en public.
+  assert.equal((await appeler(API + 'images/101/petite', { avecSession: false })).status, 401);
+  for (const chemin of ['images/101/petite', 'images/' + 'A'.repeat(22) + '/petite', 'images/' + 'A'.repeat(22) + '/grande']) {
+    assert.equal((await visiteur(chemin)).status, 404, chemin);
+  }
+  for (const method of ['PUT', 'DELETE']) {
+    assert.equal((await appeler(API + 'images/101/petite', { method, headers: { origin: origine, 'x-csrf': csrf } })).status, 405);
+    assert.equal((await visiteur('images/' + 'A'.repeat(22) + '/petite', { method })).status, 405);
+  }
+  const { artistes } = await (await visiteur('bibliotheque')).json();
+  const avant = plex.requetes.length;
+  const petite = await visiteur('images/' + artistes[0].id + '/petite');
+  assert.equal(petite.status, 200);
+  assert.equal(petite.headers.get('cache-control'), 'private, max-age=86400');
+  const normale = await visiteur('images/' + artistes[0].id);
+  assert.equal(normale.status, 200);
+  const largeurs = plex.requetes.slice(avant).map((r) => new URL(r.chemin, 'http://plex').searchParams.get('width'));
+  assert.deepEqual(largeurs, ['128', '480']);
+  // Connecté, la petite jaquette est servie de la même façon.
+  await appeler(API + 'bibliotheque');
+  assert.equal((await appeler(API + 'images/101/petite')).status, 200);
+});
+
+test('cache des listes : « Actualiser » relit aussi les bibliothèques, et un échec garde la liste en mémoire', async (t) => {
+  const plex = await demarrerPlexFictif();
+  t.after(plex.arreter);
+  const module = creerModule({ lireAccesPlex: () => ({ url: plex.url, jeton: JETON }) });
+  const appeler = await serveurDirect(t, module);
+  const attendu = await (await appeler(API + 'bibliotheque')).json();
+  const avant = plex.requetes.length;
+  await appeler(API + 'bibliotheque', { headers: { 'cache-control': 'no-cache' } });
+  assert.ok(plex.requetes.slice(avant).some((r) => r.chemin === '/library/sections'), 'bibliothèques relues');
+  // Plex tombe : « Actualiser » échoue (503), mais la réouverture suivante sert toujours la liste gardée.
+  await plex.arreter();
+  assert.equal((await appeler(API + 'bibliotheque', { headers: { 'cache-control': 'no-cache' } })).status, 503);
+  assert.deepEqual(await (await appeler(API + 'bibliotheque')).json(), attendu);
 });

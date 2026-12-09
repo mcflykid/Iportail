@@ -40,35 +40,27 @@ try {
           await page.evaluate(async (sombre) => {
             document.body.classList.toggle('sombre', sombre);
             const { ouvrirMaison } = await import('/app/modules/maison/maison.js');
-            await ouvrirMaison({ onglet: 'Lumières' });
+            await ouvrirMaison({ onglet: 'Maison' });
           }, colorScheme === 'dark');
           const contenu = page.locator('.maison-contenu');
-          const cartes = contenu.locator('.maison-lumiere:visible');
+          const cartes = contenu.locator('.maison-piece .maison-tuile');
           await cartes.last().waitFor();
           const nom = `${moteur} ${width} × ${height} ${colorScheme}`;
           assert.equal(await cartes.count(), 8, nom);
           const { x, y, cibles } = await contenu.evaluate((n) => ({
             x: n.scrollWidth - n.clientWidth, y: n.scrollHeight - n.clientHeight,
-            cibles: [...n.querySelectorAll('.maison-bascule')].map(b => b.getBoundingClientRect().height),
+            cibles: [...n.querySelectorAll('.maison-piece .maison-tuile')].map(b => b.getBoundingClientRect().height),
           }));
           assert.ok(x <= 1 && cibles.every(h => h >= 44), nom);
-          if (width >= 744) assert.ok(y <= 1, `Lumières défile en ${nom} (${y} px)`);
+          if (width >= 744) assert.ok(y <= 1, `Maison défile en ${nom} (${y} px)`);
           if (captures) await page.screenshot({ path: join(captures, `${moteur}-${width}-${colorScheme}.png`) });
-          const pieces = page.getByRole('navigation', { name: 'Pièces' });
-          const bureau = pieces.getByRole('button', { name: 'Bureau', exact: true });
-          if (tactile) await bureau.tap();
-          else await bureau.press('Enter');
-          assert.equal(await cartes.count(), 2);
-          assert.equal(await bureau.getAttribute('aria-pressed'), 'true');
-          await pieces.getByRole('button', { name: 'Toutes les pièces' }).press('Enter');
-          assert.equal(await cartes.count(), 8);
           if (width === 1280) {
             await page.evaluate(async () => {
               const { choisirOuvertureApps } = await import('/app/fenetres.js');
               await choisirOuvertureApps('fenetres');
               localStorage.setItem('nexus-fenetre-maison', JSON.stringify({ x: 60, y: 40, w: 800, h: 680 }));
               const { ouvrirMaison } = await import('/app/modules/maison/maison.js');
-              await ouvrirMaison({ onglet: 'Lumières' });
+              await ouvrirMaison({ onglet: 'Maison' });
             });
             await page.getByRole('button', { name: 'Réglages de Maison', exact: true }).click();
             const feuille = page.getByRole('dialog', { name: 'Réglages de Maison', exact: true });

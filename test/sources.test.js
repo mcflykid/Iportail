@@ -212,7 +212,7 @@ test('Plex distingue repos, débits inconnus et flux de démonstration', async (
   assert.deepEqual(await reel.lire('lecture'), { demo: false, flux: 0, debitTotal: 0, lectures: [] });
   const demo = await creerSources({ env: {} }).lire('lecture');
   assert.deepEqual(demo, { demo: true, flux: 1, debitTotal: 12_000, lectures: [{
-    titre: 'Spider-Man: Brand New Day', sousTitre: '', annee: 2026, progression: 68, restant: 39,
+    titre: 'Film d’exemple', sousTitre: '', annee: 2026, progression: 68, restant: 39,
     etat: 'lecture', resolution: '1080p', mode: 'direct', debit: 12_000, imageId: null,
   }] });
 });

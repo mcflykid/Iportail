@@ -1,8 +1,5 @@
 import { el, lienSur } from './dom.js';
-
-// Noms des formats de widget (repris par la rangée de pictogrammes et par les tests).
-const nomTaille = (w, h) => w === 2 && h === 2 ? 'Petit' : w === 4 && h === 2 ? 'Moyen' : w === 4 && h === 4 ? 'Grand'
-  : w === 4 && h === 6 ? 'Très grand' : `${w} × ${h}`;
+import { iconeTaille, libelleTaille, trierTailles } from './formats-widgets.js';
 
 export function actionsContextuelles({ session, ouvrir, tailles = [], type, changer, biblio = null,
   fenetres = [], supprimable = true, widgetActif, variantes = [], empilable = false, raccourcis = [], etatService }) {
@@ -27,8 +24,9 @@ export function actionsContextuelles({ session, ouvrir, tailles = [], type, chan
   if (session && (type === 'widget' || type === 'pile')) {
     if (etatService) actions.push({ texte: 'État du service', action: etatService });
     // Comme sur iPadOS : une rangée de pictogrammes de taille en tête du menu (la taille actuelle est cochée).
-    if (tailles.length) actions.unshift({ texte: 'Taille', formats: tailles.toSorted((a, b) => a.w * a.h - b.w * b.h).map(({ w, h, coche }) => ({
-      w, h, coche, texte: nomTaille(w, h), action: () => changer('taille', [w, h]),
+    if (tailles.length) actions.unshift({ texte: 'Taille', formats: trierTailles(tailles.map(({ w, h }) => [w, h])).map(([w, h]) => ({
+      w, h, coche: tailles.some((t) => t.coche && t.w === w && t.h === h), texte: libelleTaille(w, h),
+      action: () => changer('taille', [w, h]),
     })) });
     if (type === 'widget') {
       // Variante : une entrée par variante, la variante actuelle cochée (application immédiate, sans panneau).
@@ -61,19 +59,26 @@ export function installerMenuContextuel({ options, autorise, surFond = null }) {
     ancre = null;
   }
   function placer(x, y) {
+    // Comme sur iPadOS, le menu se pose à côté de l’élément et ne le couvre pas : dessous, sinon dessus, sinon à côté.
+    // Il n’apparaît donc pas sous le pointeur, qui surlignerait une ligne au hasard (revue du 8/12/2026).
+    const r = ancre && !ancre.classList.contains('page') ? ancre.getBoundingClientRect() : null;
+    if (r) {
+      const l = menu.offsetWidth, h = menu.offsetHeight, m = 8;
+      const gauche = Math.max(m, Math.min(r.left, innerWidth - l - m));
+      if (r.bottom + m + h <= innerHeight - m) [x, y] = [gauche, r.bottom + m];
+      else if (r.top - m - h >= m) [x, y] = [gauche, r.top - m - h];
+      else if (r.right + m + l <= innerWidth - m) [x, y] = [r.right + m, r.top];
+      else if (r.left - m - l >= m) [x, y] = [r.left - m - l, r.top];
+    }
     menu.style.setProperty('--menu-x', Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8)) + 'px');
     menu.style.setProperty('--menu-y', Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8)) + 'px');
   }
-  // Rangée de pictogrammes de taille (un bouton radio par format, la forme du pictogramme suit le rapport largeur/hauteur).
+  // Rangée des tailles (un bouton radio par format : pictogramme à l'échelle de la grille et nom).
   function dessinerFormats(formats) {
-    const rangee = el('div', { classe: 'menu-formats', role: 'group', 'aria-label': 'Taille du widget' }, formats.map((f) => {
-      const icone = el('span', { classe: 'menu-format-icone', 'aria-hidden': 'true' });
-      icone.style.width = Math.round(24 * f.w / Math.max(f.w, f.h)) + 'px';
-      icone.style.height = Math.round(24 * f.h / Math.max(f.w, f.h)) + 'px';
-      return el('button', { type: 'button', role: 'menuitemradio', tabindex: '-1', 'aria-label': f.texte, title: f.texte,
-        'aria-checked': String(f.coche), onclick: () => { fermer(true); f.action(); } }, icone);
-    }));
-    return rangee;
+    return el('div', { classe: 'menu-formats', role: 'group', 'aria-label': 'Taille du widget' }, formats.map((f) =>
+      el('button', { type: 'button', role: 'menuitemradio', tabindex: '-1', 'aria-label': f.texte, title: `${f.texte} (${f.w} × ${f.h} cases)`,
+        'aria-checked': String(f.coche), onclick: () => { fermer(true); f.action(); } },
+      iconeTaille(f.w, f.h), el('span', { texte: f.texte }))));
   }
   function dessiner(actions, x, y, retourParent) {
     const lignes = actions.flatMap((a) => {
@@ -83,9 +88,8 @@ export function installerMenuContextuel({ options, autorise, surFond = null }) {
         'aria-haspopup': a.enfants ? 'menu' : null, 'aria-checked': a.coche === undefined ? null : String(a.coche),
         onclick: () => {
           if (!a.enfants) { fermer(true); a.action(); return; }
-          const r = menu.getBoundingClientRect();
-          const sousX = r.right + r.width + 12 <= innerWidth ? r.right + 4 : r.left - r.width - 4 >= 8 ? r.left - r.width - 4 : x;
-          dessiner(a.enfants, sousX, r.top, () => {
+          // Le sous-menu remplace le menu à la même place, avec une ligne « ‹ Retour » en tête (comme sur iPadOS).
+          dessiner(a.enfants, x, y, () => {
             dessiner(actions, x, y, retourParent);
             [...menu.querySelectorAll('button')][actions.indexOf(a)]?.focus();
           });
@@ -96,11 +100,15 @@ export function installerMenuContextuel({ options, autorise, surFond = null }) {
       if (a.groupe) return [el('div', { role: 'separator' }), el('p', { classe: 'menu-groupe', texte: a.groupe }), bouton];
       return a.separe ? [el('div', { role: 'separator' }), bouton] : [bouton];
     });
-    menu.replaceChildren(...lignes);
+    const retour = retourParent && el('button', { type: 'button', role: 'menuitem', tabindex: '-1', classe: 'menu-retour', onclick: retourParent },
+      el('span', { 'aria-hidden': 'true', texte: '‹' }), 'Retour');
+    menu.replaceChildren(...[retour, retour && el('div', { role: 'separator' }), ...lignes].filter(Boolean));
     menu.hidden = false;
+    // Aucune ligne n’est surlignée par le seul passage du pointeur tant qu’il n’a pas bougé dans le menu.
+    menu.classList.add('menu-sans-survol');
     placer(x, y);
     derniereTouche = retourParent;
-    (menu.querySelector('.menu-formats [aria-checked="true"]') ?? menu.querySelector('button'))?.focus();
+    (menu.querySelector('.menu-formats [aria-checked="true"]') ?? menu.querySelector('button:not(.menu-retour)'))?.focus();
   }
   async function ouvrir(n, x, y) {
     fermer();
@@ -111,14 +119,18 @@ export function installerMenuContextuel({ options, autorise, surFond = null }) {
     if (!n.classList.contains('page')) n.classList.add('menu-ancre');
     dessiner(actions, x, y);
   }
+  menu.addEventListener('pointermove', () => menu.classList.remove('menu-sans-survol'));
   menu.addEventListener('keydown', (e) => {
-    const boutons = [...menu.querySelectorAll('button')], index = boutons.indexOf(document.activeElement);
+    const boutons = [...menu.querySelectorAll('button')], rangee = document.activeElement?.closest('.menu-formats');
+    // Haut et bas : la rangée des tailles compte pour une seule ligne (on y revient sur la taille actuelle) ; gauche et droite la parcourent.
+    const choisie = menu.querySelector('.menu-formats [aria-checked="true"]') ?? menu.querySelector('.menu-formats button');
+    const lignes = boutons.filter((b) => !b.closest('.menu-formats') || b === (rangee ? document.activeElement : choisie));
+    const index = lignes.indexOf(document.activeElement);
     const delta = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    const rangee = document.activeElement?.closest('.menu-formats');
     if (rangee && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       const b = [...rangee.children], i = b.indexOf(document.activeElement);
       b[(i + (e.key === 'ArrowRight' ? 1 : -1) + b.length) % b.length]?.focus();
-    } else if (delta) boutons[(index + delta + boutons.length) % boutons.length]?.focus();
+    } else if (delta) lignes[(index + delta + lignes.length) % lignes.length]?.focus();
     else if (e.key === 'Escape' || e.key === 'ArrowLeft' && derniereTouche) {
       if (derniereTouche) derniereTouche(); else fermer(true);
     } else if (e.key === 'Home') boutons[0]?.focus();
@@ -132,8 +144,7 @@ export function installerMenuContextuel({ options, autorise, surFond = null }) {
     const n = cible(e.target);
     if (!n || !autorise()) return;
     e.preventDefault(); annulerMaintien();
-    // Fond d'une page : comme l'appui long, on entre directement en mode modification (pas de menu intermédiaire).
-    if (n.classList.contains('page') && typeof surFond === 'function') { surFond(); return; }
+    // Fond d'une page : le clic droit ouvre un petit menu (comme sur un bureau) ; seul l'appui long entre directement en modification.
     ouvrir(n, e.clientX, e.clientY);
   });
   document.addEventListener('keydown', (e) => {
@@ -141,8 +152,8 @@ export function installerMenuContextuel({ options, autorise, surFond = null }) {
     const n = cible(e.target);
     if (!n || !autorise()) return;
     e.preventDefault(); e.stopPropagation();
-    if (n.classList.contains('page') && typeof surFond === 'function') { surFond(); return; }
-    const r = n.getBoundingClientRect(); ouvrir(n, r.left, r.bottom);
+    const r = n.classList.contains('page') ? { left: innerWidth / 2, bottom: innerHeight / 3 } : n.getBoundingClientRect();
+    ouvrir(n, r.left, r.bottom);
   }, true);
   document.addEventListener('pointerdown', (e) => {
     if (!menu.contains(e.target)) { fermer(); ignorerClic = null; }

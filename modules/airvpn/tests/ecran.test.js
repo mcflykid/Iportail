@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { debit, drapeau, duree, memoriserDebits, octets } from '../portail/airvpn-modele.js';
+import { bornes, debit, drapeau, duree, dureeCourte, octets } from '../portail/airvpn-modele.js';
 
 test('les durées et volumes distinguent zéro et donnée absente', () => {
   assert.equal(duree(null, 10_000), 'Indisponible');
@@ -20,23 +20,11 @@ test('les débits conservent leurs unités et le drapeau suit le code pays', () 
   assert.equal(drapeau('invalide'), '');
 });
 
-test('la mémoire des débits respecte les créneaux, déduplique et repart avec un autre appareil', () => {
-  const origine = 1_800_000_000_000;
-  const appareil = 'Routeur Exemple';
-  const session = { debitEnvoi: 20_000, debitReception: 1_450_000 };
-  let h = memoriserDebits(undefined, session, appareil, origine);
-  assert.equal(memoriserDebits(h, session, appareil, origine), h);
-  h = memoriserDebits(h, { debitEnvoi: null, debitReception: 9 }, appareil, origine + 10 * 60_000);
-  assert.equal(h.appareil, appareil);
-  assert.deepEqual(h.envoi, [20_000, ...Array(20).fill(null)]);
-  assert.deepEqual(h.reception, [1_450_000, ...Array(19).fill(null), 9]);
-  h = memoriserDebits(h, session, appareil, origine + 24 * 60 * 60_000);
-  assert.deepEqual(h.envoi, [...Array(119).fill(null), 20_000]);
-  h = memoriserDebits(h, { debitEnvoi: 5, debitReception: 6 }, 'Autre appareil', origine);
-  assert.deepEqual([h.appareil, h.envoi, h.reception], ['Autre appareil', [5], [6]]);
-  assert.deepEqual(memoriserDebits(h, null, null, null).envoi, []);
-  assert.deepEqual(memoriserDebits(h, session, appareil, null).envoi, []);
-  h = memoriserDebits(h, { debitEnvoi: -1, debitReception: 1.5 }, 'Autre appareil', origine + 60_000);
-  assert.equal(h.envoi.at(-1), null);
-  assert.equal(h.reception.at(-1), null);
+test('la ligne d’état arrondit la durée à la minute et les bornes ignorent les trous', () => {
+  assert.equal(dureeCourte(1, 3_728_000), '1 h 2 min');
+  assert.equal(dureeCourte(1, 43_000), '42 s');
+  assert.equal(dureeCourte(null, 1), 'Indisponible');
+  assert.deepEqual(bornes([null, 4, 2, null, 9]), { min: 2, max: 9 });
+  assert.equal(bornes([null, -1]), null);
+  assert.equal(bornes(undefined), null);
 });

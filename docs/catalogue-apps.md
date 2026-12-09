@@ -30,8 +30,8 @@ Une désactivation est réversible : réglages, disposition et données restent 
 - `distribution/catalogue.json` liste chaque paquet avec une empreinte SHA-256 de son dossier. Il est produit par `node outils/empreintes-distribution.mjs --ecrire` et vérifié par un test. Un paquet est chargé seulement s’il est installé **et** si son contenu correspond à l’empreinte, au démarrage comme à l’installation. Liens symboliques et fichiers spéciaux sont refusés.
 - `.dockerignore` écarte `*.md`, les bases et les clés : un paquet ne doit contenir aucun fichier ainsi exclu, sinon son contenu dans l’image ne correspondrait plus à l’empreinte et il serait refusé.
 - Aucun téléchargement, aucune URL libre, aucun accès au moteur Docker.
-- Ajouter un module optionnel = ajouter son dossier à `distribution/`, régénérer le catalogue et reconstruire l’image. Premier module officiel : **Guide iPortail** (`distribution/guide`), disponible au départ, non installé.
-- Un module référencé mais absent de l’image, d’une version d’iPortail trop ancienne (`iportailMin`) ou altéré apparaît « Indisponible » avec son motif.
+- Ajouter un module optionnel = ajouter son dossier à `distribution/`, régénérer le catalogue et reconstruire l’image. Premier module officiel : **Guide Iportail** (`distribution/guide`), disponible au départ, non installé.
+- Un module référencé mais absent de l’image, d’une version d’Iportail trop ancienne (`iportailMin`) ou altéré apparaît « Indisponible » avec son motif.
 
 ## Manifeste (champs facultatifs ajoutés)
 
@@ -51,7 +51,8 @@ Les champs descriptifs sont du texte. Garder les adresses privées, identifiants
 ## Articulation avec le serveur
 
 1. `MODULES_DESACTIVES` reste prioritaire : l’app est « Indisponible » (motif serveur) et le catalogue ne peut ni l’activer ni l’installer. Un module optionnel déjà inscrit peut toujours être désinstallé.
-2. Le socle (Réglages, accueil, bibliothèque, sécurité) n’est pas un module et n’est pas listé. `indispensable: true` dans un manifeste interdit la désactivation.
+2. Le socle (Réglages, accueil, bibliothèque, sécurité) n’est pas un module et n’est pas listé. `indispensable: true` dans un manifeste range l’app dans le **cœur** : Serveur, Notifications, Météo et Horloge. Une app du cœur ne peut pas être désactivée dans le catalogue ; si un ancien état la désactivait, elle est réactivée au démarrage. Seul `MODULES_DESACTIVES` peut la couper.
+   Sur un volume neuf, seules les apps du cœur et l’App Store (qui reste désactivable) sont actives ; les autres apps intégrées (Actualités, Calendrier, Fichiers, Synology, Freebox…) attendent d’être activées. Une installation existante garde ses choix (voir `docs/conception/2026-12-08-recentrage-serveur.md`).
 3. Au démarrage : modules intégrés + paquets installés et vérifiés, moins `MODULES_DESACTIVES` et moins les apps désactivées dans le catalogue.
 4. À chaud : installer, désactiver et réactiver agissent sur le registre en mémoire (routes privées, ressources `/app/modules/…`, `/api/modules`, `/api/disposition`, `/admin/api/prive/modules`). Les tâches de fond d’un module intégré démarrées au lancement (collectes) ne s’arrêtent qu’au redémarrage suivant.
 5. Une app **intégrée** désactivée avant le dernier démarrage n’a pas été chargée : l’activer enregistre le choix mais exige un **redémarrage** (le portail ne redémarre pas seul). L’état reste « En attente de redémarrage » tant que le serveur ne l’a pas chargée.

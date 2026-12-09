@@ -10,6 +10,11 @@ import { epinglerDestination } from './prive/sources/destinations.js';
 import paquet from '../package.json' with { type: 'json' };
 
 export const ENTETE_PROXY_DOCKER = 'x-iportail-docker-proxy';
+// Construction du code qui répond : révision de l’image si elle est connue, sinon version du paquet. Le portail compare
+// avec la sienne pour signaler un conteneur de proxy resté sur une ancienne image (#741).
+export const ENTETE_CONSTRUCTION_PROXY = 'x-iportail-construction';
+export const construction = (env = process.env) => /^[0-9a-f]{12,40}$/.test(env.IPORTAIL_REVISION ?? '')
+  ? env.IPORTAIL_REVISION.slice(0, 12) : paquet.version;
 const LIMITE = 1024 * 1024;
 const ACTIFS_MAX = 24;
 const NOM = /^[\w.-]{1,128}$/;
@@ -134,7 +139,7 @@ export function creerProxyDocker({ socketMoteur, amont }) {
   const serveur = createServer({ headersTimeout: 3000, requestTimeout: 5000, keepAliveTimeout: 1000, maxHeaderSize: 4096 }, async (req, res) => {
     function repondre(statut, donnees) {
       if (res.destroyed) return;
-      res.writeHead(statut, { [ENTETE_PROXY_DOCKER]: '1', 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.writeHead(statut, { [ENTETE_PROXY_DOCKER]: '1', [ENTETE_CONSTRUCTION_PROXY]: construction(), 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(donnees));
     }
     if (req.method !== 'GET' || !projection(req.url) || req.headers['transfer-encoding'] || (req.headers['content-length'] ?? '0') !== '0') {

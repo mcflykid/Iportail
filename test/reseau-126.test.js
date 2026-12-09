@@ -249,9 +249,15 @@ test('première vue, cache partagé, alertes et préférences persistent entre d
   assert.equal(lectures, 1);
   const telephone = v1.appareils.find((a) => a.nom === 'iPhone');
   assert.equal(telephone.premiereVue, maintenant);
-  assert.equal(telephone.nouveau, true);
-  assert.equal(centre().filter((a) => a.type === 'nouvel-appareil').length, 1);
-  assert.equal(centre()[0].texte, 'Nouvel appareil : iPhone');
+  // La première observation sert de référence : rien de « nouveau », aucune alerte (#806).
+  assert.equal(telephone.nouveau, false);
+  assert.equal(v1.compteurs.nouveaux, 0);
+  assert.equal(centre().length, 0);
+  d.hotes = [hoteReseau('iPhone', 50), hoteReseau('Console', 52)];
+  maintenant += 31_000;
+  const suivant = await inventaire.lire();
+  assert.equal(suivant.appareils.find((a) => a.nom === 'Console').nouveau, true);
+  assert.equal(centre()[0].texte, 'Nouvel appareil : Console');
   await assert.rejects(inventaire.modifier({ id: telephone.id, action: 'renommer', nom: '02:00:00:00:00:32' }), { statut: 400 });
   await inventaire.modifier({ id: telephone.id, action: 'renommer', nom: 'Téléphone du salon' });
   await inventaire.modifier({ id: telephone.id, action: 'connaitre' });
@@ -269,6 +275,28 @@ test('première vue, cache partagé, alertes et préférences persistent entre d
   assert.equal(v3.appareils.find((a) => a.nom === 'iPad').nouveau, true);
   assert.equal(v3.appareils.find((a) => a.id === telephone.id).etat, 'hors-ligne');
   assert.equal(centre().length, 1, 'la préférence arrête les alertes, la détection continue');
+});
+
+test('un inventaire antérieur au repère perd ses « Nouveau » posés en bloc, une seule fois', async (t) => {
+  const dossier = await mkdtemp(join(tmpdir(), 'reseau-806-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const fichier = join(dossier, 'supervision.sqlite');
+  const d = reseauSimule();
+  d.hotes = [hoteReseau('iPhone', 50)];
+  d.stations = [];
+  d.portsBox = d.portsSwitch = [];
+  let maintenant = 1_800_000_000_000;
+  const options = { fichier, coffre: creerCoffre({ dossier, env: {} }), horloge: () => maintenant,
+    lireSources: async () => d, reglages: () => ({}) };
+  await creerInventaireReseau(options).lire();
+  const db = new DatabaseSync(fichier);
+  db.exec('UPDATE inventaire_reseau SET connu=0; DROP TABLE inventaire_reseau_reference');
+  db.close();
+  maintenant += 31_000;
+  assert.equal((await creerInventaireReseau(options).lire()).compteurs.nouveaux, 0);
+  d.hotes.push(hoteReseau('iPad', 51));
+  maintenant += 31_000;
+  assert.equal((await creerInventaireReseau(options).lire()).compteurs.nouveaux, 1);
 });
 
 test('route réseau réservée à la vraie session, écritures sous CSRF et aucune projection publique', async (t) => {

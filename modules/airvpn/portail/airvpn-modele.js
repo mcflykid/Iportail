@@ -31,20 +31,14 @@ export function drapeau(code) {
     : '';
 }
 
-// Une heure de créneaux de 30 s, conservée seulement pendant l’ouverture de la fenêtre.
-export const INTERVALLE_RELEVES = 30_000;
-export const RELEVES_MAX = 120;
-const debitConnu = valeur => Number.isSafeInteger(valeur) && valeur >= 0 ? valeur : null;
-export function memoriserDebits(historique, session, appareil, releve) {
-  if (!session || !Number.isSafeInteger(releve) || releve <= 0) {
-    return { appareil: null, envoi: [], reception: [] };
-  }
-  const creneau = Math.floor(releve / INTERVALLE_RELEVES);
-  const precedent = historique?.creneau != null && historique.appareil === appareil ? historique : null;
-  const ecart = precedent ? creneau - precedent.creneau : 1;
-  if (ecart <= 0) return precedent;
-  const trous = Array(Math.min(ecart, RELEVES_MAX) - 1).fill(null);
-  const ajouter = (serie, valeur) => [...(serie ?? []), ...trous, debitConnu(valeur)].slice(-RELEVES_MAX);
-  return { appareil, creneau, envoi: ajouter(precedent?.envoi, session.debitEnvoi),
-    reception: ajouter(precedent?.reception, session.debitReception) };
+// Durée sans les secondes dès la première minute : « 2 h 14 min » dans la ligne d’état.
+export function dureeCourte(depuis, maintenant = Date.now()) {
+  const texte = duree(depuis, maintenant);
+  return /(j|h|min) /.test(texte) ? texte.replace(/ \d+ s$/, '') : texte;
+}
+
+// Plus petite et plus grande valeur connues d’une série (les trous sont ignorés), ou null.
+export function bornes(serie) {
+  const connues = (Array.isArray(serie) ? serie : []).filter(v => Number.isSafeInteger(v) && v >= 0);
+  return connues.length ? { min: Math.min(...connues), max: Math.max(...connues) } : null;
 }

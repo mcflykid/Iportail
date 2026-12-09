@@ -7,7 +7,9 @@ const ENTETES = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-r
 
 export function creerModule({ env, lireAdresseGluetun, lireCleGluetun, accesAirvpn, journal } = {}) {
   const lire = creerSourcesAirvpn({ env, lireAdresseGluetun, lireCleGluetun, ...accesAirvpn, journal });
+  const arreterCollecte = lire.demarrer();
   return {
+    arreter: arreterCollecte,
     accepte: chemin => chemin === ETAT || chemin === ESPACE_CLIENT,
     async servir(req, res, url) {
       if (!['GET', 'HEAD'].includes(req.method)) {

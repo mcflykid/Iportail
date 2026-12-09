@@ -23,8 +23,9 @@ class Element extends EventTarget {
 
 test('le panneau utilise les résultats enregistrés, puis les deux actions explicites', async (t) => {
   const integrateur = lire('../web/admin/fenetre-reglages.js');
-  assert.match(integrateur, /echeances: 'securite'/);
-  assert.match(integrateur, /lienPage\(TITRES.echeances, 'echeances'\)/);
+  // Rubrique de premier niveau (groupe « Sécurité et données ») depuis la refonte du 8/12/2026.
+  assert.match(integrateur, /\['echeances', '[a-z]+', '[a-z]+', 6\]/);
+  assert.match(integrateur, /echeances: \(\) => \[reglagesEcheances\(\)\]|echeances\(\) \{ return \[reglagesEcheances\(\)\]; \}/);
   const dom = new URL('../web/public/dom.js', import.meta.url).href;
   const connexion = new URL('../web/public/connexion.js', import.meta.url).href;
   const seuils = new URL('../web/public/seuils.js', import.meta.url).href;

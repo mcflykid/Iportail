@@ -14,23 +14,27 @@ export function reglagesEcheances() {
   async function charger(action, corps) {
     verifier.disabled = true;
     statut.textContent = action === 'verifier' ? 'Vérification en cours…' : 'Chargement…';
+    statut.className = 'ios-pied indicateur-chargement';
     const resultat = await api(action ? ROUTE + '/' + action : ROUTE, { method: action ? 'POST' : 'GET', corps });
     verifier.disabled = false;
+    statut.className = 'ios-pied';
     if (!resultat.ok) {
       statut.textContent = resultat.statut === 401 ? 'Connectez-vous pour consulter les accès.'
         : 'Accès et échéances indisponibles.';
     } else {
       const { acces } = resultat.donnees;
-      liste.replaceChildren(groupe('Accès suivis', acces.map(({ nom, etat, echeance, action: indication }) => {
+      // Page vide : on dit ce qu’elle surveillera, plutôt qu’un titre sans rien dessous.
+      liste.replaceChildren(groupe('Accès suivis', acces.length ? acces.map(({ nom, etat, echeance, action: indication }) => {
         const date = echeance ? ' · ' + DATE.format(new Date(echeance)) : '';
         return rangee({ titre: nom, sousTitre: ETATS[etat] + date, classe: 'ios-ligne-echeance',
           controle: el('span', { classe: 'ios-sous', texte: indication }) });
-      })));
+      }) : [rangee({ titre: 'Aucun accès suivi pour l’instant' })],
+      acces.length ? null : 'Quand vous reliez un service dont la clé ou le certificat expire (console de jeu, certificat HTTPS…), il apparaît ici avec sa date.'));
       statut.textContent = action === 'verifier' ? 'Vérification terminée.' : '';
     }
   }
 
-  const panneau = el('div', {}, groupe(null, [verifier]), statut, liste);
+  const panneau = el('div', {}, liste, groupe(null, [verifier], 'Iportail vérifie aussi ces accès tout seul, chaque jour.'), statut);
   void charger();
   return panneau;
 }

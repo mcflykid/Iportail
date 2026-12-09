@@ -1,7 +1,7 @@
-// Modèle de l’app Notifications : filtres, regroupement par jour et en piles, compteurs (sans navigateur).
+// Modèle de l’app Notifications : filtres, regroupement par jour et en piles (sans navigateur).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compter, enLots, estNonLue, filtrer, grouper, libelleJour, suiteReponse } from '../portail/notifications-modele.js';
+import { enLots, estNonLue, filtrer, grouper, libelleJour, suiteReponse } from '../portail/notifications-modele.js';
 
 const maintenant = Date.parse('2026-12-01T14:30:00+01:00');
 const heure = (h, jour = '2026-12-01') => Date.parse(`${jour}T${h}:00+01:00`);
@@ -31,38 +31,27 @@ test('une entrée masquée n’est jamais comptée comme non lue', () => {
   assert.equal(estNonLue(entrees[1]), false);
 });
 
-test('les filtres d’affichage, de gravité, de source et la recherche se combinent', () => {
+test('les trois filtres, la recherche et les masquées se combinent', () => {
   const ids = (liste) => liste.map((e) => e.id);
-  assert.equal(filtrer(entrees, {}).length, entrees.length);
-  assert.deepEqual(ids(filtrer(entrees, { affichage: 'non-lues' })), ids([entrees[0], entrees[2], entrees[3], entrees[6]]));
-  assert.deepEqual(ids(filtrer(entrees, { affichage: 'securite' })), [entrees[0].id]);
-  assert.deepEqual(ids(filtrer(entrees, { affichage: 'pause', pauses: [{ source: 'conteneurs', jusqua: maintenant + 1 }] }, maintenant)),
-    ids(entrees.slice(1, 4)));
-  assert.deepEqual(ids(filtrer(entrees, { affichage: 'pause', pauses: [{ source: 'conteneurs', jusqua: maintenant }] }, maintenant)), []);
-  assert.deepEqual(ids(filtrer(entrees, { gravite: 'critiques' })), ids([entrees[2], entrees[4], entrees[6]]));
-  assert.deepEqual(ids(filtrer(entrees, { gravite: 'importantes', source: 'conteneurs' })), [entrees[2].id]);
+  const sans = (...exclues) => ids(entrees.filter((_, i) => !exclues.includes(i)));
+  assert.deepEqual(ids(filtrer(entrees)), sans(4), 'la masquée ne s’affiche que sur demande');
+  assert.deepEqual(ids(filtrer(entrees, { masquees: true })), sans());
+  assert.deepEqual(ids(filtrer(entrees, { filtre: 'non-lues', masquees: true })), ids([entrees[0], entrees[2], entrees[3], entrees[6]]));
+  assert.deepEqual(ids(filtrer(entrees, { filtre: 'importantes' })), ids([entrees[0], entrees[2], entrees[6]]));
   // Recherche sans tenir compte des accents ni de la casse, sur le titre, le texte et la source.
   assert.deepEqual(ids(filtrer(entrees, { recherche: 'PROCESSEUR' })), [entrees[6].id]);
   assert.deepEqual(ids(filtrer(entrees, { recherche: 'securite' })), [entrees[0].id]);
 });
 
-test('les notifications répétées d’une même source et d’un même type forment une pile par jour', () => {
+test('les notifications d’une même app forment une pile par jour', () => {
   const jours = grouper(entrees, maintenant);
-  assert.deepEqual(jours.map((j) => [j.titre, j.nombre]), [['Aujourd’hui', 5], ['Hier', 1], ['Dimanche 29 novembre', 1]]);
+  assert.deepEqual(jours.map((j) => j.titre), ['Aujourd’hui', 'Hier', 'Dimanche 29 novembre']);
   const [aujourdhui] = jours;
-  assert.deepEqual(aujourdhui.piles.map((p) => [p.source, p.type, p.entrees.length, p.nonLues]),
-    [['securite', 'refus', 1, 1], ['conteneurs', 'conteneurs', 2, 1], ['conteneurs', 'misesajour', 1, 1], ['reseau', 'vpn', 1, 0]]);
+  assert.deepEqual(aujourdhui.piles.map((p) => [p.source, p.entrees.length]), [['securite', 1], ['conteneurs', 3], ['reseau', 1]]);
   // La pile garde ses entrées de la plus récente à la plus ancienne ; sa clé est stable.
   const pile = aujourdhui.piles[1];
   assert.equal(pile.entrees[0].titre, 'Conteneur rétabli');
   assert.equal(pile.cle, grouper(entrees, maintenant)[0].piles[1].cle);
-});
-
-test('les compteurs de la barre latérale suivent les règles de lecture', () => {
-  const c = compter(entrees, [{ source: 'conteneurs', jusqua: maintenant + 60_000 }], maintenant);
-  assert.deepEqual([c.toutes, c.nonLues, c.securite, c.pause], [7, 4, 1, 3]);
-  assert.deepEqual(c.sources.map((s) => [s.id, s.nom, s.total, s.nonLues]),
-    [['securite', 'Sécurité', 1, 1], ['bilans', 'Bilans', 1, 0], ['conteneurs', 'Conteneurs', 3, 2], ['reseau', 'Réseau', 1, 0], ['serveur', 'Serveur', 1, 1]]);
 });
 
 test('les identifiants partent par lots de 500 au plus, sans en perdre', () => {

@@ -11,7 +11,7 @@ import { chromiumPourTests } from '../outils/navigateur.mjs';
 
 const chromium = await chromiumPourTests();
 const TEMOIN = '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,">'
-  + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><body></body></html>';
+  + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><link rel="stylesheet" href="/admin/app/reglages-ipados.css"><body></body></html>';
 
 test('la barre latérale de Réglages suit la grammaire validée', { skip: !chromium }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'reglages-barre-'));
@@ -55,10 +55,16 @@ test('la barre latérale de Réglages suit la grammaire validée', { skip: !chro
 
       const rubriques = await evaluer('[...document.querySelectorAll("#ios-groupes [data-destination]")].map((n) => n.dataset.destination)');
       assert.deepEqual(rubriques, ['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche',
-        'notifications', 'journal', 'apps', 'conteneurs', 'appareils'], 'ordre et groupes des rubriques');
+        'notifications', 'journal', 'apps', 'conteneurs', 'appareils', 'coffre', 'echeances'], 'ordre et groupes des rubriques');
       assert.equal(await evaluer('document.querySelectorAll(".ios-liste-col .compte-deconnexion").length'), 0, 'plus de déconnexion dans la barre');
-      assert.equal(await evaluer('document.querySelector(".ios-liste-col").scrollHeight <= document.querySelector(".ios-liste-col").clientHeight + 1'),
-        true, `la barre latérale tient sans défiler à ${largeur} × ${hauteur}`);
+      // Décision du 8/12/2026 : Coffre et Accès et échéances rejoignent la liste, qui tient quand même sans défiler,
+      // même sur iPad en paysage (820 px de haut) : espaces resserrés, lignes de 44 px intactes.
+      const trop = await evaluer('(() => { const c = document.querySelector(".ios-liste-col"); return c.scrollHeight - c.clientHeight; })()');
+      assert.ok(trop <= 1, `la barre latérale tient sans défiler à ${largeur} × ${hauteur} (${trop} px de trop)`);
+      // Reflet de verre commun sur la barre et sur les groupes du contenu.
+      assert.ok(await evaluer('document.querySelector(".ios-liste-col").classList.contains("verre-reflet") && !!document.querySelector(".ios-detail-col .ios-liste.verre-reflet")'), 'reflet de verre');
+      // Les cartes du contenu sont en « reflet-seul » : opaques, sans flou d’arrière-plan (WebKit les peignait mal).
+      assert.equal(await evaluer('getComputedStyle(document.querySelector(".ios-detail-col .ios-liste.verre-reflet")).backdropFilter'), 'none', 'pas de flou sur les groupes');
       // Pictogrammes : couleur et tracé uniques par rubrique.
       const picts = await evaluer('[...document.querySelectorAll("#ios-groupes [data-destination] .ios-pict")].map((p) => p.dataset.c + p.innerHTML)');
       assert.equal(new Set(picts).size, picts.length, 'pictogrammes uniques');

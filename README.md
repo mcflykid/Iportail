@@ -132,7 +132,7 @@ L’état des conteneurs Docker fonctionne dès l’installation. La socket Dock
 Les options ci-dessous sont facultatives et s’ajoutent sans modifier `compose.yaml`. Dans le même dossier, téléchargez les fichiers complémentaires :
 
 ```sh
-for f in compose.docker-amont.yaml compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.fichiers.yaml compose.homekit.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
+for f in compose.docker-amont.yaml compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.smart.yaml compose.fichiers.yaml compose.homekit.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
 cp iportail.env.exemple .env
 ```
 
@@ -143,6 +143,7 @@ La copie en `.env` ne se fait qu’une fois : elle écraserait vos réglages. Re
 | Domaine HTTPS | Accéder à Iportail à distance, avec un certificat automatique. Ports 80 et 443 libres, Docker Engine 28 ou plus récent. | `compose.domaine.yaml` | `IPORTAIL_DOMAINE=portail.example.test` | [Domaine HTTPS](docs/installation.md#installer-avec-un-domaine-https) |
 | Réseau média | Joindre vos services déjà dans un réseau Docker. | `compose.reseau-media.yaml` | `IPORTAIL_RESEAU_MEDIA=reseau-media` | [Réseau média](docs/installation.md#réinstaller-avec-un-réseau-média-existant) |
 | Supervision de l’hôte | Processeur, mémoire, réseau et disques du serveur (Linux). | `compose.supervision-hote.yaml` | `IPORTAIL_MESURES_HOTE=1` | [Mesures de l’hôte](docs/installation.md#lire-les-mesures-de-lhôte-linux) |
+| Santé SMART | État SMART des disques dans l’app Serveur, à la manière de Scrutiny (Linux). | `compose.smart.yaml` | `IPORTAIL_SMART=1`, puis vos disques dans le fichier | [Santé SMART](docs/installation.md#lire-la-santé-smart-des-disques) |
 | Fichiers | Ouvrir un dossier du serveur dans l’app Fichiers. | `compose.fichiers.yaml` | `IPORTAIL_DOSSIER_FICHIERS=/chemin/vers/partage` | [App Fichiers](docs/installation.md#raccorder-le-dossier-de-lapp-fichiers) |
 | Apple Maison (HomeKit) | Voir vos caméras dans l’app Maison (Linux). | `compose.homekit.yaml` | `IPORTAIL_HOMEKIT_ADRESSE` (adresse libre) et `IPORTAIL_HOMEKIT_SOUS_RESEAU` (`192.168.X.0/24`) | [Apple Maison](docs/apple-maison.md#réseau-macvlan) |
 | Proxy de socket existant | Lire Docker par le socket-proxy déjà en place (type Deployrr), sans monter la socket du moteur. | `compose.docker-amont.yaml` | `IPORTAIL_DOCKER_AMONT=tcp://socket-proxy:2375` et `IPORTAIL_DOCKER_RESEAU` (réseau du proxy) | [Socket-proxy existant](docs/installation.md#brancher-iportail-sur-un-socket-proxy-existant-installations-de-type-deployrr) |

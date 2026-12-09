@@ -21,7 +21,7 @@ La couverture indiquée repose sur des simulations ou des tests de logique. Pour
 | `app/horloge` | Horloges locales et mondiales, fuseaux et changements d’heure | `test/apps-horloge-meteo.test.js`, `test/widgets-variantes.test.js` |
 | `app/hp` | État et niveaux de cartouches, activation et migration du catalogue | `test/ipp-natif.test.js`, `test/hp-ledm.test.js`, `test/migration-hp.test.js` |
 | `app/maison` | Lumières, intensité, scènes, commandes groupées, activité, caméra et énergie | `test/lumieres-natives.test.js`, `test/scenes-http.test.js`, `test/maison-commandes.test.js`, `test/activite-tableaux.test.js`, `test/camera-portail.test.js`, `test/energie-maison.test.js` |
-| `app/musique` | Bibliothèque Plex, lecture privée et écoute publique bornée, désactivée par défaut | `modules/musique/tests/api.test.js`, `modules/musique/tests/modele.test.js` |
+| `app/musique` | Bibliothèque Plex, lecture privée et écoute publique bornée, toujours permise | `modules/musique/tests/api.test.js`, `modules/musique/tests/modele.test.js` |
 | `app/notifications` | Historique privé de 7 jours, lu ou non lu, effacement hors sécurité, pause Discord par source | `modules/notifications/tests/api.test.js`, `test/notifications-api.test.js`, `test/notifications-historique.test.js` |
 | `app/meteo` | Conditions, prévisions, détail et vigilance | `test/meteo.test.js`, `test/vigilance.test.js`, `test/meteo-vigilance-widget.test.js` |
 | `app/playstation` | Profil, présence, jeux, trophées, accès natif et PSNAWP | `test/consoles-natives.test.js`, `test/playstation-psnawp.test.js`, `test/playstation-rendu.test.js` |

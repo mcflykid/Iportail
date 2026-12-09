@@ -8,6 +8,7 @@ import { creerTendances } from './tendances.js';
 import { creerParc } from './parc.js';
 import { creerApercuFichier, lienTelecharger } from './consultation-fichiers.js';
 import { creerEnvoiFichier } from './envoi-fichier.js';
+import { BROKER, COMPTE, FLUX, MQTT, resumerConnexion, TLS } from './connexion.js';
 import { creerEntretien } from './entretien.js';
 import { creerRenommage } from './renommage.js';
 import { creerDiagnostic } from './diagnostic.js';
@@ -21,7 +22,7 @@ import { creerVisionneuseCamera } from './visionneuse-camera.js';
 import { creerCatalogueFilaments } from './filaments.js';
 import { FAMILLES_CONSIGNE, consignePossible, libelleValeur, limiteConsigne, modeChauffe, valeurChauffe, valeurOption } from './consignes.js';
 import { PROFILS_ACE } from './profils-ace.js';
-import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE } from './historique.js';
+import { PLAGE_PAR_DEFAUT, PLAGES_HISTORIQUE, rechercherHistorique, TAILLE_PAGE, titreImpression } from './historique.js';
 import { complementNonLus, creerNotificationsAnycubic } from './notifications-anycubic.js';
 
 const ACTIONS_CAMERA = { 'ouvrir-camera': 'Démarrage caméra', 'fermer-camera': 'Arrêt caméra' };
@@ -105,33 +106,6 @@ const ETATS = {
   catalogue_indisponible: 'Le catalogue Anycubic est indisponible.',
   lecteur_indisponible: 'Le lecteur Cloud est indisponible.',
 };
-const MQTT = {
-  mqtt_connecte: 'Télémétrie MQTT connectée.',
-  mqtt_refuse: 'Connexion MQTT refusée.',
-  mqtt_indisponible: 'Télémétrie MQTT indisponible.',
-  mqtt_certificats_absents: 'Certificats MQTT absents.',
-  mqtt_certificats_invalides: 'Certificats MQTT illisibles ou invalides.',
-  mqtt_connexion: 'Connexion MQTT en cours.',
-};
-const FLUX = {
-  actif: 'Relevés MQTT reçus.',
-  attente: 'En attente des relevés MQTT de l’impression.',
-  muet: 'Flux MQTT muet depuis au moins 5 min pendant l’impression.',
-  repos: 'Imprimante au repos. Des relevés MQTT peuvent manquer.',
-  pause: 'Impression en pause. Des relevés MQTT peuvent manquer.',
-  hors_ligne: 'Imprimante hors ligne.',
-  inconnu: 'État de l’imprimante inconnu. Silence MQTT non qualifié.',
-};
-const TLS = { absents: 'Absents', invalides: 'Illisibles ou invalides', charges: 'Chargés' };
-const COMPTE = { absent: 'À associer', refuse: 'Session refusée', session_obtenue: 'Session obtenue' };
-const BROKER = {
-  mqtt_connecte: 'Abonnement accepté',
-  mqtt_refuse: 'Connexion ou abonnement refusé',
-  mqtt_indisponible: 'Injoignable ou déconnecté',
-  mqtt_certificats_absents: 'En attente des certificats',
-  mqtt_certificats_invalides: 'En attente de certificats valides',
-  mqtt_connexion: 'Connexion en cours',
-};
 const MACHINE = {
   au_repos: 'Au repos', en_cours: 'Impression en cours', en_pause: 'En pause',
   hors_ligne: 'Hors ligne', erreur: 'Erreur signalée',
@@ -210,7 +184,7 @@ function carteMachine(mesures = {}, nom = 'Kobra S1', reglages = []) {
   const actions = reglages.filter(Boolean);
   return el('section', { classe: 'atelier3d-carte', 'aria-labelledby': 'atelier3d-kobra' },
     el('h2', { id: 'atelier3d-kobra', texte: nom }),
-    el('dl', {}, ligne('Buse', mesures.buse_c, v => nombre(v, ' °C')),
+    el('dl', { classe: 'atelier3d-chaleur' }, ligne('Buse', mesures.buse_c, v => nombre(v, ' °C')),
       ligne('Plateau', mesures.plateau_c, v => nombre(v, ' °C')),
       mesures.consigne_buse_c && ligne('Consigne de buse', mesures.consigne_buse_c, v => nombre(v, ' °C')),
       mesures.consigne_plateau_c && ligne('Consigne du plateau', mesures.consigne_plateau_c, v => nombre(v, ' °C'))),
@@ -399,12 +373,13 @@ export function ouvrirApp({ source, autorise }) {
   const boutonReglages = el('button', { type: 'button', texte: 'Réglages', 'aria-controls': 'atelier3d-reglages' });
   const boutonHistorique = el('button', { type: 'button', texte: 'Historique', 'aria-controls': 'atelier3d-historique' });
   const boutonFichiers = el('button', { type: 'button', texte: 'Fichiers', 'aria-controls': 'atelier3d-fichiers' });
-  const retourSuivi = el('button', { type: 'button', texte: 'Résumé', 'aria-controls': 'atelier3d-suivi', 'aria-pressed': 'true' });
+  const boutonEntretien = el('button', { type: 'button', texte: 'Entretien', 'aria-controls': 'atelier3d-entretien' });
+  const retourSuivi = el('button', { type: 'button', texte: 'Maintenant', 'aria-controls': 'atelier3d-suivi', 'aria-pressed': 'true' });
   // Barre d’app commune (#431), variante à contrôle segmenté comme le Calendrier : les rubriques au centre, toujours
   // sur une ligne ; « Atelier 3D » reste le nom de la fenêtre pour les lecteurs d’écran.
   const titre = el('h1', { id: 'atelier3d-titre', classe: 'sr-only', texte: 'Atelier 3D' });
-  const segments = el('div', { classe: 'atelier3d-segments', role: 'group', 'aria-label': 'Rubriques de l’Atelier 3D' },
-    retourSuivi, boutonFichiers, boutonHistorique, boutonParc, boutonReglages);
+  const segments = el('div', { classe: 'atelier3d-segments verre-reflet', role: 'group', 'aria-label': 'Rubriques de l’Atelier 3D' },
+    retourSuivi, boutonFichiers, boutonHistorique, boutonEntretien, boutonParc, boutonReglages);
   // Une réponse marquée « demonstration » vient d’un jeu de données fictives : la barre le dit en permanence.
   const pastilleDemo = el('span', { classe: 'atelier3d-demonstration', role: 'note', hidden: true, texte: 'Démonstration',
     title: 'Données fictives : aucune imprimante réelle' });
@@ -433,7 +408,7 @@ export function ouvrirApp({ source, autorise }) {
   const dissocier = el('button', { type: 'button', texte: 'Dissocier le compte', 'aria-haspopup': 'dialog', hidden: true });
   const titreDissociation = el('h1', { id: 'atelier3d-titre-dissociation', texte: 'Dissocier le compte Anycubic' });
   const effetsDissociation = el('p', { id: 'atelier3d-effets-dissociation',
-    texte: 'iPortail arrêtera les flux Anycubic et supprimera les accès enregistrés. Les données locales et les certificats MQTT seront conservés.' });
+    texte: 'Iportail arrêtera les flux Anycubic et supprimera les accès enregistrés. Les données locales et les certificats MQTT seront conservés.' });
   const saisieDissociation = el('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters',
     spellcheck: 'false', maxlength: 9 });
   const confirmerDissociation = el('button', { type: 'submit', value: 'dissocier', texte: 'Dissocier', disabled: true });
@@ -447,7 +422,7 @@ export function ouvrirApp({ source, autorise }) {
     el('label', {}, 'Mot de passe Anycubic', password), enregistrer);
   const compte = el('details', { classe: 'atelier3d-carte' }, el('summary', { texte: 'Compte Anycubic' }),
     statutCompte, reconnecter, dissocier,
-    el('p', { texte: 'iPortail conserve les identifiants Anycubic dans son volume privé pour renouveler la session.' }),
+    el('p', { texte: 'Iportail conserve les identifiants Anycubic dans son volume privé pour renouveler la session.' }),
     formulaire, retour);
   const boutonCertificatsSuivi = el('button', { type: 'button', classe: 'atelier3d-certificats-action',
     texte: RECUPERER_CERTIFICATS, hidden: true });
@@ -538,7 +513,7 @@ export function ouvrirApp({ source, autorise }) {
     'aria-pressed': 'false', 'aria-controls': 'atelier3d-suivi' });
   const zoneThermique = el('div', { classe: 'atelier3d-zone-thermique' });
   const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' },
-    el('div', { classe: 'atelier3d-colonne atelier3d-colonne-camera' }, tuileCamera, zoneChronologie, zoneThermique, journal,
+    el('div', { classe: 'atelier3d-colonne atelier3d-colonne-camera' }, tuileCamera, zoneChronologie, zoneThermique,
       el('div', { classe: 'atelier3d-pied' }, statut, boutonProvenance)),
     colonneMachine, colonneAce);
   const suivi = el('div', { id: 'atelier3d-suivi' }, suiviCertificats, alerteMachine, alertesThermiques.element,
@@ -708,35 +683,49 @@ export function ouvrirApp({ source, autorise }) {
   const diagnostic = creerDiagnostic(() => dernier?.imprimante ?? null, () => visible && autorise());
   const micrologiciel = creerMicrologiciel(() => dernier?.imprimante ?? null, () => visible && autorise());
   const renommage = creerRenommage(() => dernier?.imprimante ?? null, () => visible && autorise(), () => void charger());
+  // En surface : l’imprimante, une ligne d’état de la connexion et le compte. La technique est repliée dans « Avancé ».
+  const resumeConnexion = el('p', { role: 'status', texte: 'Connexion : vérification…' });
+  const voirAvance = el('button', { type: 'button', texte: 'Voir le détail' });
+  journal.classList.add('atelier3d-carte');
+  const avance = el('details', { classe: 'atelier3d-avance' }, el('summary', { texte: 'Avancé' }),
+    el('div', { classe: 'atelier3d-reglages-grille' },
+      section('Connexion et suivi', connexion, etapesConnexion, diagnostic.bouton),
+      section('Dernière actualisation', actualisation, dateLecture, actualiser),
+      section('Certificats MQTT', etatCertificats, boutonCertificats),
+      section('Micrologiciel', micrologiciel.bouton),
+      section('Version', numeroVersion),
+      journal));
+  voirAvance.addEventListener('click', () => {
+    avance.open = true;
+    avance.querySelector('summary').focus();
+  });
   const reglages = el('section', { id: 'atelier3d-reglages', 'aria-labelledby': titreReglages.id, hidden: true },
     titreReglages, el('div', { classe: 'atelier3d-reglages-grille' },
-      section('Connexion et suivi', connexion, etapesConnexion, el('label', {}, 'Imprimante suivie', choisir), retourSelection,
-        renommage.bouton, diagnostic.bouton),
-      compte,
-      section('Entretien', entretien.bouton, micrologiciel.bouton),
-      section('Dernière actualisation', actualisation, dateLecture, actualiser),
-      section('Version', numeroVersion),
-      section('Certificats MQTT', etatCertificats, boutonCertificats)));
-  const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, parc.element, historique, fichiers, reglages);
+      section('Imprimante', resumeConnexion, voirAvance, el('label', {}, 'Imprimante suivie', choisir), retourSelection,
+        renommage.bouton),
+      compte, avance));
+  const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, parc.element, historique, fichiers, entretien.section, reglages);
   dialogue.append(barre, corps);
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
   document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue,
-    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, entretien.dialogue, diagnostic.dialogue, micrologiciel.dialogue, renommage.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
+    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, diagnostic.dialogue, micrologiciel.dialogue, renommage.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
 
   document.body.append(confirmationCompte);
 
   const vues = new Map([
     [parc.element, [boutonParc, parc.titre]], [historique, [boutonHistorique, titreHistorique]],
-    [fichiers, [boutonFichiers, titreFichiers]], [reglages, [boutonReglages, titreReglages]],
+    [fichiers, [boutonFichiers, titreFichiers]], [entretien.section, [boutonEntretien, entretien.titre]],
+    [reglages, [boutonReglages, titreReglages]],
   ]);
   for (const [bouton] of vues.values()) bouton.setAttribute('aria-pressed', 'false');
   function montrer(vue) {
-    const origine = [...vues].find(([page]) => !page.hidden)?.[1][0] ?? boutonParc;
+    const origine = [...vues].find(([page]) => !page.hidden)?.[1][0] ?? retourSuivi;
     parc.element.hidden = vue !== parc.element;
     reglages.hidden = vue !== reglages;
     historique.hidden = vue !== historique;
     fichiers.hidden = vue !== fichiers;
+    entretien.section.hidden = vue !== entretien.section;
     suivi.hidden = vue !== suivi;
     if (suivi.hidden) {
       camera.fermer();
@@ -749,7 +738,6 @@ export function ouvrirApp({ source, autorise }) {
     corps.scrollTop = 0;
     if (reglages.hidden) {
       password.value = '';
-      entretien.fermer();
       diagnostic.fermer();
       micrologiciel.fermer();
       renommage.fermer();
@@ -771,8 +759,11 @@ export function ouvrirApp({ source, autorise }) {
       requeteFichiers?.abort();
       fichiersImprimante.fermer();
     } else afficherSourceFichiers();
+    // Rubrique déjà affichée : un nouvel appui ne relit pas le carnet et garde la saisie en cours.
+    if (vue !== entretien.section) entretien.fermer();
+    else if (origine !== boutonEntretien) entretien.ouvrir();
     if (vue === suivi) void apercuFile.actualiser(dernier?.imprimante);
-    // Le segment « Résumé » reste visible : il garde le focus ; Échap le rend à la rubrique quittée.
+    // Le segment « Maintenant » reste visible : il garde le focus.
     (vue !== suivi ? vues.get(vue)[1] : document.activeElement === retourSuivi ? retourSuivi : origine).focus();
   }
   // « Gérer la file » ouvre la file complète dans Fichiers Cloud, où restent l’ordre, le retrait et le lancement.
@@ -802,12 +793,9 @@ export function ouvrirApp({ source, autorise }) {
   voirNotifications.addEventListener('click', () => montrerContenuHistorique(true));
   boutonParc.addEventListener('click', () => montrer(parc.element));
   boutonFichiers.addEventListener('click', () => montrer(fichiers));
-  retourSuivi.addEventListener('click', () => montrer(suivi));
-  dialogue.addEventListener('cancel', event => {
-    if (!suivi.hidden) return;
-    event.preventDefault();
-    montrer(suivi);
-  });
+  boutonEntretien.addEventListener('click', () => montrer(entretien.section));
+  // Safari ne donne pas le focus au bouton cliqué : sans cela, le focus irait à la rubrique quittée.
+  retourSuivi.addEventListener('click', () => { retourSuivi.focus(); montrer(suivi); });
   compte.addEventListener('toggle', () => { if (!compte.open) password.value = ''; });
 
   let requete, visible = false, ferme = false, dernier, ecriture = false;
@@ -1639,14 +1627,15 @@ export function ouvrirApp({ source, autorise }) {
 
   function afficherImpressions(impressions) {
     liste.replaceChildren(...impressions.map(impression => {
-      const { nom, etat, depart, minutes, reference } = impression;
+      const { etat, depart, minutes, reference } = impression;
       const date = depart && new Date(depart);
-      const contexte = date && Number.isFinite(date.getTime()) ? ' du ' + HEURE.format(date) : '';
+      const [nom, contexte] = titreImpression(impression.nom,
+        date && Number.isFinite(date.getTime()) ? ' du ' + HEURE.format(date) : '');
       const fiche = typeof reference === 'string' && /^[a-f0-9]{32}$/.test(reference)
         ? el('button', { type: 'button', classe: 'atelier3d-ouvrir-fiche', texte: nom, 'aria-haspopup': 'dialog',
           'aria-label': 'Ouvrir la fiche de ' + nom + contexte, title: nom,
         }) : el('strong', { texte: nom, title: nom });
-      if (fiche.tagName === 'BUTTON') fiche.addEventListener('click', () => void ouvrirDetail(impression, fiche));
+      if (fiche.tagName === 'BUTTON') fiche.addEventListener('click', () => void ouvrirDetail({ ...impression, nom }, fiche));
       return el('li', { classe: 'atelier3d-carte' },
         fiche,
         el('span', { 'data-etat': etat, texte: IMPRESSIONS[etat] ?? 'État non renseigné' }),
@@ -1759,6 +1748,9 @@ export function ouvrirApp({ source, autorise }) {
       ...imprimantes.map(({ id, nom }) => el('option', { value: id, texte: nom })));
     choisir.value = resultat?.imprimante ?? '';
     choisir.disabled = ecriture || !imprimantes.length;
+    // « Parc » n’a de sens qu’avec plusieurs imprimantes : seule, la Kobra est déjà dans « Maintenant ». Affiché, il
+    // reste visible : une panne passagère du catalogue (liste vide) ne fait pas quitter la rubrique.
+    boutonParc.hidden = imprimantes.length < 2 && parc.element.hidden;
     renommage.actualiser(resultat);
     reconnecter.hidden = !resultat?.compte_associe;
     dissocier.hidden = Boolean(resultat && !resultat.compte_associe && resultat.connexion?.compte !== 'session_obtenue');
@@ -1778,6 +1770,7 @@ export function ouvrirApp({ source, autorise }) {
       ? MACHINE[etatMachine.valeur] : undefined;
     const etape = (libelle, valeur) => el('div', { classe: 'atelier3d-mesure' },
       el('dt', { texte: libelle }), el('dd', {}, valeur));
+    resumeConnexion.textContent = resumerConnexion(resultat);
     etapesConnexion.replaceChildren(
       etape('Certificats MQTT', TLS[etapes?.certificats] ?? 'Non vérifiés'),
       etape('Compte Anycubic', COMPTE[etapes?.compte] ?? 'Non vérifié'),
@@ -1785,7 +1778,7 @@ export function ouvrirApp({ source, autorise }) {
       etape('Imprimante', statutKobra ?? 'État inconnu'),
       etape('Dernier relevé MQTT', etapes?.dernier_rapport_mqtt
         ? horodatage(etapes.dernier_rapport_mqtt, true) : 'Aucun reçu'));
-    if (resultat?.version) numeroVersion.textContent = 'iPortail ' + resultat.version;
+    if (resultat?.version) numeroVersion.textContent = 'Iportail ' + resultat.version;
   }
 
   let certificats, affichageCertificats, recuperation = false, erreurCertificats = false;
@@ -1889,7 +1882,9 @@ export function ouvrirApp({ source, autorise }) {
       parc.afficher(resultat);
       if (selectionChangee) {
         tendances.fermer();
-        entretien.fermer();
+        // Rubrique Entretien affichée : elle relit le carnet de la nouvelle imprimante.
+        if (entretien.section.hidden) entretien.fermer();
+        else entretien.ouvrir();
         diagnostic.fermer();
         micrologiciel.fermer();
         fermerConsignes();
@@ -2070,7 +2065,6 @@ export function ouvrirApp({ source, autorise }) {
     entretien.fermer();
     diagnostic.fermer();
     micrologiciel.fermer();
-    entretien.dialogue.remove();
     diagnostic.dialogue.remove();
     micrologiciel.dialogue.remove();
     renommage.fermer();

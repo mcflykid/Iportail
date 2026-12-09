@@ -2,7 +2,7 @@ import { equiperFenetre, lireOuvertureApps, restaurerFenetre } from '/app/fenetr
 import { equiperBarreApp } from '/app/barre-app.js';
 import { contexteApp } from '/app/contexte-app.js';
 import { el, jsonGet, svg } from '/app/dom.js';
-import { jourCivil, localeReglages, ordreSemaine, rangDansSemaine } from '/app/region.js';
+import { fuseauReglages, jourCivil, localeReglages, ordreSemaine, partiesHeure, rangDansSemaine } from '/app/region.js';
 
 const FILTRES = { serie: 'Séries', film: 'Films', album: 'Albums', demande: 'Demandes' };
 const SOURCES = { sonarr: 'Sonarr', radarr: 'Radarr', seerr: 'Seerr' };
@@ -16,6 +16,29 @@ export function heurePlanning(heure) {
   const resultat = /^([01]?\d|2[0-3])(?::([0-5]\d)|[\s\u00a0\u202f]*h(?:[\s\u00a0\u202f]*([0-5]\d))?)$/.exec(heure);
   return resultat ? { heure: Number(resultat[1]), minute: Number(resultat[2] ?? resultat[3] ?? 0) } : null;
 }
+// Sorties du mois à lister : le mois en cours commence aujourd’hui, les autres mois restent entiers.
+export function joursAgenda(jours, { mois, fin }, aujourdHui) {
+  const debut = aujourdHui > mois && aujourdHui < fin ? aujourdHui : mois;
+  return jours.filter((cle) => cle >= debut && cle < fin).sort();
+}
+
+// Calendriers masqués, retenus sur l’appareil : seuls des noms de catégorie connus sont relus.
+const CLE_MASQUES = 'iportail-calendrier-masques';
+export function lireFiltres(stockage) {
+  let masques = [];
+  try { masques = JSON.parse(stockage.getItem(CLE_MASQUES)) ?? []; } catch { /* réglage illisible ou stockage refusé */ }
+  return new Set(Object.keys(FILTRES).filter((id) => !Array.isArray(masques) || !masques.includes(id)));
+}
+export function retenirFiltres(stockage, filtres) {
+  try { stockage.setItem(CLE_MASQUES, JSON.stringify(Object.keys(FILTRES).filter((id) => !filtres.has(id)))); }
+  catch { /* navigation privée : le choix vaut pour cette ouverture */ }
+}
+
+// Un geste du doigt nettement horizontal change de période : vers la gauche pour la suivante.
+export function sensBalayage(dx, dy) {
+  return Math.abs(dx) < 60 || Math.abs(dx) < 1.5 * Math.abs(dy) ? 0 : dx < 0 ? 1 : -1;
+}
+
 // Rang du jour dans la semaine affichée (0 = premier jour choisi dans Langue et région ; lundi par défaut).
 const rangSemaine = (jour) => rangDansSemaine(date(jour).getUTCDay());
 
@@ -71,12 +94,22 @@ function pastille(type) {
   return el('span', { classe: 'cal-pastille', 'data-categorie': type, 'aria-hidden': 'true' });
 }
 
-function fiche(e) {
-  return el('li', { classe: 'cal-evenement' }, pastille(e.type), el('div', {},
-    el('strong', { texte: e.titre }),
-    e.detail ? el('p', { texte: e.detail }) : null,
-    el('p', { texte: [e.heure || 'Toute la journée', SOURCES[e.source] || 'Sorties publiques',
-      ETATS[e.etat] || 'État indisponible'].join(' · ') })));
+const stockageLocal = () => {
+  try { return globalThis.localStorage; } catch { return undefined; }
+};
+
+// Les sorties publiques n’ont ni source ni état : rien d’« indisponible » à annoncer.
+export const mentionsSortie = (e) => [e.heure || 'Toute la journée', SOURCES[e.source] || 'Sorties publiques',
+  ETATS[e.etat] || (e.source ? 'État indisponible' : null)].filter(Boolean).join(' · ');
+
+// Avec `ouvrir`, la ligne entière est un bouton qui ouvre la fiche de la sortie.
+function fiche(e, ouvrir) {
+  const texte = (bloc, ligne) => [el(bloc.titre, { texte: e.titre }),
+    e.detail ? el(ligne, { texte: e.detail }) : null,
+    el(ligne, { texte: mentionsSortie(e) })];
+  if (!ouvrir) return el('li', { classe: 'cal-evenement' }, pastille(e.type), el('div', {}, texte({ titre: 'strong' }, 'p')));
+  return el('li', {}, el('button', { type: 'button', classe: 'cal-evenement', 'aria-haspopup': 'dialog', onclick: ouvrir },
+    pastille(e.type), el('span', {}, texte({ titre: 'strong' }, 'span'))));
 }
 
 export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = jsonGet, source, maintenant = new Date() } = {}) {
@@ -93,9 +126,10 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
   const DATE_COURTE = format({ day: 'numeric', month: 'short' });
   const semaineCourte = format({ weekday: 'short' });
   const JOURS = Array.from({ length: 7 }, (_, i) => semaineCourte.format(new Date(Date.UTC(2026, 10, 23 + i))));
-  let jour = aujourdHui, vue = contexte.ouvrir(), jourDetail, origineDetail, lecture, cleLue;
+  let jour = aujourdHui, vue = contexte.ouvrir(), jourDetail, sortieDetail, origineDetail, lecture, cleLue;
+  const ecart = maintenant - Date.now();
   let donnees = null, dernierRendu;   // [mois, groupes] du dernier rendu : la feuille des calendriers s'ouvre sur l'état affiché
-  const filtres = new Set(Object.keys(FILTRES));
+  const filtres = lireFiltres(stockageLocal());
   const dialogue = el('dialog', { classe: 'cal-fenetre', 'aria-label': 'Calendrier des sorties' });
   const titre = el('h1', { classe: 'cal-periode', 'aria-live': 'polite', tabindex: -1 });
   const statut = el('p', { classe: 'cal-statut', role: 'status' });
@@ -145,9 +179,10 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
     bouton('›', () => avancer(1), { 'aria-label': 'Période suivante' })));
   const categories = prive ? Object.keys(FILTRES) : ['serie', 'film', 'album'];
   const filtresVisibles = el('div', { classe: 'cal-filtres', role: 'group', 'aria-label': 'Filtrer les sorties' },
-    categories.map((id) => el('label', {}, el('input', { type: 'checkbox', checked: true, onchange: (e) => {
+    categories.map((id) => el('label', {}, el('input', { type: 'checkbox', checked: filtres.has(id), onchange: (e) => {
       if (e.currentTarget.checked) filtres.add(id);
       else filtres.delete(id);
+      retenirFiltres(stockageLocal(), filtres);
       rendre();
     } }), pastille(id), FILTRES[id])));
   filtresDialogue.append(el('header', {}, el('h2', { id: 'cal-filtres-titre', texte: 'Calendriers' }),
@@ -156,8 +191,39 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
   dialogue.append(outils, el('div', { classe: 'cal-corps' },
     el('section', { classe: 'cal-principale' }, navigation, statut, zone)));
   filtresDialogue.addEventListener('close', () => mini.replaceChildren());
+  // Comme sur iPad : un balayage change de période ; au clavier, ← → et T (aujourd’hui) hors des champs et des grilles.
+  let depart, balaye = false;
+  zone.addEventListener('pointerdown', (e) => {
+    balaye = false;
+    depart = e.pointerType === 'touch' && e.isPrimary ? { id: e.pointerId, x: e.clientX, y: e.clientY } : undefined;
+  });
+  zone.addEventListener('pointercancel', () => { depart = undefined; });
+  zone.addEventListener('pointerup', (e) => {
+    if (depart?.id !== e.pointerId) return;
+    const sens = sensBalayage(e.clientX - depart.x, e.clientY - depart.y);
+    depart = undefined;
+    if (!sens) return;
+    balaye = true;
+    avancer(sens);
+  });
+  // Le clic qui termine un balayage ne doit pas ouvrir le jour resté sous le doigt.
+  zone.addEventListener('click', (e) => {
+    if (!balaye || !e.detail) return;
+    balaye = false;
+    e.stopPropagation();
+  }, true);
+  dialogue.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('input, textarea, select')) return;
+    const sens = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!sens && e.key.toLowerCase() !== 't') return;
+    e.preventDefault();
+    if (sens) avancer(sens);
+    else naviguer(aujourdHui);
+  });
   const origine = document.activeElement;
+  const horloge = setInterval(placerMaintenant, 60_000);
   dialogue.addEventListener('close', () => {
+    clearInterval(horloge);
     lecture?.abort();
     if (detail.open) detail.close();
     if (filtresDialogue.open) filtresDialogue.close();
@@ -191,13 +257,14 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
   function rendreDetail(groupes) {
     if (!jourDetail) return;
     titreDetail.textContent = JOUR.format(date(jourDetail));
-    const liste = groupes.get(jourDetail) ?? [];
-    corpsDetail.replaceChildren(liste.length ? el('ul', {}, liste.map(fiche))
+    const liste = (groupes.get(jourDetail) ?? []).filter((e) => !sortieDetail || sortieDetail === e.titre + '\n' + e.detail);
+    corpsDetail.replaceChildren(liste.length ? el('ul', {}, liste.map((e) => fiche(e)))
       : el('p', { classe: 'cal-vide', texte: !donnees ? statut.textContent : 'Aucune sortie prévue ce jour.' }));
   }
 
-  function ouvrirDetail(cible, depuis) {
+  function ouvrirDetail(cible, depuis, sortie) {
     jourDetail = cible;
+    sortieDetail = sortie && sortie.titre + '\n' + sortie.detail;
     origineDetail = depuis;
     rendreDetail(evenements());
     if (!detail.open) detail.showModal();
@@ -281,8 +348,8 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
     return racine;
   }
 
-  function agenda(groupes, { mois, fin }) {
-    const jours = [...groupes.keys()].filter((cle) => cle >= mois && cle < fin).sort();
+  function agenda(groupes, { mois, fin }, depuis = aujourdHui) {
+    const jours = joursAgenda([...groupes.keys()], { mois, fin }, depuis);
     if (!jours.length) return donnees && el('section', { classe: 'cal-liste-vide', role: 'status' },
       el('strong', { texte: 'Aucune sortie prévue' }),
       el('span', { texte: MOIS.format(date(mois)) + ' · Les prochaines dates apparaîtront ici.' }));
@@ -293,7 +360,7 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
       zone.querySelector(`[data-jour="${dateSuivante}"]`)?.focus();
     } }, jours.map((cle) => el('section', {}, el('h2', {}, bouton(JOUR.format(date(cle)),
       (e) => ouvrirDetail(cle, e.currentTarget), { 'data-jour': cle, 'aria-current': cle === aujourdHui ? 'date' : null })),
-    el('ul', {}, groupes.get(cle).map(fiche)))));
+    el('ul', {}, groupes.get(cle).map((s) => fiche(s, (e) => ouvrirDetail(cle, e.currentTarget, s)))))));
   }
 
   function planning(jours, groupes, { semaine: grilleSemaine = false } = {}) {
@@ -351,6 +418,18 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
     return root;
   }
 
+  // Trait rouge de l’heure actuelle (vues Jour et Semaine), replacé chaque minute.
+  function placerMaintenant() {
+    zone.querySelector('.cal-maintenant')?.remove();
+    const instant = new Date(Date.now() + ecart);
+    const { heure, minute } = partiesHeure(instant, undefined, { heures: '24', fuseau: fuseauReglages() });
+    const cellule = zone.querySelector(`.cal-planning-heure[data-heure="${Number(heure)}"] [data-jour="${jourCivil(instant)}"]`);
+    if (!cellule) return;
+    const trait = el('span', { classe: 'cal-maintenant', 'aria-hidden': 'true' });
+    trait.style.top = (Number(minute) / 0.6) + '%';
+    cellule.append(trait);
+  }
+
   function rendreMini(mois = calendrierMois(jour), groupes = evenements()) {
     mini.replaceChildren(el('strong', { texte: MOIS.format(date(mois.mois)) }), grille(mois.jours, 'Mini-calendrier', groupes, { petit: true }));
   }
@@ -375,6 +454,7 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
     if (filtresDialogue.open) rendreMini(mois, groupes); else mini.replaceChildren();
     const contenu = contenuVue(groupes, mois, semaine);
     zone.replaceChildren(...(contenu ? [contenu] : []));
+    placerMaintenant();
     if (moisActif) {
       (zone.querySelector(`[data-mois="${moisActif}"]`) ?? titre).focus({ preventScroll: true });
     }
@@ -393,7 +473,7 @@ export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = 
     if (recherche.value.trim()) {
       const resultats = new Map([...groupes].map(([cle, liste]) => [cle, chercherSortiesCalendrier(liste, recherche.value)])
         .filter(([, liste]) => liste.length));
-      return el('div', {}, el('h2', { classe: 'cal-titre-recherche', texte: 'Résultats · ' + MOIS.format(date(jour)) }), agenda(resultats, mois));
+      return el('div', {}, el('h2', { classe: 'cal-titre-recherche', texte: 'Résultats · ' + MOIS.format(date(jour)) }), agenda(resultats, mois, mois.mois));
     }
     if (vue === 'Agenda') return agenda(groupes, mois);
     if (vue === 'Année') return el('div', { classe: 'cal-annee' }, Array.from({ length: 12 }, (_, i) => {

@@ -1,8 +1,4 @@
 // Calculs purs de l'Horloge (sans DOM) : ils se testent avec des dates fictives, notamment près de minuit et des changements d'heure.
-export function fuseauxHorloge(fuseauActuel, mondiaux = []) {
-  return [...new Set([fuseauActuel, ...mondiaux].filter((f) => typeof f === 'string' && f.trim()))];
-}
-
 const formats = new Map();
 function partiesLocales(date, fuseau) {
   if (!formats.has(fuseau)) {
@@ -41,39 +37,68 @@ export function libelleDecalage(minutes) {
   return `${minutes < 0 ? '−' : '+'}${h} h${m ? ` ${String(m).padStart(2, '0')}` : ''}`;
 }
 
-const estJour = (heure) => heure >= 6 && heure < 20;
-
-// Instants réels où la référence affiche exactement cette heure murale (ms « comme UTC »).
-// Aucun instant : l'heure est sautée (passage à l'heure d'été). Deux instants : l'heure est répétée (retour à l'heure d'hiver).
-// Seuls le jour civil et le fuseau interviennent, jamais l'instant d'ouverture de l'écran.
-function instantsDepuisMurale(mur, reference) {
-  const decalageA = murale(new Date(mur - 86400000), reference) - (mur - 86400000);
-  const decalageB = murale(new Date(mur + 86400000), reference) - (mur + 86400000);
-  const candidats = [...new Set([mur - decalageA, mur - decalageB])].sort((a, b) => a - b);
-  return candidats.filter((t) => murale(new Date(t), reference) === mur);
-}
-
-// Frise de 24 cases alignées sur les heures murales de la référence : pour chaque case, la ville est-elle de jour ?
-// - `inexistante` : l'heure de la référence n'existe pas ce jour-là (heure sautée) ; `heure` vaut null et la case n'est ni jour ni nuit.
-// - `repetee` : l'heure de la référence a lieu deux fois ; la case décrit la première occurrence.
-// `actuelle` marque l'heure en cours de la référence ; `heure` donne l'heure de la ville dans la case.
-export function frise(date, fuseau, reference) {
-  const p = partiesLocales(date, reference);
-  const debut = Date.UTC(p.year, p.month - 1, p.day);
-  const courante = p.hour % 24;
-  return Array.from({ length: 24 }, (_, i) => {
-    const instants = instantsDepuisMurale(debut + i * 3600000, reference);
-    const actuelle = i === courante;
-    if (!instants.length) return { heure: null, jour: false, inexistante: true, repetee: false, actuelle };
-    const heure = partiesLocales(new Date(instants[0]), fuseau).hour % 24;
-    return { heure, jour: estJour(heure), inexistante: false, repetee: instants.length > 1, actuelle };
-  });
-}
-
 // Angles (en degrés, sens horaire depuis midi) des trois aiguilles du cadran pour l'heure murale du fuseau.
 // L'aiguille des heures avance avec les minutes et les secondes, celle des minutes avec les secondes.
 export function anglesAiguilles(date, fuseau) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
   const { hour, minute, second } = partiesLocales(date, fuseau);
   return { heures: (hour % 12) * 30 + minute / 2 + second / 120, minutes: minute * 6 + second / 10, secondes: second * 6 };
+}
+
+export const estNuit = (date, fuseau) => { const h = partiesLocales(date, fuseau).hour % 24; return h < 6 || h >= 20; };
+
+// Villes choisies, relues du navigateur : texte non fiable, seuls des fuseaux connus sont gardés, 11 au plus.
+export const VILLES_MAX = 11;
+export function lireVilles(texte, valide, repli) {
+  let liste = repli;
+  try { const lu = JSON.parse(texte); if (Array.isArray(lu)) liste = lu; } catch { /* absent ou abîmé */ }
+  return [...new Set(liste.filter((f) => typeof f === 'string' && valide(f)))].slice(0, VILLES_MAX);
+}
+
+// « 05:00 », « 1:02:03 » ; avec les centièmes pour le chronomètre.
+export function formaterDuree(ms, centiemes = false) {
+  const total = Math.max(0, centiemes ? Math.floor(ms / 10) : Math.ceil(ms / 1000) * 100);
+  const secondes = Math.floor(total / 100);
+  const deux = (n) => String(n).padStart(2, '0');
+  const heures = Math.floor(secondes / 3600);
+  return `${heures ? heures + ':' : ''}${deux(Math.floor(secondes / 60) % 60)}:${deux(secondes % 60)}${centiemes ? ',' + deux(total % 100) : ''}`;
+}
+
+// Chronomètre et minuteur : calculés à partir d'instants, ils restent justes même si l'onglet a été ralenti.
+export function creerChrono(horloge = Date.now) {
+  let debut = null, cumul = 0, marque = 0, tours = [];
+  const ecoule = () => cumul + (debut === null ? 0 : horloge() - debut);
+  return {
+    ecoule, tours: () => tours, enMarche: () => debut !== null,
+    basculer() { if (debut === null) debut = horloge(); else { cumul = ecoule(); debut = null; } },
+    tour() {
+      if (debut === null) { cumul = marque = 0; tours = []; return; }
+      const instant = ecoule();
+      tours = [...tours, instant - marque].slice(-99);
+      marque = instant;
+    },
+  };
+}
+
+export function creerMinuteur(horloge = Date.now) {
+  let total = 300_000, reste = total, fin = null;
+  const restant = () => Math.max(0, fin === null ? reste : fin - horloge());
+  return {
+    restant, total: () => total, enMarche: () => fin !== null,
+    choisir(ms) { total = reste = ms; fin = null; },
+    annuler() { reste = total; fin = null; },
+    basculer() {
+      if (fin === null) { if (!reste) reste = total; fin = horloge() + reste; }
+      else { reste = restant(); fin = null; }
+    },
+    // Rend true une seule fois, à l'échéance.
+    expirer() { if (fin === null || restant()) return false; fin = null; reste = 0; return true; },
+  };
+}
+
+// Un fuseau est accepté si le navigateur sait l'afficher. La liste de supportedValuesOf ne suffit pas :
+// certains moteurs n'y citent que l'ancien nom (Asia/Calcutta pour Asia/Kolkata).
+export function fuseauAffichable(fuseau) {
+  if (!/^[A-Za-z]+(\/[\w+-]+)+$/.test(fuseau)) return false;
+  try { new Intl.DateTimeFormat('en-GB', { timeZone: fuseau }); return true; } catch { return false; }
 }

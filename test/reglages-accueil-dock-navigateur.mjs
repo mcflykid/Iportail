@@ -104,7 +104,7 @@ try {
           const grandes = panneau.getByLabel('Grandes icônes sans noms', { exact: true });
           const taille = panneau.getByRole('slider', { name: 'Taille du Dock' });
           const survol = panneau.getByLabel('Agrandir au survol', { exact: true });
-          const rythme = panneau.getByLabel('Rythme d’actualisation des widgets', { exact: true });
+          const rythme = panneau.getByLabel('Mise à jour des widgets', { exact: true });
           await rythme.selectOption('30');
           assert.equal(await bibliotheque.getAttribute('aria-checked'), 'true', profil);
           const fond = (bouton) => bouton.evaluate((n) => getComputedStyle(n).backgroundColor);

@@ -1,5 +1,6 @@
 // Catalogue partagé par Réglages et l’App Store : fiches et administration des modules de l’image.
 // Le serveur reste la source de vérité : l’écran n’annonce un résultat qu’après la réponse confirmée de l’opération.
+import { SANS_ICONE } from '/app/modules-apps.js';
 import { el } from '/app/dom.js';
 import { api } from '/app/connexion.js';
 import { APPS_SOURCES } from '/app/apps-sources-modele.js';
@@ -89,25 +90,45 @@ export function creerCatalogue({ ligne, groupe, rafraichir, ouvrirPlacement, fer
     rafraichir();
   }
 
-  function confirmer(e, racine, libelle, consequences, source, lancer) {
+  // `annuler` sert aux interrupteurs : sans accord, la commande reprend sa position. Activer n’est pas une action destructrice (bouton non rouge).
+  function confirmer(e, racine, libelle, consequences, source, lancer, annuler = null) {
     const titre = el('h2', { id: 'cat-confirmation-titre', texte: `${libelle} « ${e.nom} » ?` });
     const feuille = el('dialog', { classe: 'ios-feuille-actions cat-confirmation', 'aria-labelledby': titre.id,
       'aria-describedby': 'cat-confirmation-consequences' }, titre,
       el('ul', { classe: 'cat-consequences', id: 'cat-confirmation-consequences' }, consequences.map((t) => el('li', { texte: t }))),
       el('form', { method: 'dialog' },
         el('button', { type: 'submit', value: 'non', autofocus: true, texte: 'Annuler' }),
-        el('button', { type: 'submit', value: 'oui', classe: 'rouge', texte: libelle })));
+        el('button', { type: 'submit', value: 'oui', classe: libelle === 'Activer' ? null : 'rouge', texte: libelle })));
     racine.append(feuille);
     feuille.addEventListener('close', () => {
       const oui = feuille.returnValue === 'oui';
       feuille.remove();
       source.focus({ preventScroll: true });
-      if (oui) lancer();
+      if (oui) lancer(); else annuler?.();
     }, { once: true });
     feuille.showModal();
   }
 
   const dependantsTexte = (ids) => ids.map((id) => trouver(id)?.nom ?? id).join(', ');
+  const consequencesDesactiver = (e) => [
+    'L’app disparaît de la recherche, de l’accueil et de la bibliothèque. Ses routes privées sont fermées.',
+    'Réglages et données sont conservés.',
+    ...(e.widgets.length ? ['Les widgets qui utilisent des sources partagées gardent leurs mesures.'] : []),
+  ];
+  const succesDesactiver = (a) => `L’app ${a.nom} est désactivée. Réglages et données conservés.`;
+  const succesActiver = (a) => `L’app ${a.nom} est de nouveau active.`;
+
+  // Interrupteur d’une ligne de Réglages : la même confirmation que la fiche, puis l’opération confirmée par le serveur.
+  function basculer(id, actif, racine, source) {
+    const e = trouver(id);
+    const operation = actif ? 'activer' : 'desactiver';
+    const remettre = () => { source.checked = !actif; };
+    if (!e || enCours || !e.actions.includes(operation)) { remettre(); return; }
+    confirmer(e, racine, actif ? 'Activer' : 'Désactiver', actif ? [
+      'L’app revient dans la recherche, la bibliothèque et sur l’accueil si elle y était placée.',
+      'Elle retrouve ses réglages et ses données.',
+    ] : consequencesDesactiver(e), source, () => operer(id, operation, actif ? succesActiver : succesDesactiver), remettre);
+  }
 
   // Action principale d’une app (pastille de la fiche et des cartes) : décrite ici une seule fois.
   // null quand aucune action n’est possible (indisponible, en attente de redémarrage, opération en cours).
@@ -117,7 +138,7 @@ export function creerCatalogue({ ligne, groupe, rafraichir, ouvrirPlacement, fer
     if (e.actions.includes('installer')) return { operation: 'installer', texte: libelleInstaller,
       lancer: () => operer(e.id, 'installer', (a) => `L’app ${a.nom} est installée et active.`) };
     if (e.actions.includes('activer')) return { operation: 'activer', texte: 'Activer',
-      lancer: () => operer(e.id, 'activer', (a) => `L’app ${a.nom} est de nouveau active.`) };
+      lancer: () => operer(e.id, 'activer', succesActiver) };
     if (e.actions.includes('ouvrir') && !e.redemarrageRequis && ouvrable(e)) return { operation: 'ouvrir', texte: 'Ouvrir',
       lancer: async () => {
         await fermerReglages();
@@ -175,7 +196,7 @@ export function creerCatalogue({ ligne, groupe, rafraichir, ouvrirPlacement, fer
       ? new Intl.NumberFormat('fr', { maximumFractionDigits: 1 }).format(e.taille / 1000) + ' ko' : null;
     const informations = [
       ligne({ titre: 'Portée', valeur: e.portee === 'publique' ? 'Publique' : e.sessionReelle ? 'Privée · session requise' : 'Privée' }),
-      ligne({ titre: 'Origine', valeur: e.origine === 'integre' ? 'Intégrée à l’image' : 'Distribuée avec iPortail' }),
+      ligne({ titre: 'Origine', valeur: e.origine === 'integre' ? 'Intégrée à l’image' : 'Distribuée avec Iportail' }),
       ligne({ titre: 'Version', valeur: version(e) }),
       taille || !compacte ? ligne({ titre: 'Taille du code', valeur: taille ?? 'Non renseignée' }) : null,
     ].filter(Boolean);
@@ -202,18 +223,8 @@ export function creerCatalogue({ ligne, groupe, rafraichir, ouvrirPlacement, fer
       if (notes.length) blocs.push(repli('Notes de version', el('div', { classe: 'ios-liste' }, notes)));
       blocs.push(repli('Informations complémentaires', groupe('Informations', informations),
         groupe('Données et accès réseau', donnees), prerequis, dependances, dependants));
-    } else {
-      informations.splice(2, 0, compatibilite);
-      blocs.push(groupe('Informations', informations));
-      if (notes.length) blocs.push(groupe('Nouveautés', notes));
-      blocs.push(groupe('Données et accès réseau', [emplacement, ...donnees]));
-      if (prerequis) blocs.push(prerequis);
-      if (e.widgets.length) blocs.push(groupe('Widgets associés', e.widgets.map(texte),
-        'Les widgets lisent des sources partagées du portail. Désactiver l’app retire seulement leur lien vers elle.'));
-      if (dependances) blocs.push(dependances);
-      if (dependants) blocs.push(dependants);
-    }
-    if (raccourcis && (e.installee || placee)) {
+    } else blocs.push(prerequis, dependances, dependants);
+    if (raccourcis && !SANS_ICONE.has(id) && (e.installee || placee)) {
       blocs.push(groupe('Affichage', [placee
         ? ligne({ titre: 'Raccourcis', sousTitre: 'Accueil, Dock et bibliothèque', chevron: true, destination: 'placement', onclick: () => ouvrirPlacement(id) })
         : ligne({ titre: 'Raccourcis', valeur: 'Bibliothèque d’apps' })],
@@ -225,11 +236,7 @@ export function creerCatalogue({ ligne, groupe, rafraichir, ouvrirPlacement, fer
       actions.push(ligne({ titre: libelle, rouge: true, desactive: occupe, destination: operation,
         onclick: (event) => confirmer(e, racine, libelle, consequences, event.currentTarget, () => operer(id, operation, succes)) }));
     }
-    ajouterAction('desactiver', 'Désactiver', [
-      'L’app disparaît de la recherche, de l’accueil et de la bibliothèque. Ses routes privées sont fermées.',
-      'Réglages et données sont conservés.',
-      ...(e.widgets.length ? ['Les widgets qui utilisent des sources partagées gardent leurs mesures.'] : []),
-    ], (a) => `L’app ${a.nom} est désactivée. Réglages et données conservés.`);
+    ajouterAction('desactiver', 'Désactiver', consequencesDesactiver(e), succesDesactiver);
     ajouterAction('desinstaller', 'Désinstaller', [
       'L’app est retirée du portail. Ses réglages et données sont conservés pour une réinstallation.',
     ], (a) => `L’app ${a.nom} est désinstallée. Réglages et données conservés.`);
@@ -237,9 +244,18 @@ export function creerCatalogue({ ligne, groupe, rafraichir, ouvrirPlacement, fer
       'Le fichier de réglages de cette app sera définitivement supprimé.',
     ], (a) => `Les réglages de ${a.nom} ont été supprimés.`);
     if (actions.length) blocs.push(groupe('Gestion de l’app', actions));
-    return blocs;
+    // Réglages : les informations techniques, utiles à l’administrateur seulement, restent repliées en bas de la fiche.
+    if (!compacte) {
+      informations.splice(2, 0, compatibilite);
+      blocs.push(el('details', { classe: 'cat-fiche-detail cat-technique' }, el('summary', { texte: 'Informations techniques' }),
+        groupe('Informations', informations), notes.length ? groupe('Nouveautés', notes) : null,
+        groupe('Données et accès réseau', [emplacement, ...donnees]),
+        e.widgets.length ? groupe('Widgets associés', e.widgets.map(texte),
+          'Les widgets lisent des sources partagées du portail. Désactiver l’app retire seulement leur lien vers elle.') : null));
+    }
+    return blocs.filter(Boolean);
   }
 
-  return { charger, fiche, ligneApp, trouver, nouvelles, actionPrincipale, choisirVue, icone,
+  return { charger, fiche, ligneApp, basculer, trouver, nouvelles, actionPrincipale, choisirVue, icone,
     etat: () => etat, apps: () => apps, categorie: () => categorie, enCours: () => enCours !== null, message: () => message };
 }

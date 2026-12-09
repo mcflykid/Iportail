@@ -78,7 +78,7 @@ test('Maison → Énergie garde la navigation fixe et des graphiques lisibles', 
         widgets.append(article);
       }
     })()`);
-    for (let i = 0; i < 100 && !(await evaluer('!!document.querySelector(".energie-onglets")')); i++) await pause(30);
+    for (let i = 0; i < 100 && !(await evaluer('!!document.querySelector(".energie-panneau")')); i++) await pause(30);
     assert.deepEqual(await evaluer(`Array.from(document.querySelectorAll('#widgets .enedis-alerte'), n => n.textContent)`), ['', '', ''],
       'les relevés Linky gardés en cache restent affichés sans badge dans chaque widget');
     const tailles = [[1920, 1080], [1280, 800], [1024, 768], [1080, 1920], [768, 1024], [699, 1777], [430, 932],
@@ -88,16 +88,16 @@ test('Maison → Énergie garde la navigation fixe et des graphiques lisibles', 
       await appeler('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await evaluer(`document.body.classList.toggle('sombre', matchMedia('(prefers-color-scheme: dark)').matches)`);
       await pause(35);
-      for (const [vue, courbe] of [['bilan', ''], ['puissance', '.energie-trace-puissance'], ['conso', '.energie-figure .energie-trace'], ['facture', ''], ['appareils', '']]) {
+      for (const [vue, courbe] of [['bilan', '.energie-courbe .energie-trace'], ['puissance', '.energie-trace-puissance'], ['conso', '.energie-figure .energie-trace'], ['facture', ''], ['appareils', '']]) {
         const mesures = await evaluer(`(() => {
           navigationEnergie.periodeLinky='annee';
-          document.querySelector('[data-vue-energie="${vue}"]').click();
+          navigationEnergie.vue='${vue}'; dessinerEnergie();
           const contenu = document.querySelector('.maison-contenu');
-          const panneau = contenu.querySelector('[role=tabpanel]');
+          const panneau = contenu.querySelector('.energie-panneau');
           const trait = ${JSON.stringify(courbe)} && panneau.querySelector(${JSON.stringify(courbe)});
           const axe = panneau.querySelector('.energie-axe');
-          return {actif: contenu.querySelector('[aria-selected=true]').dataset.vueEnergie,
-            panneaux: contenu.querySelectorAll('[role=tabpanel]').length,
+          return {actif: panneau.dataset.vue,
+            panneaux: contenu.querySelectorAll('.energie-panneau').length,
             largeur: panneau.scrollWidth - panneau.clientWidth, hauteur: panneau.scrollHeight - panneau.clientHeight,
             defilementPage: contenu.scrollHeight - contenu.clientHeight,
             largeurTrait: trait ? getComputedStyle(trait).strokeWidth : null,
@@ -152,7 +152,7 @@ test('Maison → Énergie garde la navigation fixe et des graphiques lisibles', 
       const mesures = await evaluer(`(() => {
         const dialog = document.querySelector('.maison-fenetre');
         navigationEnergie.periodeLinky='comparaison';
-        dialog.querySelector('[data-vue-energie="conso"]').click();
+        navigationEnergie.vue='conso'; dessinerEnergie();
         const comparaison=dialog?.querySelector('.electricite-comparaison');
         return {largeurDocument:document.documentElement.scrollWidth, largeurDialogue:dialog?.clientWidth,
           mois: comparaison?.tBodies[0]?.rows.length,
@@ -266,8 +266,7 @@ test('Maison → Énergie garde la navigation fixe et des graphiques lisibles', 
     await appeler('Page.bringToFront');
     await appeler('Emulation.setFocusEmulationEnabled', { enabled: true });
     await evaluer(`document.querySelector('[data-vue-energie="bilan"]').click()`);
-    await appeler('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
-    await appeler('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+    await evaluer(`document.querySelector('.energie-avance').click()`);
     assert.equal(await evaluer('document.activeElement.dataset.vueEnergie'), 'conso');
     await evaluer(`(() => {
       const select = document.querySelector('[data-energie-champ="semestre"]');
@@ -321,7 +320,7 @@ test('Maison → Énergie garde la navigation fixe et des graphiques lisibles', 
     assert.match(await evaluer('document.querySelector(".energie-facture").textContent'), /Prix en heures creuses0,00\s*€\/kWh/);
     assert.match(await evaluer('document.querySelector(".energie-facture").textContent'), /0,2345\s*€\/kWh/);
     await evaluer(`navigationEnergie.vue = 'bilan'; dessinerEnergie(energieDonneesLinky, {erreur: true});`);
-    assert.equal(await evaluer('document.querySelector(".maison-energie").textContent.includes("Électricité du foyer")'), true,
+    assert.equal(await evaluer('Boolean(document.querySelector(".energie-courbe"))'), true,
       'une panne des relevés de lampes ne masque pas les données Linky');
     await evaluer(`navigationEnergie.vue = 'appareils'; dessinerEnergie({alerte: 'indisponible'});`);
     assert.equal(await evaluer('document.querySelector(".maison-energie").textContent.includes("Estimation incluse")'), true,

@@ -168,7 +168,7 @@ test('Atelier désactivé retire ses routes et sa tuile, en gardant le portail e
   const { admin, headers } = await demarrer(t, { desactive: 'atelier3d' });
   const actifs = await fetch(admin + '/admin/api/prive/modules', { headers }).then(r => r.json());
   definirModules(actifs.modules);
-  assert.ok(actifs.modules.includes('fichiers'));
+  assert.ok(actifs.modules.includes('serveur'));
   assert.ok(!appsNativesVisibles({ session: true, privees: true }).some(([id]) => id === 'systeme:atelier3d'));
   assert.equal((await fetch(admin + route + 'etat', { headers })).status, 404);
   assert.equal((await fetch(admin + route + 'certificats', { headers })).status, 404);

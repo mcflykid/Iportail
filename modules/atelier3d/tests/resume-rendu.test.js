@@ -120,7 +120,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
             fiches: [...suivi.querySelectorAll('.atelier3d-emplacements li > button')].map((b) => [b.offsetWidth, b.offsetHeight]),
             barre: (() => {
               const b = document.querySelector('.atelier3d-entete');
-              const seg = [...b.querySelectorAll('.atelier3d-segments > button')];
+              const seg = [...b.querySelectorAll('.atelier3d-segments > button')].filter((s) => !s.hidden);
               return { commune: b.classList.contains('barre-app'), hauteur: b.offsetHeight, noms: seg.map((s) => s.textContent),
                 actifs: seg.map((s) => s.getAttribute('aria-pressed')), hauteurs: seg.map((s) => s.offsetHeight), rangees: new Set(seg.map((s) => Math.round(s.getBoundingClientRect().y))).size,
                 actualiser: !!b.querySelector('.barre-app-fin button[aria-label="Actualiser"][title="Actualiser"]') };
@@ -154,8 +154,8 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         assert.ok(m.defilementH <= 1 && m.pageH <= 1, `aucun débordement horizontal (${cas})`);
         // Barre d’app commune (#431) avec les rubriques en contrôle segmenté, toujours sur une seule ligne.
         assert.ok(m.barre.commune && m.barre.hauteur >= 56, `barre d’app commune de 56 px (${cas})`);
-        assert.deepEqual(m.barre.noms, ['Résumé', 'Fichiers', 'Historique', 'Parc', 'Réglages'], `rubriques dans l’ordre (${cas})`);
-        assert.deepEqual(m.barre.actifs, ['true', 'false', 'false', 'false', 'false'], `Résumé marqué actif (${cas})`);
+        assert.deepEqual(m.barre.noms, ['Maintenant', 'Fichiers', 'Historique', 'Entretien', 'Réglages'], `rubriques dans l’ordre, sans Parc pour une seule Kobra (${cas})`);
+        assert.deepEqual(m.barre.actifs, ['true', 'false', 'false', 'false', 'false'], `Maintenant marqué actif (${cas})`);
         assert.equal(m.barre.rangees, 1, `rubriques sur une seule ligne (${cas})`);
         assert.ok(m.barre.hauteurs.every((h) => h >= 44), `segments de 44 px au moins (${cas}) : ${m.barre.hauteurs}`);
         assert.ok(m.barre.actualiser, `Actualiser en icône avec infobulle (${cas})`);
@@ -211,25 +211,25 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
       await attendre("!document.querySelector('.atelier3d-tuile-camera iframe')", 'lecteur retiré');
       assert.equal(await evaluer("document.activeElement?.textContent"), 'Afficher la caméra', 'focus rendu au bouton de la caméra');
 
-      // Focus : Échap ramène au résumé et rend le focus au segment de la rubrique quittée ;
-      // activer « Résumé » laisse le focus sur « Résumé ».
+      // Échap ferme l’app depuis une rubrique, comme les autres apps (#807) ; « Résumé » garde le focus quand on l’active.
       // L’app est encore ouverte sur le résumé (dernier format essayé).
       await attendre("document.querySelector('#atelier3d-suivi')?.hidden === false", 'résumé avant le test du focus');
       const segment = (vue) => `document.querySelector('.atelier3d-segments button[aria-controls="atelier3d-${vue}"]')`;
-      // Vraies frappes clavier : Chrome n’autorise à retenir Échap qu’après un geste réel de l’utilisateur.
+      // Vraies frappes clavier : Chrome ne traite Échap comme un geste réel qu’ainsi.
       const activer = async (vue) => { await evaluer(`${segment(vue)}.focus()`); await navigateur.touche('Enter'); };
       await activer('historique');
       await attendre("!document.querySelector('#atelier3d-historique').hidden", 'historique ouvert');
       await navigateur.touche('Escape');
-      await attendre("!document.querySelector('#atelier3d-suivi').hidden", 'retour au résumé par Échap');
-      assert.deepEqual(await evaluer(`({ focus: document.activeElement === ${segment('historique')},
-        resume: ${segment('suivi')}.getAttribute('aria-pressed'), historique: ${segment('historique')}.getAttribute('aria-pressed') })`),
-      { focus: true, resume: 'true', historique: 'false' }, 'Échap rend le focus au segment Historique');
-      await activer('parc');
-      await attendre("!document.querySelector('#atelier3d-parc').hidden", 'parc ouvert');
+      await attendre("!document.querySelector('dialog.atelier3d-fenetre[open]')", 'app fermée par Échap');
+      await evaluer(`dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))`);
+      await attendre("document.querySelector('dialog.atelier3d-fenetre[open] #atelier3d-suivi')?.hidden === false", 'app rouverte sur le résumé');
+      // Une seule imprimante : « Parc » reste masqué.
+      await attendre(`${segment('parc')}.hidden`, 'Parc masqué avec une imprimante, une fois l’app rouverte et relue');
+      await activer('fichiers');
+      await attendre("!document.querySelector('#atelier3d-fichiers').hidden", 'fichiers ouverts');
       await activer('suivi');
       await attendre("!document.querySelector('#atelier3d-suivi').hidden", 'retour au résumé par le segment');
-      assert.equal(await evaluer(`document.activeElement === ${segment('suivi')}`), true, '« Résumé » garde le focus');
+      assert.equal(await evaluer(`document.activeElement === ${segment('suivi')}`), true, '« Maintenant » garde le focus');
 
       // Lecteur indisponible : l’aperçu de la file se vide au lieu de garder l’ancienne liste.
       const fenetre = "document.querySelector('dialog.atelier3d-fenetre[open]')";

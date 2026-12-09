@@ -258,7 +258,8 @@ export function creerLecteurFreeboxNatif(env, appeler) {
       return [champsFreebox({ numero: id, bande: valeur, total: associes?.length, stations })];
     });
     const appels = appelsFreebox(journal.r, (v) => texte(v, journal.jeton, [], false));
-    const identiteSysteme = systemeFreebox(systeme.r);
+    // Le modèle vient de la version annoncée par la box : la lecture système ne le porte pas.
+    const identiteSysteme = champsFreebox({ ...systemeFreebox(systeme.r), modele: texteAppareil(modeleFreebox(versionBox).nom, [appToken]) });
     return champsFreebox({
       fibre: fibreFreebox(fibre.r), ports: ports.length ? ports : null, bornes: radios.length ? radios : null,
       appels: appels.length ? appels : null, players: players.length ? players : null,

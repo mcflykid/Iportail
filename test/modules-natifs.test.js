@@ -432,3 +432,9 @@ test('l’app HP existante devient native seulement quand le module privé est a
   definirModules([]);
   assert.deepEqual(avecEquipementsNatifs({ apps: { hp: app } }).apps.hp, app, 'le raccourci ne devient pas natif si HP est absent');
 });
+
+test('l’Apple TV n’a plus d’icône d’app, même pour une session privée', () => {
+  definirModules(['appletv', 'xbox']);
+  const ids = appsNativesVisibles({ session: true, privees: true }).map(([id]) => id);
+  assert.deepEqual(ids.filter((id) => /appletv|xbox/.test(id)), ['systeme:xbox']);
+});

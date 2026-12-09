@@ -92,6 +92,9 @@ test('la recherche « réseau » mène à Freebox › Réseau, uniquement en ses
 });
 
 test('la fenêtre Freebox expose la rubrique Réseau comme entrée principale', async () => {
-  const { SECTIONS } = await import('../portail/freebox.js');
-  assert.deepEqual(SECTIONS.slice(0, 2), ['Aperçu', 'Réseau']);
+  const { SECTIONS, destination } = await import('../portail/freebox.js');
+  assert.deepEqual(SECTIONS, ['Aperçu', 'Appareils', 'Wi-Fi', 'Appels', 'Avancé']);
+  // Aucun ancien nom ne perd sa destination (raccourcis et recherche enregistrés).
+  assert.deepEqual(['Réseau', 'DHCP', 'Redirections', 'Switch', 'Maison', 'toString'].map(destination),
+    [['Appareils'], ['Avancé', 'DHCP'], ['Avancé', 'Redirections'], ['Avancé', 'Switch'], ['Aperçu', 'Maison'], null]);
 });

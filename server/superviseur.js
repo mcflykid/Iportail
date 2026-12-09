@@ -3,7 +3,8 @@
 // - le proxy Docker (compte 1001), seul à pouvoir ouvrir la socket du moteur, montée dans /iportail-moteur,
 //   ou qui relaie vers un proxy de socket amont (IPORTAIL_DOCKER_AMONT), sans socket ni groupe de socket ;
 // - le portail (compte 1000), qui ne parle au proxy que par la socket filtrée.
-// Il n’ouvre aucun port et ne lit aucune donnée externe. Lancé sous un autre compte (ancienne configuration
+// Avec l’option SMART (IPORTAIL_SMART=1, #753), il lance aussi smartctl et transmet sa sortie brute au portail par le canal
+// IPC, sans l’interpréter. Il n’ouvre aucun port et ne lit aucune autre donnée externe. Lancé sous un autre compte (ancienne configuration
 // en 1000:1000), il démarre le portail directement, sans lecture de Docker interne.
 import { spawn } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
@@ -11,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { creerJournalDemarrage } from './journal-technique.js';
 import { COMPTE_PORTAIL, GROUPE_LECTURE, SOCKET_FILTREE, SOCKET_MOTEUR, identiteProxy } from './identite.js';
 import { lireAmontDocker } from './docker-proxy.js';
+import { demarrerCollecteSmart, planifierSmart } from './smart/collecteur.js';
 import paquet from '../package.json' with { type: 'json' };
 
 const LANCEUR = fileURLToPath(new URL('./lancer-sous.js', import.meta.url));
@@ -63,12 +65,12 @@ const VARIABLES_PROXY = ['PATH', 'NODE_ENV', 'TZ', 'IPORTAIL_LOG_FORMAT', 'IPORT
 const environnementProxy = (env, plan) => ({ ...Object.fromEntries(VARIABLES_PROXY.filter((n) => env[n] !== undefined).map((n) => [n, env[n]])),
   ROLE: 'prive', DOCKER_PROXY_SOCKET: SOCKET_FILTREE, ...(plan.amont ? { DOCKER_AMONT: plan.amont } : { DOCKER_MOTEUR_SOCKET: SOCKET_MOTEUR }) });
 
-export function superviser({ plan, env = process.env, journal, lancer = spawn, sortir = (code) => process.exit(code),
+export function superviser({ plan, smart = { actif: false }, demarrerSmart = demarrerCollecteSmart, env = process.env, journal, lancer = spawn, sortir = (code) => process.exit(code),
   signaux = process, minuteur = setTimeout, annuler = clearTimeout, maintenant = Date.now, executable = process.execPath }) {
   const enfants = new Set();
-  let arret = false, relance = null, essais = 0;
-  const demarrer = (role, envEnfant, args = []) => {
-    const enfant = lancer(executable, [LANCEUR, role, ...args], { stdio: 'inherit', env: envEnfant });
+  let arret = false, relance = null, essais = 0, collecte = null;
+  const demarrer = (role, envEnfant, args = [], stdio = 'inherit') => {
+    const enfant = lancer(executable, [LANCEUR, role, ...args], { stdio, env: envEnfant });
     enfants.add(enfant);
     enfant.once('exit', () => enfants.delete(enfant));
     return enfant;
@@ -88,6 +90,7 @@ export function superviser({ plan, env = process.env, journal, lancer = spawn, s
     if (arret) return;
     arret = true;
     if (relance) annuler(relance);
+    collecte?.arreter();
     for (const enfant of enfants) enfant.kill('SIGTERM');
     const limite = minuteur(() => { for (const enfant of enfants) enfant.kill('SIGKILL'); sortir(code); }, ARRET_MAX_MS);
     const fin = () => { if (!enfants.size) { annuler(limite); sortir(code); } };
@@ -96,8 +99,13 @@ export function superviser({ plan, env = process.env, journal, lancer = spawn, s
   }
   if (plan.proxy) lancerProxy();
   // HOME du compte node de l’image (1000), comme lorsque le conteneur démarrait directement sous ce compte.
-  const envPortail = { ...env, HOME: '/home/node', ...(plan.proxy && { DOCKER_SOCKET: SOCKET_FILTREE }) };
-  const portail = demarrer('portail', envPortail);
+  // Le canal SMART n’est annoncé au portail que s’il existe vraiment.
+  const { IPORTAIL_SMART_CANAL: _canal, ...envBase } = env;
+  const envPortail = { ...envBase, HOME: '/home/node', ...(plan.proxy && { DOCKER_SOCKET: SOCKET_FILTREE }),
+    ...(smart.actif && { IPORTAIL_SMART_CANAL: '1' }) };
+  const portail = demarrer('portail', envPortail, [], smart.actif ? ['inherit', 'inherit', 'inherit', 'ipc'] : 'inherit');
+  // Sens unique : le superviseur n’écoute aucun message du portail.
+  if (smart.actif) collecte = demarrerSmart({ envoyer: (message) => { if (portail.connected) portail.send(message, () => {}); } });
   // Portail arrêté : tout s’arrête avec un code d’échec, et Docker relance le conteneur.
   portail.once('exit', (code) => { if (!arret) arreter(code || 1); });
   for (const signal of ['SIGTERM', 'SIGINT']) signaux.on(signal, () => arreter(0));
@@ -109,7 +117,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const uid = process.getuid();
   const plan = planifierDocker({ uid });
   if (EVENEMENT_PLAN[plan.motif]) journal.evenement(EVENEMENT_PLAN[plan.motif]);
-  if (uid === 0) superviser({ plan, journal });
+  const smart = planifierSmart({ uid });
+  if (smart.motif !== 'desactive') journal.evenement('smart_' + smart.motif);
+  if (uid === 0) superviser({ plan, smart, journal });
   else {
     // Ancienne configuration sans root : le portail tourne dans ce processus, comme avant.
     process.argv[1] = INDEX;

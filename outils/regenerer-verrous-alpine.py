@@ -15,6 +15,7 @@ MODULES = {
     'appletv': ('python3', 'py3-pip', 'libffi'),
     'atelier3d': ('python3', 'py3-pip', 'libffi', 'libstdc++', 'openssl'),
     'camera': ('ffmpeg', 'openssl'),
+    'smart': ('smartmontools',),
 }
 
 

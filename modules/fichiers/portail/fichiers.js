@@ -360,7 +360,9 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     const pref = preferences.get(cible);
     const nouvelleVue = pref?.vue ?? (typeof cible === 'string' ? vueDefaut : 'liste');
     let r, cols = [];
-    if (cible === RECENTS) r = { ok: true, donnees: { elements: [...recents.values()] } };
+    // Récents : les fichiers modifiés dernièrement sur le volume, complétés par ceux ouverts depuis l’ouverture de l’app.
+    if (cible === RECENTS) r = await api(CHEMIN + 'recents');
+    if (cible === RECENTS) { if (r.ok) r = { ok: true, donnees: { elements: [...new Map([...r.donnees.resultats.map((e) => [e.chemin, { ...e, rel: e.chemin, visite: e.modifie }]), ...recents]).values()] } }; }
     else if (cible === PARTAGE) r = await api(CHEMIN + 'partages');
     else if (cible === SUPPRESSIONS) r = await api(CHEMIN + 'corbeille');
     else if (nouvelleVue === 'colonnes') {
@@ -934,7 +936,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
     const contenu = el('div', { classe: 'fi-champs' }, champLien, bouton('Copier le lien', () => copierLien(adresse, champLien), 'fi-copier-lien', ICO.copie),
       rep.donnees.url ? null : el('p', { classe: 'fi-aide', texte: 'Adresse publique non configurée : ajoutez PARTAGE_URL_PUBLIQUE (par exemple https://portail.example.org) pour obtenir le lien complet à envoyer.' }),
       mdp.value ? el('p', { classe: 'fi-aide', texte: 'Donnez le mot de passe séparément du lien.' }) : null);
-    await boite('Lien créé', contenu, { valider: 'Terminé' });
+    await boite('Lien créé', contenu, { valider: 'Terminé', annulation: false });
   }
   function dessinerPartages() {
     const q = recherche.value.trim().toLocaleLowerCase('fr');

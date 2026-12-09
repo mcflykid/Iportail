@@ -3,6 +3,9 @@ let actifs = new Set();
 export function definirModules(ids) { actifs = new Set(Array.isArray(ids) ? ids : []); }
 export function moduleDisponible(id) { return id === 'reglages' || actifs.has(id); }
 
+// Modules sans icône d’app (comme sur iPadOS) : leurs commandes vivent ailleurs. Les places enregistrées sont conservées, masquées.
+export const SANS_ICONE = new Set(['appletv']);
+
 // Présentation seulement : l’ancien raccourci garde son emplacement stocké mais devient Maison → Énergie.
 // Si Maison est déjà placée, on masque l’ancien doublon sans réécrire la disposition enregistrée.
 export function redirigerElectriciteHistorique(disposition) {

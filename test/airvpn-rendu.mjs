@@ -45,6 +45,13 @@ const donnees = {
   sessions: noms.slice(1).map((serveur, i) => ({ appareil: 'Appareil ' + serveur, serveur, pays: 'FR',
     depuis: Math.floor(Date.now() / 1000) - 4132 - i * 120, envoyes: i * 32_000, recus: 2_100_000_000 })),
   serveurs: noms.map(nom => ({ nom, charge: 38, etat: 'ok' })),
+  // Une heure gardée par le serveur : trou au début (collecte récente), puis un relevé par minute.
+  releves: {
+    reception: [...Array(20).fill(null), ...Array.from({ length: 40 }, (_, i) => 15_000 - (39 - i) * 150)],
+    envoi: [...Array(20).fill(null), ...Array.from({ length: 40 }, (_, i) => 20_000 - (39 - i) * 200)],
+    charge: [...Array(20).fill(null), ...Array.from({ length: 40 }, (_, i) => 38 - ((39 - i) % 8))],
+  },
+  choixAppareil: 'sortie',
   releve: Date.now(),
 };
 
@@ -82,7 +89,6 @@ try {
           const erreurs = [];
           page.on('pageerror', erreur => erreurs.push(erreur.message));
           let panne = false, sansAppareil = false, attendreReponse;
-          let releveCompte = donnees.sessionSuivie.releve;
           let total = 0, totalAdresses = 0;
           await page.route(url => url.pathname === prive + 'etat', async route => {
             total++;
@@ -90,7 +96,7 @@ try {
             if (demandeAdresses) totalAdresses++;
             else await attendreReponse;
             const json = sansAppareil ? { ...donnees, appareilSuivi: null, sessionSuivie: null }
-              : { ...donnees, sessionSuivie: { ...donnees.sessionSuivie, releve: releveCompte,
+              : { ...donnees, sessionSuivie: { ...donnees.sessionSuivie,
                 ...(demandeAdresses && { adresses }) } };
             await route.fulfill(panne ? { status: 503, json: {} } : { json });
           });
@@ -150,19 +156,26 @@ try {
             lanceurPortail = page.locator('#airvpn-recette-lancer');
           }
           const fenetre = page.getByRole('dialog', { name: 'AirVPN', exact: true });
-          await fenetre.getByRole('heading', { name: /Gluetun · Routeur Exemple/i }).waitFor();
-          await fenetre.getByText('42424', { exact: true }).waitFor();
-          await fenetre.getByText('Autres appareils · 5', { exact: true }).waitFor();
-          await fenetre.getByText('Ville de test · 🇳🇱 Pays-Bas', { exact: true }).waitFor();
-          await fenetre.getByText(/20 Ko\/s · 64 Mo/).waitFor();
-          // Barre d’app commune : titre centré, espace client et actualisation en icônes (#528).
+          const format = moteur + ' ' + width + '×' + height + ' ' + theme;
+          const onglet = nom => fenetre.getByRole('tab', { name: nom, exact: true });
+          // Ligne d’état d’abord : VPN actif, pays et serveur ; durée et port redirigé en détail.
+          await fenetre.getByText('VPN actif · Pays-Bas · Serveur Démo', { exact: true }).waitFor();
+          // L’ouverture anime la fenêtre depuis son icône : les mesures attendent la fin de l’animation.
+          // La transition depuis l’icône anime la racine du document : on attend sa fin, puis deux images.
+          await page.waitForFunction(() => !document.documentElement.classList.contains('transition-app'));
+          await page.evaluate(async () => {
+            await Promise.all(document.getAnimations().map(a => a.finished.catch(() => {})));
+            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          });
+          await fenetre.getByText(/^Depuis 1 h \d+ min · port redirigé 42424/).waitFor();
+          assert.equal(await onglet('Connexion').getAttribute('aria-selected'), 'true');
+          assert.equal(await onglet('Connexion').evaluate(n => n === document.activeElement), true, format + ' : focus d’ouverture');
+          // Barre d’app : retour, titre et logo, onglets flottants, actualisation ronde (cibles de 44 px).
           const barreApp = fenetre.locator('.airvpn-barre.barre-app');
           await barreApp.getByRole('heading', { name: 'AirVPN', exact: true }).waitFor();
-          assert.equal(await barreApp.getByRole('link', { name: 'Ouvrir l’espace client AirVPN dans un nouvel onglet', exact: true }).count(), 1);
           assert.equal(await barreApp.getByRole('button', { name: 'Actualiser AirVPN', exact: true }).count(), 1);
-          const iconeFenetre = barreApp.locator('.barre-app-titre img');
+          const iconeFenetre = barreApp.locator('.airvpn-titre img');
           await verifierIcone(iconeFenetre, theme);
-          if (captures) await page.screenshot({ path: join(captures, `${moteur}-${width}x${height}-${theme}-fenetre.png`) });
           if (comparer && width === 1440) {
             const autreTheme = theme === 'dark' ? 'light' : 'dark';
             const style = autreTheme === 'dark' ? 'sombre' : 'clair';
@@ -171,94 +184,116 @@ try {
             await page.evaluate(() => { document.body.dataset.icones = 'automatique'; });
             await verifierIcone(iconeFenetre, theme);
           }
-          // États forme + mot (socle), plus de pastille « ● » seule.
-          assert.equal(await fenetre.locator('.viz-etat', { hasText: 'VPN actif' }).locator('.viz-forme').innerText(), '✓');
+          // Trois courbes d’une heure, servies par le serveur : reçu, envoyé, charge du serveur.
+          const courbeReception = fenetre.getByRole('img', { name: /^Débit reçu sur une heure : 15 Ko\/s/ });
+          const courbeEnvoi = fenetre.getByRole('img', { name: /^Débit envoyé sur une heure : 20 Ko\/s/ });
+          const courbeCharge = fenetre.getByRole('img', { name: /^Charge du serveur sur une heure : 38 %/ });
+          for (const courbe of [courbeReception, courbeEnvoi, courbeCharge]) await courbe.waitFor();
+          assert.equal(await courbeCharge.getAttribute('data-max'), '100');
+          assert.equal(await courbeReception.locator('path.viz-trait').count(), 1, 'une heure continue, sans point isolé');
+          await fenetre.getByText('2 000 Mbit/s', { exact: true }).waitFor();
+          await fenetre.getByText('↓ 2,1 Go · ↑ 64 Mo', { exact: true }).waitFor();
+          await fenetre.getByText('100 jours restants', { exact: true }).waitFor();
           assert.equal(await fenetre.locator('[data-ton]').count(), 0, 'anciennes pastilles');
-          // Visualisations : une mini-courbe par sens de débit, une barre de charge par serveur affiché.
-          const courbeReception = fenetre.getByRole('img', { name: /^Débit reçu : 15 Ko\/s/ });
-          const courbeEnvoi = fenetre.getByRole('img', { name: /^Débit envoyé : 20 Ko\/s/ });
-          await courbeReception.waitFor();
-          await courbeEnvoi.waitFor();
-          assert.equal(await courbeReception.getAttribute('data-max'), '20000');
-          assert.equal(await courbeEnvoi.getAttribute('data-max'), '20000');
-          assert.equal(await fenetre.getByRole('meter').count(), noms.length);
-          // Toutes les sessions sont visibles, sans menu de choix.
-          assert.equal(await fenetre.getByRole('combobox').count(), 0);
-          for (const nom of noms.slice(1)) await fenetre.getByText('Appareil ' + nom, { exact: true }).waitFor();
           assert.equal(totalAdresses, 0);
-          assert.doesNotMatch(await fenetre.innerText(), /203\.0\.113\.42|2001:db8::10|fd00::2/);
-          const afficherIp = fenetre.getByRole('button', { name: 'Afficher l’adresse', exact: true });
-          await afficherIp.click();
-          await fenetre.getByText(adresses.sortie, { exact: true }).waitFor();
-          await fenetre.getByRole('button', { name: 'Masquer l’adresse', exact: true }).click();
-          assert.equal(await fenetre.getByText(adresses.sortie, { exact: true }).count(), 0);
-          await fenetre.locator('summary').click();
-          await fenetre.getByText(adresses.vpn6, { exact: true }).waitFor();
-          await fenetre.getByText(adresses.sortie6, { exact: true }).waitFor();
-          assert.equal(totalAdresses, 2);
-          const lien = fenetre.getByRole('link', { name: /espace client/ });
+          assert.doesNotMatch(await fenetre.innerText(), /203\.0\.113\.42|2001:db8::10|198\.51\.100\.2|fd00::2/);
+          if (captures) await page.screenshot({ path: join(captures, `${moteur}-${width}x${height}-${theme}-connexion.png`) });
+          // Pas de défilement : ni la fenêtre ni le panneau ne débordent (sauf le téléphone, dont le panneau défile).
+          const mesurer = () => fenetre.evaluate(d => ({
+            x: Math.max(d.scrollWidth - d.clientWidth, ...[...d.querySelectorAll('.airvpn-panneau, .airvpn-panneau *')]
+              .map(n => Math.round(n.getBoundingClientRect().right - d.getBoundingClientRect().right))),
+            // Le texte réservé aux lecteurs d’écran (.sr-only) est rogné exprès : il ne compte pas.
+            y: Math.max(d.scrollHeight - d.clientHeight, ...[...d.querySelectorAll('*:not(.sr-only)')].filter(n => getComputedStyle(n).overflowY !== 'visible')
+              .map(n => n.scrollHeight - n.clientHeight)),
+            cibles: Math.min(...[...d.querySelectorAll(':is(.airvpn-barre, .airvpn-panneau) :is(button, a)')].filter(n => n.getClientRects().length)
+              .map(n => Math.round(n.getBoundingClientRect().height))),
+          }));
+          const verifierEcran = async rubrique => {
+            const mesure = await mesurer();
+            assert.ok(mesure.x <= 1, format + ' ' + rubrique + ' : débordement horizontal ' + mesure.x);
+            if (!mobile) assert.ok(mesure.y <= 1, format + ' ' + rubrique + ' : débordement vertical ' + mesure.y);
+            assert.ok(mesure.cibles >= 43, format + ' ' + rubrique + ' : cible insuffisante ' + mesure.cibles);
+          };
+          await verifierEcran('Connexion');
+
+          // Clavier : les flèches changent de rubrique et la sélection suit le focus.
+          await onglet('Connexion').focus();
+          await page.keyboard.press('ArrowRight');
+          assert.equal(await onglet('Appareils').getAttribute('aria-selected'), 'true');
+          assert.equal(await onglet('Appareils').evaluate(n => n === document.activeElement), true);
+          assert.equal(await fenetre.getByRole('tabpanel').getAttribute('aria-labelledby'), 'airvpn-onglet-appareils');
+          for (const nom of noms.slice(1)) await fenetre.getByText('Appareil ' + nom, { exact: true }).waitFor();
+          assert.equal(await fenetre.getByRole('meter').count(), noms.length - 1);
+          assert.equal(await fenetre.getByRole('combobox').count(), 0);
+          if (captures) await page.screenshot({ path: join(captures, `${moteur}-${width}x${height}-${theme}-appareils.png`) });
+          await verifierEcran('Appareils');
+          await page.keyboard.press('End');
+          assert.equal(await onglet('Avancé').getAttribute('aria-selected'), 'true');
+          await page.keyboard.press('ArrowRight');
+          assert.equal(await onglet('Connexion').getAttribute('aria-selected'), 'true');
+          await onglet('Avancé').click();
+
+          // Avancé : Gluetun, API, appareil suivi ; les quatre adresses masquées jusqu’au geste.
+          await fenetre.getByText('Seule : rien n’est piloté', { exact: true }).waitFor();
+          await fenetre.getByText('même IP de sortie que Gluetun', { exact: true }).waitFor();
+          await fenetre.getByText('Dans le coffre', { exact: true }).waitFor();
+          assert.equal(await fenetre.getByText('••••••••', { exact: true }).count(), 4);
+          assert.equal(totalAdresses, 0);
+          if (captures) await page.screenshot({ path: join(captures, `${moteur}-${width}x${height}-${theme}-avance.png`) });
+          await verifierEcran('Avancé');
+          const afficherAdresses = fenetre.getByRole('button', { name: 'Afficher les adresses', exact: true });
+          assert.equal(await afficherAdresses.getAttribute('aria-expanded'), 'false');
+          await afficherAdresses.click();
+          for (const valeur of Object.values(adresses)) await fenetre.getByText(valeur, { exact: true }).waitFor();
+          assert.equal(totalAdresses, 1);
+          await verifierEcran('Avancé dévoilé');
+          await fenetre.getByRole('button', { name: 'Masquer les adresses', exact: true }).click();
+          await fenetre.getByText(adresses.vpn6, { exact: true }).waitFor({ state: 'detached' });
+          assert.equal(await fenetre.getByText('••••••••', { exact: true }).count(), 4);
+          const lien = fenetre.getByRole('link', { name: /Ouvrir/ });
           assert.equal(await lien.getAttribute('href'), prive + 'client');
           assert.equal(await lien.getAttribute('target'), '_blank');
           const versClient = await contexte.request.get(origine + prive + 'client', { maxRedirects: 0 });
           assert.equal(versClient.status(), 302);
           assert.equal(versClient.headers().location, 'https://airvpn.org/client/');
-          await page.waitForFunction(() => {
-            const d = document.querySelector('.airvpn-fenetre');
-            return getComputedStyle(d).display === 'flex' && d.querySelector('img')?.naturalWidth > 0;
-          });
-          const dimensions = await fenetre.evaluate(d => ({
-            x: d.scrollWidth - d.clientWidth,
-            y: Math.max(d.scrollHeight - d.clientHeight, ...[...d.querySelectorAll('*')].filter(n => getComputedStyle(n).overflowY !== 'visible')
-              .map(n => n.scrollHeight - n.clientHeight)),
-            cible: Math.round(d.querySelector('.airvpn-barre a').getBoundingClientRect().height),
-          }));
-          const format = moteur + ' ' + width + '×' + height + ' ' + theme;
-          assert.ok(dimensions.x <= 1, format + ' : débordement horizontal ' + dimensions.x);
-          if (!mobile) assert.ok(dimensions.y <= 1, format + ' : débordement vertical ' + dimensions.y);
-          assert.ok(dimensions.cible >= 43, format + ' : cible insuffisante ' + dimensions.cible);
-          await fenetre.locator('summary').click();
-          await fenetre.getByText(adresses.vpn6, { exact: true }).waitFor({ state: 'detached' });
           if (width === 1133 && theme === 'light') {
-            releveCompte += 10 * 60_000;
+            // Une actualisation manuelle garde le focus sur le bouton d’adresses quand il y était.
             let repondre;
             attendreReponse = new Promise(resolve => { repondre = resolve; });
             const actualiser = fenetre.getByRole('button', { name: 'Actualiser AirVPN' });
+            const bouton = fenetre.getByRole('button', { name: 'Afficher les adresses', exact: true });
             await actualiser.focus();
             try {
               await actualiser.press('Enter');
-              await fenetre.locator('.airvpn-contenu[aria-busy="true"]').waitFor();
-              await afficherIp.focus();
-              assert.equal(await afficherIp.evaluate(n => n === document.activeElement), true);
+              await fenetre.locator('.airvpn-panneau[aria-busy="true"]').waitFor();
+              await bouton.focus();
             } finally {
               repondre();
               attendreReponse = undefined;
             }
-            await fenetre.locator('.airvpn-contenu[aria-busy="false"]').waitFor();
-            assert.equal(await afficherIp.evaluate(n => n === document.activeElement), true, 'focus après réponse différée');
-            const courbe = fenetre.getByRole('img', { name: /^Débit reçu :/ });
-            const abscisses = await courbe.locator('circle').evaluateAll(points => points.map(point => Number(point.getAttribute('cx'))));
-            assert.equal(abscisses.length, 2, 'les deux relevés isolés restent visibles');
-            assert.ok(Math.abs((abscisses[1] - abscisses[0]) - (20 * 420 / 119)) < 0.1, 'écart de dix minutes sur la courbe');
+            await fenetre.locator('.airvpn-panneau[aria-busy="false"]').waitFor();
+            assert.equal(await bouton.evaluate(n => n === document.activeElement), true, 'focus après réponse différée');
             panne = true;
-            await fenetre.getByRole('button', { name: 'Actualiser AirVPN' }).tap();
+            await actualiser.tap();
             await fenetre.getByRole('alert').getByText(/données VPN sont indisponibles/).waitFor();
             panne = false;
             // L’erreur propose « Réessayer » au même endroit que le contenu (docs/direction-artistique.md, principe 4).
             await fenetre.getByRole('button', { name: 'Réessayer', exact: true }).tap();
-            await fenetre.getByText('42424', { exact: true }).waitFor();
+            await fenetre.getByText('Seule : rien n’est piloté', { exact: true }).waitFor();
             assert.ok(total >= 3);
-            // Sans appareil épinglé ni session identifiée, le titre ne garde que « Connexion Gluetun ».
+            // Sans session identifiée, la ligne d’état reste vraie (VPN actif) et les courbes s’expliquent.
             sansAppareil = true;
-            await fenetre.getByRole('button', { name: 'Actualiser AirVPN' }).tap();
-            await fenetre.getByRole('heading', { name: 'Connexion Gluetun', exact: true }).waitFor();
-            await fenetre.getByText('Aucune session identifiée', { exact: true }).waitFor();
+            await onglet('Connexion').tap();
+            await actualiser.tap();
+            await fenetre.getByText('VPN actif', { exact: true }).waitFor();
+            await fenetre.getByText(/Aucune session AirVPN suivie/).waitFor();
             sansAppareil = false;
-            await fenetre.getByRole('button', { name: 'Actualiser AirVPN' }).tap();
-            await fenetre.getByRole('heading', { name: /Gluetun · Routeur Exemple/i }).waitFor();
+            await actualiser.tap();
+            await fenetre.getByText('VPN actif · Pays-Bas · Serveur Démo', { exact: true }).waitFor();
           }
-          // En plein écran, la croix laisse place au geste du portail (comme Synology et Freebox) : Échap ferme partout.
+          // La croix commune reste visible, plein écran compris (#840) ; Échap ferme aussi partout.
           const croix = fenetre.getByRole('button', { name: 'Fermer AirVPN', exact: true });
-          assert.equal(await croix.count(), await fenetre.evaluate(d => d.classList.contains('app-plein-ecran')) ? 0 : 1, format + ' : croix');
+          assert.equal(await croix.count(), 1, format + ' : croix');
           await page.keyboard.press('Escape');
           await fenetre.waitFor({ state: 'hidden' });
           assert.equal(await lanceurPortail.evaluate(n => n === document.activeElement), true, format + ' : retour du focus');
@@ -268,7 +303,7 @@ try {
     }
     await navigateur.close();
     navigateur = undefined;
-    console.log(moteur + ' : 10 vues, contrôle des icônes, dimensions, tactile, clavier et retour de focus.');
+    console.log(moteur + ' : 10 formats × 3 onglets, icônes, dimensions, tactile, clavier, adresses masquées et retour de focus.');
   }
 } finally {
   await navigateur?.close();

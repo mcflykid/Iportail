@@ -18,13 +18,14 @@ Ce fichier démarre un seul conteneur (volume de données, port local 8081, [lec
 | `compose.domaine.yaml` | Option [domaine HTTPS](#installer-avec-un-domaine-https). |
 | `compose.reseau-media.yaml` | Option [réseau Docker existant](#réinstaller-avec-un-réseau-média-existant). |
 | `compose.supervision-hote.yaml` | Option [mesures de l’hôte Linux](#lire-les-mesures-de-lhôte-linux). |
+| `compose.smart.yaml` | Option [santé SMART des disques](#lire-la-santé-smart-des-disques). |
 | `compose.fichiers.yaml` | Option [dossier partagé de Fichiers](#raccorder-le-dossier-de-lapp-fichiers). |
 | `compose.homekit.yaml` | Option [caméras dans Apple Maison](apple-maison.md#réseau-macvlan) : adresse propre sur le réseau de la maison (macvlan). |
 
 Pour tout télécharger d’un coup depuis la dernière version stable (remplacez `latest/download` par `download/vX.Y.Z` pour une version précise) :
 
 ```sh
-for f in compose.yaml compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.fichiers.yaml compose.homekit.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
+for f in compose.yaml compose.domaine.yaml compose.reseau-media.yaml compose.supervision-hote.yaml compose.smart.yaml compose.fichiers.yaml compose.homekit.yaml iportail.env.exemple; do curl -fsSLO "https://github.com/mcflykid/Iportail/releases/latest/download/$f"; done
 cp iportail.env.exemple .env
 ```
 
@@ -37,6 +38,7 @@ Chaque option avancée s’active en renseignant sa variable dans `.env`, puis e
 | Domaine HTTPS | `IPORTAIL_DOMAINE` : nom DNS seul, par exemple `portail.example.test`. |
 | Réseau Docker existant | `IPORTAIL_RESEAU_MEDIA` : nom du réseau. |
 | Mesures de l’hôte Linux | `IPORTAIL_MESURES_HOTE=1`. |
+| Santé SMART des disques | `IPORTAIL_SMART=1`, puis vos disques dans `compose.smart.yaml`. Voir [Lire la santé SMART des disques](#lire-la-santé-smart-des-disques). |
 | Dossier partagé de Fichiers | `IPORTAIL_DOSSIER_FICHIERS` : chemin absolu d’un dossier existant. |
 | Socket-proxy existant | `IPORTAIL_DOCKER_AMONT` : adresse du proxy, par exemple `tcp://socket-proxy:2375`, et `IPORTAIL_DOCKER_RESEAU` : son réseau. Voir [Brancher Iportail sur un socket-proxy existant](#brancher-iportail-sur-un-socket-proxy-existant-installations-de-type-deployrr). |
 
@@ -361,7 +363,35 @@ Activez l’[option de réseau média](#réinstaller-avec-un-réseau-média-exis
 
 Dans `.env`, renseignez `IPORTAIL_MESURES_HOTE=1`, vérifiez avec `docker compose config --quiet` puis lancez `docker compose up -d`. Cette option active la collecte et monte en lecture seule les sources Linux nécessaires au CPU, à la mémoire, au réseau et aux disques. Les historiques sont accumulés dans le volume Iportail. La première mesure de débit nécessite deux relevés.
 
-Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans le fichier local `iportail.env` pour sélectionner une interface ou un disque précis. Les capteurs disponibles, le RAID et les volumes supplémentaires dépendent de l’hôte. Déclarez séparément les montages nécessaires à ces mesures.
+Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans le fichier local `iportail.env` pour sélectionner une interface ou un disque précis. Les capteurs disponibles dépendent de l’hôte. L’état des grappes RAID logicielles (Linux md) est lu dans `/sys/block`, déjà monté par cette option.
+
+### Mesurer l’espace des volumes
+
+Iportail ne mesure que les volumes que vous lui montrez. Sur chaque volume à suivre, créez un **dossier vide** (le portail n’a ainsi accès à aucun de vos fichiers), puis ajoutez un fichier `compose.volumes.yaml` à côté de `compose.yaml` :
+
+```yaml
+services:
+  portail:
+    volumes:
+      # Remplacez la partie gauche par votre dossier vide. Noms acceptés à droite : systeme, data, home.
+      - /chemin/du/volume/dossier-vide:/lecture/supervision/volumes/data:ro
+```
+
+Ajoutez `:compose.volumes.yaml` à la fin de la ligne `COMPOSE_FILE` de votre `.env`, puis lancez `docker compose up -d`.
+
+## Lire la santé SMART des disques
+
+L’app Serveur peut afficher l’état SMART de chaque disque, à la manière de [Scrutiny](https://github.com/AnalogJ/scrutiny) : résultat global, température, heures de fonctionnement, secteurs réalloués ou en attente, usure des SSD NVMe. Un disque passe « À surveiller » ou « Panne probable » selon des seuils inspirés de Scrutiny et des statistiques de pannes de Backblaze. Le widget **Disques**, variante **Santé des disques**, en donne le résumé sur une page privée.
+
+1. Dans `.env`, renseignez `IPORTAIL_SMART=1`.
+2. Dans `compose.smart.yaml`, retirez le `#` devant `devices:` et ajoutez une ligne par disque, par exemple `- /dev/sda:/dev/sda:r`. Gardez le même nom des deux côtés et le `:r` final. `ls /dev/sd* /dev/nvme*` sur le serveur liste les noms. Gardez une copie de ce fichier modifié : une nouvelle version le remplace.
+3. Vérifiez avec `docker compose config --quiet`, puis lancez `docker compose up -d`. Le journal indique `smart_active`. Le premier relevé arrive environ 20 secondes après le démarrage, puis toutes les 30 minutes.
+
+**Ce que l’option ajoute.** La capacité `SYS_RAWIO`, nécessaire aux commandes SMART des disques SATA, SAS et USB, et l’accès en lecture seule aux disques listés. Seul le superviseur du conteneur, qui reste root, les utilise : il lance `smartctl --json=c --all --nocheck=standby /dev/<disque>` avec un environnement réduit, un disque à la fois, 20 secondes et 1 Mo de sortie au plus. Il ne l’interprète pas : il transmet la sortie au portail (compte 1000), qui la lit comme une donnée non fiable. Le portail web n’a jamais accès aux disques. Aucune commande d’écriture, de test ou de réglage n’est envoyée, et un disque en veille n’est pas réveillé. Le numéro de série des disques n’est pas affiché.
+
+**Disques NVMe.** Le noyau Linux exige en plus la capacité `SYS_ADMIN` pour lire leur journal de santé. Elle est large : ne retirez le `#` devant `- SYS_ADMIN` que si vous partagez un disque NVMe.
+
+**Limites.** Un boîtier USB qui ne relaie pas SMART apparaît comme « SMART illisible ». Les disques d’un Synology se lisent dans l’app Synology, pas par cette option. Sans l’option, ou sans disque partagé, la rubrique et le widget l’indiquent sans erreur.
 
 ## Lecture de Docker
 
@@ -438,4 +468,6 @@ Le widget Santé des conteneurs indique les images dont une version plus récent
 - **Registres interrogés** : Docker Hub, `ghcr.io`, `lscr.io` (alias de `ghcr.io`) et `quay.io`, par HTTPS, avec un jeton anonyme. Les autres registres, les registres privés et les erreurs donnent « mise à jour inconnue », sans erreur bloquante. Aucun identifiant de registre n’est lu.
 - **Comparaison** : l’empreinte publiée pour le tag est comparée à celle de l’image locale. Si elles diffèrent, le portail compare le manifeste de l’architecture de l’hôte dans l’index multi-architecture publié et dans l’index local : un changement limité à une autre architecture n’est pas signalé. Les images épinglées par empreinte sont indiquées « épinglées ».
 - **Limites** : deux requêtes en parallèle, 8 secondes par requête, 512 Kio par manifeste, aucune redirection suivie, adresses résolues publiques seulement et connexion à l’adresse vérifiée, TLS vérifié. Résultats gardés 6 heures. Un « 429 » ou un quota Docker Hub presque épuisé suspend le registre concerné au moins une heure.
+- **« Mise à jour inconnue »** : l’infobulle du widget en donne la raison (liste des images refusée, image construite sur place, registre privé, quota…), et le journal la résume en une ligne par cycle (`[images] … non vérifiée(s) : …`). « Liste des images sans empreinte » signale un proxy de lecture resté sur une ancienne image.
+- **Proxy de lecture dans un conteneur séparé** : si le proxy de lecture (`node server/docker-proxy.js`) tourne dans un autre conteneur que le portail, ce conteneur doit utiliser **la même image** que le portail et être mis à jour en même temps. Le proxy annonce sa construction à chaque réponse ; en cas d’écart, le journal l’indique (`[docker] Proxy de lecture Docker sur une autre image que le portail`) et Réglages affiche « Proxy de lecture Docker à mettre à jour ».
 - Seul le rôle privé affiche cet état. L’idée vient de [Diun](https://github.com/crazy-max/diun) (licence MIT, CrazyMax).

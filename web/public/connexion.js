@@ -3,6 +3,7 @@
 import { equiperFenetre } from './fenetres.js';
 import { el, invaliderReponsesPrivees, lireReponsePortail } from './dom.js';
 import { renouvelerContextesPrives } from './contexte-app.js';
+import { definirSessionMemoire } from './memoire-widgets.js';
 
 let csrf = null;
 const sessionsNavigateur = typeof window !== 'undefined' && typeof window.BroadcastChannel === 'function'
@@ -25,18 +26,25 @@ export function signalerChangementVerrou() {
 }
 
 export const setCsrf = (v) => {
-  if (v !== csrf) {
+  const avant = csrf;
+  if (v !== avant) {
     invaliderReponsesPrivees();
     renouvelerContextesPrives(Boolean(v && v !== 'essai'));
+    // `csrf` est encore l’ancien jeton : en quitter un (déconnexion, autre session) efface les relevés gardés.
+    definirSessionMemoire(Boolean(v), Boolean(csrf));
   }
   csrf = v;
+  // Fin d’une vraie session (déconnexion, expiration), annoncée une fois le jeton retiré : les lecteurs encore actifs
+  // hors des fenêtres s’arrêtent.
+  if (avant && avant !== 'essai' && (!v || v === 'essai')) globalThis.dispatchEvent?.(new Event('fin-session-privee'));
 };
 export const lireCsrf = () => csrf;   // pour les envois de fichiers (corps binaire, hors JSON)
 globalThis.addEventListener?.('session-expiree', () => renouvelerContextesPrives(false));
 
-export async function api(chemin, { method = 'GET', corps, signal } = {}) {
+// `entetes` : en-têtes de lecture en plus (par exemple Cache-Control: no-cache pour « Actualiser »).
+export async function api(chemin, { method = 'GET', corps, signal, entetes: autres = {} } = {}) {
   const sessionRequete = csrf;
-  const entetes = { Accept: 'application/json' };
+  const entetes = { ...autres, Accept: 'application/json' };
   if (corps !== undefined) entetes['Content-Type'] = 'application/json';
   if (sessionRequete && method !== 'GET') entetes['X-CSRF'] = sessionRequete;
   let r;

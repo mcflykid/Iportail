@@ -23,7 +23,7 @@ const tailleDe = (liste, courante) => tailleAdaptee(liste, courante);
 test('chaque widget à variantes expose sa liste, y compris la Freebox et le Synology « appareil »', () => {
   assert.ok(variantesDuWidget({ type: 'horloge', config: { fuseau: 'Europe/Paris', style: 'analogique' } }).options.some((o) => o.id === 'mondiale'));
   assert.deepEqual(variantesDuWidget({ type: 'meteo', config: {} }).options.map((o) => o.id), ['', 'actuelle', 'heures', 'jours']);
-  assert.deepEqual(variantesDuWidget({ type: 'disques', config: { source: 'nexus' } }).options.map((o) => o.id), ['', 'nexus', 'synology']);
+  assert.deepEqual(variantesDuWidget({ type: 'disques', config: { source: 'nexus' } }).options.map((o) => o.id), ['', 'nexus', 'synology', 'smart']);
   // Bug d'origine : la carte Freebox (type prive-appareil) n'offrait aucune variante.
   const freebox = variantesDuWidget(defaut.widgets['app-freebox']);
   assert.deepEqual(freebox.options.map((o) => o.id), ['', 'freebox-debits', 'freebox-thermique', 'freebox-stockage', 'freebox-appareils']);

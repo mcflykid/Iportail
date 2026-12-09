@@ -10,6 +10,10 @@ import { formaterHeure } from './region.js';
 import { grouperLumieresParPiece, planScene, reglerCurseur } from './maison-modele.js';
 import { envoyerCommandeLampe } from './maison-commandes.js';
 import { zoneBordHaut } from './gestes-centres.js';
+import { ouvrirTelecommande } from './telecommande.js';
+import { appliquerDispositionCentre, chargerDispositionCentre, enregistrerDispositionCentre } from './centre-controle-disposition.js';
+import { installerEdition } from './centre-controle-edition.js';
+import { lignesEmpilees } from './grille-accueil.js';
 
 const INTERVALLE = 10_000;      // actualisation tant que le panneau est ouvert
 const APPUI_LONG = 500;         // toucher prolongé (ms) : ouvre l'app du module, comme le geste « options » d'iPadOS
@@ -23,6 +27,7 @@ const DESSINS = {
   internet: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M3 12h18', 'M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z'],
   theme: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 3v18'],
   cadenas: ['M5 11h14v9H5z', 'M8 11V8a4 4 0 0 1 8 0v3'],
+  telecommande: ['M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'M10 8h4M10 13h4M11 17h2'],
   lune: ['M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'],
   maison: ['M3 11l9-7 9 7', 'M5.5 9.5V20h13V9.5', 'M10 20v-5h4v5'],
   ampoule: ['M9.5 18h5', 'M10.5 21h3', 'M12 3a6 6 0 0 0-4 10.5c.8.8 1.2 1.7 1.2 2.5h5.6c0-.8.4-1.7 1.2-2.5A6 6 0 0 0 12 3z'],
@@ -31,6 +36,9 @@ const DESSINS = {
   lecture: ['M4 5h16v11H4z', 'M9 20h6', 'M12 16v4', 'M10.5 8.5v4l3.5-2z'],
   imprimante: ['M4 4h16v4H4z', 'M10 8v4l2 2 2-2V8', 'M5 20h14', 'M7 20v-3h10v3'],
 };
+// Pictogramme de chaque tuile dans la feuille d'ajout.
+const PICTOS = { reseau: 'wifi', lecture: 'lecture', telecommande: 'telecommande', maison: 'maison', soiree: 'scene', eteindre: 'eteindre',
+  theme: 'theme', verrou: 'cadenas', silence: 'lune', reglages: 'reglage', imprimante: 'imprimante' };
 // Moitié pleine du pictogramme Thème : l'état se lit aussi sans couleur.
 const PLEINS = { theme: 'M12 3a9 9 0 0 0 0 18z' };
 const icone = (cle) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'cc-icone' },
@@ -74,26 +82,60 @@ export function resumeFreebox(carte) {
     debit: debit !== null && debit >= 0 ? debit : null };
 }
 
-// Ordre fixe de la grille (maquette validée). Une tuile dont le module est désactivé disparaît ; les autres se resserrent.
+// Ordre par défaut de la grille (maquette validée), que l'utilisateur peut personnaliser sur chaque appareil
+// (centre-controle-edition.js). Une tuile dont le module est désactivé disparaît ; les autres se resserrent.
 // Pas de tuile Notifications (elle n'existe pas sur iPadOS) : le Centre de notifications s'ouvre par son geste, la touche N
 // et le bouton date et heure de la barre d'état (gestes-centres.js).
-export function tuilesActives(moduleDisponible) {
+export function tuilesActives(moduleDisponible, { lecture = true } = {}) {
   const ronds = [moduleDisponible('airvpn') && 'vpn', ...(moduleDisponible('freebox') ? ['freebox', 'wifi', 'internet'] : [])].filter(Boolean);
   const maison = moduleDisponible('maison');
   return [
     ronds.length ? { cle: 'reseau', taille: '2x2', ronds } : null,
     // Lecture en cours : Plex n'est pas un module (source du serveur), la tuile reste et dit « Rien en lecture ».
-    { cle: 'lecture', taille: '2x2' },
-    maison ? { cle: 'maison', taille: '2x2' } : null, maison ? { cle: 'intensite', taille: '1x2' } : null,
+    // Rien en lecture : une bande 2×1 au lieu d'un carré presque vide (revue du 8 décembre 2026).
+    { cle: 'lecture', taille: lecture ? '2x2' : '2x1' },
+    // Plus de curseur d'intensité à part : il répétait une pièce déjà présente dans Maison (« Autres » deux fois) ;
+    // le réglage fin reste dans l'app Maison.
+    maison ? { cle: 'maison', taille: '2x2' } : null,
     // Verrouiller (étape 3a) : écran de confidentialité, à côté de Thème comme dans la maquette validée.
     { cle: 'theme', taille: '1x1' }, { cle: 'verrou', taille: '1x1' }, { cle: 'silence', taille: '2x1' }, { cle: 'reglages', taille: '1x1' },
+    moduleDisponible('appletv') ? { cle: 'telecommande', taille: '1x1' } : null,
     moduleDisponible('atelier3d') ? { cle: 'imprimante', taille: '2x1' } : null,
-    maison ? { cle: 'scenes', taille: '2x1' } : null,
+    // Scènes : deux tuiles 1×1 de même gabarit que Thème ou Réglages, sans boutons imbriqués dans une carte.
+    ...(maison ? [{ cle: 'soiree', taille: '1x1' }, { cle: 'eteindre', taille: '1x1' }] : []),
   ].filter(Boolean);
 }
 
+// Grille sans trou : tant que la dernière rangée n'est pas pleine, une tuile courte s'élargit (1×1 en 2×1, puis 2×1
+// en 4×1), en commençant par la fin. Les tuiles qui gardent leur forme (pièces, scènes, ronds) ne bougent pas.
+const ELARGIES = { '1x1': '2x1', '2x1': '4x1' };
+const ELARGISSABLES = new Set(['theme', 'verrou', 'reglages', 'silence', 'telecommande', 'imprimante', 'soiree', 'eteindre']);
+export function equilibrerTuiles(tuiles, colonnes = 4) {
+  const resultat = tuiles.map((t) => ({ ...t }));
+  const cases = (t) => Number(t.taille[0]) * Number(t.taille[2]);
+  for (const ordre of ['1x1', '2x1']) {
+    for (const t of resultat.toReversed()) {
+      const reste = (colonnes - resultat.reduce((n, u) => n + cases(u), 0) % colonnes) % colonnes;
+      if (!reste) return resultat;
+      if (t.taille === ordre && ELARGISSABLES.has(t.cle) && cases(t) <= reste && Number(ELARGIES[ordre][0]) <= colonnes) t.taille = ELARGIES[ordre];
+    }
+  }
+  return resultat;
+}
+// iPad en paysage : huit colonnes seulement si elles se remplissent sans trou ; sinon quatre, toujours pleines.
+// Une disposition personnalisée garde les tailles choisies (equilibrer: false) : seul le nombre de colonnes s'adapte.
+const pleine = (liste, colonnes) => {
+  const placees = liste.map((t, i) => ({ col: i, lig: 0, w: Number(t.taille[0]), h: Number(t.taille[2]) }));
+  return lignesEmpilees(placees, colonnes) * colonnes === placees.reduce((n, t) => n + t.w * t.h, 0);
+};
+export function grilleCentre(tuiles, large, { equilibrer = true } = {}) {
+  const ajuster = (colonnes) => (equilibrer ? equilibrerTuiles(tuiles, colonnes) : tuiles);
+  const huit = large ? ajuster(8) : null;
+  return huit && pleine(huit, 8) ? { colonnes: 8, tuiles: huit } : { colonnes: 4, tuiles: ajuster(4) };
+}
+
 // Maison : une entrée par pièce, groupes exclus. La tuile en affiche au plus quatre (les pièces allumées d'abord quand il
-// faut choisir) ; le curseur, lui, cherche sa pièce parmi toutes ({ limite: Infinity }).
+// faut choisir).
 // Une lampe de groupe ou sans commande n'est jamais pilotée ici : l'app Maison garde ces cas.
 const MAX_PIECES = 4;
 export function piecesMaison(lampes, { limite = MAX_PIECES } = {}) {
@@ -118,19 +160,6 @@ export function planPiece(piece) {
   const allumees = dispo.filter((l) => l.etat === 'on');
   return allumees.length ? allumees.map((lampe) => ({ lampe, action: 'eteindre' })) : dispo.map((lampe) => ({ lampe, action: 'allumer' }));
 }
-// Curseur d'intensité : première pièce allumée qui a des variateurs, sinon la première pièce à variateurs.
-export function pieceCurseur(pieces) {
-  const variables = (p) => p.lampes.filter((l) => l.etat !== 'indisponible' && l.capacites?.luminosite);
-  const piece = pieces.find((p) => p.etat === 'on' && variables(p).length) ?? pieces.find((p) => variables(p).length);
-  if (!piece) return null;
-  return { nom: piece.nom, lampes: variables(piece), valeur: piece.etat === 'on' ? piece.luminosite ?? 100 : 0 };
-}
-// Position verticale du doigt → valeur (haut = 100 %, bas = 0 %), bornée.
-export function valeurAuDoigt(y, cadre) {
-  if (!cadre?.height) return 0;
-  return reglerCurseur(100 * (1 - (y - cadre.top) / cadre.height), 0, 100);
-}
-
 // Lecture en cours, AFFICHAGE SEUL (décision du propriétaire, 1er décembre 2026) : aucune commande vers l'Apple TV.
 // Plex d'abord (une lecture active plutôt qu'en pause), puis l'Apple TV si elle annonce un titre ; la démonstration est ignorée.
 const AFFICHE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -170,21 +199,6 @@ export function resumeImpression(etat) {
     restant: enCours && Number.isSafeInteger(r) && r >= 0 ? duree(r) : '' };
 }
 
-// Regroupe une rafale (touches répétées du curseur) : seule la dernière valeur part, `delai` ms après la dernière poussée.
-// surDebut/surFin encadrent l'attente (le panneau n'est pas redessiné pendant ce temps) ; annuler() abandonne l'envoi.
-export function creerRegroupeur(action, { delai = 300, minuter = setTimeout, annuler = clearTimeout, surDebut = () => {}, surFin = () => {} } = {}) {
-  let minuteur = null, valeur;
-  const finir = () => { minuteur = null; surFin(); };
-  return {
-    pousser(v) {
-      valeur = v;
-      if (minuteur === null) surDebut(); else annuler(minuteur);
-      minuteur = minuter(() => { finir(); action(valeur); }, delai);
-    },
-    annuler() { if (minuteur !== null) { annuler(minuteur); finir(); } },
-  };
-}
-
 // Thème : bascule entre clair et sombre. « Automatique » passe à l'inverse de ce qui est affiché maintenant.
 export function basculeTheme(apparence, sombreAffiche) {
   if (apparence === 'clair') return 'sombre';
@@ -208,10 +222,11 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
     if (dialogue || !session || !autorise()) return false;
     const etat = { vpn: undefined, freebox: undefined, lumieres: undefined, plex: undefined, appletv: undefined, atelier: undefined, maj: null };
     let occupe = 0;   // commandes Maison ou curseur en cours : on ne redessine pas sous le doigt
-    const libre = () => !occupe && !zone.querySelector('.cc-bascule:disabled');
+    const libre = () => !occupe && !edition?.active() && !zone.querySelector('.cc-bascule:disabled');
     const zone = el('div', { classe: 'cc-grille' });
     const panneau = el('div', { classe: 'cc-panneau', tabindex: '-1', autofocus: true },
       zone, el('p', { classe: 'cc-maj', role: 'status' }), el('p', { classe: 'cc-message', role: 'status' }));
+    let edition = null;
     dialogue = el('dialog', { id: 'centre-controle', 'aria-label': 'Centre de contrôle', closedby: 'any' }, panneau);
     const instance = dialogue;
     instance.addEventListener('close', () => {
@@ -226,8 +241,9 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       return clientX < left || clientX > right || clientY < top || clientY > bottom;
     };
     let appuiExterieur = null;
+    // La feuille d'ajout est un dialogue dans le Centre : un appui dedans (ou sur son voile) ne ferme qu'elle.
     instance.addEventListener('pointerdown', (e) => {
-      appuiExterieur = e.isPrimary && e.button === 0 && horsPanneau(e) ? e.pointerId : null;
+      appuiExterieur = e.isPrimary && e.button === 0 && horsPanneau(e) && !e.target.closest?.('.cc-feuille') ? e.pointerId : null;
     });
     instance.addEventListener('pointercancel', () => { appuiExterieur = null; });
     instance.addEventListener('pointerup', (e) => {
@@ -331,103 +347,46 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
           el('strong', {}, icone('maison'), 'Maison'), el('small', { texte: resume })),
         el('div', { classe: 'cc-pieces' }, ...pieces.map((piece) => {
           const plan = planPiece(piece);
-          const b = el('button', { type: 'button', classe: 'cc-piece', 'data-piece': piece.nom, 'data-etat': piece.etat, 'aria-pressed': String(piece.etat === 'on'),
+          const b = el('button', { type: 'button', classe: 'cc-piece' + (piece.nom.length > 10 ? ' cc-piece-longue' : ''), 'data-piece': piece.nom, 'data-etat': piece.etat, 'aria-pressed': String(piece.etat === 'on'),
             disabled: !plan.length, 'aria-label': `${piece.nom}, ${piece.texte.toLowerCase()}`,
             onclick: async () => {
               if (b.disabled || occupe) return;
               b.querySelector('small').textContent = 'Envoi…';
               await commanderLampes(planPiece(piece), piece.nom);
             } },
-          el('span', { classe: 'cc-piece-icone' }, icone('ampoule')), el('strong', { texte: piece.nom }), el('small', { texte: piece.texte }));
+          // Nom long : deux lignes, puis le nom complet en infobulle (le lecteur d'écran lit l'étiquette entière).
+          el('span', { classe: 'cc-piece-icone' }, icone('ampoule')), el('strong', { texte: piece.nom, title: piece.nom }), el('small', { texte: piece.texte }));
           return b;
         })));
       appuiLong(section, ouvrirMaison);
       return section;
     }
 
-    // Curseur vertical 1×2 : le doigt règle l'intensité, la commande part au relâcher (0 % = éteindre).
-    function tuileIntensite() {
-      const cible = pieceCurseur(piecesMaison(lampesMaison(), { limite: Infinity }));
-      if (!cible) return null;
-      let valeur = cible.valeur;
-      // Remplissage dessiné en SVG (hauteur par attribut) : aucun style en ligne, conformément à la CSP du portail.
-      const barre = svg('rect', { x: '0', width: '100' });
-      const remplissage = svg('svg', { class: 'cc-remplissage', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [barre]);
-      const texte = el('small', {});
-      const curseur = el('div', { classe: 'cc-tuile cc-1x2 cc-curseur', 'data-tuile': 'intensite', role: 'slider', tabindex: '0',
-        'aria-label': `Intensité, ${cible.nom}`, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-orientation': 'vertical' },
-      remplissage, el('span', { classe: 'cc-textes' }, el('strong', { texte: cible.nom }), texte),
-      el('span', { classe: 'cc-curseur-icone' }, icone('ampoule')));
-      const montrer = () => {
-        barre.setAttribute('y', String(100 - valeur)); barre.setAttribute('height', String(valeur));
-        curseur.dataset.haut = valeur >= 72 ? 'oui' : 'non';   // le remplissage atteint le texte : il prend la couleur de la tuile active
-        texte.textContent = valeur ? valeur + ' %' : 'Éteinte';
-        curseur.setAttribute('aria-valuenow', String(valeur));
-        curseur.setAttribute('aria-valuetext', valeur ? `${valeur} %` : 'éteinte');
-      };
-      const envoyer = () => commanderLampes(cible.lampes.map((lampe) => (valeur
-        ? { lampe, action: 'luminosite', valeur: Math.max(1, valeur) } : { lampe, action: 'eteindre' })), cible.nom);
-      // Clavier : les flèches répétées sont regroupées en une seule commande, envoyée 300 ms après la dernière touche.
-      const regroupeur = creerRegroupeur(() => void envoyer(), { surDebut: occuper, surFin: () => { occupe--; } });
-      instance.addEventListener('close', () => regroupeur.annuler(), { once: true });
-      // Un seul pointeur à la fois : un second doigt est ignoré, et l'interaction n'est libérée qu'une fois, par le pointeur actif.
-      let pointeur = null;
-      curseur.addEventListener('pointerdown', (e) => {
-        if (pointeur !== null) return;
-        regroupeur.annuler();   // un réglage clavier en attente ne doit pas partir avec la valeur du doigt
-        pointeur = e.pointerId; occuper();
-        try { curseur.setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché : la fin arrivera quand même */ }
-        valeur = valeurAuDoigt(e.clientY, curseur.getBoundingClientRect()); montrer();
-      });
-      curseur.addEventListener('pointermove', (e) => {
-        if (e.pointerId === pointeur) { valeur = valeurAuDoigt(e.clientY, curseur.getBoundingClientRect()); montrer(); }
-      });
-      const terminer = (e, appliquer) => {
-        if (e.pointerId !== pointeur) return;
-        pointeur = null; occupe--;
-        void (appliquer ? envoyer() : charger());
-      };
-      curseur.addEventListener('pointerup', (e) => terminer(e, true));
-      curseur.addEventListener('pointercancel', (e) => terminer(e, false));
-      curseur.addEventListener('lostpointercapture', (e) => terminer(e, false));
-      curseur.addEventListener('keydown', (e) => {
-        const pas = { ArrowUp: 10, ArrowRight: 10, ArrowDown: -10, ArrowLeft: -10 }[e.key];
-        const nouvelle = e.key === 'Home' ? 0 : e.key === 'End' ? 100 : pas === undefined ? null : reglerCurseur(valeur + pas, 0, 100);
-        if (nouvelle === null) return;
-        e.preventDefault();
-        valeur = nouvelle; montrer(); regroupeur.pousser(valeur);
-      });
-      montrer();
-      return curseur;
-    }
-
-    // Scènes favorites de l'app Maison (aucune nouvelle capacité côté serveur).
-    function tuileScenes() {
+    // Scènes favorites de l'app Maison (aucune nouvelle capacité côté serveur) : une tuile par scène.
+    function tuileScene(id, nom, dessin, taille) {
       const lampes = lampesMaison();
-      const bouton = (id, nom, dessin) => el('button', { type: 'button', classe: 'cc-scene', 'data-scene': id, disabled: !lampes,
+      return el('button', { type: 'button', classe: `cc-tuile cc-${taille} cc-scene`, 'data-tuile': id, disabled: !lampes,
         'aria-label': lampes ? `Scène ${nom}` : `Scène ${nom}, indisponible`,
         onclick: () => !occupe && commanderLampes(planScene(id, lampes.filter((l) => !l.groupe && !l.sansCommande)).map(({ lampe, action, valeur }) =>
           ({ lampe, action: action === 'basculer' ? (lampe.etat === 'on' ? 'eteindre' : 'allumer') : action, valeur })), nom) },
-      el('span', {}, icone(dessin)), el('strong', { texte: nom }));
-      return el('section', { classe: 'cc-tuile cc-2x1 cc-scenes', 'data-tuile': 'scenes', 'aria-label': 'Scènes' },
-        bouton('soiree', 'Soirée', 'scene'), bouton('eteindre', 'Tout éteindre', 'eteindre'));
+      el('span', { classe: 'cc-pastille' }, icone(dessin)), textes(nom, 'Scène'));
     }
 
     // Sélecteur stable d'une commande du panneau : sa tuile, puis la pièce, la scène ou le rond qu'elle porte.
     function cleFocus(element) {
       const tuile = element.closest('[data-tuile]')?.dataset.tuile;
       if (!tuile || !/^[a-z]+$/.test(tuile)) return null;
-      const interne = [['piece', element.dataset.piece], ['scene', element.dataset.scene], ['rond', element.dataset.rond], ['tete', element.dataset.tete]].find(([, v]) => v);
+      const interne = [['piece', element.dataset.piece], ['rond', element.dataset.rond], ['tete', element.dataset.tete]].find(([, v]) => v);
       return `[data-tuile="${tuile}"]` + (interne ? ` [data-${interne[0]}="${CSS.escape(interne[1])}"]` : '');
     }
 
     // Lecture en cours : affichage seul, sans bouton (décision du propriétaire).
-    function tuileLecture() {
+    function tuileLecture(taille) {
       const indispo = etat.plex === null && (etat.appletv === null || !moduleDisponible('appletv'));
       const l = resumeLecture(etat.plex, etat.appletv);
       const attente = etat.plex === undefined ? 'Chargement…' : indispo && l.etat === 'aucune' ? 'Indisponible' : null;
       const libelle = attente ?? (l.etat === 'aucune' ? 'Rien en lecture' : l.etat === 'pause' ? 'En pause' : 'Lecture');
-      const section = el('section', { classe: 'cc-tuile cc-2x2 cc-lecture', 'data-tuile': 'lecture', 'data-etat': attente ? 'attente' : l.etat,
+      const section = el('section', { classe: `cc-tuile cc-${taille} cc-lecture`, 'data-tuile': 'lecture', 'data-etat': attente ? 'attente' : l.etat,
         'aria-label': l.etat === 'aucune' || attente ? `Lecture en cours : ${libelle.toLowerCase()}`
           : `Lecture en cours : ${l.titre}${l.sousTitre ? ', ' + l.sousTitre : ''}, sur ${l.source}, ${libelle.toLowerCase()}${l.progression === null ? '' : ', ' + l.progression + ' %'}` });
       if (l.etat === 'aucune' || attente) {
@@ -450,48 +409,68 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       const i = etat.atelier === undefined ? { nom: 'Imprimante 3D', statut: 'Chargement…', enCours: false, progression: null, restant: '' } : resumeImpression(etat.atelier);
       const detail = i.enCours && i.progression !== null ? `${i.progression} %${i.restant ? ' · reste ' + i.restant : ''}` : i.statut;
       return el('button', { type: 'button', classe: `cc-tuile cc-${taille} cc-imprimante`, 'data-tuile': 'imprimante', 'data-etat': i.enCours ? 'en-cours' : 'repos',
-        'aria-label': `${i.nom}, ${i.statut.toLowerCase()}${i.enCours && i.progression !== null ? `, ${i.progression} %` : ''}${i.restant ? ', reste ' + i.restant : ''}. Lecture seule. Ouvrir l’Atelier 3D`,
+        'aria-label': `${i.nom}, ${i.statut.toLowerCase()}${i.enCours && i.progression !== null ? `, ${i.progression} %` : ''}${i.restant ? ', reste ' + i.restant : ''}. Ouvrir l’Atelier 3D`,
         onclick: () => { fermer(); ouvrirApp('atelier3d')(); } },
       el('span', { classe: 'cc-pastille' }, icone('imprimante')),
       el('span', { classe: 'cc-textes' }, el('strong', { texte: i.nom }), el('small', { texte: detail }),
-        i.progression === null ? null : el('progress', { classe: 'cc-progression', max: '100', value: String(i.progression), 'aria-hidden': 'true' })),
-      el('span', { classe: 'cc-lecture-seule', 'aria-hidden': 'true', texte: 'Lecture seule' }));
+        i.progression === null ? null : el('progress', { classe: 'cc-progression', max: '100', value: String(i.progression), 'aria-hidden': 'true' })));
+    }
+
+    // Tuiles réellement présentes (Verrouiller et Ne pas déranger peuvent manquer).
+    const presentes = () => {
+      const lecture = resumeLecture(etat.plex, etat.appletv).etat !== 'aucune';
+      return tuilesActives(moduleDisponible, { lecture }).filter(({ cle }) => (cle !== 'verrou' || verrouiller) && (cle !== 'silence' || etatSilence(lireDisposition())));
+    };
+    const large = () => matchMedia('(pointer: coarse) and (min-width: 1100px)').matches;
+    const grilleParDefaut = () => grilleCentre(presentes(), large());
+    // Disposition de cet appareil si elle existe, sinon la grille par défaut équilibrée sans trou.
+    function grilleAffichee() {
+      const enregistree = chargerDispositionCentre();
+      return enregistree ? grilleCentre(appliquerDispositionCentre(enregistree, presentes()), large(), { equilibrer: false }) : grilleParDefaut();
+    }
+
+    function rendreTuile({ cle, taille, ronds }) {
+      const d = lireDisposition();
+      if (cle === 'reseau') return tuileReseau(ronds);
+      if (cle === 'maison') return tuileMaison();
+      if (cle === 'soiree') return tuileScene('soiree', 'Soirée', 'scene', taille);
+      if (cle === 'eteindre') return tuileScene('eteindre', 'Tout éteindre', 'eteindre', taille);
+      if (cle === 'lecture') return tuileLecture(taille);
+      if (cle === 'imprimante') return tuileImprimante(taille);
+      if (cle === 'theme') {
+        const sombre = sombreAffiche();
+        const auto = !['clair', 'sombre'].includes(d?.reglages?.apparence);
+        return tuileBascule({ cle, taille, titre: 'Thème', dessin: 'theme', actif: sombre,
+          sousTitre: (sombre ? 'Sombre' : 'Clair') + (auto ? ' · auto' : ''),
+          etiquette: `Thème ${sombre ? 'sombre' : 'clair'}${auto ? ', automatique' : ''}. Passer en ${sombre ? 'clair' : 'sombre'}`,
+          action: () => ecrireReglages((r) => ({ ...r, apparence: basculeTheme(r.apparence, sombreAffiche()) }), 'le thème') });
+      }
+      if (cle === 'silence') {
+        const s = etatSilence(d);
+        if (!s) return null;
+        return tuileBascule({ cle, taille, titre: 'Ne pas déranger', dessin: 'lune', actif: s.actif,
+          sousTitre: s.actif ? (s.enCours ? 'Jusqu’à ' + s.fin : 'Programmé ' + s.debut + ' – ' + s.fin) : 'Désactivé',
+          action: () => ecrireReglages((r) => {
+            const silence = r?.alertesPortail?.silence;
+            if (!silence) throw new Error('lecture');
+            return { ...r, alertesPortail: { ...r.alertesPortail, silence: { ...silence, actif: !silence.actif } } };
+          }, '« Ne pas déranger »') });
+      }
+      // Verrouiller : le panneau se ferme d'abord, puis l'écran verrouillé recouvre tout le portail.
+      if (cle === 'verrou') return verrouiller ? tuileLien({ cle, taille, titre: 'Verrouiller', sousTitre: 'Le portail', dessin: 'cadenas',
+        etiquette: 'Verrouiller le portail', action: verrouiller }) : null;
+      // Télécommande : la feuille vérifie elle-même la session ; le serveur contrôle chaque commande.
+      if (cle === 'telecommande') return tuileLien({ cle, taille, titre: 'Apple TV', sousTitre: 'Ouvrir', dessin: 'telecommande',
+        etiquette: 'Ouvrir la télécommande Apple TV', action: () => ouvrirTelecommande('appletv') });
+      return tuileLien({ cle, taille, titre: 'Réglages', sousTitre: 'Ouvrir', dessin: 'reglage', etiquette: 'Ouvrir Réglages', action: ouvrirReglages });
     }
 
     function dessiner() {
       if (!instance.isConnected) return;
-      const d = lireDisposition();
-      const tuiles = tuilesActives(moduleDisponible).map(({ cle, taille, ronds }) => {
-        if (cle === 'reseau') return tuileReseau(ronds);
-        if (cle === 'maison') return tuileMaison();
-        if (cle === 'intensite') return tuileIntensite();
-        if (cle === 'scenes') return tuileScenes();
-        if (cle === 'lecture') return tuileLecture();
-        if (cle === 'imprimante') return tuileImprimante(taille);
-        if (cle === 'theme') {
-          const sombre = sombreAffiche();
-          const auto = !['clair', 'sombre'].includes(d?.reglages?.apparence);
-          return tuileBascule({ cle, taille, titre: 'Thème', dessin: 'theme', actif: sombre,
-            sousTitre: (sombre ? 'Sombre' : 'Clair') + (auto ? ' · auto' : ''),
-            etiquette: `Thème ${sombre ? 'sombre' : 'clair'}${auto ? ', automatique' : ''}. Passer en ${sombre ? 'clair' : 'sombre'}`,
-            action: () => ecrireReglages((r) => ({ ...r, apparence: basculeTheme(r.apparence, sombreAffiche()) }), 'le thème') });
-        }
-        if (cle === 'silence') {
-          const s = etatSilence(d);
-          if (!s) return null;
-          return tuileBascule({ cle, taille, titre: 'Ne pas déranger', dessin: 'lune', actif: s.actif,
-            sousTitre: s.actif ? (s.enCours ? 'Jusqu’à ' + s.fin : 'Programmé ' + s.debut + ' – ' + s.fin) : 'Désactivé',
-            action: () => ecrireReglages((r) => {
-              const silence = r?.alertesPortail?.silence;
-              if (!silence) throw new Error('lecture');
-              return { ...r, alertesPortail: { ...r.alertesPortail, silence: { ...silence, actif: !silence.actif } } };
-            }, '« Ne pas déranger »') });
-        }
-        // Verrouiller : le panneau se ferme d'abord, puis l'écran verrouillé recouvre tout le portail.
-        if (cle === 'verrou') return verrouiller ? tuileLien({ cle, taille, titre: 'Verrouiller', sousTitre: 'Le portail', dessin: 'cadenas',
-          etiquette: 'Verrouiller le portail', action: verrouiller }) : null;
-        return tuileLien({ cle, taille, titre: 'Réglages', sousTitre: 'Ouvrir', dessin: 'reglage', etiquette: 'Ouvrir Réglages', action: ouvrirReglages });
-      });
+      if (edition?.active()) { edition.dessiner(); return; }
+      const grille = grilleAffichee();
+      zone.dataset.colonnes = String(grille.colonnes);
+      const tuiles = grille.tuiles.map(rendreTuile);
       // Un redessin remplace les tuiles : la commande qui avait le focus (clavier, VoiceOver) le retrouve ensuite.
       const actif = zone.contains(document.activeElement) ? document.activeElement : null;
       const retrouver = actif && cleFocus(actif);
@@ -535,6 +514,12 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       if (libre()) dessiner();
     }
 
+    edition = installerEdition({ instance, panneau, zone, rendre: rendreTuile, disponibles: presentes, affichees: () => grilleAffichee().tuiles,
+      defaut: () => grilleParDefaut().tuiles, colonnes: () => Number(zone.dataset.colonnes) || 4, pictogramme: (cle) => icone(PICTOS[cle]),
+      enregistrer: (liste) => { if (!enregistrerDispositionCentre(liste)) message('Disposition non enregistrée : le stockage du navigateur est indisponible.'); },
+      apres: dessiner });
+    panneau.prepend(edition.barre);
+    instance.append(edition.feuille);
     instance.addEventListener('cc-redessiner', () => { if (libre()) dessiner(); });
     document.body.append(instance);
     bouton.setAttribute('aria-expanded', 'true');

@@ -132,7 +132,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         ['Disque température', true, '24 h', false],
         ['CPU', true, null, false],
         ['RAM', true, null, false],
-        ['DOCKER', true, null, false],
+        ['Docker', true, null, false],
         ['LAN', true, null, false],
       ]);
       await evaluer(`(async () => {
@@ -153,7 +153,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         carte.style.cssText = 'width:132px;height:172px;position:fixed;left:0;top:0';
         document.querySelector('#temoin').append(carte);
       })()`);
-      await attendre(`document.querySelector('#titre-docker-hote h3 > span')?.textContent === 'DOCKER · Orion'`);
+      await attendre(`document.querySelector('#titre-docker-hote h3 > span')?.textContent === 'Docker · Orion'`);
       await evaluer(`document.querySelector('#titre-docker-hote')?.remove()`);
       assert.equal(await evaluer(`(async () => {
         const { fabriquerWidget } = await import('/app/widgets.js');
@@ -325,13 +325,24 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
           })()`);
           if (!appsSansRubriques) anomalies.push('Apps : recherche et liste de gestion simples');
           await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
+          // Refonte du 8/12/2026 : Conteneurs n’a plus d’index A-Z ; recherche et filtre en tête, aucun appareil.
           await evaluer("fenetreTemoin.ouvrir('conteneurs')");
-          await attendre('!!document.querySelector("#reglages[open] .ios-index button")');
+          await attendre('!!document.querySelector("#reglages[open] .reg-conteneurs")');
+          const conteneursSimples = await evaluer(`(() => {
+            const zone = document.querySelector('.ios-detail-contenu');
+            return !!zone.querySelector('.reg-outils input[type=search]') && !!zone.querySelector('.reg-filtre') && !zone.querySelector('.ios-index');
+          })()`);
+          if (!conteneursSimples) anomalies.push('conteneurs : recherche et filtre en tête, sans index');
+          if (await evaluer("document.querySelector('.ios-detail-contenu').textContent.includes('Nouvel appareil détecté')")) anomalies.push('Appareil détecté dans Conteneurs');
+          await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
+          // Appareils et services garde la liste alphabétique et son index.
+          await evaluer("fenetreTemoin.ouvrir('appareils')");
+          await attendre("!!document.querySelector('#reglages[open] .ios-index button') && document.querySelector('.ios-detail-contenu').textContent.includes('Nouvel appareil détecté')");
           const pb = await evaluer(`(() => {
             const zone=document.querySelector('.ios-detail-contenu'),index=zone.querySelector('.ios-index');
-            const champ=zone.querySelector(':scope > :first-child input[type=search]'), actif=index.querySelector('button'), vide=index.querySelector('span');
+            const outils=zone.querySelector('.reg-outils'),champ=outils?.querySelector('input[type=search]'), actif=index.querySelector('button'), vide=index.querySelector('span');
             const erreurs=[];
-            if(!champ || document.querySelector('.ios-onglets-ac')) erreurs.push('Recherche en tête');
+            if(!champ || document.querySelector('.ios-onglets-ac') || !(outils.compareDocumentPosition(index)&Node.DOCUMENT_POSITION_FOLLOWING)) erreurs.push('Recherche en tête');
             if(getComputedStyle(index).overflowY==='auto' || getComputedStyle(index).overflowY==='scroll') erreurs.push('Double défilement');
             if(getComputedStyle(zone).scrollbarWidth!=='thin') erreurs.push('Barre épaisse');
             const limite=zone.getBoundingClientRect().left+zone.clientLeft+zone.clientWidth;
@@ -343,11 +354,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
             if(dernier && document.activeElement.id!==dernier.getAttribute('aria-controls')) erreurs.push('Saut à la lettre');
             return erreurs;
           })()`);
-          anomalies.push(...pb.map(v=>'conteneurs : '+v));
-          if (await evaluer("document.querySelector('.ios-detail-contenu').textContent.includes('Nouvel appareil détecté')")) anomalies.push('Appareil détecté dans Conteneurs');
-          await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
-          await evaluer("fenetreTemoin.ouvrir('appareils')");
-          await attendre("!!document.querySelector('#reglages[open]') && document.querySelector('.ios-detail-contenu').textContent.includes('Nouvel appareil détecté')");
+          anomalies.push(...pb.map(v=>'appareils : '+v));
           await evaluer('fenetreTemoin.fermer(false,{immediat:true})');
           await evaluer("fenetreTemoin.ouvrir('langue')");
           await attendre(`!!document.querySelector('#reglages[open] button[aria-label="Fuseau horaire : Europe/Paris"]')`);

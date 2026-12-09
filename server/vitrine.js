@@ -90,6 +90,20 @@ export function creerCacheVitrine({ delai = 15_000, horloge = Date.now } = {}) {
   };
 }
 
+// Routes publiques des widgets. Baies de disques (Serveur, Synology) : les pastilles d'état seulement, avec ou sans session. Le modèle et la température
+// de chaque disque restent sur la route privée, qui exige une vraie session.
+const ETATS_BAIE = new Set(['ok', 'attention', 'erreur', 'vide']);
+export function projeterWidgetPublic(nom, source, donnees) {
+  if (nom !== 'disques') return donnees;
+  const baies = Array.isArray(donnees?.baies) ? donnees.baies.slice(0, 32) : [];
+  return {
+    demo: donnees?.demo === true,
+    nom: source === 'synology' ? 'Synology' : 'Serveur',
+    baies: baies.flatMap((baie) => Number.isSafeInteger(baie?.numero) && baie.numero > 0
+      ? [{ numero: baie.numero, etat: ETATS_BAIE.has(baie.etat) ? baie.etat : 'inconnu' }] : []),
+  };
+}
+
 export function libelleVitrine(type) { return LIBELLES[type] ?? 'Données'; }
 
 // Seules les mesures numériques et les états connus survivent à la copie vitrine.
@@ -151,4 +165,35 @@ export function presenterVitrine(widget, donnees) {
     return Number.isFinite(point?.valeur) ? point.valeur : null;
   }).filter(Number.isFinite);
   return { lignes, ...(points.length >= 2 ? { points } : {}) };
+}
+
+// Widgets publics alimentés par une source configurée dans le coffre (#802).
+// En rôle `tout`, les accès Plex, Kavita, Tautulli, Sonarr et Radarr vivent dans le coffre : un visiteur
+// n'en lit les données (déjà réduites aux champs publics) que pour une source dont le widget est posé sur
+// une page publique. Sinon, il garde le lecteur du conteneur et sa démonstration.
+const WIDGET_PAR_SOURCE = Object.freeze({ recents: 'media-recents', livres: 'media-livres', sorties: 'sorties',
+  lecture: 'lecture', classement: 'media-classement', historique: 'media-historique' });
+
+export function creerSourcesVisiteur({ lireDisposition, projeter, medias, mediasCoffre, sources, sourcesCoffre }) {
+  const types = new WeakMap();
+  const publiee = (source) => {
+    if (!mediasCoffre || !Object.hasOwn(WIDGET_PAR_SOURCE, source)) return false;
+    const disposition = lireDisposition();
+    if (!types.has(disposition)) types.set(disposition, new Set(Object.values(projeter(disposition).widgets).map(w => w?.type)));
+    return types.get(disposition).has(WIDGET_PAR_SOURCE[source]);
+  };
+  return {
+    medias: (sorte) => publiee(sorte) ? mediasCoffre() : medias,
+    widgets: (nom) => publiee(nom) ? sourcesCoffre : sources,
+    // Une affiche du coffre n'est servie que si elle figure dans une liste publiée (identifiant opaque, jamais d'URL).
+    // Chaque source n'est cherchée que chez son lecteur : pas de double relecture du même service.
+    async image(id) {
+      const [coffre, conteneur] = ['recents', 'livres'].reduce(([c, e], s) => publiee(s) ? [[...c, s], e] : [c, [...e, s]], [[], []]);
+      const lectures = ['lecture', 'classement'].filter(publiee).length;
+      return (coffre.length ? await mediasCoffre().image(id, coffre) : null)
+        ?? (conteneur.length ? await medias.image(id, conteneur) : null)
+        ?? (lectures ? await sourcesCoffre.image(id) : null)
+        ?? (lectures < 2 ? await sources.image(id) : null);
+    },
+  };
 }

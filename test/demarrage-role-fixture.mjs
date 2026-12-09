@@ -91,11 +91,9 @@ async function recetterPublic(serveur, appels, lecturesSecrets) {
   assert.equal(ecriture.headers.get('allow'), 'GET, HEAD');
   await ecriture.body.cancel();
   const avantSynology = { scripts: [...scripts].sort(), appels: [...appels], lecturesSecrets: [...lecturesSecrets] };
+  // Route publique : pastilles d'état seulement, ni modèle ni température (#828).
   const attendu = { demo: false, nom: 'Synology', baies: [
-    { numero: 1, etat: 'ok', nom: 'Disque fictif', temperature: 36 },
-    { numero: 2, etat: 'attention', nom: null, temperature: 41 },
-    { numero: 3, etat: 'ok', nom: null, temperature: 32 },
-    { numero: 4, etat: 'ok', nom: null, temperature: 34 },
+    { numero: 1, etat: 'ok' }, { numero: 2, etat: 'attention' }, { numero: 3, etat: 'ok' }, { numero: 4, etat: 'ok' },
   ] };
   for (let lecture = 0; lecture < 2; lecture++) {
     const baies = await lire(cheminBaies);

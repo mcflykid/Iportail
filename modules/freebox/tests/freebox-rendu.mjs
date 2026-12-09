@@ -17,7 +17,7 @@ const resume = {
   demo: false, nom: 'Freebox Delta', etatConnexion: 'En ligne', mesures: [
     { libelle: 'Débit ↓', valeur: 2500000 }, { libelle: 'Débit ↑', valeur: 130000 },
   ], systeme: { modele: 'Freebox Delta', firmware: '4.9.2', duree: 90000 },
-  fibre: { etat: 'Connectée' },
+  fibre: { signal: true },
   bornes: [
     { numero: 1, bande: '2,4', total: 1, canal: 6, secondaire: 0, largeur: 20, occupation: 0, etat: 'Active', normes: '802.11n',
       stations: [{ nom: '<img src=x onerror=alert(1)>', signal: -42, descendant: 520, montant: 110 }] },
@@ -34,7 +34,7 @@ const resume = {
 const details = {
   appels: Array.from({ length: 53 }, (_, i) => ({ type: 'Manqué', nom: i === 52 ? 'Dernier appel' : 'Contact fictif', numero: '•••• 42', date: 1800000000 })),
   dhcp: { actif: true, debut: '192.0.2.10', fin: '192.0.2.200', baux: [
-    { ip: '192.0.2.42', nom: 'Terminal Ambre', type: 'Ordinateur', fixe: false, restant: 7200,
+    { ip: '192.0.2.42', nom: 'Terminal Ambre', type: 'laptop', fixe: false, restant: 7200,
       attribution: 1_800_000_000, actualisation: 1_800_000_360 },
     { ip: '192.0.2.43', nom: 'Terminal Indigo', fixe: true },
   ], reservations: [{ ip: '192.0.2.71', nom: 'Terminal Saphir', fixe: true }] },
@@ -51,6 +51,8 @@ const details = {
 const reponses = {
   '/admin/api/prive/serveur/freebox': { ...resume, complements: { ports: resume.ports } },
   '/admin/api/prive/freebox/details': details,
+  '/admin/api/prive/service/freebox': { valeurs: [{ libelle: 'Historique des débits', valeur: Array.from({ length: 12 },
+    (_, i) => ({ date: (1_800_000_000 + i * 300) * 1000, valeurs: [90000 + i * 1000, 20000] })) }] },
   '/admin/api/prive/freebox/wifi': { cartes: resume.bornes },
   '/admin/api/prive/appareil/freebox': { nom: 'Freebox Delta', etat: 'ok' },   // valeur réelle de la sonde : joignable
   '/admin/api/prive/reseau': { configure: true, appareils: [], compteurs: { enLigne: 0, horsLigne: 0, nouveaux: 0 } },
@@ -58,6 +60,7 @@ const reponses = {
 const fichiers = new Map([
   ['/app/modules/freebox/freebox.js', lire('modules/freebox/portail/freebox.js')],
   ['/app/modules/freebox/autorisation.js', lire('modules/freebox/portail/autorisation.js')],
+  ['/app/modules/freebox/apercu.js', lire('modules/freebox/portail/apercu.js')],
   ['/app/modules/freebox/dhcp.js', lire('modules/freebox/portail/dhcp.js')],
   ['/app/modules/freebox/redirections.js', lire('modules/freebox/portail/redirections.js')],
   ['/app/modules/freebox/freebox.css', lire('modules/freebox/portail/freebox.css')],
@@ -70,6 +73,7 @@ const fichiers = new Map([
   ['/app/modules/freebox/occupation.js', lire('modules/freebox/portail/occupation.js')],
   ['/app/modules/freebox/freebox-resume.js', lire('modules/freebox/portail/freebox-resume.js')],
   ['/app/connexion.js', lire('web/public/connexion.js')],
+  ['/app/memoire-widgets.js', lire('web/public/memoire-widgets.js')],   // importé par connexion.js
   ['/app/contexte-app.js', lire('web/public/contexte-app.js')],
   ['/app/barre-app.js', lire('web/public/barre-app.js')],
 ]);
@@ -151,7 +155,7 @@ const serveur = createServer((req, res) => {
       } else {
         verifie(dialogue.textContent.includes('Freebox Delta'), 'nom du matériel');
         verifie(!dialogue.querySelector('.freebox-autorisation'), 'autorisation masquée quand la Freebox répond');
-        verifie(dialogue.textContent.includes('Connectée'), 'fibre');
+        verifie(dialogue.textContent.includes('Signal présent'), 'fibre');
         verifie(dialogue.querySelector('.freebox-etat')?.textContent === 'Connexion active', 'signature : état de la ligne écrit');
         verifie(dialogue.querySelector('.freebox-signature')?.textContent.includes('2,5 Mo/s'), 'signature : réception');
         const couleurClaire = getComputedStyle(dialogue).backgroundColor;
@@ -161,11 +165,12 @@ const serveur = createServer((req, res) => {
         wiFi.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
         verifie([...ongletsPrincipaux].find((bouton) => bouton.getAttribute('aria-selected') === 'true').textContent === 'Appels', 'navigation principale clavier');
         verifie([...ongletsPrincipaux].every((bouton) => parseFloat(getComputedStyle(bouton).minHeight) >= 44), 'cibles tactiles principales');
-        for (const [onglet, attendu] of [['Réseau', 'En ligne'], ['Wi-Fi', 'Borne 1'], ['Appels', 'Contact fictif'], ['DHCP', '192.0.2.10'], ['Redirections', 'Service de démonstration'], ['Maison', 'Désarmée']]) {
-          [...ongletsPrincipaux].forEach((bouton) => { if (bouton.textContent === onglet) bouton.click(); });
+        // Les anciens noms passent par l’événement d’ouverture ciblée, comme les raccourcis enregistrés.
+        const rubrique = nom => dialogue.dispatchEvent(new CustomEvent('freebox-rubrique', { detail: nom }));
+        for (const [onglet, attendu] of [['Réseau', 'En ligne'], ['Wi-Fi', 'Borne 1'], ['Appels', 'Contact fictif'], ['DHCP', '192.0.2.10'], ['Redirections', 'Service de démonstration'], ['Maison', 'Entrée']]) {
+          rubrique(onglet);
           verifie(dialogue.querySelector('[role=tabpanel]').textContent.includes(attendu), 'onglet ' + onglet);
         }
-        const rubrique = nom => [...ongletsPrincipaux].find(b => b.textContent === nom).click();
         rubrique('DHCP');
         const baux = dialogue.querySelector('.freebox-dhcp');
         const choixBail = baux.querySelector('#freebox-bail-actif');
@@ -203,12 +208,22 @@ const serveur = createServer((req, res) => {
         const wifi = dialogue.querySelector('.freebox-wifi');
         verifie(innerWidth < 760 || wifi.scrollHeight <= wifi.clientHeight + 1, 'Wi-Fi sans défilement en tablette et bureau');
         verifie(!wifi.querySelector('.freebox-pages, .freebox-groupe'), 'Wi-Fi sans pagination');
-        // Sous ses blocs de tête (signature, accès à la carte), l’Aperçu garde au moins une ligne de relevé réellement visible.
+        // L’Aperçu : trois cartes, un détail qui s’ouvre et rend le focus.
         rubrique('Aperçu');
+        dialogue.querySelector('.freebox-retour')?.click();
         await new Promise((ok) => setTimeout(ok, 100));
-        const zoneApercu = dialogue.querySelector('.freebox-tableau'), premiereLigne = zoneApercu.querySelector('tbody tr');
-        verifie(premiereLigne && zoneApercu.clientHeight >= zoneApercu.querySelector('thead').offsetHeight + premiereLigne.offsetHeight,
-          'Aperçu : au moins une ligne de relevé visible (zone ' + zoneApercu.clientHeight + ' px)');
+        const apercu = dialogue.querySelector('.freebox-apercu');
+        verifie(apercu?.textContent.includes('Réseau avancé') && apercu.textContent.includes('Désarmée'), 'cartes de l’Aperçu');
+        verifie(apercu.querySelectorAll('.freebox-signature [role=img] path').length === 2, 'courbe des débits');
+        verifie(innerWidth < 760 || apercu.scrollHeight <= apercu.clientHeight + 1, 'Aperçu sans défilement en tablette et bureau');
+        apercu.querySelector('[data-ouvrir="Détails"]').click();
+        verifie(dialogue.querySelector('.freebox-tableau').textContent.includes('Micrologiciel') &&
+          document.activeElement.matches('.freebox-retour'), 'détails de la box');
+        document.activeElement.click();
+        verifie(document.activeElement?.dataset.ouvrir === 'Détails', 'retour de focus sur la carte');
+        dialogue.querySelector('[data-ouvrir="Détails"]').click();
+        ongletsPrincipaux[0].click();
+        verifie(dialogue.querySelector('.freebox-apercu'), 'toucher l’onglet Aperçu referme le détail');
         rubrique('Appels');
         const zone = dialogue.querySelector('.freebox-tableau');
         const suivant = dialogue.querySelector('[aria-label="Page suivante"]');
@@ -224,11 +239,9 @@ const serveur = createServer((req, res) => {
         const limitesNavigation = navigation.getBoundingClientRect();
         const actif = navigation.querySelector('[aria-selected=true]').getBoundingClientRect();
         verifie(actif.left >= limitesNavigation.left - 1 && actif.right <= limitesNavigation.right + 1, 'rubrique active visible');
-        const barreSousVues = dialogue.querySelector('.freebox-barre-sous-vues');
-        if (barreSousVues) verifie(barreSousVues.scrollWidth <= barreSousVues.clientWidth + 1, 'sous-vues sans débordement');
+        verifie(navigation.scrollWidth <= navigation.clientWidth + 1, 'onglets sans débordement');
         const bordDialogue = dialogue.getBoundingClientRect();
         const debordements = [...dialogue.querySelectorAll('button,nav,section,table,span,h2,header')].flatMap(e => {
-          if (e.closest('.freebox-onglets button') && getComputedStyle(navigation).overflowX === 'auto') return [];
           const r = e.getBoundingClientRect();
           return getComputedStyle(e).display !== 'none' && e.getClientRects().length && (r.left < -1 || r.right > innerWidth + 1)
             ? [e.tagName + '.' + String(e.className).replaceAll(' ', '.') + ': ' + Math.round(r.left) + '–' + Math.round(r.right)] : [];

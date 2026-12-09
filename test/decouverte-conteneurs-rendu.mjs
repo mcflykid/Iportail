@@ -62,6 +62,11 @@ try {
           const web = page.locator('[data-destination="docker-detecte-exemple-web"]');
           await web.waitFor();
           assert.equal(await page.locator('[data-destination^="docker-detecte-"]').count(), 3);
+          // Les nouveaux conteneurs passent en tête, avant les conteneurs suivis (#732).
+          assert.ok(await page.evaluate(() => {
+            const nouveau = document.querySelector('[data-destination="docker-detecte-exemple-web"]');
+            return nouveau.closest('.ios-groupe') === document.querySelector('#reglages .reg-conteneurs .ios-groupe');
+          }), 'les nouveaux conteneurs forment le premier groupe de la page');
           // Aucun débordement horizontal, noms longs tronqués.
           const debordement = await page.evaluate(() => {
             const liste = document.querySelector('[data-destination="docker-detecte-exemple-web"]').closest('.ios-liste, .ios-bloc, div');

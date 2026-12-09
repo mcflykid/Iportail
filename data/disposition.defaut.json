@@ -46,6 +46,14 @@
           "lig": 0,
           "w": 1,
           "h": 1
+        },
+        {
+          "type": "systeme",
+          "id": "musique",
+          "col": 7,
+          "lig": 0,
+          "w": 1,
+          "h": 1
         }
       ]
     },

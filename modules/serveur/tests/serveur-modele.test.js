@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { debit, duree, lireServeur, octets, rubriques, sante, tonJauge } from '../portail/serveur-modele.js';
+import { debit, lireServeur, octets, rubriques, sante, tonJauge } from '../portail/serveur-modele.js';
+import { duree } from '../../../web/public/durees.js';
 
 const l = (libelle, valeur, unite, etat) => ({ libelle, valeur, ...(unite ? { unite } : {}), ...(etat ? { etat } : {}) });
 const complet = () => ({ demo: false, nom: 'Serveur', mesures: [l('Processeur', 24, '%'), l('Charge 5m', 0.4), l('RAM', 61, '%'),
@@ -15,7 +16,7 @@ test('Serveur : un relevé complet donne un aperçu sain et toutes les rubriques
   assert.equal(s.cpu, 24);
   assert.equal(s.volumes[0].occupation, 50);
   assert.equal(sante(s).ton, 'ok');
-  assert.deepEqual(rubriques(s).map((r) => r.id), ['apercu', 'systeme', 'stockage', 'reseau', 'materiel']);
+  assert.deepEqual(rubriques(s).map((r) => r.id), ['apercu', 'activite', 'stockage', 'materiel']);
 });
 
 test('Serveur : RAID dégradé, disque et mémoire hors seuil remontent dans l’état, avec la rubrique concernée', () => {
@@ -25,7 +26,7 @@ test('Serveur : RAID dégradé, disque et mémoire hors seuil remontent dans l�
   const e = sante(lireServeur(d));
   assert.equal(e.ton, 'erreur');
   assert.ok(e.causes.some((c) => c.texte === 'RAID dégradé' && c.rubrique === 'stockage'));
-  assert.ok(e.causes.some((c) => /Mémoire/.test(c.texte) && c.rubrique === 'systeme'));
+  assert.ok(e.causes.some((c) => /Mémoire/.test(c.texte) && c.rubrique === 'activite'));
   assert.ok(e.causes.some((c) => /Disque 1/.test(c.texte)));
 });
 
@@ -71,7 +72,7 @@ test('Serveur : une réponse sans aucune mesure exploitable donne « Relevés in
 test('Serveur : deux alertes d’une même rubrique restent distinctes', () => {
   const d = complet();
   d.mesures = d.mesures.map((m) => m.libelle === 'RAM' ? l('RAM', 88, '%') : m.libelle === 'Temp. CPU' ? l('Temp. CPU', 72, '°C', 'attention') : m);
-  const causes = sante(lireServeur(d)).causes.filter((c) => c.rubrique === 'systeme');
+  const causes = sante(lireServeur(d)).causes.filter((c) => ['activite', 'materiel'].includes(c.rubrique));
   assert.equal(causes.length, 2);
   assert.notEqual(causes[0].texte, causes[1].texte);
 });

@@ -32,7 +32,7 @@ async function mondeHttp(t, env = {}) {
     await app.supervision.arreter();
   });
   const { racine, donnees } = await monde(t);
-  app = creerApplication({ dossierDonnees: donnees, env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine, ...env },
+  app = creerApplication({ modulesActifs: ['fichiers'], dossierDonnees: donnees, env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine, ...env },
     sourcesPrivees: { lire: async () => { throw new Error('inattendu'); } }, journal() {} });
   const ecouter = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r('http://127.0.0.1:' + s.address().port)));
   return Promise.all([ecouter(app.admin), ecouter(app.publique)]);

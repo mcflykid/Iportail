@@ -229,6 +229,23 @@ test('le routeur refuse la lecture anonyme et publique et fournit les données p
   const confirmation = JSON.parse(commande.texte);
   assert.equal(confirmation.ok, true);
   assert.ok(confirmation.termineLe > observation);
+  // Refus de la commande : visiteur, absence de session, autre origine, jeton anti-CSRF absent ou faux.
+  const ordre = async (serveur, entetes) => {
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ id: lampe.id, action: 'allumer' }))]), {
+      url: '/admin/api/prive/lumieres/commande', method: 'POST', socket: { remoteAddress: '127.0.0.1' },
+      headers: { host: 'localhost', 'content-type': 'application/json', ...entetes },
+    });
+    const res = { setHeader() {}, writeHead(statut) { Object.assign(this, { statut, headersSent: true }); }, end() {} };
+    await serveur.listeners('request')[0](req, res);
+    return res.statut;
+  };
+  const bonnes = { cookie, origin: 'http://localhost', 'x-csrf': session.csrf ?? app.auth.session({ headers: { cookie } }).csrf };
+  assert.equal(await ordre(app.publique, bonnes), 405);
+  assert.equal(await ordre(app.admin, { origin: bonnes.origin }), 401);
+  assert.equal(await ordre(app.admin, { ...bonnes, origin: 'http://ailleurs.test' }), 403);
+  assert.equal(await ordre(app.admin, { ...bonnes, 'x-csrf': 'faux' }), 403);
+  assert.equal(await ordre(app.admin, { cookie, origin: bonnes.origin }), 403);
+  assert.equal(await ordre(app.admin, bonnes), 200);
 });
 
 test('allumage.json écarte un relevé AiDot devenu périmé pendant la collecte et interrompt le cumul', async (t) => {

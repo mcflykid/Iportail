@@ -113,6 +113,7 @@ try {
           try { await page.screenshot({ path: join(captures, nom + '-' + suffixe + '.png') }); }
           finally { captureEnCours = false; }
         };
+        const presenterCarte = () => page.getByRole('button', { name: 'Carte', exact: true }).click();
         const ouvrirBibliotheque = page.locator('#dock .bibliotheque-bouton');
         const biblio = page.locator('.bibliotheque');
         const raccourciRetire = biblio.locator('[data-systeme="reseau"], [data-biblio-app="reseau"], [data-app-bibliotheque="reseau"]');
@@ -174,6 +175,8 @@ try {
         await capturer('recherche');
         await resultatReseau.click();
         await page.locator('.freebox-fenetre[open]').waitFor();
+        await page.locator('.fbr-carte-liste').waitFor();   // la liste d’abord, la carte à un toucher
+        await presenterCarte();
         await page.locator('.fbr-branche[data-segment="wifi"] .fbr-appareil').first().waitFor();
         assert.equal(await page.locator('#freebox-tab-1').getAttribute('aria-selected'), 'true', 'la rubrique Réseau est sélectionnée');
         await page.evaluate(() => document.querySelector('.freebox-fenetre[open]').close());
@@ -192,13 +195,14 @@ try {
         const tuile = scenario === 'dock' ? page.locator('#dock [data-dock="freebox"]') : page.locator('#pages .page:not(.bibliotheque) [data-systeme="freebox"]');
         await tuile.click();
         await page.locator('.freebox-fenetre[open]').waitFor();
-        await page.locator('.fbr-resume, .freebox-tableau').first().waitFor();
+        await page.locator('.fbr-resume, .freebox-apercu').first().waitFor();
         assert.equal(await page.locator('.fbr').count(), scenario === 'deux' ? 0 : 1, 'rubrique Réseau ouverte seulement pour l’ancien raccourci Réseau');
         if (scenario === 'deux') {
           await page.locator('#freebox-tab-1').click();
           await page.locator('.fbr-resume').waitFor();
         }
         assert.match(await page.locator('.fbr-resume').textContent(), /En ligne.*Hors ligne.*Nouveaux/);
+        await presenterCarte();
         assert.equal(await page.locator('.freebox-reseau-zone').evaluate((n) => n.scrollWidth <= n.clientWidth + 1), true, 'pas de débordement');
         const ethernet = page.locator('.fbr-branche[data-segment="ethernet"]').filter({ hasText: 'Ethernet Freebox' });
         const portAmont = ethernet.locator('[data-noeud="port"]').filter({ has: page.locator('.fbr-port > strong').getByText('Port 2', { exact: true }) });
@@ -241,13 +245,13 @@ try {
           await page.locator('.fbr-hors').count();
           await page.locator('.fbr-retour').click();
           assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ''), /PC portable/, 'le focus revient sur l’appareil hors ligne');
-          // Depuis l’Aperçu : accès repérable à la carte.
+          // Depuis l’Aperçu : la carte « Réseau avancé » mène aux réglages experts.
           await page.locator('#freebox-tab-0').click();
-          await page.locator('.freebox-acces-carte').waitFor();
+          await page.locator('.freebox-apercu').waitFor();
           await capturer('apercu');
-          await page.locator('.freebox-acces-carte').click();
-          await page.locator('.fbr-carte .fbr-branches').waitFor();
-          assert.equal(await page.locator('#freebox-tab-1').getAttribute('aria-selected'), 'true');
+          await page.locator('[data-ouvrir="Avancé"]').click();
+          assert.equal(await page.locator('#freebox-tab-4').getAttribute('aria-selected'), 'true');
+          await capturer('avance');
           // Réglages : plus de rubrique Réseau ; la recherche mène à la carte de Freebox.
           await page.evaluate(() => document.querySelector('.freebox-fenetre[open]').close());
           await page.locator('#dock [data-systeme="reglages"]').click();
@@ -258,13 +262,33 @@ try {
           await page.locator('#ios-groupes [data-destination="freebox-reseau"]').click();
           await page.locator('.freebox-fenetre[open] .fbr-carte').waitFor();
           assert.equal(await page.locator('#freebox-tab-1').getAttribute('aria-selected'), 'true');
+          // Le premier relevé sert de référence (#806) : rien n’y est « Nouveau ».
+          assert.equal(await page.locator('.fbr-nouveau').count(), 0, 'aucun appareil « Nouveau » à la première observation');
+          assert.match(await page.locator('.fbr-resume').textContent(), /0Nouveaux/);
           // Actions locales : renommer puis marquer comme connu.
           await page.locator('.fbr-appareil', { hasText: 'Synology DS1813+' }).click();
           await page.locator('.fbr-nom input').fill('NAS du salon');
           await page.locator('.fbr-nom button').click();
           await page.getByText('Nom enregistré.').waitFor();
+          // Seul un appareil arrivé ensuite est « Nouveau », et lui seul est à reconnaître.
+          assert.equal(await page.getByRole('button', { name: 'Marquer comme connu' }).count(), 0);
+          await page.locator('.fbr-retour').click();
+          simulation.hotes.push({ ...netgear, id: 'ether-02:00:00:00:00:99', primary_name: 'Appareil de passage', active: true,
+            l2ident: { type: 'mac_address', id: '02:00:00:00:00:99' },
+            l3connectivities: [{ addr: '192.168.99.77', af: 'ipv4', active: true, reachable: true }] });
+          await page.waitForTimeout(31_000);   // l’inventaire garde son relevé 30 secondes
+          await page.getByRole('button', { name: 'Actualiser Freebox', exact: true }).click();
+          const passage = page.locator('.fbr-appareil', { hasText: 'Appareil de passage' }).first();
+          await passage.locator('.fbr-nouveau').waitFor({ state: 'attached' });
+          assert.equal(await page.locator('.fbr-appareil:not(:has-text("Appareil de passage")) .fbr-nouveau').count(), 0, 'les appareils de référence ne deviennent pas « Nouveau »');
+          assert.match(await page.locator('.fbr-resume').textContent(), /1Nouveaux/);
+          await passage.click();
           await page.getByRole('button', { name: 'Marquer comme connu' }).click();
           await page.getByText('Appareil marqué comme connu.').waitFor();
+          await page.locator('.fbr-retour').click();
+          await passage.waitFor({ state: 'attached' });
+          assert.equal(await page.locator('.fbr-nouveau').count(), 0, 'reconnu, il n’est plus « Nouveau »');
+          await passage.click();
           await page.getByRole('button', { name: /Ignorer cet appareil/ }).click();
           await page.getByText('Appareil ignoré.').waitFor();
           // Actualisation et indisponibilité.

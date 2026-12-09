@@ -169,7 +169,7 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
             f = await feuille('');
             assert.ok(!f.ouverte && f.focusBouton, `un geste sur le voile ferme et rend le focus (${cas})`);
           }
-          if (nom === 'reglages') assert.deepEqual(details.map((d) => d.resume), ['Compte Anycubic'], `détails de Réglages (${cas})`);
+          if (nom === 'reglages') assert.deepEqual(details.map((d) => d.resume), ['Compte Anycubic', 'Avancé', 'Journal des commandes'], `détails de Réglages (${cas})`);
           assert.ok(m.affichee, `rubrique affichée (${cas})`);
           assert.ok(m.h <= 1, `aucun débordement horizontal (${cas})`);
           if (format !== 'telephone') assert.ok(m.v <= 1, `aucun défilement vertical, ${m.v} px de trop (${cas})`);

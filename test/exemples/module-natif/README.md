@@ -1,7 +1,7 @@
 # Exemple de module natif privé
 
 Cet inventaire affiche deux matériaux fictifs et leurs quantités. Le dossier est prévu
-pour le registre iPortail **0.2.17** de la PR [#88](https://github.com/mcflykid/Iportail/pull/88)
+pour le registre Iportail **0.2.17** de la PR [#88](https://github.com/mcflykid/Iportail/pull/88)
 (`4215570`). Le contrat de [#86](https://github.com/mcflykid/Iportail/issues/86)
 déclare séparément la portée du module et l’exigence d’une session réelle.
 
@@ -86,11 +86,11 @@ l’image standard.
 
 Le rapport comparatif sur douze dépôts présente Stackyard, qui garde manifeste,
 vues et démo près du widget et vérifie leurs liens dans ses tests. L’exemple
-iPortail reprend cette proximité sous les conventions de son propre registre.
+Iportail reprend cette proximité sous les conventions de son propre registre.
 [Tests de manifestes Stackyard](https://github.com/SandObserver/Stackyard/blob/48a0370e306de0749430b07f7766709119d2d051/api/test/widget-manifests.test.js)
 
 L’étude CasaOS documente la séparation entre identité de catalogue,
 présentation et recette de déploiement. Ici, le manifeste natif porte seulement
-l’identité, le libellé et les règles de visibilité reconnues par iPortail.
+l’identité, le libellé et les règles de visibilité reconnues par Iportail.
 La route, le rendu et les données restent dans les fichiers du module.
 [Spécification des sorties CasaOS AppStore v2](https://github.com/IceWhaleTech/CasaOS-AppStore/blob/07178f6d2c2797bd93e4260ba72f3ee972b1041e/docs/specs/build-output.md)

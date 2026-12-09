@@ -66,7 +66,7 @@ const serveur = createServer((req, res) => {
   }
   if (url.pathname === '/app/region.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
-    return res.end(`export const jourCivil=d=>new Intl.DateTimeFormat('fr-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);export const localeReglages=()=> 'fr-FR';export const ordreSemaine=a=>a;export const rangDansSemaine=n=>(n+6)%7`);
+    return res.end(`export const jourCivil=d=>new Intl.DateTimeFormat('fr-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);export const localeReglages=()=> 'fr-FR';export const ordreSemaine=a=>a;export const rangDansSemaine=n=>(n+6)%7;export const fuseauReglages=()=>'Europe/Paris';export const partiesHeure=d=>({heure:String(d.getUTCHours()+1),minute:String(d.getUTCMinutes())})`);
   }
   if (url.pathname === '/app/barre-app.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
@@ -97,6 +97,13 @@ try {
     await page.goto(`${origine}?theme=${theme}&donnees=${etat}`);
     const fenetre = page.locator('.cal-fenetre');
     await fenetre.waitFor({ state: 'visible' });
+    // La recherche ne recouvre jamais les boutons de vue, même si la police est plus large (Linux).
+    const chevauchement = await fenetre.evaluate((d) => {
+      const r = d.querySelector('.cal-recherche')?.getBoundingClientRect();
+      return r ? [...d.querySelectorAll('.cal-segments button')].map((b) => b.getBoundingClientRect())
+        .filter((b) => b.left < r.right - 0.5 && r.left < b.right - 0.5 && b.top < r.bottom - 0.5 && r.top < b.bottom - 0.5).length : 0;
+    });
+    assert.equal(chevauchement, 0, `${largeur}×${hauteur} : la recherche recouvre des boutons de vue`);
     for (const vue of ['Jour', 'Semaine', 'Mois', 'Année', 'Agenda']) {
       await fenetre.getByRole('button', { name: vue, exact: true }).click();
       await page.waitForTimeout(40);

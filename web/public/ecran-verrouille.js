@@ -60,6 +60,8 @@ export function prochaineSortie(d, aujourdhui) {
 
 const DESSINS = {
   cadenas: ['M5 11h14v9H5z', 'M8 11V8a4 4 0 0 1 8 0v3'],
+  ouvrir: ['M5 11h14v9H5z', 'M8 11V8a4 4 0 0 1 7.5-2'],
+  reglages: ['M4 7h10M18 7h2M4 17h2M10 17h10', 'M16 5v4M8 15v4'],
   meteo: ['M7 18h10a4 4 0 0 0 .5-8A5.5 5.5 0 0 0 7 9.5 4.3 4.3 0 0 0 7 18z'],
   calendrier: ['M4 6h16v14H4z', 'M4 10h16', 'M8 3v4', 'M16 3v4'],
   horloge: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 6v6l4 2'],
@@ -95,18 +97,26 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     const date = el('span', { classe: 'ev-date' });
     const widgetLigne = el('span', { classe: 'ev-inline', hidden: true });
     const widgets = el('ul', { classe: 'ev-widgets', 'aria-label': 'Widgets publics' });
-    const notifs = el('p', { classe: 'ev-notifs', role: 'status', hidden: true });
+    // Pile façon iPadOS, aperçus masqués : seul le nombre est connu ici. La toucher revient à « Ouvrir ».
+    const nombre = el('b');
+    const pile = el('button', { type: 'button', classe: 'ev-pile verre-reflet', onclick: () => ouvrir() },
+      el('span', { classe: 'ev-pastille' }, icone('cloche')),
+      el('span', {}, nombre, el('small', { texte: 'Contenu masqué · ouvrez pour lire' })));
+    const notifs = el('div', { classe: 'ev-notifs', role: 'status', hidden: true }, pile);
     const erreur = el('p', { role: 'alert' });
-    const ouvrirBouton = el('button', { type: 'button', classe: 'ev-ouvrir', texte: 'Ouvrir', onclick: () => ouvrir() });
+    // Les deux boutons ronds des coins, comme la lampe et l'appareil photo d'iPadOS, avec leur nom.
+    const rond = (dessin, texte, action) => el('button', { type: 'button', classe: 'ev-rond', onclick: action },
+      el('span', { classe: 'verre-reflet' }, icone(dessin)), texte);
+    const ouvrirBouton = rond('ouvrir', 'Ouvrir', () => ouvrir());
     const centre = el('div', { classe: 'ev-centre' }, el('p', { classe: 'ev-ligne' }, date, widgetLigne), heure, widgets);
-    const personnaliser = el('button', { type: 'button', classe: 'ev-ouvrir', texte: 'Personnaliser', onclick: () => afficherEdition() });
-    const actions = el('div', { classe: 'ev-actions' }, ouvrirBouton, personnaliser);
-    const zoneOuverture = el('p', { classe: 'ev-aide-toucher', texte: 'Glisser vers le haut ici pour ouvrir' });
+    const personnaliser = rond('reglages', 'Personnaliser', () => afficherEdition());
+    const zoneOuverture = el('p', { classe: 'ev-aide-toucher', texte: 'Glisser vers le haut' });
     const bas = el('div', { classe: 'ev-bas' },
-      zoneOuverture,
-      actions, erreur,
-      el('p', { classe: 'ev-aide-clavier', texte: 'ou appuyez sur Entrée' }),
-      el('span', { classe: 'ev-trait', 'aria-hidden': 'true' }));
+      personnaliser,
+      el('div', { classe: 'ev-aide' }, erreur, zoneOuverture,
+        el('p', { classe: 'ev-aide-clavier', texte: 'ou appuyez sur Entrée' }),
+        el('span', { classe: 'ev-trait', 'aria-hidden': 'true' })),
+      ouvrirBouton);
     const d = el('dialog', { id: 'ecran-verrouille', 'aria-label': 'Portail verrouillé', closedby: 'none' },
       el('p', { classe: 'ev-etat' }, icone('cadenas'), 'Verrouillé'),
       centre, notifs, bas);
@@ -116,7 +126,7 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     });
     d.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab') return;
-      const controles = vue?.edition ? [...vue.edition.querySelectorAll('select, button')] : [ouvrirBouton, personnaliser];
+      const controles = vue?.edition ? [...vue.edition.querySelectorAll('select, button:not([hidden])')] : [...(notifs.hidden ? [] : [pile]), personnaliser, ouvrirBouton];
       const index = controles.indexOf(document.activeElement);
       const suivant = index < 0 ? (e.shiftKey ? controles.length - 1 : 0)
         : (index + (e.shiftKey ? -1 : 1) + controles.length) % controles.length;
@@ -147,7 +157,7 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     // Fond d'écran public de l'accueil (déjà affiché à tous) ; le fond privé n'est jamais repris ici.
     const fond = getComputedStyle(document.getElementById('fond') ?? document.body).backgroundImage;
     if (fond && fond !== 'none') d.style.setProperty('--ev-fond', fond);
-    return { d, heure, date, widgetLigne, widgets, notifs, ouvrirBouton, personnaliser, centre, bas, annulerAppui, erreur };
+    return { d, heure, date, widgetLigne, widgets, notifs, nombre, ouvrirBouton, personnaliser, centre, bas, annulerAppui, erreur };
   }
 
   let vue = null;
@@ -168,13 +178,15 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
     if (!r.ok || !Number.isSafeInteger(r.donnees?.nonLues)) return;
     const total = Math.max(0, r.donnees.nonLues);
     vue.notifs.hidden = !total;
-    vue.notifs.replaceChildren(icone('cloche'), `${total} notification${total > 1 ? 's' : ''}`);
-    vue.notifs.setAttribute('aria-label', `${total} notification${total > 1 ? 's' : ''}, contenu masqué tant que le portail est verrouillé`);
+    vue.notifs.classList.toggle('ev-plusieurs', total > 1);
+    const libelle = `${total} notification${total > 1 ? 's' : ''}`;
+    if (vue.nombre.textContent !== libelle) vue.nombre.textContent = libelle;   // pas de nouvelle annonce à chaque relevé
   }
 
   function fermerEdition() {
     vue.edition.remove();
     vue.edition = null;
+    vue.d.classList.remove('ev-modification');
     vue.centre.hidden = vue.bas.hidden = false;
     vue.personnaliser.focus();
   }
@@ -182,29 +194,48 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
   function afficherEdition() {
     if (!vue || vue.edition) return;
     const noms = ['Au-dessus de l’heure', 'Emplacement 1', 'Emplacement 2', 'Emplacement 3', 'Emplacement 4'];
-    const champs = noms.map((nom, i) => {
+    // Chaque emplacement se choisit sur place : une liste native, invisible, recouvre sa carte.
+    const cases = noms.map((nom, i) => {
       const options = [el('option', { value: '', texte: 'Aucun' })];
       for (const [id, libelle] of WIDGETS) {
         if (disponible(id) || id === choix[i]) options.push(el('option', { value: id, texte: libelle }));
       }
-      const champ = el('select', {}, options);
+      const champ = el('select', { 'aria-label': nom }, options);
       champ.value = choix[i];
-      return { champ, ligne: el('label', {}, nom, champ) };
+      const apercu = el('span', { classe: 'ev-case-apercu', 'aria-hidden': 'true' });
+      const retirer = i ? el('button', { type: 'button', classe: 'ev-retirer', 'aria-label': `Retirer le widget, ${nom}`, onclick: () => {
+        champ.value = '';
+        peindre();
+        champ.focus();
+      } }, el('span', { texte: '−' })) : null;
+      function peindre() {
+        const id = champ.value;
+        apercu.replaceChildren(...(id ? [icone(id), WIDGETS.get(id)] : ['＋ Ajouter']));
+        if (retirer) retirer.hidden = !id;
+      }
+      champ.addEventListener('change', peindre);
+      peindre();
+      return { champ, boite: el(i ? 'li' : 'span', { classe: 'ev-case' }, apercu, champ, retirer) };
     });
-    const formulaire = el('form', { classe: 'ev-edition', onsubmit: (e) => {
+    const [dessus, ...rangee] = cases;
+    const formulaire = el('form', { classe: 'ev-edition', 'aria-label': 'Widgets publics sur cet appareil', onsubmit: (e) => {
       e.preventDefault();
-      choix = memoriserWidgetsVerrou(undefined, champs.map(({ champ }) => champ.value));
+      choix = memoriserWidgetsVerrou(undefined, cases.map(({ champ }) => champ.value));
       fermerEdition();
       void majWidgets();
     } },
-    el('fieldset', {}, el('legend', { texte: 'Widgets publics sur cet appareil' }), champs.map(({ ligne }) => ligne)),
-    el('div', { classe: 'ev-actions' },
-      el('button', { type: 'button', classe: 'ev-ouvrir', texte: 'Annuler', onclick: fermerEdition }),
-      el('button', { type: 'submit', classe: 'ev-ouvrir', texte: 'Enregistrer' })));
+    el('div', { classe: 'ev-edition-barre' },
+      el('button', { type: 'button', classe: 'ev-ouvrir verre-reflet', texte: 'Annuler', onclick: fermerEdition }),
+      el('button', { type: 'submit', classe: 'ev-ouvrir ev-termine', texte: 'Terminé' })),
+    el('p', { classe: 'ev-ligne' }, el('span', { texte: vue.date.textContent }), dessus.boite),
+    el('p', { classe: 'ev-heure', 'aria-hidden': 'true', texte: vue.heure.textContent }),
+    el('ul', { classe: 'ev-cases' }, rangee.map(({ boite }) => boite)),
+    el('p', { classe: 'ev-astuce', texte: 'Touchez un emplacement pour choisir son widget. Widgets publics uniquement, sur cet appareil.' }));
     vue.edition = formulaire;
     vue.centre.hidden = vue.bas.hidden = true;
+    vue.d.classList.add('ev-modification');
     vue.centre.after(formulaire);
-    champs[0].champ.focus();
+    cases[0].champ.focus();
   }
 
   async function majWidgets() {
@@ -235,13 +266,13 @@ export function installerEcranVerrouille({ deverrouiller, expirer, moduleDisponi
       icone(ligne), el('span', { classe: ligne === 'horloge' ? 'ev-widget-heure' : null, texte: resumeLigne,
         title: ligne === 'calendrier' || ligne === 'actualites' ? resumeLigne : null }),
     ] : []));
-    vue.widgets.replaceChildren(...cartes.map((id) => {
-      if (!donnees[id]) return el('li', { classe: 'ev-widget ev-widget-vide', 'aria-hidden': 'true' });
-      return el('li', { classe: 'ev-widget', 'aria-label': WIDGETS.get(id) },
+    // Seuls les widgets remplis occupent une place : la rangée reste centrée sous l'heure.
+    vue.widgets.replaceChildren(...cartes.filter((id) => donnees[id]).map((id) => {
+      return el('li', { classe: 'ev-widget verre-reflet', 'aria-label': WIDGETS.get(id) },
         el('span', { classe: id === 'actualites' ? 'ev-widget-titre ev-widget-libelle' : 'ev-widget-titre' }, contenu(id)),
         el('small', { texte: donnees[id][1], title: donnees[id][1] }));
     }));
-    vue.widgets.hidden = !cartes.some((id) => donnees[id]);
+    vue.widgets.hidden = !vue.widgets.childElementCount;
   }
 
   function fermerVue() {

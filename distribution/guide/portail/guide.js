@@ -1,4 +1,4 @@
-// Guide iPortail : app officielle optionnelle, autonome (aucune route serveur ni donnée enregistrée).
+// Guide Iportail : app officielle optionnelle, autonome (aucune route serveur ni donnée enregistrée).
 import { el } from '/app/dom.js';
 import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
 
@@ -7,7 +7,7 @@ export const RUBRIQUES = [
   { id: 'catalogue', titre: 'Le catalogue d’apps', points: [
     'Ouvrez l’App Store depuis l’accueil ou la bibliothèque d’apps (ou depuis Réglages, puis Apps) : il présente Découvrir, Catégories, Recherche, Installées et Nouveautés.',
     'Une app peut être disponible, installée et active, installée et désactivée, ou indisponible avec son motif.',
-    'Installer ajoute une app proposée avec iPortail ; Activer et Désactiver changent sa disponibilité ; Ouvrir la lance. Désinstaller retire une app optionnelle en conservant ses données.',
+    'Installer ajoute une app proposée avec Iportail ; Activer et Désactiver changent sa disponibilité ; Ouvrir la lance. Désinstaller retire une app optionnelle en conservant ses données.',
   ] },
   { id: 'desactiver', titre: 'Désactiver sans rien perdre', points: [
     'Une app désactivée disparaît de la recherche, de l’accueil et de la bibliothèque, mais ses réglages et ses données restent en place.',
@@ -19,7 +19,7 @@ export const RUBRIQUES = [
     'Une app absente ou désactivée garde sa place enregistrée et la retrouve quand elle revient.',
   ] },
   { id: 'navigation', titre: 'Navigation', points: [
-    'Le bouton Retour revient à l’écran précédent ; la barre Accueil en bas ramène à l’accueil d’iPortail.',
+    'Le bouton Retour revient à l’écran précédent ; la barre Accueil en bas ramène à l’accueil d’Iportail.',
     'Au clavier, Tab parcourt les commandes, Entrée ou Espace les active et Échap ferme une fenêtre.',
   ] },
 ];
@@ -38,10 +38,10 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     ...RUBRIQUES.map((r) => el('section', { classe: 'guide-rubrique', 'aria-labelledby': 'guide-' + r.id },
       el('h2', { id: 'guide-' + r.id, texte: r.titre }),
       el('ul', {}, ...r.points.map((p) => el('li', { texte: p }))))));
-  const dialogue = el('dialog', { classe: 'app-source-fenetre', 'data-app-guide': '', 'aria-label': 'Guide iPortail' },
-    el('header', { classe: 'app-source-barre' }, el('h1', { texte: 'Guide iPortail' })), contenu);
+  const dialogue = el('dialog', { classe: 'app-source-fenetre', 'data-app-guide': '', 'aria-label': 'Guide Iportail' },
+    el('header', { classe: 'app-source-barre' }, el('h1', { texte: 'Guide Iportail' })), contenu);
   document.body.append(dialogue);
-  equiperFenetre(dialogue, dialogue.querySelector('.app-source-barre'), { id: 'guide', titre: 'Guide iPortail', systeme: 'guide', source, autorise });
+  equiperFenetre(dialogue, dialogue.querySelector('.app-source-barre'), { id: 'guide', titre: 'Guide Iportail', systeme: 'guide', source, autorise });
   dialogue.addEventListener('close', () => dialogue.remove(), { once: true });
   return dialogue;
 }

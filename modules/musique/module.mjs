@@ -1,33 +1,28 @@
 // App Musique (#704) : lecture de la bibliothèque musicale Plex.
 //
-// Routes privées (/admin/api/prive/musique/…) : le routeur des modules impose une vraie session, l’origine exacte et le
-// jeton CSRF des écritures. Lecture (GET, HEAD) de toutes les bibliothèques musicales, et un seul réglage en écriture
-// (PUT reglages) : l’écoute publique et les bibliothèques qu’elle peut lire.
+// Routes privées (/admin/api/prive/musique/…) : vraie session exigée par le routeur des modules. Lecture seule (GET, HEAD)
+// de toutes les bibliothèques musicales ; aucune écriture.
 //
-// Routes publiques (/api/musique/…) : écoute sans connexion, décidée par le propriétaire et DÉSACTIVÉE par défaut.
-// Tant que le réglage est désactivé, ou qu’aucune bibliothèque n’est choisie, elles répondent 404 sans contacter Plex.
-// Lecture seule, identifiants opaques signés, bibliothèques choisies seulement, débit limité par adresse, flux
+// Routes publiques (/api/musique/…) : écoute sans connexion, toujours permise (décision du propriétaire, 8 décembre 2026 :
+// plus de réglage pour l’activer). Tant que Plex n’est pas configuré, elles répondent 404 sans rien contacter.
+// Lecture seule, identifiants opaques signés, bibliothèques musicales seulement, débit limité par adresse, flux
 // simultanés plafonnés, flux uniquement par plages de 2 Mio au plus (aucun fichier complet d’un seul tenant).
+// Un ancien fichier DATA_DIR/reglages/modules/musique/reglages.json (réglage retiré) n’est plus lu.
 // Elles n’existent qu’en rôle unique ou privé : le rôle public séparé ne charge jamais ce fichier (AGENTS.md) et
 // n’affiche que la vitrine de l’app.
 //
 // Le jeton Plex ne quitte jamais le serveur (voir plex.mjs).
-import { randomBytes } from 'node:crypto';
-import { lstatSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
-import { cheminsDonnees } from '../../server/chemins-donnees.js';
-import { creerLimiteur, lireJson, repondreErreur, repondreJson, surFermetureReponse } from '../../server/securite.js';
+import { creerLimiteur, repondreErreur, repondreJson, surFermetureReponse } from '../../server/securite.js';
 import { reunirSignaux } from '../../server/sources/annulation.js';
-import { lireSourcePrivee } from '../../server/stockage/reprise-coffre.js';
 import { creerClientPlex, fluxNode, ID } from './plex.mjs';
 
-const PRIVE = /^\/admin\/api\/prive\/musique\/(?:(bibliotheque|reglages)|(artistes|albums)\/(\d{1,12})|images\/(\d{1,12})|titres\/(\d{1,12})\/flux)$/;
-const PUBLIC = /^\/api\/musique\/(?:(bibliotheque)|(artistes|albums)\/([A-Za-z0-9_-]{22})|images\/([A-Za-z0-9_-]{22})|titres\/([A-Za-z0-9_-]{22})\/flux)$/;
+const PRIVE = /^\/admin\/api\/prive\/musique\/(?:(bibliotheque)|(artistes|albums)\/(\d{1,12})|images\/(\d{1,12})(\/petite)?|titres\/(\d{1,12})\/flux)$/;
+const PUBLIC = /^\/api\/musique\/(?:(bibliotheque)|(artistes|albums)\/([A-Za-z0-9_-]{22})|images\/([A-Za-z0-9_-]{22})(\/petite)?|titres\/([A-Za-z0-9_-]{22})\/flux)$/;
 const ENTETES = { 'Cache-Control': 'private, no-store' };
-// Jaquettes : cache du navigateur seulement, jamais d’un intermédiaire.
-const ENTETES_IMAGE = { 'Cache-Control': 'private, max-age=600' };
+// Jaquettes : cache du navigateur seulement (une journée), jamais d’un intermédiaire.
+const ENTETES_IMAGE = { 'Cache-Control': 'private, max-age=86400' };
 const PLAGE = /^bytes=(\d{1,15})-(\d{0,15})$/;
 const PLAGE_REPONSE = /^bytes (\d{1,15})-(\d{1,15})\/(?:\d{1,15}|\*)$/;
 export const LIMITES = Object.freeze({
@@ -36,6 +31,8 @@ export const LIMITES = Object.freeze({
   duree: 60 * 60_000,       // durée maximale d’une réponse
   attente: 15_000,          // délai de premier octet de Plex
   simultanes: 6,            // flux privés ouverts en même temps
+  jaquettes: 4,             // jaquettes demandées à Plex en même temps (privé et public confondus)
+  jaquettesAttente: 32,     // jaquettes en file au-delà : 503 avec « Retry-After », Plex n’est jamais submergé
 });
 export const LIMITES_PUBLIQUES = Object.freeze({
   plage: 2 * 1024 * 1024,   // une réponse publique ne dépasse jamais 2 Mio : la lecture avance par plages successives
@@ -46,53 +43,30 @@ export const LIMITES_PUBLIQUES = Object.freeze({
   fenetre: 10 * 60_000,
 });
 
-// Réglage de l’écoute publique : DATA_DIR/reglages/modules/musique/reglages.json (0600, dossiers 0700).
-function creerReglages(dossierDonnees) {
-  const racine = dossierDonnees ? resolve(dossierDonnees) : null;
-  const dossier = racine && join(cheminsDonnees(racine).modules, 'musique');
-  const fichier = dossier && join(dossier, 'reglages.json');
-  const DEFAUT = Object.freeze({ publique: false, sections: [] });
-  const normaliser = (brut) => ({ publique: brut?.publique === true,
-    sections: Array.isArray(brut?.sections) ? [...new Set(brut.sections.filter((s) => typeof s === 'string' && ID.test(s)))].slice(0, 32) : [] });
-  let cache = null;
-  return {
-    lire() {
-      if (cache) return cache;
-      if (!fichier) return DEFAUT;
-      try {
-        const contenu = lireSourcePrivee(racine, fichier, 4096);
-        cache = contenu ? normaliser(JSON.parse(contenu.toString('utf8'))) : DEFAUT;
-      } catch { cache = DEFAUT; }   // illisible : l’écoute publique reste fermée
-      return cache;
-    },
-    ecrire(valeur) {
-      if (!fichier) throw Object.assign(new Error('Réglages indisponibles'), { statut: 503 });
-      const propre = normaliser(valeur);
-      let parent = racine;
-      for (const nom of relative(racine, dossier).split('/')) {
-        if (!nom || nom === '..') throw new Error('Dossier de réglages invalide');
-        parent = join(parent, nom);
-        try { mkdirSync(parent, { mode: 0o700 }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
-        if (!lstatSync(parent).isDirectory()) throw new Error('Dossier de réglages invalide');
-      }
-      const temporaire = fichier + '.' + randomBytes(8).toString('hex') + '.tmp';
-      writeFileSync(temporaire, JSON.stringify(propre), { mode: 0o600, flag: 'wx' });
-      try { renameSync(temporaire, fichier); } catch (e) { unlinkSync(temporaire); throw e; }
-      cache = propre;
-      return propre;
-    },
-  };
-}
-
-export function creerModule({ lireAccesPlex, dossierDonnees, journal = () => {}, transport, resoudre,
-  limites = LIMITES, limitesPubliques = LIMITES_PUBLIQUES } = {}) {
-  const plex = creerClientPlex({ lireAcces: lireAccesPlex, transport, resoudre });
-  const reglages = creerReglages(dossierDonnees);
+export function creerModule({ lireAccesPlex, journal = () => {}, transport, resoudre, cacheListes,
+  limites: limitesDemandees, limitesPubliques = LIMITES_PUBLIQUES } = {}) {
+  // Une borne omise garde sa valeur par défaut : jamais de file sans limite.
+  const limites = { ...LIMITES, ...limitesDemandees };
+  const plex = creerClientPlex({ lireAcces: lireAccesPlex, transport, resoudre, cache: cacheListes });
   const prive = plex.creerVue();
-  const publique = plex.creerVue({ opaque: true, permises: async () => new Set(reglages.lire().sections) });
-  const ouverte = () => reglages.lire().publique && reglages.lire().sections.length > 0 && plex.configure();
+  const publique = plex.creerVue({ opaque: true });
   const limiteur = creerLimiteur({ max: limitesPubliques.requetes, fenetreMs: limitesPubliques.fenetre });
   const flux = { prives: 0, publics: 0, parAdresse: new Map() };
+  const jaquettes = { actives: 0, file: [] };
+  // Une jaquette à la fois par place : les suivantes attendent dans une file bornée ; une requête dont le navigateur est
+  // parti pendant l’attente n’est jamais envoyée à Plex.
+  async function avecPlace(res, travail) {
+    if (jaquettes.actives < limites.jaquettes) jaquettes.actives++;
+    else if (jaquettes.file.length >= limites.jaquettesAttente) throw Object.assign(new Error('Jaquettes en attente'), { statut: 503, occupe: true });
+    else await new Promise((suite) => jaquettes.file.push(suite));   // la place est transmise par la jaquette qui se termine
+    try {
+      if (res.destroyed) throw Object.assign(new Error('Navigateur parti'), { statut: 499 });
+      return await travail();
+    } finally {
+      const suivante = jaquettes.file.shift();
+      if (suivante) suivante(); else jaquettes.actives--;
+    }
+  }
   let prochainJournal = 0;
   const signaler = (message) => {
     if (Date.now() < prochainJournal) return;
@@ -189,40 +163,28 @@ export function creerModule({ lireAccesPlex, dossierDonnees, journal = () => {},
   }
 
   // Listes et jaquettes, communes aux deux vues.
-  async function lister(req, res, vue, [, liste, idListe, idImage], entetes) {
+  // « Actualiser » envoie Cache-Control: no-cache : les listes sont relues chez Plex au lieu du cache mémoire.
+  async function lister(req, res, vue, [, liste, idListe, idImage, petite], entetes) {
+    const frais = /(?:^|,)\s*no-cache\s*(?:,|$)/i.test(req.headers['cache-control'] ?? '');
     try {
       if (idImage) {
-        const { octets, type } = await vue.image(idImage);
+        const { octets, type } = await avecPlace(res, () => vue.image(idImage, { petite: Boolean(petite) }));
         res.writeHead(200, { ...ENTETES_IMAGE, 'Content-Type': type, 'Content-Length': octets.length });
         return res.end(req.method === 'HEAD' ? undefined : octets);
       }
-      if (liste === 'artistes') return repondreJson(res, 200, { albums: await vue.albums(idListe) }, entetes);
-      if (liste === 'albums') return repondreJson(res, 200, { titres: await vue.titres(idListe) }, entetes);
-      const { artistes, tronque } = await vue.artistes();
+      if (liste === 'artistes') return repondreJson(res, 200, { albums: await vue.albums(idListe, { frais }) }, entetes);
+      if (liste === 'albums') return repondreJson(res, 200, { titres: await vue.titres(idListe, { frais }) }, entetes);
+      const { artistes, tronque } = await vue.artistes({ frais });
       return repondreJson(res, 200, { etat: 'pret', artistes, tronque }, entetes);
     } catch (erreur) {
+      if (erreur?.statut === 499) return res.destroy();
+      if (erreur?.occupe) {
+        res.writeHead(503, { ...ENTETES, 'Retry-After': '2', 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end('{"erreur":"Trop de jaquettes en attente"}');
+      }
       const statut = erreur?.statut === 404 ? 404 : 503;
       if (statut === 503) signaler('Bibliothèque Plex indisponible.');
       return repondreErreur(res, statut);
-    }
-  }
-
-  async function servirReglages(req, res) {
-    try {
-      if (req.method === 'PUT') {
-        const corps = await lireJson(req, 2048);
-        if (typeof corps?.publique !== 'boolean' || !Array.isArray(corps.sections) || corps.sections.length > 32
-            || !corps.sections.every((s) => typeof s === 'string' && ID.test(s))) return repondreErreur(res, 400);
-        // Seules des bibliothèques musicales existantes peuvent être ouvertes au public.
-        const musique = new Set(((await plex.sectionsMusique()) ?? []).map((s) => s.id));
-        if (corps.sections.some((s) => !musique.has(s))) return repondreErreur(res, 400);
-        reglages.ecrire(corps);
-      }
-      const { publique: ecoute, sections } = reglages.lire();
-      const disponibles = plex.configure() ? await plex.sectionsMusique().catch(() => null) : [];
-      return repondreJson(res, 200, { publique: ecoute, sections, bibliotheques: disponibles }, ENTETES);
-    } catch (erreur) {
-      return repondreErreur(res, [400, 413].includes(erreur?.statut) ? erreur.statut : 503);
     }
   }
 
@@ -230,17 +192,15 @@ export function creerModule({ lireAccesPlex, dossierDonnees, journal = () => {},
     accepte: (chemin) => PRIVE.test(chemin),
     async servir(req, res, url) {
       const route = PRIVE.exec(url.pathname);
-      const ecriture = route[1] === 'reglages' && req.method === 'PUT';
-      if (!['GET', 'HEAD'].includes(req.method) && !ecriture) {
-        res.writeHead(405, { ...ENTETES, Allow: route[1] === 'reglages' ? 'GET, HEAD, PUT' : 'GET, HEAD' });
+      if (!['GET', 'HEAD'].includes(req.method)) {
+        res.writeHead(405, { ...ENTETES, Allow: 'GET, HEAD' });
         return res.end();
       }
-      if (route[1] === 'reglages') return servirReglages(req, res);
-      const id = route[3] ?? route[4] ?? route[5];
+      const id = route[3] ?? route[4] ?? route[6];
       if (id !== undefined && !ID.test(id)) return repondreErreur(res, 404);
-      if (route[5]) return relayer(req, res, prive, route[5]);
+      if (route[6]) return relayer(req, res, prive, route[6]);
       if (!route[4] && !plex.configure()) return repondreJson(res, 200, { etat: 'non-configure' }, ENTETES);
-      return lister(req, res, prive, [null, route[2], route[3], route[4]], ENTETES);
+      return lister(req, res, prive, [null, ...route.slice(2, 6)], ENTETES);
     },
 
     // Écoute publique : appelée par le routeur sans session, en GET ou HEAD seulement (voir server/index.js).
@@ -250,8 +210,8 @@ export function creerModule({ lireAccesPlex, dossierDonnees, journal = () => {},
         res.writeHead(405, { ...ENTETES, Allow: 'GET, HEAD' });
         return res.end();
       }
-      // Réglage désactivé : même réponse qu’une route absente, sans aucun appel à Plex.
-      if (!ouverte()) return repondreErreur(res, 404);
+      // Plex non configuré : même réponse qu’une route absente, sans aucun appel réseau.
+      if (!plex.configure()) return repondreErreur(res, 404);
       const essai = limiteur.verifier(adresse);
       if (!essai.ok) {
         res.writeHead(429, { ...ENTETES, 'Retry-After': String(Math.ceil(essai.reessayerMs / 1000)), 'Content-Type': 'application/json; charset=utf-8' });
@@ -260,8 +220,8 @@ export function creerModule({ lireAccesPlex, dossierDonnees, journal = () => {},
       limiteur.echec(adresse);   // chaque requête publique compte
       const route = PUBLIC.exec(url.pathname);
       if (url.search) return repondreErreur(res, 404);
-      if (route[5]) return relayer(req, res, publique, route[5], { public: true, adresse });
-      return lister(req, res, publique, [null, route[2], route[3], route[4]], ENTETES);
+      if (route[6]) return relayer(req, res, publique, route[6], { public: true, adresse });
+      return lister(req, res, publique, [null, ...route.slice(2, 6)], ENTETES);
     },
   };
 }

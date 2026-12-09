@@ -22,13 +22,15 @@ import { lstat, opendir, statfs } from 'node:fs/promises';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { idMaintenance, repondreMaintenance } from './supervision/routes-maintenance.js';
-import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts, surFermetureReponse } from './securite.js';
-import { bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from './securite.js';
+import { CHEMIN_SMART, etatSmartProcessus, repondreSmart } from './smart/routes.js';
+import { CSP, enTetesSecurite, repondreJson, repondreErreur, lireJson, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts, surFermetureReponse,
+  bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from './securite.js';
 import { creerStatique, empreinteDossiers } from './statique.js';
 import { creerVersionsIcones } from './versions-icones.js';
 import { ICONES_APPS, cheminSecoursApp, ICONES_RETIREES, iconeRemplacee } from '../web/public/icones-apps.js';
 import { creerStockage, projectionPublique, conteneursAttendus, SERVICES_PRIVES, FENETRES_SUPERVISION, MESURES_SUPERVISION } from './disposition.js';
 import { creerAuth, cookieSession, cookieEfface } from './auth.js';
+import { CHEMIN_CODES_SECOURS, creerRouteCodesSecours } from './codes-secours-routes.js';
 import { creerSuiviServices } from './supervision/services.js';
 import { cartesDuService } from '../web/public/services-cartes.js';
 import { choixNotification, decrireSourcesNotifications, entreeAuCentre } from './supervision/centre-notifications.js';
@@ -50,13 +52,12 @@ import donneesDefaut from '../data/disposition.defaut.json' with { type: 'json' 
 import { PAS } from './supervision/stockage.js';
 import { mesureDemo } from './supervision/demo.js';
 import { creerReponseRecherche } from './recherche-routes.js';
-import { creerCacheVitrine, presenterVitrine, trouverWidgetVitrine } from './vitrine.js';
+import { creerCacheVitrine, creerSourcesVisiteur, presenterVitrine, projeterWidgetPublic, trouverWidgetVitrine } from './vitrine.js';
 
 const charger = createRequire(import.meta.url);
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const iconesLivrees = creerVersionsIcones(join(RACINE, 'assets'));
 const ROBOTS = 'User-agent: *\nDisallow: /\nContent-Signal: search=no, ai-input=no, ai-train=no\n';
-const SORTES = new Set(['recents', 'livres']);
 const VERSION_DEVELOPPEMENT = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-dev\.(?:0|[1-9]\d*)$/;
 
 const REVISION = /^[0-9a-f]{12,40}$/;
@@ -143,6 +144,7 @@ export function creerApplication(opts = {}) {
   if (role !== 'public') mkdirSync(dossierDonnees, { recursive: true, mode: 0o700 });
 
   const racineModules = opts.racineModules ?? join(RACINE, 'modules');
+  const smart = opts.smart ?? etatSmartProcessus(env);
   // Collection immuable de l’image : les modules optionnels n’y sont chargés qu’une fois installés (état dans le volume de données).
   const racineDistribution = opts.racineDistribution ?? join(RACINE, 'distribution');
   const empreinteWeb = empreinteDossiers([join(RACINE, 'web', 'public'), join(RACINE, 'web', 'admin'), ...dossiersInterfaces(racineModules)]);
@@ -200,7 +202,7 @@ export function creerApplication(opts = {}) {
     accesAirvpn: {
       lireCle: () => coffre?.lire('AIRVPN_API_KEY'),
       etatCle: () => ({ presente: coffre?.existe('AIRVPN_API_KEY') === true, revision: coffre?.version('AIRVPN_API_KEY') ?? 0 }),
-      lireAppareil: () => coffre?.lire('AIRVPN_APPAREIL'),
+      lireAppareil: () => coffre?.lire('AIRVPN_APPAREIL'), lireOrigineGluetun: () => coffre?.origineImportee?.('GLUETUN_URL'),
     },
     // App Notifications : accès au centre, résolu à la requête (la supervision est créée après le registre).
     accesNotifications: {
@@ -325,6 +327,7 @@ export function creerApplication(opts = {}) {
   };
   const sources = opts.sources || creerSources({ env, journal, lireFuseau, observerIntegration: coffre ? undefined : diagnostic.integration });
   const sourcesWidgetsPrives = coffre && (opts.sources || creerSources({ env: envSources, journal, lireFuseau, observerIntegration: diagnostic.integration }));
+  const visiteur = creerSourcesVisiteur({ lireDisposition: () => stockage.lire(), projeter: dispositionPublique, medias, mediasCoffre: lireMediasPrives, sources, sourcesCoffre: sourcesWidgetsPrives });
   if (!opts.sources) (sourcesWidgetsPrives ?? sources).prechauffer({ synology: role !== 'public' });
   let activite = null;
   const privees = role === 'public' ? null : (opts.sourcesPrivees || creerSourcesPrivees({
@@ -536,6 +539,7 @@ export function creerApplication(opts = {}) {
     calculsEnCours += 1;
     try { return await travail(); } finally { calculsEnCours -= 1; }
   };
+  const routeCodesSecours = creerRouteCodesSecours({ auth, journal, noterConnexion, surCalcul });
   // Mots de passe des liens de partage : plafond SÉPARÉ (un calcul à la fois). Une rafale venue d'Internet sur un lien
   // ne prend donc ni les places de la connexion du propriétaire, ni tous les fils de calcul qui servent aussi les fichiers.
   let calculsPartage = 0;
@@ -813,18 +817,17 @@ export function creerApplication(opts = {}) {
     }
     let m = /^\/api\/medias\/([a-z]+)$/.exec(chemin);
     if (m) {
-      if (!SORTES.has(m[1])) return repondreErreur(res, 404);
-      try { return repondreJson(res, 200, await medias.lister(m[1]), { 'Cache-Control': 'private, max-age=30' }); }
-      catch { signalerPanneWidget('[medias] ' + m[1] + ' : indisponible'); return repondreErreur(res, 503); }
+      try { return repondreJson(res, 200, await visiteur.medias(m[1]).lister(m[1]), { 'Cache-Control': 'private, max-age=30' }); }
+      catch (e) { if (e.statut === 404) return repondreErreur(res, 404); signalerPanneWidget('[medias] ' + m[1] + ' : indisponible'); return repondreErreur(res, 503); }
     }
     m = /^\/api\/widget\/([a-z]+)(?:\/([a-z0-9-]+))?$/.exec(chemin);
     if (m) {
-      return servirSourceWidget(res, m, sources, 'private, max-age=15');
+      return servirSourceWidget(res, m, visiteur.widgets(m[1]), 'private, max-age=15', projeterWidgetPublic);
     }
     m = /^\/api\/image\/([a-f0-9]{24})$/.exec(chemin);
     if (m) {
       try {
-        const img = (await medias.image(m[1])) || (await sources.image(m[1]));
+        const img = await visiteur.image(m[1]);
         if (!img) return repondreErreur(res, 404);
         enTetesSecurite(res, { cache: 'private, max-age=300' });
         res.writeHead(200, { 'Content-Type': img.type, 'Content-Length': img.octets.length });
@@ -853,13 +856,13 @@ export function creerApplication(opts = {}) {
     return true;
   }
 
-  async function servirSourceWidget(res, route, lecteur, cache) {
+  async function servirSourceWidget(res, route, lecteur, cache, projeter = (_nom, _arg, donnees) => donnees) {
     const [, nom, arg] = route;
     // La source du classement valide la borne régionale avec le même instant que la collecte.
     const moisOk = nom === 'classement' && /^(?:[1-9]|1[0-2])$/.test(arg || '');
     const ok = nom === 'disques' ? DISQUES.has(arg) : WIDGETS_SOURCES.has(nom) && (arg === undefined || moisOk);
     if (!ok) return repondreErreur(res, 404);
-    try { return repondreJson(res, 200, await lireWidgetJournalise(nom, () => lecteur.lire(nom, arg)), { 'Cache-Control': cache }); }
+    try { return repondreJson(res, 200, projeter(nom, arg, await lireWidgetJournalise(nom, () => lecteur.lire(nom, arg))), { 'Cache-Control': cache }); }
     catch (e) {
       if (e.statut === 404) return repondreErreur(res, 404);
       // Premier chargement encore en cours (#529) : le navigateur revient dans 15 s au lieu d'attendre son long cycle.
@@ -992,7 +995,7 @@ export function creerApplication(opts = {}) {
     const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
     const telecommande = chemin === '/admin/api/prive/telecommande';
     const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
-    const sessionObligatoire = suggestionsDocker || routeDecouverte || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|maison\/homekit|recherche|reseau|catalogue-apps|(?:freebox|xbox)\/autoriser|hue\/appairer|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
+    const sessionObligatoire = suggestionsDocker || routeDecouverte || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|maison\/homekit|recherche|reseau|catalogue-apps|(?:freebox|xbox)\/autoriser|hue\/appairer|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|smart|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
       || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
     const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
     if (!exceptionVerrou && sessionReelle) suivreReponsePrivee(req, res, sessionReelle);
@@ -1166,6 +1169,7 @@ export function creerApplication(opts = {}) {
     if (ecriture && !egalSansFuite(req.headers['x-csrf'] || '', s.csrf)) return repondreErreur(res, 403);
 
     // Sessions actives : lecture et révocation réservées à une vraie session, origine exacte pour toute révocation.
+    if (chemin === CHEMIN_CODES_SECOURS) return routeCodesSecours(req, res, { sessionReelle, origine: origineAdmin(req), ip });
     const routeSessions = /^\/admin\/api\/prive\/securite\/sessions(?:\/([^/]*))?$/.exec(chemin);
     if (routeSessions) {
       const cache = { 'Cache-Control': 'private, no-store' };
@@ -1221,7 +1225,8 @@ export function creerApplication(opts = {}) {
       const cache = { 'Cache-Control': 'no-store' };
       if (parametres.size) return repondreErreur(res, 400);
       if (req.method === 'GET') {
-        const [apple, freebox] = await Promise.all([appleTv.etat(), freeboxPlayer.etat()]);
+        // Module Apple TV retiré : ni tuile ni commande, même si son jumelage reste dans le coffre.
+        const [apple, freebox] = await Promise.all([modules.has('appletv') ? appleTv.etat() : null, freeboxPlayer.etat()]);
         if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
         return repondreJson(res, 200, { ...freebox, appareils: [apple, ...freebox.appareils].filter(Boolean) }, cache);
       }
@@ -1236,7 +1241,7 @@ export function creerApplication(opts = {}) {
             typeof touche !== 'string' || (saisie && !texteAppleTvValide(texte))) return repondreErreur(res, 400);
         if (!auth.session(req, { passif: true })) return repondreErreur(res, 401);
         let statut = 400;
-        if (appareil === 'appletv' && toucheAppleTvValide(touche)) statut = await appleTv.commander(touche, { telecommande: true, texte });
+        if (appareil === 'appletv' && modules.has('appletv') && toucheAppleTvValide(touche)) statut = await appleTv.commander(touche, { telecommande: true, texte });
         if (appareil === 'freebox-player') statut = await freeboxPlayer.commander(touche);
         if (statut === 429) res.setHeader('Retry-After', '1');
         return statut === 200 ? repondreJson(res, 200, { ok: true }, cache) : repondreErreur(res, statut);
@@ -1370,12 +1375,10 @@ export function creerApplication(opts = {}) {
       return repondreJson(res, 200, { ok: true }, { 'Cache-Control': 'no-store', 'Set-Cookie': cookies });
     }
     if (idMaintenance(chemin)) return repondreMaintenance(req, res, idMaintenance(chemin), suiviServices);
+    if (chemin === CHEMIN_SMART) return repondreSmart(req, res, smart, modules.has('serveur'));
     const ficheService = /^\/admin\/api\/prive\/services-supervises\/([a-z][a-z0-9-]{0,39})$/.exec(chemin)?.[1];
     if (chemin === '/admin/api/prive/services-supervises' || ficheService) {
-      if (req.method !== 'GET') {
-        res.setHeader('Allow', 'GET');
-        return repondreErreur(res, 405);
-      }
+      if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return repondreErreur(res, 405); }
       const idIncident = parametres.get('incident');
       if (parametres.size && (!ficheService || parametres.size !== 1 || !/^[1-9]\d{0,14}$/.test(idIncident ?? '')))
         return repondreErreur(res, 400);
@@ -1388,8 +1391,7 @@ export function creerApplication(opts = {}) {
         if (idIncident && !incident) return repondreErreur(res, 404);
         return repondreJson(res, 200, { ...fiche, cartes: cartesDuService(stockage.lire(), ficheService),
           ...(incident && { incident }) }, cache);
-      }
-      catch { return repondreErreur(res, 503); }
+      } catch { return repondreErreur(res, 503); }
     }
     const mesure = /^\/admin\/api\/prive\/supervision\/([a-z-]+)$/.exec(chemin)?.[1];
     if (mesure && req.method === 'GET') {
@@ -1711,7 +1713,7 @@ export function creerApplication(opts = {}) {
         if (req.method === 'GET' && action === 'reglages') return repondreJson(res, 200, await fichiers.lireReglages(), { 'Cache-Control': 'no-store' });
         if (req.method === 'GET' && action === 'partages') return repondreJson(res, 200, { partages: await partages.lister(), urlPublique: urlPubliquePartage }, { 'Cache-Control': 'no-store' });
         if (req.method === 'GET' && action === 'corbeille') return repondreJson(res, 200, await fichiers.listerCorbeille(), { 'Cache-Control': 'no-store' });
-        if (req.method === 'GET' && (action === 'liste' || action === 'recherche')) return repondreJson(res, 200, action === 'liste' ? await fichiers.lister(rel) : await fichiers.chercher(rel, parametres.get('q') ?? '', { fermeture: (annuler) => surFermetureReponse(res, annuler) }), { 'Cache-Control': 'no-store' });
+        if (req.method === 'GET' && ['liste', 'recherche', 'recents'].includes(action)) return repondreJson(res, 200, action === 'liste' ? await fichiers.lister(rel) : await fichiers.chercher(rel, parametres.get('q') ?? '', { recents: action === 'recents', fermeture: (annuler) => surFermetureReponse(res, annuler) }), { 'Cache-Control': 'no-store' });
         if (req.method === 'GET' && action === 'contenu') {
           const f = await fichiers.lire(rel, { telecharger: parametres.get('telecharger') === '1', plage: req.headers.range });
           if (res.destroyed || req.socket.destroyed) return f.flux?.destroy();
@@ -1991,11 +1993,9 @@ export function creerApplication(opts = {}) {
           compteProtegeJusqua: verrouCompte.jusqua('compte'),
           ...(atelier3d && { diagnostics: { atelier3d } }),
         }, { 'Cache-Control': 'private, no-store' });
-      }
-      catch { return repondreErreur(res, 503); }
+      } catch { return repondreErreur(res, 503); }
     }
-    if (chemin === '/admin/api/journal-acces' && req.method === 'GET')
-      return repondreJson(res, 200, { secoursRestants: auth.secoursRestants() }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/admin/api/journal-acces' && req.method === 'GET') return repondreJson(res, 200, { secoursRestants: auth.secoursRestants() }, { 'Cache-Control': 'no-store' });
     if (chemin === '/admin/api/ressources' && req.method === 'GET') {
       const lister = (sous, ext) => readdirSync(join(RACINE, 'assets', sous)).filter((f) => ext.test(f) && !f.startsWith('.')).sort();
       return repondreJson(res, 200, { icones: lister('icons', /\.(svg|png|webp)$/i), fonds: lister('fond', /\.(webp|jpg|png|svg)$/i) }, { 'Cache-Control': 'no-store' });

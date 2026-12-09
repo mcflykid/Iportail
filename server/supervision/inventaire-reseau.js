@@ -17,7 +17,8 @@ function avecBase(fichier, action) {
       CREATE TABLE IF NOT EXISTS inventaire_reseau (
         id TEXT PRIMARY KEY, premiere INTEGER, derniere INTEGER, releve INTEGER NOT NULL,
         connu INTEGER NOT NULL DEFAULT 0, ignore INTEGER NOT NULL DEFAULT 0, appareil TEXT
-      ) STRICT`);
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS inventaire_reseau_reference (date INTEGER NOT NULL) STRICT`);
     return action(db);
   } finally { db.close(); }
 }
@@ -42,6 +43,12 @@ export function creerInventaireReseau({ fichier, lireSources, coffre, reglages, 
         const sauver = db.prepare(`INSERT INTO inventaire_reseau(id,premiere,derniere,releve,appareil) VALUES(?,?,?,?,?)
           ON CONFLICT(id) DO UPDATE SET premiere=coalesce(premiere,excluded.premiere),
           derniere=max(coalesce(derniere,0),excluded.derniere), releve=excluded.releve, appareil=excluded.appareil`);
+        // La première observation sert de référence : rien n’y est « nouveau ». Les inventaires antérieurs à ce repère
+        // l’appliquent une fois, ce qui efface les « Nouveau » posés en bloc.
+        const reference = !db.prepare('SELECT 1 FROM inventaire_reseau_reference').get();
+        const connaitre = db.prepare('UPDATE inventaire_reseau SET connu=1 WHERE id=?');
+        if (reference) db.exec('UPDATE inventaire_reseau SET connu=1 WHERE premiere IS NOT NULL');
+        let releves = false;
         const ids = new Set(topologie.appareils.map((a) => a.id));
         const donnees = new Map();
         let centre;
@@ -52,10 +59,14 @@ export function creerInventaireReseau({ fichier, lireSources, coffre, reglages, 
           if (observe) {
             const derniere = appareil.etat === 'en-ligne' ? maintenant : Math.min(appareil.derniereVue ?? maintenant, maintenant);
             sauver.run(appareil.id, Math.min(appareil.premiereVue ?? derniere, derniere), derniere, maintenant, JSON.stringify(appareil));
-            if (!appareil.infrastructure && !avant?.premiere && !avant?.connu && !avant?.ignore) notifier(db, ouvrirCentre, appareil, maintenant);
+            if (reference) {
+              connaitre.run(appareil.id);
+              releves ||= !appareil.infrastructure;
+            } else if (!appareil.infrastructure && !avant?.premiere && !avant?.connu && !avant?.ignore) notifier(db, ouvrirCentre, appareil, maintenant);
           }
           donnees.set(appareil.id, enrichir(appareil, observe ? lire.get(appareil.id) : avant));
         }
+        if (releves) db.prepare('INSERT INTO inventaire_reseau_reference(date) VALUES(?)').run(maintenant);
         db.exec(`DELETE FROM inventaire_reseau WHERE id IN (
           SELECT id FROM inventaire_reseau ORDER BY releve DESC, id LIMIT -1 OFFSET ${MAX_MEMORISES}
         )`);

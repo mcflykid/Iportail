@@ -41,6 +41,8 @@ modules/*/docs/
 !licences/ffmpeg/
 !licences/ffmpeg/COPYING.GPLv2
 !licences/ffmpeg/COPYING.LGPLv2.1
+!licences/smartmontools/
+!licences/smartmontools/COPYING
 
 # Exclusions également appliquées aux sous-répertoires inclus.
 .git

@@ -59,7 +59,7 @@ test('l’aire CPU utilise plusieurs tons bleus sous sa courbe',()=>{
   const {largeur,brut}=verifierPng(rapportPngDonnees(donnees()));
   const tons=new Set();
   // Cette zone est sous la courbe CPU dans le gabarit Serveur de démonstration.
-  for(let y=640;y<686;y++)for(let x=600;x<1030;x++){
+  for(let y=1030;y<1076;y++)for(let x=120;x<1030;x++){
     const p=y*(largeur*4+1)+1+x*4,r=brut[p],g=brut[p+1],b=brut[p+2];
     if(b>g+3&&g>r+3&&r<100)tons.add([r,g,b].join(','));
   }
@@ -91,12 +91,13 @@ test('la graisse modifie réellement les glyphes et le RAID nominal colore le no
   const data = donnees({ nb: 7 });
   Object.assign(data.historique.at(-1), { raidAnomalie: 0, raidConversion: 0, raidDegrades: 0 });
   const imageSansMembres = verifierPng(rapportPngDonnees(data));
-  const premierRepere = 202 * (imageSansMembres.largeur * 4 + 1) + 1 + 54 * 4;
+  // Case RAID : deuxième tuile de la première rangée, pastilles en bas à gauche.
+  const premierRepere = 257 * (imageSansMembres.largeur * 4 + 1) + 1 + 577 * 4;
   assert.notDeepEqual([...imageSansMembres.brut.subarray(premierRepere, premierRepere + 3)], [85, 214, 139]);
   data.raid = { attendus: 6, niveau: 5 };
   const { brut, largeur } = verifierPng(rapportPngDonnees(data));
   for (let i = 0; i < 6; i++) {
-    const index = 202 * (largeur * 4 + 1) + 1 + (54 + i * 14) * 4;
+    const index = 257 * (largeur * 4 + 1) + 1 + (577 + i * 22) * 4;
     assert.deepEqual([...brut.subarray(index, index + 3)], [85, 214, 139]);
   }
 });

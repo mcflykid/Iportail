@@ -6,7 +6,7 @@ import { directionPage } from './navigation-clavier.js';
 // Page du portail : Réglages s’ouvre en visiteur, la session débloque la gestion.
 import { el, svg, jsonGet, invaliderReponsesPrivees } from './dom.js';
 import { $, appliquerFond, rendre, majPoints, pageCourante, allerPage } from './affichage.js';
-import { suivreDefilement, suivrePageAuRedimensionnement } from './defilement.js';
+import { suivreDefilement, suivrePageAuRedimensionnement, suivreVoileStatut } from './defilement.js';
 import { dockFixe } from './accueil-modele.js';
 import { installerRecherche } from './recherche.js';
 import { ouvrirReglagesVisiteur, reglagesVisiteur } from './reglages-visiteur.js';
@@ -140,7 +140,7 @@ const autoriseActiviteAccueil = () => autoriseAppPrivee() && sessionPourCentres(
 
 function afficher() {
   majCadenas();
-  rendre(dispositionVisible(), { privees, session: deverrouille });
+  rendre(dispositionVisible(), { privees, session: deverrouille, garderDock: true });
   actualiserPastilles(deverrouille, disposition.reglages.pastillesAppareils);
   actualiserCentre();
   suivrePastilleActualites(autoriseAppPrivee);
@@ -286,7 +286,10 @@ async function signalerNouveautesConnexion(session) {
   nouveautesSignalees = session;
   try {
     const { afficherNouveautesConnexion } = await import('/admin/app/nouveautes-connexion.js');
-    await afficherNouveautesConnexion({ api, ouvrirJournal: () => ouvrirReglages({ page: { section: 'journal' } }) });
+    await afficherNouveautesConnexion({ api, ouvrirJournal: () => ouvrirReglages({ page: { section: 'journal' } }),
+      actuelle: () => lireCsrf() === session,
+      occupe: () => enEdition || ouvertureEnCours || verrouServeur
+        || Boolean(document.querySelector('dialog[open], .menu-contextuel:not([hidden]), .bibliotheque-active')) });
   } catch { /* La feuille est une aide : son absence ne bloque jamais l’accueil. */ }
 }
 
@@ -326,7 +329,7 @@ async function reverrouiller(message, retourReglages = false) {
   afficherVuePublique();
   ecranVerrouille?.fermer();
   verrouillageEnCours = false;
-  if (retourReglages) ouvrirModeVisiteur(ouvrirReglages);
+  if (retourReglages) ouvrirModeVisiteur();
   if (message) avis(message);
   try { await chargerPublic(); }
   catch { /* la dernière vue publique reste affichée si le réseau est indisponible */ }
@@ -365,10 +368,15 @@ async function connecterDepuisCarte(suite, { sessionReelle = false } = {}) {
   return await reprendreSession(e) ? suite : 'Connexion administrateur indisponible.';
 }
 
-function ouvrirModeVisiteur(suite) {
+// Après une connexion, on reste sur l’accueil : Réglages visiteur se ferme et rien d’autre ne s’ouvre.
+function revenirAccueil() {
+  if (document.documentElement.dataset.entree === 'clavier') document.querySelector('#dock [data-systeme="reglages"]')?.focus({ preventScroll: true });
+}
+
+function ouvrirModeVisiteur() {
   if (fenetreVisiteur?.open || restaurerFenetre('reglages-visiteur')) return;
   fenetreVisiteur = ouvrirReglagesVisiteur({
-    connecter: () => connecterDepuisCarte(suite),
+    connecter: () => connecterDepuisCarte(revenirAccueil),
     lireReglages: () => reglagesVisiteur(dernierePublique.reglages),
     actualiser: appliquerReglages,
   });
@@ -386,7 +394,7 @@ function raccourcisDeLApp(systeme, source) {
     return ['Réseau', 'Wi-Fi'].map((texte) => ({ texte, action: () => ouvrirFreeboxPortail(texte) }));
   }
   if (systeme === 'maison' && privees) {
-    return ['Lumières', 'Caméras', 'Énergie', 'Activité'].map((texte) => ({ texte, action: () => ouvrirMaisonPortail(texte, source) }));
+    return ['Caméras', 'Électricité', 'Activité'].map((texte) => ({ texte, action: () => ouvrirMaisonPortail(texte, source) }));
   }
   return [];
 }
@@ -398,7 +406,7 @@ async function ouvrirReglages({ edition = false, actionInitiale, page, source } 
   const depuisDock = Boolean(source?.closest('#dock'));
   ouvertureEnCours = true;
   try {
-    if (!(await sessionActive())) { if (!verrouServeur) ouvrirModeVisiteur(ouvrirReglages); return; }
+    if (!(await sessionActive())) { if (!verrouServeur) ouvrirModeVisiteur(); return; }
     if (page) fermerFenetreReduite('reglages');
     origineAnimation(document.querySelector('[data-systeme="reglages"]'));
     enEdition = true;
@@ -512,7 +520,8 @@ async function demarrer() {
       e = await etat() ?? e;
     }
     if (versionSession !== versionInitiale) return false;
-    if (e?.connecte === false) memoriserMasquagePrivees(false);
+    // Aucune session à reprendre : la mémoire de session d’un onglet restauré disparaît.
+    if (e?.connecte === false) { memoriserMasquagePrivees(false); viderSourcesPrivees(); }
     return reprendreSession(e, { restaurerPrivees: true, session: versionInitiale });
   }).catch(() => {}).finally(() => {
     initialisationSession = false;
@@ -528,9 +537,11 @@ async function demarrer() {
     surFond: () => { if (deverrouille && !enEdition) ouvrirReglages({ actionInitiale: [{}, 'edition'] }); },
     async options(n) {
       const session = deverrouille;
-      // Le fond d'une page n'a plus de menu : l'appui long, le clic droit et la touche Menu entrent directement en mode modification
-      // (comme sur iPadOS). Le fond d'écran reste à un geste, dans le menu de la pastille pinceau.
-      if (n.classList.contains('page')) return [];
+      // Fond d'une page : l'appui long entre directement en modification (comme sur iPadOS) ; le clic droit et la touche Menu
+      // ouvrent ce petit menu (comme sur un bureau).
+      if (n.classList.contains('page')) return deverrouille && !enEdition ? [
+        { texte: 'Modifier l’écran d’accueil', action: () => ouvrirReglages({ actionInitiale: [{}, 'edition'] }) },
+        { texte: 'Modifier le fond d’écran', action: () => ouvrirReglages({ actionInitiale: [{}, 'fond'] }) }] : [];
       const ouvrir = ouvertureContextuelle(n);
       const systeme = n.dataset.systeme;
       const fenetres = fenetresDeLApp(systeme, session);
@@ -588,8 +599,7 @@ async function demarrer() {
     if (!bouton) return;
     const id = bouton.dataset.systeme === 'reseau' ? 'freebox' : bouton.dataset.systeme;
     if (commandeDansWidget(e, bouton) || !autoriseAppPrivee() || !moduleDisponible(id)) return;
-    const rubrique = id === 'synology' ? bouton.dataset.rubriqueSynology
-      : bouton.dataset.systeme === 'reseau' ? 'Réseau' : bouton.dataset.rubriqueFreebox;
+    const rubrique = bouton.dataset.systeme === 'reseau' ? 'Réseau' : bouton.dataset.rubriqueFreebox;
     try {
       const ouvrir = id === 'freebox' ? (await import('/app/modules/freebox/freebox.js')).ouvrirFreebox
         : (await import('/app/modules/synology/synology.js')).ouvrirSynology;
@@ -608,7 +618,7 @@ async function demarrer() {
       if (autorise()) {
         origineAnimation(bouton);
         void import('/app/modules/' + idSource + '/' + idSource + '.js?v=' + (new URL(import.meta.url).searchParams.get('v') || 'dev'))
-          .then(({ ouvrirApp }) => { if (autorise()) return ouvrirApp({ source: bouton, autorise, synologyDisponible: () => moduleDisponible('synology') }); })
+          .then(({ ouvrirApp }) => { if (autorise()) return ouvrirApp({ source: bouton, autorise }); })
           .catch(() => avis('Impossible d’ouvrir ' + application.label + '.'));
       }
       return;
@@ -656,8 +666,10 @@ async function demarrer() {
   // ouvrirReglages vérifie ensuite la vraie session.
   addEventListener('ouvrir-rubrique-reglages', (e) => {
     const section = e.detail?.section;
-    if (!['journal'].includes(section) || !autoriseAppPrivee()) return;
-    void ouvrirReglages({ page: { section } });
+    if (!['journal', 'conteneurs'].includes(section) || !autoriseAppPrivee()) return;
+    // Accès d’un appareil : la fiche de son widget, sinon la liste.
+    const sous = Object.entries(disposition.widgets).find(([, w]) => w.config?.appareil && w.config.appareil === e.detail.appareil)?.[0];
+    void ouvrirReglages({ page: { section, sous } });
   });
   addEventListener('click', (e) => {
     const bouton = e.target.closest?.('[data-onglet-maison]');
@@ -709,5 +721,6 @@ async function demarrer() {
     },
   });
   suivreDefilement(pages, () => { if (finDefilement()) majPoints(); });
+  suivreVoileStatut(pages);
 }
 demarrer();

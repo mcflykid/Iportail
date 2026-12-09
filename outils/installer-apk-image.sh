@@ -2,7 +2,7 @@
 # Installe uniquement les APK officiels verrouillés qui servent au module demandé.
 set -eu
 module=$1
-case "$module" in playstation|appletv|atelier3d|camera) ;; *) exit 1 ;; esac
+case "$module" in playstation|appletv|atelier3d|camera|smart) ;; *) exit 1 ;; esac
 architecture=$(apk --print-arch)
 case "$architecture" in x86_64|aarch64) ;; *) echo 'Architecture Alpine non prise en charge.' >&2; exit 1 ;; esac
 verrou="$(dirname "$0")/verrous/alpine-$architecture.lock"

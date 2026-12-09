@@ -1,4 +1,4 @@
-// Fonds d'écran livrés avec iPortail : une seule source pour la galerie des Réglages, l'aperçu de l'éditeur et les tests.
+// Fonds d'écran livrés avec Iportail : une seule source pour la galerie des Réglages, l'aperçu de l'éditeur et les tests.
 // Les images sont des créations originales (voir outils/fonds/generer-fonds.mjs), servies depuis /assets/.
 export const FOND_ARDOISE = '/assets/fond/ardoise.webp';
 

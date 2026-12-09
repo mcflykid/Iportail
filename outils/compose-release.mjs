@@ -30,7 +30,7 @@ const composePublie = source.replace(IMAGE_PUBLIEE, '    ' + reference);
 // par leur variable dans .env (voir iportail.env.exemple).
 const COMPLEMENTS = ['deploiement/options/compose.docker-amont.yaml', 'deploiement/options/compose.domaine.yaml','deploiement/options/compose.fichiers.yaml',
   'deploiement/options/compose.homekit.yaml', 'deploiement/options/compose.reseau-media.yaml',
-  'deploiement/options/compose.supervision-hote.yaml', 'iportail.env.exemple'];
+  'deploiement/options/compose.smart.yaml', 'deploiement/options/compose.supervision-hote.yaml', 'iportail.env.exemple'];
 
 if (dossierSortie) {
   const sortie = resolve(dossierSortie);

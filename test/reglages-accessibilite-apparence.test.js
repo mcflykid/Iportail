@@ -86,7 +86,7 @@ test('Accessibilité et Apparence regroupent leurs réglages sans doublon ni sou
   try {
     await ouvrir('accessibilite', 1180, 820);
     const acces = await evaluer(COMMANDES);
-    for (const nom of ['Taille du texte', 'Texte en gras', 'Réduire la transparence', 'Contraste renforcé', 'Étiquettes I/O', 'Réduire les animations']) {
+    for (const nom of ['Taille du texte', 'Texte en gras', 'Réduire la transparence', 'Contraste renforcé', 'Repères I et O sur les interrupteurs', 'Réduire les animations']) {
       assert.ok(acces.includes(nom), `Accessibilité contient « ${nom} » (${acces.join(', ')})`);
     }
     const titres = await evaluer(`[...document.querySelectorAll('#reglages .ios-titre-groupe')].map((t) => t.textContent)`);

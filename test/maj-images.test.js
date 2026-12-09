@@ -244,3 +244,46 @@ test('fiches : le résumé et le détail portent l’état de mise à jour, jama
   assert.equal((await fiches.detail('exemple-web')).maj, 'disponible');
   assert.ok(appels.every(([methode]) => methode === 'GET'));
 });
+
+// #741 : sur l'instance réelle, 20 images sur 22 restaient « inconnu » sans aucune explication ni ligne de journal.
+test('« inconnu » garde sa raison : liste refusée, sans empreinte, registre, accès, tag, quota, réseau', async () => {
+  const raison = (registre, e) => verificateur(registre).raison(e);
+  const vide = fauxRegistre(() => null);
+  assert.equal(await raison(vide, { reference: image, repoDigests: null }), 'liste-images');
+  assert.equal(await raison(vide, { reference: image, repoDigests: [] }), 'sans-empreinte');
+  assert.equal(await raison(vide, { reference: 'registre.exemple.test/app:1', repoDigests: null }), 'registre');
+  assert.equal(await raison(vide, { reference: 'a b', repoDigests: [] }), 'reference');
+  assert.equal(await raison(vide, entree(ANCIEN_INDEX)), 'introuvable');
+  assert.equal(await raison(fauxRegistre(() => ({ statut: 401 })), entree(ANCIEN_INDEX)), 'acces');
+  assert.equal(await raison(fauxRegistre(() => ({ statut: 429 })), entree(ANCIEN_INDEX)), 'quota');
+  assert.equal(await raison(fauxRegistre(() => ({ statut: 500 })), entree(ANCIEN_INDEX)), 'reponse');
+  const panne = { transport: () => async () => { throw new Error('ECONNREFUSED'); } };
+  assert.equal(await raison(panne, entree(ANCIEN_INDEX)), 'injoignable');
+  assert.equal(await raison(ghcr(), entree(ANCIEN_INDEX)), null, 'aucune raison quand la vérification conclut');
+  assert.equal(vide.requetes.length, 1, 'seule la recherche du tag interroge le registre');
+});
+
+test('proxy Docker sans accès aux images : « inconnu » expliqué dans les fiches, une seule ligne de journal par cycle', async () => {
+  const id = h('7');
+  const journal = [];
+  const docker = async ({ path }) => {
+    if (path === '/containers/json?all=true') return ['un', 'deux'].map((n) => ({ Id: 'c' + n, Names: ['/exemple-' + n], State: 'running', Status: 'Up', Created: 1 }));
+    if (path === '/images/json') throw Object.assign(new Error('Refusé'), { statut: 403 });
+    const nom = /^\/containers\/(exemple-\w+)\/json$/.exec(path)[1];
+    return { Name: '/' + nom, Id: 'c' + nom.slice(8), Image: id, State: { Status: 'running' }, RestartCount: 0, Config: { Image: image } };
+  };
+  const registre = ghcr();
+  const majImages = verificateur(registre, { journal: (l) => journal.push(l) });
+  const fiches = creerFichesConteneurs('/proxy/fictif', docker, Date.now, undefined, { majImages });
+  await fiches.resume();
+  await majImages.attendre();
+  const { elements } = await fiches.resume();
+  assert.deepEqual(elements.map((e) => [e.maj, e.majMotif]), [['inconnu', 'liste-images'], ['inconnu', 'liste-images']]);
+  assert.equal((await fiches.detail('exemple-un')).majMotif, 'liste-images');
+  assert.deepEqual(journal, ['[images] 1 image non vérifiée : 1 liste des images refusée par le proxy Docker'], 'deux conteneurs, une même image');
+  assert.equal(registre.requetes.length, 0, 'aucun registre interrogé sans empreinte locale');
+  const { raisonMaj } = await import('../web/public/widgets-sante.js');
+  assert.match(raisonMaj(elements[0]), /IMAGES=1/);
+  assert.equal(raisonMaj({ maj: 'a-jour', majMotif: 'quota' }), null);
+  assert.equal(raisonMaj({ maj: 'inconnu', majMotif: '__proto__' }), null);
+});

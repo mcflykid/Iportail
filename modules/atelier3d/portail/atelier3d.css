@@ -1,7 +1,9 @@
+/* Bleu d’Anycubic : l’accent du socle. L’orange (rôle « attention ») est réservé à ce qui chauffe. */
 .atelier3d-fenetre, .atelier3d-confirmation {
-  --atelier3d-accent: #a63e0b;
-  --atelier3d-accent-fond: #fff0e4;
+  --atelier3d-accent: var(--accent);
+  --atelier3d-accent-fond: color-mix(in srgb, var(--accent) 14%, transparent);
 }
+.atelier3d-chaleur dd > strong { color: var(--attention); }
 .atelier3d-fenetre {
   inline-size: min(55rem, calc(100% - 1.5rem));
   max-block-size: calc(100% - 1.5rem);
@@ -10,10 +12,6 @@
   border-radius: 1.5rem;
   background: var(--ios-fond, Canvas);
   color: var(--ios-texte, CanvasText);
-}
-body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
-  --atelier3d-accent: #ffad76;
-  --atelier3d-accent-fond: #3a251a;
 }
 .atelier3d-contenu {
   inline-size: min(100%, 70rem);
@@ -109,7 +107,11 @@ body.sombre .atelier3d-fenetre, body.sombre .atelier3d-confirmation {
   row-gap: .25rem;
 }
 .atelier3d-reglages-grille details.atelier3d-carte { margin: 0; padding: 1rem; }
-.atelier3d-reglages-grille summary { margin: -.6rem 0; min-block-size: 2.75rem; box-sizing: border-box; }
+/* « Avancé » occupe toute la largeur sous l’imprimante et le compte ; sa grille reprend celle des Réglages. */
+.atelier3d-contenu .atelier3d-avance { grid-column: 1 / -1; padding: 0; border: 0; background: none; }
+.atelier3d-avance > summary { padding: .6rem 1rem; margin: 0; color: var(--atelier3d-accent); font-weight: 600; }
+.atelier3d-avance[open] > summary { margin-block-end: .5rem; }
+.atelier3d-reglages-grille summary { margin: -.6rem 0; min-block-size: max(2.75rem, var(--cible-tactile, 44px)); box-sizing: border-box; }
 .atelier3d-reglages-grille p + :is(label, button, p, form),
 .atelier3d-reglages-grille :is(label, button) + p { margin-block-start: .65rem; }
 .atelier3d-reglages-grille form + p { margin-block-start: .4rem; }
@@ -275,20 +277,7 @@ body .atelier3d-fenetre :is(#atelier3d-suivi, #atelier3d-reglages)
   overflow-wrap: anywhere;
 }
 .atelier3d-fiche-historique { inline-size: min(34rem, calc(100% - 2rem)); }
-.atelier3d-entretien {
-  inline-size: min(39rem, calc(100% - 2rem));
-  max-block-size: calc(100% - 2rem);
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-.atelier3d-entretien > header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: .75rem;
-  margin-block-end: 1rem;
-}
-.atelier3d-entretien > header h2 { margin: 0; }
+.atelier3d-entretien { overflow-wrap: anywhere; }
 .atelier3d-entretien > [role="status"]:empty { display: none; }
 .atelier3d-entretien-vues:not([hidden]) {
   display: grid;
@@ -446,7 +435,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 .atelier3d-alerte-machine a {
   display: inline-flex;
   align-items: center;
-  min-block-size: 2.75rem;
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
   color: var(--atelier3d-accent);
 }
 
@@ -698,7 +687,9 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   vertical-align: .1em;
 }
 
-/* Bandeau d’impression */
+/* Bandeau d’impression : la carte « héros » de Maintenant, la progression en grand. */
+#atelier3d-suivi .atelier3d-bandeau { box-shadow: var(--ombre-carte); }
+#atelier3d-suivi .atelier3d-infos-impression .atelier3d-mesure:has(progress) strong { font-size: 1.6rem; line-height: 1.1; }
 .atelier3d-bandeau { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .atelier3d-infos-impression { display: flex; align-items: center; gap: .75rem; flex: 1 1 30rem; min-inline-size: 0; }
 .atelier3d-infos-impression .atelier3d-apercu-impression {
@@ -823,6 +814,17 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   color: var(--ios-secondaire, GrayText);
 }
 #atelier3d-suivi :is(.atelier3d-colonne-machine > .atelier3d-carte:first-child, .atelier3d-ventilation, .atelier3d-boitier) > dl dd { text-align: start; }
+/* Trois zones en paysage : le boîtier ACE et la ventilation passent sur deux rangées, une de moins pour que la colonne
+   ne dépasse pas l’écran, même avec une police plus haute. */
+@container atelier3d-resume (min-width: 980px) {
+  @media (orientation: landscape) {
+    /* Six pistes : trois mesures courtes sur la première rangée, les libellés plus longs se partagent la seconde. */
+    #atelier3d-suivi .atelier3d-colonne-ace .atelier3d-carte .atelier3d-boitier > dl,
+    #atelier3d-suivi .atelier3d-colonne-machine .atelier3d-carte.atelier3d-ventilation > dl { grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: .6rem; }
+    #atelier3d-suivi :is(.atelier3d-boitier, .atelier3d-ventilation) > dl > .atelier3d-mesure { grid-column: span 2; }
+    #atelier3d-suivi :is(.atelier3d-boitier, .atelier3d-ventilation) > dl > .atelier3d-mesure:nth-child(n+4) { grid-column: span 3; }
+  }
+}
 
 /* Statistiques et ACE : le bouton secondaire (tendances, catalogue) partage la rangée du titre */
 #atelier3d-suivi :is(.atelier3d-statistiques, .atelier3d-zone-ace > .atelier3d-carte) {
@@ -875,7 +877,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 #atelier3d-suivi .atelier3d-alertes-thermiques li button { margin: 0 0 0 auto; }
 
 /* Bobines : quatre tuiles sur une rangée, pastille de la couleur déclarée en tête (comme l’ancien atelier). */
-#atelier3d-suivi .atelier3d-emplacements { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; margin-block: .4rem; }
+#atelier3d-suivi .atelier3d-emplacements { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; margin-block: .25rem; }
 #atelier3d-suivi .atelier3d-emplacements li {
   display: flex;
   flex-direction: column;
@@ -956,7 +958,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   flex-wrap: wrap;
   align-items: center;
   gap: 0 .5rem;
-  padding-block: .3rem;
+  padding-block: .2rem;
   border-block-start: .5px solid var(--ios-filet, GrayText);
 }
 .atelier3d-apercu-file li:first-child { border-block-start: 0; }
@@ -971,11 +973,12 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   font-size: .72rem;
   font-weight: 600;
 }
-#atelier3d-suivi .atelier3d-carte-file > button { justify-self: start; margin-block-start: .3rem; font-size: .85rem; }
+#atelier3d-suivi .atelier3d-carte-file > button { justify-self: start; margin-block-start: .1rem; font-size: .85rem; }
 
 /* ── Barre d’app commune et rubriques en contrôle segmenté (#438, étape 3) ──
    Comme le Calendrier : pilules au centre de la barre, segment actif sur la teinte de sélection.
-   Une seule ligne en toutes circonstances ; sur une fenêtre étroite, le groupe défile horizontalement. */
+   Une seule ligne en toutes circonstances ; sur une fenêtre étroite, le groupe défile horizontalement.
+   Le verre et son reflet viennent de la classe commune .verre-reflet (verre-reflets.css), posée par atelier3d.js. */
 .atelier3d-fenetre > .atelier3d-entete.barre-app { inline-size: auto; margin: 0; }
 .atelier3d-segments {
   display: flex;
@@ -986,7 +989,6 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   overflow-x: auto;
   scrollbar-width: none;
   border-radius: var(--rayon-pilule);
-  background: var(--remplissage);
 }
 .atelier3d-segments::-webkit-scrollbar { display: none; }
 .atelier3d-fenetre .atelier3d-segments > button {
@@ -1003,7 +1005,10 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   white-space: nowrap;
   cursor: pointer;
 }
-.atelier3d-fenetre .atelier3d-segments > button[aria-pressed="true"] { background: var(--ios-groupe); color: var(--atelier3d-accent); }
+.atelier3d-fenetre .atelier3d-segments > button[aria-pressed="true"] {
+  background: var(--atelier3d-accent-fond);
+  color: var(--atelier3d-accent);
+}
 .atelier3d-fenetre .atelier3d-segments > button:focus-visible { outline: 3px solid var(--atelier3d-accent); outline-offset: -3px; }
 .atelier3d-fenetre .atelier3d-entete .barre-app-action { color: var(--atelier3d-accent); }
 /* ── Historique sur un écran (#438, étape 4) ──

@@ -56,10 +56,13 @@ function courbe(nom, points, mesure, consigne) {
 
 export function carteThermique(releves = [], archive = false) {
   if (!Array.isArray(releves) || !releves.length) return null;
-  const figures = [courbe('Buse', releves, 1, 3), courbe('Plateau', releves, 2, 4)];
+  // Un point isolé ne dessine aucune courbe : on le dit au lieu d’afficher deux graphiques presque vides.
+  const contenu = releves.length < 2
+    ? [el('p', { role: 'status', texte: 'Un seul relevé reçu pour le moment. Les courbes apparaîtront au suivant.' })]
+    : [el('p', { texte: 'Mesure en trait plein. Consigne en pointillés.' }),
+      el('div', { classe: 'atelier3d-courbes-thermiques' }, [courbe('Buse', releves, 1, 3), courbe('Plateau', releves, 2, 4)])];
   return el('section', { classe: 'atelier3d-carte atelier3d-thermique', 'aria-labelledby': 'atelier3d-thermique' },
     el('h2', { id: 'atelier3d-thermique', texte: 'Courbes de température' }),
     el('p', { texte: archive ? 'Derniers relevés avant interruption' : 'Relevés des deux dernières heures' }),
-    el('p', { texte: 'Mesure en trait plein. Consigne en pointillés.' }),
-    el('div', { classe: 'atelier3d-courbes-thermiques' }, figures));
+    ...contenu);
 }

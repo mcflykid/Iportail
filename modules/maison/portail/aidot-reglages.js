@@ -10,7 +10,17 @@ function adressePrivee(adresse) {
 
 const titre = (texte) => el('h2', { texte });
 const note = (texte) => el('p', { classe: 'maison-feuille-note', texte });
-const boutonEnregistrer = () => el('button', { type: 'submit', classe: 'maison-enregistrer', texte: 'Enregistrer' });
+// Le bouton « Enregistrer » est unique, en pied de feuille : chaque formulaire expose son enregistrement.
+// La touche Entrée continue d’enregistrer le seul formulaire saisi.
+function formulaireReglage(enregistrer, ...contenu) {
+  const formulaire = el('form', { onsubmit: (e) => { e.preventDefault(); void formulaire.enregistrer(); } }, ...contenu);
+  formulaire.enregistrer = async () => {
+    const reussi = await enregistrer();
+    if (reussi) delete formulaire.dataset.modifie;
+    return reussi;
+  };
+  return formulaire;
+}
 
 const CAUSES_COMPTE = {
   sessions: 'Trop de sessions actives sur le compte AiDot. Coupez l’intégration AiDot de Home Assistant et fermez les anciennes sessions dans l’application AiDot : le portail réessaie tout seul toutes les 30 minutes.',
@@ -80,23 +90,23 @@ export function vueReglagesAiDot(apresEnregistrement) {
     const champ = el('input', { type: 'text', inputmode: 'decimal', required: true, maxlength: 15,
       autocomplete: 'off', spellcheck: 'false', placeholder: 'IPv4 locale', 'aria-label': 'IPv4 locale de ' + lampe.nom });
     const retour = el('p', { classe: 'maison-feuille-note', role: 'status' });
-    const formulaire = el('form', { onsubmit: async (e) => {
-      e.preventDefault();
+    const formulaire = formulaireReglage(async () => {
       const adresse = champ.value.trim();
       if (!adressePrivee(adresse)) {
         retour.textContent = 'Saisissez une adresse IPv4 privée valide.';
         champ.setAttribute('aria-invalid', 'true');
         champ.focus();
-        return;
+        return false;
       }
       const resultat = await sauver({ action: 'adresse', id: lampe.id, adresse }, formulaire, retour);
       if (resultat?.appareils?.find((a) => a.id === lampe.id)?.adresseRenseignee) {
         etatLampe.textContent = 'Configurée';
         champ.value = '';
       }
-    } },
+      return Boolean(resultat);
+    },
       el('fieldset', {}, el('div', { classe: 'maison-feuille-ligne maison-lampe-reglage' },
-        el('label', {}, el('span', { texte: lampe.nom }), etatLampe, champ), boutonEnregistrer())),
+        el('label', {}, el('span', { texte: lampe.nom }), etatLampe, champ))),
       retour);
     champ.addEventListener('input', () => champ.removeAttribute('aria-invalid'));
     return formulaire;
@@ -117,21 +127,21 @@ export function vueReglagesAiDot(apresEnregistrement) {
         champ.value = '';
         reinitialiser.hidden = true;
       } });
-    const formulaire = el('form', { onsubmit: async (e) => {
-      e.preventDefault();
+    const formulaire = formulaireReglage(async () => {
       const piece = champ.value.trim();
-      if (!piece) { retour.textContent = 'Saisissez un nom de pièce.'; champ.focus(); return; }
+      if (!piece) { retour.textContent = 'Saisissez un nom de pièce.'; champ.focus(); return false; }
       const resultat = await sauver({ action: 'piece', id: lampe.id, piece }, formulaire, retour);
       const enregistree = resultat?.appareils?.find((a) => a.id === lampe.id);
-      if (!enregistree) return;
+      if (!enregistree) return false;
       actuelle.textContent = `Pièce actuelle : ${enregistree.piece || 'aucune'}`;
       champ.value = enregistree.piece;
       reinitialiser.hidden = !enregistree.piecePersonnalisee;
-    } },
+      return true;
+    },
       el('fieldset', { classe: 'maison-feuille-piece' }, el('legend', { texte: 'Pièce de ' + lampe.nom }),
         actuelle,
         el('label', { classe: 'maison-feuille-ligne' }, el('span', { texte: 'Pièce personnalisée' }), champ),
-        el('div', { classe: 'maison-feuille-actions' }, retour, reinitialiser, boutonEnregistrer())));
+        el('div', { classe: 'maison-feuille-actions' }, retour, reinitialiser)));
     return formulaire;
   }
 
@@ -152,14 +162,13 @@ export function vueReglagesAiDot(apresEnregistrement) {
           groupes.querySelector('details:last-child summary')?.focus();
         }
       } }) : null;
-    const formulaire = el('form', { onsubmit: async (e) => {
-      e.preventDefault();
+    const formulaire = formulaireReglage(async () => {
       const membres = cases.filter(({ champ }) => champ.checked).map(({ champ }) => champ.value);
-      if (membres.length < 2) { retour.textContent = 'Sélectionnez au moins deux lampes.'; return; }
+      if (membres.length < 2) { details.open = true; retour.textContent = 'Sélectionnez au moins deux lampes.'; return false; }
       const slug = groupe?.slug ?? 'aidot-' + crypto.randomUUID().slice(0, 12);
       const resultat = await sauver({ action: 'groupe', slug, nom: nom.value, piece: piece.value, membres }, formulaire, retour);
       const enregistre = resultat?.groupes?.find((g) => g.slug === slug);
-      if (!enregistre) return;
+      if (!enregistre) return false;
       const suivant = editeurGroupe(appareils, enregistre);
       if (groupe) details.replaceWith(suivant);
       else {
@@ -169,13 +178,14 @@ export function vueReglagesAiDot(apresEnregistrement) {
         details.before(suivant);
       }
       suivant.querySelector('summary').focus();
-    } },
+      return true;
+    },
       el('fieldset', {},
         el('label', { classe: 'maison-feuille-ligne' }, el('span', { texte: 'Nom' }), nom),
         el('label', { classe: 'maison-feuille-ligne' }, el('span', { texte: 'Pièce' }), piece),
         el('fieldset', { classe: 'maison-feuille-membres' },
           el('legend', { texte: 'Membres · au moins deux lampes' }), cases.map(({ ligne }) => ligne)),
-        el('div', { classe: 'maison-feuille-actions' }, retour, supprimer, boutonEnregistrer())));
+        el('div', { classe: 'maison-feuille-actions' }, retour, supprimer)));
     const details = el('details', {}, resume, formulaire);
     return details;
   }

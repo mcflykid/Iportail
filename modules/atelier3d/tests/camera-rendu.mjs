@@ -406,8 +406,12 @@ try {
         assert.equal(await page.locator('iframe').count(), 0);
         assert.equal(await ouvrir.evaluate(n => n === document.activeElement), true);
         if (!maison) {
+          // Le journal des commandes est rangé dans Réglages › Avancé.
+          await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+          await page.locator('details.atelier3d-avance > summary').click();
           await page.getByText('Journal des commandes', { exact: true }).click();
           await page.getByText('Arrêt caméra · Reçue par Anycubic', { exact: true }).waitFor();
+          await page.getByRole('button', { name: 'Maintenant', exact: true }).click();
         }
         assert.equal(proprietaire, null);
         assert.equal(await page.evaluate(() => Number(sessionStorage.getItem('camera-clients-quittes'))), maison ? 4 : 1);

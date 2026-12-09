@@ -49,16 +49,16 @@ async function publique(t, sources) {
   return 'http://127.0.0.1:' + app.publique.address().port;
 }
 
-test('route publique : les baies du Synology sont lues et ne contiennent ni secret, ni adresse, ni modèle sensible', async (t) => {
+test('route publique : les baies du Synology sont lues et ne contiennent ni secret, ni adresse, ni modèle, ni température', async (t) => {
   const base = await publique(t, creerSources({ env: ENV, appelerDsm: dsm(), journal() {} }));
   const reponse = await fetch(base + '/api/widget/disques/synology');
   assert.equal(reponse.status, 200);
   const texte = await reponse.text();
   const json = JSON.parse(texte);
   assert.equal(json.demo, false);
-  assert.deepEqual(json.baies.map((b) => [b.numero, b.etat, b.temperature]), [[1, 'ok', 36], [2, 'ok', 38], [3, 'attention', 41]]);
-  assert.equal(json.baies[2].nom, null, 'un modèle qui contient une adresse IP est écarté');
-  for (const interdit of ['session-test-64', 'mot-fictif', 'compte-fictif', 'dsm.example.test', '192.0.2.7']) {
+  // Pastilles d'état seulement : ni modèle ni température en public (le détail reste sur la route privée).
+  assert.deepEqual(json.baies, [{ numero: 1, etat: 'ok' }, { numero: 2, etat: 'ok' }, { numero: 3, etat: 'attention' }]);
+  for (const interdit of ['session-test-64', 'mot-fictif', 'compte-fictif', 'dsm.example.test', '192.0.2.7', 'ST4000VN008', 'WD40EFRX']) {
     assert.ok(!texte.includes(interdit), interdit + ' ne doit pas sortir');
   }
 });

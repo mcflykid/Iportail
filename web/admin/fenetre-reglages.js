@@ -1,5 +1,4 @@
 import { choixRythmeWidgets } from '/app/rafraichissement.js';
-import { LIMITE_ARCHIVE_COFFRE } from '/app/coffre-limites.js';
 import { estCompact } from '/app/seuils.js';
 import { dateRelative, journalConnexions, ORIGINES } from './journal-connexions.js';
 import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, memoriserAccessibilite, optionAccessibilite, raccourcisTouche, zoomEcran } from '/app/accessibilite.js';
@@ -9,7 +8,7 @@ import { coordonneesMeteo, sombreMaintenant } from '/app/heure-apparence.js';
 import { animerFermeture, choisirOuvertureApps, equiperFenetre, lireOuvertureApps, OUVERTURES_APPS } from '/app/fenetres.js';
 // Fenêtre « Réglages » façon iPadOS : liste à gauche (titre, recherche, groupes, icônes colorées), détail à droite.
 // Sur petit écran (iPhone) : pile de navigation avec bouton retour. Elle pilote le même modèle que l'éditeur.
-import { el, GUIDE_LECTURE_DOCKER, svg } from '/app/dom.js';
+import { el, svg } from '/app/dom.js';
 import { api, lireCsrf, setCsrf } from '/app/connexion.js';
 import { moduleDisponible } from '/app/modules-apps.js';
 import { cheminIconeSysteme, imageIconeApp } from '/app/icones-apps.js';
@@ -21,9 +20,12 @@ import { reglagesEcheances } from './echeances-reglages.js';
 import { reglagesNotifications, titreNotification } from './notifications-reglages.js';
 import { ouvrirHistoriqueDepuisReglages } from './navigation-notifications.js';
 import { entreesReglages } from '/app/entrees-reglages.js';
-import { creerCatalogue, PREFIXE_FICHE, filtrerCatalogue } from './catalogue-apps.js';
+import { creerCatalogue, PREFIXE_FICHE } from './catalogue-apps.js';
+import { sectionConteneurs } from './reglages-conteneurs.js';
+import { sectionApps } from './reglages-apps.js';
+import { controleSecurite, creerEtatCompte, ouvrirNouveauxCodes, sectionCoffre } from './reglages-securite.js';
 
-const PARENTS = { motdepasse: 'securite', coffre: 'securite', sessions: 'securite', credits: 'general', mentions: 'general', echeances: 'securite', airvpn: 'securite', pages: 'accueil' };
+const PARENTS = { motdepasse: 'securite', sessions: 'securite', informations: 'general', credits: 'general', mentions: 'general', pages: 'accueil' };
 const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparence: 'Apparence',
   accueil: 'Écran d’accueil et Dock', multitache: 'Multitâche et fenêtres', recherche: 'Recherche',
   journal: 'Journal', notifications: 'Notifications', activite: 'Activité', securite: 'Compte et sécurité', apps: 'Apps',
@@ -32,14 +34,14 @@ const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparenc
   verre: 'Verre', programmation: 'Options d’apparence automatique', informations: 'Informations', credits: 'Crédits', mentions: 'Mentions légales', animation: 'Animation',
   texte: 'Affichage et taille du texte', echeances: 'Accès et échéances', airvpn: 'AirVPN', motdepasse: 'Mot de passe', coffre: 'Coffre et transfert', sessions: 'Sessions actives' };
 // Les anciennes sous-pages ouvrent leur rubrique depuis les liens directs.
-const ANCIENNES_PAGES = { informations: 'general', langue: 'general', reinitialisation: 'general', lisibilite: 'accessibilite', texte: 'accessibilite', animation: 'accessibilite', verre: 'apparence', programmation: 'apparence', dock: 'accueil' };
+const ANCIENNES_PAGES = { langue: 'general', reinitialisation: 'general', lisibilite: 'accessibilite', texte: 'accessibilite', animation: 'accessibilite', verre: 'apparence', programmation: 'apparence', dock: 'accueil' };
 const navigationPrincipale = (id) => PARENTS[id] ? navigationPrincipale(PARENTS[id]) : id;
-const MOTS = { general: 'langue région date fuseau réinitialiser', accueil: 'icônes activités lecture Plex taille survol masquer bibliothèque widgets pastilles',
-  accessibilite: 'contraste transparence étiquettes I/O taille texte police gras zoom animation mouvement réduire', informations: 'version conteneurs stockage', appareils: 'Apple TV Freebox Synology Xbox PlayStation imprimante Netgear accès',
+const MOTS = { general: 'langue région date fuseau réinitialiser version', airvpn: 'vpn tunnel clé téléchargements', accueil: 'icônes activités lecture Plex taille survol masquer bibliothèque widgets pastilles',
+  accessibilite: 'contraste transparence étiquettes I/O repères interrupteurs taille texte police gras zoom animation mouvement réduire', informations: 'version conteneurs stockage inventaire place', appareils: 'Apple TV Freebox Synology Xbox PlayStation imprimante Netgear accès',
   credits: 'licence polices photos DejaVu', mentions: 'confidentialité conditions cookies', multitache: 'fenêtres plein écran double clic',
   recherche: 'Spotlight suggestions recherches récentes',
   journal: 'connexions tentatives visites refus limitations sessions ip navigateur matériel localisation historique', notifications: 'Discord alerte supervision', apparence: 'clair sombre automatique programme horaires soleil verre flou icônes style teinte',
-  echeances: 'renouvellement certificat jeton domaine accès', securite: 'compte mot de passe code connexion double authentification codes secours pages privées administrateur se déconnecter session coffre airvpn vpn',
+  echeances: 'renouvellement certificat jeton domaine accès', securite: 'compte mot de passe code connexion double authentification codes secours contrôle pages privées administrateur se déconnecter session',
   motdepasse: 'changer demander code accès', sessions: 'appareils navigateurs connectés révoquer déconnecter autres', coffre: 'export import sauvegarde phrase archive restaurer transfert' };
 
 function listeAlphabetique(entrees, nom, rendre) {
@@ -159,9 +161,9 @@ export function creerFenetre(ctx) {
   const detailActivite = new Map();
   let informations, informationsLegales, commandes, fondFerme = false;
   const recherches = { conteneurs: '', appareils: '' };
-  let rechercheApps = '', conteneurOuvert = null;
+  let rechercheApps = '', conteneurOuvert = null, basculeApp = null;
   let attenteConteneur = null, revenirAppDepuisNotification = null;
-  let diagnostic, etatsDocker;
+  let diagnostic, etatsDocker, resumeDocker;
   let focusNotificationsApp = false;
   let animerOuverture = false, animerDetail = false;      // animations jouées seulement à l'ouverture et au changement de section (pas à chaque redessin)
   const racine = el('dialog', { id: 'reglages', 'aria-label': 'Réglages' });
@@ -189,7 +191,9 @@ export function creerFenetre(ctx) {
     ['notifications', 'cloche', 'rouge', 3],
     // Compte et sécurité s’ouvre par la carte Administrateur (comme le compte en tête de Réglages Système) :
     // groupe 1, montré seulement dans les résultats de recherche.
-    ['securite', 'cadenas', 'rouge', 1], ['journal', 'liste', 'bleu', 4], ['apps', 'grille', 'violet', 5], ['conteneurs', 'dock', 'bleu', 5], ['appareils', 'reseau', 'vert', 5],
+    ['securite', 'cadenas', 'rouge', 1], ['journal', 'liste', 'bleu', 3], ['apps', 'grille', 'violet', 5], ['conteneurs', 'dock', 'bleu', 5], ['appareils', 'reseau', 'vert', 5],
+    // Sécurité et données : visibles dans la liste (décision du 8/12/2026), plus cachés derrière la carte Administrateur.
+    ['coffre', 'cadenas', 'orange', 6], ['echeances', 'activite', 'indigo', 6], ['airvpn', 'wifi', 'bleu', 6],
   ].map(([id, pict, couleur, groupe]) => ({ id, titre: TITRES[id], pict, couleur, groupe }));
   let appCourante = null;                       // sous-page « Apps » : null (liste), l'identifiant d'une app ou « module:<id> » (fiche du catalogue)
   let retourCatalogue = null;
@@ -206,8 +210,13 @@ export function creerFenetre(ctx) {
     rafraichir: () => {
       const depuisFiche = racine.querySelector('.cat-hero');
       const focus = depuisFiche && (racine.contains(document.activeElement) || document.activeElement === document.body);
+      // Depuis la liste, le focus revient à l’interrupteur de l’app basculée (ou à son nom pendant l’opération).
+      const bascule = !depuisFiche && basculeApp;
       afficher();
       if (focus) (racine.querySelector('.cat-hero .cat-bouton') ?? racine.querySelector('.cat-statut'))?.focus({ preventScroll: true });
+      else if (bascule) (racine.querySelector(`[data-bascule="${CSS.escape(bascule)}"]`)
+        ?? racine.querySelector(`[data-destination="app-${CSS.escape(bascule)}"]`)
+        ?? racine.querySelector('[data-destination="recherche-catalogue"]'))?.focus({ preventScroll: true });
     },
     ouvrirPlacement: (id) => { retourFiche = id; appCourante = id; afficherSousPage(); },
     fermerReglages: () => fermer(false),
@@ -216,18 +225,21 @@ export function creerFenetre(ctx) {
 
   // Grande carte d'en-tête en haut de chaque page principale (icône, titre, description), comme dans Réglages d'iPadOS.
   const DESCRIPTIONS = {
-    general: 'Portail, langue et région, réinitialisation.',
+    general: 'Nom et version du portail, langue et formats.',
     accessibilite: 'Taille et graisse du texte, contraste, transparence, zoom et mouvement.',
     activite: 'Durées d’activité et derniers changements de vos appareils.',
     apparence: 'Clair, sombre ou automatique, verre et style des icônes.',
     accueil: 'Pages, nouvelles apps, widgets, pastilles et Dock.',
     multitache: 'Ouverture des apps et comportement des fenêtres.',
     recherche: 'Suggestions et sources de la recherche du portail.',
-    securite: 'Mot de passe, double authentification, session et coffre.',
+    securite: 'Qui peut entrer dans votre portail, et comment le protéger.',
+    coffre: 'Vos secrets (accès aux services, clés) dans un fichier chiffré, pour les sauvegarder ou les passer sur un autre serveur.',
+    echeances: 'Les clés et certificats qui expirent : Iportail vous prévient avant qu’ils cessent de marcher.',
+    airvpn: 'Votre compte AirVPN : le tunnel qu’utilisent vos téléchargements.',
+    journal: 'Connexions, tentatives et changements de sécurité des sept derniers jours.',
   };
   // Panneaux faits de listes groupées : les groupes se répartissent en colonnes quand la place le permet (voir le CSS).
-  const EN_COLONNES = new Set(['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche', 'securite',
-    'motdepasse']);
+  const EN_COLONNES = new Set(['general', 'accessibilite', 'apparence', 'accueil', 'multitache', 'recherche', 'securite', 'motdepasse']);
   // Pastilles d’origine d’un réglage : enregistré dans ce navigateur, ou imposé par le serveur (raison en infobulle).
   // Une seule source pour la raison : un texte masqué à l’écran, lu avec la pastille. Pas de title natif (ni clavier, ni toucher,
   // illisible aux bords) ; la raison visible est dans la note du groupe concerné.
@@ -255,12 +267,7 @@ export function creerFenetre(ctx) {
     const hero = blocs[0]?.classList?.contains('ios-hero') ? [blocs.shift()] : [];
     return [...hero, el('div', { classe: 'ios-colonnes' }, ...blocs)];
   }
-  // Groupes de Général. Portail, inventaire et stockage arrivent après coup (lireInformations redessine Général).
-  function groupesInformations() {
-    const groupes = groupesPortail();
-    groupes.forEach((g) => { g.dataset.groupe = 'informations'; });
-    return groupes;
-  }
+  // Général › Informations, en lecture seule (comme sur iPad). Les valeurs arrivent après coup : lireInformations redessine la page.
   function groupesPortail() {
     const rep = lireInformations(), d = rep.donnees;
     const champ = (titre, valeur) => ligne({ titre, valeur: valeur ?? 'Indisponible' });
@@ -273,24 +280,21 @@ export function creerFenetre(ctx) {
         : n >= 1000 ? ['kilobyte', 1000] : ['byte', 1];
       return new Intl.NumberFormat('fr-FR', { style: 'unit', unit: unite, maximumFractionDigits: 2 }).format(n / diviseur);
     };
-    const mentions = groupe(null, [lienPage(TITRES.mentions, 'mentions'), lienPage(TITRES.credits, 'credits')]);
-    if (!d) return [groupe('Portail', [ligne({ titre: rep.erreur ? 'Informations indisponibles' : 'Chargement…' })]), mentions];
+    if (!d) return [groupe('Portail', [ligne({ titre: rep.erreur ? 'Informations indisponibles' : 'Chargement…' })])];
     const nombre = (n) => n ?? '?';
-    // L’inventaire tient en une ligne : nombres et libellés lisibles d’un coup d’œil.
-    const inventaireDocker = d.etatConteneurs === 'non_configure' ? 'Docker non raccordé'
-      : d.etatConteneurs === 'indisponible' ? 'Inventaire Docker indisponible'
-        : d.conteneurs === 0 ? 'aucun conteneur détecté'
-          : `${d.conteneurs} conteneur${d.conteneurs > 1 ? 's' : ''} détecté${d.conteneurs > 1 ? 's' : ''}`;
-    const inventaire = `${nombre(d.pages)} pages, dont ${ctx.modele().pages.filter((p) => p.prive).length} privées ; ${nombre(d.apps)} apps ; `
-      + `${nombre(d.widgets)} widgets ; ${inventaireDocker}`;
+    const conteneurs = d.etatConteneurs === 'non_configure' ? 'Docker non relié'
+      : d.etatConteneurs === 'indisponible' ? 'Liste indisponible'
+        : `${d.conteneurs} détecté${d.conteneurs > 1 ? 's' : ''}`;
+    const contenu = `${nombre(d.pages)} pages (dont ${ctx.modele().pages.filter((p) => p.prive).length} privées), ${nombre(d.apps)} apps, ${nombre(d.widgets)} widgets`;
+    // Le vocabulaire technique (révision de la disposition) reste replié, comme dans les fiches d’apps.
+    const technique = el('details', { classe: 'cat-technique' }, el('summary', { texte: 'Informations techniques' }),
+      groupe(null, [champ('Révision de la disposition', String(ctx.modele().rev ?? '?'))]));
     return [
-      // Valeurs liées réunies sur une ligne (révision sous la date, disponible sous l’utilisé) : Général tient sans défiler.
-      groupe('Portail', [champ('Nom', d.nom), champ('Version', `${d.version ?? 'Indisponible'} · ${d.canalVersion ?? 'Version de construction inconnue'}`),
-        ligne({ titre: 'Dernier enregistrement', sousTitre: `Révision de la disposition : ${ctx.modele().rev ?? '?'}`, valeur: date }),
-        ligne({ titre: 'Inventaire', sousTitre: inventaire }),
-        ligne({ titre: 'Utilisé par le dossier', sousTitre: `Disponible sur le volume : ${octets(d.stockage?.disponible) ?? 'Indisponible'}`,
-          valeur: octets(d.stockage?.utilise) ?? 'Indisponible' })]),
-      mentions,
+      // La version garde son canal (#680) : une image de développement ne se confond pas avec une version publiée.
+      groupe('Votre portail', [champ('Nom', d.nom), champ('Version', `${d.version ?? 'Indisponible'} · ${d.canalVersion ?? 'Canal inconnu'}`), champ('Dernier enregistrement', date), ligne({ titre: 'Contenu', sousTitre: contenu }),
+        champ('Conteneurs', conteneurs)]),
+      groupe('Place', [champ('Utilisée par Iportail', octets(d.stockage?.utilise)), champ('Libre sur le disque', octets(d.stockage?.disponible))]),
+      technique,
     ];
   }
   // Comme « Langue et région » d’iPadOS : format de l’heure, premier jour de la semaine, unités, et un exemple qui suit les choix.
@@ -321,6 +325,22 @@ export function creerFenetre(ctx) {
       alerte.textContent = ctx.reinitialiser() || 'Pages publiques réorganisées. Enregistrez pour confirmer les changements.';
     };
     return groupe('Réinitialiser', [ligne({ titre: 'Réinitialiser la disposition publique', rouge: true, onclick: reinitialiser })], alerte);
+  }
+  // État du compte : il donne la pastille de la carte Administrateur et le Contrôle de sécurité ; relu à chaque ouverture.
+  const etatCompte = creerEtatCompte(() => {
+    if (!ouverte) return;
+    remplacer([...racine.querySelectorAll('.ios-liste-col .compte-bloc')], [carteAdministrateur()]);
+    if (courante === 'securite') remplacer([...racine.querySelectorAll('.ios-detail-contenu [data-compte]')], blocsCompte());
+  });
+  const badge = (n) => el('span', { classe: 'reg-badge', 'aria-hidden': 'true', texte: String(n) });
+  const creerCodes = (source) => ouvrirNouveauxCodes({ racine, source, apres: () => { void etatCompte.charger(); } });
+  function blocsCompte() {
+    const creer = etatCompte.lire()?.exige2fa ? [ligne({ titre: 'Créer de nouveaux codes de secours', accent: true, onclick: (e) => creerCodes(e.currentTarget) })] : [];
+    const blocs = [controleSecurite({ etatCompte, ligne, aller, creerCodes }),
+      groupe('Connexion', [lienPage(TITRES.motdepasse, 'motdepasse', null, 'cadenas', 'rouge'), lienPage(TITRES.sessions, 'sessions', null, 'ordinateur', 'bleu'), ...creer],
+        'Un code de secours remplace le code du téléphone si vous le perdez. Chacun ne sert qu’une fois.')];
+    blocs.forEach((b) => { b.dataset.compte = ''; });
+    return blocs;
   }
   const lienPage = (titre, id, valeur, pict, couleur) =>
     ligne({ titre, valeur, pict, couleur, chevron: true, destination: id, onclick: () => aller(id) });
@@ -511,7 +531,7 @@ export function creerFenetre(ctx) {
         }) }));
       const test = champs.length && service !== 'airvpn' && service !== 'cloudflared'
         ? groupe(null, [ligne({ titre: 'Tester la connexion', onclick: () => void tester() })], resultatTest) : null;
-      zone.replaceChildren(...(champs.length ? [groupe('Accès à l’API', boutons, 'Ces accès sont enregistrés dans le coffre du serveur. Modifier ou effacer une clé demande le mot de passe administrateur.'), ...(test ? [test] : [])] : []), droits);
+      zone.replaceChildren(...(champs.length ? [groupe('Connexion au service', boutons, 'Adresse et clé d’accès servent aux chiffres du widget. Elles sont rangées dans le coffre du serveur ; modifier ou effacer une clé demande le mot de passe administrateur.'), ...(test ? [test] : [])] : []), droits);
       if (test && focus && !champs.find(c => c.id === focus)?.cablage) void tester();
       if (focus) boutons[champs.findIndex(({ id }) => id === focus) + (visibles.length ? 1 : 0)]?.focus({ preventScroll: true });
     };
@@ -663,19 +683,8 @@ export function creerFenetre(ctx) {
       api('prive/informations').then((rep) => {
         if (informations !== attente) return;
         informations = rep.ok ? { donnees: rep.donnees } : { erreur: true };
-        if (ouverte && courante === 'general') {
-          // Seuls les groupes du portail sont remplacés : Langue et région et Réinitialiser restent intacts
-          // (un menu ouvert ou un interrupteur en cours d’usage garde son focus, le message de réinitialisation reste).
-          const anciens = [...racine.querySelectorAll('.ios-detail-contenu [data-groupe="informations"]')];
-          if (!anciens.length) return;
-          const active = document.activeElement;
-          const destination = anciens.some((g) => g.contains(active)) && active.dataset.destination;
-          anciens[0].replaceWith(...groupesInformations());
-          anciens.slice(1).forEach((g) => g.remove());
-          if (destination === 'mentions' || destination === 'credits') {
-            racine.querySelector(`.ios-detail-contenu [data-destination="${destination}"]`)?.focus({ preventScroll: true });
-          }
-        }
+        // Avant les valeurs, la page ne contient qu’une ligne « Chargement… » : rien à préserver, la page est remplacée.
+        if (ouverte && courante === 'informations') racine.querySelector('.ios-detail-contenu')?.replaceChildren(...groupesPortail());
       });
     }
     return informations;
@@ -850,10 +859,10 @@ export function creerFenetre(ctx) {
           'Les nouvelles apps apparaissent dans la bibliothèque. Choisissez si elles sont aussi placées sur la page d’accueil actuelle.'),
         groupe('Widgets et pastilles', [
           el('label', { classe: 'ios-ligne' },
-            el('span', { classe: 'ios-titre' }, 'Rythme d’actualisation ', appareil), rythme),
+            el('span', { classe: 'ios-titre' }, 'Mise à jour des widgets ', appareil), rythme),
           bascule('Pastilles sur les icônes', r.icones, 'pastilles', { defaut: true }),
           bascule('Pastilles dans la bibliothèque d’apps', r.icones, 'pastillesBibliotheque', { defaut: true }),
-        ], 'Le rythme s’applique à ce navigateur. Les pastilles indiquent si les appareils du réseau répondent.'),
+        ], 'Plus souvent : des chiffres plus frais, un peu plus de travail pour le serveur. Les pastilles disent si les appareils du réseau répondent.'),
         groupeDock(m, r),
       ];
     },
@@ -886,8 +895,10 @@ export function creerFenetre(ctx) {
     },
     // Général (refonte, étape 3b) : les anciennes pages Informations, Langue et région et Réinitialiser, sur un seul panneau.
     general() {
-      return [...groupesInformations(), groupeLangue(), groupeReinitialiser()];
+      return [groupe(null, [lienPage(TITRES.informations, 'informations', null, 'info', 'gris')]), groupeLangue(),
+        groupe('À propos', [lienPage(TITRES.mentions, 'mentions'), lienPage(TITRES.credits, 'credits')]), groupeReinitialiser()];
     },
+    informations: () => groupesPortail(),
     accessibilite() {
       const a = ctx.modele().reglages.accessibilite;
       // Vision (anciennement « Affichage et taille du texte ») : aperçu, taille et graisse du texte.
@@ -910,7 +921,8 @@ export function creerFenetre(ctx) {
           champLigne('Texte en gras', interrupteur(a.gras, (v) => { a.gras = v; maj(); modifier(); })),
           basculeAccessibilite('Réduire la transparence', a, 'transparenceReduite'),
           basculeAccessibilite('Contraste renforcé', a, 'contraste'),
-          basculeAccessibilite('Étiquettes I/O', a, 'etiquettesIO')]),
+          basculeAccessibilite('Repères I et O sur les interrupteurs', a, 'etiquettesIO')],
+          'Repères : un I sur un interrupteur allumé, un O sur un interrupteur éteint.'),
         // Zoom de l’écran : réglage local à cet appareil (stocké dans le navigateur, jamais dans la disposition).
         groupe('Zoom de l’écran', PALIERS_ZOOM.map(([id, nom]) => ligne({ titre: nom, coche: zoomEcran() === id,
           onclick: () => { memoriserAccessibilite('zoomEcran', id); appliquerZoomEcran(); afficher(); } })),
@@ -1026,7 +1038,9 @@ export function creerFenetre(ctx) {
       if (appCourante?.startsWith(PREFIXE_FICHE)) {
         const id = appCourante.slice(PREFIXE_FICHE.length);
         if (!catalogue.trouver(id) && catalogue.etat() === 'attente') void catalogue.charger().then(() => { if (appCourante === PREFIXE_FICHE + id) afficher(); });
-        return catalogue.fiche(id, { racine, placee: Object.hasOwn(m.apps, id) });
+        const fiche = catalogue.fiche(id, { racine, placee: Object.hasOwn(m.apps, id) });
+        // Sans app à part, l’adresse et le jumelage de l’Apple TV se règlent sur sa fiche.
+        return id === 'appletv' && moduleDisponible(id) && sectionsPriveesVisibles() ? [...fiche, accesDuService(id)] : fiche;
       }
       if (appCourante && Object.hasOwn(m.apps, appCourante)) {
         const statut = el('p', { classe: 'ios-pied', role: 'status' });
@@ -1066,295 +1080,53 @@ export function creerFenetre(ctx) {
         const entete = el('section', { classe: 'ios-hero ios-hero-conteneur', 'aria-label': 'App' },
           a.icone ? imageIconeApp(a.icone, { classe: 'ios-pict photo' }, { id }) : pictogramme('grille', 'gris'),
           el('h3', { texte: a.label }), el('p', { texte: etat.libelle }));
-        return [entete, groupe(`Autoriser ${a.label} à accéder à :`, [notification,
-          placement('Placer sur la page actuelle', 'page', 'grille', 'bleu', etat.page, ctx.placerApp),
-          placement('Placer dans le Dock', 'dock', 'dock', 'violet', etat.dock, ctx.placerAppDock),
+        return [entete, groupe('Sur l’écran d’accueil', [notification,
+          placement('Sur la page actuelle', 'page', 'grille', 'bleu', etat.page, ctx.placerApp),
+          placement('Dans le Dock', 'dock', 'dock', 'violet', etat.dock, ctx.placerAppDock),
         ]), ...(surEcran ? [groupe(null, [ligne({ titre: 'Retirer de l’écran', rouge: true, onclick: () =>
           confirmerRetrait(a.label, 'L’app reste disponible dans la bibliothèque.', () => {
             placer(ctx.retirerApp, 'page');
           }) })])] : []), statut];
       }
 
-      const zone = el('div', { classe: 'ios-apps-resultats' });
-      const resultats = el('p', { classe: 'ios-visuellement-cache', role: 'status' });
-      const ouvrirFiche = (cle, destination) => { retourCatalogue = destination; appCourante = cle; afficherSousPage(); };
-      const champ = rechercheDetail('Rechercher dans les apps', rechercheApps, (valeur) => {
-        rechercheApps = valeur;
-        dessiner();
-      }, zone);
-      champ.querySelector('input').dataset.destination = 'recherche-catalogue';
-      function dessiner() {
-        const apps = catalogue.apps();
-        const idsModules = new Set(apps.map((a) => a.id));
-        const etat = catalogue.etat();
-        const entrees = etat === 'ok'
-          ? filtrerCatalogue(apps, { vue: 'installees', recherche: rechercheApps }).toSorted((a, b) => a.nom.localeCompare(b.nom, 'fr')) : [];
-        const raccourcis = Object.entries(m.apps).filter(([id, a]) =>
-          !idsModules.has(id) && !idsModules.has(a.systeme)
-          && correspondRecherche(rechercheApps, a.label, emplacementApp(m, id, ctx.pageActuelle()).libelle));
-        const total = entrees.length + raccourcis.length;
-        const rechercheActive = Boolean(rechercheApps.trim());
-        resultats.textContent = rechercheActive && etat === 'ok' ? `${total} résultat${total === 1 ? '' : 's'}` : '';
-        const focusAvant = zone.contains(document.activeElement) ? document.activeElement.dataset.destination : null;
-        const contenu = etat === 'ok'
-          ? entrees.map((a) => catalogue.ligneApp(a, ouvrirFiche))
-          : etat === 'erreur'
-            ? [ligne({ titre: 'Catalogue indisponible', sousTitre: 'Réessayer', destination: 'actualiser-apps', onclick: charger })]
-            : [el('p', { classe: 'ios-pied', role: 'status', texte: etat === 'session'
-              ? 'Une session administrateur est nécessaire pour gérer les apps.'
-              : 'Chargement des apps installées…' })];
-        const groupes = [
-          groupe('Apps installées', contenu.length ? contenu : [el('p', { classe: 'ios-pied',
-            texte: rechercheActive && !total ? 'Aucun résultat.' : 'Aucune app installée correspondante.' })]),
-          raccourcis.length ? groupe('Services et raccourcis',
-            raccourcis.toSorted(([, a], [, b]) => a.label.localeCompare(b.label, 'fr')).map(([id, a]) =>
-              ligne({ icone: a.icone ? imageIconeApp(a.icone, { classe: 'ios-pict photo' }, { id }) : null,
-                pict: 'grille', couleur: 'gris', titre: a.label, sousTitre: emplacementApp(m, id, ctx.pageActuelle()).libelle,
-                destination: 'app-' + id, chevron: true, onclick: () => ouvrirFiche(id, 'app-' + id) }))) : null];
-        zone.replaceChildren(...groupes.filter(Boolean));
-        if (focusAvant) (zone.querySelector(`[data-destination="${CSS.escape(focusAvant)}"]`)
-          ?? champ.querySelector('input')).focus({ preventScroll: true });
-      }
-      async function charger() {
-        const attente = catalogue.charger();
-        dessiner();
-        await attente;
-        if (zone.isConnected) dessiner();
-      }
-      dessiner();
-      if (catalogue.etat() === 'attente') void charger();
       const versAppStore = moduleDisponible('appstore') ? groupe(null, [ligne({ icone: catalogue.icone({ id: 'appstore', categorie: 'Utilitaires' }),
         titre: 'Ouvrir l’App Store', chevron: true, destination: 'ouvrir-appstore',
         onclick: async () => { await fermer(false); dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'appstore' } })); } })]) : null;
-      return [el('div', { classe: 'ios-gestion-apps' },
-        el('div', { classe: 'ios-apps-outils' }, champ, versAppStore, resultats), zone)];
-
+      return sectionApps({ ctx, catalogue, ligne, racine, rechercheDetail, versAppStore,
+        recherche: (v) => (v === undefined ? rechercheApps : (rechercheApps = v)),
+        bascule: (id) => (id === undefined ? basculeApp : (basculeApp = id)),
+        ouvrirFiche: (cle, destination) => { retourCatalogue = destination; appCourante = cle; basculeApp = null; afficherSousPage(); } });
     },
     appareils() { return this.conteneurs('appareils'); },
     // Une même page pour les deux listes : seuls les conteneurs portent les propositions Docker, seuls les appareils la détection réseau.
     conteneurs(section = 'conteneurs') {
-      const estDocker = section === 'conteneurs';
-      const m = ctx.modele();
-      const statut = el('p', { classe: 'ios-pied', role: 'status' });
-      const annoncer = (texte, erreur) => { statut.textContent = texte; statut.classList.toggle('rouge', Boolean(erreur)); };
-      const entree = conteneurOuvert && entreesReglages(m)[section].flatMap(([, entrees]) => entrees).find(({ id }) => id === conteneurOuvert);
-      if (entree) {
-        const { nom, w, source, docker } = entree;
-        const icone = iconeService(entree);
-        const etat = indicateur(entree);
-        chargerEtatsConteneurs([etat]);
-        const entete = el('section', { classe: 'ios-hero ios-hero-conteneur', 'aria-label': 'État du service' },
-          icone ?? pictogramme('dock', 'bleu'),
-          el('h3', { texte: w.label }), nom !== w.label ? el('p', { texte: nom }) : null, etat);
-        const { id } = entree;
-        const lab = el('input', { type: 'text', maxlength: 60, value: w.label, required: true,
-          onchange: async () => {
-            const label = () => ctx.modele().widgets[id]?.label ?? w.label;
-            if (lab.value.trim() === label()) { lab.value = label(); return; }
-            lab.readOnly = true;
-            await enregistrerWidgetConteneurs(id, lab.value, statut);
-            lab.value = label();
-            if (lab.isConnected) {
-              racine.querySelector('.ios-titre-barre').textContent = lab.value;
-              entete.querySelector('h3').textContent = lab.value;
-            }
-            lab.readOnly = false;
-          }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); lab.blur(); lab.focus(); } } });
-        return [entete, groupe('Affichage', [champLigne('Nom affiché', lab)], 'Les modifications sont enregistrées au fur et à mesure.'),
-          accesDuService(source),
-          docker ? null : groupe('Service', [ligne({ titre: nomService(source) })]),
-          groupe(null, [ligne({ titre: 'Retirer de l’écran', rouge: true, onclick: () =>
-            confirmerRetrait(lab.value, docker ? 'Le widget sera retiré de l’accueil. Le conteneur continue de fonctionner.'
-              : 'Le widget sera retiré de l’accueil.', async () => {
-              if (await enregistrerWidgetConteneurs(id, null, statut)) retourConteneur();
-            }) })]), statut];
-      }
-
-      const zone = el('div');
-      const resultats = el('p', { classe: 'ios-visuellement-cache', role: 'status' });
-      const materiels = el('div');
-      const nomsDetectes = { freebox: 'Freebox', synology: 'Synology', imprimante: 'Imprimante HP', xbox: 'Xbox', appletv: 'Apple TV' };
-      let annonces = [], suggestionsDocker = [], erreurSuggestions = false, decouverte = [], ignores = 0;
-      function dessinerMateriels(valeur) {
-        const connus = new Set(Object.values(m.widgets).map(w => w.config?.appareil));
-        const choix = annonces.filter(id => Object.hasOwn(nomsDetectes, id) && !connus.has(id) && correspondRecherche(valeur, nomsDetectes[id]));
-        materiels.replaceChildren(...(choix.length ? [groupe('Nouvel appareil détecté', choix.map(id => ligne({
-          titre: nomsDetectes[id], pict: 'reseau', couleur: 'bleu', valeur: 'Ajouter', sousTitre: 'Appareil du réseau local',
-          onclick: () => {
-            const erreur = ctx.ajouterAppareilDetecte(id);
-            statut.textContent = erreur || nomsDetectes[id] + ' ajouté sur une page privée.';
-            dessiner(valeur);
-          }
-        })))] : []));
-      }
-      // Sans lecture de Docker (le serveur répond alors par la démonstration), dire l’étape manquante avec un lien vers le guide.
-      const docker = el('div');
-      if (estDocker) (etatsDocker ??= api('prive/conteneurs')).then((r) => {
-        if (!r.ok || r.donnees?.demo !== true || !docker.isConnected) return;
-        docker.replaceChildren(groupe('Docker', [el('a', { classe: 'ios-ligne avec-icone lien-guide-docker', href: GUIDE_LECTURE_DOCKER, target: '_blank',
-          rel: 'noopener noreferrer', 'aria-label': 'Lecture de Docker non configurée. Voir le guide (nouvel onglet)' },
-        pictogramme('dock', 'gris'), el('span', { classe: 'ios-texte' },
-          el('span', { classe: 'ios-titre', texte: 'Lecture de Docker non configurée' })),
-        el('span', { classe: 'ios-valeur', texte: 'Voir le guide' }))],
-        'La lecture passe par un conteneur séparé : Iportail ne reçoit jamais l’accès complet à Docker.'));
-      });
-      if (!estDocker && sectionsPriveesVisibles()) api('prive/appareils-detectes').then(r => {
-        if (!r.ok || !materiels.isConnected) return;
-        annonces = r.donnees.appareils || []; dessinerMateriels(recherches.appareils);
-        // Sans redessiner la liste (le focus y est) : retirer seulement le message « Aucun élément » devenu faux.
-        if (materiels.childElementCount) zone.querySelector(':scope > .ios-pied')?.remove();
-      });
-      async function chargerSuggestions(source) {
-        const r = await api('prive/suggestions-docker');
-        if (!zone.isConnected || !sectionsPriveesVisibles()) return;
-        suggestionsDocker = r.ok && Array.isArray(r.donnees?.suggestions) ? r.donnees.suggestions : [];
-        erreurSuggestions = !r.ok && r.statut !== 404 && r.statut !== 401;
-        const actif = zone.contains(document.activeElement) ? document.activeElement.dataset.destination : null;
-        dessiner(recherches[section]);
-        if (actif) (zone.querySelector(`[data-destination="${CSS.escape(actif)}"]`)
-          ?? (source && zone.querySelector('[data-destination^="suggestion-docker-"]')) ?? champ.querySelector('input')).focus();
-      }
-
-      // Découverte : conteneurs en marche sans widget, proposés par le serveur (qui exclut déjà ceux ignorés).
-      async function chargerDecouverte(apres) {
-        const r = await api('prive/decouverte-conteneurs');
-        if (!zone.isConnected || !sectionsPriveesVisibles()) return;
-        decouverte = r.ok && Array.isArray(r.donnees?.propositions) ? r.donnees.propositions : [];
-        ignores = r.ok && Number.isSafeInteger(r.donnees?.refuses) ? r.donnees.refuses : 0;
-        dessiner(recherches[section]);
-        apres?.();
-      }
-      const actionDecouverte = (action, corps) => api('prive/decouverte-conteneurs/' + action, { method: 'POST', corps });
-      async function ignorerConteneur(nom) {
-        const rang = decouverte.findIndex((p) => p.nom === nom);
-        const r = await actionDecouverte('refuser', { nom });
-        annoncer(r.ok ? '« ' + nom + ' » ignoré. Il ne sera plus proposé.' : 'Impossible d’ignorer « ' + nom + ' ».', !r.ok);
-        if (!r.ok) return;
-        decouverte = decouverte.filter((p) => p.nom !== nom); ignores += 1;
-        dessiner(recherches[section]);
-        // Le bouton disparaît avec la ligne : le focus passe à la proposition suivante, ou au champ de recherche.
-        const boutons = [...zone.querySelectorAll('[data-decouverte-ajouter]')];
-        (boutons[Math.min(rang, boutons.length - 1)] ?? champ.querySelector('input')).focus({ preventScroll: true });
-      }
-      async function ajouterDecouvert(proposition, source) {
-        const r = await actionDecouverte('accepter', { nom: proposition.nom });
-        if (r.ok) return confirmerDocker({ id: proposition.nom, nom: proposition.nom }, source);
-        annoncer('« ' + proposition.nom + ' » n’est plus disponible.', true);
-        void chargerDecouverte(() => champ.querySelector('input').focus({ preventScroll: true }));
-      }
-
-      function confirmerDocker(suggestion, source) {
-        const { id, groupe, nom } = suggestion;
-        confirmerAction({
-          titre: `Ajouter « ${nom} » ?`, description: [groupe, groupe && id, 'Widget sur une page privée.'].filter(Boolean).join(' · '),
-          libelle: 'Ajouter le widget', source, action() {
-            if (!zone.isConnected || groupe && !sectionsPriveesVisibles()) return;
-            const erreur = groupe ? ctx.ajouterConteneurSuggere(suggestion) : ctx.ajouterConteneurDetecte(id);
-            annoncer(erreur || '« ' + nom + ' » ajouté sur une page privée.', erreur);
-            if (erreur) return;
-            dessiner(recherches[section]);
-            const widget = ctx.widgetDuConteneur(id)?.[0];
-            const prochaine = widget && zone.querySelector(`[data-destination="conteneur-${CSS.escape(widget)}"]`);
-            (prochaine || champ.querySelector('input')).focus({ preventScroll: true });
-          },
-        });
-      }
-
-      const dessiner = (valeur) => {
-        recherches[section] = valeur;
-        const pastilles = [];
-        const groupes = entreesReglages(ctx.modele())[section];
-        // Une seule liste alphabétique avec l'index A-Z à droite, comme les Apps et l'app Contacts d'iOS (26/11/2026) ;
-        // le type (conteneur Docker, appareil, service) reste écrit sous le nom.
-        const genres = new Map(groupes.flatMap(([titre, entrees]) => entrees.map((e) => [e, titre])));
-        const vues = groupes.flatMap(([, entrees]) => entrees)
-          .filter(({ nom, w, source }) => correspondRecherche(valeur, nom, w.label, nomService(source)));
-        const rendreLigne = (item) => {
-          const { id, nom, w, source } = item;
-          const etat = indicateur(item);
-          pastilles.push(etat);
-          const detail = source ? `Service ${nomService(source)}` : nom !== w.label ? nom : genres.get(item);
-          return ligne({ icone: iconeService(item), pict: 'dock', couleur: 'bleu', titre: w.label, sousTitre: detail,
-            controle: etat, chevron: true, destination: 'conteneur-' + id,
-            onclick: () => { conteneurOuvert = id; afficherSousPage(); } });
-        };
-        const liste = vues.length ? listeAlphabetique(vues, (item) => item.w.label, rendreLigne) : null;
-        resultats.textContent = `${pastilles.length} résultat${pastilles.length === 1 ? '' : 's'}`;
-        // Détection (26/11/2026, premier morceau) : conteneurs qui tournent sur le serveur sans widget, proposés à l'ajout comme
-        // les « Nouveaux appareils » d'iOS. Home Assistant reste exclu (pas de widget, décision du 25/11/2026).
-        const suivis = new Set(Object.values(ctx.modele().widgets).filter((w) =>
-          w.type === 'prive-conteneur' || w.type === 'prive-catalogue').map((w) => w.config?.conteneur));
-        const prive = estDocker && sectionsPriveesVisibles();
-        const etiquetes = new Set(prive ? suggestionsDocker.map(({ id }) => id) : []);
-        const suggestions = prive ? suggestionsDocker.filter(({ id, groupe, nom }) =>
-          !suivis.has(id) && correspondRecherche(valeur, id, groupe, nom)) : [];
-        const groupeSuggestions = suggestions.length ? groupe('Services suggérés', suggestions.map((suggestion) => ligne({
-          titre: suggestion.nom, sousTitre: suggestion.groupe + ' · ' + suggestion.id, pict: 'dock', couleur: 'bleu',
-          valeur: 'Examiner', chevron: true, destination: 'suggestion-docker-' + suggestion.id,
-          onclick: ({ currentTarget }) => confirmerDocker(suggestion, currentTarget),
-        }))) : prive && erreurSuggestions ? groupe('Services suggérés', [ligne({
-          titre: 'Suggestions Docker indisponibles', valeur: 'Réessayer', destination: 'suggestion-docker-reessayer',
-          onclick: ({ currentTarget }) => void chargerSuggestions(currentTarget),
-        })]) : null;
-        const detectes = prive ? decouverte.filter(({ nom }) => !etiquetes.has(nom) && !suivis.has(nom) && correspondRecherche(valeur, nom)) : [];
-        const reafficher = prive && ignores ? [ligne({ pict: 'dock', couleur: 'gris', titre: 'Réafficher les conteneurs ignorés',
-          valeur: String(ignores), destination: 'docker-reafficher', onclick: async () => {
-            const r = await actionDecouverte('reinitialiser', {});
-            annoncer(r.ok ? 'Les conteneurs ignorés sont de nouveau proposés.' : 'Impossible de réafficher les conteneurs ignorés.', !r.ok);
-            if (r.ok) void chargerDecouverte(() => champ.querySelector('input').focus({ preventScroll: true }));
-          } })] : [];
-        // Noms et icônes viennent du serveur : texte brut seulement (nœuds texte), jamais de HTML.
-        const groupeDetectes = detectes.length || reafficher.length ? groupe('Nouveaux conteneurs', [...detectes.map(({ nom, service }) => {
-          const actions = el('span', { classe: 'ios-actions-ligne' },
-            el('button', { type: 'button', classe: 'ios-action-ligne', 'data-decouverte-ajouter': nom, 'aria-label': 'Ajouter ' + nom + ' à l’accueil',
-              texte: 'Ajouter', onclick: ({ currentTarget }) => void ajouterDecouvert({ nom }, currentTarget) }),
-            el('button', { type: 'button', classe: 'ios-action-ligne discret', 'aria-label': 'Ignorer ' + nom,
-              texte: 'Ignorer', onclick: () => void ignorerConteneur(nom) }));
-          return ligne({ icone: iconeService({ w: { config: {} }, source: service, nom }), pict: 'dock', couleur: 'gris', titre: nom,
-            sousTitre: 'Conteneur sans widget', controle: actions, destination: 'docker-detecte-' + nom });
-        }), ...reafficher], detectes.length ? 'Ces conteneurs tournent sur le serveur mais n’ont pas encore de widget. Rien n’est ajouté sans votre accord.' : undefined) : null;
-        if (!estDocker) dessinerMateriels(valeur);
-        zone.replaceChildren(...[
-          liste || (!groupeSuggestions && !groupeDetectes && !materiels.childElementCount ? el('p', { classe: 'ios-pied', texte: 'Aucun élément ne correspond.' }) : null),
-          groupeSuggestions, groupeDetectes,
-        ].filter(Boolean));
-        chargerEtatsConteneurs(pastilles);
-      };
-      const champ = rechercheDetail(estDocker ? 'Rechercher un conteneur' : 'Rechercher un appareil ou un service', recherches[section], dessiner, zone);
-      dessiner(recherches[section]);
-      if (estDocker && sectionsPriveesVisibles()) { void chargerSuggestions(); void chargerDecouverte(); }
-      return [docker, champ, resultats, materiels, zone, statut];
+      return sectionConteneurs({ ctx, ligne, champLigne, recherches, racine, pictogramme, listeAlphabetique, iconeService, indicateur,
+        chargerEtats: chargerEtatsConteneurs, accesDuService, nomService, confirmerAction, confirmerRetrait, rechercheDetail,
+        enregistrer: enregistrerWidgetConteneurs, retour: retourConteneur, privees: sectionsPriveesVisibles,
+        libelleEtat: (etat) => pastilleEtat(etat, true).textContent,
+        ouverte: () => conteneurOuvert, ouvrir: (id) => { conteneurOuvert = id; afficherSousPage(); },
+        etatsDocker: () => (etatsDocker ??= api('prive/conteneurs')), resume: () => (resumeDocker ??= api('prive/conteneurs-resume')) }, section);
     },
     pages() { return [el('div', { classe: 'ios-bloc libre' }, ctx.contenuPages(() => afficher()))]; },
     echeances() { return [reglagesEcheances()]; },
     airvpn() { return sectionsPriveesVisibles() && moduleDisponible('airvpn') ? [accesDuService('airvpn')] : []; },
-    // Compte et sécurité (retour du propriétaire, 0.2.34) : une page courte qui tient sur un écran ;
-    // le mot de passe et le coffre ont leur sous-page, comme Compte Apple › Connexion et sécurité.
+    // Compte et sécurité (variante iPadOS, 8/12/2026) : le Contrôle de sécurité d’abord, puis Connexion et Session.
     securite() {
-      const secours = el('span', { classe: 'ios-valeur', texte: '…' });
-      api('journal-acces').then((r) => { secours.textContent = r.ok ? String(r.donnees.secoursRestants) : 'Indisponible'; });
-      // Toujours visible (et donc focalisable au retour) : sans session protégée, la sous-page explique pourquoi le coffre est indisponible.
-      const lienCoffre = lienPage(TITRES.coffre, 'coffre', null, 'cadenas', 'orange');
       function dureeSession() {
         const ligneDuree = ligne({ titre: 'Durée de la session', valeur: '7 jours' });
         ligneDuree.querySelector('.ios-valeur').before(pastilleGeree('Le serveur applique cette durée fixe.'));
         return ligneDuree;
       }
-      return [
-        groupe('Connexion', [lienPage(TITRES.motdepasse, 'motdepasse', null, 'cadenas', 'rouge'),
-          ligne({ titre: 'Codes de secours restants', controle: secours })],
-        'Double authentification : chaque code de secours ne sert qu’une fois, si vous perdez votre téléphone.'),
-        groupe('Coffre et accès', [lienCoffre, lienPage(TITRES.echeances, 'echeances'),
-          ...(sectionsPriveesVisibles() && moduleDisponible('airvpn') ? [lienPage(TITRES.airvpn, 'airvpn')] : [])]),
-        groupe('Session', [lienPage(TITRES.sessions, 'sessions', null, 'ordinateur', 'bleu'), dureeSession(), el('button', { type: 'button', classe: 'ios-ligne compte-deconnexion rouge',
-          texte: 'Se déconnecter', onclick: (e) => deconnecter(e.currentTarget) })], 'Le serveur applique cette durée fixe.'),
+      return [...blocsCompte(),
+        groupe('Session', [dureeSession(), el('button', { type: 'button', classe: 'ios-ligne compte-deconnexion rouge',
+          texte: 'Se déconnecter', onclick: (e) => deconnecter(e.currentTarget) })], 'Au-delà de 7 jours, le portail redemande le mot de passe.'),
       ];
     },
     // Sessions actives (#594) : « Cet appareil » d’abord, puis les autres, avec révocation confirmée.
     // Le serveur ne fournit qu’une adresse abrégée et des libellés courts ; la session courante se ferme par « Se déconnecter ».
     sessions() {
-      const zone = el('div', { classe: 'ios-bloc libre sessions-actives', 'aria-busy': 'true' },
-        el('p', { classe: 'ios-pied', texte: 'Chargement des sessions…' }));
+      const zone = el('div', { classe: 'sessions-actives', 'aria-busy': 'true' },
+        el('p', { classe: 'ios-pied indicateur-chargement', texte: 'Chargement des sessions…' }));
       const statut = el('p', { classe: 'ios-pied', role: 'status' });
       const signaler = (texte, erreur = false) => { statut.textContent = texte; statut.classList.toggle('rouge', erreur); };
       const pictSession = (s) => /iPhone|Téléphone/.test(s.appareil) ? 'telephone' : /iPad/.test(s.appareil) && !/Mac/.test(s.appareil) ? 'tablette' : 'ordinateur';
@@ -1446,136 +1218,7 @@ export function creerFenetre(ctx) {
           } })], 'Pour désactiver le mot de passe en essai local, saisissez le mot de passe actuel puis basculez l’interrupteur. Après réactivation, connectez-vous si votre session a expiré.'), retour,
       ];
     },
-    coffre() {
-      // Le coffre a son propre champ « Mot de passe actuel » : il est demandé avant chaque opération (mêmes appels serveur qu’avant).
-      const actuel = el('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Mot de passe actuel', placeholder: 'Requis' });
-      const phrase = el('input', { type: 'password', autocomplete: 'off', placeholder: '12 caractères minimum' });
-      const fichier = el('input', { type: 'file', accept: '.ipcoffre' });
-      const nomFichier = el('p', { classe: 'ios-pied coffre-nom-fichier', id: 'coffre-nom-fichier', hidden: true });
-      fichier.setAttribute('aria-describedby', nomFichier.id);
-      const bilan = el('p', { classe: 'ios-pied coffre-bilan', role: 'status', tabindex: '-1' });
-      let selection;
-      let enCours = false;
-      const exporter = ligne({ titre: 'Exporter le coffre', accent: true, onclick: () => agir('exporter') });
-      const apercu = ligne({ titre: 'Vérifier le fichier', accent: true, onclick: () => agir('apercu') });
-      const importer = ligne({ titre: 'Restaurer le coffre', accent: true, onclick: () => agir('importer') });
-      const confirmation = el('input', { type: 'checkbox' });
-      const origines = el('div', { classe: 'ios-pied', hidden: true });
-      const reinitialiserApercu = () => {
-        selection = undefined;
-        confirmation.checked = false;
-        origines.hidden = true;
-        origines.replaceChildren();
-      };
-      const nombreValeurs = nombre => nombre + (nombre > 1 ? ' valeurs' : ' valeur');
-      const actualiser = () => {
-        exporter.disabled = enCours; // raison-78: coffre-en-cours
-        apercu.disabled = enCours || !fichier.files.length; // raison-78: coffre-fichier-requis
-        const attendApprobation = Boolean(selection?.originesAApprouver?.length) && !confirmation.checked;
-        importer.disabled = enCours || !selection || attendApprobation; // raison-78: coffre-apercu-requis
-      };
-      confirmation.addEventListener('change', actualiser);
-      fichier.addEventListener('change', () => {
-        reinitialiserApercu();
-        nomFichier.textContent = fichier.files[0]?.name ?? '';
-        nomFichier.hidden = !nomFichier.textContent;
-        bilan.textContent = '';
-        actualiser();
-      });
-      async function agir(action) {
-        if (enCours || (action === 'importer' && importer.disabled)) return;
-        const motDePasse = actuel.value;
-        const saisie = phrase.value;
-        if (!motDePasse || [...saisie].length < 12) {
-          bilan.textContent = !motDePasse ? 'Saisissez le mot de passe actuel.' : 'Saisissez une phrase de 12 caractères ou plus.';
-          (!motDePasse ? actuel : phrase).focus();
-          return;
-        }
-        const choisi = fichier.files[0];
-        if (action !== 'exporter' && (!choisi || choisi.size > LIMITE_ARCHIVE_COFFRE)) {
-          const taille = new Intl.NumberFormat('fr', { maximumFractionDigits: 1 }).format(LIMITE_ARCHIVE_COFFRE / 1e6);
-          bilan.textContent = `Choisissez un fichier de coffre de moins de ${taille} Mo.`;
-          fichier.focus();
-          return;
-        }
-        const focusAvant = document.activeElement;
-        enCours = true;
-        actualiser();
-        fichier.disabled = true; // raison-78: coffre-en-cours
-        actuel.value = ''; phrase.value = '';
-        bilan.textContent = 'Traitement en cours…';
-        try {
-          const corps = { motDePasse, phrase: saisie };
-          if (action !== 'exporter') corps.archive = await choisi.text();
-          if (action === 'importer') {
-            corps.empreinte = selection.empreinte;
-            corps.originesApprouvees = confirmation.checked;
-          }
-          reinitialiserApercu();
-          const r = await api('prive/coffre/' + action, { method: 'POST', corps });
-          if (!r.ok) {
-            bilan.textContent = r.donnees?.erreur || (r.statut === 429 ? 'Trop de tentatives. Réessayez plus tard.' : 'Opération impossible.');
-            return;
-          }
-          if (action === 'exporter') {
-            const adresse = URL.createObjectURL(new Blob([r.donnees.archive], { type: 'application/json' }));
-            const lien = el('a', { href: adresse, download: 'iportail-coffre-' + new Date().toISOString().slice(0, 10) + '.ipcoffre' });
-            document.body.append(lien); lien.click(); lien.remove();
-            setTimeout(() => URL.revokeObjectURL(adresse), 10_000);
-            const omissions = r.donnees.omissionsConnecteurs;
-            const livres = nombreValeurs(r.donnees.nombre) + ' dans le fichier. Conservez la phrase de passe séparément.';
-            bilan.textContent = omissions ? livres + ` Connecteurs laissés sur cette installation : ${omissions.definitions} définition(s), ${omissions.acces} accès.` : livres;
-          } else if (action === 'apercu') {
-            const { ajouts, identiques, conflits, conserves, originesAApprouver } = r.donnees;
-            if (!conflits.length) {
-              selection = r.donnees;
-              origines.hidden = !originesAApprouver?.length;
-              if (!origines.hidden) origines.replaceChildren(
-                el('p', { texte: 'Origines à approuver pour la restauration' }),
-                el('ul', {}, ...originesAApprouver.map(({ variable, origine }) => el('li', { texte: variable + ' · ' + origine }))),
-                el('label', { classe: 'ios-ligne' }, confirmation, ' J’autorise Iportail à utiliser ces origines.'),
-              );
-            }
-            bilan.textContent = [
-              ajouts.length + ' à restaurer' + (ajouts.length ? ' (' + ajouts.join(', ') + ')' : ''),
-              identiques.length + ' déjà présentes',
-              conserves?.length ? 'Le compte administrateur de cette installation est conservé' : '',
-              conflits.length ? 'Import bloqué. Conflits (' + conflits.join(', ') + ')' : '',
-            ].filter(Boolean).join('. ') + '.';
-          } else {
-            const { ajouts } = r.donnees;
-            const resultat = ajouts === 0 ? 'Toutes les valeurs étaient déjà présentes.' :
-              nombreValeurs(ajouts) + ' importée' + (ajouts > 1 ? 's' : '') + '.';
-            bilan.textContent = 'Restauration terminée. ' + resultat + ' Vous pouvez vérifier le fichier à nouveau. Redémarrez Iportail si une intégration le demande.';
-          }
-        } catch { bilan.textContent = 'Opération impossible.'; }
-        finally {
-          enCours = false;
-          fichier.disabled = false;
-          actualiser();
-          if (bilan.isConnected && (document.activeElement === focusAvant || !racine.contains(document.activeElement))) {
-            bilan.focus();
-          }
-        }
-      }
-      actualiser();
-      const commandesCoffre = [
-        champLigne('Phrase de passe de l’archive', phrase), exporter,
-        champLigne('Archive à restaurer', fichier), nomFichier, apercu, origines, importer,
-      ];
-      const aide = el('p', { classe: 'ios-pied', texte: 'Saisissez le mot de passe actuel et la phrase de passe avant chaque opération.' });
-      const sauvegarde = groupe('Coffre', [aide, champLigne('Mot de passe actuel', actuel), ...commandesCoffre], bilan);
-      sauvegarde.classList.add('coffre-transfert');
-      const indisponible = el('p', { classe: 'ios-pied', role: 'status', hidden: true,
-        texte: 'Le coffre demande une session protégée par un mot de passe.' });
-      sauvegarde.hidden = true;
-      api('etat').then((r) => {
-        if (!r.ok) return;
-        sauvegarde.hidden = r.donnees.sansAuth || !r.donnees.connecte;
-        indisponible.hidden = !sauvegarde.hidden;
-      });
-      return [sauvegarde, indisponible];
-    },
+    coffre: () => sectionCoffre({ racine, champLigne }),
   };
   const parentCourant = () => PARENTS[courante];
   const sectionCourante = () => navigationPrincipale(parentCourant() || courante);
@@ -1607,9 +1250,25 @@ export function creerFenetre(ctx) {
       if (sectionPrivee(courante) || Object.hasOwn(recherches, courante)) afficher(); else majListe();
       racine.querySelector('.compte-bloc [role="switch"]')?.focus();
     });
-    return el('div', { classe: 'compte-bloc' },
-      carteCompte({ connecte: true, nom: ctx.nomAdministrateur, ouvrir: () => aller('securite'), choisie: !recherche.trim() && sectionCourante() === 'securite' }),
+    // Pastille rouge chiffrée sur l’avatar, comme sur l’icône d’une app : la barre garde sa hauteur et la carte reste lisible.
+    // La carte ouvre Compte et sécurité, dont le Contrôle de sécurité propose l’action en tête.
+    const points = etatCompte.points();
+    const carte = carteCompte({ connecte: true, nom: ctx.nomAdministrateur, ouvrir: () => aller('securite'), choisie: !recherche.trim() && sectionCourante() === 'securite' });
+    if (points) {
+      carte.setAttribute('aria-label', carte.getAttribute('aria-label') + `, ${points} point à vérifier`);
+      carte.querySelector('.compte-avatar')?.append(badge(points));
+    }
+    return el('div', { classe: 'compte-bloc' }, carte,
       groupe(null, [ligne({ pict: 'oeil', couleur: 'bleu', titre: 'Pages privées', controle: pagesPrivees })]));
+  }
+  // Remplace un bloc déjà affiché en rendant le focus à la commande équivalente du nouveau bloc.
+  function remplacer(anciens, nouveaux) {
+    if (!anciens.length) return;
+    const actif = anciens.find((n) => n.contains(document.activeElement)) && document.activeElement;
+    const cle = (n) => n.dataset.destination || n.getAttribute('aria-label') || n.textContent;
+    anciens[0].replaceWith(...nouveaux);
+    anciens.slice(1).forEach((n) => n.remove());
+    if (actif) nouveaux.flatMap((n) => [...n.querySelectorAll('button, input')]).find((n) => cle(n) === cle(actif))?.focus({ preventScroll: true });
   }
   function liste() {
     const q = recherche.trim();
@@ -1634,12 +1293,12 @@ export function creerFenetre(ctx) {
     if (attenteConteneur || sectionPrivee(id) && !sectionsPriveesVisibles()) return;
     id = ANCIENNES_PAGES[id] ?? id;
     if (id === 'notifications') { infosSupervision = null; numeroChargementSupervision += 1; chargementSupervision = null; }
-    if (id === 'general') informations = null;
+    if (id === 'informations') informations = null;
     if (id !== 'activite') appareilActivite = null;
-    if (Object.hasOwn(recherches, id)) diagnostic = etatsDocker = null;
+    if (Object.hasOwn(recherches, id)) diagnostic = etatsDocker = resumeDocker = null;
     revenirAppDepuisNotification = null;
     focusNotificationsApp = false;
-    courante = id; notificationCourante = notificationParente = null; appCourante = retourFiche = null; conteneurOuvert = null; detailOuvert = true; animerDetail = true; afficher();
+    courante = id; notificationCourante = notificationParente = null; appCourante = retourFiche = basculeApp = null; conteneurOuvert = null; detailOuvert = true; animerDetail = true; afficher();
     racine.querySelector('.ios-titre-barre, .informations-titre-barre')?.focus({ preventScroll: true });
   }
   function retour() {
@@ -1701,7 +1360,7 @@ export function creerFenetre(ctx) {
       if (e.key !== 'ArrowDown') return;
       e.preventDefault(); racine.querySelector('.ios-liste-col button.compte-portail, #ios-groupes button')?.focus();
     });
-    const colonneListe = el('nav', { classe: 'ios-liste-col', 'aria-label': 'Catégories des réglages' },
+    const colonneListe = el('nav', { classe: 'ios-liste-col verre-reflet', 'aria-label': 'Catégories des réglages' },
       el('div', { classe: 'ios-navigation-haut' }, el('div', { classe: 'ios-statut' }, el('b', { texte: 'Réglages Iportail' })),
         el('label', { classe: 'ios-recherche-cadre' }, pictogramme('loupe', 'rien'), champ)),
       carteAdministrateur(),
@@ -1810,7 +1469,8 @@ export function creerFenetre(ctx) {
         },
       });
       informations = informationsLegales = null;
-      diagnostic = etatsDocker = null;
+      etatCompte.oublier(); void etatCompte.charger();
+      diagnostic = etatsDocker = resumeDocker = null;
       revenirAppDepuisNotification = notificationParente = null;
       focusNotificationsApp = false;
       courante = section;

@@ -1,8 +1,11 @@
+import { graduations } from './graduations.js';
 import { carteVarianteServeur } from './widgets-serveurs.js';
+import { cielHoraire } from './meteo-heures.js';
 import { lireSource, surveillerSource } from './rafraichissement.js';
 import { CADENCES } from './cadences-sources.js';
 import { infoReleveDepuisDate, marquerReleve } from './releve.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
+import { infobulleReseau, texteSemainePlex } from './textes-infobulles.js';
 import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
 import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from './maison-lampe.js';
@@ -26,13 +29,13 @@ import { lectureIOS } from './widget-lecture.js';
 import { formaterHeure, partiesHeure, fuseauReglages, localeReglages, temperature as enTemperature } from './region.js';
 import { api } from './connexion.js';
 import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
-import { ageConteneur, aSurveiller, libelleMaj, niveauConteneur, nombreMaj, resumeMaj, statutSante } from './widgets-sante.js';
+import { ageConteneur, aSurveiller, libelleMaj, niveauConteneur, nombreMaj, raisonMaj, resumeMaj, statutSante } from './widgets-sante.js';
 import { widgetReservePrive } from './widgets-visibilite.js';
 
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
 
 let compteur = 0;
-const carte = (classe, ...e) => el('article', { classe: 'carte ' + classe }, ...e);
+const carte = (classe, ...e) => el('article', { classe: 'carte verre-reflet ' + classe }, ...e);
 
 // ---------- Horloge : analogique façon iOS (par défaut) ou numérique ----------
 function heureDans(f) {
@@ -192,7 +195,7 @@ function meteo(w, it) {
       cond.textContent = LIBELLES(m.code);
       temp.textContent = nf.format(enTemperature(m.temperature)) + '°';
       maxmin.textContent = m.max == null || m.min == null ? '' : `Max ${enTemperature(m.max)}° · Min ${enTemperature(m.min)}°`;
-      prevision.replaceChildren(...(m.heures || []).slice(0, it.w >= 6 ? 6 : 4).map((h, i) => el('div', { classe: 'm-heure' }, el('span', { classe: 'm-h', texte: i === 0 ? 'Maint.' : String(h.h).padStart(2, '0') + ' h' }), el('div', { classe: 'm-h-ico' }, iconeMeteo(h.code, h.h >= 7 && h.h < 20)), el('b', { texte: enTemperature(h.temperature) + '°' }))));
+      prevision.replaceChildren(...(m.heures || []).slice(0, it.w >= 6 ? 6 : 4).map((h, i) => el('div', { classe: 'm-heure' }, el('span', { classe: 'm-h', texte: i === 0 ? 'Maint.' : String(h.h).padStart(2, '0') + ' h' }), el('div', { classe: 'm-h-ico' }, iconeMeteo(...cielHoraire(m, h, i))), el('b', { texte: enTemperature(h.temperature) + '°' }))));
       if (joursEl) {
         const jours = (Array.isArray(m.jours) ? m.jours : []).slice(0, 5);
         const bas = jours.length ? Math.min(...jours.map((j) => j.min)) : 0, hautT = jours.length ? Math.max(...jours.map((j) => j.max)) : 1, etendue = Math.max(1, hautT - bas);
@@ -367,11 +370,21 @@ function sorties(w, it) {
   return noeud;
 }
 
+// Santé SMART (#753) : rendu fourni par l'app Serveur, chargé à la demande (rien ne s'affiche si l'app est retirée).
+function santeDisques(w, it) {
+  const noeud = carte('sante-disques' + (it.w === 2 ? ' petit' : ''), el('header', {}, el('h3', {}, iconeMono('disques'), el('span', { texte: w.label }))));
+  void import('/app/modules/serveur/widget-sante-disques.js').then(({ dessinerSanteDisques: dessiner, APERCU_SANTE_DISQUES }) => it.apercu
+    ? dessiner(noeud, APERCU_SANTE_DISQUES, { petit: it.w === 2 }) : vivant(noeud, '/admin/api/prive/smart', (d) => dessiner(noeud, d, { petit: it.w === 2 })))
+    .catch(() => sansDonnees(noeud, true));
+  return noeud;
+}
+
 function disques(w, it) {
+  if (w.config.source === 'smart') return santeDisques(w, it);
   const synology = w.config.source === 'synology';
   if (synology && (sessionWidgets || it.apercu)) return equipementSynology(w, it);
   const petit = it.w === 2;   // le format grand (4 × 4) n'existe plus (25 novembre 2026)
-  const titreTexte = el('span', { texte: w.label }), titre = el('header', {}, el('h3', {}, iconeMono('disques'), titreTexte)), baies = el('div', { classe: 'baies' });
+  const titreTexte = el('span', { texte: w.label || 'Disques' }), titre = el('header', {}, el('h3', {}, iconeMono('disques'), titreTexte)), baies = el('div', { classe: 'baies' });
   const bulle = el('div', { classe: 'chaleur-bulle dessous', role: 'tooltip', hidden: true });
   const noeud = carte('disques', titre, baies, bulle);
   if (petit) noeud.classList.add('disques-petit');
@@ -379,8 +392,10 @@ function disques(w, it) {
   // État écrit (26/11/2026) : une baie en panne ne se repérait qu'à la couleur de son voyant.
   const ETATS_BAIE = { ok: 'Bon état', attention: 'Attention', erreur: 'Erreur', vide: 'Baie vide' };
   const montrer = (b) => {
+    // En visiteur, la route publique ne transmet pas la température : seul l'état est écrit.
     const t = b.dataset.temperature, etat = ETATS_BAIE[b.dataset.etat] ?? 'État inconnu';
-    bulle.replaceChildren(el('strong', { texte: b.dataset.nom }), el('span', { classe: 'bulle-total', texte: b.dataset.etat === 'vide' ? 'Baie vide' : [etat, t ? `${t} °C` : 'température inconnue'].join(' · ') }));
+    const temperature = t === undefined ? null : t ? `${t} °C` : 'température inconnue';
+    bulle.replaceChildren(el('strong', { texte: b.dataset.nom }), el('span', { classe: 'bulle-total', texte: b.dataset.etat === 'vide' ? 'Baie vide' : [etat, temperature].filter(Boolean).join(' · ') }));
     montrerBulleDisque(bulle, b);
   };
   baies.addEventListener('pointerover', (e) => { const b = e.target.closest?.('.baie'); if (b && baies.contains(b)) montrer(b); });
@@ -392,7 +407,6 @@ function disques(w, it) {
     if (e.pointerType === 'touch' && baie) { baie.focus({ preventScroll: true }); montrer(baie); }
   });
   const afficher = (d) => {
-    titreTexte.textContent = d.nom;
     if (petit) {
       baies.replaceChildren(el('strong', { texte: `${d.baies.filter((b) => b.etat === 'ok').length} / ${d.baies.length}` }),
         el('span', { texte: 'en bon état' }));
@@ -403,7 +417,8 @@ function disques(w, it) {
       const etat = ETATS_BAIE[b.etat] ?? 'État inconnu';
       const c = el('div', { classe: 'baie ' + b.etat, tabindex: '0', role: 'img', 'aria-label': `${b.nom || 'Disque ' + b.numero} · ${etat}${b.temperature == null ? '' : ' · ' + b.temperature + ' °C'}` },
         el('i', { classe: 'led' }), el('span', { texte: b.etat === 'erreur' ? '!' : String(b.numero) }));
-      c.dataset.nom = b.nom || 'Disque ' + b.numero; c.dataset.etat = b.etat; c.dataset.temperature = b.temperature == null ? '' : String(b.temperature);
+      c.dataset.nom = b.nom || 'Disque ' + b.numero; c.dataset.etat = b.etat;
+      if (b.temperature !== undefined) c.dataset.temperature = b.temperature == null ? '' : String(b.temperature);
       return c;
     }));
   };
@@ -513,13 +528,11 @@ function historique(w, it) {
     ...['0', '1', '2', '3', '4'].map((n) => { const c = el('i'); c.dataset.n = n; return c; }), el('span', { texte: 'Plus de lecture' }));
   const bulle = el('div', { classe: 'chaleur-bulle', role: 'tooltip', hidden: true });
   const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), legende, grille, total);
-  const SEMAINE = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
   let courant = null;
   // Infobulle immédiate : le jour et le nombre de lectures (rien d'autre).
   function remplir(c) {
     const n = Number(c.dataset.lectures);
-    const debut = new Date(c.dataset.debut + 'T12:00:00'), fin = new Date(c.dataset.fin + 'T12:00:00');
-    bulle.replaceChildren(el('strong', { texte: 'Semaine du ' + SEMAINE.format(debut) + ' au ' + SEMAINE.format(fin) }),
+    bulle.replaceChildren(el('strong', { texte: texteSemainePlex(c.dataset.debut, c.dataset.fin) }),
       el('span', { classe: 'bulle-total', texte: n === 0 ? 'Aucune lecture' : n === 1 ? '1 lecture' : `${n} lectures` }));
     placer(c);
   }
@@ -540,7 +553,8 @@ function historique(w, it) {
   grille.addEventListener('pointerleave', () => { courant = null; bulle.hidden = true; bulle.remove(); });
   vivant(noeud, cheminWidget(it, 'historique'), (d) => {
     // Un carré = une semaine, sur 12 mois glissants : on regroupe les 364 jours fournis en 52 semaines (décision du propriétaire, 25 novembre 2026).
-    const jours = Array.isArray(d.jours) ? d.jours : [];
+    // Du plus ancien au plus récent, quel que soit l’ordre reçu : la première case est la semaine d’il y a un an.
+    const jours = (Array.isArray(d.jours) ? d.jours : []).toSorted((a, b) => String(a.date).localeCompare(String(b.date)));
     const semaines = [];
     for (let i = Math.max(0, jours.length - 364); i + 7 <= jours.length; i += 7) {
       const bloc = jours.slice(i, i + 7);
@@ -630,8 +644,7 @@ function conteneurs(w) {
 const nombreMetrique = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1, useGrouping: 'always' });
 const unitesOctets = ['o', 'Ko', 'Mo', 'Go', 'To', 'Po'];
 function formatOctets(o, suffixe = '') {
-  let rang = 0;
-  while (o >= 1000 && rang < unitesOctets.length - 1) { o /= 1000; rang++; }
+  let rang = 0; while (o >= 1000 && rang < unitesOctets.length - 1) { o /= 1000; rang++; }
   return `${nombreMetrique.format(o)} ${unitesOctets[rang]}${suffixe}`;
 }
 
@@ -656,7 +669,7 @@ const STATS = {
   'prive-stats-temperature-cpu': { suffixe: 'temperature-cpu', titre: 'Température CPU', unite: '°C' },
 };
 const TITRES_SERVEUR = {
-  cpu: 'CPU', memoire: 'RAM', reseau: 'LAN', disques: 'Disque E/S', temperatures: 'Disque température', 'temperature-cpu': 'Température CPU', docker: 'DOCKER',
+  cpu: 'CPU', memoire: 'RAM', reseau: 'LAN', disques: 'Disque E/S', temperatures: 'Disque température', 'temperature-cpu': 'Température CPU', docker: 'Docker',   // nom propre, pas un sigle (revue du 8 décembre 2026)
 };
 
 const LIBELLES_SERVEUR_DEFAUT = {
@@ -728,12 +741,15 @@ export function graphiqueStats({ points, series, escalier = false, historique = 
   const valeurs = points.flatMap((point) => point.valeurs).filter(Number.isFinite);
   const brutMin = Math.min(...valeurs), brutMax = Math.max(...valeurs);
   const ecart = brutMax - brutMin || Math.max(Math.abs(brutMax) * 0.1, 1);
-  const min = unite === '°C' ? brutMin - ecart * 0.08 : Math.max(0, brutMin - ecart * 0.08);
-  const max = unite === '%' ? Math.min(100, brutMax + ecart * 0.08) : brutMax + ecart * 0.08;
+  const bas = unite === '°C' ? brutMin - ecart * 0.08 : Math.max(0, brutMin - ecart * 0.08);
+  const haut = unite === '%' ? Math.min(100, brutMax + ecart * 0.08) : brutMax + ecart * 0.08;
+  // Les débits s'affichent en unités binaires : une graduation « ronde » en octets n'y serait pas ronde.
+  const reperesY = debit || !valeurs.length ? [haut, (haut + bas) / 2, bas] : graduations(brutMin, brutMax, unite);
+  const [max, , min] = reperesY;
   const longueur = largeur - marge.gauche - marge.droite, pas = longueur / Math.max(1, points.length - 1);
   const x = (i) => marge.gauche + i * pas;
   const y = (v) => marge.haut + (max - v) * (hauteur - marge.haut - marge.bas) / (max - min);
-  const axes = [max, (max + min) / 2, min].flatMap((valeur) => {
+  const axes = reperesY.flatMap((valeur) => {
     const yy = y(valeur);
     return [svg('line', { x1: marge.gauche, y1: yy, x2: largeur - marge.droite, y2: yy, class: 'stats-grille' }),
       svg('text', { x: marge.gauche - 6, y: yy, class: 'stats-axe', 'text-anchor': 'end', 'dominant-baseline': 'central', texte: valeurStats(valeur, unite) })];
@@ -962,6 +978,12 @@ export function creerHistoriqueMini(cartes) {
   return { equiper, memoriser, restaurer, cacher };
 }
 
+// Courbe d’un petit format redessinée aux dimensions mesurées : toute la largeur, sans déformation. Carte cachée : proportions gardées.
+function ajusterCourbe(courbe, valeurs, options) {
+  const { width = 0, height = 0 } = courbe?.getBoundingClientRect() ?? {}, largeur = Math.round(width), hauteur = Math.round(height);
+  if (largeur >= 8 && hauteur >= 8 && courbe.getAttribute('viewBox') !== `0 0 ${largeur} ${hauteur}`) courbe.replaceWith(miniCourbe(valeurs, { ...options, largeur, hauteur }));
+}
+
 function statsPrivees(w, it) {
   const metadonnees = STATS[w.type];
   const historiqueAppareils = metadonnees.suffixe === 'freebox';
@@ -1003,7 +1025,12 @@ function statsPrivees(w, it) {
     graphique, cartes, el('div', { classe: 'stats-recapitulatif' }, legende, autres, resume), tableau, etat);
   if (historiqueAppareils) noeud.classList.add('stats-historique');
   if (petit) noeud.classList.add('stats-petit');
-  if (petit && ['cpu', 'memoire', 'reseau'].includes(metadonnees.suffixe)) noeud.classList.add('supervision-compacte');
+  // Petit 2 × 2 des mesures du serveur : la valeur en grand, la courbe dans toute la place restante, qui suit la taille de la tuile.
+  const compacte = petit && metadonnees.suffixe !== 'freebox';
+  if (compacte) noeud.classList.add('supervision-compacte');
+  if (compacte && ressourceServeur) tenirSurUneLigne(texteTitre, 9);
+  let ajusterCourbes = null;
+  if (compacte && typeof ResizeObserver === 'function') new ResizeObserver(() => ajusterCourbes?.()).observe(graphique);
   let historique;
   // Un seul nettoyage par widget : l’historique est recréé à chaque actualisation.
   auNettoyage(() => historique?.cacher());
@@ -1073,24 +1100,27 @@ function statsPrivees(w, it) {
           graphique.replaceChildren(el('p', { classe: 'stats-vide', texte: 'Aucune mesure disponible pour cette période.' }));
         } else if (series.length === 1) {
           const vals = valeursDe(0), reels = vals.filter(Number.isFinite);
-          const enfants = [chiffreHeros(valeurStats(dernier.valeurs[0], unite(0))),
-            miniCourbe(vals, { libelle: titreTexte, unite: unite(0), formater: valeurStats, hauteur: petit ? 34 : 40 })];
+          const options = { libelle: titreTexte, unite: unite(0), formater: valeurStats, hauteur: petit ? 34 : 40 };
+          const enfants = [chiffreHeros(valeurStats(dernier.valeurs[0], unite(0))), miniCourbe(vals, options)];
           if (!petit && reels.length) {
             const iPic = vals.indexOf(Math.max(...reels)), moyenne = reels.reduce((t, v) => t + v, 0) / reels.length;
             enfants.push(el('p', { classe: 'viz-resume', texte: `Moyenne ${valeurStats(moyenne, unite(0))} · pic ${valeurStats(vals[iPic], unite(0))} à ${heureStats(points[iPic].date)}` }));
           }
           graphique.replaceChildren(el('div', { classe: 'viz-chiffre' }, enfants));
+          (ajusterCourbes = compacte ? () => ajusterCourbe(graphique.querySelector('.viz-courbe'), vals, options) : null)?.();
         } else {
           const toutes = [0, 1].flatMap(valeursDe).filter(Number.isFinite);
           const bas = Math.min(0, ...toutes), haut = Math.max(1, ...toutes);
-          graphique.replaceChildren(el('div', { classe: 'viz-duo' }, series.slice(0, 2).map((s, i) => {
+          const sens = series.slice(0, 2).map((s, i) => {
             const valeur = valeurStats(dernier.valeurs[i], unite(i));
             const mesure = chiffreHeros(valeur, ['↓ ', '↑ '][i] + s.nom, petit ? { court: ['↓', '↑'][i] } : {});
             const debit = petit && metadonnees.suffixe === 'reseau' && valeur.match(/^(.+) (\S+\/s)$/u);
             if (debit) mesure.lastElementChild.replaceChildren(debit[1] + ' ', el('span', { classe: 'viz-heros-unite', texte: debit[2] }));
-            return el('div', { classe: 'viz-chiffre' }, mesure,
-              miniCourbe(valeursDe(i), { libelle: s.nom, unite: unite(i), formater: valeurStats, min: bas, max: haut, largeur: 160, hauteur: 30 }));
-          })));
+            const options = { libelle: s.nom, unite: unite(i), formater: valeurStats, min: bas, max: haut, largeur: 160, hauteur: 30 };
+            return { bloc: el('div', { classe: 'viz-chiffre' }, mesure, miniCourbe(valeursDe(i), options)), vals: valeursDe(i), options };
+          });
+          graphique.replaceChildren(el('div', { classe: 'viz-duo' }, sens.map(({ bloc }) => bloc)));
+          (ajusterCourbes = compacte ? () => sens.forEach(({ bloc, vals, options }) => ajusterCourbe(bloc.lastElementChild, vals, options)) : null)?.();
         }
       }
       etat.textContent = '';   // l’âge est porté une seule fois par le pied commun des widgets
@@ -1121,10 +1151,10 @@ const LIBELLES_COURTS = { 'En téléchargement': 'En cours', 'Mises à jour en a
   'Connexion': 'Réseau', 'Transcodage': 'Transcod.', 'Alertes indexeurs': 'Indexeurs', 'Démarré depuis': 'Actif', 'Gamerscore': 'Score', 'Dernière mise à jour': 'Mis à jour' };
 // Valeurs trop longues pour une tuile étroite : version courte affichée, texte complet dans l'infobulle.
 const VALEURS_COURTES = { 'Veille ou injoignable': 'Veille' };
-function celluleMetrique(libelle, valeur, minimumValeur = 8) {
+function celluleMetrique(libelle, valeur, minimumValeur = 8, infobulle = `${libelle} — ${valeur}`) {
   const classe = libelle === 'IP publique' ? 'metrique metrique-ip' : 'metrique';
   // Convention : jamais de retour à ligne. Libellé et valeur se réduisent (9 px au minimum) jusqu'à tenir dans la tuile.
-  return el('div', { classe, title: `${libelle} — ${valeur}` },
+  return el('div', { classe, title: infobulle },
     tenirSurUneLigne(el('span', { classe: 'lib', texte: LIBELLES_COURTS[libelle] ?? libelle }), 9), tenirSurUneLigne(el('b', { texte: VALEURS_COURTES[valeur] ?? valeur }), minimumValeur));   // convention : la police descend jusqu'à 6 px (libellé) / 8 px (valeur) plutôt que de déborder
 }
 
@@ -1183,9 +1213,10 @@ function conteneursSante(w, it) {
         const age = 'Âge : ' + ageConteneur(c.age);
         const redemarrages = 'Redémarrages : ' + (c.redemarrages ?? 'inconnue');
         const textesMaj = libelleMaj(c) && 'Image : ' + libelleMaj(c).toLowerCase();
+        const raison = raisonMaj(c);
         const infos = detaille ? el('span', { classe: 'sante-infos' },
           el('small', { texte: age, title: age }), el('small', { texte: redemarrages, title: redemarrages }),
-          textesMaj ? el('small', { texte: textesMaj, title: textesMaj }) : null) : null;
+          textesMaj ? el('small', { texte: textesMaj, title: textesMaj + (raison ? ' : ' + raison : '') }) : null) : null;
         liste.append(el('li', { classe: 'sante-tuile' }, el('span', { classe: 'sante-ligne' }, ligne), infos));
       }
       const defilement = contenu.firstElementChild?.scrollTop;
@@ -1321,9 +1352,10 @@ function blocDocker(w, it) {
     // un conteneur avec réseau garde ses quatre tuiles en petit format, en tiret tant que la mesure manque.
     if (reseau) {
       const unite = enDebit ? 'o/s' : 'o';
-      for (const [libelle, valeur] of [['↓ RX', enDebit ? c?.rx : c?.rxTotal], ['↑ TX', enDebit ? c?.tx : c?.txTotal]]) {
+      for (const [libelle, valeur, sens] of [['↓ RX', enDebit ? c?.rx : c?.rxTotal, 'Reçu'], ['↑ TX', enDebit ? c?.tx : c?.txTotal, 'Envoyé']]) {
         const mesure = Number.isFinite(valeur);
-        if (mesure || quatreMesures) mesures.push(celluleMetrique(libelle, mesure ? formatMesure(valeur, unite) : indisponible, 12));
+        const texte = mesure ? formatMesure(valeur, unite) : indisponible;
+        if (mesure || quatreMesures) mesures.push(celluleMetrique(libelle, texte, 12, infobulleReseau(sens, enDebit, mesure ? texte : 'mesure indisponible')));
       }
     }
     grille.classList.toggle('sans-reseau', mesures.length === 2);
@@ -1515,7 +1547,7 @@ function appareilWidget(w, it) {
   const pastille = el('i', { classe: 'badge-etat gris', role: 'img', 'aria-label': 'État inconnu' });
   // L'état s'écrit aussi en toutes lettres : une simple pastille n'était pas reconnaissable (audit du 25/11/2026).
   const libelleEtat = el('p', { classe: 'appareil-simple-etat', role: 'status', texte: 'Chargement…' });
-  const noeud = carte('prive-carte appareil-simple', el('header', {}, el('h3', {}, iconeMono('appareil'), el('span', { texte: w.label || APPAREILS[id], title: w.label || APPAREILS[id] })), pastille), libelleEtat);
+  const noeud = carte('prive-carte appareil-simple', el('header', {}, el('h3', {}, iconeMono('appareil'), tenirSurUneLigne(el('span', { texte: w.label || APPAREILS[id], title: w.label || APPAREILS[id] }), 9)), pastille), libelleEtat);
   function afficher(etat, ms) {
     const etatValide = Object.hasOwn(ETATS_APPAREILS, etat) ? etat : 'inconnu';
     const [couleur, texte] = ETATS_APPAREILS[etatValide];
@@ -1641,7 +1673,7 @@ function lumieresWidget(w, it) {
     let t = tuiles.get(l.id);
     if (!t) {
       const bouton = el('button', { type: 'button', classe: 'lumiere' });
-      const nom = el('b'), etat = el('small');
+      const nom = tenirSurUneLigne(el('b'), 9), etat = el('small');   // « Lampadaire » en entier plutôt que « Lampada… » (8/12/2026)
       bouton.append(svg('svg', { viewBox: '0 0 24 24', class: 'lumiere-ico', 'aria-hidden': 'true' },
         ['M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0012 3z', 'M10 19h4'].map((p) => svg('path', { d: p }))), nom, etat);
       const autorise = () => !demo && bouton.isConnected && !document.body.classList.contains('edition')

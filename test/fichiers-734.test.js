@@ -1,7 +1,7 @@
 // Fichiers (#734) : conflits à l'envoi, recherche dans les sous-dossiers et étiquettes. Arborescence fictive, liens compris.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, symlink, rm, realpath } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, symlink, rm, realpath, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -153,7 +153,7 @@ test('étiquettes : couleur de liste fermée, stockée dans les données du modu
 });
 
 test('routes : envoi avec conflit, recherche et étiquette exigent session, origine et CSRF', async (t) => {
-  const [{ creerApplication }, { fileURLToPath }] = await Promise.all([import('../server/index.js'), import('node:url')]);
+  const [{ creerApplication }, { fileURLToPath }] = await Promise.all([import('./serveur-fixture.mjs'), import('node:url')]);
   const essais = new URL('../data/runtime/', import.meta.url);
   await mkdir(essais, { recursive: true });
   const base = await mkdtemp(fileURLToPath(new URL('fichiers-734-', essais)));
@@ -161,7 +161,7 @@ test('routes : envoi avec conflit, recherche et étiquette exigent session, orig
   const racine = base + '/fictif';
   await mkdir(racine + '/Dossier', { recursive: true });
   await writeFile(racine + '/Dossier/rapport.txt', 'ancien');
-  const app = creerApplication({ env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine, DATA_DIR: base + '/etat' }, journal() {} });
+  const app = creerApplication({ modulesActifs: ['fichiers'], dossierDonnees: base + '/etat', env: { DEV: '1', AUTH_DESACTIVEE: '1', FICHIERS_RACINE: racine, DATA_DIR: base + '/etat' }, journal() {} });
   t.after(async () => { await app.supervision?.arreter(); });
   const requete = (chemin, { methode = 'GET', corps, csrf, origine = 'http://127.0.0.1', serveur = app.admin } = {}) => new Promise((resolve, reject) => {
     const tampon = corps === undefined ? [] : [Buffer.from(typeof corps === 'string' ? corps : JSON.stringify(corps))];
@@ -204,4 +204,12 @@ test('routes : envoi avec conflit, recherche et étiquette exigent session, orig
   assert.equal((await requete('prive/fichiers/reglages', { methode: 'POST', corps, csrf: session.csrf })).statut, 200);
   assert.equal((await requete('prive/fichiers/reglages')).donnees.etiquettes.Dossier, 'orange');
   assert.equal((await requete('prive/fichiers/recherche?q=x', { methode: 'POST', corps: {}, csrf: session.csrf })).statut, 405);
+});
+
+test('récents : les fichiers du volume du plus récent au plus ancien, sans dossiers ni liens', async (t) => {
+  const { f, racine } = await prepare(t);
+  await utimes(join(racine, 'Albums', 'carte-albums.txt'), new Date('2020-01-01'), new Date('2020-01-01'));
+  const { resultats } = await f.chercher('', '', { recents: true });
+  assert.deepEqual(resultats.map((r) => r.type), ['fichier', 'fichier', 'fichier']);
+  assert.equal(resultats.at(-1).chemin, 'Albums/carte-albums.txt');
 });

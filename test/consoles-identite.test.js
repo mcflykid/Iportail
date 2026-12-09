@@ -7,6 +7,8 @@ import test from 'node:test';
 const lire = (chemin) => readFileSync(new URL('../' + chemin, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const ps = lire('modules/playstation/portail/playstation.css');
 const xb = lire('modules/xbox/portail/xbox.css');
+const commun = lire('web/public/app-console.css');
+const machine = lire('web/public/vues-machine.css');
 
 // Valeurs déclarées dans le premier bloc dont le sélecteur est exactement `selecteur`.
 function bloc(css, selecteur) {
@@ -64,13 +66,15 @@ test('les deux consoles se distinguent en niveaux de gris et gardent un texte bl
     const moyenne = (cs) => cs.reduce((t, c) => t + luminance(c), 0) / cs.length;
     assert.ok((moyenne(heros.PlayStation) + .05) / (moyenne(heros.Xbox) + .05) >= 1.6, `${theme} : bandeaux distincts en gris`);
   }
-  assert.match(ps, /\.ps-fenetre \.app-source-barre \{[^}]*min-height: var\(--entete-app\)/);
+  assert.match(machine, /\.vm-barre \{[^}]*min-block-size: var\(--entete-app\)/);
 });
 
-test('« Réessayer » de PlayStation est un bouton plein lisible, plus fort que le style commun des apps sources', () => {
-  // `.app-source-fenetre button` (0,1,1) impose un fond transparent : la règle du bouton doit l’emporter (0,2,0).
-  assert.match(ps, /\.ps-fenetre \.ps-bouton \{[^}]*background:\s*var\(--accent-plein\);[^}]*color:\s*var\(--sur-accent-plein\);/);
-  assert.doesNotMatch(ps, /body\.sombre \.ps-bouton/, 'plus de texte sombre forcé sur le bouton');
-  // L’initiale blanche de l’avatar reprend le dégradé du bandeau, vérifié à 4,5:1 aux deux extrémités.
-  assert.match(ps, /\.ps-avatar \{[^}]*background:\s*linear-gradient\(135deg,\s*var\(--ps-hero-a\),\s*var\(--ps-hero-b\)\)/);
+test('« Réessayer » d’une console est un bouton plein lisible, plus fort que le style commun des boutons', () => {
+  // `.console-fenetre button` (0,1,1) hérite la couleur du texte : la règle du bouton plein doit l’emporter (0,2,0).
+  assert.match(commun, /\.console-fenetre \.vm-primaire \{[^}]*background:\s*var\(--accent-plein\);[^}]*color:\s*var\(--sur-accent-plein\);/);
+  assert.doesNotMatch(ps, /body\.sombre \.vm-primaire/, 'plus de texte sombre forcé sur le bouton');
+  // L’initiale blanche de l’avatar reprend le dégradé de la marque, vérifié à 4,5:1 aux deux extrémités.
+  assert.match(commun, /\.cs-vignette \{[^}]*background:\s*linear-gradient\(150deg,\s*var\(--cs-a\),\s*var\(--cs-b\)\)/);
+  assert.match(ps, /--cs-a: var\(--ps-hero-a\); --cs-b: var\(--ps-hero-b\);/);
+  assert.match(xb, /--cs-a: var\(--xb-hero-a\); --cs-b: var\(--xb-hero-b\);/);
 });

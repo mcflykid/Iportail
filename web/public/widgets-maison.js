@@ -63,14 +63,14 @@ function mesures(lignes) {
 }
 
 function cadre(label, chemin, afficher, {
-  titreRecu = false, diagnostic = null, messageErreur = null, lire = null, conserverRendu = false, centrerEtatVide = false,
+  diagnostic = null, messageErreur = null, lire = null, conserverRendu = false, centrerEtatVide = false,
 } = {}) {
   const etat = el('p', { classe: 'equipement-message', role: 'status', texte: 'Chargement…' });
   const interieur = el('div', { classe: 'equipement-interieur', role: 'region', 'aria-label': label, tabindex: '0' });
   const titre = tenirSurUneLigne(el('span', { texte: label, title: label }), 9);
   const icone = svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut', 'aria-hidden': 'true' },
     svg('path', { d: 'M5 4h14v6H5zM5 14h14v6H5zM8 7h1M8 17h1' }));
-  const noeud = el('article', { classe: 'carte prive-carte conteneur equipement-carte' },
+  const noeud = el('article', { classe: 'carte verre-reflet prive-carte conteneur equipement-carte' },
     el('header', {}, el('h3', {}, icone, titre)), interieur, etat);
   function positionnerEtatVide() {
     if (!centrerEtatVide) return;
@@ -83,7 +83,6 @@ function cadre(label, chemin, afficher, {
   async function actualiser(lireDonnees) {
     try {
       const donnees = await lireDonnees();
-      if (titreRecu && donnees.nom) { titre.textContent = donnees.nom; titre.title = donnees.nom; }
       const releve = conserverRendu ? JSON.stringify(donnees) : null;
       if (!conserverRendu || releve !== dernierReleve) {
         const ouvert = interieur.querySelector('details')?.open === true;
@@ -112,7 +111,7 @@ function cadre(label, chemin, afficher, {
 export function equipementSynology(w, it) {
   const petit = it.w === 2, compact = it.h <= 2;
   const source = '/admin/api/prive/serveur/synology' + (compact ? '/baies' : '');
-  const noeud = cadre(w.label, source, (d) => {
+  const noeud = cadre(w.label || 'Synology', source, (d) => {
     // RAID en forme + mot (idée 7, 1er décembre 2026), hors de la grille des mesures.
     const raid = (d.mesures ?? []).find((m) => m.libelle === 'RAID' && typeof m.valeur === 'string' && m.valeur);
     const [niveauRaid, motRaid] = { ok: ['ok', 'RAID normal'], attention: ['attention', 'RAID en reconstruction'],
@@ -185,7 +184,7 @@ export function equipementSynology(w, it) {
       ...disques,
     ];
     return contenu.length ? contenu : [el('p', { texte: 'Aucun relevé disponible' })];
-  }, { titreRecu: true, conserverRendu: compact, centrerEtatVide: true });
+  }, { conserverRendu: compact, centrerEtatVide: true });   // le titre reste celui du widget : il ne change plus au chargement (8/12/2026)
   noeud.classList.add('equipement-synology');
   if (petit) noeud.classList.add('synology-petit');
   else noeud.classList.add('equipement-ligne');
@@ -227,7 +226,7 @@ export function equipementActualites(w, it) {
   const libelle = w.label || 'Actualités';
   const titre = el('span', { texte: libelle });
   const boutonApp = el('button', { type: 'button', classe: 'actu-app', 'aria-label': 'Ouvrir l’app Actualités', texte: libelle, hidden: true });
-  const noeud = el('article', { classe: 'carte actu avec-age-collecte' }, el('header', {}, el('h3', {},
+  const noeud = el('article', { classe: 'carte verre-reflet actu avec-age-collecte' }, el('header', {}, el('h3', {},
     iconeSvg(['M5 4h12v16H7a2 2 0 01-2-2z', 'M17 8h2v10a2 2 0 01-2 2', 'M8 8h6M8 12h6M8 16h4']),
     titre, boutonApp), onglets), liste, etat);
   // La page privée est rendue uniquement pour une session ouverte.
@@ -322,7 +321,7 @@ export function equipementActualites(w, it) {
 export function equipementActivite(w, it, { dansMaison = false } = {}) {
   const grand = it.h >= 4, enorme = it.h >= 6;
   const corps = el('div', { classe: 'act-corps' }), etat = el('p', { classe: 'act-etat', role: 'status', texte: 'Chargement…' });
-  const noeud = el('article', { classe: 'carte act' }, el('header', {}, el('h3', {}, iconeSvg(['M4 12h4l2-6 4 12 2-6h4']), tenirSurUneLigne(dansMaison ? el('span', { texte: w.label || 'Activité' }) :
+  const noeud = el('article', { classe: 'carte verre-reflet act' }, el('header', {}, el('h3', {}, iconeSvg(['M4 12h4l2-6 4 12 2-6h4']), tenirSurUneLigne(dansMaison ? el('span', { texte: w.label || 'Activité' }) :
     el('button', { type: 'button', classe: 'raccourci-maison', texte: w.label || 'Activité', 'data-onglet-maison': 'Activité' }), 9))), corps, etat);
   if (!grand) noeud.classList.add('act-moyen');
   const quand = (iso) => (iso ? ageDe(iso) : 'inconnu');

@@ -186,7 +186,7 @@ try {
         // La rubrique Réseau n’est plus dans Réglages : elle s’ouvre dans l’app Freebox (carte du réseau).
         await page.evaluate(() => dispatchEvent(new CustomEvent('ouvrir-freebox-reseau')));
         const fenetre = page.locator('.freebox-fenetre[open]');
-        await fenetre.locator('.fbr-branche[data-segment="wifi"] .fbr-appareil').first().waitFor();
+        await fenetre.locator('.fbr-colonne[data-segment="wifi"] .fbr-appareil').first().waitFor();   // la liste est la présentation par défaut
         assert.equal(await fenetre.evaluate(n => getComputedStyle(n).getPropertyValue('--fb-accent').trim()),
           colorScheme === 'dark' ? '#ffabb1' : '#9b3d41');
         const presentation = fenetre.getByRole('group', { name: 'Présentation du réseau' });
@@ -209,14 +209,11 @@ try {
           if (await menu.isVisible()) await menu.selectOption(nom);
           else await page.getByRole('tablist', { name: 'Sections Freebox' }).getByRole('tab', { name: nom }).click();
         };
-        await rubrique('Aperçu');
-        assert.equal(await fenetre.getByRole('tablist', { name: 'Vues Aperçu' }).evaluate(n => getComputedStyle(n).borderTopLeftRadius), '12px');
-        if (!await page.getByRole('tab', { name: 'Ports Ethernet' }).isVisible()) {
-          await page.getByRole('button', { name: 'Vues suivantes' }).click();
-        }
-        await page.getByRole('tab', { name: 'Ports Ethernet' }).click();
-        await capturer('apercu-ports');
-        await rubrique('Réseau');
+        await rubrique('Aperçu');   // l’Aperçu ouvre ses détails par des rangées, avec un retour nommé
+        await fenetre.getByRole('button', { name: /Tous les détails/ }).click();
+        assert.equal(await page.locator('.freebox-retour').evaluate(n => n === document.activeElement), true);
+        await capturer('apercu-details');
+        await rubrique('Appareils');   // ancienne rubrique « Réseau »
         const carte = page.locator('.fbr-carte');
         const ethernet = carte.locator('[data-segment="ethernet"]').filter({ hasText: 'Ethernet Freebox' });
         assert.match(await ethernet.textContent(), /Ports 2 \+ 3 \(agrégation\)/);
@@ -245,7 +242,14 @@ try {
         if (width === 430) await dock.tap();
         else { await dock.focus(); await page.keyboard.press('Enter'); }
         assert.equal(await page.locator('#ios-groupes [data-destination="reseau"]').count(), 0);
+        // Depuis #834, la Freebox est un appareil : absente de Conteneurs, sa fiche s’ouvre depuis Appareils et services.
         await page.locator('#ios-groupes [data-destination="conteneurs"]').click();
+        await page.locator('#reglages .reg-conteneurs').waitFor();
+        assert.equal(await page.locator('#reglages [data-destination$="-freebox"]').count(), 0);
+        // Sur téléphone, la liste des rubriques est masquée tant qu’une rubrique est ouverte.
+        const retourRubriques = page.locator('#reglages .ios-retour');
+        if (await retourRubriques.isVisible()) await retourRubriques.click();
+        await page.locator('#ios-groupes [data-destination="appareils"]').click();
         await page.locator('#reglages [data-destination="conteneur-freebox"]').click();
         await page.getByText('Droit à accorder', { exact: true }).waitFor();
         await page.getByText('Port Freebox du switch Netgear', { exact: true }).click();

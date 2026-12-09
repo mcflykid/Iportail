@@ -14,12 +14,13 @@ test('galerie : chaque widget a une description et chaque famille une couleur st
   assert.match(couleurDuGroupe('Sonarr'), /^hsl\(\d+ 55% 38%\)$/);
 });
 
-test('l’appui long sur le fond entre directement en mode modification (plus de menu à deux entrées)', () => {
+test('fond d’une page : l’appui long entre en modification, le clic droit ouvre un petit menu (revue du 8/12/2026)', () => {
   const main = lire('web/public/main.js'), menu = lire('web/public/menu-contextuel.js');
-  assert.ok(!main.includes("texte: 'Modifier le fond d’écran'"), 'le menu intermédiaire ne doit plus exister');
-  assert.match(main, /if \(n\.classList\.contains\('page'\)\) return \[\];/);
-  // Le clic droit et la touche Menu suivent le même chemin que l’appui long.
-  assert.equal(menu.match(/n\.classList\.contains\('page'\) && typeof surFond === 'function'\) \{ surFond\(\)/g).length, 2);
+  assert.match(main, /texte: 'Modifier l’écran d’accueil', action: \(\) => ouvrirReglages\(\{ actionInitiale: \[\{\}, 'edition'\] \}\)/);
+  assert.match(main, /texte: 'Modifier le fond d’écran', action: \(\) => ouvrirReglages\(\{ actionInitiale: \[\{\}, 'fond'\] \}\)/);
+  // Seul l’appui long garde le chemin direct ; le clic droit et la touche Menu passent par ouvrir().
+  assert.equal(menu.match(/surFond\(\)/g).length, 1);
+  assert.match(menu, /if \(fond\) \{ maintien = null; surFond\(\); \}/);
 });
 
 test('le menu widget affiche une rangée de pictogrammes de taille native (plus d’observateur sur le DOM)', () => {

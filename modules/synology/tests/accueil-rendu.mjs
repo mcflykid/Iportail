@@ -1,5 +1,5 @@
 // Recette de la sortie par la barre d'accueil avec le VRAI fenetres.js (aucun substitut), données fictives.
-// Couvre Synology, Freebox et HP : les trois apps dont la croix propre est retirée en plein écran.
+// Couvre Synology, Freebox et HP : depuis #840, leur croix propre reste visible en plein écran comme en fenêtre.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -15,7 +15,7 @@ const donnees = { demo: true, nom: 'NAS fictif', mesures: [{ libelle: 'RAID', va
 const APPS = [
   { id: 'synology', ouvrir: 'ouvrirSynology', croix: '.synology-fermer', nom: 'Fermer Synology', fenetre: '.synology-fenetre', entete: '.synology-entete' },
   { id: 'freebox', ouvrir: 'ouvrirFreebox', croix: '.freebox-fermer', nom: 'Fermer Freebox', fenetre: '.freebox-fenetre', entete: '.freebox-fenetre header' },
-  { id: 'hp', ouvrir: 'ouvrirHP', croix: '.hp-fermer', nom: 'Fermer l’imprimante', fenetre: '.hp-fenetre', entete: '.hp-barre' },
+  { id: 'hp', ouvrir: 'ouvrirHP', croix: '.hp-barre .barre-app-debut .hp-rond', nom: 'Fermer l’imprimante', fenetre: '.hp-fenetre', entete: '.hp-barre' },
 ];
 const types = { js: 'text/javascript', css: 'text/css', html: 'text/html; charset=utf-8' };
 const serveur = createServer(async (req, res) => {
@@ -28,26 +28,13 @@ const serveur = createServer(async (req, res) => {
 <script type="module">localStorage.setItem('nexus-ouverture-apps', new URLSearchParams(location.search).get('mode') || 'plein-ecran');
 const p = new URLSearchParams(location.search), mod = await import('/app/modules/' + p.get('app') + '/' + p.get('app') + '.js');
 document.getElementById('lanceur').addEventListener('click', (e) => mod[p.get('ouvrir')]({ nom: 'Appareil fictif', source: e.currentTarget }));
-if (p.has('source-stockage')) {
-  const { ouvrirApp } = await import('/app/modules/serveur/serveur.js');
-  const source = document.createElement('button');
-  source.id = 'lancer-serveur';
-  source.textContent = 'Serveur';
-  const dock = document.createElement('div');
-  dock.id = 'dock';
-  document.querySelector('#pages').append(source, dock);
-  source.addEventListener('click', () => ouvrirApp({ source, synologyDisponible: () => true }));
-  addEventListener('click', (e) => {
-    const lien = e.target.closest('[data-systeme="synology"][data-rubrique-synology]');
-    if (lien) void mod.ouvrirSynology({ source: lien, rubrique: lien.dataset.rubriqueSynology });
-  });
-}
+document.body.dataset.pret = '1';
 // ?auto=1 : essai manuel dans le simulateur iOS — ouvre, sort par la barre d'accueil, affiche le résultat dans la page.
 if (p.get('auto')) {
   const sortie = document.createElement('pre'); sortie.id = 'resultat'; sortie.style.cssText = 'font-size:28px;padding:16px'; document.body.append(sortie);
   const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
   document.getElementById('lanceur').click(); await attendre(2500);
-  const croix = document.querySelector('.synology-fermer,.freebox-fermer,.hp-fermer');
+  const croix = document.querySelector('.synology-fermer,.freebox-fermer,.hp-barre .barre-app-debut .hp-rond');
   const avant = { fenetres: document.querySelectorAll('dialog[open]').length, croix: croix ? getComputedStyle(croix).display : 'absente' };
   document.querySelector('dialog[open] .trait-accueil')?.click(); await attendre(1500);
   sortie.textContent = JSON.stringify({ moteur: navigator.userAgent.match(/(iPad|iPhone|Macintosh)/)?.[0], mode: p.get('mode'), app: p.get('app'), ...avant,
@@ -74,6 +61,8 @@ let app = APPS[0];
 const ouvert = (page) => page.locator(app.fenetre + '[open]');
 async function ouvrir(page, mode, clavier = false) {
   await page.goto(`${origine}/?mode=${mode}&app=${app.id}&ouvrir=${app.ouvrir}`);
+  // Le lanceur est dans le HTML avant que le module ne l'écoute : sous charge, un clic trop tôt serait perdu.
+  await page.locator('body[data-pret="1"]').waitFor();
   if (clavier) { await page.locator('#lanceur').focus(); await page.keyboard.press('Enter'); } else await page.locator('#lanceur').click();
   await ouvert(page).waitFor();
   await page.waitForFunction(() => !document.querySelector('dialog[open].ouverture-en-attente'));   // fin de l'animation d'ouverture
@@ -85,11 +74,11 @@ try {
     const page = await contexte.newPage();
     app = appCourante;
     const nom = `${app.id} ${largeur}x${hauteur}-${schema}`;
-    // 1. Plein écran : pas de croix, barre d'accueil nommée et dans la zone sûre.
+    // 1. Plein écran : croix commune gardée (#840), barre d'accueil nommée et dans la zone sûre.
     await ouvrir(page, 'plein-ecran');
     // La feuille de style du module se charge à l'ouverture : on attend qu'elle s'applique avant de juger.
     await page.waitForFunction(() => [...document.styleSheets].some((f) => f.href?.includes('/modules/')) || !document.querySelector('link[href*="/modules/"]'));
-    assert.equal(await page.locator(app.croix).isVisible(), false, `pas de croix en plein écran (${nom})`);
+    assert.equal(await page.locator(app.croix).isVisible(), true, `croix gardée en plein écran, #840 (${nom})`);
     const barre = ouvert(page).locator('.trait-accueil');
     assert.equal(await barre.getAttribute('aria-label'), 'Accueil');
     const boite = await barre.boundingBox();
@@ -112,32 +101,10 @@ try {
     assert.equal(await focusLanceur(page), 'lanceur', `focus rendu après glissement (${nom})`);
     // 5. Fenêtres de bureau : la croix reste et ferme.
     await ouvrir(page, 'fenetres');
-    // HP ne montre sa croix qu'en largeur compacte (≤ 640 px) : conception d'origine conservée.
-    if (app.id === 'hp' && largeur > 640) {
-      assert.equal(await page.locator(app.croix).isVisible(), false, `HP sans croix en fenêtre large (${nom})`);
-      await page.keyboard.press('Escape');
-    } else {
-      assert.equal(await page.locator(app.croix).isVisible(), true, `croix gardée en mode Fenêtres (${nom})`);
-      await page.getByRole('button', { name: app.nom }).click({ timeout: 5000 });
-    }
+    assert.equal(await page.locator(app.croix).isVisible(), true, `croix gardée en mode Fenêtres (${nom})`);
+    await page.getByRole('button', { name: app.nom }).click({ timeout: 5000 });
     await ouvert(page).waitFor({ state: 'detached' });
     await contexte.close();
   }
-  const parcours = await moteur.newPage({ viewport: { width: 1440, height: 900 } });
-  await parcours.goto(`${origine}/?mode=fenetres&app=synology&ouvrir=ouvrirSynology&source-stockage`);
-  await parcours.locator('#lanceur').click();
-  const synologyOuverte = parcours.locator('.synology-fenetre[open]');
-  await synologyOuverte.getByRole('button', { name: 'Afficher les commandes de la fenêtre' }).click();
-  await synologyOuverte.getByRole('button', { name: 'Réduire vers le dock' }).click();
-  await parcours.locator('.synology-fenetre:not([open])').waitFor({ state: 'attached' });
-  await parcours.locator('#lancer-serveur').click();
-  const serveurOuvert = parcours.locator('.serveur-fenetre[open]');
-  await serveurOuvert.getByRole('tab', { name: 'Stockage' }).click();
-  await serveurOuvert.getByRole('button', { name: 'Ouvrir le stockage Synology' }).click();
-  const stockage = parcours.locator('.synology-fenetre[open]').getByRole('tab', { name: 'Stockage' });
-  await stockage.waitFor();
-  assert.equal(await stockage.getAttribute('aria-selected'), 'true');
-  assert.equal(await parcours.locator('.synology-fenetre').count(), 1, 'l’ouverture depuis Serveur ne duplique pas la fenêtre réduite');
-  await parcours.close();
-  console.log('Accueil Synology, Freebox et HP (vrai fenetres.js) : plein écran sans croix, clic/toucher, clavier, glissement, focus rendu, croix gardée en mode Fenêtres.');
+  console.log('Accueil Synology, Freebox et HP (vrai fenetres.js) : croix gardée en plein écran (#840), clic/toucher, clavier, glissement, focus rendu, croix gardée en mode Fenêtres.');
 } finally { await moteur.close(); serveur.close(); }

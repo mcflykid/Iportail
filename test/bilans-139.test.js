@@ -164,6 +164,7 @@ test('le bilan du NAS porte son image et ses lignes utiles', async (t) => {
   const nas = envois.find((e) => e.salon === NAS);
   assert.match(nas.contenu, /Stockage · sain/);
   assert.match(nas.contenu, /DSM · mise à jour disponible/);
+  assert.match(nas.contenu, /Partages SMB · le NAS ne répond pas/, 'nas_smb = 1 : la sonde ne répond pas');
   assert.ok(nas.image && nas.image.length <= 262144, 'image dans la file');
 });
 

@@ -14,14 +14,14 @@ function date(v) {
 }
 const image = (v) => typeof v === 'string' && ID_IMAGE.test(v) ? v : null;
 
-export const urlImage = (id) => image(id) ? '/admin/api/prive/avatar/' + id : null;
-
 function elements(liste, type) {
   if (!Array.isArray(liste)) return [];
   return liste.slice(0, 8).flatMap((e) => {
     const titre = texte(e?.titre, 160);
     if (!titre) return [];
-    return [{ titre, score: entier(e.score), date: date(e.date), imageId: image(e.imageId), type }];
+    return [{ titre, score: entier(e.score), date: date(e.date), imageId: image(e.imageId), type,
+      // Détail propre aux jeux, présent seulement quand Xbox le communique.
+      ...Object.fromEntries(['total', 'succes'].flatMap((c) => type === 'jeu' && entier(e[c]) !== null ? [[c, e[c]]] : [])) }];
   });
 }
 
@@ -51,7 +51,7 @@ export function lireProfil(d) {
 }
 
 // Vue à montrer d’après la réponse HTTP : « ok », « a-relier » (données de démonstration, aucun compte relié),
-// « expiree » (session Xbox refusée), « connexion » (session iPortail perdue) ou « erreur ».
+// « expiree » (session Xbox refusée), « connexion » (session Iportail perdue) ou « erreur ».
 export function vueDepuisReponse({ ok, statut, donnees } = {}) {
   if (statut === 401) return 'connexion';
   if (!ok) return statut === 503 && donnees?.erreur === MESSAGE_SESSION_XBOX ? 'expiree' : 'erreur';

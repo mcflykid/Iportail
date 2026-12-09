@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { definirModules } from '../web/public/modules-apps.js';
 import { REGLAGES_RECHERCHABLES, reglagesCorrespondants } from '../web/public/recherche-reglages.js';
 
 const racine = new URL('../', import.meta.url).pathname;
@@ -15,7 +16,7 @@ test('la recherche du portail nomme la rubrique « Compte et sécurité » comme
   const securite = REGLAGES_RECHERCHABLES.find((r) => r.id === 'securite');
   const echeances = REGLAGES_RECHERCHABLES.find((r) => r.id === 'echeances');
   assert.equal(securite.label, titre);
-  assert.deepEqual(echeances.chemin, [titre, 'Accès et échéances']);
+  assert.deepEqual(echeances.chemin, ['Accès et échéances'], 'rubrique de premier niveau depuis la refonte du 8/12/2026');
   // L’ancien nom reste un mot de recherche : quelqu’un qui tape « code » trouve encore la rubrique.
   assert.ok(reglagesCorrespondants('code', { session: true }).some((r) => r.id === 'securite'));
 });
@@ -33,4 +34,14 @@ test('aucun texte de l’interface ni du module AirVPN ne garde l’ancien nom d
   parcourir(join(racine, 'modules'));
   const restes = fichiers.filter((f) => readFileSync(f, 'utf8').includes(ANCIEN)).map((f) => f.slice(racine.length));
   assert.deepEqual(restes, []);
+});
+
+test('AirVPN se trouve dans la recherche seulement avec son module actif et les pages privées', () => {
+  definirModules([]);
+  assert.equal(reglagesCorrespondants('vpn', { session: true }).some((r) => r.section === 'airvpn'), false, 'module absent');
+  definirModules(['airvpn']);
+  try {
+    assert.ok(reglagesCorrespondants('airvpn', { session: true }).some((r) => r.section === 'airvpn'), 'module actif');
+    assert.equal(reglagesCorrespondants('vpn', { session: true, privees: false }).some((r) => r.section === 'airvpn'), false, 'pages privées masquées');
+  } finally { definirModules([]); }
 });

@@ -148,7 +148,7 @@ export function carteAppareilMultimedia(nom, appareil, format, logo, chemin) {
   const appleTv = appareil === 'appletv';
   let telecommande;
   const entete = el('header', {}, el('h3', {}, consoleJeu ? logoConsole(appareil) : logo, el('span', { texte: nom, title: nom })), badge, pastille);
-  const noeud = el('article', { classe: 'carte appareil-multimedia' }, entete, corps);
+  const noeud = el('article', { classe: 'carte verre-reflet appareil-multimedia' }, entete, corps);
   noeud.dataset.format = petit ? 'petit' : format.w === 6 ? 'panoramique' : format.h === 6 ? 'vertical' : grand ? 'grand' : 'moyen';
   if (consoleJeu) noeud.dataset.marque = appareil;
   function afficher(donnees) {

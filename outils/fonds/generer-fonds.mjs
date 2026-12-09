@@ -1,4 +1,4 @@
-// Génère les fonds d'écran livrés d'iPortail (créations originales, dessinées par ce script : aucune photo, aucune image tierce).
+// Génère les fonds d'écran livrés d'Iportail (créations originales, dessinées par ce script : aucune photo, aucune image tierce).
 // Usage : PLAYWRIGHT_MODULE=/chemin/vers/playwright/index.mjs node outils/fonds/generer-fonds.mjs
 // Sorties : assets/fond/<id>.webp (2048 × 1280), assets/fond/miniatures/<id>.webp (360 × 225).
 // Dépend de `cwebp` (libwebp). Un générateur pseudo-aléatoire à graine fixe rend le résultat déterministe.

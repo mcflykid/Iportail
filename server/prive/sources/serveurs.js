@@ -1,8 +1,8 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { creerCollecteur, lireCapacitesVolumes } from '../../supervision/collecte.js';
+import { creerCollecteur, lireCapacitesVolumes, lireRaidSysfs } from '../../supervision/collecte.js';
 import { texteAppareil } from './appareils-riches.js';
-import { lireInfosDisques } from '../../sources/disques.js';
+import { etatThermique as statutThermique, lireInfosDisques } from '../../sources/disques.js';
 import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { CHEMIN_STOCKAGE_DSM, mesuresSynology, lireDisquesSynology, disquesInternesSynology, numeroBaieSynology, etatSmartSynology } from '../../supervision/synology.js';
 
@@ -11,7 +11,6 @@ import { lireDsmOptionnel, lireComplementsDsm, lireAttributsSmart, sectionsSante
 const NOMS = { nexus: 'Serveur', synology: 'Synology', freebox: 'Freebox' };
 const nombre = (v) => (typeof v === 'string' && /^-?\d+(?:\.\d+)?$/.test(v) ? Number(v) : Number.isFinite(v) ? v : null);
 const lire = (racine, f) => readFile(join(racine, f), 'utf8').catch(() => '');
-const statutThermique = (t, seuil = 55) => t === null ? 'inconnu' : t >= seuil + 15 ? 'erreur' : t >= seuil ? 'attention' : 'ok';
 const ligne = (libelle, valeur, unite, etat) => ({ libelle, valeur: valeur ?? null, ...(unite ? { unite } : {}), ...(etat ? { etat } : {}) });
 const section = (titre, mesures) => ({ titre, mesures });
 const pourcentage = (partie, total) => Number.isFinite(partie) && total > 0 && partie >= 0 && partie <= total ? Math.round(partie / total * 10000) / 100 : null;
@@ -65,8 +64,11 @@ export function creerCarteNexus(env, horloge = Date.now) {
       lireInfosDisques(env.DISQUES_SYS, { seuils: true }), lireCapacitesVolumes(racine), lireVentilationNexus(env.DISQUES_SYS),
     ]);
     const configuration = volumes.find((v) => v.id === 'systeme');
+    // Ce qui manque quand une mesure reste inconnue, pour que l'app l'explique au lieu de se taire (#815).
+    const sansRaid = mesures.raidDegrades === null && mesures.raidAnomalie === undefined
+      ? ((await lireRaidSysfs(env.DISQUES_SYS))?.grappes === 0 ? 'aucune' : 'non-lu') : null;
     const duree = nombre(uptime.trim().split(/\s+/)[0]);
-    return { demo: false, nom: texteAppareil(env.SERVEUR_NOM) ?? NOMS.nexus, mesures: [
+    return { demo: false, nom: texteAppareil(env.SERVEUR_NOM) ?? NOMS.nexus, manques: { raid: sansRaid, volumes: !volumes.length }, mesures: [
       ligne('Processeur', mesures.cpu, '%'), ligne('Charge 5m', nombre(charge.trim().split(/\s+/)[1])),
       ligne('RAM', mesures.memoire, '%'), ligne('Temp. CPU', mesures.temperature, '°C', statutThermique(mesures.temperature)),
       ligne('Démarrage', demarrage(duree, date), 'date'),
@@ -78,8 +80,8 @@ export function creerCarteNexus(env, horloge = Date.now) {
       ...(ventilation.length ? [section('Ventilation', ventilation)] : []),
       section('Réseau', [ligne('Réception', mesures.reception, 'o/s'), ligne('Émission', mesures.emission, 'o/s')])],
     volumes: volumes.map(({ id, utilise, libre }, i) => ({ position: i + 1, nom: NOMS_VOLUMES_NEXUS[id], utilise, libre, total: utilise + libre })),
-    disques: disques.map((d, i) => ({ position: i + 1, modele: d.nom === d.dev ? '' : texteAppareil(d.nom)?.slice(0, 60) ?? '',
-      etat: statutThermique(d.temperature, d.seuil ?? 55), temperature: d.temperature })) };
+    disques: disques.map((d, i) => ({ position: i + 1, appareil: d.dev, modele: d.nom === d.dev ? '' : texteAppareil(d.nom)?.slice(0, 60) ?? '',
+      etat: statutThermique(d.temperature, d.seuil ?? undefined), temperature: d.temperature })) };
   };
 }
 

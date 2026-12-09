@@ -17,6 +17,11 @@ class Noeud extends EventTarget {
   querySelector(selecteur) {
     return this.lister().find((n) => n.className?.split(' ').includes(selecteur.slice(1)));
   }
+  querySelectorAll(selecteur) {
+    const attribut = /^\[([\w-]+)\]$/.exec(selecteur)?.[1];
+    return this.lister().slice(1).filter((n) => attribut in n.attributs);
+  }
+  click() { this.dispatchEvent(new Event('click', { cancelable: true })); }
   structure() { return [this.tag, this.className, this.textContent, this.enfants.map((n) => n.structure())]; }
 }
 
@@ -40,4 +45,26 @@ test('la bibliothèque conserve les tuiles et leurs libellés en édition, dans 
   for (const noeud of tuiles(edition)) noeud.dispatchEvent(new Event('click', { cancelable: true }));
   assert.deepEqual(placements, ['systeme:calendrier', 'plex']);
   assert.deepEqual(lancements, []);
+});
+
+test('Entrée dans la recherche ouvre la seule app trouvée, et rien quand plusieurs restent', (t) => {
+  globalThis.dispatchEvent = () => {};
+  t.after(() => { delete globalThis.dispatchEvent; });
+  const precedent = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Noeud(tag), createElementNS: (_, tag) => new Noeud(tag) };
+  t.after(() => { if (precedent) globalThis.document = precedent; else delete globalThis.document; });
+  const apps = { plex: { label: 'Plex' }, prowlarr: { label: 'Prowlarr' }, seerr: { label: 'Seerr' } };
+  const lancements = [];
+  const icone = (app, id) => el('a', { classe: 'app', onclick: () => lancements.push(id) }, el('span', { classe: 'etiquette', texte: app.label }));
+  const racine = bibliotheque(apps, 0, icone);
+  const champ = racine.lister().find((n) => n.tag === 'input');
+  const entree = () => { const e = new Event('keydown', { cancelable: true }); e.key = 'Enter'; champ.dispatchEvent(e); return e; };
+  champ.dispatchEvent(new Event('focus'));
+  champ.value = 'p';
+  champ.dispatchEvent(new Event('input'));
+  assert.equal(entree().defaultPrevented, false, 'deux apps : Entrée ne choisit pas à la place de la personne');
+  champ.value = 'plex';
+  champ.dispatchEvent(new Event('input'));
+  assert.equal(entree().defaultPrevented, true);
+  assert.deepEqual(lancements, ['plex']);
 });

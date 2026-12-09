@@ -4,6 +4,16 @@ const dates = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateS
 const date = v => Number.isFinite(v) ? dates.format(new Date(v * 1000)) : null;
 const ouiNon = v => typeof v === 'boolean' ? (v ? 'Oui' : 'Non') : null;
 
+// Valeurs de `host_type` de Freebox OS.
+const TYPES = {
+  workstation: 'Ordinateur', laptop: 'Ordinateur portable', smartphone: 'Téléphone', tablet: 'Tablette', printer: 'Imprimante',
+  vg_console: 'Console de jeux', television: 'Téléviseur', nas: 'NAS', ip_camera: 'Caméra', ip_phone: 'Téléphone IP',
+  freebox_player: 'Freebox Player', freebox_hd: 'Freebox Player', freebox_crystal: 'Freebox Player', freebox_mini: 'Freebox Player',
+  freebox_one: 'Freebox Player', freebox_pop: 'Freebox Player', freebox_delta: 'Freebox', freebox_wifi: 'Répéteur Freebox',
+  networking_device: 'Équipement réseau', multimedia_device: 'Appareil multimédia', car: 'Voiture', other: 'Autre appareil',
+};
+export const typeAppareil = (v) => v ? (Object.hasOwn(TYPES, v) ? TYPES[v] : 'Autre appareil') : null;
+
 function restant(v) {
   if (!Number.isFinite(v)) return null;
   if (v < 60) return v + ' s';
@@ -12,7 +22,7 @@ function restant(v) {
   return Math.floor(minutes / 60) + ' h ' + minutes % 60 + ' min';
 }
 
-const ligne = (libelle, valeur) => valeur == null ? null : el('div', {}, el('dt', { texte: libelle }), el('dd', { texte: valeur }));
+const ligne = (libelle, valeur, classe) => valeur == null ? null : el('div', {}, el('dt', { texte: libelle }), el('dd', { classe, texte: valeur }));
 
 function listeBaux(titre, baux, id) {
   const choix = el('select', { id }, ...baux.map((bail, i) =>
@@ -21,9 +31,9 @@ function listeBaux(titre, baux, id) {
   function afficher() {
     const bail = baux[Number(choix.value)];
     fiche.replaceChildren(...[
-      ligne('Adresse IP', bail.ip), ligne('Type d’appareil', bail.type), ligne('Bail statique', ouiNon(bail.fixe)),
-      ligne('Attribution', date(bail.attribution)), ligne('Dernière actualisation', date(bail.actualisation)),
-      ligne('Bail restant', restant(bail.restant)),
+      ligne('Adresse IP', bail.ip), ligne('Type d’appareil', typeAppareil(bail.type)), ligne('Bail statique', ouiNon(bail.fixe)),
+      ligne('Attribution', date(bail.attribution), 'freebox-date'), ligne('Dernière actualisation', date(bail.actualisation), 'freebox-date'),
+      ligne('Bail restant', bail.fixe ? 'Permanent' : restant(bail.restant)),
     ].filter(Boolean));
   }
   choix.addEventListener('change', afficher);

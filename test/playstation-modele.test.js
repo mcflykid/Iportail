@@ -44,11 +44,10 @@ test('PlayStation : présence refusée ou inaccessible produit une alerte', () =
   assert.match(modelePlayStation({ valeurs: v([['Accès présence', 'Inaccessible']]) }).alerte, /lue/);
 });
 
-test('PlayStation : l’aperçu sans compte utilise des jeux d’essai et ignore les identifiants d’image invalides', () => {
+test('PlayStation : aucun jeu inventé et les identifiants d’image invalides sont ignorés', () => {
   const m = modelePlayStation({ demo: true, imageId: '../x', valeurs: v([['Niveau', 12]]) });
   assert.equal(m.imageId, null);
-  assert.equal(m.jeux.length, 3);
-  assert.ok(m.vues.includes('jeux'));
+  assert.deepEqual([m.jeux, m.tropheesRecents], [[], []]);
 });
 
 test('PlayStation : un format inattendu ne casse pas le modèle', () => {

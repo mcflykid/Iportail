@@ -1,0 +1,43 @@
+/* Reflet « Liquid Glass » commun (Réglages, Atelier 3D, centre de contrôle…).
+   Usage : class="verre-reflet" sur une commande ou un panneau de verre ; « reflet-fort » pour l’intensité forte ;
+   « reflet-seul » pour le liseré et l’éclat sans fond ni flou : cartes opaques, contenu d’une colonne qui défile
+   (WebKit peint mal un flou d’arrière-plan dans un conteneur qui défile : colonne laissée vide).
+   - Fond : --commande-verre et le flou --verre-commande, avec une priorité nulle (:where) : un composant garde
+     son propre fond ou son propre overflow (barre latérale qui défile, par exemple).
+   - Liseré : ::before, toujours présent ; éclat : ::after, qui glisse au survol (pointeur fin) et à l’appui.
+   - Mouvement en transform et opacity seulement ; aucun filtre recalculé pendant l’animation.
+   - Replis : moins de mouvement → pas d’éclat ; moins de transparence, contraste, couleurs forcées ou
+     navigateur sans backdrop-filter → aplat opaque ; reflets retirés (jetons.css met --reflet-permis à 0),
+     même sur un élément « reflet-fort ».
+   L’élément ne doit pas utiliser lui-même ::before ni ::after. */
+:where(.verre-reflet) { position: relative; isolation: isolate; overflow: clip; }
+:where(.verre-reflet:not(.reflet-seul)) {
+  background: var(--commande-verre);
+  -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande);
+}
+.verre-reflet::before, .verre-reflet::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+}
+/* Liseré : filet clair en haut et contour à peine marqué, réglés par la même force. */
+.verre-reflet::before {
+  box-shadow: inset 0 1px 0 var(--reflet-lisere), inset 0 0 0 var(--filet) color-mix(in srgb, var(--reflet-lisere) 40%, transparent);
+  opacity: min(1, calc(var(--reflet-force, .5) * var(--reflet-permis, 1) * 1.6));
+}
+/* Éclat : bande claire hors de la surface au repos, invisible. */
+.verre-reflet::after {
+  background: linear-gradient(105deg, transparent 30%, var(--reflet-eclat) 50%, transparent 70%);
+  opacity: 0; transform: translateX(-100%);
+}
+.reflet-fort { --reflet-force: 1; }
+.reflet-discret { --reflet-force: .5; }
+@media (prefers-reduced-motion: no-preference) {
+  @media (hover: hover) and (pointer: fine) {
+    .verre-reflet:hover::after { animation: verre-eclat var(--reflet-duree) cubic-bezier(.3, .7, .2, 1) both; }
+  }
+  .verre-reflet:active::after { animation: verre-eclat var(--reflet-duree) cubic-bezier(.3, .7, .2, 1) both; }
+}
+@keyframes verre-eclat {
+  0% { opacity: 0; transform: translateX(-100%); }
+  35% { opacity: calc(var(--reflet-force, .5) * var(--reflet-permis, 1)); }
+  100% { opacity: 0; transform: translateX(100%); }
+}

@@ -1,20 +1,25 @@
 import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import './charger-interface.mjs';
 
-const { categoriser } = await import('../web/public/bibliotheque.js');
+const { categoriser, CATEGORIES_NATIVES } = await import('../web/public/bibliotheque.js');
 
-test('les apps natives rejoignent leur catégorie dans la bibliothèque', () => {
-  const apps = Object.fromEntries([
-    'systeme:serveur', 'systeme:playstation', 'systeme:xbox', 'systeme:appletv',
-    'systeme:horloge', 'systeme:meteo', 'systeme:maison',
-  ].map((id) => [id, { label: id }]));
-  const groupes = categoriser(Object.entries(apps));
-  const famille = Object.fromEntries(groupes.flatMap(({ nom, apps: membres }) => membres.map(([id]) => [id, nom])));
-  for (const id of ['systeme:serveur', 'systeme:playstation', 'systeme:xbox', 'systeme:appletv']) {
-    assert.equal(famille[id], 'Appareils', id);
-  }
-  assert.equal(famille['systeme:horloge'], 'Utilitaires');
-  assert.equal(famille['systeme:meteo'], 'Utilitaires');
-  assert.equal(famille['systeme:maison'], 'Maison');
+const racine = new URL('../', import.meta.url);
+const manifestes = ['modules', 'distribution'].flatMap((dossier) => readdirSync(new URL(dossier + '/', racine))
+  .map((id) => new URL(`${dossier}/${id}/manifest.json`, racine)).filter((url) => existsSync(url))
+  .map((url) => JSON.parse(readFileSync(url, 'utf8'))));
+
+test('chaque app native rejoint la catégorie de son manifeste dans la bibliothèque', () => {
+  const groupes = categoriser(manifestes.map((m) => ['systeme:' + m.id, { label: m.id }]));
+  const famille = Object.fromEntries(groupes.flatMap(({ nom, apps }) => apps.map(([id]) => [id, nom])));
+  for (const m of manifestes) assert.equal(famille['systeme:' + m.id], m.categorie, m.id);
+  // La table recopiée ne garde aucune app disparue (Réglages n’a pas de manifeste).
+  const connus = new Set([...manifestes.map((m) => m.id), 'reglages']);
+  assert.deepEqual(Object.values(CATEGORIES_NATIVES).flat().filter((id) => !connus.has(id)), []);
+});
+
+test('les services externes et les inconnus gardent un rangement', () => {
+  const groupes = categoriser(['plex', 'sonarr', 'synology', 'inconnu'].map((id) => [id, { label: id }]));
+  assert.deepEqual(groupes.map((g) => g.nom), ['Appareils', 'Jeux et médias', 'Automatisation', 'Autres']);
 });

@@ -30,8 +30,9 @@ async function verifierApps(page, activer, verifierRetourFocus) {
     bouton.click();
   });
   const maison = page.locator('.maison-fenetre[open]');
-  await activer(maison.getByRole('tab', { name: 'Énergie', exact: true }));
-  await expect(maison.getByRole('tab', { name: 'Bilan', exact: true })).toBeVisible();
+  await activer(maison.getByRole('tab', { name: 'Électricité', exact: true }));
+  await activer(maison.locator('.energie-avance'));
+  await expect(maison.getByRole('tab', { name: 'Puissance', exact: true })).toBeVisible();
   const accueil = maison.getByRole('button', { name: 'Accueil', exact: true });
   anomalies.push(...await mesurerCommandes(maison.locator('.energie-onglets button, .trait-accueil')));
   const bordAccueil = await accueil.evaluate((bouton) => {
@@ -110,7 +111,8 @@ try {
               await activer(page.locator('#dock [data-systeme="reglages"]'));
               await activer(reglages.locator('[data-destination="apps"]'));
               await expect(reglages.getByRole('heading', { name: 'Apps', exact: true })).toBeVisible();
-              await expect(reglages.getByRole('heading', { name: 'Apps installées', exact: true })).toBeVisible();
+              await expect(reglages.getByRole('heading', { name: /^Activées \(\d+\)$/ })).toBeVisible();
+              await expect(reglages.getByRole('heading', { name: /^Désactivées \(\d+\)$/ })).toBeVisible();
             };
             await ouvrirApps();
             await expect(reglages.getByRole('group', { name: 'Rubriques de l’App Store' })).toHaveCount(0);
@@ -118,12 +120,16 @@ try {
             const boutique = reglages.getByRole('button', { name: /Ouvrir l’App Store/ });
             const champ = reglages.getByRole('searchbox', { name: 'Rechercher dans les apps' });
             await expect(boutique).toBeVisible();
-            const coteACote = await reglages.locator('.ios-gestion-apps').evaluate((n) => {
-              const outils = n.querySelector('.ios-apps-outils').getBoundingClientRect();
-              const liste = n.querySelector('.ios-apps-resultats').getBoundingClientRect();
-              return outils.right <= liste.left && Math.abs(outils.top - liste.top) <= 1;
+            // Activées et Désactivées côte à côte dès que le panneau de détail mesure 760 px (requête de conteneur « detail »).
+            const { coteACote, largeur } = await reglages.locator('.ios-gestion-apps .reg-haut').evaluate((n) => {
+              let conteneur = n.parentElement;
+              while (conteneur && !getComputedStyle(conteneur).containerName.split(' ').includes('detail')) conteneur = conteneur.parentElement;
+              const [a, b] = [...n.children].map((g) => g.getBoundingClientRect());
+              const style = getComputedStyle(conteneur);
+              return { coteACote: a.right <= b.left && Math.abs(a.top - b.top) <= 1,
+                largeur: conteneur.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) };
             });
-            assert.equal(coteACote, viewport.width >= 1194, 'panneaux côte à côte en paysage et sur bureau');
+            assert.equal(coteACote, largeur >= 760, `Activées et Désactivées côte à côte à partir de 760 px (${largeur} px)`);
             assert.ok(await reglages.locator('.ios-detail-contenu').evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
             anomalies.push(...await mesurerCommandes(reglages.locator('.ios-gestion-apps button, .ios-gestion-apps input')));
             if (captures) await page.screenshot({ animations: 'disabled', path: join(captures, `reglages-apps-${moteur.name()}-${viewport.width}-${theme}.png`) });
@@ -134,7 +140,8 @@ try {
             await champ.press('ArrowDown');
             await expect(raccourci).toBeFocused();
             await activer(raccourci);
-            await expect(reglages.getByText('Placer dans le Dock', { exact: true })).toBeVisible();
+            await expect(reglages.getByRole('heading', { name: 'Sur l’écran d’accueil' })).toBeVisible();
+            await expect(reglages.getByText('Dans le Dock', { exact: true })).toBeVisible();
             await activer(reglages.locator('.ios-retour'));
             await expect(raccourci).toBeFocused();
             await expect(champ).toHaveValue('Lien de recette');
@@ -151,29 +158,55 @@ try {
             await expect(vedette).toBeVisible();
             await activer(vedette);
             await activer(appstore.getByRole('button', { name: 'Obtenir', exact: true }));
-            await expect(appstore.getByText('L’app Guide iPortail est installée et active.')).toBeVisible();
+            await expect(appstore.getByText('L’app Guide Iportail est installée et active.')).toBeVisible();
             await activer(appstore.getByRole('button', { name: 'Accueil', exact: true }));
             await expect(appstore).toBeHidden();
 
-            // Réglages retrouve l’app après l’installation et conserve sa fiche de gestion.
+            // Réglages retrouve l’app après l’installation ; son interrupteur demande confirmation dans les deux sens.
             await ouvrirApps();
             await champ.fill('guide');
+            const basculer = (cible) => viewport.width < 1440 ? cible.tap() : cible.focus().then(() => page.keyboard.press('Space'));
+            const interrupteur = reglages.locator('[data-bascule="guide"]');
+            await expect(interrupteur).toBeChecked();
+            await expect(interrupteur).toHaveAccessibleName('Désactiver Guide Iportail');
+            await basculer(interrupteur);
+            const desactivation = reglages.getByRole('dialog', { name: 'Désactiver « Guide Iportail » ?' });
+            await expect(desactivation.getByText('Réglages et données sont conservés.')).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(desactivation).toBeHidden();
+            await expect(interrupteur).toBeFocused();
+            await expect(interrupteur).toBeChecked();
+            await basculer(interrupteur);
+            await activer(desactivation.getByRole('button', { name: 'Désactiver' }));
+            await expect(reglages.getByText('L’app Guide Iportail est désactivée. Réglages et données conservés.')).toBeVisible();
+            await expect(interrupteur).not.toBeChecked();
+            await expect(interrupteur).toBeFocused();
+            await expect(reglages.locator('.reg-haut > .ios-groupe', { has: page.getByRole('heading', { name: 'Désactivées (1)' }) })
+              .locator('[data-bascule="guide"]')).toHaveCount(1);
+            await basculer(interrupteur);
+            await activer(reglages.getByRole('dialog', { name: 'Activer « Guide Iportail » ?' }).getByRole('button', { name: 'Activer' }));
+            await expect(reglages.getByText('L’app Guide Iportail est de nouveau active.')).toBeVisible();
+            await expect(interrupteur).toBeChecked();
+            await expect(interrupteur).toBeFocused();
             const ligne = reglages.locator('[data-destination="app-guide"]');
             await champ.press('ArrowDown');
             await expect(ligne).toBeFocused();
             await activer(ligne);
+            // Les informations techniques restent repliées en bas de la fiche, sous les réglages utiles.
+            await expect(reglages.getByRole('heading', { name: 'Données et accès réseau' })).toBeHidden();
+            await activer(reglages.getByText('Informations techniques', { exact: true }));
             await expect(reglages.getByRole('heading', { name: 'Données et accès réseau' })).toBeVisible();
             await expect(reglages.getByRole('button', { name: 'Ouvrir', exact: true })).toBeVisible();
             const retrait = reglages.locator('[data-destination="desinstaller"]');
             await activer(retrait);
-            const confirmation = reglages.getByRole('dialog', { name: 'Désinstaller « Guide iPortail » ?' });
+            const confirmation = reglages.getByRole('dialog', { name: 'Désinstaller « Guide Iportail » ?' });
             await expect(confirmation.getByRole('button', { name: 'Annuler' })).toBeFocused();
             await page.keyboard.press('Escape');
             await expect(confirmation).toBeHidden();
             await expect(retrait).toBeFocused();
             await activer(retrait);
             await activer(confirmation.getByRole('button', { name: 'Désinstaller' }));
-            await expect(reglages.getByText('L’app Guide iPortail est désinstallée. Réglages et données conservés.')).toBeVisible();
+            await expect(reglages.getByText('L’app Guide Iportail est désinstallée. Réglages et données conservés.')).toBeVisible();
             await activer(reglages.locator('.ios-retour'));
             await expect(ligne).toHaveCount(0);
             await expect(champ).toBeFocused();

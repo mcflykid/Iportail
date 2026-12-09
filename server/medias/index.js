@@ -7,14 +7,14 @@ import { creerPlex } from './plex.js';
 
 const DEMO = {
   recents: [
-    { titre: 'Frenchie Shore', sousTitre: 'Saison 3', imageId: null },
-    { titre: 'Percy Jackson et les Olympiens', sousTitre: 'Saison 3', imageId: null },
+    { titre: 'Série d’exemple', sousTitre: 'Saison 3', imageId: null },
+    { titre: 'Documentaire d’exemple', sousTitre: '2026', imageId: null },
     { titre: 'Film d’exemple', sousTitre: '2026', imageId: null },
   ],
   livres: [
-    { titre: 'La chronique des Bridgerton', sousTitre: 'Julia Quinn', imageId: null },
-    { titre: 'Twilight', sousTitre: 'Stephenie Meyer', imageId: null },
-    { titre: 'Livre d’exemple', sousTitre: 'Auteur', imageId: null },
+    { titre: 'Roman d’exemple', sousTitre: 'Autrice fictive', imageId: null },
+    { titre: 'Bande dessinée d’exemple', sousTitre: 'Auteur fictif', imageId: null },
+    { titre: 'Livre d’exemple', sousTitre: 'Auteur fictif', imageId: null },
   ],
 };
 
@@ -72,8 +72,9 @@ export function creerMedias({ env = process.env, journal = console.log, espaceIm
     images.delete(id);
   }
 
-  function memoriserImage(id, image) {
-    images.set(id, { image, expiration: Date.now() + DUREE_IMAGE });
+  function memoriserImage(id, image, sorte) {
+    if (images.has(id)) retirerImage(id);
+    images.set(id, { image, sorte, expiration: Date.now() + DUREE_IMAGE });
     octetsEnCache += image.octets.length;
     while (images.size > LIMITE_IMAGES || octetsEnCache > LIMITE_OCTETS) {
       retirerImage(images.keys().next().value);
@@ -105,10 +106,10 @@ export function creerMedias({ env = process.env, journal = console.log, espaceIm
     }
   }
 
-  async function chargerImage(id, adaptateur, chemin) {
+  async function chargerImage(id, sorte, { adaptateur, references }) {
     try {
-      const image = await adaptateur.image(chemin);
-      if (image) memoriserImage(id, image);
+      const image = await adaptateur.image(references.get(id));
+      if (image) memoriserImage(id, image, sorte);
       return image;
     } catch {
       journaliser(`Image ${adaptateur.nom} indisponible`);
@@ -136,28 +137,22 @@ export function creerMedias({ env = process.env, journal = console.log, espaceIm
     },
     // Renouvellement en cours (tests et diagnostic) : attendre sans relancer de requête.
     attendre(sorte) { return services.get(sorte)?.enCours ?? Promise.resolve(); },
-    async image(imageId) {
+    // `sortes` borne les listes qui peuvent désigner une affiche (celles posées en public pour un visiteur).
+    async image(imageId, sortes = [...services.keys()]) {
       if (typeof imageId !== 'string' || !/^[a-f0-9]{24}$/.test(imageId)) return null;
       const cache = images.get(imageId);
-      if (cache?.expiration > Date.now()) return cache.image;
-      if (cache) retirerImage(imageId);
-      if (imagesEnCours.has(imageId)) return imagesEnCours.get(imageId);
-
-      const chercher = () => {
-        for (const { adaptateur, references } of services.values()) {
-          const chemin = references.get(imageId);
-          if (!chemin) continue;
-          const requete = chargerImage(imageId, adaptateur, chemin);
-          imagesEnCours.set(imageId, requete);
-          return requete;
-        }
-        return null;
-      };
-      const trouvee = chercher();
-      if (trouvee) return trouvee;
-      // Identifiant inconnu (le portail vient de redémarrer pendant qu'une page était ouverte) : on relit les listes, qui refont la correspondance, puis on réessaie une fois.
-      await Promise.allSettled([...services.keys()].map((sorte) => api.lister(sorte)));
-      return chercher();
+      if (cache?.expiration > Date.now() && sortes.includes(cache.sorte)) return cache.image;
+      if (cache && cache.expiration <= Date.now()) retirerImage(imageId);
+      const trouver = () => sortes.find((sorte) => services.get(sorte)?.references.has(imageId));
+      let sorte = trouver();
+      if (!sorte) {
+        // Identifiant inconnu (le portail vient de redémarrer pendant qu'une page était ouverte) : on relit les listes, qui refont la correspondance, puis on réessaie une fois.
+        await Promise.allSettled(sortes.map((s) => api.lister(s)));
+        sorte = trouver();
+        if (!sorte) return null;
+      }
+      if (!imagesEnCours.has(imageId)) imagesEnCours.set(imageId, chargerImage(imageId, sorte, services.get(sorte)));
+      return imagesEnCours.get(imageId);
     },
   };
   return api;

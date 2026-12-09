@@ -1,5 +1,5 @@
 // Modèle de l’app PlayStation : transforme la réponse de la route privée en vues, sans toucher au DOM.
-// La réponse reste la seule source : { demo, valeurs:[{libelle,valeur}], imageId, pochetteId, pseudo, limites }.
+// La réponse reste la seule source : { demo, valeurs:[{libelle,valeur}], imageId, pochetteId, pseudo } ; en démonstration, l’app demande à relier le compte..
 // Le compte et la console sont deux états distincts (#35) : « Présence compte » ne se déduit jamais de « Statut console ».
 
 const ID_IMAGE = /^[a-f0-9]{24}$/;
@@ -28,22 +28,10 @@ function listeTrophees(valeur) {
   });
 }
 
-// Jeux d’essai originaux, uniquement pour l’aperçu quand aucun compte n’est relié.
-const JEUX_DEMO = Object.freeze([
-  { titre: 'Circuit nocturne', minutes: 1230, progression: 42, date: '2026-11-24T17:30:00Z', imageId: null },
-  { titre: 'Les Phares de Brume', minutes: 480, progression: 71, date: '2026-11-20T21:10:00Z', imageId: null },
-  { titre: 'Atelier des étoiles', minutes: 95, progression: 8, date: '2026-11-11T09:00:00Z', imageId: null },
-]);
-const TROPHEES_DEMO = Object.freeze([
-  { titre: 'Premier tour de piste', date: '2026-11-24T17:20:00Z', imageId: null },
-  { titre: 'Veilleur de la côte', date: '2026-11-20T22:02:00Z', imageId: null },
-]);
-
 export function modelePlayStation(d) {
   const valeurs = new Map((Array.isArray(d?.valeurs) ? d.valeurs : []).map(({ libelle, valeur }) => [libelle, valeur]));
   const t = (cle) => texte(valeurs.get(cle));
   const n = (cle) => nombre(valeurs.get(cle));
-  const demo = d?.demo === true;
   const statutCompte = t('Présence compte'), statutConsole = t('Statut console');
   const acces = t('Accès présence');
   const statut = t('Statut');
@@ -51,10 +39,8 @@ export function modelePlayStation(d) {
   const compteur = Object.fromEntries(METAUX.map(([libelle, cle]) => [cle, n(libelle)]));
   const connus = METAUX.map(([, cle]) => compteur[cle]).filter((v) => v !== null);
   const total = n('Total') ?? (connus.length === 4 ? connus.reduce((a, b) => a + b, 0) : null);
-  let jeux = listeJeux(valeurs.get('Jeux récents'));
-  let trophees = listeTrophees(valeurs.get('Réalisations récentes'));
-  if (demo && !jeux.length) jeux = [...JEUX_DEMO];
-  if (demo && !trophees.length) trophees = [...TROPHEES_DEMO];
+  const jeux = listeJeux(valeurs.get('Jeux récents'));
+  const trophees = listeTrophees(valeurs.get('Réalisations récentes'));
 
   // Le compte et la console sont deux sources : on signale un écart sans le résoudre à la place du serveur.
   const compte = { etat: etat(statutCompte), libelle: statutCompte ?? 'Non communiqué' };
@@ -73,13 +59,12 @@ export function modelePlayStation(d) {
   if (!d?.pseudo) manques.push('pseudo');
 
   return {
-    demo,
     pseudo: texte(d?.pseudo),
     imageId: idImage(d?.imageId),
     pochetteId: idImage(d?.pochetteId),
     niveau: n('Niveau'), progression: n('Progression') !== null && n('Progression') <= 100 ? n('Progression') : null,
     plus: t('PS Plus'),
-    statut, jeuActuel: titre, compte, console: console_, ecart, acces, alerte,
+    statut, jeuActuel: titre, compte, console: console_, ecart, alerte,
     derniereConnexion: dateIso(t('Dern. conn')),
     presenceReleveeLe: dateIso(t('Présence relevée')), profilReleveLe: dateIso(t('Profil relevé')),
     trophees: { ...compteur, total },
@@ -88,7 +73,6 @@ export function modelePlayStation(d) {
     vues: ['accueil', ...(jeux.length ? ['jeux'] : []),
       ...(total !== null || connus.length || n('Niveau') !== null || trophees.length ? ['trophees'] : [])],
     partiel: manques,
-    limites: Array.isArray(d?.limites) ? d.limites.filter((l) => typeof l === 'string') : [],
   };
 }
 

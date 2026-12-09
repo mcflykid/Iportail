@@ -19,7 +19,7 @@ const { connecter, commandes } = simuler({ clavier: true });
 const freebox = [];
 let code, accepteFreebox = true;
 const env = { ...acces, DEV: '1', EXIGER_2FA: '0', FREEBOX_PLAYER_ADRESSE: '192.168.99.32', FREEBOX_PLAYER_CODE: '01234567' };
-const app = creerApplication({ dossierDonnees: dossier, connecterAppleTv: connecter, modulesActifs: ['maison'],
+const app = creerApplication({ dossierDonnees: dossier, connecterAppleTv: connecter, modulesActifs: ['maison', 'appletv'],
   env,
   fetchFreeboxPlayer: async (url) => {
     if (!url.searchParams.has('key')) return new Response(null, { status: 400 });
@@ -159,9 +159,9 @@ try {
   assert.deepEqual(freebox, ['mute']);
   await fermer.click();
   await feuille.waitFor({ state: 'detached' });
-  await page.evaluate(async (v) => { await (await import('/app/modules/maison/maison.js?v=' + v)).ouvrirMaison({ onglet: 'Appareils' }); }, version);
+  await page.evaluate(async (v) => { await (await import('/app/modules/maison/maison.js?v=' + v)).ouvrirMaison({ onglet: 'Maison' }); }, version);
   const maison = page.getByRole('dialog', { name: 'Maison', exact: true });
-  await maison.getByRole('tab', { name: 'Appareils' }).waitFor();
+  await maison.getByRole('tab', { name: 'Maison' }).waitFor();
   const accesFreebox = maison.getByRole('button', { name: 'Télécommande Freebox Player' });
   await accesFreebox.waitFor();
   // L’animation d’ouverture de Maison peut encore tourner quand ses boutons sont dans le DOM.

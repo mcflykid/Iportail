@@ -19,7 +19,7 @@ async function demarrer(t) {
   await mkdir(racine, { recursive: true }); await mkdir(donnees);
   await writeFile(join(racine, 'note.txt'), 'bonjour');
   const journaux = [];
-  const app = creerApplication({ dossierDonnees: donnees, env: { EXIGER_2FA: '0', FICHIERS_RACINE: racine }, journal: (m) => journaux.push(String(m)) });
+  const app = creerApplication({ modulesActifs: ['fichiers'], dossierDonnees: donnees, env: { EXIGER_2FA: '0', FICHIERS_RACINE: racine }, journal: (m) => journaux.push(String(m)) });
   t.after(async () => {
     await Promise.all([app.admin, app.publique].map((s) => new Promise((r) => { s.close(r); s.closeAllConnections(); })));
     await app.supervision.arreter();

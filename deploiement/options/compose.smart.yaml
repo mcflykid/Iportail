@@ -1,0 +1,34 @@
+# Option « santé SMART des disques » : température, secteurs réalloués, heures de fonctionnement et alertes avant panne.
+# Activation : IPORTAIL_SMART=1 dans .env (modèle iportail.env.exemple), puis indiquez vos disques ci-dessous.
+# Ce fichier complète compose.yaml : seuls les réglages ajoutés y figurent.
+
+services:
+  # =============================================================================
+  # PORTAIL — lecture SMART des disques
+  # =============================================================================
+  # Rôle :
+  # - alimente l'app Serveur (rubrique « Santé des disques ») et le widget du même nom.
+  #
+  # Remarques :
+  # - hôte Docker Linux uniquement ;
+  # - seul le superviseur du conteneur lance smartctl, en lecture : aucun test, aucun réglage, aucune écriture ;
+  # - un disque en veille n'est pas réveillé ; relevé toutes les 30 minutes ;
+  # - chaque disque est partagé en lecture seule (« :r ») ; le portail web, lui, n'y a jamais accès ;
+  # - sans cette option, ou sans disque partagé, la fonction est simplement absente.
+  portail:
+    # SYS_RAWIO : commandes SMART des disques SATA, SAS et USB compatibles. Rien d'autre n'est ajouté.
+    cap_add:
+      - SYS_RAWIO
+      # Disques NVMe seulement : le noyau Linux exige en plus SYS_ADMIN pour lire leur journal de santé.
+      # Capacité large : ne l'ajoutez que si vous partagez un disque NVMe.
+      # - SYS_ADMIN
+
+    # Un disque par ligne : retirez le « # » et adaptez le nom (ls /dev/sd* /dev/nvme* sur le serveur).
+    # Gardez le même nom des deux côtés et le « :r » final (lecture seule).
+    # devices:
+    #   - /dev/sda:/dev/sda:r
+    #   - /dev/sdb:/dev/sdb:r
+    #   - /dev/nvme0:/dev/nvme0:r
+
+    environment:
+      IPORTAIL_SMART: "1"

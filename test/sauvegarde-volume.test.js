@@ -52,7 +52,7 @@ test('la restauration garde les chemins historiques, le WAL validé et les accè
   mkdirSync(contenu, { mode: 0o700 });
   writeFileSync(join(contenu, 'notice.txt'), 'Notice fictive', { mode: 0o600 });
 
-  const demarrer = () => creerApplication({ dossierDonnees: volume, role: 'prive', env, journal() {} });
+  const demarrer = () => creerApplication({ modulesActifs: ['fichiers'], dossierDonnees: volume, role: 'prive', env, journal() {} });
   const source = demarrer();
   const cookie = source.auth.nomCookie + '=' + source.auth.creerSession().jeton;
   await source.arreterModules();

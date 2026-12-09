@@ -149,6 +149,8 @@ try {
 
         // Interrupteur serveur coupé : plus de bouton.
         commandesActives = false;
+        // « Actualiser » est rangé dans Réglages › Avancé.
+        await reglages.getByRole('button', { name: 'Voir le détail', exact: true }).click();
         await reglages.getByRole('button', { name: 'Actualiser', exact: true }).click();
         await ouvrir.waitFor({ state: 'hidden' });
         assert.ok(prevols >= 3);

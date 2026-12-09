@@ -23,6 +23,7 @@ const ancien = '2026-11-29T12:04:00Z';
 const recent = '2026-11-30T12:04:00Z';
 const mesure = (valeur, horodatage) => ({ valeur, horodatage, source: 'cloud_http', fraicheur: 'fraiche' });
 const minute = Date.parse(recent) / 1000;
+const cadres = liste => liste.evaluateAll(noeuds => noeuds.map(n => n.getBoundingClientRect()).map(({ x, y, right }) => ({ x, y, right })));
 const id = 'a'.repeat(32);
 const dossierExemple = 'e'.repeat(32);
 const autreCloud = '2'.repeat(32);
@@ -116,7 +117,7 @@ try {
         page.on('pageerror', err => erreurs.push(err.message));
         await page.route('**/recette', route => route.fulfill({ contentType: 'text/html', body:
           '<!doctype html><html lang="fr"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-          '<link rel="stylesheet" href="/app/jetons.css' + versionWeb + '"><link rel="stylesheet" href="/app/style.css' + versionWeb + '"><body' + (theme === 'dark' ? ' class="sombre"' : '') +
+          ['jetons', 'verre-reflets', 'style', 'apps-apparence'].map(f => '<link rel="stylesheet" href="/app/' + f + '.css' + versionWeb + '">').join('') + '<body' + (theme === 'dark' ? ' class="sombre"' : '') +
           '><main id="pages" tabindex="-1"><button id="ouvrir">Ouvrir Atelier 3D</button></main>' }));
         await page.route(origine + base + '**', async route => {
           const requete = route.request();
@@ -558,23 +559,25 @@ try {
         const bouton = page.getByRole('button', { name: 'Réglages', exact: true });
         await activer(bouton);
         const reglages = page.getByRole('region', { name: 'Réglages', exact: true });
-        await reglages.getByText('iPortail 0.2.23').waitFor();
+        await reglages.getByText(/^Connexion : (?!vérification)/).waitFor();
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'atelier3d-titre-reglages');
+        // En surface : l’imprimante, la ligne de connexion et le compte ; la technique est repliée dans « Avancé ».
+        const hauts = await cadres(reglages.locator('.atelier3d-reglages-grille').first().locator(':scope > *'));
+        assert.equal(hauts.length, 3);
+        if (width >= 1000) assert.equal(hauts[0].y, hauts[1].y);
+        const avance = reglages.locator('details.atelier3d-avance');
+        assert.equal(await avance.evaluate(n => n.open), false);
+        await activer(reglages.getByRole('button', { name: 'Voir le détail', exact: true }));
+        assert.deepEqual(await avance.evaluate(n => [n.open, n.querySelector('summary') === document.activeElement]), [true, true]);
+        await reglages.getByText('Iportail 0.2.23').waitFor();
         const blocConnexion = reglages.getByRole('heading', { name: 'Connexion et suivi' }).locator('..');
         await blocConnexion.getByText('Broker MQTT', { exact: true }).waitFor();
         await blocConnexion.getByText('État inconnu', { exact: true }).waitFor();
-        assert.equal(await page.evaluate(() => document.activeElement.id), 'atelier3d-titre-reglages');
         assert.equal(await reglages.getByText('Dernière actualisation', { exact: true }).locator('..').locator('time').first().getAttribute('datetime'), recent);
-        const grille = reglages.locator('.atelier3d-reglages-grille');
-        const rects = await grille.locator(':scope > *').evaluateAll(noeuds => noeuds.map(n => {
-          const { x, y, right } = n.getBoundingClientRect();
-          return { x, y, right };
-        }));
+        const rects = await cadres(avance.locator('.atelier3d-reglages-grille > *'));
         assert.equal(rects.length, 6);
         assert.equal(new Set(rects.map(r => r.x)).size, width < 1000 ? 1 : 2);
-        if (width >= 1000) {
-          assert.equal(rects[0].y, rects[1].y);
-          assert.equal(rects[2].y, rects[3].y);
-        }
+        if (width >= 1000) assert.deepEqual([rects[0].y, rects[2].y], [rects[1].y, rects[3].y]);
         assert.ok(rects.every(r => r.x >= 0 && r.right <= width));
         const carteMqtt = reglages.getByRole('heading', { name: 'Certificats MQTT', exact: true }).locator('..');
         const reessayer = carteMqtt.getByRole('button', { name: 'Réessayer', exact: true });
@@ -649,9 +652,9 @@ try {
         assert.equal(await micrologiciel.getByRole('button', { name: 'Terminé' }).evaluate(n => n === document.activeElement), true);
         await page.keyboard.press('Escape');
         await micrologiciel.waitFor({ state: 'hidden' });
-        const ouvrirCarnet = reglages.getByRole('button', { name: 'Ouvrir le carnet' });
+        const ouvrirCarnet = page.getByRole('button', { name: 'Entretien', exact: true });
         await activer(ouvrirCarnet);
-        const entretien = page.getByRole('dialog', { name: 'Entretien', exact: true });
+        const entretien = page.getByRole('region', { name: 'Entretien', exact: true });
         await entretien.getByText('1 intervention à faire', { exact: true }).waitFor();
         await entretien.getByText('125,25 h', { exact: true }).waitFor();
         const rappel = entretien.getByText('Entretenir la vis de l’axe Z', { exact: true });
@@ -699,10 +702,10 @@ try {
         await posePlateau.fill('2026-12-01');
         await activer(entretien.getByRole('button', { name: 'Enregistrer', exact: true }));
         await entretien.getByText('PEI lisse', { exact: true }).waitFor();
-        await activer(entretien.getByRole('button', { name: 'Terminé', exact: true }));
         carnet.cumuls.heures = null;
         carnet.rappels.push({ id: 'buse-nettoyage', nom: 'Nettoyer la buse', unite: 'heures',
           intervalle: 50, actif: true, etat: 'inconnu', ecoule: null, historique: [] });
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true })); // revenir relit le carnet
         await activer(ouvrirCarnet);
         const rappelBuse = entretien.getByText('Nettoyer la buse', { exact: true });
         await activer(rappelBuse);
@@ -717,14 +720,12 @@ try {
         assert.match(await entretien.getByRole('link', { name: 'Documentation Anycubic Kobra S1' }).getAttribute('href'),
           /^https:\/\/wiki\.anycubic\.com\//);
         assert.equal(await entretien.evaluate(n => n.scrollWidth <= n.clientWidth), true);
-        await activer(entretien.getByRole('button', { name: 'Terminé', exact: true }));
-        assert.equal(await ouvrirCarnet.evaluate(n => n === document.activeElement), true);
         if (captures) await page.screenshot({
           path: join(captures, `atelier-${width}-${theme}.png`),
         });
-        await page.keyboard.press('Escape');
-        await bouton.waitFor();
-        assert.equal(await bouton.evaluate(n => n === document.activeElement), true);
+        await page.keyboard.press('Escape');   // #807 : Échap ferme l’app comme les autres, le focus revient à #ouvrir ; rouverte, elle montre « Maintenant ».
+        await page.locator('dialog.atelier3d-fenetre[open]').waitFor({ state: 'detached' });
+        assert.equal(await page.locator('#ouvrir').evaluate(n => n === document.activeElement), true); await activer(page.locator('#ouvrir'));
         const stats = suivi.getByRole('region', { name: 'Statistiques de la Kobra' });
         assert.equal(await suivi.getByRole('progressbar', { name: 'Progression de l’impression' }).getAttribute('value'), '42');
         for (const [libelle, valeur] of [
@@ -815,7 +816,7 @@ try {
         await vueCloud.getByRole('link', { name: 'Télécharger <Plateau>.gcode' }).waitFor();
         assert.equal(await vueCloud.getByRole('button', { name: 'Envoyer un fichier', exact: true }).isVisible(), false);
         assert.equal(await vueCloud.getByRole('button', { name: 'Gérer <Plateau>.gcode' }).isVisible(), false);
-        await activer(page.getByRole('button', { name: 'Résumé', exact: true }));
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));
         await activer(page.getByRole('button', { name: 'Historique', exact: true }));
         await activer(page.getByRole('button', { name: /Ouvrir la fiche de Pièce d’essai/ }));
         const ficheLectureSeule = page.getByRole('dialog', { name: 'Pièce d’essai.gcode' });
@@ -824,7 +825,7 @@ try {
         assert.equal(await ficheLectureSeule.getByRole('button', { name: 'Archiver le fichier' }).isVisible(), false);
         assert.equal(await ficheLectureSeule.getByRole('button', { name: 'Retirer Original arrêté.gcode' }).count(), 0);
         await activer(ficheLectureSeule.getByRole('button', { name: 'Fermer' }));
-        await page.keyboard.press('Escape');
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));   // Échap fermerait l’app (#807)
         fluxMqtt = 'muet';
         commandesActives = true;
         await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
@@ -847,13 +848,11 @@ try {
         await activer(boutonPause);
         await activer(confirmation.getByRole('button', { name: 'Confirmer la pause' }));
         await page.getByText('Demande de pause reçue par Anycubic.', { exact: true }).waitFor();
-        await activer(page.getByText('Journal des commandes', { exact: true }));
-        await page.getByText('Pause · Reçue par Anycubic', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 2);
         await activer(page.getByRole('button', { name: 'Reprendre', exact: true }));
         await activer(page.getByRole('dialog', { name: 'Reprendre l’impression ?' })
           .getByRole('button', { name: 'Confirmer la reprise' }));
-        await page.getByText('Reprise · Reçue par Anycubic', { exact: true }).waitFor();
+        await page.getByText('Demande de reprise reçue par Anycubic.', { exact: true }).waitFor();
         await activer(page.getByRole('button', { name: 'Arrêter', exact: true }));
         const arret = page.getByRole('dialog', { name: 'Arrêter l’impression ?' });
         await arret.getByText('Kobra S1 · 1', { exact: true }).waitFor();
@@ -870,9 +869,16 @@ try {
         await saisieArret.fill('ARRÊTER');
         assert.equal(await confirmerArret.isEnabled(), true);
         await saisieArret.press('Enter');
-        await page.getByText('Arrêt · Reçue par Anycubic', { exact: true }).waitFor();
+        await page.getByText('Demande de fin d’impression reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantArret + 1);
         await boutonPause.waitFor({ state: 'hidden' });
+        // Le journal des commandes est rangé dans Réglages › Avancé.
+        await activer(page.getByRole('button', { name: 'Réglages', exact: true }));
+        const avanceJournal = page.getByRole('region', { name: 'Réglages', exact: true }).locator('details.atelier3d-avance');
+        if (!await avanceJournal.evaluate(n => n.open)) await activer(avanceJournal.locator(':scope > summary'));
+        await activer(page.getByText('Journal des commandes', { exact: true }));
+        for (const ligne of ['Pause', 'Reprise', 'Arrêt']) await page.getByText(ligne + ' · Reçue par Anycubic', { exact: true }).waitFor();
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));
         phaseCommande = 'au_repos';
         await activer(page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true }));
         await suivi.getByText('Au repos', { exact: true }).waitFor();
@@ -1297,7 +1303,7 @@ try {
         await activer(apercuUsb.getByRole('button', { name: 'Fermer' }));
         const supprimerUsb = vueStockage.getByRole('button', { name: 'Supprimer Cube USB.gcode', exact: true });
         assert.equal(await supprimerUsb.isVisible(), false);
-        await page.keyboard.press('Escape');
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));   // Échap fermerait l’app (#807)
         phaseCommande = 'au_repos';
         await activer(actualiserAtelier);
         await suivi.getByText('Au repos', { exact: true }).waitFor();
@@ -1418,8 +1424,8 @@ try {
         await panneauFile.getByText('Envoi à vérifier', { exact: true }).waitFor();
         assert.equal(await prochaine.isDisabled(), true);
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFile + 2);
-        await page.keyboard.press('Escape');
-        assert.equal(await boutonCloud.evaluate(n => n === document.activeElement), true);
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));   // Échap fermerait l’app (#807)
+        assert.equal(await page.getByRole('button', { name: 'Maintenant', exact: true }).getAttribute('aria-pressed'), 'true');
         phaseCommande = 'telechargement';
         await activer(actualiserAtelier);
         await suivi.getByText('Téléchargement du fichier', { exact: true }).waitFor();
@@ -1642,8 +1648,8 @@ try {
         await historique.getByText('Aucune impression sur cette page.').waitFor();
         await activer(historique.getByRole('button', { name: 'Précédente' }));
         await historique.getByText('<Cube de calibration>', { exact: true }).waitFor();
-        await page.keyboard.press('Escape');
-        assert.equal(await ouvrirHistorique.evaluate(n => n === document.activeElement), true);
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));   // Échap fermerait l’app (#807)
+        assert.equal(await page.getByRole('button', { name: 'Maintenant', exact: true }).getAttribute('aria-pressed'), 'true');
         lecteurEnPanne = true;
         await activer(page.getByRole('button', { name: 'Actualiser', exact: true }));
         await boitier(1).getByText('PLA', { exact: true }).locator('..')
@@ -1654,7 +1660,7 @@ try {
         await activer(ouvrirHistorique);
         await historique.getByText('Sélectionnez une Kobra dans les Réglages pour consulter son historique.').waitFor();
         assert.equal(await historique.getByRole('form', { name: 'Recherche dans l’historique' }).count(), 0);
-        await page.keyboard.press('Escape');
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));   // Échap fermerait l’app (#807)
         const boutonParc = page.getByRole('button', { name: 'Parc', exact: true });
         await activer(boutonParc);
         const parc = page.getByRole('region', { name: 'Parc d’imprimantes' });
@@ -1670,8 +1676,8 @@ try {
         assert.equal(await parc.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         if (captures) await page.screenshot({ path: join(captures, `parc-${process.env.MOTEUR}-${width}-${theme}.png`) });
         const nbEcrituresAvant = ecritures.length;
-        await page.keyboard.press('Escape');
-        assert.equal(await boutonParc.evaluate(n => n === document.activeElement), true);
+        await activer(page.getByRole('button', { name: 'Maintenant', exact: true }));   // Échap fermerait l’app (#807)
+        assert.equal(await page.getByRole('button', { name: 'Maintenant', exact: true }).getAttribute('aria-pressed'), 'true');
         assert.equal(ecritures.length, nbEcrituresAvant);
         await activer(boutonParc);
         lecteurEnPanne = true;

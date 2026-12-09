@@ -215,30 +215,33 @@ try {
     assert.ok(enregistree.pages.some((page) => page.elements.some(({ id }) => id === 'catalogue-sonarr-essai')));
 
     await retour();
+    await attendre(presence('#ios-groupes [data-destination="appareils"]'));
     // Le service sans conteneur et les appareils ne sont pas des conteneurs : ils ont leur rubrique.
     assert.ok(!await evaluer(presence(cible('catalogue-sonarr-essai'))) && !await evaluer(presence(cible('app-imprimante'))));
     await clic('#ios-groupes [data-destination="appareils"]');
     await clic(cible('catalogue-sonarr-essai'));
     await attendre(`${etat}?.includes('Clé d’API')`);
-    await bouton('Retirer de l’écran');
+    await bouton('Retirer le widget');
     await clic('.ios-feuille-actions[open] button[value="retirer"]');
     await attendre(`!${presence(cible('catalogue-sonarr-essai'))} && ${presence(cible('app-imprimante'))}`);
     await clic(cible('app-imprimante'));
-    await attendre(`${etat}?.includes('Accès à l’API')`);
+    await attendre(`${etat}?.includes('Connexion au service')`);
     // L’imprimante ne propose plus de choix de source : seule son adresse se règle ici.
     assert.ok(!(await texte(detail)).includes('Source'));
     await definir(nom, 'Imprimante essai');
     await changer(nom);
     await attendre(`document.querySelector('#reglages .ios-titre-barre')?.textContent === 'Imprimante essai'`);
     await retour();
+    await attendre(presence(cible('app-synology')));
     await clic(cible('app-synology'));
     await attendre(`${etat}?.includes('Mot de passe')`);
     await retour();
+    await attendre(presence('#ios-groupes [data-destination="conteneurs"]'));
     await clic('#ios-groupes [data-destination="conteneurs"]');
     await clic(cible('ctr-cross-seed'));
     await attendre(`${etat}?.includes('Arrêté') && !${etat}?.includes('Chargement des accès')`);
-    assert.ok(!(await texte(detail)).includes('Accès à l’API'));
-    await bouton('Retirer de l’écran');
+    assert.ok(!(await texte(detail)).includes('Connexion au service'));
+    await bouton('Retirer le widget');
     await clic('.ios-feuille-actions[open] button[value="retirer"]');
     await attendre(`!${presence(cible('ctr-cross-seed'))} && ${presence(cible('ctr-qbittorrent'))}`);
     const apres = await evaluer("fetch('/admin/api/disposition').then(r => r.json())");

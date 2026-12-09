@@ -83,3 +83,39 @@ export function restituerEditionPortrait(modele, edition) {
     }) };
   }) };
 }
+
+// Nombre de lignes qu’occupe une page dont les éléments se réempilent (grille CSS « dense », dans l’ordre lig puis col).
+// Simule exactement grid-auto-flow: dense : chaque élément prend la première place libre en partant du haut.
+export function lignesEmpilees(elements, cols) {
+  const occupees = [];
+  let lignes = 0;
+  for (const { w: largeur, h } of elements.toSorted((a, b) => a.lig - b.lig || a.col - b.col)) {
+    const w = Math.min(largeur, cols), masque = (1 << w) - 1;
+    for (let depart = 0; ; depart++) {
+      const col = depart % cols, lig = Math.floor(depart / cols);
+      if (col + w > cols) continue;
+      let libre = true;
+      for (let l = lig; l < lig + h && libre; l++) libre = !((occupees[l] ?? 0) & (masque << col));
+      if (!libre) continue;
+      for (let l = lig; l < lig + h; l++) occupees[l] = (occupees[l] ?? 0) | (masque << col);
+      lignes = Math.max(lignes, lig + h);
+      break;
+    }
+  }
+  return lignes;
+}
+
+// Tablette debout (8 colonnes réempilées) : la case suit aussi la hauteur, pour que la page la plus haute tienne au-dessus
+// des points et du Dock sans défilement (revue du 8 décembre 2026). 5 % de marge laissent la réduction de page au repos.
+export function plafonnerCelluleDebout(grille, hauteurPages, lignes) {
+  if (grille.placee || grille.cols < 8 || !(lignes > 0) || !(hauteurPages > 0)) return grille;
+  const hauteur = Math.floor((hauteurPages * .95 - 64 - (lignes - 1) * grille.gap) / lignes);
+  return hauteur < grille.cell ? { ...grille, cell: Math.max(44, hauteur) } : grille;
+}
+
+// Contenu des widgets : dessiné pour un petit widget de 140 px. Sur la grille moyenne et sur la tablette debout (8 colonnes
+// réempilées), il grandit avec la case pour remplir le widget, sans grands vides (revue du 8 décembre 2026).
+export function facteurContenuWidget({ cell, cols, placee, gap = 12 }) {
+  if (cols === 12 || (!placee && cols >= 8)) return Math.max(1, Math.round((2 * cell + gap) / 140 * 100) / 100);
+  return placee ? Math.max(1, Math.round(cell / 72 * 100) / 100) : 1;
+}

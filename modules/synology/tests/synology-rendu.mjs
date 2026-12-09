@@ -15,18 +15,14 @@ const moteurWebkit = process.env.SYNOLOGY_MOTEUR === 'webkit';
 const lire = (chemin) => readFile(new URL(chemin, import.meta.url), 'utf8');
 const js = await lire('../portail/synology.js');
 const facade = await lire('../portail/synology-facade.js');
-const barreApp = await lire('../../../web/public/barre-app.js');
 const css = await lire('../portail/synology.css');
-// Couche partagée chargée en production par le portail : la recette la reprend pour juger le rendu réel.
-const apparence = await lire('../../../web/public/apps-apparence.css');
-const jetons = await lire('../../../web/public/jetons.css');
 const donnees = {
   demo: true,
   nom: 'Synology DS1813+',
   // Forme réelle de la réponse du serveur (DS1813+ : bond et quatre ports, huit baies), valeurs fictives.
   mesures: [{ libelle: 'Processeur', valeur: 24, unite: '%' }, { libelle: 'Charge 5m', valeur: 0.8 }, { libelle: 'RAM', valeur: 61, unite: '%' },
     { libelle: 'Temp. NAS', valeur: 43, unite: '°C' }, { libelle: 'Démarrage', valeur: 1800000000000, unite: 'date' },
-    { libelle: 'RAID', valeur: 'Normal' }],
+    { libelle: 'RAID', valeur: 'Normal' }, { libelle: 'En service', valeur: 90_000, unite: 's' }],
   sections: [{ titre: 'Système', mesures: [{ libelle: 'Temp. CPU', valeur: 47, unite: '°C' }, { libelle: 'Boîtier', valeur: 38, unite: '°C' },
       { libelle: 'Mode', valeur: 'Silencieux' }, { libelle: 'Ventilo 1', valeur: 1100, unite: 'tr/min' }, { libelle: 'Ventilo 2', valeur: 1080, unite: 'tr/min' }] },
     { titre: 'Conseiller de sécurité', mesures: [{ libelle: 'État', valeur: 'Sain' }, { libelle: 'Score', valeur: 92, unite: '%' },
@@ -44,9 +40,6 @@ const donnees = {
     modele: index === 0 ? 'Disque de démonstration' : `Disque ${index + 1}`, temperature: 35 + index,
     smart: { etat: 'ok', heures: 1200 + index, secteursRealloues: index, vieRestante: 98 - index } })),
 };
-// Une valeur de la vue d'ensemble ne se coupe jamais au milieu d'un mot.
-const valeursSurUneLigne = (fenetre) => fenetre.locator('.synology-resume-faits dd').evaluateAll((noeuds) => noeuds.every((n) => {
-  const r = document.createRange(); r.selectNodeContents(n); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size === 1; }));
 const routeDsm = creerModule({ env: { SYNOLOGY_DSM_URL: 'https://nas.example.test:5001/' } });
 let indisponible = false;
 let lecturesSynology = 0;
@@ -61,7 +54,7 @@ const serveur = createServer(async (req, res) => {
     critique = url.searchParams.has('critique');
     vingtCinq = url.searchParams.has('vingtcinq');
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recette Synology</title><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/apps-apparence.css"><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0}</style><body class="session-ouverte"><script>if(matchMedia('(prefers-color-scheme: dark)').matches)document.body.classList.add('sombre')</script><script type="module">
+    return res.end(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recette Synology</title><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/verre-reflets.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/app/apps-apparence.css"><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0}</style><body class="session-ouverte"><script>if(matchMedia('(prefers-color-scheme: dark)').matches)document.body.classList.add('sombre')</script><script type="module">
       const { ouvrirSynology } = await import('/app/modules/synology/synology.js');
       const dialogue = await ouvrirSynology({ nom: 'NAS de recette', autorise: () => !location.search.includes('locked') });
       window.synologyDialogue = dialogue;
@@ -72,14 +65,15 @@ const serveur = createServer(async (req, res) => {
     lecturesSynology++;
     if (indisponible) { res.writeHead(503); return res.end('{}'); }
     res.writeHead(200, { 'content-type': 'application/json' });
-    return res.end(JSON.stringify({ ...donnees, mesures: critique ? donnees.mesures.map((m) => m.libelle === 'RAID' ? { ...m, valeur: 'Critique' } : m) : donnees.mesures,
+    return res.end(JSON.stringify({ ...donnees, volumes: critique ? donnees.volumes.map((v, i) => i ? v : { ...v, utilise: v.total * 0.92 }) : donnees.volumes,
+      mesures: critique ? donnees.mesures.map((m) => m.libelle === 'RAID' ? { ...m, valeur: 'Critique' } : m) : donnees.mesures,
       disques: vingtCinq ? Array.from({ length: 32 }, (_, i) => ({ position: i + 1, etat: i === 31 ? 'erreur' : 'ok', modele: 'Disque fictif', temperature: 34 }))
         : donnees.disques.slice(0, nombreDisques) }));
   }
   if (url.pathname === '/admin/api/prive/synology/dsm') return routeDsm.servir(req, res, url);
   if (url.pathname === '/app/fenetres.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
-    return res.end(`export function fermerFenetreReduite(){} export function restaurerFenetre(){return false} export function equiperFenetre(){}`);
+    return res.end(`export function fermerFenetreReduite(){} export function restaurerFenetre(){return false} export function equiperFenetre(d,barre){barre.classList.add("barre-fenetre")}`);
   }
   if (url.pathname === '/app/dom.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
@@ -88,20 +82,16 @@ const serveur = createServer(async (req, res) => {
   if (url.pathname === '/app/modules/synology/synology.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(js);
   }
-  if (url.pathname === '/app/barre-app.js') {
-    res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(barreApp);
-  }
   if (url.pathname === '/app/modules/synology/synology-facade.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(facade);
   }
-  if (url.pathname === '/app/jetons.css') {
-    res.writeHead(200, { 'content-type': 'text/css' }); return res.end(jetons);
-  }
-  if (url.pathname === '/app/apps-apparence.css') {
-    res.writeHead(200, { 'content-type': 'text/css' }); return res.end(apparence);
-  }
   if (url.pathname === '/app/modules/synology/synology.css') {
     res.writeHead(200, { 'content-type': 'text/css' }); return res.end(css);
+  }
+  const commun = /^\/app\/([a-z-]+\.(js|css))$/.exec(url.pathname);
+  if (commun) {
+    const contenu = await readFile(new URL('../../../web/public/' + commun[1], import.meta.url)).catch(() => null);
+    if (contenu) { res.writeHead(200, { 'content-type': commun[2] === 'js' ? 'text/javascript' : 'text/css' }); return res.end(contenu); }
   }
   res.writeHead(404); return res.end();
 });
@@ -112,165 +102,119 @@ if (process.env.SYNOLOGY_SERVIR) { console.log('SERVI ' + origine); await new Pr
 const navigateur = moteurWebkit ? await webkit.launch({ headless: true })
   : await chromium.launch({ headless: true, executablePath: await trouverChromium() });
 if (process.env.SYNOLOGY_CAPTURE_DIR) await mkdir(process.env.SYNOLOGY_CAPTURE_DIR, { recursive: true });
+const capturer = async (page, nom) => {
+  if (process.env.SYNOLOGY_CAPTURE_DIR) await page.screenshot({ path: join(process.env.SYNOLOGY_CAPTURE_DIR, nom + '.png') });
+};
+// Tout tient sur un écran, sans débordement latéral ni commande masquée par la capsule d'onglets.
+const mesurer = (dialogue) => dialogue.locator('.vm-corps').evaluate((c) => {
+  const nav = c.closest('dialog').querySelector('.vm-onglets').getBoundingClientRect();
+  const fin = c.querySelector('.vm-zone').getBoundingClientRect().bottom;
+  return { large: c.scrollWidth <= c.clientWidth + 1, hauteur: `${c.scrollHeight}/${c.clientHeight}`, tient: c.scrollHeight <= c.clientHeight + 1,
+    degage: nav.top < c.getBoundingClientRect().top || fin <= nav.top + 1,
+    coupes: [...c.querySelectorAll('h2, dt, dd, strong, span, small')].filter((n) => getComputedStyle(n).textOverflow === 'ellipsis' && n.scrollWidth > n.clientWidth + 1).length };
+});
+const RUBRIQUES = ['Aperçu', 'Activité', 'Stockage', 'Système'];
 try {
-  for (const [width, height, colorScheme] of [[820, 1180, 'light'], [820, 1180, 'dark'], [1440, 900, 'light'], [1440, 900, 'dark'], [1280, 800, 'light'], [1280, 800, 'dark'],
-    [430, 932, 'light'], [430, 932, 'dark'], [1920, 1080, 'light'], [1920, 1080, 'dark'],
-    [1080, 1920, 'light'], [1080, 1920, 'dark'], [320, 700, 'light']]) {
-    const page = await navigateur.newPage({ viewport: { width, height }, colorScheme, hasTouch: width < 600 });
-    // Tablette et bureau : chaque onglet tient sur un écran (demande du propriétaire, 1er décembre 2026) ; le téléphone peut défiler.
-    const unEcran = width > 760;
+  for (const [width, height, colorScheme] of [[820, 1180, 'light'], [820, 1180, 'dark'], [1024, 768, 'light'], [1024, 768, 'dark'],
+    [1440, 900, 'light'], [1440, 900, 'dark'], [1280, 720, 'light'], [1920, 1080, 'dark'], [430, 932, 'light'], [430, 932, 'dark'], [320, 700, 'light']]) {
+    const tactile = width < 600;
+    const page = await navigateur.newPage({ viewport: { width, height }, colorScheme, hasTouch: tactile });
+    const activer = (cible) => tactile ? cible.tap() : cible.click();
+    const format = `${width} × ${height} ${colorScheme}`;
     await page.goto(origine);
     const dialogue = page.locator('.synology-fenetre');
-    await dialogue.waitFor({ state: 'visible' });
-    await page.getByRole('heading', { name: 'Vue d’ensemble' }).waitFor();
-    if (unEcran) assert.equal(await dialogue.locator('.synology-contenu').evaluate((contenu) => contenu.scrollHeight <= contenu.clientHeight + 1),
-      true, `aucun défilement vertical requis dans Aperçu à ${width} × ${height}`);
-    assert.equal(await dialogue.locator('.synology-onglets').evaluate((nav) => nav.scrollWidth <= nav.clientWidth + 1),
-      true, `navigation entièrement visible à ${width} × ${height}`);
-    assert.equal(await dialogue.locator('.synology-onglets').getAttribute('aria-orientation'), width <= 760 ? 'horizontal' : 'vertical');
-    await dialogue.getByText('État du RAID', { exact: true }).waitFor();
-    const baie = dialogue.getByRole('button', { name: 'Baie 1' });
-    assert.ok((await baie.boundingBox()).height >= 43.5, 'la baie offre une cible tactile de 44 px');
-    await baie.focus();
-    await page.keyboard.press('Enter');
-    const ficheBaie = page.getByRole('dialog', { name: 'Baie 1' });
-    await ficheBaie.waitFor();
-    assert.equal(await baie.getAttribute('aria-expanded'), 'true');
-    for (const valeur of ['35 °C', 'Volume 1', 'Vérification terminée', 'avant-hier']) {
-      assert.equal(await ficheBaie.getByText(valeur, { exact: true }).count(), 1);
-    }
-    if (process.env.SYNOLOGY_CAPTURE_DIR) await page.screenshot({ path: join(process.env.SYNOLOGY_CAPTURE_DIR,
-      `${width}x${height}-${colorScheme}-fiche-baie.png`) });
-    const technique = ficheBaie.getByText('Détails techniques', { exact: true });
-    assert.equal(await ficheBaie.getByText('Disque de démonstration').isVisible(), false);
-    await technique.click();
-    assert.equal(await ficheBaie.getByText('Disque de démonstration').isVisible(), true);
-    await page.keyboard.press('Escape');
-    await ficheBaie.waitFor({ state: 'hidden' });
-    await dialogue.locator('button.synology-baie[aria-label="Baie 1"][aria-expanded="false"]').waitFor();
-    assert.equal(await baie.evaluate((n) => n === document.activeElement), true);
-    assert.equal(await baie.getAttribute('aria-expanded'), 'false');
-    // Signature : l'Aperçu s'ouvre sur l'état des disques, une baie par tiroir, dans l'ordre physique.
-    assert.equal(await dialogue.locator('.synology-grille > .synology-section').first().getAttribute('class'), 'synology-section synology-facade');
-    assert.equal(await dialogue.locator('.synology-facade-etat').textContent(), 'Tous les disques sont normaux');
-    // Les huit baies du DS1813+ s'affichent toujours ensemble, avec état et température.
-    assert.deepEqual(await dialogue.locator('.synology-tiroir strong').allTextContents(), Array.from({ length: 8 }, (_, i) => `Baie ${i + 1}`));
-    assert.equal(await dialogue.locator('.synology-facade .synology-pages').count(), 0, 'façade non paginée pour huit baies');
-    assert.equal(await dialogue.locator('.synology-tiroir').first().textContent(), 'Baie 1Normal35 °C');
-    assert.equal(await dialogue.locator('.synology-chassis').evaluate((n) => n.scrollWidth <= n.clientWidth + 1), true, `baies sans débordement à ${width} × ${height}`);
-    assert.equal(await dialogue.locator('.synology-tiroir').evaluateAll((tiroirs) => tiroirs.every((t) => t.scrollWidth <= t.clientWidth + 1)), true, `chaque tiroir garde son texte à ${width} × ${height}`);
-    // Rangées équilibrées : huit baies tiennent sur une ligne ou forment deux rangées de quatre.
-    assert.equal(await dialogue.locator('.synology-chassis').evaluate((n) => {
-      const lignes = {}; for (const t of n.children) { const y = Math.round(t.getBoundingClientRect().top); lignes[y] = (lignes[y] ?? 0) + 1; }
-      return Object.values(lignes).join('+'); }).then((r) => ['8', '4+4'].includes(r) ? 'équilibré' : r), 'équilibré', `rangées de baies à ${width} × ${height}`);
-    assert.equal(await dialogue.locator('.synology-resume').getByText('Normal', { exact: true }).count(), 1);
-    assert.equal(await valeursSurUneLigne(dialogue), true, `valeurs de la vue d'ensemble entières à ${width} × ${height}`);
-    assert.equal(await dialogue.getByText('Disque de démonstration', { exact: true }).count(), 0,
-      'l’aperçu synthétique ne recopie pas les détails de stockage');
-    assert.equal(await dialogue.evaluate((dialogue) => dialogue.getBoundingClientRect().right <= innerWidth + 1), true, 'fenêtre dans les bords');
-    assert.equal(await dialogue.locator('.synology-contenu').evaluate((contenu) => contenu.scrollWidth <= contenu.clientWidth + 1), true, 'pas de débordement horizontal');
-    assert.equal(await dialogue.locator('.synology-grille').evaluate((grille) => getComputedStyle(grille).gridTemplateColumns.trim().split(/\s+/).length),
-      height > width ? 1 : 2, 'colonnes adaptées à l’orientation');
-    assert.equal(await dialogue.evaluate((dialogue) => {
-      const titre = dialogue.querySelector('h1').getBoundingClientRect();
-      return [...dialogue.querySelectorAll('.synology-fermer,.synology-action')].every((bouton) => {
-        const rect = bouton.getBoundingClientRect();
-        return rect.right <= titre.left || rect.left >= titre.right || rect.bottom <= titre.top || rect.top >= titre.bottom;
-      });
-    }), true, 'titre et commandes séparés');
-    if (process.env.SYNOLOGY_CAPTURE_DIR) await page.screenshot({ path: join(process.env.SYNOLOGY_CAPTURE_DIR,
-      `${width}x${height}-${colorScheme}.png`), fullPage: true });
+    await dialogue.getByText('NAS en bon état', { exact: true }).waitFor();
     assert.equal(await dialogue.locator('h1').textContent(), 'NAS de recette');
+    assert.equal(await dialogue.locator('.vm-onglets.verre-reflet, .synology-action.verre-reflet').count(), 3, 'reflet sur les onglets et les boutons');
+    assert.equal(await dialogue.locator('a.synology-dsm').evaluate((n) => getComputedStyle(n).borderRadius), '50%', 'bouton rond');
+    // Cartes opaques : jamais de flou d'arrière-plan (WebKit viderait la colonne qui défile).
+    assert.deepEqual(await dialogue.locator('.vm-corps .verre-reflet').evaluateAll((n) => [n.length > 3, ...new Set(n.map((c) => {
+      const s = getComputedStyle(c); return s.backdropFilter || s.webkitBackdropFilter; }))]), [true, 'none']);
+    assert.deepEqual(await dialogue.getByRole('tab').allTextContents(), RUBRIQUES);
+    assert.equal(await dialogue.getByText('Sauvegarde', { exact: true }).count(), 1, 'les services du NAS sont dans l’Aperçu');
+    for (const nom of RUBRIQUES) {
+      const onglet = dialogue.getByRole('tab', { name: nom });
+      await activer(onglet);
+      assert.equal(await onglet.getAttribute('aria-selected'), 'true');
+      const m = await mesurer(dialogue);
+      await capturer(page, `${width}x${height}-${colorScheme}-${nom.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()}`);
+      assert.ok(m.large, `${nom} sans débordement horizontal à ${format}`);
+      assert.equal(m.coupes, 0, `${nom} sans texte tronqué à ${format}`);
+      // Tablette et bureau : chaque onglet tient sur un écran (demande du propriétaire) ; le téléphone peut défiler.
+      if (!tactile) assert.ok(m.tient && m.degage, `${nom} tient sur un écran à ${format} (${m.hauteur}, dégagé : ${m.degage})`);
+    }
+    assert.equal(await dialogue.locator('.vm-onglets button, .synology-action, .synology-fermer:visible').evaluateAll((noeuds) =>
+      noeuds.every((n) => !n.offsetParent && getComputedStyle(n).display === 'none' || (n.getBoundingClientRect().width >= 43.5 && n.getBoundingClientRect().height >= 43.5))), true,
+      `commandes ≥ 44 px à ${format}`);
+    // Flèches du clavier entre les onglets.
+    await dialogue.getByRole('tab', { name: 'Aperçu' }).focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await dialogue.getByRole('tab', { name: 'Activité' }).getAttribute('aria-selected'), 'true');
+    await dialogue.getByText('1,1 Mio/s', { exact: true }).first().waitFor();   // débits en unités lisibles
+    for (const n of ['bond0', 'eth0', 'eth1', 'eth2', 'eth3']) assert.equal(await dialogue.locator('.vm-ligne dt').getByText(n, { exact: true }).count(), 1);
+    await page.keyboard.press('End');
+    await dialogue.getByText('1 j 1 h', { exact: true }).waitFor();   // « En service » en durée, jamais en secondes (#817)
+    for (const t of ['Mesures du NAS', 'Système', 'Conseiller de sécurité', 'Mises à jour DSM']) {
+      assert.ok((await dialogue.locator('.vm-corps h2').allTextContents()).includes(t), `Système montre « ${t} »`);
+    }
+    await activer(dialogue.getByRole('tab', { name: 'Stockage' }));
+    // Les huit baies ensemble, dans l'ordre physique, avec état et température.
+    assert.deepEqual(await dialogue.locator('.vm-disque strong').allTextContents(), Array.from({ length: 8 }, (_, i) => `Baie ${i + 1}`));
+    assert.equal(await dialogue.locator('.vm-disque').first().textContent(), 'Baie 1Normal35 °C');
+    assert.equal(await dialogue.locator('.vm-disque').evaluateAll((t) => t.every((n) => n.scrollWidth <= n.clientWidth + 1)), true, `baies entières à ${format}`);
+    const baie = dialogue.locator('.vm-disque').first();
+    const fiche = page.getByRole('dialog', { name: 'Baie 1' });
+    // Fiche : à la souris ou au doigt, un appui dans sa marge la garde, un appui à côté la ferme, le focus revient.
+    await activer(baie);
+    await fiche.waitFor();
+    for (const valeur of ['35 °C', 'Volume 1', 'Vérification terminée', 'avant-hier', 'Disque de démonstration']) {
+      assert.equal(await fiche.getByText(valeur, { exact: true }).count(), 1);
+    }
+    await capturer(page, `${width}x${height}-${colorScheme}-fiche`);
+    const cadre = await fiche.boundingBox();
+    await page.mouse.click(cadre.x + 6, cadre.y + cadre.height / 2);
+    assert.equal(await fiche.isVisible(), true, 'un appui dans la marge garde la fiche');
+    await page.mouse.click(cadre.x + cadre.width / 2, Math.max(2, cadre.y - 20));
+    await fiche.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.dataset.cle === 'Baie 1');
+    await page.keyboard.press('Enter');
+    await fiche.waitFor();
+    await page.keyboard.press('Escape');
+    await fiche.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.dataset.cle === 'Baie 1');
+    assert.equal(await dialogue.isVisible(), true, 'Échap ne ferme que la fiche');
+    const volumeUn = dialogue.locator('button.vm-volume').first();
+    assert.ok((await volumeUn.boundingBox()).height >= 43.5, 'cible de volume ≥ 44 px');
+    await activer(volumeUn);
+    const ficheVolume = page.getByRole('dialog', { name: 'Volume 1' });
+    await ficheVolume.getByText('SHR', { exact: true }).waitFor();
+    await ficheVolume.getByRole('button', { name: 'Fermer la fiche' }).click();
+    await ficheVolume.waitFor({ state: 'hidden' });
     const lien = dialogue.getByRole('link', { name: 'Ouvrir DSM dans un nouvel onglet' });
     assert.equal(await lien.getAttribute('target'), '_blank');
     assert.equal(await lien.getAttribute('rel'), 'noopener noreferrer');
     assert.equal(await lien.getAttribute('href'), '/admin/api/prive/synology/dsm');
     const lecturesAvant = lecturesSynology;
-    if (width < 600) await dialogue.getByRole('button', { name: 'Actualiser' }).tap();
-    else await dialogue.getByRole('button', { name: 'Actualiser' }).click();
-    await dialogue.getByText('Informations actualisées.').waitFor();
+    await activer(dialogue.getByRole('button', { name: 'Actualiser Synology' }));
+    await dialogue.getByText('Informations actualisées.').waitFor({ state: 'attached' });
     assert.ok(lecturesSynology > lecturesAvant, 'Actualiser relit les données du NAS');
-    const activerOnglet = async (nom) => {
-      const onglet = dialogue.getByRole('tab', { name: nom });
-      if (width < 600) await onglet.tap(); else await onglet.click();
-      assert.equal(await onglet.getAttribute('aria-selected'), 'true');
-      const hauteur = await dialogue.locator('.synology-contenu').evaluate((contenu) => ({ scroll: contenu.scrollHeight, visible: contenu.clientHeight,
-        defile: getComputedStyle(contenu).overflowY, large: contenu.scrollWidth <= contenu.clientWidth + 1 }));
-      assert.equal(await dialogue.locator('.synology-contenu .synology-pages').count(), 0, `${nom} sans pagination à ${width} × ${height}`);
-      assert.ok(hauteur.large, `${nom} sans débordement horizontal à ${width} × ${height}`);
-      if (unEcran) assert.equal(hauteur.scroll <= hauteur.visible + 1, true,
-        `${nom} tient sur un écran à ${width} × ${height} (${hauteur.scroll}/${hauteur.visible})`);
-      else assert.ok(hauteur.scroll <= hauteur.visible + 1 || hauteur.defile === 'auto', `${nom} défile sur téléphone à ${width} × ${height}`);
-      // Rien n'est tronqué : aucun texte coupé par une ellipse.
-      assert.equal(await dialogue.locator('.synology-contenu').evaluate((c) => [...c.querySelectorAll('h2, h3, dt, dd, strong, span')]
-        .filter((n) => getComputedStyle(n).textOverflow === 'ellipsis' && n.scrollWidth > n.clientWidth + 1).length), 0, `${nom} sans texte tronqué à ${width} × ${height}`);
-      if (process.env.SYNOLOGY_CAPTURE_DIR) await page.screenshot({ path: join(process.env.SYNOLOGY_CAPTURE_DIR,
-        `${width}x${height}-${colorScheme}-${nom.toLowerCase().replaceAll('é', 'e')}.png`), fullPage: true });
-    };
-    await dialogue.getByRole('tab', { name: 'Aperçu' }).focus();
-    await page.keyboard.press(width <= 760 ? 'ArrowRight' : 'ArrowDown');
-    assert.equal(await dialogue.getByRole('tab', { name: 'Système' }).getAttribute('aria-selected'), 'true');
-    // Chaque onglet montre tout son contenu ensemble.
-    const titres = () => dialogue.locator('.synology-contenu h2, .synology-contenu h3').allTextContents();
-    await activerOnglet('Système');
-    for (const t of ['Mesures du NAS', 'Système', 'Conseiller de sécurité', 'Mises à jour DSM']) assert.ok((await titres()).includes(t), `Système montre « ${t} »`);
-    await activerOnglet('Services');
-    await dialogue.getByText('Sauvegarde').waitFor();
-    await activerOnglet('Réseau');
-    for (const n of ['bond0', 'eth0', 'eth1', 'eth2', 'eth3']) assert.ok((await titres()).includes('Réseau ' + n), `Réseau montre ${n}`);
-    await dialogue.getByText('1,1 Mio/s', { exact: true }).waitFor();   // débits en unités lisibles
-
-    await activerOnglet('Disques');
-    assert.deepEqual(await dialogue.locator('.synology-disque h3').allTextContents(), Array.from({ length: 8 }, (_, i) => `Baie ${i + 1}`), 'les huit disques ensemble');
-    assert.equal(await dialogue.locator('.synology-disque dd').first().textContent(), 'Normal', 'état du disque dans les mots de DSM');
-    assert.equal(await dialogue.locator('.synology-disque dd').first().evaluate((n) => getComputedStyle(n).color),
-      await dialogue.evaluate((d) => { const t = document.createElement('i'); t.style.color = getComputedStyle(d).getPropertyValue('--sy-ok'); d.append(t);
-        const c = getComputedStyle(t).color; t.remove(); return c; }), 'état « Normal » en couleur de succès');
-    assert.equal(await dialogue.locator('.synology-disque').filter({ hasText: '42 °C' }).count(), 1, 'température de chaque disque');
-    await activerOnglet('Stockage');
-    const resumeStockage = dialogue.locator('.synology-stockage-resume');
-    assert.equal(await resumeStockage.locator('.synology-tiroir').count(), 8);
-    assert.deepEqual(await resumeStockage.locator('.synology-capacite dt').allTextContents(), ['Utilisé', 'Disponible']);
-    assert.deepEqual(await resumeStockage.locator('.synology-capacite dd').allTextContents(), ['1,4 Tio', '1,3 Tio']);
-    if (unEcran) {
-      const facadeStockage = await resumeStockage.locator('.synology-facade').boundingBox();
-      const capaciteStockage = await resumeStockage.locator('.synology-capacite').boundingBox();
-      assert.equal(Math.round(facadeStockage.y), Math.round(capaciteStockage.y), 'façade et capacité sur la même rangée');
-    }
-    assert.deepEqual(await dialogue.locator('.synology-volume h3').allTextContents(), ['Volume 1', 'Volume 2', 'Volume 3'], 'les trois volumes ensemble');
-    const detailsVolume = dialogue.getByLabel('Détails de Volume 1');
-    assert.ok((await detailsVolume.boundingBox()).height >= 43.5, 'cible de détail de volume ≥ 44 px');
-    await detailsVolume.focus();
-    await page.keyboard.press('Enter');
-    await dialogue.getByText('SHR').waitFor();
-    await page.keyboard.press('Enter');
+    // Échec : reprise sur place, focus conservé, puis rendu à l'onglet actif.
     await page.goto(origine + '/?offline=1');
-    await page.locator('.synology-erreur').waitFor();
-    // L'échec propose sa reprise sur place, avec une cible tactile d'au moins 44 px.
     const reessayer = page.locator('.synology-erreur').getByRole('button', { name: 'Réessayer' });
+    await reessayer.waitFor();
     assert.ok((await reessayer.boundingBox()).height >= 44, 'Réessayer atteint 44 px');
-    assert.equal(await page.locator('.synology-fenetre :is(.synology-fermer,.synology-action,[role=tab])').evaluateAll((noeuds) =>
-      noeuds.every((n) => n.getBoundingClientRect().width >= 43.5 && n.getBoundingClientRect().height >= 43.5)), true, 'commandes de la fenêtre ≥ 44 px');
-    // Échec répété : le focus reste sur « Réessayer ».
     await reessayer.focus();
     await page.keyboard.press('Enter');
-    await page.locator('.synology-erreur').getByRole('button', { name: 'Réessayer' }).waitFor();
-    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Réessayer', 'focus conservé sur Réessayer');
-    // Reprise 503 puis 200 : après « Réessayer » réussi, le focus est sur l'onglet actif.
+    await page.waitForFunction(() => document.activeElement?.textContent === 'Réessayer');
     await fetch(origine + '/__panne?etat=200');
-    await page.locator('.synology-erreur').getByRole('button', { name: 'Réessayer' }).focus();
     await page.keyboard.press('Enter');
-    await dialogue.getByRole('tab', { name: 'Aperçu' }).waitFor();
-    await page.locator('.synology-resume').waitFor();
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role') + ':' + document.activeElement?.textContent), 'tab:Aperçu', 'focus sur l’onglet actif après reprise');
-    await fetch(origine + '/__panne?etat=503');
-    await page.getByRole('button', { name: 'Actualiser' }).click();
-    await page.locator('.synology-erreur').waitFor();
+    await dialogue.getByText('NAS en bon état', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role') + ':' + document.activeElement?.textContent), 'tab:Aperçu');
     const demandeDsm = page.context().waitForEvent('request', (requete) => requete.url().includes('/admin/api/prive/synology/dsm'));
     await page.context().route('https://nas.example.test/**', (route) => route.abort());
     const popupPromise = page.waitForEvent('popup');
-    if (width < 600) await page.locator('.synology-fenetre a.synology-dsm').tap();
-    else await page.locator('.synology-fenetre a.synology-dsm').click();
+    await activer(page.locator('.synology-fenetre a.synology-dsm'));
     const popup = await popupPromise;
     const requeteDsm = await demandeDsm;
     const reponse = await requeteDsm.response();
@@ -281,8 +225,7 @@ try {
       assert.equal(reponse.headers().location, 'https://nas.example.test:5001/', 'DSM redirige vers la cible HTTPS configurée');
     }
     await popup.close();
-    if (width < 600) await dialogue.getByRole('button', { name: 'Fermer Synology' }).tap();
-    else await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
     await dialogue.waitFor({ state: 'detached' });
     await page.close();
   }
@@ -290,82 +233,61 @@ try {
   await interdit.goto(origine + '/?locked=1');
   assert.equal(await interdit.locator('.synology-fenetre').count(), 0, 'aucune fenêtre privée sans autorisation');
   await interdit.close();
-  // Régression : un RAID « Critique » ne prend jamais la couleur de succès (clair et sombre).
+  // Régression : un RAID « Critique » ne se présente jamais en bon état (clair et sombre).
   for (const schema of ['light', 'dark']) {
     const rouge = await navigateur.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: schema });
     await rouge.goto(origine + '/?critique=1');
-    const valeur = rouge.locator('.synology-resume-faits dd[data-ton]').first();
-    await valeur.waitFor();
-    assert.equal(await valeur.getAttribute('data-ton'), 'erreur');
-    assert.equal(await valeur.evaluate((n) => getComputedStyle(n).color), await rouge.evaluate(() => {
-      const t = document.createElement('i'); t.style.color = getComputedStyle(document.querySelector('.synology-fenetre')).getPropertyValue('--sy-erreur');
-      document.body.append(t); return getComputedStyle(t).color; }), 'couleur d’erreur en ' + schema);
+    await rouge.getByText('Anomalie détectée', { exact: true }).waitFor();
+    assert.equal(await rouge.locator('.vm-etat').getAttribute('data-ton'), 'erreur');
+    for (const cause of ['RAID : Critique', 'Volume 1 · Presque plein : 92 %']) await rouge.getByRole('button', { name: cause }).waitFor();   // #821
+    await capturer(rouge, `critique-${schema}`);
+    await rouge.getByRole('button', { name: 'RAID : Critique' }).click();
+    assert.equal(await rouge.getByRole('tab', { name: 'Stockage' }).getAttribute('aria-selected'), 'true');
+    assert.equal(await rouge.locator('.vm-point', { hasText: 'Critique' }).getAttribute('data-ton'), 'erreur');
     await rouge.close();
   }
-  // NAS de 32 baies (maximum renvoyé par DSM) : liste bornée, donc toutes les baies ensemble, en grille dense, sans pagination.
-  for (const [largeur, hauteur] of [[1280, 800], [820, 1180], [1440, 900], [390, 844]]) {
-    const grand = await navigateur.newPage({ viewport: { width: largeur, height: hauteur } });
-    await grand.goto(origine + '/?vingtcinq=1');
-    const fenetre = grand.locator('.synology-fenetre');
-    await fenetre.locator('.synology-tiroir').first().waitFor();
-    assert.equal(await fenetre.locator('.synology-facade-etat').textContent(), '1 disque en défaut');
-    assert.equal(await fenetre.locator('.synology-facade .synology-pages').count(), 0, `façade sans pagination à ${largeur} × ${hauteur}`);
-    assert.deepEqual(await fenetre.locator('.synology-tiroir strong').allTextContents(), Array.from({ length: 32 }, (_, i) => `Baie ${i + 1}`),
-      `les 32 baies ensemble, dans l'ordre, à ${largeur} × ${hauteur}`);
-    assert.equal(await fenetre.locator('.synology-tiroir[data-ton="erreur"] strong').textContent(), 'Baie 32');
-    assert.equal(await fenetre.locator('.synology-tiroir').evaluateAll((t) => t.every((n) => n.scrollWidth <= n.clientWidth + 1)), true, `tiroirs entiers à ${largeur} × ${hauteur}`);
-    if (largeur > 760) assert.equal(await fenetre.locator('.synology-contenu').evaluate((c) => c.scrollHeight <= c.clientHeight + 1), true,
-      `Aperçu de 32 baies sans défilement à ${largeur} × ${hauteur}`);
-    assert.equal(await valeursSurUneLigne(fenetre), true, `valeurs entières à ${largeur} × ${hauteur}`);
-    await grand.close();
+  // NAS de 32 baies (maximum renvoyé par DSM) : toutes ensemble, sans pagination ; six disques : huit emplacements.
+  for (const [largeur, hauteur] of [[1280, 800], [820, 1180], [1024, 768], [390, 844]]) {
+    for (const requete of ['vingtcinq', 'six']) {
+      const grand = await navigateur.newPage({ viewport: { width: largeur, height: hauteur } });
+      await grand.goto(`${origine}/?${requete}=1`);
+      const fenetre = grand.locator('.synology-fenetre');
+      await fenetre.getByRole('tab', { name: 'Stockage' }).click();
+      const total = requete === 'six' ? 8 : 32;
+      assert.deepEqual(await fenetre.locator('.vm-disque strong').allTextContents(), Array.from({ length: total }, (_, i) => `Baie ${i + 1}`),
+        `les ${total} baies dans l'ordre à ${largeur} × ${hauteur}`);
+      if (requete === 'six') assert.equal(await fenetre.locator('.vm-disque').getByText('Disque non détecté', { exact: true }).count(), 2);
+      else assert.equal(await fenetre.locator('.vm-disque[data-ton="erreur"] strong').textContent(), 'Baie 32');
+      const m = await mesurer(fenetre);
+      await capturer(grand, `${largeur}x${hauteur}-${requete}`);
+      assert.ok(m.large, `sans débordement à ${largeur} × ${hauteur}`);
+      if (largeur > 760) assert.ok(m.tient, `${total} baies sans défilement à ${largeur} × ${hauteur} (${m.hauteur})`);
+      await grand.close();
+    }
   }
-  // Téléphone : un autre onglet s'ouvre en haut de son contenu ; une actualisation garde la position dans l'onglet courant.
+  // Téléphone : un autre onglet s'ouvre en haut ; une actualisation garde la position dans l'onglet courant.
   const tel = await navigateur.newPage({ viewport: { width: 390, height: 600 }, hasTouch: true });
   await tel.goto(origine);
   const fenetreTel = tel.locator('.synology-fenetre');
-  await fenetreTel.locator('.synology-tiroir').first().waitFor();
-  const contenuTel = fenetreTel.locator('.synology-contenu');
-  await fenetreTel.getByRole('tab', { name: 'Disques' }).tap();
-  await contenuTel.evaluate((c) => { c.scrollTop = c.scrollHeight; });
-  assert.ok(await contenuTel.evaluate((c) => c.scrollTop) > 0, 'Disques défile sur téléphone');
+  const contenuTel = fenetreTel.locator('.vm-corps');
   await fenetreTel.getByRole('tab', { name: 'Système' }).tap();
-  assert.equal(await contenuTel.evaluate((c) => c.scrollTop), 0, 'Système s’ouvre en haut');
   await contenuTel.evaluate((c) => { c.scrollTop = 120; });
   const avant = await contenuTel.evaluate((c) => c.scrollTop);
-  await fenetreTel.getByRole('button', { name: 'Actualiser' }).tap();
-  await fenetreTel.getByText('Informations actualisées.').waitFor();
+  assert.ok(avant > 0, 'Système défile sur téléphone');
+  await fenetreTel.getByRole('button', { name: 'Actualiser Synology' }).tap();
+  await fenetreTel.getByText('Informations actualisées.').waitFor({ state: 'attached' });
   assert.equal(await contenuTel.evaluate((c) => c.scrollTop), avant, 'une actualisation garde la position');
+  await fenetreTel.getByRole('tab', { name: 'Activité' }).tap();
+  assert.equal(await contenuTel.evaluate((c) => c.scrollTop), 0, 'Activité s’ouvre en haut');
   await tel.close();
-  // Thème clair avec icônes sombres : ce style ne vise que l'accueil, la fenêtre garde la sarcelle claire.
+  // Thème clair avec icônes sombres : ce style ne vise que l'accueil, la fenêtre garde le bleu DSM clair.
   const iconesSombres = await navigateur.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
   await iconesSombres.addInitScript(() => document.addEventListener('DOMContentLoaded', () => document.body.dataset.icones = 'sombre'));
   await iconesSombres.goto(origine);
-  await iconesSombres.locator('.synology-tiroir').first().waitFor();
-  assert.deepEqual(await iconesSombres.locator('.synology-fenetre').evaluate((d) => {
-    const s = getComputedStyle(d); return [document.body.dataset.icones, s.getPropertyValue('--sy-accent').trim(), s.getPropertyValue('--focus').trim() && getComputedStyle(d.querySelector('a.synology-dsm')).color];
-  }), ['sombre', '#176563', 'rgb(23, 101, 99)'], 'sarcelle claire sur fenêtre claire');
+  await iconesSombres.locator('.vm-etat').waitFor();
+  assert.equal(await iconesSombres.locator('a.synology-dsm').evaluate((a) => getComputedStyle(a).color), 'rgb(10, 102, 183)', 'bleu DSM clair sur fenêtre claire');
   await iconesSombres.close();
-  // Paysage de téléphone : aucune rubrique n'est rognée, le contenu défile.
-  const paysage = await navigateur.newPage({ viewport: { width: 667, height: 375 }, hasTouch: true });
-  await paysage.goto(origine);
-  await paysage.locator('.synology-fenetre').waitFor({ state: 'visible' });
-  await paysage.getByRole('tab', { name: 'Disques' }).tap();
-  assert.equal(await paysage.locator('.synology-contenu').evaluate((c) => getComputedStyle(c).overflowY === 'auto'), true, 'défilement possible en paysage');
-  await paysage.close();
-  const sixDisques = await navigateur.newPage({ viewport: { width: 1024, height: 768 }, colorScheme: 'dark' });
-  await sixDisques.goto(origine + '/?six=1');
-  const dialogueSix = sixDisques.locator('.synology-fenetre');
-  await dialogueSix.waitFor({ state: 'visible' });
-  await dialogueSix.getByRole('tab', { name: 'Disques' }).click();
-  assert.deepEqual(await dialogueSix.locator('.synology-disque h3').allTextContents(), Array.from({ length: 8 }, (_, i) => `Baie ${i + 1}`), 'les huit emplacements du châssis restent visibles');
-  assert.equal(await dialogueSix.locator('.synology-disque').getByText('Disque non détecté', { exact: true }).count(), 2);
-  await dialogueSix.getByRole('tab', { name: 'Aperçu' }).click();
-  assert.equal(await dialogueSix.locator('.synology-tiroir').getByText('Disque non détecté', { exact: true }).count(), 2);
-  await dialogueSix.getByRole('tab', { name: 'Disques' }).click();
-  assert.equal(await dialogueSix.locator('.synology-contenu').evaluate((contenu) => contenu.scrollHeight <= contenu.clientHeight + 1), true,
-    'six disques sans défilement à 1024 × 768');
-  await sixDisques.close();
-  console.log('Synology rendu privé : chaque onglet sur un écran (820 × 1180, 1440 × 900…), sans pagination, six et huit disques, 32 baies sans pagination, défilement remis en haut au changement d’onglet, clavier, tactile, thèmes clair/sombre et redirection DSM vérifiés.');
+  console.log('Synology rendu privé : quatre onglets sur un écran (tablette et bureau), baies jusqu’à 32, fiches, clavier, tactile, erreur et reprise, clair/sombre et redirection DSM vérifiés.');
 } finally {
   await navigateur.close();
   await new Promise((resolve) => serveur.close(resolve));

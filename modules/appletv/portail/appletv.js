@@ -1,5 +1,6 @@
-import { ouvrirSource } from '/app/app-source.js';
+import { ouvrirTelecommande } from '/app/telecommande.js';
 
-export function ouvrirApp(options = {}) {
-  return ouvrirSource({ ...options, id: 'appletv', titre: 'Apple TV', route: '/admin/api/prive/service/appletv' });
+// Pas d’app à part : « Ouvrir » mène à la télécommande, comme la tuile du centre de contrôle.
+export function ouvrirApp() {
+  return ouvrirTelecommande('appletv');
 }

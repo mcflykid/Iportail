@@ -150,7 +150,7 @@ export function ouvrirReglagesVisiteur({ connecter, lireReglages, actualiser }) 
     if (section === 'general') corps = [
       groupeLignes(null, lien('informations')),
       groupeLignes('Widgets', el('label', { classe: 'visiteur-lien' },
-        el('span', { texte: 'Rythme d’actualisation' }), choixRythmeWidgets()),
+        el('span', { texte: 'Mise à jour des widgets' }), choixRythmeWidgets()),
       { pied: 'Certaines sources se mettent à jour moins souvent. Ce réglage s’applique à ce navigateur.' }),
     ];
     else if (section === 'informations') corps = groupeLignes(null, [lien('mentions'), lien('credits')]);
@@ -171,7 +171,7 @@ export function ouvrirReglagesVisiteur({ connecter, lireReglages, actualiser }) 
           el('input', { type: 'radio', name: 'zoom-ecran-visiteur', value: id, checked: zoomEcran() === id,
             onchange: () => { memoriserAccessibilite('zoomEcran', id); appliquerZoomEcran(); } }))),
         { pied: 'Propre à cet appareil.', choix: true }),
-        groupeLignes('Affichage', [...BASCULES, ['etiquettesIO', 'Étiquettes I/O']].map(bascule)),
+        groupeLignes('Affichage', [...BASCULES, ['etiquettesIO', 'Repères I et O sur les interrupteurs']].map(bascule)),
       ];
     }
     else if (section === 'multitache') {

@@ -129,6 +129,10 @@ export function equiperFenetre(fenetre, barre, { id, titre, systeme, privee = fa
     if (plein && e.target === flottantes) capsule.focus({ preventScroll: true });
   });
   fenetre.prepend(flottantes);
+  // Canevas : la barre d’app porte toujours une fermeture à gauche. Les apps qui ont déjà la leur la gardent.
+  const debut = barre?.classList.contains('barre-app') && barre.querySelector(':scope > .barre-app-debut');
+  if (debut && !barre.querySelector('[aria-label^="Fermer "]')) debut.prepend(el('button', { type: 'button', classe: 'barre-app-fermer',
+    'aria-label': 'Fermer ' + titre, title: 'Fermer ' + titre, texte: '×', onclick: () => void finir(false) }));
   barre?.classList.add('barre-fenetre');
   fenetre.classList.add('fenetre-portail');
 
@@ -236,8 +240,8 @@ export function equiperFenetre(fenetre, barre, { id, titre, systeme, privee = fa
     fenetre.classList.toggle('app-plein-ecran', modePlein);
     fenetre.classList.toggle('fenetre-plein-ecran', modePlein || plein);
     agrandir.setAttribute('aria-pressed', String(plein));
-    // En plein écran, les commandes de fenêtre disparaissent, sauf pour Réglages qui n'a pas de croix propre : sa croix reste visible (style dans style.css).
-    flottantes.hidden = modePlein;   // en plein écran on sort par le trait d'accueil (comme sur iPadOS), plus par une croix
+    // En plein écran, la capsule disparaît : on sort par la croix de la barre ou par le trait d'accueil.
+    flottantes.hidden = modePlein;
     afficherCommandes(false);
     if (modePlein) fermetureReduction = false;
     else poser(cadre);

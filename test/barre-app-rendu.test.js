@@ -17,7 +17,10 @@ const APPS = (process.env.BARRE_APPS?.split(',')) ?? ['horloge', 'calendrier', '
 
 // Apps dont l’identité vit dans une variable de module : l’accent du socle doit la reprendre (thème clair).
 // Variante à contrôle segmenté (comme iPadOS) : le segmenté occupe le centre à la place du titre ; sur téléphone, la recherche passe dessous.
-const SEGMENTEES = new Set(['calendrier', 'appstore']);
+// Apps dont le milieu de barre est un contrôle (segments, onglets) au lieu du titre. AirVPN garde une forme étroite :
+// ses onglets passent en bas de la fenêtre, elle est donc aussi mesurée à 320 px.
+const SEGMENTEES = new Set(['calendrier', 'appstore', 'airvpn', 'horloge']);
+const SANS_FORME_ETROITE = new Set(['calendrier', 'appstore', 'horloge']);
 // Accent attendu par thème (clair, sombre).
 const ACCENTS = { xbox: ['rgb(50, 100, 29)', 'rgb(171, 223, 149)'], freebox: ['rgb(155, 61, 65)', 'rgb(255, 171, 177)'],
   serveur: ['rgb(67, 91, 104)', 'rgb(171, 208, 224)'], airvpn: ['rgb(22, 103, 168)', 'rgb(140, 203, 247)'] };
@@ -60,7 +63,7 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
     await appeler('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     for (const id of APPS) {
       // Les variantes segmentées n’ont pas de forme étroite en fenêtre : leur recherche ne passe sous la barre que sur téléphone.
-      if (etroite && SEGMENTEES.has(id)) continue;
+      if (etroite && SANS_FORME_ETROITE.has(id)) continue;
       await appeler('Page.navigate', { url: origine + '/' });
       await attendre("document.readyState === 'complete'", 'page chargée');
       await evaluer(`(() => { localStorage.clear(); if (${etroite}) { localStorage.setItem('nexus-ouverture-apps', 'fenetres');
@@ -123,8 +126,9 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
       assert.deepEqual(m.fautesLong, [], `${ou} : titre long sans chevauchement`);
       assert.ok(m.app, `${ou} : barre d’app commune`);
       // Sur téléphone, le Calendrier peut passer sa recherche sous la barre.
-      // Variante segmentée : 56 px au moins ; elle grandit pour garder des cibles de 44 px à l’écran quand la fenêtre est réduite.
-      if (SEGMENTEES.has(id)) assert.ok(m.hauteur >= 56 && (width < 600 || m.hauteur <= 72), `${ou} : barre de 56 px au moins ${JSON.stringify(m)}`);
+      // Variante segmentée : 56 px au moins ; elle grandit pour garder des cibles de 44 px à l’écran quand la fenêtre est réduite,
+      // sans dépasser la cible tactile réelle + 14 px (72 px à l’échelle 1).
+      if (SEGMENTEES.has(id)) assert.ok(m.hauteur >= 56 && (width < 600 || m.hauteur <= Math.max(72, Math.ceil(m.cibleTactile) + 14)), `${ou} : barre de 56 px au moins ${JSON.stringify(m)}`);
       // 56 px, ou plus quand la page est réduite : la barre contient des cibles de 44 points à l’écran.
       else assert.ok(Math.abs(m.hauteur - Math.max(56, m.cibleTactile + 8)) <= 1, `${ou} : barre de 56 px (ou la cible tactile + 8) ${JSON.stringify(m)}`);
       if (!SEGMENTEES.has(id)) {

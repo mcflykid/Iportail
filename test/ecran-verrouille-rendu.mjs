@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
@@ -11,6 +11,8 @@ import { argumentsChromium, exigerNavigateur } from '../outils/navigateur.mjs';
 
 const { playwright: { chromium, webkit } } = await exigerNavigateur('Widgets de l’écran verrouillé', { playwright: true });
 const dossierDonnees = await mkdtemp(join(tmpdir(), 'iportail-59-verrou-'));
+// Catalogue déjà enregistré : toutes les apps restent actives (un volume neuf n’active que le cœur, sans Calendrier).
+await writeFile(join(dossierDonnees, 'modules-catalogue.json'), JSON.stringify({ version: 1, rev: 0, installes: [], desactives: [], migrations: [] }));
 let code;
 const application = creerApplication({ role: 'unique', dossierDonnees, env: { EXIGER_2FA: '0' }, sources: {}, sourcesPrivees: { lire: async () => ({}) },
   journal(t) { code ??= /15 minutes\) : (\S+)/.exec(t)?.[1]; } });
@@ -60,7 +62,7 @@ try {
   const verrou = (page) => page.locator('#ecran-verrouille[open]');
   async function verifierEcran(page, nom) {
     await verrou(page).waitFor();
-    await page.locator('#ecran-verrouille .ev-widget:not(.ev-widget-vide)').nth(1).waitFor();
+    await page.locator('#ecran-verrouille .ev-widget').nth(1).waitFor();
     await verrou(page).getByText('2 notifications', { exact: true }).waitFor();
     const texte = await verrou(page).innerText();
     assert.match(texte, /Verrouillé/);
@@ -142,7 +144,7 @@ try {
         await choix.nth(1).selectOption('actualites');
         await choix.nth(3).selectOption('horloge');
         await choix.nth(4).selectOption('meteo');
-        await ev.getByRole('button', { name: 'Enregistrer' }).click();
+        await ev.getByRole('button', { name: 'Terminé' }).click();
         await ev.locator('.ev-widget').nth(3).waitFor();
         await ev.locator('.ev-inline').getByText('Une actualité publique fictive').waitFor();
         assert.ok(await ev.evaluate((d) => d.scrollHeight - d.clientHeight <= 1));
@@ -179,16 +181,17 @@ try {
         assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('iportail-verrou-widgets'))),
           ['actualites', 'actualites', 'calendrier', 'horloge', 'meteo']);
         if (!tactile) {
-          const avant = await ev.locator('.ev-widget').nth(2).boundingBox();
           await personnaliser.click();
           await choix.nth(1).selectOption('');
-          await ev.getByRole('button', { name: 'Enregistrer' }).click();
-          const horloge = ev.locator('.ev-widget').filter({ hasText: 'Europe/Paris' });
-          await page.waitForFunction(() => {
-            const elements = [...document.querySelectorAll('.ev-widget')];
-            return elements.filter(e => !e.classList.contains('ev-widget-vide')).length === 3;
+          await ev.getByRole('button', { name: 'Terminé' }).click();
+          await page.waitForFunction(() => document.querySelectorAll('.ev-widget').length === 3);
+          // La rangée reste centrée sous l'heure : aucune place n'est réservée à un emplacement vide.
+          const ecart = await ev.evaluate((d) => {
+            const cartes = [...d.querySelectorAll('.ev-widget')].map((e) => e.getBoundingClientRect());
+            const h = d.querySelector('.ev-heure').getBoundingClientRect();
+            return Math.abs((cartes[0].left + cartes.at(-1).right) / 2 - (h.left + h.right) / 2);
           });
-          assert.equal((await horloge.boundingBox()).x, avant.x, 'Horloge doit rester au troisième emplacement');
+          assert.ok(ecart <= 2, nom + ` : widgets décentrés de ${ecart} px`);
         }
         if (!tactile) {
           const refuser = (route) => route.fulfill({ status: 503, json: {} });

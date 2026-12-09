@@ -154,7 +154,7 @@ try {
       if (!connexion.ok) throw Error('Connexion d’essai refusée : ' + connexion.statut);
       setCsrf(connexion.donnees.csrf);
       const { ouvrirMaison } = await import('/app/modules/maison/maison.js');
-      const maison = await ouvrirMaison({ onglet: 'Lumières' });
+      const maison = await ouvrirMaison({ onglet: 'Maison' });
       window.recette = {
         maison,
         onglet: (nom) => [...maison.querySelectorAll('[role=tab]')].find((b) => b.textContent === nom),
@@ -180,12 +180,12 @@ try {
     const chercher = (sel) => `recette.chercher(${JSON.stringify(sel)})`;
     const bouton = (sel, texte) => `recette.bouton(${JSON.stringify(sel)}, ${JSON.stringify(texte)})`;
     const onglet = (nom) => `recette.onglet(${JSON.stringify(nom)})`;
-    const corps = chercher('.maison-lumiere-corps[aria-label="Réglages de Veilleuse"]');
-    const bascule = chercher('.maison-lumiere:has([aria-label="Réglages de Veilleuse"]) .maison-bascule');
+    const bascule = bouton('.maison-tuile', 'Veilleuse');
+    const menu = bascule + ".dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }))";
     await attendre(bascule);
     if (!avant) {
-      const lancer = chercher('[aria-label="Historique de Veilleuse"]');
-      await evaluer(corps + '.click()');
+      const lancer = 'document.querySelector(".maison-detail-lampe[open] .maison-detail-suivi button")';
+      await evaluer(menu);
       await attendre(lancer);
       await evaluer(lancer + '.click()');
       const historique = 'document.querySelector(".maison-historique[open]")';
@@ -198,8 +198,7 @@ try {
       assert.doesNotMatch(texte, /Xbox|Lampadaire/);
       await evaluer(historique + '.querySelector("button").click()');
       await attendre('!' + historique);
-      assert.equal(await evaluer('document.activeElement === ' + lancer), true);
-      await evaluer(corps + '.click()');
+      assert.equal(await evaluer('document.activeElement === ' + bascule), true);
       if (mode === 'historique') return console.log('Historique Maison : parcours Chromium réussi.');
     }
     async function simulerAppui(expression, toucher = false) {
@@ -243,7 +242,7 @@ try {
       await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', windowsVirtualKeyCode: 27 });
       await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', windowsVirtualKeyCode: 27 });
       await attendre('!' + feuille);
-      const lampeSimple = chercher('.maison-lumiere:has([aria-label="Réglages de Lampadaire"]) .maison-bascule');
+      const lampeSimple = bouton('.maison-tuile', 'Lampadaire');
       await evaluer(lampeSimple + '.focus()');
       await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', windowsVirtualKeyCode: 13 });
       await pause(620);
@@ -259,36 +258,28 @@ try {
     const avantInterrupteur = await evaluer(bascule + '.getAttribute("aria-pressed")');
     await mesurer('Interrupteur', bascule + '.click()', bascule + '?.getAttribute("aria-pressed") !== ' + JSON.stringify(avantInterrupteur));
     await pause(2700);
-    await mesurer('Ouvrir les réglages', corps + '.click()', corps + '?.getAttribute("aria-expanded") === "true"');
-    for (const [reglage, valeur] of [['Luminosité', 62], ['Teinte', 155]]) {
-      const input = chercher(`input[aria-label="${reglage}"]`);
-      await mesurer(reglage, `{ const i = ${input}; i.value = ${valeur}; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); }`,
-        `${input}?.parentElement.querySelector('output').textContent.startsWith('${valeur}')`);
-      await pause(2700);
-    }
-    await mesurer('Fermer les réglages', corps + '.click()', corps + '?.getAttribute("aria-expanded") === "false"');
     await mesurer('Scène native', bouton('.maison-scene-native', 'Lecture') + '.click()',
       'recette.maison.querySelector(".maison-statut").textContent.includes("en cours")');
     await pause(2200);
-    const filtre = bouton('.maison-pastille', 'Allumées');
-    await mesurer('Pastille', filtre + '.click()', filtre + '?.getAttribute("aria-pressed") === "true"');
     const actionOnglet = async (nom, contenu) => mesurer(nom, onglet(nom) + '.click()', onglet(nom) + '?.getAttribute("aria-selected") === "true" && ' + contenu);
     await actionOnglet('Caméras', chercher('.maison-contenu [role=status]'));
     const image = chercher('.maison-camera img[src]');
     await mesurer('Premier aperçu caméra', '', image + '?.complete', false);
-    await evaluer(onglet('Lumières') + '.click()');
+    await evaluer(onglet('Maison') + '.click()');
     await mesurer('Retour à l’aperçu caméra', onglet('Caméras') + '.click()', image + '?.complete', !avant);
     if (!avant) {
       await evaluer(`recette.camera = ${chercher('.maison-camera .carte')}; recette.image = recette.camera.querySelector('img'); recette.src = recette.image.src`);
       const nombre = compteurs.get('/admin/api/prive/camera/liste');
       const images = compteurs.get('/admin/api/prive/camera/chambre');
-      await evaluer(`${bouton('.maison-filtres-cameras .maison-pastille', 'Bureau')}.click(); ${bouton('.maison-filtres-cameras .maison-pastille', 'Toutes les caméras')}.click()`);
-      await evaluer(`${onglet('Lumières')}.click(); ${bouton('.maison-pieces .maison-pastilles .maison-pastille', 'Toutes')}.click(); recette.lampe = ${bascule};`);
+      await evaluer(bouton('.maison-filtres-cameras .maison-pastille', 'Bureau') + '.click()');
+      assert.equal(await evaluer("[...recette.maison.querySelectorAll('.maison-camera > .carte')].filter((c) => c.checkVisibility()).length"), 1, 'Le filtre masque les autres caméras');
+      await evaluer(bouton('.maison-filtres-cameras .maison-pastille', 'Toutes les caméras') + '.click()');
+      await evaluer(`${onglet('Maison')}.click(); recette.lampe = ${bascule};`);
       commandes = [];
       pic = 0;
       await evaluer('recette.lampe.click(); recette.lampe.click(); recette.lampe.click();');
       assert.equal(await evaluer(`${bascule} === recette.lampe`), true, 'La lampe conserve son bouton');
-      assert(await evaluer('Boolean(' + chercher('.maison-lumiere-attente:not([hidden])') + ')'), 'Une tuile signale l’ordre en cours');
+      assert(await evaluer('Boolean(' + chercher('.maison-tuile.envoi') + ')'), 'Une tuile signale l’ordre en cours');
       await pause(2600);
       await attendre('recette.lampe?.getAttribute("aria-disabled") !== "true"');
       assert.equal(commandes.length, 1, 'Trois bascules rapides fusionnent en une commande');
@@ -304,20 +295,24 @@ try {
       assert.equal(compteurs.get('/admin/api/prive/camera/liste'), nombre);
       assert.equal(compteurs.get('/admin/api/prive/camera/chambre'), images);
     }
-    await actionOnglet('Énergie', chercher('.maison-energie, .maison-contenu [role=status]'));
+    await actionOnglet('Électricité', chercher('.maison-energie, .maison-contenu [role=status]'));
     const vueEnergie = chercher('.maison-energie');
-    await attendre(vueEnergie);
+    // La courbe n’est là qu’une fois les relevés lus : c’est ce graphique qui doit être réutilisé au retour.
+    await attendre(chercher('.energie-courbe'));
+    await pause(3200); // La lecture des lampes (retardée de 3 s par la recette) redessine la vue une dernière fois.
     await evaluer('recette.energie = ' + vueEnergie);
     const lecturesEnergie = compteurs.get('/admin/api/prive/maison/energie');
-    const ligneActivite = avant ? '.act-ligne' : '.maison-activite-ligne';
-    await actionOnglet('Activité', chercher(avant ? '.act' : '.maison-activite-journal'));
-    await attendre(chercher(ligneActivite));
+    const journal = 'document.querySelector(".maison-journal[open]")';
+    await evaluer(onglet('Maison') + '.click()');
+    await mesurer('Activité', chercher('.maison-puce[data-puce=activite]') + '.click()', journal + '?.querySelector(".maison-activite-ligne")');
     if (!avant) {
-      await evaluer(bouton('.maison-pastille', 'Appareils') + '.click()');
-      assert.equal(await evaluer(chercher(ligneActivite) + '.textContent.includes("Xbox")'), true);
-      await evaluer(bouton('.maison-pastille', 'Caméras') + '.click()');
-      assert.equal(await evaluer(chercher('.maison-activite-journal .maison-vide') + '.textContent'), 'Aucun événement dans cette catégorie.');
-      await evaluer(bouton('.maison-pastille', 'Tout') + '.click()');
+      const filtrer = (nom) => `[...${journal}.querySelectorAll('.maison-pastille')].find((b) => b.textContent === '${nom}').click()`;
+      await evaluer(filtrer('Appareils'));
+      assert.equal(await evaluer(journal + '.querySelector(".maison-activite-ligne").textContent.includes("Xbox")'), true);
+      await evaluer(filtrer('Caméras'));
+      assert.equal(await evaluer(journal + '.querySelector(".maison-vide").textContent'), 'Aucun événement dans cette catégorie.');
+      await evaluer(filtrer('Tout'));
+      await evaluer(journal + '.close()');
       await evaluer(onglet('Caméras') + '.click()');
       await evaluer(chercher('.maison-camera [aria-label^="Chambre"]') + '.click()');
       await attendre('document.querySelector(".camera-direct[open]")');
@@ -327,17 +322,17 @@ try {
       await attendre('!document.querySelector(".camera-direct[open]")');
     }
     if (!avant) {
-      await evaluer(onglet('Énergie') + '.click()');
+      await evaluer(onglet('Électricité') + '.click()');
       assert.equal(await evaluer(vueEnergie + ' === recette.energie'), true, 'Le graphique est réutilisé');
       assert.equal(compteurs.get('/admin/api/prive/maison/energie'), lecturesEnergie, 'Aucune demande d’énergie au retour');
     }
-    await actionOnglet('Lumières', bascule);
+    await actionOnglet('Maison', bascule);
     console.log(JSON.stringify(retours));
     if (captures) for (const [w, h] of [[1920, 1080], [1080, 1920]]) {
       await dimensions(w, h);
       for (const theme of ['clair', 'sombre']) {
         await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
-        for (const [nom, sel] of [['Lumières', '.maison-lumiere'], ['Caméras', '.maison-camera img[src]'], ['Énergie', '.maison-energie'], ['Activité', ligneActivite]]) {
+        for (const [nom, sel] of [['Maison', '.maison-tuile'], ['Caméras', '.maison-camera img[src]'], ['Électricité', '.maison-energie']]) {
           await evaluer(onglet(nom) + '.click()');
           await attendre(chercher(sel));
           await pause(100);
@@ -359,7 +354,7 @@ try {
           await writeFile(join(captures, `${w}x${h}-${theme}-${nom}.png`), Buffer.from(data, 'base64'));
         }
         if (!avant) {
-          await evaluer(onglet('Lumières') + '.click()');
+          await evaluer(onglet('Maison') + '.click()');
           await evaluer(bascule + ".dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }))");
           await attendre(feuille);
           const { data } = await cdp('Page.captureScreenshot', { format: 'png', fromSurface: true });

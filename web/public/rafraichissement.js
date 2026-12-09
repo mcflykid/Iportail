@@ -2,6 +2,7 @@ import { auNettoyage, el, jsonGet } from './dom.js';
 import { CADENCES, minimumSource } from './cadences-sources.js';
 import { marquerReleve, qualifierReleve } from './releve.js';
 import { RELEVE } from './dom.js';
+import { jetonMemoire, memoriser, oublier, relire, viderMemoirePrivee } from './memoire-widgets.js';
 
 const RYTHMES = [5, 10, 30, 60];
 const CLE = 'iportail-rythme-widgets';
@@ -101,6 +102,17 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
       }
       reveil();
     },
+    // Dernière valeur gardée par le navigateur (memoire-widgets.js) : livrée aussitôt aux abonnés, sans retarder
+    // la lecture réseau, qui reste due immédiatement et la remplace (succès ou échec).
+    amorcer(cle, charger, lireMemoire) {
+      const source = sourcePour(cle, charger);
+      if (source.reponse || source.enCours) return;
+      const gardee = lireMemoire();
+      if (!gardee) return;
+      const info = { ...gardee.info, cycle: gardee.info.cycle ?? source.minimum };
+      Object.defineProperty(gardee.valeur, RELEVE, { value: info, configurable: true });
+      source.reponse = Promise.resolve(qualifierReleve(gardee.valeur, cycleClient(source)));
+    },
     regler(secondes, reduire = false) { rythme = normaliserRythme(secondes) * 1000; eco = reduire; reveil(); },
     async lire(cle, charger) {
       const source = sourcePour(cle, charger);
@@ -179,7 +191,18 @@ function commun() {
 }
 
 // Délai borné : une source silencieuse est réessayée au cycle suivant au lieu de bloquer le widget 30 s.
-const json = (chemin) => jsonGet(chemin, { signal: AbortSignal.timeout(12_000) });
+// Chaque réponse réussie est gardée (bornée, cloisonnée) pour le prochain affichage.
+const json = (chemin) => {
+  const jeton = jetonMemoire();
+  return jsonGet(chemin, { signal: AbortSignal.timeout(12_000) }).then((valeur) => {
+    memoriser(chemin, valeur, valeur?.[RELEVE], jeton);
+    return valeur;
+  }, (erreur) => {
+    // Une source en préparation n’est pas en panne : sa dernière valeur reste utile.
+    if (!erreur?.preparation) oublier(chemin);
+    throw erreur;
+  });
+};
 // Le choix appartient à l’abonné. La galerie et une autre vue peuvent partager la même réponse en cache.
 let signalerSource;
 export function construireAvecSourcesReelles(construire, signaler) {
@@ -211,13 +234,18 @@ export function lireSource(chemin, charger = () => json(chemin)) {
   return lecturePourWidget(commun().lire(chemin, charger), chemin, signalerSource);
 }
 
-export function viderSourcesPrivees() { ordonnanceur?.viderPrive(); }
+export function viderSourcesPrivees() { ordonnanceur?.viderPrive(); viderMemoirePrivee(); }
 
 export function surveillerSource(noeud, chemin, actualiser, {
-  charger = () => json(chemin), global = false, gererCycle = true, intervalle = 0, lireReleve = (valeur) => valeur?.[RELEVE],
+  charger, global = false, gererCycle = true, intervalle = 0, lireReleve = (valeur) => valeur?.[RELEVE],
 } = {}) {
   let actif = true;
   const signaler = signalerSource;
+  // Seule la lecture JSON par défaut a une mémoire : un chargeur particulier peut renvoyer autre chose.
+  if (!charger) {
+    charger = () => json(chemin);
+    commun().amorcer(chemin, charger, () => relire(chemin));
+  }
   const abonne = commun().abonner(chemin, charger, async (lecture) => {
     if (!actif || !global && noeud.isConnected === false) return;
     let lue = false;
@@ -256,8 +284,8 @@ export function surveillerSource(noeud, chemin, actualiser, {
 
 export function choixRythmeWidgets() {
   commun();
-  const select = el('select', { classe: 'choix-rythme-widgets', 'aria-label': 'Rythme d’actualisation des widgets' },
-    RYTHMES.map((secondes) => el('option', { value: secondes, texte: `${secondes} s` })));
+  const select = el('select', { classe: 'choix-rythme-widgets', 'aria-label': 'Mise à jour des widgets' },
+    RYTHMES.map((secondes) => el('option', { value: secondes, texte: secondes === 60 ? 'Chaque minute' : `Toutes les ${secondes} s` })));
   select.value = String(choix);
   select.addEventListener('change', () => {
     choix = normaliserRythme(select.value);

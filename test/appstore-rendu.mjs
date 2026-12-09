@@ -124,7 +124,7 @@ try {
                 await expect(store.getByText('Chargement du catalogue…')).toBeVisible();
                 if (mode === 'Plein écran') {
                   await expect(store).toHaveClass(/\bapp-plein-ecran\b/);
-                  await expect(croix).toBeHidden();
+                  await expect(croix).toBeVisible();   // #840 : la croix reste en plein écran
                   await expect(decouvrir).toBeFocused();
                 } else {
                   await expect(store).not.toHaveClass(/\bapp-plein-ecran\b/);
@@ -254,7 +254,7 @@ try {
             const carteGuide = store.locator('[data-destination="vedette-guide"]');
             await activer(carteGuide);
             const fiche = store.locator('.appstore-fiche');
-            await expect(fiche.getByRole('heading', { name: 'Guide iPortail', level: 3 })).toBeFocused();
+            await expect(fiche.getByRole('heading', { name: 'Guide Iportail', level: 3 })).toBeFocused();
             await expect(fiche.getByRole('heading', { name: 'Compatibilité, widgets et données' })).toBeVisible();
             await expect(fiche.locator('.cat-hero .cat-bouton')).toHaveCount(1);
             await expect(fiche.locator('.cat-hero > :is(.ios-pict, .tuile)')).toHaveCount(1);
@@ -273,23 +273,26 @@ try {
             const obtenir = fiche.locator('.cat-hero .cat-bouton[data-action="installer"]');
             await expect(obtenir).toHaveText('Obtenir');
             await activer(obtenir);
-            await expect(fiche.getByText('L’app Guide iPortail est installée et active.')).toBeVisible();
+            await expect(fiche.getByText('L’app Guide Iportail est installée et active.')).toBeVisible();
             const ouvrir = fiche.locator('.cat-hero .cat-bouton[data-action="ouvrir"]');
             await expect(ouvrir).toBeFocused();
-            // Le portail a reçu la nouvelle liste : l’app est dans la bibliothèque.
-            await expect(page.locator('[data-biblio-app="systeme:guide"]')).toHaveCount(1);
+            // Le portail a reçu la nouvelle liste : l’app est dans la bibliothèque. La liste alphabétique les montre toutes
+            // (une catégorie bien remplie range les suivantes dans son petit groupe, comme sur iPadOS).
+            await page.locator('.bibliotheque input').dispatchEvent('focus');
+            await expect(page.locator('.biblio-liste [data-biblio-app="systeme:guide"]')).toHaveCount(1);
+            await page.locator('.biblio-annuler').dispatchEvent('click');
             await photographier(page, moteur.name(), ecran.nom, theme, '7-installee');
             // Désinstaller avec confirmation ; Échap annule et rend le focus.
             const retrait = fiche.locator('[data-destination="desinstaller"]');
             await activer(retrait);
-            const confirmation = page.getByRole('dialog', { name: 'Désinstaller « Guide iPortail » ?' });
+            const confirmation = page.getByRole('dialog', { name: 'Désinstaller « Guide Iportail » ?' });
             await expect(confirmation.getByRole('button', { name: 'Annuler' })).toBeFocused();
             await page.keyboard.press('Escape');
             await expect(confirmation).toBeHidden();
             await expect(retrait).toBeFocused();
             await activer(retrait);
             await activer(confirmation.getByRole('button', { name: 'Désinstaller' }));
-            await expect(fiche.getByText('L’app Guide iPortail est désinstallée. Réglages et données conservés.')).toBeVisible();
+            await expect(fiche.getByText('L’app Guide Iportail est désinstallée. Réglages et données conservés.')).toBeVisible();
             await activer(store.locator('.appstore-retour'));
             await expect(carteGuide).toBeFocused();
 
@@ -299,7 +302,7 @@ try {
             const pastille = store.locator('.appstore-app[data-app="guide"] .appstore-pastille');
             await expect(pastille).toHaveText('Obtenir');
             await activer(pastille);
-            await expect(store.locator('.appstore-statut')).toHaveText('L’app Guide iPortail est installée et active.');
+            await expect(store.locator('.appstore-statut')).toHaveText('L’app Guide Iportail est installée et active.');
             await expect(pastille).toHaveText('Ouvrir');
             await expect(pastille).toBeFocused();
             // L’App Store ne propose pas de s’ouvrir lui-même.
@@ -308,7 +311,7 @@ try {
             await activer(pastille);
             await expect(store).toBeHidden();
             const guide = page.locator('dialog[data-app-guide][open]');
-            await expect(guide.getByRole('heading', { name: 'Guide iPortail', level: 1 })).toBeFocused();
+            await expect(guide.getByRole('heading', { name: 'Guide Iportail', level: 1 })).toBeFocused();
             await page.keyboard.press('Escape');
             await expect(page.locator('dialog[data-app-guide][open]')).toHaveCount(0);
             // Remise à l’état initial pour l’écran suivant.
@@ -338,6 +341,7 @@ try {
             if (!ecran.toucher) await expect(lanceur).toBeFocused();
             // 9. En édition, les deux icônes fixes partagent le même état visuel et les mêmes protections.
             await page.locator('#pages .page').first().evaluate((n) => n.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })));
+            await page.getByRole('menuitem', { name: 'Modifier l’écran d’accueil' }).click();
             await expect(page.locator('body')).toHaveClass(/edition/);
             const fixes = page.locator('#dock [data-dock-fixe]');
             await expect(fixes).toHaveCount(2);

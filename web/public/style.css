@@ -643,6 +643,9 @@ body:not(.edition):not(.reduire-animations) .page.defilement-actif > .element {
 .zoom-application.zoom-fermeture { pointer-events: none; }
 .zoom-application img { width: min(28vw, 180px); aspect-ratio: 1; object-fit: contain; }
 .zoom-application a { color: inherit; }
+.zoom-application-fermer { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 20px; min-height: var(--cible-tactile, 44px); padding: 0 18px;
+  border: 0; border-radius: var(--rayon-pilule); font: inherit; font-weight: 600; color: var(--texte); background: var(--remplissage); cursor: pointer; }
+.zoom-application-fermer:focus-visible { outline: var(--focus-largeur, 3px) solid var(--focus); outline-offset: 2px; }
 
 /* Deux zones de verre : la surface diffuse le fond, le bord supérieur garde un reflet plus fin. */
 body.verre-renforce {
@@ -700,7 +703,8 @@ body[data-icones="sombre"]:is(.transparence-reduite,.contraste) :where(#pages) {
 /* Sur iPad, l’appui long utilise le menu du portail et évite l’aperçu système qui voile la page. */
 :is(.element[data-type='app'], #dock a[data-dock], .element[data-type='widget'], .element[data-type='pile'], .element[data-type='dossier']) { -webkit-touch-callout: none; }
 .menu-contextuel button { display: block; width: 100%; border: 0; border-radius: 10px; padding: 9px 10px; text-align: left; background: transparent; }
-.menu-contextuel button:is(:hover,:focus-visible) { background: #0a84ff25; outline: 2px solid #0a84ff; outline-offset: -2px; }
+.menu-contextuel:not(.menu-sans-survol) button:hover, .menu-contextuel button:focus-visible { background: #0a84ff25; outline: 2px solid #0a84ff; outline-offset: -2px; }
+.menu-contextuel .menu-retour { display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; }
 .menu-contextuel:not([hidden]) { backdrop-filter: var(--verre-surface); -webkit-backdrop-filter: var(--verre-surface); }
 .menu-contextuel button[aria-haspopup] { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .menu-contextuel .menu-danger { color: #af1927; }
@@ -927,6 +931,15 @@ body[data-icones="sombre"]:not(.sombre).verre-renforce:not(.transparence-reduite
 }
 body:not(.sombre, [data-icones="sombre"]) .carte .etat { color: #55555c; }
 body:not(.sombre) #statut { color: #fff; text-shadow: 0 1px 4px rgb(0 0 0 / .45); }
+/* Une page qui défile passe sous un bandeau de verre, sans reflet ni lueur : l’heure garde son contraste (revue du 8/12/2026). */
+html body.statut-voile:not(.edition) #ecran > #statut {
+  inset: 0 0 auto; height: 32px; box-sizing: content-box; padding: calc(8px + env(safe-area-inset-top, 0px)) 26px 22px;
+  color: var(--texte-principal); text-shadow: none; background: var(--commande-verre); border-bottom: var(--filet) solid var(--filet-couleur);
+  -webkit-backdrop-filter: var(--verre-surface); backdrop-filter: var(--verre-surface);
+}
+html body.statut-voile.transparence-reduite:not(.edition) #ecran > #statut { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--commande-opaque); }
+/* La date (bouton des notifications, au-dessus du bandeau) suit la couleur du bandeau. */
+body.statut-voile:not(.edition) #bouton-notifications { color: var(--texte-principal); text-shadow: none; }
 
 /* Widgets de conteneur : la pastille d'état passe à droite de l'en-tête (à la place d'honneur, après la mention « démonstration »). */
 
@@ -981,7 +994,7 @@ body[data-icones="sombre"] :where(#pages) .chaleur-legende i[data-n='1'] { backg
 body[data-icones="sombre"] :where(#pages) .chaleur-legende i[data-n='2'] { background: #a8742a; } body.sombre .chaleur-legende i[data-n='3'],
 body[data-icones="sombre"] :where(#pages) .chaleur-legende i[data-n='3'] { background: #dc9a2e; } body.sombre .chaleur-legende i[data-n='4'],
 body[data-icones="sombre"] :where(#pages) .chaleur-legende i[data-n='4'] { background: #ffc24d; }
-.chaleur-bulle strong { font-size: 12.5px; text-transform: capitalize; }
+.chaleur-bulle strong { font-size: 12.5px; }   /* phrase écrite avec sa majuscule : plus de « Semaine Du » (8/12/2026) */
 .chaleur-bulle .bulle-total { margin-bottom: 3px; color: #ffd596; font-size: 11.5px; }
 .chaleur-bulle.dessous { transform: translate(-50%, 0); }
 .chaleur-bulle.flottante { position: fixed; left: var(--x, 0); top: var(--y, 0); z-index: 100000; transform: translateX(-50%); }
@@ -1357,7 +1370,7 @@ body.sans-pastilles-biblio .bibliotheque .badge-etat { display: none; }
 .biblio-recherche input::placeholder { color: inherit; opacity: .7; }
 .biblio-recherche:focus-within input { text-align: left; }
 .biblio-blocs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 30px 26px; max-width: 880px; margin: 0 auto 26px; }
-@media (max-width: 700px) { .biblio-blocs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 18px; } }
+@media (max-width: 700px) { .biblio-blocs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 18px; } } @media (min-width: 1000px) { .biblio-blocs { grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 1000px; } }
 .biblio-bloc { display: flex; flex-direction: column; align-items: center; gap: 9px; min-width: 0; }
 .biblio-bloc-grille { width: 100%; aspect-ratio: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8%; padding: 9%; border-radius: 27%; box-sizing: border-box;
   background: rgb(255 255 255 / .22); backdrop-filter: var(--verre-surface); -webkit-backdrop-filter: var(--verre-surface); box-shadow: inset 0 .5px 0 rgb(255 255 255 / .35); }
@@ -1465,6 +1478,8 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
 .sante-contenu:has(> .viz-etat) { grid-template-rows: minmax(0, 1fr) auto; gap: 5px; }
 .sante-contenu > .viz-etat { min-width: 0; }
 .sante-contenu > .viz-etat > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Compteur Docker en 2 × 2 : chiffre plein, dans la couleur du texte, jamais grisé (revue du 8 décembre 2026). */
+.carte.sante-petit .sante-contenu .viz-heros-valeur { color: var(--texte); font-size: min(1.375rem, 30cqi); font-weight: 600; }   /* texte agrandi : borné par la tuile */
 .sante-petit .sante-contenu > .viz-heros {
   position: absolute;
   inset-inline: 16px;
@@ -2143,7 +2158,8 @@ button.notification-annonce { align-items: start; }
 
 /* Réglages visiteurs et carte de compte commune. */
 :root {
-  --cible-tactile: calc(44px / var(--zoom-page, 1));
+  /* +0,25 px : Safari arrondit les tailles au 1/64 de pixel inférieur ; sans marge, 44 px réduits puis compensés donnaient 43,98 px. */
+  --cible-tactile: calc(44.25px / var(--zoom-page, 1));
   --coche-reglages: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12.5l5 5L20 6.5' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --reglages-fond: #f2f3f7;
   --reglages-carte: #fff;
@@ -2333,7 +2349,7 @@ body.sombre .visiteur-erreur { color: #ffaaa4; }
 }
 
 /* Navigation à la souris et au clavier. Le fond bicolore du focus reste visible sur les fonds d’écran. */
-body :is(#ecran, .fenetre-portail, .menu-contextuel) :is(a[href], button, input, textarea, select, [tabindex]):focus-visible:where(:not(.actualites-fenetre *, #pages)),
+body :is(#ecran, .fenetre-portail, .menu-contextuel) :is(a[href], button, input, textarea, select, [tabindex]):focus-visible:where(:not(.actualites-fenetre *, #pages, .ios-fenetre *, input, textarea, select)),
 body .trait-accueil:focus-visible {
   outline: 2px solid white;
   outline-offset: -2px;
@@ -3196,7 +3212,8 @@ body[data-icones="teinte"] :is(#pages, #dock) .cal-date { filter: grayscale(1); 
 .cal-resume-jour small { padding: 0 4px; }
 .cal-agenda section { padding: 10px 0; border-top: 1px solid var(--cal-filet); }
 .cal-agenda h2 { margin: 0; font-size: calc(1.03rem * var(--echelle-titres, .92)); }
-.cal-agenda h2 button { padding: 10px 8px; border-radius: 9px; text-align: left; text-transform: capitalize; }
+.cal-agenda h2 button { display: block; padding: 10px 8px; border-radius: 9px; text-align: left; }
+:is(.cal-periode, .cal-agenda h2 button, .cal-detail h2)::first-letter { text-transform: uppercase; }
 .cal-agenda h2 button[aria-current="date"] { color: var(--cal-rouge); }
 .cal-vide { color: var(--cal-secondaire); margin: 18px 0; }
 .cal-fenetre ul { list-style: none; margin: 0; padding: 0; }
@@ -3208,7 +3225,7 @@ body[data-icones="teinte"] :is(#pages, #dock) .cal-date { filter: grayscale(1); 
   color: var(--cal-texte); background: var(--cal-fond); border: 1px solid var(--cal-filet); border-radius: 19px;
 }
 .cal-detail::backdrop { background: #20142965; }
-.cal-detail h2 { margin: 0; font-size: 1.2rem; text-transform: capitalize; }
+.cal-detail h2 { margin: 0; font-size: 1.2rem; }
 .cal-detail .cal-evenement { border-top: 1px solid var(--cal-filet); }
 .cal-detail header { margin-bottom: 8px; }
 @media (orientation: portrait), (max-width: 740px) {
@@ -3584,7 +3601,7 @@ body[data-icones="sombre"] :where(#pages) .ios-switch { background-color: #48484
 .compte-bloc > .compte-portail .compte-avatar { width: 64px; height: 64px; }
 .compte-bloc > .compte-portail .compte-identite strong { font-size: 1.375rem; font-weight: 700; }
 /* Les appuis longs sur une lampe ouvrent ses commandes, y compris au toucher. */
-.lumieres-grille .lumiere, .maison-bascule, .maison-lumiere-corps {
+.lumieres-grille .lumiere {
   touch-action: manipulation;
   user-select: none;
   -webkit-touch-callout: none;
@@ -4001,20 +4018,19 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
 .cal-annee-jours span { display: grid; place-items: center; min-width: 0; min-height: 0; line-height: 1; font-variant-numeric: tabular-nums; }
 /* Jour courant : un cercle parfait centré dans sa case, jamais plus haut que la rangée (l'ovale débordait, signalé le 1er décembre 2026). */
 .cal-annee-jours span[data-aujourdhui] { justify-self: center; align-self: center; width: auto; height: 100%; max-height: 2em; aspect-ratio: 1; border-radius: 50%; }
+.cal-zone { touch-action: pan-y pinch-zoom; }
 .cal-titre-recherche { margin-block-end: 8px; font-size: 1.125rem; }
 .cal-fenetre :is(button, input):focus-visible { outline-width: var(--ios-focus-largeur); }
 .cal-agenda h2 button { text-transform: none; }
 /* Téléphone : la barre garde 56 px pour les options et les vues ; la recherche passe dessous, sur toute la largeur. */
 @media (max-width: 640px) {
-  /* Plus spécifique que la forme commune (apps-apparence.css, chargée après). */
-  html body .cal-outils.barre-fenetre.barre-app { grid-template-rows: minmax(var(--entete-app), auto) auto; block-size: auto; max-block-size: none; padding-block-end: 8px; }
-  html body .cal-outils.barre-fenetre.barre-app > .barre-app-fin { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; }
-  /* Jamais de seconde ligne de segments : la rangée défile horizontalement si la place manque. */
-  /* Centrés par des marges automatiques (et non justify-content: center) : si la rangée déborde, le premier segment reste atteignable. */
-  .cal-segments { justify-content: flex-start; flex-wrap: nowrap; max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
-  .cal-segments button { flex: none; }
-  .cal-segments > :first-child { margin-inline-start: auto; }
-  .cal-segments > :last-child { margin-inline-end: auto; }
+  /* Plus spécifique que la forme commune (apps-apparence.css, chargée après) ; « .barre-app » doublée plutôt que
+     « .barre-fenetre », absente quand l’app s’ouvre hors du gestionnaire de fenêtres. */
+  html body .cal-outils.barre-app.barre-app { grid-template-rows: minmax(var(--entete-app), auto) auto; block-size: auto; max-block-size: none; padding-block-end: 8px; }
+  /* Les quatre vues prennent toute la seconde ligne ; la recherche se loge à côté des options. */
+  html body .cal-outils.barre-app.barre-app > .barre-app-fin { grid-area: 1 / 2 / 2 / -1; justify-self: stretch; }
+  html body .cal-outils.barre-app.barre-app > .cal-segments { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; }
+  .cal-segments button { flex: 1; min-width: 0; }
   .cal-recherche { width: 100%; }
 }
 body:is(.transparence-reduite, .contraste) .cal-outils :is(.cal-commandes, .cal-segments, .cal-recherche) { backdrop-filter: none; }
@@ -4294,29 +4310,7 @@ dialog.suivi-services-detail {
 .suivi-services-fiche table { width: 100%; text-align: start; font-variant-numeric: tabular-nums; }
 .suivi-services-fiche caption { padding: 4px 0; text-align: start; }
 .suivi-services-fiche th, .suivi-services-fiche td { padding: 2px; text-align: start; }
-dialog.fiche-etat-service { width: min(560px, calc(100vw - 32px)); }
-.fiche-etat-service .suivi-services-panneau { gap: 12px; overflow-wrap: anywhere; }
-.fiche-service-conseil h3 { margin: 0 0 .25em; font-size: 1em; }
-.fiche-service-conseil p { margin: 0; }
-.fiche-service-acces {
-  min-height: calc(44px / var(--zoom-page, 1)); margin-top: 6px; padding: 4px 12px; border: 0; border-radius: 12px;
-  background: var(--commande-verre); color: var(--accent); font: inherit; cursor: pointer;
-}
-.fiche-service-acces:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.fiche-etat-service .suivi-services-panneau > p:empty { display: none; }
-.fiche-etat-service .suivi-services-fiche :is(h3, dl) { font-size: 1em; }
-.fiche-etat-service .suivi-services-fiche .suivi-services-etat { font-size: .85em; }
-.fiche-etat-service .suivi-services-fiche dl { display: grid; gap: .6em; }
-.fiche-etat-cartes { margin-top: 20px; }
-.fiche-service-maintenance, .fiche-service-incidents { margin-top: 0; }
-.fiche-service-maintenance p { margin: 0 0 .4em; }
-.fiche-service-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.fiche-service-actions select { min-height: calc(44px / var(--zoom-page, 1)); font: inherit; border-radius: var(--rayon-commande); }
-.fiche-service-actions .fiche-service-acces { margin-top: 0; }
-.fiche-service-incidents ul { max-height: 9em; overflow: auto; }
-.fiche-etat-cartes h3 { margin: 0 0 .45em; font-size: 1em; }
-.fiche-etat-cartes ul { margin: 0; padding-inline-start: 1.25em; }
-.fiche-etat-cartes li + li { margin-top: .3em; }
+/* Fiche d’un service : feuille iOS, voir fiche-service.css. */
 
 /* Profil et progression des consoles, dans les cartes de marque existantes. */
 body .appareil-multimedia[data-marque] { gap: 5px; }
@@ -4638,21 +4632,6 @@ body:is(.transparence-reduite, .contraste) .telecommande-feuille { backdrop-filt
   color: inherit;
 }
 .appareil-multimedia header .telecommande-raccourci svg { width: 17px; height: 17px; }
-.maison-appareil-telecommande {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 18px;
-  max-width: 480px;
-  padding: 12px 16px;
-  margin: 0 auto 8px;
-  background: var(--ios-verre);
-  border-radius: 16px;
-}
-.maison-appareil-telecommande h2, .maison-appareil-telecommande p { margin: 0; }
-.maison-appareil-telecommande h2 { font-size: 1rem; }
-.maison-appareil-telecommande p { margin-top: 4px; color: var(--ios-secondaire); font-size: .875rem; }
 @media (max-width: 560px) {
   .telecommande-feuille {
     width: 100%;
@@ -4794,8 +4773,10 @@ body.session-ouverte .menu-contextuel .menu-formats button {
   padding: 4px;
   border: 0;
 }
-.menu-formats button[aria-checked="true"] { background: #8884; }
-.menu-format-icone { display: block; border: 1.5px solid currentColor; border-radius: 4px; }
+body.session-ouverte .menu-contextuel .menu-formats button[aria-checked="true"] { border-radius: 10px; box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 700; }
+.menu-formats [aria-checked="true"] .icone-taille { color: var(--accent); fill-opacity: 1; }
+.menu-formats span { font-size: 11px; line-height: 1.2; }
+.icone-taille { width: 30px; height: 30px; fill: currentColor; fill-opacity: .18; stroke: currentColor; stroke-width: 1.5; }
 
 body.reduire-animations .menu-contextuel { animation: none; }
 
@@ -5359,6 +5340,7 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 /* Le tracé laisse 5 unités libres de chaque côté dans une vue large de 130. */
 .enedis-heures { grid-column: 2; margin-inline: calc(100% * 5 / 130); display: flex; justify-content: space-between; font-size: 10px; color: var(--texte-2); }
 .enedis-heures span { inline-size: 0; display: grid; justify-content: center; white-space: nowrap; }
+.enedis-heures span:last-child { justify-content: end; }   /* « 24 h » finit sur sa graduation au lieu d’être rogné (8/12/2026) */
 .enedis-hchp-mois { flex: 1 1 30px; min-height: 30px; max-height: 40px; }
 .enedis-hchp-mois rect.hc { fill: var(--enedis); }
 .enedis-hchp-mois rect.hp { fill: var(--enedis-hp); }
@@ -5476,7 +5458,9 @@ body.verre-renforce:not(.sombre, [data-icones="sombre"]) .carte.lecture-ios:not(
 html body .carte.prive-carte.conteneur .metriques.mesures-conteneur.grille-indisponible { display: grid; grid-template-columns: 1fr; place-items: center; flex: 1 1 auto;
   grid-column: 1 / -1; align-self: stretch; width: 100%; }
 /* Portrait : une page plus longue que l'écran défile (26/11/2026) ; marge basse pour que le dernier widget ne reste pas sous le Dock. */
-@media (orientation: portrait) { #pages > .page { padding-bottom: 120px; } }
+@media (orientation: portrait) { #pages > .page { --marge-dock: 120px; padding-bottom: var(--marge-dock); } }
+/* Tablette debout (8 colonnes) : la case suit la hauteur et la page tient sans défiler (8/12/2026) ; la marge reste celle du paysage. */
+@media (orientation: portrait) { #ecran[data-cols="8"]:not(.grille-portrait) #pages > .page[data-p][data-tient] { padding-bottom: 18px; } }
 
 /* Pendant la capture, la fenêtre garde son focus et la tuile donne le rectangle de départ. */
 html body .ouverture-en-attente, html body dialog.ouverture-en-attente::backdrop { opacity: 0; }
@@ -5526,11 +5510,11 @@ html.transition-app::view-transition { pointer-events: none; }
 .cal-fenetre .cal-principale { display: flex; flex: 1 1 0; flex-direction: column; width: 100%; min-width: 0; min-height: 0; }
 .cal-fenetre .cal-zone { display: flex; flex: 1 1 0; flex-direction: column; width: 100%; min-width: 0; min-height: 0; overflow: auto; }
 .cal-fenetre .cal-zone > .cal-planning { display: flex; flex: 1 1 0; flex-direction: column; width: 100%; min-width: 0; min-height: 0; overflow: hidden; }
-.cal-planning-grille { display: grid; flex: 1 1 0; grid-template-rows: 38px 38px repeat(24, minmax(0, 1fr)); min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--cal-filet); border-radius: 10px; background: var(--cal-fond); }
+.cal-planning-grille { display: grid; flex: 1 1 0; grid-template-rows: minmax(38px, max-content) minmax(38px, max-content) repeat(24, minmax(min-content, 1fr)); min-width: 0; min-height: 0; overflow: hidden auto; border: 1px solid var(--cal-filet); border-radius: 10px; background: var(--cal-fond); }
 .cal-planning-semaine .cal-planning-grille { grid-template-columns: 45px repeat(7, minmax(0, 1fr)); }
 .cal-planning:not(.cal-planning-semaine) .cal-planning-grille { grid-template-columns: 45px minmax(0, 1fr); }
 .cal-planning-entete, .cal-planning-toute-journee, .cal-planning-heure { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; min-width: 0; min-height: 0; }
-.cal-planning-entete { border-bottom: 1px solid var(--cal-filet); }
+.cal-planning-entete { position: sticky; top: 0; z-index: 2; border-bottom: 1px solid var(--cal-filet); background: var(--cal-fond); }
 .cal-planning-toute-journee { border-bottom: 1px solid var(--cal-filet); background: var(--cal-lateral); }
 .cal-planning-heure { border-bottom: 1px solid var(--cal-filet); }
 .cal-planning-heure:last-child { border-bottom: 0; }
@@ -5541,6 +5525,11 @@ html.transition-app::view-transition { pointer-events: none; }
 .cal-planning-jour[aria-current="date"] strong { color: var(--cal-sur-rouge); background: var(--cal-rouge); }
 .cal-planning-cellule { position: relative; min-width: 0; min-height: 0; border-left: 1px solid var(--cal-filet); }
 .cal-planning-heure .cal-planning-cellule { border-top: 0; }
+.cal-maintenant { position: absolute; inset-inline: 0; z-index: 1; height: 2px; margin-block-start: -1px; background: var(--cal-rouge); pointer-events: none; }
+.cal-maintenant::before { content: ''; position: absolute; inset: -3px auto auto -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--cal-rouge); }
+.cal-agenda button.cal-evenement { display: flex; width: 100%; min-height: var(--cible-tactile, 44px); border: 0; color: inherit; background: transparent; font: inherit; text-align: start; cursor: pointer; }
+button.cal-evenement > span:last-child { display: grid; gap: 2px; min-width: 0; }
+button.cal-evenement span span { color: var(--cal-secondaire); font-size: .83rem; }
 .cal-planning-evenement { display: flex; align-items: center; gap: 4px; width: calc(100% - 2px); min-width: 0; min-height: 0; padding: 1px 3px; border: 0; border-radius: 4px; color: var(--cal-texte); text-align: start; background: var(--cal-appui); overflow: hidden; }
 .cal-planning-evenement strong { min-width: 0; overflow: hidden; font-size: .8rem; text-overflow: ellipsis; white-space: nowrap; }
 .cal-planning-evenement small { flex: none; font-size: .6rem; }
@@ -5570,7 +5559,6 @@ html.transition-app::view-transition { pointer-events: none; }
 .cal-navigation button:hover { background: var(--cal-appui); }
 @media (max-width: 640px) {
   .cal-outils { gap: 7px; }
-  .cal-segments { flex-wrap: nowrap; overflow-x: auto; }
   .cal-segments button { padding-inline: 8px; font-size: .8rem; }
   .cal-principale { padding: 8px 8px 12px; }
   .cal-navigation { gap: 4px; }
@@ -5579,9 +5567,8 @@ html.transition-app::view-transition { pointer-events: none; }
   .cal-navigation .cal-aujourdhui { margin-inline-end: 0; padding-inline: 6px; font-size: .78rem; }
   .cal-zone > .cal-grille:not(.cal-semaine) { grid-template-rows: 25px repeat(6, minmax(0, 1fr)); }
   .cal-annee { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(170px, 32vh); height: auto; }
-  .cal-planning-grille { grid-template-rows: 32px 34px repeat(24, minmax(0, 1fr)); }
-  .cal-planning-semaine .cal-planning-grille { grid-template-columns: 35px repeat(7, minmax(0, 1fr)); }
-  .cal-planning:not(.cal-planning-semaine) .cal-planning-grille { grid-template-columns: 35px minmax(0, 1fr); }
+  .cal-planning-semaine .cal-planning-grille { grid-template-columns: 42px repeat(7, minmax(0, 1fr)); }
+  .cal-planning:not(.cal-planning-semaine) .cal-planning-grille { grid-template-columns: 42px minmax(0, 1fr); }
   .cal-planning-jour small { font-size: .55rem; }
   .cal-planning-evenement { padding-inline: 1px; }
   .cal-planning-evenement strong { font-size: .75rem; }
@@ -5645,32 +5632,28 @@ html.transition-app::view-transition { pointer-events: none; }
 }
 .stats-petit:not(.stats-historique) .viz-heros { justify-content: center; }
 .stats-petit:not(.stats-historique) .viz-duo .viz-heros { grid-template-columns: auto auto; }
-/* Chaque mesure et sa courbe occupent leur propre ligne dans les cartes 2 × 2. */
-.supervision-compacte .stats-zone { justify-content: center; }
-.supervision-compacte .viz-chiffre { gap: 4px; }
-.carte:is(.supervision-compacte, .sante-petit) .viz-heros-valeur {
+.carte.sante-petit .viz-heros-valeur {
   font-size: 1rem;
   line-height: 1.15;
   overflow: visible;
   overflow-wrap: anywhere;
 }
-.supervision-compacte .viz-duo .viz-chiffre {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 4px;
-  row-gap: 2px;
-}
-.supervision-compacte .viz-duo .viz-heros { display: contents; }
-.carte.supervision-compacte .viz-duo .viz-heros-valeur {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  text-align: center;
-  font-size: .6875rem;
-}
-.supervision-compacte .viz-duo .viz-heros-libelle { font-size: .625rem; line-height: 1; }
-.supervision-compacte .viz-heros-unite { font-size: .75em; white-space: nowrap; }
-.supervision-compacte .viz-courbe { block-size: 26px; }
-.supervision-compacte .viz-duo .viz-courbe { block-size: 12px; }
+/* Petit 2 × 2 des mesures du serveur (8 décembre 2026) : la valeur en grand, puis la courbe dans toute la place restante.
+   Valeurs en unités du conteneur : elles grandissent avec la tuile et tiennent sur une ligne, texte agrandi compris. */
+/* Zone non rognée : le repère de la valeur actuelle déborde de quelques pixels au bord de la courbe, dans la marge de la carte. */
+.supervision-compacte .stats-zone { justify-content: stretch; overflow: visible; container-type: inline-size; }
+.supervision-compacte :is(.viz-chiffre, .viz-duo) { flex: 1 1 0; min-block-size: 0; }
+.supervision-compacte .viz-chiffre { display: flex; flex-direction: column; gap: 4px; }
+.supervision-compacte .viz-duo { grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.supervision-compacte .viz-courbe { flex: 1 1 0; min-block-size: 10px; }
+/* LAN : la flèche reste collée à sa valeur et à son unité, sur la même ligne. */
+.supervision-compacte .viz-heros { display: flex; justify-content: center; align-items: baseline; gap: .25em; }
+.carte.prive-stats.supervision-compacte .viz-heros-valeur { font-size: min(2.25rem, 26cqi); line-height: 1.1; white-space: nowrap; overflow: visible; }
+.carte.prive-stats.supervision-compacte .viz-duo .viz-heros-valeur { font-size: min(1.25rem, 13cqi); }
+.supervision-compacte .viz-duo .viz-heros-libelle { flex: none; font-size: min(1rem, 11cqi); line-height: 1; overflow: visible; }
+.supervision-compacte .viz-heros-unite { font-size: .7em; white-space: nowrap; }
+/* Titre réduit jusqu’à tenir sur une ligne (widgets.js) ; le pixel de marge garde la dernière lettre entière malgré l’arrondi de la mesure. */
+.carte.supervision-compacte header h3 > .titre-serveur { min-width: 0; padding-inline: 1px; white-space: nowrap; }
 /* Le rem suit déjà le réglage de taille de texte appliqué à la racine. */
 .carte:is(.supervision-compacte, .sante-petit) > .widget-releve { font-size: .625rem; }
 .viz-resume { margin: 0; color: var(--texte-2, var(--texte-secondaire)); font-size: calc(12px * var(--echelle-texte, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

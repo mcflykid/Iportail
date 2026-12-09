@@ -202,7 +202,7 @@ try {
 
     await dimensions(1150, 920);
     await evaluer("recette.admin.ouvrir('accessibilite')");
-    await evaluer(`${commande}.find(i => i.parentElement.textContent === 'Étiquettes I/O').click()`);
+    await evaluer(`${commande}.find(i => i.parentElement.textContent === 'Repères I et O sur les interrupteurs').click()`);
     assert.equal((await etats())[3], true);
     await evaluer(`${commande}.find(i => i.parentElement.textContent === 'Contraste renforcé').click()`);
     await evaluer("recette.admin.ouvrir('animation')");

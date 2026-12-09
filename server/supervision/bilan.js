@@ -5,7 +5,6 @@ import { rapportPngDonnees } from './rapport-png.js';
 
 const JOUR = 86_400_000;
 const VOLUMES = [['volume_systeme', 'Système'], ['volume_data', 'Data'], ['volume_home', 'Home']];
-const NAS_VOLUME = ['nas_volume', 'Volume'];
 const PAGE_TAUTULLI = 250;
 const MAX_LIGNES_TAUTULLI = 2000;
 
@@ -58,6 +57,8 @@ function afficher(valeur, unite) {
   return Number.isFinite(valeur) ? forme.format(valeur) + ' ' + unite : 'indisponible';
 }
 
+const pluriel = (n, mot) => n + ' ' + mot + (n > 1 ? 's' : '');
+
 const HEURE_TEXTE = /^Bilan Iportail · \d{4}-\d{2}-\d{2} (\d{2}):(\d{2}) /;
 
 // Baies du NAS connues d’après les relevés d’historique.
@@ -75,8 +76,9 @@ export function imageBilanEquipement(groupe, { texte, moment, historique }) {
   if (groupe === 'synology') {
     return rapportPngDonnees({
       ...commun, nasDisques: baiesNas(historique), nasRaid: dernier(historique, 'nas_raid'),
-      smb: dernier(historique, 'nas_smb') === undefined ? undefined : dernier(historique, 'nas_smb') === 1,
-      dsmDisponible: dernier(historique, 'nas_maj') === 1,
+      // Sonde SMB : 0 = le NAS répond sur le port 445, 1 = muet (même convention que l’alerte « smb-muet »).
+      smb: dernier(historique, 'nas_smb') === undefined ? undefined : dernier(historique, 'nas_smb') === 0,
+      dsmDisponible: dernier(historique, 'nas_maj') === undefined ? undefined : dernier(historique, 'nas_maj') === 1,
     }, 'synology');
   }
   return null;
@@ -85,40 +87,28 @@ export function imageBilanEquipement(groupe, { texte, moment, historique }) {
 export function completerBilan(texte, historique, { disques = [], plex, alertes, docker, moment } = {}) {
   // Le moteur donne au plus les 288 emplacements d’une journée, lacunes comprises.
   const temperatures = disques.slice(0, 11).map(({ dev }, i) => ['t_' + dev, 'Disque ' + (i + 1)]);
-  const baies = Array.from({ length: MAX_BAIES_SYNOLOGY }, (_, i) => ['nas_t_' + (i + 1), 'Baie ' + (i + 1)]);
   const actifs = (colonnes) => colonnes.filter(([cle]) => dernier(historique, cle) !== undefined);
   const volume = actifs(VOLUMES).length ? VOLUMES : [['volume', 'Volume']];
   const dernierReleve = historique.findLast((releve) => Number.isFinite(releve?.date));
   const compteursDocker = docker ?? { actifs: dernier(historique, 'dockerActifs'), enDefaut: dernier(historique, 'dockerEnDefaut') };
-  const capacites = VOLUMES.flatMap(([cle, nom]) => {
-    const valeur = dernier(historique, cle);
-    if (valeur === undefined) return [];
-    const debut = historique.find((releve) => Number.isFinite(releve?.date) && Number.isFinite(releve?.[cle]));
-    const fin = dernierReleve?.date;
-    const avant = debut && Number.isFinite(fin) && fin - debut.date >= 20 * 60 * 60 * 1000 ? debut[cle] : undefined;
-    return [{ nom, pourcentage: valeur, ...(avant === undefined ? {} : { avant }) }];
-  });
-  const nasDisques = baiesNas(historique);
+  const capacites = actifs(VOLUMES).map(([cle, nom]) => ({ nom, pourcentage: dernier(historique, cle) }));
   const [, hh = '21', mm = '00'] = HEURE_TEXTE.exec(texte) ?? [];
   const heureBilan = Number(hh);
   const image = rapportPngDonnees({
     date: dernierReleve?.date ?? null, heureBilan, heure: hh + ':' + mm, moment, historique, disques, volumes: capacites,
-    nasDisques, nasRaid: dernier(historique, 'nas_raid'), plex, alertes,
-    raidDegrades: dernier(historique, 'raidDegrades'), docker: compteursDocker,
+    plex, alertes, docker: compteursDocker,
   });
   const valeurs = (colonnes, unite) => actifs(colonnes).map(([cle, nom]) => nom + ' ' + afficher(dernier(historique, cle), unite)).join(' · ');
   const lignes = [
     texte,
-    'Santé · RAID : ' + afficher(dernier(historique, 'raidDegrades'), 'membre(s) manquant(s)'),
+    dernier(historique, 'raidDegrades') === undefined ? '' : 'Santé · RAID : ' + afficher(dernier(historique, 'raidDegrades'), 'membre(s) manquant(s)'),
     Number.isSafeInteger(alertes) ? 'Alertes actives · ' + alertes : '',
     Number.isSafeInteger(compteursDocker.actifs) && Number.isSafeInteger(compteursDocker.enDefaut)
       ? 'Docker · ' + compteursDocker.actifs + ' actif(s), ' + compteursDocker.enDefaut + ' en défaut' : '',
     'Volumes Serveur · ' + (valeurs(volume, '%') || 'mesures indisponibles'),
     'Températures du serveur · ' + (valeurs([['temperature', 'Processeur'], ...temperatures], '°C') || 'mesures indisponibles'),
-    'Synology · ' + (valeurs([NAS_VOLUME], '%') || 'volume indisponible')
-      + (valeurs(baies, '°C') ? ' · ' + valeurs(baies, '°C') : ''),
-    plex ? 'Plex · ' + plex.lectures + ' lecture(s), ' + plex.minutes + ' min, ' + plex.spectateurs
-      + ' spectateur(s) sur 24 h · ' + plex.filmsSemaine + ' film(s), ' + plex.episodesSemaine + ' épisode(s) sur 7 j' : '',
+    plex ? 'Plex · ' + pluriel(plex.lectures, 'lecture') + ', ' + plex.minutes + ' min, ' + pluriel(plex.spectateurs, 'spectateur')
+      + ' sur 24 h · ' + pluriel(plex.filmsSemaine, 'film') + ', ' + pluriel(plex.episodesSemaine, 'épisode') + ' sur 7 j' : '',
   ].filter(Boolean);
   return { texte: lignes.join('\n').slice(0, 1800), image };
 }
