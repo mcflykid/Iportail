@@ -36,28 +36,29 @@ class GestionCloud(unittest.IsolatedAsyncioTestCase):
             else:
                 plan = self.gestion.preparer(SESSION, self.compte, choix)
         self.assertEqual(plan["nouveau_nom"], "Nouveau.gcode.3mf")
-        operation = self.gestion.confirmer(SESSION, self.compte, plan["jeton"], None)
+        operation = self.gestion.confirmer(SESSION, self.compte, plan["jeton"])
         self.assertEqual(operation.cibles[0].corps, {"id": 13, "name": "Nouveau"})
         self.assertTrue(await operation.verifier(self.lire))
         with self.assertRaises(ValueError):
-            self.gestion.confirmer(SESSION, self.compte, plan["jeton"], None)
+            self.gestion.confirmer(SESSION, self.compte, plan["jeton"])
 
-    async def test_suppression_exige_la_saisie_et_le_meme_compte(self):
+    async def test_suppression_exige_le_meme_compte_et_un_jeton_neuf(self):
         choix = {"action": "supprimer", "reference": self.ref}
         plan = self.gestion.preparer(SESSION, self.compte, choix)
         with self.assertRaises(ValueError):
-            self.gestion.confirmer("b" * 64, self.compte, plan["jeton"], "SUPPRIMER")
-        with self.assertRaises(ValueError):
-            self.gestion.confirmer(SESSION, self.compte, plan["jeton"], "supprimer")
+            self.gestion.confirmer("b" * 64, self.compte, plan["jeton"])
+        self.assertEqual(self.gestion.confirmer(SESSION, self.compte, plan["jeton"]).action, "supprimer")
+        with self.assertRaises(ValueError, msg="jeton rejoué"):
+            self.gestion.confirmer(SESSION, self.compte, plan["jeton"])
         plan = self.gestion.preparer(SESSION, self.compte, choix)
         with self.assertRaises(ValueError):
-            self.gestion.confirmer(SESSION, (object(), self.bibliotheque), plan["jeton"], "SUPPRIMER")
+            self.gestion.confirmer(SESSION, (object(), self.bibliotheque), plan["jeton"])
 
     async def test_deplacement_relit_un_dossier_et_un_fichier_exact(self):
         plan = self.gestion.preparer(SESSION, self.compte, {
             "action": "deplacer", "reference": self.ref, "destination": self.destination,
         })
-        operation = self.gestion.confirmer(SESSION, self.compte, plan["jeton"], None)
+        operation = self.gestion.confirmer(SESSION, self.compte, plan["jeton"])
         self.assertEqual(operation.cibles[0].corps, {"target_folder_id": 8, "file_ids": [13], "folder_ids": []})
         self.assertTrue(await operation.verifier(self.lire))
         self.donnees[DOSSIERS_CLOUD] = [{**DOSSIERS[0], "name": "Autre"}]
@@ -77,14 +78,14 @@ class GestionCloud(unittest.IsolatedAsyncioTestCase):
         plan = await suivi.preparer_modification_cloud(SESSION, choix)
         with patch("lecteur.modifier_stockage", new_callable=AsyncMock,
                    return_value={"code": 1, "data": {"failed": [13]}}) as envoyer:
-            incorrect = await suivi.confirmer_modification_cloud(SESSION, plan["jeton"], None, journal)
-            self.assertEqual(incorrect, "rejetee")
+            autre_session = await suivi.confirmer_modification_cloud("b" * 64, plan["jeton"], journal)
+            self.assertEqual(autre_session, "rejetee")
             envoyer.assert_not_awaited()
             journal.noter.assert_not_called()
             plan = await suivi.preparer_modification_cloud(SESSION, choix)
-            resultat = await suivi.confirmer_modification_cloud(SESSION, plan["jeton"], "SUPPRIMER", journal)
+            resultat = await suivi.confirmer_modification_cloud(SESSION, plan["jeton"], journal)
             self.assertEqual(resultat, "incertaine")
-            reponse = await suivi.confirmer_modification_cloud(SESSION, plan["jeton"], "SUPPRIMER", journal)
+            reponse = await suivi.confirmer_modification_cloud(SESSION, plan["jeton"], journal)
             self.assertEqual(reponse, "rejetee")
             envoyer.assert_awaited_once()
             self.assertIsNone(self.bibliotheque.derniere_page)
@@ -106,7 +107,7 @@ class GestionCloud(unittest.IsolatedAsyncioTestCase):
                 self.gestion.preparer(SESSION, self.compte, choix)
         plan = self.gestion.preparer(SESSION, self.compte, {"action": "supprimer", "references": refs})
         self.assertEqual(plan["fichiers"], [FICHIER["old_filename"], second["old_filename"]])
-        operation = self.gestion.confirmer(SESSION, self.compte, plan["jeton"], "SUPPRIMER")
+        operation = self.gestion.confirmer(SESSION, self.compte, plan["jeton"])
         self.assertTrue(await operation.verifier(self.lire))
         self.donnees[FICHIERS_DOSSIER_CLOUD][1] = {**second, "old_filename": "Nom modifié.gcode.3mf"}
         self.assertFalse(await operation.verifier(self.lire))
@@ -129,17 +130,17 @@ class GestionCloud(unittest.IsolatedAsyncioTestCase):
         with patch("lecteur.modifier_stockage", new_callable=AsyncMock, side_effect=[
             {"code": 1, "data": ""}, TimeoutError(),
         ]) as envoyer:
-            self.assertEqual(await suivi.confirmer_modification_cloud(SESSION, plan["jeton"], None, journal), "rejetee")
+            self.assertEqual(await suivi.confirmer_modification_cloud("b" * 64, plan["jeton"], journal), "rejetee")
             envoyer.assert_not_awaited()
             plan = await suivi.preparer_modification_cloud(SESSION, choix)
-            resultat = await suivi.confirmer_modification_cloud(SESSION, plan["jeton"], "SUPPRIMER", journal)
+            resultat = await suivi.confirmer_modification_cloud(SESSION, plan["jeton"], journal)
             self.assertEqual(resultat, ["acceptee", "incertaine", "non_envoyee"])
             self.assertEqual([appel.args[2] for appel in envoyer.await_args_list], [{"idArr": [13]}, {"idArr": [14]}])
             self.assertEqual(suivi.client._cloud_request_budget.acquire.await_count, 2)
             self.assertIsNone(self.bibliotheque.derniere_page)
             self.assertEqual([x.args[0]["resultat"] for x in journal.noter.call_args_list],
                              ["en_cours", "acceptee", "en_cours", "incertaine"])
-            self.assertEqual(await suivi.confirmer_modification_cloud(SESSION, plan["jeton"], "SUPPRIMER", journal), "rejetee")
+            self.assertEqual(await suivi.confirmer_modification_cloud(SESSION, plan["jeton"], journal), "rejetee")
             self.assertEqual(envoyer.await_count, 2)
 
     async def test_budget_bloque_apres_un_deplacement_sans_envoyer_la_suite(self):
@@ -158,7 +159,7 @@ class GestionCloud(unittest.IsolatedAsyncioTestCase):
         journal = Mock()
         with patch("lecteur.modifier_stockage", new_callable=AsyncMock,
                    return_value={"code": 1, "data": ""}) as envoyer:
-            resultat = await suivi.confirmer_modification_cloud(SESSION, plan["jeton"], None, journal)
+            resultat = await suivi.confirmer_modification_cloud(SESSION, plan["jeton"], journal)
         self.assertEqual(resultat, ["acceptee", "occupee"])
         envoyer.assert_awaited_once()
         self.assertEqual(envoyer.await_args.args[2], {"target_folder_id": 8, "file_ids": [13], "folder_ids": []})

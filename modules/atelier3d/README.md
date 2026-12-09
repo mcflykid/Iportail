@@ -42,25 +42,25 @@ Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. P
 
 L’Atelier est en lecture seule par défaut pour les actions sur l’imprimante. Pour activer les commandes, configurer `ATELIER3D_COMMANDES=1` dans l’environnement de l’instance privée puis redémarrer cette instance. Avec le Compose fourni, définir la valeur dans l’environnement transmis à Compose. Une valeur différente de `1` retire les commandes. Une session administrateur réelle est requise.
 
-L’Atelier propose **Mettre en pause** pendant l’impression et **Reprendre** pendant une pause confirmée. **Arrêter** est disponible pendant ces deux phases, ainsi qu’au préchauffage et au nivellement. Ces actions exigent un relevé récent. La confirmation indique la Kobra sélectionnée. Pour arrêter définitivement l’impression, saisissez `ARRÊTER` avant de confirmer. L’autorisation est liée à la tâche et expire après une minute. Le lecteur vérifie de nouveau le détail Cloud avant d’envoyer l’ordre. Le **Journal des commandes** (Réglages → Avancé) indique si la demande a été reçue par Anycubic, a été écartée, ou a un résultat incertain. Le suivi indique l’état constaté de la machine. En cas de réponse ambiguë, l’Atelier laisse le résultat incertain et ne renvoie pas l’ordre automatiquement.
+L’Atelier propose **Mettre en pause** pendant l’impression et **Reprendre** pendant une pause confirmée. **Arrêter** est disponible pendant ces deux phases, ainsi qu’au préchauffage et au nivellement. Ces actions exigent un relevé récent. La confirmation indique la Kobra sélectionnée. Pour arrêter définitivement l’impression, choisissez le bouton rouge **Arrêter l’impression**. L’autorisation est liée à la tâche et expire après une minute. Le lecteur vérifie de nouveau le détail Cloud avant d’envoyer l’ordre. Le **Journal des commandes** (Réglages → Avancé) indique si la demande a été reçue par Anycubic, a été écartée, ou a un résultat incertain. Le suivi indique l’état constaté de la machine. En cas de réponse ambiguë, l’Atelier laisse le résultat incertain et ne renvoie pas l’ordre automatiquement.
 
 ## Séchage manuel de l’ACE
 
-Dans **ACE et filaments**, le bouton apparaît lorsque la Kobra S1 sélectionnée est au repos et qu’un relevé récent identifie un ACE Pro ou ACE 2 Pro unique et son état de séchage. Le profil de démarrage est fixé à **45 °C pendant une heure** côté serveur. La demande exige la saisie de `SÉCHER` ou `ARRÊTER LE SÉCHAGE` selon l’action. Avant l’envoi, le lecteur relit les états Cloud de l’imprimante et du boîtier. Le journal indique la réponse à la demande. Seul le relevé de séchage confirme l’état du boîtier.
+Dans **ACE et filaments**, le bouton apparaît lorsque la Kobra S1 sélectionnée est au repos et qu’un relevé récent identifie un ACE Pro ou ACE 2 Pro unique et son état de séchage. Le profil de démarrage est fixé à **45 °C pendant une heure** côté serveur. La demande part dès l’appui, sans dialogue : le même bouton propose ensuite l’action inverse. Avant l’envoi, le lecteur relit les états Cloud de l’imprimante et du boîtier. Le journal indique la réponse à la demande. Seul le relevé de séchage confirme l’état du boîtier.
 
 ## Charger ou décharger le filament ACE
 
-Dans **ACE et filaments**, choisissez une bobine identifiée pour charger son filament. Si un filament est déjà chargé, le lecteur propose de décharger l’emplacement que l’ACE indique. La Kobra doit être en ligne, au repos, avec un seul boîtier identifié et hors séchage. La feuille rappelle que la buse chauffe automatiquement et qu’un mouvement va suivre. La température est choisie par la Kobra. Le prévol et la confirmation sont liés à la bobine et au trajet observé.
+Dans **ACE et filaments**, choisissez une bobine identifiée pour charger son filament. Si un filament est déjà chargé, le lecteur propose de décharger l’emplacement que l’ACE indique. La Kobra doit être en ligne, au repos, avec un seul boîtier identifié et hors séchage. La confirmation, d’un seul bouton, rappelle que la buse chauffe automatiquement et qu’un mouvement va suivre. La température est choisie par la Kobra. Le prévol et la confirmation sont liés à la bobine et au trajet observé.
 
 L’accusé Cloud figure dans le journal. Le lecteur attend un rapport de fin cohérent avec le mouvement et l’emplacement avant d’afficher la fin et de permettre un autre mouvement. Si la fin reste inconnue après quinze minutes, un détail Cloud frais qui confirme le retour au repos et l’emplacement chargé peut libérer le verrou. L’issue du mouvement reste affichée comme non confirmée. Un refus Cloud explicite libère le verrou immédiatement. Aucun ordre supplémentaire ni renvoi n’est automatique.
 
 ### Remplacement automatique
 
-**ACE et filaments** indique le dernier état de remplacement automatique déclaré par le boîtier. Quand les commandes sont activées, un ACE Pro ou ACE 2 Pro unique et une Kobra au repos permettent d’agir sur un état frais et explicite. Saisissez `ACTIVER` ou `DÉSACTIVER` à la confirmation. Le lecteur revérifie l’état avant l’ordre. Le journal indique l’accusé d’Anycubic. Le relevé suivant affiche l’état déclaré, et le comportement de la machine en fin de bobine reste à vérifier sur matériel.
+**ACE et filaments** indique le dernier état de remplacement automatique déclaré par le boîtier. Quand les commandes sont activées, un ACE Pro ou ACE 2 Pro unique et une Kobra au repos permettent d’agir sur un état frais et explicite. L’appui envoie la demande sans dialogue ; le bouton propose ensuite l’état inverse. Le lecteur revérifie l’état avant l’ordre. Le journal indique l’accusé d’Anycubic. Le relevé suivant affiche l’état déclaré, et le comportement de la machine en fin de bobine reste à vérifier sur matériel.
 
 ### Emplacement sans RFID
 
-Sur une Kobra au repos avec un ACE unique, **Configurer un emplacement** propose les bobines manuelles identifiées par un relevé frais et hors du trajet chargé. Choisissez un emplacement puis l’un des quatre profils proposés, PLA ou PETG en noir ou blanc. Saisissez `CONFIGURER` après avoir vérifié le profil affiché. Le lecteur refuse une bobine RFID ou une identification inconnue et revérifie le boîtier et l’emplacement avant l’ordre. La carte affiche le dernier profil relevé par la machine.
+Sur une Kobra au repos avec un ACE unique, **Configurer un emplacement** propose les bobines manuelles identifiées par un relevé frais et hors du trajet chargé. Choisissez un emplacement puis l’un des quatre profils proposés, PLA ou PETG en noir ou blanc. Vérifiez le profil choisi : **Configurer la bobine** envoie la demande sans dialogue, et un autre profil peut être appliqué ensuite. Le lecteur refuse une bobine RFID ou une identification inconnue et revérifie le boîtier et l’emplacement avant l’ordre. La carte affiche le dernier profil relevé par la machine.
 
 ## Fonctions de l’atelier historique
 
@@ -124,7 +124,7 @@ Chaque requête utilise la référence de la page autorisée. Le téléchargemen
 
 ## Gestion des fichiers Cloud
 
-Avec `ATELIER3D_COMMANDES=1`, **Gérer** permet de renommer, déplacer ou supprimer un fichier à la fois. Le renommage conserve l’extension d’origine. Un déplacement vise un autre dossier répertorié dans le compte. Le parcours de déplacement ne propose pas Racine comme destination. Après avoir vérifié le fichier et la modification proposée, confirmez. Pour supprimer, saisissez `SUPPRIMER`.
+Avec `ATELIER3D_COMMANDES=1`, **Gérer** permet de renommer, déplacer ou supprimer un fichier à la fois. Le renommage conserve l’extension d’origine. Un déplacement vise un autre dossier répertorié dans le compte. Le parcours de déplacement ne propose pas Racine comme destination. Après avoir vérifié le fichier et la modification proposée, confirmez. La suppression se confirme par le bouton rouge **Supprimer le fichier**.
 
 Le lecteur relit le catalogue avant l’écriture et refuse un fichier ou un dossier modifié depuis la préparation. Le journal enregistre l’accusé de réception. La bibliothèque est actualisée après la demande. En cas de réponse ambiguë, vérifiez le dossier avant un nouvel essai. Ces actions ne transmettent aucun ordre à l’imprimante.
 
@@ -132,7 +132,7 @@ Le lecteur relit le catalogue avant l’écriture et refuse un fichier ou un dos
 
 Dans **Fichiers**, utilisez **Source des fichiers** pour sélectionner le stockage interne ou la clé USB de la Kobra S1. La liste et les aperçus exigent une imprimante en ligne et une connexion MQTT active. Le lecteur envoie la demande via Anycubic et attend le rapport MQTT correspondant. Les réponses et les fichiers restent dans l’Atelier privé.
 
-Avec `ATELIER3D_COMMANDES=1`, la suppression d’un fichier demande la saisie `SUPPRIMER`. Le serveur relit le dossier et vérifie que l’imprimante est au repos avant d’envoyer l’ordre. Le journal conserve l’issue, sans nom de fichier. Vérifiez le dossier après un résultat incertain.
+Avec `ATELIER3D_COMMANDES=1`, la suppression d’un fichier se confirme par le bouton rouge **Supprimer le fichier**. Le serveur relit le dossier et vérifie que l’imprimante est au repos avant d’envoyer l’ordre. Le journal conserve l’issue, sans nom de fichier. Vérifiez le dossier après un résultat incertain.
 
 **Préparer l’impression** accepte les fichiers `.gcode` et, dans le stockage interne de la Kobra S1, les fichiers `.gcode.3mf`. Le prévol relit le dossier, demande les métadonnées du fichier et vérifie le modèle et les filaments. Le lancement est indisponible si le firmware transmet seulement une miniature ou si les bobines ne peuvent pas être associées au fichier.
 

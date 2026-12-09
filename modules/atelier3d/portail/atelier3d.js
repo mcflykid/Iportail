@@ -55,36 +55,31 @@ const ACTIONS_IMPRESSION = {
   reprise: { phases: ['en_pause'], bouton: 'Reprendre', nom: 'Reprise',
     question: 'Reprendre l’impression ?', confirmer: 'Confirmer la reprise' },
   arreter: { phases: ['en_cours', 'en_pause', 'prechauffage', 'nivellement'], bouton: 'Arrêter', nom: 'Arrêt',
-    question: 'Arrêter l’impression ?', confirmer: 'Confirmer l’arrêt' },
+    question: 'Arrêter l’impression ?', confirmer: 'Arrêter l’impression', avertissement: 'Cette impression ne pourra pas reprendre.' },
 };
+// Séchage, remplacement automatique et configuration de bobine sont réversibles : envoi immédiat,
+// le même bouton propose ensuite l’action inverse (#895). Seul le filament, qui chauffe et bouge, demande un bouton.
 const ACTIONS_SECHAGE = {
-  secher: { bouton: 'Démarrer le séchage', question: 'Démarrer le séchage ?', nom: 'Séchage ACE',
-    saisie: 'SÉCHER', consigne: 'Vérifiez que le boîtier est fermé.', resultat: 'séchage' },
-  'arreter-sechage': { bouton: 'Arrêter le séchage', question: 'Arrêter le séchage ?', nom: 'Arrêt du séchage ACE',
-    saisie: 'ARRÊTER LE SÉCHAGE', consigne: 'Le cycle de séchage sera interrompu.', resultat: 'fin du séchage' },
+  secher: { bouton: 'Démarrer le séchage', nom: 'Séchage ACE', resultat: 'séchage' },
+  'arreter-sechage': { bouton: 'Arrêter le séchage', nom: 'Arrêt du séchage ACE', resultat: 'fin du séchage' },
 };
 const ACTIONS_FILAMENT = {
-  charger: { bouton: 'Charger le filament', question: 'Charger le filament ?', nom: 'Chargement ACE',
-    saisie: 'CHARGER', resultat: 'chargement' },
+  charger: { bouton: 'Charger le filament', question: 'Charger le filament ?', nom: 'Chargement ACE', resultat: 'chargement' },
   decharger: { bouton: 'Décharger le filament', question: 'Décharger le filament ?', nom: 'Déchargement ACE',
-    saisie: 'DÉCHARGER', resultat: 'déchargement' },
+    resultat: 'déchargement' },
 };
 const ACTIONS_RELAIS = {
-  'activer-relais': { bouton: 'Activer le remplacement automatique', question: 'Activer le remplacement automatique ?',
-    nom: 'Activation du remplacement automatique', saisie: 'ACTIVER',
-    consigne: 'L’ACE pourra utiliser une bobine compatible quand le filament est épuisé.',
+  'activer-relais': { bouton: 'Activer le remplacement automatique', nom: 'Activation du remplacement automatique',
     resultat: 'mise en service du remplacement automatique' },
-  'desactiver-relais': { bouton: 'Désactiver le remplacement automatique', question: 'Désactiver le remplacement automatique ?',
-    nom: 'Désactivation du remplacement automatique', saisie: 'DÉSACTIVER',
-    consigne: 'L’ACE attendra un remplacement manuel quand le filament est épuisé.',
+  'desactiver-relais': { bouton: 'Désactiver le remplacement automatique', nom: 'Désactivation du remplacement automatique',
     resultat: 'désactivation du remplacement automatique' },
 };
 const MODIFIER_BOBINE = 'modifier-bobine';
 const NOMS_CONSIGNE = Object.fromEntries(Object.entries(FAMILLES_CONSIGNE).map(([action, famille]) => [action, famille.titre]));
 const ACTIONS_ACE = { ...ACTIONS_SECHAGE, ...ACTIONS_FILAMENT, ...ACTIONS_RELAIS,
-  [MODIFIER_BOBINE]: { bouton: 'Configurer la bobine', question: 'Configurer cette bobine ?', nom: 'Configuration ACE',
-    saisie: 'CONFIGURER', resultat: 'configuration de la bobine' },
+  [MODIFIER_BOBINE]: { bouton: 'Configurer la bobine', nom: 'Configuration ACE', resultat: 'configuration de la bobine' },
 };
+const SAISIE_PLATEAU = 'PLATEAU DÉGAGÉ';
 const PHASES_FILAMENT = {
   attente: 'En attente d’un rapport de la machine.',
   en_cours: 'Mouvement du filament signalé par la machine.',
@@ -453,8 +448,8 @@ export function ouvrirApp({ source, autorise }) {
   const media = creerMedia({ tuileCamera, boutonCamera, camera });
   const bandeau = el('section', { classe: 'atelier3d-bandeau', 'aria-labelledby': 'atelier3d-impression-active' },
     media.element, infosBandeau, commandes);
-  const boutonSechage = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
-  const boutonRelais = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
+  const boutonSechage = el('button', { type: 'button', hidden: true });
+  const boutonRelais = el('button', { type: 'button', hidden: true });
   const retourSechage = el('p', { role: 'status', hidden: true });
   const choixBobine = el('select', { id: 'atelier3d-choix-bobine' });
   const boutonCharger = el('button', { type: 'button', 'aria-haspopup': 'dialog', disabled: true,
@@ -467,8 +462,7 @@ export function ouvrirApp({ source, autorise }) {
   const profilConfiguration = el('select', { id: 'atelier3d-configuration-profil' },
     el('option', { value: '', texte: 'Choisir un profil', disabled: true, selected: true }),
     ...Object.entries(PROFILS_ACE).map(([value, profil]) => el('option', { value, texte: profil.nom })));
-  const boutonConfiguration = el('button', { type: 'button', texte: ACTIONS_ACE[MODIFIER_BOBINE].bouton,
-    disabled: true, 'aria-haspopup': 'dialog' });
+  const boutonConfiguration = el('button', { type: 'button', texte: ACTIONS_ACE[MODIFIER_BOBINE].bouton, disabled: true });
   const configurationAce = el('details', { hidden: true },
     el('summary', { texte: 'Configurer un emplacement' }),
     el('div', { classe: 'atelier3d-choix-bobine' },
@@ -483,12 +477,12 @@ export function ouvrirApp({ source, autorise }) {
       if (famille.interrupteur) {
         const etat = el('p', { id: prefixe + '-' + cible + '-etat' });
         const boutons = famille.interrupteur.map(option => ({ option, valeur: (resultat = dernier) => valeurOption(resultat, option),
-          bouton: el('button', { type: 'button', texte: option.bouton, 'aria-haspopup': 'dialog', 'aria-describedby': etat.id, disabled: true }) }));
+          bouton: el('button', { type: 'button', texte: option.bouton, 'aria-describedby': etat.id, disabled: true }) }));
         const ligne = el('div', {}, etat, el('div', { classe: 'atelier3d-actions' }, ...boutons.map(({ bouton }) => bouton)));
         return [cible, { champ: null, etat, boutons, ligne }];
       }
       const champ = el('input', { type: 'number', inputmode: 'numeric', step: '1', min: '0', id: prefixe + '-' + cible, disabled: true });
-      const bouton = el('button', { type: 'button', texte: spec.bouton, 'aria-haspopup': 'dialog', disabled: true });
+      const bouton = el('button', { type: 'button', texte: spec.bouton, 'aria-haspopup': famille.question && 'dialog', disabled: true });
       const ligne = el('div', { classe: 'atelier3d-choix-bobine' },
         el('label', { for: champ.id, texte: spec.libelle + ' (' + famille.unite + ')' }), champ, bouton);
       return [cible, { champ, etat: null, boutons: [{ bouton, valeur: () => valeurChauffe(champ.value) }], ligne }];
@@ -531,12 +525,13 @@ export function ouvrirApp({ source, autorise }) {
   });
   const titreConfirmation = el('h1', { id: 'atelier3d-titre-commande' });
   const nomCommande = el('p', { id: 'atelier3d-cible-commande' });
+  const avertissementCommande = el('p', { id: 'atelier3d-avertissement-commande', hidden: true });
   const confirmer = el('button', { type: 'submit', value: 'confirmer' });
+  // Seuls certains lancements gardent la saisie du contrôle du plateau ; les autres commandes n’en ont plus (#895).
   const saisieArret = el('input', { id: 'atelier3d-saisie-arret', type: 'text',
     autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: 32 });
-  const libelleSaisie = el('label', { for: saisieArret.id });
-  const etapeArret = el('div', { classe: 'atelier3d-saisie-arret', hidden: true }, libelleSaisie, saisieArret);
-  let saisieAttendue;
+  const etapeArret = el('div', { classe: 'atelier3d-saisie-arret', hidden: true },
+    el('label', { for: saisieArret.id, texte: 'Saisissez ' + SAISIE_PLATEAU + ' pour confirmer.' }), saisieArret);
   const plateauDegage = el('input', { type: 'checkbox' });
   const resumeLancement = el('ul', { classe: 'atelier3d-impressions' });
   const etapeLancement = el('div', { hidden: true }, resumeLancement,
@@ -545,10 +540,10 @@ export function ouvrirApp({ source, autorise }) {
     el('div', { classe: 'atelier3d-actions' },
       el('button', { type: 'submit', value: 'annuler', autofocus: true, texte: 'Annuler' }), confirmer));
   const confirmation = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte',
-    'aria-labelledby': titreConfirmation.id, 'aria-describedby': nomCommande.id }, titreConfirmation, nomCommande,
-    formulaireCommande);
+    'aria-labelledby': titreConfirmation.id, 'aria-describedby': nomCommande.id + ' ' + avertissementCommande.id },
+    titreConfirmation, nomCommande, avertissementCommande, formulaireCommande);
   function actualiserConfirmation() {
-    confirmer.disabled = (!etapeArret.hidden && saisieArret.value !== saisieAttendue) ||
+    confirmer.disabled = (!etapeArret.hidden && saisieArret.value !== SAISIE_PLATEAU) ||
       (!etapeLancement.hidden && !plateauDegage.checked);
   }
   saisieArret.addEventListener('input', actualiserConfirmation);
@@ -563,6 +558,25 @@ export function ouvrirApp({ source, autorise }) {
       if (event.submitter?.value !== 'annuler') event.preventDefault();
     } else if (event.submitter === confirmer && confirmer.disabled) event.preventDefault();
   });
+  // Confirmation d’un seul bouton (#895) : rouge pour l’arrêt, sans mot à taper. Le lancement ajoute
+  // le contrôle du plateau et, selon la source, la saisie PLATEAU DÉGAGÉ.
+  function ouvrirConfirmation(ticket, { question, cible, avertissement = '', bouton, destructif = false, lancement = false,
+    saisie = false }, retourFocus) {
+    ticketCommande = ticket;
+    titreConfirmation.textContent = question;
+    nomCommande.textContent = cible;
+    avertissementCommande.textContent = avertissement;
+    avertissementCommande.hidden = !avertissement;
+    etapeLancement.hidden = !lancement;
+    plateauDegage.checked = false;
+    etapeArret.hidden = !saisie;
+    saisieArret.value = '';
+    confirmer.textContent = bouton;
+    confirmer.classList.toggle('atelier3d-destructif', destructif);
+    actualiserConfirmation();
+    retourFocus.focus({ preventScroll: true });
+    confirmation.showModal();
+  }
   const titreHistorique = el('h2', { id: 'atelier3d-titre-historique', tabindex: '-1', texte: 'Historique des impressions' });
   const statutHistorique = el('p', { role: 'status' });
   const liste = el('ul', { classe: 'atelier3d-impressions' });
@@ -1074,26 +1088,19 @@ export function ouvrirApp({ source, autorise }) {
     }
     retour.textContent = '';
     const saisieRequise = action !== 'lancer' || Boolean(encoreActif);
-    ticketCommande = { jeton: plan.jeton, imprimante, action, saisieRequise, contexteActif };
-    titreConfirmation.textContent = reimpression ? 'Réimprimer ?' : 'Lancer l’impression ?';
-    nomCommande.textContent = dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1';
     resumeLancement.replaceChildren(el('li', { texte: plan.fichier }), el('li', { texte: SOURCES_LANCEMENT[action] }),
       ...plan.bobines.map(bobine => el('li', { texte: bobine })),
       ...(Array.isArray(plan.alertes) ? plan.alertes : []).map(alerte => el('li', { classe: 'atelier3d-alerte-prevol',
         texte: 'Reste estimé insuffisant : ACE ' + alerte.ace + ', emplacement ' + alerte.emplacement + ', environ ' +
           nombre(alerte.restant_g, ' g') + ' pour ' + nombre(alerte.besoin_g, ' g') + ' demandés' +
           (alerte.relais.length ? ' (relais compris)' : '') + '. Estimation sur une bobine de 1 kg ; le lancement reste possible.' })));
-    etapeArret.hidden = !saisieRequise;
-    saisieAttendue = 'PLATEAU DÉGAGÉ';
-    libelleSaisie.textContent = 'Saisissez PLATEAU DÉGAGÉ pour confirmer.';
-    saisieArret.value = '';
-    etapeLancement.hidden = false;
-    plateauDegage.checked = false;
-    confirmer.textContent = reimpression ? 'Réimprimer' : 'Lancer l’impression';
-    confirmer.classList.remove('atelier3d-arret');
-    confirmer.disabled = true;
-    bouton.focus({ preventScroll: true });
-    confirmation.showModal();
+    ouvrirConfirmation({ jeton: plan.jeton, imprimante, action, saisieRequise, contexteActif }, {
+      question: reimpression ? 'Réimprimer ?' : 'Lancer l’impression ?', cible: nomImprimante(imprimante),
+      bouton: reimpression ? 'Réimprimer' : 'Lancer l’impression', lancement: true, saisie: saisieRequise }, bouton);
+  }
+
+  function nomImprimante(imprimante) {
+    return dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1';
   }
 
   function boitierUnique(resultat) {
@@ -1125,8 +1132,8 @@ export function ouvrirApp({ source, autorise }) {
     return null;
   }
 
-  boutonSechage.addEventListener('click', () => void preparerReglageAce(boutonSechage, actionSechage));
-  boutonRelais.addEventListener('click', () => void preparerReglageAce(boutonRelais, actionRelais));
+  boutonSechage.addEventListener('click', () => void preparerReglageAce(actionSechage));
+  boutonRelais.addEventListener('click', () => void preparerReglageAce(actionRelais));
 
   function fermerConsignes() {
     for (const { feuille } of Object.values(consignes)) if (feuille.open) feuille.close();
@@ -1189,6 +1196,8 @@ export function ouvrirApp({ source, autorise }) {
       if (consigne.ouvrir.hidden || consigne.feuille.open || confirmation.open || !visible || !autorise()) return;
       consigne.retour.textContent = '';
       actualiserConsigne(consigne, dernier);
+      // Safari ne donne pas le focus au bouton cliqué : sans cela, « Terminé » le rendrait au document.
+      consigne.ouvrir.focus({ preventScroll: true });
       consigne.feuille.showModal();
     });
   }
@@ -1220,26 +1229,17 @@ export function ouvrirApp({ source, autorise }) {
       return;
     }
     retour.textContent = '';
-    ticketCommande = { jeton: plan.jeton, imprimante, action, cible, valeur, mode };
-    titreConfirmation.textContent = famille.question;
-    nomCommande.textContent = (dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1') +
-      ' · ' + spec.libelle + ' · ' + libelleValeur(famille, valeur, nombre, dernier) +
-      (mode === 'impression' ? ' pendant l’impression' : ' au repos');
-    etapeArret.hidden = false;
-    etapeLancement.hidden = true;
-    saisieAttendue = famille.saisie;
-    libelleSaisie.textContent = 'Saisissez « ' + famille.saisie + ' » pour envoyer la consigne.';
-    saisieArret.value = '';
-    confirmer.textContent = famille.valider;
-    confirmer.classList.remove('atelier3d-arret');
-    confirmer.disabled = true;
+    const ticket = { jeton: plan.jeton, imprimante, action, cible, valeur, mode };
+    // Ventilation, éclairage et vitesse : effet immédiat, le résultat s’affiche dans la feuille (#895).
+    if (!famille.question) return void envoyerCommande(ticket);
     // La feuille cède la place à la confirmation ; le focus revient ensuite au bouton de la carte.
     feuille.close();
-    ouvrir.focus({ preventScroll: true });
-    confirmation.showModal();
+    ouvrirConfirmation(ticket, { question: famille.question, bouton: famille.valider,
+      cible: nomImprimante(imprimante) + ' · ' + spec.libelle + ' · ' + libelleValeur(famille, valeur, nombre, dernier) +
+        (mode === 'impression' ? ' pendant l’impression' : ' au repos') }, ouvrir);
   }
 
-  async function preparerReglageAce(bouton, actionActuelle) {
+  async function preparerReglageAce(actionActuelle) {
     const action = actionActuelle(dernier);
     if (!action || operationEnCours || confirmation.open || !visible || !autorise() || suivi.hidden) return;
     const imprimante = dernier.imprimante;
@@ -1257,30 +1257,7 @@ export function ouvrirApp({ source, autorise }) {
       retourSechage.textContent = 'Réglage indisponible. Actualisez le suivi du boîtier.';
       return;
     }
-    const profil = action === 'secher'
-      ? ' · ' + nombre(plan.temperature, ' °C') + ' pendant ' +
-        (plan.duree % 60 === 0 ? nombre(plan.duree / 60, ' h') : duree(plan.duree))
-      : '';
-    ouvrirConfirmationAce(action, plan, bouton, profil, ACTIONS_ACE[action].consigne);
-  }
-
-  function ouvrirConfirmationAce(action, plan, bouton, complement, consigne) {
-    retourSechage.textContent = '';
-    ticketCommande = { jeton: plan.jeton, imprimante: plan.imprimante, action, emplacement: plan.emplacement };
-    const spec = ACTIONS_ACE[action];
-    titreConfirmation.textContent = spec.question;
-    const nom = dernier.imprimantes?.find(machine => machine.id === plan.imprimante)?.nom ?? 'Kobra S1';
-    nomCommande.textContent = nom + ' · ' + plan.modele + ' · Boîtier 1' + complement;
-    etapeArret.hidden = false;
-    etapeLancement.hidden = true;
-    saisieAttendue = spec.saisie;
-    libelleSaisie.textContent = consigne + ' Saisissez « ' + saisieAttendue + ' ».';
-    saisieArret.value = '';
-    confirmer.textContent = spec.bouton;
-    confirmer.classList.toggle('atelier3d-arret', action === 'arreter-sechage');
-    confirmer.disabled = true;
-    bouton.focus({ preventScroll: true });
-    confirmation.showModal();
+    void envoyerCommande({ jeton: plan.jeton, imprimante, action });
   }
 
   function trajetFilament(resultat) {
@@ -1344,9 +1321,13 @@ export function ouvrirApp({ source, autorise }) {
       retourSechage.textContent = 'Filament indisponible. Actualisez le suivi du boîtier.';
       return;
     }
-    const resume = ' · Emplacement ' + emplacement + ' · ' + plan.matiere + ' · ' + plan.couleurs.join(', ');
-    ouvrirConfirmationAce(action, plan, bouton, resume,
-      'La Kobra chauffe automatiquement la buse et déplace le filament. La buse peut rester chaude après l’opération.');
+    retourSechage.textContent = '';
+    ouvrirConfirmation({ jeton: plan.jeton, imprimante, action, emplacement }, {
+      question: ACTIONS_FILAMENT[action].question, bouton: ACTIONS_FILAMENT[action].bouton,
+      cible: nomImprimante(imprimante) + ' · ' + plan.modele + ' · Boîtier 1 · Emplacement ' + emplacement + ' · ' +
+        plan.matiere + ' · ' + plan.couleurs.join(', '),
+      avertissement: 'La Kobra chauffe automatiquement la buse et déplace le filament. La buse peut rester chaude après l’opération.',
+    }, bouton);
   }
 
   function emplacementsModifiables(resultat) {
@@ -1403,8 +1384,7 @@ export function ouvrirApp({ source, autorise }) {
       retourSechage.textContent = 'Emplacement indisponible. Actualisez le suivi du boîtier.';
       return;
     }
-    ouvrirConfirmationAce(MODIFIER_BOBINE, plan, boutonConfiguration, ' · Emplacement ' + emplacement + ' · ' + attendu.nom,
-      'Vérifiez que le profil correspond à la bobine présente.');
+    void envoyerCommande({ jeton: plan.jeton, imprimante, action: MODIFIER_BOBINE, emplacement });
   });
 
   function actualiserCommandes(resultat) {
@@ -1491,35 +1471,28 @@ export function ouvrirApp({ source, autorise }) {
         retourCommande.textContent = 'Commande indisponible. Actualisez le suivi de l’impression.';
         return;
       }
-      ticketCommande = { jeton: r.donnees.jeton, imprimante, action };
       const spec = ACTIONS_IMPRESSION[action];
-      titreConfirmation.textContent = spec.question;
-      confirmer.textContent = spec.confirmer;
-      confirmer.classList.toggle('atelier3d-arret', action === 'arreter');
-      etapeArret.hidden = action !== 'arreter';
-      etapeLancement.hidden = true;
-      saisieAttendue = 'ARRÊTER';
-      libelleSaisie.textContent = 'Saisissez ARRÊTER. Cette impression ne pourra pas reprendre.';
-      saisieArret.value = '';
-      confirmer.disabled = !etapeArret.hidden;
-      nomCommande.textContent = dernier.imprimantes?.find(machine => machine.id === imprimante)?.nom ?? 'Kobra S1';
-      bouton.focus({ preventScroll: true });
-      confirmation.showModal();
+      ouvrirConfirmation({ jeton: r.donnees.jeton, imprimante, action }, { question: spec.question, bouton: spec.confirmer,
+        avertissement: spec.avertissement, destructif: action === 'arreter', cible: nomImprimante(imprimante) }, bouton);
     });
   }
-  confirmation.addEventListener('close', async () => {
+  confirmation.addEventListener('close', () => {
     const ticket = ticketCommande;
     ticketCommande = null;
     const choix = confirmation.returnValue;
     confirmation.returnValue = '';
     const saisie = saisieArret.value;
     saisieArret.value = '';
-    if (choix !== 'confirmer' || !ticket || !visible || !autorise() || ticket.imprimante !== dernier?.imprimante) return;
+    if (choix === 'confirmer') void envoyerCommande(ticket, saisie);
+  });
+
+  // Envoi d’un ticket préparé : après la confirmation, ou tout de suite pour un réglage réversible (#895).
+  async function envoyerCommande(ticket, saisie) {
+    if (!ticket || !visible || !autorise() || ticket.imprimante !== dernier?.imprimante) return;
     const ace = Object.hasOwn(ACTIONS_ACE, ticket.action) ? ACTIONS_ACE[ticket.action] : null;
     const consigne = Object.hasOwn(consignes, ticket.action) ? consignes[ticket.action] : null;
-    if (ticket.action === 'arreter' && saisie !== 'ARRÊTER') return;
-    if (ace && (saisie !== ace.saisie || suivi.hidden)) return;
-    if (consigne && (saisie !== consigne.famille.saisie || suivi.hidden || modeChauffe(dernier) !== ticket.mode ||
+    if (ace && suivi.hidden) return;
+    if (consigne && (suivi.hidden || modeChauffe(dernier) !== ticket.mode ||
         !consignePossible(dernier, ticket.cible, ticket.valeur, ticket.action))) return;
     if (Object.hasOwn(ACTIONS_SECHAGE, ticket.action) && actionSechage(dernier) !== ticket.action) return;
     if (Object.hasOwn(ACTIONS_RELAIS, ticket.action) && actionRelais(dernier) !== ticket.action) return;
@@ -1527,7 +1500,7 @@ export function ouvrirApp({ source, autorise }) {
     if (ticket.action === MODIFIER_BOBINE && !emplacementsModifiables(dernier).some(bobine => bobine.numero === ticket.emplacement)) return;
     const lancement = Object.hasOwn(SOURCES_LANCEMENT, ticket.action);
     if (lancement && (!plateauDegage.checked || !ticket.contexteActif() || !lancementPossible(dernier) ||
-        (ticket.saisieRequise && saisie !== 'PLATEAU DÉGAGÉ'))) return;
+        (ticket.saisieRequise && saisie !== SAISIE_PLATEAU))) return;
     const retour = ticket.action === 'reimprimer' ? etatFiche : lancement ? retourLancement : ace ? retourSechage
       : consigne ? consigne.retour : retourCommande;
     // Le résultat d’une consigne s’affiche dans sa feuille : la carte Kobra garde une seule ligne de boutons.
@@ -1535,8 +1508,7 @@ export function ouvrirApp({ source, autorise }) {
     indiquerOperation(true);
     retour.textContent = 'Envoi de la demande…';
     const corps = { jeton: ticket.jeton };
-    if (ticket.action === 'arreter' || ace || consigne) corps.saisie = saisie;
-    if (lancement) corps.saisie = ticket.saisieRequise ? saisie : 'PLATEAU DÉGAGÉ';
+    if (lancement) corps.saisie = SAISIE_PLATEAU;
     const r = await api('prive/atelier3d/commandes/confirmer', { method: 'POST', corps });
     indiquerOperation(false);
     if (!visible || !autorise()) return;
@@ -1556,7 +1528,7 @@ export function ouvrirApp({ source, autorise }) {
     if (ticket.action === 'lancer-file-attente') void fileAttente.charger();
     void chargerJournal();
     void charger();
-  });
+  }
 
   function pagination(lecture) {
     precedent.setAttribute('aria-disabled', String(lecture || pageHistorique === 1));

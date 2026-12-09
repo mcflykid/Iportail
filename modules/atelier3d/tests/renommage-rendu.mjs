@@ -68,7 +68,7 @@ try {
             return route.fulfill({ json: { jeton: 'd'.repeat(32), ancien: nom, nom: corps.nom } });
           }
           if (action === 'imprimante/renommer') {
-            assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'RENOMMER' });
+            assert.deepEqual(corps, { jeton: 'd'.repeat(32) });
             nom = 'Atelier du garage';
             return route.fulfill({ json: { etat: 'acceptee' } });
           }
@@ -121,25 +121,27 @@ try {
         await page.waitForTimeout(300);
         await ouvrir.click();
         await feuille.waitFor();
-        assert.equal(await feuille.getByLabel(/Saisissez « RENOMMER »/).isVisible(), false, 'réponse caduque ignorée');
+        assert.equal(await feuille.getByRole('button', { name: 'Renommer', exact: true }).isVisible(), false, 'réponse caduque ignorée');
 
         await champ.fill('  Atelier du garage ');
         await verifier.click();
         assert.deepEqual(ecritures.at(-1), ['imprimante/renommer/preparer', { nom: 'Atelier du garage' }]);
         await feuille.getByText('Atelier fictif', { exact: true }).waitFor();
         await feuille.getByText('Atelier du garage', { exact: true }).waitFor();
-        const saisie = feuille.getByLabel(/Saisissez « RENOMMER »/);
+        // #895 : bouton rouge, sans mot à taper ; le focus va au choix sûr « Modifier le nom ».
         const renommer = feuille.getByRole('button', { name: 'Renommer', exact: true });
-        assert.equal(await saisie.evaluate(n => n === document.activeElement), true, 'la saisie reçoit le focus');
-        await saisie.fill('renommer');
-        assert.equal(await renommer.isDisabled(), true, 'saisie exacte exigée');
+        const modifier = feuille.getByRole('button', { name: 'Modifier le nom', exact: true });
+        assert.equal(await modifier.evaluate(n => n === document.activeElement), true, 'le focus va à « Modifier le nom »');
+        assert.equal(await renommer.isDisabled(), false);
+        assert.equal(await feuille.locator('input:visible').count(), 0, 'aucun champ de saisie à l’étape de confirmation');
+        assert.notEqual(await renommer.evaluate(n => getComputedStyle(n).color),
+          await modifier.evaluate(n => getComputedStyle(n).color), 'le bouton Renommer est rouge');
         if (captures) await page.screenshot({ path: join(captures, `renommage-${process.env.MOTEUR ?? 'chromium'}-${width}-${colorScheme}.png`) });
         const boutons = await feuille.locator('button:visible').evaluateAll(liste => liste.map(n => [n.textContent, n.offsetHeight]));
         assert.ok(boutons.every(([, hauteur]) => hauteur >= 44), `boutons de 44 px : ${JSON.stringify(boutons)}`);
         const terminer = feuille.getByRole('button', { name: 'Terminé', exact: true });
         assert.equal(await terminer.evaluate(n => n.getClientRects().length === 1 && n.scrollWidth <= n.clientWidth &&
           n.offsetHeight < 60), true, '« Terminé » sur une seule ligne');
-        await saisie.fill('RENOMMER');
         await renommer.click();
         await feuille.getByText('Nom modifié et confirmé par le catalogue Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'imprimante/renommer').length, 1);

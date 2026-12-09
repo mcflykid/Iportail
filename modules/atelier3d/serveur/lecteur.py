@@ -1310,7 +1310,7 @@ class Suivi:
             self.tickets_renommage[jeton] = session, maintenant + 60, selection, cible[0], ancien, nouveau
             return {"jeton": jeton, "ancien": ancien or "Kobra S1", "nom": nouveau}
 
-    async def renommer_imprimante(self, session, jeton, saisie, journal):
+    async def renommer_imprimante(self, session, jeton, journal):
         if self.lock.locked():
             return "occupee"
         async with self.lock:
@@ -1318,7 +1318,7 @@ class Suivi:
             if not ticket or ticket[0] != session:
                 return "rejetee"
             _, expiration, selection, imprimante, ancien, nouveau = self.tickets_renommage.pop(jeton)
-            if (saisie != "RENOMMER" or expiration <= time.monotonic() or selection != self.selection
+            if (expiration <= time.monotonic() or selection != self.selection
                     or self.cible is None or self.cible[0] != imprimante):
                 return "rejetee"
             if time.monotonic() - self.dernier_renommage < 10:
@@ -1361,7 +1361,7 @@ class Suivi:
                 return "incertaine"
             return resultat
 
-    async def supprimer_fichier_imprimante(self, session, jeton, saisie, journal):
+    async def supprimer_fichier_imprimante(self, session, jeton, journal):
         if self.lock.locked():
             return "occupee"
         async with self.lock:
@@ -1369,7 +1369,7 @@ class Suivi:
             if not ticket or ticket[0] != session:
                 return "rejetee"
             _, expiration, contexte, source, reference, fichier = self.tickets_stockage.pop(jeton)
-            if (saisie != "SUPPRIMER" or expiration <= time.monotonic()
+            if (expiration <= time.monotonic()
                     or contexte != self.contexte_stockage_imprimante() or not self.lancement_disponible()):
                 return "rejetee"
             if time.monotonic() - self.derniere_suppression_imprimante < 3:
@@ -1417,7 +1417,7 @@ class Suivi:
         async with self.lock:
             return self.gestion_fichiers.preparer(session, self.contexte_fichiers(), choix)
 
-    async def confirmer_modification_cloud(self, session, jeton, saisie, journal):
+    async def confirmer_modification_cloud(self, session, jeton, journal):
         if self.modification_cloud_en_cours or self.envoi_cloud_en_cours:
             return "occupee"
         self.modification_cloud_en_cours = True
@@ -1426,7 +1426,7 @@ class Suivi:
             async with self.lock:
                 contexte = self.contexte_fichiers()
                 try:
-                    operation = self.gestion_fichiers.confirmer(session, contexte, jeton, saisie)
+                    operation = self.gestion_fichiers.confirmer(session, contexte, jeton)
                     if time.monotonic() - self.derniere_modification_cloud < 3:
                         return "occupee"
 
@@ -2335,9 +2335,9 @@ async def application():
 
         async def confirmer_modification_cloud(req):
             corps = objet(await req.json())
-            if set(corps) not in ({"session", "jeton"}, {"session", "jeton", "saisie"}):
+            if set(corps) != {"session", "jeton"}:
                 return web.json_response({"etat": "rejetee"}, status=400)
-            resultat = await suivi.confirmer_modification_cloud(corps["session"], corps["jeton"], corps.get("saisie"), journal)
+            resultat = await suivi.confirmer_modification_cloud(corps["session"], corps["jeton"], journal)
             if isinstance(resultat, list):
                 return web.json_response({"etat": "lot", "resultats": resultat})
             return web.json_response({"etat": resultat})
@@ -2380,10 +2380,10 @@ async def application():
 
         async def effacer_notifications(req):
             corps = objet(await req.json())
-            if set(corps) != {"session", "jeton", "saisie"}:
+            if set(corps) != {"session", "jeton"}:
                 return web.json_response({"etat": "rejetee"}, status=400)
             etat = await suivi.mutation_notifications(suivi.notifications.confirmer_effacement,
-                corps["session"], corps["jeton"], corps["saisie"], journal)
+                corps["session"], corps["jeton"], journal)
             return web.json_response({"etat": etat})
 
         app.router.add_post("/notifications/lire", marquer_notifications)
@@ -2647,11 +2647,11 @@ async def application():
         if not commandes_actives:
             raise web.HTTPForbidden()
         corps = objet(await req.json())
-        if (set(corps) != {"session", "jeton", "saisie"} or corps["saisie"] != "SUPPRIMER"
+        if (set(corps) != {"session", "jeton"}
                 or not isinstance(corps["session"], str) or not re.fullmatch(r"[a-f0-9]{64}", corps["session"])
                 or not isinstance(corps["jeton"], str) or not re.fullmatch(r"[a-f0-9]{32}", corps["jeton"])):
             raise web.HTTPBadRequest()
-        resultat = await suivi.supprimer_fichier_imprimante(corps["session"], corps["jeton"], corps["saisie"], journal)
+        resultat = await suivi.supprimer_fichier_imprimante(corps["session"], corps["jeton"], journal)
         return web.json_response({"etat": resultat})
 
     async def preparer_renommage(req):
@@ -2668,11 +2668,11 @@ async def application():
         if not commandes_actives:
             raise web.HTTPForbidden()
         corps = objet(await req.json())
-        if (set(corps) != {"session", "jeton", "saisie"} or corps["saisie"] != "RENOMMER"
+        if (set(corps) != {"session", "jeton"}
                 or not isinstance(corps["session"], str) or not re.fullmatch(r"[a-f0-9]{64}", corps["session"])
                 or not isinstance(corps["jeton"], str) or not re.fullmatch(r"[a-f0-9]{32}", corps["jeton"])):
             raise web.HTTPBadRequest()
-        resultat = await suivi.renommer_imprimante(corps["session"], corps["jeton"], corps["saisie"], journal)
+        resultat = await suivi.renommer_imprimante(corps["session"], corps["jeton"], journal)
         return web.json_response({"etat": resultat})
 
     async def compte(req):

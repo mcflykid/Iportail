@@ -13,7 +13,7 @@ import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { repondreJson, repondreErreur, lireJson, surFermetureReponse } from '../../server/securite.js';
 import { ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, consigneAdmise,
-  ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIES } from './commandes.mjs';
+  ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIE_LANCEMENT } from './commandes.mjs';
 import { projeterEtapesCamera, projeterEchec, SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 import { projeterDiagnostic } from './diagnostic-rapports.mjs';
@@ -33,7 +33,7 @@ const APERCU_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/apercu';
 const SOURCES_IMPRIMANTE = new Set(['interne', 'usb']);
 const PREPARER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/preparer';
 const CONFIRMER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/confirmer';
-// Renommage de l’imprimante dans le compte : préparation relue côté lecteur, puis saisie RENOMMER.
+// Renommage de l’imprimante dans le compte : préparation relue côté lecteur, puis confirmation par ticket.
 const PREPARER_RENOMMAGE = 'imprimante/renommer/preparer';
 const CONFIRMER_RENOMMAGE = 'imprimante/renommer';
 const TELECHARGER = 'fichiers-cloud/telechargement';
@@ -554,9 +554,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
             Object.keys(corps).length !== (champ ? 3 : 2) ||
             (champ === 'nom' && (typeof corps.nom !== 'string' || corps.nom.length > 200)) ||
             (champ === 'destination' && !referenceFichier(corps.destination))) return repondreErreur(res, 400);
-      } else if (!corps || !referenceFichier(corps.jeton) || Object.keys(corps).length !==
-          (Object.hasOwn(corps, 'saisie') ? 2 : 1) ||
-          (Object.hasOwn(corps, 'saisie') && corps.saisie !== 'SUPPRIMER')) return repondreErreur(res, 400);
+      } else if (!corps || !referenceFichier(corps.jeton) || Object.keys(corps).length !== 1) return repondreErreur(res, 400);
       const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 8192);
       if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
       if (operations) {
@@ -600,7 +598,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
       const corps = await lireJson(req, 8192);
       const confirmation = action === 'notifications/effacer';
       const admis = corps && !Array.isArray(corps) && typeof corps === 'object' && (confirmation
-        ? Object.keys(corps).length === 2 && referenceFichier(corps.jeton) && corps.saisie === 'EFFACER'
+        ? Object.keys(corps).length === 1 && referenceFichier(corps.jeton)
         : Object.keys(corps).length === 1 && clesNotificationsAdmises(corps.cles));
       if (!admis) return repondreErreur(res, 400);
       const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 8192);
@@ -629,9 +627,9 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
     ecritures++;
     try {
       const corps = await lireJson(req, 256);
-      if (!corps || Object.keys(corps).length !== 2 || (preparation
+      if (!corps || Object.keys(corps).length !== (preparation ? 2 : 1) || (preparation
         ? !referenceFichier(corps.reference) || !SOURCES_IMPRIMANTE.has(corps.source)
-        : !referenceFichier(corps.jeton) || corps.saisie !== 'SUPPRIMER')) return repondreErreur(res, 400);
+        : !referenceFichier(corps.jeton))) return repondreErreur(res, 400);
       const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 4096);
       if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
       if (preparation) {
@@ -658,7 +656,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
       const corps = await lireJson(req, 1024);
       if (!corps || Array.isArray(corps) || typeof corps !== 'object' || (preparation
         ? Object.keys(corps).length !== 1 || typeof corps.nom !== 'string' || !corps.nom.trim() || corps.nom.length > 256
-        : Object.keys(corps).length !== 2 || !referenceFichier(corps.jeton) || corps.saisie !== 'RENOMMER')) {
+        : Object.keys(corps).length !== 1 || !referenceFichier(corps.jeton))) {
         return repondreErreur(res, 400);
       }
       const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 4096);
@@ -821,7 +819,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
       const corps = await lireJson(req, 128);
       if (!corps || Object.keys(corps).some(cle => cle !== 'jeton' && cle !== 'saisie')
           || typeof corps.jeton !== 'string' || !/^[a-f0-9]{32}$/.test(corps.jeton)
-          || (Object.hasOwn(corps, 'saisie') && ![...SAISIES.values()].includes(corps.saisie))) {
+          || (Object.hasOwn(corps, 'saisie') && corps.saisie !== SAISIE_LANCEMENT)) {
         return repondreErreur(res, 400);
       }
       return repondreJson(res, 200, { resultat: await commandes.executer(corps.jeton, sessionId, corps.saisie) }, cache);

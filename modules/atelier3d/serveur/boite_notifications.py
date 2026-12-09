@@ -24,7 +24,6 @@ LISTE_HISTORIQUE = "/v2/message/getMessages"
 COMPTEUR_HISTORIQUE = "/v2/message/getMessageCount"
 CHEMINS = frozenset({LISTE_SLICER, STATISTIQUES_SLICER, LISTE_HISTORIQUE, COMPTEUR_HISTORIQUE,
                      "/farm/message/read", "/farm/message/bulkDelete", "/v2/message/setReadById", "/v2/message/delete"})
-SAISIE = "EFFACER"
 DUREE_CACHE = 30
 DUREE_TICKET = 60
 MAX_TICKETS = 16
@@ -189,12 +188,11 @@ class BoiteNotifications:
         self.tickets[jeton] = (session, maintenant + DUREE_TICKET, contexte, selection[0], tuple(selection[1]))
         return {"jeton": jeton, "nombre": len(selection[1])}
 
-    async def confirmer_effacement(self, session, jeton, saisie, journal):
+    async def confirmer_effacement(self, session, jeton, journal):
         if self.verrou.locked() or self.horloge() - self.derniere_ecriture < INTERVALLE_ECRITURES:
             return "occupee"
         ticket = self.tickets.pop(jeton, None) if isinstance(jeton, str) else None
-        if (ticket is None or ticket[0] != session or ticket[1] <= self.horloge() or saisie != SAISIE
-                or ticket[2] != self.lire_contexte()):
+        if (ticket is None or ticket[0] != session or ticket[1] <= self.horloge() or ticket[2] != self.lire_contexte()):
             return "rejetee"
         async with self.verrou:
             return await self._ecrire(ticket[2], ticket[3], "effacer", list(ticket[4]), journal)

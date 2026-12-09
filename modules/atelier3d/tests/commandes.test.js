@@ -147,21 +147,26 @@ test('pause, reprise et arrêt se partagent la fréquence et la confirmation lie
   await assert.rejects(() => controle.executer(reprise, session), { code: 'frequence_limitee' });
   avancer(6000);
   const { jeton: arret } = await controle.preparer('arreter', session);
-  assert.equal(await controle.executer(arret, session, 'ARRÊTER'), 'acceptee');
+  assert.equal(await controle.executer(arret, session), 'acceptee');
   assert.deepEqual(transmissions.map(({action}) => action), ['pause', 'arreter']);
 });
 
-test('un arrêt sans saisie exacte ne touche ni au journal ni au transport', async () => {
-  const { controle, journal, transmissions } = fixture();
-  for (const saisie of [undefined, 'ARRETER', 'ARRÊTER ']) {
-    const { jeton } = await controle.preparer('arreter', session);
-    await assert.rejects(() => controle.executer(jeton, session, saisie), { code: 'confirmation_invalide' });
-    await assert.rejects(() => controle.executer(jeton, session, 'ARRÊTER'), { code: 'confirmation_invalide' });
-  }
+// #895 : plus de mot à taper. L’arrêt reste lié à un ticket à usage unique de la même session.
+test('un arrêt sans ticket valide ne touche ni au journal ni au transport', async () => {
+  const { controle, journal, transmissions, avancer } = fixture();
+  const { jeton } = await controle.preparer('arreter', session);
+  await assert.rejects(() => controle.executer(jeton, autreSession), { code: 'confirmation_invalide' });
+  await assert.rejects(() => controle.executer('f'.repeat(32), session), { code: 'confirmation_invalide' });
+  avancer(60_000);
+  await assert.rejects(() => controle.executer(jeton, session), { code: 'confirmation_invalide' });
+  // Un ancien mot de confirmation n’est plus admis : seul le lancement garde une saisie.
+  const { jeton: avecMot } = await controle.preparer('arreter', session);
+  await assert.rejects(() => controle.executer(avecMot, session, 'ARRÊTER'), { code: 'confirmation_invalide' });
   assert.deepEqual(journal, []);
   assert.deepEqual(transmissions, []);
-  const { jeton } = await controle.preparer('arreter', session);
-  assert.equal(await controle.executer(jeton, session, 'ARRÊTER'), 'acceptee');
+  const { jeton: neuf } = await controle.preparer('arreter', session);
+  assert.equal(await controle.executer(neuf, session), 'acceptee');
+  await assert.rejects(() => controle.executer(neuf, session), { code: 'confirmation_invalide' });
   assert.equal(transmissions.length, 1);
 });
 
@@ -186,17 +191,17 @@ test('un lancement exige le plateau dégagé et réutilise le journal avec une p
   await assert.rejects(() => controle.executer(second.jeton, session, 'PLATEAU DÉGAGÉ'), { code: 'confirmation_invalide' });
 });
 
-test('le séchage exige sa propre saisie et garde la preuve du boîtier côté serveur', async () => {
+test('le séchage exige un ticket de la même session et garde la preuve du boîtier côté serveur', async () => {
   const preuve = 'd'.repeat(32);
   const contexte = fixture({ lireEtat: async () => ({ imprimante, preuve, modele: 'ACE 2 Pro', temperature: 45, duree: 60 }) });
   const { controle, transmissions, journal } = contexte;
   const premier = await controle.preparer('secher', session);
   assert.deepEqual(premier, { jeton: premier.jeton, imprimante, modele: 'ACE 2 Pro', temperature: 45, duree: 60 });
-  await assert.rejects(() => controle.executer(premier.jeton, session, 'ARRÊTER'), { code: 'confirmation_invalide' });
+  await assert.rejects(() => controle.executer(premier.jeton, autreSession), { code: 'confirmation_invalide' });
   assert.deepEqual(journal, []);
   assert.deepEqual(transmissions, []);
-  const second = await controle.preparer('secher', session);
-  assert.equal(await controle.executer(second.jeton, session, 'SÉCHER'), 'acceptee');
+  assert.equal(await controle.executer(premier.jeton, session), 'acceptee');
+  await assert.rejects(() => controle.executer(premier.jeton, session), { code: 'confirmation_invalide' });
   assert.deepEqual(transmissions, [{ action: 'secher', imprimante, preuve, expireA: 160_000 }]);
   assert.doesNotMatch(JSON.stringify(journal), /dddddddd/);
 });
@@ -216,10 +221,10 @@ test('la chauffe n’admet que des consignes fermées et borne chaque cible', as
   const buse = await controle.preparer('chauffer', session, { cible: 'buse', valeur: 220 });
   assert.equal(buse.imprimante, imprimante);
   assert.equal(Object.hasOwn(buse, 'preuve'), false);
-  await assert.rejects(() => controle.executer(buse.jeton, session, 'CHAUFFER '), { code: 'confirmation_invalide' });
+  await assert.rejects(() => controle.executer(buse.jeton, autreSession), { code: 'confirmation_invalide' });
   assert.deepEqual(transmissions, []);
   const plateauZ = await controle.preparer('chauffer', session, { cible: 'plateau', valeur: 0 });
-  assert.equal(await controle.executer(plateauZ.jeton, session, 'CHAUFFER'), 'acceptee');
+  assert.equal(await controle.executer(plateauZ.jeton, session), 'acceptee');
   assert.deepEqual(transmissions.at(-1),
     { action: 'chauffer', imprimante, expireA: 160_000, preuve, cible: 'plateau', valeur: 0, tache: null });
 });
@@ -245,15 +250,15 @@ test('une chauffe en tâche lie la preuve, la tâche et refuse un état relu dif
   const { controle, transmissions } = contexte;
   const ticket = await controle.preparer('chauffer', session, { cible: 'buse', valeur: 240 });
   etat = { ...etat, preuve: 'f'.repeat(32) };
-  assert.equal(await controle.executer(ticket.jeton, session, 'CHAUFFER'), 'rejetee');
+  assert.equal(await controle.executer(ticket.jeton, session), 'rejetee');
   assert.deepEqual(transmissions, []);
   etat = { imprimante, preuve, etat: 'valide', tache: 34, limite: [180, 260] };
   const second = await controle.preparer('chauffer', session, { cible: 'buse', valeur: 240 });
-  assert.equal(await controle.executer(second.jeton, session, 'CHAUFFER'), 'acceptee');
+  assert.equal(await controle.executer(second.jeton, session), 'acceptee');
   assert.deepEqual(transmissions, [{ action: 'chauffer', imprimante, preuve, expireA: 160_000, cible: 'buse', valeur: 240, tache: 34 }]);
 });
 
-test('la ventilation vise un ventilateur fermé, de 0 à 100 %, et exige VENTILER', async () => {
+test('la ventilation vise un ventilateur fermé, de 0 à 100 %, et exige un ticket neuf', async () => {
   const preuve = 'e'.repeat(32);
   const { controle, transmissions } = fixture({ lireEtat: async (_action, reference) => ({
     imprimante, preuve, etat: 'valide', tache: null, cible: reference.cible, valeur: reference.valeur, limite: [0, 100],
@@ -265,13 +270,13 @@ test('la ventilation vise un ventilateur fermé, de 0 à 100 %, et exige VENTILE
     await assert.rejects(() => controle.preparer(action, session, reference), { code: 'confirmation_invalide' });
   }
   const ticket = await controle.preparer('ventiler', session, { cible: 'caisson', valeur: 0 });
-  await assert.rejects(() => controle.executer(ticket.jeton, session, 'CHAUFFER'), { code: 'confirmation_invalide' });
-  const second = await controle.preparer('ventiler', session, { cible: 'caisson', valeur: 0 });
-  assert.equal(await controle.executer(second.jeton, session, 'VENTILER'), 'acceptee');
+  await assert.rejects(() => controle.executer(ticket.jeton, autreSession), { code: 'confirmation_invalide' });
+  assert.equal(await controle.executer(ticket.jeton, session), 'acceptee');
+  await assert.rejects(() => controle.executer(ticket.jeton, session), { code: 'confirmation_invalide' });
   assert.deepEqual(transmissions, [{ action: 'ventiler', imprimante, preuve, expireA: 160_000, cible: 'caisson', valeur: 0, tache: null }]);
 });
 
-test('l’éclairage n’accepte que 0 ou 1 sur la cible lumière et exige ÉCLAIRER', async () => {
+test('l’éclairage n’accepte que 0 ou 1 sur la cible lumière, sans mot à taper', async () => {
   const preuve = 'f'.repeat(32);
   const { controle, transmissions } = fixture({ lireEtat: async (_action, reference) => ({
     imprimante, preuve, etat: 'valide', tache: null, cible: reference.cible, valeur: reference.valeur, limite: [0, 1],
@@ -282,13 +287,13 @@ test('l’éclairage n’accepte que 0 ou 1 sur la cible lumière et exige ÉCLA
     await assert.rejects(() => controle.preparer(action, session, reference), { code: 'confirmation_invalide' });
   }
   const ticket = await controle.preparer('eclairer', session, { cible: 'lumiere', valeur: 1 });
-  await assert.rejects(() => controle.executer(ticket.jeton, session, 'ECLAIRER'), { code: 'confirmation_invalide' });
+  await assert.rejects(() => controle.executer(ticket.jeton, session, 'ÉCLAIRER'), { code: 'confirmation_invalide' });
   const second = await controle.preparer('eclairer', session, { cible: 'lumiere', valeur: 0 });
-  assert.equal(await controle.executer(second.jeton, session, 'ÉCLAIRER'), 'acceptee');
+  assert.equal(await controle.executer(second.jeton, session), 'acceptee');
   assert.deepEqual(transmissions, [{ action: 'eclairer', imprimante, preuve, expireA: 160_000, cible: 'lumiere', valeur: 0, tache: null }]);
 });
 
-test('la vitesse vise le seul mode, exige VITESSE et transmet la tâche relue', async () => {
+test('la vitesse vise le seul mode, exige la même session et transmet la tâche relue', async () => {
   const preuve = '9'.repeat(32);
   const { controle, transmissions } = fixture({ lireEtat: async (_action, reference) => ({
     imprimante, preuve, etat: 'valide', tache: 34, cible: reference.cible, valeur: reference.valeur, limite: [0, 1, 2],
@@ -298,9 +303,8 @@ test('la vitesse vise le seul mode, exige VITESSE et transmet la tâche relue', 
     await assert.rejects(() => controle.preparer(action, session, reference), { code: 'confirmation_invalide' });
   }
   const ticket = await controle.preparer('regler-vitesse', session, { cible: 'mode', valeur: 2 });
-  await assert.rejects(() => controle.executer(ticket.jeton, session, 'vitesse'), { code: 'confirmation_invalide' });
-  const second = await controle.preparer('regler-vitesse', session, { cible: 'mode', valeur: 2 });
-  assert.equal(await controle.executer(second.jeton, session, 'VITESSE'), 'acceptee');
+  await assert.rejects(() => controle.executer(ticket.jeton, autreSession), { code: 'confirmation_invalide' });
+  assert.equal(await controle.executer(ticket.jeton, session), 'acceptee');
   assert.deepEqual(transmissions, [{ action: 'regler-vitesse', imprimante, preuve, expireA: 160_000, cible: 'mode', valeur: 2, tache: 34 }]);
 });
 
@@ -317,22 +321,22 @@ test('le chargement confirme un emplacement fermé et le déchargement ne permet
   const ticket = await controle.preparer('charger', session, 2);
   assert.equal(ticket.emplacement, 2);
   assert.equal(Object.hasOwn(ticket, 'preuve'), false);
-  await assert.rejects(() => controle.executer(ticket.jeton, session), { code: 'confirmation_invalide' });
+  await assert.rejects(() => controle.executer(ticket.jeton, autreSession), { code: 'confirmation_invalide' });
   assert.deepEqual(transmissions, []);
   const second = await controle.preparer('decharger', session);
-  assert.equal(await controle.executer(second.jeton, session, 'DÉCHARGER'), 'acceptee');
+  assert.equal(await controle.executer(second.jeton, session), 'acceptee');
   assert.deepEqual(transmissions, [{ action: 'decharger', imprimante, expireA: 160_000, preuve, choix: null }]);
 });
 
-test('le remplacement automatique exige une saisie et journalise une action sans paramètre libre', async () => {
+test('le remplacement automatique exige un ticket neuf et journalise une action sans paramètre libre', async () => {
   const preuve = 'd'.repeat(32);
   const contexte = fixture({ lireEtat: async () => ({ imprimante, preuve, modele: 'ACE 2 Pro' }) });
   const { controle, transmissions, journal } = contexte;
-  for (const [action, saisie] of [['activer-relais', 'ACTIVER'], ['desactiver-relais', 'DÉSACTIVER']]) {
+  for (const action of ['activer-relais', 'desactiver-relais']) {
     const { jeton } = await controle.preparer(action, session);
+    await assert.rejects(() => controle.executer(jeton, autreSession), { code: 'confirmation_invalide' });
+    assert.equal(await controle.executer(jeton, session), 'acceptee');
     await assert.rejects(() => controle.executer(jeton, session), { code: 'confirmation_invalide' });
-    const nouvelle = await controle.preparer(action, session);
-    assert.equal(await controle.executer(nouvelle.jeton, session, saisie), 'acceptee');
     assert.deepEqual(transmissions.at(-1), { action, imprimante, preuve, expireA: action === 'activer-relais' ? 160_000 : 165_000 });
     assert.equal(journal.at(-1).action, action);
     contexte.avancer(5000);
@@ -353,9 +357,8 @@ test('la configuration ACE lie le profil et l’emplacement au jeton de confirma
   }
   const plan = await controle.preparer('modifier-bobine', session, choix);
   assert.deepEqual([plan.emplacement, plan.matiere, plan.couleurs], [2, 'PLA', ['#FFFFFF']]);
-  await assert.rejects(() => controle.executer(plan.jeton, session), { code: 'confirmation_invalide' });
+  await assert.rejects(() => controle.executer(plan.jeton, autreSession), { code: 'confirmation_invalide' });
   assert.equal(transmissions.length, 0);
-  const planConfirme = await controle.preparer('modifier-bobine', session, choix);
-  assert.equal(await controle.executer(planConfirme.jeton, session, 'CONFIGURER'), 'acceptee');
+  assert.equal(await controle.executer(plan.jeton, session), 'acceptee');
   assert.deepEqual(transmissions, [{ action: 'modifier-bobine', imprimante, preuve, choix, expireA: 160_000 }]);
 });

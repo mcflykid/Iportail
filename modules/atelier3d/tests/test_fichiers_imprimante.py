@@ -135,7 +135,7 @@ class FichiersImprimante(unittest.IsolatedAsyncioTestCase):
                 await suivi.demander_stockage_imprimante(contexte, "supprimer", "usb", (), "Cube.gcode")
             transport.assert_not_awaited()
 
-    async def test_suppression_exige_saisie_relecture_et_meme_session(self):
+    async def test_suppression_exige_jeton_neuf_relecture_et_meme_session(self):
         suivi = Suivi(None)
         catalogue = suivi.catalogue_imprimante
         contexte = (object(), 0, object(), 7, catalogue)
@@ -151,17 +151,16 @@ class FichiersImprimante(unittest.IsolatedAsyncioTestCase):
         with patch("lecteur.verifier_machine_au_repos") as repos:
             plan = await suivi.preparer_suppression_imprimante(session, "usb", ref)
             self.assertEqual(plan["fichier"], "Cube.gcode")
-            args = plan["jeton"], "SUPPRIMER", journal
-            self.assertEqual(await suivi.supprimer_fichier_imprimante("b" * 64, *args), "rejetee")
-            self.assertEqual(await suivi.supprimer_fichier_imprimante(session, plan["jeton"], None, journal), "rejetee")
+            self.assertEqual(await suivi.supprimer_fichier_imprimante("b" * 64, plan["jeton"], journal), "rejetee")
+            self.assertEqual(await suivi.supprimer_fichier_imprimante(session, "f" * 32, journal), "rejetee")
             suivi.demander_stockage_imprimante.assert_not_awaited()
             plan = await suivi.preparer_suppression_imprimante(session, "usb", ref)
             suivi.relever_dossier_imprimante.return_value = [{**entree, "size": 42}]
-            self.assertEqual(await suivi.supprimer_fichier_imprimante(session, plan["jeton"], "SUPPRIMER", journal), "rejetee")
+            self.assertEqual(await suivi.supprimer_fichier_imprimante(session, plan["jeton"], journal), "rejetee")
             suivi.demander_stockage_imprimante.assert_not_awaited()
             suivi.relever_dossier_imprimante.return_value = [entree]
             plan = await suivi.preparer_suppression_imprimante(session, "usb", ref)
-            self.assertEqual(await suivi.supprimer_fichier_imprimante(session, plan["jeton"], "SUPPRIMER", journal), "acceptee")
+            self.assertEqual(await suivi.supprimer_fichier_imprimante(session, plan["jeton"], journal), "acceptee")
             repos.assert_called_once()
             suivi.demander_stockage_imprimante.assert_awaited_once_with(contexte, "supprimer", "usb", (), "Cube.gcode")
-            self.assertEqual(await suivi.supprimer_fichier_imprimante(session, plan["jeton"], "SUPPRIMER", journal), "rejetee")
+            self.assertEqual(await suivi.supprimer_fichier_imprimante(session, plan["jeton"], journal), "rejetee")

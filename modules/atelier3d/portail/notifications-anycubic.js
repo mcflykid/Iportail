@@ -1,11 +1,10 @@
 // Boîte de notifications du compte Anycubic (#227). La consultation est toujours possible en privé ;
 // marquer comme lu et effacer modifient le compte : ces actions n’apparaissent qu’avec les commandes actives,
-// et l’effacement passe par une demande préparée par le lecteur puis une saisie exacte.
+// et l’effacement passe par une demande préparée par le lecteur puis un bouton rouge, sans mot à taper (#895).
 import { api } from '/app/connexion.js';
 import { el } from '/app/dom.js';
 
 const CHEMIN = 'prive/atelier3d/notifications';
-const SAISIE = 'EFFACER';
 export const RESULTATS = Object.freeze({
   terminee: 'Impression terminée', arretee: 'Impression arrêtée', echec: 'Échec de l’impression',
   pause: 'Impression en pause', info: 'Notification d’impression',
@@ -58,15 +57,12 @@ export function creerNotificationsAnycubic(autorise, signalerNonLus, lireImprima
 
   const titreConfirmation = el('h2', { id: 'atelier3d-notifications-effacer-titre', texte: 'Effacer des notifications' });
   const aideConfirmation = el('p', { id: 'atelier3d-notifications-effacer-aide' });
-  const saisie = el('input', { type: 'text', id: 'atelier3d-notifications-saisie', autocomplete: 'off', spellcheck: 'false',
-    'aria-describedby': aideConfirmation.id });
   const annuler = el('button', { type: 'button', texte: 'Annuler' });
-  const confirmer = el('button', { type: 'button', texte: 'Effacer', disabled: true });
+  const confirmer = el('button', { type: 'button', classe: 'atelier3d-destructif', texte: 'Effacer les notifications', disabled: true });
   const statutConfirmation = el('p', { role: 'status' });
   const dialogue = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-notifications-effacer',
     'aria-labelledby': titreConfirmation.id, 'aria-describedby': aideConfirmation.id },
   titreConfirmation, aideConfirmation,
-  el('label', { for: saisie.id, texte: 'Saisissez « ' + SAISIE + ' » pour confirmer.' }), saisie,
   el('div', { classe: 'atelier3d-actions' }, annuler, confirmer), statutConfirmation);
 
   const element = el('section', { classe: 'atelier3d-notifications-anycubic', 'aria-labelledby': titre.id },
@@ -184,22 +180,20 @@ export function creerNotificationsAnycubic(autorise, signalerNonLus, lireImprima
     const nombre = r.donnees.nombre;
     aideConfirmation.textContent = (nombre > 1 ? nombre + ' notifications seront effacées' : '1 notification sera effacée') +
       ' de votre compte Anycubic. Cette action est définitive.';
-    saisie.value = '';
-    confirmer.disabled = true;
+    confirmer.disabled = false;
     statutConfirmation.textContent = '';
     dialogue.showModal();
-    saisie.focus();
+    annuler.focus();
   });
 
-  saisie.addEventListener('input', () => { confirmer.disabled = !jeton || envoi || saisie.value !== SAISIE; });
   annuler.addEventListener('click', () => dialogue.close());
   confirmer.addEventListener('click', async () => {
-    if (!jeton || envoi || saisie.value !== SAISIE || !modifiable()) return;
+    if (!jeton || envoi || !modifiable()) return;
     const tour = ouverture;
     envoi = true;
     confirmer.disabled = annuler.disabled = true;
     statutConfirmation.textContent = 'Envoi de la demande…';
-    const r = await api(CHEMIN + '/effacer', { method: 'POST', corps: { jeton, saisie: SAISIE } });
+    const r = await api(CHEMIN + '/effacer', { method: 'POST', corps: { jeton } });
     envoi = false;
     annuler.disabled = false;
     if (tour !== ouverture) return;
@@ -207,7 +201,7 @@ export function creerNotificationsAnycubic(autorise, signalerNonLus, lireImprima
     // Le lecteur refuse avant d’envoyer la mutation et garde le jeton pour un nouvel essai.
     if (dialogue.open && r.ok && r.donnees?.etat === 'occupee') {
       statutConfirmation.textContent = message;
-      confirmer.disabled = !modifiable() || saisie.value !== SAISIE;
+      confirmer.disabled = !modifiable();
       return;
     }
     jeton = null;
@@ -216,7 +210,7 @@ export function creerNotificationsAnycubic(autorise, signalerNonLus, lireImprima
     statut.textContent = message ?? 'Notifications effacées et confirmées par Anycubic.';
   });
   // Fermer oublie le jeton : une confirmation tardive ne peut plus partir.
-  dialogue.addEventListener('close', () => { ouverture++; jeton = null; saisie.value = ''; confirmer.disabled = true; });
+  dialogue.addEventListener('close', () => { ouverture++; jeton = null; confirmer.disabled = true; });
 
   for (const [bouton, valeur] of [[toutes, false], [nonLues, true]]) {
     bouton.addEventListener('click', () => {
