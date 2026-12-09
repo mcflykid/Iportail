@@ -1,0 +1,127 @@
+/* Rubrique « Maintenant » épurée de l’Atelier 3D.
+   L’impression occupe la grande carte (image, progression, Pause et Arrêter) ; la Kobra, le filament et la file
+   se partagent la colonne de droite. Une colonne sur téléphone, deux à partir de 720 px de fenêtre. */
+#atelier3d-suivi .atelier3d-colonne-droite { display: grid; gap: .65rem; align-content: start; min-inline-size: 0; }
+#atelier3d-suivi .atelier3d-colonne-droite > .atelier3d-colonne { display: contents; }
+#atelier3d-suivi .atelier3d-colonne-droite .atelier3d-zone-ace { display: grid; }
+@container atelier3d-resume (min-width: 720px) {
+  #atelier3d-suivi .atelier3d-grille { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: stretch; }
+  /* Écran debout : la grande carte en pleine largeur prend la hauteur libre, les cartes dessous sur deux colonnes. */
+  @media (orientation: portrait) {
+    #atelier3d-suivi .atelier3d-grille { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+    #atelier3d-suivi .atelier3d-colonne-droite { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #atelier3d-suivi .atelier3d-colonne-droite .atelier3d-zone-ace { grid-column: 2; grid-row: 1 / span 2; }
+  }
+}
+/* La grille remplit la hauteur de la rubrique : aucun vide sous les cartes quand l’écran est plus haut. */
+.atelier3d-contenu:has(> #atelier3d-suivi:not([hidden])) { flex: 1 1 auto; }
+.atelier3d-contenu > #atelier3d-suivi:not([hidden]) { display: flex; flex-direction: column; min-block-size: 100%; }
+#atelier3d-suivi > .atelier3d-grille { flex: 1 1 auto; }
+
+/* Grande carte : l’image prend la hauteur libre, la progression et les actions restent dessous. */
+#atelier3d-suivi .atelier3d-bandeau {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: .6rem;
+  padding: .65rem;
+}
+#atelier3d-suivi .atelier3d-bandeau .atelier3d-infos-impression { flex: none; padding-inline: .25rem; }
+#atelier3d-suivi .atelier3d-infos-impression .atelier3d-mesure:has(progress) { flex: 2 1 12rem; }
+#atelier3d-suivi .atelier3d-infos-impression .atelier3d-mesure:has(progress) strong { font-size: 2rem; white-space: nowrap; }
+#atelier3d-suivi .atelier3d-bandeau .atelier3d-pilotage { display: flex; gap: .6rem; }
+#atelier3d-suivi .atelier3d-bandeau .atelier3d-pilotage > button { flex: 1 1 0; }
+#atelier3d-suivi .atelier3d-bandeau .atelier3d-pilotage > button[hidden] { display: none; }
+
+.atelier3d-media {
+  position: relative;
+  display: grid;
+  flex: 1 1 auto;
+  min-block-size: 11rem;
+  border-radius: calc(var(--ios-rayon-groupe) - .2rem);
+  overflow: hidden;
+  background: var(--remplissage);
+}
+.atelier3d-media-apercu { display: grid; place-items: center; min-block-size: 0; }
+.atelier3d-media-apercu img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; }
+.atelier3d-media-apercu p { margin: 0; color: var(--ios-secondaire, GrayText); }
+/* Le direct remplace l’aperçu dès que le lecteur est visible (la visionneuse y pose aussitôt le focus). */
+.atelier3d-media:has(.atelier3d-camera-integree:not([hidden])) .atelier3d-media-apercu,
+#atelier3d-suivi .atelier3d-media .atelier3d-tuile-camera:not(:has(.atelier3d-camera-integree:not([hidden]))) { display: none; }
+#atelier3d-suivi .atelier3d-media .atelier3d-tuile-camera { padding: .5rem; border-radius: 0; background: none; }
+
+/* Bascule Aperçu / Caméra posée sur l’image ; elle disparaît sans caméra disponible. */
+.atelier3d-media-bascule {
+  position: absolute;
+  inset-block-end: .5rem;
+  inset-inline-start: .5rem;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--rayon-pilule);
+  background: var(--commande-verre, Canvas);
+  backdrop-filter: var(--verre-commande, none);
+  box-shadow: var(--ombre-carte);
+}
+.atelier3d-media-bascule:has(> [hidden]) { display: none; }
+/* En direct, rien ne recouvre la vidéo : « Fermer », dans la barre du lecteur, ramène à l’aperçu. */
+.atelier3d-media:has(.atelier3d-camera-integree:not([hidden])) .atelier3d-media-bascule { display: none; }
+#atelier3d-suivi .atelier3d-media-bascule button {
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
+  padding-inline: 1rem;
+  border: 0;
+  border-radius: var(--rayon-pilule);
+  background: none;
+  color: var(--ios-texte, CanvasText);
+  font-weight: 600;
+}
+#atelier3d-suivi .atelier3d-media-bascule button[aria-pressed="true"] { background: var(--atelier3d-accent-fond); color: var(--atelier3d-accent); }
+
+/* Carte de la Kobra : buse et plateau, puis une seule ligne « Commandes » vers la feuille des réglages. */
+#atelier3d-suivi .atelier3d-reglages-machine:has(> .atelier3d-ouvrir-commandes) { display: block; margin-block-start: .15rem; }
+#atelier3d-suivi .atelier3d-ouvrir-commandes {
+  display: grid;
+  justify-items: start;
+  inline-size: 100%;
+  padding-block: .15rem;
+  text-align: start;
+  line-height: 1.25;
+}
+.atelier3d-commandes-resume { font-size: .8rem; font-weight: 400; color: var(--ios-secondaire, GrayText); }
+.atelier3d-feuille-commandes header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.atelier3d-feuille-commandes h2 { margin: 0; font-size: 1.1rem; }
+.atelier3d-feuille-commandes .atelier3d-ventilation { padding: 0; background: none; }
+.atelier3d-commandes-contenu { display: grid; gap: .75rem; }
+
+/* Historique › Mesures : chronologie, courbes de température et statistiques de la Kobra. */
+#atelier3d-historique-mesures:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: .65rem;
+  margin-block-start: .75rem;
+}
+/* Sur tablette et bureau, les courbes à droite ; la chronologie et les statistiques à gauche. */
+@media (min-width: 760px) {
+  #atelier3d-historique-mesures:not([hidden]) { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  #atelier3d-historique-mesures .atelier3d-thermique { grid-column: 2; grid-row: 1 / span 2; }
+}
+
+/* Feuille « Commandes » : mesures de ventilation en tuiles, provenance masquée comme dans Maintenant. */
+.atelier3d-feuille-commandes .atelier3d-ventilation h2 { font-size: 1rem; margin-block: 0 .3rem; }
+.atelier3d-feuille-commandes .atelier3d-ventilation dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem 1rem; margin: 0; }
+.atelier3d-feuille-commandes .atelier3d-mesure { display: flex; flex-direction: column; }
+.atelier3d-feuille-commandes .atelier3d-mesure dt { font-size: .78rem; color: var(--ios-secondaire, GrayText); }
+.atelier3d-feuille-commandes .atelier3d-mesure dd { margin: 0; }
+.atelier3d-feuille-commandes .atelier3d-mesure small { display: block; font-size: .75rem; color: var(--ios-secondaire, GrayText); }
+.atelier3d-feuille-commandes:not(.atelier3d-provenance-visible) .atelier3d-mesure small {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Quatre réglages en grille 2 × 2 : la même disposition du téléphone au bureau. */
+.atelier3d-feuille-commandes .atelier3d-reglages-machine { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }

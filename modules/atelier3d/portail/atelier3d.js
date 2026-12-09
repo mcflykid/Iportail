@@ -14,7 +14,7 @@ import { creerRenommage } from './renommage.js';
 import { creerDiagnostic } from './diagnostic.js';
 import { creerMicrologiciel } from './micrologiciel.js';
 import { creerFileAttente } from './file-attente.js';
-import { equilibrerColonnes } from './disposition-resume.js';
+import { creerCommandes, creerMedia } from './maintenant.js';
 import { creerApercuFile } from './apercu-file.js';
 import { creerOriginaux } from './originaux.js';
 import { creerGestionFichiers } from './gestion-fichiers.js';
@@ -393,7 +393,6 @@ export function ouvrirApp({ source, autorise }) {
   const colonneMachine = el('div', { classe: 'atelier3d-colonne atelier3d-colonne-machine' });
   const zoneAce = el('div', { classe: 'atelier3d-zone-ace' });
   const zoneStatistiques = el('div', { classe: 'atelier3d-zone-statistiques' });
-  colonneMachine.append(zoneStatistiques);
   const apercuFile = creerApercuFile(() => gererFile(), () => !suivi.hidden && corps.scrollHeight > corps.clientHeight + 1 &&
     getComputedStyle(grille).gridTemplateColumns.split(' ').length > 1);
   const colonneAce = el('div', { classe: 'atelier3d-colonne atelier3d-colonne-ace' }, zoneAce, apercuFile.element);
@@ -439,8 +438,6 @@ export function ouvrirApp({ source, autorise }) {
   const journal = el('details', {}, el('summary', { texte: 'Journal des commandes' }), etatJournal, listeCommandes);
   const commandes = el('section', { classe: 'atelier3d-commandes', 'aria-label': 'Commandes', hidden: true },
     el('div', { classe: 'atelier3d-actions atelier3d-pilotage' }, ...Object.values(boutonsCommande), retourCommande));
-  const bandeau = el('section', { classe: 'atelier3d-bandeau', 'aria-labelledby': 'atelier3d-impression-active' },
-    infosBandeau, commandes);
   const boutonCamera = el('button', { type: 'button', texte: 'Afficher la caméra',
     hidden: true, 'aria-haspopup': 'dialog' });
   const camera = creerVisionneuseCamera({ integree: true,
@@ -451,7 +448,11 @@ export function ouvrirApp({ source, autorise }) {
   boutonCamera.addEventListener('click', () => camera.ouvrir(dernier?.imprimante, boutonCamera));
   const consigneCamera = el('p', { texte: 'Caméra indisponible pour cette imprimante.' });
   const tuileCamera = el('section', { classe: 'atelier3d-tuile-camera', 'aria-label': 'Caméra' },
-    consigneCamera, boutonCamera, camera.zone);
+    consigneCamera, camera.zone);
+  // Grande carte : l’image (aperçu ou caméra), la progression, puis Pause et Arrêter.
+  const media = creerMedia({ tuileCamera, boutonCamera, camera });
+  const bandeau = el('section', { classe: 'atelier3d-bandeau', 'aria-labelledby': 'atelier3d-impression-active' },
+    media.element, infosBandeau, commandes);
   const boutonSechage = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
   const boutonRelais = el('button', { type: 'button', 'aria-haspopup': 'dialog', hidden: true });
   const retourSechage = el('p', { role: 'status', hidden: true });
@@ -510,22 +511,22 @@ export function ouvrirApp({ source, autorise }) {
   const reglageVitesse = Object.values(consignes).find(({ famille }) => famille.carte === 'ventilation')?.ouvrir ?? null;
   const pilotageAce = el('div', {}, el('div', { classe: 'atelier3d-actions' }, boutonSechage, boutonDecharger, boutonRelais),
     choixChargement, configurationAce, retourSechage, etatFilament);
-  // La provenance de chaque mesure reste lue par les lecteurs d’écran ; ce bouton l’affiche pour tous,
-  // au toucher comme au clavier, quitte à laisser le résumé défiler.
-  const boutonProvenance = el('button', { type: 'button', classe: 'atelier3d-bouton-provenance', texte: 'Provenance',
-    'aria-pressed': 'false', 'aria-controls': 'atelier3d-suivi' });
+  // La provenance de chaque mesure reste lue par les lecteurs d’écran ; ce bouton de Réglages › Avancé l’affiche
+  // pour tous, au toucher comme au clavier, dans Maintenant et dans les mesures de l’Historique.
+  const boutonProvenance = el('button', { type: 'button', classe: 'atelier3d-bouton-provenance',
+    texte: 'Afficher la provenance des mesures', 'aria-pressed': 'false' });
   const zoneThermique = el('div', { classe: 'atelier3d-zone-thermique' });
-  const pied = el('div', { classe: 'atelier3d-pied' }, statut, boutonProvenance);
-  const colonneCamera = el('div', { classe: 'atelier3d-colonne atelier3d-colonne-camera' }, tuileCamera, zoneChronologie, zoneThermique, pied);
-  const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' }, colonneCamera, colonneMachine, colonneAce);
-  equilibrerColonnes(grille, [{ bloc: zoneStatistiques, origine: colonneMachine, accueil: colonneCamera, avant: pied },
-    { bloc: apercuFile.element, origine: colonneAce, accueil: colonneCamera, avant: pied }]);
-  const suivi = el('div', { id: 'atelier3d-suivi' }, suiviCertificats, alerteMachine, alertesThermiques.element,
-    bandeau, grille);
+  // Maintenant : la grande carte à gauche ; la Kobra, le filament et la file à droite. Le message d’état
+  // n’apparaît qu’en cas de lecture ou de problème ; courbes, chronologie et statistiques vont dans l’Historique.
+  const commandesKobra = creerCommandes();
+  const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' }, bandeau,
+    el('div', { classe: 'atelier3d-colonne atelier3d-colonne-droite' }, colonneMachine, colonneAce));
+  const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, alerteMachine, alertesThermiques.element,
+    grille);
   boutonProvenance.addEventListener('click', () => {
     const affichee = boutonProvenance.getAttribute('aria-pressed') !== 'true';
     boutonProvenance.setAttribute('aria-pressed', String(affichee));
-    suivi.classList.toggle('atelier3d-provenance-visible', affichee);
+    for (const zone of [corps, commandesKobra.feuille]) zone.classList.toggle('atelier3d-provenance-visible', affichee);
   });
   const titreConfirmation = el('h1', { id: 'atelier3d-titre-commande' });
   const nomCommande = el('p', { id: 'atelier3d-cible-commande' });
@@ -600,9 +601,11 @@ export function ouvrirApp({ source, autorise }) {
   const vueImpressions = el('div', { id: 'atelier3d-historique-impressions' }, statutHistorique,
     zoneRecherche, el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, precedent, suivant, relireHistorique), liste);
   const vueNotifications = el('div', { id: 'atelier3d-historique-notifications', hidden: true }, boiteNotifications.element);
+  const voirMesures = el('button', { type: 'button', texte: 'Mesures', 'aria-pressed': 'false', 'aria-controls': 'atelier3d-historique-mesures' });
+  const vueMesures = el('div', { id: 'atelier3d-historique-mesures', hidden: true }, zoneChronologie, zoneThermique, zoneStatistiques);
   const historique = el('section', { id: 'atelier3d-historique', 'aria-labelledby': titreHistorique.id, hidden: true },
     titreHistorique, el('div', { classe: 'atelier3d-bascule-historique', role: 'group', 'aria-label': 'Contenu de l’historique' },
-      voirImpressions, voirNotifications), vueImpressions, vueNotifications);
+      voirImpressions, voirNotifications, voirMesures), vueImpressions, vueNotifications, vueMesures);
   const titreFiche = el('h2', { id: 'atelier3d-titre-fiche' });
   const etatFiche = el('p', { role: 'status' });
   const contenuFiche = el('div', {});
@@ -693,7 +696,7 @@ export function ouvrirApp({ source, autorise }) {
   journal.classList.add('atelier3d-carte');
   const avance = el('details', { classe: 'atelier3d-avance' }, el('summary', { texte: 'Avancé' }),
     el('div', { classe: 'atelier3d-reglages-grille' },
-      section('Connexion et suivi', connexion, etapesConnexion, diagnostic.bouton),
+      section('Connexion et suivi', connexion, etapesConnexion, diagnostic.bouton, boutonProvenance),
       section('Dernière actualisation', actualisation, dateLecture, actualiser),
       section('Certificats MQTT', etatCertificats, boutonCertificats),
       section('Micrologiciel', micrologiciel.bouton),
@@ -713,7 +716,7 @@ export function ouvrirApp({ source, autorise }) {
   const tendances = creerTendances(RACINE, () => visible && autorise() && dernier?.imprimante, nombre, duree);
   const catalogueFilaments = creerCatalogueFilaments(() => visible && autorise(), () => charger());
   document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue,
-    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, diagnostic.dialogue, micrologiciel.dialogue, renommage.dialogue, ...Object.values(consignes).map(({ feuille }) => feuille));
+    apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, diagnostic.dialogue, micrologiciel.dialogue, renommage.dialogue, commandesKobra.feuille, ...Object.values(consignes).map(({ feuille }) => feuille));
 
   document.body.append(confirmationCompte);
 
@@ -751,7 +754,7 @@ export function ouvrirApp({ source, autorise }) {
       fermerDetail();
     }
     else if (!vueNotifications.hidden) void boiteNotifications.lire();
-    else {
+    else if (vueMesures.hidden) {
       reinitialiserRecherche();
       void chargerHistorique(1);
     }
@@ -779,22 +782,22 @@ export function ouvrirApp({ source, autorise }) {
   }
   boutonReglages.addEventListener('click', () => montrer(reglages));
   boutonHistorique.addEventListener('click', () => montrer(historique));
-  function montrerContenuHistorique(notifications) {
-    if (notifications === !vueNotifications.hidden) return;
-    vueImpressions.hidden = notifications;
-    vueNotifications.hidden = !notifications;
-    voirImpressions.setAttribute('aria-pressed', String(!notifications));
-    voirNotifications.setAttribute('aria-pressed', String(notifications));
-    if (notifications) {
-      requeteHistorique?.abort();
-      void boiteNotifications.lire(1);
-    } else {
+  // Trois vues de l’Historique : impressions, notifications du compte et mesures de la Kobra (courbes, statistiques).
+  const vuesHistorique = new Map([[voirImpressions, vueImpressions], [voirNotifications, vueNotifications], [voirMesures, vueMesures]]);
+  function montrerContenuHistorique(choisie) {
+    if (!choisie.hidden) return;
+    for (const [bouton, vueHistorique] of vuesHistorique) {
+      vueHistorique.hidden = vueHistorique !== choisie;
+      bouton.setAttribute('aria-pressed', String(vueHistorique === choisie));
+    }
+    if (choisie !== vueImpressions) requeteHistorique?.abort();
+    if (choisie === vueNotifications) void boiteNotifications.lire(1);
+    else if (choisie === vueImpressions) {
       reinitialiserRecherche();
       void chargerHistorique(1);
     }
   }
-  voirImpressions.addEventListener('click', () => montrerContenuHistorique(false));
-  voirNotifications.addEventListener('click', () => montrerContenuHistorique(true));
+  for (const [bouton, vueHistorique] of vuesHistorique) bouton.addEventListener('click', () => montrerContenuHistorique(vueHistorique));
   boutonParc.addEventListener('click', () => montrer(parc.element));
   boutonFichiers.addEventListener('click', () => montrer(fichiers));
   boutonEntretien.addEventListener('click', () => montrer(entretien.section));
@@ -813,7 +816,7 @@ export function ouvrirApp({ source, autorise }) {
     const focusDansAlerte = alerteMachine.contains(document.activeElement);
     alerteMachine.hidden = !cle || cle === alerteMasquee;
     if (alerteMachine.hidden) {
-      if (focusDansAlerte) statut.focus();
+      if (focusDansAlerte) retourSuivi.focus();
       return;
     }
     if (cle !== alerteAffichee) {
@@ -847,9 +850,11 @@ export function ouvrirApp({ source, autorise }) {
     const carteBoitiers = carteAce(ace, catalogueFilaments);
     carteBoitiers.append(pilotageAce);
     infosBandeau.replaceChildren(...infosImpression(machine, apercu, archive).childNodes);
+    media.apercu(infosBandeau.querySelector('.atelier3d-apercu-impression'));
     zoneChronologie.replaceChildren(...[carteChronologie(chronologie)].filter(Boolean));
     zoneThermique.replaceChildren(...[carteThermique(temperatures, archive)].filter(Boolean));
-    colonneMachine.replaceChildren(...[carteMachine(machine, nom, reglagesMachine), carteVentilation(machine, reglageVitesse)].filter(Boolean), ...(zoneStatistiques.parentNode === colonneCamera ? [] : [zoneStatistiques]));
+    commandesKobra.remplir(machine, carteVentilation(machine, null), [...reglagesMachine, reglageVitesse]);
+    colonneMachine.replaceChildren(carteMachine(machine, nom, [commandesKobra.ouvrir]));
     zoneStatistiques.replaceChildren(...[carteStatistiques(machine, dernier?.imprimante ? tendances.bouton : null)].filter(Boolean));
     zoneAce.replaceChildren(carteBoitiers);
     apercuFile.ajuster();
@@ -861,6 +866,7 @@ export function ouvrirApp({ source, autorise }) {
     alertesThermiques.afficher(alertes, archive);
   };
   const messageCloud = message => {
+    statut.hidden = false;
     if (statut.textContent !== message) statut.textContent = connexion.textContent = message;
   };
 
@@ -1814,7 +1820,7 @@ export function ouvrirApp({ source, autorise }) {
       if (enCours) bouton.setAttribute('aria-disabled', 'true');
       else bouton.removeAttribute('aria-disabled');
     }
-    if (masquer && document.activeElement === boutonCertificatsSuivi) statut.focus();
+    if (masquer && document.activeElement === boutonCertificatsSuivi) retourSuivi.focus();
     boutonCertificatsSuivi.hidden = masquer;
     suiviCertificats.classList.toggle('atelier3d-certificats-visible', !masquer || Boolean(message));
   }
@@ -1867,6 +1873,7 @@ export function ouvrirApp({ source, autorise }) {
       const message = [resultat.demonstration === true && 'Démonstration : données fictives.', ETATS[resultat.etat],
         FLUX[resultat.connexion?.flux] ?? MQTT[resultat.mqtt]].filter(Boolean).join(' ');
       messageCloud(message);
+      statut.hidden = resultat.etat === 'disponible';
       const selectionChangee = dernier?.imprimante !== resultat.imprimante;
       if (selectionChangee) {
         boiteNotifications.oublier();
@@ -1963,6 +1970,7 @@ export function ouvrirApp({ source, autorise }) {
       tendances.fermer();
       actualisation.textContent = 'Aucune actualisation Cloud';
       for (const zone of [infosBandeau, zoneChronologie, zoneThermique, colonneMachine, zoneStatistiques, zoneAce]) zone.replaceChildren();
+      media.apercu();
       alertesThermiques.afficher();
       if (action !== 'imprimante') parc.afficher();
       messageCloud('Lecture du Cloud Anycubic…');
