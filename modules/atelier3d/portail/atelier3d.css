@@ -56,11 +56,11 @@
   cursor: default;
 }
 .atelier3d-saisie-arret:not([hidden]) { display: grid; gap: .4rem; margin-block-end: 1rem; }
-.atelier3d-saisie-arret input { box-sizing: border-box; inline-size: 100%; min-block-size: 2.75rem; font: inherit; }
+.atelier3d-saisie-arret input { box-sizing: border-box; inline-size: 100%; min-block-size: max(2.75rem, var(--cible-tactile, 44px)); font: inherit; }
 .atelier3d-gestion-champ:not([hidden]) { display: grid; gap: .4rem; margin-block-end: 1rem; }
 .atelier3d-gestion-champ :is(input, select), .atelier3d-gestion-fichier select {
   box-sizing: border-box;
-  min-block-size: 2.75rem;
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
   max-inline-size: 100%;
   font: inherit;
 }
@@ -525,7 +525,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
   font: inherit;
   padding-inline: .6rem;
 }
-.atelier3d-filaments .atelier3d-photo-retirer { display: flex; align-items: center; gap: .5rem; min-block-size: 2.75rem; }
+.atelier3d-filaments .atelier3d-photo-retirer { display: flex; align-items: center; gap: .5rem; min-block-size: max(2.75rem, var(--cible-tactile, 44px)); }
 .atelier3d-filaments .atelier3d-actions { margin-block-start: .75rem; }
 .atelier3d-choix-filament:not([hidden]) { display: grid; gap: .5rem; margin-block-end: .75rem; }
 .atelier3d-choix-filament button { justify-self: start; }
@@ -565,7 +565,7 @@ body dialog.atelier3d-fenetre.fenetre-portail[open] {
 .atelier3d-telecharger {
   display: inline-flex;
   align-items: center;
-  min-block-size: 2.75rem;
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
   text-decoration: none;
 }
 .atelier3d-apercu-fichier { inline-size: min(34rem, calc(100% - 1.5rem)); max-block-size: calc(100% - 2rem); }
