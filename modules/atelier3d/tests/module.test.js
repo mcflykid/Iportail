@@ -1253,6 +1253,17 @@ test('le flux caméra authentifié fonctionne avec commandes physiques désactiv
   assert.equal((await envoyer(publique, 'ouvrir', { lecteur, imprimante })).status, 405);
   assert.equal((await envoyer(admin, 'ouvrir', { lecteur, imprimante }, {})).status, 401);
   assert.equal((await envoyer(admin, 'ouvrir', { lecteur, imprimante }, { ...headers, Origin: admin })).status, 403);
+  // #892 : chaque écriture de la caméra exige la session, l’origine exacte et le jeton CSRF.
+  for (const [action, corps] of [['ouvrir', { lecteur, imprimante }], ['presence', { lecteur }], ['fermer', { lecteur }],
+    ['diagnostic', { lecteur }], ['echec', { lecteur, raison: 'injoignable' }]]) {
+    assert.equal((await envoyer(admin, action, corps, { Origin: admin, 'X-CSRF': csrf })).status, 401, action + ' sans session');
+    assert.equal((await envoyer(admin, action, corps, { ...headers, 'X-CSRF': csrf })).status, 403, action + ' sans origine');
+    assert.equal((await envoyer(admin, action, corps, { ...headers, Origin: 'https://autre.invalid', 'X-CSRF': csrf })).status, 403,
+      action + ' d’une autre origine');
+    assert.equal((await envoyer(admin, action, corps, { ...headers, Origin: admin })).status, 403, action + ' sans CSRF');
+    assert.equal((await envoyer(admin, action, corps, { ...headers, Origin: admin, 'X-CSRF': 'f'.repeat(64) })).status, 403,
+      action + ' avec un faux CSRF');
+  }
   assert.equal((await envoyer(admin, 'ouvrir', { lecteur, imprimante, order_id: 4 })).status, 400);
   assert.equal((await envoyer(admin, 'fermer', { lecteur, imprimante })).status, 400);
   const debut = await envoyer(admin, 'ouvrir', { lecteur, imprimante });
