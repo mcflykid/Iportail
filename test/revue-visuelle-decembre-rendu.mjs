@@ -1,5 +1,5 @@
 // Recette de la revue visuelle du 8 décembre 2026, sur une disposition fictive dense (sept pages privées).
-// PLAYWRIGHT_MODULE=/chemin/vers/playwright/index.mjs [CAPTURES=/dossier] node test/revue-visuelle-decembre-rendu.mjs
+// PLAYWRIGHT_MODULE=/chemin/vers/playwright/index.mjs [MOTEUR=webkit] [CAPTURES=/dossier] node test/revue-visuelle-decembre-rendu.mjs
 // Contrôles : chaque page de tablette debout tient sans défiler ; sur téléphone, un bandeau de verre passe sous l’heure
 // quand la page défile ; sur bureau, aucun libellé d’icône ne déborde et le titre des disques reste
 // stable ; les menus contextuels se posent à côté de l’élément, avec « ‹ Retour » ; « Annuler » et Échap quittent la modification ;
@@ -68,7 +68,9 @@ const application = creerApplication({ role: 'tout', dossierDonnees: dossier, en
 application.admin.listen(0, '127.0.0.1');
 await once(application.admin, 'listening');
 const origine = `http://127.0.0.1:${application.admin.address().port}`;
-const navigateur = await playwright.chromium.launch({ executablePath: process.env.CHROMIUM_BIN });
+// MOTEUR=webkit rejoue la recette dans WebKit (Safari sur iPad) ; par défaut, Chromium.
+const webkit = process.env.MOTEUR === 'webkit';
+const navigateur = await (webkit ? playwright.webkit.launch() : playwright.chromium.launch({ executablePath: process.env.CHROMIUM_BIN }));
 
 async function ouvrir({ width, height, theme, mobile = false }) {
   const contexte = await navigateur.newContext({ viewport: { width, height }, colorScheme: theme, hasTouch: width < 1100, isMobile: mobile,
