@@ -58,7 +58,14 @@ test('la visionneuse Agora et sa copie vérifiée exigent une session réelle et
   assert.doesNotMatch(accueil.headers.get('Content-Security-Policy'), /agora|sd-rtn|rtnsvc|rtesvc/);
   const vue = await fetch(admin + route + chemins[0], { headers });
   assert.equal(vue.status, 200);
-  assert.match(vue.headers.get('Content-Security-Policy'), /connect-src 'self' https:\/\/\*\.agora\.io/);
+  // Directive exacte : les passerelles Agora annoncent leur port (4710 relevé sur une instance réelle, #875).
+  // Seuls les sous-domaines « edge » en wss reçoivent un port quelconque ; le reste garde le port 443.
+  const connexions = vue.headers.get('Content-Security-Policy').split(';').map(d => d.trim())
+    .find(d => d.startsWith('connect-src '));
+  assert.equal(connexions, "connect-src 'self' https://*.agora.io wss://*.agora.io https://*.sd-rtn.com "
+    + 'wss://*.sd-rtn.com https://*.rtnsvc.com wss://*.rtnsvc.com https://*.rtesvc.com wss://*.rtesvc.com '
+    + 'wss://*.edge.agora.io:* wss://*.edge.sd-rtn.com:*');
+  assert.doesNotMatch(connexions, / (wss?:|https?:|\*)( |$)/);
   assert.match(vue.headers.get('Content-Security-Policy'), /frame-ancestors 'self'/);
   assert.doesNotMatch(vue.headers.get('Content-Security-Policy'), /unsafe-|https:;/);
   assert.equal(vue.headers.get('Cache-Control'), 'private, no-store');
