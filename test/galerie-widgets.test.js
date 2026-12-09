@@ -41,3 +41,8 @@ test('les noms de conteneurs prennent une majuscule sans toucher aux graphies co
   assert.equal(nomGroupe('qbittorrent'), 'qBittorrent');
   assert.equal(nomGroupe('constructor'), 'Constructor', 'un nom hérité de Object ne sert pas de libellé');
 });
+
+test('un nom d’icône sans extension est comparé en entier, sans perdre sa dernière lettre', () => {
+  assert.equal(iconeGalerie('x', 'qbittorrent', 'x', { fichiers: ['qbittorrent'] }), '/assets/icons/qbittorrent');
+  assert.notEqual(iconeGalerie('x', 'fooba', 'fooba', { fichiers: ['foobar'] }), '/assets/icons/foobar');
+});
