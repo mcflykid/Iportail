@@ -2180,7 +2180,7 @@ async def application():
         app.on_cleanup.append(fermer_coffre_fiches)
     commandes_actives = os.environ.get("ATELIER3D_COMMANDES") == "1"
     journal = JournalCommandes(dossier_prive)
-    camera = suivi.camera = CameraAgora(journal)
+    camera = suivi.camera = CameraAgora(journal, journal_mqtt)
 
     def reference_admise(reference):
         return isinstance(reference, str) and re.fullmatch(r"[a-f0-9]{32}", reference)

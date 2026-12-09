@@ -13,6 +13,9 @@ DUREE_PRESENCE = 50
 DUREE_MAX = 180
 DELAI_ARRET = 20
 DELAI_OUVERTURE = 10
+DELAI_CLOUD = 12
+# Sans étape MQTT de démarrage dans ce délai, l’imprimante est signalée muette au journal (#892).
+DELAI_MUETTE = 15
 LIMITES = {
     "appid": r"[a-fA-F0-9]{32}",
     "channel": r"[-A-Za-z0-9_.]{1,64}",
@@ -25,6 +28,11 @@ LIMITES = {
 def code_cloud(reponse):
     code = reponse.get("code") if isinstance(reponse, dict) else None
     return code if type(code) is int else None
+
+
+def depuis(debut):
+    """Millisecondes écoulées depuis la demande : seule mesure, avec des codes fixes, envoyée au journal."""
+    return max(0, round((time.monotonic() - debut) * 1000))
 
 
 def identifiant_agora(valeur):
@@ -116,11 +124,16 @@ class Lecture:
     evenement_arret: dict | None = None
     msgid: str | None = field(default=None, repr=False)
     vues: set = field(default_factory=set)
+    debut: float = 0.0
+    autre_signalee: bool = False
 
 
 class CameraAgora:
-    def __init__(self, journal):
+    def __init__(self, journal, signaler=lambda code: None):
         self.journal = journal
+        # Journal technique du conteneur : codes fixes du catalogue, suivis au plus d’une durée en millisecondes.
+        self.signaler = signaler
+        self.guet = None
         self.verrou = asyncio.Lock()
         self.lecture = None
         self.minuterie = None
@@ -137,8 +150,26 @@ class CameraAgora:
                 or rapport.get("type") != "video" or rapport.get("action") != "startCapture"):
             return
         etape = ETAPES_MQTT.get(rapport.get("state")) if isinstance(rapport.get("state"), str) else None
-        if etape and str(rapport.get("msgid")) == lecture.msgid:
+        if not etape:
+            return
+        if str(rapport.get("msgid")) != lecture.msgid:
+            # L’imprimante parle, mais pas de cette demande : à distinguer d’une imprimante muette (#892).
+            if not lecture.autre_signalee:
+                lecture.autre_signalee = True
+                self.signaler("camera_etape_autre_demande")
+            return
+        if etape not in lecture.vues:
             lecture.vues.add(etape)
+            self.signaler(f"camera_etape_{etape}:{depuis(lecture.debut)}")
+
+    def _guetter(self, lecture):
+        async def guetter():
+            await asyncio.sleep(DELAI_MUETTE)
+            if self.lecture is lecture and not lecture.arret and not lecture.vues:
+                self.signaler("camera_imprimante_muette")
+        if self.guet is not None:
+            self.guet.cancel()
+        self.guet = asyncio.create_task(guetter())
 
     async def diagnostic(self, session, lecteur):
         """(état, étapes) du lecteur demandé, lus sous le verrou ; les étapes restent après la fermeture."""
@@ -199,14 +230,19 @@ class CameraAgora:
             self.derniere_ouverture = maintenant
             self._planifier(lecture, bail)
             reponse = None
+            lecture.debut = time.monotonic()
+            self.signaler("camera_demande_envoyee")
             try:
-                async with asyncio.timeout(12):
+                async with asyncio.timeout(DELAI_CLOUD):
                     reponse = await envoyer("ouvrir")
+            except TimeoutError:
+                self.signaler("camera_cloud_muet")
             except Exception:
-                pass
+                self.signaler("camera_demande_impossible")
             code = code_cloud(reponse)
             if code is not None and code != 1:
                 # Un refus explicite n’a pas activé la caméra.
+                self.signaler(f"camera_demande_refusee:{depuis(lecture.debut)}")
                 self.minuterie.cancel()
                 self.minuterie = self.lecture = None
                 await self._terminer(evenement, "rejetee")
@@ -215,9 +251,16 @@ class CameraAgora:
             lecture.msgid = identifiant_demande(reponse)
             await self._terminer(evenement, "acceptee" if parametres else "incertaine")
             if not parametres:
+                if reponse is not None:
+                    self.signaler(f"camera_reponse_inexploitable:{depuis(lecture.debut)}")
                 # Anycubic peut avoir démarré la vidéo avant une réponse perdue ou illisible.
                 await self._fermer(lecture)
                 return "indisponible", self._echec(cle, reponse, lecture.vues)
+            self.signaler(f"camera_session_recue:{depuis(lecture.debut)}")
+            if parametres["printer_uid"] is None:
+                # Le lecteur retient alors la première vidéo publiée sur le canal, comme le client amont.
+                self.signaler("camera_uid_imprimante_absent")
+            self._guetter(lecture)
             self.dernier = (cle, True, True, lecture.vues)
             parametres["duree_s"] = max(1, math.ceil(lecture.expire - time.monotonic()))
             return "ouverte", parametres
@@ -267,8 +310,11 @@ class CameraAgora:
             return False
         if self.minuterie is not None and self.minuterie is not asyncio.current_task():
             self.minuterie.cancel()
-        self.minuterie = None
+        if self.guet is not None:
+            self.guet.cancel()
+        self.minuterie = self.guet = None
         self.lecture = None
+        self.signaler("camera_fermeture_confirmee" if confirme else "camera_fermeture_incertaine")
         await self._terminer(lecture.evenement_arret, "acceptee" if confirme else "incertaine")
         return confirme
 

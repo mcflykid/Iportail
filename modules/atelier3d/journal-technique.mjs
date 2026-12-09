@@ -34,12 +34,37 @@ const EVENEMENTS = Object.freeze({
   camera_ouverture_impossible: '[AVERTISSEMENT] Session vidéo de l’imprimante impossible à ouvrir.',
   camera_interrompue: '[AVERTISSEMENT] Vidéo de l’imprimante interrompue.',
   camera_indisponible: '[AVERTISSEMENT] Lecteur vidéo de la caméra non chargé dans le navigateur.',
+  // Ouverture pas à pas (#892). Le lecteur Python peut ajouter une durée en millisecondes, rien d’autre.
+  camera_demande_envoyee: '[INFO] Caméra : demande d’ouverture envoyée au Cloud Anycubic.',
+  camera_session_recue: '[INFO] Caméra : accès vidéo reçus du Cloud.',
+  camera_uid_imprimante_absent: '[INFO] Caméra : le Cloud n’a pas donné le numéro vidéo de l’imprimante ; la première vidéo du canal sera affichée.',
+  camera_demande_refusee: '[AVERTISSEMENT] Caméra : le Cloud a refusé la demande d’ouverture.',
+  camera_reponse_inexploitable: '[AVERTISSEMENT] Caméra : réponse du Cloud sans accès vidéo exploitables.',
+  camera_cloud_muet: '[AVERTISSEMENT] Caméra : aucune réponse du Cloud à la demande d’ouverture dans le délai.',
+  camera_demande_impossible: '[AVERTISSEMENT] Caméra : demande d’ouverture non envoyée (connexion au Cloud ou limite de requêtes).',
+  camera_etape_acquittee: '[INFO] Caméra : demande acquittée par l’imprimante.',
+  camera_etape_initialisee: '[INFO] Caméra : vidéo initialisée par l’imprimante.',
+  camera_etape_canal_rejoint: '[INFO] Caméra : l’imprimante a rejoint le canal vidéo.',
+  camera_etape_envoi_demarre: '[INFO] Caméra : l’imprimante envoie la vidéo.',
+  camera_etape_envoi_arrete: '[INFO] Caméra : l’imprimante a arrêté l’envoi de la vidéo.',
+  camera_etape_initialisation_echouee: '[AVERTISSEMENT] Caméra : l’imprimante n’a pas pu préparer la vidéo.',
+  camera_etape_capture_echouee: '[AVERTISSEMENT] Caméra : la capture vidéo a échoué côté imprimante.',
+  camera_etape_autre_demande: '[AVERTISSEMENT] Caméra : étape vidéo reçue de l’imprimante pour une autre demande que celle en cours.',
+  camera_imprimante_muette: '[AVERTISSEMENT] Caméra : aucune étape de démarrage reçue de l’imprimante par MQTT 15 s après la demande.',
+  camera_fermeture_confirmee: '[INFO] Caméra : arrêt de la vidéo confirmé par le Cloud.',
+  camera_fermeture_incertaine: '[AVERTISSEMENT] Caméra : arrêt de la vidéo non confirmé par le Cloud.',
 });
+// Chaque ouverture est déjà limitée à une toutes les 10 s par le lecteur : ses étapes ne sont pas regroupées sur 5 min.
+const INTERVALLE_CAMERA = 5_000;
 
 export function creerJournalAtelier(journal, { detail = false, publier, horloge = () => performance.now() } = {}) {
   const derniereEmission = new Map();
   let connexion = 'initiale';
-  function noter(code) {
+  function noter(entree) {
+    // Seule une durée en millisecondes (6 chiffres au plus) peut suivre un code de caméra.
+    const mesure = /^(camera_[a-z_]+):([0-9]{1,6})$/.exec(entree);
+    let code = mesure ? mesure[1] : entree;
+    const duree = mesure?.[2];
     if (!Object.hasOwn(EVENEMENTS, code) || code === 'mqtt_connexion_retablie') return;
     if (code === 'mqtt_connecte') {
       if (connexion === 'en_ligne') return;
@@ -48,10 +73,10 @@ export function creerJournalAtelier(journal, { detail = false, publier, horloge 
     } else if (code.startsWith('mqtt_tls_') || code === 'mqtt_connexion_indisponible' || code === 'mqtt_broker_refuse') {
       connexion = 'en_panne';
     }
-    const message = EVENEMENTS[code];
+    const message = EVENEMENTS[code] + (duree === undefined ? '' : ` (${(Number(duree) / 1000).toFixed(1)} s après la demande)`);
     if (!detail && message.startsWith('[DETAIL]')) return;
     const instant = horloge();
-    if (instant - (derniereEmission.get(code) ?? -Infinity) < INTERVALLE) return;
+    if (instant - (derniereEmission.get(code) ?? -Infinity) < (code.startsWith('camera_') ? INTERVALLE_CAMERA : INTERVALLE)) return;
     derniereEmission.set(code, instant);
     if (publier) {
       const finNiveau = message.indexOf(']');
