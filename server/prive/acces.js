@@ -58,7 +58,8 @@ export const ACCES = Object.freeze({
     { ...parametre('prix-hp', 'Prix du kWh en heures pleines (€)', 'ENEDIS_PRIX_HP'), facultatif: true },
     { ...parametre('abonnement', 'Abonnement mensuel (€)', 'ENEDIS_ABONNEMENT'), facultatif: true },
     { ...parametre('creuses', 'Heures creuses (ex. 22:00-06:00)', 'ENEDIS_HEURES_CREUSES'), facultatif: true }],
-  playstation: [secret('cle', 'Jeton NPSSO', 'PSN_NPSSO')],
+  // Procédure de PSNAWP : le jeton se lit sur le point NPSSO de Sony, dans le navigateur déjà connecté au compte.
+  playstation: [{ ...secret('cle', 'Jeton NPSSO', 'PSN_NPSSO'), aide: '1. Connectez-vous sur playstation.com. 2. Dans le même navigateur, ouvrez ca.account.sony.com/api/v1/ssocookie. 3. Copiez la valeur de « npsso » (64 caractères) et collez-la ici. Le jeton expire au bout d’environ deux mois : recommencez alors.' }],
   xbox: [parametre('client', 'Identifiant de l’application Xbox', 'XBOX_CLIENT_ID'),
     { ...secret('liaison', 'Jeton de liaison Xbox (avancé, facultatif)', CLE_LIAISON_XBOX),
       facultatif: true, longueurMax: LIMITE_JETON_LIAISON_XBOX }],
