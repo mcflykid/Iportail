@@ -4,6 +4,7 @@ import { el, svg } from './dom.js';
 // et un appui affiche la phrase complète quelques secondes (#876).
 const MENTION_PRIVE = 'Privé uniquement : visible seulement une fois connecté';
 export function verrouPrive() {
+  if (!document.querySelector('link[href="/app/verrou-prive.css"]')) document.head.append(el('link', { rel: 'stylesheet', href: '/app/verrou-prive.css' }));
   const bulle = el('span', { classe: 'widget-verrou-bulle', role: 'status', hidden: true, texte: MENTION_PRIVE });
   let minuteur;
   const verrou = el('button', { type: 'button', classe: 'widget-verrou-prive', 'aria-label': MENTION_PRIVE, title: MENTION_PRIVE,
