@@ -40,6 +40,8 @@ body.reduire-animations.maison-ouverte #ecran { transition: none; }
 }
 .maison-camera .carte.camera .camera-apercu { opacity: 1; filter: var(--media-flou-apercu); }
 .maison-camera .camera > header { z-index: 2; color: var(--media-texte); }
+/* Le nom d’une caméra ou d’une pièce reste entier : il passe à la ligne au lieu d’être tronqué. */
+.maison-camera .camera > header h3 > span { overflow: visible; white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 .maison-camera .camera-voile { z-index: 1; padding: 2.5rem .75rem .75rem; }
 .maison-camera .camera:not(.maison-camera-imprimante) .camera-voile small {
   padding: 6px 12px; border-radius: var(--rayon-pilule); background: var(--voile-texte); color: var(--media-texte); font-size: 13px; opacity: 1;
