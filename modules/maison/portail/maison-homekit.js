@@ -1,7 +1,7 @@
 // Feuille « Apple Maison » : présenter une caméra à l'app Maison d'Apple (HomeKit).
 // Le code d'ajout n'est montré qu'après le mot de passe, pendant la fenêtre d'appairage, puis effacé.
 import { el, svg } from '/app/dom.js';
-import { api } from '/app/connexion.js';
+import { api, exigerMotDePasse, masquerSiConfirme } from '/app/connexion.js';
 import { ouvrirFeuilleMaison } from './maison-feuille.js';
 
 const heure = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -39,8 +39,8 @@ function vueCamera(camera, appliquer) {
   const demande = el('p', { id: `homekit-demande-${camera.id}`, classe: 'maison-feuille-note' });
   const valider = el('button', { type: 'submit', classe: 'maison-enregistrer' });
   const annuler = el('button', { type: 'button', classe: 'maison-action', texte: 'Annuler' });
-  const formulaire = el('form', { classe: 'maison-feuille-groupe maison-homekit-confirmation', hidden: true },
-    el('label', { classe: 'maison-feuille-ligne', for: motDePasse.id }, el('span', { texte: 'Mot de passe' }), motDePasse),
+  const ligneMotDePasse = el('label', { classe: 'maison-feuille-ligne', for: motDePasse.id }, el('span', { texte: 'Mot de passe' }), motDePasse);
+  const formulaire = el('form', { classe: 'maison-feuille-groupe maison-homekit-confirmation', hidden: true }, ligneMotDePasse,
     demande, el('div', { classe: 'maison-feuille-actions' }, annuler, valider));
   const ajouter = el('button', { type: 'button', classe: 'maison-action', texte: 'Ajouter à Apple Maison…', hidden: !camera.active });
   const retirer = el('button', { type: 'button', classe: 'maison-action maison-supprimer', texte: 'Retirer de tous les appareils Apple…',
@@ -58,14 +58,17 @@ function vueCamera(camera, appliquer) {
     const ajout = nouvelle === 'appairer';
     demande.textContent = ajout
       ? 'Confirmez votre mot de passe pour afficher le code d’ajout, valable 10 minutes.'
-      : 'Confirmez votre mot de passe. La caméra disparaîtra de l’app Maison sur tous les appareils et devra être ajoutée à nouveau.';
+      : 'La caméra disparaîtra de l’app Maison sur tous les appareils et devra être ajoutée à nouveau.';
     valider.textContent = ajout ? 'Afficher le code' : 'Retirer';
     valider.classList.toggle('maison-homekit-danger', !ajout);
     formulaire.hidden = false;
     formulaire.dataset.retour = bouton === retirer ? 'retirer' : 'ajouter';
     motDePasse.value = '';
     message.textContent = '';
+    exigerMotDePasse(motDePasse, ligneMotDePasse);
     motDePasse.focus();
+    // Retrait : pas de mot de passe dans les 15 minutes qui suivent une saisie (#869) ; le code d’ajout l’exige toujours.
+    if (!ajout) void masquerSiConfirme(motDePasse, ligneMotDePasse).then((masque) => { if (masque && action === 'revoquer') valider.focus(); });
   }
   function fermerDemande() {
     formulaire.hidden = true;
@@ -86,7 +89,8 @@ function vueCamera(camera, appliquer) {
     valider.disabled = motDePasse.disabled = false;
     motDePasse.value = '';
     if (!r.ok) {
-      message.textContent = r.statut === 400 ? 'Mot de passe incorrect.' : r.statut === 429 ? 'Trop d’essais. Réessayez dans quelques minutes.'
+      const redemande = r.donnees?.motDePasseRequis === true && exigerMotDePasse(motDePasse, ligneMotDePasse);
+      message.textContent = redemande ? 'Les 15 minutes sont écoulées : saisissez votre mot de passe.' : r.statut === 400 ? 'Mot de passe incorrect.' : r.statut === 429 ? 'Trop d’essais. Réessayez dans quelques minutes.'
         : 'Apple Maison ne répond pas. Réessayez.';
       motDePasse.focus();
       return;

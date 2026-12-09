@@ -61,6 +61,24 @@ export async function api(chemin, { method = 'GET', corps, signal, entetes: autr
 
 export async function etat() { const r = await api('etat', { signal: AbortSignal.timeout(8000) }); return r.ok ? r.donnees : null; }
 
+// #869 : après une saisie réussie du mot de passe administrateur, le serveur ne le redemande pas pendant 15 minutes dans la
+// même session. Le champ reste affiché par défaut ; il n’est masqué que si le serveur annonce une fenêtre encore ouverte.
+export async function masquerSiConfirme(champ, bloc = champ) {
+  if (!champ) return false;
+  const e = await etat();
+  if (!(e?.confirmationRestanteMs > 10_000) || champ.value || !champ.isConnected) return false;
+  bloc.hidden = true;
+  champ.required = false;
+  return true;
+}
+// Le serveur redemande le mot de passe (fenêtre écoulée entre-temps) : le champ masqué réapparaît. Vrai s'il était masqué.
+export function exigerMotDePasse(champ, bloc = champ, requis = true) {
+  if (!champ || !bloc.hidden) return false;
+  bloc.hidden = false;
+  champ.required = requis;
+  return true;
+}
+
 // Feuille commune ouverte depuis la carte de compte des Réglages ou de la Boutique.
 export function demanderConnexion({ exige2fa = true, utilisateur = false } = {}) {
   return new Promise((resolve) => {

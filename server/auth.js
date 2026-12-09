@@ -15,6 +15,9 @@ const MOT_DE_PASSE_MIN = 12;
 // Session longue, voulue par le propriétaire : connecté pendant 7 jours, puis le code à 6 chiffres est redemandé pour les pages privées.
 // Pas de coupure d'inactivité : seule cette durée totale compte.
 const DUREE_MAX_MS = 7 * 24 * 3600 * 1000;
+// Après une saisie réussie du mot de passe administrateur, les confirmations ordinaires de la même session ne le
+// redemandent pas pendant cette durée (#869). Fenêtre en mémoire seulement : un redémarrage la ferme.
+export const DUREE_CONFIRMATION_MS = 15 * 60 * 1000;
 const PAS_TOTP = 30;
 const ALPHABET32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -90,6 +93,8 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
   // Chaque session porte aussi un identifiant public aléatoire (jamais dérivé du jeton) et une description minimale de
   // l'appareil, pour la liste des sessions actives : type d'appareil, navigateur, provenance et adresse abrégée.
   const sessions = new Map();
+  // Fin de la fenêtre de confirmation de chaque session (empreinte du jeton → instant), jamais enregistrée sur disque.
+  const confirmations = new Map();
   const empreinteJeton = (jeton) => createHash('sha256').update(String(jeton)).digest('hex');
   const nouvelId = () => randomBytes(12).toString('base64url');
   const sauverSessions = () => {
@@ -175,7 +180,11 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
   if (!complet()) nouveauCode();
   else if (codeDansFichier) retirerFichierCode();
 
-  const purger = () => { const t = Date.now(); for (const [k, s] of sessions) if (t > s.expire) sessions.delete(k); };
+  const purger = () => {
+    const t = Date.now();
+    for (const [k, s] of sessions) if (t > s.expire) sessions.delete(k);
+    for (const [k, fin] of confirmations) if (t >= fin || !sessions.has(k)) confirmations.delete(k);
+  };
   const parId = (id) => [...sessions].find(([, s]) => s.id === id);
   const codeValide = (c) => {
     if (!codeInstallation) return false;
@@ -271,7 +280,7 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
       const sel = randomBytes(16).toString('hex');
       const hash = await hacher(nouveau, sel);
       sauver({ ...compte, algo: 'scrypt', N: PARAMS.N, r: PARAMS.r, p: PARAMS.p, longueur: PARAMS.longueur, sel, hash });
-      sessions.clear(); sauverSessions();
+      sessions.clear(); confirmations.clear(); sauverSessions();
       journal('[admin] Mot de passe changé, toutes les sessions fermées.');
       return { ok: true };
     },
@@ -293,7 +302,8 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
     },
 
     // contexte : description de la connexion (decrireConnexion) ; seuls des libellés courts et l'adresse abrégée sont gardés.
-    creerSession(contexte = {}) {
+    // motDePasseSaisi : connexion avec le mot de passe ; ouvre la fenêtre de confirmation de la nouvelle session.
+    creerSession(contexte = {}, { motDePasseSaisi = false } = {}) {
       purger();
       const jeton = randomBytes(32).toString('base64url');
       const t = Date.now();
@@ -302,6 +312,7 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
         ...descriptionAppareil({ ...contexte, ip: adresseAbregee(contexte.ip) }) });
       // Une session non enregistrée vit en mémoire seulement : un redémarrage la perdrait sans autre trace.
       if (!sauverSessions()) journal('[admin] ⚠ Session non enregistrée sur disque : elle sera perdue au redémarrage. Vérifiez le dossier secrets.');
+      if (motDePasseSaisi) confirmations.set(empreinteJeton(jeton), t + DUREE_CONFIRMATION_MS);
       return { jeton, csrf, maxAgeS: DUREE_MAX_MS / 1000 };
     },
     // passif : lecture automatique du navigateur (relevés) ; elle ne date PAS la dernière activité, seule une action du propriétaire le fait.
@@ -339,14 +350,14 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
       const trouvee = typeof id === 'string' && parId(id);
       if (!trouvee) return null;
       // Comme pour la déconnexion, la session est retirée de la mémoire même si l'écriture échoue : elle ne sert plus.
-      sessions.delete(trouvee[0]);
+      sessions.delete(trouvee[0]); confirmations.delete(trouvee[0]);
       return { id, appareil: trouvee[1].appareil, navigateur: trouvee[1].navigateur, enregistree: sauverSessions() };
     },
     // Ferme toutes les sessions sauf celle dont l'identifiant est donné. Renvoie les identifiants fermés.
     revoquerAutresSessions(idConserve) {
       purger();
       const fermees = [];
-      for (const [k, s] of sessions) if (s.id !== idConserve) { sessions.delete(k); fermees.push(s.id); }
+      for (const [k, s] of sessions) if (s.id !== idConserve) { sessions.delete(k); confirmations.delete(k); fermees.push(s.id); }
       return { fermees, enregistree: !fermees.length || sauverSessions() };
     },
     modifierVerrouSession(jeton, verrouillee) {
@@ -356,11 +367,35 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
       const avant = session.verrouillee;
       if (avant === verrouillee) return 200;
       session.verrouillee = verrouillee;
+      if (verrouillee) confirmations.delete(empreinteJeton(jeton));
       if (sauverSessions()) return 200;
       session.verrouillee = avant;
       return 503;
     },
-    fermer(jeton) { sessions.delete(empreinteJeton(jeton)); sauverSessions(); },
+    fermer(jeton) { sessions.delete(empreinteJeton(jeton)); confirmations.delete(empreinteJeton(jeton)); sauverSessions(); },
+    // Fenêtre de confirmation (#869) : temps restant pour une session réelle, déverrouillée et valide ; 0 sinon.
+    // Seul le jeton d’une vraie session y donne accès : aucun réglage local ni mode d’essai.
+    confirmationRestante(jeton) {
+      purger();
+      const cle = empreinteJeton(jeton);
+      const session = typeof jeton === 'string' && sessions.get(cle);
+      if (!session || session.verrouillee) return 0;
+      return Math.max(0, (confirmations.get(cle) ?? 0) - Date.now());
+    },
+    // Confirmation d’une action sensible : sans mot de passe dans la fenêtre (sauf fenetre: false, actions graves), sinon
+    // vérification du mot de passe, dont la réussite ouvre la fenêtre. calculer : file des calculs coûteux du serveur.
+    async confirmer(jeton, motDePasse, { fenetre = true, calculer = (travail) => travail() } = {}) {
+      if (fenetre && jeton && this.confirmationRestante(jeton) > 0) return true;
+      const ok = await calculer(() => this.verifierMotDePasse(motDePasse));
+      if (ok && jeton) this.ouvrirConfirmation(jeton);
+      return ok;
+    },
+    // Ouverte après une saisie réussie du mot de passe ; elle ne se prolonge que par une nouvelle saisie.
+    ouvrirConfirmation(jeton) {
+      const cle = empreinteJeton(jeton);
+      const session = typeof jeton === 'string' && sessions.get(cle);
+      if (session && !session.verrouillee) confirmations.set(cle, Date.now() + DUREE_CONFIRMATION_MS);
+    },
   };
 }
 
