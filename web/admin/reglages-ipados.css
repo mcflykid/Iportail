@@ -82,3 +82,9 @@ body:is(.transparence-reduite, .contraste) .ios-surface .ios-fenetre .ios-liste-
 .coffre-blocs { display: grid; gap: 18px; align-items: start; }
 .ios-fenetre .coffre-blocs > .ios-groupe { margin: 0; }
 @container detail (min-width: 760px) { .coffre-blocs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Mentions légales et Crédits (#838) : même barre transparente, même titre et mêmes marges que les autres rubriques. */
+.ios-detail-informations .informations-barre { border-bottom: 0; background: transparent; }
+.ios-detail-informations .informations-titre-barre { font-size: calc(17px * var(--echelle-titres, .92) * var(--echelle-texte, 1)); }
+.ios-detail-informations .informations-defilement { padding: 8px clamp(15px, 3%, 20px) 40px; }
+.ios-detail-informations .informations-defilement > * { max-width: 840px; }

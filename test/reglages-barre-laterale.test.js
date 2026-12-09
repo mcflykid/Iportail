@@ -129,3 +129,7 @@ const lireAdmin = (chemin) => readFileSync(new URL(`../web/admin/${chemin}`, imp
 test('Compte et sécurité montre un indicateur pendant sa vérification (#838)', () => {
   assert.match(lireAdmin('reglages-securite.js'), /indicateur-chargement', role: 'status', texte: 'Vérification en cours…'/);
 });
+
+test('Crédits et Mentions légales gardent la barre des autres rubriques (#838)', () => {
+  assert.match(lireAdmin('reglages-ipados.css'), /\.ios-detail-informations \.informations-barre \{ border-bottom: 0; background: transparent; \}/);
+});
