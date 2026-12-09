@@ -126,8 +126,9 @@ test('chaque app porte la barre d’app commune', { skip: !chromium }, async (t)
       assert.deepEqual(m.fautesLong, [], `${ou} : titre long sans chevauchement`);
       assert.ok(m.app, `${ou} : barre d’app commune`);
       // Sur téléphone, le Calendrier peut passer sa recherche sous la barre.
-      // Variante segmentée : 56 px au moins ; elle grandit pour garder des cibles de 44 px à l’écran quand la fenêtre est réduite.
-      if (SEGMENTEES.has(id)) assert.ok(m.hauteur >= 56 && (width < 600 || m.hauteur <= 72), `${ou} : barre de 56 px au moins ${JSON.stringify(m)}`);
+      // Variante segmentée : 56 px au moins ; elle grandit pour garder des cibles de 44 px à l’écran quand la fenêtre est réduite,
+      // sans dépasser la cible tactile réelle + 14 px (72 px à l’échelle 1).
+      if (SEGMENTEES.has(id)) assert.ok(m.hauteur >= 56 && (width < 600 || m.hauteur <= Math.max(72, Math.ceil(m.cibleTactile) + 14)), `${ou} : barre de 56 px au moins ${JSON.stringify(m)}`);
       // 56 px, ou plus quand la page est réduite : la barre contient des cibles de 44 points à l’écran.
       else assert.ok(Math.abs(m.hauteur - Math.max(56, m.cibleTactile + 8)) <= 1, `${ou} : barre de 56 px (ou la cible tactile + 8) ${JSON.stringify(m)}`);
       if (!SEGMENTEES.has(id)) {
