@@ -72,6 +72,23 @@ async function verifierLegendeCentree(page, contexte) {
   assert.ok(ecart <= 3, `${contexte} : la légende est décalée de ${Math.round(ecart)} px par rapport au sélecteur de taille`);
 }
 
+// 2 et 6. En grande feuille, la liste de gauche et la colonne de droite occupent toute la hauteur : pas de vide mort sous
+// « Ajouter le widget », et la liste ne défile que si elle déborde vraiment.
+async function verifierHauteurs(page, contexte) {
+  const m = await page.evaluate(() => {
+    const haut = (s) => document.querySelector(s).getBoundingClientRect();
+    const feuille = document.querySelector('#panneau'), liste = document.querySelector('#panneau .galerie-liste-laterale');
+    const style = getComputedStyle(feuille);
+    const fond = feuille.getBoundingClientRect().bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth);
+    return { vide: fond - haut('#panneau .galerie-deposer').bottom, videListe: fond - liste.getBoundingClientRect().bottom,
+      defile: liste.scrollHeight > liste.clientHeight + 1, feuille: feuille.getBoundingClientRect().height, fenetre: innerHeight,
+      voisinage: fond - haut('#panneau .galerie-detail').bottom };
+  });
+  // @@vide@@
+  assert.ok(m.videListe <= 8, `${contexte} : la liste s'arrête ${Math.round(m.videListe)} px avant le bas de la feuille`);
+  assert.ok(!m.defile || m.videListe <= 8, `${contexte} : la liste défile alors qu'il reste de la place`);
+}
+
 const dossier = await mkdtemp(join(tmpdir(), 'galerie-876-'));
 let app;
 try {
@@ -105,6 +122,7 @@ try {
         await verifierApercuActualites(page, contexte);
         await verifierLegende(page, contexte);
         await verifierLegendeCentree(page, contexte);
+        if (largeur >= 761) await verifierHauteurs(page, contexte);
         console.log(`ok ${contexte}`);
       } finally { await ctx.close(); }
     }

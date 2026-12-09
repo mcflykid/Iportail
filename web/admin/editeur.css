@@ -703,7 +703,11 @@ body.transparence-reduite #panneau[data-grande]::backdrop { backdrop-filter: non
 @media (min-width: 761px) {
   /* Grand écran : liste d'apps à gauche, détail du widget à droite. */
   .galerie-large { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 8px; }
-  #panneau[data-grande] .galerie-liste.galerie-liste-laterale { grid-template-columns: 1fr; gap: 2px; margin-top: 0; max-height: 470px; overflow-y: auto; }
+  /* La grande feuille est une colonne : la zone d'ajout, puis la liste et le détail, prennent toute la hauteur restante (#876). */
+  #panneau[data-grande][open] { display: flex; flex-direction: column; }
+  #panneau[data-grande] > .ajout-zone { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .galerie-large { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  #panneau[data-grande] .galerie-liste.galerie-liste-laterale { grid-template-columns: 1fr; gap: 2px; margin-top: 0; align-content: start; overflow-y: auto; }
   #panneau[data-grande] .galerie-liste-laterale .galerie-ligne { padding: 10px 12px; border-radius: 14px; background: transparent; }
   #panneau[data-grande] .galerie-liste-laterale .galerie-ligne[aria-current="true"] { background: rgb(120 120 135 / .26); }
   #panneau[data-grande] .galerie-liste-laterale .galerie-ligne img.galerie-icone { width: 34px; height: 34px; }
@@ -813,6 +817,5 @@ body.edition #barre .pb-verre::after { content: ''; position: absolute; inset: -
 @media (min-width: 761px) {
   #panneau[data-grande] .galerie-detail .galerie-scene { min-height: 150px; }
   #panneau[data-grande] .galerie-slide { padding: 10px 12px 8px; gap: 2px; }
-  #panneau[data-grande] .galerie-liste.galerie-liste-laterale { max-height: 520px; }
   #panneau[data-grande] .ajout-info:empty { display: none; }
 }
