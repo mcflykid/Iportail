@@ -96,7 +96,7 @@ try {
             await activer(fenetre.locator(bouton));
             await colonnes.waitFor();
             if (rubrique === 'general') {
-              await colonnes.getByText('Inventaire', { exact: true }).waitFor();
+              await colonnes.getByText('Informations', { exact: true }).waitFor();
               const groupesSansTitre = colonnes.locator('.ios-groupe').filter({ hasNot: page.locator('.ios-titre-groupe') });
               assert.equal(await groupesSansTitre.count(), 1, profil + ' · Général · groupe sans titre');
             }
