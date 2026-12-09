@@ -1241,7 +1241,9 @@ test('le flux caméra authentifié fonctionne avec commandes physiques désactiv
     }).listen(process.argv[2]);
   `);
   await writeFile(lanceur, `#!/bin/sh\nexec "${process.execPath}" "${moteur}" "$3"\n`, { mode: 0o700 });
-  const { admin, publique, headers, csrf } = await demarrer(t, { python: lanceur, env: { ATELIER3D_COMMANDES: '0' } });
+  const lignes = [];
+  const { admin, publique, headers, csrf } = await demarrer(t, { python: lanceur, env: { ATELIER3D_COMMANDES: '0' },
+    journal: ligne => lignes.push(String(ligne)) });
   const chemin = route + 'camera/';
   const lecteur = 'a'.repeat(32), imprimante = 'b'.repeat(32);
   const autorise = { ...headers, Origin: admin, 'X-CSRF': csrf };
@@ -1266,6 +1268,20 @@ test('le flux caméra authentifié fonctionne avec commandes physiques désactiv
     etat: 'fermee', diagnostic: [{ id: 'acquittee', etat: 'ok' }] });
   const journal = await fetch(admin + route + 'commandes/journal', { headers }).then(r => r.json());
   assert.deepEqual(journal, { actives: false, journal: [{ action: 'ouvrir-camera', date: 1, resultat: 'acceptee' }] });
+  // #875 : un direct sans image laisse une trace au journal, d’un code fixe, sans rien relayer au lecteur.
+  assert.equal((await envoyer(admin, 'echec', { lecteur, raison: 'injoignable' }, {})).status, 401);
+  assert.equal((await envoyer(admin, 'echec', { lecteur, raison: 'injoignable' }, { ...headers, Origin: admin })).status, 403);
+  for (const corps of [{ lecteur, raison: 'wss://hote-fictif.invalid' }, { lecteur }, { lecteur: 'x', raison: 'injoignable' },
+    { lecteur, raison: 'injoignable', url: 'https://fictif.invalid' }]) {
+    assert.equal((await envoyer(admin, 'echec', corps)).status, 400);
+  }
+  const trace = await envoyer(admin, 'echec', { lecteur, raison: 'injoignable' });
+  assert.equal(trace.status, 200);
+  assert.deepEqual(await trace.json(), { etat: 'notee' });
+  const traces = lignes.filter(l => l.includes('camera_'));
+  assert.equal(traces.length, 1);
+  assert.match(traces[0], /AVERTISSEMENT.*Caméra de l’imprimante injoignable : aucune image dans le délai\..*camera_injoignable/);
+  assert.doesNotMatch(lignes.join('\n'), /fictif\.invalid|a{32}/);
 });
 
 test('le diagnostic est privé, la capture exige la session, l’origine et le CSRF, et seule la forme des rapports traverse', async t => {

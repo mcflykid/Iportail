@@ -19,6 +19,11 @@ const EVENEMENTS = Object.freeze({
   lecteur_indisponible: '[AVERTISSEMENT] Lecteur Cloud indisponible.',
   python_trop_ancien: '[ERREUR] Le lecteur Cloud exige Python 3.11 ou plus récent. Vérifiez ATELIER3D_PYTHON.',
   coffre_materiel_indisponible: '[AVERTISSEMENT] Matériel client indisponible dans le coffre.',
+  camera_injoignable: '[AVERTISSEMENT] Caméra de l’imprimante injoignable : aucune image dans le délai.',
+  camera_sans_image: '[AVERTISSEMENT] Caméra de l’imprimante connectée, mais aucune image reçue.',
+  camera_ouverture_impossible: '[AVERTISSEMENT] Session vidéo de l’imprimante impossible à ouvrir.',
+  camera_interrompue: '[AVERTISSEMENT] Vidéo de l’imprimante interrompue.',
+  camera_indisponible: '[AVERTISSEMENT] Lecteur vidéo de la caméra non chargé dans le navigateur.',
 });
 
 export function creerJournalAtelier(journal, { detail = false, publier, horloge = () => performance.now() } = {}) {

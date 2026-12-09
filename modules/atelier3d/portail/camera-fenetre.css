@@ -1,0 +1,57 @@
+/* Caméra de l’imprimante dans le lecteur plein écran commun de Maison (#875) : la vidéo remplit la scène noire,
+   l’état de connexion et la reprise flottent au-dessus, la barre du lecteur reste en bas. */
+.camera-direct .atelier3d-camera-ecran {
+  grid-area: 1 / 1;
+  place-self: stretch;
+  min-block-size: 0;
+  overflow: hidden;
+  background: #000;
+  color-scheme: dark;
+}
+.camera-direct .atelier3d-camera-ecran iframe {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  aspect-ratio: 16 / 9;
+  max-block-size: calc(100dvh - 40px);
+  border: 0;
+  background: #000;
+  color-scheme: dark;
+}
+.camera-direct:is(.fenetre-plein-ecran, .fenetre-placee) .atelier3d-camera-ecran iframe { aspect-ratio: auto; max-block-size: none; }
+.camera-direct-scene:fullscreen .atelier3d-camera-ecran iframe { aspect-ratio: auto; max-block-size: none; }
+.atelier3d-camera-panneau {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: center;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: .5rem;
+  max-inline-size: calc(100% - 24px);
+  margin-block-start: 12px;
+  padding: .5rem .85rem;
+  border-radius: 14px;
+  background: #252525e6;
+  color: #fff;
+  color-scheme: dark;
+  text-align: center;
+}
+.atelier3d-camera-panneau:not(:has(:is([role="status"]:not(:empty), ul:not([hidden]), button:not([hidden])))) { display: none; }
+.atelier3d-camera-panneau [role="status"] { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
+.atelier3d-camera-panneau [role="status"]:empty { display: none; }
+.atelier3d-camera-panneau .atelier3d-camera-diagnostic { margin: 0; color: #ebebf5cc; text-align: start; }
+.atelier3d-camera-panneau .atelier3d-camera-diagnostic li[data-etat="echec"] { color: #ff6961; }
+.atelier3d-camera-panneau button {
+  min-block-size: 44px;
+  padding-inline: 1.1rem;
+  border: 0;
+  border-radius: 999px;
+  background: #0a84ff;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.atelier3d-camera-panneau button[hidden] { display: none; }
+.atelier3d-camera-panneau button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
