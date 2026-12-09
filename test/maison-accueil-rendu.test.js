@@ -197,6 +197,8 @@ test('Maison s’ouvre sur ses tuiles, sur un écran', { skip: !chromium }, asyn
       await attendre("document.activeElement?.classList.contains('energie-avance')", 'retour au bilan');
       // Ancien nom d’onglet : la fenêtre s’ouvre au bon endroit.
       await evaluer("document.querySelector('.maison-fenetre').close()");
+      // La fenêtre fermée quitte la page après son animation ; Maison refuse d'en ouvrir une seconde avant.
+      await attendre("!document.querySelector('.maison-fenetre')", 'fenêtre fermée');
       await evaluer("import('/app/modules/maison/maison.js').then((m) => m.ouvrirMaison({ onglet: 'Énergie' })).then(() => true)");
       await attendre("document.querySelector('.maison-onglets [aria-selected=\"true\"]')?.textContent === 'Électricité'", 'alias Énergie');
     }

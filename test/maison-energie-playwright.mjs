@@ -255,6 +255,9 @@ try {
                 await reessayer.press('Enter');
                 await requete;
                 await reessayer.waitFor({ state: 'hidden' });
+                // Le focus passe à « Avancé » au rendu qui suit la réponse : on l'attend plutôt que de le lire aussitôt.
+                await page.waitForFunction(() => document.activeElement?.dataset.energieChamp === 'avance', null, { timeout: 5000 })
+                  .catch(() => {});
                 assert.equal(await page.evaluate(() => document.activeElement.dataset.energieChamp), 'avance');
                 const tarif = panneau.getByRole('button', { name: 'Renseigner mon tarif' });
                 if (format === 'tablette') await tarif.tap();
