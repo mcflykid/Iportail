@@ -8,8 +8,14 @@ const HOTES = {
   xbox: new Set(['images-eds.xboxlive.com', 'images-eds-ssl.xboxlive.com', 'avatar-ssl.xboxlive.com',
     'xboxuserrp-uds.xboxlive.com', 'store-images.s-microsoft.com']),
 };
-const LIMITE = 2 * 1024 * 1024;   // 2 Mo : jaquettes Xbox d'images-eds ≈ 1,4 Mo, non réductibles (journal du 26/11/2026) ; 16 entrées au plus en mémoire
+const LIMITE = 2 * 1024 * 1024;   // 2 Mo : jaquettes Xbox d'images-eds ≈ 1,4 Mo, non réductibles (journal du 26/11/2026)
 const DUREE = 10 * 60_000;
+// Listes de jeux et de trophées (#877) : 512 identifiants au plus, 32 Mo d'images gardées en mémoire ;
+// au-delà, les plus anciennes sont relues à la demande. Quatre téléchargements à la fois, 96 demandes en attente.
+const ENTREES = 512;
+const BUDGET = 32 * 1024 * 1024;
+const PARALLELES = 4;
+const ATTENTE = 96;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 // Types annoncés acceptés au téléchargement ; le contenu est ensuite vérifié octet par octet (signatureImage).
 const TYPES_ACCEPTES = [...TYPES, 'image/jpg', 'application/octet-stream', 'binary/octet-stream'];
@@ -38,17 +44,56 @@ function signatureImage(octets, type) {
 
 export function creerAvatars(appeler = fetch, horloge = Date.now, journal = () => {}) {
   const entrees = new Map();
-  let actifs = 0;
+  const chargees = new Set();   // ordre d'arrivée en mémoire, pour libérer d'abord les plus anciennes
+  const file = [];
+  let actifs = 0, octets = 0;
   function memoriser(cle, charger) {
     const date = horloge();
+    let existant;
     for (const [id, entree] of entrees) {
-      if (entree.fin <= date) entrees.delete(id);
-      else if (entree.cle === cle) return id;
+      if (entree.fin <= date) oublier(id);
+      else if (entree.cle === cle) existant = id;
     }
-    if (entrees.size >= 16) entrees.delete(entrees.keys().next().value);
+    // Une image redonnée par le relevé suivant est encore affichée : elle passe en dernier dans l'ordre d'éviction (#878).
+    if (existant) {
+      const entree = entrees.get(existant);
+      entrees.delete(existant);
+      entrees.set(existant, entree);
+      return existant;
+    }
+    if (entrees.size >= ENTREES) oublier(entrees.keys().next().value);
     const id = randomBytes(12).toString('hex');
     entrees.set(id, { cle, charger, fin: date + DUREE });
     return id;
+  }
+  function liberer(id) {
+    const entree = entrees.get(id);
+    if (entree?.resultat) octets -= entree.resultat.octets.length;
+    if (entree) entree.resultat = undefined;
+    chargees.delete(id);
+  }
+  function oublier(id) { liberer(id); entrees.delete(id); }
+  function garder(id, entree, resultat) {
+    entree.resultat = resultat;
+    if (!resultat) return;
+    octets += resultat.octets.length;
+    chargees.add(id);
+    for (const ancienne of chargees) {
+      if (octets <= BUDGET || ancienne === id) break;
+      liberer(ancienne);
+    }
+  }
+  // Une place de téléchargement ; sans place libre, la demande attend son tour dans une file bornée.
+  async function place() {
+    if (actifs < PARALLELES) { actifs++; return true; }
+    if (file.length >= ATTENTE) return false;
+    await new Promise((ok) => file.push(ok));
+    return true;
+  }
+  function rendrePlace() {
+    const suivante = file.shift();
+    if (suivante) suivante();
+    else actifs--;
   }
   function inscrire(nom, adresse) {
     const url = urlAvatar(nom, adresse);
@@ -81,13 +126,15 @@ export function creerAvatars(appeler = fetch, horloge = Date.now, journal = () =
     const entree = entrees.get(id);
     if (!entree || entree.fin <= horloge()) return null;
     if (entree.resultat !== undefined) return entree.resultat;
-    if (!entree.enCours && actifs < 4) {
-      actifs++;
-      entree.enCours = entree.charger().catch(() => null)
-        .then((resultat) => (entree.resultat = resultat))
-        .finally(() => { actifs--; entree.enCours = null; });
-    }
-    return entree.enCours ?? null;
+    entree.enCours ??= (async () => {
+      if (!await place()) return null;
+      try {
+        const resultat = await entree.charger().catch(() => null);
+        if (entrees.get(id) === entree) garder(id, entree, resultat);
+        return resultat;
+      } finally { rendrePlace(); }
+    })().finally(() => { entree.enCours = null; });
+    return entree.enCours;
   }
   return { inscrire, demo, image };
 }

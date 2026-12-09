@@ -13,15 +13,23 @@ function date(v) {
   return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : new Date(t).toISOString();
 }
 const image = (v) => typeof v === 'string' && ID_IMAGE.test(v) ? v : null;
+const PLATEFORMES = new Set(['Xbox Series', 'Xbox One', 'Xbox 360', 'PC', 'Mobile']);
+const pourcent = (v) => Number.isFinite(v) && v >= 0 && v <= 100 ? v : null;
+// Détails facultatifs : ajoutés seulement quand Xbox les communique et qu’ils ont la forme attendue.
+function details(e, type) {
+  const champs = type === 'jeu'
+    ? [['total', entier(e.total)], ['succes', entier(e.succes)], ['succesTotal', entier(e.succesTotal)], ['progression', pourcent(e.progression)],
+      ['plateforme', PLATEFORMES.has(e.plateforme) ? e.plateforme : null], ['cle', typeof e.cle === 'string' && /^\d{1,10}$/.test(e.cle) ? e.cle : null]]
+    : [['jeu', texte(e.jeu)], ['rarete', pourcent(e.rarete)]];
+  return Object.fromEntries(champs.filter(([, v]) => v !== null));
+}
 
 function elements(liste, type) {
   if (!Array.isArray(liste)) return [];
-  return liste.slice(0, 8).flatMap((e) => {
+  return liste.slice(0, type === 'jeu' ? 48 : 12).flatMap((e) => {
     const titre = texte(e?.titre, 160);
     if (!titre) return [];
-    return [{ titre, score: entier(e.score), date: date(e.date), imageId: image(e.imageId), type,
-      // Détail propre aux jeux, présent seulement quand Xbox le communique.
-      ...Object.fromEntries(['total', 'succes'].flatMap((c) => type === 'jeu' && entier(e[c]) !== null ? [[c, e[c]]] : [])) }];
+    return [{ titre, score: entier(e.score), date: date(e.date), imageId: image(e.imageId), type, ...details(e, type) }];
   });
 }
 

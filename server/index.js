@@ -213,8 +213,8 @@ export function creerApplication(opts = {}) {
       reprendre: (source) => supervision.reprendre(source),
     },
     importerNotificationsAtelier: (evenements) => supervision.importerNotificationsAtelier(evenements),
-    // App Musique : adresse et jeton Plex lus à la demande (coffre compris), jamais transmis au navigateur.
-    lireAccesPlex: () => ({ url: envSources.PLEX_URL, jeton: envSources.PLEX_TOKEN, fichier: envSources.PLEX_TOKEN_FILE }),
+    // App Musique : jeton Plex lu à la demande, jamais transmis. Consoles : fiche d’un jeu par les sources privées, créées plus bas.
+    lireAccesPlex: () => ({ url: envSources.PLEX_URL, jeton: envSources.PLEX_TOKEN, fichier: envSources.PLEX_TOKEN_FILE }), lireJeuConsole: (nom, cle) => privees?.lireJeuConsole?.(nom, cle) ?? null,
     coffreAtelier3d: coffre?.materielAtelier3d,
     coffreCompteAtelier3d: compteDansCoffre ? coffre?.compteAtelier3d : null,
     coffreFilaments: coffre?.fichesFilament,

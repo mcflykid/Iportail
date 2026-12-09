@@ -4,6 +4,7 @@ import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js'
 import { equiperFenetre, restaurerFenetre } from './fenetres.js';
 import { moduleDisponible } from './modules-apps.js';
 import { el, svg, jsonGet, tenirSurUneLigne, lienSur, RELEVE } from './dom.js';
+import { imageSiDisponible } from './images.js';
 import { etat as etatVisuel } from './visualisation.js';
 
 const dates = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });   // court : « 22 nov. » tient dans une tuile
@@ -266,9 +267,7 @@ export function equipementActualites(w, it) {
         grand ? el('span', { classe: 'actu-age', texte: ageDe(e.date ?? e.quand) }) : null,
         e.lu === true ? el('span', { classe: 'sr-only', texte: 'Déjà lu' }) : null].filter(Boolean);
       const miniature = !prive() && typeof e.imageId === 'string' && /^[a-f0-9]{24}$/.test(e.imageId)
-        ? el('img', { classe: 'actu-miniature', src: '/api/actualites/image/' + e.imageId, alt: '',
-          width: 32, height: 32, decoding: 'async' }) : null;
-      miniature?.addEventListener('error', () => miniature.remove(), { once: true });
+        ? imageSiDisponible('/api/actualites/image/' + e.imageId, { classe: 'actu-miniature', width: 32, height: 32 }) : null;
       const article = lien ? el('a', { classe: 'actu-lien', href: lien, target: '_blank', rel: 'noopener noreferrer' }, ...contenu, miniature)
         : el('div', { classe: 'actu-lien' }, ...contenu, miniature);
       if (lien) article.addEventListener('click', (ev) => { if (document.body.classList.contains('edition')) ev.preventDefault(); });

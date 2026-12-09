@@ -95,3 +95,57 @@ test('avatars Xbox : w et h seulement pour store-images (images-eds les refuse)'
   assert.ok(await avatars.image(id2));
   assert.equal(appelee.searchParams.get('w'), '256');
 });
+
+test('#878 : des avatars demandés ensemble attendent leur tour au lieu de répondre 404 au-delà de quatre', async () => {
+  const { creerAvatars } = await import('../server/prive/sources/avatars.js');
+  const PNG8 = Buffer.from('89504e470d0a1a0a0000', 'hex');
+  let enCours = 0, maximum = 0;
+  const avatars = creerAvatars(async () => {
+    maximum = Math.max(maximum, ++enCours);
+    await new Promise((fin) => setTimeout(fin, 10));
+    enCours--;
+    return new Response(PNG8, { headers: { 'Content-Type': 'image/png' } });
+  });
+  const ids = Array.from({ length: 8 }, (_, i) => avatars.inscrire('xbox', `https://store-images.s-microsoft.com/image/apps.${i}`));
+  const images = await Promise.all(ids.map((id) => avatars.image(id)));
+  assert.equal(images.filter(Boolean).length, 8, 'chaque identifiant inscrit donne son image');
+  assert.ok(maximum <= 4, 'la limite de téléchargements simultanés reste à quatre');
+});
+
+test('#878 : un avatar encore affiché reste disponible quand de nouveaux sont inscrits', async () => {
+  const { creerAvatars } = await import('../server/prive/sources/avatars.js');
+  const PNG8 = Buffer.from('89504e470d0a1a0a0000', 'hex');
+  const avatars = creerAvatars(async () => new Response(PNG8, { headers: { 'Content-Type': 'image/png' } }));
+  const adresse = (i) => `https://store-images.s-microsoft.com/image/apps.${i}`;
+  const affiche = avatars.inscrire('xbox', adresse(0));
+  for (let i = 1; i <= 511; i++) avatars.inscrire('xbox', adresse(i));
+  // Le relevé suivant redonne la même image : elle redevient la plus récente et survit aux nouvelles inscriptions.
+  assert.equal(avatars.inscrire('xbox', adresse(0)), affiche);
+  avatars.inscrire('xbox', adresse(512));
+  assert.ok(await avatars.image(affiche));
+});
+
+test('relais d’images des consoles : longues listes, file d’attente bornée et mémoire limitée (#877)', async () => {
+  const { creerAvatars } = await import('../server/prive/sources/avatars.js');
+  const PNG8 = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(1024 * 1024)]);
+  let enVol = 0, pic = 0, appels = 0;
+  const avatars = creerAvatars(async () => {
+    appels++; enVol++; pic = Math.max(pic, enVol);
+    await new Promise((ok) => setTimeout(ok, 5));
+    enVol--;
+    return new Response(PNG8, { headers: { 'Content-Type': 'image/png' } });
+  });
+  const ids = Array.from({ length: 60 }, (_, i) => avatars.inscrire('playstation', 'https://psnobj.prod.dl.playstation.net/jeu-' + i + '.png'));
+  assert.equal(new Set(ids).size, 60, 'soixante jaquettes gardent chacune leur identifiant');
+  // Une grille demande toutes ses images à la fois : aucune n’est refusée, quatre téléchargements au plus en parallèle.
+  const images = await Promise.all(ids.map((id) => avatars.image(id)));
+  assert.ok(images.every((image) => image?.type === 'image/png'));
+  assert.ok(pic <= 4, 'parallélisme borné : ' + pic);
+  // 60 × 1 Mo dépasse le budget mémoire : les plus anciennes sont relues à la demande, sans changer d’identifiant.
+  const avant = appels;
+  assert.equal((await avatars.image(ids[0]))?.type, 'image/png');
+  assert.equal(appels, avant + 1);
+  assert.equal((await avatars.image(ids[59]))?.type, 'image/png');
+  assert.equal(appels, avant + 1, 'la plus récente reste en mémoire');
+  assert.equal(await avatars.image('f'.repeat(24)), null);
+});

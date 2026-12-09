@@ -99,3 +99,25 @@ printf '%s' "$CONTENU_APK_FICTIF" > "$5"
   });
   assert.equal(camera.status, 0, camera.stderr);
 });
+
+test('chaque verrou de roues suit son requirements.txt avec une seule empreinte par paquet', async () => {
+  const sources = { appletv: 'appletv', atelier3d: 'atelier3d/serveur', playstation: 'playstation' };
+  for (const [module, dossier] of Object.entries(sources)) {
+    const epingles = (await lire(`modules/${dossier}/requirements.txt`)).match(/^[a-z0-9._-]+==\S+$/gm) ?? [];
+    for (const architecture of ['x86_64', 'aarch64']) {
+      const [entete, ...lignes] = (await lire(`modules/${module}/requirements-${architecture}.lock`)).trimEnd().split('\n');
+      assert.equal(entete, `# Roues PyPI pour CPython 3.14 sur Alpine 3.24 (${architecture}).`);
+      assert.equal(lignes.length % 2, 0, module);
+      const paquets = [];
+      for (let i = 0; i < lignes.length; i += 2) {
+        assert.match(lignes[i], /^[a-z0-9._-]+==\S+ \\$/, `${module} ${architecture}`);
+        assert.match(lignes[i + 1], /^ {4}--hash=sha256:[0-9a-f]{64}$/, `${module} ${architecture}`);
+        paquets.push(lignes[i].slice(0, -2));
+      }
+      assert.deepEqual(paquets, [...paquets].sort(), `${module} ${architecture}`);
+      for (const epingle of epingles) {
+        assert.ok(paquets.includes(epingle), `${epingle} absent du verrou ${module} (${architecture}) : lancer python3 outils/regenerer-verrous-python.py`);
+      }
+    }
+  }
+});

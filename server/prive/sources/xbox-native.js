@@ -1,5 +1,6 @@
 import { creerCacheConsole, dateConsole, entierConsole, listeConsole, texteAppareil } from './appareils-riches.js';
 import { lireJsonNatif, lireOctetsNatifs } from './natif-http.js';
+import { MAX_JEUX, MAX_REALISATIONS, creerCacheFiches, plateformeXbox, rarete, trierFiche } from './consoles-jeux.js';
 
 const MICROSOFT = 'https://login.microsoftonline.com/consumers/oauth2/v2.0/';
 const LIAISON = 'https://account-link.nabucasa.com/refresh_token/xbox';
@@ -9,6 +10,10 @@ const nombre = (v) => typeof v === 'string' && /^\d{1,10}$/.test(v) ? Number(v) 
 const VERIFICATION = 'https://www.microsoft.com/link';
 const secret = (v) => typeof v === 'string' && /^[!-~]{1,8192}$/.test(v);
 const clientValide = (v) => typeof v === 'string' && /^[a-zA-Z0-9-]{12,64}$/.test(v);
+// Une page de 48 jeux ou les succès d’un jeu tiennent largement dans 1 Mo.
+const LIMITE_REPONSE = 1024 * 1024;
+const JETON_SUITE = /^[A-Za-z0-9+/=_-]{1,256}$/;
+const TITRE_XBOX = /^\d{1,10}$/;
 
 export const CLE_LIAISON_XBOX = 'XBOX_LIAISON_REFRESH_TOKEN';
 
@@ -149,22 +154,36 @@ export function creerXboxNatif(env, coffre, appeler = fetch, horloge = Date.now,
     }
     return { ok: true };
   }
+  async function requete(nom, url, version) {
+    await verifierAcces();
+    const utilise = session;
+    try {
+      return await lireJsonNatif(new URL(url), {
+        headers: { Authorization: utilise.auth, 'x-xbl-contract-version': version, 'Accept-Language': 'fr-FR',
+          ...(nom.startsWith('titres') || nom === 'pochette' ? {
+            'x-xbl-client-name': 'XboxApp', 'x-xbl-client-type': 'UWA', 'x-xbl-client-version': '39.39.22001.0',
+          } : {}) },
+      }, { appeler, limite: LIMITE_REPONSE, delai: 8000 });
+    } catch (erreur) {
+      if (erreur.statutHttp === 401 && session === utilise) session.fin = 0;
+      throw erreur;
+    }
+  }
   function lire(nom, url, version, verifier) {
-    return relever(nom, url, async () => {
-      await verifierAcces();
-      const utilise = session;
-      try {
-        return await lireJsonNatif(new URL(url), {
-          headers: { Authorization: utilise.auth, 'x-xbl-contract-version': version, 'Accept-Language': 'fr-FR',
-            ...(nom === 'titres' || nom === 'pochette' ? {
-              'x-xbl-client-name': 'XboxApp', 'x-xbl-client-type': 'UWA', 'x-xbl-client-version': '39.39.22001.0',
-            } : {}) },
-        }, { appeler });
-      } catch (erreur) {
-        if (erreur.statutHttp === 401 && session === utilise) session.fin = 0;
-        throw erreur;
-      }
-    }, verifier);
+    return relever(nom, url, () => requete(nom, url, version), verifier);
+  }
+  // Jeux connus de la dernière lecture : seule une fiche de cette liste peut être demandée (#877, #844).
+  let catalogue = new Set(), compteCourant = null;
+  const fiches = creerCacheFiches(horloge);
+  // Historique des jeux par pages de 48, borné à deux pages ; la suite n’est lue que si Xbox la propose.
+  async function historiqueJeux(suffixe) {
+    const base = 'https://titlehub.xboxlive.com/users/' + suffixe + '/titles/titlehistory/decoration/achievement,image?maxItems=' + MAX_JEUX;
+    const verifier = (r) => Array.isArray(r?.titles);
+    const premiere = await lire('titres', base, '2', verifier);
+    const suite = premiere.valeur?.continuationToken;
+    const seconde = typeof suite === 'string' && JETON_SUITE.test(suite)
+      ? await lire('titres2', base + '&continuationToken=' + encodeURIComponent(suite), '2', verifier) : {};
+    return { pages: [premiere, seconde], titres: [...listeConsole(premiere.valeur?.titles), ...listeConsole(seconde.valeur?.titles)].slice(0, 2 * MAX_JEUX) };
   }
   const lireDonnees = async () => {
     if (!session) await verifierAcces();
@@ -184,9 +203,8 @@ export function creerXboxNatif(env, coffre, appeler = fetch, horloge = Date.now,
     const [releve, historique, succes] = await Promise.all([
       lire('presence', 'https://userpresence.xboxlive.com/users/' + suffixe + '?level=all',
         '3', (r) => ['online', 'offline', 'away'].includes(String(r?.state).toLowerCase())),
-      identifie ? lire('titres', 'https://titlehub.xboxlive.com/users/' + suffixe + '/titles/titlehistory/decoration/achievement,image?maxItems=8',
-        '2', (r) => Array.isArray(r?.titles)) : {},
-      identifie ? lire('succes', 'https://achievements.xboxlive.com/users/' + suffixe + '/achievements?unlockedOnly=true&orderBy=UnlockTime&maxItems=8',
+      identifie ? historiqueJeux(suffixe) : { pages: [], titres: [] },
+      identifie ? lire('succes', 'https://achievements.xboxlive.com/users/' + suffixe + '/achievements?unlockedOnly=true&orderBy=UnlockTime&maxItems=' + MAX_REALISATIONS,
         '2', (r) => Array.isArray(r?.achievements)) : {},
     ]);
     const presence = releve.valeur;
@@ -215,9 +233,11 @@ export function creerXboxNatif(env, coffre, appeler = fetch, horloge = Date.now,
     const jeuActif = listeConsole(presence?.devices).flatMap((appareil) => listeConsole(appareil?.titles)).find((item) =>
       String(item?.state).toLowerCase() === 'active' && ['full', 'fill'].includes(String(item?.placement).toLowerCase()));
     const titre = !releve.erreur && actif === 'online' ? texte(jeuActif?.name) : null;
-    const titres = listeConsole(historique.valeur?.titles).slice(0, 8);
+    const titres = historique.titres;
     const imageJeu = (jeu) => inscrireAvatar('xbox', listeConsole(jeu?.images).find((image) => image?.type === 'BoxArt')?.url)
       ?? inscrireAvatar('xbox', jeu?.displayImage);
+    // Vignette de liste : displayImage (réduite par le CDN du Store) d’abord, la grande jaquette sinon.
+    const vignetteJeu = (jeu) => inscrireAvatar('xbox', jeu?.displayImage) ?? imageJeu(jeu);
     let pochette = null;
     if (titre) {
       const idJeu = String(jeuActif.id ?? jeuActif.titleId ?? '');
@@ -231,18 +251,23 @@ export function creerXboxNatif(env, coffre, appeler = fetch, horloge = Date.now,
     }
     const jeux = titres.filter((jeu) => texte(jeu?.name) && jeu.type !== 'App' && jeu.titleHistory?.visible !== false)
       .sort((a, b) => (dateConsole(b.titleHistory?.lastTimePlayed) ?? '').localeCompare(dateConsole(a.titleHistory?.lastTimePlayed) ?? ''))
-      .slice(0, 3).map((jeu) => ({ titre: texte(jeu.name), score: nombre(jeu.achievement?.currentGamerscore), imageId: imageJeu(jeu),
+      .slice(0, MAX_JEUX).map((jeu) => ({ titre: texte(jeu.name), score: nombre(jeu.achievement?.currentGamerscore), imageId: vignetteJeu(jeu),
         total: nombre(jeu.achievement?.totalGamerscore), succes: nombre(jeu.achievement?.currentAchievements),
+        succesTotal: nombre(jeu.achievement?.totalAchievements), progression: nombre(jeu.achievement?.progressPercentage),
+        plateforme: plateformeXbox(jeu.devices), cle: TITRE_XBOX.test(String(jeu.titleId ?? '')) ? String(jeu.titleId) : null,
         date: dateConsole(jeu.titleHistory?.lastTimePlayed) }));
-    const realisations = listeConsole(succes.valeur?.achievements).slice(0, 8).flatMap((item) => {
+    catalogue = new Set(jeux.map((jeu) => jeu.cle).filter(Boolean));
+    compteCourant = identifie ? id : null;
+    const realisations = listeConsole(succes.valeur?.achievements).slice(0, MAX_REALISATIONS).flatMap((item) => {
       const date = dateConsole(item?.progression?.timeUnlocked);
       const titre = texte(item?.name);
       if (!date || !titre || item.progressState !== 'Achieved' || item.isRevoked === true) return [];
       return [{ titre, date, score: nombre(listeConsole(item.rewards).find((r) => r?.type === 'Gamerscore')?.value),
+        jeu: texte(listeConsole(item.titleAssociations)[0]?.name), rarete: rarete(item.rarity?.currentPercentage),
         imageId: inscrireAvatar('xbox', listeConsole(item.mediaAssets).find((image) => image?.type === 'Icon')?.url) }];
-    }).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
+    }).sort((a, b) => b.date.localeCompare(a.date)).slice(0, MAX_REALISATIONS);
     const etat = actif === 'online' ? (titre ? 'En jeu' : 'En ligne') : ({ offline: 'Hors ligne', away: 'Absent' }[actif] ?? null);
-    const dateProfil = [profil, resume, propreProfil, repli, carnet, historique, succes].filter((r) => r.erreur && r.date).map((r) => r.date).sort()[0];
+    const dateProfil = [profil, resume, propreProfil, repli, carnet, ...historique.pages, succes].filter((r) => r.erreur && r.date).map((r) => r.date).sort()[0];
     const gamePass = relations?.hasGamePass ?? detail?.hasGamePass;
     const derniere = dateConsole(presence?.lastSeen?.timestamp ?? personne?.lastSeenDateTimeUtc);
     return [['Gamerscore', nombre(reglages.get('Gamerscore')) ?? nombre(personne?.gamerScore)], ['Statut', etat], ['Amis', amis],
@@ -255,6 +280,26 @@ export function creerXboxNatif(env, coffre, appeler = fetch, horloge = Date.now,
       ['Présence relevée', releve.erreur || (actif === 'offline' && !derniere) ? releve.date : null],
       ['Profil relevé', dateProfil], ['Jeux récents', jeux], ['Réalisations récentes', realisations]].filter(([, v]) => v != null);
   };
-  return Object.assign(lireDonnees, { verifierAcces: () => verifierAcces(true),
+  // Fiche d’un jeu : tous ses succès, débloqués ou non, lus à la demande et gardés dix minutes (#844).
+  async function lireJeu(cle) {
+    if (typeof cle !== 'string' || !TITRE_XBOX.test(cle) || !catalogue.has(cle) || !XUID.test(compteCourant ?? '')) return null;
+    const xuid = compteCourant;
+    return fiches(cle, async () => {
+      const r = await requete('fiche', 'https://achievements.xboxlive.com/users/xuid(' + xuid + ')/achievements?titleId=' + cle + '&maxItems=150', '2');
+      const texte = (valeur) => texteAppareil(valeur, [xuid, client_id, jetonConfigure, refresh_token, ...(session?.sensibles ?? [])]);
+      const elements = listeConsole(r?.achievements).slice(0, 150).flatMap((item) => {
+        const obtenu = item?.progressState === 'Achieved' && item.isRevoked !== true;
+        const cache = item?.isSecret === true && !obtenu;
+        const titre = cache ? 'Succès secret' : texte(item?.name);
+        if (!titre) return [];
+        return [{ titre, description: cache ? null : texte(obtenu ? item.description : item.lockedDescription ?? item.description),
+          obtenu, date: obtenu ? dateConsole(item.progression?.timeUnlocked) : null, rarete: rarete(item.rarity?.currentPercentage),
+          score: nombre(listeConsole(item.rewards).find((g) => g?.type === 'Gamerscore')?.value),
+          imageId: cache ? null : inscrireAvatar('xbox', listeConsole(item.mediaAssets).find((image) => image?.type === 'Icon')?.url) }];
+      });
+      return { elements: trierFiche(elements) };
+    });
+  }
+  return Object.assign(lireDonnees, { verifierAcces: () => verifierAcces(true), lireJeu,
     ...(liaison ? { configurationLiaisonActuelle } : {}) });
 }

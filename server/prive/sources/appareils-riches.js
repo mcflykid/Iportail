@@ -1,5 +1,6 @@
 import { CADENCES } from '../../../web/public/cadences-sources.js';
 import { isIP } from 'node:net';
+import { elementsConsole } from './consoles-jeux.js';
 
 export const APPAREILS_RICHES = ['imprimante', 'xbox', 'playstation', 'appletv', 'freebox'];
 export function texteAppareil(valeur, sensibles = []) {
@@ -61,22 +62,6 @@ export function creerCacheConsole(horloge) {
   };
 }
 
-function elementsConsole(libelle, elements, sensibles) {
-  if (!['Jeux récents', 'Réalisations récentes'].includes(libelle)) return [];
-  return elements.slice(0, 3).flatMap((element) => {
-    const titre = texteAppareil(element?.titre, sensibles);
-    if (!titre) return [];
-    const { imageId } = element;
-    const nombres = [
-      ['minutes', entierConsole(element.minutes)], ['score', entierConsole(element.score)],
-      ['progression', pourcentageConsole(element.progression)],
-    ].filter(([, valeur]) => valeur !== null);
-    const date = dateConsole(element.date);
-    return [{ titre, ...Object.fromEntries(nombres), ...(date ? { date } : {}),
-      ...(typeof imageId === 'string' && /^[a-f0-9]{24}$/.test(imageId) ? { imageId } : {}) }];
-  });
-}
-
 const debitFreebox = (v) => Number.isFinite(v) && v >= 0 ? v : null;
 
 function mesureFreebox(libelle, valeur, sensibles) {
@@ -110,7 +95,7 @@ export function presenterAppareil(nom, lignes, sensibles = []) {
       return mesure?.length ? [[libelle, mesure]] : [];
     }
     if (consoleJeu && Array.isArray(valeur)) {
-      const elements = elementsConsole(libelle, valeur, sensibles);
+      const elements = elementsConsole(libelle, valeur, (texte) => texteAppareil(texte, sensibles));
       return elements.length ? [[libelle, elements]] : [];
     }
     const valeurSure = typeof valeur === 'number' && Number.isFinite(valeur) ? valeur : texteAppareil(valeur, sensibles);

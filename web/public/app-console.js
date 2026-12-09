@@ -1,44 +1,47 @@
-// Squelette commun des apps de console (PlayStation, Xbox) : onglets en verre, jeu en cours en grand, courbes et fiche.
-// Aucune donnée partagée : chaque ouverture lit seulement la route privée de sa console et garde son état pour elle.
+// Squelette commun des apps de console (PlayStation, Xbox) : onglets en verre, jeu en cours en grand, jaquettes et fiches.
+// Aucune donnée partagée : chaque ouverture lit seulement les routes privées de sa console et garde son état pour elle.
 import { equiperFenetre, restaurerFenetre } from './fenetres.js';
 import { actionBarre, equiperBarreApp } from './barre-app.js';
 import { api } from './connexion.js';
-import { el, svg } from './dom.js';
-import { formaterDateRegionale, formaterHeure } from './region.js';
-import { carte, creerOnglets, feuilleMachine, lignes, ligne, ouvrirFiche } from './vues-machine.js';
+import { el } from './dom.js';
+import { formaterHeure } from './region.js';
+import { contenuFicheJeu, nombres, pageAccueil, pageFaits, pageJeux, vignette } from './app-console-vues.js';
+import { creerOnglets, feuilleMachine, lignes, ligne, ouvrirFiche } from './vues-machine.js';
+
+export { anneau, nombres, quand } from './app-console-vues.js';
 
 const ID_IMAGE = /^[a-f0-9]{24}$/;
-export const nombres = new Intl.NumberFormat('fr-FR');
-export function quand(iso, format = { day: 'numeric', month: 'short' }) {
-  return iso ? el('time', { datetime: iso, texte: formaterDateRegionale(iso, format, format) }) : null;
+const METAUX = new Set(['platine', 'or', 'argent', 'bronze']);
+const texteSur = (v, max = 160) => typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null;
+const nombreSur = (v, max = Number.MAX_SAFE_INTEGER) => Number.isFinite(v) && v >= 0 && v <= max ? v : null;
+
+// Réponse de la fiche d’un jeu : chaque champ est revérifié avant affichage, rien d’autre n’est gardé.
+function lireElementsFiche(donnees) {
+  if (!Array.isArray(donnees?.elements)) return null;
+  return donnees.elements.slice(0, 150).flatMap((e) => {
+    const titre = texteSur(e?.titre);
+    if (!titre) return [];
+    const score = Number.isSafeInteger(e.score) && e.score >= 0 ? e.score : null;
+    return [{ titre, obtenu: e.obtenu === true, description: texteSur(e.description), metal: METAUX.has(e.metal) ? e.metal : null,
+      date: typeof e.date === 'string' && Number.isFinite(Date.parse(e.date)) ? e.date : null, rarete: nombreSur(e.rarete, 100),
+      imageId: typeof e.imageId === 'string' && ID_IMAGE.test(e.imageId) ? e.imageId : null, court: score === null ? null : nombres.format(score) + ' G' }];
+  });
 }
 
-// Anneau : parts en pour cent, mises bout à bout. Le sens est porté par le libellé et le texte du centre.
-export function anneau(libelle, parts, valeur, legende) {
-  let debut = 0;
-  const cercle = (classe, extra) => svg('circle', { cx: 18, cy: 18, r: 15.9155, class: classe, ...extra });
-  return el('span', { classe: 'cs-anneau', role: 'img', 'aria-label': [libelle, valeur, legende].filter(Boolean).join(' ') },
-    svg('svg', { viewBox: '0 0 36 36', 'aria-hidden': 'true' }, cercle('cs-fond-anneau'), parts.map(([part, ton]) => {
-      const arc = cercle('cs-arc', { 'data-ton': ton ?? 'accent', 'stroke-dasharray': `${part} ${100 - part}`, 'stroke-dashoffset': -debut });
-      debut += part;
-      return arc;
-    })),
-    el('span', { 'aria-hidden': 'true' }, el('b', { texte: valeur }), legende ? el('small', { texte: legende }) : null));
-}
-
-// Image privée du portail ; en son absence, l’initiale du titre.
-function vignette(id, titre, classe = '') {
-  const boite = el('span', { classe: ('cs-vignette ' + classe).trim(), 'aria-hidden': 'true' },
-    el('b', { texte: [...titre ?? ''][0]?.toUpperCase() ?? '?' }));
-  if (typeof id === 'string' && ID_IMAGE.test(id)) {
-    boite.append(el('img', { src: '/admin/api/prive/avatar/' + id, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => e.currentTarget.remove() }));
-  }
-  return boite;
+// Grille des jeux : colonnes selon la largeur, rangées selon la hauteur, pour tenir sans défilement (iPad et bureau).
+function mesurerGrille(corps, retrait = 0) {
+  const largeur = corps.clientWidth - 32, hauteur = corps.clientHeight;
+  if (largeur < 560 || hauteur < 300) return { colonnes: 3, parPage: 0 };
+  const colonnes = largeur >= 900 ? 6 : largeur >= 700 ? 5 : 4;
+  const cote = (largeur - (colonnes - 1) * 12) / colonnes;
+  // Hauteur réservée : filtre et pages (2 × 44 px), marges et intervalles ; une tuile ajoute 64 px de texte à sa jaquette.
+  const rangees = Math.max(1, Math.floor((hauteur - 150 + 12) / (cote + 64 + 12)) - retrait);
+  return { colonnes, parPage: colonnes * rangees };
 }
 
 const vueParDefaut = ({ ok, statut, donnees }) => statut === 401 ? 'connexion' : !ok || !donnees ? 'erreur' : donnees.demo ? 'a-relier' : 'ok';
 
-export function ouvrirConsole({ id, nom, classe, motFaits, lire, vue: lireVue = vueParDefaut, liaison, intervalle,
+export function ouvrirConsole({ id, nom, classe, motFaits, motUnite = motFaits.toLowerCase().replace(/s$/, ''), lire, vue: lireVue = vueParDefaut, liaison, intervalle,
   autorise = () => document.body.classList.contains('session-ouverte'), source }) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
   const selecteur = `dialog[data-app-source="${id}"]`;
@@ -49,9 +52,11 @@ export function ouvrirConsole({ id, nom, classe, motFaits, lire, vue: lireVue = 
   }
 
   let vue = 'chargement', modele = null, onglet = 'accueil', miseAJour = null, echec = false, generation = 0, minuteur;
+  const etatJeux = { filtre: 'tous', page: 0, retrait: 0 };
   const actualiser = actionBarre('Actualiser ' + nom, 'actualiser', () => void charger());
   const barre = equiperBarreApp(el('header', { classe: 'vm-barre' }), { titre: el('h1', { texte: nom }), fin: [actualiser] });
-  const onglets = creerOnglets('Rubriques ' + nom, (choisi) => { onglet = choisi; rendre(); corps.scrollTop = 0; });
+  const choisir = (choisi) => { onglet = choisi; rendre(); corps.scrollTop = 0; };
+  const onglets = creerOnglets('Rubriques ' + nom, choisir);
   onglets.noeud.classList.add('verre-reflet');
   const corps = el('main', { classe: 'vm-corps', role: 'tabpanel', tabindex: '-1' });
   const annonce = el('p', { classe: 'vm-invisible', role: 'status' });
@@ -61,63 +66,53 @@ export function ouvrirConsole({ id, nom, classe, motFaits, lire, vue: lireVue = 
 
   const fiche = (titre, contenu) => {
     const f = ouvrirFiche(dialogue, titre, contenu);
+    f.classList.add('cs-fiche');
     const fermer = f.querySelector('header button');
     fermer.textContent = 'Terminé';
     fermer.removeAttribute('aria-label');
+    return f;
   };
-  // Safari ne donne pas le focus à un bouton cliqué : sans lui, la fiche ne saurait pas où le rendre.
-  const ouvreur = (cle, classeBouton, ouvrir, ...contenu) => el('button', { type: 'button', classe: classeBouton, 'data-cle': cle,
-    'aria-haspopup': 'dialog', onclick: (e) => { e.currentTarget.focus(); ouvrir(); } }, ...contenu);
-  const ficheElement = (e, image) => fiche(e.titre, [image ?? vignette(e.imageId, e.titre, 'cs-grande'),
-    e.detail.length ? lignes(...e.detail.map(([n, v]) => ligne(n, v))) : el('p', { texte: 'Aucune autre information.' })]);
-  const ficheJeu = (j) => ficheElement(j, j.progression === null ? null
-    : anneau('Progression', [[j.progression]], j.progression + ' %', motFaits.toLowerCase()));
-
-  const element = (cle, e, ouvrir, classeImage) => el('li', {}, ouvreur(cle, 'cs-ligne', () => ouvrir(e),
-    vignette(e.imageId, e.titre, classeImage),
-    el('span', {}, el('strong', { texte: e.titre }), e.date ? el('small', {}, quand(e.date)) : null,
-      e.progression === null || e.progression === undefined ? null : el('progress', { value: e.progression, max: 100, 'aria-label': 'Progression de ' + e.titre })),
-    e.court ? el('b', { texte: e.court }) : null));
-  const liste = (titre, elements, prefixe, ouvrir, classeImage, rang = 0) => elements.length
-    ? carte('', titre, el('ul', { classe: 'cs-liste' }, elements.map((e, i) => element(prefixe + (i + rang), e, ouvrir, classeImage)))) : null;
-
-  function affiche(m) {
-    const rang = m.enCours ? m.jeux.findIndex((j) => j.titre === m.enCours) : m.jeux.length ? 0 : -1;
-    const jeu = m.jeux[rang];
-    const titre = m.enCours ?? jeu?.titre;
-    const contenu = [vignette(m.enCours ? m.pochetteId ?? jeu?.imageId : jeu?.imageId, titre ?? nom, 'cs-fond'),
-      el('span', { classe: 'cs-puce', 'data-ton': m.presence.ton }, m.presence.texte),
-      titre ? el('small', { texte: m.enCours ? 'En cours' : 'Dernier jeu' }) : null,
-      el('strong', { texte: titre ?? 'Aucun jeu récent' }),
-      jeu?.court ? el('small', { texte: jeu.court }) : null];
-    return { rang, noeud: jeu ? ouvreur('affiche', 'cs-affiche', () => ficheJeu(jeu), ...contenu) : el('div', { classe: 'cs-affiche' }, ...contenu) };
+  // Fiches de jeu déjà lues pendant cette ouverture : rouvrir un jeu ne relance pas la lecture.
+  const fichesLues = new Map();
+  async function chargerFiche(cle) {
+    if (!fichesLues.has(cle)) {
+      fichesLues.set(cle, api('prive/' + id + '/jeu/' + encodeURIComponent(cle)).then((r) => {
+        const elements = r.ok ? lireElementsFiche(r.donnees) : null;
+        if (!elements) fichesLues.delete(cle);
+        return elements;
+      }, () => { fichesLues.delete(cle); return null; }));
+    }
+    return fichesLues.get(cle);
   }
-
-  function pageAccueil(m) {
-    const { rang, noeud } = affiche(m);
-    const autres = m.jeux.filter((_, i) => i !== rang);
-    const probleme = echec ? 'Actualisation impossible : dernières données conservées.' : m.alerte;
-    const etat = ouvreur('avance', 'cs-etat', () => fiche('Avancé', [lignes(...m.avance.map(([n, v]) => ligne(n, v))),
-      ...m.notes.map((t) => el('p', { classe: 'vm-note', texte: t }))]),
-    el('span', {}, probleme ?? 'Compte relié · relevé à ' + formaterHeure(miseAJour)), el('b', { texte: 'Avancé ›' }));
-    if (probleme) etat.dataset.ton = 'attention';
-    return el('div', { classe: 'cs-duo cs-accueil' },
-      el('div', {}, noeud, el('section', { classe: 'vm-carte cs-identite', 'aria-label': 'Profil' }, vignette(m.imageId, m.pseudo, 'cs-ronde'),
-        el('span', {}, el('h2', { texte: m.pseudo ?? 'Profil ' + nom }), m.abonnement ? el('small', { texte: m.abonnement }) : null), m.score), etat,
-        m.renouveler ? bouton('Renouveler l’accès', () => {
-          dialogue.close();
-          dispatchEvent(new CustomEvent('ouvrir-rubrique-reglages', { detail: { section: 'conteneurs', appareil: id } }));
-        }, 'renouveler', false) : null),
-      el('div', {}, m.resumeAccueil === false ? null : m.resume(), liste('Joués récemment', autres, 'a', ficheJeu)));
-  }
+  const contexte = {
+    nom, motFaits, motUnite, motDerniers: 'Derniers ' + motFaits.toLowerCase(), motObtenus: 'Obtenus récemment',
+    get faitsLarges() { return modele?.faitsLarges === true; },
+    choisir: (o) => { choisir(o); onglets.noeud.querySelector('[aria-selected=true]')?.focus(); },
+    redessiner: () => rendre(),
+    chargerFiche,
+    ficheJeu: (j) => fiche(j.titre, contenuFicheJeu(j, contexte)),
+    ficheFait: (f) => fiche(f.titre, [vignette(f.imageId, f.titre, modele?.faitsLarges ? 'cs-grande cs-large' : 'cs-grande', { metal: f.metal }),
+      f.detail.length ? lignes(...f.detail.map(([n, v]) => ligne(n, v))) : el('p', { texte: 'Aucune autre information.' })]),
+    etat() {
+      const probleme = echec ? 'Actualisation impossible : dernières données conservées.' : modele.alerte;
+      const noeud = el('button', { type: 'button', classe: 'cs-etat', 'data-cle': 'avance', 'aria-haspopup': 'dialog', onclick: (e) => {
+        e.currentTarget.focus();
+        fiche('Avancé', [lignes(...modele.avance.map(([n, v]) => ligne(n, v))), ...modele.notes.map((t) => el('p', { classe: 'vm-note', texte: t }))]);
+      } }, el('span', {}, probleme ?? 'Compte relié · relevé à ' + formaterHeure(miseAJour)), el('b', { texte: 'Avancé ›' }));
+      if (probleme) noeud.dataset.ton = 'attention';
+      return noeud;
+    },
+    renouveler: () => modele.renouveler ? bouton('Renouveler l’accès', () => {
+      dialogue.close();
+      dispatchEvent(new CustomEvent('ouvrir-rubrique-reglages', { detail: { section: 'conteneurs', appareil: id } }));
+    }, 'renouveler', false) : null,
+  };
+  if (motFaits === 'Succès') { contexte.motDerniers = 'Derniers succès'; contexte.motObtenus = 'Débloqués récemment'; }
 
   const pages = {
-    accueil: pageAccueil,
-    jeux: (m) => el('ul', { classe: 'cs-jeux' }, m.jeux.map((j, i) => el('li', {}, ouvreur('j' + i, 'vm-carte cs-jeu', () => ficheJeu(j),
-      vignette(j.imageId, j.titre), el('strong', { texte: j.titre }), el('small', {}, j.court, j.court && j.date ? ' · ' : null, quand(j.date)),
-      j.progression === null ? null : el('progress', { value: j.progression, max: 100, 'aria-label': 'Progression de ' + j.titre }))))),
-    faits: (m) => el('div', { classe: 'cs-duo' }, el('div', {}, m.resume()),
-      el('div', {}, liste('Obtenus récemment', m.faits, 'f', (f) => ficheElement(f, m.faitsLarges ? vignette(f.imageId, f.titre, 'cs-grande cs-large') : null), m.faitsLarges ? 'cs-large' : 'cs-ronde'))),
+    accueil: (m) => pageAccueil(m, contexte),
+    jeux: (m) => pageJeux(m, contexte, etatJeux, mesurerGrille(corps, etatJeux.retrait)),
+    faits: (m) => pageFaits(m, contexte),
   };
 
   function message(titre, texte, actions = [], extra = null) {
@@ -142,11 +137,19 @@ export function ouvrirConsole({ id, nom, classe, motFaits, lire, vue: lireVue = 
     if (!rubriques.some((r) => r.id === onglet)) onglet = 'accueil';
     onglets.noeud.hidden = vue !== 'ok' || rubriques.length < 2;
     onglets.suivre(rubriques, onglet);
+    corps.dataset.onglet = vue === 'ok' ? onglet : '';
     // Le focus survit au remplacement du contenu : même clé, sinon le panneau.
     const dedans = corps.contains(document.activeElement), cle = dedans ? document.activeElement.dataset.cle : null;
     corps.replaceChildren(contenu());
+    // L’estimation de la grille est vérifiée sur le rendu réel : une rangée de moins tant que la page déborde.
+    while (vue === 'ok' && onglet === 'jeux' && etatJeux.retrait < 3 && corps.querySelector('.cs-pages, .cs-grille')
+      && mesurerGrille(corps, etatJeux.retrait).parPage > 0 && corps.scrollHeight - corps.clientHeight > 1) {
+      etatJeux.retrait++;
+      corps.replaceChildren(contenu());
+    }
     corps.setAttribute('aria-busy', String(vue === 'chargement'));
-    if (dedans) (cle && corps.querySelector(`[data-cle="${cle}"]`) || corps).focus({ preventScroll: true });
+    // Une page atteinte désactive « Page suivante » : le focus passe alors au numéro de la page affichée.
+    if (dedans) (cle && corps.querySelector(`[data-cle="${CSS.escape(cle)}"]:not(:disabled)`) || corps.querySelector('[aria-current="page"]') || corps).focus({ preventScroll: true });
   }
 
   async function charger({ silencieux = false } = {}) {
@@ -166,6 +169,7 @@ export function ouvrirConsole({ id, nom, classe, motFaits, lire, vue: lireVue = 
     } else if (!echec) {
       // Session perdue ou compte délié : plus aucune donnée privée à l’écran, fiche comprise.
       modele = null; vue = resultat;
+      fichesLues.clear();
       dialogue.querySelector('.vm-fiche')?.close();
     }
     annonce.textContent = echec ? 'Actualisation impossible. Les dernières informations sont conservées.'
@@ -173,8 +177,18 @@ export function ouvrirConsole({ id, nom, classe, motFaits, lire, vue: lireVue = 
     rendre();
   }
 
+  // La grille des jeux suit la taille de la fenêtre (rotation de l’iPad, plein écran, fenêtre redimensionnée).
+  let largeurVue = 0, hauteurVue = 0;
+  const suivi = new ResizeObserver(() => {
+    if (corps.clientWidth === largeurVue && corps.clientHeight === hauteurVue) return;
+    largeurVue = corps.clientWidth; hauteurVue = corps.clientHeight;
+    etatJeux.retrait = 0;
+    if (vue === 'ok' && onglet === 'jeux') rendre();
+  });
+  suivi.observe(corps);
+
   document.body.append(dialogue);
-  dialogue.addEventListener('close', () => { generation++; clearInterval(minuteur); rattachee?.arreter(); dialogue.remove(); }, { once: true });
+  dialogue.addEventListener('close', () => { generation++; clearInterval(minuteur); suivi.disconnect(); rattachee?.arreter(); dialogue.remove(); }, { once: true });
   equiperFenetre(dialogue, barre, { id, titre: nom, systeme: id, privee: true, autorise, source });
   dialogue.showModal();
   rendre();

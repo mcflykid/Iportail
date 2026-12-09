@@ -204,7 +204,8 @@ async function preparerModules(dossier, { retirer = [], desactiver = [] } = {}) 
   await cp(join(PROJET, 'server', 'chemins-donnees.js'), join(dossier, 'server', 'chemins-donnees.js'));
   await cp(join(PROJET, 'server', 'prive', 'coffre-materiel-atelier3d.js'),
     join(dossier, 'server', 'prive', 'coffre-materiel-atelier3d.js'));
-  await cp(join(PROJET, 'server', 'prive', 'zip.js'), join(dossier, 'server', 'prive', 'zip.js'));
+  // Route partagée des fiches de jeu PlayStation et Xbox (leurs module.mjs l’importent).
+  for (const nom of ['zip.js', 'consoles-route.js']) await cp(join(PROJET, 'server', 'prive', nom), join(dossier, 'server', 'prive', nom));
   await cp(join(PROJET, 'server', 'prive', 'fichiers-coffre.js'), join(dossier, 'server', 'prive', 'fichiers-coffre.js'));
   await cp(join(PROJET, 'server', 'prive', 'actualites-coffre.js'), join(dossier, 'server', 'prive', 'actualites-coffre.js'));
   await mkdir(join(dossier, 'server', 'stockage'), { recursive: true });

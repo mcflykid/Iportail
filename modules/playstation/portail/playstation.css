@@ -20,3 +20,7 @@ body.sombre .ps-fenetre {
 .ps-fenetre :is([data-metal=argent], [data-ton=argent]) { --metal: var(--ps-argent); }
 .ps-fenetre :is([data-metal=bronze], [data-ton=bronze]) { --metal: var(--ps-bronze); }
 .ps-fenetre .cs-arc:is([data-ton=platine], [data-ton=or], [data-ton=argent], [data-ton=bronze]) { stroke: var(--metal); }
+/* Accueil : les métaux en pastilles ; pastille de métal sur l’icône d’un trophée. */
+.ps-puces li { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.ps-puces li::before { content: ''; inline-size: 12px; block-size: 12px; border-radius: 4px; background: var(--metal); }
+.ps-fenetre .cs-metal[data-metal] { background: var(--metal); }

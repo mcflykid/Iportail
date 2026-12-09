@@ -115,13 +115,13 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
     await sansDefilement('accueil bureau');
     await capture('accueil-clair-bureau');
     // La fiche s’ouvre, se termine et rend le focus à son bouton.
-    await evaluer('document.querySelector(".ps-fenetre .cs-ligne").click()');
+    await evaluer('document.querySelector(".ps-fenetre .cs-tuile").click()');
     assert.match(await evaluer(fiche + '.textContent'), /Temps de jeu/);
     await capture('fiche-clair-bureau');
     assert.equal(await evaluer(fiche + '.querySelector("header button").textContent'), 'Terminé');
     await evaluer(fiche + '.querySelector("header button").click()');
     await attendre('!' + fiche);
-    assert.equal(await evaluer('document.activeElement.classList.contains("cs-ligne")'), true, 'focus rendu à la ligne');
+    assert.equal(await evaluer('document.activeElement.classList.contains("cs-tuile")'), true, 'focus rendu à la jaquette');
     // Clavier : flèche droite déplace la sélection et le focus.
     await evaluer('document.querySelector(".ps-fenetre [aria-selected=true]").focus()');
     await evaluer(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`);
@@ -176,7 +176,7 @@ test('l’app PlayStation affiche profil, états distincts, vues conditionnelles
     await evaluer(`document.querySelector('[aria-label="Actualiser PlayStation"]').click()`);
     await attendre(corps + '.textContent.includes("Actualisation impossible")');
     assert.match(await texte(), /PortailDemo/);
-    await evaluer('document.querySelector(".ps-fenetre .cs-ligne").click()');
+    await evaluer('document.querySelector(".ps-fenetre .cs-tuile").click()');
     scenario = 'expire';
     await evaluer(`document.querySelector('[aria-label="Actualiser PlayStation"]').click()`);
     await attendre(corps + '.textContent.includes("Session Iportail expirée")');

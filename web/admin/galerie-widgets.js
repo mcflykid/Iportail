@@ -62,7 +62,7 @@ export function iconeGalerie(groupe, id, nomSlug, { fichiers = [], systeme = {},
   if (ICONES_GALERIE[groupe]) return '/assets/icons-v2/' + ICONES_GALERIE[groupe];
   if (['automatisation', 'medias', 'utilitaires'].includes(nomSlug)) return `/assets/icons-v2/familles/${nomSlug}.svg`;
   const candidats = [...new Set([id, nomSlug].flatMap((c) => [c, c.replace(/-/g, '')]))];
-  const sansExtension = (f) => f.slice(0, f.lastIndexOf('.'));
+  const sansExtension = (f) => f.replace(/\.[^.]*$/, '');   // un nom sans point reste entier
   const fichier = candidats.map((c) => fichiers.find((f) => sansExtension(f) === c)).find(Boolean)
     ?? fichiers.find((f) => sansExtension(f) === id.replace(/-.*$/, ''));
   if (fichier) return '/assets/icons/' + fichier;
