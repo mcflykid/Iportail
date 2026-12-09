@@ -1,4 +1,5 @@
-# Mises à jour hebdomadaires, au plus 2 PR ouvertes par écosystème (minutes de CI gratuites limitées).
+# Mises à jour mensuelles, regroupées : une seule PR par écosystème (minutes de CI gratuites limitées).
+# Les alertes de sécurité de Dependabot restent immédiates : elles ne suivent pas ce calendrier.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -6,24 +7,27 @@ updates:
       - /
       - /.github/actions/*
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 2
+      interval: monthly
+    open-pull-requests-limit: 1
     groups:
       actions:
         patterns: ['*']
   - package-ecosystem: docker
     directory: /
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 2
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      images:
+        patterns: ['*']
   - package-ecosystem: pip
     directories:
       - /modules/appletv
       - /modules/playstation
       - /modules/atelier3d/serveur
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 2
+      interval: monthly
+    open-pull-requests-limit: 1
     groups:
       python:
         patterns: ['*']
