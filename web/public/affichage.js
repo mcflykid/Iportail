@@ -561,7 +561,24 @@ function mesurerContenuPage(page) {
   return { contenu: bas - cadre.top + page.scrollTop * k + margeBasse, dispo: cadre.height };
 }
 
-export function rendre(d, { privees = false, session = privees, profil = 'tout', placerApp = null, edition = false, masquees = lirePagesMasquees() } = {}) {
+// Le navigateur n’émet aucun clic si l’icône pressée quitte la page avant le relâchement (#761) : l’accueil garde donc
+// en place les icônes du Dock inchangées. L’éditeur, qui les décore, ne le demande pas : tout y est reconstruit.
+const originesDock = new WeakMap();
+function poserDock(dock, voulus) {
+  const libres = [...dock.children];
+  const places = voulus.map(({ noeud, app }) => {
+    const html = noeud.outerHTML;   // relevé avant le chargement des images, qui ajoute des classes
+    const rang = libres.findIndex((n) => originesDock.get(n)?.html === html && originesDock.get(n).app === app);
+    if (rang < 0) { originesDock.set(noeud, { html, app }); return noeud; }
+    const [garde] = libres.splice(rang, 1);
+    garde.onclick = noeud.onclick;   // la bibliothèque vise les pages du rendu courant
+    return garde;
+  });
+  for (const n of [...dock.children]) if (!places.includes(n)) n.remove();
+  places.forEach((n, i) => { if (dock.children[i] !== n) dock.insertBefore(n, dock.children[i] ?? null); });
+}
+
+export function rendre(d, { privees = false, session = privees, profil = 'tout', placerApp = null, edition = false, masquees = lirePagesMasquees(), garderDock = false } = {}) {
   const dispositionVue = redirigerReseauHistorique(redirigerElectriciteHistorique(d));
   const csrf = lireCsrf();
   const sourcesPrivees = session && Boolean(csrf) && csrf !== 'essai';
@@ -656,17 +673,17 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   traitBiblio.addEventListener('pointercancel', () => { glisseBiblio = null; });
   traitBiblio.addEventListener('click', (e) => { if (e.detail === 0) allerPage(departBibliotheque); });   // clavier (Entrée, Espace)
   sectionBiblio.append(traitBiblio);
-  const bibli = el('button', { classe: 'app bibliotheque-bouton', type: 'button', 'aria-label': 'Bibliothèque d’apps',
-    onclick: (e) => {
-      const rect = e.currentTarget.getBoundingClientRect(), zone = pages.getBoundingClientRect();
-      pages.querySelector('.bibliotheque').style.setProperty('--origine-biblio', `${rect.left + rect.width / 2 - zone.left}px 100%`);
-      ouvrirBibliotheque(e);
-    } }, tuileSysteme('bibliotheque', '',
+  const bibli = el('button', { classe: 'app bibliotheque-bouton', type: 'button', 'aria-label': 'Bibliothèque d’apps' }, tuileSysteme('bibliotheque', '',
       svg('svg', { viewBox: '0 0 24 24', class: 'icone-biblio' }, [[3.5, 3.5], [13.5, 3.5], [3.5, 13.5], [13.5, 13.5]].map(([x, y], i) => svg('rect', { x, y, width: 7, height: 7, rx: 2, class: 'biblio-c' + i })))));
+  bibli.onclick = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect(), zone = pages.getBoundingClientRect();
+    pages.querySelector('.bibliotheque').style.setProperty('--origine-biblio', `${rect.left + rect.width / 2 - zone.left}px 100%`);
+    ouvrirBibliotheque(e);
+  };
   const dock = $('dock');
   const ids = iconesDock(dispositionVue.dock.filter((id) => !SANS_ICONE.has(dispositionVue.apps[id]?.systeme)), { appStoreVisible: session && moduleDisponible('appstore') });
   const debutFixes = ids.findIndex(dockFixe);
-  dock.replaceChildren(...ids.flatMap((id, i) => {
+  const voulus = ids.flatMap((id, i) => {
     const systeme = Object.hasOwn(SYSTEME, id) && !['actualites', 'freebox', 'synology'].includes(id);
     const a = systeme ? iconeSysteme(id, { dansDock: true }) : iconeApp(dispositionVue.apps[id], { dansDock: true, id });
     if (id === 'maison' && dispositionVue.maisonEnergieDock) a.dataset.maisonEnergie = 'true';
@@ -674,8 +691,9 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     a.setAttribute('data-dock', id);
     if (dockFixe(id)) a.setAttribute('data-dock-fixe', '');
     const debutGroupe = i > 0 && i === debutFixes;
-    return debutGroupe ? [el('span', { classe: 'sep-dock', 'aria-hidden': 'true' }), a] : [a];
-  }));
+    const icone = { noeud: a, app: dispositionVue.apps[id] };
+    return debutGroupe ? [{ noeud: el('span', { classe: 'sep-dock', 'aria-hidden': 'true' }) }, icone] : [icone];
+  });
   if (d.reglages.dock?.recentes === true) {
     const autorisees = new Set(appsAutorisees.map(([id]) => id));
     const recentes = el('span', { classe: 'dock-apps-recentes', role: 'group', 'aria-label': 'Apps récentes' });
@@ -694,13 +712,15 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
       });
     }
     actualiser();
-    dock.append(recentes);
+    voulus.push({ noeud: recentes });
   }
   if (d.reglages.dock?.bibliotheque !== false) {
     // Réglages est seul à gauche : la bibliothèque forme alors le second groupe.
-    if (ids.length === 1) dock.append(el('span', { classe: 'sep-dock sep-dock-biblio', 'aria-hidden': 'true' }));
-    dock.append(bibli);
+    if (ids.length === 1) voulus.push({ noeud: el('span', { classe: 'sep-dock sep-dock-biblio', 'aria-hidden': 'true' }) });
+    voulus.push({ noeud: bibli });
   }
+  if (garderDock) poserDock(dock, voulus);
+  else dock.replaceChildren(...voulus.map(({ noeud }) => noeud));
   dock.hidden = false;
   lierZoomDock(dock);
   actualiserFenetresReduites();

@@ -140,7 +140,7 @@ const autoriseActiviteAccueil = () => autoriseAppPrivee() && sessionPourCentres(
 
 function afficher() {
   majCadenas();
-  rendre(dispositionVisible(), { privees, session: deverrouille });
+  rendre(dispositionVisible(), { privees, session: deverrouille, garderDock: true });
   actualiserPastilles(deverrouille, disposition.reglages.pastillesAppareils);
   actualiserCentre();
   suivrePastilleActualites(autoriseAppPrivee);

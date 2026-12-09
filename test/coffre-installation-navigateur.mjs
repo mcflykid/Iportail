@@ -87,7 +87,14 @@ try {
             await feuille.getByRole('button', { name: 'J’ai vu' }).click();
             await feuille.waitFor({ state: 'hidden' });
           }
-          await page.locator('#dock [data-systeme="reglages"]').click();
+          // L’accueil se redessine pendant l’appui (sur tablette debout, l’échelle se règle par étapes après la
+          // connexion) : le Dock doit garder son icône, sinon le navigateur n’émet aucun clic (#761).
+          await page.locator('#dock [data-systeme="reglages"]').hover();
+          await page.mouse.down();
+          const ancienne = await page.locator('#pages .page').first().elementHandle();
+          await page.evaluate(() => dispatchEvent(new Event('resize')));
+          await page.waitForFunction(noeud => !noeud.isConnected, ancienne);
+          await page.mouse.up();
           const reglages = page.locator('#reglages[open]');
           // Échec rare non reproduit en 10 passages à la suite ni sous CPU ralenti (les Réglages ne s’ouvrent pas) : relever l’état.
           await reglages.locator('#ios-groupes [data-destination="coffre"]').click().catch(async (erreur) => {
