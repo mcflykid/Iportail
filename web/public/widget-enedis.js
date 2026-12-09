@@ -4,6 +4,7 @@ import { surveillerSource } from './rafraichissement.js';
 // Le résumé donne le dernier total, la courbe montre la puissance et la tendance rassemble les 30 jours.
 import { el, svg, iconeMono, tenirSurUneLigne } from './dom.js';
 import { bilansTempo, comparaisonMois, courbesTempo, moisElectricite } from './electricite-modele.js';
+import { heuresDuJour } from './widget-enedis-heures.js';
 import { CADENCES } from './cadences-sources.js';
 import { infoReleveDepuisDate } from './releve.js';
 import { RELEVE } from './dom.js';
@@ -183,7 +184,7 @@ function barreTaxes(taxes) {
 }
 
 const NOMS_VARIANTES = {
-  'enedis-courbe': 'Puissance', 'enedis-historique': 'Tendance', 'enedis-cout': 'Coût',
+  'enedis-courbe': 'Puissance', 'enedis-heures': 'Heure par heure', 'enedis-historique': 'Tendance', 'enedis-cout': 'Coût',
   'enedis-hchp': 'Heures creuses / pleines', 'enedis-comparaison-12m': '12 mois glissants',
   'enedis-comparaison-mois': 'Ce mois / l’an dernier', 'enedis-taxes': 'Taxes estimées',
 };
@@ -229,6 +230,8 @@ export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.n
           grand ? mesure('Minimum', `${unDecimal.format(Math.min(...watts) / 1000)} kW`) : null,
           grand ? mesure('Pointe mesurée', Number.isFinite(d.puissanceMax?.va) ? `${unDecimal.format(d.puissanceMax.va / 1000)} kVA` : '—', d.puissanceMax?.date ? `relevée le ${jourCourt.format(dateUtc(d.puissanceMax.date))}` : 'historique Enedis') : null,
           grand ? mesure('Puissance souscrite', d.contrat?.puissance ?? '—', 'limite du contrat') : null) : null];
+    } else if (variante === 'enedis-heures') {
+      contenu = [heuresDuJour(d, { grand, mesure }) ?? el('p', { classe: 'enedis-vide', texte: messageCourbeAbsente(d.courbeEtat) })];
     } else if (variante === 'enedis-historique') {
       const total30 = b.trente.reduce((s, j) => s + j.wh, 0);
       const douzeMois = historique.slice(-12);
