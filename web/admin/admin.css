@@ -41,7 +41,12 @@ body.installation {
 .installation input { color: inherit; background: var(--installation-fond); }
 .installation button { background: var(--installation-accent); }
 .installation a { color: var(--installation-lien); }
-.installation :is(a, button, input):focus-visible {
+/* Aide de l'étape 1 (#646) : paragraphes aérés, repli dépliable au clavier et commandes longues coupées au besoin. */
+.installation :is(#installation-code-aide, details) p { margin: 0 0 .5rem; }
+.installation details { margin-bottom: .75rem; }
+.installation summary { cursor: pointer; padding-block: .7rem; }
+.installation code { overflow-wrap: anywhere; }
+.installation :is(a, button, input, summary):focus-visible {
   outline: 3px solid var(--installation-lien);
   outline-offset: 3px;
 }

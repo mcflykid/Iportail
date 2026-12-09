@@ -66,6 +66,8 @@ function codesSecours() {
 }
 
 const DUREE_CODE_MS = 15 * 60 * 1000;               // durée de vie du code d'installation
+// Même message pour un code faux ou expiré : un code expiré est remplacé dès la tentative, le journal montre le nouveau.
+const ERREUR_CODE = 'Code d’installation incorrect ou expiré. Relisez le dernier code dans le journal.';
 const ID_SESSION = /^[A-Za-z0-9_-]{16}$/;
 
 // Libellés bornés relus d'un enregistrement (connexion ou fichier) : un texte invalide devient vide.
@@ -187,7 +189,9 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
   const codeValide = (c) => {
     if (!codeInstallation) return false;
     if (Date.now() > codeExpire) { nouveauCode(); return false; }          // la prochaine tentative utilise le nouveau code
-    return egalSansFuite(String(c || '').toUpperCase().trim(), codeInstallation);
+    // Saisie tolérante (#646) : minuscules, espaces et tiret facultatifs. Le code garde ses 8 caractères aléatoires.
+    const saisi = String(c || '').slice(0, 40).toUpperCase().replace(/[\s-]/g, '');
+    return egalSansFuite(saisi, codeInstallation.replace('-', ''));
   };
 
   return {
@@ -197,7 +201,7 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
     // Étape 1 : mot de passe (+ génération de la clé TOTP si la double authentification est exigée).
     async installer(code, motDePasse, utilisateur) {
       if (complet()) return { ok: false, erreur: 'Déjà configuré.' };
-      if (!codeValide(code)) return { ok: false, erreur: 'Code d’installation incorrect.' };
+      if (!codeValide(code)) return { ok: false, erreur: ERREUR_CODE };
       if (typeof motDePasse !== 'string' || motDePasse.length < MOT_DE_PASSE_MIN || motDePasse.length > 200) return { ok: false, erreur: `Mot de passe : ${MOT_DE_PASSE_MIN} caractères minimum.` };
       // Réservation AVANT le calcul asynchrone : une seule tentative à la fois, conservée jusqu'à la confirmation ou à l'expiration.
       const nomUtilisateur = typeof utilisateur === 'string' ? utilisateur.trim().toLowerCase() : '';
@@ -226,7 +230,7 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
     // Étape 2 : confirmation du premier code TOTP ; renvoie les codes de secours (affichés une seule fois).
     async confirmerInstallation(code, codeTotp) {
       if (!exiger2fa || !compte?.totp || compte.totp.actif) return { ok: false, erreur: 'Rien à confirmer.' };
-      if (!codeValide(code)) return { ok: false, erreur: 'Code d’installation incorrect.' };
+      if (!codeValide(code)) return { ok: false, erreur: ERREUR_CODE };
       const pas = verifierTotp(compte.totp.secret, codeTotp, -1);
       if (pas === null) return { ok: false, erreur: 'Code à 6 chiffres incorrect.' };
       const secours = codesSecours();

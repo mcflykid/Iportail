@@ -9,7 +9,10 @@ const message = (type, texte, details = []) => el('div', { classe: 'msg ' + type
 function ecran(...noeuds) { racine.replaceChildren(el('h1', { texte: 'Administration Iportail' }), ...noeuds); }
 
 function formulaireInstallation() {
-  const code = el('input', { id: 'installation-code', type: 'text', autocomplete: 'one-time-code', autocapitalize: 'characters', maxlength: '9', required: true });
+  // Le serveur accepte aussi minuscules, espaces et code sans tiret : la saisie n'est pas reformatée sous le curseur.
+  const code = el('input', { id: 'installation-code', type: 'text', autocomplete: 'one-time-code', autocapitalize: 'characters',
+    autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'next', maxlength: '12', required: true,
+    'aria-describedby': 'installation-code-aide' });
   const nom = el('input', { id: 'installation-nom', type: 'text', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', minlength: '3', maxlength: '40', required: true });
   const mdp = el('input', { id: 'installation-mdp', type: 'password', autocomplete: 'new-password', minlength: '12', maxlength: '200', required: true });
   const confirmation = el('input', { id: 'installation-mdp-confirmation', type: 'password',
@@ -23,7 +26,7 @@ function formulaireInstallation() {
     });
   }
   const zone = el('div');
-  const bouton = el('button', { type: 'submit', texte: 'Continuer' });
+  const bouton = el('button', { type: 'submit', texte: 'Créer le compte' });
   const f = el('form', { classe: 'carte', onsubmit: async (e) => {
     e.preventDefault();
     zone.replaceChildren();
@@ -44,10 +47,17 @@ function formulaireInstallation() {
     zone.replaceChildren(message('erreur', r.statut === 429 ? 'Trop de tentatives. Réessayez plus tard.' : (r.donnees?.erreur || 'Échec.')));
     bouton.disabled = false; code.focus();
   } },
+  el('p', { classe: 'muet', texte: 'Étape 1 sur 3' }),
   el('h2', { texte: 'Créer le compte administrateur' }),
-  el('p', { classe: 'muet' }, 'Cherchez le fichier ', el('code', { texte: 'code-installation' }),
-    ' dans le dossier de données. Le code est valable 15 minutes. Après expiration, une tentative génère un nouveau code dans ce fichier.'),
-  el('p', { classe: 'muet', texte: 'Si vous avez fermé l’assistant avant de valider la double authentification, redémarrez Iportail et reprenez avec le nouveau code.' }),
+  el('div', { id: 'installation-code-aide', classe: 'muet' },
+    el('p', {}, 'Sur l’ordinateur qui fait tourner Iportail, ouvrez un terminal dans le dossier de l’installation et lancez ',
+      el('code', { texte: 'docker compose logs portail' }), '. Recopiez le code de la ligne « Code d’installation », par exemple ',
+      el('code', { texte: 'ABCD-EFGH' }), '.'),
+    el('p', { texte: 'Il reste valable 15 minutes. S’il a expiré, une nouvelle tentative en écrit un nouveau dans le journal.' })),
+  el('details', { classe: 'muet' }, el('summary', { texte: 'Pas de code dans le journal ?' }),
+    el('p', {}, 'Le même code se trouve dans le fichier ', el('code', { texte: 'code-installation' }), ' du dossier de données : ',
+      el('code', { texte: 'docker compose exec -u 1000 portail cat /donnees/code-installation' }), '.'),
+    el('p', { texte: 'Si vous avez fermé l’assistant avant de valider la double authentification, redémarrez Iportail, puis lisez le nouveau code dans ce fichier.' })),
   el('label', { for: 'installation-code', texte: 'Code d’installation' }), code,
   el('label', { for: 'installation-nom', texte: 'Nom d’utilisateur (3 à 40 caractères)' }), nom,
   el('label', { for: 'installation-mdp', texte: 'Nouveau mot de passe (12 caractères minimum)' }), mdp,
@@ -68,6 +78,7 @@ function etapeDoubleAuth(codeInstall, totp) {
     if (r.ok) return etapeCodesSecours(r.donnees.secours);
     zone.replaceChildren(message('erreur', r.donnees?.erreur || 'Échec.')); bouton.disabled = false; saisie.focus();
   } },
+  el('p', { classe: 'muet', texte: 'Étape 2 sur 3' }),
   el('h2', { texte: 'Double authentification' }),
   el('p', { classe: 'muet', texte: 'Ajoutez cette clé dans votre application d’authentification (saisie manuelle de la clé, type « basé sur le temps »), puis entrez le code à 6 chiffres qu’elle affiche.' }),
   el('p', { classe: 'cle', texte: cle }),
@@ -78,6 +89,7 @@ function etapeDoubleAuth(codeInstall, totp) {
 
 function etapeCodesSecours(secours) {
   ecran(el('div', { classe: 'carte' },
+    el('p', { classe: 'muet', texte: 'Étape 3 sur 3' }),
     el('h2', { texte: 'Codes de secours' }),
     el('p', { classe: 'muet', texte: 'Notez-les en lieu sûr : chacun ne sert qu’une fois, si vous perdez votre téléphone. Ils ne seront plus affichés.' }),
     el('ul', { classe: 'secours' }, secours.map((c) => el('li', { texte: c }))),
