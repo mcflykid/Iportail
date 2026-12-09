@@ -308,3 +308,10 @@ body.reduire-animations :is(button.cc-tuile, .cc-tuile.cc-appui) { transition: n
 /* En modification de l'accueil, gestes-centres.js rend les textes à la barre d'état (#statut) et retire ce bouton ;
    dans la bibliothèque d'apps, la date reste visible et le bouton utilisable, comme la barre d'état avant lui. */
 @media (max-width: 470px) { #bouton-notifications #st-heure { display: none; } }
+
+/* La barre d’état garde sa taille quand le portail réduit la page (cible de 44 px) : la marge haute des pages était réduite avec elle,
+   jusqu’à faire toucher la date et les widgets. Les pages descendent pour que la première rangée reste à 52 px du haut (40 px sur
+   écran étroit, où la place manque en hauteur). La grille se recalcule sur la hauteur restante. */
+#ecran { --marge-barre: max(0px, calc(52px / var(--zoom-page, 1) - 46px)); }
+@media (max-width: 700px) { #ecran { --marge-barre: max(0px, calc(40px / var(--zoom-page, 1) - 66px)); } }
+#pages { top: var(--marge-barre); }

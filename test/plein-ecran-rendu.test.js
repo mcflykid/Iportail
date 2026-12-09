@@ -17,6 +17,9 @@ const FORCER = `new MutationObserver((_, o) => { const l = document.querySelecto
   if (l) { l.media = 'all'; o.disconnect(); } }).observe(document, { childList: true, subtree: true });`;
 const BARRE = 32, BAS = 20;
 const HAUT_SUR = BARRE + 16;   // zone sûre et marge pour le flou d’iPadOS
+const ECART = 8;   // blanc minimal entre la barre d’état (date, boutons) et la première rangée, comme sur iPad
+// Téléphone debout et couché, tablette debout et couchée, fenêtre de 928 × 803 (là où la date touchait les widgets), bureau.
+const FORMATS = [[390, 844], [844, 390], [667, 375], [820, 1180], [1180, 820], [928, 803], [1280, 800]];
 
 test('la feuille du plein écran n’est appliquée qu’au portail installé', async () => {
   const page = await readFile(new URL('../web/public/index.html', import.meta.url), 'utf8');
@@ -59,21 +62,28 @@ test('en plein écran, l’accueil passe sous la barre système sans doubler l�
     return evaluer(`(() => {
       const boite = (n) => { const r = n.getBoundingClientRect(); return r.width ? { haut: r.top, bas: r.bottom, hauteur: r.height } : null; };
       const un = (s) => boite(document.querySelector(s));
-      return { pages: un('#pages'), carte: un('.page .carte'), dock: un('#dock'),
+      const texte = document.createRange(); texte.selectNodeContents(document.querySelector('#st-date'));
+      const barre = [texte.getBoundingClientRect(), ...['#ouvrir-recherche', '#cadenas'].map((s) => document.querySelector(s).getBoundingClientRect())];
+      const rangee = [...document.querySelector('.page').querySelectorAll(':scope > .element')].map((n) => n.getBoundingClientRect().top);
+      return { ecart: Math.min(...rangee) - Math.max(...barre.filter((r) => r.width).map((r) => r.bottom)), pages: un('#pages'), carte: un('.page .carte'), dock: un('#dock'),
         heure: un('#st-heure'), date: un('#st-date'), notifications: un('#bouton-notifications'), recherche: un('#ouvrir-recherche'),
         racine: un('html'), ecran: innerHeight, defilement: document.documentElement.scrollHeight - innerHeight,
         libelle: document.querySelector('#bouton-notifications').getAttribute('aria-label') };
     })()`);
   };
 
-  // Portrait puis paysage : en paysage la page est réduite (référence 1280 × 800), la zone sûre doit rester entière.
-  for (const [largeur, hauteur] of [[820, 1180], [1180, 820]]) {
+  // Sous la référence de 1280 × 800 la page est réduite : la zone sûre et l’écart sous la barre d’état doivent rester entiers.
+  for (const [largeur, hauteur] of FORMATS) {
     const format = `${largeur}×${hauteur}`;
     const onglet = await mesurer(largeur, hauteur, false);
     const plein = await mesurer(largeur, hauteur, true);
 
-    assert.ok(onglet.heure && onglet.date, `${format}, onglet : heure et date affichées`);
-    assert.ok(onglet.pages.haut < 1, `${format}, onglet : les pages partent du haut (${onglet.pages.haut})`);
+    assert.ok(onglet.date, `${format}, onglet : date affichée`);   // l’heure, elle, est masquée sur écran étroit
+    assert.ok(Math.abs(plein.pages.haut - onglet.pages.haut - HAUT_SUR) <= 1, `${format} : seul le plein écran ajoute la zone sûre`);
+    for (const [nom, m] of [['onglet', onglet], ['plein écran', plein]]) {
+      assert.ok(m.ecart >= ECART, `${format}, ${nom} : la barre d’état touche les widgets (${m.ecart.toFixed(1)} px)`);
+      assert.ok(m.defilement <= 0, `${format}, ${nom} : aucun défilement`);
+    }
 
     assert.equal(plein.heure, null, `${format} : pas d’heure en double`);
     assert.equal(plein.date, null, `${format} : pas de date en double`);
@@ -86,6 +96,5 @@ test('en plein écran, l’accueil passe sous la barre système sans doubler l�
     assert.ok(Math.abs(onglet.pages.hauteur - plein.pages.hauteur - HAUT_SUR) <= 1, `${format} : hauteur des pages ${plein.pages.hauteur} pour ${onglet.pages.hauteur}`);
     assert.ok(plein.carte.bas <= plein.dock.haut, `${format} : widgets au-dessus du Dock`);
     assert.ok(plein.racine.hauteur >= plein.ecran - 1, `${format} : la page couvre tout l’écran`);
-    assert.ok(plein.defilement <= 0, `${format} : aucun défilement`);
   }
 });
