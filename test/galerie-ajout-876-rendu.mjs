@@ -61,6 +61,17 @@ async function verifierApercuActualites(page, contexte) {
   assert.equal(await page.locator('#panneau .galerie-slide[aria-hidden="false"] .galerie-etat-source').isVisible(), false, `${contexte} : « source non configurée » affiché`);
 }
 
+// 7. La légende est centrée sous le sélecteur de taille.
+async function verifierLegendeCentree(page, contexte) {
+  const ecart = await page.evaluate(() => {
+    const plage = document.createRange();
+    plage.selectNodeContents(document.querySelector('#panneau .galerie-legende'));
+    const t = plage.getBoundingClientRect(), c = document.querySelector('#panneau .ios-segmente').getBoundingClientRect();
+    return Math.abs((t.left + t.right) / 2 - (c.left + c.right) / 2);
+  });
+  assert.ok(ecart <= 3, `${contexte} : la légende est décalée de ${Math.round(ecart)} px par rapport au sélecteur de taille`);
+}
+
 const dossier = await mkdtemp(join(tmpdir(), 'galerie-876-'));
 let app;
 try {
@@ -93,6 +104,7 @@ try {
         await ouvrirGalerie(page);
         await verifierApercuActualites(page, contexte);
         await verifierLegende(page, contexte);
+        await verifierLegendeCentree(page, contexte);
         console.log(`ok ${contexte}`);
       } finally { await ctx.close(); }
     }

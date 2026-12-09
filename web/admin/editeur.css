@@ -277,6 +277,8 @@ body.edition .page.privee::before { content: none; display: none; }
 .galerie-points { display: flex; justify-content: center; gap: 6px; margin: 8px 0 2px; font-size: 12px; color: var(--feuille-muet, #8e8e93); }
 .galerie-points i { width: 7px; height: 7px; border-radius: 50%; background: rgb(128 128 128 / .45); } .galerie-points i.actif { background: currentColor; }
 .galerie-tailles { margin: 6px 0; }
+/* La légende de taille se centre sous le sélecteur (#876). */
+.galerie-legende { margin: 4px 0; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .galerie-piste { scroll-behavior: auto; } }
 
 #panneau .panneau-aide { padding: 10px 20px; margin: 0; color: var(--feuille-muet); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
