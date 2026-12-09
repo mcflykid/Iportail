@@ -149,7 +149,8 @@ try {
           assert.equal(m.carte, sombre?'rgb(28, 28, 30)':'rgb(255, 255, 255)', id+' '+taille);
           assert.equal(m.sidebar, 'rgba(0, 0, 0, 0)');
           assert.equal(m.sortieSidebar,false);
-          assert.equal(m.compte[2],64);
+          // Carte Compte refaite au lot 1 (iPadOS 26) : l’avatar de la barre latérale mesure 48 px, la même hauteur dans les trois formats.
+          assert.deepEqual(m.compte.slice(2),[48,48],'carte Compte ' + id + ' ' + taille);
           assert.equal(m.barre,'15.64px');
           assert.equal(m.marge,'20px');
           // Depuis #509, les panneaux se rangent en colonnes sur toute la largeur : seul le débordement est interdit.
@@ -165,8 +166,8 @@ try {
               && !document.querySelector('.ios-gestion-apps .ios-index')`), true);
           }
           if (id === 'apparence') {
-            // Refonte, étape 3a : en une colonne (panneau de moins de 760 px), les aperçus rapetissent pour tenir sans défiler.
-            assert.deepEqual(m.apercu.slice(2), m.detail[2] < 760 ? [76,110] : [104,150], JSON.stringify(m));
+            // Refonte, étape 3a : en une colonne (panneau de moins de 800 px, seuil du conteneur detail), les aperçus rapetissent pour tenir sans défiler.
+            assert.deepEqual(m.apercu.slice(2), m.detail[2] < 800 ? [76,110] : [104,150], JSON.stringify(m));
             assert.equal(m.switch,'rgb(52, 199, 89)');
           }
           if (id === 'accessibilite') {
@@ -176,8 +177,9 @@ try {
           // Depuis la refonte (#498), l’interrupteur des pages privées suit la carte Administrateur de la barre latérale.
           if (id === 'securite') assert.ok(await evaluer(`!!document.querySelector('.compte-bloc [role="switch"]') &&
             document.querySelector('.ios-detail-contenu .compte-deconnexion').classList.contains('rouge')`), 'sécurité ' + taille + ' : pages privées et déconnexion rouge');
-          // Refonte, étape 3b : seules Mentions légales et Crédits restent des sous-pages de Général.
-          if (id === 'general') assert.equal(await evaluer(`document.querySelectorAll('.ios-detail-contenu [data-destination] .ios-chevron').length`),2);
+          // Refonte, étape 3b puis lot 1 : Général n’ouvre que trois sous-pages (Informations, Mentions légales, Crédits).
+          if (id === 'general') assert.deepEqual(await evaluer(`[...document.querySelectorAll('.ios-detail-contenu [data-destination]')]
+            .filter(n=>n.querySelector('.ios-chevron')).map(n=>n.dataset.destination)`),['informations','mentions','credits']);
           if (id === 'accueil') assert.ok(await evaluer(`!!document.querySelector('.ios-placement-accueil [aria-checked=true]')`), 'accueil ' + taille + ' : choix coché');
           await capturer(taille + '-' + id);
         }
@@ -193,11 +195,15 @@ try {
     })()`);
     assert.ok(recherche);
     await rubrique('general');
-    // Refonte, étape 3b : Informations, Langue et région et Réinitialiser sont sur le panneau Général lui-même.
-    for (const libelle of ['Portail', 'Europe/Paris', 'Réinitialiser la disposition publique']) {
+    // Refonte, étape 3b puis lot 1 : Langue et région et Réinitialiser sont sur le panneau Général lui-même ;
+    // Informations y est une sous-page, qui affiche la fiche du portail.
+    for (const libelle of ['Europe/Paris', 'Réinitialiser la disposition publique']) {
       await attendre(`document.querySelector('.ios-detail-contenu').textContent.includes(${JSON.stringify(libelle)})`);
     }
-    assert.equal(await evaluer(`document.querySelectorAll('.ios-detail-contenu :is([data-destination="informations"], [data-destination="langue"], [data-destination="reinitialisation"])').length`), 0);
+    assert.equal(await evaluer(`document.querySelectorAll('.ios-detail-contenu :is([data-destination="langue"], [data-destination="reinitialisation"])').length`), 0);
+    await clic('.ios-detail-contenu [data-destination="informations"]');
+    await pause(415);
+    await attendre(`document.querySelector('.ios-detail-contenu').textContent.includes('Votre portail')`);
     await rubrique('securite');
     const privees = '.compte-bloc [role="switch"]';
     // Avec une session, les pages privées sont affichées d’emblée : la bascule est vérifiée dans les deux sens.
