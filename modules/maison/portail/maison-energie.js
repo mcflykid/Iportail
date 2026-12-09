@@ -86,7 +86,8 @@ const PERIODES_LINKY = [['jour', 'Jour'], ['semaine', 'Semaine'], ['mois', 'Mois
 const DETAILS_LINKY = [['annee', 'Saisons Tempo'], ['comparaison', 'Comparer deux années'], ['hchp', 'Heures creuses et pleines']];
 const PARIS = 'Europe/Paris';
 const dateMaj = formatDate('fr-FR', { timeZone: PARIS, day: 'numeric', month: 'long', year: 'numeric' });
-const JOURS = formatDate('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+// Le jour est toujours nommé (« lundi 17 novembre ») : un nombre seul ne dit pas de quel jour on parle.
+const JOURS = formatDate('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const depuisIso = (jour) => JOURS.format(new Date(jour + 'T12:00:00Z'));
 const valeurKwh = (wh) => Number.isFinite(wh) ? kwh(wh) : '—';
 const valeurEur = (montant) => Number.isFinite(montant) ? eur(montant) : '—';
@@ -158,7 +159,7 @@ function axeDates(serie, tous = false) {
     el('span', { texte: serie[i].court ?? serie[i].nom })));
 }
 
-function barresLinky(serie, { formater = kwh, graduation = graduationKwh, legende: libelle, cle = 'consommation', uniteMoyenne = 'par relevé' }) {
+function barresLinky(serie, { formater = kwh, graduation = graduationKwh, legende: libelle, cle = 'consommation', uniteMoyenne = 'par relevé', axeComplet = false }) {
   const mesures = serie.filter((x) => Number.isFinite(x.valeur));
   if (!mesures.length) return vide('Aucun relevé pour cette période.');
   const maximum = Math.max(0, ...mesures.map((x) => x.valeur));
@@ -188,7 +189,7 @@ function barresLinky(serie, { formater = kwh, graduation = graduationKwh, legend
   const trous = serie.length - mesures.length;
   return el('figure', { classe: 'energie-figure' },
     el('div', { classe: 'energie-graphique' }, echelleGraphique([max, max / 2, 0].map(graduation)), trace),
-    axeDates(serie),
+    axeDates(serie, axeComplet),
     legende(['mesure', libelle], ['moyenne', 'Moyenne'], ...(trous ? [['absent', 'Sans relevé']] : [])),
     el('p', { classe: 'energie-resume', texte: `Total ${formater(total)} · moyenne ${formater(moyenne)} ${uniteMoyenne} · ${mesures.length} relevé${mesures.length > 1 ? 's' : ''}${trous ? ` sur ${serie.length}` : ''}` }),
     interaction, valeursGraphique(serie, formater));
@@ -197,7 +198,8 @@ function barresLinky(serie, { formater = kwh, graduation = graduationKwh, legend
 function joursPourGraphique(d, date, periode) {
   return periodeCompteur(d.jours, date, periode).map(({ date: jour, wh: valeur, nombre }) => ({
     nom: periode === 'annuel' ? libelleMois(jour) : depuisIso(jour),
-    court: periode === 'annuel' ? moisCourt.format(new Date(jour + '-15T12:00:00Z')) : dates.format(new Date(jour)),
+    court: periode === 'annuel' ? moisCourt.format(new Date(jour + '-15T12:00:00Z'))
+      : periode === 'semaine' ? jourSemaine.format(new Date(jour)) : dates.format(new Date(jour)),
     valeur, detail: periode === 'annuel' && nombre ? joursReleves(nombre) : '',
   }));
 }
@@ -431,7 +433,7 @@ function consoLinky(d, date, etat, modifier) {
   }[periode];
   return [choix, el('section', { classe: 'energie-section' }, el('h2', { texte: titre }),
     el('p', { classe: 'energie-note', texte: plage(serie) }),
-    barresLinky(serie, { legende: annuel ? 'Consommation par mois' : 'Consommation par jour' }))];
+    barresLinky(serie, { legende: annuel ? 'Consommation par mois' : 'Consommation par jour', axeComplet: periode === 'semaine' }))];
 }
 
 function puissanceLinky(d, puissanceActuelle) {

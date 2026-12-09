@@ -34,7 +34,10 @@ test('des lumières injoignables empêchent de confirmer que tout est éteint', 
 test('l’électricité montre le dernier relevé Linky avec sa date', () => {
   const jours = [{ date: '2026-11-29', wh: 12_400 }, { date: '2026-11-30', wh: 13_135 }];
   assert.equal(puces({ enedis: { jours } }).energie.etat, 'Hier · 13,1 kWh');
-  assert.equal(puces({ enedis: { jours: jours.slice(0, 1) } }).energie.etat, '29 nov. · 12,4 kWh');
+  // Le jour est nommé, jamais réduit à un nombre : « dim. 29 nov. ».
+  assert.equal(puces({ enedis: { jours: jours.slice(0, 1) } }).energie.etat, 'dim. 29 nov. · 12,4 kWh');
+  const ancien = [{ date: '2026-11-25', wh: 9_000 }];
+  assert.match(puces({ enedis: { jours: ancien } }).energie.etat, /^mer\. 25 nov\. · /);
   assert.equal(puces({ enedis: { jours, demo: true } }).energie.etat, 'Démo · Hier · 13,1 kWh');
   assert.equal(puces({ enedis: { jours, alerte: 'indisponible' } }).energie.alerte, true);
   assert.equal(puces({ enedis: { jours: [] } }).energie.etat, 'Aucun relevé');
