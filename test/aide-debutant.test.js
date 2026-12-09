@@ -25,3 +25,26 @@ test('le lien de l’aide mène à une section existante du guide pour débutant
     assert.ok(ancres.has('#' + section), section);
   }
 });
+
+test('l’aide SMART nomme l’action et renvoie à sa section du guide', async () => {
+  const { AIDE_SMART } = await import('../modules/serveur/portail/serveur-modele.js');
+  assert.match(AIDE_SMART.texte, /IPORTAIL_SMART=1/);
+  assert.match(AIDE_SMART.texte, /compose\.smart\.yaml/);
+  assert.ok(ancres.has(AIDE_SMART.guide.split('docs/debutant.md')[1]), AIDE_SMART.guide);
+  assert.match(guide, /IPORTAIL_SMART=1/);
+});
+
+test('le guide a une page par option : volumes, SMART, Docker, adresses, HomeKit, compose', () => {
+  for (const section of ['mesurer-lespace-dun-volume', 'lire-la-santé-smart-des-disques', 'lire-docker-conteneurs']) {
+    assert.ok(ancres.has('#' + section), section);
+  }
+});
+
+test('les messages HomeKit qui demandent une action sur le serveur renvoient à une section existante', () => {
+  const source = readFileSync(new URL('../modules/maison/portail/maison-homekit.js', import.meta.url), 'utf8');
+  const apple = readFileSync(new URL('../docs/apple-maison.md', import.meta.url), 'utf8');
+  const ancreApple = new Set([...apple.matchAll(/^## (.+)$/gm)].map(([, titre]) => ancre(titre)));
+  assert.ok(ancres.has(source.match(/debutant\.md(#[^']+)'/)[1]), 'HomeKit → debutant.md');
+  assert.ok(ancreApple.has(source.match(/apple-maison\.md(#[^']+)'/)[1]), 'caméras → apple-maison.md');
+  assert.match(source, /CAMERA_<NOM>_RTSP/);
+});

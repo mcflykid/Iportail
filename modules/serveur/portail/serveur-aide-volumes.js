@@ -1,5 +1,5 @@
 import { el } from '/app/dom.js';
-import { AIDE_VOLUMES } from './serveur-modele.js';
+import { AIDE_SMART, AIDE_VOLUMES } from './serveur-modele.js';
 
 // État vide de la carte Stockage : ce qu’il faut ajouter au compose, avec un exemple et la raison, pour un débutant.
 // Tout est rendu par nœuds texte (aucune donnée du serveur n’entre ici).
@@ -12,3 +12,8 @@ export function aideVolumes(aide = AIDE_VOLUMES) {
     el('a', { href: aide.guide, target: '_blank', rel: 'noopener noreferrer', texte: 'Voir le guide pas à pas',
       'aria-label': 'Voir le guide pas à pas pour mesurer un volume (nouvel onglet)' }));
 }
+
+// Santé SMART non activée : une note courte (la page Stockage doit tenir sur un écran), avec le lien vers le pas à pas.
+export const aideSmart = () => el('p', { classe: 'vm-note srv-aide-smart' }, AIDE_SMART.texte + ' ',
+  el('a', { href: AIDE_SMART.guide, target: '_blank', rel: 'noopener noreferrer', texte: 'Voir le guide pas à pas',
+    'aria-label': 'Voir le guide pas à pas pour lire la santé SMART des disques (nouvel onglet)' }));

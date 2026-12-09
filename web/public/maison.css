@@ -227,6 +227,7 @@ body.sombre .maison-feuille {
 .maison-homekit-confirmation .maison-feuille-note { margin: 0; padding: 4px 12px 0; }
 .maison-homekit-danger { background: var(--feuille-danger); }
 .maison-homekit-alerte { color: var(--feuille-danger); }
+.maison-homekit-guide { display: inline-flex; align-items: center; min-block-size: 44px; margin: 0 12px; color: var(--feuille-lien); font-size: .84em; text-underline-offset: 3px; }
 .maison-homekit-code {
   display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px;
   padding: 14px; background: var(--feuille-groupe); border: 1px solid var(--feuille-trait); border-radius: var(--rayon-groupe);

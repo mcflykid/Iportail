@@ -77,5 +77,7 @@ body.sombre .serveur-fenetre {
 .srv-aide pre { margin: 0; padding: 10px 12px; border-radius: var(--rayon-commande); background: var(--vm-relief); white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.45 ui-monospace, Menlo, monospace; color: var(--vm-texte); }
 .srv-aide a:focus-visible { outline: 2px solid var(--vm-accent); outline-offset: 2px; }
 .srv-aide-pourquoi { color: var(--vm-secondaire); }
+.srv-aide-smart a { color: var(--vm-accent); text-underline-offset: 3px; }
+.srv-aide-smart a:focus-visible { outline: 2px solid var(--vm-accent); outline-offset: 2px; }
 .srv-aide-pourquoi strong { color: var(--vm-texte); }
 .srv-aide a { justify-self: start; display: inline-flex; align-items: center; min-block-size: 44px; color: var(--vm-accent); text-underline-offset: 3px; }

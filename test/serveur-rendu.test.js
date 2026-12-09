@@ -210,6 +210,8 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
       assert.equal(await evaluer('document.querySelector(".srv-aide a").rel'), 'noopener noreferrer');
       assert.equal(await sansDebordement('.vm-corps'), true, 'aide sans débordement à ' + largeur);
       assert.equal(await sansDebordement('.srv-aide pre'), true, 'exemple entièrement visible à ' + largeur);
+      assert.match(await texte('.srv-aide-smart'), /IPORTAIL_SMART=1/, 'SMART non activée : l’action est dite');
+      assert.match(await evaluer('document.querySelector(".srv-aide-smart a").href'), /docs\/debutant\.md#lire-la-sant/);
     }
     // Réponse 200 sans aucune mesure : pas d’état rassurant.
     await ouvrir('serveur', 'vide');
