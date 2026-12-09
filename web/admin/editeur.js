@@ -10,7 +10,7 @@ import { configPourVariante, tailleAdaptee, variantesDuWidget } from '/app/varia
 import { serviceSansDocker, FORMATS_MACHINES, FORMATS_SERVICES, SERVICES_PETIT_ET_MOYEN, conteneurPetitUniquement, formatsAppareil,
   MESURES_WIDGET, MESURES_WIDGET_DEFAUT, SERVICES_DOCKER_SEUL, SERVICES_RETIRES_DU_PORTAIL, adresseLocale, modeReseauWidget } from '/app/services-modele.js';
 import { calculerPoussee, placementsValides } from './poussee.js';
-import { couleurDuGroupe, descriptionWidget } from './galerie-widgets.js';
+import { couleurDuGroupe, descriptionWidget, iconeGalerie, nomGroupe } from './galerie-widgets.js';
 import { identifiantUnique as idUnique, placeDansCategorie as placePartagee, retirerAppDeLaDisposition } from './apps-modele.js';
 // Éditeur visuel façon iOS, directement sur la vraie page : icônes qui tremblent, glisser-déposer d'une page à l'autre, « − ».
 // Tout est validé de nouveau par le serveur à l'enregistrement. Seule la page est publique ou privée.
@@ -19,7 +19,7 @@ import { preparerEditionPortrait, projeterPage, restituerEditionPortrait } from 
 import { $, dimensionsGrille, grillePleine, appliquerFond, rendre, majPoints, allerPage, prendreMaintienAccueil, fabriquerElementPage, filtrerPagesMasquees, lirePagesMasquees, memoriserPagesMasquees, peindreApercuFond, peintureFond, pageCourante, pageReelle, colonnesAffichees, lignesGrille } from '/app/affichage.js';
 import { dockFixe, iconesDock as dockAffiche, nouvelIdentifiant } from '/app/accueil-modele.js';
 import { cleRecherche } from '/app/bibliotheque.js';
-import { ICONE_TV, choixIconesGenerees, imageIconeApp } from '/app/icones-apps.js';
+import { ICONE_TV, ICONES_APPS, ICONES_SYSTEME, choixIconesGenerees, imageIconeApp } from '/app/icones-apps.js';
 import { reinitialiserAccueil } from '/app/reinitialiser.js';
 import { ajouterAppAuDossier, ouvrirDialogueDossier, renommerDossier, sortirAppDuDossier } from '/app/dossiers.js';
 import { installerRecherche } from '/app/recherche.js';
@@ -1653,24 +1653,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   // propriétaire : une app s'ajoute depuis la bibliothèque d'apps (glisser sur une page), comme sur iPadOS.
   let rechercheAjout = '', groupeAjout = '';
   // Chaque service, appareil ou conteneur a sa propre entrée dans la galerie (demande du propriétaire, 25 novembre 2026 : « tout séparer »).
-  const NOMS_SERVICES = { qbittorrent: 'qBittorrent', crossseed: 'Cross-seed', cloudflared: 'Cloudflare', homeassistant: 'Home Assistant',
-    filebrowser: 'File Browser', beszel: 'Beszel', beszelagent: 'Beszel Agent', appletv: 'Apple TV', playstation: 'PlayStation', xbox: 'Xbox' };
-  const nomGroupe = (id) => NOMS_SERVICES[id] ?? (String(id).charAt(0).toUpperCase() + String(id).slice(1));
-  const iconesGalerie = {
-    Plex: 'plex.png', Kavita: 'kavita.svg', Horloge: 'pictos/widget-activite.svg', Météo: 'pictos/meteo-variable.svg',
-    Calendrier: 'pictos/widget-sorties.svg', Disques: 'pictos/widget-disques.svg',
-    Maison: 'familles/maison.svg', Appareils: 'familles/appareils.svg',
-    Conteneurs: 'pictos/widget-conteneur.svg', Serveur: 'familles/serveur.svg', Électricité: 'pictos/widget-activite.svg',
-  };
-  // Icône d'une entrée de la galerie : celle prévue, sinon l'icône du service dans assets/icons, sinon l'icône du portail.
-  const iconeGroupe = (groupe, id) => {
-    if (iconesGalerie[groupe]) return '/assets/icons-v2/' + iconesGalerie[groupe];
-    const nom = slug(groupe);
-    if (['automatisation', 'medias', 'utilitaires'].includes(nom)) return '/assets/icons-v2/familles/' + nom + '.svg';
-    const fichier = (ressources.icones ?? []).find((f) => f.slice(0, f.lastIndexOf('.')) === id)
-      ?? (ressources.icones ?? []).find((f) => f.slice(0, f.lastIndexOf('.')) === id.replace(/-.*$/, ''));
-    return fichier ? '/assets/icons/' + fichier : '/assets/icons-v2/portail.png';
-  };
+  const iconeGroupe = (groupe, id) => iconeGalerie(groupe, id, slug(groupe), { fichiers: ressources.icones, systeme: ICONES_SYSTEME, apps: ICONES_APPS });
   const configParDefaut = (t) => t === 'meteo' ? { ville: 'Paris', lat: 48.8566, lon: 2.3522 }
     : t === 'prive-conteneur' ? { conteneur: conteneursConnus[0] || 'portail' }
     : t.startsWith('prive-stats-') ? { fenetre: '24h' } : {};
@@ -1731,7 +1714,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       : type === 'prive-appareil' ? (NOMS_SERVEURS[config.appareil] ?? nomAppareil(config.appareil) ?? 'Appareils')
       : type === 'horloge' ? 'Horloge' : type === 'meteo' ? 'Météo' : type === 'sorties' ? 'Calendrier' : type === 'disques' ? 'Disques'
       : type === 'media-livres' ? 'Kavita' : ['lecture', 'media-recents', 'media-classement', 'media-historique', 'prive-lectures'].includes(type) ? 'Plex'
-      : type === 'prive-conteneur' && config.conteneur ? (config.service ? nomGroupe(config.service) : config.conteneur)
+      : type === 'prive-conteneur' && config.conteneur ? config.service ? nomGroupe(config.service) : config.conteneur
       : ['prive-lumieres', 'prive-consommation', 'prive-activite', 'prive-camera'].includes(type) ? 'Maison' : type === 'prive-conteneurs' ? 'Conteneurs'
       : estInfoServeur(type) ? 'Serveur' : nom || 'Autres';
     // Détail d'une « app » : un aperçu par (widget, taille), comme la galerie d'iPadOS. On balaie les tailles d'un widget (points sous l'aperçu),

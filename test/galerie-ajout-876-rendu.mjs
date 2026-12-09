@@ -121,6 +121,16 @@ async function verifierMentionPrive(page, contexte) {
   }
 }
 
+// 8. Chaque entrée a son icône (jamais l'icône générique du portail quand une icône existe).
+async function verifierIconesEtNoms(page, contexte) {
+  if (!await page.locator('#panneau .galerie-ligne').count()) await page.locator('#panneau .ajout-retour').click();   // téléphone
+  const lignes = await page.locator('#panneau .galerie-ligne').evaluateAll((noeuds) => noeuds.map((n) => ({
+    nom: n.querySelector('.galerie-texte b').textContent, icone: n.querySelector('img.galerie-icone')?.getAttribute('src') ?? '' })));
+    for (const nom of ['Actualités', 'Apple TV', 'cross-seed', 'agregarr']) {
+    assert.doesNotMatch(lignes.find((l) => l.nom === nom).icone, /portail/, `${contexte} : « ${nom} » affiche l'icône générique du portail`);
+  }
+}
+
 const dossier = await mkdtemp(join(tmpdir(), 'galerie-876-'));
 let app;
 try {
@@ -140,6 +150,8 @@ try {
       const ctx = await navigateur.newContext({ viewport: { width: largeur, height: hauteur }, colorScheme: theme, reducedMotion: 'no-preference' });
       await ctx.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true }]);
       await ctx.route('**/*', (route) => new URL(route.request().url()).origin === origine ? route.continue() : route.fulfill({ json: {} }));
+      await ctx.route('**/admin/api/prive/conteneurs', (route) => route.fulfill({ json: { demo: false,
+        elements: ['agregarr', 'cross-seed', 'deunhealth'].map((nom) => ({ nom, etat: 'running' })) } }));
       const page = await ctx.newPage();
       try {
         await page.goto(origine + '/');
@@ -156,6 +168,7 @@ try {
         await verifierLegende(page, contexte);
         await verifierLegendeCentree(page, contexte);
         if (largeur >= 761) await verifierHauteurs(page, contexte);
+        await verifierIconesEtNoms(page, contexte);
         await verifierMentionPrive(page, contexte);
         console.log(`ok ${contexte}`);
       } finally { await ctx.close(); }
