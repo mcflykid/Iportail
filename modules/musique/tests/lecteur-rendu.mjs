@@ -241,6 +241,15 @@ try {
             await expect(rangees.first()).toContainText('Écho fictif');
             await chercher.fill('introuvable');
             await expect(fenetre.getByText('Aucun titre ne correspond. Essayez un autre mot.')).toBeVisible();
+            // Liste raccourcie côté serveur (page vide avant le total annoncé) : la vue cesse de redemander la suite.
+            const routeTitres = '**/admin/api/prive/musique/titres?**';
+            let demandes = 0;
+            await page.route(routeTitres, (route) => { demandes++; return route.fulfill({ json: { titres: [], total: 10, tronque: false } }); });
+            await chercher.fill('absent');
+            await expect.poll(() => demandes).toBeGreaterThan(0);
+            await page.waitForTimeout(600);
+            assert.equal(demandes, 1, `${etiquette} : la suite d’une liste vide est redemandée sans fin`);
+            await page.unroute(routeTitres);
             await chercher.fill('');
             await expect(rangees).toHaveCount(6);
             const tri = fenetre.getByRole('combobox', { name: 'Trier les titres par' });

@@ -86,11 +86,12 @@ export function creerVueTitres({ prive, lire, image, accessible, annoncer }) {
     }
     const { titres, total, tronque } = rep.donnees;
     etat.charge = true;
-    etat.total = total;
+    // Page vide : la liste a raccourci depuis l’annonce du total ; sans cela, la suite serait redemandée sans fin.
+    etat.total = titres.length ? total : etat.titres.length;
     etat.titres.push(...titres);
     liste.append(...titres.map(rangee));
     marquer();
-    compte.textContent = pluriel(total, 'titre') + (tronque ? ' · seuls les 30 000 premiers sont proposés' : '');
+    compte.textContent = pluriel(etat.total, 'titre') + (tronque ? ' · seuls les 30 000 premiers sont proposés' : '');
     toutLire.disabled = auHasard.disabled = !etat.titres.length;
     dire(etat.titres.length ? '' : etat.q ? 'Aucun titre ne correspond. Essayez un autre mot.' : 'Aucun titre dans la bibliothèque musicale.');
     // Liste plus courte que la zone visible : la suite ne viendrait jamais d’un défilement.
