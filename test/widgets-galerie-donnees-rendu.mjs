@@ -407,8 +407,9 @@ try {
     assert.ok(hits.includes('disques-nexus'), 'les baies du widget Disques proviennent de sa route privée avec des données fictives');
 
     // Depuis #712, la variante « Disques Synology » n’est plus proposée ici : le groupe Synology a son propre widget Disques.
-    assert.equal(await panneau.getByRole('button', { name: 'Widget suivant' }).count(), 0,
-      'le groupe Disques ne propose plus que les disques du serveur');
+    // Depuis #753, le groupe propose les disques du serveur puis la santé SMART, et rien d’autre.
+    assert.deepEqual([...new Set(await panneau.locator('.galerie-slide .galerie-nom').allTextContents())], ['Disques du serveur', 'Santé des disques'],
+      'le groupe Disques ne propose que les disques du serveur et leur santé SMART');
     assert.equal(await panneau.locator('.galerie-slide').filter({ hasText: 'Disques Synology' }).count(), 0);
 
     await ouvrirGroupe(/^Synology :/);
@@ -539,7 +540,7 @@ try {
     const releverSante = async carte => {
       await carte.waitFor({ state: 'attached' });
       await carte.evaluate(n => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      await carte.getByText('DOCKER · Hôte de santé fictif', { exact: true }).waitFor();
+      await carte.getByText('Docker · Hôte de santé fictif', { exact: true }).waitFor();
       const lignes = carte.locator('.sante-liste li');
       await lignes.first().getByText('fixture-conteneur-1 · Sain', { exact: true }).waitFor();
       await lignes.first().getByText('Âge : 1 h', { exact: true }).waitFor();
