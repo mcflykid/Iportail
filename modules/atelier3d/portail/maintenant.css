@@ -17,6 +17,13 @@
 .atelier3d-contenu:has(> #atelier3d-suivi:not([hidden])) { flex: 1 1 auto; }
 .atelier3d-contenu > #atelier3d-suivi:not([hidden]) { display: flex; flex-direction: column; min-block-size: 100%; }
 #atelier3d-suivi > .atelier3d-grille { flex: 1 1 auto; }
+/* À deux colonnes, la grille prend la place restante sous une alerte : l’image rétrécit et la file cède des lignes. */
+@container atelier3d-resume (min-width: 720px) {
+  #atelier3d-suivi > .atelier3d-grille { flex-basis: 0; min-block-size: 0; }
+  /* L’image de la grande carte prend la hauteur restante ; la caméra ouverte s’y règle en largeur (16:9). */
+  #atelier3d-suivi .atelier3d-media { container-type: size; }
+  #atelier3d-suivi .atelier3d-media .atelier3d-camera-ecran { max-inline-size: calc((100cqb - 4rem) * 16 / 9); margin-inline: auto; }
+}
 
 /* Grande carte : l’image prend la hauteur libre, la progression et les actions restent dessous. */
 #atelier3d-suivi .atelier3d-bandeau {

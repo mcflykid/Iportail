@@ -190,6 +190,18 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         else {
           assert.ok(m.defilementV <= 1, `aucun défilement vertical, ${m.defilementV} px de trop (${cas})`);
           assert.equal(m.abscisses, 2, `deux colonnes côte à côte (${cas})`);
+          if (avecAlerte && !nuit) {
+            // Une alerte plus haute (police plus grande sous Linux) : la file cède des lignes, l’écran ne défile pas.
+            const reste = await evaluer(`(async () => {
+              document.querySelector('.atelier3d-alerte-machine').style.paddingBlockEnd = '28px';
+              await new Promise((ok) => setTimeout(ok, 200));
+              const contenu = document.querySelector('.atelier3d-contenu');
+              const reste = contenu.scrollHeight - contenu.clientHeight;
+              document.querySelector('.atelier3d-alerte-machine').style.paddingBlockEnd = '';
+              return reste;
+            })()`);
+            assert.ok(reste <= 1, `alerte agrandie : ${reste} px de trop (${cas})`);
+          }
         }
       }
       // Caméra dans la grande carte : rien avant le geste ; après « Caméra », le lecteur s’ouvre dans la tuile

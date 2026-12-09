@@ -521,8 +521,9 @@ export function ouvrirApp({ source, autorise }) {
   const commandesKobra = creerCommandes();
   const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' }, bandeau,
     el('div', { classe: 'atelier3d-colonne atelier3d-colonne-droite' }, colonneMachine, colonneAce));
-  const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, alerteMachine, alertesThermiques.element,
-    grille);
+  // Les alertes s’affichent en tête de la grande carte : l’image y rétrécit pour leur faire place, sans faire défiler l’écran.
+  bandeau.prepend(alerteMachine, alertesThermiques.element);
+  const suivi = el('div', { id: 'atelier3d-suivi' }, statut, suiviCertificats, grille);
   boutonProvenance.addEventListener('click', () => {
     const affichee = boutonProvenance.getAttribute('aria-pressed') !== 'true';
     boutonProvenance.setAttribute('aria-pressed', String(affichee));
@@ -2061,10 +2062,14 @@ export function ouvrirApp({ source, autorise }) {
   const minuterie = setInterval(() => { if (!document.hidden) void charger(); }, 20_000);
   const ajusterFile = () => apercuFile.ajuster();
   addEventListener('resize', ajusterFile);
+  // Une alerte qui apparaît ou une police plus haute réduit la place sans redimensionner la fenêtre.
+  const observateurFile = new ResizeObserver(ajusterFile);
+  for (const n of [statut, alerteMachine, alertesThermiques.element, zoneAce]) observateurFile.observe(n);
   dialogue.addEventListener('close', () => {
     ferme = true;
     apercuFile.oublier();
     removeEventListener('resize', ajusterFile);
+    observateurFile.disconnect();
     camera.detruire();
     confirmation.remove();
     confirmationCompte.remove();
