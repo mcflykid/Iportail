@@ -88,7 +88,7 @@ export function controleSecurite({ etatCompte, ligne, aller, creerCodes }) {
   // Un échec de lecture se dit, avec de quoi réessayer, au lieu d’une vérification qui ne finit jamais.
   if (!d) return groupe('Contrôle de sécurité', [etatCompte.indisponible()
     ? ligne({ titre: 'Vérification impossible', valeur: 'Réessayer', accent: true, onclick: () => { void etatCompte.charger(); } })
-    : ligne({ titre: 'Vérification en cours…' })]);
+    : el('p', { classe: 'ios-pied indicateur-chargement', role: 'status', texte: 'Vérification en cours…' })]);
   const lignes = [
     ligne({ titre: 'Mot de passe', sousTitre: d.sansAuth ? 'Désactivé sur ce poste local' : 'Demandé à chaque connexion',
       controle: d.sansAuth ? etat('attention', 'Désactivé') : etat('ok', 'Actif') }),
