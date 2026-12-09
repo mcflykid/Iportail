@@ -32,6 +32,26 @@ async function verifierBoutonAnnuler(page, contexte) {
   assert.ok(mesure.droite <= mesure.gaucheOk, `${contexte} : Annuler chevauche le bouton ✓`);
 }
 
+// Ouvre « Ajouter un widget » depuis le menu du pinceau, déjà ouvert (sur téléphone, la liste d'apps s'affiche d'abord : on entre dans la première).
+async function ouvrirGalerie(page) {
+  await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
+  const lignes = page.locator('#panneau .galerie-ligne');
+  await lignes.first().waitFor();
+  if (!await page.locator('#panneau .galerie-detail').count()) await lignes.first().click();
+  await page.locator('#panneau .galerie-piste').waitFor();
+}
+
+// 4. La légende de taille suit la taille choisie, dès l'ouverture de la galerie (sans avoir changé d'app avant).
+async function verifierLegende(page, contexte) {
+  const legende = page.locator('#panneau .galerie-legende');
+  for (const [nom, cases] of [['Moyen', '4 × 2 cases'], ['Grand', '4 × 4 cases'], ['Petit', '2 × 2 cases']]) {
+    await page.locator('#panneau .ios-segmente button', { hasText: nom }).click();
+    await page.waitForFunction(([n, c]) => document.querySelector('#panneau .galerie-legende')?.textContent.includes(n)
+      && document.querySelector('#panneau .galerie-legende').textContent.includes(c), [nom, cases], { timeout: 4000 })
+      .catch(async () => assert.fail(`${contexte} : après « ${nom} », la légende affiche « ${await legende.textContent()} »`));
+  }
+}
+
 const dossier = await mkdtemp(join(tmpdir(), 'galerie-876-'));
 let app;
 try {
@@ -60,6 +80,8 @@ try {
         await page.locator('#barre .pb-verre.texte').waitFor();
         await verifierBoutonAnnuler(page, contexte);
         if (captures) await page.screenshot({ path: join(captures, `edition-${largeur}-${theme}.png`) });
+        await ouvrirGalerie(page);
+        await verifierLegende(page, contexte);
         console.log(`ok ${contexte}`);
       } finally { await ctx.close(); }
     }

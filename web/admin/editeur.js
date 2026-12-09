@@ -1761,7 +1761,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
         piste.append(slide);
         return { slide, apercu, indisponible };
       });
-      const zoneTailles = el('div', { classe: 'galerie-tailles' }), points = el('div', { classe: 'galerie-points', 'aria-hidden': 'true' }), legende = el('p', { classe: 'muet', role: 'status' });
+      const zoneTailles = el('div', { classe: 'galerie-tailles' }), points = el('div', { classe: 'galerie-points', 'aria-hidden': 'true' }), legende = el('p', { classe: 'muet galerie-legende', role: 'status' });
       let apercuActif;
       function rendreApercu(k) {
         if (!vivante()) return;
@@ -1955,9 +1955,11 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     };
     const recherche = el('input', { type: 'search', classe: 'ajout-recherche', placeholder: 'Rechercher', 'aria-label': 'Rechercher', value: rechercheAjout });
     recherche.addEventListener('input', () => { rechercheAjout = recherche.value; dessiner(); });
-    dessiner();
+    // La feuille s'ouvre avant le dessin : l'ouverture invalide les galeries déjà construites (numéro de génération),
+    // et celle de la première app, dessinée trop tôt, perdait son aperçu et le suivi de ses tailles (#876).
     feuilleGrande = true;
     ouvrir('Ajouter', recherche, info, zone);
+    dessiner();
   }
 
 
