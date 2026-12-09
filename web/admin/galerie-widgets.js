@@ -22,6 +22,7 @@ const DESCRIPTIONS = {
   'prive-appareil': 'L’état d’un appareil du réseau : box, NAS, imprimante, console.',
   'prive-activite': 'Ce que font vos appareils, heure par heure.',
   actualites: 'Les derniers articles de vos flux.',
+  musique: 'Les derniers albums ajoutés, et les commandes de lecture pendant l’écoute.',
 };
 const PAR_PREFIXE = [['prive-stats-', 'Une courbe de l’historique récent, pour repérer ce qui change.']];
 
@@ -32,7 +33,7 @@ export function descriptionWidget(type) {
 // Couleur du bouton, assez sombre pour que le texte blanc reste lisible. Une famille inconnue reçoit une teinte stable déduite de son nom.
 const COULEURS = {
   Plex: '#a86a00', Kavita: '#1f7a5a', Calendrier: '#d92d20', Horloge: '#48484f', Météo: '#2f6fd0', Disques: '#566a85',
-  Maison: '#d1620a', Appareils: '#5b66c2', Conteneurs: '#2a62c9', Serveur: '#3d55a5',
+  Maison: '#d1620a', Musique: '#6240c8', Appareils: '#5b66c2', Conteneurs: '#2a62c9', Serveur: '#3d55a5',
 };
 export function couleurDuGroupe(groupe) {
   if (COULEURS[groupe]) return COULEURS[groupe];

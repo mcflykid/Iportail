@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,13 +62,100 @@ async function ouvrirMusique(page) {
   return fenetre;
 }
 
+// Widget (#887) : derniers albums au repos, ouverture d’un album, puis commandes pendant l’écoute.
+async function widget({ navigateur, ecran, theme, origine, etiquette }) {
+  const session = application.auth.creerSession();
+  const contexte = await navigateur.newContext({ viewport: ecran.viewport, colorScheme: theme, hasTouch: ecran.toucher, reducedMotion: 'reduce' });
+  try {
+    await contexte.addCookies([{ name: application.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true }]);
+    await contexte.route('**/*', (route) => new URL(route.request().url()).origin === origine ? route.continue() : route.abort());
+    const erreurs = [], fuites = [];
+    const page = await preparer(contexte, erreurs, fuites);
+    const activer = (cible) => ecran.toucher ? cible.tap() : cible.click();
+    const photo = async (nom) => { if (captures) await page.screenshot({ path: join(captures, `${navigateur.browserType().name()}-${ecran.nom}-${theme}-${nom}.png`) }); };
+    await page.goto(origine + '/admin/');
+    const carte = (taille) => page.locator(`#pages .carte[data-systeme="musique"][data-format="${taille}"]`);
+    const [grand, moyen, petit] = ['grand', 'moyen', 'petit'].map(carte);
+    const audio = page.locator('audio.mus-audio');
+    const fenetre = page.locator('.musique-fenetre[open]');
+    // Aucun élément visible ne sort de sa carte.
+    const debordements = async () => (await Promise.all([grand, moyen, petit].map((c) => c.evaluate((n) => {
+      const cadre = n.getBoundingClientRect();
+      return [...n.querySelectorAll('*')].filter((e) => e.checkVisibility() && !e.closest('svg') && getComputedStyle(e, '::after').content === 'none')
+        .filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.bottom > cadre.bottom + 1 || r.right > cadre.right + 1 || r.left < cadre.left - 1); })
+        .map((e) => n.dataset.format + ' ' + (e.getAttribute('class') ?? e.tagName));
+    })))).flat().slice(0, 6);
+
+    await expect(grand.locator('.piste figure')).toHaveCount(3, { timeout: 20_000 });
+    await expect(moyen.locator('.piste figure')).toHaveCount(3);
+    await expect(petit.locator('.piste figure')).toHaveCount(1);
+    await expect(grand.locator('img').first()).toHaveJSProperty('naturalWidth', 64);
+    const premierAlbum = await petit.locator('.piste figcaption strong').textContent();
+    await activer(petit.getByRole('button', { name: 'Albums suivants' }));
+    await expect(petit.locator('.piste figcaption strong')).not.toHaveText(premierAlbum);
+    await expect(petit.locator('.piste img')).toHaveJSProperty('naturalWidth', 64);
+    await expect(fenetre).toHaveCount(0);
+    await photo('7-widget-repos');
+    assert.deepEqual(await debordements(), [], `${etiquette} : le widget au repos déborde`);
+
+    // Toucher une pochette (ou Entrée) ouvre l’album dans l’app.
+    const tuile = grand.getByRole('button', { name: /Ouvrir l’album Nuit de démonstration/ });
+    if (ecran.toucher) await activer(tuile); else await tuile.press('Enter');
+    await expect(fenetre.locator('.mus-album[data-album][aria-pressed="true"]')).toContainText('Nuit de démonstration');
+    await expect(fenetre.locator('.mus-titres')).toContainText('Coda imaginaire');
+    await page.keyboard.press('Escape');
+    await expect(fenetre).toHaveCount(0);
+
+    // « Lecture aléatoire » : la musique démarre sans ouvrir l’app, les trois tailles montrent le titre en cours.
+    const hasard = grand.getByRole('button', { name: 'Lecture aléatoire' });
+    if (ecran.toucher) await activer(hasard); else await hasard.press('Enter');
+    await expect.poll(() => audio.evaluate((a) => !a.paused && a.currentTime > 0.3), { timeout: 15_000 }).toBe(true);
+    await expect(fenetre).toHaveCount(0);
+    for (const c of [grand, moyen, petit]) await expect(c.locator('.mus-w-lecture')).toBeVisible();
+    const enCours = await grand.locator('.mus-w-titre').textContent();
+    await expect(moyen.locator('.mus-w-titre')).toHaveText(enCours);
+    const melange = grand.getByRole('button', { name: 'Aléatoire activé' });
+    await expect(melange).toHaveAttribute('aria-pressed', 'true');
+    await expect(petit.locator('.mus-w-precedent, .mus-w-suivant').locator('visible=true')).toHaveCount(0);
+    await photo('8-widget-lecture');
+    assert.deepEqual(await debordements(), [], `${etiquette} : le widget en lecture déborde`);
+    const pause = moyen.getByRole('button', { name: 'Pause' });
+    if (ecran.toucher) await activer(pause); else await pause.press('Enter');
+    await expect.poll(() => audio.evaluate((a) => a.paused)).toBe(true);
+    await expect(petit.getByRole('button', { name: 'Lecture' })).toBeVisible();
+    await activer(petit.getByRole('button', { name: 'Lecture' }));
+    await expect.poll(() => audio.evaluate((a) => !a.paused)).toBe(true);
+    const avant = await audio.evaluate((a) => a.currentSrc);
+    // En aléatoire, le titre tiré en premier a toujours un suivant.
+    await activer(moyen.getByRole('button', { name: 'Titre suivant' }));
+    await expect.poll(() => audio.evaluate((a) => a.currentSrc)).not.toBe(avant);
+    await expect(fenetre).toHaveCount(0);
+    // Aléatoire désactivé depuis le widget (après « Suivant » : dans l’ordre d’origine, le titre en cours peut être le dernier).
+    await activer(melange);
+    await expect(grand.getByRole('button', { name: 'Aléatoire', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    // Verrouillage du portail : l’écoute connectée s’arrête et le widget revient aux albums.
+    await page.evaluate(() => dispatchEvent(new Event('fermer-editeur-verrou')));
+    await expect(grand.locator('.mus-w-lecture')).toBeHidden();
+    await expect(grand.locator('.piste figure').first()).toBeVisible();
+    assert.deepEqual(erreurs, [], `${etiquette} : erreurs de page (widget)`);
+    assert.deepEqual(fuites, [], `${etiquette} : jeton reçu par le navigateur (widget)`);
+  } finally { await contexte.close(); }
+}
+
 const plex = await demarrerPlexFictif();
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-musique-rendu-'));
 const env = { EXIGER_2FA: '0', SUPERVISION_ACTIVE: '0', PLEX_URL: plex.url, PLEX_TOKEN: JETON };
 let code;
-// Disposition d’une nouvelle installation : l’icône Musique doit figurer sur l’accueil visiteur.
-const application = creerApplication({ dossierDonnees: dossier, env, modulesActifs: ['musique'],
-  fichierDefaut: fileURLToPath(new URL('../../../data/disposition.defaut.json', import.meta.url)),
+// Disposition d’une nouvelle installation (l’icône Musique doit figurer sur l’accueil visiteur), plus le widget en trois tailles.
+const disposition = JSON.parse(await readFile(fileURLToPath(new URL('../../../data/disposition.defaut.json', import.meta.url)), 'utf8'));
+const WIDGETS = [['grand', 4, 4, 0, 4], ['moyen', 4, 2, 4, 4], ['petit', 2, 2, 8, 4]];
+for (const [taille, w, h, col, lig] of WIDGETS) {
+  disposition.widgets['musique-' + taille] = { type: 'musique', label: 'Musique', config: {} };
+  disposition.pages[0].elements.push({ type: 'widget', id: 'musique-' + taille, col, lig, w, h });
+}
+const fichierDefaut = join(dossier, 'disposition-recette.json');
+await writeFile(fichierDefaut, JSON.stringify(disposition));
+const application = creerApplication({ dossierDonnees: dossier, env, modulesActifs: ['musique'], fichierDefaut,
   journal(texte) { code ??= /15 minutes\) : (\S+)/.exec(texte)?.[1]; } });
 const resultats = [];
 try {
@@ -367,6 +454,7 @@ try {
             assert.equal(sonore, false, `${etiquette} : un lecteur a joué sans sourdine`);
             assert.deepEqual(erreurs, [], `${etiquette} : erreurs de page`);
             assert.deepEqual(fuites, [], `${etiquette} : jeton reçu par le navigateur`);
+            await widget({ navigateur, moteur, ecran, theme, origine, etiquette });
             resultats.push(`réussie · ${etiquette}`);
           } finally { await contexte.close(); }
         }

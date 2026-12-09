@@ -21,7 +21,7 @@ export { widgetReservePrive } from '../web/public/widgets-visibilite.js';
 // Une seule disposition : une grille de 12 colonnes au plus (10 ou 12 selon la largeur de l'écran). Sur une fenêtre plus étroite, l'affichage réorganise les éléments tout seul.
 export const GRILLE = { colonnes: 12, lignes: 16, dockMax: 5 };
 const ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
-const TYPES_WIDGET = ['prive-services', 'prive-machines', 'horloge', 'meteo', 'lecture', 'sorties', 'disques', 'media-recents', 'media-livres', 'media-classement', 'media-historique', 'prive-conteneurs', 'prive-conteneurs-sante', 'prive-conteneur', 'prive-appareil', 'prive-telechargements', 'prive-lectures', 'prive-lumieres', 'prive-consommation', 'prive-camera', 'prive-catalogue', 'actualites', 'prive-actualites', 'prive-activite'];
+const TYPES_WIDGET = ['prive-services', 'prive-machines', 'horloge', 'meteo', 'lecture', 'sorties', 'disques', 'media-recents', 'media-livres', 'media-classement', 'media-historique', 'prive-conteneurs', 'prive-conteneurs-sante', 'prive-conteneur', 'prive-appareil', 'prive-telechargements', 'prive-lectures', 'prive-lumieres', 'prive-consommation', 'prive-camera', 'prive-catalogue', 'actualites', 'prive-actualites', 'prive-activite', 'musique'];
 // Matériel du réseau : un widget `prive-appareil` ne contient que l'identifiant de l'appareil, jamais d'adresse ni de nom Docker.
 // « hp » est l'ancien nom de l'imprimante (migré en « imprimante »).
 const APPAREILS = ['freebox', 'netgear', 'imprimante', 'synology', 'playstation', 'xbox', 'appletv', 'enedis'];
@@ -51,6 +51,7 @@ const FORMATS_SPECIFIQUES = {
   ...Object.fromEntries(Object.entries(FORMATS_WIDGETS).filter(([type]) => type.startsWith('prive-'))),
   'prive-consommation': [[2, 2], [4, 2]],
   sorties: FORMATS_WIDGETS.sorties,
+  musique: FORMATS_WIDGETS.musique,
   actualites: [[2, 2], [4, 2], [4, 4], [4, 6]], 'prive-activite': [[4, 2], [4, 4], [4, 6]],
 };
 const estWidgetSonarr = (w) => ['prive-conteneur', 'prive-catalogue'].includes(w.type) && w.config.service === 'sonarr';

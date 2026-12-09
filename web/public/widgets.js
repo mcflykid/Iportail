@@ -8,6 +8,7 @@ import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js'
 import { infobulleReseau, texteSemainePlex } from './textes-infobulles.js';
 import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
+import { widgetDeModule } from './widgets-modules.js';
 import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from './maison-lampe.js';
 import { ATELIER_MAISON, DEMO_ENERGIE, bilanEnergie, formatWh, joursEnergie } from './maison-energie.js';
 import { serviceSansDocker, SERVICES_RICHES, SERVICES_DOCKER_SEUL, APPAREILS_MULTIMEDIAS, modeReseauWidget } from './services-modele.js';
@@ -289,7 +290,6 @@ function media(sorte, titre) {
     return noeud;
   };
 }
-
 // ---------- Widgets alimentés par /api/widget/<nom> ----------
 // Charge les données, redessine à chaque réponse, affiche un message sobre en cas d'échec.
 function vivant(noeud, chemin, dessiner) {
@@ -2221,7 +2221,7 @@ const REGISTRE = {
   horloge, meteo,
   'media-recents': media('recents', 'Ajouts récents Plex'),
   'media-livres': media('livres', 'Ajouts récents Kavita'),
-  lecture: lectureIOS, sorties, disques, 'media-classement': classement, 'media-historique': historique,
+  lecture: lectureIOS, sorties, disques, 'media-classement': classement, 'media-historique': historique, musique: widgetDeModule('musique', '/app/modules/musique/widget-albums.js', 'media'),
 };
 
 // Comme sur iPad, toucher un widget ouvre son application : l'app choisie dans le widget (config.app), sinon l'app qui correspond à son service.
@@ -2233,7 +2233,7 @@ function appDuWidget(w) {
   if (choix && appsConnues[choix]) return appsConnues[choix];
   const prive = sessionWidgets;
   const natifs = {
-    horloge: 'horloge', meteo: 'meteo', sorties: 'calendrier',
+    horloge: 'horloge', meteo: 'meteo', sorties: 'calendrier', musique: 'musique',
     actualites: 'actualites', 'prive-actualites': 'actualites',
     'prive-lumieres': 'maison', 'prive-camera': 'maison',
     'prive-consommation': 'maison', 'prive-activite': 'maison', 'prive-machines': 'serveur', 'prive-conteneurs': 'serveur',
@@ -2243,7 +2243,7 @@ function appDuWidget(w) {
   const appareil = w.config?.appareil;
   const idNatif = w.type === 'prive-appareil' ? ({ imprimante: 'hp', enedis: 'maison', netgear: 'reseau' }[appareil] || appareil)
     : w.type.startsWith('prive-stats-') ? 'serveur' : natifs[w.type];
-  if (idNatif && moduleDisponible(idNatif) && (prive || ['meteo', 'horloge', 'actualites', 'calendrier'].includes(idNatif))) {
+  if (idNatif && moduleDisponible(idNatif) && (prive || ['meteo', 'horloge', 'actualites', 'calendrier', 'musique'].includes(idNatif))) {
     return { systeme: idNatif };
   }
   const parType = { lecture: 'plex', 'media-recents': 'plex', 'media-livres': 'kavita', 'media-classement': 'plex', 'media-historique': 'plex' };
@@ -2287,7 +2287,7 @@ const ICONES_NATIVES = {
   horloge: 'horloge', meteo: 'meteo', sorties: 'calendrier', actualites: 'actualites', 'prive-actualites': 'actualites',
   'prive-lumieres': 'maison', 'prive-camera': 'maison', 'prive-consommation': 'maison', 'prive-activite': 'maison',
   'prive-machines': 'serveur', 'prive-conteneurs': 'serveur',
-  lecture: 'plex', 'media-recents': 'plex', 'media-classement': 'plex', 'media-historique': 'plex', 'media-livres': 'kavita', vitrine: 'serveur',
+  lecture: 'plex', 'media-recents': 'plex', 'media-classement': 'plex', 'media-historique': 'plex', 'media-livres': 'kavita', vitrine: 'serveur', musique: 'musique',
 };
 export function appIconeWidget(w) {
   if (!w?.type || ['prive-conteneur', 'prive-catalogue'].includes(w.type)) return null;

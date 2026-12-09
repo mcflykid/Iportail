@@ -101,6 +101,9 @@ export async function tirage(prive) {
 
 // Toute la bibliothèque dans le désordre (bouton « Aléatoire » des titres et du widget). Faux si rien à jouer.
 export async function lireAuHasard(prive) {
+  // Safari (iPad) n’autorise la lecture que depuis un geste : le lecteur est préparé avant la demande au serveur.
+  const audio = obtenirAudio();
+  if (!lecteur.lecture) audio.load();
   const titres = await tirage(prive);
   if (!titres.length) return false;
   lecteur.file.aleatoire(true);

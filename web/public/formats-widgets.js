@@ -7,6 +7,7 @@ export const FORMATS_WIDGETS = {
   'media-classement': [[4, 6], [4, 2], [4, 4]],
   'media-historique': [[4, 2], [2, 2], [4, 4]],
   'prive-camera': [[4, 2], [2, 2]],
+  musique: [[4, 4], [2, 2], [4, 2]],
 };
 
 // Seule source des noms de taille (menu contextuel, panneaux et galerie de l'éditeur). Dans l'ordre : Petit, Moyen, Grand, Énorme.
