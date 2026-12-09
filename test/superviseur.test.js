@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { identitePortail, identiteProxy, prendreIdentite, SOCKET_FILTREE, SOCKET_MOTEUR } from '../server/identite.js';
+import { construction } from '../server/docker-proxy.js';
 import { EVENEMENT_PLAN, delaiRelance, planifierDocker, superviser } from '../server/superviseur.js';
 
 // Processus fictif : reproduit le noyau, qui retire les capacités dès que root quitte ses trois identifiants.
@@ -74,7 +75,7 @@ test('la lecture de Docker reste facultative et compatible avec les anciennes co
   assert.equal(planifierDocker({ env: {}, uid: 1000, lireMontages: montages(false) }).motif, 'absente');
 });
 
-function scene(plan) {
+function scene(plan, env = { PATH: '/bin', SECRET_FICTIF: 'x' }) {
   const lances = [], minuteurs = [], sorties = [], signaux = new EventEmitter(), journal = [];
   let instant = 0;
   const lancer = (executable, args, options) => {
@@ -82,7 +83,7 @@ function scene(plan) {
     lances.push(enfant);
     return enfant;
   };
-  const superviseur = superviser({ plan, env: { PATH: '/bin', SECRET_FICTIF: 'x' }, lancer, signaux,
+  const superviseur = superviser({ plan, env, lancer, signaux,
     journal: { evenement: (id) => journal.push(id) }, sortir: (code) => sorties.push(code), executable: 'node',
     minuteur: (f, ms) => { const m = { f, ms }; minuteurs.push(m); return m; }, annuler: (m) => { m.annule = true; },
     maintenant: () => instant });
@@ -144,6 +145,18 @@ test('le superviseur transmet l’amont au seul proxy interne, sans la socket du
   assert.equal(portail.options.env.DOCKER_SOCKET, SOCKET_FILTREE);
   // Mode socket du moteur : le proxy ne reçoit pas d’amont.
   assert.equal(scene(planActif).lances[0].options.env.DOCKER_AMONT, undefined);
+});
+
+// #868 : sans la révision de l’image, le relais interne annonçait la version du paquet et le portail le croyait
+// resté sur une autre image (« Relais de lecture Docker à mettre à jour »).
+test('le relais interne reçoit la révision de l’image et annonce la même construction que le portail', () => {
+  const env = { PATH: '/bin', SECRET_FICTIF: 'x', IPORTAIL_REVISION: '0123456789abcdef0123456789abcdef01234567' };
+  for (const plan of [planActif, { motif: 'amont', proxy: identiteProxy(null), amont: 'tcp://socket-proxy-fictif:2375' }]) {
+    const [proxy, portail] = scene(plan, env).lances;
+    assert.equal(proxy.options.env.IPORTAIL_REVISION, env.IPORTAIL_REVISION);
+    assert.equal(construction(proxy.options.env), construction(portail.options.env));
+    assert.equal(proxy.options.env.SECRET_FICTIF, undefined);
+  }
 });
 
 test('un proxy qui tombe est relancé avec une attente croissante et plafonnée', () => {

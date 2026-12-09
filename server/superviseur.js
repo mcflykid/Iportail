@@ -60,8 +60,8 @@ export const EVENEMENT_PLAN = { active: 'docker_lecture_active', sans_root: 'doc
   amont_invalide: 'docker_amont_invalide', amont_sans_root: 'docker_amont_sans_root' };
 
 // Environnement du proxy : réglages du journal, chemin de sa socket et source lue (socket du moteur ou amont),
-// sans aucun secret du portail.
-const VARIABLES_PROXY = ['PATH', 'NODE_ENV', 'TZ', 'IPORTAIL_LOG_FORMAT', 'IPORTAIL_LOG_COULEUR', 'IPORTAIL_LOG_DETAIL', 'NO_COLOR'];
+// sans aucun secret du portail. La révision (publique) de l’image lui fait annoncer la même construction que le portail (#868).
+const VARIABLES_PROXY = ['PATH', 'NODE_ENV', 'TZ', 'IPORTAIL_LOG_FORMAT', 'IPORTAIL_LOG_COULEUR', 'IPORTAIL_LOG_DETAIL', 'NO_COLOR', 'IPORTAIL_REVISION'];
 const environnementProxy = (env, plan) => ({ ...Object.fromEntries(VARIABLES_PROXY.filter((n) => env[n] !== undefined).map((n) => [n, env[n]])),
   ROLE: 'prive', DOCKER_PROXY_SOCKET: SOCKET_FILTREE, ...(plan.amont ? { DOCKER_AMONT: plan.amont } : { DOCKER_MOTEUR_SOCKET: SOCKET_MOTEUR }) });
 
