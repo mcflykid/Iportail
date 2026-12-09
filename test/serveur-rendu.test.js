@@ -20,6 +20,7 @@ const SERVEUR = {
   degrade: [200, { demo: false, nom: 'Serveur', mesures: [l('RAID', 'Dégradé', null, 'erreur'), l('RAM', 95, '%')], sections: [], volumes: [], disques: [] }],
   deuxalertes: [200, { demo: false, nom: 'Serveur', mesures: [l('RAM', 88, '%'), l('Temp. CPU', 72, '°C', 'attention')], sections: [], volumes: [], disques: [] }],
   vide: [200, { demo: false, nom: 'Serveur', mesures: [l('Processeur', null, '%'), l('RAM', null, '%'), l('Temp. CPU', null, '°C', 'inconnu'), l('RAID', null, null, 'inconnu')], sections: [], volumes: [], disques: [] }],
+  'volumes-manquent': [200, { demo: false, nom: 'Serveur', mesures: [l('Processeur', 12, '%'), l('RAM', 40, '%')], sections: [], volumes: [], disques: [], manques: { volumes: true } }],
   erreur: [503, {}], expire: [401, {}],
 };
 SERVEUR.dense = [200, {
@@ -188,6 +189,28 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     assert.equal(await onglet(), 'stockage');
     assert.match(await texte('.vm-zone'), /Aucun volume remonté/);
     assert.equal(await sansDebordement('.vm-corps'), true);
+    // Aucun volume monté : l’aide dit quoi ajouter au compose, donne un exemple fictif et explique le dossier vide (#870).
+    for (const largeur of [390, 820, 1280]) {
+      await ouvrir('serveur', 'volumes-manquent', largeur);
+      await evaluer('document.querySelector("[data-rubrique=stockage]").click()');
+      await pause(60);
+      if (captures) for (const sombre of [false, true]) {
+        await evaluer('document.body.classList.toggle("sombre", ' + sombre + ')');
+        const image = await appeler('Page.captureScreenshot', { format: 'png' });
+        await writeFile(join(captures, `aide-volumes-${largeur}-${sombre ? 'sombre' : 'clair'}.png`), Buffer.from(image.data, 'base64'));
+      }
+      await evaluer('document.body.classList.remove("sombre")');
+      const aide = await texte('.srv-aide');
+      assert.match(aide, /Aucun volume n’est encore mesuré/);
+      assert.match(aide, /dossier vide/);
+      assert.match(aide, /lecture seule \(:ro\) sous \/lecture\/supervision\/volumes\//);
+      assert.match(await texte('.srv-aide pre'), /iportail-mesure:\/lecture\/supervision\/volumes\/data:ro/);
+      assert.match(aide, /sans voir vos fichiers/);
+      assert.match(await evaluer('document.querySelector(".srv-aide a").href'), /docs\/debutant\.md#mesurer-lespace-dun-volume$/);
+      assert.equal(await evaluer('document.querySelector(".srv-aide a").rel'), 'noopener noreferrer');
+      assert.equal(await sansDebordement('.vm-corps'), true, 'aide sans débordement à ' + largeur);
+      assert.equal(await sansDebordement('.srv-aide pre'), true, 'exemple entièrement visible à ' + largeur);
+    }
     // Réponse 200 sans aucune mesure : pas d’état rassurant.
     await ouvrir('serveur', 'vide');
     assert.match(await texte('.vm-etat'), /Relevés indisponibles/);

@@ -5,6 +5,7 @@ Index des documents, classés par thème. Les règles d’architecture, de donn�
 ## Installation et exploitation
 
 - [installation.md](installation.md) : installer une image publiée et démarrer le portail.
+- [debutant.md](debutant.md) : guide pas à pas sans connaissance de Docker (volumes, adresses de services, HomeKit, mise à jour du compose).
 - [canaux-docker.md](canaux-docker.md) : images `dev` et release, lanceur Docker Compose depuis un clone.
 - [variables-environnement.md](variables-environnement.md) : référence des variables du service et de la construction.
 - [sauvegarde-volume.md](sauvegarde-volume.md) : sauvegarder et restaurer le volume chiffré.

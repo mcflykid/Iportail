@@ -69,7 +69,7 @@ docker compose up -d
 
 Depuis un clone du dépôt, [`deploiement/developpement/image.yaml`](../deploiement/developpement/image.yaml) démarre une autre image, privée ou locale : renseignez `IPORTAIL_IMAGE` et ajoutez `-f compose.yaml -f deploiement/developpement/image.yaml` aux commandes Compose.
 
-Pour autoriser des origines d’intégration sur cette instance, créez un fichier facultatif `iportail.env` à côté du Compose. Par exemple, `QBITTORRENT_URL_ORIGINES=https://qbittorrent.example.test` autorise cette adresse. Importez ensuite les accès dans le coffre. Gardez ce fichier dans le dossier privé de l’installation.
+Pour autoriser des origines d’intégration sur cette instance (le [guide pas à pas](debutant.md#donner-ladresse-dun-service) l’explique avec des exemples), créez un fichier facultatif `iportail.env` à côté du Compose. Par exemple, `QBITTORRENT_URL_ORIGINES=https://qbittorrent.example.test` autorise cette adresse. Importez ensuite les accès dans le coffre. Gardez ce fichier dans le dossier privé de l’installation.
 
 ### Installer avec un domaine HTTPS
 
@@ -367,7 +367,7 @@ Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans 
 
 ### Mesurer l’espace des volumes
 
-Iportail ne mesure que les volumes que vous lui montrez. Sur chaque volume à suivre, créez un **dossier vide** (le portail n’a ainsi accès à aucun de vos fichiers), puis ajoutez un fichier `compose.volumes.yaml` à côté de `compose.yaml` :
+Iportail ne mesure que les volumes que vous lui montrez. Sur chaque volume à suivre, créez un **dossier vide** : le portail mesure l’espace du disque qui le contient sans voir vos fichiers. La version [pas à pas pour débutants](debutant.md#mesurer-lespace-dun-volume) détaille chaque commande. Ajoutez un fichier `compose.volumes.yaml` à côté de `compose.yaml` :
 
 ```yaml
 services:
