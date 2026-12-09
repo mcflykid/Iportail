@@ -37,6 +37,6 @@ test('Réglages : la pile à retour dépend de la largeur de la fenêtre, jamais
 
 test('Réglages : les cibles tactiles tiennent compte de la réduction de la page', () => {
   assert.match(accessibilite, /setProperty\('--zoom-page'/);
-  assert.match(style, /--cible-tactile: calc\(44px \/ var\(--zoom-page, 1\)\)/);
+  assert.match(style, /--cible-tactile: calc\(44\.25px \/ var\(--zoom-page, 1\)\)/);
   assert.match(style, /\.visiteur-lien \{ min-height: max\(var\(--cible-tactile, 44px\)/);
 });
