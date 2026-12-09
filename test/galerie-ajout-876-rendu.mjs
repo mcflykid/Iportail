@@ -121,12 +121,15 @@ async function verifierMentionPrive(page, contexte) {
   }
 }
 
-// 8. Chaque entrée a son icône (jamais l'icône générique du portail quand une icône existe).
+// 8 et 9. Chaque entrée a son icône (jamais l'icône générique du portail quand une icône existe) et un libellé à majuscule.
 async function verifierIconesEtNoms(page, contexte) {
   if (!await page.locator('#panneau .galerie-ligne').count()) await page.locator('#panneau .ajout-retour').click();   // téléphone
   const lignes = await page.locator('#panneau .galerie-ligne').evaluateAll((noeuds) => noeuds.map((n) => ({
     nom: n.querySelector('.galerie-texte b').textContent, icone: n.querySelector('img.galerie-icone')?.getAttribute('src') ?? '' })));
-    for (const nom of ['Actualités', 'Apple TV', 'cross-seed', 'agregarr']) {
+  const noms = lignes.map((l) => l.nom);
+  for (const nom of ['Actualités', 'Apple TV', 'Cross-seed', 'Agregarr', 'Deunhealth']) assert.ok(noms.includes(nom), `${contexte} : l'entrée « ${nom} » manque (${noms.join(', ')})`);
+  for (const minuscule of ['agregarr', 'cross-seed', 'deunhealth']) assert.ok(!noms.includes(minuscule), `${contexte} : « ${minuscule} » s'affiche en minuscules`);
+  for (const nom of ['Actualités', 'Apple TV', 'Cross-seed', 'Agregarr']) {
     assert.doesNotMatch(lignes.find((l) => l.nom === nom).icone, /portail/, `${contexte} : « ${nom} » affiche l'icône générique du portail`);
   }
 }

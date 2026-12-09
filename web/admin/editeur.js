@@ -1714,7 +1714,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       : type === 'prive-appareil' ? (NOMS_SERVEURS[config.appareil] ?? nomAppareil(config.appareil) ?? 'Appareils')
       : type === 'horloge' ? 'Horloge' : type === 'meteo' ? 'Météo' : type === 'sorties' ? 'Calendrier' : type === 'disques' ? 'Disques'
       : type === 'media-livres' ? 'Kavita' : ['lecture', 'media-recents', 'media-classement', 'media-historique', 'prive-lectures'].includes(type) ? 'Plex'
-      : type === 'prive-conteneur' && config.conteneur ? config.service ? nomGroupe(config.service) : config.conteneur
+      : type === 'prive-conteneur' && config.conteneur ? nomGroupe(config.service || config.conteneur)
       : ['prive-lumieres', 'prive-consommation', 'prive-activite', 'prive-camera'].includes(type) ? 'Maison' : type === 'prive-conteneurs' ? 'Conteneurs'
       : estInfoServeur(type) ? 'Serveur' : nom || 'Autres';
     // Détail d'une « app » : un aperçu par (widget, taille), comme la galerie d'iPadOS. On balaie les tailles d'un widget (points sous l'aperçu),
@@ -1894,9 +1894,10 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       for (const n of sansWidget) {
         const service = serviceDuConteneur(n);
         const config = { conteneur: n, ...(service ? { service } : {}) };
-        ajoutE(service ? nomGroupe(service) : n, n, 'prive-conteneur', taillesConteneur(service, n), (w, h, cible) => {
+        const nomConteneur = nomGroupe(service || n);
+        ajoutE(nomConteneur, nomConteneur, 'prive-conteneur', taillesConteneur(service, n), (w, h, cible) => {
           const k = idUnique('ctr-' + slug(n), modele.widgets);
-          modele.widgets[k] = { type: 'prive-conteneur', label: n, config };
+          modele.widgets[k] = { type: 'prive-conteneur', label: nomConteneur, config };
           const ok = ajouterWidget(k, w, h, cible);
           if (!ok) delete modele.widgets[k]; else if (!cible) panneauAjouter();
           return ok;

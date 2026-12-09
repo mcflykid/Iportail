@@ -32,3 +32,12 @@ test('les entrées prévues gardent leur icône dédiée', () => {
   assert.equal(resoudre('Plex', 'plex', 'plex'), '/assets/icons-v2/plex.png');
   assert.equal(resoudre('Calendrier', 'calendrier', 'calendrier'), '/assets/icons-v2/pictos/widget-sorties.svg');
 });
+
+test('les noms de conteneurs prennent une majuscule sans toucher aux graphies connues (#876)', () => {
+  assert.equal(nomGroupe('agregarr'), 'Agregarr');
+  assert.equal(nomGroupe('cross-seed'), 'Cross-seed');
+  assert.equal(nomGroupe('deunhealth'), 'Deunhealth');
+  assert.equal(nomGroupe('crossseed'), 'Cross-seed');
+  assert.equal(nomGroupe('qbittorrent'), 'qBittorrent');
+  assert.equal(nomGroupe('constructor'), 'Constructor', 'un nom hérité de Object ne sert pas de libellé');
+});
