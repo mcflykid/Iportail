@@ -43,7 +43,7 @@ export function profilsModifies(fichiers) {
 // fait échouer test/selection-controles.test.js : l’ajouter ici (ou le nommer d’après son app) avant de l’envoyer.
 // Tests de sécurité des routes et des sessions, lancés avec toute modification d’une app.
 export const TESTS_SECURITE = ['acces-messages-adresse', 'acces-origine-coffre', 'apercu-visiteur', 'auth2fa',
-  'codes-secours-renouveler', 'confirmation-15-minutes', 'corrections-acces', 'csp-cloudflare', 'csp-sans-script-en-ligne',
+  'carte-routes', 'codes-secours-renouveler', 'confirmation-15-minutes', 'corrections-acces', 'csp-cloudflare', 'csp-sans-script-en-ligne',
   'demarrage-roles', 'destinations-privees', 'entetes-http', 'frontieres', 'mdp-requis', 'prive', 'requete-invalide', 'roles',
   'securite', 'session-401-transitoire', 'sessions-actives', 'verrou-session', 'verrou-session-balayage', 'verrouillage-echecs',
   'vitrine-http'];
