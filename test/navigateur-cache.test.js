@@ -34,6 +34,8 @@ test('la détection exigée utilise les caches simulés de macOS et Linux, puis 
     { cwd: maison, env: { ...env, ...variables }, encoding: 'utf8', stdio: 'pipe' }));
   assert.throws(() => sonder('cache'), erreur => erreur.status === 1 && /Installer Playwright et Chromium/.test(erreur.stderr));
   await installer('.npm/_npx/fixture/node_modules/@playwright/test/index.mjs', moduleFictif('cache'));
+  // Comme une vraie entrée npx créée pour Playwright : seule dépendance déclarée, propre au compte.
+  await installer('.npm/_npx/fixture/package.json', JSON.stringify({ dependencies: { '@playwright/test': '1.0.0' } }));
   const explicite = await installer('explicite.mjs', moduleFictif('explicite'));
   for (const [cache, binaire] of [['.cache', 'chrome-linux64/chrome'],
     ['Library/Caches', 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing']]) {
