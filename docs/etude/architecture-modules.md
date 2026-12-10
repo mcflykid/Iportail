@@ -459,7 +459,7 @@ Du plus rentable au moins rentable, pour une personne et des agents au quota :
 5. **Cadre et gabarits de widgets dessinés par le socle, puis une app pilote déménagée de bout en bout** : Actualités (widget, source, style, recherche).
 6. **Déménagement des autres apps** (#884), un par commit, en commençant par celles dont les fichiers sont au plafond de taille.
 7. **Découpage du cœur** (#811, #880) en parallèle, fichier par fichier, la carte des routes servant de filet.
-8. **Budget de rafraîchissement généralisé**, une fois les sources rangées dans leurs apps.
+8. **Budget de rafraîchissement généralisé**, une fois les sources rangées dans leurs apps. Fait : champ `sources` du manifeste, `outils.source`, `test/budget-rafraichissement.test.js` (règles dans [apps](../regles/apps.md)).
 
 ## 9. Ce qui reste incertain
 
