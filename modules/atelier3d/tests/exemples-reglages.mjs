@@ -1,0 +1,17 @@
+export const maintenant = '2026-11-30T12:05:00Z';
+export const ancien = '2026-11-29T12:04:00Z';
+export const recent = '2026-11-30T12:04:00Z';
+export const mesure = (valeur, horodatage) => ({ valeur, horodatage, source: 'cloud_http', fraicheur: 'fraiche' });
+export const minute = Date.parse(recent) / 1000;
+export const cadres = liste => liste.evaluateAll(noeuds => noeuds.map(n => n.getBoundingClientRect()).map(({ x, y, right }) => ({ x, y, right })));
+export const id = 'a'.repeat(32);
+export const dossierExemple = 'e'.repeat(32);
+export const autreCloud = '2'.repeat(32);
+export const fichierDepose = '5'.repeat(32);
+export const contenuCloud = Buffer.from(['G28', 'G90', ''].join(String.fromCharCode(10)));
+export const miniature = 'f'.repeat(32);
+export const prochaineMiniature = '7'.repeat(32);
+export const ficheCube = '3'.repeat(32), ficheArretee = '4'.repeat(32);
+export const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
+export const fichierActif = '<Cube>' + 'NomTrèsLong'.repeat(9) + '.gcode';
+export const base = '/admin/api/prive/atelier3d/';

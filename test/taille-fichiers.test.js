@@ -18,7 +18,6 @@ const EXCEPTIONS = {
   'web/public/widgets.js': 2392,
   'modules/atelier3d/portail/atelier3d.js': 2068,
   'web/admin/fenetre-reglages.js': 1442,
-  'modules/atelier3d/tests/reglages-rendu.mjs': 1666,
   'web/admin/fenetre-reglages.css': 1232,
   'modules/fichiers/portail/fichiers.js': 1129,
 };
