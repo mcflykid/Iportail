@@ -1,0 +1,326 @@
+/* Notifications : lignes de 53 pt et contrôles aux mesures de Réglages. */
+.ios-fenetre .ios-detail-contenu .ios-groupe-notifications .ios-ligne {
+  min-height: 53px;
+  padding-inline: 20px;
+}
+.ios-groupe-notifications :is(.ios-titre, .ios-sous, .ios-valeur) {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+.ios-groupe-notifications :is(.ios-titre-groupe, .ios-pied) { margin-inline: 20px; }
+.ios-notif-heure { cursor: pointer; }
+.ios-notif-heure input { min-width: 0; max-width: 55%; font: inherit; color: inherit; background: transparent; border: 0; }
+body.sombre .ios-notif-heure input { color-scheme: dark; }
+
+#reglages.fenetre-portail {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(1120px, calc(100vw - 32px));
+  height: min(820px, calc(100dvh - 32px));
+  max-width: none;
+  max-height: none;
+  border: 1px solid var(--reg-trait, #b8b8c0);
+  border-radius: 20px;
+  padding: 0;
+  overflow: hidden;
+  color: var(--reg-encre, #17171b);
+  background: var(--reg-fond, #f2f2f7);
+  container: reglages / inline-size;
+}
+#reglages.fenetre-portail[open] { display: flex; flex-direction: column; }
+#reglages::backdrop { background: #10142088; }
+.ios-surface { flex: 1; min-height: 0; }
+.ios-surface .ios-fenetre { width: 100%; height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+@container reglages (max-width: 760px) {
+  .ios-surface .ios-fenetre { grid-template-columns: minmax(0, 1fr); }
+  .ios-surface .ios-detail-col { display: none; }
+  .ios-surface .ios-fenetre.detail .ios-liste-col { display: none; }
+  .ios-surface .ios-fenetre.detail .ios-detail-col { display: flex; }
+  .ios-surface .ios-retour { display: block; }
+}
+body #reglages.fenetre-placee:not(.fenetre-plein-ecran)[open] {
+  inset: var(--fenetre-y) auto auto var(--fenetre-x);
+  margin: 0;
+  width: var(--fenetre-w);
+  height: var(--fenetre-h);
+}
+#reglages.fenetre-plein-ecran .ios-surface .ios-fenetre { grid-template-columns: max(320px, 15.625rem) minmax(0, 1fr); }
+@container reglages (max-width: 760px) {
+  #reglages.fenetre-plein-ecran .ios-surface .ios-fenetre { grid-template-columns: minmax(0, 1fr); }
+}
+#reglages:not(.fenetre-plein-ecran) .ios-statut { padding-inline-start: 54px; }
+/* En un volet, la barre du bouton Retour occupe toute la largeur : elle commence après la capsule de fenêtre. */
+@container reglages (max-width: 760px) {
+  #reglages:not(.fenetre-plein-ecran) .ios-surface .ios-fenetre .ios-barre { padding-inline-start: 62px; }
+}
+/* Fenêtre agrandie sans survol (iPad) : la capsule reste visible, Réglages lui garde la même place. */
+@media (hover: none) {
+  #reglages.fenetre-plein-ecran:not(.app-plein-ecran) .ios-statut { padding-inline-start: 54px; }
+  @container reglages (max-width: 760px) {
+    #reglages.fenetre-plein-ecran:not(.app-plein-ecran) .ios-surface .ios-fenetre .ios-barre { padding-inline-start: 62px; }
+  }
+}
+
+
+.ios-icones-styles {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));   /* les cinq styles sur une ligne, même en une colonne */
+  margin: 0; padding: 14px 16px; gap: 8px;
+}
+.ios-icones-styles .ios-choix-visuel { min-width: 0; font-size: calc(12px * var(--echelle-texte, 1)); }
+.ios-icones-miniature {
+  display: flex; justify-content: center; align-items: center; gap: 2px; padding: 6px 4px;
+  min-height: 39px; border-radius: 11px; background: #a8bad0;
+}
+.ios-icones-miniature .tuile { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; }
+.ios-icones-miniature .tuile img { width: 100%; height: 100%; object-fit: contain; }
+.ios-fenetre .ios-liste:has(.ios-icones-styles) > .ios-ligne { min-height: 53px; padding-inline: 20px; }
+.ios-fenetre .ios-groupe:has(.ios-icones-styles) > .ios-pied { padding-inline: 20px; }
+
+.ios-ligne.champ input[type='date'] {
+  max-width: 60%;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+}
+/* Accès et échéances : nom et état à gauche, indication à droite sur la même ligne (elle passe dessous seulement si elle est longue). */
+.ios-fenetre .ios-ligne-echeance {
+  align-items: center;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding-block: 10px;
+}
+.ios-fenetre .ios-ligne-echeance > .ios-texte { flex: 0 1 auto; min-width: 0; }
+.ios-fenetre .ios-ligne-echeance > .ios-sous {
+  flex: 1 1 14rem;
+  min-width: 0;
+  text-align: end;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Les hauteurs des paliers suivent la taille de base du navigateur. */
+.ios-fenetre .ios-ligne, .ios-fenetre .ios-liste-col .ios-ligne,
+.ios-fenetre .ios-liste:has(.ios-icones-styles) > .ios-ligne { min-height: var(--ligne-reglages, 3.25rem); }
+.ios-fenetre .ios-ligne { font-size: 1.0625rem; line-height: 1.2; }
+.ios-fenetre .ios-ligne .ios-pict { width: 28px; height: 28px; }
+.ios-fenetre .ios-recherche-cadre { min-height: var(--recherche-reglages, 2.75rem); padding-block: 4px; }
+.ios-fenetre .ios-recherche { font-size: 1.0625rem; }
+.ios-fenetre .ios-titre { white-space: normal; overflow: visible; overflow-wrap: normal; }
+.ios-fenetre .ios-ligne.champ select { min-width: 0; }
+body.texte-accessibilite .ios-barre .ios-titre-barre { white-space: normal; overflow: visible; overflow-wrap: normal; }
+body.texte-accessibilite .ios-detail-contenu .ios-ligne.avec-icone { gap: 21px; }
+body.texte-accessibilite .ios-liste-col .ios-ligne.avec-icone { gap: 8px; }
+body.gras .ios-fenetre :is(.ios-ligne, .ios-titre-groupe, .ios-pied, .ios-recherche, .ios-sous) { font-weight: var(--graisse-accessible); }
+
+body.transparence-reduite .ios-fenetre {
+  --reg-recherche-opaque: var(--surface-elevee);
+}
+body.transparence-reduite .ios-fenetre :is(.ios-recherche-cadre, .ios-barre, .ios-retour) {
+  background: var(--reg-recherche-opaque);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.transparence-reduite .ios-fenetre :is(.ios-navigation-haut, .ios-barre) { border-bottom: 1px solid var(--opaque-lisere); }
+body.transparence-reduite .ios-fenetre .ios-recherche-cadre,
+body.contraste .ios-fenetre :is(.ios-recherche-cadre, .ios-retour) { border: 1px solid var(--opaque-lisere); }
+body.contraste .ios-fenetre .ios-ligne + .ios-ligne::before { height: 1px; background: var(--opaque-lisere); }
+body.contraste .ios-fenetre :is(button, input:not(.ios-recherche), select, a):focus-visible { outline-width: var(--focus-largeur); }
+body.contraste .ios-recherche-cadre:focus-within { box-shadow: 0 0 0 var(--focus-largeur) var(--reg-accent); }
+
+/* Les abonnements utilisent les mêmes cartes dans Réglages et dans l’app Actualités. */
+.actualites-reglages { min-width: 0; color: var(--reg-encre); }
+.actualites-reglages *, .actualites-reglages *::before { box-sizing: border-box; }
+body .actualites-reglages .ios-ligne.accent, .actualites-reglages .ios-retour { color: var(--reg-accent); }
+.actualites-reglages :is(.ios-pied, .ios-ligne).rouge { color: #b52b2b; }
+body.sombre .actualites-reglages :is(.ios-pied, .ios-ligne).rouge { color: #ff8985; }
+.actualites-reglages .ios-ligne.accent { text-decoration: none; justify-content: flex-start; }
+.actualites-reglages .ios-pied:empty { margin: 0; }
+.actualites-reglages [aria-disabled='true'] { opacity: .65; cursor: progress; }
+/* Article complet (#872) : interrupteur grisé quand le flux envoie déjà tout le texte. */
+.actualites-reglages .ios-switch:disabled { opacity: .45; cursor: not-allowed; }
+.actualites-reglages .ios-ligne.desactivee .ios-titre { color: var(--reg-secondaire); }
+.actualites-reglages .ios-barre {
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  padding: 0 0 10px; margin-bottom: 12px; min-height: 48px; background: transparent;
+}
+.actualites-reglages .ios-retour { border-color: color-mix(in srgb, var(--reg-secondaire), transparent 55%); }
+.actualites-reglages .ios-ligne.champ input:not(.ios-switch) { min-width: 0; color: inherit; }
+.actualites-reglages .actualites-fichier-opml { display: grid; gap: 6px; justify-content: stretch; }
+.actualites-reglages .actualites-fichier-opml input { width: 100%; max-width: 100%; min-height: 44px; }
+.actualites-reglages .actualites-fichier-opml input::file-selector-button {
+  min-height: 44px; margin-inline-end: 8px; padding-inline: 10px;
+  border: 1px solid color-mix(in srgb, var(--reg-secondaire), transparent 65%); border-radius: var(--rayon-commande);
+  background: var(--reg-carte); color: inherit; font: inherit; cursor: pointer;
+}
+.actualites-reglages :is(.ios-titre, .ios-valeur) { white-space: normal; overflow-wrap: anywhere; }
+.actualites-reglages .actualites-article-apercu .ios-titre { line-height: 1.35; }
+.actualites-etat { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--reg-secondaire); }
+.actualites-etat[data-echec='true'] { background: #c47623; }
+
+.actualites-feuille {
+  inset: auto 0 max(14px, env(safe-area-inset-bottom)) 0;
+  margin: 0 auto; width: min(440px, calc(100% - 28px)); max-width: none; max-height: 80dvh;
+  padding: 0; border: 0; background: transparent;
+}
+.actualites-feuille[open] { display: grid; gap: 8px; }
+.actualites-feuille::backdrop { background: rgb(0 0 0 / .44); }
+.actualites-feuille :is(.ios-titre-groupe, .ios-pied) { text-align: center; }
+.actualites-feuille .ios-titre-groupe { margin-top: 14px; }
+.actualites-feuille .ios-pied { margin-bottom: 12px; }
+.actualites-feuille .ios-ligne { text-align: center; }
+
+body.gras .actualites-reglages :is(.ios-ligne, .ios-titre-groupe, .ios-pied) { font-weight: var(--graisse-accessible); }
+body.reduire-animations .actualites-reglages .ios-switch { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .actualites-reglages .ios-switch { transition: none; }
+}
+
+/* Recherche dans la barre de titre et listes de Réglages. */
+.ios-detail-contenu > .ios-recherche-detail { width: 100%; margin: 0 0 14px; }
+.ios-recherche-detail .ios-recherche { width: 100%; font-size: .875rem; }
+.ios-detail-contenu:has(.ios-alphabetique) { scrollbar-width: thin; scrollbar-gutter: stable; }
+
+.ios-alphabetique { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; }
+.ios-lettres { grid-column: 1; grid-row: 1; min-width: 0; overflow: visible; border-radius: 0; background: none; }
+.ios-lettre { background: none; font-size: .875rem; letter-spacing: normal; }
+.ios-lettre-section + .ios-lettre-section { margin-block-start: 14px; }
+.ios-index {
+  grid-column: 2; grid-row: 1;
+  align-self: start;
+  width: 2rem; padding: 4px 0; background: transparent;
+}
+.ios-index :is(button, span) {
+  display: grid; place-items: center;
+  min-height: clamp(14px, calc((100dvh - 160px) / 27), 24px); padding: 0; font-family: inherit; font-size: .75rem; line-height: 1.2;
+}
+.ios-index span { color: var(--reg-secondaire); }
+.ios-fenetre .ios-lettres .ios-ligne .ios-pict { width: 29px; height: 29px; }
+.ios-lettres .ios-pict.photo { object-fit: cover; }
+
+.ios-fenetre .ios-hero-conteneur .ios-pict { width: 60px; height: 60px; }
+.ios-hero-conteneur .ios-pict.photo { object-fit: contain; }
+.ios-fenetre .ios-hero-conteneur .ios-etat { justify-self: start; margin-block-start: 4px; }
+.ios-fenetre .ios-etat {
+  flex: 0 1 auto;
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px;
+  border-radius: 999px; background: color-mix(in srgb, currentColor 10%, transparent); color: var(--reg-secondaire);
+  font-size: .75rem; line-height: 1.2;
+}
+.ios-etat::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.ios-fenetre .ios-etat:is([data-etat='running'], [data-etat='ok']) { color: #167448; }
+.ios-fenetre .ios-etat:is([data-etat='exited'], [data-etat='dead'], [data-etat='hors-ligne'], [data-etat='indisponible']) { color: #a32031; }
+body.sombre .ios-fenetre .ios-etat:is([data-etat='running'], [data-etat='ok']) { color: #86e8b1; }
+body.sombre .ios-fenetre .ios-etat:is([data-etat='exited'], [data-etat='dead'], [data-etat='hors-ligne'], [data-etat='indisponible']) { color: #ff9caa; }
+.ios-ligne:has(.ios-etat) .ios-sous { white-space: normal; overflow-wrap: anywhere; }
+.ios-ligne.champ input:is([type='text']):focus-visible { outline: 2px solid var(--reg-accent); }
+
+.ios-feuille-actions {
+  --action-fond: #f0f1f6; --action-encre: #1c1c1e; --action-note: #52525b;
+  --action-carte: #fff; --action-rouge: #a32031; --action-accent: #075aa7;
+  inset: auto 0 max(16px, env(safe-area-inset-bottom)); margin: 0 auto;
+  width: min(28rem, calc(100% - 24px)); max-height: calc(100dvh - 32px); overflow: auto;
+  overscroll-behavior: contain; box-sizing: border-box;
+  padding: 20px; border: 0; border-radius: 24px;
+  background: var(--action-fond); color: var(--action-encre); text-align: center;
+}
+body.sombre .ios-feuille-actions {
+  --action-fond: #22242b; --action-encre: #f5f5fa; --action-note: #c4c6d0;
+  --action-carte: #30323b; --action-rouge: #ff9caa; --action-accent: #a3d1ff;
+}
+.ios-feuille-actions::backdrop { background: rgb(10 12 20 / .52); overflow: hidden; overscroll-behavior: contain; }
+.ios-feuille-actions h1 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.ios-feuille-actions p { color: var(--action-note); font-size: .875rem; }
+.ios-feuille-actions form { display: grid; gap: 8px; }
+.ios-feuille-actions button {
+  min-height: 44px; padding: 8px 12px; border: 0; border-radius: 14px;
+  background: var(--action-carte); color: var(--action-accent); font: inherit; cursor: pointer;
+}
+.ios-feuille-actions button.rouge { color: var(--action-rouge); }
+.ios-feuille-actions button:focus-visible { outline: 2px solid var(--action-accent); outline-offset: -2px; }
+.ios-feuille-acces h1 { margin-bottom: 16px; }
+.ios-acces-commandes { display: grid; gap: 12px; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.ios-acces-commandes :is(input, select) {
+  box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px;
+  border: 1px solid var(--action-note); border-radius: 12px;
+  background: var(--action-carte); color: var(--action-encre); font: inherit;
+}
+.ios-acces-commandes :is(input, select):focus-visible { outline: 2px solid var(--action-accent); }
+.ios-feuille-acces .ios-acces-erreur { margin: 0; color: var(--action-rouge); }
+.ios-acces-erreur:empty { display: none; }
+.ios-acces-boutons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ios-feuille-acces .ios-acces-effacer { background: transparent; justify-self: center; text-decoration: underline; }
+.ios-feuille-acces button:disabled { opacity: .55; cursor: default; }
+
+body.texte-accessibilite .ios-detail-contenu .ios-lettres :is(.ios-titre, .ios-sous),
+.ios-ligne:has(.ios-etat) .ios-titre { white-space: normal; overflow-wrap: anywhere; }
+
+body.reduire-animations .ios-detail-contenu.pousse { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .ios-detail-contenu.pousse { animation: none; }
+  .ios-recherche-detail { transition: none; }
+}
+
+/* Les mentions et crédits fournissent leur barre et leur zone de lecture. */
+.ios-detail-informations { min-width: 0; overflow: hidden; }
+
+/* Les mêmes branches se lisent en colonnes ou en liste dans la fenêtre Réglages. */
+/* État de l'appareil : une boule (ping), sans texte ; le libellé reste lu par les lecteurs d'écran (aria-label) et en infobulle. */
+
+.ios-apercu-fond { position: absolute; inset: 0; z-index: -1; background: center / cover no-repeat; }
+.ios-notif-champ, .ios-notif-actions, .ios-notif-formulaire {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.ios-notif-champ select, .ios-notif-formulaire input {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding-inline: 10px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+body.sombre :is(.ios-notif-champ select, .ios-notif-formulaire input) { color-scheme: dark; }
+.ios-notif-salon + .ios-notif-salon { border-block-start: 1px solid var(--opaque-lisere, #8e8e9340); }
+.ios-notif-actions { padding: 0 16px 8px; }
+.ios-groupe-notifications .ios-notif-actions { padding-inline: 20px; }
+.ios-notif-actions > .ios-notif-avance[open] { flex-basis: 100%; }
+.ios-notif-avance summary, .ios-notif-action {
+  box-sizing: border-box;
+  align-content: center;
+  min-height: 44px;
+  max-width: 100%;
+  cursor: pointer;
+}
+.ios-notif-action {
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: transparent;
+  color: #005bbb;
+  text-align: start;
+  font: inherit;
+}
+body.sombre .ios-notif-action { color: #6dbaff; }
+.ios-notif-avance summary:focus-visible { outline: 2px solid var(--reg-accent); outline-offset: 2px; }
+.ios-notif-action:is(:hover, :focus-visible):enabled { background: #8e8e931a; }
+.ios-notif-action:disabled, body.sombre .ios-notif-action:disabled { color: var(--reg-secondaire); cursor: default; }
+.ios-notif-supprimer { color: #b52b2b; }
+body.sombre .ios-notif-action.ios-notif-supprimer { color: #ff8985; }
+.ios-notif-formulaire > label { flex: 1 1 240px; min-width: 0; display: grid; gap: 4px; }
+.ios-fenetre .ios-notif-formulaire input { width: 100%; }
+@media (max-width: 540px) {
+  .ios-notif-formulaire > label { flex-basis: 100%; }
+}
+.ios-notif-avance ol { margin-block: 0 12px; padding-inline-start: 24px; }
+.ios-notif-avance li + li { margin-block-start: 6px; }
