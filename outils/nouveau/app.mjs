@@ -7,9 +7,11 @@ import { ErreurUsage, RACINE_DEPOT, ecrireFichiers, identifiantValide, lancer, l
 
 const USAGE = 'Usage : node outils/nouveau/app.mjs <id> [--privee|--publique] [--serveur] [--plan] [--racine <dossier>]';
 
-function manifeste({ id, privee }) {
+function manifeste({ id, privee, serveur }) {
   return JSON.stringify({
     id,
+    // Version du contrat de module : le registre écarte un contrat inconnu (docs/etude/architecture-modules.md, § 5.3).
+    contrat: 1,
     nom: libelleDepuis(id),
     portee: privee ? 'privee' : 'publique',
     // Privée : la session reste exigée pour le catalogue et les ressources, même en mode local sans mot de passe.
@@ -23,13 +25,19 @@ function manifeste({ id, privee }) {
     donnees: [],
     emplacementDonnees: 'Aucune donnée enregistrée',
     accesReseau: ['Aucun accès réseau requis par l’app'],
+    // Outils reçus par creerModule(outils) : internet, reseau-local, coffre, stockage, sous-processus. Une app qui déclare
+    // internet ou reseau-local dit dans accesReseau à quoi elle se connecte.
+    permissions: [],
+    // Préfixe réservé : le routeur des modules ne confie à l'app aucune route en dehors.
+    ...(serveur && { routes: [`/admin/api/prive/${id}/`] }),
   }, null, 2) + '\n';
 }
 
 function interfaceJs({ id, serveur }) {
+  // L'app n'importe que la porte du socle (/app/socle.js) et ses propres fichiers.
   const lecture = serveur
-    ? `import { el, jsonGet } from '/app/dom.js';`
-    : `import { el } from '/app/dom.js';`;
+    ? `import { actionBarre, el, equiperBarreApp, equiperFenetre, jsonGet, restaurerFenetre } from '/app/socle.js';`
+    : `import { actionBarre, el, equiperBarreApp, equiperFenetre, restaurerFenetre } from '/app/socle.js';`;
   const charger = serveur
     ? `// Lecture seule : la route est servie par routes.mjs et protégée par la session du routeur des modules.
 async function lireDonnees(signal) {
@@ -41,8 +49,6 @@ async function lireDonnees() {
   return [];
 }`;
   return `${lecture}
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { actionBarre, equiperBarreApp } from '/app/barre-app.js';
 
 // Chaque feuille est ajoutée une seule fois, même si l'app est rouverte.
 function chargerFeuille(href, marqueur) {
@@ -141,7 +147,7 @@ export async function lireExemple() {
 }
 `,
     'routes.mjs': `// Routes privées de l'app ${id}, toutes sous /admin/api/prive/${id}/.
-import { repondreErreur, repondreJson } from '../../server/securite.js';
+import { repondreErreur, repondreJson } from '../../server/socle.js';
 import { lireExemple } from './sources.mjs';
 
 const ROUTE = '/admin/api/prive/${id}/exemple';
@@ -272,7 +278,7 @@ export function genererApp(argv) {
   if (serveur && !privee) throw new ErreurUsage('Le rôle public ne charge aucun module.mjs : --serveur exige une app privée.');
   const dossier = 'modules/' + id + '/';
   const fichiers = {
-    [dossier + 'manifest.json']: manifeste({ id, privee }),
+    [dossier + 'manifest.json']: manifeste({ id, privee, serveur }),
     [dossier + 'portail/' + id + '.js']: interfaceJs({ id, serveur }),
     [dossier + 'portail/' + id + '.css']: css(id),
     ...(serveur && Object.fromEntries(Object.entries(fichiersServeur(id)).map(([nom, texte]) => [dossier + nom, texte]))),

@@ -15,7 +15,7 @@ function rendu({ app, nom }) {
   const titre = libelleDepuis(nom);
   return `// Widget « ${titre} » de l'app ${app}. Il résume : le nom, la valeur ou l'état principal et son unité, puis l'âge du relevé.
 // Les détails, l'historique et les options avancées restent dans l'app. Rendu par nœuds texte uniquement : aucune donnée n'est interprétée comme du HTML.
-import { el } from '/app/dom.js';
+import { el } from '/app/socle.js';
 
 // Formats pris en charge (colonnes × lignes) : à reporter dans web/public/widgets-variantes.js au branchement du widget.
 export const VARIANTES = Object.freeze({
@@ -134,8 +134,9 @@ async function charger(t) {
   const precedent = globalThis.document;
   globalThis.document = { createElement: (tag) => new Noeud(tag), addEventListener() {} };
   t.after(() => { if (precedent) globalThis.document = precedent; else delete globalThis.document; });
+  // La porte du socle est remplacée par web/public/dom.js, qui fournit el : le test reste sans navigateur ni connexion.
   const dom = new URL('../../../web/public/dom.js', import.meta.url).href;
-  return import(moduleJs(lire('../portail/widgets/${nom}.js').replace('/app/dom.js', dom)));
+  return import(moduleJs(lire('../portail/widgets/${nom}.js').replace('/app/socle.js', dom)));
 }
 
 const donnees = (surcharge = {}) => ({ etat: 'ok', releve: 1_800_000_000_000, mesures: [
