@@ -1,4 +1,3 @@
-import { boutonTelecommande } from './telecommande.js';
 import { surveillerSource } from './rafraichissement.js';
 import { el, svg } from './dom.js';
 import { imageSiDisponible } from './images.js';
@@ -196,23 +195,4 @@ export function resumeAppleTv(donnees) {
   const app = valeurs.get('App');
   const etat = valeurs.get('État');
   return { titre, app, etat };
-}
-
-function logoConsole(appareil) {
-  if (appareil === 'playstation') return svg('svg', { class: 'console-logo', viewBox: '0 0 52 24', 'aria-hidden': 'true' },
-    svg('g', { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
-      svg('path', { d: 'M8 7l5 9H3z M29 8h8v8h-8z M43 8l7 8m0-8-7 8' }),
-      svg('circle', { cx: 21, cy: 12, r: 4 })));
-  return svg('svg', { class: 'console-logo', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
-    svg('circle', { cx: 12, cy: 12, r: 10, fill: 'currentColor' }),
-    svg('path', { d: 'M5 6c4-1 8 2 14 12M19 6c-4-1-8 2-14 12', fill: 'none', stroke: 'var(--console-fond)', 'stroke-width': 2.3 }));
-}
-
-export function carteAppareilMultimedia(nom, appareil, format, logo, chemin) {
-  const cadre = el('article', { classe: 'carte verre-reflet' });
-  const profilConsole = appareil === 'playstation' ? { marque: appareil, nomScore: 'Niveau', trophees: true,
-    titreRealisations: 'Trophées récents', distinctions: [['Platine', 'Platine'], ['Or', 'Or'], ['Argent', 'Argent'], ['Bronze', 'Bronze']] } : null;
-  monterAppareilMultimedia(cadre, format, { nom, logo: profilConsole ? logoConsole(appareil) : logo, chemin, profilConsole,
-    creerTelecommande: profilConsole ? undefined : () => boutonTelecommande('appletv', { compact: true }) });
-  return cadre;
 }

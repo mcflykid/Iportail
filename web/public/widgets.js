@@ -14,7 +14,6 @@ import { ATELIER_MAISON, DEMO_ENERGIE, bilanEnergie, formatWh, joursEnergie } fr
 import { serviceSansDocker, SERVICES_RICHES, SERVICES_DOCKER_SEUL, APPAREILS_MULTIMEDIAS, modeReseauWidget } from './services-modele.js';
 import { afficheMesuresService, afficheService, estMoyenArr, estPetitConteneur } from './services-cartes.js';
 import { widgetSupervisionServices } from './widgets-supervision-services.js';
-import { carteAppareilMultimedia } from './widgets-appareils.js';
 import { formatMesure, nombreMetrique, valeurEquipement } from './mesures-widget.js';
 import { carteEnedis } from './widget-enedis.js';
 import { fermerLecteurCamera, lecteurCameraOuvert, ouvrirLecteurCamera } from './lecteur-camera.js';
@@ -1233,10 +1232,7 @@ function appareilWidget(w, it) {
     return widgetDeclare(id)?.(w, it) ?? null;
   }
   if (id === 'enedis') return carteEnedis(w.label || APPAREILS[id], it, { variante: w.config.variante });
-  if (APPAREILS_MULTIMEDIAS.includes(id) && !['appletv'].includes(id)) return widgetDeclare(id)?.(w, it) ?? null;
-  if (APPAREILS_MULTIMEDIAS.includes(id)) return carteAppareilMultimedia(w.label || APPAREILS[id], id, it,
-    el('img', { classe: 'ctr-icone', src: '/assets/icons-v2/' + id + '.svg', alt: '', draggable: 'false' }),
-    '/admin/api/prive/service/' + id);
+  if (APPAREILS_MULTIMEDIAS.includes(id)) return widgetDeclare(id)?.(w, it) ?? null;
   if (id === 'imprimante') return imprimanteWidget(w, it);
   const pastille = el('i', { classe: 'badge-etat gris', role: 'img', 'aria-label': 'État inconnu' });
   // L'état s'écrit aussi en toutes lettres : une simple pastille n'était pas reconnaissable (audit du 25/11/2026).

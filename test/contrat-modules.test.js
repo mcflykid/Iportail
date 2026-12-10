@@ -57,7 +57,6 @@ const IMPORT_SOCLE_DIRECT = {
   'modules/actualites/serveur/coffre.js': 3,
   'modules/actualites/serveur/stockage.js': 1,
   'modules/airvpn/sources.mjs': 1,
-  'modules/appletv/portail/appletv.js': 1,
   'modules/appstore/portail/appstore.js': 2,
   'modules/atelier3d/materiel-client.mjs': 2,
   'modules/atelier3d/module.mjs': 3,
