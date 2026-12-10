@@ -27,8 +27,9 @@ const DOSSIERS_APPS = ['modules', 'distribution'];
 // Le socle (server/, web/) nomme une app par son chemin (modules/<id>) ou compare un identifiant à son nom (id === '<app>').
 // Le registre (server/prive/modules.js) n’y figure plus depuis l’étape 4 : les routes et les outils viennent des manifestes.
 const SOCLE_NOMME_UNE_APP = {
+  'server/admin/routes-services.js': 1,
   'server/chemins-donnees.js': 8,
-  'server/index.js': 2,
+  'server/index.js': 1,
   'server/prive/boutique.js': 3,
   'server/prive/catalogue-apps.js': 1,
   'server/prive/fichiers.js': 1,
