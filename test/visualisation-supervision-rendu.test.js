@@ -80,20 +80,21 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
     await appeler('Page.navigate', { url: origine + '/temoin-famille-1' });
     for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete"')); i++) await pause(30);
     await evaluer(FICTIF);
+    const monterWidgets = () => evaluer(`(async () => {
+      const { fabriquerWidget } = await import('/app/widgets.js');
+      const registre = performance.getEntriesByType('resource').find((e) => new URL(e.name).pathname === '/app/modules-apps.js');
+      (await import(registre.name)).definirModules(['freebox']);
+      const grille = document.querySelector('#grille'); grille.replaceChildren();
+      for (const [id, w, l, h] of ${JSON.stringify(WIDGETS)}) {
+        const n = fabriquerWidget({ label: id, ...w }, { w: l, h, rafraichir: false });
+        const largeur = l === 2 && /^(cpu|memoire|reseau)-petit$/.test(id) ? 132 : l === 2 ? 172 : 364;
+        n.dataset.test = id; n.style.inlineSize = largeur + 'px'; n.style.blockSize = (h === 2 ? 172 : 364) + 'px';
+        grille.append(n);
+      }
+    })()`);
     for (const theme of ['clair', 'sombre']) {
       await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
-      await evaluer(`(async () => {
-        const { fabriquerWidget } = await import('/app/widgets.js');
-        const registre = performance.getEntriesByType('resource').find((e) => new URL(e.name).pathname === '/app/modules-apps.js');
-        (await import(registre.name)).definirModules(['freebox']);
-        const grille = document.querySelector('#grille'); grille.replaceChildren();
-        for (const [id, w, l, h] of ${JSON.stringify(WIDGETS)}) {
-          const n = fabriquerWidget({ label: id, ...w }, { w: l, h, rafraichir: false });
-          const largeur = l === 2 && /^(cpu|memoire|reseau)-petit$/.test(id) ? 132 : l === 2 ? 172 : 364;
-          n.dataset.test = id; n.style.inlineSize = largeur + 'px'; n.style.blockSize = (h === 2 ? 172 : 364) + 'px';
-          grille.append(n);
-        }
-      })()`);
+      await monterWidgets();
       await pause(800);
       const m = await evaluer(`(() => Object.fromEntries([...document.querySelectorAll('[data-test]')].map((n) => {
         const visibles = (sel) => [...n.querySelectorAll(sel)].filter((x) => x.getClientRects().length);
@@ -168,13 +169,7 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
     await pause(100);
     for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete"')); i++) await pause(30);
     await evaluer('window.fetch = () => new Promise(() => {})');
-    await evaluer(`(async () => {
-      const { fabriquerWidget } = await import('/app/widgets.js');
-      const grille = document.querySelector('#grille'); grille.replaceChildren();
-      for (const [id, w, l, h] of ${JSON.stringify(WIDGETS)}) {
-        const n = fabriquerWidget({ label: id, ...w }, { w: l, h, rafraichir: false }); n.dataset.test = id; grille.append(n);
-      }
-    })()`);
+    await monterWidgets();
     await pause(500);
     const initial = await evaluer(`[...document.querySelectorAll('[data-test]')].map((n) => [n.dataset.test,
       n.querySelectorAll(".viz-heros, .viz-courbe, .viz-etat").length, n.innerText.slice(0, 60), /\\d\\s?(%|[kKMG]?o\\/s|[kM]B\\/s)/.test(n.innerText)])`);
