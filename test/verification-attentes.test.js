@@ -11,6 +11,7 @@ const ceTest = 'test/verification-attentes.test.js';
 // sans la modifier ne demande pas de mettre la liste à jour.
 // P : pause autonome. M : minuterie juste avant une assertion. F : focus vérifié juste après un clic.
 const exceptions = {
+  'test/temoin-reglages.mjs': 'P60:d05b5015f2e5',
   'test/actualites-liste-rendu.mjs': 'M85:cf2584601b24',
   'test/appletv-rendu.mjs': 'M110:59f424f4d653 M113:030da54326ca M121:ce092660f448 M124:8bec2b0b3073 M131:891c1a7f6673 M138:6a53be476082 M148:be77095e02f1 M160:e6a4898ba2cf',
   'test/apps-horloge-meteo-rendu.test.js': 'P75:383b9653d736 P133:383b9653d736',
@@ -59,7 +60,6 @@ const exceptions = {
   'test/visualisation-stockage-rendu.test.js': 'P80:fcf92ac7289d',
   'test/visualisation-supervision-rendu.test.js': 'P98:fcf92ac7289d P169:9d5d2db62b01 P173:2caa4e85dc1a',
   'test/widgets-services-rendu.mjs': 'P133:edef74f49d72 P142:4605892390c0 P240:bd5d77a95ff3 P250:bd5d77a95ff3',
-  'modules/atelier3d/tests/apercu-file-panne-rendu.test.js': 'P74:ff7ee1294d41 P91:ff7ee1294d41 P100:ff7ee1294d41',
   'modules/atelier3d/tests/consignes-rendu.mjs': 'M187:5b722ceaaca7 F210:dde57839390d F232:27d6ad5f3bed F248:34e8d6a830c4 F261:219ae4bb6444',
   'modules/atelier3d/tests/resume-rendu.test.js': 'P97:b3ea3098abd9 P213:ff7ee1294d41',
   'modules/freebox/tests/reseau-rendu.mjs': 'F239:b17f41957f68 F246:90bee972a264',
