@@ -43,7 +43,7 @@ export const CADENCES = Object.freeze({
 // Plus rapide que le plancher : seulement avec une justification écrite dans le champ « sources » du manifeste.
 export const PLANCHERS = Object.freeze({ local: 5_000, maison: 15_000, internet: 300_000 });
 // Après chaque échec, la cadence double, jusqu’à RECUL_MAX fois la normale ; le premier succès la rétablit.
-export const RECUL_MAX = 10;
+const RECUL_MAX = 10;
 // « Relire maintenant » après une action : au plus une fois par RELIRE_MIN et par source.
 export const RELIRE_MIN = 5_000;
 // Les cycles de sources lancées ensemble sont décalés d’au plus DECALAGE_MAX, comme Beszel, pour éviter les pics.

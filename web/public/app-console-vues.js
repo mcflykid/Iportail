@@ -40,7 +40,7 @@ const barre = (valeur, nom) => valeur === null || valeur === undefined ? null
   : el('progress', { value: valeur, max: 100, 'aria-label': 'Progression de ' + nom });
 
 // Bouton qui garde le focus (Safari ne le donne pas au clic) pour que la fiche sache où le rendre.
-export const ouvreur = (cle, classe, ouvrir, ...contenu) => el('button', { type: 'button', classe, 'data-cle': cle,
+const ouvreur = (cle, classe, ouvrir, ...contenu) => el('button', { type: 'button', classe, 'data-cle': cle,
   'aria-haspopup': 'dialog', onclick: (e) => { e.currentTarget.focus(); ouvrir(); } }, ...contenu);
 
 // Jeu en tuile : jaquette carrée, titre, progression, date et valeur courte (pour cent ou Gamerscore).

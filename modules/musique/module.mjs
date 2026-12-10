@@ -50,7 +50,7 @@ export const LIMITES = Object.freeze({
   jaquettes: 4,             // jaquettes demandées à Plex en même temps (privé et public confondus)
   jaquettesAttente: 32,     // jaquettes en file au-delà : 503 avec « Retry-After », Plex n’est jamais submergé
 });
-export const LIMITES_PUBLIQUES = Object.freeze({
+const LIMITES_PUBLIQUES = Object.freeze({
   plage: 2 * 1024 * 1024,   // une réponse publique ne dépasse jamais 2 Mio : la lecture avance par plages successives
   duree: 2 * 60_000,
   simultanes: 4,            // flux publics ouverts en même temps, tous visiteurs confondus

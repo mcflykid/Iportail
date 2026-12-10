@@ -257,7 +257,6 @@ body.sombre .maison-energie {
   margin-block-start: 3px;
   color: var(--ios-secondaire, var(--texte-secondaire));
 }
-.energie-comparaison-mois { margin: 12px 0 0; font-size: .85rem; }
 .energie-source {
   display: flex;
   flex-wrap: wrap;

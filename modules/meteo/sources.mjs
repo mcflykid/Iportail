@@ -140,7 +140,7 @@ const FLUX_METEOALARM = 'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-at
 const PHENOMENES = ['Vent', 'Pluie-inondation', 'Orages', 'Crues', 'Neige-verglas',
   'Canicule', 'Grand froid', 'Avalanches', 'Vagues-submersion'];
 const NIVEAUX = ['vert', 'jaune', 'orange', 'rouge'];
-export const PAS_VIGILANCE = CADENCES.vigilance;
+const PAS_VIGILANCE = CADENCES.vigilance;
 const VIGILANCE_DEFAUT = Object.freeze({ departement: '75', zone: 'Paris', nuts: Object.freeze(['FR101']) });
 
 function configurerVigilance({ departement, zone, nuts } = {}) {
@@ -212,8 +212,8 @@ function valeurXml(bloc, nom) {
 // un simple retard du producteur. Au-delà de 2 heures, le flux est accepté mais signalé en retard ; au-delà de 12 heures,
 // il est périmé : Météo-France publie la vigilance au moins deux fois par jour (6 h et 16 h), un flux figé aussi longtemps
 // a donc manqué un bulletin. Une alerte dont l'échéance (<expires>) est passée n'est jamais retenue, même en retard.
-export const FLUX_EN_RETARD_MS = 2 * 60 * 60_000;
-export const FLUX_PERIME_MS = 12 * 60 * 60_000;
+const FLUX_EN_RETARD_MS = 2 * 60 * 60_000;
+const FLUX_PERIME_MS = 12 * 60 * 60_000;
 
 export function lireFluxMeteoAlarm(xml, date, configuration = VIGILANCE_DEFAUT) {
   return analyserFluxMeteoAlarm(xml, date, configuration).alertes ?? null;

@@ -5,7 +5,7 @@ import { el } from '/app/socle.js';
 const VERSION = new URL(import.meta.url).search;
 
 // Feuille de style propre à la rubrique, chargée une fois à côté de celle de l’Atelier.
-export function chargerStyleMaintenant() {
+function chargerStyleMaintenant() {
   if (document.querySelector('link[data-atelier3d-maintenant]')) return;
   document.head.append(el('link', { rel: 'stylesheet', href: new URL('maintenant.css' + VERSION, import.meta.url).href,
     'data-atelier3d-maintenant': '' }));

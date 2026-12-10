@@ -39,7 +39,7 @@ export async function sonderCertificatDsm(adresse, empreinte, connecter = connec
   });
 }
 
-export function nomTlsDsmValide(nom) {
+function nomTlsDsmValide(nom) {
   if (typeof nom !== 'string' || nom.length > 253 || isIP(nom)) return false;
   const etiquettes = nom.split('.');
   return etiquettes.every((etiquette) => etiquette.length >= 1 && etiquette.length <= 63 &&

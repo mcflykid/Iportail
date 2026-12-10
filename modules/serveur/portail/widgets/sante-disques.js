@@ -6,11 +6,11 @@ import { ETAT_SMART, lireSmart, phraseSmart, resume } from '../smart-modele.js';
 
 const TONS = { ok: 'ok', attention: 'attention', critique: 'erreur', inconnu: 'inconnu', veille: 'inconnu' };
 const COURT = { ok: 'Bon état', attention: 'À surveiller', critique: 'Panne probable', inconnu: 'Illisible', veille: 'En veille' };
-export const APERCU_SANTE_DISQUES = Object.freeze({ disponible: true, releve: 0, disques: [
+const APERCU_SANTE_DISQUES = Object.freeze({ disponible: true, releve: 0, disques: [
   { nom: 'sda', etat: 'ok', temperature: 34, modele: 'Disque 1' }, { nom: 'sdb', etat: 'ok', temperature: 36, modele: 'Disque 2' },
   { nom: 'nvme0', etat: 'ok', temperature: 41, modele: 'SSD NVMe' }] });
 
-export function dessinerSanteDisques(noeud, reponse, { petit = false } = {}) {
+function dessinerSanteDisques(noeud, reponse, { petit = false } = {}) {
   const s = lireSmart(reponse);
   const n = resume(s);
   const ton = s.disponible && n.total ? TONS[n.pire] : 'inconnu';

@@ -22,14 +22,14 @@ const CHEMIN_PARTIE = /^\/library\/parts\/\d{1,12}\/(?:\d{1,16}\/)?file\.[A-Za-z
 const LIMITE_JSON = 4 * 1024 * 1024;
 const LIMITE_IMAGE = 768 * 1024;
 const PAGE_ARTISTES = 500;
-export const MAX_ARTISTES = 5000;
+const MAX_ARTISTES = 5000;
 const MAX_REFERENCES = 50_000;
 const DUREE_SECTIONS = 5 * 60_000;
 // Vue « Titres », lecture aléatoire et derniers albums (#887) : tout est borné.
-export const MAX_TITRES = 30_000;        // au-delà, la liste est annoncée comme tronquée
+const MAX_TITRES = 30_000;        // au-delà, la liste est annoncée comme tronquée
 const PAGE_PLEX_TITRES = 1000;
-export const PAGE_TITRES = 100;          // titres envoyés au navigateur par demande
-export const MAX_ALEATOIRE = 500;
+const PAGE_TITRES = 100;          // titres envoyés au navigateur par demande
+const MAX_ALEATOIRE = 500;
 export const MAX_RECENTS = 12;
 const DELAI_TITRES = 45_000;             // relecture complète de la bibliothèque
 const INTERVALLE_RELECTURE = 60_000;     // « Actualiser » ne la relit pas plus souvent
@@ -47,7 +47,7 @@ const idPlex = (valeur) => (ID.test(String(valeur ?? '')) ? String(valeur) : nul
 // Listes Plex (artistes, albums, titres) gardées en mémoire pour rouvrir l’app sans attendre Plex : durée, nombre
 // d’entrées et taille totale bornés. Jamais de flux, de jaquette ni de jeton ; une réponse qui contiendrait le jeton
 // n’est pas gardée. « Actualiser » relit Plex (en-tête Cache-Control: no-cache).
-export const CACHE_LISTES = Object.freeze({ duree: 30 * 60_000, entrees: 64, octets: 16 * 1024 * 1024 });
+const CACHE_LISTES = Object.freeze({ duree: 30 * 60_000, entrees: 64, octets: 16 * 1024 * 1024 });
 // Formats lus directement par les navigateurs, d’après le conteneur déclaré par Plex. Le type renvoyé au navigateur
 // vient de cette table, jamais de l’en-tête du serveur Plex.
 export const FORMATS = Object.freeze({

@@ -4,7 +4,7 @@ import { dateConsole, entierConsole, listeConsole, pourcentageConsole } from './
 
 export const MAX_JEUX = 48;
 export const MAX_REALISATIONS = 12;
-export const MAX_TROPHEES_JEU = 150;
+const MAX_TROPHEES_JEU = 150;
 // Identifiant de jeu envoyé au navigateur pour ouvrir sa fiche : identifiant de catalogue public, jamais une URL.
 export const CLE_JEU = /^(?:NPWR\d{5}_\d{2}|\d{1,10})$/;
 const PLATEFORMES = new Set(['PS5', 'PS4', 'PS3', 'PS Vita', 'PC', 'Xbox Series', 'Xbox One', 'Xbox 360', 'Mobile']);
@@ -39,7 +39,7 @@ const compteurs = (objet) => objet && typeof objet === 'object' && NOMS_METAUX.e
   ? Object.fromEntries(NOMS_METAUX.map((cle) => [cle, objet[cle]])) : null;
 
 // Projection d’un jeu ou d’une réalisation : seuls des textes nettoyés, des nombres, des dates et des identifiants opaques.
-export function elementConsole(element, texte, type) {
+function elementConsole(element, texte, type) {
   const titre = texte(element?.titre);
   if (!titre) return null;
   const nombres = ['minutes', 'score', 'total', 'succes', 'succesTotal'].map((cle) => [cle, entierConsole(element[cle])]);

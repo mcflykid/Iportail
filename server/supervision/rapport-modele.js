@@ -34,14 +34,14 @@ function jourParis(date) {
 }
 
 // Un seul critère par mesure, appliqué à la couleur comme à la liste « À surveiller ».
-export function niveauVolume(p) { return p === null ? null : p >= 90 ? 'alerte' : p >= 80 ? 'attention' : 'ok'; }
+function niveauVolume(p) { return p === null ? null : p >= 90 ? 'alerte' : p >= 80 ? 'attention' : 'ok'; }
 // Température : au-dessus du seuil maintenant (alerte), pic au-dessus du seuil sur 24 h ou proche du seuil (attention).
-export function niveauTemperature({ actuelle, pic, seuil }) {
+function niveauTemperature({ actuelle, pic, seuil }) {
   if (actuelle !== null && actuelle >= seuil) return 'alerte';
   if ((pic?.v ?? -Infinity) >= seuil || (actuelle !== null && actuelle >= seuil - 3)) return 'attention';
   return actuelle === null ? null : 'ok';
 }
-export const COULEUR_NIVEAU = { alerte: 'rouge', attention: 'ambre', ok: 'vert' };
+const COULEUR_NIVEAU = { alerte: 'rouge', attention: 'ambre', ok: 'vert' };
 function alerteTemperature(nom, mesure) {
   const { actuelle, pic, seuil } = mesure, niveau = niveauTemperature(mesure);
   if (niveau === 'alerte') return { niveau, texte: `${nom} · ${degres(actuelle)}, au-dessus du seuil de ${seuil} °C` };

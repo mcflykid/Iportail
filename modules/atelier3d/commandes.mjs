@@ -40,7 +40,7 @@ const DELAI_COMMANDES_MS = 5_000;
 const MAX_TICKETS = 64;
 
 // Avis consultatifs du prévol : une liste mal formée est ignorée, jamais transmise telle quelle.
-export function alertesAdmises(valeur) {
+function alertesAdmises(valeur) {
   const position = nombre => Number.isInteger(nombre) && nombre >= 1 && nombre <= 4;
   const grammes = nombre => typeof nombre === 'number' && Number.isFinite(nombre) && nombre >= 0 && nombre <= 100_000;
   if (!Array.isArray(valeur) || valeur.length > 8) return [];

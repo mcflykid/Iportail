@@ -10,7 +10,7 @@ import { filtrerCatalogue, libelleEtat, PREFIXE_FICHE } from './catalogue-apps.j
 const INTRO = 'Les apps de votre portail. Une app désactivée quitte l’accueil mais garde ses réglages et ses données.';
 
 // Ligne d’une app : le nom ouvre la fiche, l’interrupteur active ou désactive (un bouton ne peut pas contenir de case à cocher).
-export function ligneAppReglages(catalogue, e, ouvrir, basculer) {
+function ligneAppReglages(catalogue, e, ouvrir, basculer) {
   const peutBasculer = !e.operation && (e.actions.includes('activer') || e.actions.includes('desactiver'));
   const valeur = e.operation || e.redemarrageRequis || e.statut === 'indisponible' ? libelleEtat(e)
     : peutBasculer ? null : e.statut === 'active' ? 'Toujours active' : libelleEtat(e);

@@ -1,6 +1,6 @@
 import { el } from '/app/dom.js';
 
-export const GUIDE_ADRESSE_SERVICE = 'https://github.com/mcflykid/Iportail/blob/main/docs/debutant.md#donner-ladresse-dun-service';
+const GUIDE_ADRESSE_SERVICE = 'https://github.com/mcflykid/Iportail/blob/main/docs/debutant.md#donner-ladresse-dun-service';
 const FEUILLE = '/admin/app/aide-adresse-service.css';
 
 // Aide de la fenêtre « Adresse du service » : quelle adresse donner, comment l’autoriser, pourquoi ressaisir les clés.

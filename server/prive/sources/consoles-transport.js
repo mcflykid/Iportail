@@ -2,7 +2,7 @@
 // (destinations.js). Aucune redirection n’est suivie ; l’échange OAuth de Sony lit la sienne sans la suivre.
 import { creerTransportPrive } from './destinations.js';
 
-export const HOTES_CONSOLES = new Set([
+const HOTES_CONSOLES = new Set([
   // Sony : autorisation, API mobile, ancien profil (PS Plus) et images.
   'ca.account.sony.com', 'm.np.playstation.com', 'us-prof.np.community.playstation.net',
   'static-resource.np.community.playstation.net', 'psnobj.prod.dl.playstation.net', 'trophy01.np.community.playstation.net',
