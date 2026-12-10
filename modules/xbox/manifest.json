@@ -1,5 +1,6 @@
 {
   "id": "xbox",
+  "contrat": 1,
   "nom": "Xbox",
   "portee": "privee",
   "sessionReelle": true,
@@ -19,5 +20,7 @@
   "emplacementDonnees": "Xbox et coffre Iportail",
   "accesReseau": [
     "Services Microsoft et Xbox"
-  ]
+  ],
+  "permissions": ["internet"],
+  "routes": ["/admin/api/prive/xbox/jeu/"]
 }

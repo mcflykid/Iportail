@@ -1,5 +1,6 @@
 {
   "id": "guide",
+  "contrat": 1,
   "nom": "Guide Iportail",
   "libelle": "Guide Iportail",
   "portee": "privee",
@@ -20,5 +21,6 @@
   "emplacementDonnees": "Image Iportail",
   "accesReseau": [
     "Aucun accès réseau requis"
-  ]
+  ],
+  "permissions": []
 }

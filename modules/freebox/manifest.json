@@ -1,5 +1,6 @@
 {
   "id": "freebox",
+  "contrat": 1,
   "nom": "Freebox",
   "portee": "privee",
   "sessionReelle": true,
@@ -20,5 +21,8 @@
   "emplacementDonnees": "Freebox et volume Iportail",
   "accesReseau": [
     "Freebox sur le réseau local"
-  ]
+  ],
+  "permissions": ["reseau-local", "coffre"],
+  "cles": ["FREEBOX_URL"],
+  "routes": ["/admin/api/prive/freebox/interface", "/admin/api/prive/freebox/switch", "/admin/api/prive/freebox/wifi"]
 }

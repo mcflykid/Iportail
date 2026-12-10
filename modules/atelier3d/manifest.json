@@ -1,5 +1,6 @@
 {
   "id": "atelier3d",
+  "contrat": 1,
   "nom": "Atelier 3D",
   "portee": "privee",
   "sessionReelle": true,
@@ -13,5 +14,8 @@
   ],
   "widgets": [
     "Atelier 3D"
-  ]
+  ],
+  "permissions": ["internet", "reseau-local", "sous-processus", "environnement", "donnees-portail"],
+  "routes": ["/admin/api/prive/atelier3d/"],
+  "accesReseau": ["Imprimante 3D sur le réseau local", "Service Cloud de l’imprimante en HTTPS"]
 }

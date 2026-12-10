@@ -15,9 +15,7 @@
 // Le jeton Plex ne quitte jamais le serveur (voir plex.mjs).
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
-import { creerLimiteur, repondreErreur, repondreJson, surFermetureReponse } from '../../server/securite.js';
-import { noterReleve } from '../../server/releve.js';
-import { reunirSignaux } from '../../server/sources/annulation.js';
+import { creerLimiteur, repondreErreur, repondreJson, surFermetureReponse, noterReleve, reunirSignaux } from '../../server/socle.js';
 import { creerClientPlex, fluxNode, ID, TRIS } from './plex.mjs';
 
 const PRIVE = /^\/admin\/api\/prive\/musique\/(?:(bibliotheque)|(artistes|albums)\/(\d{1,12})|images\/(\d{1,12})(\/petite)?|titres\/(\d{1,12})\/flux|(titres|aleatoire|recents))$/;
@@ -61,7 +59,9 @@ export const LIMITES_PUBLIQUES = Object.freeze({
   fenetre: 10 * 60_000,
 });
 
-export function creerModule({ lireAccesPlex, journal = () => {}, transport, resoudre, cacheListes,
+// Le jeton Plex est lu à la demande par le coffre limité aux clés de l’app, jamais transmis au navigateur.
+export function creerModule({ coffre, lireAccesPlex = coffre && (() => ({ url: coffre.lire('PLEX_URL'), jeton: coffre.lire('PLEX_TOKEN'),
+  fichier: coffre.lire('PLEX_TOKEN_FILE') })), journal = () => {}, transport, resoudre, cacheListes,
   limites: limitesDemandees, limitesPubliques = LIMITES_PUBLIQUES } = {}) {
   // Une borne omise garde sa valeur par défaut : jamais de file sans limite.
   const limites = { ...LIMITES, ...limitesDemandees };

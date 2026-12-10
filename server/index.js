@@ -5,7 +5,7 @@ import { CADENCES } from '../web/public/cadences-sources.js';
 // Iportail : Node porte les deux écoutes et supervise les modules locaux.
 //  - PUBLIQUE (8080)  : lecture seule (GET/HEAD). C'est elle que Cloudflare expose.
 //  - ADMIN   (8081)   : la même chose + administration protégée par mot de passe. Réseau local seulement.
-import { creerModules, creerModule, proprietaireRoute, dossiersInterfaces, lireManifestesModules } from './prive/modules.js';
+import { creerModules, creerModule, creerProprietaireRoute, dansRoutes, dossiersInterfaces, lireManifestesModules } from './prive/modules.js';
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from './prive/catalogue-apps.js';
 import { creerJournalConnexions, decrireConnexion, EVENEMENTS_JOURNAL } from './prive/journal-connexions.js';
 import { detailConnexion, reductionsAlertesSecurite } from './prive/alertes-securite.js';
@@ -186,6 +186,8 @@ export function creerApplication(opts = {}) {
     } catch { journal('[catalogue] Paquet ' + id + ' ignoré : contenu non conforme au catalogue.'); }
   }
   for (const [id, meta] of versionsDistribuees) manifestes.set(id, meta);
+  // Chemins réservés par le champ « routes » des manifestes, y compris ceux livrés avec l’image dont le dossier a été retiré.
+  const proprietaireRoute = creerProprietaireRoute(lireManifestesModules(join(RACINE, 'modules')), manifestes, manifestesDistribues);
   const envSources = coffre ? creerEnvironnementPrive(env, coffre) : env;
   let modeCompteAtelier3d;
   if (coffre) {
@@ -196,30 +198,34 @@ export function creerApplication(opts = {}) {
   }
   const compteDansCoffre = coffre && (modeCompteAtelier3d === 'associe-coffre' ||
     (!['associe-fichier', 'invalide'].includes(modeCompteAtelier3d) && !existsSync(chemins.atelierCompte)));
-  const contexteModules = { racine: racineModules, env, dossierDonnees, journal, journalAtelier: diagnostic.atelier, versionWeb, versionPortail: paquet.version,
-    lireAdresseFreebox: () => envSources.FREEBOX_URL,
-    lireAdresseGluetun: () => envSources.GLUETUN_URL,
-    lireCleGluetun: () => envSources.GLUETUN_API_KEY,
-    accesAirvpn: {
-      lireCle: () => coffre?.lire('AIRVPN_API_KEY'),
-      etatCle: () => ({ presente: coffre?.existe('AIRVPN_API_KEY') === true, revision: coffre?.version('AIRVPN_API_KEY') ?? 0 }),
-      lireAppareil: () => coffre?.lire('AIRVPN_APPAREIL'), lireOrigineGluetun: () => coffre?.origineImportee?.('GLUETUN_URL'),
-    },
-    // App Notifications : accès au centre, résolu à la requête (la supervision est créée après le registre).
-    accesNotifications: {
-      lireHistorique: () => supervision.lireHistorique(),
-      marquerLues: (ids) => supervision.marquerLues(ids),
-      effacerHistorique: (ids) => supervision.effacerHistorique(ids),
-      mettreEnPause: (source, duree) => supervision.mettreEnPause(source, duree),
-      reprendre: (source) => supervision.reprendre(source),
-    },
-    importerNotificationsAtelier: (evenements) => supervision.importerNotificationsAtelier(evenements),
-    // App Musique : jeton Plex lu à la demande, jamais transmis. Consoles : fiche d’un jeu par les sources privées, créées plus bas.
-    lireAccesPlex: () => ({ url: envSources.PLEX_URL, jeton: envSources.PLEX_TOKEN, fichier: envSources.PLEX_TOKEN_FILE }), lireJeuConsole: (nom, cle) => privees?.lireJeuConsole?.(nom, cle) ?? null,
-    coffreAtelier3d: coffre?.materielAtelier3d,
-    coffreCompteAtelier3d: compteDansCoffre ? coffre?.compteAtelier3d : null,
-    coffreFilaments: coffre?.fichesFilament,
-    effacerCompteCoffreAtelier3d: coffre?.compteAtelier3d.effacer };
+  // Outils remis aux apps selon leurs permissions (server/prive/outils-modules.js). Les accès propres à une app que le socle
+  // garde encore (étape 6 de l’étude) passent par `services`, chacun réservé à son app.
+  const lireJeuConsole = (nom, cle) => privees?.lireJeuConsole?.(nom, cle) ?? null;
+  const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
+    lireValeurPrivee: (cle) => envSources[cle],
+    services: {
+      airvpn: { accesAirvpn: {
+        lireCle: () => coffre?.lire('AIRVPN_API_KEY'),
+        etatCle: () => ({ presente: coffre?.existe('AIRVPN_API_KEY') === true, revision: coffre?.version('AIRVPN_API_KEY') ?? 0 }),
+        lireAppareil: () => coffre?.lire('AIRVPN_APPAREIL'), lireOrigineGluetun: () => coffre?.origineImportee?.('GLUETUN_URL'),
+      } },
+      // App Notifications : accès au centre, résolu à la requête (la supervision est créée après le registre).
+      notifications: { accesNotifications: {
+        lireHistorique: () => supervision.lireHistorique(),
+        marquerLues: (ids) => supervision.marquerLues(ids),
+        effacerHistorique: (ids) => supervision.effacerHistorique(ids),
+        mettreEnPause: (source, duree) => supervision.mettreEnPause(source, duree),
+        reprendre: (source) => supervision.reprendre(source),
+      } },
+      atelier3d: { journalAtelier: diagnostic.atelier,
+        importerNotificationsAtelier: (evenements) => supervision.importerNotificationsAtelier(evenements),
+        coffreAtelier3d: coffre?.materielAtelier3d,
+        coffreCompteAtelier3d: compteDansCoffre ? coffre?.compteAtelier3d : null,
+        coffreFilaments: coffre?.fichesFilament,
+        effacerCompteCoffreAtelier3d: coffre?.compteAtelier3d.effacer },
+      // Consoles : fiche d’un jeu par les sources privées, créées plus bas.
+      xbox: { lireJeuConsole }, playstation: { lireJeuConsole },
+    } };
   const modules = creerModules({ ...contexteModules, manifestes, publicSeulement: role === 'public',
     desactives: new Set(etatCatalogue.desactives) });
   const catalogueApps = role === 'public' ? null : creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env, journal,
@@ -2082,13 +2088,13 @@ export function creerApplication(opts = {}) {
         if (admin) {
           // Voie publique d’un module (écoute Musique, #704) : sans session, lecture seule, seulement en rôle unique ou
           // privé. L’écoute publique séparée (rôle public) ne charge aucun module.mjs et ne passe jamais ici.
-          const modulePublic = [...modules.values()].find(m => m.acceptePublic?.(chemin));
+          const modulePublic = [...modules.values()].find(m => m.acceptePublic?.(chemin) && dansRoutes(m.routes, chemin));
           if (modulePublic) {
             enTetesSecurite(res);
             if (!['HEAD', 'GET'].includes(req.method)) { res.setHeader('Allow', 'GET, HEAD'); return repondreErreur(res, 405); }
             return await modulePublic.servirPublic(req, res, url, { adresse: cleAdresse(ipClient(req, { proxyFiable, autorises })) });
           }
-          const module = [...modules.values()].find(m => m.accepte?.(chemin));
+          const module = [...modules.values()].find(m => m.accepte?.(chemin) && dansRoutes(m.routes, chemin));
           if (module) {
             enTetesSecurite(res);
             const session = auth.session(req, { passif: true });

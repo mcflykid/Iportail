@@ -1,5 +1,6 @@
 {
   "id": "calendrier",
+  "contrat": 1,
   "nom": "Calendrier",
   "portee": "publique",
   "libelle": "Calendrier",
@@ -18,5 +19,6 @@
   "emplacementDonnees": "Sources médias et supervision Iportail",
   "accesReseau": [
     "Services médias configurés"
-  ]
+  ],
+  "permissions": ["internet"]
 }

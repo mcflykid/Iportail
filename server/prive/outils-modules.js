@@ -1,0 +1,139 @@
+// Outils du socle remis à une app par creerModule(outils), selon les permissions de son manifeste
+// (docs/etude/architecture-modules.md, § 5.3 ; fiche #883). Une permission absente : l’outil est absent, pas désactivé.
+// Ce sont des réexportations des fonctions existantes ; seuls le stockage et le coffre ajoutent leur confinement.
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { constants } from 'node:fs';
+import { lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises';
+import { join, relative, sep } from 'node:path';
+import { cheminsDonnees } from '../chemins-donnees.js';
+import { creerTransportPrive } from './sources/destinations.js';
+
+// « environnement » et « donnees-portail » sont des droits hérités, plus larges que le contrat : la liste des apps
+// qui les déclarent est figée par test/contrat-modules.test.js et ne peut que diminuer.
+export const PERMISSIONS = Object.freeze(['internet', 'reseau-local', 'coffre', 'stockage', 'sous-processus', 'environnement', 'donnees-portail']);
+export const CLE_COFFRE = /^[A-Z][A-Z0-9_]{1,63}$/;
+const COMPOSANT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const TAILLE_MAX = 32 * 1024 * 1024;
+
+const refus = () => Object.assign(new Error('Accès refusé par le socle.'), { code: 'OUTIL_REFUSE' });
+
+// Découpe un chemin relatif en composants sûrs : ni absolu, ni « . » ou « .. », ni fichier caché, ni caractère spécial.
+function decouper(chemin, vide = false) {
+  if (typeof chemin !== 'string' || chemin.length > 400) throw refus();
+  if (chemin === '' && vide) return [];
+  const parties = chemin.split('/');
+  if (parties.some((p) => !COMPOSANT.test(p))) throw refus();
+  return parties;
+}
+
+// Vérifie un dossier sans suivre de lien ; le crée s’il manque et que `creer` est demandé. Renvoie false s’il manque.
+async function dossierSur(chemin, creer) {
+  for (let essai = 0; essai < 2; essai += 1) {
+    try {
+      const info = await lstat(chemin);
+      if (info.isSymbolicLink() || !info.isDirectory()) throw refus();
+      return true;
+    } catch (erreur) {
+      if (erreur.code !== 'ENOENT') throw erreur.code === 'OUTIL_REFUSE' ? erreur : refus();
+      if (!creer) return false;
+      try { await mkdir(chemin, { mode: 0o700 }); } catch (e) { if (e.code !== 'EEXIST') throw refus(); }
+    }
+  }
+  throw refus();
+}
+
+// Stockage confiné à DATA_DIR/modules/<id>/ (ou son emplacement rangé) : chaque composant, du dossier de données
+// au fichier, est contrôlé sans suivre de lien, et le fichier final est ouvert avec O_NOFOLLOW.
+export function creerStockageModule(dossierDonnees, id) {
+  const racine = dossierDonnees;
+  const base = join(cheminsDonnees(dossierDonnees).modules, id);
+  const depuisRacine = relative(racine, base).split(sep);
+  if (depuisRacine.some((p) => !p || p === '..')) throw refus();
+
+  // Parcourt les dossiers jusqu’au parent du fichier ; renvoie son chemin, ou null s’il manque (lecture).
+  async function parent(parties, creer) {
+    let courant = racine;
+    for (const p of [...depuisRacine, ...parties]) {
+      courant = join(courant, p);
+      if (!(await dossierSur(courant, creer))) return null;
+    }
+    return courant;
+  }
+
+  async function ouvrirLecture(chemin) {
+    const parties = decouper(chemin);
+    const dossier = await parent(parties.slice(0, -1), false);
+    if (!dossier) return null;
+    try { return await open(join(dossier, parties.at(-1)), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
+    catch (e) { if (e.code === 'ENOENT') return null; throw refus(); }
+  }
+
+  return Object.freeze({
+    async lire(chemin) {
+      const fichier = await ouvrirLecture(chemin);
+      if (!fichier) return null;
+      try {
+        const info = await fichier.stat();
+        if (!info.isFile() || info.size > TAILLE_MAX) throw refus();
+        return await fichier.readFile();
+      } finally { await fichier.close(); }
+    },
+    async ecrire(chemin, donnees) {
+      const parties = decouper(chemin);
+      const contenu = typeof donnees === 'string' ? Buffer.from(donnees) : donnees;
+      if (!Buffer.isBuffer(contenu) || contenu.length > TAILLE_MAX) throw refus();
+      const dossier = await parent(parties.slice(0, -1), true);
+      const temporaire = join(dossier, `.${parties.at(-1)}.${randomBytes(6).toString('hex')}.tmp`);
+      const fichier = await open(temporaire, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+      try { await fichier.writeFile(contenu); await fichier.sync(); } catch (e) { await fichier.close(); await unlink(temporaire).catch(() => {}); throw e; }
+      await fichier.close();
+      // rename remplace l’entrée elle-même : un lien posé à la place du fichier n’est jamais suivi.
+      try { await rename(temporaire, join(dossier, parties.at(-1))); } catch { await unlink(temporaire).catch(() => {}); throw refus(); }
+    },
+    async supprimer(chemin) {
+      const parties = decouper(chemin);
+      const dossier = await parent(parties.slice(0, -1), false);
+      if (!dossier) return false;
+      const cible = join(dossier, parties.at(-1));
+      try {
+        const info = await lstat(cible);
+        if (!info.isFile() && !info.isSymbolicLink()) throw refus();
+        await unlink(cible);
+        return true;
+      } catch (e) { if (e.code === 'ENOENT') return false; throw e.code === 'OUTIL_REFUSE' ? e : refus(); }
+    },
+    async lister(chemin = '') {
+      const dossier = await parent(decouper(chemin, true), false);
+      if (!dossier) return [];
+      return (await readdir(dossier)).filter((nom) => COMPOSANT.test(nom)).sort();
+    },
+  });
+}
+
+// Coffre limité aux clés déclarées par l’app (champ « cles » du manifeste), lues à la demande par l’hôte.
+function creerCoffreModule(cles, lireValeurPrivee) {
+  const permises = new Set(cles);
+  return Object.freeze({ lire: (cle) => { if (!permises.has(cle)) throw refus(); return lireValeurPrivee?.(cle); } });
+}
+
+// Transport épinglé (destinations.js) : sans « reseau-local », seules les adresses publiques ; sans « internet », seules les locales.
+function creerTransportModule(permissions) {
+  const internet = permissions.has('internet'), locale = permissions.has('reseau-local');
+  return (adresse, options = {}) => creerTransportPrive(adresse, { ...options,
+    ...(!locale && { publiqueSeulement: true, localeSeulement: false, boucleLocale: false }),
+    ...(!internet && { localeSeulement: true, publiqueSeulement: false }) });
+}
+
+// Outils d’une app. `contexte` vient de l’hôte : journal, versionPortail, env, dossierDonnees, lireValeurPrivee.
+export function creerOutils(id, meta, contexte) {
+  const permissions = new Set(meta.permissions ?? []);
+  const outils = { journal: contexte.journal, versionPortail: contexte.versionPortail };
+  if (permissions.has('stockage') && contexte.dossierDonnees) outils.stockage = creerStockageModule(contexte.dossierDonnees, id);
+  if (permissions.has('coffre')) outils.coffre = creerCoffreModule(meta.cles ?? [], contexte.lireValeurPrivee);
+  if (permissions.has('internet') || permissions.has('reseau-local')) outils.transport = creerTransportModule(permissions);
+  if (permissions.has('sous-processus')) outils.sousProcessus = spawn;
+  if (permissions.has('environnement')) outils.env = contexte.env;
+  if (permissions.has('donnees-portail')) outils.dossierDonnees = contexte.dossierDonnees;
+  return outils;
+}

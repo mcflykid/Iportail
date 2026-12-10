@@ -1,4 +1,4 @@
-import { creerLimiteur, enTetesSecurite, lireJson, repondreErreur, repondreJson } from '../../../server/securite.js';
+import { creerLimiteur, enTetesSecurite, lireJson, repondreErreur, repondreJson } from '../../../server/socle.js';
 import { erreur } from './stockage.js';
 
 const limiteurApercu = creerLimiteur({ max: 20, fenetreMs: 60_000 });

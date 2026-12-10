@@ -1,5 +1,6 @@
 {
   "id": "demo-notes",
+  "contrat": 1,
   "nom": "Notes de démonstration",
   "libelle": "Notes",
   "portee": "privee",

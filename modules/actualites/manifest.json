@@ -1,5 +1,6 @@
 {
   "id": "actualites",
+  "contrat": 1,
   "nom": "Actualités",
   "portee": "publique",
   "recherche": { "type": "Article" },
@@ -19,5 +20,7 @@
   "emplacementDonnees": "Base Actualités dans le volume Iportail",
   "accesReseau": [
     "Sites des flux et de leurs images"
-  ]
+  ],
+  "permissions": ["internet"],
+  "routes": ["/admin/api/prive/actualites/"]
 }

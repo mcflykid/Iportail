@@ -10,7 +10,8 @@ function cibleFreebox(adresse) {
   return cible.href;
 }
 
-export function creerModule({ env = {}, lireAdresseFreebox = () => env.FREEBOX_URL } = {}) {
+// L’adresse vient du coffre limité aux clés de l’app (outil du socle) ; les tests peuvent la fournir directement.
+export function creerModule({ coffre, lireAdresseFreebox = () => coffre?.lire('FREEBOX_URL') } = {}) {
   return {
     accepte: chemin => chemin === ROUTE_INTERFACE,
     servir(req, res) {

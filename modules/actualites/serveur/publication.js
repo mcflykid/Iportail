@@ -1,5 +1,4 @@
-import { noterReleve } from '../../../server/releve.js';
-import { CADENCES } from '../../../web/public/cadences-sources.js';
+import { noterReleve, CADENCES } from '../../../server/socle.js';
 import { illustrationsAnnoncees } from './entete-html.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { imageValide, logoValide, TAILLE_IMAGE, urlPublique, verifierHotePublic } from './reseau.js';

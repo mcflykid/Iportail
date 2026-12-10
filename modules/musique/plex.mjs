@@ -10,10 +10,10 @@
 //   (HMAC d’une clé tirée au démarrage).
 import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { creerTransportPrive, origineService } from '../../server/prive/sources/destinations.js';
+import { origineService, reunirSignaux } from '../../server/socle.js';
+import { creerTransportPrive } from '../../server/prive/sources/destinations.js';
 import { lireCorps } from '../../server/prive/sources/http.js';
 import { lireSecret } from '../../server/medias/secret.js';
-import { reunirSignaux } from '../../server/sources/annulation.js';
 
 export const ID = /^[1-9]\d{0,11}$/;
 export const ID_OPAQUE = /^[A-Za-z0-9_-]{22}$/;

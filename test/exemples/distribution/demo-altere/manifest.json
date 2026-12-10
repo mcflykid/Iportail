@@ -1,1 +1,1 @@
-{ "id": "demo-altere", "nom": "Altéré", "portee": "privee", "version": "1.0.0", "description": "Module fictif dont le contenu ne correspondra pas au catalogue." }
+{ "id": "demo-altere", "contrat": 1, "nom": "Altéré", "portee": "privee", "version": "1.0.0", "description": "Module fictif dont le contenu ne correspondra pas au catalogue." }

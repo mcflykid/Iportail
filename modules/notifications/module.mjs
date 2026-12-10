@@ -1,7 +1,7 @@
 // App Notifications : couche HTTP de l’historique de 7 jours et des pauses Discord par source.
 // Les données et la règle d’acheminement restent dans le cœur (server/notifications.js). Le routeur des modules
 // impose déjà une vraie session, l’origine exacte et le jeton CSRF des écritures.
-import { lireJson, repondreErreur, repondreJson } from '../../server/securite.js';
+import { lireJson, repondreErreur, repondreJson } from '../../server/socle.js';
 
 const RACINE = '/admin/api/prive/notifications/';
 const HISTORIQUE = RACINE + 'historique';

@@ -1,5 +1,6 @@
 {
   "id": "meteo",
+  "contrat": 1,
   "indispensable": true,
   "nom": "Météo",
   "portee": "publique",
@@ -20,5 +21,6 @@
   "emplacementDonnees": "Sources météo et réglages Iportail",
   "accesReseau": [
     "Open-Meteo et sources de vigilance"
-  ]
+  ],
+  "permissions": ["internet"]
 }

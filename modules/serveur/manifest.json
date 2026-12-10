@@ -1,5 +1,6 @@
 {
   "id": "serveur",
+  "contrat": 1,
   "indispensable": true,
   "nom": "Serveur",
   "portee": "privee",
@@ -20,5 +21,6 @@
   "emplacementDonnees": "Sources privées et base de supervision Iportail",
   "accesReseau": [
     "Hôtes et services de supervision configurés"
-  ]
+  ],
+  "permissions": ["reseau-local"]
 }

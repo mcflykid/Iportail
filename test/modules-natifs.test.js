@@ -79,9 +79,9 @@ test('le registre isole les modules invalides et le rôle public ignore leur cod
     ['a-json', '{', ''],
     ['b-id', { id: 'autre', portee: 'privee' }, ''],
     ['c-portee', { id: 'c-portee', portee: 'inconnue' }, ''],
-    ['d-panne', { id: 'd-panne', portee: 'privee' },
+    ['d-panne', { id: 'd-panne', contrat: 1, portee: 'privee' },
       'export function creerModule() { throw new Error("marqueur interne fictif"); }'],
-    ['e-voisin', { id: 'e-voisin', portee: 'privee' }, `
+    ['e-voisin', { id: 'e-voisin', contrat: 1, portee: 'privee', routes: [route] }, `
       import { writeFileSync } from 'node:fs';
       writeFileSync(new URL('./importe', import.meta.url), '');
       export function creerModule() {
@@ -90,12 +90,23 @@ test('le registre isole les modules invalides et le rôle public ignore leur cod
           servir: (_req, res) => res.end('donnee-privee-fictive'),
         };
       }`],
-    ['f-public', { id: 'f-public', portee: 'publique' }, `
+    ['f-public', { id: 'f-public', contrat: 1, portee: 'publique' }, `
       import { writeFileSync } from 'node:fs';
       writeFileSync(new URL('./importe', import.meta.url), '');`],
-    ['g-interface', { id: 'g-interface', portee: 'publique' }],
-    ['h-session-invalide', { id: 'h-session-invalide', portee: 'privee', sessionReelle: 'oui' }, ''],
-    ['i-session', { id: 'i-session', portee: 'privee', sessionReelle: true }],
+    ['g-interface', { id: 'g-interface', contrat: 1, portee: 'publique' }],
+    ['h-session-invalide', { id: 'h-session-invalide', contrat: 1, portee: 'privee', sessionReelle: 'oui' }, ''],
+    ['i-session', { id: 'i-session', contrat: 1, portee: 'privee', sessionReelle: true }],
+    // Contrat inconnu : le module est écarté sans que son code soit lu, avec un diagnostic limité à l’identifiant.
+    ['j-contrat', { id: 'j-contrat', contrat: 2, portee: 'privee' }, `
+      import { writeFileSync } from 'node:fs';
+      writeFileSync(new URL('./importe', import.meta.url), '');
+      export function creerModule() { return { accepte: () => true, servir: (_req, res) => res.end('fuite-contrat') }; }`],
+    // Route hors du préfixe déclaré : le routeur des modules ne la lui confie pas, même si le module la réclame.
+    ['k-hors-prefixe', { id: 'k-hors-prefixe', contrat: 1, portee: 'privee', routes: ['/admin/api/prive/k-hors-prefixe/'] }, `
+      export function creerModule() { return { accepte: () => true, servir: (_req, res) => res.end('fuite-hors-prefixe') }; }`],
+    // Préfixe qui couvrirait tout un espace du socle, ou permission inconnue : le module est écarté.
+    ['l-routes-socle', { id: 'l-routes-socle', contrat: 1, portee: 'privee', routes: ['/admin/api/'] }, ''],
+    ['m-permission', { id: 'm-permission', contrat: 1, portee: 'privee', permissions: ['racine'] }, ''],
   ];
   for (const [id, manifeste, code] of modules) {
     const dossier = join(racine, id);
@@ -187,20 +198,28 @@ test('le registre isole les modules invalides et le rôle public ignore leur cod
   assert.equal((await ecrire({ ...options.headers, origin: origine, 'x-csrf': 'jeton-fictif-incorrect' })).status, 403);
   assert.equal((await ecrire({ ...options.headers, origin: origine, 'x-csrf': csrf })).status, 200);
   for (const id of ['e-voisin', 'f-public']) assert.equal(await readFile(join(racine, id, 'importe'), 'utf8'), '');
-  const invalidesManifestes = ['a-json', 'b-id', 'c-portee', 'h-session-invalide'];
+  await assert.rejects(readFile(join(racine, 'j-contrat', 'importe')), { code: 'ENOENT' });
+  assert.equal((await prive.lire('/app/modules/j-contrat/fixture.js', options)).status, 404);
+  for (const chemin of ['/admin/api/prive/fixture-hors-prefixe', '/admin/api/prive/j-contrat/x']) {
+    const reponse = await prive.lire(chemin, options);
+    assert.equal(reponse.status, 404, chemin);
+    assert.doesNotMatch(await reponse.text(), /fuite/);
+  }
+  const invalidesManifestes = ['a-json', 'b-id', 'c-portee', 'h-session-invalide', 'l-routes-socle', 'm-permission'];
   const invalides = [...invalidesManifestes, 'd-panne'];
   for (const id of invalides)
     assert.equal((await prive.lire(`/app/modules/${id}/fixture.js`, options)).status, 404);
   assert.deepEqual(journal.filter(message => message.startsWith('[modules]')).sort(), [
-    ...invalidesManifestes, ...invalides,
-  ].map(id => `[modules] Impossible de charger le module ${id}.`).sort());
+    ...[...invalidesManifestes, ...invalides].map(id => `[modules] Impossible de charger le module ${id}.`),
+    ...['public', 'prive'].map(() => '[modules] Contrat inconnu pour le module j-contrat.'),
+  ].sort());
 });
 
 async function preparerModules(dossier, { retirer = [], desactiver = [] } = {}) {
   const racine = join(dossier, 'modules');
   // Ces utilitaires sont partagés par l’hôte et le module; les garder aux chemins relatifs du dépôt rend la fixture fidèle.
   await mkdir(join(dossier, 'server', 'prive'), { recursive: true });
-  for (const nom of ['securite.js', 'releve.js']) await cp(join(PROJET, 'server', nom), join(dossier, 'server', nom));
+  for (const nom of ['securite.js', 'releve.js', 'socle.js']) await cp(join(PROJET, 'server', nom), join(dossier, 'server', nom));
   await cp(join(PROJET, 'server', 'chemins-donnees.js'), join(dossier, 'server', 'chemins-donnees.js'));
   await cp(join(PROJET, 'server', 'prive', 'coffre-materiel-atelier3d.js'),
     join(dossier, 'server', 'prive', 'coffre-materiel-atelier3d.js'));

@@ -1,5 +1,6 @@
 {
   "id": "horloge",
+  "contrat": 1,
   "indispensable": true,
   "nom": "Horloge",
   "portee": "publique",
@@ -16,5 +17,6 @@
   "emplacementDonnees": "Disposition et navigateur",
   "accesReseau": [
     "Aucun accès réseau requis par l’app"
-  ]
+  ],
+  "permissions": []
 }
