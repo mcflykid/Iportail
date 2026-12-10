@@ -18,13 +18,15 @@ let script;
 // Script d'amorce, posé avant les scripts de la page. La police est construite depuis ses octets et la feuille de
 // style est construite en mémoire : aucune requête et aucun style en ligne, la CSP stricte du portail reste intacte.
 // La couche nommée l'emporte sur toute déclaration !important des feuilles du portail, qui n'emploient pas de couche.
+// Le crénage est imposé : WebKit sous Linux (GTK) ne l'applique pas en « auto », contrairement à Safari et à Chromium,
+// et mesurait le texte 2,5 px plus large sur 40 caractères (377,11 px au lieu de 374,64, soit Inter sans crénage).
 export function scriptPoliceRecette() {
   script ??= `(() => {
   const octets = Uint8Array.from(atob(${JSON.stringify(readFileSync(FICHIER_POLICE_RECETTE).toString('base64'))}), (c) => c.charCodeAt(0));
   const nom = ${JSON.stringify(NOM_POLICE_RECETTE)};
   document.fonts.add(new FontFace(nom, octets, { weight: '100 900' }));
   const feuille = new CSSStyleSheet();
-  feuille.replaceSync('@layer police-recette { *, *::before, *::after { font-family: "' + nom + '" !important; } }');
+  feuille.replaceSync('@layer police-recette { *, *::before, *::after { font-family: "' + nom + '" !important; font-kerning: normal !important; } }');
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, feuille];
 })();`;
   return script;

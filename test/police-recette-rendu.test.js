@@ -17,7 +17,10 @@ const LARGEUR = 374.64; // « Iportail · Réglages généraux 0123456789 » en 
 const MESURE = `(async () => {
   await document.fonts.ready;
   const t = document.querySelector('#t');
-  return { largeur: t.getBoundingClientRect().width, police: getComputedStyle(t).fontFamily.replaceAll('"', '') };
+  // La famille calculée ne prouve pas le chargement : la face doit être chargée et servir le texte (sans repli).
+  const nom = getComputedStyle(t).fontFamily.replaceAll('"', '');
+  const faces = [...document.fonts].filter((f) => f.family.replaceAll('"', '') === nom).map((f) => f.status);
+  return { largeur: t.getBoundingClientRect().width, police: nom, faces, servie: document.fonts.check('600 16px "' + nom + '"', t.textContent) };
 })()`;
 const playwright = await chargerPlaywright();
 const chromium = playwright ? null : await chromiumPourTests();
@@ -36,8 +39,10 @@ async function serveur(t) {
   return 'http://127.0.0.1:' + srv.address().port;
 }
 
-function verifier(moteur, { largeur, police }, erreurs) {
+function verifier(moteur, { largeur, police, faces, servie }, erreurs) {
   assert.equal(police, NOM_POLICE_RECETTE, `police imposée (${moteur})`);
+  assert.deepEqual(faces, ['loaded'], `police chargée (${moteur})`);
+  assert.equal(servie, true, `police prête pour tout le texte (${moteur})`);
   assert.ok(Math.abs(largeur - LARGEUR) < 0.5, `largeur d'Inter (${moteur}) : ${largeur}`);
   assert.deepEqual([...erreurs], [], `aucune erreur ni refus de CSP (${moteur})`);
 }
