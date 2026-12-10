@@ -2,7 +2,7 @@
 
 **Décision proposée au propriétaire.** Au lot 9, vérifier toutes les apps avant leur utilisation et commencer les plafonds par les données dont le cœur maîtrise chaque écriture.
 Au lot 11, essayer la veille de PlayStation en premier. Réserver le bac à sable à un pilote sur une app serveur simple.
-Généraliser seulement après des refus vérifiés sous Linux et une mesure sur le NAS. Le déploiement garde une seule image et un seul conteneur.
+Généraliser seulement après des refus vérifiés sous Linux et une mesure sur le serveur. Le déploiement garde une seule image et un seul conteneur.
 L’installation d’une app consiste à activer du contenu déjà livré.
 
 Étude du 10 décembre 2026 sur la révision `e541f929`, pendant les lots 7 et 8.
@@ -24,7 +24,7 @@ Les seuls résultats déjà mesurés sont ceux du banc local.
   Pour le hachage, 20 passages séquentiels sur le dépôt.
   Pour Python, 10 initialisations et fermetures de chaque lecteur, dépendances chargées, sans compte ni équipement connecté.
   Le système local diffère de Linux et son cache de fichiers est chaud.
-- Recette à faire sur un NAS modeste avec l’image épinglée et un volume de test.
+- Recette à faire sur un serveur modeste avec l’image épinglée et un volume de test.
   Comparer l’image témoin et la candidate sur le même matériel, aux mêmes cadences, avec une seule variable changée.
   Prévoir un écran, trois écrans consultant la même source, puis aucun écran pendant 30 min. Refaire séparément pendant une impression simulée avec alertes.
 - Mesurer la mémoire du conteneur (`memory.current`, pic et événements OOM du cgroup) et la PSS par processus, qui répartit les pages partagées.
@@ -32,7 +32,7 @@ Les seuls résultats déjà mesurés sont ceux du banc local.
   Mesurer le CPU utilisateur + système en ms par opération et en % d’un cœur au repos.
   Relever aussi appels sortants, E/S, processus vivants et latence au 95ᵉ percentile (p95).
 - Pour les temps courts, au moins 30 essais par scénario et 100 réveils pour la veille. Distinguer cache chaud et premier démarrage sur une instance de recette froide.
-  Ne pas purger les caches d’un NAS en service. Les critères ci-dessous portent sur le surcoût face au témoin.
+  Ne pas purger les caches du serveur en service. Les critères ci-dessous portent sur le surcoût face au témoin.
 
 ## 1. Bac à sable du code serveur
 
@@ -58,11 +58,11 @@ Ce sont des interfaces à convertir avant de déplacer le code.
 
 ### Trois options dans la même image
 
-| Option | Mémoire et CPU estimés sur NAS | Protection obtenue et risque résiduel | Travail et compatibilité |
+| Option | Mémoire et CPU estimés sur le serveur | Protection obtenue et risque résiduel | Travail et compatibilité |
 |---|---|---|---|
 | A. Un worker par app serveur active | +10 à 30 Mio par worker vide, 15 à 100 ms CPU de lancement, moins de 1 % d’un cœur au repos souhaité | Boucle JavaScript séparée. Même processus et identité système, mémoire partageable. Les limites V8 portent sur le tas et excluent notamment certains tampons. Une app hostile peut épuiser le processus ou accéder aux ressources de son compte. | Moyen. Les messages remplacent déjà les objets HTTP et les fonctions. Intéressant pour un calcul lourd, insuffisant pour le point 1. |
 | B. Un processus Node à la demande avec `--permission` | 30 à 70 Mio de RSS par enfant vide, 25 à 150 ms CPU de lancement, moins de 1 % au repos souhaité | Un plantage ordinaire de l’enfant reste local. Refus effectif de plusieurs API Node. Même identité système par défaut, pas de filtrage réseau par destination. Node considère le code lancé comme digne de confiance. | Moyen à élevé. Convient pour éprouver les échanges avec une app simple. Les permissions ne s’appliquent pas à un interpréteur Python lancé séparément. |
-| C. Même enfant avec restrictions Linux avant chargement, et services fournis par le cœur | Même ordre de grandeur que B, prévoir 0 à 5 Mio de plus au lancement et 1 à 20 ms CPU pour le profil. Ajouter la PSS des aides réellement nécessaires. | Le noyau interdit les accès directs hors profil. L’app peut encore produire de fausses réponses, abuser des opérations autorisées ou épuiser un budget mal borné. Le cœur qui traite ses messages reste exposé aux erreurs de validation. | Élevé. Pilote sur une seule app, puis adaptation par famille. La disponibilité des mécanismes sur les noyaux de NAS et dans le profil Docker conditionne la décision. |
+| C. Même enfant avec restrictions Linux avant chargement, et services fournis par le cœur | Même ordre de grandeur que B, prévoir 0 à 5 Mio de plus au lancement et 1 à 20 ms CPU pour le profil. Ajouter la PSS des aides réellement nécessaires. | Le noyau interdit les accès directs hors profil. L’app peut encore produire de fausses réponses, abuser des opérations autorisées ou épuiser un budget mal borné. Le cœur qui traite ses messages reste exposé aux erreurs de validation. | Élevé. Pilote sur une seule app, puis adaptation par famille. La disponibilité des mécanismes sur le noyau du serveur et dans le profil Docker conditionne la décision. |
 
 **Ce que permet Node.** Le modèle est stable depuis 22.13.0.
 En 22.24.0 comme en 24.23.0, les droits du processus couvrent notamment les lectures/écritures de fichiers, les processus enfants et les workers.
@@ -79,7 +79,7 @@ Un contexte `node:vm` partage le processus et sa documentation exclut l’exécu
 **Mesure locale.** Worker vide, +14,6 Mio de RSS médiane dans l’hôte, prêt en 13 ms p95, aller-retour en 0,040 ms p95.
 Enfant Node vide sous `--permission`, 44,9 Mio de RSS médiane, prêt en 26 ms p95, aller-retour en 0,263 ms p95. Les temps de lancement sont des durées écoulées.
 Les mesures ne comprennent ni app chargée, ni profil Linux, ni traitement d’une route HTTP.
-Multiplier la RSS par toutes les apps installées donnerait une mauvaise prévision. Mesurer sur le NAS avec une puis deux apps actives.
+Multiplier la RSS par toutes les apps installées donnerait une mauvaise prévision. Mesurer sur le serveur avec une puis deux apps actives.
 
 ### Choix, protections et recette du lot 11
 
@@ -145,13 +145,13 @@ Ce fichier contient aussi l’historique. « Vider le cache » doit conserver le
 
 ### Deux options
 
-| Option | Mémoire et CPU estimés sur NAS | Protection obtenue et risque résiduel | Travail et compatibilité |
+| Option | Mémoire et CPU estimés sur le serveur | Protection obtenue et risque résiduel | Travail et compatibilité |
 |---|---|---|---|
 | A. Compteur et réservation par le service de stockage | Moins de 1 Mio permanent pour les compteurs d’un petit catalogue, 1 à 4 Mio pendant un inventaire borné. Quelques opérations de métadonnées par écriture, cible de 0,1 à 2 ms CPU en plus. Le recalcul initial croît avec le nombre d’entrées. | Refus avant écriture pour les producteurs qui passent tous par le service. Des écritures directes, notamment celles de SQLite ou d’un lecteur Python indépendant, lui échappent. Un relevé périodique seul détecte le dépassement trop tard. | Moyen. Réutilise les écritures atomiques et alimente #903. Compatible avec les volumes existants après inventaire de leurs producteurs. |
 | B. Quota de projet du système de fichiers, par exemple XFS | Compteurs dans le noyau, surcoût de mémoire attendu inférieur à quelques Mio pour ce catalogue. Estimation de 0 à 5 % de CPU sur un lot d’écritures. Mesurer aussi la latence de synchronisation. | Le noyau refuse l’allocation, y compris de la part de SQLite ou Python, dans le projet couvert. La mesure porte sur des blocs. Les écritures dans un autre projet restent hors quota. | Élevé. Exige un volume compatible préparé côté hôte, des identifiants de projet et leur héritage. Plusieurs dossiers d’une app doivent partager le même projet. Aucune administration du volume depuis le portail. [Quotas de projet XFS](https://man7.org/linux/man-pages/man8/xfs_quota.8.html) |
 
 **Choix.** Livrer A au lot 9 pour les apps dont toutes les écritures passent par le service. Afficher « Mesuré seulement » pour les autres.
-B devient pertinent si le propriétaire veut un plafond opposable à tout programme et que le NAS le supporte déjà.
+B devient pertinent si le propriétaire veut un plafond opposable à tout programme et que le serveur le supporte déjà.
 Tant qu’une écriture échappe à A, le critère de plafond strict de #906 reste ouvert pour cette app.
 
 1. Un inventaire commun à #903 et au quota associe une app à ses racines réelles, dédupliquées, dans le rangement actif.
@@ -203,7 +203,7 @@ Vérifier lecture, nettoyage et reprise d’écriture sur une copie du volume. C
 
 ### Deux options
 
-| Option | Mémoire et CPU estimés sur NAS | Protection obtenue et risque résiduel | Travail et compatibilité |
+| Option | Mémoire et CPU estimés sur le serveur | Protection obtenue et risque résiduel | Travail et compatibilité |
 |---|---|---|---|
 | A. Arrêter après chaque lecture terminée | Libère environ 30 à 100 Mio de RSS entre lectures selon le lecteur. À chaque réveil, prévoir 0,15 à 1,5 s de CPU Python, en plus de la connexion distante. | Peu de mémoire résidente. Les relances répétées consomment du CPU et des appels au fournisseur. Une demande fabriquée peut entretenir ce coût. Les événements entre lectures sont perdus. | Faible pour une lecture autonome, déjà adapté à Apple TV. Incompatible avec le suivi continu de l’Atelier et pénalisant pour le client PlayStation. |
 | B. Veille après 5 min sans consommateur, réveil partagé | Même gain après la grâce. Moins de 1 Mio pour le suivi des demandes, cible < 0,5 % d’un cœur au repos. Un seul coût de démarrage par série de demandes. | Préserve les travaux déclarés. Une app peut prétendre être occupée ou multiplier les demandes. Seul le cœur accorde un maintien, borne les demandes et constate leur fin. | Moyen pour PlayStation, élevé pour l’Atelier. Maintenir les sources, leur cache et l’état du portail en mémoire pendant l’arrêt de l’aide coûteuse. |
@@ -236,7 +236,7 @@ Une simple minuterie de navigateur ne peut pas donner cette preuve.
 **Refus et réussite.** Deux écrans, fermeture du premier, requête longue, déconnexion sans fermeture, disparition du dernier écran, puis 10 demandes simultanées au réveil.
 Vérifier que le lecteur reste actif pour chacun des motifs de maintien et que le réveil privé sans session échoue.
 Sur 100 cycles, un seul relancement par rafale, zéro processus orphelin et zéro commande dupliquée.
-Viser ≥ 20 Mio de mémoire nette récupérée par lecteur éligible sur le NAS et < 1 % d’un cœur au repos.
+Viser ≥ 20 Mio de mémoire nette récupérée par lecteur éligible sur le serveur et < 1 % d’un cœur au repos.
 Avec un fournisseur fictif, viser un cache affiché en ≤ 250 ms p95 et un lecteur prêt en ≤ 2 s p95 pour PlayStation ou ≤ 3 s pour l’Atelier.
 Chronométrer à part la première donnée fraîche avec le fournisseur réel.
 Sur 100 événements simulés, zéro alerte perdue et livraison dans le cycle normal de 60 s + 5 s, y compris écran fermé et impression démarrée ailleurs.
@@ -267,7 +267,7 @@ Une vérification limitée à `creerModule` laisserait ces chemins en dehors du 
 
 ### Deux options
 
-| Option | Mémoire et CPU estimés sur NAS | Protection obtenue et risque résiduel | Travail et compatibilité |
+| Option | Mémoire et CPU estimés sur le serveur | Protection obtenue et risque résiduel | Travail et compatibilité |
 |---|---|---|---|
 | A. Hacher chaque app livrée une fois avant ouverture des écoutes | Prévoir 20 à 300 ms CPU pour quelques Mio. Cible +4 Mio de mémoire de travail avec lecture par blocs. Le premier accès sur disque froid peut dominer le coût. | Détecte le fichier modifié, ajouté ou absent, y compris dans une app dormante. Une référence et un vérificateur compromis ensemble restent indétectables par ce contrôle. | Moyen. Réutilise le format et l’ordre du hachage actuel. Générer la référence native pour chaque variante effective de l’image. |
 | B. Vérifier la référence au démarrage, chaque contenu à son premier usage | Environ 1 à 10 ms CPU et moins de 1 Mio au démarrage pour le seul index. Même coût cumulé que A si tout est utilisé, avec une pause au premier accès. | Le contenu altéré reste sur disque sans diagnostic tant que l’app dort. Il faut intercepter chaque chemin d’accès, ressources et lecteurs compris. Une omission rétablit un accès non contrôlé. | Moyen à élevé malgré le démarrage rapide. Introduit des attentes dans les widgets publics et au réveil d’un lecteur. Ne satisfait pas la détection demandée au démarrage. |
@@ -307,7 +307,7 @@ Le premier démarrage Linux sur disque froid reste à mesurer.
 Croiser native/optionnelle, installée/dormante, rôle public/privé et variantes avec/sans lecteur.
 Vérifier 100 % des exclusions attendues, zéro import ou ressource servie avant validation, zéro fuite au journal, autres apps saines accessibles, données toujours présentes.
 Exiger deux références identiques à contenu identique et zéro faux rejet sur 30 démarrages par variante testée.
-Sur le NAS, viser un surcoût jusqu’à la disponibilité HTTP ≤ 250 ms p95 à chaud et ≤ 1 s à froid, CPU ≤ 300 ms et mémoire supplémentaire ≤ 4 Mio sur le catalogue actuel.
+Sur le serveur, viser un surcoût jusqu’à la disponibilité HTTP ≤ 250 ms p95 à chaud et ≤ 1 s à froid, CPU ≤ 300 ms et mémoire supplémentaire ≤ 4 Mio sur le catalogue actuel.
 En cas d’écart, profiler les E/S et les parcours redondants avant de changer la politique.
 
 **Retour arrière.** En recette, restaurer l’image validée et son index assorti par digest.
@@ -328,4 +328,4 @@ Refaire les contrôles avec le même volume avant reprise.
 1. Une alerte à 80 % et une limite de départ d’un quart de gigaoctet environ par app vous conviennent-ils, avec une limite plus élevée pour les apps qui gardent beaucoup d’historique ?
 2. Acceptez-vous jusqu’à deux secondes pour réveiller PlayStation après cinq minutes sans utilisation, si le dernier relevé s’affiche tout de suite ?
 3. Quelles alertes, en plus de celles d’une impression, doivent vous parvenir quand tous les écrans sont fermés ?
-4. Si le NAS ne peut pas isoler une app avec les protections prévues, préférez-vous continuer à utiliser la version actuelle du portail ou passer à la nouvelle avec cette app désactivée ?
+4. Si le serveur ne peut pas isoler une app avec les protections prévues, préférez-vous continuer à utiliser la version actuelle du portail ou passer à la nouvelle avec cette app désactivée ?
