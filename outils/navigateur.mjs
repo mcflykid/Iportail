@@ -2,7 +2,7 @@
 // Règle : sans navigateur, une recette ne passe jamais pour réussie. Elle échoue (sortie 1) ; seul
 // RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (« IGNORÉE », code CODE_IGNOREE). Quand
 // IPORTAIL_EXIGER_NAVIGATEUR=1 (suite de version), ce saut est refusé et la recette échoue.
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -23,6 +23,21 @@ export async function cheminChromium() {
 
 const installation = 'Installer Playwright et Chromium avec « npx -y --package=@playwright/test playwright install chromium ».';
 
+// Une entrée du cache npx n’est retenue que si elle a été créée pour Playwright lui-même (seule dépendance déclarée
+// « @playwright/test »), et si elle et le paquet appartiennent au compte sans être modifiables par d’autres : le code
+// d’un autre outil, ou d’un cache partagé, n’est jamais importé.
+export async function entreeNpxPlaywright(entree, uid = process.getuid?.()) {
+  try {
+    const manifeste = JSON.parse(await readFile(join(entree, 'package.json'), 'utf8'));
+    if (Object.keys(manifeste.dependencies ?? {}).join() !== '@playwright/test') return false;
+    for (const chemin of [entree, join(entree, 'node_modules/@playwright/test')]) {
+      const info = await stat(chemin);
+      if (uid === undefined || info.uid !== uid || (info.mode & 0o022) !== 0) return false;
+    }
+    return true;
+  } catch { return false; }
+}
+
 async function* ciblesPlaywright(explicite) {
   if (explicite) {
     yield pathToFileURL(explicite).href;
@@ -32,7 +47,7 @@ async function* ciblesPlaywright(explicite) {
   yield '@playwright/test';
   const cache = join(homedir(), '.npm/_npx');
   for (const entree of (await readdir(cache).catch(() => [])).sort()) {
-    yield pathToFileURL(join(cache, entree, 'node_modules/@playwright/test/index.mjs')).href;
+    if (await entreeNpxPlaywright(join(cache, entree))) yield pathToFileURL(join(cache, entree, 'node_modules/@playwright/test/index.mjs')).href;
   }
 }
 

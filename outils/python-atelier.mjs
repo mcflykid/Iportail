@@ -2,9 +2,9 @@
 // worktree peut le réutiliser dès que pip a terminé l’installation.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const racine = fileURLToPath(new URL('../', import.meta.url));
@@ -14,6 +14,12 @@ const dependances = join(serveur, 'requirements.txt');
 function executer(commande, args, options = {}) {
   const resultat = spawnSync(commande, args, { stdio: 'inherit', ...options });
   if (resultat.error || resultat.status !== 0) throw new Error(resultat.error?.message ?? 'Échec de ' + commande.split(sep).pop());
+}
+
+// Appartient au compte et n’est modifiable ni par le groupe ni par les autres.
+export function propre(chemin, uid = process.getuid?.()) {
+  const info = statSync(chemin);
+  return uid !== undefined && info.uid === uid && (info.mode & 0o022) === 0;
 }
 
 export function testerAtelier({ cache, python = process.env.PYTHON } = {}) {
@@ -33,6 +39,7 @@ export function testerAtelier({ cache, python = process.env.PYTHON } = {}) {
   const chemin = resolve(realpathSync(parent), relative(parent, dossier));
   if (chemin === depot || chemin.startsWith(depot + sep)) throw new Error('Choisir un cache hors du dépôt.');
   mkdirSync(dossier, { recursive: true, mode: 0o700 });
+  if (!propre(dossier)) throw new Error('Cache Python modifiable par un autre compte : choisir un cache personnel.');
   const cle = createHash('sha256').update(version).update(readFileSync(dependances)).digest('hex');
   const lien = join(dossier, cle);
   const interpreteur = join(lien, 'bin/python');
@@ -51,6 +58,9 @@ export function testerAtelier({ cache, python = process.env.PYTHON } = {}) {
       throw e;
     }
   }
+  // Un venv réutilisé doit être l’un des nôtres : un lien vers un autre répertoire n’est jamais exécuté.
+  const cible = realpathSync(lien);
+  if (dirname(cible) !== realpathSync(dossier) || !propre(cible)) throw new Error('Venv du cache refusé : il ne vient pas de ce cache.');
   executer(interpreteur, ['-B', '-m', 'unittest', 'discover', '-s', 'modules/atelier3d/tests', '-p', 'test_*.py'],
     { cwd: racine, env: { ...process.env, PYTHONPATH: serveur } });
 }

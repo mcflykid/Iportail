@@ -88,3 +88,23 @@ test('toute modification de l’Atelier lance son lecteur dans le venv, y compri
   }
   assert.ok(!etapesDuPlan(planVerification(['modules/meteo/manifest.json'])).some(e => e.nom === 'python-atelier3d'));
 });
+
+test('Playwright n’est importé du cache npx que depuis une entrée créée pour lui et propre au compte', async () => {
+  const { mkdtemp, mkdir, writeFile, chmod, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join: joindre } = await import('node:path');
+  const { entreeNpxPlaywright } = await import('../outils/navigateur.mjs');
+  const entree = await mkdtemp(joindre(tmpdir(), 'npx-'));
+  try {
+    await mkdir(joindre(entree, 'node_modules/@playwright/test'), { recursive: true });
+    await chmod(entree, 0o755);
+    await writeFile(joindre(entree, 'package.json'), JSON.stringify({ dependencies: { 'autre-outil': '1.0.0' } }));
+    assert.equal(await entreeNpxPlaywright(entree), false, 'entrée d’un autre outil');
+    await writeFile(joindre(entree, 'package.json'), JSON.stringify({ dependencies: { '@playwright/test': '1.0.0' } }));
+    assert.equal(await entreeNpxPlaywright(entree), true, 'entrée de Playwright');
+    await chmod(entree, 0o777);
+    assert.equal(await entreeNpxPlaywright(entree), false, 'entrée modifiable par tous');
+    await chmod(entree, 0o755);
+    assert.equal(await entreeNpxPlaywright(entree, process.getuid() + 1), false, 'entrée d’un autre compte');
+  } finally { await rm(entree, { recursive: true, force: true }); }
+});
