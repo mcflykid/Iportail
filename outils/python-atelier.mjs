@@ -23,7 +23,9 @@ export function propre(chemin, uid = process.getuid?.()) {
 }
 
 export function testerAtelier({ cache, python = process.env.PYTHON } = {}) {
-  const candidats = python ? [python] : ['python3', 'python3.14', 'python3.13', 'python3.12', 'python3.11'];
+  // Sur Mac, le Python de Homebrew passe avant les autres (celui d'Apple est trop ancien, celui d'outils tiers varie).
+  const homebrew = ['python3', 'python3.14', 'python3.13'].map((nom) => '/opt/homebrew/bin/' + nom);
+  const candidats = python ? [python] : [...homebrew, 'python3', 'python3.14', 'python3.13', 'python3.12', 'python3.11'];
   let version;
   for (const candidat of candidats) {
     const essai = spawnSync(candidat, ['-I', '-c', 'import sys; print(sys.executable, sys.version); sys.exit(sys.version_info < (3, 11))'], { encoding: 'utf8' });
