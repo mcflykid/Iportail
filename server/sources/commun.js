@@ -2,6 +2,7 @@ import { isIP } from 'node:net';
 import { creerClient } from '../medias/http.js';
 import { contexteCollecte, signalCollecte } from './annulation.js';
 import { noterReleve } from '../releve.js';
+import { RELIRE_MIN, reculer } from '../../web/public/cadences-sources.js';
 
 export { signalCollecte };
 
@@ -114,14 +115,44 @@ export async function attendreSources(limite = 5_000) {
   }
 }
 
+// Garde-fou d’une app (§ 5.5, point 4) : au plus `max` collectes simultanées. Une source qui a déjà une valeur
+// la sert avec son âge au lieu d’attendre ; une source sans valeur attend une place.
+export function creerGarde(max = 2) {
+  let actives = 0;
+  const file = [];
+  return {
+    occupee: () => actives >= max,
+    async entrer() {
+      while (actives >= max) await new Promise((r) => file.push(r));
+      actives += 1;
+      let sortie = false;
+      return () => { if (sortie) return; sortie = true; actives -= 1; file.shift()?.(); };
+    },
+  };
+}
+
+// Limite d’appels d’un fournisseur (champ « sources » du manifeste, `limite`) : `appels` au plus par fenêtre glissante.
+export function creerLimite({ appels, fenetre }) {
+  let dates = [];
+  return {
+    prendre(t) {
+      dates = dates.filter((d) => t - d < fenetre);
+      if (dates.length >= appels) return false;
+      dates.push(t);
+      return true;
+    },
+    reessai: (t) => Math.max(0, fenetre - (t - dates[0])),
+  };
+}
+
 export function cacheSource(charger, signaler, {
   enFond = true, duree = 30_000,
   // Les sources lentes conservent leur fenêtre de secours après expiration.
   ageMax = duree > AGE_MAX_RELEVE ? duree + AGE_MAX_RELEVE : AGE_MAX_RELEVE, reessai = duree, horloge = Date.now,
-  delaiMax = DELAI_MAX_PREMIER_RENDU, observer,
+  delaiMax = DELAI_MAX_PREMIER_RENDU, observer, garde, limite,
   erreurPublique = () => Object.assign(new Error('Source de widget indisponible'), { statut: 503 }),
 } = {}) {
-  let cache, enCours, erreur, expiration = -Infinity, mesure = -Infinity, prochainJournal = -Infinity;
+  let cache, enCours, erreur, expiration = -Infinity, mesure = -Infinity, prochainJournal = -Infinity, echecs = 0, forcage = -Infinity;
 
   function notifier(etat, cause) {
     try { observer?.(etat, cause); } catch { /* Le journal ne change pas le résultat. */ }
@@ -130,26 +161,43 @@ export function cacheSource(charger, signaler, {
   function relire() {
     if (enCours) return enCours;
     if (collectesSuspendues) return null;
+    const t0 = horloge();
+    // Garde de l’app pleine : la dernière valeur, encore servable, est servie avec son âge.
+    if (garde?.occupee() && cache != null && t0 - mesure < ageMax) return null;
+    // Limite du fournisseur atteinte : aucune collecte avant que la fenêtre libère un appel.
+    if (limite && !limite.prendre(t0)) {
+      expiration = t0 + limite.reessai(t0);
+      return null;
+    }
     const signal = controleurArret.signal;
     let surAnnulation;
     const annulee = new Promise((_, rejeter) => {
       surAnnulation = () => rejeter(signal.reason);
       signal.addEventListener('abort', surAnnulation, { once: true });
     });
-    const collecte = contexteCollecte.run(signal, () => Promise.resolve().then(charger));
+    const collecte = contexteCollecte.run(signal, async () => {
+      const sortir = await garde?.entrer();
+      try {
+        if (signal.aborted) throw signal.reason;
+        return await charger();
+      } finally { sortir?.(); }
+    });
     const promesse = Promise.race([collecte, annulee]).then((valeur) => {
       if (signal.aborted) return;
       cache = valeur;
       mesure = horloge();
       expiration = mesure + duree;
       erreur = undefined;
+      echecs = 0;
       notifier('disponible');
     }).catch((cause) => {
       if (signal.aborted) return;
       const t = horloge();
       erreur = erreurPublique(cause);
       notifier('en_panne', cause);
-      expiration = t + Math.max(duree, reessai, Number.isFinite(cause?.reessaiMs) ? cause.reessaiMs : 0);
+      // Échecs ralentis (§ 5.5, point 5) : l’attente double à chaque échec, jusqu’à dix fois la normale.
+      echecs += 1;
+      expiration = t + Math.max(reculer(Math.max(duree, reessai), echecs - 1), Number.isFinite(cause?.reessaiMs) ? cause.reessaiMs : 0);
       if (t >= prochainJournal) {
         prochainJournal = t + 600_000;
         try { signaler?.(cause); } catch { /* Le journal ne change pas le résultat. */ }
@@ -200,5 +248,13 @@ export function cacheSource(charger, signaler, {
   // et savoir si la dernière tentative a échoué, sans relancer une requête supplémentaire.
   lire.echec = () => erreur != null;
   lire.attendre = () => enCours ?? Promise.resolve();
+  // « Relire maintenant » après une action de l’utilisateur (§ 5.5, point 6) : au plus une fois par RELIRE_MIN.
+  lire.relireMaintenant = () => {
+    const t = horloge();
+    if (t < forcage + RELIRE_MIN) return false;
+    forcage = t;
+    expiration = Math.min(expiration, t);
+    return true;
+  };
   return lire;
 }

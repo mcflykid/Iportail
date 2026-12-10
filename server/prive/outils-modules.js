@@ -8,6 +8,8 @@ import { lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { creerTransportPrive } from './sources/destinations.js';
+import { cacheSource, creerGarde, creerLimite } from '../sources/commun.js';
+import { cadenceRetenue } from '../../web/public/cadences-sources.js';
 const COMPOSANT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const TAILLE_MAX = 32 * 1024 * 1024;
 
@@ -120,6 +122,21 @@ function creerTransportModule(permissions) {
     ...(!internet && { localeSeulement: true, publiqueSeulement: false }) });
 }
 
+// Sources déclarées par l’app (champ « sources » du manifeste) : l’app propose, le socle décide (étude, § 5.5).
+// Toutes les sources d’une app partagent une garde de 2 collectes simultanées ; une `limite` du fournisseur est
+// commune à toutes les lectures de la même source déclarée. Une source non déclarée est refusée.
+function creerSourcesModule(declarees, journal) {
+  const garde = creerGarde(2);
+  const limites = new Map(declarees.filter((s) => s.limite).map((s) => [s.id, creerLimite(s.limite)]));
+  const parId = new Map(declarees.map((s) => [s.id, s]));
+  return (id, charger, options = {}) => {
+    const declaree = parId.get(id);
+    if (!declaree || typeof charger !== 'function') throw refus();
+    return cacheSource(charger, () => journal?.(`Source ${id} indisponible.`), { ...options,
+      duree: Math.max(options.duree ?? 0, cadenceRetenue(declaree)), garde, limite: limites.get(id) });
+  };
+}
+
 // Outils d’une app. `contexte` vient de l’hôte : journal, versionPortail, env, dossierDonnees, lireValeurPrivee.
 export function creerOutils(id, meta, contexte) {
   const permissions = new Set(meta.permissions ?? []);
@@ -128,6 +145,7 @@ export function creerOutils(id, meta, contexte) {
   if (permissions.has('coffre')) outils.coffre = creerCoffreModule(meta.cles ?? [], contexte.lireValeurPrivee);
   if (permissions.has('internet') || permissions.has('reseau-local')) outils.transport = creerTransportModule(permissions);
   if (permissions.has('sous-processus')) outils.sousProcessus = spawn;
+  if (meta.sources?.length) outils.source = creerSourcesModule(meta.sources, contexte.journal);
   if (permissions.has('environnement')) outils.env = contexte.env;
   if (permissions.has('donnees-portail')) outils.dossierDonnees = contexte.dossierDonnees;
   return outils;

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { creerStatique } from '../statique.js';
+import { CADENCES, PLANCHERS } from '../../web/public/cadences-sources.js';
 
 const charger = createRequire(import.meta.url);
 export const identifiantModuleValide = (id) => /^[a-z][a-z0-9-]*$/.test(id);
@@ -24,6 +25,26 @@ const liste = (v, valide, max) => {
 const ESPACES_SOCLE = new Set(['/admin', '/admin/api', '/admin/api/prive', '/api', '/app', '/admin/app']);
 const routeValide = (r) => typeof r === 'string' && r.length <= 120 && /^(?:\/[a-z0-9-]+)+\/?$/.test(r)
   && !ESPACES_SOCLE.has(r.replace(/\/$/, '')) && !/^\/(?:admin\/)?app\//.test(r);
+
+// Champ « sources » (budget de rafraîchissement, étude § 5.5) : `{ "id", "cible": "local|maison|internet", "cadence": "<clé de
+// CADENCES>" }`, avec `justification` (texte) si la cadence est plus rapide que le plancher de la cible, et `limite`
+// `{ "appels", "fenetre" (secondes) }` si le fournisseur en impose une. Une déclaration invalide écarte le module.
+const CHAMPS_SOURCE = new Set(['id', 'cible', 'cadence', 'justification', 'limite']);
+const entier = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+function sourceDeclaree(s) {
+  if (!s || typeof s !== 'object' || Array.isArray(s) || !Object.keys(s).every((k) => CHAMPS_SOURCE.has(k))) return false;
+  if (!identifiantModuleValide(s.id ?? '') || !Object.hasOwn(PLANCHERS, s.cible) || !Object.hasOwn(CADENCES, s.cadence)) return false;
+  if (s.justification !== undefined && !(typeof s.justification === 'string' && s.justification.trim().length >= 10
+    && s.justification.length <= 160)) return false;
+  if (CADENCES[s.cadence] < PLANCHERS[s.cible] && s.justification === undefined) return false;
+  const l = s.limite;
+  return l === undefined || (l && typeof l === 'object' && Object.keys(l).length === 2
+    && entier(l.appels, 1, 100_000) && entier(l.fenetre, 1, 86_400));
+}
+const lireSources = (v) => liste(v, sourceDeclaree, 16).map(({ id, cible, cadence, justification, limite }) => {
+  const s = { id, cible, cadence, ...(justification && { justification: justification.trim() }) };
+  return Object.freeze(limite ? { ...s, limite: Object.freeze({ appels: limite.appels, fenetre: limite.fenetre * 1000 }) } : s);
+});
 
 // La version commune évite de charger deux instances de la connexion et de ses jetons CSRF.
 export function dossiersInterfaces(racine) {
@@ -91,12 +112,14 @@ export function lireManifestesModules(racine, journal = () => {}) {
       const permissions = liste(meta.permissions, (x) => PERMISSIONS.includes(x), PERMISSIONS.length);
       const cles = liste(meta.cles, (x) => typeof x === 'string' && CLE_COFFRE.test(x), 16);
       const routes = liste(typeof meta.routes === 'string' ? [meta.routes] : meta.routes, routeValide, 8);
+      const sources = lireSources(meta.sources);
+      if (new Set(sources.map((x) => x.id)).size !== sources.length) throw new Error();
       if (meta.sessionReelle !== undefined && typeof meta.sessionReelle !== 'boolean') throw new Error();
       if (meta.activationAChaud !== undefined && typeof meta.activationAChaud !== 'boolean') throw new Error();
       // Point d’extension de la recherche universelle : `"recherche": { "type": "Article" }`. Une déclaration invalide est ignorée.
       const typeRecherche = typeof meta.recherche?.type === 'string' ? meta.recherche.type.trim().slice(0, 30) : '';
       manifestes.set(id, { portee: meta.portee, sessionReelle: meta.sessionReelle === true, recherche: typeRecherche ? { type: typeRecherche } : null,
-        activationAChaud: meta.activationAChaud === true, permissions, cles, routes, fiche: lireFiche(meta), dossier: join(racine, id),
+        activationAChaud: meta.activationAChaud === true, permissions, cles, routes, sources, fiche: lireFiche(meta), dossier: join(racine, id),
         widgets: widgetsDeclares(meta, join(racine, id)), feuille: existsSync(join(racine, id, 'portail', id + '.css')) });
     } catch {
       journal('[modules] Impossible de charger le module ' + id + '.');

@@ -85,6 +85,9 @@ test('l’aperçu rapide ne garde que les trois dernières non lues', () => {
 test('Dockhand affiche ses mises à jour sur les trois surfaces et garde les notifications dans le Centre', async (t) => {
   const { installerCentreNotifications } = await import('../web/public/centre-notifications.js');
   const { viderSourcesPrivees } = await import('../web/public/rafraichissement.js');
+  const { decalageSource } = await import('../web/public/cadences-sources.js');
+  // Cycle de la source : sa cadence plus son décalage stable (§ 5.5, démarrage décalé).
+  const PERIODE = 60_000 + decalageSource('/admin/api/prive/boutique/service/dockhand');
   class Element extends EventTarget {
     attributs = new Map();
     enfants = [];
@@ -153,7 +156,7 @@ test('Dockhand affiche ses mises à jour sur les trois surfaces et garde les not
   assert.equal(lectures, 1, 'une collecte pour les trois icônes');
 
   nombre = 3;
-  await cycle(60_000);
+  await cycle(PERIODE);
   verifier('3 mises à jour de conteneurs disponibles');
   for (const icone of icones) {
     const [badge] = icone.enfants[0].enfants;
@@ -173,20 +176,20 @@ test('Dockhand affiche ses mises à jour sur les trois surfaces et garde les not
   verifier('3 mises à jour de conteneurs disponibles');
 
   nombre = 1;
-  await cycle(60_000);
+  await cycle(PERIODE);
   verifier('1 mise à jour de conteneur disponible');
   nombre = 0;
-  await cycle(60_000);
+  await cycle(PERIODE);
   verifier(undefined);
   nombre = 2;
   demo = true;
-  await cycle(60_000);
+  await cycle(PERIODE);
   verifier(undefined);
   demo = false;
-  await cycle(60_000);
+  await cycle(PERIODE);
   verifier('2 mises à jour de conteneurs disponibles');
   disponible = false;
-  await cycle(60_000);
+  await cycle(PERIODE);
   verifier(undefined);
   assert.ok(icones.every((icone) => !icone.getAttribute('aria-describedby')));
   centre.actualiser(false);

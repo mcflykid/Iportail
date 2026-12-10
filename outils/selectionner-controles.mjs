@@ -51,7 +51,7 @@ export const TESTS_SECURITE = ['acces-messages-adresse', 'acces-origine-coffre',
 export const TESTS_CONTRAT = ['contrat-modules', 'modules-natifs', 'registre', 'catalogue-apps', 'outils-modules'];
 // Socle : premier mot du nom du test. Une modification du socle lance toujours tout.
 export const MOTS_SOCLE = new Set(`accessibilite accueil activation activite aide aidot alerte annonces appareils apps atelier
-  avatars banc barre bibliotheque bilan bilans boutique brouillon cache camera cameras canaux cartes catalogue centre centres
+  avatars banc barre bibliotheque bilan bilans boutique budget brouillon cache camera cameras canaux cartes catalogue centre centres
   chemins chromium classement cloudflare coffre competence competences compose compression consoles conteneurs contexte
   corrections corriger css deconnexion decouverte defauts defilement dependances diagnostic disposition disques dissociation
   dock docker dockhand dom durabilite echeances echelle ecran editeur edition electricite enedis energie entrees exercice
