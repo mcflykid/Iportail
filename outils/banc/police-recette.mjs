@@ -1,0 +1,57 @@
+// Police commune des rendus de test (#885). Le Mac et Linux n'ont pas les mêmes polices système : une mesure
+// qui tient sur le Mac pouvait déborder en CI (13 px pour le résumé de l'Atelier, #879). Chaque page ouverte par
+// une recette ou un test de rendu reçoit donc Inter (licence OFL, test/polices/Inter-OFL.txt), embarquée dans les
+// tests et jamais dans l'image : la police du produit ne change pas.
+// RECETTE_POLICE_SYSTEME=1 garde la police du système, pour une capture destinée à un regard humain.
+import { readFileSync } from 'node:fs';
+
+export const NOM_POLICE_RECETTE = 'Iportail Recette';
+// Inter 4.1, variable, docs/font-files/InterVariable.woff2 du dépôt rsms/inter (étiquette v4.1).
+export const FICHIER_POLICE_RECETTE = new URL('../../test/polices/InterVariable.woff2', import.meta.url);
+export const EMPREINTE_POLICE_RECETTE = '693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3';
+// Sous Linux, Chromium sans fenêtre arrondit les chasses au pixel quand le lissage est actif ; sans effet sur le Mac.
+export const ARGUMENTS_POLICE_CHROMIUM = ['--font-render-hinting=none'];
+
+export const policeRecetteActive = () => process.env.RECETTE_POLICE_SYSTEME !== '1';
+
+let script;
+// Script d'amorce, posé avant les scripts de la page. La police est construite depuis ses octets et la feuille de
+// style est construite en mémoire : aucune requête et aucun style en ligne, la CSP stricte du portail reste intacte.
+// La couche nommée l'emporte sur toute déclaration !important des feuilles du portail, qui n'emploient pas de couche.
+export function scriptPoliceRecette() {
+  script ??= `(() => {
+  const octets = Uint8Array.from(atob(${JSON.stringify(readFileSync(FICHIER_POLICE_RECETTE).toString('base64'))}), (c) => c.charCodeAt(0));
+  const nom = ${JSON.stringify(NOM_POLICE_RECETTE)};
+  document.fonts.add(new FontFace(nom, octets, { weight: '100 900' }));
+  const feuille = new CSSStyleSheet();
+  feuille.replaceSync('@layer police-recette { *, *::before, *::after { font-family: "' + nom + '" !important; } }');
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, feuille];
+})();`;
+  return script;
+}
+
+const equiperContexte = async (contexte) => {
+  await contexte.addInitScript({ content: scriptPoliceRecette() });
+  return contexte;
+};
+
+// Playwright : chaque contexte (donc chaque page, browser.newPage passant par newContext) reçoit la police.
+export function equiperPlaywright(playwright) {
+  if (!playwright || !policeRecetteActive()) return playwright;
+  for (const moteur of ['chromium', 'webkit', 'firefox']) {
+    const type = playwright[moteur];
+    if (!type || type.policeRecette) continue;
+    const options = (o = {}) => moteur === 'chromium' ? { ...o, args: [...(o.args ?? []), ...ARGUMENTS_POLICE_CHROMIUM] } : o;
+    const lancer = type.launch.bind(type);
+    const persistant = type.launchPersistentContext.bind(type);
+    type.launch = async (o) => {
+      const navigateur = await lancer(options(o));
+      const nouveau = navigateur.newContext.bind(navigateur);
+      navigateur.newContext = async (oc) => equiperContexte(await nouveau(oc));
+      return navigateur;
+    };
+    type.launchPersistentContext = async (dossier, o) => equiperContexte(await persistant(dossier, options(o)));
+    type.policeRecette = true;
+  }
+  return playwright;
+}

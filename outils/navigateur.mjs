@@ -4,6 +4,7 @@
 // IPORTAIL_EXIGER_NAVIGATEUR=1 (suite de version), ce saut est refusé et la recette échoue.
 import { pathToFileURL } from 'node:url';
 import { trouverChromium } from './banc/chromium.mjs';
+import { equiperPlaywright } from './banc/police-recette.mjs';
 
 // Code de sortie « ignorée », distinct de la réussite (0) et de l'échec (1). Convention des suites GNU.
 // Il n'est jamais nul : un outil qui ne connaît que 0 et le reste le compte comme un échec.
@@ -24,7 +25,8 @@ export async function chargerPlaywright() {
   for (const cible of cibles) {
     try {
       const module = await import(cible);
-      return module.chromium || module.webkit ? module : module.default ?? module;
+      // Police commune des rendus (#885) : chaque page ouverte par Playwright reçoit Inter.
+      return equiperPlaywright(module.chromium || module.webkit ? module : module.default ?? module);
     } catch (e) {
       if (process.env.PLAYWRIGHT_MODULE) throw e; // un chemin explicite invalide est une erreur, pas une absence
     }
