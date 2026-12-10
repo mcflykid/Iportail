@@ -1,4 +1,5 @@
 import { el } from './dom.js';
+import { chargerFeuille } from './feuilles.js';
 import { curseurLumiere, temperatureLumiere } from './curseur-lumiere.js';
 import { libelleEtatLumiere, libelleCauseLumiere, reglerCurseur } from './maison-modele.js';
 
@@ -187,16 +188,4 @@ export function creerFeuilleLampe({ file, commander, source, autorise, signal })
   return { dialogue, actualiser };
 }
 
-let cssEnCours = null;
-export function chargerFeuilleMaison() {
-  let lien = document.querySelector('link[href="/app/maison.css"]');
-  if (cssEnCours) return cssEnCours;
-  if (lien?.sheet) return Promise.resolve();
-  lien ??= el('link', { rel: 'stylesheet', href: '/app/maison.css' });
-  cssEnCours = new Promise((resolve, reject) => {
-    lien.addEventListener('load', resolve, { once: true });
-    lien.addEventListener('error', () => { lien.remove(); reject(new Error('Styles Maison indisponibles')); }, { once: true });
-    if (!lien.isConnected) document.head.append(lien);
-  }).finally(() => { cssEnCours = null; });
-  return cssEnCours;
-}
+export const chargerFeuilleMaison = () => chargerFeuille('/app/maison.css');

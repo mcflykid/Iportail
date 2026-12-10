@@ -3,6 +3,7 @@
 // Ce fichier ne fait que réexporter les fonctions existantes, sans nouvelle couche. Les adresses /app/ sont celles que
 // le navigateur charge déjà : un même fichier n’est jamais instancié deux fois, et les tests Node peuvent le doubler.
 export * from '/app/dom.js';
+export * from '/app/feuilles.js';
 export * from '/app/connexion.js';
 export * from '/app/fenetres.js';
 export * from '/app/barre-app.js';
@@ -21,6 +22,7 @@ export * from '/app/notifications-apps.js';
 export * from '/app/lecteur-camera.js';
 export * from '/app/vues-machine.js';
 export * from '/app/app-console.js';
+export * from '/app/verrou-prive.js';
 // Deux fichiers exportent « etat » : celui des gabarits garde son nom, celui de la session devient etatSession.
 export { etat } from '/app/visualisation.js';
 export { etat as etatSession } from '/app/connexion.js';
