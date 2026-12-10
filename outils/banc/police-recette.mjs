@@ -40,17 +40,17 @@ export function equiperPlaywright(playwright) {
   if (!playwright || !policeRecetteActive()) return playwright;
   for (const moteur of ['chromium', 'webkit', 'firefox']) {
     const type = playwright[moteur];
-    if (!type || type.policeRecette) continue;
+    if (typeof type?.launch !== 'function' || type.policeRecette) continue;
     const options = (o = {}) => moteur === 'chromium' ? { ...o, args: [...(o.args ?? []), ...ARGUMENTS_POLICE_CHROMIUM] } : o;
     const lancer = type.launch.bind(type);
-    const persistant = type.launchPersistentContext.bind(type);
     type.launch = async (o) => {
       const navigateur = await lancer(options(o));
-      const nouveau = navigateur.newContext.bind(navigateur);
-      navigateur.newContext = async (oc) => equiperContexte(await nouveau(oc));
+      const nouveau = navigateur?.newContext?.bind(navigateur);
+      if (nouveau) navigateur.newContext = async (oc) => equiperContexte(await nouveau(oc));
       return navigateur;
     };
-    type.launchPersistentContext = async (dossier, o) => equiperContexte(await persistant(dossier, options(o)));
+    const persistant = type.launchPersistentContext?.bind(type);
+    if (persistant) type.launchPersistentContext = async (dossier, o) => equiperContexte(await persistant(dossier, options(o)));
     type.policeRecette = true;
   }
   return playwright;

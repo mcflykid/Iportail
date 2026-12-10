@@ -63,7 +63,11 @@ try {
         });
         const app = page.locator('.actualites-fenetre[open]');
         await expect(app.locator('[data-article]')).toHaveCount(3);
-        assert.ok(await app.locator('.actualites-une strong').evaluate((n) => n.scrollHeight <= n.clientHeight + 1), `${format} : titre à la une entier`);
+        // Aucune ligne masquée par la limite de lignes : les jambages d’une police peuvent dépasser la boîte de quelques
+        // pixels (Inter, police commune des recettes, #885) sans qu’une ligne du titre soit coupée.
+        const masquees = await app.locator('.actualites-une strong').evaluate((n) =>
+          Math.round((n.scrollHeight - n.clientHeight) / Number.parseFloat(getComputedStyle(n).lineHeight)));
+        assert.equal(masquees, 0, `${format} : titre à la une entier`);
 
         // La confirmation : « Annuler » n’écrit rien et rend le focus, « Tout marquer comme lu » écrit une fois.
         const toutLire = app.getByRole('button', { name: 'Tout marquer comme lu' });
