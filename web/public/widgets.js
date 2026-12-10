@@ -1,3 +1,4 @@
+import { vivant, signalerDockerNonConfigure, retablirLienDocker } from './widgets-sources.js';
 import { graduations } from './graduations.js';
 import { carteVarianteServeur } from './widgets-serveurs.js';
 import { lireSource, surveillerSource } from './rafraichissement.js';
@@ -20,8 +21,7 @@ import { fermerLecteurCamera, lecteurCameraOuvert, ouvrirLecteurCamera } from '.
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
 import { affiche, barreCapacite, cadreWidget as carte, chiffreHeros, etat, figureAffiche, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
-import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, RELEVE,
-  messageDockerNonConfiguree } from './dom.js';
+import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, RELEVE } from './dom.js';
 import { equipementSynology, valeur as valeurEquipement, equipementActivite } from './widgets-maison.js';
 import { lectureIOS } from './widget-lecture.js';
 import { fuseauReglages } from './region.js';
@@ -81,25 +81,6 @@ function media(sorte, titre) {
     return noeud;
   };
 }
-// ---------- Widgets alimentés par /api/widget/<nom> ----------
-// Charge les données, redessine à chaque réponse, affiche un message sobre en cas d'échec.
-function vivant(noeud, chemin, dessiner) {
-  surveillerSource(noeud, chemin, async (lire) => {
-    try { dessiner(await lire()); noeud.classList.remove('hors-ligne'); sansDonnees(noeud, false); retablirLienDocker(noeud); }
-    catch (e) {
-      // Premier chargement encore en cours côté serveur (#529) : l'état « Chargement… » reste affiché, sans alerte.
-      if (e?.preparation && !('donneesRecues' in noeud.dataset)) return;
-      if (e?.nonConfiguree === 'docker' && !('donneesRecues' in noeud.dataset)) {
-        const message = noeud.querySelector(':scope > .widget-indisponible') ?? noeud.appendChild(el('div', { classe: 'widget-indisponible' }));
-        noeud.classList.add('sans-donnees');
-        signalerDockerNonConfigure(noeud, message, 'widget-docker-message');
-        return;
-      }
-      noeud.classList.add('hors-ligne'); sansDonnees(noeud, true);
-    }
-  });
-}
-
 function vitrine(w, it) {
   const valeurs = el('dl', { classe: 'vitrine-valeurs' });
   const graphe = el('div', { classe: 'vitrine-graphe', hidden: true });
@@ -128,39 +109,6 @@ function jourParis() {
 }
 const cheminWidget = (it, source) => (it.sourcesPrivees ? '/admin/api/prive/widget/' : '/api/widget/') + source;
 const cheminImageWidget = it => it.sourcesPrivees ? '/admin/api/prive/widget-image/' : '/api/image/';
-
-function sorties(w, it) {
-  const liste = el('ul');
-  const petit = it.w === 2, grand = it.h >= 4;
-  const demo = el('span', { classe: 'media-demo', hidden: true, texte: 'Démonstration' });
-  const noeud = carte('sorties', el('header', {},
-    el('h3', {}, iconeMono('sorties'), el('span', { texte: w.label || 'Sorties', title: w.label || 'Sorties' })), demo), liste);
-  if (petit) noeud.classList.add('sorties-petit');
-  if (grand) noeud.classList.add('sorties-semaine');
-  noeud.append(el('button', { type: 'button', classe: 'sorties-ouvrir', 'data-ouvrir-calendrier': '',
-    'aria-label': (w.label || 'Sorties') + ' · Ouvrir Calendrier' }));
-  vivant(noeud, cheminWidget(it, 'sorties'), (d) => {
-    const aujourdHui = jourParis();
-    const limite = new Date(aujourdHui + 'T12:00:00Z');
-    limite.setUTCDate(limite.getUTCDate() + (it.h >= 6 ? 14 : 7));
-    const elements = grand ? d.elements.filter((e) => e.date >= aujourdHui && e.date < limite.toISOString().slice(0, 10))
-      : d.elements.slice(0, petit ? 1 : 3);
-    const lignes = [];
-    let dernierJour;
-    for (const e of elements) {
-      const dt = new Date(e.date + 'T12:00:00');
-      if (grand && dernierJour !== e.date) lignes.push(el('li', { classe: 'sortie-jour', texte: `${MOIS_COURT.format(dt)} ${dt.getDate()}` }));
-      dernierJour = e.date;
-      lignes.push(el('li', { classe: 'sortie ' + e.type },
-        grand ? null : el('div', { classe: 'quand' }, el('b', { texte: MOIS_COURT.format(dt) }), el('small', { texte: e.heure || String(dt.getDate()) })),
-        el('span', { classe: 'trait' }),
-        el('div', { classe: 'quoi' }, el('strong', { texte: e.titre, title: e.titre }), el('span', { texte: e.detail, title: e.detail }))));
-    }
-    liste.replaceChildren(...(lignes.length ? lignes : [el('li', { classe: 'sorties-vides', texte: 'Aucune sortie prévue' })]));
-    demo.hidden = !d.demo || petit;
-  });
-  return noeud;
-}
 
 // Santé SMART (#753) : rendu fourni par l'app Serveur, chargé à la demande (rien ne s'affiche si l'app est retirée).
 function santeDisques(w, it) {
@@ -393,27 +341,6 @@ export function trierConteneursParCpu(elements) {
   return elements.toSorted((a, b) => rang(a) - rang(b) || cpu(b) - cpu(a) || String(a.nom).localeCompare(String(b.nom), 'fr'));
 }
 
-// Docker non raccordé : le widget dit quoi faire au lieu de rester vide. La carte cesse d’être un lien tant que le message
-// porte son propre lien vers le guide (pas de lien dans un lien).
-function signalerDockerNonConfigure(noeud, conteneur, classe) {
-  if ('donneesRecues' in noeud.dataset) return false;
-  // Déjà affiché : ne pas recréer le lien à chaque relève, le focus clavier y reste.
-  if (!conteneur.querySelector('.docker-non-configure')) conteneur.replaceChildren(messageDockerNonConfiguree(classe));
-  if (!('lienSuspendu' in noeud.dataset)) {
-    noeud.dataset.lienSuspendu = JSON.stringify([noeud.getAttribute('role'), noeud.getAttribute('tabindex')]);
-  }
-  noeud.removeAttribute('role');
-  noeud.removeAttribute('tabindex');
-  return true;
-}
-// Docker raccordé depuis (portail redémarré sans recharger la page) : la carte redevient un lien.
-function retablirLienDocker(noeud) {
-  if (!noeud || !('lienSuspendu' in noeud.dataset)) return;
-  const [role, tabindex] = JSON.parse(noeud.dataset.lienSuspendu);
-  delete noeud.dataset.lienSuspendu;
-  if (role !== null) noeud.setAttribute('role', role);
-  if (tabindex !== null) noeud.setAttribute('tabindex', tabindex);
-}
 function conteneurs(w) {
   const liste = el('ul', { classe: 'conteneurs' }), titre = el('h3', {}, iconeMono('liste'), el('span', { texte: w.label, title: w.label })), resume = el('span', { classe: 'resume' });
   const noeud = carte('prive-carte', el('header', {}, titre, resume), liste);
@@ -2011,7 +1938,7 @@ const REGISTRE = {
   ...Object.fromEntries(Object.keys(STATS).map((type) => [type, statsPrivees])),
   'media-recents': media('recents', 'Ajouts récents Plex'),
   'media-livres': media('livres', 'Ajouts récents Kavita'),
-  lecture: lectureIOS, sorties, disques, 'media-classement': classement, 'media-historique': historique, musique: widgetDeModule('musique', '/app/modules/musique/widget-albums.js', 'media'),
+  lecture: lectureIOS, disques, 'media-classement': classement, 'media-historique': historique, musique: widgetDeModule('musique', '/app/modules/musique/widget-albums.js', 'media'),
 };
 
 // Comme sur iPad, toucher un widget ouvre son application : l'app choisie dans le widget (config.app), sinon l'app qui correspond à son service.

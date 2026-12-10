@@ -13,8 +13,8 @@ const MARGE = 40;
 
 // Taille actuelle en lignes ; la marge s'ajoute à la comparaison. Ne jamais relever une valeur : découper le fichier.
 const EXCEPTIONS = {
-  'web/public/style.css': 5189,
-  'web/public/widgets.js': 2183,
+  'web/public/style.css': 5164,
+  'web/public/widgets.js': 2110,
   'modules/fichiers/portail/fichiers.js': 1129,
 };
 

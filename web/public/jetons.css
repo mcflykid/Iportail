@@ -344,3 +344,7 @@ body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers
   --horloge-filtre-cadran: drop-shadow(0 6px 14px rgba(0, 0, 0, .28));
   --horloge-rayon-ville: 12px;
 }
+
+:root {
+  --sorties-serie: #0a84ff; --sorties-film: #b25000; --sorties-album: #248a3d; --sorties-rayon-trait: 2px;
+}

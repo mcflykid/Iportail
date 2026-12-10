@@ -173,17 +173,6 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 .disques { padding: var(--widget-marge-bloc) var(--widget-marge-laterale); display: flex; flex-direction: column; gap: 8px; }
 .disques .etat { color: var(--verre-texte-2); }
 
-.carte.sorties { display: flex; flex-direction: column; gap: 4px; }
-.carte.sorties > ul { flex: 1; min-height: 0; list-style: none; padding: 0; display: flex; flex-direction: column; justify-content: space-between; }
-.sortie { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.quand { flex: none; width: 44px; text-align: right; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.quand b { display: block; font-size: 13px; font-weight: 600; } .quand small { display: block; font-size: 11px; color: var(--texte-2); }
-.trait { flex: none; width: 3px; align-self: stretch; margin: 4px 0; border-radius: 2px; background: #0a84ff; }
-.sortie.film .trait { background: #b25000; } .sortie.album .trait { background: #248a3d; }
-.quoi { min-width: 0; display: flex; flex-direction: column; }
-.quoi strong { font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.quoi span { font-size: 11.5px; color: var(--texte-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sorties .etat { position: absolute; top: 15px; right: 16px; font-size: 10px; opacity: .7; }   /* en haut à droite : ne recouvre plus la dernière ligne */
 
 .baies { display: grid; grid-template-columns: repeat(var(--n, 10), 1fr); gap: 5px; flex: 1; align-items: stretch; }
 .baie { display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 0 4px; border-radius: 5px; background: #48484a; font-size: 11px; color: #d1d1d6; min-height: 52px; }
@@ -1098,7 +1087,6 @@ body.reduire-animations .lumiere { transition: none; }
 }
 :is(.carte.media, .carte.classement) > header .nav { margin-block: 0; }
 .carte.sorties, .carte.lecture-ios { padding-block-start: var(--widget-marge-bloc); padding-inline: var(--widget-marge-laterale); }
-.carte.sorties { padding-bottom: var(--widget-marge-bloc); }                   /* même marge en bas qu'en haut : la dernière ligne ne touche plus le bord */
 
 /* Convention de titre, identique pour tous les widgets : mini-icône de l’app en couleur (20 px, gabarit d’icône d’Iportail) puis le titre,
    même taille et même graisse (choix du propriétaire, 1er décembre 2026). Plus de pictogramme gris ni de logo désaturé. */
@@ -1190,7 +1178,6 @@ body[data-icones="sombre"] :is(.icone-app-widget > header, .icone-app-widget > .
 #pages .page > .element[data-type='widget'], #pages .page > .element[data-type='pile'] { zoom: var(--zoom-el, 1); }
 #pages .page > .app .tuile { width: min(calc(56px * var(--zoom-el, 1)), 100%); }
 
-.carte.sorties .sortie[hidden] { display: none; }
 
 /* Point d'état dans le coin intérieur des widgets : couleurs et libellé ARIA portés par le badge existant. */
 .prive-carte.conteneur, .prive-carte:has(> header > .badge-etat) { overflow: visible; }
@@ -2574,14 +2561,6 @@ body.sombre .choix-ios-dialogue {
 .media-message { margin: auto 0; text-align: center; color: var(--texte-2); font-size: 12px; }
 .media .piste[hidden] { display: none; }
 
-.carte.sorties > ul { overflow: auto; }
-.carte.sorties-semaine > ul { justify-content: start; gap: 3px; }
-.sorties-semaine .sortie-jour { padding: 6px 0 0; font-size: 11px; font-weight: 650; color: var(--texte-2); }
-.sorties-petit .sortie { flex-direction: column; align-items: stretch; gap: 4px; justify-content: center; min-height: 75px; }
-.sorties-petit .quand { width: 100%; text-align: start; }
-.sorties-petit .quand :is(b, small) { display: inline; margin-inline-end: 5px; }
-.sorties-petit .trait { display: none; }
-.sorties-vides { margin: auto 0; text-align: center; font-size: 12px; }
 .disques-petit .baies, .plex-jour { display: grid; align-content: center; justify-items: center; gap: 4px; flex: 1; }
 .disques-petit .baies strong, .plex-jour strong { font-size: 24px; font-variant-numeric: tabular-nums; }
 .disques-petit .baies span, .plex-jour span { font-size: 12px; }
@@ -2661,10 +2640,6 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
 }
 .sans-pastilles .actualites-pastille { display: none; }
 
-/* Calendrier des sorties */
-.sorties-ouvrir { position: absolute; inset: 0; border: 0; border-radius: inherit; background: transparent; }
-.sorties-ouvrir:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
-.edition .sorties-ouvrir { display: none; }
 /* Le lanceur daté a son propre fond. Le pictogramme sert aux surfaces statiques. */
 body .tuile.cal-icone { display: grid; place-items: center; container-type: inline-size; padding: 0; border-width: 0; }
 .cal-date {

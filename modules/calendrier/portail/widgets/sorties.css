@@ -1,0 +1,25 @@
+.carte.sorties { display: flex; flex-direction: column; gap: 4px; }
+.carte.sorties > ul { flex: 1; min-height: 0; list-style: none; padding: 0; display: flex; flex-direction: column; justify-content: space-between; }
+.sortie { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.quand { flex: none; width: 44px; text-align: right; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.quand b { display: block; font-size: 13px; font-weight: 600; } .quand small { display: block; font-size: 11px; color: var(--texte-2); }
+.trait { flex: none; width: 3px; align-self: stretch; margin: 4px 0; border-radius: var(--sorties-rayon-trait); background: var(--sorties-serie); }
+.sortie.film .trait { background: var(--sorties-film); } .sortie.album .trait { background: var(--sorties-album); }
+.quoi { min-width: 0; display: flex; flex-direction: column; }
+.quoi strong { font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quoi span { font-size: 11.5px; color: var(--texte-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sorties .etat { position: absolute; top: 15px; right: 16px; font-size: 10px; opacity: .7; }   /* en haut à droite : ne recouvre plus la dernière ligne */
+.carte.sorties { padding-bottom: var(--widget-marge-bloc); }                   /* même marge en bas qu'en haut : la dernière ligne ne touche plus le bord */
+.carte.sorties .sortie[hidden] { display: none; }
+.carte.sorties > ul { overflow: auto; }
+.carte.sorties-semaine > ul { justify-content: start; gap: 3px; }
+.sorties-semaine .sortie-jour { padding: 6px 0 0; font-size: 11px; font-weight: 650; color: var(--texte-2); }
+.sorties-petit .sortie { flex-direction: column; align-items: stretch; gap: 4px; justify-content: center; min-height: 75px; }
+.sorties-petit .quand { width: 100%; text-align: start; }
+.sorties-petit .quand :is(b, small) { display: inline; margin-inline-end: 5px; }
+.sorties-petit .trait { display: none; }
+.sorties-vides { margin: auto 0; text-align: center; font-size: 12px; }
+/* Calendrier des sorties */
+.sorties-ouvrir { position: absolute; inset: 0; border: 0; border-radius: inherit; background: transparent; }
+.sorties-ouvrir:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+.edition .sorties-ouvrir { display: none; }
