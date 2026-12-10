@@ -46,7 +46,7 @@ export function mesurerAtelier(contraste, intersection) {
     r.top < domaine.top - marge || r.bottom > domaine.bottom + marge;
   const rogne = (s) => ['hidden', 'clip', 'auto', 'scroll'].includes(s.overflowX) || ['hidden', 'clip', 'auto', 'scroll'].includes(s.overflowY);
   const defilement = (s) => ['auto', 'scroll'].includes(s.overflowX) || ['auto', 'scroll'].includes(s.overflowY);
-  const volontaire = (s) => s.textOverflow === 'ellipsis' || Number.parseInt(s.webkitLineClamp) > 0;
+  const volontaire = (s) => s.textOverflow === 'ellipsis' || Number.parseInt(s.webkitLineClamp, 10) > 0;
   const masque = (n) => n.closest('script,style,[hidden],.sr-only,.visuellement-cache');
   return [...document.querySelectorAll('.atelier-type')].flatMap((section) => {
     const widget = section.querySelector('h2')?.textContent.split(' · ').at(-1) ?? 'inconnu';

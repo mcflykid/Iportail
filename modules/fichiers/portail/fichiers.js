@@ -840,7 +840,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
         el('div', { classe: 'fi-actions' }, annulation ? bouton('Annuler', () => d.close('annule')) : null, el('button', { type: 'submit', value: 'ok', classe: 'fi-bouton fi-valider' + (danger ? ' danger' : ''), texte: valider })));
       if (avantValider) f.addEventListener('submit', (ev) => { if (avantValider() === false) ev.preventDefault(); });
       d.append(f); feuilles.append(d);
-      d.addEventListener('close', () => { d.remove(); resolve(d.returnValue === 'annule' || d.returnValue === '' ? false : true); });
+      d.addEventListener('close', () => { d.remove(); resolve(d.returnValue !== 'annule' && d.returnValue !== ''); });
       d.showModal();
       (danger ? f.querySelector('button') : contenu.querySelector?.('select, input') ?? f.querySelector('.fi-valider')).focus();
     });

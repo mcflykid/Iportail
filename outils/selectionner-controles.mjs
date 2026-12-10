@@ -81,8 +81,6 @@ export function zoneDuTest(chemin, modules = idsModules()) {
 
 // Tous les fichiers que la carte doit classer : suite Node, recettes navigateur et tests Python.
 export function fichiersAClasser(racine = RACINE) {
-  const biome = existsSync(join(RACINE, 'node_modules/.bin/biome')) ? [join(RACINE, 'node_modules/.bin/biome')]
-    : ['npx', '-y', '@biomejs/biome@' + JSON.parse(readFileSync(join(RACINE, 'package.json'), 'utf8')).devDependencies['@biomejs/biome']];
   const python = (dossier) => existsSync(join(racine, dossier))
     ? readdirSync(join(racine, dossier)).filter((n) => /^test_.*\.py$/.test(n)).map((n) => join(dossier, n)) : [];
   return [...fichiersTests(pathToFileURL(racine)), ...recettesNavigateur(racine).map((f) => relative(racine, f)),
@@ -159,12 +157,10 @@ function listeRecettesCi() {
 
 export function etapesDuPlan(plan, { base, concurrence = 2 } = {}) {
   const node = process.execPath;
-  const biome = existsSync(join(RACINE, 'node_modules/.bin/biome')) ? [join(RACINE, 'node_modules/.bin/biome')]
-    : ['npx', '-y', '@biomejs/biome@' + JSON.parse(readFileSync(join(RACINE, 'package.json'), 'utf8')).devDependencies['@biomejs/biome']];
   const python = (dossier) => ({ commande: [process.env.PYTHON || 'python3', '-B', '-m', 'unittest', 'discover', '-s', dossier, '-p', 'test_*.py'] });
   const etapes = [
     { nom: 'espaces', pourquoi: 'blancs en fin de ligne et marqueurs de conflit', commande: ['git', 'diff', '--check', base ?? 'HEAD'] },
-    { nom: 'lint', pourquoi: 'Biome, comme la CI', commande: [...biome, 'lint', '.'] },
+    { nom: 'lint', pourquoi: 'Biome, comme la CI', commande: [node, 'outils/lint.mjs', '.'] },
     { nom: 'publication', pourquoi: 'dépôt public : aucune donnée privée', commande: [node, 'outils/verifier-publication.mjs'] },
   ];
   if (plan.mode === 'rien' || plan.mode === 'docs') return etapes;
