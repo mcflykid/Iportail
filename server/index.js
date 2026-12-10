@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'no
 import { createHash } from 'node:crypto';
 import { idMaintenance } from './supervision/routes-maintenance.js';
 import { etatSmartProcessus } from './smart/routes.js';
-import { CSP, enTetesSecurite, repondreJson, repondreErreur, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts, surFermetureReponse, bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from './securite.js';
+import { CSP, enTetesSecurite, repondreJson, repondreErreur, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts, bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from './securite.js';
 import { creerStatique, empreinteDossiers } from './statique.js';
 import { creerVersionsIcones } from './versions-icones.js';
 import { ICONES_APPS, cheminSecoursApp, ICONES_RETIREES, iconeRemplacee } from '../web/public/icones-apps.js';
@@ -56,6 +56,7 @@ import { creerRoutesMaison } from './admin/routes-maison.js';
 import { creerRoutesContenus } from './admin/routes-contenus.js';
 import { creerRoutesConnexion } from './admin/routes-connexion.js';
 import { creerLimiteurs } from './admin/limiteurs.js';
+import { creerReponsesPrivees } from './admin/reponses-privees.js';
 
 const charger = createRequire(import.meta.url);
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -595,54 +596,18 @@ export function creerApplication(opts = {}) {
     return null;
   }
 
-  // ---------- Administration ----------
-  const memeOrigine = (req) => {
-    const o = req.headers.origin;
-    if (!o) return true;                                   // requête non navigateur ou même origine sans en-tête
-    try { const u = new URL(o); return u.host === req.headers.host && u.protocol === (cookieSecurise ? 'https:' : u.protocol); } catch { return false; }
-  };
-  const origineAdmin = (req) => (cookieSecurise || req.socket.encrypted ? 'https://' : 'http://') + req.headers.host;
-  const refuserSessionVerrouillee = (res) => repondreJson(res, 423, { erreur: 'Session verrouillée' }, { 'Cache-Control': 'no-store' });
-  const sessionDeverrouillee = (req) => {
-    const session = auth.session(req, { passif: true });
-    return Boolean(session && !session.verrouillee);
-  };
-  // Les réponses encore ouvertes appartiennent à leur session (par identifiant public). Un verrou ou une révocation
-  // les ferme même si le relais amont est silencieux, sans affecter les autres sessions.
-  const reponsesPrivees = new Map();
-  const suivreReponsePrivee = (req, res, { id }) => {
-    // Une réponse en attente peut ne pas avoir encore reçu sa socket.
-    const transport = req.socket;
-    if (typeof transport?.once !== 'function' || typeof res.once !== 'function') return;
-    const reponses = reponsesPrivees.get(id) ?? new Map();
-    reponsesPrivees.set(id, reponses);
-    reponses.set(res, transport);
-    surFermetureReponse(res, () => {
-      if (reponses.delete(res) && !reponses.size) reponsesPrivees.delete(id);
-    });
-  };
-  const transportsSession = (id) => new Set(reponsesPrivees.get(id)?.values());
-  // Coupe les réponses privées d'une session révoquée. Un transport partagé avec la requête en cours
-  // n'est fermé qu'une fois sa réponse envoyée.
-  const couperSession = (id, req, res) => {
-    for (const transport of transportsSession(id)) {
-      if (transport === req.socket) res.once('finish', () => transport.destroy());
-      else transport.destroy();
-    }
-  };
-
   // Dépendances remises aux briques (#811). Les valeurs paresseuses sont lues à chaque accès.
   const app = {
     ACCES, ErreurSessionXbox, LIBELLES_CAUSES, TYPE_NOTIFICATION_RESEAU, acces, accesLocalSansMotDePasse, alerter, annoncesLan,
       appleTv, auth, autorises, avecAppsServices, boutique, cameras, canalVersion, catalogueApps, causeLumiere, chemins,
-      choixVisiteurLocal, coffrePortable, compterEchec, connexions, cookieSecurise, couperSession, decouverteConteneurs,
-      diagnostic, dossierDonnees, echeances, env, essaiLocal, etatLumiereActuel, fichierOuvert, fichiers, freeboxPlayer,
-      homekit, iconesPortail, identifiantMaison, journal, licencePolices, limiteurBoutique, lireMachines, lireMediasPrives,
-      manifestes, modeLocalPermis, modules, modulesAccessibles, nomConteneurDetailValide, notifieur, opts, origineAdmin,
-      ouvrirActualites, periodeCalendrier, portabiliteCoffre, presenterAppleTvCompanion, privees, production, proxyFiable,
-      reglagesAiDot, repondreRecherche, reseau, salonsDiscord, sansAppStore, sansAuth, sessionDeverrouillee, smart, sources,
-      sourcesWidgetsPrives, spectateursCamera, stockage, suiviServices, supervision, texteAppareil, texteAppleTvValide,
-      toucheAppleTvValide, tracerWidget, urlPubliquePartage, versionExecution,
+      choixVisiteurLocal, coffrePortable, compterEchec, connexions, cookieSecurise, decouverteConteneurs, diagnostic,
+      dossierDonnees, echeances, env, essaiLocal, etatLumiereActuel, fichierOuvert, fichiers, freeboxPlayer, homekit,
+      iconesPortail, identifiantMaison, journal, licencePolices, limiteurBoutique, lireMachines, lireMediasPrives, manifestes,
+      modeLocalPermis, modules, modulesAccessibles, nomConteneurDetailValide, notifieur, opts, ouvrirActualites,
+      periodeCalendrier, portabiliteCoffre, presenterAppleTvCompanion, privees, production, proxyFiable, reglagesAiDot,
+      repondreRecherche, reseau, salonsDiscord, sansAppStore, sansAuth, smart, sources, sourcesWidgetsPrives,
+      spectateursCamera, stockage, suiviServices, supervision, texteAppareil, texteAppleTvValide, toucheAppleTvValide,
+      tracerWidget, urlPubliquePartage, versionExecution,
     get activite() { return activite; },
     get partages() { return partages; },
     get ouvertPersistant() { return ouvertPersistant; },
@@ -650,6 +615,7 @@ export function creerApplication(opts = {}) {
   };
   Object.assign(app, creerAidesWidgets(app));
   Object.assign(app, creerLimiteurs(app));
+  Object.assign(app, creerReponsesPrivees(app));
   Object.assign(app, creerServirPartage(app));
   const routesSecurite = creerRoutesSecurite(app);
   const routesAcces = creerRoutesAcces(app);
@@ -659,7 +625,8 @@ export function creerApplication(opts = {}) {
   const routesContenus = creerRoutesContenus(app);
   const routesFichiers = creerRoutesFichiers(app);
   const routesServices = creerRoutesServices(app);
-  const { servirPartage, signalerPanneWidget, servirSourceWidget, noterConnexion, noterVisite } = app;
+  const { servirPartage, signalerPanneWidget, servirSourceWidget, origineAdmin, refuserSessionVerrouillee, transportsSession,
+    noterConnexion, memeOrigine, suivreReponsePrivee, noterVisite } = app;
   async function apiAdmin(req, res, chemin, parametres) {
     const ipComplete = ipClient(req, { proxyFiable, autorises });        // pour le journal et les alertes
     const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
