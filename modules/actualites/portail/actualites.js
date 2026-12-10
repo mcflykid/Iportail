@@ -1,10 +1,6 @@
 import { lireAffichage, memoriserAffichage } from './actualites-affichage.js';
 import { equiperBalayage } from './actualites-balayage.js';
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { equiperBarreApp } from '/app/barre-app.js';
-import { el, jsonGet, lienSur, svg } from '/app/dom.js';
-import { imageSiDisponible } from '/app/images.js';
-import { api, lireCsrf } from '/app/connexion.js';
+import { equiperFenetre, restaurerFenetre, equiperBarreApp, el, jsonGet, lienSur, svg, imageSiDisponible, api, lireCsrf } from '/app/socle.js';
 import { creerTransitionArticle } from './transition-article.js';
 
 const CHEMIN = 'prive/actualites/';

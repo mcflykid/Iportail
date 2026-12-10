@@ -1,5 +1,4 @@
-import { api } from '/app/connexion.js';
-import { el } from '/app/dom.js';
+import { api, el } from '/app/socle.js';
 
 const CHEMIN = 'prive/atelier3d/micrologiciel';
 const SOURCES = { cloud: 'Source : Cloud Anycubic', wiki: 'Source : wiki public Anycubic' };

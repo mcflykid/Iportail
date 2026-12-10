@@ -1,7 +1,6 @@
 // Briques partagées par l’app Musique et son widget : pictogrammes, lecture des listes et jaquettes.
 // Connecté : routes privées. Visiteur : routes publiques. Le navigateur ne voit jamais le jeton Plex.
-import { el, svg } from '/app/dom.js';
-import { api, lireCsrf } from '/app/connexion.js';
+import { el, svg, api, lireCsrf } from '/app/socle.js';
 
 const FEUILLE = '/app/modules/musique/musique.css';
 const DELAI = 15_000;         // une liste qui ne répond pas devient une erreur avec « Réessayer », jamais une attente sans fin

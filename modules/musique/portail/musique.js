@@ -7,9 +7,7 @@
 // la vitrine ne reste que si le portail ne sert pas la musique (Plex non configuré, rôle public séparé).
 // Grand écran : artistes | albums et titres | lecteur. Plus étroit : le lecteur passe en barre basse.
 // Compact (≤ 760 px) : un volet à la fois, retour nommé « Artistes ».
-import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fenetres.js';
-import { actionBarre, equiperBarreApp } from '/app/barre-app.js';
-import { el } from '/app/dom.js';
+import { equiperFenetre, fermerFenetreReduite, restaurerFenetre, actionBarre, equiperBarreApp, el } from '/app/socle.js';
 import { duree, dureeParlee, filtrerArtistes, numero, pluriel } from './musique-modele.js';
 import { chargerFeuille, creerImages, lireMusique, picto, sessionPrivee } from './commun.js';
 import { lecteur, obtenirAudio } from './lecteur.js';

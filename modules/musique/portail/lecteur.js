@@ -2,7 +2,7 @@
 // propriétaire, 8 décembre 2026). Un seul élément audio pour toute la page. La fenêtre ouverte s’y branche (`vue`), les
 // widgets s’abonnent (`abonnes`). Une écoute connectée (routes privées) s’arrête à la déconnexion et au verrouillage du
 // portail ; une écoute de visiteur passe par les routes publiques, qui ne servent que la bibliothèque musicale.
-import { el } from '/app/dom.js';
+import { el } from '/app/socle.js';
 import { creerFile } from './musique-modele.js';
 import { baseMusique, lireMusique } from './commun.js';
 

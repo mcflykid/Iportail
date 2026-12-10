@@ -2,8 +2,7 @@
 // Elle reprend le parcours qui vivait dans Réglages (page Réseau) et l’app Réseau séparée.
 // Données : GET/POST /admin/api/prive/reseau (session obligatoire). Les actions (renommer, ignorer, réafficher,
 // marquer comme connu) ne modifient que l’inventaire local du portail, jamais la box ni un équipement.
-import { el, svg, jsonGet, lienSur } from '/app/dom.js';
-import { api, etat as etatSession, lireCsrf, setCsrf } from '/app/connexion.js';
+import { el, svg, jsonGet, lienSur, api, etatSession, lireCsrf, setCsrf } from '/app/socle.js';
 
 const ETATS = { 'en-ligne': 'En ligne', 'hors-ligne': 'Hors ligne', decouvert: 'Découvert', indisponible: 'Indisponible' };
 const TYPES = {

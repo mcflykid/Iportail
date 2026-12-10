@@ -1,8 +1,7 @@
 // Boîte de notifications du compte Anycubic (#227). La consultation est toujours possible en privé ;
 // marquer comme lu et effacer modifient le compte : ces actions n’apparaissent qu’avec les commandes actives,
 // et l’effacement passe par une demande préparée par le lecteur puis un bouton rouge, sans mot à taper (#895).
-import { api } from '/app/connexion.js';
-import { el } from '/app/dom.js';
+import { api, el } from '/app/socle.js';
 
 const CHEMIN = 'prive/atelier3d/notifications';
 export const RESULTATS = Object.freeze({

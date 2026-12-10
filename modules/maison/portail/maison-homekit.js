@@ -1,7 +1,6 @@
 // Feuille « Apple Maison » : présenter une caméra à l'app Maison d'Apple (HomeKit).
 // Le code d'ajout n'est montré qu'après le mot de passe, pendant la fenêtre d'appairage, puis effacé.
-import { el, svg } from '/app/dom.js';
-import { api, exigerMotDePasse, masquerSiConfirme } from '/app/connexion.js';
+import { el, svg, api, exigerMotDePasse, masquerSiConfirme } from '/app/socle.js';
 import { ouvrirFeuilleMaison } from './maison-feuille.js';
 
 const heure = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });

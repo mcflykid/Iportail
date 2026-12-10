@@ -1,5 +1,4 @@
-import { el } from '/app/dom.js';
-import { api } from '/app/connexion.js';
+import { el, api } from '/app/socle.js';
 import { vueReglagesAiDot } from './aidot-reglages.js';
 import { ouvrirFeuilleMaison } from './maison-feuille.js';
 

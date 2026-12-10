@@ -1,6 +1,5 @@
 // Santé SMART d’un disque (#753), montrée dans sa fiche. Rendu par nœuds texte uniquement.
-import { el } from '/app/dom.js';
-import { ligne, lignes } from '/app/vues-machine.js';
+import { el, ligne, lignes } from '/app/socle.js';
 import { MOTIFS_SMART, RAISONS_SMART, TON_SMART, dureeFonctionnement, valeurRaison } from './smart-modele.js';
 
 const NOMBRE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });

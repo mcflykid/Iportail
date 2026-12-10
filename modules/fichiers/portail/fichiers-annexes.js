@@ -1,6 +1,6 @@
 // Fichiers : conflits à l'envoi, recherche dans les sous-dossiers et étiquettes (issue #734).
 // Fonctions sans état global : tout ce qui vient de la fenêtre est passé en paramètre. Rendu en nœuds texte uniquement.
-import { el } from '/app/dom.js';
+import { el } from '/app/socle.js';
 
 // Un fichier du même nom existe : remplacer, garder les deux ou annuler. Dialogue natif modal ; le focus initial
 // va sur « Annuler » (choix sans risque), Échap vaut annulation. Le navigateur rend le focus à l'élément appelant.

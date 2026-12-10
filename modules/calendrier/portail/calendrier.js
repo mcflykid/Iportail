@@ -1,8 +1,4 @@
-import { equiperFenetre, lireOuvertureApps, restaurerFenetre } from '/app/fenetres.js';
-import { equiperBarreApp } from '/app/barre-app.js';
-import { contexteApp } from '/app/contexte-app.js';
-import { el, jsonGet, svg } from '/app/dom.js';
-import { fuseauReglages, jourCivil, localeReglages, ordreSemaine, partiesHeure, rangDansSemaine } from '/app/region.js';
+import { equiperFenetre, lireOuvertureApps, restaurerFenetre, equiperBarreApp, contexteApp, el, jsonGet, svg, fuseauReglages, jourCivil, localeReglages, ordreSemaine, partiesHeure, rangDansSemaine } from '/app/socle.js';
 
 const FILTRES = { serie: 'Séries', film: 'Films', album: 'Albums', demande: 'Demandes' };
 const SOURCES = { sonarr: 'Sonarr', radarr: 'Radarr', seerr: 'Seerr' };

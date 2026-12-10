@@ -1,9 +1,7 @@
 import { vueDhcp } from './dhcp.js';
 import { vueRedirections } from './redirections.js';
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { actionBarre, equiperBarreApp, iconeBarre } from '/app/barre-app.js';
+import { equiperFenetre, restaurerFenetre, actionBarre, equiperBarreApp, iconeBarre, el, svg, jsonGet } from '/app/socle.js';
 import { creerVueSwitch } from './switch.js';
-import { el, svg, jsonGet } from '/app/dom.js';
 import { creerRubriqueReseau } from './reseau.js';
 import { debit, etatSource, joignabilite } from './freebox-resume.js';
 import { vueApercu } from './apercu.js';

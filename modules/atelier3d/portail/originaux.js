@@ -1,5 +1,4 @@
-import { el, jsonGet, lireReponsePortail } from '/app/dom.js';
-import { lireCsrf } from '/app/connexion.js';
+import { el, jsonGet, lireReponsePortail, lireCsrf } from '/app/socle.js';
 
 const ROUTE = '/admin/api/prive/atelier3d/historique/originaux';
 const MIO = 1024 * 1024;

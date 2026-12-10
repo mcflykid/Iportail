@@ -1,6 +1,6 @@
 // Vue « Titres » de l’app Musique (#887) : toute la bibliothèque à plat, recherche, tri, « Tout lire » et « Aléatoire ».
 // Les titres arrivent par pages de 100 ; seule la liste défile.
-import { el } from '/app/dom.js';
+import { el } from '/app/socle.js';
 import { duree, pluriel } from './musique-modele.js';
 import { lireMusique, picto } from './commun.js';
 import { lecteur, lireAuHasard } from './lecteur.js';

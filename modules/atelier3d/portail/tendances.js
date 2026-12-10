@@ -1,4 +1,4 @@
-import { el, jsonGet } from '/app/dom.js';
+import { el, jsonGet } from '/app/socle.js';
 
 const formatJour = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 

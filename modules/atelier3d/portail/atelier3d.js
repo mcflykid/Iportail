@@ -1,7 +1,4 @@
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { actionBarre, equiperBarreApp } from '/app/barre-app.js';
-import { el, jsonGet, svg } from '/app/dom.js';
-import { api } from '/app/connexion.js';
+import { equiperFenetre, restaurerFenetre, actionBarre, equiperBarreApp, el, jsonGet, svg, api } from '/app/socle.js';
 import { carteThermique } from './thermique.js';
 import { creerAlertesThermiques } from './alertes-thermiques.js';
 import { creerTendances } from './tendances.js';

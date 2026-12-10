@@ -1,8 +1,4 @@
-import { el, svg } from '/app/dom.js';
-import { fuseauReglages, localeReglages, formaterHeure } from '/app/region.js';
-import { villeDuFuseau } from '/app/widgets-variantes.js';
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { actionBarre, equiperBarreApp } from '/app/barre-app.js';
+import { el, svg, fuseauReglages, localeReglages, formaterHeure, villeDuFuseau, equiperFenetre, restaurerFenetre, actionBarre, equiperBarreApp } from '/app/socle.js';
 import { anglesAiguilles, decalageMinutes, ecartJours, libelleDecalage, estNuit, lireVilles, VILLES_MAX,
   formaterDuree, creerChrono, creerMinuteur, fuseauAffichable } from './horloge-modele.js';
 

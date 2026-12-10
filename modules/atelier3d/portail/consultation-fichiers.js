@@ -1,4 +1,4 @@
-import { el } from '/app/dom.js';
+import { el } from '/app/socle.js';
 
 const RACINE = '/admin/api/prive/atelier3d/fichiers-cloud/';
 const APERCU_IMPRIMANTE = '/admin/api/prive/atelier3d/fichiers-imprimante/apercu';

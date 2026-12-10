@@ -1,6 +1,4 @@
-import { lireCsrf } from '/app/connexion.js';
-import { el } from '/app/dom.js';
-import { surveillerSource } from '/app/rafraichissement.js';
+import { lireCsrf, el, surveillerSource } from '/app/socle.js';
 import { graphiqueStats } from '/app/widgets.js';
 import { degres } from './serveur-modele.js';
 

@@ -1,5 +1,5 @@
 // Aperçu de l’app Freebox : la connexion et ses débits d’abord, puis trois cartes qui mènent au détail.
-import { el } from '/app/dom.js';
+import { el } from '/app/socle.js';
 import { resumeConnexion } from './freebox-resume.js';
 import { courbeDebits } from './switch.js';
 

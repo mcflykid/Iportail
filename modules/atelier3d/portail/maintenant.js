@@ -1,6 +1,6 @@
 // Rubrique « Maintenant » épurée : l’impression en grand (aperçu ou caméra, progression, actions),
 // la chauffe, le filament et la file en second plan. La technique reste dans Réglages › Avancé.
-import { el } from '/app/dom.js';
+import { el } from '/app/socle.js';
 
 const VERSION = new URL(import.meta.url).search;
 

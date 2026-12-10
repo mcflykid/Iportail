@@ -1,5 +1,4 @@
-import { el, svg, jsonGet } from '/app/dom.js';
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { el, svg, jsonGet, equiperFenetre, restaurerFenetre } from '/app/socle.js';
 import { ouvrirDetailMeteo } from '/app/meteo-detail.js';
 import { cielMeteo, libelleMeteo } from './meteo-modele.js';
 

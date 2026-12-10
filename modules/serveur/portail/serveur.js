@@ -1,9 +1,4 @@
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { equiperBarreApp } from '/app/barre-app.js';
-import { api, lireCsrf } from '/app/connexion.js';
-import { el, svg } from '/app/dom.js';
-import { duree } from '/app/durees.js';
-import { bandeau, carte, creerHistorique, creerOnglets, disques, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/vues-machine.js';
+import { equiperFenetre, restaurerFenetre, equiperBarreApp, api, lireCsrf, el, svg, duree, bandeau, carte, creerHistorique, creerOnglets, disques, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/socle.js';
 import { creerVueCapteurs } from './serveur-capteurs.js';
 import { ficheSmart } from './serveur-smart.js';
 import { ETAT_SMART, TON_SMART, age, causesSmart, lireSmart, phraseSmart, resume } from './smart-modele.js';

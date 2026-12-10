@@ -1,6 +1,5 @@
 // Guide Iportail : app officielle optionnelle, autonome (aucune route serveur ni donnée enregistrée).
-import { el } from '/app/dom.js';
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
+import { el, equiperFenetre, restaurerFenetre } from '/app/socle.js';
 
 // Rubriques du guide : titre court, puis une liste de repères. Le texte reste statique et n’interroge aucune source.
 export const RUBRIQUES = [

@@ -1,5 +1,4 @@
-import { api } from '/app/connexion.js';
-import { el, jsonGet } from '/app/dom.js';
+import { api, el, jsonGet } from '/app/socle.js';
 import { GUIDE } from './guide-entretien.js';
 import { figureEntretien } from './figures-entretien.js';
 

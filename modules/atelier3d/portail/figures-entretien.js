@@ -1,6 +1,6 @@
 // Figures du guide d’entretien : SVG construits par nœuds (aucun HTML injecté), à la couleur du texte courant, donc
 // lisibles en clair comme en sombre. Chaque figure porte un titre accessible ; le texte de l’étape reste la source.
-import { svg } from '/app/dom.js';
+import { svg } from '/app/socle.js';
 import { FIGURES } from './figures-entretien-formes.js';
 
 let compteur = 0;

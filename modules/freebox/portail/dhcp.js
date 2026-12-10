@@ -1,4 +1,4 @@
-import { el } from '/app/dom.js';
+import { el } from '/app/socle.js';
 
 const dates = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' });
 const date = v => Number.isFinite(v) ? dates.format(new Date(v * 1000)) : null;

@@ -1,5 +1,4 @@
-import { el } from '/app/dom.js';
-import { api } from '/app/connexion.js';
+import { el, api } from '/app/socle.js';
 
 const ROUTE = 'prive/atelier3d/fichiers-cloud/gestion/';
 const SUPPRESSION_IMPRIMANTE = 'prive/atelier3d/fichiers-imprimante/supprimer/';

@@ -1,12 +1,9 @@
-import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fenetres.js';
-import { equiperBarreApp } from '/app/barre-app.js';
+import { equiperFenetre, fermerFenetreReduite, restaurerFenetre, equiperBarreApp, el, fermerAuClicExterieur, lireReponsePortail, api as appelAdmin, lireCsrf, etatSession, setCsrf } from '/app/socle.js';
 // Fenêtre « Fichiers » : remplace FileBrowser. Parcourir, aperçu, envoyer, renommer, déplacer, mettre à la corbeille.
 // Toutes les données viennent du serveur (administration, session ouverte). Affichage sans innerHTML (textContent / createElement).
 import { COULEURS, dessin, dessinDossier, GLYPHES, ICO, NOMS_ICONES } from './fichiers-icones.js';
 import { bilanEnvoi, creerRechercheProfonde, demanderConflit, envoyerAvecConflits, groupeEtiquettes, pastillesFiltre } from './fichiers-annexes.js';
 import { creerHistorique, nomDossierDisponible, trierFichiers, typeFichier } from './fichiers-modele.js';
-import { el, fermerAuClicExterieur, lireReponsePortail } from '/app/dom.js';
-import { api as appelAdmin, lireCsrf, etat as etatSession, setCsrf } from '/app/connexion.js';
 
 const CHEMIN = 'prive/fichiers/';
 const BASE = '/admin/api/' + CHEMIN;

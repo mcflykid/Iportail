@@ -1,6 +1,5 @@
 // Icônes, couleurs et dessin des dossiers de Fichiers (séparés de fichiers.js pour garder chaque fichier lisible).
-import { svg, el } from '/app/dom.js';
-import { imageIconeApp } from '/app/icones-apps.js';
+import { svg, el, imageIconeApp } from '/app/socle.js';
 
 export const dessin = (chemins) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'fi-ico' }, chemins.map((d) => svg('path', { d })));
 export const ICO = {

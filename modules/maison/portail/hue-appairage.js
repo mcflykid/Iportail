@@ -1,5 +1,4 @@
-import { el } from '/app/dom.js';
-import { api } from '/app/connexion.js';
+import { el, api } from '/app/socle.js';
 
 // Le pont accepte un appairage dans les 30 secondes qui suivent l'appui sur son bouton : on essaie un peu plus longtemps.
 export const DUREE_MAX = 60_000;

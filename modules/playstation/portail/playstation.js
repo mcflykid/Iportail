@@ -1,6 +1,4 @@
-import { anneau, nombres, ouvrirConsole, quand } from '/app/app-console.js';
-import { el } from '/app/dom.js';
-import { carte } from '/app/vues-machine.js';
+import { anneau, nombres, ouvrirConsole, quand, el, carte } from '/app/socle.js';
 import { modelePlayStation, dureeJeu, METAUX } from './playstation-modele.js';
 
 const date = { dateStyle: 'medium', timeStyle: 'short' };

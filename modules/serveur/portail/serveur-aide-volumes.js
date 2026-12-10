@@ -1,4 +1,4 @@
-import { el } from '/app/dom.js';
+import { el } from '/app/socle.js';
 import { AIDE_SMART, AIDE_VOLUMES } from './serveur-modele.js';
 
 // État vide de la carte Stockage : ce qu’il faut ajouter au compose, avec un exemple et la raison, pour un débutant.

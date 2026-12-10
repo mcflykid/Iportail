@@ -1,5 +1,4 @@
-import { el, jsonGet } from '/app/dom.js';
-import { api } from '/app/connexion.js';
+import { el, jsonGet, api } from '/app/socle.js';
 
 const CHEMIN = 'prive/atelier3d/filaments';
 const RACINE = '/admin/api/' + CHEMIN;

@@ -1,7 +1,7 @@
 // Widget « Santé des disques » (#753), variante « smart » du widget Disques. Il résume : l'état le plus grave d'abord,
 // puis, en format moyen, une ligne par disque. Le détail (raisons, attributs) reste dans l'app Serveur, rubrique Santé.
 // Rendu par nœuds texte uniquement ; la réponse de /admin/api/prive/smart est relue par lireSmart.
-import { el } from '/app/dom.js';
+import { el } from '/app/socle.js';
 import { ETAT_SMART, lireSmart, phraseSmart, resume } from './smart-modele.js';
 
 const TONS = { ok: 'ok', attention: 'attention', critique: 'erreur', inconnu: 'inconnu', veille: 'inconnu' };

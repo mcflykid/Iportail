@@ -1,8 +1,6 @@
 // Widget « Musique » (#887) : comme les ajouts récents de Plex, les derniers albums ajoutés ; pendant une écoute, les
 // commandes du titre en cours. Toucher une pochette ouvre l’album ; toucher le reste du widget ouvre l’app.
-import { auNettoyage, el, RELEVE } from '/app/dom.js';
-import { lireSource, surveillerSource } from '/app/rafraichissement.js';
-import { marquerReleve } from '/app/releve.js';
+import { auNettoyage, el, RELEVE, lireSource, surveillerSource, marquerReleve } from '/app/socle.js';
 import { baseMusique, creerImages, picto, sessionPrivee } from './commun.js';
 import { lecteur, lireAuHasard } from './lecteur.js';
 

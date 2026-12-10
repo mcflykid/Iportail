@@ -1,7 +1,4 @@
-import { nombres, ouvrirConsole, quand } from '/app/app-console.js';
-import { api } from '/app/connexion.js';
-import { el, lienSur } from '/app/dom.js';
-import { carte } from '/app/vues-machine.js';
+import { nombres, ouvrirConsole, quand, api, el, lienSur, carte } from '/app/socle.js';
 import { lireProfil, vueDepuisReponse } from './xbox-modele.js';
 
 const XBOX_NON_CONFIGUREE = 'L’application Xbox n’est pas encore configurée. Renseignez son identifiant (ou un jeton de liaison) dans Réglages, aux accès de l’app Xbox, puis réessayez.';

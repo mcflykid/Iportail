@@ -1,9 +1,4 @@
-import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fenetres.js';
-import { actionBarre, equiperBarreApp, iconeBarre } from '/app/barre-app.js';
-import { el, jsonGet, svg } from '/app/dom.js';
-import { duree } from '/app/durees.js';
-import { SEUILS_VOLUME } from '/app/seuils.js';
-import { bandeau, carte, creerHistorique, creerOnglets, disques, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/vues-machine.js';
+import { equiperFenetre, fermerFenetreReduite, restaurerFenetre, actionBarre, equiperBarreApp, iconeBarre, el, jsonGet, svg, duree, SEUILS_VOLUME, bandeau, carte, creerHistorique, creerOnglets, disques, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/socle.js';
 import { capaciteVolumes, disquesDuChassis, etatBaie, formaterDebit, resumeBaies } from './synology-facade.js';
 
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
