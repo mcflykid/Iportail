@@ -1785,6 +1785,8 @@ body:not(.sombre, [data-icones="sombre"]).verre-renforce .meteo { --verre-ton: r
 }
 .app > .tuile:has(> .badge-notifications) { position: relative; }
 .tuile:has(> .badge-notifications) > .badge-etat { display: none; }
+/* Bibliothèque d'apps : comme sur iPadOS, la pastille des petites icônes d'un dossier est plus petite et reste dans le cadre du dossier. */
+.biblio-bloc-grille .badge-notifications { inset: -5px -5px auto auto; min-width: 17px; min-height: 17px; padding: 1px 3px; font-size: 10.5px; }
 body.sans-pastilles .app .badge-notifications,
 body.sans-pastilles-biblio .bibliotheque .badge-notifications { display: none; }
 
