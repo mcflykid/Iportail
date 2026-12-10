@@ -42,7 +42,7 @@ class DetailHistorique(unittest.IsolatedAsyncioTestCase):
             {"code": 1, "data": {"taskid": 41, "printer_id": 12, "total_filament_used": 8}},
             {"code": 1, "data": {"taskid": 41, "printer_id": 12, "total_filament_used": 18}},
         ])
-        with patch("lecteur.lire_fiche_cloud", lire):
+        with patch("suivi_historique.lire_fiche_cloud", lire):
             resultat = await suivi.lire_historique(suivi.selection, 1)
             refs = [ligne["reference"] for ligne in resultat["impressions"]]
             self.assertNotEqual(refs[0], refs[1])
@@ -66,12 +66,12 @@ class DetailHistorique(unittest.IsolatedAsyncioTestCase):
                                        _cloud_request_budget=SimpleNamespace(acquire=AsyncMock()))
         ref = (await suivi.lire_historique(suivi.selection, 1))["impressions"][0]["reference"]
         detail = {"code": 1, "data": {"task_id": 41, "printer_id": 12, "img": image, "material": "0,125 kg"}}
-        with patch("lecteur.lire_fiche_cloud", new_callable=AsyncMock, return_value=detail):
+        with patch("suivi_historique.lire_fiche_cloud", new_callable=AsyncMock, return_value=detail):
             fiche = (await suivi.lire_detail_historique(ref))["fiche"]
         self.assertTrue(fiche["apercu"])
         self.assertEqual(fiche["grammes"], 125)
         self.assertNotIn(image, str(fiche))
-        with patch("lecteur.telecharger_apercu", new_callable=AsyncMock, return_value=b"PNG fictif") as telecharger:
+        with patch("suivi_historique.telecharger_apercu", new_callable=AsyncMock, return_value=b"PNG fictif") as telecharger:
             self.assertEqual(await suivi.lire_apercu(ref), b"PNG fictif")
             telecharger.assert_awaited_once_with(image)
             suivi.client.revision = 1

@@ -46,9 +46,9 @@ class RelaisAce(unittest.IsolatedAsyncioTestCase):
         suivi.etat, suivi.selection, suivi.cible = "disponible", "a" * 32, (12, None)
         suivi.releves.machine["statut"] = {"valeur": "au_repos"}
         details = AsyncMock(return_value={"code": 1, "data": DETAIL})
-        with (patch("lecteur.lire_stockage", new_callable=AsyncMock, return_value={"code": 1, "data": [CIBLE]}),
-              patch("lecteur.lire_details", details),
-              patch("lecteur.transmettre_relais", new_callable=AsyncMock, return_value="incertaine") as envoyer):
+        with (patch("suivi_lancements.lire_stockage", new_callable=AsyncMock, return_value={"code": 1, "data": [CIBLE]}),
+              patch("suivi_lancements.lire_details", details),
+              patch("suivi_pilotage.transmettre_relais", new_callable=AsyncMock, return_value="incertaine") as envoyer):
             fiche = await suivi.preparer_reglage_ace("activer-relais")
             ordre = {"action": "activer-relais", "imprimante": suivi.selection, "preuve": fiche["preuve"],
                      "expireA": round(time.time() * 1000) + 59_000}

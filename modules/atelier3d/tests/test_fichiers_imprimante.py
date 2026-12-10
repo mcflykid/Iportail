@@ -109,7 +109,7 @@ class FichiersImprimante(unittest.IsolatedAsyncioTestCase):
                                  "msgid": "42", "data": {"records": donnees}}, 0)
             return {"code": 1, "data": {"msgid": "42"}}
 
-        with patch("lecteur.transmettre_stockage_imprimante", side_effect=envoyer):
+        with patch("suivi_fichiers.transmettre_stockage_imprimante", side_effect=envoyer):
             vue = await suivi.lire_stockage_imprimante("usb", "racine")
         self.assertEqual(vue["etat"], "disponible")
         self.assertEqual(vue["entrees"][0]["nom"], "Projets")
@@ -130,7 +130,7 @@ class FichiersImprimante(unittest.IsolatedAsyncioTestCase):
         suivi.lancement_disponible = lambda: True
         suivi.client = client
         suivi.entetes_pilotage = lambda: {}
-        with patch("lecteur.transmettre_stockage_imprimante", new_callable=AsyncMock) as transport:
+        with patch("suivi_fichiers.transmettre_stockage_imprimante", new_callable=AsyncMock) as transport:
             with self.assertRaises(ValueError):
                 await suivi.demander_stockage_imprimante(contexte, "supprimer", "usb", (), "Cube.gcode")
             transport.assert_not_awaited()
@@ -148,7 +148,7 @@ class FichiersImprimante(unittest.IsolatedAsyncioTestCase):
         suivi.relever_dossier_imprimante = AsyncMock(return_value=[entree])
         suivi.lire_machine_pour_prevol = AsyncMock(return_value=({}, {}))
         suivi.demander_stockage_imprimante = AsyncMock(return_value={"state": "success"})
-        with patch("lecteur.verifier_machine_au_repos") as repos:
+        with patch("suivi_fichiers.verifier_machine_au_repos") as repos:
             plan = await suivi.preparer_suppression_imprimante(session, "usb", ref)
             self.assertEqual(plan["fichier"], "Cube.gcode")
             self.assertEqual(await suivi.supprimer_fichier_imprimante("b" * 64, plan["jeton"], journal), "rejetee")

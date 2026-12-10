@@ -141,7 +141,7 @@ class Centre(unittest.IsolatedAsyncioTestCase):
             return await suivi.mutation_notifications(suivi.notifications.confirmer_effacement,
                                                      "session", jeton, journal)
 
-        with patch("lecteur.ATTENTE_RELEVE_NOTIFICATIONS", 0):
+        with patch("suivi_historique.ATTENTE_RELEVE_NOTIFICATIONS", 0):
             async with suivi.notifications_centre.verrou:
                 self.assertEqual(await confirmer(), "occupee")
         self.assertNotIn("/farm/message/bulkDelete", [chemin for chemin, _ in transport.appels])

@@ -520,7 +520,7 @@ class Transport(unittest.IsolatedAsyncioTestCase):
         client.lire.side_effect = [[autre, KOBRA], [KOBRA, autre], DETAIL,
                                    [autre, KOBRA], {**DETAIL, "id": 29, "parameter": {}}]
         with patch("lecteur.PROFIL", "profil_disponible"), patch("lecteur.Client", return_value=client), \
-                patch("lecteur.date", return_value=INSTANT), patch("lecteur.Suivi", return_value=suivi):
+                patch("suivi_catalogue.date", return_value=INSTANT), patch("lecteur.Suivi", return_value=suivi):
             async with TestClient(TestServer(await application())) as http:
                 init = await (await http.get("/etat")).json()
                 self.assertEqual(init["etat"], "kobra_ambigue")

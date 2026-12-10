@@ -40,7 +40,7 @@ class Renommage(unittest.IsolatedAsyncioTestCase):
     @staticmethod
     def catalogue(*noms):
         reponses = [{"code": 1, "data": [{"id": 12, "name": nom, "model": "Anycubic Kobra S1"}]} for nom in noms]
-        return patch("lecteur.lire_stockage", new_callable=AsyncMock, side_effect=reponses)
+        return patch("suivi_fichiers.lire_stockage", new_callable=AsyncMock, side_effect=reponses)
 
     async def test_prevol_relit_le_catalogue_et_refuse_un_nom_identique_ou_invalide(self):
         suivi = self.suivi()
@@ -60,7 +60,7 @@ class Renommage(unittest.IsolatedAsyncioTestCase):
         with self.catalogue("Atelier fictif"):
             plan = await suivi.preparer_renommage(SESSION, "Atelier du garage")
         with (self.catalogue("Atelier fictif", "Atelier du garage"),
-              patch("lecteur.transmettre_renommage", new_callable=AsyncMock, return_value="acceptee") as envoi):
+              patch("suivi_fichiers.transmettre_renommage", new_callable=AsyncMock, return_value="acceptee") as envoi):
             self.assertEqual(await suivi.renommer_imprimante(SESSION, plan["jeton"], journal), "acceptee")
         envoi.assert_awaited_once_with({}, 12, "Atelier du garage")
         self.assertEqual([ligne["resultat"] for ligne in journal.lignes], ["en_cours", "acceptee"])
@@ -78,14 +78,14 @@ class Renommage(unittest.IsolatedAsyncioTestCase):
                 plan = await suivi.preparer_renommage(SESSION, "Atelier du garage")
             suivi.derniers_renommages = {}
             with (self.catalogue(nom_relu),
-                  patch("lecteur.transmettre_renommage", new_callable=AsyncMock, return_value="acceptee") as envoi):
+                  patch("suivi_fichiers.transmettre_renommage", new_callable=AsyncMock, return_value="acceptee") as envoi):
                 self.assertEqual(await suivi.renommer_imprimante(session, jeton or plan["jeton"], journal), "rejetee")
             envoi.assert_not_awaited()
         # Accusé Cloud, mais la relecture ne montre pas le nouveau nom : résultat incertain.
         with self.catalogue("Atelier fictif"):
             plan = await suivi.preparer_renommage(SESSION, "Atelier du garage")
         with (self.catalogue("Atelier fictif", "Atelier fictif"),
-              patch("lecteur.transmettre_renommage", new_callable=AsyncMock, return_value="acceptee")):
+              patch("suivi_fichiers.transmettre_renommage", new_callable=AsyncMock, return_value="acceptee")):
             self.assertEqual(await suivi.renommer_imprimante(SESSION, plan["jeton"], journal), "incertaine")
 
     async def test_jeton_expire_et_imprimante_changee(self):
@@ -93,7 +93,7 @@ class Renommage(unittest.IsolatedAsyncioTestCase):
         with self.catalogue("Atelier fictif"):
             plan = await suivi.preparer_renommage(SESSION, "Atelier du garage")
         suivi.selection = "d" * 32
-        with patch("lecteur.transmettre_renommage", new_callable=AsyncMock) as envoi:
+        with patch("suivi_fichiers.transmettre_renommage", new_callable=AsyncMock) as envoi:
             self.assertEqual(await suivi.renommer_imprimante(SESSION, plan["jeton"], journal), "rejetee")
         envoi.assert_not_awaited()
         suivi = self.suivi()

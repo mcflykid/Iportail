@@ -76,9 +76,9 @@ class FilamentAce(unittest.IsolatedAsyncioTestCase):
         suivi.etat, suivi.selection, suivi.cible = "disponible", "a" * 32, (12, None)
         suivi.releves.machine["statut"] = {"valeur": "au_repos"}
         details = AsyncMock(return_value={"code": 1, "data": DETAIL})
-        with (patch("lecteur.lire_stockage", new_callable=AsyncMock, return_value={"code": 1, "data": [CIBLE]}),
-              patch("lecteur.lire_details", details),
-              patch("lecteur.transmettre_filament", new_callable=AsyncMock, return_value="incertaine") as envoyer):
+        with (patch("suivi_lancements.lire_stockage", new_callable=AsyncMock, return_value={"code": 1, "data": [CIBLE]}),
+              patch("suivi_lancements.lire_details", details),
+              patch("suivi_pilotage.transmettre_filament", new_callable=AsyncMock, return_value="incertaine") as envoyer):
             fiche = await suivi.preparer_filament("charger", 2)
             ordre = {"action": "charger", "choix": 2, "imprimante": suivi.selection, "preuve": fiche["preuve"],
                      "expireA": round(time.time() * 1000) + 59_000}
@@ -119,9 +119,9 @@ class FilamentAce(unittest.IsolatedAsyncioTestCase):
         suivi.client = SimpleNamespace(revision=0, _cloud_request_budget=budget)
         suivi.etat, suivi.selection, suivi.cible = "disponible", "a" * 32, (12, None)
         suivi.releves.machine["statut"] = {"valeur": "au_repos"}
-        with (patch("lecteur.lire_stockage", new_callable=AsyncMock, return_value={"code": 1, "data": [CIBLE]}),
-              patch("lecteur.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": DETAIL}),
-              patch("lecteur.transmettre_filament", new_callable=AsyncMock, side_effect=AnycubicRateLimited(90)) as envoyer):
+        with (patch("suivi_lancements.lire_stockage", new_callable=AsyncMock, return_value={"code": 1, "data": [CIBLE]}),
+              patch("suivi_lancements.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": DETAIL}),
+              patch("suivi_pilotage.transmettre_filament", new_callable=AsyncMock, side_effect=AnycubicRateLimited(90)) as envoyer):
             fiche = await suivi.preparer_filament("charger", 2)
             ordre = {"action": "charger", "choix": 2, "imprimante": suivi.selection, "preuve": fiche["preuve"],
                      "expireA": round(time.time() * 1000) + 59_000}

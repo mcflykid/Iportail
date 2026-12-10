@@ -92,8 +92,8 @@ class OrdrePause(unittest.IsolatedAsyncioTestCase):
         def detail(**projet):
             return {"code": 1, "data": {"id": 12, "project": projet}}
 
-        with (patch("lecteur.lire_details", new_callable=AsyncMock) as lire,
-              patch("lecteur.transmettre_commande", new_callable=AsyncMock) as transmettre):
+        with (patch("suivi_pilotage.lire_details", new_callable=AsyncMock) as lire,
+              patch("suivi_pilotage.transmettre_commande", new_callable=AsyncMock) as transmettre):
             for projet in (dict(id=34, print_status=1), dict(id=35, print_status=1, pause=0),
                            dict(id=34, print_status=2, pause=0), dict(id=34, print_status=1, pause=1)):
                 lire.return_value = detail(**projet)
@@ -136,8 +136,8 @@ class OrdrePause(unittest.IsolatedAsyncioTestCase):
             suivi.releves.mqtt({"type": "print", "action": "stop", "state": "stoped", "data": {"taskid": 34}})
             return {"code": 1, "data": {"id": 12, "project": {"id": 34, "print_status": 1, "pause": 0}}}
 
-        with (patch("lecteur.lire_details", side_effect=lire),
-              patch("lecteur.transmettre_commande", new_callable=AsyncMock) as transmettre):
+        with (patch("suivi_pilotage.lire_details", side_effect=lire),
+              patch("suivi_pilotage.transmettre_commande", new_callable=AsyncMock) as transmettre):
             self.assertEqual(await suivi.executer_commande({"action": "pause", "imprimante": "a" * 32, "tache": 34,
                                                            "expireA": round(time.time() * 1000) + 10_000}),
                              "rejetee")

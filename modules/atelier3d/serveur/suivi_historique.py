@@ -1,0 +1,292 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import asyncio
+import hashlib
+import json
+import time
+from contextlib import suppress
+from datetime import datetime, timezone
+import aiohttp
+from anycubic.http_transport import AnycubicHTTPUnauthorized, AnycubicRateLimited
+from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
+from anycubic_cloud_api.exceptions.exceptions import AnycubicAuthError
+from apercu_impression import telecharger_apercu, url_apercu
+from impressions import (
+    CHAMPS_FICHE, TAILLE_PAGE, detail_correspond, detail_historique, historique, identifiant_tache,
+)
+from messages_compte import texte as texte_cloud
+from parc import ParcMachines
+from pilotage import identifiant, lire_details, lire_fiche_cloud, transmettre_message
+from releves import chiffre, objet
+from tendances import lire_jours
+
+
+ATTENTE_RELEVE_NOTIFICATIONS = 3
+
+
+class SuiviHistorique:
+    def reference_apercu(self):
+        image = self.releves.apercu_impression
+        if self.etat != "disponible" or not self.client or not self.selection or not self.releves.tache or not image:
+            return None
+        champs = json.dumps([self.selection, self.releves.tache, self.client.revision, image]).encode()
+        return hashlib.blake2s(champs, key=self.cle_apercu, digest_size=16).hexdigest()
+
+    def url_pour_apercu(self, reference):
+        if not reference:
+            return None
+        if reference == self.reference_apercu():
+            return self.releves.apercu_impression
+        fiche = self.fiche_historique_admise(reference)
+        return fiche["image"] if fiche else None
+
+    async def lire_apercu(self, reference):
+        url = self.url_pour_apercu(reference)
+        if not url:
+            return None
+        cle = reference, url
+        cache = self.cache_apercu
+        if cache and cache[0] == cle and cache[1] > time.monotonic():
+            return cache[2]
+        if self.apercu_en_cours:
+            return None
+        self.apercu_en_cours = True
+        generation, client = self.generation_session, self.client
+        try:
+            image = await telecharger_apercu(url)
+            if (generation != self.generation_session or client is not self.client
+                    or url != self.url_pour_apercu(reference)):
+                return None
+            self.cache_apercu = (cle, time.monotonic() + 120, image)
+            return image
+        finally:
+            self.apercu_en_cours = False
+
+    def contexte_historique(self):
+        if (self.client and self.cible and self.selection
+                and self.etat in ("disponible", "detail_indisponible")):
+            return self.client, self.client.revision, self.selection, self.cible[0]
+        return None
+
+    def memoriser_fiche_historique(self, tache, ligne):
+        contexte = self.contexte_historique()
+        _, revision, selection, imprimante = contexte
+        cle = json.dumps(["fiche", revision, selection, imprimante, tache]).encode()
+        reference = hashlib.blake2s(cle, key=self.cle_apercu, digest_size=16).hexdigest()
+        if reference in self.fiches_impressions:
+            self.fiches_impressions.pop(reference)
+        elif len(self.fiches_impressions) >= 500:
+            self.fiches_impressions.pop(next(iter(self.fiches_impressions)))
+        self.fiches_impressions[reference] = {
+            "contexte": contexte, "expire": time.monotonic() + 300, "tache": tache,
+            "projet": identifiant_tache(ligne.get("id")), "image": url_apercu(ligne),
+            "gcode": identifiant_tache(ligne.get("gcode_id")),
+            "ligne": {cle: ligne.get(cle) for cle in CHAMPS_FICHE},
+            "cache": None,
+        }
+        return reference
+
+    def fiche_historique_admise(self, reference):
+        fiche = self.fiches_impressions.get(reference)
+        contexte = self.contexte_historique()
+        if (fiche and contexte and fiche["expire"] > time.monotonic()
+                and fiche["contexte"][0] is contexte[0] and fiche["contexte"][1:] == contexte[1:]):
+            return fiche
+        return None
+
+    def cle_entretien(self, imprimante):
+        if self.contexte_historique() and imprimante == self.selection:
+            return self.cle_thermique()
+        return None
+
+    def autoriser_original(self, reference):
+        fiche = self.fiche_historique_admise(reference)
+        if not fiche or chiffre(fiche["ligne"]["print_status"]) not in (2, 3):
+            return None
+        cible = self.cle_thermique()
+        if not cible:
+            return None
+        contexte = fiche["contexte"]
+        cle = hashlib.sha256(f"{cible}:{fiche['tache']}".encode()).hexdigest()
+
+        def admis():
+            return (self.client is contexte[0] and self.client.revision == contexte[1]
+                    and self.selection == contexte[2] and self.cle_thermique() == cible)
+
+        return cle, admis
+
+    async def refuser_session_historique(self):
+        self.pages_impressions.clear()
+        self.fiches_impressions.clear()
+        self.etat = "session_refusee"
+        self.parc = ParcMachines()
+        await self.arreter_mqtt()
+        await self.archiver_temperatures()
+        self.client = None
+        self.prochaine = time.monotonic() + 300
+        return {"etat": "session_refusee"}
+
+    async def lire_historique(self, ref, page):
+        async with self.lock:
+            contexte = self.contexte_historique()
+            if not contexte or ref != self.selection:
+                return {"etat": "selection_indisponible"}
+            cle = (contexte[1:], page)
+            cache = self.pages_impressions.get(cle)
+            if cache and cache[0] > time.monotonic() and cache[2] is self.client:
+                return cache[1]
+            try:
+                async with asyncio.timeout(12):
+                    lignes = await self.client.lire(API_ENDPOINT.print_history, query={
+                        "printer_id": self.cible[0], "page": page, "limit": TAILLE_PAGE,
+                    })
+                resultat = {"etat": "disponible", **historique(lignes, self.cible[0], self.memoriser_fiche_historique)}
+            except (AnycubicAuthError, AnycubicHTTPUnauthorized):
+                return await self.refuser_session_historique()
+            except AnycubicRateLimited:
+                return {"etat": "echange_limite"}
+            except Exception:
+                return {"etat": "historique_indisponible"}
+            if len(self.pages_impressions) >= 20:
+                self.pages_impressions.pop(next(iter(self.pages_impressions)))
+            self.pages_impressions[self.contexte_historique()[1:], page] = (time.monotonic() + 60, resultat, self.client)
+            return resultat
+
+    def contexte_notifications_centre(self):
+        return (self.client, self.generation_session) if self.client is not None else None
+
+    def contexte_notifications(self):
+        compte = self.contexte_notifications_centre()
+        return (*compte, self.selection) if compte is not None and self.selection else None
+
+    async def transport_notifications(self, chemin, corps):
+        client = self.client
+        if client is None:
+            raise ValueError("Compte indisponible")
+        budget = client._cloud_request_budget
+        await budget.acquire()
+        try:
+            return objet(await transmettre_message({**client._web_headers(),
+                                                    **client.anycubic_auth.get_auth_headers(with_token=True)},
+                                                   chemin, corps))
+        except AnycubicRateLimited as erreur:
+            budget.defer(erreur.retry_after)
+            raise
+
+    async def lire_notifications(self, ref, page):
+        if self.selection is None or ref != self.selection:
+            return {"etat": "selection_indisponible"}
+        noms = {}
+        for imprimante in self.imprimantes.values():
+            numero = chiffre(objet(imprimante).get("id"))
+            if numero:
+                noms[numero] = texte_cloud(objet(imprimante).get("name"), 100)
+        return await self.notifications.lire(page, noms)
+
+    async def lire_notifications_centre(self):
+        contexte = self.contexte_notifications_centre()
+        if contexte is None or self.notifications.verrou.locked():
+            return []
+        compte = self.compte_thermique(contexte[0])
+        if not identifiant(compte):
+            return []
+        page = await self.notifications_centre.lire(1)
+        if contexte != self.contexte_notifications_centre() or page.get("etat") != "disponible":
+            return []
+        evenements = []
+        for entree in page["notifications"]:
+            reference = self.notifications_centre.cles.resoudre([entree["cle"]])
+            if reference is None:
+                continue
+            source, (numero,) = reference
+            cle = hashlib.sha256(f"{compte}:{source}:{numero}".encode()).hexdigest()
+            evenements.append({"cle": cle, "date": entree["date"], "resultat": entree["resultat"]})
+        return evenements
+
+    async def mutation_notifications(self, muter, *args):
+        contexte = self.contexte_notifications()
+        if contexte is None:
+            return "rejetee"
+        # Une écriture arrivée pendant le relevé peut patienter, sans reprendre un ancien contexte.
+        try:
+            async with asyncio.timeout(ATTENTE_RELEVE_NOTIFICATIONS), self.notifications_centre.verrou:
+                if contexte != self.contexte_notifications():
+                    return "rejetee"
+        except TimeoutError:
+            return "occupee"
+        return await muter(*args)
+
+    async def lire_tendances(self, ref, jours):
+        contexte = self.contexte_historique()
+        if not contexte or ref != self.selection:
+            return {"etat": "selection_indisponible"}
+        if self.lecture_tendances:
+            return {"etat": "lecture_en_cours"}
+        self.lecture_tendances = True
+        try:
+            maintenant = datetime.now(timezone.utc).date()
+
+            async def lire_page(page):
+                if self.contexte_historique() != contexte:
+                    return {"etat": "selection_indisponible"}
+                return await self.lire_historique(ref, page)
+
+            lignes, complet = await lire_jours(lire_page, maintenant, jours)
+            if self.contexte_historique() != contexte:
+                return {"etat": "selection_indisponible"}
+            archive = None
+            if (cle := self.cle_thermique()) and self.archives_thermiques is not None:
+                with suppress(OSError, ValueError):
+                    await self.archiver_temperatures()
+                    archive = await asyncio.to_thread(self.archives_thermiques.lire, cle, maintenant)
+            if self.contexte_historique() != contexte:
+                return {"etat": "selection_indisponible"}
+            return {"etat": "disponible", "historique_complet": complet,
+                    "archive_disponible": archive is not None,
+                    "jours": [{**ligne, "temperatures": (archive or {}).get(ligne["jour"])} for ligne in lignes]}
+        finally:
+            self.lecture_tendances = False
+
+    async def lire_detail_historique(self, reference):
+        async with self.lock:
+            fiche = self.fiche_historique_admise(reference)
+            if not fiche:
+                return {"etat": "fiche_indisponible"}
+            cache = fiche["cache"]
+            if cache and cache[0] > time.monotonic():
+                return cache[1]
+            tache = fiche["tache"]
+            try:
+                async with asyncio.timeout(12):
+                    detail = await self.lire_cloud_bornee(lire_fiche_cloud, tache)
+            except (AnycubicAuthError, AnycubicHTTPUnauthorized):
+                return await self.refuser_session_historique()
+            except Exception:
+                detail = None
+            if self.fiche_historique_admise(reference) is not fiche:
+                return {"etat": "fiche_indisponible"}
+            complet = detail_correspond(detail, self.cible[0], tache, fiche["projet"])
+            if complet:
+                fiche["image"] = url_apercu(detail) or fiche["image"]
+            contenu = detail_historique(fiche["ligne"], detail if complet else {})
+            resultat = {"etat": "disponible", "fiche": {
+                **contenu, "apercu": fiche["image"] is not None, "complet": complet,
+                **({"reimprimable": True} if fiche.get("gcode") and contenu["etat"] in ("terminee", "arretee") else {}),
+            }}
+            fiche["cache"] = (time.monotonic() + (60 if complet else 10), resultat)
+            return resultat
+
+    async def lire_micrologiciel(self):
+        """Notes de version de la machine suivie, en lecture seule : un seul détail Cloud, jamais d'ordre."""
+        if not (self.client and self.cible and self.selection in self.imprimantes) or self.etat != "disponible":
+            return {"etat": "imprimante_indisponible"}
+        cible, client = self.cible, self.client
+
+        async def firmware():
+            async with asyncio.timeout(12):
+                return objet(await self.lire_cloud_bornee(lire_details, cible[0])).get("fw_version")
+
+        try:
+            return await self.notes_micrologiciel.lire(
+                (id(client), cible[0]), self.imprimantes[self.selection].get("model"), firmware)
+        except (AnycubicAuthError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError, ValueError):
+            return {"etat": "cloud_indisponible"}
