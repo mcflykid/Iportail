@@ -1039,8 +1039,7 @@ test('la boîte de notifications est privée, et ses écritures exigent l’acti
     assert.equal((await envoyer(active.admin, 'lire', autorise, corps)).status, 400, JSON.stringify(corps).slice(0, 60));
     assert.equal((await envoyer(active.admin, 'effacer/preparer', autorise, corps)).status, 400);
   }
-  for (const corps of [{ jeton: 'd'.repeat(32) }, { jeton: 'd'.repeat(32), saisie: 'effacer' },
-    { jeton: 'x', saisie: 'EFFACER' }, { jeton: 'd'.repeat(32), saisie: 'EFFACER', cles: cles.cles }]) {
+  for (const corps of [{}, { jeton: 'x' }, { jeton: 'd'.repeat(32), saisie: 'EFFACER' }, { jeton: 'd'.repeat(32), cles: cles.cles }]) {
     assert.equal((await envoyer(active.admin, 'effacer', autorise, corps)).status, 400);
   }
 });
@@ -1082,7 +1081,7 @@ test('la boîte de notifications relaie la session côté serveur et projette de
         return res.end(JSON.stringify({ jeton: 'd'.repeat(32), nombre: 2, interne: [901, 902] }));
       }
       if (req.url === '/notifications/effacer') {
-        assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'EFFACER' });
+        assert.deepEqual(corps, { jeton: 'd'.repeat(32) });
         return res.end(JSON.stringify({ etat: 'acceptee', interne: 314 }));
       }
       assert.equal(req.url, '/notifications/lire');
@@ -1121,7 +1120,7 @@ test('la boîte de notifications relaie la session côté serveur et projette de
   });
   const plan = await envoyer('effacer/preparer', { cles: ['b'.repeat(32), 'c'.repeat(32)] });
   assert.deepEqual(await plan.json(), { jeton: 'd'.repeat(32), nombre: 2 });
-  assert.deepEqual(await (await envoyer('effacer', { jeton: 'd'.repeat(32), saisie: 'EFFACER' })).json(), { etat: 'acceptee' });
+  assert.deepEqual(await (await envoyer('effacer', { jeton: 'd'.repeat(32) })).json(), { etat: 'acceptee' });
   assert.deepEqual(await (await envoyer('lire', { cles: ['b'.repeat(32)] })).json(), { etat: 'partielle' });
   assert.equal((await envoyer('lire', { cles: ['b'.repeat(32)] })).status, 503, 'état inconnu refusé');
 });
@@ -1147,10 +1146,10 @@ test('les fichiers internes et USB sont privés et refusent les chemins fournis'
   const autorise = { ...active.headers, Origin: active.admin, 'X-CSRF': active.csrf };
   assert.equal((await suppression(active.admin, 'preparer', { ...autorise, 'X-CSRF': 'fictif' }, choix)).status, 403);
   assert.equal((await suppression(active.admin, 'preparer', autorise, { ...choix, chemin: '/Fictif' })).status, 400);
-  assert.equal((await suppression(active.admin, 'confirmer', autorise, { jeton: choix.reference })).status, 400);
+  assert.equal((await suppression(active.admin, 'confirmer', autorise, { jeton: choix.reference, saisie: 'SUPPRIMER' })).status, 400);
 });
 
-test('le renommage de l’imprimante exige le mode commandes, une vraie session, le CSRF et RENOMMER', async t => {
+test('le renommage de l’imprimante exige le mode commandes, une vraie session, le CSRF et un ticket seul', async t => {
   const { publique, admin, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
   const renommage = (base, phase, entetes, corps) => fetch(base + route + 'imprimante/renommer' + phase, {
     method: 'POST', headers: { ...entetes, 'Content-Type': 'application/json' }, body: JSON.stringify(corps),
@@ -1165,8 +1164,7 @@ test('le renommage de l’imprimante exige le mode commandes, une vraie session,
   for (const corps of [{ nom: '' }, { nom: '   ' }, { nom: 'a'.repeat(257) }, { nom: 12 }, { ...choix, id: 12 }]) {
     assert.equal((await renommage(active.admin, '/preparer', autorise, corps)).status, 400);
   }
-  for (const corps of [{ jeton: 'a'.repeat(32) }, { jeton: 'a'.repeat(32), saisie: 'renommer' },
-    { jeton: '/faux', saisie: 'RENOMMER' }]) {
+  for (const corps of [{}, { jeton: '/faux' }, { jeton: 'a'.repeat(32), saisie: 'RENOMMER' }]) {
     assert.equal((await renommage(active.admin, '', autorise, corps)).status, 400);
   }
 });
@@ -1190,7 +1188,7 @@ test('le renommage relaie la session au lecteur et projette le plan sans champ i
         return res.end(JSON.stringify({ jeton: 'd'.repeat(32), ancien: 'Atelier fictif', nom: 'Atelier du garage', interne: 12 }));
       }
       assert.equal(req.url, '/imprimante/renommer');
-      assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'RENOMMER' });
+      assert.deepEqual(corps, { jeton: 'd'.repeat(32) });
       res.end(JSON.stringify({ etat: 'acceptee', interne: 12 }));
     }).listen(process.argv[2]);
   `);
@@ -1203,7 +1201,7 @@ test('le renommage relaie la session au lecteur et projette le plan sans champ i
   const plan = await envoyer('/preparer', { nom: 'Atelier du garage' });
   assert.equal(plan.status, 200);
   assert.deepEqual(await plan.json(), { jeton: 'd'.repeat(32), ancien: 'Atelier fictif', nom: 'Atelier du garage' });
-  const resultat = await envoyer('', { jeton: 'd'.repeat(32), saisie: 'RENOMMER' });
+  const resultat = await envoyer('', { jeton: 'd'.repeat(32) });
   assert.equal(resultat.status, 200);
   assert.deepEqual(await resultat.json(), { etat: 'acceptee' });
 });
@@ -1253,6 +1251,17 @@ test('le flux caméra authentifié fonctionne avec commandes physiques désactiv
   assert.equal((await envoyer(publique, 'ouvrir', { lecteur, imprimante })).status, 405);
   assert.equal((await envoyer(admin, 'ouvrir', { lecteur, imprimante }, {})).status, 401);
   assert.equal((await envoyer(admin, 'ouvrir', { lecteur, imprimante }, { ...headers, Origin: admin })).status, 403);
+  // #892 : chaque écriture de la caméra exige la session, l’origine exacte et le jeton CSRF.
+  for (const [action, corps] of [['ouvrir', { lecteur, imprimante }], ['presence', { lecteur }], ['fermer', { lecteur }],
+    ['diagnostic', { lecteur }], ['echec', { lecteur, raison: 'injoignable' }]]) {
+    assert.equal((await envoyer(admin, action, corps, { Origin: admin, 'X-CSRF': csrf })).status, 401, action + ' sans session');
+    assert.equal((await envoyer(admin, action, corps, { ...headers, 'X-CSRF': csrf })).status, 403, action + ' sans origine');
+    assert.equal((await envoyer(admin, action, corps, { ...headers, Origin: 'https://autre.invalid', 'X-CSRF': csrf })).status, 403,
+      action + ' d’une autre origine');
+    assert.equal((await envoyer(admin, action, corps, { ...headers, Origin: admin })).status, 403, action + ' sans CSRF');
+    assert.equal((await envoyer(admin, action, corps, { ...headers, Origin: admin, 'X-CSRF': 'f'.repeat(64) })).status, 403,
+      action + ' avec un faux CSRF');
+  }
   assert.equal((await envoyer(admin, 'ouvrir', { lecteur, imprimante, order_id: 4 })).status, 400);
   assert.equal((await envoyer(admin, 'fermer', { lecteur, imprimante })).status, 400);
   const debut = await envoyer(admin, 'ouvrir', { lecteur, imprimante });

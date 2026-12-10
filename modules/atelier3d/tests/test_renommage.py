@@ -61,32 +61,32 @@ class Renommage(unittest.IsolatedAsyncioTestCase):
             plan = await suivi.preparer_renommage(SESSION, "Atelier du garage")
         with (self.catalogue("Atelier fictif", "Atelier du garage"),
               patch("lecteur.transmettre_renommage", new_callable=AsyncMock, return_value="acceptee") as envoi):
-            self.assertEqual(await suivi.renommer_imprimante(SESSION, plan["jeton"], "RENOMMER", journal), "acceptee")
+            self.assertEqual(await suivi.renommer_imprimante(SESSION, plan["jeton"], journal), "acceptee")
         envoi.assert_awaited_once_with({}, 12, "Atelier du garage")
         self.assertEqual([ligne["resultat"] for ligne in journal.lignes], ["en_cours", "acceptee"])
         # Le journal ne garde aucun nom.
         self.assertNotIn("Atelier", repr(journal.lignes))
         # Jeton à usage unique.
-        self.assertEqual(await suivi.renommer_imprimante(SESSION, plan["jeton"], "RENOMMER", journal), "rejetee")
+        self.assertEqual(await suivi.renommer_imprimante(SESSION, plan["jeton"], journal), "rejetee")
 
-    async def test_conflit_saisie_session_et_relecture_divergente(self):
+    async def test_conflit_jeton_session_et_relecture_divergente(self):
         suivi, journal = self.suivi(), Journal()
-        for nom_relu, saisie, session in (("Renommée ailleurs", "RENOMMER", SESSION),
-                                          ("Atelier fictif", "renommer", SESSION),
-                                          ("Atelier fictif", "RENOMMER", "c" * 64)):
-            with self.subTest(nom_relu=nom_relu, saisie=saisie), self.catalogue("Atelier fictif"):
+        for nom_relu, jeton, session in (("Renommée ailleurs", None, SESSION),
+                                         ("Atelier fictif", "f" * 32, SESSION),
+                                         ("Atelier fictif", None, "c" * 64)):
+            with self.subTest(nom_relu=nom_relu, jeton=jeton, session=session), self.catalogue("Atelier fictif"):
                 plan = await suivi.preparer_renommage(SESSION, "Atelier du garage")
             suivi.derniers_renommages = {}
             with (self.catalogue(nom_relu),
                   patch("lecteur.transmettre_renommage", new_callable=AsyncMock, return_value="acceptee") as envoi):
-                self.assertEqual(await suivi.renommer_imprimante(session, plan["jeton"], saisie, journal), "rejetee")
+                self.assertEqual(await suivi.renommer_imprimante(session, jeton or plan["jeton"], journal), "rejetee")
             envoi.assert_not_awaited()
         # Accusé Cloud, mais la relecture ne montre pas le nouveau nom : résultat incertain.
         with self.catalogue("Atelier fictif"):
             plan = await suivi.preparer_renommage(SESSION, "Atelier du garage")
         with (self.catalogue("Atelier fictif", "Atelier fictif"),
               patch("lecteur.transmettre_renommage", new_callable=AsyncMock, return_value="acceptee")):
-            self.assertEqual(await suivi.renommer_imprimante(SESSION, plan["jeton"], "RENOMMER", journal), "incertaine")
+            self.assertEqual(await suivi.renommer_imprimante(SESSION, plan["jeton"], journal), "incertaine")
 
     async def test_jeton_expire_et_imprimante_changee(self):
         suivi, journal = self.suivi(), Journal()
@@ -94,14 +94,14 @@ class Renommage(unittest.IsolatedAsyncioTestCase):
             plan = await suivi.preparer_renommage(SESSION, "Atelier du garage")
         suivi.selection = "d" * 32
         with patch("lecteur.transmettre_renommage", new_callable=AsyncMock) as envoi:
-            self.assertEqual(await suivi.renommer_imprimante(SESSION, plan["jeton"], "RENOMMER", journal), "rejetee")
+            self.assertEqual(await suivi.renommer_imprimante(SESSION, plan["jeton"], journal), "rejetee")
         envoi.assert_not_awaited()
         suivi = self.suivi()
         with self.catalogue("Atelier fictif"):
             plan = await suivi.preparer_renommage(SESSION, "Atelier du garage")
         suivi.tickets_renommage[plan["jeton"]] = (suivi.tickets_renommage[plan["jeton"]][0], time.monotonic() - 1,
                                                   *suivi.tickets_renommage[plan["jeton"]][2:])
-        self.assertEqual(await suivi.renommer_imprimante(SESSION, plan["jeton"], "RENOMMER", journal), "rejetee")
+        self.assertEqual(await suivi.renommer_imprimante(SESSION, plan["jeton"], journal), "rejetee")
 
     async def test_transmission_post_printer_info(self):
         corps = []

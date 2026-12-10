@@ -5,7 +5,7 @@ import { actionBarre, equiperBarreApp } from './barre-app.js';
 import { api } from './connexion.js';
 import { el } from './dom.js';
 import { formaterHeure } from './region.js';
-import { contenuFicheJeu, nombres, pageAccueil, pageFaits, pageJeux, vignette } from './app-console-vues.js';
+import { ajusterDerniers, contenuFicheJeu, nombres, pageAccueil, pageFaits, pageJeux, vignette } from './app-console-vues.js';
 import { creerOnglets, feuilleMachine, lignes, ligne, ouvrirFiche } from './vues-machine.js';
 
 export { anneau, nombres, quand } from './app-console-vues.js';
@@ -50,6 +50,7 @@ export function ouvrirConsole({ id, nom, classe, motFaits, motUnite = motFaits.t
   for (const href of ['/app/app-console.css', `/app/modules/${id}/${id}.css`]) {
     if (!document.querySelector(`link[href="${href}"]`)) document.head.append(el('link', { rel: 'stylesheet', href }));
   }
+  const feuilleConsole = document.querySelector('link[href="/app/app-console.css"]');
 
   let vue = 'chargement', modele = null, onglet = 'accueil', miseAJour = null, echec = false, generation = 0, minuteur;
   const etatJeux = { filtre: 'tous', page: 0, retrait: 0 };
@@ -147,6 +148,7 @@ export function ouvrirConsole({ id, nom, classe, motFaits, motUnite = motFaits.t
       etatJeux.retrait++;
       corps.replaceChildren(contenu());
     }
+    if (vue === 'ok' && onglet === 'accueil') ajusterDerniers(corps);
     corps.setAttribute('aria-busy', String(vue === 'chargement'));
     // Une page atteinte désactive « Page suivante » : le focus passe alors au numéro de la page affichée.
     if (dedans) (cle && corps.querySelector(`[data-cle="${CSS.escape(cle)}"]:not(:disabled)`) || corps.querySelector('[aria-current="page"]') || corps).focus({ preventScroll: true });
@@ -177,15 +179,17 @@ export function ouvrirConsole({ id, nom, classe, motFaits, motUnite = motFaits.t
     rendre();
   }
 
-  // La grille des jeux suit la taille de la fenêtre (rotation de l’iPad, plein écran, fenêtre redimensionnée).
+  // La grille des jeux et les derniers succès suivent la taille de la fenêtre (rotation de l’iPad, plein écran, fenêtre redimensionnée).
   let largeurVue = 0, hauteurVue = 0;
   const suivi = new ResizeObserver(() => {
     if (corps.clientWidth === largeurVue && corps.clientHeight === hauteurVue) return;
     largeurVue = corps.clientWidth; hauteurVue = corps.clientHeight;
     etatJeux.retrait = 0;
-    if (vue === 'ok' && onglet === 'jeux') rendre();
+    if (vue === 'ok' && (onglet === 'jeux' || onglet === 'accueil')) rendre();
   });
   suivi.observe(corps);
+  // À la toute première ouverture, la feuille de style peut arriver après le premier rendu : on mesure de nouveau.
+  if (!feuilleConsole.sheet) feuilleConsole.addEventListener('load', () => { if (dialogue.isConnected && vue === 'ok') rendre(); }, { once: true });
 
   document.body.append(dialogue);
   dialogue.addEventListener('close', () => { generation++; clearInterval(minuteur); suivi.disconnect(); rattachee?.arreter(); dialogue.remove(); }, { once: true });

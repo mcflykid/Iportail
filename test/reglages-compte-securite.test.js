@@ -59,9 +59,15 @@ test('Compte et sécurité tient sur un écran ; mot de passe et coffre ont leur
     const vers = await evaluer(`[...document.querySelectorAll('#reglages .ios-detail-contenu [data-destination]')].map((n) => n.dataset.destination)`);
     for (const id of ['motdepasse', 'sessions', 'coffre']) assert.ok(vers.includes(id), `lien vers ${id}`);
     const controle = await evaluer(TEXTES);
-    for (const nom of ['Mot de passe', 'Double authentification', 'Sessions ouvertes', 'Sauvegarde du coffre']) {
+    for (const nom of ['Mot de passe', 'Double authentification', 'Sauvegarde du coffre']) {
       assert.ok(controle.includes(nom), `Contrôle de sécurité : « ${nom} » (${controle.join(', ')})`);
     }
+    // Groupe Session (#593, #594) : Sessions actives d’abord, puis Durée de la session et Se déconnecter.
+    const session = await evaluer(`(() => { const g = [...document.querySelectorAll('#reglages .ios-detail-contenu .ios-groupe')]
+      .find((n) => n.querySelector('.ios-titre-groupe')?.textContent === 'Session');
+      return g ? [...g.querySelectorAll('.ios-liste > *')].map((n) => n.querySelector('.ios-titre')?.textContent ?? n.textContent.trim()) : null; })()`);
+    assert.deepEqual(session, ['Sessions actives', 'Durée de la session', 'Se déconnecter']);
+    assert.equal(await evaluer('document.querySelectorAll("#reglages .ios-detail-contenu [data-destination=sessions]").length'), 1, 'un seul accès aux sessions');
     assert.ok(await evaluer('!!document.querySelector("#reglages .ios-detail-contenu .compte-deconnexion")'), 'Se déconnecter reste sur la page');
 
     await evaluer(`document.querySelector('#reglages [data-destination="motdepasse"]').click()`);

@@ -17,6 +17,7 @@
   ["prive-appareil","freebox-appareils","freebox",[[2,2],[4,2],[4,4]]],
   ["prive-appareil","enedis-resume","enedis",[[2,2],[4,2],[4,4]]],
   ["prive-appareil","enedis-courbe","enedis",[[4,2],[4,4]]],
+  ["prive-appareil","enedis-heures","enedis",[[4,2],[4,4]]],
   ["prive-appareil","enedis-historique","enedis",[[4,2],[4,4]]],
   ["prive-appareil","enedis-cout","enedis",[[2,2],[4,2],[4,4]]],
   ["prive-appareil","enedis-hchp","enedis",[[4,2]]],

@@ -146,6 +146,92 @@ class Camera(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await camera.diagnostic(PROPRIETAIRE, LECTEUR))[0], "fermee")
         self.assertIsNotNone((await camera.diagnostic(PROPRIETAIRE, LECTEUR))[1])
 
+    # #892 : chaque étape de l’ouverture laisse au journal un code fixe et, au plus, une durée.
+    async def test_journal_trace_chaque_etape_sans_secret(self):
+        codes = []
+        camera = CameraAgora(Mock(), codes.append)
+        reponse = {"code": 1, "data": {**REPONSE["data"], "msgid": "msg-fictif-1"}}
+        rapport = lambda etat, msgid="msg-fictif-1": {"type": "video", "action": "startCapture",
+                                                      "state": etat, "msgid": msgid}
+        try:
+            self.assertEqual((await camera.ouvrir(PROPRIETAIRE, LECTEUR, AsyncMock(return_value=reponse)))[0], "ouverte")
+            camera.observer(rapport("joinSuccess", "autre-msg"))
+            camera.observer(rapport("pushStarted", "autre-msg"))
+            camera.observer(rapport("done"))
+            camera.observer(rapport("done"))
+            camera.observer(rapport("pushStarted"))
+        finally:
+            await camera.arreter()
+        noms = [code.split(":")[0] for code in codes]
+        self.assertEqual(noms, ["camera_demande_envoyee", "camera_session_recue", "camera_etape_autre_demande",
+                                "camera_etape_acquittee", "camera_etape_envoi_demarre", "camera_fermeture_confirmee"])
+        for code in codes:
+            self.assertRegex(code, r"^camera_[a-z_]+(:[0-9]{1,6})?$")
+        for code in codes:
+            for secret in ("msg-fictif", "autre-msg", "fixture", "cle-fictive", "video-fictive"):
+                self.assertNotIn(secret, code)
+
+    async def test_identifiant_d_imprimante_vide_ouvre_et_le_signale(self):
+        codes = []
+        camera = CameraAgora(Mock(), codes.append)
+        for appareil in ({}, {"shengwang_device": None}, {"shengwang_device": {}}):
+            codes.clear()
+            reponse = {"code": 1, "data": {"shengwang": SESSION, **appareil}}
+            try:
+                etat, session = await camera.ouvrir(PROPRIETAIRE, LECTEUR, AsyncMock(return_value=reponse))
+            finally:
+                await camera.arreter()
+                camera.arret_service = False
+                camera.departs.clear()
+                camera.derniere_ouverture = float("-inf")
+            self.assertEqual(etat, "ouverte")
+            self.assertIsNone(session["printer_uid"])
+            self.assertIn("camera_uid_imprimante_absent", codes)
+
+    async def test_imprimante_muette_signalee_apres_le_delai(self):
+        for etapes, muette in (((), True), (("initSuccess",), False)):
+            codes = []
+            camera = CameraAgora(Mock(), codes.append)
+            reponse = {"code": 1, "data": {**REPONSE["data"], "msgid": "msg-fictif-1"}}
+            with patch("camera_agora.DELAI_MUETTE", 0.02):
+                try:
+                    self.assertEqual((await camera.ouvrir(PROPRIETAIRE, LECTEUR, AsyncMock(return_value=reponse)))[0],
+                                     "ouverte")
+                    for etat in etapes:
+                        camera.observer({"type": "video", "action": "startCapture", "state": etat,
+                                         "msgid": "msg-fictif-1"})
+                    await asyncio.sleep(0.06)
+                    self.assertEqual("camera_imprimante_muette" in codes, muette)
+                    etat, diagnostic = await camera.diagnostic(PROPRIETAIRE, LECTEUR)
+                    self.assertEqual(etat, "ouverte")
+                    self.assertEqual({e["id"]: e["etat"] for e in diagnostic}["acquittee"], "attente")
+                finally:
+                    await camera.arreter()
+            self.assertIsNone(camera.guet)
+
+    async def test_delai_du_cloud_depasse_conclut_sans_attendre(self):
+        codes = []
+        camera = CameraAgora(Mock(), codes.append)
+        fermetures = []
+
+        async def envoyer(action):
+            if action == "ouvrir":
+                await asyncio.sleep(1)
+            fermetures.append(action)
+            return {"code": 1}
+
+        with patch("camera_agora.DELAI_CLOUD", 0.02):
+            debut = asyncio.get_running_loop().time()
+            etat, echec = await camera.ouvrir(PROPRIETAIRE, LECTEUR, envoyer)
+            self.assertLess(asyncio.get_running_loop().time() - debut, 0.5)
+        await camera.arreter()
+        self.assertEqual(etat, "indisponible")
+        self.assertEqual(echec, {"raison": "reponse_inattendue", "diagnostic": [{"id": "demande", "etat": "echec"}]})
+        # La vidéo a peut-être démarré malgré la réponse perdue : l’arrêt est envoyé par précaution.
+        self.assertEqual(fermetures, ["fermer"])
+        self.assertEqual([c.split(":")[0] for c in codes],
+                         ["camera_demande_envoyee", "camera_cloud_muet", "camera_fermeture_confirmee"])
+
     async def test_presence_ne_prolonge_pas_la_limite_maximale(self):
         camera = CameraAgora(Mock())
         fermeture = asyncio.Event()

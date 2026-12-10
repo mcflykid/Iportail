@@ -2,7 +2,7 @@
 // Convention des données : `undefined` = pas encore lu, `null` = lecture en échec.
 const paris = { timeZone: 'Europe/Paris' };
 const jourParis = new Intl.DateTimeFormat('fr-CA', { ...paris, year: 'numeric', month: '2-digit', day: '2-digit' });
-const dateCourte = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const dateCourte = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const kwh = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const JOUR = 86_400_000;
 

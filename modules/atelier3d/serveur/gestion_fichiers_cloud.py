@@ -125,13 +125,12 @@ class GestionFichiers:
         self.tickets[jeton] = (session, operation.expire, operation)
         return {"jeton": jeton, **plan}
 
-    def confirmer(self, session, compte, jeton, saisie):
+    def confirmer(self, session, compte, jeton):
         ticket = self.tickets.get(jeton) if reference_admise(jeton) else None
         if not ticket or ticket[0] != session:
             raise ValueError("Confirmation invalide")
         _, expire, operation = self.tickets.pop(jeton)
-        attendu = "SUPPRIMER" if operation.action == "supprimer" else None
-        if (expire <= time.monotonic() or operation.compte is not compte or saisie != attendu
+        if (expire <= time.monotonic() or operation.compte is not compte
                 or compte[1].derniere_page != operation.page):
             raise ValueError("Confirmation invalide")
         return operation

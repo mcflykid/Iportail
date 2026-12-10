@@ -74,7 +74,7 @@ try {
           }
           if (action === 'notifications/effacer/preparer') return route.fulfill({ json: { jeton: 'e'.repeat(32), nombre: corps.cles.length } });
           if (action === 'notifications/effacer') {
-            assert.deepEqual(corps, { jeton: 'e'.repeat(32), saisie: 'EFFACER' });
+            assert.deepEqual(corps, { jeton: 'e'.repeat(32) });
             if (ecritures.filter(([a]) => a === 'notifications/effacer').length === 1) {
               return route.fulfill({ json: { etat: 'occupee' } });
             }
@@ -133,20 +133,21 @@ try {
         await page.locator('#pastille').filter({ hasText: 'Notifications, 1 non lue' }).waitFor();
         assert.deepEqual(ecritures.at(-1), ['notifications/lire', { cles: [cle(1)] }]);
 
-        // Effacement : saisie exacte et réessai avec le même jeton si le lecteur est occupé.
+        // Effacement : bouton rouge sans mot à taper (#895), réessai avec le même jeton si le lecteur est occupé.
         await section.getByRole('checkbox', { name: /support-/ }).check();
         if (captures) await page.screenshot({ path: join(captures, `notifications-liste-${process.env.MOTEUR ?? 'chromium'}-${width}-${colorScheme}.png`) });
         await section.getByRole('button', { name: 'Effacer…', exact: true }).click();
         const dialogue = page.getByRole('dialog', { name: 'Effacer des notifications', exact: true });
         await dialogue.waitFor();
         await dialogue.getByText('1 notification sera effacée de votre compte Anycubic. Cette action est définitive.').waitFor();
-        const saisie = dialogue.getByLabel(/Saisissez « EFFACER »/);
-        const confirmer = dialogue.getByRole('button', { name: 'Effacer', exact: true });
-        assert.equal(await saisie.evaluate(n => n === document.activeElement), true, 'la saisie reçoit le focus');
-        assert.ok(await saisie.evaluate(n => n.offsetHeight) >= 44, 'champ de saisie de 44 px');
+        const confirmer = dialogue.getByRole('button', { name: 'Effacer les notifications', exact: true });
+        const annuler = dialogue.getByRole('button', { name: 'Annuler', exact: true });
+        assert.equal(await annuler.evaluate(n => n === document.activeElement), true, 'le focus va au choix sûr « Annuler »');
+        assert.equal(await dialogue.locator('input').count(), 0, 'aucun champ de saisie');
+        assert.equal(await confirmer.isEnabled(), true);
+        assert.notEqual(await confirmer.evaluate(n => getComputedStyle(n).color),
+          await annuler.evaluate(n => getComputedStyle(n).color), 'le bouton d’effacement est rouge');
         assert.equal(await dialogue.evaluate(n => n.scrollWidth <= n.clientWidth), true, 'dialogue sans débordement');
-        await saisie.fill('effacer');
-        assert.equal(await confirmer.isDisabled(), true, 'saisie exacte exigée');
         const boutons = await dialogue.locator('button:visible').evaluateAll(l => l.map(n => n.offsetHeight));
         assert.ok(boutons.every(h => h >= 44), `boutons de 44 px : ${boutons}`);
         if (captures) await page.screenshot({ path: join(captures, `notifications-${process.env.MOTEUR ?? 'chromium'}-${width}-${colorScheme}.png`) });
@@ -155,10 +156,8 @@ try {
         await dialogue.waitFor({ state: 'hidden' });
         await section.getByRole('button', { name: 'Effacer…', exact: true }).click();
         await dialogue.waitFor();
-        await saisie.fill('EFFACER');
         await confirmer.click();
         await dialogue.getByText('Une autre opération est en cours. Réessayez dans quelques secondes.').waitFor();
-        assert.equal(await saisie.inputValue(), 'EFFACER', 'la saisie survit à la réponse occupée');
         assert.equal(await confirmer.isEnabled(), true, 'réessai possible avec le même jeton');
         await confirmer.click();
         await section.getByText('Notifications effacées et confirmées par Anycubic.', { exact: true }).waitFor();

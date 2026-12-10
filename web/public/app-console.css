@@ -16,6 +16,10 @@
 .cs-duo > div { display: grid; gap: 12px; min-inline-size: 0; align-content: start; }
 .cs-accueil { min-block-size: 100%; align-items: stretch; }
 .cs-accueil .cs-gauche { grid-template-rows: minmax(230px, 1fr); grid-auto-rows: auto; }
+/* En deux colonnes, « Derniers succès » prend toute la hauteur restante, une ligne par succès. La hauteur minimale garde
+   le titre et une ligne dans une fenêtre très basse ; les lignes en trop sont retirées après le rendu (ajusterDerniers). */
+.cs-accueil > .cs-droite { display: flex; flex-direction: column; }
+.cs-droite > .cs-derniers { flex: 1 1 0; display: flex; flex-direction: column; min-block-size: calc(82px + 44px / var(--zoom-page, 1)); overflow: hidden; }
 
 /* Affiche du jeu en cours (ou du dernier jeu) : jaquette assombrie, texte blanc toujours lisible. */
 .cs-affiche { position: relative; isolation: isolate; overflow: hidden; display: grid; align-content: end; justify-items: start; gap: 4px; min-block-size: 230px; padding: 20px; border: 0; border-radius: var(--rayon-widget); text-align: start; background: linear-gradient(150deg, var(--cs-a), var(--cs-b)); }
@@ -66,6 +70,9 @@
 .cs-fait > span:last-child { display: grid; min-inline-size: 0; }
 .cs-fait strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .console-fenetre .cs-fait small b { color: var(--accent); }
+.cs-accueil .cs-faits { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.cs-accueil .cs-fait > span:last-child { grid-template-columns: minmax(0, 1fr); }
+.cs-accueil .cs-fait small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Onglet Jeux : filtre, grille et pages. Le nombre de colonnes vient de la mesure de la fenêtre. */
 .cs-page-jeux { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; min-block-size: 100%; }
@@ -137,13 +144,16 @@
   @container machine (max-width: 900px) and (min-width: 641px) {
     .cs-accueil { grid-template-columns: minmax(0, 1fr); min-block-size: 0; }
     .cs-accueil .cs-gauche { grid-template-rows: none; }
+    .cs-accueil > .cs-droite { display: grid; }
+    .cs-droite > .cs-derniers { display: grid; min-block-size: 0; }
+    .cs-accueil .cs-faits { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
     .cs-tuiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .cs-tuiles > :nth-child(n+5) { display: none; }
   }
 }
 @media (max-height: 999px) {
   @container machine (max-width: 900px) and (min-width: 641px) {
-    .cs-accueil .cs-faits { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .cs-accueil .cs-faits { gap: 0; }
     .cs-accueil .cs-gauche { grid-template-rows: minmax(160px, 1fr); }
     .cs-accueil .cs-affiche { min-block-size: 160px; }
   }
@@ -157,6 +167,8 @@
   .cs-accueil .cs-gauche { grid-template-rows: none; }
   .cs-affiche strong { font-size: calc(24px * var(--echelle-titres, .92)); }
   .cs-accueil .cs-collection { display: none; }
+  .cs-accueil > .cs-droite { display: grid; }
+  .cs-droite > .cs-derniers { display: grid; min-block-size: 0; }
   .cs-tuiles { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; padding-block-end: 2px; }
   .cs-tuiles > .cs-tuile { flex: 0 0 96px; scroll-snap-align: start; }
   .cs-page-faits .cs-faits, .cs-par-jeu ul { grid-template-columns: minmax(0, 1fr); }

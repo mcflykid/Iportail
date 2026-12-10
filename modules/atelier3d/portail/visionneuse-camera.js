@@ -1,6 +1,7 @@
 import { el } from '/app/dom.js';
 import { api, lireCsrf } from '/app/connexion.js';
 import { ouvrirLecteurCamera } from '/app/lecteur-camera.js';
+import { expliquerEtapes } from './etapes-camera.js';
 
 const SOURCE = '/admin/api/prive/atelier3d/camera/visionneuse';
 const TEXTES = {
@@ -17,6 +18,10 @@ const TEXTES = {
   occupee: 'Une caméra est déjà ouverte ou vient de se fermer.',
   journal_indisponible: 'Journal indisponible. La caméra n’a pas été ouverte.',
   injoignable: 'Caméra injoignable.',
+  // Explications tirées des étapes relevées côté imprimante (#892), à la place du constat générique.
+  imprimante_muette: 'L’imprimante n’a pas répondu à la demande de vidéo. Vérifiez qu’elle est allumée et connectée à Internet, puis réessayez.',
+  imprimante_en_echec: 'L’imprimante n’a pas pu démarrer sa caméra. Réessayez ; si cela continue, redémarrez l’imprimante.',
+  flux_bloque: 'L’imprimante envoie la vidéo, mais elle n’arrive pas jusqu’ici. Le réseau bloque peut-être le service vidéo.',
 };
 // Délai borné entre la demande et la première image : au-delà, le lecteur le dit au lieu de rester sur « Connexion… » (#875).
 const DELAI_DIRECT = 25_000;
@@ -38,6 +43,8 @@ const ETAPES = {
 const ETATS_ETAPE = { ok: 'fait', echec: 'échec', attente: 'non reçu' };
 // Ces raisons ne se règlent pas en réessayant aussitôt.
 const SANS_REESSAI = ['transport_non_pris_en_charge'];
+// Échecs du direct, après une session obtenue, que les étapes de l’imprimante peuvent expliquer.
+const DIAGNOSTIQUES = ['sans_image', 'interrompue', 'injoignable', 'ouverture_impossible'];
 
 function chargerStyle(fichier, marque) {
   if (document.querySelector(`link[${marque}]`)) return;
@@ -102,7 +109,11 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
 
   async function diagnostiquer(lecture) {
     const r = await api('prive/atelier3d/camera/diagnostic', { method: 'POST', corps: { lecteur: lecture.id } }).catch(() => null);
-    if (courante === lecture) afficherEtapes(r?.ok ? r.donnees?.diagnostic : null);
+    if (courante !== lecture) return;
+    const etapes = r?.ok ? r.donnees?.diagnostic : null;
+    afficherEtapes(etapes);
+    const explication = expliquerEtapes(etapes);
+    if (explication) statut.textContent = TEXTES[explication];
   }
 
   async function maintenir(lecteur) {
@@ -151,7 +162,7 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
     if (ECHECS_JOURNAL.includes(etat)) {
       void api('prive/atelier3d/camera/echec', { method: 'POST', corps: { lecteur: lecture.id, raison: etat } }).catch(() => {});
     }
-    const diagnostiquee = lecture.demandee && !etapes && ['sans_image', 'interrompue'].includes(etat);
+    const diagnostiquee = lecture.demandee && lecture.session && !etapes && DIAGNOSTIQUES.includes(etat);
     couper(lecture);
     statut.textContent = TEXTES[etat];
     reessayer.hidden = !autorise(lecture.imprimante) || SANS_REESSAI.includes(etat);
@@ -177,7 +188,7 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
     const cadre = el('iframe', { title: 'Caméra de la Kobra S1',
       src: SOURCE, referrerpolicy: 'no-referrer', allow: 'autoplay', sandbox: 'allow-scripts allow-same-origin' });
     const lecture = courante = { imprimante, id: crypto.randomUUID().replaceAll('-', ''), cadre,
-      prete: false, demandee: false, attente: null, presence: null };
+      prete: false, demandee: false, session: false, attente: null, presence: null };
     statut.textContent = 'Connexion à la caméra…';
     diagnostic.hidden = true;
     lecture.attente = setTimeout(() => {
@@ -207,6 +218,7 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
         }
         return;
       }
+      lecture.session = true;
       lecture.cadre.contentWindow.postMessage({ type: 'atelier3d-camera-ouvrir', session: reponse.session }, location.origin);
       lecture.presence = setInterval(async () => {
         if (courante !== lecture || !lecture.cadre.isConnected) return;

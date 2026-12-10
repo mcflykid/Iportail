@@ -394,12 +394,15 @@ try {
           assert.equal(await boite.getByText('Caméra en direct', { exact: true }).count(), 0);
           appels.length = 0;
           await reprendreDirect();
-          await boite.getByText('Connectée, mais aucune image reçue.', { exact: true }).waitFor();
-          // Étapes de démarrage relevées côté imprimante, rendues en texte seul.
+          // Étapes de démarrage relevées côté imprimante, rendues en texte seul ; elles remplacent le constat générique
+          // (« aucune image reçue ») par une explication simple (#892).
           const etapes = boite.getByRole('list', { name: 'Étapes de démarrage de la caméra' });
           await etapes.getByText('Vidéo initialisée par l’imprimante : fait', { exact: true }).waitFor();
           await etapes.getByText('Canal vidéo rejoint : non reçu', { exact: true }).waitFor();
           await etapes.getByText('L’imprimante n’a pas pu préparer la vidéo : échec', { exact: true }).waitFor();
+          await boite.getByText('L’imprimante n’a pas pu démarrer sa caméra. Réessayez ; si cela continue, redémarrez l’imprimante.',
+            { exact: true }).waitFor();
+          assert.equal(await boite.getByText('Connectée, mais aucune image reçue.', { exact: true }).count(), 0);
           assert.equal(await etapes.evaluate(n => n.scrollWidth <= n.clientWidth), true);
           assert.equal(await boite.locator('iframe').count(), 0);
           assert.equal(await boite.getByText('Caméra en direct', { exact: true }).count(), 0);

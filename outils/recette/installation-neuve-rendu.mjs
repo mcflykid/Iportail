@@ -90,14 +90,24 @@ async function recette(navigateur, viewport, hasTouch, colorScheme) {
     etape = 'assistant et compte';
     await page.waitForURL('**/admin/');
     await verifierLargeur(page);
-    await page.getByLabel('Code d’installation', { exact: true }).fill(code);
+    // Parcours débutant (#646) : étape annoncée, commande du journal visible, repli dépliable au clavier sans débordement.
+    await page.getByText('Étape 1 sur 3', { exact: true }).waitFor();
+    await page.getByText('docker compose logs portail', { exact: true }).waitFor();
+    const repli = page.getByText('Pas de code dans le journal ?', { exact: true });
+    await repli.focus();
+    await page.keyboard.press('Enter');
+    await page.getByText(/^docker compose exec -u 1000 portail cat/).waitFor();
+    await verifierLargeur(page);
+    // Saisie tolérante : minuscules et sans tiret.
+    await page.getByLabel('Code d’installation', { exact: true }).fill(code.replace('-', '').toLowerCase());
     await page.getByLabel(/Nom d’utilisateur/).fill(utilisateur);
     await page.getByLabel(/Nouveau mot de passe/).fill(motDePasse);
     await page.getByLabel('Confirmer le mot de passe', { exact: true }).fill(motDePasse);
-    await page.getByRole('button', { name: 'Continuer', exact: true })[action]();
+    await page.getByRole('button', { name: 'Créer le compte', exact: true })[action]();
     etape = 'double authentification';
     const champ = page.getByLabel('Code à 6 chiffres', { exact: true });
     await champ.waitFor();
+    await page.getByText('Étape 2 sur 3', { exact: true }).waitFor();
     assert.ok(await champ.evaluate(el => el === document.activeElement));
     const cle = (await page.locator('.cle').textContent()).replace(/\s/g, '');
     await champ.fill(totpCode(cle, Math.floor(Date.now() / 30_000)));
@@ -105,6 +115,7 @@ async function recette(navigateur, viewport, hasTouch, colorScheme) {
     const secours = page.locator('.secours li');
     await secours.first().waitFor();
     assert.equal(await secours.count(), 8);
+    await page.getByText('Étape 3 sur 3', { exact: true }).waitFor();
     const codeSecours = await secours.first().textContent();
     assert.ok(journaux.every(message => [cle, codeSecours, motDePasse].every(secret => !message.includes(secret))));
     // Seul le code d’installation, temporaire, est écrit dans le journal (#646), et sur sa seule ligne dédiée.
@@ -124,7 +135,8 @@ async function recette(navigateur, viewport, hasTouch, colorScheme) {
     await connexion.getByLabel('Mot de passe', { exact: true }).fill(motDePasse);
     await connexion.getByLabel('Code à 6 chiffres ou de secours').fill(codeSecours);
     await connexion.getByRole('button', { name: 'Se connecter', exact: true })[action]();
-    await page.getByText(utilisateur, { exact: true }).waitFor();
+    // L’accueil n’affiche plus le nom du compte : la fermeture de la fenêtre, puis l’API privée en 200, prouvent la session.
+    await connexion.waitFor({ state: 'hidden' });
     etape = 'administration';
     assert.equal((await page.request.get(origine + '/admin/api/prive/modules')).status(), 200);
     // Sans le mode avancé, cette route renvoie vers l’interface courante du portail.

@@ -1,6 +1,6 @@
 # Guide pas à pas pour débutants
 
-Ce guide explique, sans connaissance de Docker, les quatre réglages qu’Iportail ne peut pas faire à votre place parce qu’ils se font sur le serveur : mesurer l’espace d’un disque, donner l’adresse d’un service, utiliser HomeKit et mettre à jour le fichier `compose.yaml`. Tous les exemples sont fictifs : remplacez les noms et les chemins par les vôtres.
+Ce guide explique, sans connaissance de Docker, les réglages qu’Iportail ne peut pas faire à votre place parce qu’ils se font sur le serveur : mesurer l’espace d’un disque, lire la santé SMART des disques, lire Docker, donner l’adresse d’un service, utiliser HomeKit et mettre à jour le fichier `compose.yaml`. Tous les exemples sont fictifs : remplacez les noms et les chemins par les vôtres.
 
 **Mots utiles.**
 
@@ -45,6 +45,57 @@ La première commande vérifie le fichier (aucun message veut dire qu’il est c
 **Ce que vous devez voir.** Après quelques secondes, la carte **Stockage** de l’app Serveur montre le volume avec son occupation en pourcentage.
 
 **Si rien n’apparaît.** Vérifiez que le dossier existe sur le serveur, que la ligne se termine par `:ro` et que le nom à droite est bien `systeme`, `data` ou `home`. L’option « mesures de l’hôte » (`IPORTAIL_MESURES_HOTE=1`) doit aussi être active : voir [Lire les mesures de l’hôte Linux](installation.md#lire-les-mesures-de-lhôte-linux).
+
+## Lire la santé SMART des disques
+
+**Ce qu’on voit sans ce réglage.** Dans l’app Serveur, rubrique **Stockage**, la fiche d’un disque dit « Santé SMART non activée ».
+
+**Pourquoi.** SMART est le carnet de santé que chaque disque tient sur lui-même (température, secteurs abîmés, usure). Pour le lire, Iportail doit avoir le droit de regarder ce disque, en lecture seule. C’est une option : rien n’est lu tant que vous ne l’avez pas demandé.
+
+**Étapes.**
+
+1. Sur le serveur, listez vos disques :
+
+   ```sh
+   ls /dev/sd* /dev/nvme*
+   ```
+
+   Gardez les noms entiers (`/dev/sda`, `/dev/nvme0n1`), pas ceux qui finissent par un chiffre de partition (`/dev/sda1`).
+2. Dans `.env`, ajoutez la ligne `IPORTAIL_SMART=1`.
+3. Dans `compose.smart.yaml` (joint à chaque release), retirez le `#` devant `devices:` et ajoutez une ligne par disque. Exemple fictif :
+
+   ```yaml
+       devices:
+         - /dev/sda:/dev/sda:r
+   ```
+
+   Gardez le même nom des deux côtés et le `:r` final (lecture seule). Ajoutez `:compose.smart.yaml` à la fin de la ligne `COMPOSE_FILE` de `.env`, comme pour les volumes.
+4. Appliquez avec `docker compose config --quiet`, puis `docker compose up -d`.
+
+**Ce que vous devez voir.** Environ 20 secondes après le démarrage, la fiche du disque affiche « Santé SMART : En bon état » avec sa température. Le journal contient `smart_active`.
+
+**Si rien n’apparaît.** Un boîtier USB qui ne transmet pas SMART donne « SMART illisible » : c’est une limite du boîtier. Les disques d’un Synology se lisent dans l’app Synology, pas par cette option. Les détails techniques sont dans [Lire la santé SMART des disques](installation.md#lire-la-santé-smart-des-disques).
+
+## Lire Docker (conteneurs)
+
+**Ce qu’on voit sans ce réglage.** Un widget de conteneurs affiche « Lecture de Docker non configurée » ou « Docker indisponible ».
+
+**Pourquoi.** Pour dire quels conteneurs tournent, Iportail doit parler à Docker. Le `compose.yaml` publié le prévoit déjà, en lecture seule : Iportail peut lister et mesurer, jamais démarrer, arrêter ni créer un conteneur. Le message apparaît donc surtout si vous avez retiré ces lignes ou si Docker est installé autrement (Docker sans root, par exemple).
+
+**Étapes.**
+
+1. Vérifiez que le conteneur est en bonne santé :
+
+   ```sh
+   docker compose ps
+   ```
+
+2. Dans `compose.yaml`, service `portail`, retrouvez le montage de la socket de Docker (`/var/run/docker.sock`, monté en lecture seule sous `/iportail-moteur`). Si votre Docker place la socket ailleurs, corrigez la partie gauche (`source`) seulement.
+3. Après chaque changement, appliquez avec `docker compose up -d`.
+
+**Ce que vous devez voir.** Dans le journal (`docker compose logs portail`), la ligne `docker_lecture_active` ; les widgets de conteneurs se remplissent.
+
+**Si vous ne voulez pas de cette lecture.** Retirez ces lignes : le portail fonctionne, et les widgets de conteneurs gardent le message. Les détails de sécurité sont dans [Lecture de Docker](installation.md#lecture-de-docker).
 
 ## Donner l’adresse d’un service
 

@@ -43,6 +43,12 @@ export const AIDE_VOLUMES = Object.freeze({
   guide: 'https://github.com/mcflykid/Iportail/blob/main/docs/debutant.md#mesurer-lespace-dun-volume',
 });
 
+// Aide courte de la santé SMART non activée (texte seulement : le rendu est dans serveur-aide-volumes.js).
+export const AIDE_SMART = Object.freeze({
+  texte: 'Santé SMART non activée. Pour la lire, ajoutez IPORTAIL_SMART=1 dans .env, puis vos disques en lecture seule (:r) dans compose.smart.yaml, et relancez avec « docker compose up -d ».',
+  guide: 'https://github.com/mcflykid/Iportail/blob/main/docs/debutant.md#lire-la-santé-smart-des-disques',
+});
+
 function mesure(liste, libelle) {
   const m = (Array.isArray(liste) ? liste : []).find((x) => x?.libelle === libelle);
   return m ? { valeur: m.valeur ?? null, unite: m.unite ?? null, etat: tonValide(m.etat) } : null;

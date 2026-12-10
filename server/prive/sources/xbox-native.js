@@ -284,7 +284,7 @@ export function creerXboxNatif(env, coffre, appeler = fetch, horloge = Date.now,
   async function lireJeu(cle) {
     if (typeof cle !== 'string' || !TITRE_XBOX.test(cle) || !catalogue.has(cle) || !XUID.test(compteCourant ?? '')) return null;
     const xuid = compteCourant;
-    return fiches(cle, async () => {
+    return fiches(xuid + '/' + cle, async () => {   // une fiche par compte : pas de mélange après un changement de compte
       const r = await requete('fiche', 'https://achievements.xboxlive.com/users/xuid(' + xuid + ')/achievements?titleId=' + cle + '&maxItems=150', '2');
       const texte = (valeur) => texteAppareil(valeur, [xuid, client_id, jetonConfigure, refresh_token, ...(session?.sensibles ?? [])]);
       const elements = listeConsole(r?.achievements).slice(0, 150).flatMap((item) => {

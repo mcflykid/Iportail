@@ -18,7 +18,9 @@ export function creerReceptionAgora({ sdk, image, etat }) {
     try {
       sdk.setLogLevel(4);
       sdk.disableLogUpload();
-      const client = sdk.createClient({ mode: 'live', codec: 'h264', role: 'audience' });
+      // Rôle « host » comme l’app Anycubic et le client amont (#892) : en mode « live », un spectateur est invisible
+      // des autres membres et l’imprimante n’envoie pas sa vidéo. Aucune piste locale n’est créée ni publiée.
+      const client = sdk.createClient({ mode: 'live', codec: 'h264', role: 'host' });
       courante = session = { client, abonnement: null };
       const estCourante = () => courante === session;
       async function terminer(resultat) {

@@ -211,7 +211,7 @@ Un seul code est valide à la fois, pendant 15 minutes. Après expiration, la pr
 
 #### Saisir le code et activer la double authentification
 
-1. Recopiez le code temporaire, choisissez un nom d’utilisateur, puis saisissez et confirmez un mot de passe de 12 caractères ou plus.
+1. Recopiez le code temporaire (minuscules, espaces et tiret sont acceptés), choisissez un nom d’utilisateur, puis saisissez et confirmez un mot de passe de 12 caractères ou plus.
 2. Ajoutez la clé fournie par l’assistant à votre application d’authentification, puis saisissez le code à six chiffres. Conservez les codes de secours en lieu sûr. Chaque code de secours est utilisable une fois.
 3. Retournez à l’accueil, ouvrez Réglages, choisissez la carte Visiteur et connectez-vous. Configurez les intégrations nécessaires dans Réglages. Le portail fonctionne sur une machine dépourvue de NAS, de domotique et de lecteurs multimédias.
 

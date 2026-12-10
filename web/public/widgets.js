@@ -2066,7 +2066,7 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
   const image = el('img', { classe: 'camera-apercu', alt: '', draggable: 'false' });
   const titre = w.label || 'Caméra';
   const etat = hauteur >= 4 ? el('p', { classe: 'camera-etat', role: 'status', texte: 'Aperçu en cours de chargement' }) : null;
-  const voile = texteVoile ?? (largeur === 2 ? 'Aperçu flouté' : 'Aperçu masqué · ouvrir le direct');
+  const voile = texteVoile ?? 'Aperçu flouté · ouvrir le direct';
   const texte = el('small', { texte: voile });
   const noeud = carte('prive-carte camera' + (largeur === 2 ? ' camera-petit' : etat ? ' camera-grand' : ''),
     el('header', {}, el('h3', {}, iconeMono('camera'), el('span', { texte: titre, title: titre }))),

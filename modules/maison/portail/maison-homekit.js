@@ -9,6 +9,11 @@ const ALERTES = {
   'adresse-absente': 'Le réseau réservé à Apple Maison est introuvable dans le conteneur. Vérifiez HOMEKIT_ADRESSE et le réseau macvlan.',
   'route-homekit': 'Le réseau réservé à Apple Maison sert de route par défaut : le portail risque de ne plus joindre le NAS. Vérifiez la configuration réseau.',
 };
+const GUIDE_HOMEKIT = 'https://github.com/mcflykid/Iportail/blob/main/docs/debutant.md#utiliser-homekit-avec-un-service-sur-le-même-serveur';
+const GUIDE_CAMERAS = 'https://github.com/mcflykid/Iportail/blob/main/docs/apple-maison.md#ce-quil-faut';
+// Lien natif vers le guide pas à pas (nouvel onglet) sous un message qui demande une action sur le serveur.
+const lienGuide = (href, libelle) => el('a', { classe: 'maison-homekit-guide', href, target: '_blank', rel: 'noopener noreferrer',
+  texte: 'Voir le guide pas à pas', 'aria-label': libelle + ' (nouvel onglet)' });
 const ESPACE = 4; // marge blanche réglementaire autour du code QR, en modules
 
 export const lireHomekit = () => api('prive/maison/homekit');
@@ -178,9 +183,11 @@ export function ouvrirFeuilleHomekit(feuilles, { etat, retour = document.activeE
   for (const camera of liste) vues.set(camera.id, vueCamera(camera, appliquer));
   const contenu = el('div', { classe: 'maison-feuille-corps' },
     el('p', { classe: 'maison-feuille-note', texte: 'L’image et le son des caméras choisies apparaissent dans l’app Maison de vos appareils Apple, sur le réseau de la maison.' }),
-    ...(ALERTES[etat.alerteReseau] ? [el('p', { classe: 'maison-feuille-note maison-homekit-alerte', texte: ALERTES[etat.alerteReseau] })] : []),
+    ...(ALERTES[etat.alerteReseau] ? [el('p', { classe: 'maison-feuille-note maison-homekit-alerte', texte: ALERTES[etat.alerteReseau] }),
+      lienGuide(GUIDE_HOMEKIT, 'Voir le guide pas à pas du réseau d’Apple Maison')] : []),
     ...(liste.length ? [...vues.values()].map((v) => v.noeud)
-      : [el('p', { classe: 'maison-feuille-note', texte: 'Aucune caméra RTSP n’est configurée.' })]));
+      : [el('p', { classe: 'maison-feuille-note', texte: 'Aucune caméra RTSP n’est configurée : déclarez-en une avec CAMERA_<NOM>_RTSP (coffre ou environnement), puis relancez Iportail.' }),
+        lienGuide(GUIDE_CAMERAS, 'Voir le guide pas à pas pour ajouter une caméra')]));
   const feuille = el('dialog', { classe: 'maison-feuille maison-homekit', 'aria-labelledby': titre.id }, barre, contenu);
   feuille.addEventListener('close', () => {
     for (const vue of vues.values()) vue.detruire();

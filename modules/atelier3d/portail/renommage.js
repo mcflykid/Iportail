@@ -1,10 +1,10 @@
 // Renommage de l’imprimante dans le compte Anycubic (#225). Le lecteur relit le catalogue à la préparation
 // et à la confirmation : un nom changé entre-temps ailleurs fait échouer l’envoi plutôt que de l’écraser.
+// La confirmation est un bouton rouge explicite, sans mot à taper (#895).
 import { api } from '/app/connexion.js';
 import { el } from '/app/dom.js';
 
 const CHEMIN = 'prive/atelier3d/imprimante/renommer';
-const SAISIE = 'RENOMMER';
 const LONGUEUR_NOM = 64;
 
 const RESULTATS = {
@@ -34,13 +34,11 @@ export function creerRenommage(lireCible, autorise, apresEnvoi) {
     el('label', { for: champ.id, texte: 'Nouveau nom' }), champ, verifier);
   const ancien = el('dd', {});
   const nouveau = el('dd', {});
-  const saisie = el('input', { type: 'text', id: 'atelier3d-renommage-saisie', autocomplete: 'off', spellcheck: 'false' });
-  const renommer = el('button', { type: 'button', texte: 'Renommer', disabled: true });
+  const renommer = el('button', { type: 'button', classe: 'atelier3d-destructif', texte: 'Renommer', disabled: true });
   const modifier = el('button', { type: 'button', texte: 'Modifier le nom' });
   const etape = el('div', { hidden: true },
     el('dl', {}, el('div', { classe: 'atelier3d-mesure' }, el('dt', { texte: 'Nom actuel' }), ancien),
       el('div', { classe: 'atelier3d-mesure' }, el('dt', { texte: 'Nouveau nom' }), nouveau)),
-    el('label', { for: saisie.id, texte: 'Saisissez « ' + SAISIE + ' » pour confirmer.' }), saisie,
     el('div', { classe: 'atelier3d-actions' }, modifier, renommer));
   const statut = el('p', { role: 'status' });
   const dialogue = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-consigne atelier3d-renommage',
@@ -56,7 +54,6 @@ export function creerRenommage(lireCible, autorise, apresEnvoi) {
     jeton = null;
     etape.hidden = true;
     formulaire.hidden = false;
-    saisie.value = '';
     renommer.disabled = true;
     verifier.disabled = !nomPropose(champ.value);
   }
@@ -86,16 +83,18 @@ export function creerRenommage(lireCible, autorise, apresEnvoi) {
     nouveau.textContent = String(r.donnees.nom ?? '');
     formulaire.hidden = true;
     etape.hidden = false;
-    saisie.focus();
+    renommer.disabled = false;
+    // Action définitive : le focus va au choix sûr, comme le bouton Annuler d’une alerte iOS.
+    modifier.focus();
   });
 
   renommer.addEventListener('click', async () => {
-    if (!jeton || envoi || saisie.value !== SAISIE || !active(generation)) return;
+    if (!jeton || envoi || !active(generation)) return;
     const tour = generation;
     envoi = true;
     renommer.disabled = modifier.disabled = true;
     statut.textContent = 'Envoi de la demande…';
-    const r = await api(CHEMIN, { method: 'POST', corps: { jeton, saisie: SAISIE } });
+    const r = await api(CHEMIN, { method: 'POST', corps: { jeton } });
     envoi = false;
     modifier.disabled = false;
     jeton = null;
@@ -109,7 +108,6 @@ export function creerRenommage(lireCible, autorise, apresEnvoi) {
   });
 
   champ.addEventListener('input', () => { verifier.disabled = !nomPropose(champ.value); });
-  saisie.addEventListener('input', () => { renommer.disabled = !jeton || saisie.value !== SAISIE; });
   modifier.addEventListener('click', () => { revenir(); champ.focus(); });
   terminer.addEventListener('click', fermer);
   // Fermer rend caduque toute réponse en vol et oublie le jeton.

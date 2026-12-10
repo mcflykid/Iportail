@@ -59,3 +59,30 @@ test('chaque code du bilan de réception MQTT a son message au journal (#807)', 
     assert.match(traces[0], new RegExp('\\(' + code + '\\)$'));
   }
 });
+
+// #892 : l’ouverture de la caméra laisse une trace par étape, avec sa durée et rien d’autre.
+test('chaque code de caméra du lecteur a son message et sa durée, sans texte libre', async () => {
+  const source = await readFile(new URL('../serveur/camera_agora.py', import.meta.url), 'utf8');
+  const codes = [...new Set(source.match(/"camera_[a-z_]+/g).map(c => c.slice(1)))]
+    .flatMap(c => c === 'camera_etape_' ? ['acquittee', 'initialisee', 'canal_rejoint', 'envoi_demarre', 'envoi_arrete',
+      'initialisation_echouee', 'capture_echouee'].map(e => c + e) : [c]);
+  assert.ok(codes.length >= 15);
+  for (const code of codes) {
+    const traces = [];
+    creerJournalAtelier(message => traces.push(message)).lire(new PassThrough()).end('atelier:' + code + ':2500\n');
+    assert.equal(traces.length, 1, code);
+    assert.match(traces[0], new RegExp('\\(2\\.5 s après la demande\\) \\(' + code + '\\)$'));
+  }
+  const traces = [];
+  let maintenant = 0;
+  const journal = creerJournalAtelier(message => traces.push(message), { horloge: () => maintenant });
+  const enfant = journal.lire(new PassThrough());
+  enfant.write('atelier:camera_session_recue:jeton-fictif\natelier:camera_session_recue:1234567\n'
+    + 'atelier:camera_session_recue:12:34\natelier:mqtt_connecte:12\natelier:camera_cloud_muet\natelier:camera_cloud_muet\n');
+  assert.deepEqual(traces, ['[atelier3d] [AVERTISSEMENT] Caméra : aucune réponse du Cloud à la demande d’ouverture dans le délai. (camera_cloud_muet)']);
+  // Une nouvelle tentative, 10 s plus tard au plus tôt, est de nouveau tracée.
+  maintenant = 10_000;
+  enfant.end('atelier:camera_cloud_muet\n');
+  assert.equal(traces.length, 2);
+  assert.doesNotMatch(traces.join('\n'), /jeton-fictif|1234567/);
+});

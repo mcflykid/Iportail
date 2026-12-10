@@ -12,6 +12,13 @@ const MOTIFS_SENSIBLES = [
   [/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b/g, '[adresse]'],
   // IPv6 (avec « :: » ou au moins trois deux-points) et adresses matérielles ; une heure « 12:30:45 » reste lisible.
   [/(?<![\w:])[0-9a-f:]*:[0-9a-f:]*(?![\w:])/gi, (t) => isIP(t) === 6 || /^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(t) ? '[adresse]' : t],
+  // Noms d'hôte (#647) : la cible d'une erreur réseau, puis tout nom à suffixe de réseau local ou de domaine courant.
+  // Un nom de fichier (« camera.test.js ») n'est jamais pris pour un hôte.
+  [/\b(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH)\s+[^\s,;'"]+/g, '$1 [hôte]'],
+  [/\b(?:[a-z0-9-]+\.)+(?:local|lan|home|internal|localdomain|test|exemple|example|invalid|fr|com|net|org|io|dev|app|cloud|eu|info)(?![\w-]|\.\w)(?::\d{1,5})?\.?/gi, '[hôte]'],
+  // Noms d'hôte, d'appareil et de compte donnés en « clé=valeur » ou « clé : valeur ».
+  [/\b(host|hostname|hote|serveur|server|broker|user|username|utilisateur|login|sn|serial|serie|nom|name|imprimante|printer|device|appareil)\s*[:=]\s*([^\s,;]+)/gi,
+    (_, nom) => nom + '=[masqué]'],
   [/\b(?:bearer|basic)\s+\S+/gi, '[jeton]'],
   // Une valeur au format d'un code d'erreur Node (ECONNRESET…) reste lisible : utile au diagnostic et sans risque.
   [/\b([a-z_]*(?:token|secret|password|passwd|pass|mdp|jeton|cle|key|cookie|code|webhook)[a-z_]*)\s*[:=]\s*([^\s,;]+)/gi,

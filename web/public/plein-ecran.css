@@ -1,0 +1,29 @@
+/* Portail installé sur l'écran d'accueil (app web plein écran). La feuille est liée avec media="(display-mode: standalone)" :
+   un onglet de navigateur et l'ordinateur ne l'appliquent jamais. Sur iPad et iPhone, la barre translucide laisse la page passer
+   sous la barre système, qui affiche déjà l'heure et la date. */
+
+/* iPadOS annonce à la page la hauteur de l'écran moins la barre système, mais la fait commencer tout en haut : il restait une bande
+   vide en bas. 100vh vaut l'écran entier ; partout ailleurs il vaut la fenêtre et ne change rien. Quand le portail réduit toute la
+   page (écran plus petit que 1280 × 800), les longueurs sont réduites avec elle : --zoom-page les remet à l'échelle de l'écran. */
+html { min-height: calc(100vh / var(--zoom-page, 1)); }
+
+/* Les pages et les boutons du haut passent sous la barre système ; le fond d'écran, lui, la traverse. La grille de widgets se
+   recalcule sur la hauteur restante. Le flou d'iPadOS déborde sous sa barre : 16 px de marge en plus, et aucune sans zone sûre. */
+#ecran { --haut-sur: calc((env(safe-area-inset-top, 0px) + min(env(safe-area-inset-top, 0px), 16px)) / var(--zoom-page, 1)); }
+#pages { top: calc(var(--haut-sur) + var(--marge-barre)); }
+#ecran > :is(#bouton-notifications, #cadenas, #ouvrir-recherche, #bouton-centre-controle) { margin-top: var(--haut-sur); }
+
+/* Ni heure ni date en double. Le bouton des notifications, qui les portait, devient une cloche assortie aux boutons de droite. */
+#st-heure, #st-date { display: none; }
+body #ecran > #bouton-notifications:not([hidden]) {
+  top: 12px; left: 26px; width: 30px; height: 30px; min-height: 0; padding: 0; justify-content: center;
+  color: var(--sur-accent-plein); background: color-mix(in srgb, var(--media-commande) 68%, transparent); text-shadow: none;
+}
+#bouton-notifications::before {
+  content: ''; width: 18px; height: 18px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 5a2 2 0 1 1 4 0c2.4.8 4 3.1 4 6v3c0 1.3.7 2.4 2 3H4c1.3-.6 2-1.7 2-3v-3c0-2.9 1.6-5.2 4-6m-1 12v1a3 3 0 0 0 6 0v-1'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+#bouton-notifications::after { content: ''; position: absolute; inset: -7px; }   /* 44 px au toucher */
+
+/* Modification de l'accueil : les boutons du haut sortent eux aussi du flou. */
+body #barre .pastille-barre { margin-top: calc(min(env(safe-area-inset-top, 0px), 16px) / var(--zoom-page, 1)); }

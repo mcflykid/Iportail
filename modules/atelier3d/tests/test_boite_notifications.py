@@ -117,7 +117,7 @@ class Centre(unittest.IsolatedAsyncioTestCase):
                     groupe.create_task(suivi.lire_notifications_centre())
                     await asyncio.wait_for(entre.wait(), 1)
                     mutation = groupe.create_task(suivi.mutation_notifications(
-                        suivi.notifications.confirmer_effacement, "session", jeton, "EFFACER", Journal()))
+                        suivi.notifications.confirmer_effacement, "session", jeton, Journal()))
                     await asyncio.sleep(0)
                     self.assertFalse(mutation.done())
                     if changement == "selection":
@@ -139,7 +139,7 @@ class Centre(unittest.IsolatedAsyncioTestCase):
 
         async def confirmer():
             return await suivi.mutation_notifications(suivi.notifications.confirmer_effacement,
-                                                     "session", jeton, "EFFACER", journal)
+                                                     "session", jeton, journal)
 
         with patch("lecteur.ATTENTE_RELEVE_NOTIFICATIONS", 0):
             async with suivi.notifications_centre.verrou:
@@ -285,30 +285,30 @@ class Effacement(unittest.TestCase):
         plan = boite.preparer_effacement("s" * 64, cles[:1])
         self.assertEqual(plan["nombre"], 1)
         journal = Journal()
-        self.assertEqual(lancer(boite.confirmer_effacement("s" * 64, plan["jeton"], "EFFACER", journal)), "acceptee")
+        self.assertEqual(lancer(boite.confirmer_effacement("s" * 64, plan["jeton"], journal)), "acceptee")
         self.assertEqual(transport.appels[-1], ("/farm/message/bulkDelete", {"message_ids": [901], "aggregate_mode": 0}))
         self.assertEqual(journal.lignes[-1], ("effacer-notifications", "acceptee"))
         self.assertIsNone(boite.cles.resoudre(cles[:1]), "clé effacée oubliée")
         horloge.t += 3
-        self.assertEqual(lancer(boite.confirmer_effacement("s" * 64, plan["jeton"], "EFFACER", journal)), "rejetee")
+        self.assertEqual(lancer(boite.confirmer_effacement("s" * 64, plan["jeton"], journal)), "rejetee")
 
     def test_refus_de_confirmation(self):
         boite, transport, etat, horloge, cles = self.preparer()
         with self.assertRaises(ValueError):
             boite.preparer_effacement("s" * 64, ["f" * 32])
         cas = [
-            ("autre session", lambda p: lancer(boite.confirmer_effacement("t" * 64, p, "EFFACER", Journal()))),
-            ("saisie inexacte", lambda p: lancer(boite.confirmer_effacement("s" * 64, p, "effacer", Journal()))),
+            ("autre session", lambda p: lancer(boite.confirmer_effacement("t" * 64, p, Journal()))),
+            ("jeton inconnu", lambda p: lancer(boite.confirmer_effacement("s" * 64, "f" * 32, Journal()))),
         ]
         for nom, essai in cas:
             plan = boite.preparer_effacement("s" * 64, cles)
             self.assertEqual(essai(plan["jeton"]), "rejetee", nom)
         plan = boite.preparer_effacement("s" * 64, cles)
         horloge.t += 61
-        self.assertEqual(lancer(boite.confirmer_effacement("s" * 64, plan["jeton"], "EFFACER", Journal())), "rejetee")
+        self.assertEqual(lancer(boite.confirmer_effacement("s" * 64, plan["jeton"], Journal())), "rejetee")
         plan = boite.preparer_effacement("s" * 64, cles)
         etat["contexte"] = ("compte-b",)
-        self.assertEqual(lancer(boite.confirmer_effacement("s" * 64, plan["jeton"], "EFFACER", Journal())), "rejetee",
+        self.assertEqual(lancer(boite.confirmer_effacement("s" * 64, plan["jeton"], Journal())), "rejetee",
                          "jeton lié au compte courant")
         self.assertNotIn("/farm/message/bulkDelete", [c for c, _ in transport.appels])
 

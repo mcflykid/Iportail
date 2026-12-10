@@ -31,18 +31,15 @@ export function creerGestionFichiers(autorise, terminer) {
     el('label', { for: nouveauNom.id, texte: 'Nouveau nom' }), nouveauNom);
   const choixDestination = el('div', { classe: 'atelier3d-gestion-champ', hidden: true },
     el('label', { for: destination.id, texte: 'Dossier de destination' }), destination);
-  const saisie = el('input', { id: 'atelier3d-gestion-saisie', type: 'text', maxlength: 9, autocomplete: 'off',
-    spellcheck: 'false', autocapitalize: 'characters' });
-  const consigneSupprimer = el('label', { for: saisie.id });
-  const confirmationSupprimer = el('div', { classe: 'atelier3d-gestion-champ', hidden: true },
-    consigneSupprimer, saisie);
+  // Suppression : un avertissement et un bouton rouge, sans mot à taper (#895).
+  const consigneSupprimer = el('p', { hidden: true });
   const choix = el('div', { classe: 'atelier3d-choix-bobine' },
     el('label', { for: action.id, texte: 'Action' }), action, choixNom, choixDestination);
   const resume = el('p', {});
   const statut = el('p', { role: 'status' });
   const annuler = el('button', { type: 'button', autofocus: true, texte: 'Annuler' });
   const valider = el('button', { type: 'submit', value: 'confirmer', texte: 'Continuer', disabled: true });
-  const formulaire = el('form', {}, choix, resume, confirmationSupprimer, statut,
+  const formulaire = el('form', {}, choix, resume, consigneSupprimer, statut,
     el('div', { classe: 'atelier3d-actions' }, annuler, valider));
   const dialogue = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-gestion-fichier',
     'aria-labelledby': titre.id, 'aria-describedby': nom.id }, titre, nom, noms, formulaire);
@@ -54,18 +51,15 @@ export function creerGestionFichiers(autorise, terminer) {
     choixNom.hidden = action.value !== 'renommer';
     choixDestination.hidden = action.value !== 'deplacer';
     const suppression = selection?.plan?.action === 'supprimer';
-    confirmationSupprimer.hidden = !suppression;
-    valider.classList.toggle('atelier3d-arret', suppression);
-    valider.disabled = !selection || selection.enCours || (selection.plan
-      ? suppression && saisie.value !== 'SUPPRIMER'
-      : !action.value || (!choixNom.hidden && !nouveauNom.value.trim()) ||
-        (!choixDestination.hidden && !destination.value));
+    consigneSupprimer.hidden = !suppression;
+    valider.classList.toggle('atelier3d-destructif', suppression);
+    valider.disabled = !selection || selection.enCours || (!selection.plan &&
+      (!action.value || (!choixNom.hidden && !nouveauNom.value.trim()) || (!choixDestination.hidden && !destination.value)));
   }
 
   action.addEventListener('change', actualiser);
   destination.addEventListener('change', actualiser);
   nouveauNom.addEventListener('input', actualiser);
-  saisie.addEventListener('input', actualiser);
 
   function fermer() {
     selection = null;
@@ -86,10 +80,9 @@ export function creerGestionFichiers(autorise, terminer) {
     noms.hidden = !groupe;
     noms.replaceChildren(...(groupe ? fichiers.map(f => el('li', { texte: f.nom })) : []));
     titre.textContent = source ? 'Supprimer le fichier ?' : groupe ? 'Gérer les fichiers' : 'Gérer le fichier';
-    consigneSupprimer.textContent = source ? 'Saisissez SUPPRIMER. Le fichier sera retiré du stockage sélectionné.' : groupe
-      ? 'Saisissez SUPPRIMER. Les fichiers seront retirés du Cloud.'
-      : 'Saisissez SUPPRIMER. Le fichier sera retiré du Cloud.';
-    resume.textContent = statut.textContent = saisie.value = nouveauNom.value = '';
+    consigneSupprimer.textContent = source ? 'Le fichier sera retiré du stockage sélectionné.' : groupe
+      ? 'Les fichiers seront retirés du Cloud.' : 'Le fichier sera retiré du Cloud.';
+    resume.textContent = statut.textContent = nouveauNom.value = '';
     action.replaceChildren(el('option', { value: '', disabled: true, texte: 'Choisir une action' }),
       ...Object.entries(LIBELLES).filter(([id]) =>
         (!groupe || id !== 'renommer') && (id !== 'deplacer' || dossiers.length))
@@ -116,9 +109,7 @@ export function creerGestionFichiers(autorise, terminer) {
       annuler.disabled = true;
       statut.textContent = 'Envoi de la demande…';
       const plan = courant.plan;
-      const r = await api(route + 'confirmer', { method: 'POST', corps: {
-        jeton: plan.jeton, ...(plan.action === 'supprimer' && { saisie: saisie.value }),
-      } });
+      const r = await api(route + 'confirmer', { method: 'POST', corps: { jeton: plan.jeton } });
       annuler.disabled = false;
       if (courant !== selection || !autorise()) return;
       fermer();
@@ -163,7 +154,7 @@ export function creerGestionFichiers(autorise, terminer) {
     titre.textContent = LIBELLES[plan.action] + (courant.groupe ? ' les fichiers ?' : ' le fichier ?');
     resume.textContent = plan.nouveau_nom || plan.destination || '';
     statut.textContent = '';
-    valider.textContent = LIBELLES[plan.action];
+    valider.textContent = LIBELLES[plan.action] + (courant.groupe ? ' les fichiers' : ' le fichier');
     actualiser();
     annuler.focus();
   });

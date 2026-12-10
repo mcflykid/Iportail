@@ -7,7 +7,7 @@ import { bandeau, carte, creerHistorique, creerOnglets, disques, feuilleMachine,
 import { creerVueCapteurs } from './serveur-capteurs.js';
 import { ficheSmart } from './serveur-smart.js';
 import { ETAT_SMART, TON_SMART, age, causesSmart, lireSmart, phraseSmart, resume } from './smart-modele.js';
-import { aideVolumes } from './serveur-aide-volumes.js';
+import { aideSmart, aideVolumes } from './serveur-aide-volumes.js';
 import { SEUILS_JAUGE, activite, degres, lireServeur, octets, pct, rubriques, sante } from './serveur-modele.js';
 
 const HEURE = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Paris' });
@@ -132,7 +132,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
       carte('vm-moitie', 'RAID', raid(s)),
       carte('', 'Disques : touchez-en un pour son détail', liste.length
         ? disques('Disques', liste.map((d) => ({ ...d, ouvrir: () => ficheDisque(d) }))) : vide('Aucun disque remonté par le serveur.'),
-      smart.disponible ? el('p', { classe: 'vm-note', texte: phraseSmart(smart) + (quand ? ' · relevé ' + quand : '') }) : null),
+      smart.disponible ? el('p', { classe: 'vm-note', texte: phraseSmart(smart) + (quand ? ' · relevé ' + quand : '') }) : aideSmart()),
     ];
   }
 

@@ -249,7 +249,7 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
   async function lireJeu(cle) {
     if (typeof cle !== 'string' || !/^NPWR\d{5}_\d{2}$/.test(cle) || !catalogue.has(cle) || !compte(compteCourant)) return null;
     const id = compteCourant, version = catalogue.get(cle);
-    return fiches(cle, async () => {
+    return fiches(id + '/' + cle, async () => {   // une fiche par compte : pas de mélange après un changement de compte
       const chemin = cheminTrophees(cle, version);
       const [definitions, obtenus] = await Promise.all([requete('/api/trophy/v1' + chemin), requete('/api/trophy/v1/users/' + id + chemin)]);
       const texte = (valeur) => texteAppareil(valeur, [id, npsso, rafraichissement, acces?.jeton, secretClient]);

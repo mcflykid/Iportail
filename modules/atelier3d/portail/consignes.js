@@ -30,20 +30,22 @@ const ETATS_ECLAIRAGE = { allume: 'allumé', eteint: 'éteint' };
 
 // masquerInconnues : un ventilateur jamais relevé n’est pas proposé ; une chauffe sans borne reste
 // visible avec « Limite inconnue » pour expliquer pourquoi l’envoi est bloqué.
+// question : seule la chauffe demande une confirmation d’un bouton ; sans question, la consigne
+// part tout de suite et se corrige d’un nouvel appui (#895).
 export const FAMILLES_CONSIGNE = {
   [ACTION_CHAUFFE]: {
     titre: 'Chauffe', nom: 'Chauffe de la buse et du plateau', limites: 'limites_chauffe', unite: '°C',
-    saisie: 'CHAUFFER', question: 'Préchauffer ?', valider: 'Préchauffer', resultat: 'chauffe',
+    question: 'Préchauffer ?', valider: 'Préchauffer', resultat: 'chauffe',
     masquerInconnues: false, cibles: CIBLES_CHAUFFE,
   },
   [ACTION_VENTILATION]: {
     titre: 'Ventilation', nom: 'Ventilation de la pièce, auxiliaire et du caisson', limites: 'limites_ventilation', unite: '%',
-    saisie: 'VENTILER', question: 'Régler la ventilation ?', valider: 'Régler la ventilation', resultat: 'ventilation',
+    resultat: 'ventilation',
     masquerInconnues: true, cibles: CIBLES_VENTILATION,
   },
   [ACTION_ECLAIRAGE]: {
     titre: 'Éclairage', nom: 'Éclairage de l’enceinte', limites: 'limites_eclairage', unite: '',
-    saisie: 'ÉCLAIRER', question: 'Changer l’éclairage ?', valider: 'Changer l’éclairage', resultat: 'éclairage',
+    resultat: 'éclairage',
     masquerInconnues: false, cibles: CIBLES_ECLAIRAGE,
     aide: () => 'Éclairage de l’enceinte de la Kobra S1, au repos comme pendant l’impression.',
     interrupteur: [{ valeur: 1, bouton: 'Allumer l’éclairage', etat: 'allumé' }, { valeur: 0, bouton: 'Éteindre l’éclairage', etat: 'éteint' }],
@@ -52,7 +54,7 @@ export const FAMILLES_CONSIGNE = {
   // Les codes des modes varient selon la machine : chaque bouton prend celui que le projet annonce pour son libellé.
   [ACTION_VITESSE]: {
     titre: 'Vitesse', nom: 'Mode de vitesse de l’impression', limites: 'limites_vitesse', unite: '',
-    saisie: 'VITESSE', question: 'Changer la vitesse ?', valider: 'Changer la vitesse', resultat: 'changement de vitesse',
+    resultat: 'changement de vitesse',
     masquerInconnues: false, cibles: CIBLES_VITESSE, choix: true,
     // Bouton dans l’en-tête de « Ventilation et vitesse », à côté du mode relevé : la ligne Kobra est pleine.
     carte: 'ventilation',

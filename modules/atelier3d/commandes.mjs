@@ -31,13 +31,9 @@ export function choixBobineAdmis(choix) {
   return choix && Object.keys(choix).length === 2 && emplacementAdmis(choix.emplacement) &&
     typeof choix.profil === 'string' && Object.hasOwn(PROFILS_ACE, choix.profil);
 }
-export const SAISIES = new Map([
-  ['arreter', 'ARRÊTER'], ...[...LANCEMENTS].map(action => [action, 'PLATEAU DÉGAGÉ']),
-  ['charger', 'CHARGER'], ['decharger', 'DÉCHARGER'],
-  ['modifier-bobine', 'CONFIGURER'],
-  ['activer-relais', 'ACTIVER'], ['desactiver-relais', 'DÉSACTIVER'],
-  ['secher', 'SÉCHER'], ['arreter-sechage', 'ARRÊTER LE SÉCHAGE'], ['chauffer', 'CHAUFFER'], ['ventiler', 'VENTILER'], ['eclairer', 'ÉCLAIRER'], ['regler-vitesse', 'VITESSE'],
-]);
+// Seul le lancement garde une saisie (contrôle du plateau). Les autres commandes reposent sur le ticket
+// à usage unique, lié à la session et à l’état relu (#895).
+export const SAISIE_LANCEMENT = 'PLATEAU DÉGAGÉ';
 const VIE_CONFIRMATION_MS = 60_000;
 const ETAT_MAX_AGE_MS = 15_000;
 const DELAI_COMMANDES_MS = 5_000;
@@ -168,7 +164,7 @@ export class ControleCommandes {
 
     const generation = this.#generation;
     const { action, imprimante, tache } = choix;
-    if (saisie !== SAISIES.get(action)) refuser('confirmation_invalide');
+    if (saisie !== (LANCEMENTS.has(action) ? SAISIE_LANCEMENT : undefined)) refuser('confirmation_invalide');
     if (this.#enCours.has(imprimante)) refuser('commande_en_cours');
     if (this.#derniersEnvois.has(imprimante)) refuser('frequence_limitee');
     this.#enCours.add(imprimante);

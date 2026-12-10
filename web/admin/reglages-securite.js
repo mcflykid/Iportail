@@ -81,10 +81,6 @@ export function ouvrirNouveauxCodes({ racine, source, apres }) {
 // Contrôle de sécurité, en tête de Compte et sécurité : une ligne par vérification, avec ✓ ou l’action qui corrige.
 export function controleSecurite({ etatCompte, ligne, aller, creerCodes }) {
   const d = etatCompte.lire();
-  const sessions = el('span', { classe: 'ios-valeur', texte: '…' });
-  api('prive/securite/sessions').then((r) => {
-    sessions.textContent = r.ok ? `${r.donnees.sessions.length} appareil${r.donnees.sessions.length > 1 ? 's' : ''}` : 'Indisponible';
-  });
   // Un échec de lecture se dit, avec de quoi réessayer, au lieu d’une vérification qui ne finit jamais.
   if (!d) return groupe('Contrôle de sécurité', [etatCompte.indisponible()
     ? ligne({ titre: 'Vérification impossible', valeur: 'Réessayer', accent: true, onclick: () => { void etatCompte.charger(); } })
@@ -101,8 +97,8 @@ export function controleSecurite({ etatCompte, ligne, aller, creerCodes }) {
       controle: aucun ? el('button', { type: 'button', classe: 'secours-creer', texte: 'Créer', 'aria-label': 'Créer de nouveaux codes de secours', onclick: (e) => creerCodes(e.currentTarget) })
         : etat(d.secours <= 2 ? 'attention' : 'ok', d.secours <= 2 ? 'Bientôt épuisés' : 'Prêts') }));
   }
-  lignes.push(ligne({ titre: 'Sessions ouvertes', controle: sessions, chevron: true, destination: 'sessions', onclick: () => aller('sessions') }),
-    ligne({ titre: 'Sauvegarde du coffre', sousTitre: 'Vos secrets dans un fichier chiffré', chevron: true, destination: 'coffre', onclick: () => aller('coffre') }));
+  // Les sessions ouvertes sont en tête du groupe Session, plus bas sur la même page (#594).
+  lignes.push(ligne({ titre: 'Sauvegarde du coffre', sousTitre: 'Vos secrets dans un fichier chiffré', chevron: true, destination: 'coffre', onclick: () => aller('coffre') }));
   return groupe('Contrôle de sécurité', lignes, 'Chaque ligne se corrige d’ici. Un point à vérifier apparaît aussi sur la carte Administrateur.');
 }
 

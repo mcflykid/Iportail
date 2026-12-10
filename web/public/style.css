@@ -903,7 +903,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
 
 /* Grand widget « Téléchargements » : une ligne par torrent (nom, avancement, débit, barre) ; flèches au-delà de 10. */
 .telechargements { display: flex; flex: 1; min-height: 0; flex-direction: column; justify-content: flex-start; gap: 2px; overflow: hidden; margin: 0; padding: 0; list-style: none; }
-.tele-ligne { display: grid; flex: 1 1 0; min-height: 0; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 3px; align-items: baseline; align-content: center; overflow: hidden; padding: 0 2px; }
+.tele-ligne { display: grid; flex: 1 1 0; min-height: 0; max-height: 3rem; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 3px; align-items: baseline; align-content: center; overflow: hidden; padding: 0 2px; }
 .tele-nom { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; font-size: 12.5px; font-weight: 600; min-width: 0; }
 .tele-detail { font-size: 11px; color: var(--verre-texte-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tele-barre { grid-column: 1 / -1; display: block; height: 3px; border-radius: 2px; background: rgb(255 255 255 / .14); overflow: hidden; }
@@ -1137,10 +1137,10 @@ body.reduire-animations .lumiere { transition: none; }
 /* Caméra : aperçu flou par défaut (protection de la vie privée) ; le direct net n'existe que dans la fenêtre ouverte au clic. */
 .carte.camera { padding: 0; cursor: pointer; overflow: hidden; }
 .camera-cadre { position: relative; overflow: hidden; width: 100%; flex: 1; min-height: 0; background: #111; }
-.camera-apercu { position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px); object-fit: cover; filter: blur(26px) saturate(.7) brightness(.55); transform: scale(1.1); }
-.camera-voile { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; color: #fff; }
+.camera-apercu { position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px); object-fit: cover; filter: var(--media-flou-apercu); transform: scale(1.1); }
+.camera-voile { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; color: #fff; }
 .camera > header { position: absolute; inset: 13px 15px auto; z-index: 1; display: flex; }
-.camera-voile small { font-size: 11.5px; opacity: .8; }
+.camera-voile small { padding: 6px 12px; border-radius: var(--rayon-pilule); background: var(--voile-texte); font-size: 13px; }
 .camera-direct { width: min(480px, calc(100vw - 24px)); padding: 0; border: 0; border-radius: 18px; overflow: hidden; background: #000; }
 .camera-direct::backdrop { background: rgb(0 0 0 / .6); backdrop-filter: var(--verre-voile); }
 .camera-direct-image { display: block; width: 100%; height: auto; max-height: calc(100vh - 40px); object-fit: contain; background: #000; }
@@ -1785,6 +1785,8 @@ body:not(.sombre, [data-icones="sombre"]).verre-renforce .meteo { --verre-ton: r
 }
 .app > .tuile:has(> .badge-notifications) { position: relative; }
 .tuile:has(> .badge-notifications) > .badge-etat { display: none; }
+/* Bibliothèque d'apps : comme sur iPadOS, la pastille des petites icônes d'un dossier est plus petite et reste dans le cadre du dossier. */
+.biblio-bloc-grille .badge-notifications { inset: -5px -5px auto auto; min-width: 17px; min-height: 17px; padding: 1px 3px; font-size: 10.5px; }
 body.sans-pastilles .app .badge-notifications,
 body.sans-pastilles-biblio .bibliotheque .badge-notifications { display: none; }
 
@@ -5024,11 +5026,8 @@ html[data-entree='pointeur'] body :is(#ecran, .fenetre-portail, .menu-contextuel
 /* Le chargement et l’erreur restent lisibles; l’âge du relevé passe par le pied commun. */
 .carte.prive-stats > .stats-etat { margin-block: auto; text-align: center; }
 
-/* Tuile caméra : même teinte que les autres widgets. Le cadre noir (#111) et l'aperçu flouté très sombre donnaient un
-   gris différent des cartes de verre (signalé le 25 novembre 2026) ; le cadre devient transparent et l'aperçu plus léger,
-   la teinte de la carte reste visible. */
+/* Tuile caméra : le cadre transparent garde la teinte de verre des autres widgets. */
 .carte.camera .camera-cadre { background: transparent; }
-.carte.camera .camera-apercu { opacity: .4; }
 
 /* Widgets serveur (Synology, Freebox…) : même couleur de verre que tous les autres widgets. Chaque machine avait son propre
    fond (rouge pour la Freebox, bleu pour le Synology), ce qui rompait l'harmonie (signalé le 25 novembre 2026). Seules les
@@ -5194,9 +5193,8 @@ body #points .point.prive.actif:not(.point-bibliotheque, .nouvelle)::before { ba
 }
 .prive-carte.conteneur.carte-riche.carte-service-moyen .metriques.metriques-service.riche-mesures[data-grille="vpn"]:not(:has(> :nth-child(3))) > .metrique-ip { grid-column: auto; order: 0; }
 
-/* Aperçu de la caméra : image floutée en fond de la carte, à 10 % d'opacité (demande du propriétaire du 25 novembre 2026 : « la caméra
-   floutée à 10 % en fond » ; 40 % avant). Le flou d'origine est conservé. */
-.carte.camera .camera-apercu { opacity: .1; }
+.camera:has([src]) > header { z-index: 2; color: var(--media-texte); }
+.camera:has([src]) .camera-voile { background: linear-gradient(var(--voile-texte), transparent 64px); }
 
 /* Widgets serveur en moyen avec courbe : le titre « Trafic » et la légende ne rétrécissent jamais (le titre était écrasé à 7 px) ;
    c'est la courbe qui cède de la hauteur, jusqu'à 16 px, et les espacements se resserrent un peu (25 novembre 2026). */

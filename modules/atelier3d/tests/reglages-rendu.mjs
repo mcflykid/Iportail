@@ -407,7 +407,7 @@ try {
             return route.fulfill({ json: { jeton: 'd'.repeat(32), fichier: 'Cube USB.gcode' } });
           }
           if (action === 'fichiers-imprimante/supprimer/confirmer') {
-            assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'SUPPRIMER' });
+            assert.deepEqual(corps, { jeton: 'd'.repeat(32) });
             usbSupprime = true;
             return route.fulfill({ json: { etat: 'acceptee' } });
           }
@@ -427,7 +427,7 @@ try {
             } });
           }
           if (action === 'fichiers-cloud/gestion/confirmer') {
-            assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(gestionCloud === 'supprimer' && { saisie: 'SUPPRIMER' }) });
+            assert.deepEqual(corps, { jeton: 'd'.repeat(32) });
             if (gestionGroupee) return route.fulfill({ json: { etat: 'lot', resultats: ['acceptee', 'incertaine'] } });
             if (gestionCloud === 'renommer') nomDepot = 'Bobine renommée.gcode';
             if (gestionCloud === 'deplacer') dossierDepot = dossierExemple;
@@ -484,11 +484,9 @@ try {
               fichier: fileAttente[0].nom, bobines: ['ACE 1 · emplacement 1 · PLA'] } });
           }
           if (action === 'commandes/confirmer') {
-            const saisie = { arreter: 'ARRÊTER', lancer: 'PLATEAU DÉGAGÉ', 'lancer-usb': 'PLATEAU DÉGAGÉ',
-              reimprimer: 'PLATEAU DÉGAGÉ', 'lancer-file-attente': 'PLATEAU DÉGAGÉ', secher: 'SÉCHER',
-              'activer-relais': 'ACTIVER', 'desactiver-relais': 'DÉSACTIVER',
-              'modifier-bobine': 'CONFIGURER',
-              'arreter-sechage': 'ARRÊTER LE SÉCHAGE', charger: 'CHARGER', decharger: 'DÉCHARGER' }[preparerCommande];
+            // #895 : seul le lancement garde un mot ; les autres commandes envoient le ticket seul.
+            const saisie = { lancer: 'PLATEAU DÉGAGÉ', 'lancer-usb': 'PLATEAU DÉGAGÉ',
+              reimprimer: 'PLATEAU DÉGAGÉ', 'lancer-file-attente': 'PLATEAU DÉGAGÉ' }[preparerCommande];
             assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(saisie ? { saisie } : {}) });
             if (bloquerJournal) return route.fulfill({ status: 503, json: { erreur: 'journal_indisponible' } });
             if (preparerCommande === 'lancer-file-attente') {
@@ -856,19 +854,25 @@ try {
         await activer(page.getByRole('button', { name: 'Arrêter', exact: true }));
         const arret = page.getByRole('dialog', { name: 'Arrêter l’impression ?' });
         await arret.getByText('Kobra S1 · 1', { exact: true }).waitFor();
-        const confirmerArret = arret.getByRole('button', { name: 'Confirmer l’arrêt' });
-        const saisieArret = arret.getByLabel(/Saisissez ARRÊTER/);
+        // #895 : un bouton rouge explicite, sans mot à taper ; le focus reste sur Annuler.
+        await arret.getByText('Cette impression ne pourra pas reprendre.', { exact: true }).waitFor();
+        const confirmerArret = arret.getByRole('button', { name: 'Arrêter l’impression', exact: true });
+        const annulerArret = arret.getByRole('button', { name: 'Annuler' });
         const avantArret = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
-        assert.equal(await arret.getByRole('button', { name: 'Annuler' }).evaluate(n => n === document.activeElement), true);
-        assert.equal(await confirmerArret.isDisabled(), true);
-        await saisieArret.fill('ARRETER');
-        assert.equal(await confirmerArret.isDisabled(), true);
-        await saisieArret.press('Enter');
-        assert.equal(await arret.isVisible(), true);
-        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantArret);
-        await saisieArret.fill('ARRÊTER');
+        assert.equal(await annulerArret.evaluate(n => n === document.activeElement), true);
+        assert.equal(await arret.getByRole('textbox').count(), 0, 'aucun champ de saisie');
         assert.equal(await confirmerArret.isEnabled(), true);
-        await saisieArret.press('Enter');
+        assert.notEqual(await confirmerArret.evaluate(n => getComputedStyle(n).color),
+          await annulerArret.evaluate(n => getComputedStyle(n).color), 'bouton d’arrêt rouge');
+        // Clavier : Échap ferme sans rien envoyer et rend le focus à « Arrêter » ; Entrée sur le bouton rouge confirme.
+        const boutonArret = page.getByRole('button', { name: 'Arrêter', exact: true });
+        await page.keyboard.press('Escape');
+        await arret.waitFor({ state: 'hidden' });
+        assert.equal(await boutonArret.evaluate(n => n === document.activeElement), true, 'focus rendu à Arrêter');
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantArret);
+        await activer(boutonArret);
+        await confirmerArret.focus();
+        await page.keyboard.press('Enter');
         await page.getByText('Demande de fin d’impression reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantArret + 1);
         await boutonPause.waitFor({ state: 'hidden' });
@@ -887,37 +891,16 @@ try {
         assert.equal(await demarrerAce.count(), 0);
         sechageAce = 'inactif';
         await activer(page.locator('.atelier3d-entete').getByRole('button', { name: 'Actualiser', exact: true }));
+        // #895 : séchage et arrêt du séchage partent tout de suite, sans dialogue ; le bouton propose l’inverse.
+        const confirmationOuverte = page.locator('dialog[aria-labelledby="atelier3d-titre-commande"][open]');
+        const avantSechage = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
         await activer(demarrerAce);
-        const fondSechage = page.getByRole('dialog', { name: 'Démarrer le séchage ?' });
-        await fondSechage.getByText('Kobra S1 · 1 · ACE 2 Pro · Boîtier 1 · 45 °C pendant 1 h', { exact: true }).waitFor();
-        const annulerSechage = fondSechage.getByRole('button', { name: 'Annuler', exact: true });
-        const champSechage = fondSechage.getByLabel(/Saisissez « SÉCHER »/);
-        const validerSechage = fondSechage.getByRole('button', { name: 'Démarrer le séchage', exact: true });
-        assert.equal(await annulerSechage.evaluate(n => n === document.activeElement), true);
-        assert.equal(await validerSechage.isDisabled(), true);
-        const cadreSechage = await fondSechage.boundingBox();
-        assert.ok(Math.abs(cadreSechage.x + cadreSechage.width / 2 - width / 2) <= 2);
-        assert.ok(Math.abs(cadreSechage.y + cadreSechage.height / 2 - height / 2) <= 2);
+        await ace.getByText('Demande de séchage reçue par Anycubic.', { exact: true }).waitFor();
+        assert.equal(await confirmationOuverte.count(), 0, 'aucune confirmation pour le séchage');
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantSechage + 1);
         if (captures) await page.screenshot({path: join(captures, 'sechage-' + (process.env.MOTEUR ?? 'chromium') +
           '-' + width + '-' + theme + '.png')});
-        const avantSechage = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
-        await champSechage.fill('SECHER');
-        await champSechage.press('Enter');
-        assert.equal(await fondSechage.isVisible(), true);
-        await activer(annulerSechage);
-        await fondSechage.waitFor({ state: 'hidden' });
-        assert.equal(await demarrerAce.evaluate(n => n === document.activeElement), true);
-        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantSechage);
-        await activer(demarrerAce);
-        await champSechage.fill('SÉCHER');
-        await champSechage.press('Enter');
-        await ace.getByText('Demande de séchage reçue par Anycubic.', { exact: true }).waitFor();
-        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantSechage + 1);
         await activer(ace.getByRole('button', { name: 'Arrêter le séchage', exact: true }));
-        const fondArretSechage = page.getByRole('dialog', { name: 'Arrêter le séchage ?' });
-        const champArretSechage = fondArretSechage.getByLabel(/Saisissez « ARRÊTER LE SÉCHAGE »/);
-        await champArretSechage.fill('ARRÊTER LE SÉCHAGE');
-        await activer(fondArretSechage.getByRole('button', { name: 'Arrêter le séchage', exact: true }));
         await ace.getByText('Demande de fin du séchage reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantSechage + 2);
         const activerRelais = ace.getByRole('button', { name: 'Activer le remplacement automatique', exact: true });
@@ -929,32 +912,17 @@ try {
         await activer(actualiserRelais);
         const releveRelais = ace.getByText('Remplacement automatique', { exact: true }).locator('..');
         await releveRelais.getByText('Désactivé', { exact: true }).waitFor();
-        await activer(activerRelais);
-        const feuilleRelais = page.getByRole('dialog', { name: 'Activer le remplacement automatique ?' });
-        const validerRelais = feuilleRelais.getByRole('button', { name: 'Activer le remplacement automatique', exact: true });
-        const champRelais = feuilleRelais.getByRole('textbox', { name: /Saisissez « ACTIVER »/ });
-        await champRelais.waitFor();
-        assert.equal(await validerRelais.isDisabled(), true);
-        const annulerRelais = feuilleRelais.getByRole('button', { name: 'Annuler', exact: true });
-        assert.equal(await annulerRelais.evaluate(n => n === document.activeElement), true);
         const confirmationsRelais = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
-        await activer(annulerRelais);
-        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsRelais);
         await activer(activerRelais);
-        await champRelais.fill('ACTIVER');
-        assert.equal(await feuilleRelais.evaluate(n => n.scrollWidth <= n.clientWidth), true);
-        if (captures) await page.screenshot({ path: join(captures, `relais-ace-${process.env.MOTEUR}-${width}-${theme}.png`) });
-        await champRelais.press('Enter');
         await ace.getByText('Demande de mise en service du remplacement automatique reçue par Anycubic.', { exact: true }).waitFor();
+        assert.equal(await confirmationOuverte.count(), 0, 'aucune confirmation pour le remplacement automatique');
+        if (captures) await page.screenshot({ path: join(captures, `relais-ace-${process.env.MOTEUR}-${width}-${theme}.png`) });
         await releveRelais.getByText('Désactivé', { exact: true }).waitFor();
         await actualiserRelais.and(page.locator(':not([aria-disabled="true"])')).waitFor();
         relaisAce = true;
         await activer(actualiserRelais);
         await releveRelais.getByText('Activé', { exact: true }).waitFor();
         await activer(desactiverRelais);
-        const feuilleArretRelais = page.getByRole('dialog', { name: 'Désactiver le remplacement automatique ?' });
-        await feuilleArretRelais.getByRole('textbox', { name: /Saisissez « DÉSACTIVER »/ }).fill('DÉSACTIVER');
-        await activer(feuilleArretRelais.getByRole('button', { name: 'Désactiver le remplacement automatique', exact: true }));
         await ace.getByText('Demande de désactivation du remplacement automatique reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, confirmationsRelais + 2);
         await actualiserRelais.and(page.locator(':not([aria-disabled="true"])')).waitFor();
@@ -969,7 +937,8 @@ try {
         await activer(chargerFilament);
         const feuilleChargement = page.getByRole('dialog', { name: 'Charger le filament ?' });
         await feuilleChargement.getByText('Kobra S1 · 1 · ACE 2 Pro · Boîtier 1 · Emplacement 1 · PLA · #0C2D62', { exact: true }).waitFor();
-        const saisieChargement = feuilleChargement.getByLabel(/chauffe automatiquement.*Saisissez « CHARGER »/);
+        await feuilleChargement.getByText(/chauffe automatiquement la buse/).waitFor();
+        assert.equal(await feuilleChargement.getByRole('textbox').count(), 0, 'un seul bouton, sans saisie');
         const annulerChargement = feuilleChargement.getByRole('button', { name: 'Annuler', exact: true });
         assert.equal(await annulerChargement.evaluate(n => n === document.activeElement), true);
         if (captures) await page.screenshot({path: join(captures, 'chargement-' + (process.env.MOTEUR ?? 'chromium') +
@@ -979,8 +948,7 @@ try {
         assert.equal(await chargerFilament.evaluate(n => n === document.activeElement), true);
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFilament);
         await activer(chargerFilament);
-        await saisieChargement.fill('CHARGER');
-        await saisieChargement.press('Enter');
+        await activer(feuilleChargement.getByRole('button', { name: 'Charger le filament', exact: true }));
         await ace.getByText('Emplacement 1 · En attente d’un rapport de la machine.', { exact: true }).waitFor();
         await chargerFilament.waitFor({ state: 'hidden' });
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFilament + 1);
@@ -993,8 +961,7 @@ try {
         const feuilleRetrait = page.getByRole('dialog', { name: 'Décharger le filament ?' });
         await feuilleRetrait.getByText('Kobra S1 · 1 · ACE 2 Pro · Boîtier 1 · Emplacement 1 · PLA · #0C2D62', { exact: true }).waitFor();
         const validerRetrait = feuilleRetrait.getByRole('button', { name: 'Décharger le filament', exact: true });
-        assert.equal(await validerRetrait.isDisabled(), true);
-        await feuilleRetrait.getByLabel(/Saisissez « DÉCHARGER »/).fill('DÉCHARGER');
+        assert.equal(await validerRetrait.isEnabled(), true);
         await activer(validerRetrait);
         await ace.getByText('Emplacement 1 · En attente d’un rapport de la machine.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFilament + 2);
@@ -1022,22 +989,12 @@ try {
         const ouvrirConfirmation = ace.getByRole('button', { name: 'Configurer la bobine', exact: true });
         assert.equal(await ouvrirConfirmation.isDisabled(), true);
         await ace.getByLabel('Profil de la bobine').selectOption('pla-blanc');
-        await activer(ouvrirConfirmation);
-        const confirmationConfiguration = page.getByRole('dialog', { name: 'Configurer cette bobine ?' });
-        await confirmationConfiguration.getByText('Kobra S1 · 1 · ACE 2 Pro · Boîtier 1 · Emplacement 2 · PLA blanc', { exact: true }).waitFor();
-        const configurer = confirmationConfiguration.getByRole('button', { name: 'Configurer la bobine', exact: true });
-        assert.equal(await configurer.isDisabled(), true);
         const avantConfiguration = ecritures.filter(([a]) => a === 'commandes/confirmer').length;
-        const annulerConfiguration = confirmationConfiguration.getByRole('button', { name: 'Annuler', exact: true });
-        assert.equal(await annulerConfiguration.evaluate(n => n === document.activeElement), true);
-        await activer(annulerConfiguration);
-        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantConfiguration);
         await activer(ouvrirConfirmation);
-        await confirmationConfiguration.getByRole('textbox', { name: /Saisissez « CONFIGURER »/ }).fill('CONFIGURER');
-        assert.equal(await confirmationConfiguration.evaluate(n => n.scrollWidth <= n.clientWidth), true);
-        if (captures) await page.screenshot({ path: join(captures, `emplacement-ace-${process.env.MOTEUR}-${width}-${theme}.png`) });
-        await activer(configurer);
         await ace.getByText('Demande de configuration de la bobine reçue par Anycubic.', { exact: true }).waitFor();
+        assert.equal(await confirmationOuverte.count(), 0, 'aucune confirmation pour la configuration');
+        assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantConfiguration + 1);
+        if (captures) await page.screenshot({ path: join(captures, `emplacement-ace-${process.env.MOTEUR}-${width}-${theme}.png`) });
         assert.deepEqual(await emplacementConfiguration.locator('option').allTextContents(),
           ['Choisir un emplacement', 'Emplacement 2 · PETG']);
 
@@ -1209,11 +1166,16 @@ try {
         assert.equal(await lotCloud.locator('option[value="renommer"]').count(), 0);
         await lotCloud.getByLabel('Action', { exact: true }).selectOption('supprimer');
         await activer(lotCloud.getByRole('button', { name: 'Continuer', exact: true }));
-        const supprimerLot = lotCloud.getByRole('button', { name: 'Supprimer', exact: true });
+        // #895 : bouton rouge explicite, sans mot à taper ; le focus reste sur Annuler.
+        const supprimerLot = lotCloud.getByRole('button', { name: 'Supprimer les fichiers', exact: true });
         await supprimerLot.waitFor();
+        await lotCloud.getByText('Les fichiers seront retirés du Cloud.', { exact: true }).waitFor();
         const annulerLot = lotCloud.getByRole('button', { name: 'Annuler', exact: true });
         assert.equal(await annulerLot.evaluate(n => n === document.activeElement), true);
-        assert.equal(await supprimerLot.isDisabled(), true);
+        assert.equal(await supprimerLot.isEnabled(), true);
+        assert.equal(await lotCloud.getByRole('textbox').count(), 0, 'aucun champ de saisie');
+        assert.notEqual(await supprimerLot.evaluate(n => getComputedStyle(n).color),
+          await annulerLot.evaluate(n => getComputedStyle(n).color), 'bouton de suppression rouge');
         const avantLot = ecritures.filter(([a]) => a === 'fichiers-cloud/gestion/confirmer').length;
         await page.keyboard.press('Escape');
         assert.equal(await gererSelection.evaluate(n => n === document.activeElement), true);
@@ -1221,11 +1183,9 @@ try {
         await activer(gererSelection);
         await lotCloud.getByLabel('Action', { exact: true }).selectOption('supprimer');
         await activer(lotCloud.getByRole('button', { name: 'Continuer', exact: true }));
-        const saisieLot = lotCloud.getByLabel(/Saisissez SUPPRIMER/);
-        await saisieLot.fill('SUPPRIMER');
         assert.equal(await lotCloud.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         if (captures) await page.screenshot({ path: join(captures, `gestion-groupee-${process.env.MOTEUR}-${width}-${theme}.png`) });
-        await saisieLot.press('Enter');
+        await activer(supprimerLot);
         await vueCloud.getByText('Bobine fictive.gcode · Demande reçue', { exact: true }).waitFor();
         await vueCloud.getByText('<Plateau>.gcode · Résultat incertain', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'fichiers-cloud/gestion/confirmer').length, avantLot + 1);
@@ -1237,7 +1197,7 @@ try {
         await boiteGestion.getByLabel('Nouveau nom', { exact: true }).fill('Bobine renommée');
         await activer(boiteGestion.getByRole('button', { name: 'Continuer', exact: true }));
         await boiteGestion.getByText('Bobine renommée.gcode', { exact: true }).waitFor();
-        await activer(boiteGestion.getByRole('button', { name: 'Renommer', exact: true }));
+        await activer(boiteGestion.getByRole('button', { name: 'Renommer le fichier', exact: true }));
         await vueCloud.getByText('Bobine renommée.gcode', { exact: true }).waitFor();
 
         const gererDepose = vueCloud.getByRole('button', { name: 'Gérer Bobine renommée.gcode', exact: true });
@@ -1246,7 +1206,7 @@ try {
         await boiteGestion.getByLabel('Dossier de destination', { exact: true }).selectOption(dossierExemple);
         await activer(boiteGestion.getByRole('button', { name: 'Continuer', exact: true }));
         await boiteGestion.getByText('Racine › Projets', { exact: true }).waitFor();
-        await activer(boiteGestion.getByRole('button', { name: 'Déplacer', exact: true }));
+        await activer(boiteGestion.getByRole('button', { name: 'Déplacer le fichier', exact: true }));
         await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();
         await gererDepose.waitFor({ state: 'hidden' });
         await vueCloud.getByLabel('Dossier', { exact: true }).selectOption(dossierExemple);
@@ -1254,9 +1214,9 @@ try {
         await activer(gererDepose);
         await boiteGestion.getByLabel('Action', { exact: true }).selectOption('supprimer');
         await activer(boiteGestion.getByRole('button', { name: 'Continuer', exact: true }));
-        const supprimer = boiteGestion.getByRole('button', { name: 'Supprimer', exact: true });
+        const supprimer = boiteGestion.getByRole('button', { name: 'Supprimer le fichier', exact: true });
         await supprimer.waitFor();
-        assert.equal(await supprimer.isDisabled(), true);
+        assert.equal(await supprimer.isEnabled(), true);
         const annulerGestion = boiteGestion.getByRole('button', { name: 'Annuler', exact: true });
         assert.equal(await annulerGestion.evaluate(n => n === document.activeElement), true);
         const modificationsAvant = ecritures.filter(([a]) => a === 'fichiers-cloud/gestion/confirmer').length;
@@ -1266,9 +1226,8 @@ try {
         await activer(gererDepose);
         await boiteGestion.getByLabel('Action', { exact: true }).selectOption('supprimer');
         await activer(boiteGestion.getByRole('button', { name: 'Continuer', exact: true }));
-        const saisieGestion = boiteGestion.getByLabel(/Saisissez SUPPRIMER/);
-        await saisieGestion.fill('SUPPRIMER');
-        assert.ok((await saisieGestion.boundingBox()).height >= 44);
+        await boiteGestion.getByText('Le fichier sera retiré du Cloud.', { exact: true }).waitFor();
+        assert.ok((await supprimer.boundingBox()).height >= 44);
         assert.equal(await boiteGestion.evaluate(n => n.scrollWidth <= n.clientWidth), true);
         if (captures) await page.screenshot({ path: join(captures, `gestion-fichier-${process.env.MOTEUR}-${width}-${theme}.png`) });
         await activer(supprimer);
@@ -1318,12 +1277,10 @@ try {
         assert.equal(await preparerUsb.evaluate(n => n === document.activeElement), true);
         await activer(supprimerUsb);
         await activer(boiteGestion.getByRole('button', { name: 'Continuer', exact: true }));
-        const saisieUsb = boiteGestion.getByLabel(/Saisissez SUPPRIMER/);
-        await saisieUsb.waitFor();
-        assert.equal(await supprimer.isDisabled(), true);
+        await boiteGestion.getByText('Le fichier sera retiré du stockage sélectionné.', { exact: true }).waitFor();
+        assert.equal(await supprimer.isEnabled(), true);
         if (captures) await page.screenshot({ path: join(captures, `stockage-usb-${process.env.MOTEUR}-${width}-${theme}.png`) });
-        await saisieUsb.fill('SUPPRIMER');
-        await saisieUsb.press('Enter');
+        await activer(supprimer);
         await vueStockage.getByText('Suppression confirmée par l’imprimante.', { exact: true }).waitFor();
         await vueStockage.getByText('Ce dossier ne contient aucun fichier.', { exact: true }).waitFor();
         await activer(filDossiers.getByRole('button', { name: 'Clé USB', exact: true }));

@@ -90,10 +90,9 @@ try {
             return route.fulfill({ json: { jeton: '9'.repeat(32), imprimante: id } });
           }
           if (action === 'commandes/confirmer') {
-            if (corps.jeton === '9'.repeat(32)) assert.deepEqual(corps, { jeton: '9'.repeat(32), saisie: 'VITESSE' });
-            else if (corps.jeton === 'f'.repeat(32)) assert.deepEqual(corps, { jeton: 'f'.repeat(32), saisie: 'ÉCLAIRER' });
-            else if (corps.jeton === 'e'.repeat(32)) assert.deepEqual(corps, { jeton: 'e'.repeat(32), saisie: 'VENTILER' });
-            else assert.deepEqual(corps, { jeton: 'd'.repeat(32), saisie: 'CHAUFFER' });
+            // #895 : plus aucun mot de confirmation, le ticket seul part.
+            assert.deepEqual(Object.keys(corps), ['jeton']);
+            assert.ok(['9', 'f', 'e', 'd'].some(c => corps.jeton === c.repeat(32)));
             return route.fulfill({ json: { resultat: 'acceptee' } });
           }
           return route.fulfill({ status: 403, json: { ok: false } });
@@ -157,7 +156,8 @@ try {
         await confirmation.getByText('Kobra S1 fictive · Buse · 210 °C au repos', { exact: true }).waitFor();
         assert.equal(await feuille.isVisible(), false, 'la feuille cède la place à la confirmation');
         const valider = confirmation.getByRole('button', { name: 'Préchauffer', exact: true });
-        assert.equal(await valider.isDisabled(), true);
+        assert.equal(await valider.isDisabled(), false, 'un seul bouton, sans mot à taper (#895)');
+        assert.equal(await confirmation.locator('input:visible').count(), 0, 'aucun champ de saisie');
         if (captures) await page.screenshot({ path: join(captures, `confirmation-${nomCapture}.png`) });
         await confirmation.getByRole('button', { name: 'Annuler', exact: true }).click();
         await confirmation.waitFor({ state: 'hidden' });
@@ -166,9 +166,6 @@ try {
 
         await chauffe.click();
         await prechaufferBuse.click();
-        await confirmation.getByLabel(/Saisissez « CHAUFFER »/).fill('chauffer');
-        assert.equal(await valider.isDisabled(), true, 'saisie exacte exigée');
-        await confirmation.getByLabel(/Saisissez « CHAUFFER »/).fill('CHAUFFER');
         await valider.click();
         await feuille.getByText('Demande de chauffe reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 1);
@@ -193,7 +190,7 @@ try {
         assert.equal(await page.locator('dialog[open]').count(), 2, 'seules la fenêtre de l’Atelier et la feuille Commandes restent ouvertes');
 
 
-        // Ventilation : seul le ventilateur relevé est proposé, saisie VENTILER.
+        // Ventilation : seul le ventilateur relevé est proposé, effet immédiat sans dialogue (#895).
         const ventilation = carte.getByRole('button', { name: 'Ventilation de la pièce, auxiliaire et du caisson', exact: true });
         const [lv, hv] = await ventilation.evaluate(n => [n.offsetWidth, n.offsetHeight]);
         assert.ok(lv >= 44 && hv >= 44, `bouton Ventilation de 44 px au moins : ${lv} × ${hv}`);
@@ -207,16 +204,13 @@ try {
         assert.equal(await reglerPiece.isDisabled(), true, 'au-delà de 100 %');
         await piece.fill('40');
         await reglerPiece.click();
-        const confirmationVentilation = page.getByRole('dialog', { name: 'Régler la ventilation ?' });
-        await confirmationVentilation.getByText('Kobra S1 fictive · Ventilateur de pièce · 40 % au repos', { exact: true }).waitFor();
-        await confirmationVentilation.getByLabel(/Saisissez « VENTILER »/).fill('VENTILER');
-        await confirmationVentilation.getByRole('button', { name: 'Régler la ventilation', exact: true }).click();
         await feuilleVentilation.getByText('Demande de ventilation reçue par Anycubic.', { exact: true }).waitFor();
+        assert.equal(await page.locator('dialog[aria-labelledby="atelier3d-titre-commande"][open]').count(), 0, 'aucune confirmation pour la ventilation');
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 2);
         await feuilleVentilation.getByRole('button', { name: 'Terminé', exact: true }).click();
         assert.equal(await ventilation.evaluate(n => n === document.activeElement), true, 'Terminé rend le focus à Ventilation');
 
-        // Éclairage : deux boutons à valeur fixe, état relevé affiché, saisie ÉCLAIRER.
+        // Éclairage : deux boutons à valeur fixe, état relevé affiché, effet immédiat (#895).
         const eclairage = carte.getByRole('button', { name: 'Éclairage de l’enceinte', exact: true });
         await eclairage.click();
         const feuilleEclairage = page.getByRole('dialog', { name: 'Éclairage', exact: true });
@@ -232,19 +226,13 @@ try {
         assert.equal(await feuilleEclairage.evaluate(n => n.scrollWidth <= n.clientWidth), true, 'aucun débordement de la feuille Éclairage');
         if (captures) await page.screenshot({ path: join(captures, `eclairage-${nomCapture}.png`) });
         await allumer.click();
-        const confirmationEclairage = page.getByRole('dialog', { name: 'Changer l’éclairage ?' });
-        await confirmationEclairage.getByText('Kobra S1 fictive · Éclairage · allumé au repos', { exact: true }).waitFor();
-        const validerEclairage = confirmationEclairage.getByRole('button', { name: 'Changer l’éclairage', exact: true });
-        await confirmationEclairage.getByLabel(/Saisissez « ÉCLAIRER »/).fill('ECLAIRER');
-        assert.equal(await validerEclairage.isDisabled(), true, 'saisie exacte avec accent');
-        await confirmationEclairage.getByLabel(/Saisissez « ÉCLAIRER »/).fill('ÉCLAIRER');
-        await validerEclairage.click();
         await feuilleEclairage.getByText('Demande d’éclairage reçue par Anycubic.', { exact: true }).waitFor();
+        assert.equal(await page.locator('dialog[aria-labelledby="atelier3d-titre-commande"][open]').count(), 0, 'aucune confirmation pour l’éclairage');
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 3);
         await feuilleEclairage.getByRole('button', { name: 'Terminé', exact: true }).click();
         assert.equal(await eclairage.evaluate(n => n === document.activeElement), true, 'Terminé rend le focus à Éclairage');
 
-        // Vitesse : refusée au repos, puis seuls les modes annoncés par le projet en cours, saisie VITESSE.
+        // Vitesse : refusée au repos, puis seuls les modes annoncés par le projet en cours, effet immédiat (#895).
         // Vitesse : dans la même feuille, sous les relevés de « Ventilation et vitesse ».
         await carte.getByRole('region', { name: 'Ventilation et vitesse' }).getByText('Ventilateur de pièce', { exact: true }).waitFor();
         const vitesse = carte.getByRole('button', { name: 'Mode de vitesse de l’impression', exact: true });
@@ -268,10 +256,6 @@ try {
         assert.equal(await feuilleVitesse.evaluate(n => n.scrollWidth <= n.clientWidth), true, 'aucun débordement de la feuille Vitesse');
         if (captures) await page.screenshot({ path: join(captures, `vitesse-${nomCapture}.png`) });
         await feuilleVitesse.getByRole('button', { name: 'Mode sport', exact: true }).click();
-        const confirmationVitesse = page.getByRole('dialog', { name: 'Changer la vitesse ?' });
-        await confirmationVitesse.getByText('Kobra S1 fictive · Mode de vitesse · sport pendant l’impression', { exact: true }).waitFor();
-        await confirmationVitesse.getByLabel(/Saisissez « VITESSE »/).fill('VITESSE');
-        await confirmationVitesse.getByRole('button', { name: 'Changer la vitesse', exact: true }).click();
         await feuilleVitesse.getByText('Demande de changement de vitesse reçue par Anycubic.', { exact: true }).waitFor();
         assert.equal(ecritures.filter(([a]) => a === 'commandes/confirmer').length, 4);
         await feuilleVitesse.getByRole('button', { name: 'Terminé', exact: true }).click();

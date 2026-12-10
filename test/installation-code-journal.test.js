@@ -119,3 +119,26 @@ test('volume vide : un seul code annoncé, renouvelé après expiration, puis pl
   avancer(31_000);
   assert.equal(await recree.verifier('fixture-mot-de-passe', totpCode(installation.totp.secret, pasActuel()), 'fixture-compte'), true);
 });
+
+test('saisie tolérante du code : minuscules, espaces et tiret facultatifs, sans affaiblir le refus', async t => {
+  const dossier = await avecDossier(t);
+  const auth = creerAuth({ dossierDonnees: dossier, journal() {}, codeDansFichier: true });
+  const code = await lireCode(dossier);
+  const brut = code.replace('-', '');
+  // Refus : code voisin, tronqué, allongé, vide, non textuel, ou noyé dans une longue saisie. Le message ne distingue
+  // jamais un code faux d'un code expiré.
+  const voisin = brut.slice(0, 7) + (brut[7] === 'A' ? 'B' : 'A');
+  for (const faux of [voisin, brut.slice(0, 7), brut + 'A', '', null, 42, { code }, `${' '.repeat(40)}${brut}`]) {
+    const r = await auth.installer(faux, 'fixture-mot-de-passe', 'fixture-compte');
+    assert.equal(r.ok, false, String(faux));
+    assert.match(r.erreur, /^Code d’installation incorrect ou expiré\./);
+  }
+  // Acceptée : même code en minuscules, sans tiret, avec espaces.
+  const saisie = ` ${brut.slice(0, 4).toLowerCase()} ${brut.slice(4)} `;
+  const r = await auth.installer(saisie, 'fixture-mot-de-passe', 'fixture-compte');
+  assert.equal(r.ok, true);
+  assert.equal((await auth.confirmerInstallation(brut.toLowerCase(), totpCode(r.totp.secret, pasActuel()))).ok, true);
+  assert.equal(auth.configure(), true);
+  // Après l'installation, plus aucun code n'est accepté, quelle que soit sa forme.
+  assert.equal((await auth.installer(brut, 'fixture-mot-de-passe', 'fixture-compte')).ok, false);
+});
