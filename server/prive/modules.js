@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { creerStatique } from '../statique.js';
 import { CADENCES, PLANCHERS } from '../../web/public/cadences-sources.js';
+export { manifestesReserves } from './routes-reservees.js';
 
 const charger = createRequire(import.meta.url);
 export const identifiantModuleValide = (id) => /^[a-z][a-z0-9-]*$/.test(id);

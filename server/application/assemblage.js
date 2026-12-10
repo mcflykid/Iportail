@@ -1,7 +1,7 @@
 // Assemblage (#811) : construction des services privés et publics, une seule fois, puis remise aux briques par l’objet `app`.
 import { creerJournalDemarrage, creerJournalWidgets } from '../journal-technique.js';
 import { cheminsDonnees, dossierDonneesConfigure, verifierRangementDemarrage } from '../chemins-donnees.js';
-import { creerModules, creerModule, creerProprietaireRoute, dossiersInterfaces, lireManifestesModules, widgetsDesModules } from '../prive/modules.js';
+import { creerModules, creerModule, creerProprietaireRoute, dossiersInterfaces, lireManifestesModules, manifestesReserves, widgetsDesModules } from '../prive/modules.js';
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from '../prive/catalogue-apps.js';
 import { creerJournalConnexions, decrireConnexion } from '../prive/journal-connexions.js';
 import { detailConnexion } from '../prive/alertes-securite.js';
@@ -135,7 +135,7 @@ export function assembler(opts = {}) {
   }
   for (const [id, meta] of versionsDistribuees) manifestes.set(id, meta);
   // Chemins réservés par le champ « routes » des manifestes, y compris ceux livrés avec l’image dont le dossier a été retiré.
-  const proprietaireRoute = creerProprietaireRoute(lireManifestesModules(join(RACINE, 'modules')), manifestes, manifestesDistribues);
+  const proprietaireRoute = creerProprietaireRoute(manifestesReserves(), lireManifestesModules(join(RACINE, 'modules')), manifestes, manifestesDistribues);
   const envSources = coffre ? creerEnvironnementPrive(env, coffre) : env;
   let modeCompteAtelier3d;
   if (coffre) {
