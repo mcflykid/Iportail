@@ -37,6 +37,11 @@ def date():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def releve_mqtt_frais(releve, instant):
+    return (releve and releve["source"] == "cloud_mqtt"
+            and datetime.fromisoformat(instant) - datetime.fromisoformat(releve["horodatage"]) < timedelta(seconds=60))
+
+
 def borne(valeur, minimum, maximum):
     return valeur if type(valeur) in (int, float) and minimum <= valeur <= maximum else None
 
@@ -136,11 +141,15 @@ class Releves:
         self.machine = {}
         self.numero_releve = 0
         self.ace = {}
+        self.charges_mqtt = set()
         self.inventaire = "inventaire_inconnu"
         self.tache = None
         self.tache_terminee = None
         self.chronologie_impression = []
         self.apercu_impression = None
+        self.tache_apercu = None
+        self.source_apercu = None
+        self.chemin_apercu = None
         self.limites_chauffe = {"repos": {}, "impression": {}}
         self.projet_consignes = {}
 
@@ -160,10 +169,8 @@ class Releves:
             avant = self.machine.get(mesure)
             if avant and source == "projet_cloud" and avant["source"] != "projet_cloud":
                 continue
-            if avant and source == "cloud_http" and avant["source"] == "cloud_mqtt":
-                age = datetime.fromisoformat(instant) - datetime.fromisoformat(avant["horodatage"])
-                if age.total_seconds() < 60:
-                    continue
+            if source == "cloud_http" and releve_mqtt_frais(avant, instant):
+                continue
             self.noter(self.machine, source, instant, **{mesure: valeur})
 
     def noter_vitesse(self, data, source, instant):
@@ -187,8 +194,12 @@ class Releves:
 
     def effacer_impression(self):
         self.tache = None
+        self.charges_mqtt.clear()
         self.chronologie_impression.clear()
         self.apercu_impression = None
+        self.tache_apercu = None
+        self.source_apercu = None
+        self.chemin_apercu = None
         if self.machine.get("erreur_machine", {}).get("valeur", {}).get("tache"):
             self.machine.pop("erreur_machine", None)
         for cle in (*MESURES_IMPRESSION, *VITESSES):
@@ -217,10 +228,8 @@ class Releves:
         }
         for cle in valeurs:
             avant = self.machine.get(cle)
-            if avant and source == "cloud_http" and avant["source"] == "cloud_mqtt":
-                age = datetime.fromisoformat(instant) - datetime.fromisoformat(avant["horodatage"])
-                if age.total_seconds() < 60:
-                    valeurs[cle] = None
+            if source == "cloud_http" and releve_mqtt_frais(avant, instant):
+                valeurs[cle] = None
 
         couche = valeurs["couche_actuelle"]
         total = valeurs["couches_total"]
@@ -256,12 +265,28 @@ class Releves:
                         if isinstance(v := projet.get(cle), str) and v.strip()), None)
             if nom:
                 self.noter(self.machine, "cloud_http", instant, fichier_actif=nom)
-            if "img" in projet or "slice_param" in projet:
-                self.apercu_impression = url_apercu(projet)
+            self.apercu_impression = url_apercu(projet) or self.apercu_impression
+            if (taskid := chiffre(projet.get("taskid"))) and taskid > 0:
+                self.tache_apercu = taskid
+            if isinstance(source := projet.get("source"), str):
+                source = {"local": "interne", "udisk": "usb", "usb": "usb"}.get(source)
+                if source != self.source_apercu:
+                    self.source_apercu = source
+                    self.chemin_apercu = None
+            if self.chemin_apercu is None:
+                self.noter_chemin_apercu(projet.get("gcode_name"))
             if "available_print_speed_modes" in reglages:
                 self.libelles_vitesse = libelles_modes(reglages["available_print_speed_modes"])
             self.noter_ventilation(reglages, "projet_cloud", instant)
             self.noter_vitesse(reglages, "projet_cloud", instant)
+
+    def noter_chemin_apercu(self, nom):
+        if self.source_apercu:
+            # La validation du stockage dépend elle-même des relevés pour le pilotage.
+            from fichiers_imprimante import chemin_apercu
+
+            if chemin := chemin_apercu(nom):
+                self.chemin_apercu = chemin
 
     def observer_erreur(self, rapport):
         code = chiffre(rapport.get("code"))
@@ -282,10 +307,17 @@ class Releves:
         relais = etat_relais(ligne)
         if relais is None and (source == "cloud_http" or "auto_feed" in ligne):
             box["mesures"].pop("relais", None)
+        charge = emplacement_charge(ligne)
+        if source == "cloud_mqtt" and charge is not None and self.tache is not None:
+            self.charges_mqtt.add(i)
+        elif (source == "cloud_http" and charge == 0 and i in self.charges_mqtt
+              and releve_mqtt_frais(box["mesures"].get("emplacement_charge"), instant)):
+            # Un détail HTTP retardé peut annoncer -1 après réception de la case engagée.
+            charge = None
         self.noter(box["mesures"], source, instant,
                    temperature_c=borne(ligne.get("temp"), -40, 150),
                    humidite_pct=borne(ligne.get("humidity"), 0, 100),
-                   sechage=sechage, emplacement_charge=emplacement_charge(ligne), relais=relais)
+                   sechage=sechage, emplacement_charge=charge, relais=relais)
         if emplacements is not None and (emplacements or ligne["slots"] == []):
             if ligne["slots"] == []:
                 box["emplacements"].clear()
@@ -399,6 +431,8 @@ class Releves:
                 reglages = reglages_projet(data)
                 self.noter_ventilation(reglages, "cloud_mqtt", instant)
                 self.noter_vitesse(reglages, "cloud_mqtt", instant)
+            if self.tache is not None and "filename" in data:
+                self.noter_chemin_apercu(data["filename"])
         if kind == "light" and action in ("query", "control") and state == "done":
             self.noter_eclairage(data, instant)
         if kind == "multiColorBox":

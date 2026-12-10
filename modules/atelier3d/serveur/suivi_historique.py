@@ -10,6 +10,7 @@ from anycubic.http_transport import AnycubicHTTPUnauthorized, AnycubicRateLimite
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from anycubic_cloud_api.exceptions.exceptions import AnycubicAuthError
 from apercu_impression import telecharger_apercu, url_apercu
+from fichiers_imprimante import decoder_apercu
 from impressions import (
     CHAMPS_FICHE, TAILLE_PAGE, detail_correspond, detail_historique, historique, identifiant_tache,
 )
@@ -25,39 +26,85 @@ ATTENTE_RELEVE_NOTIFICATIONS = 3
 
 class SuiviHistorique:
     def reference_apercu(self):
-        image = self.releves.apercu_impression
-        if self.etat != "disponible" or not self.client or not self.selection or not self.releves.tache or not image:
+        releves = self.releves
+        if self.etat != "disponible" or not self.client or not self.selection or not releves.tache:
             return None
-        champs = json.dumps([self.selection, self.releves.tache, self.client.revision, image]).encode()
+        imprimante = self.cible[0] if self.cible else None
+        champs = json.dumps([self.generation_session, self.selection, imprimante, self.client.revision, releves.tache,
+                            releves.tache_apercu, releves.apercu_impression, releves.source_apercu,
+                            releves.chemin_apercu]).encode()
         return hashlib.blake2s(champs, key=self.cle_apercu, digest_size=16).hexdigest()
 
     def url_pour_apercu(self, reference):
         if not reference:
             return None
-        if reference == self.reference_apercu():
-            return self.releves.apercu_impression
         fiche = self.fiche_historique_admise(reference)
         return fiche["image"] if fiche else None
 
+    async def lire_apercu_actif(self, reference):
+        url = self.releves.apercu_impression
+        if url and (image := await telecharger_apercu(url)):
+            return "png", image
+        async with asyncio.timeout(25):
+            async with self.lock:
+                if reference != self.reference_apercu() or not self.cible:
+                    return None
+                client, imprimante, projet = self.client, self.cible[0], self.releves.tache
+                tache = identifiant_tache(self.releves.tache_apercu or projet)
+                source, chemin = self.releves.source_apercu, self.releves.chemin_apercu
+
+            def contexte_valide():
+                return client is self.client and reference == self.reference_apercu()
+
+            if tache:
+                try:
+                    async with asyncio.timeout(12):
+                        detail = objet(await self.lire_cloud_bornee(lire_fiche_cloud, tache, contexte_valide=contexte_valide))
+                except (AnycubicAuthError, AnycubicHTTPUnauthorized, AnycubicRateLimited,
+                        aiohttp.ClientError, OSError, TimeoutError, ValueError):
+                    detail = {}
+                if not contexte_valide():
+                    return None
+                if (any(identifiant_tache(detail.get(cle)) for cle in ("id", "task_id", "taskid"))
+                        and detail_correspond(detail, imprimante, tache, projet)
+                        and (image_detail := url_apercu(detail)) and image_detail != url
+                        and (image := await telecharger_apercu(image_detail))):
+                    return "png", image
+            if source and chemin and contexte_valide() and (contexte := self.contexte_stockage_imprimante()):
+                rapport = await self.demander_stockage_imprimante(contexte, "apercu", source, chemin[:-1], chemin[-1])
+                return decoder_apercu(rapport)
+        return None
+
     async def lire_apercu(self, reference):
-        url = self.url_pour_apercu(reference)
-        if not url:
+        actif = bool(reference) and reference == self.reference_apercu()
+        url = None if actif else self.url_pour_apercu(reference)
+        if not actif and not url:
             return None
         cle = reference, url
+        stockage_disponible = bool(actif and self.releves.source_apercu and self.releves.chemin_apercu
+                                   and self.contexte_stockage_imprimante())
         cache = self.cache_apercu
         if cache and cache[0] == cle and cache[1] > time.monotonic():
-            return cache[2]
+            _, _, image, stockage_deja_disponible = cache
+            if image is not None or stockage_deja_disponible or not stockage_disponible:
+                return image
         if self.apercu_en_cours:
             return None
         self.apercu_en_cours = True
         generation, client = self.generation_session, self.client
         try:
-            image = await telecharger_apercu(url)
-            if (generation != self.generation_session or client is not self.client
-                    or url != self.url_pour_apercu(reference)):
+            if actif:
+                image = await self.lire_apercu_actif(reference)
+            else:
+                contenu = await telecharger_apercu(url)
+                image = ("png", contenu) if contenu else None
+            valide = reference == self.reference_apercu() if actif else url == self.url_pour_apercu(reference)
+            if generation != self.generation_session or client is not self.client or not valide:
                 return None
-            self.cache_apercu = (cle, time.monotonic() + 120, image)
+            self.cache_apercu = (cle, time.monotonic() + 120, image, stockage_disponible)
             return image
+        except (AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError, ValueError):
+            return None
         finally:
             self.apercu_en_cours = False
 

@@ -45,7 +45,6 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
     if (chemin === 'etat') return json(200, etat);
     if (chemin === 'certificats') return json(200, { installee_le: iso(24), en_cours: false });
     if (chemin === 'commandes/journal') return json(200, { journal: [] });
-    if (chemin === 'file-attente') return json(200, { imprimante: 'a'.repeat(32), entrees: [] });
     if (chemin === 'historique') return json(200, { etat: 'disponible', suite: true, impressions: IMPRESSIONS });
     if (chemin === 'fichiers-cloud') return json(200, { etat: 'disponible', suite: true, quota: { utilise: 2_400_000_000, total: 8_000_000_000 },
       dossiers: [{ reference: ref(90), parent: 'racine', nom: 'Projets' }, { reference: ref(91), parent: 'racine', nom: 'Pièces de rechange' }], fichiers: FICHIERS });
@@ -129,7 +128,7 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
             assert.ok(d.h <= 1, `« ${d.resume} » ouvert ne déborde pas en largeur (${cas})`);
           }
           if (nom === 'fichiers') {
-            assert.deepEqual(details.map((d) => d.resume), ['File d’attente'], `détails de Fichiers (${cas})`);
+            assert.deepEqual(details.map((d) => d.resume), [], `détails de Fichiers (${cas})`);
             // « Envoyer un fichier » s’ouvre dans une feuille (choix du propriétaire, #438) : la rubrique ne s’allonge pas,
             // la feuille ne défile pas sur iPad ni sur bureau, Échap et un geste sur le voile la ferment, le focus revient au bouton.
             const feuille = (geste) => evaluer(`(async () => {

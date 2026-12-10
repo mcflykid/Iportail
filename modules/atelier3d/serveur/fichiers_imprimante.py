@@ -76,6 +76,15 @@ def segment_admis(nom):
     return bool(nom_sur(nom, 240) and nom == nom.strip() and ":" not in nom and nom.isprintable())
 
 
+def chemin_apercu(nom):
+    if not isinstance(nom, str) or len(nom) > (PROFONDEUR + 1) * 241:
+        return None
+    segments = tuple(nom.removeprefix("/").split("/"))
+    if len(segments) <= PROFONDEUR + 1 and all(segment_admis(segment) for segment in segments):
+        return segments
+    return None
+
+
 def format_lancement_stockage(source, nom):
     if source not in SOURCES or not segment_admis(nom):
         return False

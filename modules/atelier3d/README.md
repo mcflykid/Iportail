@@ -82,7 +82,6 @@ Sur une Kobra au repos avec un ACE unique, **Configurer un emplacement** propose
 | Lancement Cloud | Lancement d’un fichier `.gcode` qualifié sur une Kobra S1 sélectionnée au repos, après confirmation du plateau et des bobines. |
 | Stockage interne et clé USB | Navigation sur l’imprimante sélectionnée, aperçus PNG et JPEG si disponibles et suppression confirmée. |
 | Lancement depuis l’imprimante et réimpression Cloud | Prévol d’un fichier interne, d’un G-code USB ou d’un G-code associé à une tâche terminée ou arrêtée. |
-| File d’attente | Indisponible dans le suivi. |
 | Entretien | Carnet d’entretien de l’imprimante suivie dans Réglages, avec rappels, interventions, pièces montées et guide Kobra S1. |
 | Axes, chauffe, ventilateurs et réglages de machine | Indisponibles dans le suivi. |
 | Notes de version du micrologiciel | Lecture seule dans Réglages ; voir ci-dessous. L’installation d’un micrologiciel reste indisponible. |
@@ -107,14 +106,6 @@ Quand l’imprimante sélectionnée est en ligne et au repos, **Envoyer et prép
 Après le prévol, le dialogue affiche le fichier, l’imprimante et les bobines. Pour lancer, cochez le contrôle du plateau et saisissez `PLATEAU DÉGAGÉ`. Le serveur contrôle la confirmation et revérifie l’état avant l’ordre. Le bouton **Annuler** ferme le dialogue sans envoyer d’ordre.
 
 Le prévol ajoute un avis consultatif lorsque le reste mesuré d’une bobine (pourcentage qualifié de l’ACE 2 Pro, sur une bobine supposée de 1 kg) est inférieur au besoin du fichier, relais compris quand le remplacement automatique est actif. L’avis ne bloque pas le lancement, qui exige toujours la confirmation habituelle. Le contrôle du quota Cloud se fait avant la réservation du dépôt.
-
-## File d’attente manuelle
-
-Dans **Fichiers Cloud**, ajoutez un G-code à la **File d’attente** de l’imprimante suivie. Chaque compte et imprimante a sa propre file locale, conservée au redémarrage et limitée à 30 fichiers. Utilisez **Monter**, **Descendre** ou **Retirer** pour la modifier. La consultation reste disponible en lecture seule. La modification et le lancement exigent une session administrateur et `ATELIER3D_COMMANDES=1`.
-
-Quand l’imprimante est au repos, **Préparer la prochaine impression** vérifie le premier fichier, l’état de la machine et la correspondance des bobines. Confirmez le plateau et saisissez `PLATEAU DÉGAGÉ` pour chaque départ. Une file modifiée ou un fichier Cloud qui ne correspond plus à l’entrée invalide la préparation. Si le fichier n’est plus retrouvé après un déplacement, un renommage ou un changement de page, retirez l’entrée et ajoutez-le à nouveau depuis la bibliothèque.
-
-Le journal indique le résultat du lancement. L’Atelier retire l’entrée lorsque le Cloud accuse réception. Si le résultat de l’envoi est incertain ou si le retrait échoue, l’entrée reste bloquée avec l’état **Envoi à vérifier**. Vérifiez le suivi de l’imprimante avant de retirer cette entrée manuellement.
 
 ## Aperçus et téléchargement des fichiers Cloud
 

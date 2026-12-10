@@ -11,7 +11,7 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
   boutonRelais, retourSechage, choixBobine, boutonCharger, boutonDecharger, choixChargement,
   emplacementConfiguration, profilConfiguration, boutonConfiguration, configurationAce, etatFilament,
   consignes, suivi, saisieArret, plateauDegage, confirmation, ouvrirConfirmation, boiteNotifications,
-  etatFiche, retourLancement, gestionFichiers, fichiersImprimante, envoiFichier, fileAttente,
+  etatFiche, retourLancement, gestionFichiers, fichiersImprimante, envoiFichier,
   actualiserSelectionFichiers, quitterSelectionFichiers, lancementPossible, nomImprimante, charger }) {
   function boitierUnique(resultat) {
     if (!lancementPossible(resultat)) return null;
@@ -306,7 +306,6 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
     camera.actualiser(boutonCamera.hidden ? null : resultat.imprimante);
     envoiFichier.afficher(!commandes.hidden, lancementPossible(resultat) ? resultat.imprimante : null);
     fichiersImprimante.actualiserCommandes();
-    fileAttente.synchroniser();
     if (commandes.hidden) {
       gestionFichiers.fermer();
       quitterSelectionFichiers();
@@ -422,9 +421,7 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
     const r = await api('prive/atelier3d/commandes/confirmer', { method: 'POST', corps });
     indiquerOperation(false);
     if (!sessionAtelier.visible || !autorise()) return;
-    if (ticket.action === 'lancer-file-attente' && r.donnees?.resultat === 'acceptee_retrait_incomplet') {
-      retour.textContent = 'Demande reçue par Anycubic. Le retrait de la file a échoué.';
-    } else if (r.donnees?.resultat === 'acceptee') {
+    if (r.donnees?.resultat === 'acceptee') {
       const objet = ace?.resultat ?? (consigne ? consigne.famille.resultat : {
         pause: 'pause', reprise: 'reprise', arreter: 'fin d’impression', reimprimer: 'réimpression',
       }[ticket.action]) ?? 'lancement';
@@ -435,7 +432,6 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
       retour.textContent = 'Commande non envoyée.';
     }
     else retour.textContent = 'Résultat incertain. Vérifiez l’état avant un nouvel envoi.';
-    if (ticket.action === 'lancer-file-attente') void fileAttente.charger();
     void chargerJournal();
     void charger();
   }

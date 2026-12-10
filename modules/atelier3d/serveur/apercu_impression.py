@@ -16,20 +16,21 @@ _PNG = b"\x89PNG\r\n\x1a\n"
 
 
 def url_apercu(projet):
-    url = projet.get("img")
-    if _url_admise(url):
-        return url
+    for champ in ("img", "image_url", "thumbnail", "thumbnail_url"):
+        url = projet.get(champ)
+        if _url_admise(url):
+            return url
     tranche = projet.get("slice_param")
     if isinstance(tranche, str) and len(tranche) <= 64 * 1024:
         try:
             tranche = json.loads(tranche)
         except (ValueError, RecursionError):
-            return None
-    cle = tranche.get("image_id") if isinstance(tranche, dict) else None
-    if isinstance(cle, str) and re.fullmatch(r"[a-zA-Z0-9._/-]{1,512}", cle) and not cle.startswith("/"):
-        url = PROJECT_IMAGE_URL_BASE + cle
-        if _url_admise(url):
-            return url
+            tranche = None
+    for cle in (projet.get("image_id"), tranche.get("image_id") if isinstance(tranche, dict) else None):
+        if isinstance(cle, str) and re.fullmatch(r"[a-zA-Z0-9._/-]{1,512}", cle) and not cle.startswith("/"):
+            url = PROJECT_IMAGE_URL_BASE + cle
+            if _url_admise(url):
+                return url
     return None
 
 

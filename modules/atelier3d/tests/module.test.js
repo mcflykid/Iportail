@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { appsNativesVisibles } from '../../../web/public/affichage.js';
 import { definirModules } from '../../../web/public/modules-apps.js';
 import { qualifierEtat } from '../module.mjs';
+import { creerRouteur } from '../routeur.mjs';
 import { route, assets, demarrer } from './serveur-atelier-fictif.mjs';
 
 test('la visionneuse Agora et sa copie vérifiée exigent une session réelle et isolent la CSP', async t => {
@@ -307,8 +308,12 @@ test('socket macOS et reconnexion sans imprimante ni transmission de son ancienn
         res.writeHead(302, { Location: 'https://exemple.invalid/fixture.gcode' });
         return res.end();
       }
-      if (['/apercu-impression', '/fichiers-cloud/apercu'].some(a => req.url === a + '?ref=' + 'a'.repeat(32))) {
-        return res.end(JSON.stringify({ png: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC' }));
+      const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
+      if (req.url === '/apercu-impression?ref=' + 'a'.repeat(32)) {
+        return res.end(JSON.stringify({ format: 'png', image: png }));
+      }
+      if (req.url === '/fichiers-cloud/apercu?ref=' + 'a'.repeat(32)) {
+        return res.end(JSON.stringify({ png }));
       }
       if (req.url === '/historique/detail?ref=' + 'a'.repeat(32)) {
         return res.end(JSON.stringify({ etat: 'disponible', fiche: { nom: 'Cube fictif', grammes: 0 } }));
@@ -475,4 +480,33 @@ test('la vraie route qualifie chaque mesure et archive les valeurs après décon
     .ace.boitiers[0].mesures.humidite_pct.fraicheur, 'archive');
   assert.equal(qualifierEtat({ ...brut, etat: 'session_refusee' }, maintenant)
     .machine.buse_c.fraicheur, 'archive');
+});
+
+test('la passerelle sert l’aperçu privé PNG ou JPEG et refuse un format incohérent', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
+  const jpeg = Buffer.from('ffd8' + '00'.repeat(29) + 'ffd9', 'hex');
+  const ref = 'a'.repeat(32);
+  for (const [format, contenu, statut] of [['png', png, 200], ['jpeg', jpeg, 200], ['jpeg', png, 404]]) {
+    const reponse = {
+      entetes: {}, setHeader(nom, valeur) { this.entetes[nom] = valeur; },
+      writeHead(code, entetes) { this.code = code; Object.assign(this.entetes, entetes); },
+      end(corps) { this.corps = corps; },
+    };
+    const servir = creerRouteur({
+      operations: {}, connecter: async () => 'fictif',
+      appeler: async (_socket, chemin, _corps, limite) => {
+        assert.equal(chemin, '/apercu-impression?ref=' + ref);
+        assert.equal(limite, 720 * 1024);
+        return { statut: 200, donnees: { format, image: contenu.toString('base64') } };
+      },
+    });
+    await servir({ method: 'GET' }, reponse, new URL(route + 'apercu-impression?ref=' + ref, 'http://exemple.invalid'));
+    assert.equal(reponse.code, statut);
+    assert.equal(reponse.entetes['Cache-Control'], 'private, no-store');
+    if (statut === 200) {
+      assert.equal(reponse.entetes['Content-Type'], 'image/' + format);
+      assert.equal(reponse.entetes['X-Content-Type-Options'], 'nosniff');
+      assert.deepEqual(reponse.corps, contenu);
+    }
+  }
 });

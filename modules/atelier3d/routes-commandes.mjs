@@ -3,8 +3,8 @@ import { ACTIONS_CONSIGNE, choixBobineAdmis, consigneAdmise, emplacementAdmis, L
 import { projeterEtapesCamera, projeterEchec } from './camera-agora.mjs';
 import { projeterDiagnostic } from './diagnostic-rapports.mjs';
 import { projeterMicrologiciel } from './micrologiciel.mjs';
-import { SOURCES_IMPRIMANTE, PREPARER_SUPPRESSION_IMPRIMANTE, PREPARER_RENOMMAGE, MODIFIER_FILE_ATTENTE,
-  CAPTURE_DIAGNOSTIC, MICROLOGICIEL, ACTIONS_FILE_ATTENTE, ECHECS_CAMERA, ETATS_CAMERA, GESTION_FICHIERS,
+import { SOURCES_IMPRIMANTE, PREPARER_SUPPRESSION_IMPRIMANTE, PREPARER_RENOMMAGE,
+  CAPTURE_DIAGNOSTIC, MICROLOGICIEL, ECHECS_CAMERA, ETATS_CAMERA, GESTION_FICHIERS,
   ETATS_GESTION, ETATS_FICHIER_LOT, TAILLE_LOT_FICHIERS, referenceFichier, selectionFichiersAdmise,
   ETATS_NOTIFICATIONS, clesNotificationsAdmises, PREPARATIONS, cache } from './contrat-routes.mjs';
 
@@ -217,32 +217,6 @@ export function creerRoutesCommandes({ operations, commandesActives, diagnostic,
     } catch { return repondreErreur(res, 503); }
   }
 
-  async function servirFileAttente(req, res, action, chemin, imprimante) {
-    const ecriture = action === MODIFIER_FILE_ATTENTE;
-    if (ecriture && !commandesActives) return repondreErreur(res, 403);
-    if (ecriture && operations.installation) return repondreErreur(res, 409);
-    if (ecriture) operations.ecritures++;
-    try {
-      const corps = ecriture ? await lireJson(req, 192) : undefined;
-      if (ecriture && (!corps || Object.keys(corps).length !== 3 || !ACTIONS_FILE_ATTENTE.has(corps.action)
-          || !referenceFichier(corps.imprimante) || !referenceFichier(corps.reference))) return repondreErreur(res, 400);
-      const { statut, donnees } = await appeler(await connecter(), chemin, corps);
-      if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
-      const cible = corps?.imprimante ?? imprimante;
-      const entrees = donnees?.entrees;
-      if (donnees?.imprimante !== cible || !Array.isArray(entrees) || entrees.length > 30 ||
-          !entrees.every(e => referenceFichier(e?.reference) && typeof e.nom === 'string' && e.nom.length >= 1 && e.nom.length <= 512 &&
-            (e.a_verifier === undefined || e.a_verifier === true))) {
-        return repondreErreur(res, 503);
-      }
-      return repondreJson(res, 200, { imprimante: cible,
-        entrees: entrees.map(({ reference, nom, a_verifier }) => ({ reference, nom, ...(a_verifier && { a_verifier }) })),
-      }, cache);
-    } catch (e) {
-      return repondreErreur(res, [400, 413].includes(e.statut) ? e.statut : 503);
-    } finally { if (ecriture) operations.ecritures--; }
-  }
-
   async function servirCommande(req, res, action, sessionId) {
     if (!commandesActives) {
       if (action !== 'commandes/journal') return repondreErreur(res, 403);
@@ -302,5 +276,5 @@ export function creerRoutesCommandes({ operations, commandesActives, diagnostic,
   }
 
   return { servirGestionFichiers, servirNotifications, servirSuppressionImprimante, servirRenommage,
-  servirActionCamera, servirDiagnostic, servirMicrologiciel, servirFileAttente, servirCommande };
+  servirActionCamera, servirDiagnostic, servirMicrologiciel, servirCommande };
 }

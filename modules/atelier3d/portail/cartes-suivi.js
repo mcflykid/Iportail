@@ -138,7 +138,7 @@ export function carteStatistiques(mesures = {}, action) {
       ligne('Filament utilisé', mesures.filament_kg, v => v < 1 ? nombre(v * 1000, ' g') : nombre(v, ' kg'))), action);
 }
 
-export function carteAce(ace = {}, catalogue) {
+export function carteAce(ace = {}, catalogue, imprime = false) {
   const boitiers = ace.boitiers ?? [];
   return el('section', { classe: 'atelier3d-carte', 'aria-labelledby': 'atelier3d-ace' },
     el('h2', { id: 'atelier3d-ace', texte: 'ACE et filaments' }),
@@ -150,7 +150,8 @@ export function carteAce(ace = {}, catalogue) {
           ligne('Humidité', mesures.humidite_pct, v => nombre(v, ' %')),
           ligne('Séchage', mesures.sechage, v => v === 'en_cours' ? 'En cours' : 'Inactif'),
           ligne('Remplacement automatique', mesures.relais, v => v === true ? 'Activé' : v === false ? 'Désactivé' : '—'),
-          ligne('Filament chargé', mesures.emplacement_charge, v => v === 0 ? 'Aucun' : 'Emplacement ' + v)),
+          ligne('Filament chargé', mesures.emplacement_charge,
+            v => v > 0 ? 'Emplacement ' + v : imprime ? 'Emplacement non confirmé' : 'Aucun')),
         emplacements?.length
           ? el('ul', { classe: 'atelier3d-emplacements' }, emplacements.map(emplacement =>
             carteBobine(emplacement, catalogue.ouvrir, mesures.emplacement_charge?.valeur === emplacement.numero)))
@@ -177,7 +178,6 @@ const TRACES_ACTIONS = {
   telecharger: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
   gerer: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
   imprimer: ['M7 9V4h10v5', 'M6 18H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-2', 'M7 14h10v6H7z'],
-  file: ['M4 6h11', 'M4 12h11', 'M4 18h7', 'M18 15v6', 'M15 18h6'],
 };
 
 // Une action de fichier devient un pictogramme de 44 px : son libellé visible passe en infobulle et reste

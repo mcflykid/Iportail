@@ -72,11 +72,15 @@ def date_iso(secondes):
     return datetime.fromtimestamp(secondes, timezone.utc).isoformat(timespec="seconds") if secondes else None
 
 
+def nom_historique(ligne):
+    return next((v.strip()[:300] for cle in ("task_name", "gcode_name", "model")
+                 if isinstance(v := ligne.get(cle), str) and any(c.isalnum() for c in v)), None)
+
+
 def resume_historique(ligne):
     depart, _, minutes, _ = dates_et_duree(ligne)
     return {
-        "nom": next((v.strip()[:300] for cle in ("task_name", "gcode_name", "model")
-                     if isinstance(v := ligne.get(cle), str) and any(c.isalnum() for c in v)), "Impression sans nom"),
+        "nom": nom_historique(ligne) or "Impression sans nom",
         "etat": _ETATS.get(chiffre(ligne.get("print_status"))),
         "depart": date_iso(depart), "minutes": minutes,
     }
@@ -102,6 +106,8 @@ def _grammes(donnees):
 
 def detail_historique(ligne, detail):
     base = resume_historique(ligne)
+    if nom := nom_historique(ligne) or nom_historique(detail):
+        base["nom"] = nom
     _, fin, minutes, origine = dates_et_duree(ligne)
     compteur = nombre(detail.get("print_time"), _MAX_MINUTES)
     if minutes is None and compteur is not None:

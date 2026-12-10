@@ -3,8 +3,8 @@ import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.
 import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE } from './materiel-client.mjs';
 import { PRE, APERCUS, FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, SOURCES_IMPRIMANTE,
   PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, PREPARER_RENOMMAGE, CONFIRMER_RENOMMAGE,
-  TELECHARGER, ENVOYER, ORIGINAUX, LIRE_ORIGINAL, DEPOSER_ORIGINAL, RETIRER_ORIGINAL, FILE_ATTENTE,
-  MODIFIER_FILE_ATTENTE, DIAGNOSTIC, CAPTURE_DIAGNOSTIC, MICROLOGICIEL, ENTRETIEN, MODIFIER_ENTRETIEN,
+  TELECHARGER, ENVOYER, ORIGINAUX, LIRE_ORIGINAL, DEPOSER_ORIGINAL, RETIRER_ORIGINAL,
+  DIAGNOSTIC, CAPTURE_DIAGNOSTIC, MICROLOGICIEL, ENTRETIEN, MODIFIER_ENTRETIEN,
   TAILLE_CARNET, ACTIONS_CAMERA, GESTION_FICHIERS, referenceFichier, NOTIFICATIONS, ECRITURES_NOTIFICATIONS,
   LIMITE_ENVOI, LECTURES, cache, ACTIONS_COMPTE } from './contrat-routes.mjs';
 
@@ -42,7 +42,7 @@ export function creerRouteur({ operations, actions, env, dossierDonnees, version
       const ref = url.searchParams.get('ref');
       if (url.searchParams.size !== 1 || !/^(?:fab-)?[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
       chemin += '?' + new URLSearchParams({ ref });
-    } else if ([FILE_ATTENTE, ENTRETIEN, MODIFIER_ENTRETIEN].includes(action)) {
+    } else if ([ENTRETIEN, MODIFIER_ENTRETIEN].includes(action)) {
       const imprimante = url.searchParams.get('imprimante');
       if (url.searchParams.size !== 1 || !referenceFichier(imprimante)) return repondreErreur(res, 400);
       chemin += '?' + new URLSearchParams({ imprimante });
@@ -79,9 +79,6 @@ export function creerRouteur({ operations, actions, env, dossierDonnees, version
     if (ACTIONS_CAMERA.has(action)) return actions.servirActionCamera(req, res, action, contexte?.sessionId);
     if (action === DIAGNOSTIC || action === CAPTURE_DIAGNOSTIC) return actions.servirDiagnostic(req, res, action);
     if (action === MICROLOGICIEL) return actions.servirMicrologiciel(res);
-    if (action === FILE_ATTENTE || action === MODIFIER_FILE_ATTENTE) {
-      return actions.servirFileAttente(req, res, action, chemin, url.searchParams.get('imprimante'));
-    }
     if (action === ENTRETIEN || action === MODIFIER_ENTRETIEN) {
       const modification = action === MODIFIER_ENTRETIEN;
       if (modification && operations.installation) return repondreErreur(res, 409);
@@ -239,7 +236,7 @@ export function creerRouteur({ operations, actions, env, dossierDonnees, version
         action === 'imprimante' ? { id: corps.id } : undefined,
         APERCUS.has(action) || action === APERCU_IMPRIMANTE ? 720 * 1024
           : action === FICHIERS_IMPRIMANTE ? 1024 * 1024 : action === 'fichiers-cloud' ? 512 * 1024 : undefined);
-      if (action === APERCU_IMPRIMANTE) {
+      if (action === APERCU_IMPRIMANTE || action === 'apercu-impression') {
         if (statut !== 200 || typeof donnees.image !== 'string') return repondreErreur(res, 404);
         const image = Buffer.from(donnees.image, 'base64');
         const png = donnees.format === 'png' && image.subarray(0, 8).toString('hex') === '89504e470d0a1a0a';

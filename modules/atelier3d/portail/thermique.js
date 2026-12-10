@@ -1,4 +1,5 @@
 import { el, svg } from '/app/socle.js';
+import { nombre } from './cartes-suivi.js';
 
 const HEURE = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const CADRE = { gauche: 42, droite: 388, haut: 12, bas: 115 };
@@ -54,11 +55,24 @@ function courbe(nom, points, mesure, consigne) {
       dernier !== premier && svg('text', { x: droite, y: 138, 'text-anchor': 'end', texte: HEURE.format(dernier * 1000) })));
 }
 
+function valeursReleve([seconde, buse, plateau, cibleBuse, ciblePlateau]) {
+  const temperature = (nom, valeur, cible) => el('div', {}, el('dt', { texte: nom }),
+    el('dd', { texte: Number.isFinite(valeur) ? nombre(valeur, ' °C') : 'mesure inconnue' },
+      Number.isFinite(cible) ? ' · consigne ' + nombre(cible, ' °C') : null));
+  const instant = new Date(seconde * 1000);
+  return [
+    el('p', { role: 'status' }, 'Un seul relevé reçu à ',
+      el('time', { datetime: instant.toISOString(), texte: HEURE.format(instant) }),
+      '. Les courbes apparaîtront au suivant.'),
+    el('dl', { classe: 'atelier3d-chaleur' }, temperature('Buse', buse, cibleBuse),
+      temperature('Plateau', plateau, ciblePlateau)),
+  ];
+}
+
 export function carteThermique(releves = [], archive = false) {
   if (!Array.isArray(releves) || !releves.length) return null;
-  // Un point isolé ne dessine aucune courbe : on le dit au lieu d’afficher deux graphiques presque vides.
   const contenu = releves.length < 2
-    ? [el('p', { role: 'status', texte: 'Un seul relevé reçu pour le moment. Les courbes apparaîtront au suivant.' })]
+    ? valeursReleve(releves[0])
     : [el('p', { texte: 'Mesure en trait plein. Consigne en pointillés.' }),
       el('div', { classe: 'atelier3d-courbes-thermiques' }, [courbe('Buse', releves, 1, 3), courbe('Plateau', releves, 2, 4)])];
   return el('section', { classe: 'atelier3d-carte atelier3d-thermique', 'aria-labelledby': 'atelier3d-thermique' },

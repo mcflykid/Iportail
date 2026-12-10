@@ -55,29 +55,6 @@ class SuiviFichiers:
         identite, _ = self.bibliotheque_cloud
         return self.bibliotheque_cloud if identite == (self.client, self.client.revision) else None
 
-    async def gerer_file_attente(self, imprimante, action=None, reference=None):
-        async with self.lock:
-            cle = self.cle_thermique() if self.contexte_historique() else None
-            if not self.file_attente or not cle or imprimante != self.selection:
-                raise ValueError("Imprimante indisponible")
-            if action == "ajouter":
-                contexte = self.contexte_fichiers()
-                if contexte is None:
-                    raise ValueError("Catalogue ancien")
-                bibliotheque = contexte[1]
-                fichier = bibliotheque.catalogue.fichier_interne(reference)
-                page = bibliotheque.derniere_page
-                if not fichier or not page or fichier[2] != page[0]:
-                    raise ValueError("Fichier indisponible")
-                file = await asyncio.to_thread(self.file_attente.modifier, cle, action, fichier=fichier, page=page[1])
-            elif action:
-                file = await asyncio.to_thread(self.file_attente.modifier, cle, action, reference)
-            else:
-                file = await asyncio.to_thread(self.file_attente.lire, cle)
-            return {"imprimante": imprimante, "entrees": [
-                {"reference": entree["reference"], "nom": entree["fichier"][3],
-                 **({"a_verifier": True} if entree.get("a_verifier") else {})} for entree in file["entrees"]]}
-
     def contexte_stockage_imprimante(self):
         imprimante = self.cible_en_ligne()
         if imprimante is not None and self.mqtt_etat == "mqtt_connecte" and self.mqtt:

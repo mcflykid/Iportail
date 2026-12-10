@@ -7,7 +7,7 @@ export function creerNavigationFichiers({ sessionAtelier, autorise, resumeLancem
   ouvrirConfirmation, historique, etatFiche, dialogueFiche, apercuFichier, titreFichiers, etatFichiers,
   retourLancement, retourGestion, resultatsGestion, gestionFichiers, fichiersImprimante, sourceFichiers,
   quotaFichiers, dossierCloud, filtreDossier, fichiersPrecedents, fichiersSuivants, relireFichiers,
-  listeFichiers, choisirFichiers, gererSelection, nombreSelection, envoiFichier, fileAttente, panneauCloud,
+  listeFichiers, choisirFichiers, gererSelection, nombreSelection, envoiFichier, panneauCloud,
   fichiers, nomImprimante, indiquerOperation }) {
   let suiteFichiers = false;
   function paginationFichiers(bloquee) {
@@ -108,11 +108,6 @@ export function creerNavigationFichiers({ sessionAtelier, autorise, resumeLancem
             && pictogrammer(el('button', { type: 'button', texte: 'Préparer l’impression',
               'aria-label': 'Préparer l’impression de ' + fichier.nom,
               'aria-haspopup': 'dialog', onclick: event => void preparerLancement(fichier, event.currentTarget) }), 'imprimer'),
-          sessionAtelier.dernier?.commandes_actives && sessionAtelier.dernier.imprimante && fichier.gcode_associe && /\.gcode$/i.test(fichier.nom)
-            && pictogrammer(el('button', { type: 'button', texte: 'Ajouter à la file d’attente',
-              'aria-label': 'Ajouter ' + fichier.nom + ' à la file d’attente',
-              'data-ajout-file': '', 'aria-disabled': String(fileAttente.occupee()),
-              onclick: event => void fileAttente.ajouter(fichier, event.currentTarget) }), 'file'),
         ].filter(Boolean);
         const caseFichier = el('input', { type: 'checkbox', hidden: true, disabled: true, onchange: actualiserSelectionFichiers });
         const groupeActions = actions.length ? el('div', { classe: 'atelier3d-actions atelier3d-actions-fichier' }, actions) : null;
@@ -152,7 +147,6 @@ export function creerNavigationFichiers({ sessionAtelier, autorise, resumeLancem
   });
   relireFichiers.addEventListener('click', () => {
     void chargerFichiers(sessionAtelier.dossierActif, sessionAtelier.pageFichiers);
-    void fileAttente.charger();
   });
   sourceFichiers.addEventListener('change', afficherSourceFichiers);
 
@@ -173,7 +167,6 @@ export function creerNavigationFichiers({ sessionAtelier, autorise, resumeLancem
       sessionAtelier.requeteFichiers?.abort();
       void fichiersImprimante.charger(source);
     }
-    fileAttente.synchroniser();
   }
 
   function lancementPossible(resultat) {
@@ -184,7 +177,7 @@ export function creerNavigationFichiers({ sessionAtelier, autorise, resumeLancem
   async function preparerLancement(fichier, bouton, encoreActif, action = 'lancer') {
     const reimpression = action === 'reimprimer';
     const contexteActif = () => reimpression ? dialogueFiche.open && !historique.hidden
-      : !fichiers.hidden && (action !== 'lancer-file-attente' || encoreActif?.() === true);
+      : !fichiers.hidden;
     if (sessionAtelier.operationEnCours || confirmation.open || !sessionAtelier.visible || !autorise() || !contexteActif() || encoreActif?.() === false) return;
     const retour = reimpression ? etatFiche : retourLancement;
     if (!lancementPossible(sessionAtelier.dernier)) {

@@ -77,6 +77,9 @@ export function creerNavigationHistorique({ sessionAtelier, autorise, titreHisto
         return;
       }
       etatFiche.textContent = resultat.fiche.complet ? '' : 'Détails supplémentaires indisponibles pour cette impression.';
+      const date = resultat.fiche.depart && new Date(resultat.fiche.depart);
+      [titreFiche.textContent] = titreImpression(resultat.fiche.nom,
+        date && Number.isFinite(date.getTime()) ? ' du ' + HEURE.format(date) : '');
       afficherFiche(resultat.fiche, reference);
       originaux.afficherFiche(resultat.fiche, reference);
     } catch {

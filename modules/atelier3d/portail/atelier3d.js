@@ -8,9 +8,7 @@ import { creerEntretien } from './entretien.js';
 import { creerRenommage } from './renommage.js';
 import { creerDiagnostic } from './diagnostic.js';
 import { creerMicrologiciel } from './micrologiciel.js';
-import { creerFileAttente } from './file-attente.js';
 import { creerCommandes, creerMedia } from './maintenant.js';
-import { creerApercuFile } from './apercu-file.js';
 import { creerOriginaux } from './originaux.js';
 import { creerGestionFichiers } from './gestion-fichiers.js';
 import { creerFichiersImprimante } from './fichiers-imprimante.js';
@@ -67,9 +65,7 @@ export function ouvrirApp({ source, autorise }) {
   const colonneMachine = el('div', { classe: 'atelier3d-colonne atelier3d-colonne-machine' });
   const zoneAce = el('div', { classe: 'atelier3d-zone-ace' });
   const zoneStatistiques = el('div', { classe: 'atelier3d-zone-statistiques' });
-  const apercuFile = creerApercuFile(() => gererFile(), () => !suivi.hidden && corps.scrollHeight > corps.clientHeight + 1 &&
-    getComputedStyle(grille).gridTemplateColumns.split(' ').length > 1);
-  const colonneAce = el('div', { classe: 'atelier3d-colonne atelier3d-colonne-ace' }, zoneAce, apercuFile.element);
+  const colonneAce = el('div', { classe: 'atelier3d-colonne atelier3d-colonne-ace' }, zoneAce);
   const alerteMachine = el('section', { classe: 'atelier3d-carte atelier3d-alerte-machine',
     'aria-labelledby': 'atelier3d-alerte-titre', hidden: true });
   const provenanceAlerte = el('p');
@@ -348,17 +344,7 @@ export function ouvrirApp({ source, autorise }) {
   const outilsSelection = el('div', { classe: 'atelier3d-actions atelier3d-selection-cloud' },
     choisirFichiers, gererSelection, nombreSelection);
   const envoiFichier = creerEnvoiFichier(autorise, () => navigationFichiers.chargerFichiers('racine', 1), preparerLancement);
-  const fileAttente = creerFileAttente(
-    () => sessionAtelier.visible && autorise() && !fichiers.hidden && sourceFichiers.value === 'cloud' ? {
-      imprimante: sessionAtelier.dernier?.imprimante, commandes: sessionAtelier.dernier?.commandes_actives, lancement: navigationFichiers.lancementPossible(sessionAtelier.dernier),
-    } : null,
-    (fichier, bouton, encoreActif) => void preparerLancement(fichier, bouton, encoreActif, 'lancer-file-attente'),
-    occupee => {
-      for (const bouton of listeFichiers.querySelectorAll('button[data-ajout-file]')) {
-        bouton.setAttribute('aria-disabled', String(occupee));
-      }
-    });
-  const panneauCloud = el('div', { classe: 'atelier3d-panneau-cloud' }, quotaFichiers, envoiFichier.element, fileAttente.element,
+  const panneauCloud = el('div', { classe: 'atelier3d-panneau-cloud' }, quotaFichiers, envoiFichier.element,
     filtreDossier, etatFichiers, retourGestion, resultatsGestion,
     el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, fichiersPrecedents, fichiersSuivants, relireFichiers),
     outilsSelection, listeFichiers);
@@ -452,7 +438,6 @@ export function ouvrirApp({ source, autorise }) {
       void navigationHistorique.chargerHistorique(1);
     }
     if (fichiers.hidden) {
-      fileAttente.synchroniser();
       envoiFichier.annulerPreparation();
       gestionFichiers.fermer();
       apercuFichier.fermer();
@@ -462,16 +447,8 @@ export function ouvrirApp({ source, autorise }) {
     // Rubrique déjà affichée : un nouvel appui ne relit pas le carnet et garde la saisie en cours.
     if (vue !== entretien.section) entretien.fermer();
     else if (origine !== boutonEntretien) entretien.ouvrir();
-    if (vue === suivi) void apercuFile.actualiser(sessionAtelier.dernier?.imprimante);
     // Le segment « Maintenant » reste visible : il garde le focus.
     (vue !== suivi ? vues.get(vue)[1] : document.activeElement === retourSuivi ? retourSuivi : origine).focus();
-  }
-  // « Gérer la file » ouvre la file complète dans Fichiers Cloud, où restent l’ordre, le retrait et le lancement.
-  function gererFile() {
-    sourceFichiers.value = 'cloud';
-    montrer(fichiers);
-    fileAttente.element.open = true;
-    fileAttente.element.querySelector('summary')?.focus();
   }
   boutonReglages.addEventListener('click', () => montrer(reglages));
   boutonHistorique.addEventListener('click', () => montrer(historique));
@@ -509,21 +486,21 @@ export function ouvrirApp({ source, autorise }) {
   function ouvrirDepuisParc(id, zone) { return actualisationAtelier.ouvrirDepuisParc(id, zone); }
 
   const rendu = creerRenduSuivi({ sessionAtelier, actualiserSuivi, retourSuivi, statut, infosBandeau,
-    zoneChronologie, colonneMachine, zoneAce, zoneStatistiques, apercuFile, alerteMachine, provenanceAlerte,
+    zoneChronologie, colonneMachine, zoneAce, zoneStatistiques, alerteMachine, provenanceAlerte,
     alertesThermiques, media, ouverturesConsigne, reglagesMachine, reglageVitesse, pilotageAce, zoneThermique,
     commandesKobra, connexion, tendances, catalogueFilaments });
   const navigationFichiers = creerNavigationFichiers({ sessionAtelier, autorise, resumeLancement, confirmation,
     ouvrirConfirmation, historique, etatFiche, dialogueFiche, apercuFichier, titreFichiers, etatFichiers,
     retourLancement, retourGestion, resultatsGestion, gestionFichiers, fichiersImprimante, sourceFichiers,
     quotaFichiers, dossierCloud, filtreDossier, fichiersPrecedents, fichiersSuivants, relireFichiers,
-    listeFichiers, choisirFichiers, gererSelection, nombreSelection, envoiFichier, fileAttente, panneauCloud,
+    listeFichiers, choisirFichiers, gererSelection, nombreSelection, envoiFichier, panneauCloud,
     fichiers, nomImprimante, indiquerOperation });
   const pilotage = creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande, retourCommande,
     listeCommandes, etatJournal, journal, commandes, boutonCamera, camera, consigneCamera, boutonSechage,
     boutonRelais, retourSechage, choixBobine, boutonCharger, boutonDecharger, choixChargement,
     emplacementConfiguration, profilConfiguration, boutonConfiguration, configurationAce, etatFilament,
     consignes, suivi, saisieArret, plateauDegage, confirmation, ouvrirConfirmation, boiteNotifications,
-    etatFiche, retourLancement, gestionFichiers, fichiersImprimante, envoiFichier, fileAttente,
+    etatFiche, retourLancement, gestionFichiers, fichiersImprimante, envoiFichier,
     actualiserSelectionFichiers: navigationFichiers.actualiserSelectionFichiers,
     quitterSelectionFichiers: navigationFichiers.quitterSelectionFichiers,
     lancementPossible: navigationFichiers.lancementPossible, nomImprimante, charger });
@@ -533,7 +510,7 @@ export function ouvrirApp({ source, autorise }) {
     originaux, fermerFiche, dialogueFiche, preparerLancement: navigationFichiers.preparerLancement });
   const actualisationAtelier = creerActualisationAtelier({ sessionAtelier, autorise, parc, boutonsActualiser,
     boutonParc, retourSuivi, pastilleDemo, statut, infosBandeau, zoneChronologie, colonneMachine, zoneAce,
-    zoneStatistiques, apercuFile, alertesThermiques, statutCompte, email, password, enregistrer, reconnecter,
+    zoneStatistiques, alertesThermiques, statutCompte, email, password, enregistrer, reconnecter,
     dissocier, boutonCertificatsSuivi, retourCertificatsSuivi, suiviCertificats, camera, media, retourSechage,
     zoneThermique, grille, suivi, confirmation, liste, boiteNotifications, apercuFichier, gestionFichiers,
     fichiersImprimante, envoiFichier, etapesConnexion, choisir, actualisation, dateLecture, numeroVersion,
@@ -545,7 +522,7 @@ export function ouvrirApp({ source, autorise }) {
     reinitialiserRecherche: navigationHistorique.reinitialiserRecherche,
     chargerHistorique: navigationHistorique.chargerHistorique });
   return ouvrirFenetreAtelier({ sessionAtelier, source, autorise, dialogue, boutonsActualiser, retourSuivi,
-    barre, statut, zoneAce, apercuFile, alerteMachine, alertesThermiques, retour, email, password, enregistrer,
+    barre, retour, email, password, enregistrer,
     reconnecter, dissocier, saisieDissociation, confirmerDissociation, confirmationCompte, formulaire, camera,
     consignes, confirmation, boiteNotifications, vueNotifications, historique, dialogueFiche, apercuFichier,
     gestionFichiers, fichiersImprimante, sourceFichiers, envoiFichier, fichiers, choisir, retourSelection,
