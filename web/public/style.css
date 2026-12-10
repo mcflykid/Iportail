@@ -3742,7 +3742,10 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
 @media (max-width: 640px) {
   /* Plus spécifique que la forme commune (apps-apparence.css, chargée après) ; « .barre-app » doublée plutôt que
      « .barre-fenetre », absente quand l’app s’ouvre hors du gestionnaire de fenêtres. */
-  html body .cal-outils.barre-app.barre-app { grid-template-rows: minmax(var(--entete-app), auto) auto; block-size: auto; max-block-size: none; padding-block-end: 8px; }
+  /* Deux colonnes : les options à leur taille, la recherche sur le reste. Avec les trois colonnes communes, la recherche
+     imposait la largeur naturelle de son champ (20 caractères, mesurés d'après la police), qui varie selon le système :
+     sous Linux, elle sortait de la barre à 320 px (#885). */
+  html body .cal-outils.barre-app.barre-app { grid-template-columns: max-content minmax(0, 1fr); grid-template-rows: minmax(var(--entete-app), auto) auto; block-size: auto; max-block-size: none; padding-block-end: 8px; }
   /* Les quatre vues prennent toute la seconde ligne ; la recherche se loge à côté des options. */
   html body .cal-outils.barre-app.barre-app > .barre-app-fin { grid-area: 1 / 2 / 2 / -1; justify-self: stretch; }
   html body .cal-outils.barre-app.barre-app > .cal-segments { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; }
