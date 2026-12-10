@@ -73,7 +73,7 @@ test('en plein écran, l’accueil passe sous la barre système sans doubler l�
         racine: un('html'), ecran: innerHeight, fond: basFond(), defilement: document.documentElement.scrollHeight - innerHeight,
         libelle: document.querySelector('#bouton-notifications').getAttribute('aria-label') };
       if (${FORMATS_IPAD.includes(dimensions)}) {
-        const feuille = document.querySelector('link[href="/app/style.css"]').sheet;
+        const feuille = document.querySelector('link[href^="/app/style.css"]').sheet;
         // Simuler le cadre fixe raccourci d’iPadOS en conservant la grande hauteur et le min-height de production.
         feuille.insertRule('#ecran { bottom: calc(${BARRE}px / var(--zoom-page, 1)); }', feuille.cssRules.length);
         const fond = basFond();
