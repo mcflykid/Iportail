@@ -1,6 +1,5 @@
 import { graduations } from './graduations.js';
 import { carteVarianteServeur } from './widgets-serveurs.js';
-import { cielHoraire } from './meteo-heures.js';
 import { lireSource, surveillerSource } from './rafraichissement.js';
 import { CADENCES } from './cadences-sources.js';
 import { infoReleveDepuisDate, marquerReleve } from './releve.js';
@@ -25,9 +24,8 @@ import { affiche, barreCapacite, cadreWidget as carte, chiffreHeros, etat, figur
 import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, RELEVE,
   messageDockerNonConfiguree } from './dom.js';
 import { equipementSynology, valeur as valeurEquipement, equipementActivite } from './widgets-maison.js';
-import { ouvrirDetailMeteo, texteVigilance } from './meteo-detail.js';
 import { lectureIOS } from './widget-lecture.js';
-import { formaterHeure, partiesHeure, fuseauReglages, localeReglages, temperature as enTemperature } from './region.js';
+import { formaterHeure, partiesHeure, fuseauReglages, localeReglages } from './region.js';
 import { api } from './connexion.js';
 import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
 import { ageConteneur, aSurveiller, libelleMaj, niveauConteneur, nombreMaj, raisonMaj, resumeMaj, statutSante } from './widgets-sante.js';
@@ -133,105 +131,6 @@ function horlogeNumerique(w, it) {
   return noeud;
 }
 
-// ---------- Météo ----------
-function iconeMeteo(code, jour) {
-  const soleil = () => svg('g', {}, svg('circle', { cx: 40, cy: 40, r: 14, class: 'soleil' }),
-    ...[0, 45, 90, 135, 180, 225, 270, 315].map((a) => svg('line', { x1: 40, y1: 14, x2: 40, y2: 20, class: 'rayon', transform: `rotate(${a} 40 40)` })));
-  const lune = () => svg('path', { d: 'M52 50a20 20 0 1 1-18-34a16 16 0 0 0 18 34z', class: 'lune' });
-  const nuage = (y = 0) => svg('path', { d: `M24 ${58 + y}a13 13 0 0 1 2-26a17 17 0 0 1 32 4a11 11 0 0 1-2 22z`, class: 'nuage' });
-  const gouttes = () => [28, 40, 52].map((x) => svg('line', { x1: x, y1: 64, x2: x - 4, y2: 74, class: 'pluie' }));
-  const flocons = () => [28, 40, 52].map((x) => svg('circle', { cx: x, cy: 69, r: 2.4, class: 'neige' }));
-  let contenu;
-  if (code === 0 || code === 1) contenu = [jour ? soleil() : lune()];
-  else if (code === 2) contenu = [jour ? soleil() : lune(), nuage(6)];
-  else if (code === 3) contenu = [nuage()];
-  else if (code === 45 || code === 48) contenu = [nuage(), ...[62, 68].map((y) => svg('line', { x1: 22, y1: y, x2: 58, y2: y, class: 'brume' }))];
-  else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) contenu = [nuage(-4), ...gouttes()];
-  else if ((code >= 71 && code <= 77) || code === 85 || code === 86) contenu = [nuage(-4), ...flocons()];
-  else if (code >= 95) contenu = [nuage(-4), svg('path', { d: 'M42 58l-8 12h7l-3 10l12-15h-7z', class: 'eclair' })];
-  else contenu = [nuage()];
-  return svg('svg', { viewBox: '0 0 80 80', class: 'meteo-ico', 'aria-hidden': 'true' }, ...contenu);
-}
-const LIBELLES = (c) => c === 0 ? 'Dégagé' : c <= 2 ? 'Peu nuageux' : c === 3 ? 'Couvert' : (c === 45 || c === 48) ? 'Brouillard' : (c >= 51 && c <= 57) ? 'Bruine' : (c >= 61 && c <= 67) || (c >= 80 && c <= 82) ? 'Pluie' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'Neige' : c >= 95 ? 'Orage' : 'Variable';
-
-function meteo(w, it) {
-  const nom = tenirSurUneLigne(el('span', { classe: 'm-ville-nom', texte: w.config.ville || '' }), 9);
-  const fleche = svg('svg', { viewBox: '0 0 24 24', class: 'm-fleche', 'aria-hidden': 'true' }, svg('path', { d: 'M3 11l18 -8l-8 18l-2 -8z' }));
-  const temp = el('div', { classe: 'm-temp', texte: '–' }), ico = el('div', { classe: 'm-ico' }), cond = el('div', { classe: 'm-cond' }), maxmin = el('div', { classe: 'm-maxmin' });
-  const prevision = el('div', { classe: 'm-heures' });
-  const gauche = el('div', { classe: 'm-gauche' }, el('div', { classe: 'm-ville' }, nom, fleche), temp, el('div', { classe: 'm-bas' }, ico, cond, maxmin));
-  // Petit : le temps actuel. Moyen (4×2) : + les prochaines heures. Grand (4×4) : + les prévisions sur 5 jours, avec barres de températures.
-  const variante = w.config.variante;
-  const haut = variante ? variante === 'jours' : it.w >= 4 && it.h >= 4;
-  const avecHeures = variante ? variante === 'heures' : it.w >= 4;
-  const joursEl = haut ? el('div', { classe: 'm-jours' }) : null;
-  const corps = el('div', { classe: 'm-corps' },
-    ...(haut ? [el('div', { classe: 'm-tete' }, gauche, avecHeures ? prevision : null), joursEl] : [gauche, avecHeures ? prevision : null]));
-  const noeud = carte('meteo' + (it.w >= 4 ? ' large' : '') + (haut ? ' haut' : ''), corps);
-  if (variante) noeud.dataset.variante = variante;
-  const nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
-  const ciel = (code, jour) => (!jour ? 'nuit' : code >= 95 ? 'orage' : code === 45 || code === 48 ? 'brouillard' : (code >= 51 && code <= 67) || (code >= 80 && code <= 82) ? 'pluie' : (code >= 71 && code <= 77) || code === 85 || code === 86 ? 'neige' : code >= 2 ? 'nuageux' : 'jour');
-  let derniere = null;
-  // Un clic ouvre le détail, comme l'app Météo d'iOS (inactif pendant la modification de l'écran d'accueil).
-  noeud.setAttribute('role', 'button'); noeud.setAttribute('tabindex', '0'); noeud.classList.add('cliquable');
-  const ouvrir = () => { if (derniere && !document.body.classList.contains('edition')) ouvrirDetailMeteo(derniere, { iconeMeteo, libelle: LIBELLES, ciel, depuis: noeud }); };
-  noeud.addEventListener('click', ouvrir);
-  // En modification, la touche reste à l’éditeur, qui ouvre les réglages du widget.
-  noeud.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !document.body.classList.contains('edition')) { e.preventDefault(); ouvrir(); } });
-  async function maj(lire) {
-    try {
-      const m = it.apercu ? exempleMeteo(w.config.ville) : await lire();
-      derniere = m;
-      const alerte = m.vigilance?.[0];
-      const texte = alerte ? texteVigilance(alerte) : '';
-      nom.textContent = m.ville; nom.title = m.ville;
-      if (!Number.isFinite(m.temperature)) {
-        cond.textContent = 'Prévisions indisponibles';
-        for (const champ of [temp, ico, maxmin, prevision, joursEl]) champ?.replaceChildren();
-        noeud.setAttribute('aria-label', `${m.ville} · ${texte}`);
-        return;
-      }
-      noeud.dataset.ciel = ciel(m.code, m.jour); noeud.classList.toggle('nuit', !m.jour);
-      ico.replaceChildren(iconeMeteo(m.code, m.jour));
-      cond.textContent = LIBELLES(m.code);
-      temp.textContent = nf.format(enTemperature(m.temperature)) + '°';
-      maxmin.textContent = m.max == null || m.min == null ? '' : `Max ${enTemperature(m.max)}° · Min ${enTemperature(m.min)}°`;
-      prevision.replaceChildren(...(m.heures || []).slice(0, it.w >= 6 ? 6 : 4).map((h, i) => el('div', { classe: 'm-heure' }, el('span', { classe: 'm-h', texte: i === 0 ? 'Maint.' : String(h.h).padStart(2, '0') + ' h' }), el('div', { classe: 'm-h-ico' }, iconeMeteo(...cielHoraire(m, h, i))), el('b', { texte: enTemperature(h.temperature) + '°' }))));
-      if (joursEl) {
-        const jours = (Array.isArray(m.jours) ? m.jours : []).slice(0, 5);
-        const bas = jours.length ? Math.min(...jours.map((j) => j.min)) : 0, hautT = jours.length ? Math.max(...jours.map((j) => j.max)) : 1, etendue = Math.max(1, hautT - bas);
-        joursEl.replaceChildren(...jours.map((j, i) => {
-          const barre = el('i', { classe: 'm-jour-barre' });
-          barre.style.setProperty('--g', ((j.min - bas) / etendue * 100).toFixed(1) + '%'); barre.style.setProperty('--d', ((hautT - j.max) / etendue * 100).toFixed(1) + '%');
-          const nomJour = i === 0 ? 'Auj.' : new Date(j.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '');
-          return el('div', { classe: 'm-jour' }, el('span', { classe: 'm-jour-nom', texte: nomJour }), el('span', { classe: 'm-jour-ico' }, iconeMeteo(j.code, true)),
-            el('span', { classe: 'm-jour-min', texte: nf.format(enTemperature(j.min)) + '°' }), el('span', { classe: 'm-jour-piste' }, barre), el('span', { classe: 'm-jour-max', texte: nf.format(enTemperature(j.max)) + '°' }));
-        }));
-      }
-      noeud.setAttribute('aria-label', `${m.ville} : ${LIBELLES(m.code)}, ${nf.format(enTemperature(m.temperature))} degrés${texte ? ' · ' + texte : ''}`);
-    } catch {
-      derniere = null;
-      noeud.removeAttribute('aria-label');
-      cond.textContent = 'Indisponible'; temp.textContent = '';
-    }
-  }
-  if (it.apercu) void maj();
-  else surveillerSource(noeud, '/api/meteo', maj, {
-    lireReleve: (valeur) => valeur?.[RELEVE] ?? { etat: 'inconnu' },
-  });
-  return noeud;
-}
-
-function exempleMeteo(ville) {
-  const date = new Date();
-  return {
-    ville, temperature: 19, code: 2, jour: true, min: 14, max: 21,
-    heures: [19, 20, 21, 20].map((temperature, i) => ({ h: 13 + i, code: i < 2 ? 2 : 0, temperature })),
-    jours: [2, 0, 3, 61, 2].map((code, i) => ({
-      date: new Date(date.getTime() + i * 86_400_000).toISOString().slice(0, 10), code, min: 14 - i, max: 21 - i,
-    })),
-  };
-}
 
 // ---------- Carrousels Plex / Kavita ----------
 function media(sorte, titre) {
@@ -2209,7 +2108,7 @@ const REGISTRE = {
   'prive-machines': widgetMachines, 'prive-activite': equipementActivite,
   'prive-appareil': appareilWidget, 'prive-consommation': consommationWidget, 'prive-lumieres': lumieresWidget, 'prive-camera': cameraWidget,
   ...Object.fromEntries(Object.keys(STATS).map((type) => [type, statsPrivees])),
-  horloge, meteo,
+  horloge,
   'media-recents': media('recents', 'Ajouts récents Plex'),
   'media-livres': media('livres', 'Ajouts récents Kavita'),
   lecture: lectureIOS, sorties, disques, 'media-classement': classement, 'media-historique': historique, musique: widgetDeModule('musique', '/app/modules/musique/widget-albums.js', 'media'),

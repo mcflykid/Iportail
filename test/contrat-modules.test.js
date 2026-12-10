@@ -66,7 +66,6 @@ const IMPORT_SOCLE_DIRECT = {
   'modules/maison/portail/maison-energie.js': 2,
   'modules/maison/portail/maison-tuiles.js': 2,
   'modules/maison/portail/maison.js': 7,
-  'modules/meteo/portail/meteo.js': 1,
   'modules/musique/plex.mjs': 3,
   'modules/serveur/portail/serveur-capteurs.js': 1,
 };

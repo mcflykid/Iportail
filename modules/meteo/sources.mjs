@@ -1,6 +1,4 @@
-import { reunirSignaux } from './sources/annulation.js';
-import { noterReleve } from './releve.js';
-import { CADENCES } from '../web/public/cadences-sources.js';
+import { CADENCES, noterReleve, reunirSignaux } from '../../server/socle.js';
 // Météo Open-Meteo : adresse FIXE (aucune valeur venant du visiteur), cache, délai court, pas de redirection.
 const BASE = 'https://api.open-meteo.com/v1/meteofrance';
 const TTL_OK_MS = CADENCES.meteo;
@@ -28,7 +26,7 @@ function dateMesure(heure, decalage) {
   return civile - decalage * 1000;
 }
 
-export function creerMeteo({ lireDisposition, appeler = fetch, journal = console.log, horloge = Date.now }) {
+export function creerMeteo({ lireDisposition, appeler, journal = console.log, horloge = Date.now }) {
   // `releve` = date du dernier succès : elle seule dit si la valeur gardée est encore assez récente.
   let cache = { cle: '', expire: 0, valeur: null, releve: 0 };
   let enCours = null;
@@ -308,7 +306,7 @@ function messageEchecFlux(erreur) {
   return '[meteo] vigilance publique indisponible : flux MeteoAlarm injoignable';
 }
 
-export function creerVigilance({ cle, jeton, departement, zone, nuts, appeler = fetch, horloge = Date.now, journal = console.log }) {
+export function creerVigilance({ cle, jeton, departement, zone, nuts, appeler, horloge = Date.now, journal = console.log }) {
   const configuration = configurerVigilance({ departement, zone, nuts });
   const valide = (v) => typeof v === 'string' && /^[A-Za-z0-9._~+/=-]{1,4096}$/.test(v);
   const authentification = valide(cle) ? { apikey: cle } : valide(jeton) ? { Authorization: 'Bearer ' + jeton } : null;
@@ -365,4 +363,19 @@ export function creerVigilance({ cle, jeton, departement, zone, nuts, appeler = 
   lireVigilance.lieu = configuration.zone;
   lireVigilance.departement = configuration.departement;
   return lireVigilance;
+}
+
+// Une instance par application : la route et les notifications partagent la collecte de vigilance.
+export function creerSources({ lireDisposition, appeler, journal, vigilance }) {
+  const previsions = creerMeteo({ lireDisposition, appeler, journal });
+  const lireVigilance = vigilance && creerVigilance({ ...vigilance, appeler, journal });
+  return {
+    lireVigilance,
+    async lire() {
+      const [meteo, alertes] = await Promise.all([previsions.lire(), lireVigilance?.()]);
+      if (!meteo && !alertes?.length) return null;
+      return lireVigilance ? { ...(meteo ?? { ville: 'Paris', temperature: null }), vigilance: alertes,
+        vigilanceLieu: lireVigilance.lieu, vigilanceDepartement: lireVigilance.departement } : meteo;
+    },
+  };
 }

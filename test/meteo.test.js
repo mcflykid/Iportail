@@ -1,7 +1,7 @@
 // Météo : forme des données (jour, max/min, prochaines heures), valeurs invalides ignorées.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { creerMeteo } from '../server/meteo.js';
+import { creerMeteo } from '../modules/meteo/sources.mjs';
 import { avecReleves, entetesReleve } from '../server/releve.js';
 
 const lecture = { widgets: { meteo: { type: 'meteo', config: { ville: 'Paris', lat: 48.85, lon: 2.35 } } } };

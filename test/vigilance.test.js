@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { analyserFluxMeteoAlarm, creerVigilance, lireCarteVigilance, lireFluxMeteoAlarm } from '../server/meteo.js';
+import { analyserFluxMeteoAlarm, creerVigilance, lireCarteVigilance, lireFluxMeteoAlarm } from '../modules/meteo/sources.mjs';
 import { creerCentreNotifications } from '../server/supervision/centre-notifications.js';
 import { enregistrerVigilance } from '../server/supervision/vigilance.js';
 

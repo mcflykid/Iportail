@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerStatique } from '../server/statique.js';
-import { creerMeteo } from '../server/meteo.js';
+import { creerMeteo } from '../modules/meteo/sources.mjs';
 
 const lire = (chemin) => readFileSync(new URL('../' + chemin, import.meta.url), 'utf8');
 

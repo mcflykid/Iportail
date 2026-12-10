@@ -1,10 +1,8 @@
-import { equiperFenetre, restaurerFenetre } from './fenetres.js';
+import { el, equiperFenetre, restaurerFenetre, temperature as enTemperature, tenirSurUneLigne } from '/app/socle.js';
 // Détail météo façon app Météo d'iOS : plein écran, grande température, prévisions horaires, 7 jours avec barres de températures,
 // puis cartes de détails (ressenti, humidité, vent, UV, soleil, pression). Fermeture par la croix ou Échap.
 // Tout est construit avec createElement/textContent ; les positions des barres passent par le CSSOM (pas de style en ligne).
-import { el, tenirSurUneLigne } from './dom.js';
 import { cielHoraire } from './meteo-heures.js';
-import { temperature as enTemperature } from './region.js';   // Langue et région : °C ou °F
 
 export const texteVigilance = (a) => `Vigilance ${a.niveau} · ${a.phenomene}`;
 const URL_VIGILANCE = 'https://vigilance.meteofrance.fr/fr';

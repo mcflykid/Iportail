@@ -1,6 +1,6 @@
 import { closeSync, openSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { PAS_VIGILANCE } from '../meteo.js';
+import { CADENCES } from '../../web/public/cadences-sources.js';
 import { choixNotification, creerCentreNotifications, entreeAuCentre } from './centre-notifications.js';
 
 export function enregistrerVigilance(db, alertes, date, reglages, noterDiscord) {
@@ -43,7 +43,7 @@ export function surveillerVigilance({ lire, fichier, reglages, journal, noterDis
     } catch {
       journal('[meteo] notification de vigilance indisponible');
     } finally {
-      if (actif) minuteur = setTimeout(relever, PAS_VIGILANCE).unref();
+      if (actif) minuteur = setTimeout(relever, CADENCES.vigilance).unref();
     }
   }
   void relever();
