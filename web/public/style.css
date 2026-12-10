@@ -1036,7 +1036,6 @@ body.reduire-animations .lumiere { transition: none; }
 .etat-service { display: inline-block; padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, currentColor 9%, transparent); color: var(--texte-2); font-size: 11px; white-space: nowrap; }
 
 /* Cartes privées des équipements et de l’Atelier. */
-.equipement-carte { container-type: inline-size; }
 .equipement-interieur { min-height: 0; flex: 1; overflow: auto; scrollbar-width: thin; }
 .equipement-interieur h4 { font-size: 11px; margin: 10px 0 5px; text-align: left; }
 .equipement-mesures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tuile-ecart); }

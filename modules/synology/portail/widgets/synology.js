@@ -29,7 +29,7 @@ function remplirCadre(noeud, label, chemin, afficher, {
   const titre = tenirSurUneLigne(el('span', { texte: label, title: label }), 9);
   const icone = svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut', 'aria-hidden': 'true' },
     svg('path', { d: 'M5 4h14v6H5zM5 14h14v6H5zM8 7h1M8 17h1' }));
-  noeud.classList.add('prive-carte', 'conteneur', 'equipement-carte');
+  noeud.classList.add('prive-carte', 'conteneur');
   noeud.append(
     el('header', {}, el('h3', {}, icone, titre)), interieur, etat);
   function positionnerEtatVide() {
