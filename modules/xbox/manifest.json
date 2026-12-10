@@ -11,7 +11,7 @@
     "Compte Xbox à associer"
   ],
   "widgets": [
-    "Xbox"
+    { "id": "xbox", "nom": "Xbox" }
   ],
   "sousTitre": "Votre profil, vos jeux et vos succès",
   "donnees": [

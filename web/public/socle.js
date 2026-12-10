@@ -29,3 +29,4 @@ export { etat as etatSession } from '/app/connexion.js';
 export { formatMesure, valeurEquipement } from '/app/mesures-widget.js';
 export { vivant } from '/app/widgets-sources.js';
 export { montrerBulleDisque, masquerBulleDisque } from '/app/infobulles-disques.js';
+export { monterAppareilMultimedia } from '/app/widgets-appareils.js';

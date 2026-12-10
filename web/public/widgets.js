@@ -1233,6 +1233,7 @@ function appareilWidget(w, it) {
     return widgetDeclare(id)?.(w, it) ?? null;
   }
   if (id === 'enedis') return carteEnedis(w.label || APPAREILS[id], it, { variante: w.config.variante });
+  if (APPAREILS_MULTIMEDIAS.includes(id) && !['playstation', 'appletv'].includes(id)) return widgetDeclare(id)?.(w, it) ?? null;
   if (APPAREILS_MULTIMEDIAS.includes(id)) return carteAppareilMultimedia(w.label || APPAREILS[id], id, it,
     el('img', { classe: 'ctr-icone', src: '/assets/icons-v2/' + id + '.svg', alt: '', draggable: 'false' }),
     '/admin/api/prive/service/' + id);

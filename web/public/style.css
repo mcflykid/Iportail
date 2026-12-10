@@ -3593,13 +3593,6 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multime
 .appareil-multimedia[data-marque] .appareil-ligne { gap: 4px; }
 .appareil-multimedia[data-marque='playstation'][data-format='moyen'] .appareil-entete-contenu { align-items: center; }
 .appareil-multimedia[data-marque='playstation'][data-format='grand'] .appareil-corps { align-content: space-between; flex: 1; }
-.appareil-multimedia[data-marque='xbox'] .appareil-entete-contenu { padding-inline-start: 8px; border-inline-start: 3px solid var(--console-accent); }
-.appareil-multimedia[data-marque='xbox'][data-format='petit'] .appareil-corps { border-top: 2px solid var(--console-trait); }
-.appareil-multimedia[data-marque='xbox'][data-format='moyen'] .appareil-entete-contenu { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
-.appareil-multimedia[data-marque='xbox'][data-format='moyen'] .appareil-profil { max-width: none; }
-.appareil-multimedia[data-marque='xbox'][data-format='moyen'] .appareil-entete-contenu > :only-child { grid-column: 1 / -1; }
-.appareil-multimedia[data-marque='xbox'][data-format='grand'] .appareil-distinctions b,
-.appareil-multimedia[data-marque='xbox'][data-format='vertical'] .appareil-distinctions b { color: var(--console-accent); font-size: 21px; }
 .appareil-multimedia[data-format='vertical'] .appareil-corps { grid-auto-rows: auto; align-content: space-between; flex: 1; }
 .appareil-multimedia[data-format='vertical'] .appareil-entete-contenu { flex-wrap: wrap; }
 .appareil-multimedia[data-format='vertical'] .appareil-activite { flex: 1 1 100%; }
@@ -4254,10 +4247,8 @@ body.verre-renforce[data-icones="teinte"] #pages .carte.carte {
 .prive-carte.lumieres.lumieres-moyen { padding-block: var(--widget-marge-bloc); }
 .carte.widget-freebox, body .carte.appareil-multimedia[data-marque] { padding: var(--widget-marge-bloc) var(--widget-marge-laterale); }
 .carte.widget-freebox > header h3, body .carte.appareil-multimedia[data-marque] > header h3 { font-size: 12px; font-weight: 650; }
-body .carte.appareil-multimedia[data-marque='xbox'] .console-logo { width: 16px; }
 body .carte.appareil-multimedia[data-marque='playstation'] .console-logo { width: 35px; }
 body .carte.appareil-multimedia[data-marque][data-format='petit'] .console-logo { height: 16px; }
-body .carte.appareil-multimedia[data-marque='xbox'][data-format='petit'] .console-logo { width: 16px; }
 body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] .console-logo { width: 35px; }
 .act-journal-bouton { min-height: 44px; }
 /* Xbox 4×6 : le pseudo garde sa place, l'activité passe en dessous au lieu de le réduire à « Joueur… ». */

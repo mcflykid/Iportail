@@ -1,0 +1,9 @@
+.appareil-multimedia[data-marque='xbox'] .appareil-entete-contenu { padding-inline-start: 8px; border-inline-start: 3px solid var(--console-accent); }
+.appareil-multimedia[data-marque='xbox'][data-format='petit'] .appareil-corps { border-top: 2px solid var(--console-trait); }
+.appareil-multimedia[data-marque='xbox'][data-format='moyen'] .appareil-entete-contenu { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
+.appareil-multimedia[data-marque='xbox'][data-format='moyen'] .appareil-profil { max-width: none; }
+.appareil-multimedia[data-marque='xbox'][data-format='moyen'] .appareil-entete-contenu > :only-child { grid-column: 1 / -1; }
+.appareil-multimedia[data-marque='xbox'][data-format='grand'] .appareil-distinctions b,
+.appareil-multimedia[data-marque='xbox'][data-format='vertical'] .appareil-distinctions b { color: var(--console-accent); font-size: 21px; }
+body .carte.appareil-multimedia[data-marque='xbox'] .console-logo { width: 16px; }
+body .carte.appareil-multimedia[data-marque='xbox'][data-format='petit'] .console-logo { width: 16px; }

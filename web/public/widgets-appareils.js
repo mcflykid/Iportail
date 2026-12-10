@@ -1,7 +1,7 @@
+import { boutonTelecommande } from './telecommande.js';
 import { surveillerSource } from './rafraichissement.js';
 import { el, svg } from './dom.js';
 import { imageSiDisponible } from './images.js';
-import { boutonTelecommande } from './telecommande.js';
 
 const dateConnexion = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris' });
 const dateCourte = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Paris' });
@@ -10,16 +10,6 @@ const dureeValide = (minutes) => Number.isSafeInteger(minutes) && minutes >= 0 &
 function duree(minutes) {
   if (minutes < 60) return minutes + ' min';
   return Math.floor(minutes / 60) + ' h ' + String(minutes % 60).padStart(2, '0');
-}
-
-function logoConsole(appareil) {
-  if (appareil === 'playstation') return svg('svg', { class: 'console-logo', viewBox: '0 0 52 24', 'aria-hidden': 'true' },
-    svg('g', { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
-      svg('path', { d: 'M8 7l5 9H3z M29 8h8v8h-8z M43 8l7 8m0-8-7 8' }),
-      svg('circle', { cx: 21, cy: 12, r: 4 })));
-  return svg('svg', { class: 'console-logo', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
-    svg('circle', { cx: 12, cy: 12, r: 10, fill: 'currentColor' }),
-    svg('path', { d: 'M5 6c4-1 8 2 14 12M19 6c-4-1-8 2-14 12', fill: 'none', stroke: 'var(--console-fond)', 'stroke-width': 2.3 }));
 }
 
 function imagePrivee(id, attributs) {
@@ -56,10 +46,10 @@ function listeConsole(titre, elements) {
     })));
 }
 
-function contenuConsole(appareil, petit, grand, donnees, valeurs, texte, hauteur = 4) {
-  const playstation = appareil === 'playstation';
+function contenuConsole(profilConsole, petit, grand, donnees, valeurs, texte, hauteur = 4) {
+  const { trophees, nomScore, distinctions, titreRealisations } = profilConsole;
   const statut = texte('Statut'), titre = texte('En cours');
-  const score = valeurs.get(playstation ? 'Niveau' : 'Gamerscore'), progression = valeurs.get('Progression');
+  const score = valeurs.get(nomScore), progression = valeurs.get('Progression');
   const profil = donnees.pseudo || (!petit && donnees.imageId) || statut
     ? el('div', { classe: 'appareil-profil console-profil' },
       petit ? null : imagePrivee(donnees.imageId, { classe: 'appareil-avatar' }),
@@ -70,20 +60,18 @@ function contenuConsole(appareil, petit, grand, donnees, valeurs, texte, hauteur
     imagePrivee(donnees.pochetteId, { classe: 'appareil-pochette' }),
     el('strong', { classe: 'appareil-titre', texte: titre, title: titre })) : null;
   const scorePrincipal = Number.isFinite(score) ? el('div', { classe: 'console-score' },
-    el('span', { texte: playstation ? 'Niveau' : 'Gamerscore' }),
+    el('span', { texte: nomScore }),
     el('b', { texte: nombre.format(score) })) : null;
-  const jauge = !petit && playstation && Number.isFinite(progression)
+  const jauge = !petit && trophees && Number.isFinite(progression)
     ? el('div', { classe: 'console-progression' },
       el('progress', { value: progression, max: 100, 'aria-label': 'Progression vers le prochain niveau' }),
       el('span', { texte: nombre.format(progression) + ' %' })) : null;
-  const mesures = (playstation
-    ? [['Platine', 'Platine'], ['Or', 'Or'], ['Argent', 'Argent'], ['Bronze', 'Bronze']]
-    : [['Amis', 'Amis'], ['Abonnés', 'Abonnés'], ['Abonnem.', 'Abonnements']])
+  const mesures = distinctions
     .flatMap(([cle, libelle]) => {
       const valeur = valeurs.get(cle);
       if (!Number.isFinite(valeur)) return [];
-      return [el('div', { classe: 'console-compteur', 'data-metal': playstation ? cle : null },
-        playstation ? coupe() : null, el('b', { texte: nombre.format(valeur) }), el('span', { texte: libelle }))];
+      return [el('div', { classe: 'console-compteur', 'data-metal': trophees ? cle : null },
+        trophees ? coupe() : null, el('b', { texte: nombre.format(valeur) }), el('span', { texte: libelle }))];
     });
   const total = valeurs.get('Total');
   const aujourdHui = dureeValide(donnees.minutesAujourdhui) ? 'Aujourd’hui · ' + duree(donnees.minutesAujourdhui) : null;
@@ -103,7 +91,7 @@ function contenuConsole(appareil, petit, grand, donnees, valeurs, texte, hauteur
     });
   const jeux = grand ? listeConsole('Derniers jeux', valeurs.get('Jeux récents') ?? donnees.jeuxRecents) : null;
   // Réalisations / trophées récents seulement en 4 × 6 : en 4 × 4 la liste débordait en bas (demande du propriétaire, 25 novembre 2026).
-  const succes = grand && hauteur >= 6 ? listeConsole(playstation ? 'Trophées récents' : 'Réalisations récentes', valeurs.get('Réalisations récentes')) : null;
+  const succes = grand && hauteur >= 6 ? listeConsole(titreRealisations, valeurs.get('Réalisations récentes')) : null;
   return [
     profil || activite ? el('div', { classe: 'console-entete' }, profil, activite) : null,
     scorePrincipal || jauge ? el('div', { classe: 'console-score-ligne' }, scorePrincipal, jauge) : null,
@@ -131,33 +119,24 @@ function histogramme(semaine) {
       })));
 }
 
-export function resumeAppleTv(donnees) {
-  const valeurs = new Map((donnees?.valeurs ?? []).map(({ libelle, valeur }) => [libelle, valeur]));
-  const titre = valeurs.get('En cours') || valeurs.get('Lecture');
-  const app = valeurs.get('App');
-  const etat = valeurs.get('État');
-  return { titre, app, etat };
-}
-
-export function carteAppareilMultimedia(nom, appareil, format, logo, chemin) {
+export function monterAppareilMultimedia(noeud, format, { nom, logo, chemin, profilConsole, creerTelecommande }) {
   const petit = format.w < 4, grand = format.h >= 4;
-  const consoleJeu = appareil === 'playstation' || appareil === 'xbox';
   const pastille = el('i', { classe: 'appareil-etat', role: 'img' });
   const badge = el('small', { classe: 'appareil-demo', texte: 'Démo', hidden: true });
   const corps = el('div', { classe: 'appareil-corps' });
-  const appleTv = appareil === 'appletv';
   let telecommande;
-  const entete = el('header', {}, el('h3', {}, consoleJeu ? logoConsole(appareil) : logo, el('span', { texte: nom, title: nom })), badge, pastille);
-  const noeud = el('article', { classe: 'carte verre-reflet appareil-multimedia' }, entete, corps);
+  const entete = el('header', {}, el('h3', {}, logo, el('span', { texte: nom, title: nom })), badge, pastille);
+  noeud.classList.add('appareil-multimedia');
+  noeud.append(entete, corps);
   noeud.dataset.format = petit ? 'petit' : format.w === 6 ? 'panoramique' : format.h === 6 ? 'vertical' : grand ? 'grand' : 'moyen';
-  if (consoleJeu) noeud.dataset.marque = appareil;
+  if (profilConsole) noeud.dataset.marque = profilConsole.marque;
   function afficher(donnees) {
     const valeurs = new Map(donnees.valeurs.map(({ libelle, valeur }) => [libelle, valeur]));
     const texte = (...cles) => cles.map((cle) => valeurs.get(cle)).find((v) => typeof v === 'string' && v !== '—' && v);
     const statut = texte('Statut', 'État');
     const titre = texte('En cours', 'Lecture', 'App');
-    if (appleTv && !format.apercu && donnees.telecommande === true && !telecommande) {
-      telecommande = boutonTelecommande('appletv', { compact: true });
+    if (creerTelecommande && !format.apercu && donnees.telecommande === true && !telecommande) {
+      telecommande = creerTelecommande();
       if (telecommande) entete.insertBefore(telecommande, pastille);
     }
     pastille.dataset.etat = ['En ligne', 'En jeu', 'Console en ligne', 'Allumée', 'Lecture'].includes(statut) ? 'actif'
@@ -166,8 +145,8 @@ export function carteAppareilMultimedia(nom, appareil, format, logo, chemin) {
     pastille.setAttribute('aria-label', statut || 'État indisponible');
     pastille.title = statut || 'État indisponible';
     badge.hidden = !donnees.demo;
-    if (consoleJeu) {
-      const contenu = contenuConsole(appareil, petit, grand, donnees, valeurs, texte, format.h);
+    if (profilConsole) {
+      const contenu = contenuConsole(profilConsole, petit, grand, donnees, valeurs, texte, format.h);
       corps.replaceChildren(...(contenu.length ? contenu : [el('p', { classe: 'equipement-message', texte: 'Indisponible' })]));
       return;
     }
@@ -184,7 +163,7 @@ export function carteAppareilMultimedia(nom, appareil, format, logo, chemin) {
       statut ? el('small', { texte: statut, title: statut }) : null,
       titre ? el('strong', { classe: 'appareil-titre', texte: titre, title: titre }) : null)) : null;
     const connexion = texte('Dern. conn');
-    const app = appleTv ? texte('App') : null;
+    const app = texte('App');
     const details = [
       app && app !== titre ? ligne('App', app) : null,
       dureeValide(donnees.minutesAujourdhui) ? ligne('Aujourd’hui', duree(donnees.minutesAujourdhui)) : null,
@@ -209,5 +188,31 @@ export function carteAppareilMultimedia(nom, appareil, format, logo, chemin) {
     corps.classList.remove('appareil-corps-vide');
   };
   surveillerSource(noeud, chemin, maj);
-  return noeud;
+}
+
+export function resumeAppleTv(donnees) {
+  const valeurs = new Map((donnees?.valeurs ?? []).map(({ libelle, valeur }) => [libelle, valeur]));
+  const titre = valeurs.get('En cours') || valeurs.get('Lecture');
+  const app = valeurs.get('App');
+  const etat = valeurs.get('État');
+  return { titre, app, etat };
+}
+
+function logoConsole(appareil) {
+  if (appareil === 'playstation') return svg('svg', { class: 'console-logo', viewBox: '0 0 52 24', 'aria-hidden': 'true' },
+    svg('g', { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+      svg('path', { d: 'M8 7l5 9H3z M29 8h8v8h-8z M43 8l7 8m0-8-7 8' }),
+      svg('circle', { cx: 21, cy: 12, r: 4 })));
+  return svg('svg', { class: 'console-logo', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+    svg('circle', { cx: 12, cy: 12, r: 10, fill: 'currentColor' }),
+    svg('path', { d: 'M5 6c4-1 8 2 14 12M19 6c-4-1-8 2-14 12', fill: 'none', stroke: 'var(--console-fond)', 'stroke-width': 2.3 }));
+}
+
+export function carteAppareilMultimedia(nom, appareil, format, logo, chemin) {
+  const cadre = el('article', { classe: 'carte verre-reflet' });
+  const profilConsole = appareil === 'playstation' ? { marque: appareil, nomScore: 'Niveau', trophees: true,
+    titreRealisations: 'Trophées récents', distinctions: [['Platine', 'Platine'], ['Or', 'Or'], ['Argent', 'Argent'], ['Bronze', 'Bronze']] } : null;
+  monterAppareilMultimedia(cadre, format, { nom, logo: profilConsole ? logoConsole(appareil) : logo, chemin, profilConsole,
+    creerTelecommande: profilConsole ? undefined : () => boutonTelecommande('appletv', { compact: true }) });
+  return cadre;
 }
