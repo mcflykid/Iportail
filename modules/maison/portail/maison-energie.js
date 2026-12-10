@@ -9,6 +9,7 @@ const pourcentages = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumF
 const prixUnitaire = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 4 });
 const nombresCourts = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const dates = formatDate('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+const dateAvecJour = formatDate('fr-FR', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 
 function graphique(jours, cle, titre, formater) {
   const section = el('section', { classe: 'maison-mesure' }, el('h2', { texte: titre }));
@@ -198,7 +199,7 @@ function joursPourGraphique(d, date, periode) {
   return periodeCompteur(d.jours, date, periode).map(({ date: jour, wh: valeur, nombre }) => ({
     nom: periode === 'annuel' ? libelleMois(jour) : depuisIso(jour),
     court: periode === 'annuel' ? moisCourt.format(new Date(jour + '-15T12:00:00Z'))
-      : periode === 'semaine' ? jourSemaine.format(new Date(jour)) : dates.format(new Date(jour)),
+      : (periode === 'semaine' ? jourSemaine : dateAvecJour).format(new Date(jour)),
     valeur, detail: periode === 'annuel' && nombre ? joursReleves(nombre) : '',
   }));
 }
@@ -247,9 +248,7 @@ function courbeConsommation(d, date, periode) {
       .filter(Boolean).join(' · ') }),
     el('figure', { classe: 'energie-figure' },
       el('div', { classe: 'energie-graphique' }, echelleGraphique([max, max / 2, 0].map(graduationKwh)), trace),
-      // Sur une semaine, chaque jour est nommé.
-      periode === 'semaine' ? axeDates(brute.map((p) => ({ court: jourSemaine.format(Date.parse(p.date + 'T12:00:00Z')) })), true)
-        : axeDates(serie), lecture));
+      axeDates(serie, periode === 'semaine'), lecture));
   return section;
 }
 

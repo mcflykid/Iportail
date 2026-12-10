@@ -26,6 +26,21 @@ export function dispositionCameras({ nombre = 0, largeur = 0, hauteur = 0, ecart
   return meilleure ?? { colonnes: 1, lignes: nombre, largeur: null, hauteur: null };
 }
 
+export function dispositionCamerasAjustee({ largeurEcran, ...mesures }) {
+  const disposition = dispositionCameras(mesures);
+  // Le format téléphone reprend le seuil de largeur utilisé dans la vue Maison.
+  const largeurMin = largeurEcran <= 600 ? 200 : 0;
+  return disposition.largeur && disposition.largeur >= largeurMin ? disposition : null;
+}
+
+export function hauteurDisponibleCameras(contenu, grille) {
+  // Les positions mesurées à l’écran sont ramenées en pixels CSS, puis corrigées du défilement.
+  const cadre = contenu.getBoundingClientRect();
+  const echelle = cadre.height / contenu.offsetHeight || 1;
+  return contenu.clientHeight - (grille.getBoundingClientRect().top - cadre.top) / echelle - contenu.scrollTop
+    - parseFloat(getComputedStyle(contenu).paddingBottom || '0');
+}
+
 // L'ordre affiché ne dépend pas de l'ordre d'arrivée des réponses : liste du serveur, imprimante juste après la chambre.
 export function ordonnerCameras(ids = [], imprimante = null) {
   const ordre = [...ids];

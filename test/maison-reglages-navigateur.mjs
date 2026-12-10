@@ -29,10 +29,13 @@ const [page, disposition, ...css] = await Promise.all([
   'web/public/jetons.css', 'web/public/style.css', 'web/public/maison.css',
 ].map(lire));
 css.push(styleFenetre());
+css.push((await lire('modules/maison/portail/maison.css')).replace(/^@import .*;$/m, ''));
+modules['nexus:recette-ipv4'] = 'data:text/javascript;base64,' + Buffer.from(await lire('modules/maison/tests/reglages-ipv4.mjs')).toString('base64');
 const moduleEssai = `
 import { ouvrirMaison } from 'nexus:/app/modules/maison/maison.js';
 import { setCsrf } from 'nexus:/app/connexion.js';
 import { lancerEditeur } from 'nexus:/admin/app/editeur.js';
+import { verifierReglageIpv4 } from 'nexus:recette-ipv4';
 
 // Les feuilles sont intégrées à la page d’essai. Le lien indique au chargeur qu’elle est déjà disponible.
 Object.defineProperty(document.querySelector('[data-maison-prete]'), 'sheet', {
@@ -126,19 +129,7 @@ try {
   tarif.form.requestSubmit();
   await attendre();
   verifier(derniereDisposition?.reglages.maison.tarifKwh === 0.263, 'Tarif non enregistré ou modèle local périmé');
-  const adresse = feuille.querySelector('input[aria-label="IPv4 locale de Chevet"]');
-  const boutonAdresse = adresse.form.querySelector('button');
-  verifier(adresse.getBoundingClientRect().right <= boutonAdresse.getBoundingClientRect().left, 'Le champ IPv4 recouvre le bouton');
-  const avant = ecritures.length;
-  adresse.value = '192.0.2.1';
-  adresse.form.requestSubmit();
-  await attendre();
-  verifier(ecritures.length === avant && adresse.getAttribute('aria-invalid') === 'true', 'IPv4 publique acceptée');
-  adresse.value = [10, 0, 0, 4].join('.');
-  adresse.dispatchEvent(new Event('input'));
-  adresse.form.requestSubmit();
-  await attendre();
-  verifier(adresse.value === '' && adresse.form.textContent.includes('Configurée'), 'État de la lampe non actualisé');
+  await verifierReglageIpv4(feuille, ecritures, attendre, verifier);
   // Appairage du pont Hue : explication, attente du bouton du pont, puis succès sans afficher de clé.
   const boutonHue = [...feuille.querySelectorAll('button')].find((b) => b.textContent === 'Appairer le pont Hue');
   verifier(boutonHue && boutonHue.getAttribute('aria-describedby') === 'maison-hue-aide' &&
@@ -190,11 +181,11 @@ try {
 } catch (e) { resultatRecette('Échec : ' + e.message); document.querySelector('.maison-feuille[open]')?.close(); }
 `;
 const html = page.replace(/<link [^>]+>|<script [^>]+><\/script>/g, '')
-  .replace('</head>', `${css.map((feuille, i) => `<style${i === 2 ? ' data-maison-css' : ''}>${feuille}</style>`).join('\n')}
+  .replace('</head>', `${css.map((feuille, i) => `<style${i === css.length - 1 ? ' data-maison-css' : ''}>${feuille}</style>`).join('\n')}
   <style>
     #recette-resultat { position: fixed; left: 10px; bottom: 6px; z-index: 10000; background: #fff; color: #222; padding: 5px; }
   </style>
-  <link href="/app/maison.css" data-maison-prete="1">
+  <link href="/app/modules/maison/maison.css" data-maison-prete="1">
   <script type="importmap">${JSON.stringify({ imports: modules })}</script></head>`)
   .replace('</body>', `<p id="recette-resultat" role="status">Recette en cours…</p><script type="module">${moduleEssai}</script></body>`);
 

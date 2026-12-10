@@ -1,7 +1,7 @@
-import { equiperFenetre, fermerFenetreReduite, lireOuvertureApps, restaurerFenetre, equiperBarreApp, contexteApp, el, iconeMono, boutonTelecommande, etatTelecommande, messageFreebox, svg, jsonGet, api, lireCsrf, moduleDisponible } from '/app/socle.js';
+import { equiperFenetre, fermerFenetreReduite, lireOuvertureApps, restaurerFenetre, equiperBarreApp, chargerFeuilleModule, contexteApp, el, iconeMono, boutonTelecommande, etatTelecommande, messageFreebox, svg, jsonGet, api, lireCsrf, moduleDisponible } from '/app/socle.js';
 // Fenêtre Maison : lumières, aperçu protégé de la caméra et appareils du foyer.
 import { FILTRES_ACTIVITE, jourActiviteMaison, ouvrirHistoriqueMaison, rendreActiviteMaison } from './maison-activite.js';
-import { chargerFeuilleMaison, creerFeuilleLampe } from '/app/maison-lampe.js';
+import { creerFeuilleLampe } from '/app/maison-lampe.js';
 import { formatDuree, DEMO_ENERGIE } from '/app/maison-energie.js';
 import { NAVIGATION_ENERGIE, vueEnergie } from './maison-energie.js';
 import { ouvrirReglagesMaison } from './maison-reglages.js';
@@ -10,7 +10,7 @@ import { lireHomekit, ouvrirFeuilleHomekit } from './maison-homekit.js';
 import { creerResume } from './maison-accueil.js';
 import { creerTuileLampe } from './maison-tuiles.js';
 import { cameraWidget, fermerDirectCamera } from '/app/widgets.js';
-import { dispositionCameras, iconePiece, ordonnerCameras, resumeAppleTv } from './maison-pieces.js';
+import { dispositionCamerasAjustee, hauteurDisponibleCameras, iconePiece, ordonnerCameras, resumeAppleTv } from './maison-pieces.js';
 import { grouperLumieresParPiece, SCENES, planScene } from '/app/maison-modele.js';
 
 import { creerCommandesLampe, envoyerCommandeLampe } from '/app/maison-commandes.js';
@@ -473,22 +473,18 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     Boolean(lireCsrf() && lireCsrf() !== 'essai');
 
   // Grille des caméras (#510) : les tuiles 16:9 prennent la plus grande taille qui tient dans la place restante,
-  // selon le nombre de caméras affichées. Sous 200 px, la grille reprend son placement libre (le téléphone peut défiler).
+  // selon le nombre de caméras affichées. Sur téléphone, le placement libre permet de garder de grandes tuiles.
   function ajusterGrilleCameras() {
     const nombre = [...grilleCameras.children].filter((tuile) => !tuile.hidden).length;
-    // Page réduite à l’échelle (iPad) : les positions mesurées sont ramenées en pixels CSS avant le calcul.
-    const cadre = contenu.getBoundingClientRect(), echelle = cadre.height / contenu.offsetHeight || 1;
-    const zone = contenu.clientHeight - (grilleCameras.getBoundingClientRect().top - cadre.top) / echelle
-      - parseFloat(getComputedStyle(contenu).paddingBottom || '0');
-    const { colonnes, largeur, hauteur } = dispositionCameras({ nombre, largeur: grilleCameras.clientWidth, hauteur: zone });
-    const ajustee = largeur >= 200;
-    const valeurs = ajustee ? { '--camera-colonnes': String(colonnes), '--camera-largeur': Math.floor(largeur) + 'px',
-      '--camera-hauteur': Math.floor(hauteur) + 'px', '--camera-zone': Math.floor(zone) + 'px' } : {};
+    const zone = hauteurDisponibleCameras(contenu, grilleCameras);
+    const disposition = dispositionCamerasAjustee({ nombre, largeur: grilleCameras.clientWidth, hauteur: zone, largeurEcran: innerWidth });
+    const valeurs = disposition ? { '--camera-colonnes': String(disposition.colonnes), '--camera-largeur': Math.floor(disposition.largeur) + 'px',
+      '--camera-hauteur': Math.floor(disposition.hauteur) + 'px', '--camera-zone': Math.floor(zone) + 'px' } : {};
     // L'observateur suit aussi la grille : on ne réécrit rien si la mesure ne change pas, pour ne jamais relancer de cycle.
     const signature = JSON.stringify(valeurs);
     if (signature === signatureGrilleCameras) return;
     signatureGrilleCameras = signature;
-    grilleCameras.classList.toggle('maison-camera-ajustee', ajustee);
+    grilleCameras.classList.toggle('maison-camera-ajustee', Boolean(disposition));
     for (const [propriete, valeur] of Object.entries(valeurs)) grilleCameras.style.setProperty(propriete, valeur);
   }
   const mesureCameras = new ResizeObserver(() => { if (actif === 'Caméras') ajusterGrilleCameras(); });
@@ -824,7 +820,7 @@ export async function ouvrirMaison({ onglet, piece = null, exemple = false, sour
   else if (restaurerFenetre(id)) return document.querySelector('.maison-fenetre[open]');
   if (document.querySelector('.maison-fenetre')) return null;
   // La fenêtre et ses images de caméra attendent le chargement de la règle de flou.
-  await chargerFeuilleMaison();
+  await chargerFeuilleModule('maison');
   if (!autorise() || document.body.classList.contains('edition') || document.querySelector('.maison-fenetre')) return null;
   const { dialogue, feuilles, ouvrirActivite } = fabriquerFenetre({ onglet, pieceInitiale: piece, exemple, autorise,
     surDisposition: (disposition) => { if (autorise()) surDisposition(disposition); } });
