@@ -5,8 +5,8 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { creerOutils, creerStockageModule, PERMISSIONS } from '../server/prive/outils-modules.js';
-import { creerProprietaireRoute, dansRoutes } from '../server/prive/modules.js';
+import { creerOutils, creerStockageModule } from '../server/prive/outils-modules.js';
+import { creerProprietaireRoute, dansRoutes, PERMISSIONS } from '../server/prive/modules.js';
 
 const contexte = (dossierDonnees) => ({ journal() {}, versionPortail: '0.0.0', env: { FICTIF: '1' }, dossierDonnees,
   lireValeurPrivee: (cle) => `valeur-fictive-${cle}` });

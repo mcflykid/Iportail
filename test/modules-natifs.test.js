@@ -161,7 +161,7 @@ test('le registre isole les modules invalides et le rôle public ignore leur cod
     return reponse.json();
   };
   assert.equal((await lireJson('/admin/api/etat')).csrf, 'essai');
-  const catalogueLocal = ['e-voisin', 'f-public', 'g-interface'];
+  const catalogueLocal = ['e-voisin', 'f-public', 'g-interface', 'k-hors-prefixe'];
   assert.deepEqual((await lireJson(cheminModules)).modules.sort(), catalogueLocal);
   const dispositionLocale = await lireJson(cheminDisposition);
   assert.deepEqual(dispositionLocale.modulesActifs.sort(), catalogueLocal);
@@ -175,7 +175,7 @@ test('le registre isole les modules invalides et le rôle public ignore leur cod
   assert.equal((await prive.lire('/app/modules/e-voisin/fixture.js', visiteur)).status, 401);
   const session = prive.app.auth.creerSession();
   const options = { headers: { cookie: `${prive.app.auth.nomCookie}=${session.jeton}` } };
-  const cataloguePrive = [...catalogueLocal, 'i-session'];
+  const cataloguePrive = [...catalogueLocal, 'i-session'].sort();
   assert.deepEqual((await lireJson(cheminModules, options)).modules.sort(), cataloguePrive);
   assert.deepEqual((await lireJson(cheminDisposition, options)).modulesActifs.sort(), cataloguePrive);
   assert.equal((await prive.lire('/app/modules/i-session/fixture.js', options)).status, 200);

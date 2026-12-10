@@ -71,6 +71,11 @@ const serveur = createServer(async (req, res) => {
         : donnees.disques.slice(0, nombreDisques) }));
   }
   if (url.pathname === '/admin/api/prive/synology/dsm') return routeDsm.servir(req, res, url);
+  // Porte du socle (/app/socle.js) : elle réexporte ici les seules doublures servies par cette recette.
+  if (url.pathname === '/app/socle.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript' });
+    return res.end(`export * from '/app/barre-app.js'; export * from '/app/dom.js'; export * from '/app/durees.js'; export * from '/app/fenetres.js'; export * from '/app/seuils.js'; export * from '/app/vues-machine.js';`);
+  }
   if (url.pathname === '/app/fenetres.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
     return res.end(`export function fermerFenetreReduite(){} export function restaurerFenetre(){return false} export function equiperFenetre(d,barre){barre.classList.add("barre-fenetre")}`);

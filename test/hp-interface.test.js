@@ -30,7 +30,9 @@ test('Imprimante : niveaux, alerte, panne sans faux zéro et retour de focus dep
   const barre = 'data:text/javascript;base64,' + Buffer.from(`import { el } from '${dom}';
     export const actionBarre = (nom, _i, onclick, classe) => el('button', { 'aria-label': nom, classe, onclick });
     export const equiperBarreApp = (n, { titre, debut, fin }) => { n.append(...debut, titre, ...fin); return n; };`).toString('base64');
-  const code = (await readFile(fichier, 'utf8')).replace('/app/dom.js', dom).replace('/app/fenetres.js', fenetres).replace('/app/barre-app.js', barre);
+  // La porte du socle réunit ici dom.js et les deux doublures.
+  const socle = 'data:text/javascript;base64,' + Buffer.from(`export * from '${dom}'; export * from '${fenetres}'; export * from '${barre}';`).toString('base64');
+  const code = (await readFile(fichier, 'utf8')).replace('/app/socle.js', socle);
   const { ouvrirHP } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 
   globalThis.document = {

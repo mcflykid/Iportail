@@ -27,5 +27,6 @@
     "Notes de démonstration"
   ],
   "emplacementDonnees": "Volume de données Iportail",
-  "reglagesEffacables": true
+  "reglagesEffacables": true,
+  "routes": ["/admin/api/prive/demo-notes/"]
 }

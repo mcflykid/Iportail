@@ -60,6 +60,11 @@ const serveur = createServer((req, res) => {
   }
   if (url.pathname === '/app/modules/calendrier/calendrier.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(js); }
   if (url.pathname === '/app/contexte-app.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(contexte); }
+  // Porte du socle (/app/socle.js) : elle réexporte ici les seules doublures servies par cette recette.
+  if (url.pathname === '/app/socle.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript' });
+    return res.end(`export * from '/app/barre-app.js'; export * from '/app/contexte-app.js'; export * from '/app/dom.js'; export * from '/app/fenetres.js'; export * from '/app/region.js';`);
+  }
   if (url.pathname === '/app/dom.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
     return res.end(`export function el(t,a={},...c){const n=document.createElement(t);for(const[k,v]of Object.entries(a)){if(v==null||v===false)continue;if(k==='classe')n.className=v;else if(k==='texte')n.textContent=v;else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else n.setAttribute(k,v===true?'':String(v))}n.append(...c.flat().filter(x=>x!=null&&x!==false));return n}export function svg(t,a={},...c){const n=document.createElementNS('http://www.w3.org/2000/svg',t);for(const[k,v]of Object.entries(a))if(v!=null)n.setAttribute(k,String(v));n.append(...c);return n}export async function jsonGet(u,{signal}={}){const r=await fetch(u,{signal});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}`);

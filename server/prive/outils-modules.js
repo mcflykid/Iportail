@@ -8,11 +8,6 @@ import { lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { creerTransportPrive } from './sources/destinations.js';
-
-// « environnement » et « donnees-portail » sont des droits hérités, plus larges que le contrat : la liste des apps
-// qui les déclarent est figée par test/contrat-modules.test.js et ne peut que diminuer.
-export const PERMISSIONS = Object.freeze(['internet', 'reseau-local', 'coffre', 'stockage', 'sous-processus', 'environnement', 'donnees-portail']);
-export const CLE_COFFRE = /^[A-Z][A-Z0-9_]{1,63}$/;
 const COMPOSANT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const TAILLE_MAX = 32 * 1024 * 1024;
 
