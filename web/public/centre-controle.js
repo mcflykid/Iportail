@@ -397,7 +397,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
         : el('span', { classe: 'cc-affiche cc-affiche-vide' }, icone('lecture'));
       image.addEventListener?.('error', () => image.replaceWith(el('span', { classe: 'cc-affiche cc-affiche-vide' }, icone('lecture'))), { once: true });
       section.append(
-        el('div', { classe: 'cc-lecture-haut' }, image, el('div', { classe: 'cc-textes' }, el('strong', { classe: 'cc-titre-lecture', texte: l.titre }),
+        el('div', { classe: 'cc-lecture-haut' }, image, el('div', { classe: 'cc-textes' }, el('strong', { texte: l.titre }),
           el('small', { texte: [l.source, l.sousTitre].filter(Boolean).join(' · ') }))),
         l.progression === null ? null : el('progress', { classe: 'cc-progression', max: '100', value: String(l.progression), 'aria-hidden': 'true' }),
         el('small', { classe: 'cc-lecture-etat', texte: libelle + (l.progression === null ? '' : ' · ' + l.progression + ' %') }));

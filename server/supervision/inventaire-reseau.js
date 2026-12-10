@@ -83,7 +83,8 @@ export function creerInventaireReseau({ fichier, lireSources, coffre, reglages, 
           if (ancien.ip && adressesCourantes.has(ancien.ip)) continue;
           const absent = enrichir({ ...ancien, etat: 'hors-ligne', signal: null, vitesse: null, descendant: null, montant: null }, h);
           if (configure && configure.type === ancien.type) {
-            donnees.set(configure.id, { ...absent, url: configure.url });
+            const modele = configure.modele ?? absent.modele;
+            donnees.set(configure.id, { ...absent, url: configure.url, ...(modele ? { modele } : {}) });
             adressesCourantes.add(ancien.ip);
           } else absents.push(absent);
         }

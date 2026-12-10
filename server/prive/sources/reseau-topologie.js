@@ -6,6 +6,7 @@ import { texteAppareil } from './appareils-riches.js';
 import { lirePortsAgregation, relevesPortsFreebox } from './freebox-complements.js';
 
 const MAC_LIBELLE = /(?:[a-f0-9]{2}[:-]){5}[a-f0-9]{2}|\b[a-f0-9]{12}\b|\b(?:[a-f0-9]{4}\.){2}[a-f0-9]{4}\b/i;
+const IDENTITE_NETGEAR = /netgear|gs308e/i;
 export const idReseauValide = (v) => typeof v === 'string' && /^[a-f0-9]{32}$/.test(v);
 const mac = (v) => typeof v === 'string' && /^(?:[a-f0-9]{2}[:-]){5}[a-f0-9]{2}$/i.test(v)
   ? v.toLowerCase().replaceAll('-', ':') : null;
@@ -200,20 +201,37 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
       macLan.add(id);
     }
   }
-  const hotesSwitch = lan.filter((h) => h && [h.primary_name, h.name, h.vendor_name].some((v) => /netgear|gs308e/i.test(v ?? '')));
+  const hotesSwitch = lan.filter((h) => h && [h.primary_name, h.name, h.vendor_name].some((v) => IDENTITE_NETGEAR.test(v ?? '')));
   const profilSwitch = profils.find((p) => p.type === 'switch');
-  const trouveSwitch = lan.find((h) => h && profilSwitch?.ip && (h.ip === profilSwitch.ip
-    || liste(h.l3connectivities, 16).some((l) => l?.addr === profilSwitch.ip)))
-    ?? (hotesSwitch.length === 1 ? hotesSwitch[0] : null);
+  const signales = liensPossibles(ports).flatMap((p) => liste(p.mac_list)
+    .map((e) => ({ mac: mac(e?.mac), nom: nomReseau(e?.name ?? e?.hostname, sensibles), port: p.id }))
+    .filter((e) => IDENTITE_NETGEAR.test(e.nom ?? '')));
+  const macsSignalees = new Set(signales.map((e) => e.mac).filter(Boolean));
+  const normaliserHote = (v) => typeof v === 'string' ? v.toLowerCase().replace(/\.local$/, '') : null;
+  const hoteConfigure = normaliserHote(profilSwitch?.hote);
+  const trouveSwitch = profilSwitch
+    ? lan.find((h) => h && (profilSwitch.ip ? adressesHote(h).includes(profilSwitch.ip)
+      : hoteConfigure && [h.primary_name, h.name].some((v) => normaliserHote(v) === hoteConfigure)))
+    : (macsSignalees.size === 1 ? lan.find((h) => h && identifiants(h).some((m) => macsSignalees.has(m))) : null)
+      ?? (hotesSwitch.length === 1 ? hotesSwitch[0] : null);
   const macsSwitch = trouveSwitch ? identifiants(trouveSwitch) : [];
-  const portParNom = liensPossibles(ports).filter(p => liste(p.mac_list).some(e => /netgear|gs308e/i.test(e?.name ?? e?.hostname ?? '')));
+  const signalements = profilSwitch || trouveSwitch
+    ? signales.filter((e) => macsSwitch.includes(e.mac) || (!profilSwitch && !e.mac)) : signales;
   const amontDetecte = portUnique(numerosParMac(macsSwitch, macBox))
     ?? portReleve(port(trouveSwitch?.switch_port?.id ?? trouveSwitch?.switch_port))
-    ?? (portParNom.length === 1 ? port(portParNom[0].id) : null);
-  const nomSwitchObserve = nomReseau(trouveSwitch?.primary_name ?? trouveSwitch?.name, sensibles);
+    ?? portUnique([...new Set(signalements.map((e) => e.port))]);
+  const nomPrincipalSwitch = nomReseau(trouveSwitch?.primary_name, sensibles);
+  const autreNomSwitch = nomReseau(trouveSwitch?.name, sensibles);
+  const nomHoteSwitch = nomPrincipalSwitch ?? autreNomSwitch;
+  const constructeurSwitch = nomReseau(trouveSwitch?.vendor_name, sensibles);
+  const nomSurPort = signalements.length === 1 ? signalements[0].nom : null;
   const nomSwitchDeclare = nomReseau(profilSwitch?.nom, sensibles);
-  const nomSwitch = nomSwitchDeclare && nomSwitchDeclare !== 'Commutateur' ? nomSwitchDeclare
-    : nomSwitchObserve ?? 'Commutateur';
+  const nomSwitchObserve = IDENTITE_NETGEAR.test(nomHoteSwitch ?? '') ? nomHoteSwitch
+    : nomSurPort ?? (hotesSwitch.includes(trouveSwitch) ? nomHoteSwitch ?? constructeurSwitch : null);
+  const nomSwitch = (nomSwitchDeclare !== 'Commutateur' ? nomSwitchDeclare : null) ?? nomSwitchObserve
+      ?? (profilSwitch || trouveSwitch || donneesSwitch.length ? 'Netgear' : 'Commutateur');
+  const modeleSwitch = /\bgs308e\b/i.exec([nomSwitch, nomPrincipalSwitch, autreNomSwitch, nomSurPort, constructeurSwitch].join(' '))?.[0].toUpperCase();
+  const modele = modeleSwitch ? { modele: modeleSwitch } : {};
   const amontSaisi = String(portAmontNetgear ?? '').trim();
   const amontDeclare = port(amontSaisi) > 0 && (!ports.length || portsReseau.has(Number(amontSaisi)))
     ? Number(amontSaisi) : null;
@@ -229,7 +247,8 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
   function switchLocal(porte) {
     if (!commutateur) {
       commutateur = noeud('netgear', nomSwitch, 'switch', { ip: profilSwitch?.ip ?? null, url: profilSwitch?.url ?? null,
-        etat: trouveSwitch?.active === true ? 'en-ligne' : 'indisponible', portsDisponibles: donneesSwitch.length > 0 });
+        etat: trouveSwitch?.active === true ? 'en-ligne' : 'indisponible', portsDisponibles: donneesSwitch.length > 0,
+        ...modele });
       for (const releve of donneesSwitch) {
         const branche = noeud('netgear-' + releve.id, 'Port ' + releve.id, 'port', telemetrie(releve));
         branchesSwitch.set(releve.id, branche);
@@ -274,16 +293,19 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
     }
     const brut = h.primary_name ?? h.name;
     const personnalisation = [ip, h.id, brut, ...macs].map((cle) => aliasParCle && typeof cle === 'string' && Object.hasOwn(aliasParCle, cle) ? aliasParCle[cle] : null).find(Boolean);
-    const profil = profils.find((p) => p.ip && adresses.includes(p.ip) || p.hote && typeof brut === 'string'
-      && brut.toLowerCase() === p.hote.replace(/\.local$/i, '').toLowerCase());
+    const profil = (h === trouveSwitch ? profilSwitch : null) ?? profils.find((p) => p !== profilSwitch
+      && (p.ip && adresses.includes(p.ip) || p.hote && typeof brut === 'string'
+        && brut.toLowerCase() === p.hote.replace(/\.local$/i, '').toLowerCase()));
     if (profil) profilsVus.add(profil.id);
     const agregation = groupes.get(h);
     const nas = agregation?.interface ?? interfaces.find((n) => n?.ip && adresses.includes(n.ip))
       ?? interfaces.find((n) => /bond/i.test(n?.identifiant ?? '') && macs.includes(mac(n?.mac)))
       ?? interfaces.find((n) => macs.includes(mac(n?.mac)));
     const constructeur = nomReseau(h.vendor_name ?? h.vendor, sensibles);
-    const nom = nomReseau(personnalisation?.nom ?? personnalisation, sensibles) ?? nomReseau(brut, sensibles) ?? profil?.nom ?? 'Appareil';
-    const type = profil?.type ?? (nas ? 'nas' : typeAppareil([nom, typeof brut === 'string' ? brut : ''].join(' '), constructeur ?? ''));
+    const nom = nomReseau(personnalisation?.nom ?? personnalisation, sensibles)
+      ?? (h === trouveSwitch ? nomSwitch : nomReseau(brut, sensibles) ?? profil?.nom ?? 'Appareil');
+    const type = h === trouveSwitch ? 'switch' : profil?.type
+      ?? (nas ? 'nas' : typeAppareil([nom, typeof brut === 'string' ? brut : ''].join(' '), constructeur ?? ''));
     const identite = macs[0] ?? (profil ? 'profil:' + profil.id : ip ?? nomReseau(h.id, sensibles));
     if (!identite || vus.has(identite)) continue;
     vus.add(identite);
@@ -305,7 +327,7 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
     const actif = h.active === true || Boolean(station);
     const etat = actif ? 'en-ligne' : h.unavailable === true ? 'indisponible'
       : h.active === false && (h.last_activity || h.last_time_reachable || h.persistent !== false) ? 'hors-ligne' : 'decouvert';
-    const appareil = { id: idAppareil(identite), type, nom, constructeur, ip,
+    const appareil = { id: idAppareil(identite), type, nom, constructeur, ip, ...(h === trouveSwitch ? modele : {}),
       mac: macs[0] ?? null, etat, lien: categorie, bande, portBox: wifi ? null : local, portSwitch: wifi ? null : aval,
       ...(agregation ? { portsBox: agregation.numeros, portBox: null, portSwitch: null } : {}),
       signal: signal(station?.signal ?? h.signal), vitesse: wifi ? (nombre(station?.last_tx?.bitrate) === null ? null : station.last_tx.bitrate / 10)
@@ -353,7 +375,8 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
   for (const profil of profils) {
     if (profilsVus.has(profil.id) || profil.type === 'switch' && trouveSwitch || appareils.some((a) => profil.ip && a.ip === profil.ip)) continue;
     const appareil = { id: createHash('sha256').update('profil:' + profil.id).digest('hex').slice(0, 32),
-      nom: profil.nom, type: profil.type, ip: profil.ip, url: profil.url, etat: 'indisponible', lien: 'inconnu' };
+      nom: profil.type === 'switch' ? nomSwitch : profil.nom, ...(profil.type === 'switch' ? modele : {}),
+      type: profil.type, ip: profil.ip, url: profil.url, etat: 'indisponible', lien: 'inconnu' };
     if (profil.type === 'switch' && commutateur) commutateur.appareil = appareil.id;
     appareils.push({ ...appareil, observe: false });
     autres.push(appareil);

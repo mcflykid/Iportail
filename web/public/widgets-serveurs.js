@@ -3,6 +3,8 @@ import { el, svg } from './dom.js';
 import { chiffreHeros, etat, listeBarres, miniCourbe } from './visualisation.js';
 import { NOMS_SERVEURS, varianteWidget } from './widgets-variantes.js';
 import { SEUILS_VOLUME } from './seuils.js';
+import { chargerFeuille } from './feuilles.js';
+import { widgetDuModule } from './modules-apps.js';
 
 const ETATS = { ok: 'Normal', attention: 'À surveiller', erreur: 'En défaut', vide: 'Vide' };
 const PICTOS = {
@@ -226,6 +228,10 @@ export function carteVarianteServeur(w, it, formater) {
   const { machine, variante } = w.config;
   const modele = varianteWidget(w.type, variante);
   const compact = it.w === 2, grand = it.h >= 4;
+  if (compact && variante === 'freebox-appareils') {
+    const feuille = widgetDuModule(machine)?.feuille;
+    if (feuille) void chargerFeuille(feuille).catch(() => {});
+  }
   const format = compact ? 'petit' : it.w >= 6 ? 'large' : grand ? 'grand' : 'moyen';
   const libelle = w.label === modele.nom
     // En 2×2 seul le nom de la variante s’affiche ; l’infobulle et le nom accessible gardent la machine.
