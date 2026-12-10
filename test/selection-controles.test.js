@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { changementsDepuis, fichiersAClasser, planVerification, profilsModifies, zoneDuTest } from '../outils/selectionner-controles.mjs';
+import { changementsDepuis, etapesDuPlan, fichiersAClasser, planVerification, profilsModifies, zoneDuTest } from '../outils/selectionner-controles.mjs';
 
 test('le plan cumule les profils métier et conserve la suite Node pour le socle', () => {
   assert.deepEqual(profilsModifies(['docs/notice.md']), ['socle']);
@@ -79,4 +79,12 @@ test('la file des tests lourds n’est suivie que si elle appartient au compte e
     await chmod(fichier, 0o644);
     assert.equal(fileLourdeSure(fichier, process.getuid() + 1), false, 'appartenant à un autre compte');
   } finally { await rm(dossier, { recursive: true, force: true }); }
+});
+
+test('toute modification de l’Atelier lance son lecteur dans le venv, y compris en mode complet', () => {
+  for (const fichier of ['modules/atelier3d/portail/atelier.js', 'modules/atelier3d/serveur/lecteur.py', 'outils/navigateur.mjs']) {
+    const etape = etapesDuPlan(planVerification([fichier])).find(e => e.nom === 'python-atelier3d');
+    assert.deepEqual(etape.commande, [process.execPath, 'outils/python-atelier.mjs']);
+  }
+  assert.ok(!etapesDuPlan(planVerification(['modules/meteo/manifest.json'])).some(e => e.nom === 'python-atelier3d'));
 });
