@@ -4,7 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const css = readFileSync(new URL('../web/public/style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+// Le style vit dans la feuille de l’app ; ses valeurs propres sont des jetons --actualites-* de jetons.css (fiche #889).
+const lire = (chemin) => readFileSync(new URL(chemin, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const jetons = lire('../web/public/jetons.css');
+const css = lire('../modules/actualites/portail/actualites.css')
+  .replace(/var\((--actualites-[\w-]+)\)/g, (tout, nom) => new RegExp(`${nom}:\\s*([^;]+);`).exec(jetons)?.[1] ?? tout);
 const luminance = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255)
   .map((c) => (c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)).reduce((t, c, i) => t + c * [.2126, .7152, .0722][i], 0);
 const ratio = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };

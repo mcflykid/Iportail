@@ -5,7 +5,7 @@ import { CADENCES } from '../web/public/cadences-sources.js';
 // Iportail : Node porte les deux écoutes et supervise les modules locaux.
 //  - PUBLIQUE (8080)  : lecture seule (GET/HEAD). C'est elle que Cloudflare expose.
 //  - ADMIN   (8081)   : la même chose + administration protégée par mot de passe. Réseau local seulement.
-import { creerModules, creerModule, creerProprietaireRoute, dansRoutes, dossiersInterfaces, lireManifestesModules } from './prive/modules.js';
+import { creerModules, creerModule, creerProprietaireRoute, dansRoutes, dossiersInterfaces, lireManifestesModules, widgetsDesModules } from './prive/modules.js';
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from './prive/catalogue-apps.js';
 import { creerJournalConnexions, decrireConnexion, EVENEMENTS_JOURNAL } from './prive/journal-connexions.js';
 import { detailConnexion, reductionsAlertesSecurite } from './prive/alertes-securite.js';
@@ -736,10 +736,10 @@ export function creerApplication(opts = {}) {
 
   function dispositionPublique(disposition) {
     const modulesActifs = applicationsPubliques();
-    return { ...projectionPublique(disposition, new Set(modulesActifs)), modulesActifs };
+    return { ...projectionPublique(disposition, new Set(modulesActifs)), modulesActifs, widgetsModules: widgetsDesModules(manifestes, modulesActifs) };
   }
 
-  const repondreRecherche = creerReponseRecherche({ modules, journal, repondreJson, repondreErreur, ouvrirActualites, suiviServices });
+  const repondreRecherche = creerReponseRecherche({ modules, journal, repondreJson, repondreErreur, services: { actualites: ouvrirActualites }, suiviServices });
 
   async function apiPublique(req, res, chemin, parametres) {
     const lien = /^\/api\/partage\/([A-Za-z0-9_-]{22})\/(info|acces|liste|fichier|zip)$/.exec(chemin);
@@ -796,10 +796,10 @@ export function creerApplication(opts = {}) {
         if (!service && modules.has('actualites') && role !== 'public') return repondreErreur(res, 503);
         const vueApp = parametres.get('vue') === 'app';
         const publication = vueApp && modules.has('actualites') && parametres.has('recherche')
-          ? await import('./actualites/publication.js') : null;
+          ? await modules.get('actualites').chargerSources() : null;
         const recherche = publication?.recherchePublication(parametres);
         let donnees = service ? await service.moteur.publication.lister(vueApp, recherche)
-          : modules.has('actualites') ? (await import('./actualites/publication.js'))[vueApp ? 'applicationDemo' : 'actualitesDemo']
+          : modules.has('actualites') ? (await modules.get('actualites').chargerSources())[vueApp ? 'applicationDemo' : 'actualitesDemo']
             : vueApp ? { demo: true, categories: [], sources: [], articles: [] } : { demo: true, elements: [] };
         if (!service && recherche) donnees = publication.chercherPublication(donnees, recherche);
         return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
@@ -812,7 +812,7 @@ export function creerApplication(opts = {}) {
         if (!service && modules.has('actualites') && role !== 'public') return repondreErreur(res, 503);
         const id = articleActualites[1];
         const article = service ? await service.moteur.publication.lire(id)
-          : modules.has('actualites') ? (await import('./actualites/publication.js')).articleDemo(id) : null;
+          : modules.has('actualites') ? (await modules.get('actualites').chargerSources()).articleDemo(id) : null;
         return article ? repondreJson(res, 200, article, { 'Cache-Control': 'no-store' }) : repondreErreur(res, 404);
       } catch (e) { return repondreErreur(res, e.statut === 404 ? 404 : 503); }
     }
@@ -2026,6 +2026,8 @@ export function creerApplication(opts = {}) {
       return repondreJson(res, 200, {
         ...avecAppsServices(sansAppStore(disposition, sessionReelle), etats, id => iconesPortail.get(id) ?? '/assets/icons/portail.png'),
         modulesActifs: modulesAccessibles(sessionReelle),
+        // Toutes les apps installées : une app réactivée depuis Réglages retrouve ses widgets sans recharger la page.
+        widgetsModules: widgetsDesModules(manifestes, [...manifestes.keys()]),
       }, { 'Cache-Control': 'no-store' });
     }
     if (chemin === '/admin/api/disposition' && req.method === 'PUT') {
@@ -2075,7 +2077,8 @@ export function creerApplication(opts = {}) {
         const chemin = url.pathname;
         const proprietaire = proprietaireRoute(chemin);
         if (proprietaire && !modules.has(proprietaire)) return repondreErreur(res, 404);
-        const ressource = /^\/app\/modules\/([a-z][a-z0-9-]*)\/([a-zA-Z0-9_.-]+\.(?:js|css))$/.exec(chemin)
+        // Fichiers d’interface d’une app : portail/<fichier> et ses widgets, portail/widgets/<fichier> (seul sous-dossier servi).
+        const ressource = /^\/app\/modules\/([a-z][a-z0-9-]*)\/((?:widgets\/)?[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:js|css))$/.exec(chemin)
           ?? /^\/app\/modules\/(airvpn)\/(airvpn-logo\.png)$/.exec(chemin);
         if (ressource) {
           const module = modules.get(ressource[1]);

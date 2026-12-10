@@ -7,7 +7,7 @@ import { Duplex } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
-import { creerMoteur } from '../server/actualites/index.js';
+import { creerMoteur } from '../modules/actualites/serveur/index.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
 import { lireEntetes } from './entetes-http.mjs';

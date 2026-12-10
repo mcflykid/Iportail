@@ -31,12 +31,14 @@ test('l’app et le widget partagent la même clé, et le CSS reste dans la feui
   const cle = /const CLE = '([^']+)'/.exec(affichage)?.[1];
   const evenement = /EVENEMENT_AFFICHAGE = '([^']+)'/.exec(affichage)?.[1];
   assert.ok(cle && evenement);
-  const widget = lire('web/public/widgets-maison.js');
-  assert.ok(widget.includes(`'${cle}'`), 'le widget lit la clé de l’app');
-  assert.ok(widget.includes(`'${evenement}'`), 'le widget suit l’événement de l’app');
-  assert.ok(lire('modules/actualites/portail/actualites.js').includes('/app/modules/actualites/actualites-liste.css'));
-  assert.equal(lire('web/public/style.css').includes('actualites-grille-liste'), false);
-  const css = lire('modules/actualites/portail/actualites-liste.css');
+  // Le widget vit dans l’app (portail/widgets/) et lit le choix par le même module que l’app : même clé, même événement.
+  const widget = lire('modules/actualites/portail/widgets/actualites.js');
+  assert.match(widget, /import \{ EVENEMENT_AFFICHAGE, lireAffichage \} from '\.\.\/actualites-affichage\.js';/);
+  assert.ok(widget.includes('lireAffichage()') && widget.includes('(EVENEMENT_AFFICHAGE, suivreAffichage)'), 'le widget lit le choix et suit l’événement de l’app');
+  assert.ok(lire('modules/actualites/portail/actualites.js').includes("chargerFeuille('/app/modules/actualites/actualites.css')"));
+  assert.equal(/actualites-|\.actu-/.test(lire('web/public/style.css').replace(/\.tuile\.actualites-icone|actualites-pastille(?![\w-])|\.actualites-fenetre \*|\.actu(?:-etat)?\b/g, '')), false,
+    'le style d’Actualités vit dans modules/actualites/portail/actualites.css');
+  const css = lire('modules/actualites/portail/actualites.css');
   assert.equal(/#[0-9a-f]{3,8}\b|rgba?\(|\bhsla?\(/i.test(css), false, 'aucune couleur en dur');
   assert.equal(/border-radius:[^;]*\d+px/.test(css.replace(/calc\((?:[^()]|\([^()]*\))*\)/g, '')), false, 'aucun rayon en dur');
 });

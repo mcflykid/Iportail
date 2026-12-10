@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { creerStatique } from '../statique.js';
 
 const charger = createRequire(import.meta.url);
@@ -46,9 +47,30 @@ function lireFiche(meta) {
     reglagesEffacables: meta.reglagesEffacables === true,
     version: typeof meta.version === 'string' && /^\d+\.\d+\.\d+$/.test(meta.version) ? meta.version : null,
     iportailMin: typeof meta.iportailMin === 'string' && /^\d+\.\d+\.\d+$/.test(meta.iportailMin) ? meta.iportailMin : null,
-    prerequis: textes(meta.prerequis, 8), widgets: textes(meta.widgets, 12),
+    prerequis: textes(meta.prerequis, 8), widgets: textes((Array.isArray(meta.widgets) ? meta.widgets : []).map((w) => w?.nom ?? w), 12),
     dependances: textes(meta.dependances, 8).filter(identifiantModuleValide), indispensable: meta.indispensable === true,
   };
+}
+
+// Widgets de l’app, forme détaillée du manifeste : { "id": "<type>", "nom": "…", "alias": ["<ancien type>"] }. Le rendu est
+// portail/widgets/<id>.js ; l’identifiant et ses alias sont les types déjà enregistrés dans les dispositions (placements gardés).
+// Une entrée texte (ancienne forme) ou sans fichier n’est qu’un libellé du catalogue.
+const widgetsDeclares = (meta, dossier) => (Array.isArray(meta.widgets) ? meta.widgets : []).slice(0, 12)
+  .filter((w) => identifiantModuleValide(w?.id ?? '') && existsSync(join(dossier, 'portail', 'widgets', w.id + '.js')))
+  .map((w) => ({ id: w.id, types: [w.id, ...(Array.isArray(w.alias) ? w.alias : []).filter(identifiantModuleValide).slice(0, 4)] }));
+
+// Widgets des apps données, par type de placement : script et feuille servis sous /app/modules/<id>/. Le premier déclaré l’emporte.
+export function widgetsDesModules(manifestes, ids) {
+  const resultat = {};
+  for (const id of ids) {
+    const meta = manifestes.get(id);
+    for (const w of meta?.widgets ?? []) {
+      for (const type of w.types) {
+        resultat[type] ??= { module: id, script: `/app/modules/${id}/widgets/${w.id}.js`, feuille: meta.feuille ? `/app/modules/${id}/${id}.css` : null };
+      }
+    }
+  }
+  return resultat;
 }
 
 export function lireManifestesModules(racine, journal = () => {}) {
@@ -74,7 +96,8 @@ export function lireManifestesModules(racine, journal = () => {}) {
       // Point d’extension de la recherche universelle : `"recherche": { "type": "Article" }`. Une déclaration invalide est ignorée.
       const typeRecherche = typeof meta.recherche?.type === 'string' ? meta.recherche.type.trim().slice(0, 30) : '';
       manifestes.set(id, { portee: meta.portee, sessionReelle: meta.sessionReelle === true, recherche: typeRecherche ? { type: typeRecherche } : null,
-        activationAChaud: meta.activationAChaud === true, permissions, cles, routes, fiche: lireFiche(meta), dossier: join(racine, id) });
+        activationAChaud: meta.activationAChaud === true, permissions, cles, routes, fiche: lireFiche(meta), dossier: join(racine, id),
+        widgets: widgetsDeclares(meta, join(racine, id)), feuille: existsSync(join(racine, id, 'portail', id + '.css')) });
     } catch {
       journal('[modules] Impossible de charger le module ' + id + '.');
     }
@@ -118,7 +141,12 @@ export function creerModule(id, meta, contexte) {
         ? api.creerModule({ ...(Object.hasOwn(services, id) ? services[id] : {}), ...creerOutils(id, meta, contexte) }) : api;
       if (!instance) return null;
     }
-    return { ...instance, ...meta, servirInterface: existsSync(join(dossier, 'portail'))
+    // Point de branchement « sources » : sources.mjs, lectures sans écriture appelées par le socle. Chargé à la première
+    // lecture, dans les deux rôles : le rôle public n’ouvre jamais module.mjs, mais il lit les sources des apps publiques.
+    const fichierSources = join(dossier, 'sources.mjs');
+    let sources;
+    const chargerSources = existsSync(fichierSources) ? () => (sources ??= import(pathToFileURL(fichierSources).href)) : null;
+    return { ...instance, ...meta, chargerSources, servirInterface: existsSync(join(dossier, 'portail'))
       ? creerStatique(join(dossier, 'portail'), { cache: 'private, no-cache', version: versionWeb }) : null };
   } catch {
     journal('[modules] Impossible de charger le module ' + id + '.');

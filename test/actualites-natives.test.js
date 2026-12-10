@@ -7,7 +7,7 @@ import test from 'node:test';
 import { avecReleves, entetesReleve } from '../server/releve.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 
-const modules = import('../server/actualites/index.js').then((module) => ({ module }), (erreur) => ({ erreur }));
+const modules = import('../modules/actualites/serveur/index.js').then((module) => ({ module }), (erreur) => ({ erreur }));
 async function chargerMoteur() {
   const { module, erreur } = await modules;
   assert.ok(module, erreur?.message);

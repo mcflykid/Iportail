@@ -27,10 +27,6 @@ const DOSSIERS_APPS = ['modules', 'distribution'];
 // Le socle (server/, web/) nomme une app par son chemin (modules/<id>) ou compare un identifiant à son nom (id === '<app>').
 // Le registre (server/prive/modules.js) n’y figure plus depuis l’étape 4 : les routes et les outils viennent des manifestes.
 const SOCLE_NOMME_UNE_APP = {
-  'server/actualites/formats.js': 1,
-  'server/actualites/index.js': 1,
-  'server/actualites/publication.js': 1,
-  'server/actualites/xml.js': 1,
   'server/chemins-donnees.js': 8,
   'server/index.js': 2,
   'server/prive/boutique.js': 3,
@@ -47,7 +43,6 @@ const SOCLE_NOMME_UNE_APP = {
   'web/public/main.js': 13,
   'web/public/modules-apps.js': 2,
   'web/public/telecommande.js': 2,
-  'web/public/widgets-maison.js': 1,
   'web/public/widgets.js': 5,
 };
 // Une app importe un fichier qui n’est ni le socle ni elle-même (paquet npm, fichier hors du dépôt, outil de test hors tests/).
@@ -100,7 +95,6 @@ const RENDU_HTML = {};
 // Feuilles d’app : couleur, ombre ou rayon écrits en dur, ou règle qui restyle un composant commun .ios-*.
 const STYLE_EN_DUR = {
   'distribution/hp/portail/hp.css (couleurs)': 14,
-  'modules/actualites/portail/actualites-liste.css (rayons)': 1,
   'modules/airvpn/portail/airvpn.css (couleurs)': 15,
   'modules/airvpn/portail/airvpn.css (ombres)': 2,
   'modules/airvpn/portail/airvpn.css (rayons)': 2,

@@ -5,9 +5,9 @@ import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
-import { creerPublication, nomSecret } from '../server/actualites/publication.js';
-import { lireDocumentFlux } from '../server/actualites/formats.js';
-import { texteBrut } from '../server/actualites/xml.js';
+import { creerPublication, nomSecret } from '../modules/actualites/serveur/publication.js';
+import { lireDocumentFlux } from '../modules/actualites/serveur/formats.js';
+import { texteBrut } from '../modules/actualites/serveur/xml.js';
 import { appelerReseauLocal } from '../server/prive/sources/infrastructure.js';
 import { textePublic } from '../server/sources/commun.js';
 

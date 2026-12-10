@@ -4,8 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { creerMoteur } from '../server/actualites/index.js';
-import { lireDocumentFlux } from '../server/actualites/formats.js';
+import { creerMoteur } from '../modules/actualites/serveur/index.js';
+import { lireDocumentFlux } from '../modules/actualites/serveur/formats.js';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a37cAAAAASUVORK5CYII=', 'base64');
 

@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { creerMoteur } from '../server/actualites/index.js';
+import { creerMoteur } from '../modules/actualites/serveur/index.js';
 import { extraireArticle, fluxDejaComplet, texteDesBlocs } from '../modules/actualites/serveur/extraction.js';
 import { requeteEpinglee, telechargerArticleComplet } from '../modules/actualites/serveur/reseau.js';
 

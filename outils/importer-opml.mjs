@@ -1,9 +1,9 @@
 import { reserverVolume } from '../server/stockage/verrou-volume.js';
 import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs';
-import { creerMoteur, importerOpml } from '../server/actualites/index.js';
+import { creerMoteur, importerOpml } from '../modules/actualites/serveur/index.js';
 import { creerCoffre } from '../server/prive/coffre.js';
-import { TAILLE_XML } from '../server/actualites/xml.js';
+import { TAILLE_XML } from '../modules/actualites/serveur/xml.js';
 
 function lireFichier(chemin) {
   const fd = openSync(chemin, constants.O_RDONLY | constants.O_NONBLOCK);

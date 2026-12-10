@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { creerCoffre } from '../server/prive/coffre.js';
-import { creerMoteur, telechargerFlux } from '../server/actualites/index.js';
+import { creerMoteur, telechargerFlux } from '../modules/actualites/serveur/index.js';
 import { lireDocumentFlux } from '../modules/actualites/serveur/formats.js';
 import { decoderTexte, delaiRetryAfter } from '../modules/actualites/serveur/reseau.js';
 

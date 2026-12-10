@@ -5,18 +5,14 @@ import { creerRechercheContenus, fournisseursDeclares, requeteValide } from './r
 
 const normaliser = (texte) => String(texte).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-// Registre par ID de module : seules les données déjà servies par l’app sont lues. Le rôle public ne charge aucun module.mjs,
-// les fournisseurs vivent donc dans le socle.
-export function creerFournisseursRecherche({ ouvrirActualites, suiviServices }) {
+// Registre par ID de module : seules les données déjà servies par l’app sont lues. Le fournisseur d’une app vit dans son
+// sources.mjs (`rechercher(requete, { ouvrir })`), que le rôle public charge sans ouvrir module.mjs ; `services[id]` ouvre le
+// service que l’hôte réserve à l’app. Les fournisseurs encore rangés dans le socle suivent (étape 6 de l’étude).
+export function creerFournisseursRecherche({ modules = new Map(), services = {}, suiviServices }) {
+  const desApps = Object.fromEntries([...modules].filter(([, m]) => m.chargerSources).map(([id, m]) => [id, (type) => ({ module: id, type,
+    async chercher(requete) { return (await m.chargerSources()).rechercher?.(requete, { ouvrir: services[id] }) ?? []; } })]));
   return {
-    actualites: (type) => ({ module: 'actualites', type, async chercher(requete) {
-      const publication = await import('./actualites/publication.js');
-      const service = await ouvrirActualites();
-      const recherche = publication.recherchePublication(new URLSearchParams({ recherche: requete }));
-      const donnees = service ? await service.moteur.publication.lister(true, recherche)
-        : publication.chercherPublication(publication.applicationDemo, recherche);
-      return donnees.articles.map((a) => ({ titre: a.titre, detail: a.source, lien: a.lien }));
-    } }),
+    ...desApps,
     // Services suivis par la supervision : privé, jamais servi sans session. `cible` désigne la fiche du service.
     serveur: (type) => ({ module: 'serveur', type, chercher(requete) {
       const mots = normaliser(requete).split(/\s+/).filter(Boolean);
@@ -27,7 +23,7 @@ export function creerFournisseursRecherche({ ouvrirActualites, suiviServices }) 
 }
 
 export function creerReponseRecherche({ modules, journal, repondreJson, repondreErreur, ...dependances }) {
-  const registre = creerFournisseursRecherche(dependances), signales = new Set();
+  const registre = creerFournisseursRecherche({ modules, ...dependances }), signales = new Set();
   return async function repondre(res, texte, { prive = false } = {}) {
     const requete = requeteValide(texte);
     if (!requete) return repondreErreur(res, 400);

@@ -11,7 +11,7 @@
     "Au moins une source d’actualités à ajouter dans l’app"
   ],
   "widgets": [
-    "Actualités (aperçu)"
+    { "id": "actualites", "nom": "Actualités (aperçu)", "alias": ["prive-actualites"] }
   ],
   "sousTitre": "Vos flux, favoris et articles à lire",
   "donnees": [

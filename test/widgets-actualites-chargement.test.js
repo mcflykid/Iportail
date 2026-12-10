@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
-import { equipementActualites } from '../web/public/widgets-maison.js';
+import './porte-socle-node.mjs';
 import { viderSourcesPrivees } from '../web/public/rafraichissement.js';
+
+// Widget rangé dans son app (modules/actualites/portail/widgets/) : il reçoit son cadre du socle et le remplit.
+const { monter } = await import('/app/modules/actualites/widgets/actualites.js');
 
 function element(localName) {
   return {
@@ -36,7 +39,11 @@ test('Actualités réserve ses lignes jusqu’au premier résultat exploitable',
   t.mock.method(globalThis, 'fetch', chemin => chemin.startsWith('/admin/')
     ? Promise.resolve(new Response(null, statutPrive)) : publique.promise);
 
-  const actualites = (w, pagePrivee = false) => equipementActualites({ label: 'Actualités' }, { w, h: 2, pagePrivee, rafraichir: false });
+  const actualites = (w, pagePrivee = false) => {
+    const cadre = element('article');
+    monter(cadre, { label: 'Actualités' }, { w, h: 2, pagePrivee, rafraichir: false });
+    return cadre;
+  };
   const [, listePetite, etatPetit] = actualites(2).children;
   const [, listeMoyenne, etatMoyen] = actualites(4, true).children;
   for (const [liste, nombre] of [[listePetite, 1], [listeMoyenne, 3]]) {
