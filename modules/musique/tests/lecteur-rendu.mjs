@@ -284,7 +284,7 @@ try {
 
             // 5. Compact : retour nommé vers les artistes, focus rendu à l’artiste choisi.
             if (ecran.nom === 'telephone') {
-              await activer(fenetre.locator('.mus-retour'));
+              await activer(fenetre.locator('.mus-retour').and(fenetre.getByRole('button', { name: 'Artistes', exact: true })));
               await expect(artiste).toBeVisible();
               await expect(fenetre.locator('.mus-lecteur')).toBeVisible();
             }
@@ -309,7 +309,7 @@ try {
             await activer(fenetre.getByRole('button', { name: 'Lire l’album', exact: true }));
             await expect(melange).toHaveAttribute('aria-pressed', 'false');
             await expect(premier).toHaveAttribute('aria-current', 'true');
-            if (ecran.nom === 'telephone') await activer(fenetre.locator('.mus-retour'));
+            if (ecran.nom === 'telephone') await activer(fenetre.locator('.mus-retour').and(fenetre.getByRole('button', { name: 'Artistes', exact: true })));
 
             // 5 ter. Vue Titres : toute la bibliothèque, recherche, tri, « Tout lire », « Aléatoire ».
             const segmentTitres = fenetre.getByRole('button', { name: 'Titres', exact: true });
