@@ -1,3 +1,4 @@
+import { styleFenetre } from './sources-reglages.mjs';
 // Jetons de présentation du socle : une seule feuille, des alias sans valeur littérale
 // et un inventaire des valeurs écrites en dur qui ne peut que baisser.
 import assert from 'node:assert/strict';
@@ -111,7 +112,7 @@ test('les pages qui chargent style.css chargent les jetons juste avant', () => {
 
 test('les anciens jeux de couleurs sont des alias des jetons', () => {
   const sources = { 'web/public/style.css': lire('web/public/style.css'), 'web/public/apps-apparence.css': lire('web/public/apps-apparence.css'),
-    'web/admin/fenetre-reglages.css': lire('web/admin/fenetre-reglages.css') };
+    'web/admin/fenetre-reglages.css': styleFenetre() };
   for (const [fichier, css] of Object.entries(sources)) {
     const motif = fichier.endsWith('apps-apparence.css') ? /^--/ : /^--(?:ios|app|reg)-/;
     for (const { propriete, valeur } of declarations(css)) {
@@ -157,7 +158,7 @@ test('aucune nouvelle couleur, aucun nouveau flou ni rayon écrits en dur dans l
 });
 
 test('les commandes pleines de Réglages gardent un texte et une coche lisibles', () => {
-  const css = lire('web/admin/fenetre-reglages.css');
+  const css = styleFenetre();
   assert.match(css, /\.ios-choix-visuel > input:checked \{[^}]*background: var\(--accent-plein\);/);
   assert.match(css, /\.ios-choix-visuel > input:checked::after \{[^}]*border: solid var\(--sur-accent-plein\);/);
   assert.match(css, /\.ios-segment\.actif \{[^}]*background: var\(--accent-plein\); color: var\(--sur-accent-plein\);/);

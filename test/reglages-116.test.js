@@ -1,8 +1,9 @@
+import { sourceFenetre } from './sources-reglages.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const reglages = await readFile(new URL('../web/admin/fenetre-reglages.js', import.meta.url), 'utf8');
+const reglages = sourceFenetre();
 // Depuis la refonte du 8/12/2026, la liste et les fiches Conteneurs vivent dans leur propre module.
 const conteneurs = await readFile(new URL('../web/admin/reglages-conteneurs.js', import.meta.url), 'utf8');
 

@@ -1,3 +1,4 @@
+import { sourceEditeur } from './sources-reglages.mjs';
 // Noms des tailles de widget : Petit, Moyen, Grand, Énorme, dans cet ordre, depuis une seule source.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ test('les quatre noms de taille, dans l’ordre des tailles', () => {
 
 test('toutes les tailles proposées portent un de ces noms, sans doublon dans une même liste', () => {
   // L'éditeur importe des adresses « /app/… » que Node ne résout pas : ses listes sont lues dans la source.
-  const bloc = lire('web/admin/editeur.js').match(/export const TAILLES_AUTORISEES = \{[\s\S]*?\n\};/)[0];
+  const bloc = sourceEditeur().match(/export const TAILLES_AUTORISEES = \{[\s\S]*?\n\};/)[0];
   const editeur = [...bloc.matchAll(/\[(\[\d, \d\](?:, \[\d, \d\])*)\]/g)].map(([liste]) => JSON.parse(liste));
   assert.ok(editeur.length > 10);
   const listes = [...Object.values(FORMATS_WIDGETS), ...editeur, ...Object.values(FORMATS_SERVICES), FORMATS_MACHINES,
@@ -29,7 +30,7 @@ test('toutes les tailles proposées portent un de ces noms, sans doublon dans un
 
 test('aucun écran ne redéfinit les noms de taille', () => {
   for (const chemin of ['web/public/menu-contextuel.js', 'web/admin/editeur.js']) {
-    const source = lire(chemin);
+    const source = chemin === 'web/admin/editeur.js' ? sourceEditeur() : lire(chemin);
     assert.match(source, /import \{[^}]*libelleTaille[^}]*\} from '[^']*formats-widgets\.js'/, chemin);
     assert.doesNotMatch(source, /'(Petit|Moyen|Grand|Énorme|Très grand)'/, chemin);
   }
@@ -37,9 +38,9 @@ test('aucun écran ne redéfinit les noms de taille', () => {
 
 test('clavier : la rangée des tailles est une seule ligne, et le focus revient au widget redimensionné', () => {
   assert.match(lire('web/public/menu-contextuel.js'), /else if \(delta\) lignes\[/);
-  assert.match(lire('web/admin/editeur.js'), /ancreElement\(vise\.p, vise\.type, vise\.id\)\?\.focus/);
+  assert.match(sourceEditeur(), /ancreElement\(vise\.p, vise\.type, vise\.id\)\?\.focus/);
 });
 
 test('le panneau « Modifier » propose les tailles de la variante enregistrée', () => {
-  assert.match(lire('web/admin/editeur.js'), /choixVariante \? choixVariante\.value : objet\.config\.variante/);
+  assert.match(sourceEditeur(), /choixVariante \? choixVariante\.value : objet\.config\.variante/);
 });

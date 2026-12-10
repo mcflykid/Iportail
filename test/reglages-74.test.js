@@ -14,6 +14,10 @@ const COMPTE = { utilisateur: 'administrateur-test', motDePasse: 'mot-de-passe-f
 const MODULES = [
   '/admin/app/fenetre-reglages.js', '/admin/app/editeur.js', '/admin/app/composants-ios.js',
   '/admin/app/apps-modele.js', '/admin/app/admin.js',
+  ...['editeur-fond.js', 'editeur-formats.js', 'editeur-galerie.js', 'editeur-glisser.js', 'editeur-pages.js',
+    'editeur-placement.js', 'editeur-widgets.js', 'reglages-acces-services.js', 'reglages-activite.js',
+    'reglages-affichage.js', 'reglages-commandes.js', 'reglages-general.js', 'reglages-apparence.css',
+    'reglages-navigation.css', 'reglages-notifications-services.css'].map(nom => '/admin/app/' + nom),
 ];
 const ROUTES = ['/admin/api/disposition', '/admin/api/prive/informations', '/admin/api/prive/boutique/liste'];
 

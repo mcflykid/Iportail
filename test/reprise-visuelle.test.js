@@ -425,7 +425,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         const utilisees = new Set(ruleUsage.filter(regle => regle.used).map(r => [r.styleSheetId, r.startOffset, r.endOffset].join(':'))).size;
         const feuillesTemoin = await evaluer(`(() => {
           const compter = (regles) => Array.from(regles).reduce((n, r) => n + Number(r.type === CSSRule.STYLE_RULE)
-            + (r.cssRules ? compter(r.cssRules) : 0), 0);
+            + (r.styleSheet ? compter(r.styleSheet.cssRules) : r.cssRules ? compter(r.cssRules) : 0), 0);
           const noms = ['style.css', 'fenetre-reglages.css'];
           const feuilles = [...document.styleSheets].filter(s => s.href && noms.includes(new URL(s.href).pathname.split('/').at(-1)));
           return feuilles.reduce((n, s) => n + compter(s.cssRules), 0);

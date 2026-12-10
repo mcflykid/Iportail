@@ -1,3 +1,4 @@
+import { styleFenetre } from './sources-reglages.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -74,7 +75,7 @@ test('les changements du système sont suivis et un choix explicite prime', (t) 
 
 test('la feuille de style relie les surfaces, le focus et les fondus aux classes effectives', () => {
   const lire = (fichier) => readFileSync(new URL('../web/' + fichier, import.meta.url), 'utf8');
-  const publicCss = lire('public/style.css'), adminCss = lire('admin/fenetre-reglages.css');
+  const publicCss = lire('public/style.css'), adminCss = styleFenetre();
   assert.match(publicCss, /--opaque-dock: #0b0b1f/);
   assert.match(publicCss, /--opaque-carte: #0f0f10/);
   assert.match(publicCss, /\.ios-switch \{[^}]*width: 62px;[^}]*height: 28px;/);

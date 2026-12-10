@@ -1,3 +1,4 @@
+import { sourceEditeur } from './sources-reglages.mjs';
 // Personnaliser (feuille basse), annuler / rétablir pas à pas, Transparent et Teinté sur les widgets.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -5,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { hexDepuisTeinte, teinteDepuisHex } from '../web/admin/couleur-teinte.js';
 
 const lire = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
-const editeur = lire('../web/admin/editeur.js');
+const editeur = sourceEditeur();
 const feuille = lire('../web/admin/personnaliser.js');
 const style = lire('../web/public/style.css');
 const css = lire('../web/admin/editeur.css');
