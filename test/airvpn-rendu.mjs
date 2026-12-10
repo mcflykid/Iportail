@@ -222,8 +222,9 @@ try {
           assert.equal(await onglet('Appareils').getAttribute('aria-selected'), 'true');
           assert.equal(await onglet('Appareils').evaluate(n => n === document.activeElement), true);
           assert.equal(await fenetre.getByRole('tabpanel').getAttribute('aria-labelledby'), 'airvpn-onglet-appareils');
+          await fenetre.getByText('Routeur Exemple', { exact: true }).waitFor();
           for (const nom of noms.slice(1)) await fenetre.getByText('Appareil ' + nom, { exact: true }).waitFor();
-          assert.equal(await fenetre.getByRole('meter').count(), noms.length - 1);
+          assert.equal(await fenetre.getByRole('meter').count(), noms.length);
           assert.equal(await fenetre.getByRole('combobox').count(), 0);
           if (captures) await page.screenshot({ path: join(captures, `${moteur}-${width}x${height}-${theme}-appareils.png`) });
           await verifierEcran('Appareils');

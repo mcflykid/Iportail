@@ -14,7 +14,10 @@ class Element extends EventTarget {
     this.tag = tag;
   }
 
-  setAttribute(nom, valeur) { this.attributs[nom] = valeur; }
+  setAttribute(nom, valeur) {
+    this.attributs[nom] = valeur;
+    if (nom.startsWith('data-')) this.dataset[nom.slice(5)] = valeur;
+  }
   getAttribute(nom) { return this.attributs[nom] ?? null; }
   append(...enfants) { this.enfants.push(...enfants); }
   replaceChildren(...enfants) { this.enfants = enfants; }
@@ -65,6 +68,25 @@ test('Imprimante : niveaux, alerte, panne sans faux zéro et retour de focus dep
   valeurs = [{ libelle: 'État', valeur: 'Arrêtée' }, { libelle: 'Papier', valeur: 'Bourrage' }];
   await actualiser();
   assert.equal(etat(), 'Bourrage papier');
+
+  valeurs = [{ libelle: 'État', valeur: 'Arrêtée' }, { libelle: 'Motif', valeur: 'Porte ouverte' },
+    { libelle: 'Avertissement papier', valeur: 'Bac vide.' }];
+  await actualiser();
+  assert.equal(etat(), 'Erreur');
+  assert.match(trouver('hp-alerte').textContent, /Porte ouverte/);
+  const avertissement = tous().find((e) => e.textContent === 'Bac vide.');
+  assert.equal(avertissement?.dataset.ton, 'attention');
+  assert.equal(avertissement.hidden, false);
+  assert.equal(trouver('hp-alertes').hidden, false);
+  assert.deepEqual(trouver('hp-alertes').enfants, [trouver('hp-alerte'), avertissement]);
+
+  valeurs = [{ libelle: 'État', valeur: 'Impression' }];
+  await actualiser();
+  assert.equal(etat(), 'Impression en cours');
+
+  valeurs = [{ libelle: 'État', valeur: 'État non communiqué' }, { libelle: 'Connexion', valeur: 'En ligne' }];
+  await actualiser();
+  assert.equal(etat(), 'Imprimante joignable');
 
   enPanne = true;
   await actualiser();

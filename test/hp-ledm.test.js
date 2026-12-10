@@ -69,3 +69,11 @@ test('le tableau de bord HP utilise uniquement la configuration et retire le por
   await m.servir({ method:'POST' }, res);
   assert.equal(res.status, 405);
 });
+
+test('HP LEDM : sans catégorie exploitable, le relevé d’encre indique quand même une imprimante joignable', async () => {
+  const lire = creerImprimanteIPP({ IMPRIMANTE_URL: 'http://hp.test:631/', HP_DESKJET_URL: 'http://hp.test/' }, async (url) =>
+    new Response(url.pathname.includes('Consumable') ? document() : '<p:ProductStatusDyn xmlns:p="urn:hp"/>',
+      { headers: { 'content-type': 'text/xml' } }));
+  assert.deepEqual(await lire(), [['État', 'État non communiqué'], ['Encre N.', 50, '%'],
+    ['Encre coul', 40, '%'], ['Connexion', 'En ligne']]);
+});

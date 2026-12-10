@@ -45,5 +45,5 @@ export async function lireHPLEDM(adresse, appeler) {
   const imprimante = usage.status === 'fulfilled' ? /<(?:[\w.-]+:)?PrinterSubunit(?:\s[^>]*)?>([\s\S]*?)<\/(?:[\w.-]+:)?PrinterSubunit>/.exec(usage.value)?.[1] : undefined;
   const total = imprimante ? champ(imprimante, 'TotalImpressions') : undefined;
   const pages = /^\d+$/.test(total ?? '') && Number.isSafeInteger(Number(total)) ? Number(total) : null;
-  return { ...niveaux, etat: ETATS[etat] ?? 'Inconnu', pages };
+  return { ...niveaux, etat: Object.hasOwn(ETATS, etat) ? ETATS[etat] : 'État non communiqué', pages };
 }

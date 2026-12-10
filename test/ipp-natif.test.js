@@ -64,7 +64,7 @@ function trameHP({ statut = 0x0001, niveaux = [87, 52], etat = 3, raisons = ['no
       attribut(0x41, 'status-message', 'successful-ok-ignored-or-substituted-attributes')),
     // L'attribut demandé qu'elle ne connaît pas revient en groupe 5 avec la valeur « non pris en charge » (0x10).
     groupe(5, attribut(0x10, 'printer-impressions-completed', '')),
-    groupe(4, attribut(0x23, 'printer-state', etat), attribut(0x44, 'printer-state-reasons', raisons[0]),
+    groupe(4, ...(etat === null ? [] : [attribut(0x23, 'printer-state', etat)]), attribut(0x44, 'printer-state-reasons', raisons[0]),
       ...(modele ? [attribut(0x41, 'printer-make-and-model', modele)] : []),
       ...raisons.slice(1).map((r) => attribut(0x44, '', r)),
       attribut(0x42, 'marker-names', 'black ink'), attribut(0x42, '', 'tri-color ink'),
@@ -76,6 +76,49 @@ function trameHP({ statut = 0x0001, niveaux = [87, 52], etat = 3, raisons = ['no
 const ipp = (octets) => new Response(octets, { headers: { 'Content-Type': 'application/ipp' } });
 const CONFIG = { IMPRIMANTE_URL: 'http://imprimante.invalid' };
 
+test('HP : IPP complète l’état LEDM absent en conservant les niveaux LEDM', async () => {
+  const appels = [];
+  const lire = creerImprimanteIPP({ ...CONFIG, HP_DESKJET_URL: CONFIG.IMPRIMANTE_URL }, async (url, options) => {
+    appels.push(options.method ?? 'GET');
+    if (options.method === 'POST') return ipp(trameHP({ etat: 4 }));
+    const xml = url.pathname.includes('Consumable') ? '<ConsumableConfigDyn><ConsumableInfo>' +
+      '<ConsumableTypeEnum>inkCartridge</ConsumableTypeEnum><ConsumableLabelCode>K</ConsumableLabelCode>' +
+      '<ConsumablePercentageLevelRemaining>39</ConsumablePercentageLevelRemaining></ConsumableInfo></ConsumableConfigDyn>'
+      : '<ProductStatusDyn />';
+    return new Response(xml, { headers: { 'Content-Type': 'text/xml' } });
+  });
+  assert.deepEqual(await lire(), [['État', 'Impression'], ['Encre N.', 39, '%'], ['Encre coul', 52, '%'], ['Connexion', 'En ligne']]);
+  assert.deepEqual(appels, ['GET', 'GET', 'GET', 'POST']);
+});
+
+test('IPP distingue un avertissement papier de la porte ouverte qui bloque l’impression', async () => {
+  const lire = creerImprimanteIPP(CONFIG, async () => ipp(trameHP({ etat: 5, raisons: ['door-open-error', 'media-empty-warning'] })));
+  const mesures = new Map(await lire());
+  assert.equal(mesures.get('État'), 'Arrêtée');
+  assert.equal(mesures.get('Motif'), 'Porte ouverte');
+  assert.equal(mesures.get('Bac'), undefined);
+  assert.equal(mesures.get('Avertissement papier'), 'Bac vide.');
+});
+
+test('HP : le statut IPP et ses raisons distinguent repos, veille, impression et erreur', async () => {
+  for (const [etat, raisons, statut, motif] of [
+    [3, ['none'], 'Au repos', undefined],
+    [3, ['power-save-report'], 'En veille', undefined],
+    [4, ['none'], 'Impression', undefined],
+    [5, ['door-open-error'], 'Arrêtée', 'Porte ouverte'],
+    [3, ['media-jam-warning'], 'Au repos', undefined],
+    [null, ['none'], 'État non communiqué', undefined],
+    [0, ['none'], 'État non communiqué', undefined],
+  ]) {
+    const lire = creerImprimanteIPP(CONFIG, async () => ipp(trameHP({ etat, raisons })));
+    const mesures = new Map(await lire());
+    assert.equal(mesures.get('État'), statut, raisons.join(', '));
+    assert.equal(mesures.get('Motif'), motif);
+    assert.equal(mesures.get('Encre N.'), 87);
+    assert.equal(mesures.get('Connexion'), 'En ligne');
+  }
+});
+
 test('HP : réponse 0x0001 (attribut ignoré) lue, encre noire et tri-color, URL de gestion jamais reprise', async () => {
   const lignes = await creerImprimanteIPP(CONFIG, async () => ipp(trameHP()))();
   assert.deepEqual(lignes, [['État', 'Au repos'], ['Encre N.', 87, '%'], ['Encre coul', 52, '%'], ['Connexion', 'En ligne']]);
@@ -84,8 +127,8 @@ test('HP : réponse 0x0001 (attribut ignoré) lue, encre noire et tri-color, URL
 
 test('HP : niveaux inconnus (-2) et consommable bas n’affichent pas de faux pourcentage', async () => {
   const lire = creerImprimanteIPP(CONFIG, async () => ipp(trameHP({ niveaux: [-2, 10], raisons: ['marker-supply-low-warning', 'cover-open-error'] })));
-  assert.deepEqual(await lire(), [['État', 'Au repos'], ['Encre N.', '—'], ['Encre coul', 10, '%'],
-    ['Connexion', 'En ligne'], ['Consommables', 'Niveau bas']]);
+  assert.deepEqual(await lire(), [['État', 'Arrêtée'], ['Encre N.', '—'], ['Encre coul', 10, '%'],
+    ['Connexion', 'En ligne'], ['Consommables', 'Niveau bas'], ['Motif', 'Capot ouvert']]);
 });
 
 test('HP : une adresse d’imprimante qui ne correspond pas au chemin est refusée (0x0406), le bon couple est trouvé puis mémorisé', async () => {

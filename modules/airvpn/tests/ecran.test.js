@@ -1,6 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { installerDom } from '../../../test/dom-minimal.mjs';
 import { bornes, debit, drapeau, duree, dureeCourte, octets } from '../portail/airvpn-modele.js';
+
+registerHooks({ resolve: (id, contexte, suite) => id.startsWith('/app/')
+  ? { url: new URL('../../../web/public/' + id.slice(5), import.meta.url).href, shortCircuit: true } : suite(id, contexte) });
+const { vueAppareils } = await import('../portail/airvpn.js');
+
+test('Appareils : sessions actives, liste vide et erreur de lecture', () => {
+  installerDom();
+  const compte = { etat: 'disponible' };
+  const serveurs = new Map();
+  const sessionSuivie = { appareil: 'Appareil fictif A', serveur: 'Serveur de test A' };
+  const autre = { appareil: 'Appareil fictif B', serveur: 'Serveur de test B' };
+  const vue = donnees => vueAppareils(donnees, serveurs);
+  const [, liste] = vue({ compte, sessionSuivie, sessions: [autre] });
+  assert.deepEqual(liste.tous('strong').map(n => n.textContent), ['Appareil fictif A', 'Appareil fictif B']);
+  assert.equal(vue({ compte, sessionSuivie, sessions: [] })[1].tous('li').length, 1);
+  assert.match(vue({ compte, sessions: [] })[0].textContent, /Aucune session active/);
+  assert.match(vue({ compte: { etat: 'indisponible' }, sessions: [] })[0].textContent, /Impossible de lire/);
+  assert.match(vue({ compte: { etat: 'non-configure' }, sessions: [] })[0].textContent, /clé d’API/);
+});
 
 test('les durées et volumes distinguent zéro et donnée absente', () => {
   assert.equal(duree(null, 10_000), 'Indisponible');

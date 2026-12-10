@@ -71,6 +71,7 @@ const SECONDES = 6;
 // clé est grande, plus l’ajout est récent).
 const ARTISTE_DE = (album) => Object.keys(ALBUMS).find((a) => ALBUMS[a].some((x) => x.ratingKey === String(album)));
 const NOMS_ARTISTES = Object.fromEntries([...ARTISTES, ...ARTISTES_RESERVES].map((a) => [a.ratingKey, a.title]));
+const credit = (id) => id === '305' ? { originalTitle: NOMS_ARTISTES[102] } : {};
 function aPlat(section, type, ajoutes) {
   const albums = Object.values(ALBUMS).flat().filter((a) => SECTION_DE(a.ratingKey) === section);
   const complet = (a) => ({ ...a, parentRatingKey: ARTISTE_DE(a.ratingKey), parentTitle: NOMS_ARTISTES[ARTISTE_DE(a.ratingKey)],
@@ -79,7 +80,7 @@ function aPlat(section, type, ajoutes) {
   const titres = albums.flatMap((a) => (TITRES[a.ratingKey] ?? []).map(([ratingKey, title, index]) => ({ ratingKey, type: 'track', title,
     index, duration: SECONDES * 1000, parentRatingKey: a.ratingKey, parentTitle: a.title, parentThumb: a.thumb,
     grandparentRatingKey: ARTISTE_DE(a.ratingKey), grandparentTitle: NOMS_ARTISTES[ARTISTE_DE(a.ratingKey)],
-    addedAt: 1_700_000_000 + Number(ratingKey) })));
+    addedAt: 1_700_000_000 + Number(ratingKey), ...credit(ratingKey) })));
   if (section !== SECTION) return titres;
   return [...titres, ...Array.from({ length: ajoutes }, (_, i) => ({ ratingKey: String(20_000 + i), type: 'track',
     title: 'Piste fictive ' + String(i + 1).padStart(5, '0'), index: i + 1, duration: 60_000, parentRatingKey: '201',
@@ -130,6 +131,10 @@ export async function demarrerPlexFictif({ vide: videInitial = false, interrompr
       const debut = Number(url.searchParams.get('X-Plex-Container-Start') ?? 0);
       const taille = Number(url.searchParams.get('X-Plex-Container-Size') ?? 50);
       const tous = vide ? [] : aPlat(Number(aPlatDe[1]), url.searchParams.get('type'), titresNombreux);
+      if (!vide && Number(aPlatDe[1]) === SECTION && url.searchParams.get('type') === '10') {
+        tous.push(...supplementaires.map((a, i) => ({ ratingKey: String(40_000 + i),
+          type: 'track', title: 'Titre fictif ' + (i + 1), grandparentRatingKey: a.ratingKey, grandparentTitle: a.title })));
+      }
       const metadonnees = tous.slice(debut, debut + taille);
       return json(res, { size: metadonnees.length, totalSize: tous.length, librarySectionID: Number(aPlatDe[1]), Metadata: metadonnees });
     }
@@ -149,7 +154,7 @@ export async function demarrerPlexFictif({ vide: videInitial = false, interrompr
       if (Number(m[1]) >= 5000 && Number(m[1]) < 5000 + nombreux) return json(res, { librarySectionID: SECTION, Metadata: [] });
       if (TITRES[m[1]]) {
         return json(res, { librarySectionID: SECTION_DE(m[1]), Metadata: TITRES[m[1]].map(([ratingKey, title, index]) => ({ ratingKey, type: 'track', title, index,
-          parentIndex: 1, duration: SECONDES * 1000, grandparentTitle: 'Les Lucioles Fictives', thumb: pochette(m[1]) })) });
+          parentIndex: 1, duration: SECONDES * 1000, grandparentTitle: NOMS_ARTISTES[ARTISTE_DE(m[1])], thumb: pochette(m[1]), ...credit(ratingKey) })) });
       }
     }
     m = /^\/library\/metadata\/(\d+)$/.exec(p);
