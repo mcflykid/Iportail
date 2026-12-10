@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { exigerNavigateur } from '../../../outils/navigateur.mjs';
+import { servirRessourceFreebox } from './freebox-ressources.mjs';
 // Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
 const { chromium: CHROMIUM } = await exigerNavigateur('Freebox (module)', { chromium: true });
 
 const executer = promisify(execFile);
 
-const racine = new URL('../../../', import.meta.url);
-const lire = (chemin) => readFileSync(new URL(chemin, racine));
 const chrome = CHROMIUM;
 const resume = {
   // Forme réellement servie par lireCarteFreebox : l’état de la ligne est un champ à part, pas une mesure.
@@ -48,36 +46,16 @@ const details = {
     source: '198.51.100.46', description: 'Flux Démo', restant: 180 }] },
   maison: { alarme: 'Désarmée', capteurs: [{ nom: 'Entrée', mesures: [{ libelle: 'Ouverture', valeur: false }] }] },
 };
+const finDebits = Date.now();
 const reponses = {
   '/admin/api/prive/serveur/freebox': { ...resume, complements: { ports: resume.ports } },
   '/admin/api/prive/freebox/details': details,
   '/admin/api/prive/service/freebox': { valeurs: [{ libelle: 'Historique des débits', valeur: Array.from({ length: 12 },
-    (_, i) => ({ date: (1_800_000_000 + i * 300) * 1000, valeurs: [90000 + i * 1000, 20000] })) }] },
+    (_, i) => ({ date: finDebits - (11 - i) * 300_000, valeurs: [90000 + i * 1000, 20000] })) }] },
   '/admin/api/prive/freebox/wifi': { cartes: resume.bornes },
   '/admin/api/prive/appareil/freebox': { nom: 'Freebox Delta', etat: 'ok' },   // valeur réelle de la sonde : joignable
   '/admin/api/prive/reseau': { configure: true, appareils: [], compteurs: { enLigne: 0, horsLigne: 0, nouveaux: 0 } },
 };
-const fichiers = new Map([
-  ['/app/modules/freebox/freebox.js', lire('modules/freebox/portail/freebox.js')],
-  ['/app/modules/freebox/autorisation.js', lire('modules/freebox/portail/autorisation.js')],
-  ['/app/modules/freebox/apercu.js', lire('modules/freebox/portail/apercu.js')],
-  ['/app/modules/freebox/dhcp.js', lire('modules/freebox/portail/dhcp.js')],
-  ['/app/modules/freebox/redirections.js', lire('modules/freebox/portail/redirections.js')],
-  ['/app/modules/freebox/freebox.css', lire('modules/freebox/portail/freebox.css')],
-  // Feuilles du socle chargées par le portail (barre d’app commune) : jetons et couche partagée des apps.
-  ['/app/jetons.css', lire('web/public/jetons.css')],
-  ['/app/apps-apparence.css', lire('web/public/apps-apparence.css')],
-  ['/app/modules/freebox/switch.js', lire('modules/freebox/portail/switch.js')],
-  ['/app/modules/freebox/reseau.js', lire('modules/freebox/portail/reseau.js')],
-  ['/app/modules/freebox/wifi.js', lire('modules/freebox/portail/wifi.js')],
-  ['/app/modules/freebox/occupation.js', lire('modules/freebox/portail/occupation.js')],
-  ['/app/modules/freebox/freebox-resume.js', lire('modules/freebox/portail/freebox-resume.js')],
-  ['/app/feuilles.js', lire('web/public/feuilles.js')],
-  ['/app/connexion.js', lire('web/public/connexion.js')],
-  ['/app/memoire-widgets.js', lire('web/public/memoire-widgets.js')],   // importé par connexion.js
-  ['/app/contexte-app.js', lire('web/public/contexte-app.js')],
-  ['/app/barre-app.js', lire('web/public/barre-app.js')],
-]);
 const scriptCommun = `
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -337,7 +315,7 @@ const serveur = createServer((req, res) => {
   // Porte du socle (/app/socle.js) : elle réexporte ici les seules doublures servies par cette recette.
   if (req.url.split('?')[0] === '/app/socle.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
-    return res.end(`export * from '/app/feuilles.js'; export * from '/app/barre-app.js'; export * from '/app/connexion.js'; export * from '/app/dom.js'; export * from '/app/fenetres.js'; export { etat as etatSession } from '/app/connexion.js';`);
+    return res.end(`export * from '/app/feuilles.js'; export * from '/app/barre-app.js'; export * from '/app/connexion.js'; export * from '/app/dom.js'; export * from '/app/fenetres.js'; export { creerHistorique } from '/app/historique-courbes.js'; export { etat as etatSession } from '/app/connexion.js';`);
   }
   if (req.url === '/app/fenetres.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fenetres);
@@ -345,10 +323,7 @@ const serveur = createServer((req, res) => {
   if (req.url === '/app/dom.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(scriptCommun);
   }
-  const fichier = fichiers.get(req.url.split('?')[0]);
-  if (fichier) {
-    res.writeHead(200, { 'content-type': req.url.endsWith('.css') ? 'text/css' : 'text/javascript' }); return res.end(fichier);
-  }
+  if (servirRessourceFreebox(req, res)) return;
   res.writeHead(404); res.end();
 });
 

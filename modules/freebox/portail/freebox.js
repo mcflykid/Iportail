@@ -1,6 +1,6 @@
 import { vueDhcp } from './dhcp.js';
 import { vueRedirections } from './redirections.js';
-import { chargerFeuilleModule, equiperFenetre, restaurerFenetre, actionBarre, equiperBarreApp, iconeBarre, el, svg, jsonGet } from '/app/socle.js';
+import { chargerFeuilleModule, creerHistorique, equiperFenetre, restaurerFenetre, actionBarre, equiperBarreApp, iconeBarre, el, svg, jsonGet } from '/app/socle.js';
 import { creerVueSwitch } from './switch.js';
 import { creerRubriqueReseau } from './reseau.js';
 import { debit, etatSource, joignabilite } from './freebox-resume.js';
@@ -143,6 +143,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
   barre.append(menuCompact);
   const corps = el('div', { classe: 'freebox-corps' }, navigation, contenu);
   const vueSwitch = creerVueSwitch();
+  const historique = creerHistorique('freebox');
   dialogue.append(barre, corps, statut); document.body.append(dialogue);
   let liberer = () => {};
   const reseau = creerRubriqueReseau();
@@ -200,7 +201,8 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     }
     if (selection === 'Aperçu' && !sous) {
       const origine = document.activeElement?.dataset?.ouvrir;
-      contenu.replaceChildren(titre, vueApercu(donnees, historique, ouvrir));
+      const points = historique.lire('debits').map(({ date, valeur }) => ({ date, valeurs: valeur }));
+      contenu.replaceChildren(titre, vueApercu(donnees, points, ouvrir));
       if (origine) contenu.querySelector(`[data-ouvrir="${origine}"]`)?.focus();
       return;
     }
@@ -208,7 +210,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     contenu.replaceChildren(titre, panneau);
     liberer = mesurer();
   }
-  let donnees = {}, historique, indisponible = false, selection = 'Aperçu', sous = null, revision = 0, wifi, wifiEnCours = false;
+  let donnees = {}, indisponible = false, selection = 'Aperçu', sous = null, revision = 0, wifi, wifiEnCours = false;
   const boutons = new Map();
   function onglet(nom) {
     const [section, detail] = destination(nom);
@@ -257,8 +259,11 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     ];
     // L’historique des débits est celui du widget : lu à part, son absence retire seulement la courbe.
     void jsonGet('/admin/api/prive/service/freebox').then((d) => {
-      historique = d?.valeurs?.find((m) => m.libelle === 'Historique des débits')?.valeur;
-      if (dialogue.isConnected && generation === revision && selection === 'Aperçu' && !sous && donnees.resume) rendre();
+      if (!dialogue.isConnected || generation !== revision || !autorise()) return;
+      const points = d?.valeurs?.find((m) => m.libelle === 'Historique des débits')?.valeur;
+      historique.remplacer('debits', (Array.isArray(points) ? points : []).flatMap((p) =>
+        Array.isArray(p?.valeurs) ? [{ date: p.date, valeur: p.valeurs }] : []));
+      if (selection === 'Aperçu' && !sous && donnees.resume) rendre();
     }).catch(() => {});
     const [resultats] = await Promise.all([Promise.allSettled(routes.map(([, route]) => jsonGet(route))), reseau.actualiser()]);
     if (!dialogue.isConnected || generation !== revision) return;
@@ -283,6 +288,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
   }, { once: true });
   if (destination(rubrique)) { [selection, sous = selection === 'Avancé' ? AVANCE[0] : null] = destination(rubrique); menuCompact.value = selection; }
   dialogue.showModal();
+  if (selection === 'Aperçu' && !sous && historique.lire('debits').length) onglet(selection);
   suiviOccupation.synchroniser();
   void actualiser();
   return dialogue;

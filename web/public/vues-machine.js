@@ -1,7 +1,8 @@
 // Briques communes des apps qui suivent une machine (Serveur, Synology) : onglets flottants, cartes, courbes de la
-// dernière heure, disques et fiche. Aucune donnée ici : chaque app lit seulement la sienne.
+// dernière heure, disques et fiche. Chaque app alimente ses propres séries.
 import { el } from './dom.js';
 import { barreCapacite, miniCourbe } from './visualisation.js';
+export { creerHistorique, creerHistoriqueMachine } from './historique-courbes.js';
 
 export function feuilleMachine() {
   if (!document.querySelector('link[href="/app/vues-machine.css"]')) document.head.append(el('link', { rel: 'stylesheet', href: '/app/vues-machine.css' }));
@@ -55,36 +56,18 @@ export function bandeau({ ton, titre, texte, causes = [] }, aller) {
         : c.texte))) : el('p', { texte })));
 }
 
-// Historique d’une heure, gardé dans l’onglet du navigateur. Rien n’est inventé : sans relevé antérieur, la courbe
-// commence à l’ouverture de l’app.
-const HEURE = 3_600_000;
 const QUAND = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
-export function creerHistorique() {
-  const series = new Map();
-  const borner = (points, maintenant) => points.filter((p) => maintenant - p.date <= HEURE && p.date <= maintenant + 60_000).slice(-400);
-  const garder = (cle, points) => series.set(cle, borner(points.sort((a, b) => a.date - b.date), Date.now()));
-  const connu = (v) => typeof v === 'number' && Number.isFinite(v);
-  return {
-    ajouter(cle, valeur, date = Date.now()) {
-      if (connu(valeur)) garder(cle, [...series.get(cle) ?? [], { date, valeur }]);
-    },
-    // Relevés antérieurs à l’ouverture, quand le serveur en garde.
-    amorcer(cle, points) {
-      const ici = series.get(cle) ?? [];
-      const debut = ici[0]?.date ?? Infinity;
-      garder(cle, [...points.filter((p) => connu(p.valeur) && connu(p.date) && p.date < debut), ...ici]);
-    },
-    lire: (cle) => series.get(cle) ?? [],
-  };
-}
 
 // Tuile « grand chiffre et courbe » ; un bouton quand elle mène à une rubrique.
 export function tuileCourbe({ nom, valeur, aide, points, max, action, classe = '' }) {
-  const courbe = miniCourbe(points.map((p) => p.valeur), { libelle: nom, min: 0, max, formater: (v) => String(Math.round(v)) });
-  courbe.setAttribute('preserveAspectRatio', 'none');
-  courbe.setAttribute('aria-hidden', 'true');
+  let courbe;
+  if (points.length > 1) {
+    courbe = miniCourbe(points.map((p) => p.valeur), { libelle: nom, min: 0, max, formater: (v) => String(Math.round(v)) });
+    courbe.setAttribute('preserveAspectRatio', 'none');
+    courbe.setAttribute('aria-hidden', 'true');
+  }
   const contenu = [el('span', { classe: 'vm-nom', texte: nom }), el('strong', { texte: valeur ?? 'Non disponible' }), courbe,
-    el('small', { texte: [aide, points.length > 1 ? 'depuis ' + QUAND.format(points[0].date) : null].filter(Boolean).join(' · ') })];
+    el('small', { texte: [aide, courbe ? 'depuis ' + QUAND.format(points[0].date) : 'Courbe disponible dans quelques minutes'].filter(Boolean).join(' · ') })];
   return action
     ? el('button', { type: 'button', classe: 'vm-carte vm-tuile verre-reflet ' + classe, 'data-cle': 'tuile-' + nom, onclick: action }, ...contenu)
     : el('div', { classe: 'vm-carte vm-tuile verre-reflet ' + classe }, ...contenu);

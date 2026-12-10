@@ -1,0 +1,342 @@
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { setImmediate } from 'node:timers/promises';
+import test from 'node:test';
+import { setCsrf } from '../web/public/connexion.js';
+import { viderMemoirePrivee } from '../web/public/memoire-widgets.js';
+import { creerHistorique, tuileCourbe } from '../web/public/vues-machine.js';
+
+class Noeud extends EventTarget {
+  enfants = [];
+  attributs = {};
+  dataset = {};
+  classList = { contains: () => false };
+
+  constructor(balise) { super(); this.balise = balise; }
+  get children() { return this.enfants; }
+  get isConnected() { return this === document.body || Boolean(this.parent?.isConnected); }
+  setAttribute(nom, valeur) {
+    this.attributs[nom] = valeur;
+    if (nom.startsWith('data-')) this.dataset[nom.slice(5)] = valeur;
+  }
+  append(...enfants) {
+    this.enfants.push(...enfants);
+    for (const enfant of enfants) if (enfant instanceof Noeud) enfant.parent = this;
+  }
+  prepend(...enfants) {
+    this.enfants.unshift(...enfants);
+    for (const enfant of enfants) enfant.parent = this;
+  }
+  replaceChildren(...enfants) { this.enfants = []; this.append(...enfants); }
+  remove() { this.parent.enfants = this.parent.enfants.filter((n) => n !== this); this.parent = null; }
+  showModal() { this.open = true; }
+  close() { this.open = false; this.dispatchEvent(new Event('close')); }
+  focus() { document.activeElement = this; }
+  lister() { return [this, ...this.enfants.filter((n) => n instanceof Noeud).flatMap((n) => n.lister())]; }
+  contains(noeud) { return this.lister().includes(noeud); }
+  querySelector() { return null; }
+}
+
+function installerDocument(t) {
+  globalThis.document = Object.assign(new EventTarget(), {
+    body: new Noeud('body'), head: new Noeud('head'), activeElement: null, hidden: true,
+    createElement: (balise) => new Noeud(balise), createElementNS: (_espace, balise) => new Noeud(balise),
+    querySelector: () => null,
+  });
+  t.after(() => {
+    for (const dialogue of document.body.enfants.filter((n) => n.open)) dialogue.close();
+    delete globalThis.document;
+  });
+}
+
+// Les fenêtres et leur barre sont doublées. Les vues des apps, le rendu SVG et les lectures JSON sont réels.
+const web = new URL('../web/public/', import.meta.url);
+const socle = 'data:text/javascript,' + encodeURIComponent(`
+  ${['connexion', 'dom', 'durees', 'seuils', 'vues-machine'].map((f) => `export * from '${new URL(f + '.js', web)}';`).join('\n')}
+  import { el } from '${new URL('dom.js', web)}';
+  export { etat as etatSession } from '${new URL('connexion.js', web)}';
+  export function equiperFenetre() {}
+  export function fermerFenetreReduite() {}
+  export function restaurerFenetre() { return false; }
+  export function equiperBarreApp(n, { titre, debut = [], fin = [] }) { n.append(...debut, titre, ...fin); return n; }
+  export const actionBarre = (nom) => el('button', { 'aria-label': nom });
+  export async function chargerFeuilleModule() {}
+  export function iconeBarre() {}
+  export function surveillerSource() {}
+`);
+const crochet = registerHooks({ resolve(specifier, contexte, suivant) {
+  if (specifier === '/app/socle.js') return suivant(socle, contexte);
+  if (specifier.startsWith('/app/')) return suivant(new URL(specifier.slice(5), web).href, contexte);
+  return suivant(specifier, contexte);
+} });
+const { ouvrirSynology } = await import('../modules/synology/portail/synology.js');
+const { ouvrirApp } = await import('../modules/serveur/portail/serveur.js');
+const { ouvrirFreebox } = await import('../modules/freebox/portail/freebox.js');
+crochet.deregister();
+
+const traits = (noeud) => noeud.lister().filter((n) => n.balise === 'path' && n.attributs.class === 'viz-trait');
+const versActivite = (dialogue) => {
+  const onglet = dialogue.lister().find((n) => n.dataset.rubrique === 'activite' && n.attributs.role === 'tab');
+  assert.ok(onglet, 'onglet Activité disponible');
+  onglet.dispatchEvent(new Event('click'));
+};
+const mesures = (base, dateReleve) => ({
+  dateReleve,
+  mesures: [{ libelle: 'Processeur', valeur: base }, { libelle: 'RAM', valeur: base + 10 }],
+  sections: [{ titre: 'Réseau', mesures: [{ libelle: 'Réception', valeur: base * 1000 }, { libelle: 'Émission', valeur: base * 2000 }] }],
+});
+
+const machines = [
+  ['Synology', ouvrirSynology, '/admin/api/prive/serveur/synology', 'Actualiser Synology'],
+  ['Serveur', ouvrirApp, '/admin/api/prive/serveur/nexus', 'Actualiser le serveur'],
+];
+const options = { autorise: () => true };
+const cliquer = (dialogue, libelle) => {
+  dialogue.lister().find((n) => n.attributs['aria-label'] === libelle).dispatchEvent(new Event('click'));
+};
+function installerSource(t, route, initiale, supervision = () => ({ points: [] })) {
+  installerDocument(t);
+  setCsrf('session-fictive');
+  t.after(() => setCsrf(null));
+  let reponse = initiale;
+  t.mock.method(globalThis, 'fetch', async (chemin) => {
+    if (chemin === route) return reponse instanceof Promise ? reponse : Response.json(reponse);
+    if (chemin === '/admin/api/prive/smart') return Response.json({});
+    if (chemin.startsWith('/admin/api/prive/supervision/')) return Response.json(supervision(chemin));
+    assert.fail('Lecture inattendue : ' + chemin);
+  });
+  return (suivante) => { reponse = suivante; };
+}
+
+for (const [nom, ouvrir, route, actualiser] of machines) {
+  test(`${nom} redessine ses quatre courbes avant la première réponse, puis les complète`, async (t) => {
+    installerDocument(t);
+    setCsrf('session-fictive');
+    t.after(() => setCsrf(null));
+    let horloge = Date.UTC(2026, 0, 1, 10);
+    t.mock.method(Date, 'now', () => horloge);
+    let prochaine = Response.json(mesures(4, horloge));
+    t.mock.method(globalThis, 'fetch', async (chemin) => {
+      if (chemin === route) return prochaine;
+      if (chemin === '/admin/api/prive/smart' || chemin.startsWith('/admin/api/prive/supervision/')) return Response.json({ points: [] });
+      assert.fail('Lecture inattendue : ' + chemin);
+    });
+
+    const premier = await ouvrir(options);
+    t.after(() => { if (premier.open) premier.close(); });
+    await setImmediate();
+    versActivite(premier);
+    assert.equal(traits(premier).length, 0);
+
+    horloge += 60_000;
+    prochaine = Response.json(mesures(8, horloge));
+    premier.lister().find((n) => n.attributs['aria-label'] === actualiser).dispatchEvent(new Event('click'));
+    await setImmediate();
+    const traces = traits(premier).map((n) => n.attributs.d);
+    assert.equal(traces.length, 4);
+    premier.close();
+
+    horloge += 60_000;
+    const { promise, resolve } = Promise.withResolvers();
+    prochaine = promise;
+    const second = await ouvrir(options);
+    t.after(() => { if (second.open) second.close(); });
+    assert.deepEqual(traits(second).map((n) => n.attributs.d), traces, 'les traits sont déjà présents pendant la lecture');
+
+    resolve(Response.json(mesures(12, horloge)));
+    await setImmediate();
+    versActivite(second);
+    const tracesActualisees = traits(second).map((n) => n.attributs.d);
+    assert.equal(tracesActualisees.length, 4);
+    for (const d of tracesActualisees) assert.equal(d.split(' L').length, 3);
+  });
+}
+
+test('Serveur et Synology tracent chaque relevé mis en cache une seule fois', async (t) => {
+  for (const [nom, ouvrir, route, actualiser] of machines) {
+    await t.test(nom, async (cas) => {
+      const dateReleve = Date.UTC(2026, 0, 1, 10);
+      let horloge = dateReleve + 80;
+      cas.mock.method(Date, 'now', () => horloge);
+      const servir = installerSource(cas, route, mesures(20, dateReleve));
+      const premier = await ouvrir(options);
+      await setImmediate();
+      premier.close();
+
+      horloge += 2_137;
+      const second = await ouvrir(options);
+      await setImmediate();
+      versActivite(second);
+      assert.equal(traits(second).length, 0, 'un même relevé ne dessine aucun trait');
+      assert.deepEqual(creerHistorique(nom.toLowerCase()).lire('cpu'), [{ date: dateReleve, valeur: 20 }]);
+
+      horloge += 60_000;
+      servir(mesures(20, horloge - 80));
+      cliquer(second, actualiser);
+      await setImmediate();
+      assert.equal(traits(second).length, 4, 'une vraie collecte complète les courbes même si les valeurs sont identiques');
+    });
+  }
+});
+
+test('Serveur insère le point de supervision collecté pendant la fermeture', async (t) => {
+  const debut = Date.UTC(2026, 0, 1, 10);
+  let horloge = debut;
+  t.mock.method(Date, 'now', () => horloge);
+  const servir = installerSource(t, machines[1][2], mesures(20, debut), (chemin) => ({
+    points: chemin.includes('/cpu?') && horloge > debut
+      ? [{ date: horloge, valeurs: [70] }, { date: debut + 300_000, valeurs: [90] }, { date: debut + 300_000, valeurs: [90] }]
+      : [],
+  }));
+  const premier = await ouvrirApp(options);
+  await setImmediate();
+  premier.close();
+
+  horloge += 600_000;
+  servir(mesures(40, horloge));
+  const second = await ouvrirApp(options);
+  await setImmediate();
+  versActivite(second);
+  assert.deepEqual(creerHistorique('serveur').lire('cpu'), [
+    { date: debut, valeur: 20 }, { date: debut + 300_000, valeur: 90 }, { date: horloge, valeur: 40 },
+  ]);
+});
+
+test('Synology réaffiche la courbe de température et sa dernière valeur pendant la lecture', async (t) => {
+  let horloge = Date.UTC(2026, 0, 1, 10);
+  t.mock.method(Date, 'now', () => horloge);
+  const donnees = (temperature) => {
+    const releve = mesures(20, horloge);
+    releve.mesures.push({ libelle: 'Temp. NAS', valeur: temperature });
+    return releve;
+  };
+  const servir = installerSource(t, machines[0][2], donnees(35));
+  const premier = await ouvrirSynology(options);
+  await setImmediate();
+  horloge += 60_000;
+  servir(donnees(42));
+  cliquer(premier, 'Actualiser Synology');
+  await setImmediate();
+  const trouver = (dialogue) => dialogue.lister().find((n) => n.className === 'vm-nom' && n.textContent === 'Température')?.parent;
+  const trace = traits(trouver(premier))[0].attributs.d;
+  premier.close();
+
+  servir(new Promise(() => {}));
+  const second = await ouvrirSynology(options);
+  const tuile = trouver(second);
+  assert.ok(tuile, 'la tuile Température est déjà visible');
+  assert.deepEqual(traits(tuile).map((n) => n.attributs.d), [trace]);
+  assert.ok(tuile.lister().some((n) => n.textContent === '42 °C'));
+});
+
+test('Serveur et Synology conservent et signalent les courbes de démonstration dès la réouverture', async (t) => {
+  for (const [nom, ouvrir, route, actualiser] of machines) {
+    await t.test(nom, async (cas) => {
+      let horloge = Date.UTC(2026, 0, 1, 10);
+      cas.mock.method(Date, 'now', () => horloge);
+      const servir = installerSource(cas, route, { ...mesures(20, horloge), demo: true });
+      const premier = await ouvrir(options);
+      await setImmediate();
+      horloge += 60_000;
+      servir({ ...mesures(40, horloge), demo: true });
+      cliquer(premier, actualiser);
+      await setImmediate();
+      premier.close();
+
+      const lecture = Promise.withResolvers();
+      servir(lecture.promise);
+      const second = await ouvrir(options);
+      assert.ok(traits(second).length >= 3, 'les courbes de démonstration sont disponibles sans attendre');
+      assert.ok(second.lister().some((n) => !n.hidden && n.textContent === 'Données de démonstration'));
+      lecture.resolve(Response.json(mesures(60, horloge + 1)));
+      await setImmediate();
+      versActivite(second);
+      assert.equal(traits(second).length, 0, 'la première mesure réelle demeure seule');
+      second.close();
+
+      viderMemoirePrivee();
+      servir(new Promise(() => {}));
+      const autreSession = await ouvrir(options);
+      assert.equal(traits(autreSession).length, 0);
+    });
+  }
+});
+
+test('Freebox redessine les débits avant la réponse de toute lecture à la réouverture', async (t) => {
+  installerDocument(t);
+  setCsrf('session-fictive');
+  t.after(() => setCsrf(null));
+  const maintenant = Date.UTC(2026, 0, 1, 10);
+  t.mock.method(Date, 'now', () => maintenant);
+  const donnees = {
+    '/admin/api/prive/service/freebox': { valeurs: [{ libelle: 'Historique des débits', valeur: [
+      { date: maintenant - 120_000, valeurs: [45_000, 700] },
+      { date: maintenant - 60_000, valeurs: [90_000, 500] },
+    ] }] },
+    '/admin/api/prive/serveur/freebox': { etatConnexion: 'En ligne', mesures: [] },
+    '/admin/api/prive/freebox/details': {},
+    '/admin/api/prive/appareil/freebox': { etat: 'ok' },
+    '/admin/api/prive/reseau': { configure: true, appareils: [] },
+  };
+  let lecture;
+  t.mock.method(globalThis, 'fetch', async (chemin) => {
+    assert.ok(Object.hasOwn(donnees, chemin), chemin);
+    return lecture ? lecture.promise.then(() => Response.json(donnees[chemin])) : Response.json(donnees[chemin]);
+  });
+  const debits = (dialogue) => dialogue.lister().find((n) => n.className === 'freebox-switch-figure')
+    ?.lister().filter((n) => n.balise === 'path').map((n) => n.attributs.d);
+  const premier = await ouvrirFreebox(options);
+  await setImmediate();
+  const traces = debits(premier);
+  assert.equal(traces?.length, 2);
+  premier.close();
+
+  lecture = Promise.withResolvers();
+  const second = await ouvrirFreebox(options);
+  assert.deepEqual(debits(second), traces);
+  lecture.resolve();
+  await setImmediate();
+  assert.deepEqual(debits(second), traces);
+});
+
+test('la mémoire de courbe isole les sources et les séries, expire et s’efface avec la session', (t) => {
+  let date = Date.UTC(2026, 0, 1, 10);
+  t.mock.method(Date, 'now', () => date);
+  const a = creerHistorique('source-a');
+  a.ajouter('cpu', 0);
+  const aRouverte = creerHistorique('source-a');
+  const b = creerHistorique('source-b');
+  assert.deepEqual(aRouverte.lire('cpu'), [{ date, valeur: 0 }]);
+  assert.deepEqual(aRouverte.derniers(), { cpu: 0 });
+  assert.deepEqual(aRouverte.lire('ram'), []);
+  assert.deepEqual(b.lire('cpu'), []);
+  date += 3_600_001;
+  assert.deepEqual(aRouverte.derniers(), {});
+  a.ajouter('cpu', 4);
+  viderMemoirePrivee();
+  a.ajouter('cpu', 12);
+  assert.deepEqual(aRouverte.lire('cpu'), []);
+  assert.deepEqual(creerHistorique('source-a').lire('cpu'), []);
+});
+
+test('l’amorce conserve les 400 derniers points valides et laisse la priorité au relevé direct', (t) => {
+  const date = Date.UTC(2026, 0, 1, 10);
+  t.mock.method(Date, 'now', () => date);
+  const historique = creerHistorique();
+  historique.ajouter('cpu', 8, date);
+  historique.amorcer('cpu', Array.from({ length: 420 }, (_, i) => ({ date: date - i * 1000, valeur: i })));
+  historique.ajouter('cpu', 12, date);
+  const points = historique.lire('cpu');
+  assert.equal(points.length, 400);
+  assert.equal(points[0].date, date - 399_000);
+  assert.deepEqual(points.at(-1), { date, valeur: 12 });
+});
+
+test('la tuile explique l’attente pour zéro ou un point de mesure', (t) => {
+  installerDocument(t);
+  for (const points of [[], [{ date: Date.now(), valeur: 4 }]]) {
+    const tuile = tuileCourbe({ nom: 'Processeur', valeur: '4 %', points });
+    assert.equal(tuile.lister().some((n) => n.balise === 'circle'), false);
+    assert.ok(tuile.lister().some((n) => n.textContent?.includes('Courbe disponible dans quelques minutes')));
+  }
+});

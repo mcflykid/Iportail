@@ -9,6 +9,8 @@
 //   ce qu’une session a reçu, même une route publique.
 // Bornes : 48 entrées, 16 Kio par entrée, 24 h d’âge, au plus une écriture par minute et par route si la
 // donnée ne change pas.
+import { viderHistoriques } from './historique-courbes.js';
+
 const PREFIXE = 'iportail-memoire-widgets:';
 export const BORNES = Object.freeze({ entrees: 48, octets: 16_384, age: 86_400_000, ecriture: 60_000 });
 
@@ -54,6 +56,7 @@ export function definirSessionMemoire(active, quitte = false) {
 export function viderMemoirePrivee() {
   generation++;
   dernieres.clear();
+  viderHistoriques();
   effacer(stockage(true));
 }
 
