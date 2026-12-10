@@ -32,9 +32,9 @@
 
 /* Le verre et ses reflets viennent du socle (verre-reflets.css) ; ici, seulement l’ombre portée. */
 :is(.notif-resume, .notif-bandeau, .notif-carte, .notif-menu, .notif-annulation) { border: var(--filet) solid transparent; box-shadow: var(--ombre-carte); }
-.notif-resume { margin-bottom: var(--espace-3); padding: 12px 16px; border-radius: 22px; background: var(--carte-verre); }
+.notif-resume { margin-bottom: var(--espace-3); padding: 12px 16px; border-radius: var(--notif-rayon-carte); background: var(--carte-verre); }
 .notif-resume p { margin: 4px 0 0; color: var(--texte-secondaire); }
-.notif-bandeau { display: flex; align-items: center; gap: var(--espace-3); margin-bottom: var(--espace-3); padding: 8px 8px 8px 16px; border-radius: 22px;
+.notif-bandeau { display: flex; align-items: center; gap: var(--espace-3); margin-bottom: var(--espace-3); padding: 8px 8px 8px 16px; border-radius: var(--notif-rayon-carte);
   background: color-mix(in srgb, var(--attention-vif) 14%, var(--surface)); }
 .notif-bandeau p { flex: 1; margin: 0; }
 
@@ -44,7 +44,7 @@
 
 .notif-rangee { position: relative; z-index: 0; margin-bottom: 8px; }
 .notif-face { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.notif-carte { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--espace-3); width: 100%; padding: 12px 14px; border-radius: 22px;
+.notif-carte { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--espace-3); width: 100%; padding: 12px 14px; border-radius: var(--notif-rayon-carte);
   color: inherit; background: var(--carte-verre); font: inherit; text-align: left; cursor: pointer;
   -webkit-backdrop-filter: none; backdrop-filter: none; }   /* pas de flou par carte : la liste peut être longue */
 .notif-icone { width: 40px; height: 40px; border-radius: var(--rayon-icone-app); object-fit: cover; }
@@ -71,12 +71,12 @@ body.sombre .notif-tuile:not([data-teinte="bleu"]) { color: var(--fond-app); }
 .notif-plus { position: absolute; right: 4px; bottom: 2px; display: inline-grid; place-items: center; width: var(--cible); height: var(--cible); border: 0;
   border-radius: var(--rayon-pilule); color: var(--texte-secondaire); background: transparent; cursor: pointer; }
 .notif-plus .notif-picto { stroke-width: 3; }
-.notif-glisser-effacer { position: absolute; inset: 0 0 0 auto; width: 88px; border: 0; border-radius: 22px; color: var(--surface); background: var(--erreur);
+.notif-glisser-effacer { position: absolute; inset: 0 0 0 auto; width: 88px; border: 0; border-radius: var(--notif-rayon-carte); color: var(--surface); background: var(--erreur);
   font: inherit; font-weight: 600; visibility: hidden; cursor: pointer; }
 .notif-rangee:is([data-glisse], [data-ouverte]) > .notif-glisser-effacer { visibility: visible; }
 /* Pile : deux feuillets dépassent sous la carte. */
 .notif-rangee[data-pile] { margin-bottom: 22px; }
-.notif-rangee[data-pile]::before, .notif-rangee[data-pile]::after { content: ''; position: absolute; z-index: -1; height: 24px; border-radius: 0 0 20px 20px;
+.notif-rangee[data-pile]::before, .notif-rangee[data-pile]::after { content: ''; position: absolute; z-index: -1; height: 24px; border-radius: 0 0 var(--notif-rayon-pile) var(--notif-rayon-pile);
   background: var(--carte-verre); box-shadow: var(--ombre-carte); }
 .notif-rangee[data-pile]::before { left: 12px; right: 12px; bottom: -7px; }
 .notif-rangee[data-pile]::after { left: 26px; right: 26px; bottom: -13px; opacity: .7; }
@@ -88,10 +88,10 @@ body.sombre .notif-tuile:not([data-teinte="bleu"]) { color: var(--fond-app); }
 .notif-recherche { width: 100%; box-sizing: border-box; min-height: var(--cible); padding: 0 16px; border: 0; border-radius: var(--rayon-pilule);
   color: var(--texte-principal); background: var(--carte-verre); font: inherit; font-size: 16px; }
 
-.notif-menu { position: fixed; inset: auto; margin: 0; padding: 6px; width: min(280px, calc(100vw - 16px)); border-radius: 18px;
+.notif-menu { position: fixed; inset: auto; margin: 0; padding: 6px; width: min(280px, calc(100vw - 16px)); border-radius: var(--notif-rayon-menu);
   color: var(--texte-principal);
   font: calc(15px * var(--echelle-texte, 1))/1.35 var(--police); }
-.notif-menu button { min-height: var(--cible); padding: 0 12px; border: 0; border-radius: 12px; color: inherit; background: transparent; font: inherit; cursor: pointer; }
+.notif-menu button { min-height: var(--cible); padding: 0 12px; border: 0; border-radius: var(--notif-rayon-action); color: inherit; background: transparent; font: inherit; cursor: pointer; }
 .notif-menu > button { display: block; width: 100%; text-align: left; }
 .notif-menu button:is(:hover, :focus-visible) { background: var(--remplissage); }
 .notif-menu .notif-danger { color: var(--erreur); }

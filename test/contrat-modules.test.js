@@ -119,7 +119,6 @@ const STYLE_EN_DUR = {
   'modules/horloge/portail/horloge.css (ombres)': 2,
   'modules/musique/portail/musique.css (couleurs)': 8,
   'modules/musique/portail/musique.css (rayons)': 3,
-  'modules/notifications/portail/notifications.css (rayons)': 7,
   'modules/playstation/portail/playstation.css (couleurs)': 18,
   'modules/playstation/portail/playstation.css (rayons)': 2,
   'modules/serveur/portail/serveur.css (couleurs)': 4,

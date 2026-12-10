@@ -66,7 +66,7 @@ try {
                   const etat = await appNotif.locator('.notif-liste').allTextContents();
                   throw new Error(`${ou} : ${etat.join(' ')}`, { cause: erreur });
                 });
-                await page.waitForFunction(() => Boolean(document.querySelector('link[data-notifications-style]')?.sheet));
+                await page.waitForFunction(() => Boolean(document.querySelector('link[href*="/notifications/notifications.css"]')?.sheet));
                 assert.equal(await appNotif.evaluate((el) => el.classList.contains('app-plein-ecran')), mode === 'plein-ecran');
                 assert.equal(await pile.locator('.notif-titre').textContent(), 'Récente');
                 assert.equal(await pile.locator('.notif-autres').textContent(), '1 autre');

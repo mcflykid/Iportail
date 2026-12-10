@@ -357,6 +357,11 @@ body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers
   --musique-rayon-action: 999px;
 }
 
+/* Cartes empilées et menu de l’app Notifications. */
+:root {
+  --notif-rayon-carte: 22px; --notif-rayon-pile: 20px; --notif-rayon-menu: 18px; --notif-rayon-action: 12px;
+}
+
 :root {
   --sorties-serie: #0a84ff; --sorties-film: #b25000; --sorties-album: #248a3d; --sorties-rayon-trait: 2px;
 }

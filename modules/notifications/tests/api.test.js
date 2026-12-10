@@ -69,6 +69,7 @@ test('les routes exigent une vraie session et restent absentes du rôle public',
 
 test('MODULES_DESACTIVES retire l’app sans toucher au centre', async (t) => {
   const { app, cookie } = await montage(t, { MODULES_DESACTIVES: 'notifications' }, undefined, []);
+  assert.equal((await requete(app.admin, '/app/modules/notifications/notifications.css', { cookie })).statut, 404);
   assert.equal((await requete(app.admin, HISTORIQUE, { cookie })).statut, 404);
   assert.equal((await requete(app.admin, '/admin/api/prive/notifications/non-lues', { cookie })).statut, 200);
 });

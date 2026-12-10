@@ -1,10 +1,9 @@
 // App Notifications : historique de 7 jours façon Centre de notifications d’iPadOS 26 (maquette du 8 décembre 2026).
 // Une colonne de piles par app : toucher déplie, glisser vers la gauche efface (annulable 5 s), appui long, clic droit
 // ou « ⋯ » ouvrent le menu (lecture, ouverture, pause Discord, effacement). Recherche et masquées sous « Avancé ».
-import { equiperFenetre, fermerFenetreReduite, restaurerFenetre, actionBarre, equiperBarreApp, el, svg, api, lireCsrf, fuseauReglages, cheminIconeSysteme, ICONES_APPS, ICONES_SYSTEME, imageIconeApp, ALIAS_APPS, appLiee, destination } from '/app/socle.js';
+import { chargerFeuilleModule, equiperFenetre, fermerFenetreReduite, restaurerFenetre, actionBarre, equiperBarreApp, el, svg, api, lireCsrf, fuseauReglages, cheminIconeSysteme, ICONES_APPS, ICONES_SYSTEME, imageIconeApp, ALIAS_APPS, appLiee, destination } from '/app/socle.js';
 import { enLots, estImportante, estNonLue, filtrer, grouper, suiteReponse } from './notifications-modele.js';
 
-const FEUILLE = '/app/modules/notifications/notifications.css';
 const ROUTE = 'prive/notifications/';
 const ACTUALISATION = 60_000;
 const ANNULATION = 5_000;
@@ -57,9 +56,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   const ouverte = document.querySelector('.notifications-fenetre[open]');
   if (ouverte || restaurerFenetre('notifications')) return ouverte ?? document.querySelector('.notifications-fenetre[open]');
   fermerFenetreReduite('notifications');
-  if (!document.querySelector('link[data-notifications-style]')) {
-    document.head.append(el('link', { rel: 'stylesheet', href: FEUILLE, 'data-notifications-style': true }));
-  }
+  void chargerFeuilleModule('notifications').catch(() => {});
 
   const etat = { entrees: [], pauses: [], retention: 7 * 86_400_000, filtre: 'toutes', recherche: '', masquees: false,
     ouvertes: new Set(), charge: false, erreur: false };
