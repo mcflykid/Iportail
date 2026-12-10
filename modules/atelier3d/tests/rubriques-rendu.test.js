@@ -182,7 +182,8 @@ test('les rubriques de l’Atelier 3D tiennent sur un écran en tablette et sur 
             assert.equal(m.cartes, 20, `vingt fichiers (${cas})`);
             assert.equal(m.colonnesFichiers, COLONNES[format], `fichiers sur ${COLONNES[format]} colonnes (${cas})`);
             assert.equal(m.nomsSansTitre, 0, `noms de fichiers en infobulle (${cas})`);
-            assert.ok(m.actions >= 80, `actions de chaque fichier présentes (${cas}) : ${m.actions}`);
+            // 80 avant #914 : le bouton « Ajouter à la file d’attente » (13 fichiers compatibles du jeu fictif) est retiré avec la file.
+            assert.ok(m.actions >= 67, `actions de chaque fichier présentes (${cas}) : ${m.actions}`);
             assert.equal(m.ciblesPetites, 0, `actions de 44 × 44 px au moins (${cas})`);
             assert.equal(m.sansInfobulle, 0, `chaque action garde son nom et son infobulle (${cas})`);
           }
