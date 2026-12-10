@@ -94,10 +94,11 @@ test('un module Actualités désactivé ne renvoie rien', async (t) => {
 
 test('un module privé n’est retenu que pour la route à session réelle, et sa cible reste un identifiant court', async () => {
   // Le fournisseur d’Actualités vient de son sources.mjs, comme le registre des modules le donne.
-  const modules = new Map([['serveur', { portee: 'privee', recherche: { type: 'Service' } }], ['actualites', { portee: 'publique', recherche: { type: 'Article' },
+  const modules = new Map([['serveur', { portee: 'privee', recherche: { type: 'Service' },
+    chargerSources: () => import('../modules/serveur/sources.mjs') }], ['actualites', { portee: 'publique', recherche: { type: 'Article' },
     chargerSources: () => import('../modules/actualites/sources.mjs') }]]);
-  const registre = creerFournisseursRecherche({ modules, services: { actualites: async () => null }, suiviServices: { lire: () => ({ services: [
-    { id: 'plex', nom: 'Plex', disponible: true }, { id: 'sonarr', nom: 'Sonarr', disponible: false }] }) } });
+  const registre = creerFournisseursRecherche({ modules, services: { actualites: async () => null, serveur: () => [
+    { id: 'plex', nom: 'Plex', disponible: true }, { id: 'sonarr', nom: 'Sonarr', disponible: false }] } });
   assert.deepEqual(fournisseursDeclares(modules, registre).map((f) => f.module), ['actualites']);
   const prives = fournisseursDeclares(modules, registre, () => {}, new Set(), { prive: true });
   assert.deepEqual(prives.map((f) => f.module), ['serveur', 'actualites']);
@@ -106,7 +107,7 @@ test('un module privé n’est retenu que pour la route à session réelle, et s
   const { resultats: rejetes } = await creerRechercheContenus({ fournisseurs: [{ module: 'x', type: 'T',
     chercher: () => [{ titre: 'a', cible: '../etc' }, { titre: 'b', cible: 'ok-1' }] }] })('a');
   assert.deepEqual(rejetes.map((r) => r.cible), [undefined, 'ok-1']);
-  assert.equal(registre.serveur('Service').chercher('zzz').length, 0);
+  assert.equal((await registre.serveur('Service').chercher('zzz')).length, 0);
 });
 
 test('la route privée /admin/api/prive/recherche exige une vraie session, un GET borné et respecte les modules actifs', async (t) => {

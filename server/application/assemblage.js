@@ -393,7 +393,7 @@ export function assembler(opts = {}) {
     return { ...projectionPublique(disposition, new Set(modulesActifs)), modulesActifs, widgetsModules: widgetsDesModules(manifestes, modulesActifs) };
   }
 
-  const repondreRecherche = creerReponseRecherche({ modules, journal, repondreJson, repondreErreur, services: { actualites: ouvrirActualites }, suiviServices });
+  const repondreRecherche = creerReponseRecherche({ modules, journal, repondreJson, repondreErreur, services: { actualites: ouvrirActualites, serveur: () => suiviServices?.lire().services } });
 
   // Dépendances remises aux briques (#811). Les valeurs paresseuses sont lues à chaque accès.
   return {

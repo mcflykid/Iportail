@@ -110,17 +110,8 @@ function jourParis() {
 const cheminWidget = (it, source) => (it.sourcesPrivees ? '/admin/api/prive/widget/' : '/api/widget/') + source;
 const cheminImageWidget = it => it.sourcesPrivees ? '/admin/api/prive/widget-image/' : '/api/image/';
 
-// Santé SMART (#753) : rendu fourni par l'app Serveur, chargé à la demande (rien ne s'affiche si l'app est retirée).
-function santeDisques(w, it) {
-  const noeud = carte('sante-disques' + (it.w === 2 ? ' petit' : ''), el('header', {}, el('h3', {}, iconeMono('disques'), el('span', { texte: w.label }))));
-  void import('/app/modules/serveur/widget-sante-disques.js').then(({ dessinerSanteDisques: dessiner, APERCU_SANTE_DISQUES }) => it.apercu
-    ? dessiner(noeud, APERCU_SANTE_DISQUES, { petit: it.w === 2 }) : vivant(noeud, '/admin/api/prive/smart', (d) => dessiner(noeud, d, { petit: it.w === 2 })))
-    .catch(() => sansDonnees(noeud, true));
-  return noeud;
-}
-
 function disques(w, it) {
-  if (w.config.source === 'smart') return santeDisques(w, it);
+  if (w.config.source === 'smart') return widgetDeclare('sante-disques')?.(w, it) ?? null;
   const synology = w.config.source === 'synology';
   if (synology && (sessionWidgets || it.apercu)) return widgetDeclare('synology')?.(w, it) ?? null;
   const petit = it.w === 2;   // le format grand (4 × 4) n'existe plus (25 novembre 2026)
