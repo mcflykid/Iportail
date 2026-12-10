@@ -11,7 +11,7 @@ const PUB = '/api/musique/';
 const OPAQUE = /^[A-Za-z0-9_-]{22}$/;
 const noms = (r) => r.json.titres.map((t) => t.titre);
 
-function fictif(titres, { autres = [], artistesPrincipaux, pistesDisponibles = () => true, requetes = [] } = {}) {
+function fictif(titres, { autres = [], artistesPrincipaux, pistesDisponibles = () => true, vide = () => false, requetes = [] } = {}) {
   const artistes = [[101, 'Les Lucioles Fictives'], [102, 'Ensemble Témoin'], [103, 'Soliste Fictif'], [104, 'Artiste Vide']]
     .map(([ratingKey, title]) => ({ ratingKey, type: 'artist', title }));
   const album = { ratingKey: 201, type: 'album', title: 'Lumière d’essai' };
@@ -33,7 +33,7 @@ function fictif(titres, { autres = [], artistesPrincipaux, pistesDisponibles = (
       const type = url.searchParams.get('type');
       assert.ok(['8', '10'].includes(type));
       if (type === '10' && !pistesDisponibles()) return new Response(null, { status: 503 });
-      const liste = type === '8' ? section.artistes : section.pistes;
+      const liste = vide() ? [] : (type === '8' ? section.artistes : section.pistes);
       const debut = Number(url.searchParams.get('X-Plex-Container-Start'));
       const taille = Number(url.searchParams.get('X-Plex-Container-Size'));
       conteneur = { Metadata: liste.slice(debut, debut + taille), totalSize: liste.length };
@@ -57,20 +57,50 @@ const pisteCreditee = { ratingKey: 702, type: 'track', title: 'Piste de compilat
 const seconde = (artistes = []) => ({ key: '4', type: 'artist', artistes, pistes: [pisteCreditee],
   enfants: { 701: [pisteCreditee], 704: [] } });
 
+test('bibliothèque publique : deux lectures forcées relisent les artistes et les titres', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-01T00:00:00Z') });
+  let vide = true;
+  const requetes = [];
+  const lire = fictif([
+    { title: 'Premier signal', grandparentRatingKey: 101 },
+    { title: 'Duo fictif', grandparentRatingKey: 102 },
+    { title: 'Titre isolé', grandparentRatingKey: 103 },
+  ], { vide: () => vide, requetes });
+  const frais = { 'cache-control': 'no-cache' };
+  const premiere = await lire(PUB + 'bibliotheque', frais);
+  assert.equal(premiere.statut, 200);
+  assert.deepEqual(premiere.json, { etat: 'pret', artistes: [], tronque: false });
+  assert.deepEqual(requetes.map(u => u.searchParams.get('type')).sort(), ['10', '8']);
+
+  vide = false;
+  requetes.length = 0;
+  const actualisee = await lire(PUB + 'bibliotheque', frais);
+  assert.equal(actualisee.statut, 200);
+  assert.deepEqual(actualisee.json.artistes.map(a => a.nom), ['Ensemble Témoin', 'Les Lucioles Fictives', 'Soliste Fictif']);
+  assert.deepEqual(requetes.map(u => u.searchParams.get('type')).sort(), ['10', '8']);
+  requetes.length = 0;
+  assert.equal((await lire(PUB + 'titres')).json.total, 3);
+  assert.deepEqual((await lire(PUB + 'bibliotheque')).json, actualisee.json);
+  assert.deepEqual(requetes, []);
+});
+
 test('artistes : une panne du seul index des titres préserve la bibliothèque et les fiches', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-01T00:00:00Z') });
   const titres = [{ title: 'Premier signal', grandparentRatingKey: 101, parentRatingKey: 201 }];
   let disponible = true;
-  const options = { pistesDisponibles: () => disponible };
+  const requetes = [];
+  const options = { pistesDisponibles: () => disponible, requetes };
   const lire = fictif(titres, options);
-  assert.equal((await lire(API + 'bibliotheque')).statut, 200);
+  const premiere = await lire(API + 'bibliotheque');
+  assert.equal(premiere.statut, 200);
+  assert.deepEqual(premiere.json.artistes.map(a => a.id), ['101']);
   disponible = false;
   t.mock.timers.tick(31 * 60_000);
   const fraiche = { 'cache-control': 'no-cache' };
   const liste = await lire(API + 'bibliotheque', fraiche);
   assert.equal(liste.statut, 200);
-  assert.deepEqual(liste.json.artistes.map(a => a.id), ['101']);
-  assert.equal((await lire(API + 'bibliotheque')).statut, 200);
+  assert.deepEqual(liste.json.artistes.map(a => a.id), ['104', '102', '101', '103']);
+  assert.deepEqual((await lire(API + 'bibliotheque')).json, liste.json);
   const fiche = await lire(API + 'artistes/101');
   assert.equal(fiche.statut, 200);
   assert.deepEqual(fiche.json.albums.map(a => a.id), ['201']);
@@ -84,6 +114,16 @@ test('artistes : une panne du seul index des titres préserve la bibliothèque e
   assert.deepEqual(sansIndex.json.albums.map(a => a.id), ['201']);
   assert.deepEqual(noms(sansIndex), []);
   assert.equal(sansIndex.json.tronque, true);
+
+  disponible = true;
+  const lecturesIndex = () => requetes.filter(u => u.searchParams.get('type') === '10').length;
+  const avant = lecturesIndex();
+  t.mock.timers.tick(59_999);
+  assert.deepEqual((await lire(API + 'bibliotheque', fraiche)).json, liste.json);
+  assert.equal(lecturesIndex(), avant);
+  t.mock.timers.tick(1);
+  assert.deepEqual((await lire(API + 'bibliotheque', fraiche)).json, premiere.json);
+  assert.equal(lecturesIndex(), avant + 1);
 });
 
 test('artistes : un crédit interbibliothèques unique garde la section du titre et écarte les homonymes', async () => {
