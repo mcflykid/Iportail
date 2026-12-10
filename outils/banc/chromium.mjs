@@ -6,15 +6,17 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { ARGUMENTS_POLICE_CHROMIUM, policeRecetteActive, scriptPoliceRecette } from './police-recette.mjs';
 
 export async function trouverChromium() {
-  const caches = [join(homedir(), 'Library/Caches/ms-playwright'), join(homedir(), '.cache/ms-playwright')];
-  const chemins = [process.env.CHROMIUM_BIN, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  const maison = homedir();
+  const systeme = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'];
+  const caches = [join(maison, 'Library/Caches/ms-playwright'), join(maison, '.cache/ms-playwright')];
+  const chemins = [process.env.CHROMIUM_BIN];
   for (const cache of caches) {
-    const versions = (await readdir(cache).catch(() => [])).filter((n) => /^chromium-\d+$/.test(n)).sort().reverse();
+    const versions = (await readdir(cache).catch(() => [])).filter((n) => /^chromium-\d+$/.test(n)).sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)));
     for (const v of versions) for (const b of ['chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
       'chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing', 'chrome-linux64/chrome', 'chrome-linux/chrome']) chemins.push(join(cache, v, b));
   }
-  for (const p of chemins.filter(Boolean)) if (await access(p, 1).then(() => true, () => false)) return p;
+  for (const p of [...chemins, ...systeme].filter(Boolean)) if (await access(p, 1).then(() => true, () => false)) return p;
   return null;
 }
 

@@ -2,6 +2,9 @@
 // Règle : sans navigateur, une recette ne passe jamais pour réussie. Elle échoue (sortie 1) ; seul
 // RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (« IGNORÉE », code CODE_IGNOREE). Quand
 // IPORTAIL_EXIGER_NAVIGATEUR=1 (suite de version), ce saut est refusé et la recette échoue.
+import { readdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { trouverChromium } from './banc/chromium.mjs';
 import { equiperPlaywright } from './banc/police-recette.mjs';
@@ -18,18 +21,34 @@ export async function cheminChromium() {
   return sansNavigateur() ? null : await trouverChromium();
 }
 
-// Playwright est installé hors du dépôt : PLAYWRIGHT_MODULE désigne son point d'entrée.
+const installation = 'Installer Playwright et Chromium avec « npx -y --package=@playwright/test playwright install chromium ».';
+
+async function* ciblesPlaywright(explicite) {
+  if (explicite) {
+    yield pathToFileURL(explicite).href;
+    return;
+  }
+  yield 'playwright';
+  yield '@playwright/test';
+  const cache = join(homedir(), '.npm/_npx');
+  for (const entree of (await readdir(cache).catch(() => [])).sort()) {
+    yield pathToFileURL(join(cache, entree, 'node_modules/@playwright/test/index.mjs')).href;
+  }
+}
+
 export async function chargerPlaywright() {
+  const explicite = process.env.PLAYWRIGHT_MODULE;
   if (sansNavigateur()) return null;
-  const cibles = process.env.PLAYWRIGHT_MODULE ? [pathToFileURL(process.env.PLAYWRIGHT_MODULE).href] : ['playwright', '@playwright/test'];
-  for (const cible of cibles) {
+  for await (const cible of ciblesPlaywright(explicite)) {
+    let module;
     try {
-      const module = await import(cible);
-      // Police commune des rendus (#885) : chaque page ouverte par Playwright reçoit Inter.
-      return equiperPlaywright(module.chromium || module.webkit ? module : module.default ?? module);
+      module = await import(cible);
     } catch (e) {
-      if (process.env.PLAYWRIGHT_MODULE) throw e; // un chemin explicite invalide est une erreur, pas une absence
+      if (explicite) throw new Error('Module Playwright indiqué par PLAYWRIGHT_MODULE inutilisable. ' + installation, { cause: e });
+      continue;
     }
+    const playwright = module.chromium || module.webkit ? module : module.default ?? module;
+    return equiperPlaywright(playwright, await trouverChromium());
   }
   return null;
 }
@@ -44,7 +63,7 @@ export async function exigerNavigateur(nom, { chromium = false, playwright = fal
     playwright && !trouves.playwright && 'Playwright (PLAYWRIGHT_MODULE)'].filter(Boolean);
   if (!manque.length) return trouves;
   if (navigateurExige()) {
-    process.stderr.write(`ÉCHEC · ${nom} : navigateur exigé (IPORTAIL_EXIGER_NAVIGATEUR=1), introuvable : ${manque.join(', ')}.\n`);
+    process.stderr.write(`ÉCHEC · ${nom} : navigateur exigé (IPORTAIL_EXIGER_NAVIGATEUR=1), introuvable : ${manque.join(', ')}. ${installation}\n`);
     process.exit(1);
   }
   if (process.env.RECETTE_SANS_NAVIGATEUR === '1') {
@@ -52,7 +71,7 @@ export async function exigerNavigateur(nom, { chromium = false, playwright = fal
     process.exit(CODE_IGNOREE);
   }
   process.stderr.write(`ÉCHEC · ${nom} : navigateur introuvable (${manque.join(', ')}). `
-    + 'Définir CHROMIUM_BIN ou PLAYWRIGHT_MODULE (ou RECETTE_SANS_NAVIGATEUR=1 pour sauter explicitement la recette).\n');
+    + installation + ' Définir CHROMIUM_BIN ou PLAYWRIGHT_MODULE (ou RECETTE_SANS_NAVIGATEUR=1 pour sauter explicitement la recette).\n');
   process.exit(1);
 }
 
@@ -60,7 +79,7 @@ export async function exigerNavigateur(nom, { chromium = false, playwright = fal
 export async function chromiumPourTests() {
   const chemin = await cheminChromium();
   if (!chemin && navigateurExige()) {
-    throw new Error('Navigateur exigé (IPORTAIL_EXIGER_NAVIGATEUR=1) : Chromium introuvable, définir CHROMIUM_BIN.');
+    throw new Error('Navigateur exigé (IPORTAIL_EXIGER_NAVIGATEUR=1) : Chromium introuvable. ' + installation);
   }
   return chemin;
 }

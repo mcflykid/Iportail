@@ -38,21 +38,26 @@ const equiperContexte = async (contexte) => {
 };
 
 // Playwright : chaque contexte (donc chaque page, browser.newPage passant par newContext) reçoit la police.
-export function equiperPlaywright(playwright) {
-  if (!playwright || !policeRecetteActive()) return playwright;
+export function equiperPlaywright(playwright, executableChromium) {
+  if (!playwright) return playwright;
+  const avecPolice = policeRecetteActive();
   for (const moteur of ['chromium', 'webkit', 'firefox']) {
     const type = playwright[moteur];
-    if (typeof type?.launch !== 'function' || type.policeRecette) continue;
-    const options = (o = {}) => moteur === 'chromium' ? { ...o, args: [...(o.args ?? []), ...ARGUMENTS_POLICE_CHROMIUM] } : o;
+    if (typeof type?.launch !== 'function' || type.policeRecette || (!avecPolice && (moteur !== 'chromium' || !executableChromium))) continue;
+    const options = (o = {}) => moteur === 'chromium' ? { ...o, executablePath: o.executablePath ?? executableChromium,
+      ...(avecPolice && { args: [...(o.args ?? []), ...ARGUMENTS_POLICE_CHROMIUM] }) } : o;
     const lancer = type.launch.bind(type);
     type.launch = async (o) => {
       const navigateur = await lancer(options(o));
       const nouveau = navigateur?.newContext?.bind(navigateur);
-      if (nouveau) navigateur.newContext = async (oc) => equiperContexte(await nouveau(oc));
+      if (avecPolice && nouveau) navigateur.newContext = async (oc) => equiperContexte(await nouveau(oc));
       return navigateur;
     };
     const persistant = type.launchPersistentContext?.bind(type);
-    if (persistant) type.launchPersistentContext = async (dossier, o) => equiperContexte(await persistant(dossier, options(o)));
+    if (persistant) type.launchPersistentContext = async (dossier, o) => {
+      const contexte = await persistant(dossier, options(o));
+      return avecPolice ? equiperContexte(contexte) : contexte;
+    };
     type.policeRecette = true;
   }
   return playwright;

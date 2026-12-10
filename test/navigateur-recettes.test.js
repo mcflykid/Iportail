@@ -60,7 +60,7 @@ console.log('LANCÉE', Boolean(chromium), playwright.chromium);
   assert.doesNotMatch(exigee.sortie, /LANCÉE/);
 
   // Un seul des deux manque : la recette échoue aussi.
-  const sansPlaywright = await executer(recette, envPropre({ CHROMIUM_BIN: process.execPath }));
+  const sansPlaywright = await executer(recette, envPropre({ CHROMIUM_BIN: process.execPath, PLAYWRIGHT_MODULE: join(dossier, 'absent.mjs') }));
   assert.equal(sansPlaywright.code, 1);
   assert.match(sansPlaywright.erreur, /Playwright/);
 
