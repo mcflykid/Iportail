@@ -45,9 +45,18 @@
   max-inline-size: none;
 }
 #atelier3d-historique .atelier3d-filtres > .atelier3d-actions-recherche { grid-column: auto; flex-wrap: nowrap; }
-:is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-impressions {
+/* Les fiches des deux rubriques partagent la même grille. */
+:is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-impressions,
+#atelier3d-fichiers .atelier3d-liste-fichiers {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
   gap: .45rem;
+}
+/* Trois fiches tiennent dès 46rem utiles, avant le seuil de trois colonnes de 17rem avec leurs gouttières. */
+@container (46rem <= width < 52rem) {
+  :is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-impressions,
+  #atelier3d-fichiers .atelier3d-liste-fichiers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+:is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-impressions {
   margin-block-start: .25rem;
 }
 :is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-impressions > li {
@@ -102,10 +111,6 @@
 #atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres select { inline-size: auto; max-inline-size: 16rem; }
 #atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-pagination { margin: 0; margin-inline-start: auto; flex-wrap: nowrap; }
 #atelier3d-fichiers .atelier3d-panneau-cloud > :is(ul, .atelier3d-noms-selection) { flex-basis: 100%; }
-#atelier3d-fichiers .atelier3d-liste-fichiers {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
-  gap: .45rem;
-}
 #atelier3d-fichiers .atelier3d-liste-fichiers > li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
