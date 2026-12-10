@@ -16,3 +16,6 @@ export function chargerFeuille(href) {
   feuillesEnCours.set(href, attente);
   return attente;
 }
+
+// Même adresse que la feuille déclarée pour le widget, y compris si l’app est ouverte en premier.
+export const chargerFeuilleModule = (id) => chargerFeuille(`/app/modules/${id}/${id}.css`);
