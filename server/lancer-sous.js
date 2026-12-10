@@ -3,6 +3,7 @@
 import { fileURLToPath } from 'node:url';
 import { creerJournalDemarrage } from './journal-technique.js';
 import { SOCKET_FILTREE, identitePortail, identiteProxy, prendreIdentite } from './identite.js';
+import { relayerArret } from './arret-enfant.js';
 import paquet from '../package.json' with { type: 'json' };
 
 const [role, groupe] = process.argv.slice(2);
@@ -18,6 +19,7 @@ try {
   creerJournalDemarrage(process.env, undefined, { version: paquet.version }).evenement('identite_refusee');
   process.exit(1);
 }
+relayerArret();
 // Le module cible ne démarre que s’il est le script principal : on le désigne comme tel avant de le charger.
 process.argv.splice(1, 3, fileURLToPath(new URL(CIBLES[role], import.meta.url)));
 await import(CIBLES[role]);
