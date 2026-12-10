@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -21,21 +21,30 @@ const MODULES = [
 ];
 const ROUTES = ['/admin/api/disposition', '/admin/api/prive/informations', '/admin/api/prive/boutique/liste'];
 
-async function demarrer(t, env = {}) {
-  const dossierDonnees = await mkdtemp(join(tmpdir(), 'portail-reglages-'));
+async function demarrer(t, env = {}, avecFichiers = false) {
+  const temporaire = await realpath(await mkdtemp(join(tmpdir(), 'portail-reglages-')));
+  const dossierDonnees = avecFichiers ? join(temporaire, 'donnees') : temporaire;
+  if (avecFichiers) {
+    const racine = join(temporaire, 'partage-fictif');
+    await mkdir(racine);
+    await writeFile(join(racine, 'note.txt'), 'Fichier fictif');
+    env = { ...env, FICHIERS_RACINE: racine };
+  }
   let code;
   const app = creerApplication({ dossierDonnees, env: { EXIGER_2FA: '0', COOKIE_SECURE: '1', ...env },
+    ...(avecFichiers && { modulesActifs: ['fichiers'] }),
     journal: (message) => { code ??= /: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(message)?.[1]; } });
   t.after(async () => {
     await app.supervision.arreter();
-    await rm(dossierDonnees, { recursive: true, force: true });
+    await rm(temporaire, { recursive: true, force: true });
   });
   const admin = (url, options) => requete(app.admin, url, options);
   const publique = (url, options) => requete(app.publique, url, options);
   const post = (chemin, corps, headers) => admin(chemin, { method: 'POST', headers, corps });
   const installer = () => post('/admin/api/installer', { ...COMPTE, code, confirmationMotDePasse: COMPTE.motDePasse });
   const confirmerInstallation = (codeTotp) => post('/admin/api/installer/confirmer', { code, codeTotp });
-  return { admin, publique, post, installer, confirmerInstallation };
+  const centre = () => app.supervision.lireCentre().entrees;
+  return { admin, publique, post, installer, confirmerInstallation, centre };
 }
 
 // Exerce le vrai routeur et le lecteur JSON sans ouvrir de port.
@@ -48,7 +57,10 @@ function requete(serveur, url, { method = 'GET', headers = {}, corps, adresse = 
   return new Promise((resolve, reject) => {
     const enTetes = new Headers();
     const res = {
-      setHeader(nom, valeur) { enTetes.set(nom, valeur); },
+      setHeader(nom, valeur) {
+        enTetes.delete(nom);
+        for (const element of [].concat(valeur)) enTetes.append(nom, element);
+      },
       writeHead(statut, extra) {
         this.statut = statut;
         for (const [nom, valeur] of Object.entries(extra ?? {})) this.setHeader(nom, valeur);
@@ -76,7 +88,10 @@ test('Réglages visiteurs et Informations sont servis en lecture seule, les modu
     const r = await base('/api/mentions-legales');
     const d = await r.json();
     assert.ok(d.confidentialite && d.conditions && d.cookies);
-    assert.equal(d.credits.length, 2);
+    assert.deepEqual(d.credits.map(credit => credit.titre), [
+      'Polices DejaVu', 'Icônes et marques', 'Atelier 3D', 'Apple TV et PlayStation', 'Vidéo et disques',
+      'Outils de développement', 'Références d’interface',
+    ]);
     assert.match(d.licencePolices, /Bitstream Vera Fonts Copyright/);
     assert.equal((await base('/api/mentions-legales', { method: 'POST' })).status, 405);
     assert.equal((await base('/app/apps-modele.js')).status, 404);
@@ -292,6 +307,115 @@ test('le mode visiteur ouvre les Réglages et la Boutique sans charger de donné
   fenetre.close();
 
   assert.deepEqual(appels, ['/api/mentions-legales']);
+});
+
+test('#928 : les notices expliquent l’alerte et les données du repère d’un nouveau navigateur', async (t) => {
+  const { publique, post, installer, centre } = await demarrer(t);
+  assert.equal((await installer()).status, 200);
+  const connexion = await post('/admin/api/connexion', COMPTE);
+  assert.equal(connexion.status, 200);
+  assert.ok(connexion.headers.getSetCookie().some(entete => entete.startsWith('iportail_repere=')));
+  assert.ok(centre().some(entree => entree.type === 'connexion-nouvel-appareil'));
+
+  const reponse = await publique('/api/mentions-legales');
+  assert.equal(reponse.status, 200);
+  const { cookies, confidentialite } = await reponse.json();
+  const indice = cookies.blocks.findIndex(([balise, [texte]]) => balise === 'h2' && texte === 'iportail_repere');
+  assert.ok(indice >= 0);
+  const description = cookies.blocks[indice + 1][1].join('');
+  assert.match(description, /événements de sécurité déjà vus/);
+  assert.match(description, /connexion réussie/);
+  assert.match(description, /alerte de sécurité.*nouveau navigateur/);
+  assert.match(JSON.stringify(confidentialite.blocks), /empreinte du repère.*date du dernier passage/);
+});
+
+test('#928 : les quatre pages par défaut s’ouvrent et documentent les cookies émis par le serveur', async (t) => {
+  const { publique, post, installer } = await demarrer(t, {}, true);
+  const publications = await publique('/api/mentions-legales');
+  assert.equal(publications.status, 200);
+  assert.deepEqual(publications.headers.getSetCookie(), []);
+  const mentions = await publications.json();
+  simulerDocument(t);
+  t.mock.method(globalThis, 'fetch', async () => Response.json(mentions));
+  const { contenuInformations } = await import('../web/public/informations.js?mentions-928');
+  const panneau = contenuInformations('mentions');
+  await new Promise(setImmediate);
+  for (const [id, titre, extrait] of [
+    ['confidentialite', 'Politique de confidentialité', 'Coffre et transfert'],
+    ['conditions', 'Conditions d’utilisation', 'GNU AGPL'],
+    ['cookies', 'Cookies', 'SameSite=Strict'],
+    ['credits', 'Licences et crédits', 'Agora'],
+  ]) {
+    panneau.querySelector(`[data-destination="${id}"]`).dispatchEvent(new Event('click'));
+    assert.equal(panneau.trouver(n => n.balise === 'h1').textContent, titre);
+    assert.ok(panneau.textContent.includes('10 décembre 2026'), id);
+    assert.ok(panneau.textContent.includes(extrait), id);
+    assert.equal(panneau.trouver(n => n.balise === 'script'), undefined);
+    panneau.trouver(n => n.attributs['aria-label'] === 'Retour à Mentions légales').dispatchEvent(new Event('click'));
+  }
+
+  async function ouvrirPartageProtege({ post, publique }, entetes) {
+    const motDePasse = 'partage-fictif-928';
+    const partager = await post('/admin/api/prive/fichiers/partager', { chemin: 'note.txt', motDePasse }, entetes);
+    assert.equal(partager.status, 200);
+    const { id } = await partager.json();
+    const acces = await publique(`/api/partage/${id}/acces`, { headers: { 'x-partage-mot-de-passe': motDePasse } });
+    assert.equal(acces.status, 200);
+    assert.ok(acces.headers.getSetCookie().some(entete => entete.startsWith(`partage_${id}=`)));
+    return acces;
+  }
+
+  assert.equal((await installer()).status, 200);
+  const connexion = await post('/admin/api/connexion', COMPTE);
+  assert.equal(connexion.status, 200);
+  const cookies = connexion.headers.getSetCookie();
+  const { csrf } = await connexion.json();
+  assert.ok(csrf);
+  const session = cookies.find(c => c.startsWith('__Host-nexus_session=')).split(';')[0];
+  const acces = await ouvrirPartageProtege({ post, publique }, { cookie: session, 'x-csrf': csrf });
+
+  const local = await demarrer(t, { COOKIE_SECURE: '0', DEV: '1' }, true);
+  assert.equal((await local.installer()).status, 200);
+  const connexionLocale = await local.post('/admin/api/connexion', COMPTE);
+  assert.equal(connexionLocale.status, 200);
+  const { csrf: csrfLocal } = await connexionLocale.json();
+  const entetesLocal = { cookie: connexionLocale.headers.getSetCookie()[0].split(';')[0], 'x-csrf': csrfLocal };
+  const accesLocal = await ouvrirPartageProtege(local, entetesLocal);
+  const sansMotDePasse = await local.post('/admin/api/securite/mot-de-passe-requis', { requis: false, motDePasse: COMPTE.motDePasse }, entetesLocal);
+  assert.equal(sansMotDePasse.status, 200);
+  const sortie = await local.post('/admin/api/deconnexion', {}, entetesLocal);
+  assert.equal(sortie.status, 200);
+
+  const documentes = new Map();
+  for (const [i, [balise, [texte]]] of mentions.cookies.blocks.entries()) {
+    if (balise === 'h2') documentes.set(texte, mentions.cookies.blocks[i + 1][1][0]);
+  }
+  const poses = new Map();
+  for (const [reponse, modeSecurise] of [[connexion, true], [acces, true], [connexionLocale, false], [accesLocal, false], [sortie, false]]) {
+    for (const entete of reponse.headers.getSetCookie()) {
+      const [paire, ...attributs] = entete.split('; ');
+      if (attributs.includes('Max-Age=0')) continue;
+      const nom = paire.split('=')[0].replace(/^partage_.+$/, 'partage_<identifiant>');
+      if (!poses.has(nom)) poses.set(nom, []);
+      poses.get(nom).push({ attributs, modeSecurise });
+    }
+  }
+  assert.deepEqual([...documentes.keys()].sort(), [...poses.keys()].sort());
+  for (const [nom, variantes] of poses) {
+    const description = documentes.get(nom);
+    assert.match(description, /\bSecure\b/, nom);
+    for (const { attributs, modeSecurise } of variantes) {
+      assert.ok(attributs.includes('HttpOnly') && attributs.includes('SameSite=Strict'), nom);
+      const objetDuree = /(\d+) (jours|heure)/.exec(description);
+      const age = attributs.find(a => a.startsWith('Max-Age='));
+      if (objetDuree) assert.equal(age, `Max-Age=${Number(objetDuree[1]) * (objetDuree[2] === 'jours' ? 86400 : 3600)}`, nom);
+      else { assert.match(description, /session du navigateur/, nom); assert.equal(age, undefined, nom); }
+      const secure = description.includes('si COOKIE_SECURE est activé')
+        ? modeSecurise
+        : !description.includes('sans l’attribut Secure');
+      assert.equal(attributs.includes('Secure'), secure, nom);
+    }
+  }
 });
 
 test('la feuille utilise le même formulaire, conserve le CSRF et affiche le refus générique', async (t) => {

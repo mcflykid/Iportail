@@ -71,11 +71,12 @@ export function contenuInformations(page, { retour, parent } = {}) {
         el('pre', { texte: d.licencePolices }), pied()),
     }));
     return { titre: 'Crédits', contenu: el('article', { classe: 'informations-document' }, grandTitre('Licences et crédits'),
-      d.credits?.map(({ titre, texte, licence: libelle }, i) => {
+      d.dateCredits && el('p', { classe: 'informations-date', texte: d.dateCredits }),
+      d.credits?.map(({ titre, texte, licence: libelle, liens }, i) => {
         const licencePolices = i === 0 && Boolean(d.licencePolices);
         return el('section', { classe: 'informations-credit' }, el('h2', { texte: titre }),
           (libelle || licencePolices) && el('p', { classe: 'informations-date', texte: libelle || 'Bitstream Vera et Arev' }),
-          el('p', { texte }), licencePolices && licence);
+          el('p', { texte }), liens?.map(lien => bloc(['p', [lien]])), licencePolices && licence);
       }), pied()) };
   }
 
@@ -95,5 +96,3 @@ export function contenuInformations(page, { retour, parent } = {}) {
   });
   return zone;
 }
-
-// Décision du propriétaire (24 novembre 2026) : plus de bouton « ? » sur l'écran ; les mentions légales sont dans Réglages > Général > Informations > Mentions légales (aussi en mode visiteur).

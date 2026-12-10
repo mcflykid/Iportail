@@ -2,6 +2,7 @@
 import { CADENCES } from '../../web/public/cadences-sources.js';
 import { enTetesSecurite, repondreJson, repondreErreur } from '../securite.js';
 import donneesDefaut from '../../data/disposition.defaut.json' with { type: 'json' };
+import { DATE_MENTIONS } from '../mentions.js';
 import { creerCacheVitrine, presenterVitrine, projeterWidgetPublic, trouverWidgetVitrine } from '../vitrine.js';
 
 export function creerApiPublique(app) {
@@ -87,7 +88,7 @@ export function creerApiPublique(app) {
       } catch { return repondreErreur(res, 503); }
     }
     if (chemin === '/api/mentions-legales') {
-      return repondreJson(res, 200, { ...lireMentions(), credits: donneesDefaut.creditsReglages, licencePolices,
+      return repondreJson(res, 200, { ...lireMentions(), credits: donneesDefaut.creditsReglages, dateCredits: DATE_MENTIONS, licencePolices,
       }, { 'Cache-Control': 'private, no-store' });
     }
     if (chemin === '/api/meteo') {
