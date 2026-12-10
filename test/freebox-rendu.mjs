@@ -1,13 +1,14 @@
 // Recette autonome sans serveur local. CHROMIUM_BIN désigne un Chromium déjà installé.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { creerBoutique } from '../server/prive/boutique.js';
-import { exigerNavigateur, argumentsChromium } from '../outils/navigateur.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
 // Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
-const { chromium: CHROMIUM } = await exigerNavigateur('Freebox', { chromium: true });
+// Temps réel (Playwright) : les widgets d’app se chargent à la demande (import), ce que le temps virtuel de --dump-dom
+// n’attend pas (lot 7, #884).
+const { playwright } = await exigerNavigateur('Freebox', { playwright: true });
 
 const dossier = await mkdtemp(fileURLToPath(new URL('./.freebox-rendu-', import.meta.url)));
 const url = (chemin) => new URL('../' + chemin, import.meta.url).href;
@@ -62,7 +63,7 @@ const debits = cadre(fabriquerWidget(widget('prive-stats-freebox'), { w: 4, h: 2
 // leurs données plus tard. On attend que chaque carte soit remplie plutôt qu’un délai fixe (borné, en temps virtuel).
 const rendus = () => cartes.every(({ noeud }) => noeud.querySelector('.freebox-mesure'))
   && debits.querySelectorAll('.viz-duo .viz-heros-valeur').length === 2;
-for (let i = 0; i < 100 && !rendus(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+for (let i = 0; i < 300 && !rendus(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
 verifie(rendus(), 'cartes et débits rendus avant la mesure');
 for (const theme of ['clair', 'sombre']) {
   document.body.classList.toggle('sombre', theme === 'sombre');
@@ -101,12 +102,14 @@ for (const theme of ['clair', 'sombre']) {
 }
 document.querySelector('#resultat').textContent = erreurs.length ? JSON.stringify(erreurs) : 'OK';
 `);
-  const chromium = CHROMIUM;
-  const rendu = execFileSync(chromium, [
-    '--headless', ...argumentsChromium(), '--no-sandbox', '--disable-breakpad', '--disable-crash-reporter', '--disable-gpu',
-    '--allow-file-access-from-files', '--disable-background-networking', '--window-size=1100,2400',
-    '--user-data-dir=' + join(dossier, 'profil'), '--virtual-time-budget=25000', '--dump-dom', pathToFileURL(page).href,
-  ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000 });
+  const navigateur = await playwright.chromium.launch({ args: ['--allow-file-access-from-files'] });
+  let rendu;
+  try {
+    const onglet = await navigateur.newPage({ viewport: { width: 1100, height: 2400 } });
+    await onglet.goto(pathToFileURL(page).href);
+    await onglet.waitForFunction(() => document.querySelector('#resultat')?.textContent, null, { timeout: 30_000 });
+    rendu = '<output id="resultat">' + await onglet.textContent('#resultat') + '</output>';
+  } finally { await navigateur.close(); }
   assert.equal(rendu.match(/<output id="resultat">(.*?)<\/output>/s)?.[1], 'OK');
   console.log('Freebox · Petit, Moyen, Grand et débits (chiffres, mini-courbe, tableau accessible) · clair et sombre.');
 } finally {
