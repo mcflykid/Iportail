@@ -9,15 +9,14 @@ import { creerModules, creerModule, creerProprietaireRoute, dansRoutes, dossiers
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from './prive/catalogue-apps.js';
 import { creerJournalConnexions, decrireConnexion } from './prive/journal-connexions.js';
 import { detailConnexion } from './prive/alertes-securite.js';
-import { creerVerrouProgressif, PALIERS_ADRESSE, PALIERS_COMPTE } from './prive/verrouillage.js';
 import { createServer } from 'node:http';
 import { avecReleves } from './releve.js';
 import { createRequire } from 'node:module';
 import { NOM_ICONE_BOUTIQUE } from './catalogue/validation.js';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { idMaintenance } from './supervision/routes-maintenance.js';
 import { etatSmartProcessus } from './smart/routes.js';
 import { CSP, enTetesSecurite, repondreJson, repondreErreur, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts, surFermetureReponse, bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from './securite.js';
@@ -56,6 +55,7 @@ import { creerRoutesSupervision } from './admin/routes-supervision.js';
 import { creerRoutesMaison } from './admin/routes-maison.js';
 import { creerRoutesContenus } from './admin/routes-contenus.js';
 import { creerRoutesConnexion } from './admin/routes-connexion.js';
+import { creerLimiteurs } from './admin/limiteurs.js';
 
 const charger = createRequire(import.meta.url);
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -472,78 +472,6 @@ export function creerApplication(opts = {}) {
   const annoncesLan = auth && (opts.annoncesLan || creerEcouteAnnonces());
   // Journal des connexions : non effaçable, chaîné, ancré dans le coffre (voir server/prive/journal-connexions.js).
   const connexions = auth && creerJournalConnexions(chemins.journalConnexions, { ancre: coffre.journalConnexions });
-  // Repère d’appareil : cookie aléatoire réservé à l’API d’administration, distinct de la session. Il sert seulement
-  // à savoir ce que CET appareil a déjà vu ; le journal n’en garde qu’un HMAC tronqué.
-  const NOM_REPERE = 'iportail_repere', VIE_REPERE_S = 400 * 86400;
-  const lireRepere = (req) => {
-    const brut = String(req.headers.cookie ?? '').split(';').map((x) => x.trim()).find((x) => x.startsWith(NOM_REPERE + '='));
-    const id = brut?.slice(NOM_REPERE.length + 1) ?? '';
-    return /^[0-9a-f]{64}$/.test(id) ? id : '';
-  };
-  const cookieRepere = (id) => `${NOM_REPERE}=${id}; HttpOnly; SameSite=Strict; Path=/admin/api; Max-Age=${VIE_REPERE_S}${cookieSecurise ? '; Secure' : ''}`;
-  const noterConnexion = (type, req, authentifie = false, entree = '', methode = '', repere = lireRepere(req)) => {
-    // Une panne du journal (base verrouillée, disque plein) ne bloque jamais la requête en cours.
-    try {
-      connexions?.noter(type, decrireConnexion(req, { proxyFiable, autorises }), authentifie ? auth.nomUtilisateur() || 'Administrateur' : '',
-        entree, methode, repere ? connexions.empreinteAppareil(repere) : '');
-    } catch { /* le journal reprendra au lot suivant */ }
-  };
-  const noterVisite = (req, entree, admin) => {
-    if (!connexions || req.method !== 'GET') return;
-    const authentifie = Boolean(auth.session(req, { passif: true }));
-    const accesLocal = admin && (entree === 'Accueil' || entree === 'Administration') && !authentifie && accesLocalSansMotDePasse(req);
-    const methode = accesLocal ? 'local' : '';
-    noterConnexion('visite', req, authentifie, entree, methode);
-  };
-  // Autres actions limitées (code d’installation, accès, appairage, lumières…) : fenêtre fixe de 5 essais par quart
-  // d’heure, sans palier progressif. Une lampe hors ligne ne doit pas priver le propriétaire de commandes pendant des heures.
-  const limiteurConnexion = creerLimiteur({ max: 5, fenetreMs: 15 * 60 * 1000 });
-  // Connexion seulement, par adresse (ou appareil de confiance) : 5 échecs en 15 min verrouillent, de plus en plus
-  // longtemps à chaque récidive (15 min… 24 h), puis la source est oubliée après 24 h de calme.
-  const verrouConnexion = creerVerrouProgressif({ seuil: 5, fenetreMs: 15 * 60 * 1000, paliersMs: PALIERS_ADRESSE });
-  // Compte : 10 échecs répartis en 15 min, visant le nom d’administrateur, le verrouillent 5 min… 60 min. Un appareil
-  // de confiance et un code de secours y échappent : le propriétaire garde toujours un moyen d’entrer.
-  const verrouCompte = creerVerrouProgressif({ seuil: 10, fenetreMs: 15 * 60 * 1000, paliersMs: PALIERS_COMPTE });
-  // Codes de secours : aucun plafond global, qu’un attaquant pourrait saturer pour bloquer le propriétaire. Ils restent
-  // soumis au verrou progressif de leur adresse ; leur entropie et leur usage unique bornent une recherche répartie.
-  const limiteurGlobal = creerLimiteur({ max: 60, fenetreMs: 15 * 60 * 1000 });   // filet de sécurité si quelqu'un contourne la limite par adresse
-
-  // Plafond de calculs coûteux (scrypt) simultanés : le surplus est refusé tout de suite, le site public reste réactif.
-  let calculsEnCours = 0;
-  const MAX_CALCULS = 2;
-  const surCalcul = async (res, travail) => {
-    if (calculsEnCours >= MAX_CALCULS) return repondreJson(res, 429, { erreur: 'Trop de demandes. Réessayez dans un instant.' }, { 'Retry-After': '5' });
-    calculsEnCours += 1;
-    try { return await travail(); } finally { calculsEnCours -= 1; }
-  };
-
-  // « Appareil de confiance » : après une connexion réussie, le navigateur reçoit un cookie signé (distinct de la session).
-  // Avec lui, la connexion échappe au plafond global (60 essais / 15 min pour tout Internet) et à la limite de l'adresse,
-  // et ne garde que sa propre limite (5 essais). Sans cela, n'importe qui pouvait bloquer le propriétaire en envoyant
-  // 60 requêtes vides par quart d'heure (ou 5 si tous les visiteurs partagent l'adresse du tunnel). Le cookie ne remplace
-  // ni le mot de passe ni le code : il ne change que le compteur utilisé.
-  const NOM_APPAREIL = 'nexus_appareil', VIE_APPAREIL_MS = 90 * 86400e3;
-  let secretAppareils;
-  const cleAppareils = () => {
-    if (secretAppareils) return secretAppareils;
-    // Clé conservée dans les données (0600) pour survivre aux redémarrages ; à défaut, clé en mémoire (perdue au redémarrage).
-    const f = chemins.appareilsConfiance;
-    try { const b = readFileSync(f); if (b.length === 32) return (secretAppareils = b); } catch { /* absente : créée ci-dessous */ }
-    secretAppareils = randomBytes(32);
-    try { writeFileSync(f, secretAppareils, { mode: 0o600, flag: 'wx' }); } catch { /* lecture seule ou déjà là : clé en mémoire */ }
-    return secretAppareils;
-  };
-  const signerAppareil = (base) => createHmac('sha256', cleAppareils()).update('appareil:' + base).digest('base64url');
-  function appareilConfiance(req) {
-    const brut = String(req.headers.cookie ?? '').split(';').map((x) => x.trim()).find((x) => x.startsWith(NOM_APPAREIL + '='));
-    const m = /^([0-9a-f]{32})\.(\d{13})\.([A-Za-z0-9_-]{43})$/.exec(brut?.slice(NOM_APPAREIL.length + 1) ?? '');
-    if (!m || Number(m[2]) <= Date.now()) return null;
-    return egalSansFuite(m[3], signerAppareil(m[1] + '.' + m[2])) ? m[1] : null;
-  }
-  function cookieAppareil(id = randomBytes(16).toString('hex')) {
-    const base = id + '.' + (Date.now() + VIE_APPAREIL_MS);
-    return `${NOM_APPAREIL}=${base}.${signerAppareil(base)}; HttpOnly; SameSite=Strict; Path=/admin/api/connexion; Max-Age=${VIE_APPAREIL_MS / 1000}${cookieSecurise ? '; Secure' : ''}`;
-  }
 
   const pageAncienLien = Buffer.from(iconesLivrees.reecrire(readFileSync(join(RACINE, 'web', 'public', 'ancien-lien.html'), 'utf8'), '.html', 'ancien-lien.html'));
   const hoteNonce = (env.CLOUDFLARE_JSD_HOST || '').trim().toLowerCase();
@@ -705,24 +633,23 @@ export function creerApplication(opts = {}) {
 
   // Dépendances remises aux briques (#811). Les valeurs paresseuses sont lues à chaque accès.
   const app = {
-    ACCES, ErreurSessionXbox, LIBELLES_CAUSES, TYPE_NOTIFICATION_RESEAU, acces, alerter, annoncesLan, appareilConfiance,
+    ACCES, ErreurSessionXbox, LIBELLES_CAUSES, TYPE_NOTIFICATION_RESEAU, acces, accesLocalSansMotDePasse, alerter, annoncesLan,
       appleTv, auth, autorises, avecAppsServices, boutique, cameras, canalVersion, catalogueApps, causeLumiere, chemins,
-      choixVisiteurLocal, coffrePortable, compterEchec, connexions, cookieAppareil, cookieRepere, cookieSecurise,
-      couperSession, decouverteConteneurs, diagnostic, dossierDonnees, echeances, env, essaiLocal, etatLumiereActuel,
-      fichierOuvert, fichiers, freeboxPlayer, homekit, iconesPortail, identifiantMaison, journal, licencePolices,
-      limiteurBoutique, limiteurConnexion, limiteurGlobal, lireMachines, lireMediasPrives, lireRepere, manifestes,
-      modeLocalPermis, modules, modulesAccessibles, nomConteneurDetailValide, noterConnexion, noterVisite, notifieur, opts,
-      origineAdmin, ouvrirActualites, periodeCalendrier, portabiliteCoffre, presenterAppleTvCompanion, privees, production,
-      proxyFiable, reglagesAiDot, repondreRecherche, reseau, salonsDiscord, sansAppStore, sansAuth, sessionDeverrouillee,
-      smart, sources, sourcesWidgetsPrives, spectateursCamera, stockage, suiviServices, supervision, surCalcul, texteAppareil,
-      texteAppleTvValide, toucheAppleTvValide, tracerWidget, urlPubliquePartage, verrouCompte, verrouConnexion,
-      versionExecution,
+      choixVisiteurLocal, coffrePortable, compterEchec, connexions, cookieSecurise, couperSession, decouverteConteneurs,
+      diagnostic, dossierDonnees, echeances, env, essaiLocal, etatLumiereActuel, fichierOuvert, fichiers, freeboxPlayer,
+      homekit, iconesPortail, identifiantMaison, journal, licencePolices, limiteurBoutique, lireMachines, lireMediasPrives,
+      manifestes, modeLocalPermis, modules, modulesAccessibles, nomConteneurDetailValide, notifieur, opts, origineAdmin,
+      ouvrirActualites, periodeCalendrier, portabiliteCoffre, presenterAppleTvCompanion, privees, production, proxyFiable,
+      reglagesAiDot, repondreRecherche, reseau, salonsDiscord, sansAppStore, sansAuth, sessionDeverrouillee, smart, sources,
+      sourcesWidgetsPrives, spectateursCamera, stockage, suiviServices, supervision, texteAppareil, texteAppleTvValide,
+      toucheAppleTvValide, tracerWidget, urlPubliquePartage, versionExecution,
     get activite() { return activite; },
     get partages() { return partages; },
     get ouvertPersistant() { return ouvertPersistant; },
     set ouvertPersistant(valeur) { ouvertPersistant = valeur; },
   };
   Object.assign(app, creerAidesWidgets(app));
+  Object.assign(app, creerLimiteurs(app));
   Object.assign(app, creerServirPartage(app));
   const routesSecurite = creerRoutesSecurite(app);
   const routesAcces = creerRoutesAcces(app);
@@ -732,7 +659,7 @@ export function creerApplication(opts = {}) {
   const routesContenus = creerRoutesContenus(app);
   const routesFichiers = creerRoutesFichiers(app);
   const routesServices = creerRoutesServices(app);
-  const { servirPartage, signalerPanneWidget, servirSourceWidget } = app;
+  const { servirPartage, signalerPanneWidget, servirSourceWidget, noterConnexion, noterVisite } = app;
   async function apiAdmin(req, res, chemin, parametres) {
     const ipComplete = ipClient(req, { proxyFiable, autorises });        // pour le journal et les alertes
     const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
