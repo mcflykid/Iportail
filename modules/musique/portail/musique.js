@@ -7,9 +7,9 @@
 // la vitrine ne reste que si le portail ne sert pas la musique (Plex non configuré, rôle public séparé).
 // Grand écran : artistes | albums et titres | lecteur. Plus étroit : le lecteur passe en barre basse.
 // Compact (≤ 760 px) : un volet à la fois, retour nommé « Artistes ».
-import { equiperFenetre, fermerFenetreReduite, restaurerFenetre, actionBarre, equiperBarreApp, el } from '/app/socle.js';
+import { chargerFeuilleModule, equiperFenetre, fermerFenetreReduite, restaurerFenetre, actionBarre, equiperBarreApp, el } from '/app/socle.js';
 import { duree, dureeParlee, filtrerArtistes, numero, pluriel } from './musique-modele.js';
-import { chargerFeuille, creerImages, lireMusique, picto, sessionPrivee } from './commun.js';
+import { creerImages, lireMusique, picto, sessionPrivee } from './commun.js';
 import { lecteur, obtenirAudio } from './lecteur.js';
 import { creerVueTitres } from './titres.js';
 
@@ -27,7 +27,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     return ouverte ?? document.querySelector('.musique-fenetre[open]');
   }
   fermerFenetreReduite('musique');
-  chargerFeuille();
+  void chargerFeuilleModule('musique').catch(() => {});
 
   const etat = { artistes: null, recherche: '', artiste: null, albums: null, album: null, titres: null,
     erreur: null, vue: 'artistes', mode: 'artistes' };

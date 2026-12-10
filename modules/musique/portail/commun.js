@@ -2,7 +2,6 @@
 // Connecté : routes privées. Visiteur : routes publiques. Le navigateur ne voit jamais le jeton Plex.
 import { el, svg, api, lireCsrf } from '/app/socle.js';
 
-const FEUILLE = '/app/modules/musique/musique.css';
 const DELAI = 15_000;         // une liste qui ne répond pas devient une erreur avec « Réessayer », jamais une attente sans fin
 const JAQUETTES = 4;          // jaquettes demandées en même temps : le reste des connexions sert aux listes et au son
 const ARRET_JAQUETTES = 150;  // une jaquette n’est demandée qu’une fois la liste arrêtée sur elle, pas au passage
@@ -38,12 +37,6 @@ const TRACES = {
 };
 export const picto = (nom, classe = 'mus-picto') => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false', class: classe },
   TRACES[nom].map((d) => svg('path', { d })));
-
-export function chargerFeuille() {
-  if (!document.querySelector('link[data-musique-style]')) {
-    document.head.append(el('link', { rel: 'stylesheet', href: FEUILLE, 'data-musique-style': true }));
-  }
-}
 
 export const sessionPrivee = () => Boolean(lireCsrf() && lireCsrf() !== 'essai');
 export const baseMusique = (prive) => (prive ? '/admin/api/prive/musique/' : '/api/musique/');

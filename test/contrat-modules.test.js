@@ -44,7 +44,7 @@ const SOCLE_NOMME_UNE_APP = {
   'web/public/main.js': 13,
   'web/public/modules-apps.js': 2,
   'web/public/telecommande.js': 2,
-  'web/public/widgets.js': 5,
+  'web/public/widgets.js': 4,
 };
 // Une app importe un fichier qui n’est ni le socle ni elle-même (paquet npm, fichier hors du dépôt, outil de test hors tests/).
 const IMPORT_HORS_SOCLE = {};
@@ -119,9 +119,6 @@ const STYLE_EN_DUR = {
   'modules/horloge/portail/horloge.css (ombres)': 2,
   'modules/musique/portail/musique.css (couleurs)': 8,
   'modules/musique/portail/musique.css (rayons)': 3,
-  'modules/musique/portail/widget-albums.css (couleurs)': 9,
-  'modules/musique/portail/widget-albums.css (ombres)': 1,
-  'modules/musique/portail/widget-albums.css (rayons)': 2,
   'modules/notifications/portail/notifications.css (rayons)': 7,
   'modules/playstation/portail/playstation.css (couleurs)': 18,
   'modules/playstation/portail/playstation.css (rayons)': 2,

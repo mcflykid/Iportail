@@ -8,7 +8,7 @@ import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js'
 import { infobulleReseau, texteSemainePlex } from './textes-infobulles.js';
 import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
-import { widgetDeModule, widgetDeclare } from './widgets-modules.js';
+import { widgetDeclare } from './widgets-modules.js';
 import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from './maison-lampe.js';
 import { ATELIER_MAISON, DEMO_ENERGIE, bilanEnergie, formatWh, joursEnergie } from './maison-energie.js';
 import { serviceSansDocker, SERVICES_RICHES, SERVICES_DOCKER_SEUL, APPAREILS_MULTIMEDIAS, modeReseauWidget } from './services-modele.js';
@@ -1938,7 +1938,7 @@ const REGISTRE = {
   ...Object.fromEntries(Object.keys(STATS).map((type) => [type, statsPrivees])),
   'media-recents': media('recents', 'Ajouts récents Plex'),
   'media-livres': media('livres', 'Ajouts récents Kavita'),
-  lecture: lectureIOS, disques, 'media-classement': classement, 'media-historique': historique, musique: widgetDeModule('musique', '/app/modules/musique/widget-albums.js', 'media'),
+  lecture: lectureIOS, disques, 'media-classement': classement, 'media-historique': historique,
 };
 
 // Comme sur iPad, toucher un widget ouvre son application : l'app choisie dans le widget (config.app), sinon l'app qui correspond à son service.

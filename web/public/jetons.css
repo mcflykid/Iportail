@@ -345,6 +345,18 @@ body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers
   --horloge-rayon-ville: 12px;
 }
 
+/* Pochettes et commandes du widget Musique. */
+:root {
+  --musique-violet: #6240c8;
+  --musique-violet-sombre: #b9a3ff;
+  --musique-sur-violet: #fff;
+  --musique-ombre-commande: 0 2px 8px rgba(0, 0, 0, .35);
+  --musique-fond-hasard: rgba(120, 120, 140, .22);
+  --musique-fond-action: rgba(120, 120, 140, .18);
+  --musique-rayon-ouvrir: 9px;
+  --musique-rayon-action: 999px;
+}
+
 :root {
   --sorties-serie: #0a84ff; --sorties-film: #b25000; --sorties-album: #248a3d; --sorties-rayon-trait: 2px;
 }

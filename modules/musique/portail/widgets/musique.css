@@ -1,11 +1,11 @@
 /* Widget « Musique » (#887) : la carte, l’en-tête, les flèches et la piste sont ceux des ajouts récents de Plex
    (style.css) ; seuls diffèrent la pochette carrée et les commandes de lecture. Accent violet de l’app. */
-.media[data-format] .mus-w-action, .media[data-format] .mus-w-commande, .media[data-format] .mus-w-hasard { --mus-accent: #6240c8; }
+.media[data-format] .mus-w-action, .media[data-format] .mus-w-commande, .media[data-format] .mus-w-hasard { --mus-accent: var(--musique-violet); }
 body.sombre .media[data-format] :is(.mus-w-action, .mus-w-commande, .mus-w-hasard),
-body[data-icones="sombre"] :where(#pages) .media[data-format] :is(.mus-w-action, .mus-w-commande, .mus-w-hasard) { --mus-accent: #b9a3ff; }
+body[data-icones="sombre"] :where(#pages) .media[data-format] :is(.mus-w-action, .mus-w-commande, .mus-w-hasard) { --mus-accent: var(--musique-violet-sombre); }
 .mus-picto { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .media .mus-w-hasard { position: relative; display: inline-grid; flex: none; place-items: center; width: 22px; height: 22px; margin-block: -4px; padding: 0; border: 0;
-  border-radius: 50%; color: var(--mus-accent); background: rgba(120, 120, 140, .22); cursor: pointer; }
+  border-radius: 50%; color: var(--mus-accent); background: var(--musique-fond-hasard); cursor: pointer; }
 .mus-w-hasard::after { content: ''; position: absolute; inset: -9px; }
 .mus-w-hasard:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .media .mus-w-hasard[hidden] { display: none; }
@@ -16,7 +16,7 @@ body[data-icones="sombre"] :where(#pages) .media[data-format] :is(.mus-w-action,
 .media[data-format] .piste .affiche { width: min(100%, calc(max(0px, 100cqh - var(--media-legende, 31px)))); aspect-ratio: 1; }
 .media[data-format] .piste .affiche.mus-repli { display: grid; place-items: center; color: var(--texte-2); background: var(--remplissage); }
 .mus-repli .mus-picto { width: 45%; height: 45%; }
-.mus-w-ouvrir { position: absolute; inset: 0; border: 0; border-radius: 9px; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mus-w-ouvrir { position: absolute; inset: 0; border: 0; border-radius: var(--musique-rayon-ouvrir); background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .mus-w-ouvrir:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .media[data-format="grand"] { --media-colonnes: 3; }
 .media[data-format="grand"] .piste { grid-template-rows: repeat(2, minmax(0, 1fr)); }
@@ -25,10 +25,10 @@ body[data-icones="sombre"] :where(#pages) .media[data-format] :is(.mus-w-action,
 .media[data-format="petit"] > header .nav[hidden] { display: none; }
 
 .mus-w-action { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; align-self: center; min-height: 34px; margin-top: 6px;
-  padding: 0 16px; border: 0; border-radius: 999px; color: var(--mus-accent); background: rgba(120, 120, 140, .18); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  padding: 0 16px; border: 0; border-radius: var(--musique-rayon-action); color: var(--mus-accent); background: var(--musique-fond-action); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .mus-w-action[hidden] { display: none; }
 .mus-w-action .mus-picto { width: 15px; height: 15px; }
-.mus-w-action[aria-pressed="true"] { color: #fff; background: #6240c8; }
+.mus-w-action[aria-pressed="true"] { color: var(--musique-sur-violet); background: var(--musique-violet); }
 
 /* En lecture. Petit : pochette et lecture/pause. Moyen : pochette à gauche. Grand : de même, puis les ajouts récents. */
 .mus-w-lecture { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 0; margin-top: 4px; text-align: center; }
@@ -43,7 +43,7 @@ body[data-icones="sombre"] :where(#pages) .media[data-format] :is(.mus-w-action,
 .mus-w-pochette .affiche { width: auto; height: 100%; min-height: 0; aspect-ratio: 1; }
 .mus-w-pochette .affiche.mus-repli { display: grid; place-items: center; color: var(--texte-2); background: var(--remplissage); }
 .mus-w-cadre { position: relative; display: flex; flex: 1 1 0; flex-direction: column; align-items: center; min-height: 0; width: 100%; }
-.mus-w-cadre .mus-w-principale { position: absolute; right: 12%; bottom: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+.mus-w-cadre .mus-w-principale { position: absolute; right: 12%; bottom: 4px; box-shadow: var(--musique-ombre-commande); }
 .mus-w-textes { display: flex; flex: none; flex-direction: column; min-width: 0; max-width: 100%; }
 .mus-w-titre, .mus-w-artiste { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mus-w-titre { font-size: 13px; }
@@ -52,7 +52,7 @@ body[data-icones="sombre"] :where(#pages) .media[data-format] :is(.mus-w-action,
 .mus-w-commande { position: relative; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; color: inherit; background: transparent; cursor: pointer; }
 .mus-w-commande::after { content: ''; position: absolute; inset: -6px; }
 .mus-w-commande .mus-picto { fill: currentColor; }
-.mus-w-principale { color: #fff; background: #6240c8; }
+.mus-w-principale { color: var(--musique-sur-violet); background: var(--musique-violet); }
 .mus-w-commande:disabled { opacity: .4; cursor: default; }
 :is(.mus-w-action, .mus-w-commande):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .mus-w-section { flex: none; align-self: stretch; margin: 6px 0 0; color: var(--texte-2); font-size: 11px; text-align: left; }
