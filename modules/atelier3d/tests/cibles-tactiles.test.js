@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const FEUILLES = ['atelier3d.css', 'maintenant.css'];
+const FEUILLES = ['atelier3d.css', 'disposition-atelier.css', 'disposition-resume.css', 'disposition-rubriques.css', 'maintenant.css'];
 const CONFORME = /max\(\s*2\.75rem\s*,\s*var\(--cible-tactile\s*,\s*44px\)\s*\)/;
 
 test('aucune cible de l’Atelier 3D ne reste à 2,75rem sans --cible-tactile', () => {

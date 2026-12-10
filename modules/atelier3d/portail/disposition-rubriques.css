@@ -1,0 +1,275 @@
+/* ── Barre d’app commune et rubriques en contrôle segmenté (#438, étape 3) ──
+   Comme le Calendrier : pilules au centre de la barre, segment actif sur la teinte de sélection.
+   Une seule ligne en toutes circonstances ; sur une fenêtre étroite, le groupe défile horizontalement.
+   Le verre et son reflet viennent de la classe commune .verre-reflet (verre-reflets.css), posée par atelier3d.js. */
+.atelier3d-fenetre > .atelier3d-entete.barre-app { inline-size: auto; margin: 0; }
+.atelier3d-segments {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  max-inline-size: 100%;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.atelier3d-segments::-webkit-scrollbar { display: none; }
+.atelier3d-fenetre .atelier3d-segments > button {
+  flex: none;
+  min-block-size: max(2.5rem, var(--cible-tactile, 44px));
+  padding-inline: clamp(.6rem, 1.2vw, 1.1rem);
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* ── Historique sur un écran (#438, étape 4) ──
+   Titre et pages sur une rangée, filtres sur une rangée, puis les vingt fiches d’une page Cloud en grille compacte. */
+#atelier3d-historique:not([hidden]) {
+  container: atelier3d-historique / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .35rem 1rem;
+}
+:is(#atelier3d-historique, #atelier3d-historique-impressions) > * { grid-column: 1 / -1; margin: 0; }
+/* La vue Impressions (#227) se fond dans la grille : ses enfants gardent le placement ci-dessous. */
+#atelier3d-historique-impressions:not([hidden]) { display: contents; }
+#atelier3d-historique > h2 { grid-column: 1; font-size: calc(1.15rem * var(--echelle-titres, .92)); }
+:is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-pagination { grid-column: 2; grid-row: 1; margin: 0; flex-wrap: nowrap; }
+:is(#atelier3d-historique, #atelier3d-historique-impressions) > [role="status"] { font-size: .85rem; }
+#atelier3d-historique .atelier3d-filtres:not([hidden]) {
+  grid-template-columns: minmax(10rem, 1.5fr) repeat(2, minmax(9rem, 1fr)) auto;
+  align-items: end;
+  gap: .5rem;
+  max-inline-size: none;
+}
+#atelier3d-historique .atelier3d-filtres > .atelier3d-actions-recherche { grid-column: auto; flex-wrap: nowrap; }
+:is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-impressions {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: .45rem;
+  margin-block-start: .25rem;
+}
+:is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-impressions > li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 .5rem;
+  padding: .3rem .7rem .45rem;
+}
+#atelier3d-historique .atelier3d-impressions button.atelier3d-ouvrir-fiche {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: none;
+  justify-self: stretch;
+}
+#atelier3d-historique .atelier3d-impressions [data-etat] { justify-self: end; font-size: .75rem; font-weight: 600; }
+#atelier3d-historique .atelier3d-impressions small { font-size: .78rem; }
+/* Sur téléphone, les filtres s’empilent et la page défile. */
+@container atelier3d-historique (max-width: 640px) {
+  #atelier3d-historique .atelier3d-filtres:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+  :is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-pagination { grid-column: 1 / -1; grid-row: auto; }
+  :is(#atelier3d-historique, #atelier3d-historique-impressions) > .atelier3d-impressions { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── Fichiers sur un écran (#438, étape 4b) ──
+   Titre et source sur une rangée ; quota, envoi, file, dossier et pages en une bande compacte ;
+   les vingt fichiers d’une page Cloud en cartes : nom, taille et date, puis les actions en pictogrammes de 44 px. */
+#atelier3d-fichiers:not([hidden]) {
+  container: atelier3d-fichiers / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem 1rem;
+}
+#atelier3d-fichiers > * { margin: 0; }
+#atelier3d-fichiers > h2 { font-size: calc(1.15rem * var(--echelle-titres, .92)); }
+#atelier3d-fichiers > .atelier3d-source-fichiers { display: flex; align-items: center; gap: .5rem; max-inline-size: none; }
+#atelier3d-fichiers > .atelier3d-source-fichiers label { margin: 0; white-space: nowrap; }
+#atelier3d-fichiers > :is([role="status"], .atelier3d-panneau-cloud, :not(h2, .atelier3d-source-fichiers)) { flex-basis: 100%; }
+#atelier3d-fichiers > [role="status"]:empty { display: none; }
+.atelier3d-panneau-cloud:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
+.atelier3d-panneau-cloud > * { margin: 0; }
+.atelier3d-panneau-cloud > p { font-size: .85rem; }
+.atelier3d-panneau-cloud > p:empty, .atelier3d-panneau-cloud > [role="status"]:empty { display: none; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > details { flex: 1 1 14rem; margin: 0; padding-block: 0; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-envoi-cloud { margin: 0; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > details[open] { flex-basis: 100%; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > details > summary { min-block-size: var(--cible-tactile, 44px); padding-block: 0; align-content: center; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres:not([hidden]) { display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres > div { display: flex; align-items: center; gap: .4rem; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres select { inline-size: auto; max-inline-size: 16rem; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-pagination { margin: 0; margin-inline-start: auto; flex-wrap: nowrap; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > :is(ul, .atelier3d-noms-selection) { flex-basis: 100%; }
+#atelier3d-fichiers .atelier3d-liste-fichiers {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: .45rem;
+}
+#atelier3d-fichiers .atelier3d-liste-fichiers > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 .5rem;
+  padding: .35rem .6rem .4rem;
+}
+#atelier3d-fichiers .atelier3d-liste-fichiers > li > :is(label, .atelier3d-actions-fichier) { grid-column: 1 / -1; }
+#atelier3d-fichiers .atelier3d-liste-fichiers .atelier3d-selection-fichier strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#atelier3d-fichiers .atelier3d-liste-fichiers > li > :is(span, time) { font-size: .78rem; }
+#atelier3d-fichiers .atelier3d-liste-fichiers > li > time { justify-self: end; }
+#atelier3d-fichiers .atelier3d-actions-fichier { flex-wrap: nowrap; gap: .25rem; margin-block-start: .2rem; }
+.atelier3d-fenetre .atelier3d-actions-fichier > .atelier3d-action-icone {
+  display: inline-grid;
+  place-items: center;
+  inline-size: max(2.75rem, var(--cible-tactile, 44px));
+  min-inline-size: max(2.75rem, var(--cible-tactile, 44px));
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
+  padding: 0;
+}
+.atelier3d-icone-action { inline-size: 22px; block-size: 22px; }
+.atelier3d-libelle-action {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@container atelier3d-fichiers (max-width: 640px) {
+  #atelier3d-fichiers .atelier3d-liste-fichiers { grid-template-columns: minmax(0, 1fr); }
+  #atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-pagination { margin-inline-start: 0; }
+}
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres button { white-space: nowrap; }
+
+/* ── Caméra dans la tuile du résumé (#438, suite) ──
+   Sur geste seulement : « Afficher la caméra » ouvre le lecteur dans la tuile (cadre isolé, mêmes protections que
+   la visionneuse). Pendant la lecture, les courbes de température s’effacent pour que le résumé tienne sur un écran. */
+#atelier3d-suivi .atelier3d-tuile-camera:has(.atelier3d-camera-integree:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .4rem;
+  padding: .45rem .6rem .6rem;
+}
+#atelier3d-suivi .atelier3d-tuile-camera:has(.atelier3d-camera-integree:not([hidden])) > :is(p, button) { display: none; }
+#atelier3d-suivi:has(.atelier3d-camera-integree:not([hidden])) .atelier3d-zone-thermique { display: none; }
+.atelier3d-camera-integree:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; min-inline-size: 0; }
+/* Dans la tuile, l’écran garde ses coins arrondis ; un liseré noir d’un pixel couvre l’arrondi des tailles
+   fractionnaires (zoom du portail), pour qu’aucun fond clair ne paraisse au bord de la vidéo. */
+.atelier3d-camera-integree .atelier3d-camera-ecran { inline-size: 100%; }
+#atelier3d-suivi .atelier3d-camera-integree .atelier3d-camera-ecran iframe { inline-size: 100%; }
+.atelier3d-camera-barre { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.atelier3d-camera-integree .atelier3d-camera-diagnostic { margin: 0; }
+.atelier3d-camera-barre [role="status"] { margin: 0; font-size: .85rem; }
+#atelier3d-suivi .atelier3d-camera-integree .atelier3d-camera-ecran iframe { max-block-size: none; }
+
+/* Feuilles de réglage machine de la carte Kobra (#213 et suivants). Bloc séparé, à garder en fin de fichier. */
+.atelier3d-consigne > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  margin-block-end: .75rem;
+}
+.atelier3d-consigne > header h2 { margin: 0; }
+.atelier3d-consigne input {
+  box-sizing: border-box;
+  inline-size: 8rem;
+  max-inline-size: 100%;
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
+  font: inherit;
+}
+.atelier3d-consigne > [role="status"]:empty { display: none; }
+/* Le bouton « Terminé » garde sa largeur quand le titre de la feuille passe sur deux lignes (#225). */
+.atelier3d-consigne > header > button { flex: none; white-space: nowrap; }
+.atelier3d-consigne > header h2 { min-inline-size: 0; }
+/* Renommage : un nom long sans espace revient à la ligne au lieu de déborder. */
+.atelier3d-renommage dd { overflow-wrap: anywhere; }
+
+/* Boîte de notifications Anycubic (#227). Bloc séparé, à garder en fin de fichier. */
+.atelier3d-notifications-anycubic > h3 { margin-block: 1rem .5rem; }
+.atelier3d-notifications-anycubic > [role="status"]:empty, .atelier3d-notifications-anycubic .atelier3d-actions[hidden] { display: none; }
+.atelier3d-notifications-filtres:not([hidden]) { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.atelier3d-notifications-filtres > .atelier3d-notifications-lecture, .atelier3d-bascule-historique {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+}
+.atelier3d-notifications-lecture > button, .atelier3d-bascule-historique > button {
+  flex: none;
+  min-block-size: max(2.5rem, var(--cible-tactile, 44px));
+  padding-inline: 1rem;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.atelier3d-notifications-filtres select { block-size: max(2.75rem, var(--cible-tactile, 44px)); }
+.atelier3d-notifications-anycubic > .atelier3d-actions { justify-content: flex-start; margin-block: .6rem; }
+.atelier3d-notifications .atelier3d-notification-choix {
+  display: flex;
+  align-items: start;
+  gap: .7rem;
+  min-block-size: max(2.75rem, var(--cible-tactile, 44px));
+  cursor: pointer;
+}
+.atelier3d-notifications input[type="checkbox"] {
+  flex: none;
+  inline-size: 1.4rem;
+  block-size: 1.4rem;
+  margin: .1rem 0 0;
+}
+.atelier3d-notification-corps { display: grid; gap: .15rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.atelier3d-notification[data-lu="non"] strong::before {
+  content: "";
+  display: inline-block;
+  inline-size: .55rem;
+  block-size: .55rem;
+  margin-inline-end: .4rem;
+  vertical-align: .1em;
+}
+
+.atelier3d-bascule-historique { inline-size: fit-content; max-inline-size: 100%; margin-block: .25rem .75rem; }
+.atelier3d-bascule-historique > button { display: inline-flex; flex: 0 1 auto; min-inline-size: 0; justify-content: center; align-items: center; gap: .4rem; padding-inline: clamp(.6rem, 2.5cqi, 1rem); }
+.atelier3d-pastille {
+  min-inline-size: 1.25rem;
+  padding-inline: .35rem;
+  font-size: .75rem;
+  line-height: 1.25rem;
+  text-align: center;
+}
+.atelier3d-pastille[hidden] { display: none; }
+.atelier3d-notifications-effacer:modal { display: grid; gap: .6rem; max-inline-size: min(28rem, calc(100vw - 2rem)); }
+.atelier3d-notifications-effacer h2, .atelier3d-notifications-effacer p { margin: 0; }
+.atelier3d-notifications-effacer [role="status"]:empty { display: none; }
+/* Vitesse (#216) : le bouton partage la rangée du titre de « Ventilation et vitesse », comme le catalogue ACE. */
+#atelier3d-suivi .atelier3d-ventilation-reglable {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: .5rem;
+}
+#atelier3d-suivi .atelier3d-ventilation-reglable > * { grid-column: 1 / -1; }
+#atelier3d-suivi .atelier3d-ventilation-reglable > h2 { grid-column: 1; grid-row: 1; }
+#atelier3d-suivi .atelier3d-ventilation-reglable > #atelier3d-ventilation + button {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  font-size: .85rem;
+}
+
+/* Avis consultatif du prévol : un manque de filament estimé n'empêche jamais de lancer. */
+.atelier3d-alerte-prevol { font-weight: 600; }
+.atelier3d-diagnostic-constats { padding-inline-start: 1.2rem; margin-block: .4rem; }
+.atelier3d-diagnostic-technique { max-height: 16rem; overflow: auto; font-size: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Les trois réglages de la machine restent sur une seule ligne, même avec une police plus large (Linux) ou un écran étroit. */
+.atelier3d-actions.atelier3d-reglages-machine { flex-wrap: nowrap; }
+.atelier3d-actions.atelier3d-reglages-machine > button { flex: 1 1 0; min-inline-size: 0; padding-inline: .4rem; overflow-wrap: anywhere; }
+
+/* Notes du micrologiciel : lignes de texte brut, jamais de HTML ; elles passent à la ligne sans déborder. */
+.atelier3d-micrologiciel-note ul { padding-inline-start: 1.2rem; margin-block: .4rem; }
+.atelier3d-micrologiciel-note li { overflow-wrap: anywhere; padding-block: .1rem; }
