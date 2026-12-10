@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
 import { avecChromium } from './chromium-94.mjs';
 import { projectionPublique, valider } from '../server/disposition.js';
+import { lireManifestesModules, widgetsDesModules } from '../server/prive/modules.js';
 import brut from './exemples/catalogue.json' with { type: 'json' };
 import { exigerNavigateur } from '../outils/navigateur.mjs';
 // Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
@@ -21,14 +22,18 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const profil = join(travail, 'profil');
 const disposition = valider(brut).disposition;
+// Comme le serveur (assemblage.js) : les widgets de l'accueil sont fournis par leurs apps, déclarées actives.
+const manifestes = lireManifestesModules(fileURLToPath(new URL('../modules', import.meta.url)));
+const modulesActifs = [...manifestes.keys()];
+const accueil = { modulesActifs, widgetsModules: widgetsDesModules(manifestes, modulesActifs) };
 const atelier = '/admin/app/atelier.html';
 const cartes = ['horloge', 'meteo', 'sorties', 'lecture'].map((id) => '#' + id);
 
 async function servir(adresse) {
   const { origin, pathname } = new URL(adresse);
   if (origin !== origine) return [404, 'text/plain', ''];
-  if (pathname === '/modele.json') return [200, types['.json'], JSON.stringify(disposition)];
-  if (pathname === '/public.json') return [200, types['.json'], JSON.stringify(projectionPublique(disposition))];
+  if (pathname === '/modele.json') return [200, types['.json'], JSON.stringify({ ...disposition, ...accueil })];
+  if (pathname === '/public.json') return [200, types['.json'], JSON.stringify({ ...projectionPublique(disposition, new Set(modulesActifs)), ...accueil })];
   if (pathname === '/api/meteo') return [200, types['.json'], JSON.stringify({
     temperature: 18, ville: 'Paris', code: 2, jour: true, vent: 8, humidite: 62, jours: [{ date: '2026-11-24' }], details: { lever: '08:10', coucher: '17:00' },
   })];
@@ -38,6 +43,12 @@ async function servir(adresse) {
   if (pathname === '/api/widget/lecture') return [200, types['.json'], JSON.stringify({ lectures: [
     { titre: 'Projection du soir', sousTitre: 'Un exemple de lecture', progression: 42, etat: 'lecture', imageId: null },
   ] })];
+  // Depuis le lot 7, les widgets de l'accueil vivent dans leur app : /app/modules/<id>/… sert modules/<id>/portail/….
+  const module = /^\/app\/modules\/([a-z][a-z0-9-]*)\/(.+)$/.exec(pathname);
+  if (module && types[extname(pathname)] && !module[2].split('/').includes('..')) {
+    const contenu = await readFile(new URL(`modules/${module[1]}/portail/${module[2]}`, racine)).catch(() => null);
+    if (contenu) return [200, types[extname(pathname)], contenu];
+  }
   const correspondance = [['/admin/app/', 'web/admin/'], ['/app/', 'web/public/'], ['/assets/', 'assets/']]
     .find(([prefixe]) => pathname.startsWith(prefixe));
   if (correspondance) {
@@ -87,6 +98,10 @@ try {
       const publicModele = await (await fetch('/public.json')).json();
       const publicReglages = publicModele.reglages;
       const modele = await (await fetch('/modele.json')).json();
+      // Comme main.js : déclarer les apps actives et leurs widgets avant de dessiner la galerie (lot 7).
+      const { definirModules, definirWidgetsModules } = await import('/app/modules-apps.js');
+      definirModules(modele.modulesActifs);
+      definirWidgetsModules(modele.widgetsModules);
       for (const href of ['/admin/app/fenetre-reglages.css', '/admin/app/editeur.css']) {
         const lien = document.createElement('link');
         lien.rel = 'stylesheet'; lien.href = href;
@@ -95,8 +110,10 @@ try {
       const filtre = document.querySelector('#atelier-barre input');
       const corps = document.querySelector('#atelier-corps');
       const sections = [];
+      // Un seul affichage de la galerie : depuis le lot 7, les widgets d'app se montent à la demande, et une section
+      // retirée par un nouveau filtrage serait nettoyée avant d'avoir été remplie.
+      filtre.value = ''; filtre.dispatchEvent(new Event('input'));
       for (const nom of ['meteo', 'sorties', 'lecture', 'horloge']) {
-        filtre.value = nom; filtre.dispatchEvent(new Event('input'));
         const section = [...corps.children].find(s => s.querySelector('h2').textContent.endsWith(' · ' + nom));
         if (!section) throw Error('Widget absent : ' + nom);
         section.id = nom;
@@ -155,6 +172,8 @@ try {
     assert.deepEqual(await etats(), [false, false, true, false]);
     await media(false, false, false);
 
+    // Les widgets d'app se montent à la demande (lot 7) : attendre la carte Météo réelle avant de lire ses styles.
+    for (let i = 0; i < 100 && !(await evaluer("Boolean(document.querySelector('#meteo .carte.meteo'))")); i++) await pause(50);
     const commande = `[...document.querySelectorAll('dialog[open] input[role=switch]')]`;
     for (const sombre of [false, true]) {
       if (sombre) await evaluer("[...document.querySelectorAll('#atelier-barre button')].find(b => b.textContent === 'Sombre').click()");
