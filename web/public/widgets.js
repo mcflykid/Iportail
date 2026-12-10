@@ -15,14 +15,14 @@ import { serviceSansDocker, SERVICES_RICHES, SERVICES_DOCKER_SEUL, APPAREILS_MUL
 import { afficheMesuresService, afficheService, estMoyenArr, estPetitConteneur } from './services-cartes.js';
 import { widgetSupervisionServices } from './widgets-supervision-services.js';
 import { carteAppareilMultimedia } from './widgets-appareils.js';
-import { formatMesure, nombreMetrique } from './mesures-widget.js';
+import { formatMesure, nombreMetrique, valeurEquipement } from './mesures-widget.js';
 import { carteEnedis } from './widget-enedis.js';
 import { fermerLecteurCamera, lecteurCameraOuvert, ouvrirLecteurCamera } from './lecteur-camera.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
 import { affiche, barreCapacite, cadreWidget as carte, chiffreHeros, etat, figureAffiche, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
 import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, RELEVE } from './dom.js';
-import { equipementSynology, valeur as valeurEquipement, equipementActivite } from './widgets-maison.js';
+import { equipementActivite } from './widgets-maison.js';
 import { lectureIOS } from './widget-lecture.js';
 import { fuseauReglages } from './region.js';
 import { api } from './connexion.js';
@@ -122,7 +122,7 @@ function santeDisques(w, it) {
 function disques(w, it) {
   if (w.config.source === 'smart') return santeDisques(w, it);
   const synology = w.config.source === 'synology';
-  if (synology && (sessionWidgets || it.apercu)) return equipementSynology(w, it);
+  if (synology && (sessionWidgets || it.apercu)) return widgetDeclare('synology')?.(w, it) ?? null;
   const petit = it.w === 2;   // le format grand (4 × 4) n'existe plus (25 novembre 2026)
   const titreTexte = el('span', { texte: w.label || 'Disques' }), titre = el('header', {}, el('h3', {}, iconeMono('disques'), titreTexte)), baies = el('div', { classe: 'baies' });
   const bulle = el('div', { classe: 'chaleur-bulle dessous', role: 'tooltip', hidden: true });
@@ -1236,14 +1236,11 @@ const ETATS_APPAREILS = { ok: ['vert', 'En ligne'], 'hors-ligne': ['rouge', 'Hor
 function appareilWidget(w, it) {
   const id = w.config.appareil;
   if (!Object.hasOwn(APPAREILS, id)) return null;
-  if (id === 'freebox') {
+  if (['freebox', 'synology'].includes(id)) {
     if (!moduleDisponible(id)) return null;
-    if (!w.config.variante) return widgetDeclare(id)?.(w, it) ?? null;
+    if (w.config.variante) return carteVarianteServeur({ ...w, config: { machine: id, variante: w.config.variante } }, it, valeurEquipement);
+    return widgetDeclare(id)?.(w, it) ?? null;
   }
-  if (w.config.variante && ['freebox', 'synology'].includes(id)) {
-    return carteVarianteServeur({ ...w, config: { machine: id, variante: w.config.variante } }, it, valeurEquipement);
-  }
-  if (id === 'synology') return equipementSynology(w, it);
   if (id === 'enedis') return carteEnedis(w.label || APPAREILS[id], it, { variante: w.config.variante });
   if (APPAREILS_MULTIMEDIAS.includes(id)) return carteAppareilMultimedia(w.label || APPAREILS[id], id, it,
     el('img', { classe: 'ctr-icone', src: '/assets/icons-v2/' + id + '.svg', alt: '', draggable: 'false' }),

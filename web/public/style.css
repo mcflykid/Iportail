@@ -849,7 +849,6 @@ body[data-icones="sombre"] :where(#pages) .chaleur-legende i[data-n='4'] { backg
 :is(.disques, .synology-baies) .chaleur-bulle { flex-direction: row; align-items: baseline; gap: 2px 8px; }
 :is(.disques, .synology-baies) .chaleur-bulle .bulle-total { margin: 0; }
 .disques .chaleur-bulle { max-width: none; white-space: nowrap; }
-.synology-baies .chaleur-bulle { width: max-content; max-width: 92%; flex-wrap: wrap; overflow-wrap: anywhere; }
 
 
 .liste-paginee .telechargements { flex: 1; }
@@ -3630,18 +3629,6 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multime
 }
 .maison-appletv h2 { margin: 0; font-size: 14px; font-weight: 650; }
 .maison-appletv-etat { margin: 4px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.equipement-synology .equipement-interieur { overflow-x: hidden; }
-.equipement-synology .equipement-interieur > section { margin-block: 8px; }
-.equipement-synology .equipement-interieur > section .equipement-mesures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.prive-carte.conteneur.equipement-synology .metrique > b { display: flex; font-size: 14px; }
-.equipement-synology .metrique > b > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.equipement-synology .synology-section-dsm .metrique:nth-child(2) { grid-column: span 2; }
-.equipement-synology .equipement-interieur h4 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.synology-compact .equipement-interieur { display: flex; align-items: center; }
-.synology-compact .equipement-mesures { flex: 1; min-width: 0; }
-.equipement-synology .synology-resume .metrique { padding-inline: 2px; }
-.prive-carte.conteneur.equipement-synology .synology-resume .metrique > b { font-size: 12px; gap: 2px; }
-.synology-petit .equipement-mesures .metrique { background: transparent; }
 /* Disponibilité des services et fraîcheur des sauvegardes */
 .suivi-services-widget { display: flex; flex-direction: column; gap: 6px; }
 .suivi-services-widget .suivi-services-bilan > .viz-etat { gap: 4px; font-size: calc(12px * var(--echelle-texte, 1)); }
@@ -4288,8 +4275,6 @@ body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] 
 /* ---------- Audit des widgets « serveur et supervision » (25 novembre 2026) ---------- */
 /* Cartes Serveur / Freebox : la valeur est un bloc, pour que tenirSurUneLigne() puisse réduire la police (« 2,8 Mo/s » était coupé en « 2,8 … » en 2×2). */
 .equipement-mesures .metrique > b > span { display: block; min-width: 0; max-width: 100%; }
-/* Synology compact (2×2 et 4×2) : le contenu dépassait de 2 px et faisait apparaître une barre de défilement. */
-.synology-compact .equipement-interieur { overflow: hidden; }
 /* Disques en 2×2 : « 7 / 10 en bon état » passait sur quatre lignes. */
 .disques-petit .baies { grid-template-columns: minmax(0, 1fr); }
 .disques-petit .baies :is(strong, span) { white-space: nowrap; }
@@ -4489,10 +4474,6 @@ body #points .point.prive.actif:not(.point-bibliotheque, .nouvelle)::before { ba
 .serveur-variante .serveur-volume, .serveur-variante .serveur-baies, .serveur-variante .serveur-baies > * { background: none; }
 
 /* Synology en 4 × 2 : rangée des huit baies en haut (comme le widget des disques du serveur), puis les mesures en dessous. */
-.synology-compact .equipement-interieur { flex-direction: column; align-items: stretch; justify-content: center; gap: 8px; }
-.synology-compact .equipement-mesures { flex: 0 1 auto; }
-.synology-baies { flex: 0 0 auto; gap: 4px; }
-.synology-baies .baie { min-height: 0; padding: 5px 0 4px; gap: 3px; justify-content: center; font-size: 10px; }
 .synology-baies .baie.vide { background: rgba(255, 255, 255, .07); }
 .disques .baie, .synology-baies .baie { color: #f4f4f8; background: #45454c; }
 .synology-baies .baie.vide { color: #d3d3dc; background: #34343b; }
@@ -4501,10 +4482,6 @@ body #points .point.prive.actif:not(.point-bibliotheque, .nouvelle)::before { ba
 /* Icône Plex des en-têtes : le chevron plein du logo (et non plus un simple trait fin), demande du propriétaire du 25 novembre 2026. */
 .carte header svg.ctr-icone.icone-plex, .prive-carte header svg.ctr-icone.icone-plex { fill: currentColor; stroke-width: 1; }
 
-/* Synology en 4 × 2 : les baies seules, grandes cases qui remplissent la carte (comme les disques du serveur). */
-.synology-compact .equipement-interieur { align-items: stretch; justify-content: stretch; }
-.synology-baies { flex: 1 1 auto; gap: 5px; align-items: stretch; }
-.synology-baies .baie { min-height: 52px; padding: 6px 0 4px; gap: 0; justify-content: space-between; font-size: 11px; }
 
 /* Cloudflare (sans « Connexions » : seulement Statut et IP publique) : les deux tuiles se partagent une même rangée. */
 .prive-carte.conteneur.carte-riche.carte-service-moyen .metriques.metriques-service.riche-mesures[data-grille="vpn"]:not(:has(> :nth-child(3))) {
@@ -4678,7 +4655,6 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 .widget-enedis[data-format="petit"][data-variante="enedis-cout"] .enedis-mesure.principale { --enedis-chiffre-max: 20px; }
 .widget-enedis[data-variante="enedis-courbe"] .enedis-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
 .widget-enedis[data-variante="enedis-courbe"] .enedis-courbe-zone { min-height: 32px; }
-.synology-baies { position: relative; }   /* repère de l’infobulle des baies (26/11/2026) */
 /* Icônes d'apps : l'image reprend l'arrondi de sa case, partout (accueil, dock, dossiers, bibliothèque). Les logos à fond plein
    (Agregarr, Dockhand, TV, Posterizarr…) gardaient des coins carrés, contrairement à iOS (signalé le 26/11/2026). */
 .tuile > img.image-systeme { border-radius: inherit; }

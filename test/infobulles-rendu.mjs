@@ -10,7 +10,7 @@ import { argumentsChromium, exigerNavigateur } from '../outils/navigateur.mjs';
 const { playwright } = await exigerNavigateur('Infobulles des widgets', { playwright: true });
 const moteur = process.env.PLAYWRIGHT_BROWSER ?? 'chromium';
 const dossier = await mkdtemp(join(tmpdir(), 'iportail-infobulles-'));
-const app = creerApplication({ role: 'public', dossierDonnees: dossier, journal() {} });
+const app = creerApplication({ role: 'prive', modulesActifs: ['synology'], dossierDonnees: dossier, journal() {} });
 let navigateur;
 
 async function verifierBulle(page, numero) {
@@ -65,6 +65,11 @@ async function verifierPlaceDesBaies(page) {
   await page.route('**/admin/api/prive/serveur/synology/baies*', r => servir(r, { nom: 'NAS de test', disques: disques.slice(0, 8) }));
   await page.evaluate(async () => {
     const { definirApps, fabriquerWidget } = await import('/app/widgets.js');
+    const registre = performance.getEntriesByType('resource').find((e) => new URL(e.name).pathname === '/app/modules-apps.js');
+    const { definirModules, definirWidgetsModules } = await import(registre.name);
+    const disposition = await (await fetch('/admin/api/disposition')).json();
+    definirModules(disposition.modulesActifs);
+    definirWidgetsModules(disposition.widgetsModules);
     definirApps({}, true);
     const main = document.querySelector('main');
     main.style.cssText = 'position:fixed;inset:12px auto auto 12px;width:min(320px,90vw);display:grid;grid-template-rows:repeat(2,148px);gap:10px';
@@ -97,15 +102,17 @@ async function verifierPlaceDesBaies(page) {
 }
 
 try {
-  app.publique.listen(0, '127.0.0.1');
-  await once(app.publique, 'listening');
-  const origine = 'http://127.0.0.1:' + app.publique.address().port;
+  app.admin.listen(0, '127.0.0.1');
+  await once(app.admin, 'listening');
+  const origine = 'http://127.0.0.1:' + app.admin.address().port;
+  const session = app.auth.creerSession();
   navigateur = await playwright[moteur].launch(moteur === 'chromium' ? { args: argumentsChromium() } : {});
   for (const [width, height] of [[390,844], [820,1180], [1280,800]]) {
     for (const colorScheme of ['light', 'dark']) {
       const hasTouch = width <= 820;
       const contexte = await navigateur.newContext({ viewport: { width, height }, hasTouch, colorScheme });
       try {
+        await contexte.addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine }]);
         const page = await contexte.newPage();
         page.setDefaultTimeout(5000);
         await page.route('**/temoin-infobulles', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body:
@@ -129,8 +136,8 @@ try {
   }
 } finally {
   await navigateur?.close();
-  app.publique.closeAllConnections();
-  await new Promise(resolve => app.publique.close(resolve));
+  app.admin.closeAllConnections();
+  await new Promise(resolve => app.admin.close(resolve));
   await app.arreterModules?.();
   await rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

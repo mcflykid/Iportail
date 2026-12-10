@@ -1,0 +1,24 @@
+.synology-baies .chaleur-bulle { width: max-content; max-width: 92%; flex-wrap: wrap; overflow-wrap: anywhere; }
+.equipement-synology .equipement-interieur { overflow-x: hidden; }
+.equipement-synology .equipement-interieur > section { margin-block: 8px; }
+.equipement-synology .equipement-interieur > section .equipement-mesures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.prive-carte.conteneur.equipement-synology .metrique > b { display: flex; font-size: 14px; }
+.equipement-synology .metrique > b > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.equipement-synology .synology-section-dsm .metrique:nth-child(2) { grid-column: span 2; }
+.equipement-synology .equipement-interieur h4 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.synology-compact .equipement-interieur { display: flex; align-items: center; }
+.synology-compact .equipement-mesures { flex: 1; min-width: 0; }
+.equipement-synology .synology-resume .metrique { padding-inline: 2px; }
+.prive-carte.conteneur.equipement-synology .synology-resume .metrique > b { font-size: 12px; gap: 2px; }
+.synology-petit .equipement-mesures .metrique { background: transparent; }
+/* Synology compact (2×2 et 4×2) : le contenu dépassait de 2 px et faisait apparaître une barre de défilement. */
+.synology-compact .equipement-interieur { overflow: hidden; }
+.synology-compact .equipement-interieur { flex-direction: column; align-items: stretch; justify-content: center; gap: 8px; }
+.synology-compact .equipement-mesures { flex: 0 1 auto; }
+.synology-baies { flex: 0 0 auto; gap: 4px; }
+.synology-baies .baie { min-height: 0; padding: 5px 0 4px; gap: 3px; justify-content: center; font-size: 10px; }
+/* Synology en 4 × 2 : les baies seules, grandes cases qui remplissent la carte (comme les disques du serveur). */
+.synology-compact .equipement-interieur { align-items: stretch; justify-content: stretch; }
+.synology-baies { flex: 1 1 auto; gap: 5px; align-items: stretch; }
+.synology-baies .baie { min-height: 52px; padding: 6px 0 4px; gap: 0; justify-content: space-between; font-size: 11px; }
+.synology-baies { position: relative; }   /* repère de l’infobulle des baies (26/11/2026) */

@@ -44,7 +44,7 @@ const SOCLE_NOMME_UNE_APP = {
   'web/public/main.js': 13,
   'web/public/modules-apps.js': 2,
   'web/public/telecommande.js': 2,
-  'web/public/widgets.js': 4,
+  'web/public/widgets.js': 2,
 };
 // Une app importe un fichier qui n’est ni le socle ni elle-même (paquet npm, fichier hors du dépôt, outil de test hors tests/).
 const IMPORT_HORS_SOCLE = {};
@@ -88,7 +88,6 @@ const ACCES_SYSTEME = {
   'modules/fichiers/serveur/partages.js': 2,
   'modules/musique/portail/commun.js': 1,
   'modules/musique/portail/lecteur.js': 1,
-  'modules/synology/module.mjs': 1,
 };
 // Rendu HTML brut : innerHTML ou insertAdjacentHTML.
 const RENDU_HTML = {};
