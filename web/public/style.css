@@ -175,6 +175,7 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
   flex-direction: column;
 }
 .carte.camera > .widget-releve { padding-block: 4px; }
+:is(.carte.meteo, .carte.actu, .carte.sorties) > .widget-releve { display: none; }
 #pages .carte[data-releve='echec'].hors-ligne::after { content: none; }
 /* Relevé périmé, inconnu ou en échec : les valeurs restent visibles mais atténuées, pour ne pas passer pour actuelles. */
 .carte:is([data-releve='perime'], [data-releve='inconnu'], [data-releve='echec']) > :not(header, h3, .widget-releve, .description-releve-widget) { opacity: .62; }
@@ -5087,6 +5088,15 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 /* Les deux états s’ancrent au coin supérieur droit de la tuile. Le point vert reste plus petit que l’alerte rouge. */
 .app > .tuile:has(> .badge-etat) { position: relative; }
 .app > .tuile > .badge-etat.vert { inset: -3px -3px auto auto; width: 10px; height: 10px; border-width: 1.5px; }
+/* Convention commune « pas de données » (26/11/2026, demande du propriétaire : messages placés n'importe où, widgets vides) :
+   tout message d'absence de données (indisponible, aucune donnée, chargement) occupe la place libre de la carte, centré dans
+   les deux sens, même taille et même discrétion. La couleur suit celle du widget (verre clair ou sombre).
+   Sans .stats-etat : c'est la ligne d'âge des mesures, toujours visible sous les graphiques (Statistiques, Températures). */
+.carte :is(.enedis-vide, .media-message, .serveur-message, .sante-message, .riche-message, .equipement-message,
+  .actu-vide, .sorties-vides, .lumieres-message):not([hidden]) {
+  flex: 1 1 auto; align-self: stretch; display: grid; place-items: center; min-height: 2.5em; margin: 0;
+  text-align: center; font-size: 13px; font-weight: 500; color: inherit; opacity: .72;
+}
 .carte .etat-service { grid-column: 1 / -1; display: grid; place-items: center; min-height: 3em; text-align: center;
   font-size: 13px; font-weight: 500; opacity: .72; }
 /* Appareil dont la source ne répond pas : le corps prend toute la place libre pour centrer le message. */

@@ -1,6 +1,5 @@
 /* Actualités : fenêtre de l’app et widget d’aperçu : la feuille de l’app, chargée avec elle, jamais dans style.css (fiche 889).
    Valeurs propres à l’identité d’Actualités : jetons --actualites-* de web/public/jetons.css. */
-:is(.carte.meteo, .carte.actu, .carte.sorties) > .widget-releve { display: none; }
 .actu-onglets { display: flex; gap: 4px; }
 .actu-onglets button { font: inherit; font-size: 11px; padding: 2px 9px; border: 0; border-radius: var(--rayon-pilule); background: var(--actualites-onglet); color: inherit; cursor: pointer; }
 .actu-onglets button[aria-pressed='true'] { background: var(--actualites-rouge); color: var(--actualites-blanc); }
@@ -304,16 +303,6 @@ body:is(.transparence-reduite, .contraste) .actualites-verre { background: var(-
    (demande du propriétaire, 25 novembre 2026). */
 .actu-liste:has(> .actu-vide) { justify-content: center; align-items: center; }
 .actu-vide { text-align: center; }
-
-/* Convention commune « pas de données » (26/11/2026, demande du propriétaire : messages placés n'importe où, widgets vides) :
-   tout message d'absence de données (indisponible, aucune donnée, chargement) occupe la place libre de la carte, centré dans
-   les deux sens, même taille et même discrétion. La couleur suit celle du widget (verre clair ou sombre).
-   Sans .stats-etat : c'est la ligne d'âge des mesures, toujours visible sous les graphiques (Statistiques, Températures). */
-.carte :is(.enedis-vide, .media-message, .serveur-message, .sante-message, .riche-message, .equipement-message,
-  .actu-vide, .sorties-vides, .lumieres-message):not([hidden]) {
-  flex: 1 1 auto; align-self: stretch; display: grid; place-items: center; min-height: 2.5em; margin: 0;
-  text-align: center; font-size: 13px; font-weight: 500; color: inherit; opacity: .72;
-}
 
 /* Affichage « Liste » d’Actualités : lignes compactes sans image, commande segmentée. Jetons du portail uniquement. */
 .actualites-segmente {

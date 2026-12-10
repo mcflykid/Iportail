@@ -205,6 +205,8 @@ const json = (chemin) => {
 };
 // Le choix appartient à l’abonné. La galerie et une autre vue peuvent partager la même réponse en cache.
 let signalerSource;
+// Suivi en cours, à reprendre pour un widget construit plus tard (widget d’app chargé à la demande).
+export const suiviSourcesCourant = () => signalerSource;
 export function construireAvecSourcesReelles(construire, signaler) {
   const precedent = signalerSource;
   signalerSource = signaler;
