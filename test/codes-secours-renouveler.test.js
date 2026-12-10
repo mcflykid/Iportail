@@ -39,7 +39,9 @@ const connexion = (t, secours) => post(t.base + '/admin/api/connexion', { utilis
 
 test('le renouvellement remplace tous les anciens codes, une seule fois et sans trace des nouveaux', async (t) => {
   const e = await demarrer(t);
-  const reponse = await post(e.base + CHEMIN, { motDePasse: MDP, codeTotp: totpCode(e.secret, pas()) }, e.admin);
+  // Le même code sert aux deux envois : relu à chaque fois, il changeait si le pas de 30 s basculait entre eux.
+  const codeTotp = totpCode(e.secret, pas());
+  const reponse = await post(e.base + CHEMIN, { motDePasse: MDP, codeTotp }, e.admin);
   assert.equal(reponse.status, 200);
   assert.equal(reponse.headers.get('cache-control'), 'private, no-store');
   const { secours } = await reponse.json();
@@ -58,7 +60,7 @@ test('le renouvellement remplace tous les anciens codes, une seule fois et sans 
   assert.equal((await connexion(e, e.anciens[0])).status, 401);
   assert.equal((await connexion(e, secours[0])).status, 200);
   // Le même code à 6 chiffres ne sert pas deux fois (anti-rejeu).
-  const rejeu = await post(e.base + CHEMIN, { motDePasse: MDP, codeTotp: totpCode(e.secret, pas()) }, e.admin);
+  const rejeu = await post(e.base + CHEMIN, { motDePasse: MDP, codeTotp }, e.admin);
   assert.equal(rejeu.status, 400);
 });
 
