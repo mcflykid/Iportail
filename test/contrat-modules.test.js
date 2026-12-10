@@ -28,8 +28,8 @@ const DOSSIERS_APPS = ['modules', 'distribution'];
 // Le registre (server/prive/modules.js) n’y figure plus depuis l’étape 4 : les routes et les outils viennent des manifestes.
 const SOCLE_NOMME_UNE_APP = {
   'server/admin/routes-services.js': 1,
+  'server/application/assemblage.js': 1,
   'server/chemins-donnees.js': 8,
-  'server/index.js': 1,
   'server/prive/boutique.js': 3,
   'server/prive/catalogue-apps.js': 1,
   'server/prive/fichiers.js': 1,

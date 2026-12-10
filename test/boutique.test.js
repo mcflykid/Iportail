@@ -247,7 +247,7 @@ test('coffre : accepte TOUTES les variables d’accès déclarées par le portai
   const sans = creerCoffre({ dossier, env: {}, journal() {} });
   assert.ok(variables.some((v) => !sans.nomValide(v)));
   // Et le serveur transmet bien cette liste au coffre.
-  assert.match(readFileSync(new URL('../server/index.js', import.meta.url), 'utf8'), /variablesAutorisees: portabiliteCoffre\.VARIABLES_COFFRE/);
+  assert.match(readFileSync(new URL('../server/application/assemblage.js', import.meta.url), 'utf8'), /variablesAutorisees: portabiliteCoffre\.VARIABLES_COFFRE/);
   // Une variable quelconque n'est pas acceptée pour autant.
   assert.equal(avec.nomValide('PATH'), false); assert.equal(avec.nomValide('XBOX_QUELQUE_CHOSE'), false);
 });
