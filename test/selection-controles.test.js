@@ -59,3 +59,24 @@ test('la carte cible une app seule, lance tout pour le socle et rien de lourd po
   assert.ok(plan.recettes.every((r) => zoneDuTest(r) === 'app:meteo'), plan.recettes.join(', '));
   assert.deepEqual(planVerification(['test/registre.test.js']).tests.includes('test/registre.test.js'), true);
 });
+
+test('la file des tests lourds n’est suivie que si elle appartient au compte et n’est modifiable par personne d’autre', async () => {
+  const { mkdtemp, writeFile, chmod, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join: joindre } = await import('node:path');
+  const { fileLourdeSure } = await import('../outils/selectionner-controles.mjs');
+  const dossier = await mkdtemp(joindre(tmpdir(), 'file-lourde-'));
+  const fichier = joindre(dossier, 'file.sh');
+  try {
+    assert.equal(fileLourdeSure(fichier), false, 'absente');
+    await writeFile(fichier, 'exec "$@"\n');
+    await chmod(fichier, 0o644);
+    assert.equal(fileLourdeSure(fichier), true, 'propre au compte');
+    await chmod(fichier, 0o664);
+    assert.equal(fileLourdeSure(fichier), false, 'modifiable par le groupe');
+    await chmod(fichier, 0o646);
+    assert.equal(fileLourdeSure(fichier), false, 'modifiable par tous');
+    await chmod(fichier, 0o644);
+    assert.equal(fileLourdeSure(fichier, process.getuid() + 1), false, 'appartenant à un autre compte');
+  } finally { await rm(dossier, { recursive: true, force: true }); }
+});

@@ -5,7 +5,7 @@
 // Options : --tout (vérification complète avant envoi), --plan (affiche sans lancer), --depuis=<révision>,
 // --test-concurrency=<n>. Les étapes lourdes passent par la file /tmp/iportail-lourd.sh quand elle existe.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fichiersTests } from './decouvrir-tests.mjs';
@@ -44,7 +44,7 @@ export function profilsModifies(fichiers) {
 // Tests de sécurité des routes et des sessions, lancés avec toute modification d’une app.
 export const TESTS_SECURITE = ['acces-messages-adresse', 'acces-origine-coffre', 'apercu-visiteur', 'auth2fa',
   'carte-routes', 'codes-secours-renouveler', 'confirmation-15-minutes', 'corrections-acces', 'csp-cloudflare', 'csp-sans-script-en-ligne',
-  'demarrage-roles', 'destinations-privees', 'entetes-http', 'frontieres', 'mdp-requis', 'prive', 'requete-invalide', 'roles',
+  'demarrage-roles', 'destinations-privees', 'entetes-http', 'frontieres', 'mdp-requis', 'prive', 'requete-invalide', 'roles', 'routes-reservees',
   'securite', 'session-401-transitoire', 'sessions-actives', 'verrou-session', 'verrou-session-balayage', 'verrouillage-echecs',
   'vitrine-http'];
 // Contrat de module : manifestes, registre et catalogue, lancés avec toute modification d’une app.
@@ -137,7 +137,15 @@ export function recettesTouchees(modifies, recettes, modules = idsModules()) {
 
 // ——— Exécution ———
 const FILE_LOURDE = '/tmp/iportail-lourd.sh';
-const lourd = (commande) => existsSync(FILE_LOURDE) ? ['sh', FILE_LOURDE, ...commande] : commande;
+// La file n'est suivie que si le fichier appartient au compte qui lance la vérification et que personne d'autre ne peut
+// le modifier : sinon, un autre compte du poste pourrait faire exécuter son propre script (relecture du lot 6).
+export function fileLourdeSure(chemin = FILE_LOURDE, uid = process.getuid?.()) {
+  try {
+    const info = lstatSync(chemin);
+    return info.isFile() && uid !== undefined && info.uid === uid && (info.mode & 0o022) === 0;
+  } catch { return false; }
+}
+const lourd = (commande) => fileLourdeSure() ? ['sh', FILE_LOURDE, ...commande] : commande;
 
 function listeRecettesCi() {
   // Même liste que la CI des PR : lue dans le workflow pour ne jamais diverger.
