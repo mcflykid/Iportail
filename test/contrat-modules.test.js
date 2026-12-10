@@ -56,7 +56,7 @@ const IMPORT_SOCLE_DIRECT = {
   'modules/actualites/portail/actualites-gestion.js': 1,
   'modules/actualites/serveur/coffre.js': 3,
   'modules/actualites/serveur/stockage.js': 1,
-  'modules/airvpn/sources.mjs': 2,
+  'modules/airvpn/sources.mjs': 1,
   'modules/appletv/portail/appletv.js': 1,
   'modules/appstore/portail/appstore.js': 2,
   'modules/atelier3d/materiel-client.mjs': 2,
@@ -78,7 +78,6 @@ const IMPORT_AUTRE_APP = {
 const ACCES_SYSTEME = {
   'modules/actualites/serveur/reseau.js': 4,
   'modules/actualites/serveur/stockage.js': 1,
-  'modules/airvpn/sources.mjs': 1,
   'modules/atelier3d/camera-agora.mjs': 1,
   'modules/atelier3d/installation-locale.mjs': 3,
   'modules/atelier3d/materiel-client.mjs': 3,

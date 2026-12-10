@@ -1,7 +1,6 @@
-import { isIP } from 'node:net';
+import { isIP } from '../../server/socle.js';
 import { creerClient } from '../../server/medias/http.js';
 import { origineAutorisee, origineService, cacheSource, nombre, textePublic } from '../../server/socle.js';
-import { creerTransportPrive } from '../../server/prive/sources/destinations.js';
 import { DUREE_RELEVE, memoriserReleve, projeterReleves } from './releves.mjs';
 
 const AIRVPN = 'https://airvpn.org';
@@ -59,10 +58,10 @@ function respecterReessai(appeler, horloge) {
   };
 }
 
-export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCleGluetun = () => env.GLUETUN_API_KEY,
+export function creerSourcesAirvpn({ transport, env = {}, lireCle = () => undefined, lireCleGluetun = () => env.GLUETUN_API_KEY,
   lireAdresseGluetun = () => env.GLUETUN_URL, lireOrigineGluetun = () => undefined,
   lireAppareil = () => undefined, etatCle = () => ({ presente: false, revision: 0 }),
-  appelerAirvpn = creerTransportPrive(AIRVPN, { publiqueSeulement: true, delai: 4000 }),
+  appelerAirvpn = transport(AIRVPN, { publiqueSeulement: true, delai: 4000 }),
   appelerGluetun,
   horloge = Date.now, journal = () => {},
 } = {}) {
@@ -99,7 +98,7 @@ export function creerSourcesAirvpn({ env = {}, lireCle = () => undefined, lireCl
   }
 
   function creerLectureGluetun(origine) {
-    const appeler = appelerGluetun ?? creerTransportPrive(origine, { localeSeulement: true, boucleLocale: true, delai: 4000 });
+    const appeler = appelerGluetun ?? transport(origine, { localeSeulement: true, boucleLocale: true, delai: 4000 });
     return cache('Gluetun', async () => {
       const ouvrir = creerClient(origine, env.GLUETUN_API_KEY_FILE, lireCleGluetun(), {
         typesJson: ['application/json', 'text/plain'], appeler,
