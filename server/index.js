@@ -16,7 +16,6 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { idMaintenance } from './supervision/routes-maintenance.js';
 import { etatSmartProcessus } from './smart/routes.js';
 import { CSP, enTetesSecurite, repondreJson, repondreErreur, creerLimiteur, egalSansFuite, ipClient, cleAdresse, listeAutorisee, configurerHsts, bornerReceptionCorps, DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from './securite.js';
 import { creerStatique, empreinteDossiers } from './statique.js';
@@ -43,19 +42,12 @@ import paquet from '../package.json' with { type: 'json' };
 import { creerReponseRecherche } from './recherche-routes.js';
 import { creerSourcesVisiteur } from './vitrine.js';
 import { demarrerDirectement } from './application/demarrage-direct.js';
-import { creerAidesWidgets, NON_TRAITEE } from './routes-commun.js';
+import { creerAidesWidgets } from './routes-commun.js';
 import { creerServirPartage } from './publique/partages.js';
-import { creerRoutesFichiers } from './admin/routes-fichiers.js';
-import { creerRoutesServices } from './admin/routes-services.js';
-import { creerRoutesAcces } from './admin/routes-acces.js';
-import { creerRoutesSecurite } from './admin/routes-securite.js';
-import { creerRoutesSupervision } from './admin/routes-supervision.js';
-import { creerRoutesMaison } from './admin/routes-maison.js';
-import { creerRoutesContenus } from './admin/routes-contenus.js';
-import { creerRoutesConnexion } from './admin/routes-connexion.js';
 import { creerLimiteurs } from './admin/limiteurs.js';
 import { creerReponsesPrivees } from './admin/reponses-privees.js';
 import { creerApiPublique } from './publique/routes.js';
+import { creerRouteurAdmin } from './admin/routeur.js';
 
 const charger = createRequire(import.meta.url);
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -455,15 +447,15 @@ export function creerApplication(opts = {}) {
   const app = {
     ACCES, ErreurSessionXbox, LIBELLES_CAUSES, TYPE_NOTIFICATION_RESEAU, acces, accesLocalSansMotDePasse, alerter, annoncesLan,
       appleTv, applicationsPubliques, auth, autorises, avecAppsServices, boutique, cameras, canalVersion, catalogueApps,
-      causeLumiere, chemins, choixVisiteurLocal, coffrePortable, compterEchec, connexionDirecteLocale, connexions,
-      cookieSecurise, decouverteConteneurs, diagnostic, dispositionPublique, dossierDonnees, echeances, env, essaiLocal,
-      etatLumiereActuel, fichierOuvert, fichiers, freeboxPlayer, homekit, iconesPortail, identifiantMaison, journal,
-      licencePolices, limiteurBoutique, lireMachines, lireMediasPrives, lireMentions, manifestes, meteo, modeLocalPermis,
-      modules, modulesAccessibles, nomConteneurDetailValide, notifieur, opts, ouvrirActualites, periodeCalendrier,
-      portabiliteCoffre, presenterAppleTvCompanion, privees, production, proxyFiable, reglagesAiDot, repondreRecherche, reseau,
-      role, roleDemande, salonsDiscord, sansAppStore, sansAuth, smart, sources, sourcesWidgetsPrives, spectateursCamera,
-      stockage, suiviServices, supervision, texteAppareil, texteAppleTvValide, toucheAppleTvValide, tracerWidget,
-      urlPubliquePartage, versionExecution, vigilance, visiteur,
+      causeLumiere, chemins, choixVisiteurLocal, coffrePortable, compterEchec, connexionDirecteLocale, connexionLocale,
+      connexions, cookieSecurise, decouverteConteneurs, diagnostic, dispositionPublique, dossierDonnees, echeances, env,
+      essaiLocal, etatLumiereActuel, fichierOuvert, fichiers, freeboxPlayer, homekit, iconesPortail, identifiantMaison,
+      installationSurHttps, journal, licencePolices, limiteurBoutique, lireMachines, lireMediasPrives, lireMentions,
+      manifestes, meteo, modeLocalPermis, modules, modulesAccessibles, nomConteneurDetailValide, notifieur, opts,
+      ouvrirActualites, periodeCalendrier, portabiliteCoffre, presenterAppleTvCompanion, privees, production, proxyFiable,
+      reglagesAiDot, repondreRecherche, reseau, role, roleDemande, salonsDiscord, sansAppStore, sansAuth, smart, sources,
+      sourcesWidgetsPrives, spectateursCamera, stockage, suiviServices, supervision, texteAppareil, texteAppleTvValide,
+      toucheAppleTvValide, tracerWidget, urlPubliquePartage, versionExecution, vigilance, visiteur,
     get activite() { return activite; },
     get actualites() { return actualites; },
     get partages() { return partages; },
@@ -475,108 +467,8 @@ export function creerApplication(opts = {}) {
   Object.assign(app, creerReponsesPrivees(app));
   Object.assign(app, creerServirPartage(app));
   Object.assign(app, creerApiPublique(app));
-  const routesSecurite = creerRoutesSecurite(app);
-  const routesAcces = creerRoutesAcces(app);
-  const routesMaison = creerRoutesMaison(app);
-  const routesSupervision = creerRoutesSupervision(app);
-  const routesConnexion = creerRoutesConnexion(app);
-  const routesContenus = creerRoutesContenus(app);
-  const routesFichiers = creerRoutesFichiers(app);
-  const routesServices = creerRoutesServices(app);
-  const { origineAdmin, refuserSessionVerrouillee, transportsSession, noterConnexion, memeOrigine, suivreReponsePrivee,
-    noterVisite, apiPublique } = app;
-  async function apiAdmin(req, res, chemin, parametres) {
-    const ipComplete = ipClient(req, { proxyFiable, autorises });        // pour le journal et les alertes
-    const ip = cleAdresse(ipComplete);                                    // pour les compteurs : IPv6 regroupée par /64
-    const ecriture = req.method !== 'GET' && req.method !== 'HEAD';
-    const soumissionInstallation = req.method === 'POST'
-      && ['/admin/api/installer', '/admin/api/installer/confirmer'].includes(chemin);
-    if (soumissionInstallation && cookieSecurise) {
-      if (!installationSurHttps(req)) return repondreJson(res, 403, {
-        erreur: 'HTTPS requis. Ouvrez /admin/ à l’adresse HTTPS de votre installation.',
-      }, { 'Cache-Control': 'no-store' });
-      if (req.headers.origin !== origineAdmin(req)) return repondreErreur(res, 403);
-    }
-    const apiPrivee = chemin.startsWith('/admin/api/prive/');
-    const changementVerrou = /^\/admin\/api\/prive\/securite\/(verrouiller|deverrouiller)$/.exec(chemin)?.[1];
-    const sessionReelle = auth.session(req, {
-      passif: Boolean(changementVerrou) || (req.method === 'GET' && (apiPrivee || chemin === '/admin/api/etat')),
-    });
-    if (changementVerrou) {
-      if (req.method !== 'POST') {
-        if (sessionReelle?.verrouillee) return refuserSessionVerrouillee(res);
-        res.setHeader('Allow', 'POST');
-        return repondreErreur(res, 405);
-      }
-      if (!sessionReelle) return repondreErreur(res, 401);
-      if (req.headers.origin !== origineAdmin(req) || !egalSansFuite(req.headers['x-csrf'] || '', sessionReelle.csrf))
-        return repondreErreur(res, 403);
-      const verrouillee = changementVerrou === 'verrouiller';
-      const transports = verrouillee ? transportsSession(sessionReelle.id) : null;
-      if (transports?.has(req.socket)) {
-        // Le même transport ne peut pas couper la réponse privée antérieure
-        // et confirmer le verrou. Le client peut recommencer sur une connexion neuve.
-        req.socket.destroy();
-        return;
-      }
-      const statut = auth.modifierVerrouSession(sessionReelle.jeton, verrouillee);
-      if (statut !== 200) return repondreErreur(res, statut);
-      for (const transport of transports ?? []) transport.destroy();
-      return repondreJson(res, 200, { verrouillee }, { 'Cache-Control': 'no-store' });
-    }
-    // Le journal des connexions ne se modifie jamais par l’API : la tentative est refusée et consignée, session ou non,
-    // avant même les contrôles d’origine. Le budget horaire du journal borne les rafales.
-    if (ecriture && /^\/admin\/api\/prive\/journal-connexions(?:\/|$)/.test(chemin)) {
-      if (!connexions) return repondreErreur(res, 404);
-      noterConnexion('effacement', req, Boolean(sessionReelle));
-      journal('[admin] tentative de modification du journal des connexions refusée');
-      if (sessionReelle?.verrouillee) return refuserSessionVerrouillee(res);
-      return repondreJson(res, 403, { erreur: 'Le journal des connexions ne peut pas être modifié.' }, { 'Cache-Control': 'no-store' });
-    }
-    const exceptionVerrou = (req.method === 'GET' && (chemin === '/admin/api/etat' || chemin === '/admin/api/prive/notifications/non-lues'))
-      || (req.method === 'POST' && chemin === '/admin/api/deconnexion');
-    if (!exceptionVerrou && sessionReelle?.verrouillee) return refuserSessionVerrouillee(res);
-    const actualitesSensible = /^\/admin\/api\/prive\/actualites\/(?:vues|import-opml)(?:\/|$)/.test(chemin);
-    const actionCoffre = /^\/admin\/api\/prive\/coffre\/(exporter|apercu|importer)$/.exec(chemin)?.[1];
-    const routeHomekit = /^\/admin\/api\/prive\/maison\/homekit(?:\/([a-z][a-z0-9_]{0,23})(?:\/(appairer|revoquer))?)?$/.exec(chemin);
-    const routeDecouverte = /^\/admin\/api\/prive\/decouverte-conteneurs(?:\/(accepter|refuser|reinitialiser))?$/.exec(chemin);
-    const appairage = /^\/admin\/api\/prive\/(?:(?:freebox|xbox)\/autoriser|hue\/appairer)$/.test(chemin);
-    if (ecriture && (actualitesSensible || actionCoffre || routeHomekit || appairage || idMaintenance(chemin) || routeDecouverte ? req.headers.origin !== origineAdmin(req) : !memeOrigine(req))) return repondreErreur(res, 403);
-    if (sansAuth && !connexionLocale(req)) return repondreErreur(res, 403);
-    const ouvert = accesLocalSansMotDePasse(req, ecriture);
-    const lireAppleTv = chemin === '/admin/api/prive/service/appletv';
-    const telecommande = chemin === '/admin/api/prive/telecommande';
-    const suggestionsDocker = chemin === '/admin/api/prive/suggestions-docker';
-    const sessionObligatoire = suggestionsDocker || routeDecouverte || actualitesSensible || ['/admin/api/prive/journal-connexions', '/admin/api/prive/appareils-detectes', '/admin/api/prive/supervision/capteurs'].includes(chemin) || telecommande || lireAppleTv || /^\/admin\/api\/prive\/(?:camera|maison\/homekit|recherche|reseau|catalogue-apps|(?:freebox|xbox)\/autoriser|hue\/appairer|freebox\/(?:details|droits|wifi)|maison\/activite|echeances|services-supervises|smart|securite|notifications\/(?:centre|discord|non-lues))(?:\/|$)/.test(chemin)
-      || (/^\/admin\/api\/prive\/actualites(?:\/|$)/.test(chemin) && !essaiLocal(req));
-    const s = sessionReelle || (ouvert && !sessionObligatoire ? { jeton: 'essai', csrf: 'essai' } : null);
-    if (!exceptionVerrou && sessionReelle) suivreReponsePrivee(req, res, sessionReelle);
-    // Contexte calculé par la porte, remis tel quel aux familles de routes (aucune ne recalcule un contrôle).
-    const contexte = { req, res, chemin, parametres, ipComplete, ip, ecriture, sessionReelle, s, ouvert, actionCoffre, routeHomekit, routeDecouverte, lireAppleTv, telecommande, suggestionsDocker };
-    let reponse;
-    if ((reponse = await routesConnexion.avantBarriere(contexte)) !== NON_TRAITEE) return reponse;
-
-    if ((reponse = await routesContenus.avantBarriere(contexte)) !== NON_TRAITEE) return reponse;
-
-    if ((reponse = await routesSupervision.avantBarriere(contexte)) !== NON_TRAITEE) return reponse;
-    // Tout ce qui suit exige une session ; les écritures exigent en plus le jeton anti-CSRF.
-    if (!s) return repondreErreur(res, 401);
-    if (ecriture && !egalSansFuite(req.headers['x-csrf'] || '', s.csrf)) return repondreErreur(res, 403);
-
-    if ((reponse = await routesSecurite.apresBarriere(contexte)) !== NON_TRAITEE) return reponse;
-
-    if ((reponse = await routesAcces.apresBarriere(contexte)) !== NON_TRAITEE) return reponse;
-
-    if ((reponse = await routesMaison.apresBarriere(contexte)) !== NON_TRAITEE) return reponse;
-
-    if ((reponse = await routesSupervision.apresBarriere(contexte)) !== NON_TRAITEE) return reponse;
-
-    if ((reponse = await routesConnexion.apresBarriere(contexte)) !== NON_TRAITEE) return reponse;
-    if ((reponse = await routesContenus.apresBarriere(contexte)) !== NON_TRAITEE) return reponse;
-    if ((reponse = await routesFichiers.apresBarriere(contexte)) !== NON_TRAITEE) return reponse;
-    if ((reponse = await routesServices.apresBarriere(contexte)) !== NON_TRAITEE) return reponse;
-    return null;
-  }
+  Object.assign(app, creerRouteurAdmin(app));
+  const { refuserSessionVerrouillee, origineAdmin, suivreReponsePrivee, noterVisite, apiAdmin, apiPublique } = app;
 
   // Le lecteur du direct construit une URL MSE locale dans ces seuls documents.
   const cspCamera = { csp: CSP.replace("media-src 'self'", "media-src 'self' blob:") };
