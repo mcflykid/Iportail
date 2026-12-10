@@ -30,6 +30,8 @@ Chaque module doit pouvoir être désactivé par `MODULES_DESACTIVES` ou omis de
 
 Le routeur des modules exige une vraie session, une origine exacte et l’en-tête `X-CSRF` de la session pour `POST`, `PUT`, `PATCH` et `DELETE`. Réserver `GET` et `HEAD` à la lecture.
 
+**Contrat de module.** Le socle ne nomme aucune app ; une app n’importe que le socle et ses propres fichiers, jamais une autre app ; pas d’accès direct au système (`node:fs`, réseau, `node:child_process`, `fetch(` global, `process.env`) ni d’`innerHTML` dans `modules/**` ; une feuille d’app n’écrit ni couleur, ni ombre, ni rayon en dur et ne restyle pas les `.ios-*`. `test/contrat-modules.test.js` vérifie ces règles en moins d’une seconde. Ses listes d’exceptions, figées sur l’existant, ne peuvent que baisser : corriger le code plutôt que relever un nombre. Les raisons et la suite sont dans [l’étude](docs/etude/architecture-modules.md).
+
 ## Code et données
 
 Les configurations, comptes, clés, journaux, médias personnels, captures de production et bases d’exécution restent dans les volumes locaux. Les exemples du dépôt emploient des données fictives. Conserver les licences et les avis des composants tiers à côté du code distribué.
