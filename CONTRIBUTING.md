@@ -33,7 +33,7 @@ Format [Conventional Commits](https://www.conventionalcommits.org/fr/), en fran�
   git diff --check
   ```
 
-- Pour un changement d’interface, parcourez les formats téléphone, tablette et bureau, en clair et sombre, avec le clavier et le tactile (voir AGENTS.md).
+- Pour un changement d’interface, parcourez les formats téléphone, tablette et bureau, en clair et sombre, avec le clavier et le tactile (voir [docs/regles/interface.md](docs/regles/interface.md)).
 
 ## Licence
 

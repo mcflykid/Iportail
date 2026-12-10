@@ -1,6 +1,6 @@
 # Travailler sur Iportail et reprendre un chantier
 
-[AGENTS.md](../AGENTS.md) reste le point d’entrée pour les règles d’architecture, d’interface, de données et de sécurité.
+[AGENTS.md](../AGENTS.md) reste le point d’entrée pour les règles d’architecture, d’interface, de données et de sécurité, détaillées dans [regles/](regles/).
 
 ## Gouvernance du projet
 
