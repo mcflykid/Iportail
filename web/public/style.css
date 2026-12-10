@@ -3580,10 +3580,8 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multime
   background-image: var(--console-reflet);
 }
 .console-logo { width: 21px; height: 21px; flex: none; color: var(--console-accent); }
-[data-marque='playstation'] .console-logo { width: 39px; }
 .appareil-multimedia[data-marque][data-format='petit'] h3 { font-size: clamp(11px, 11cqi, 15px); }
 .appareil-multimedia[data-marque][data-format='petit'] .console-logo { width: 15px; height: 15px; }
-.appareil-multimedia[data-marque='playstation'][data-format='petit'] .console-logo { width: 23px; }
 .appareil-multimedia[data-marque] .appareil-titre { font-size: clamp(13px, 6cqi, 22px); }
 .appareil-multimedia[data-marque] .appareil-corps, .appareil-multimedia[data-marque] .appareil-entete-contenu { gap: 5px 10px; }
 .appareil-multimedia[data-marque] .appareil-avatar { width: clamp(26px, 10cqi, 52px); height: auto; aspect-ratio: 1; }
@@ -3591,8 +3589,6 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multime
 .appareil-multimedia[data-marque] .appareil-distinctions .appareil-ligne { background: var(--console-tile); }
 .appareil-multimedia[data-marque] .appareil-historique svg { fill: var(--console-accent); }
 .appareil-multimedia[data-marque] .appareil-ligne { gap: 4px; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .appareil-entete-contenu { align-items: center; }
-.appareil-multimedia[data-marque='playstation'][data-format='grand'] .appareil-corps { align-content: space-between; flex: 1; }
 .appareil-multimedia[data-format='vertical'] .appareil-corps { grid-auto-rows: auto; align-content: space-between; flex: 1; }
 .appareil-multimedia[data-format='vertical'] .appareil-entete-contenu { flex-wrap: wrap; }
 .appareil-multimedia[data-format='vertical'] .appareil-activite { flex: 1 1 100%; }
@@ -4247,9 +4243,7 @@ body.verre-renforce[data-icones="teinte"] #pages .carte.carte {
 .prive-carte.lumieres.lumieres-moyen { padding-block: var(--widget-marge-bloc); }
 .carte.widget-freebox, body .carte.appareil-multimedia[data-marque] { padding: var(--widget-marge-bloc) var(--widget-marge-laterale); }
 .carte.widget-freebox > header h3, body .carte.appareil-multimedia[data-marque] > header h3 { font-size: 12px; font-weight: 650; }
-body .carte.appareil-multimedia[data-marque='playstation'] .console-logo { width: 35px; }
 body .carte.appareil-multimedia[data-marque][data-format='petit'] .console-logo { height: 16px; }
-body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] .console-logo { width: 35px; }
 .act-journal-bouton { min-height: 44px; }
 /* Xbox 4×6 : le pseudo garde sa place, l'activité passe en dessous au lieu de le réduire à « Joueur… ». */
 .appareil-multimedia[data-format='vertical'] .console-entete { flex-wrap: wrap; }
@@ -4367,8 +4361,6 @@ body.grandes-icones #ecran:not([data-cols='4']) #pages .page > .app > .tuile { w
 /* Consoles (PlayStation, Xbox) en format moyen : le contenu occupe toute la hauteur de la carte (titre en haut, trophées
    en bas) au lieu de rester tassé en haut avec du vide dessous (signalé le 25 novembre 2026). */
 .appareil-multimedia[data-marque][data-format='moyen'] .appareil-corps { flex: 1; align-content: space-between; gap: 4px; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .console-compteur { padding-block: 7px; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .console-score b { font-size: clamp(22px, 9cqi, 34px); }
 
 /* Messages des widgets de service (« Aucune demande à valider », etc.) : lisibles, 13 px au lieu de 11 px (signalé le 25 novembre 2026).
    Le texte reste sur une seule ligne et centré. */
@@ -4710,9 +4702,6 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 }
 /* Trophées puis dernière connexion sur deux lignes : côte à côte, les deux textes étaient tronqués ; le niveau garde sa largeur. */
 .appareil-multimedia[data-marque][data-format='moyen'] .console-score { flex: none; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .appareil-corps { overflow-y: auto; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .console-compteur { padding-block: 0; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .console-score b { font-size: clamp(20px, 8cqi, 29px); }
 
 
 /* Widget sans aucune donnée (source en panne dès le départ) : seul l'en-tête reste, le message occupe le reste, centré. */
