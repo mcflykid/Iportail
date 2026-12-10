@@ -161,10 +161,11 @@ export function etapesDuPlan(plan, { base, concurrence = 2 } = {}) {
   etapes.push({ nom: 'registre', pourquoi: 'manifestes des apps', commande: [node, 'outils/verifier-registre.mjs'] },
     { nom: 'empreintes', pourquoi: 'catalogue des apps optionnelles', commande: [node, 'outils/empreintes-distribution.mjs'] });
   const exige = plan.mode === 'tout' ? { IPORTAIL_EXIGER_NAVIGATEUR: '1' } : {};
-  const atelier = { ...python('modules/atelier3d/tests'), env: { PYTHONPATH: join(RACINE, 'modules/atelier3d/serveur') } };
+  // Le lecteur de l’Atelier importe ses dépendances (aiohttp…) : PYTHON désigne l’interpréteur qui les a installées.
+  const atelier = { ...python('modules/atelier3d/tests'), prerequis: 'aiohttp', env: { PYTHONPATH: join(RACINE, 'modules/atelier3d/serveur') } };
   if (plan.mode === 'tout') {
-    etapes.push({ nom: 'python', pourquoi: 'lecteurs Python (racine et Atelier 3D)', ...python('test') },
-      { nom: 'python-atelier3d', pourquoi: 'lecteur Python de l’Atelier 3D', ...atelier },
+    etapes.push({ nom: 'python', pourquoi: 'lecteur Python de la PlayStation, comme la CI', ...python('test') },
+      { nom: 'python-atelier3d', pourquoi: 'lecteur Python de l’Atelier 3D (absent de la CI)', ...atelier },
       { nom: 'suite', pourquoi: 'suite Node complète, navigateur exigé', lourd: true, env: exige,
         commande: [node, 'outils/tester-portail.mjs', '--test-concurrency=' + concurrence] },
       { nom: 'recettes', pourquoi: 'recettes de la CI et du module modifié', lourd: true, env: exige,
@@ -198,10 +199,21 @@ function lancer() {
   if (plan.raisons.length > 12) console.log(`  … et ${plan.raisons.length - 12} autre(s) raison(s)`);
   if (plan.mode === 'cible' && process.env.IPORTAIL_EXIGER_NAVIGATEUR !== '1') console.log('  Navigateur non exigé : un test de rendu sans navigateur est sauté et l’annonce.');
   if (plan.mode === 'tout') console.log('  Hors de ce poste : image Docker et parcours Compose (job « image » de la CI).');
+  if (plan.mode === 'cible') {
+    const parZone = Map.groupBy(plan.tests, (f) => zoneDuTest(f) ?? 'sans zone');
+    for (const [zone, liste] of parZone) console.log(`  tests ${zone} (${liste.length}) : ${liste.map((f) => basename(f).replace(/\.test\.js$/, '')).join(', ')}`);
+    if (plan.recettes.length) console.log(`  recettes : ${plan.recettes.map((f) => basename(f, '.mjs')).join(', ')}`);
+  }
   for (const e of etapes) console.log(`▸ ${e.nom} · ${e.pourquoi}${e.lourd && existsSync(FILE_LOURDE) ? ' · par la file lourde' : ''}`);
   if (options.includes('--plan')) return 0;
-  const debut = Date.now(), echecs = [];
+  const debut = Date.now(), echecs = [], sautees = [];
   for (const e of etapes) {
+    if (e.prerequis && spawnSync(e.commande[0], ['-c', 'import ' + e.prerequis]).status !== 0) {
+      // Jamais compté comme réussi : sauté et annoncé dans la vérification complète, échec quand le fichier a changé.
+      console.log(`\n${e.nom} · ${plan.mode === 'tout' ? 'sautée' : 'échec'} · ${e.commande[0]} sans ${e.prerequis} (définir PYTHON)`);
+      (plan.mode === 'tout' ? sautees : echecs).push(e.nom);
+      continue;
+    }
     const [commande, ...args] = e.lourd ? lourd(e.commande) : e.commande;
     console.log(`\n▶ ${e.nom}`);
     const t = Date.now();
@@ -211,7 +223,8 @@ function lancer() {
     console.log(`${e.nom} · ${r.status === 0 ? 'réussi' : 'échec'} · ${Math.round((Date.now() - t) / 1000)} s`);
     if (r.signal) break;
   }
-  console.log(`\nDurée totale · ${Math.round((Date.now() - debut) / 1000)} s · ${echecs.length ? 'à reprendre : ' + echecs.join(', ') : 'tout est vert'}`);
+  console.log(`\nDurée totale · ${Math.round((Date.now() - debut) / 1000)} s · ${echecs.length ? 'à reprendre : ' + echecs.join(', ') : 'tout est vert'}`
+    + (sautees.length ? ' · non vérifié : ' + sautees.join(', ') : ''));
   return echecs.length ? 1 : 0;
 }
 
