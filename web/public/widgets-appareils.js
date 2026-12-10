@@ -188,11 +188,3 @@ export function monterAppareilMultimedia(noeud, format, { nom, logo, chemin, pro
   };
   surveillerSource(noeud, chemin, maj);
 }
-
-export function resumeAppleTv(donnees) {
-  const valeurs = new Map((donnees?.valeurs ?? []).map(({ libelle, valeur }) => [libelle, valeur]));
-  const titre = valeurs.get('En cours') || valeurs.get('Lecture');
-  const app = valeurs.get('App');
-  const etat = valeurs.get('État');
-  return { titre, app, etat };
-}

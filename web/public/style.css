@@ -1239,17 +1239,11 @@ body.edition #statut { justify-content: center; text-align: center; }
 .actu-etat, .act-etat { margin: 0; font-size: 10.5px; color: var(--texte-2, #6c6c70); text-align: center; }
 
 /* Activité des appareils : un tableau « dernier changement » par groupe */
-.act-corps { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; gap: 6px; overflow: hidden; }
-.act-groupe { display: grid; gap: 3px; }
 .act-groupe h4 { margin: 0 0 1px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--texte-2, #6c6c70); }
-.act-ligne { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: baseline; gap: 8px; font-size: 12.5px; }
-.act-etat-appareil { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .act-quand { font-size: 11px; color: var(--texte-2, #6c6c70); white-space: nowrap; text-align: right; }
 .act-journal-bouton { align-self: center; font: inherit; font-size: 12px; padding: 4px 14px; border: 0; border-radius: 999px; background: rgb(10 132 255 / .15); color: #0a84ff; cursor: pointer; }
 .act-dialogue { width: min(560px, calc(100% - 32px)); max-height: 80vh; padding: 20px; border: .5px solid rgb(128 128 128 / .3); border-radius: 24px; color: #1c1c1e; background: rgb(250 250 252 / .96); backdrop-filter: var(--verre-surface); box-shadow: 0 20px 60px rgb(0 0 0 / .35); overflow: auto; }
 .act-dialogue::backdrop { background: rgb(0 0 0 / .35); backdrop-filter: var(--verre-voile); }
-.act-dialogue h2 { margin: 0 0 10px; font-size: 20px; }
-.act-journal { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .act-journal li { display: grid; grid-template-columns: 8.5em minmax(0, 1fr) auto; gap: 10px; padding: 6px 0; border-bottom: .5px solid rgb(128 128 128 / .25); }
 .act-j-quand { color: #6c6c70; font-variant-numeric: tabular-nums; }
 .actu-petit .actu-etat, .actu-moyen .actu-etat, .act-moyen .act-etat { display: none; }   /* petits formats : toute la place aux titres */
@@ -4244,7 +4238,6 @@ body.verre-renforce[data-icones="teinte"] #pages .carte.carte {
 .carte.widget-freebox, body .carte.appareil-multimedia[data-marque] { padding: var(--widget-marge-bloc) var(--widget-marge-laterale); }
 .carte.widget-freebox > header h3, body .carte.appareil-multimedia[data-marque] > header h3 { font-size: 12px; font-weight: 650; }
 body .carte.appareil-multimedia[data-marque][data-format='petit'] .console-logo { height: 16px; }
-.act-journal-bouton { min-height: 44px; }
 /* Xbox 4×6 : le pseudo garde sa place, l'activité passe en dessous au lieu de le réduire à « Joueur… ». */
 .appareil-multimedia[data-format='vertical'] .console-entete { flex-wrap: wrap; }
 .appareil-multimedia[data-format='vertical'] .console-entete .console-profil { flex: none; max-width: 100%; }

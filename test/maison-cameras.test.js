@@ -1,7 +1,7 @@
 // Régression #510 : grille des caméras de Maison adaptée au nombre de caméras et ordre des filtres stable.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dispositionCameras, ordonnerCameras } from '../web/public/maison-modele.js';
+import { dispositionCameras, ordonnerCameras } from '../modules/maison/portail/maison-pieces.js';
 
 test('deux caméras en paysage : côte à côte, les tuiles occupent la hauteur disponible', () => {
   const d = dispositionCameras({ nombre: 2, largeur: 1110, hauteur: 560 });

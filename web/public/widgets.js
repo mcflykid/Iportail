@@ -21,7 +21,6 @@ import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
 import { affiche, barreCapacite, cadreWidget as carte, chiffreHeros, etat, figureAffiche, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
 import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, RELEVE } from './dom.js';
-import { equipementActivite } from './widgets-maison.js';
 import { lectureIOS } from './widget-lecture.js';
 import { fuseauReglages } from './region.js';
 import { api } from './connexion.js';
@@ -1904,7 +1903,7 @@ const REGISTRE = {
   vitrine,
   'prive-services': widgetSupervisionServices,
   'prive-conteneurs': conteneurs, 'prive-conteneurs-sante': conteneursSante, 'prive-conteneur': conteneurWidget, 'prive-catalogue': widgetCatalogue,
-  'prive-machines': widgetMachines, 'prive-activite': equipementActivite,
+  'prive-machines': widgetMachines,
   'prive-appareil': appareilWidget, 'prive-consommation': consommationWidget, 'prive-lumieres': lumieresWidget, 'prive-camera': cameraWidget,
   ...Object.fromEntries(Object.keys(STATS).map((type) => [type, statsPrivees])),
   'media-recents': media('recents', 'Ajouts récents Plex'),
