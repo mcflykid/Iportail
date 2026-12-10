@@ -7,6 +7,35 @@ import { intensiteZoomDock } from '../web/public/affichage.js';
 
 const css = readFileSync(new URL('../web/public/style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const regles = (motif) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selecteur]) => motif.test(selecteur));
+const lireAccueil = (fichier) => readFileSync(new URL(`../web/public/${fichier}`, import.meta.url), 'utf8');
+
+test('en mode installé, le fond couvre les 32 px absents du viewport dynamique de l’iPad', () => {
+  const html = lireAccueil('index.html');
+  assert.match(html, /viewport-fit=cover/);
+  assert.match(html, /name="apple-mobile-web-app-status-bar-style" content="black-translucent"/);
+  assert.equal(JSON.parse(lireAccueil('manifest.webmanifest')).display, 'standalone');
+  assert.match(html, /href="\/app\/plein-ecran\.css" media="\(display-mode: standalone\)"/);
+
+  // Le fond absolu suit #ecran, dont les bords fixes suivent le viewport dynamique par défaut.
+  assert.match(css, /#ecran\s*\{[^}]*position: fixed; inset: 0/);
+  assert.match(css, /#fond\s*\{[^}]*position: absolute; inset: 0/);
+  const pleinEcran = lireAccueil('plein-ecran.css');
+  const unite = /^#ecran\s*\{[^}]*min-height:\s*calc\(100(vh|dvh|svh) \/ var\(--zoom-page, 1\)\)/m.exec(pleinEcran)?.[1];
+  for (const [largeur, hauteur, dynamique, zoom] of [[820, 1180, 1148, 1], [1180, 820, 788, .922]]) {
+    const valeurs = { vh: hauteur, dvh: dynamique, svh: dynamique };
+    const hauteurFond = Math.max(dynamique / zoom, (valeurs[unite] ?? 0) / zoom) * zoom;
+    assert.equal(Math.round(hauteurFond), hauteur, `fond installé ${largeur} × ${hauteur}`);
+  }
+});
+
+test('en mode installé, le voile de défilement et les commandes laissent libre la zone sûre du haut', () => {
+  const pleinEcran = lireAccueil('plein-ecran.css');
+  assert.match(pleinEcran, /--haut-sur: [^;]*env\(safe-area-inset-top, 0px\)/);
+  assert.match(pleinEcran, /#pages\s*\{\s*top: calc\(var\(--haut-sur\) \+ var\(--marge-barre\)\)/);
+  assert.match(pleinEcran, /#ecran > :is\(#bouton-notifications,[^)]*#ouvrir-recherche[^)]*\)\s*\{\s*margin-top: var\(--haut-sur\)/);
+  assert.match(pleinEcran, /html body\.statut-voile:not\(\.edition\) #ecran > #statut\s*\{\s*top: var\(--haut-sur\)/);
+  assert.match(pleinEcran, /#st-heure, #st-date\s*\{\s*display: none/);
+});
 
 test('les widgets de l’accueil sont espacés comme sur un iPad, sans toucher au portrait à hauteur fixe', () => {
   // Sur l’accueil iPad, l’écart vaut environ 17 à 22 % d’un petit widget (Apple : 120 + 20 + 120 = 260 pt sur iPad mini).
