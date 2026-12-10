@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { trouverChromium } from './banc/chromium.mjs';
 import { equiperPlaywright } from './banc/police-recette.mjs';
+import { activerDiagnosticsNavigateur } from './banc/diagnostic-navigateur.mjs';
 
 // Code de sortie « ignorée », distinct de la réussite (0) et de l'échec (1). Convention des suites GNU.
 // Il n'est jamais nul : un outil qui ne connaît que 0 et le reste le compte comme un échec.
@@ -76,7 +77,10 @@ export async function exigerNavigateur(nom, { chromium = false, playwright = fal
   };
   const manque = [chromium && !trouves.chromium && 'Chromium (CHROMIUM_BIN)',
     playwright && !trouves.playwright && 'Playwright (PLAYWRIGHT_MODULE)'].filter(Boolean);
-  if (!manque.length) return trouves;
+  if (!manque.length) {
+    activerDiagnosticsNavigateur(CODE_IGNOREE);
+    return trouves;
+  }
   if (navigateurExige()) {
     process.stderr.write(`ÉCHEC · ${nom} : navigateur exigé (IPORTAIL_EXIGER_NAVIGATEUR=1), introuvable : ${manque.join(', ')}. ${installation}\n`);
     process.exit(1);

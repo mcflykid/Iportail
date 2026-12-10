@@ -48,7 +48,7 @@ export const TESTS_SECURITE = ['acces-messages-adresse', 'acces-origine-coffre',
   'securite', 'session-401-transitoire', 'sessions-actives', 'verrou-session', 'verrou-session-balayage', 'verrouillage-echecs',
   'vitrine-http'];
 // Contrat de module : manifestes, registre et catalogue, lancés avec toute modification d’une app.
-export const TESTS_CONTRAT = ['contrat-modules', 'modules-natifs', 'registre', 'catalogue-apps', 'outils-modules'];
+export const TESTS_CONTRAT = ['contrat-modules', 'modules-natifs', 'registre', 'catalogue-apps', 'outils-modules', 'navigateur-routes'];
 // Socle : premier mot du nom du test. Une modification du socle lance toujours tout.
 export const MOTS_SOCLE = new Set(`accessibilite accueil activation activite aide aidot alerte annonces appareils apps atelier
   avatars banc barre bibliotheque bilan bilans boutique budget brouillon cache camera cameras canaux cartes catalogue centre centres

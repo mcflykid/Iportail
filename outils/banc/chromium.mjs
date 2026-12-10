@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { ARGUMENTS_POLICE_CHROMIUM, policeRecetteActive, scriptPoliceRecette } from './police-recette.mjs';
+import { releverDiagnosticCDP } from './diagnostic-navigateur.mjs';
 
 export async function trouverChromium() {
   const maison = homedir();
@@ -69,6 +70,7 @@ export async function ouvrirChromium(executable, profil, origine) {
     const noter = (texte) => erreurs.add(String(texte).replace(/https?:\/\/[^\s)]+/g, (v) => v.startsWith(origine) ? v.slice(origine.length).split('?')[0] : '[adresse externe]').slice(0, 220));
     socket.addEventListener('message', ({ data }) => {
       const r = JSON.parse(data);
+      releverDiagnosticCDP(r.method, r.params);
       const a = attentes.get(r.id);
       if (a) {
         attentes.delete(r.id);
