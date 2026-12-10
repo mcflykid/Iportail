@@ -8,7 +8,7 @@
   "categorie": "Utilitaires",
   "description": "Horloges du monde, chronomètre et minuteur.",
   "widgets": [
-    "Horloge"
+    { "id": "horloge", "nom": "Horloge" }
   ],
   "sousTitre": "Villes du monde, chronomètre et minuteur",
   "donnees": [

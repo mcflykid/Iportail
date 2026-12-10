@@ -321,3 +321,26 @@ body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers
   --meteo-rayon-zoom: 60px;
   --meteo-rayon-alerte: 5px;
 }
+
+/* Cadrans du widget Horloge. */
+:root {
+  --horloge-cadran: rgba(255, 255, 255, .96);
+  --horloge-contour: rgba(0, 0, 0, .12);
+  --horloge-encre: #1c1c1e;
+  --horloge-minutes: rgba(60, 60, 67, .45);
+  --horloge-ville: #8e8e93;
+  --horloge-trotteuse: #ff9500;
+  --horloge-pivot: #fff;
+  --horloge-contour-nuit: rgba(255, 255, 255, .18);
+  --horloge-encre-nuit: #f2f2f7;
+  --horloge-minutes-nuit: rgba(235, 235, 245, .4);
+  --horloge-cadran-clair: #fafafc;
+  --horloge-contour-clair: #d9d9df;
+  --horloge-minutes-clair: #98989f;
+  --horloge-cadran-sombre: #202128;
+  --horloge-contour-sombre: #474950;
+  --horloge-minutes-sombre: #848690;
+  --horloge-surface-ville: rgb(127 127 140 / .12);
+  --horloge-filtre-cadran: drop-shadow(0 6px 14px rgba(0, 0, 0, .28));
+  --horloge-rayon-ville: 12px;
+}
