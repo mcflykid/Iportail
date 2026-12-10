@@ -10,6 +10,12 @@ const dateIso = (v) => typeof v === 'string' && Number.isFinite(Date.parse(v)) ?
 const idImage = (v) => typeof v === 'string' && ID_IMAGE.test(v) ? v : null;
 const etat = (v) => v === 'En ligne' ? 'en-ligne' : v === 'Hors ligne' ? 'hors-ligne' : 'inconnu';
 const PLATEFORMES = new Set(['PS5', 'PS4', 'PS3', 'PS Vita', 'PC']);
+const MESSAGES_JEUX = {
+  'Lecteur limité': 'L’accès PSNAWP affiche le profil et les trophées du compte. L’historique des jeux nécessite un accès OAuth PlayStation.',
+  Refusé: 'PlayStation a refusé l’accès à l’historique des jeux.',
+  Inaccessible: 'La liste des jeux n’a pas pu être lue.',
+  Vide: 'PlayStation n’a communiqué aucun jeu récent.',
+};
 const NOMS_METAUX = ['platine', 'or', 'argent', 'bronze'];
 const compteurs = (v) => v && typeof v === 'object' && NOMS_METAUX.every((c) => Number.isSafeInteger(v[c]) && v[c] >= 0)
   ? Object.fromEntries(NOMS_METAUX.map((c) => [c, v[c]])) : null;
@@ -24,6 +30,7 @@ function listeJeux(valeur) {
     return [{ titre, minutes: nombre(j.minutes), progression: nombre(j.progression) !== null && j.progression <= 100 ? j.progression : null,
       date: dateIso(j.date), imageId: idImage(j.imageId), ...facultatifs([
         ['cle', typeof j.cle === 'string' && /^NPWR\d{5}_\d{2}$/.test(j.cle) ? j.cle : null],
+        ['duCatalogue', j.duCatalogue === true ? true : null],
         ['plateforme', PLATEFORMES.has(j.plateforme) ? j.plateforme : null], ['obtenus', compteurs(j.obtenus)], ['definis', compteurs(j.definis)]]) }];
   });
 }
@@ -51,6 +58,7 @@ export function modelePlayStation(d) {
   const total = n('Total') ?? (connus.length === 4 ? connus.reduce((a, b) => a + b, 0) : null);
   const jeux = listeJeux(valeurs.get('Jeux récents'));
   const trophees = listeTrophees(valeurs.get('Réalisations récentes'));
+  const accesJeux = t('Accès jeux');
 
   // Le compte et la console sont deux sources : on signale un écart sans le résoudre à la place du serveur.
   const compte = { etat: etat(statutCompte), libelle: statutCompte ?? 'Non communiqué' };
@@ -79,6 +87,7 @@ export function modelePlayStation(d) {
     presenceReleveeLe: dateIso(t('Présence relevée')), profilReleveLe: dateIso(t('Profil relevé')),
     trophees: { ...compteur, total },
     jeux, tropheesRecents: trophees,
+    alerteJeux: Object.hasOwn(MESSAGES_JEUX, accesJeux) ? MESSAGES_JEUX[accesJeux] : null,
     // Les vues Jeux et Trophées n’existent que si des données les alimentent.
     vues: ['accueil', ...(jeux.length ? ['jeux'] : []),
       ...(total !== null || connus.length || n('Niveau') !== null || trophees.length ? ['trophees'] : [])],

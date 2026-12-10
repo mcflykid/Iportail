@@ -6,6 +6,7 @@ import { formaterDateRegionale } from './region.js';
 import { carte, lignes, ligne } from './vues-machine.js';
 
 const ID_IMAGE = /^[a-f0-9]{24}$/;
+const CATALOGUE_TROPHEES = 'Catalogue de trophées';
 export const nombres = new Intl.NumberFormat('fr-FR');
 export function quand(iso, format = { day: 'numeric', month: 'short' }) {
   return iso ? el('time', { datetime: iso, texte: formaterDateRegionale(iso, format, format) }) : null;
@@ -46,7 +47,8 @@ const ouvreur = (cle, classe, ouvrir, ...contenu) => el('button', { type: 'butto
 // Jeu en tuile : jaquette carrée, titre, progression, date et valeur courte (pour cent ou Gamerscore).
 export const tuile = (cle, j, ouvrir) => ouvreur(cle, 'cs-tuile', () => ouvrir(j), vignette(j.imageId, j.titre, 'cs-jaquette'),
   el('strong', { texte: j.titre }), barre(j.progression, j.titre),
-  el('span', { classe: 'cs-meta' }, el('small', {}, quand(j.date)), j.valeur ? el('small', { classe: 'cs-valeur', texte: j.valeur }) : null));
+  el('span', { classe: 'cs-meta' }, el('small', {}, j.duCatalogue ? 'Trophées' : quand(j.date)),
+    j.valeur ? el('small', { classe: 'cs-valeur', texte: j.valeur }) : null));
 
 // Trophée ou succès en ligne compacte : icône (16:9 pour Xbox), titre, date et valeur.
 export const fait = (cle, f, ouvrir, large) => ouvreur(cle, 'cs-fait', () => ouvrir(f),
@@ -55,17 +57,19 @@ export const fait = (cle, f, ouvrir, large) => ouvreur(cle, 'cs-fait', () => ouv
     f.court ? ' · ' : null, f.court ? el('b', { texte: f.court }) : null)));
 
 export function pageAccueil(m, c) {
-  const rang = m.enCours ? m.jeux.findIndex((j) => j.titre === m.enCours) : m.jeux.length ? 0 : -1;
+  const rang = m.enCours ? m.jeux.findIndex((j) => j.titre === m.enCours) : Math.max(0, m.jeux.findIndex((j) => !j.duCatalogue));
   const jeu = m.jeux[rang];
   const titre = m.enCours ?? jeu?.titre;
   const contenu = [vignette(m.enCours ? m.pochetteId ?? jeu?.imageId : jeu?.imageId, titre ?? c.nom, 'cs-fond'),
     el('span', { classe: 'cs-puce', 'data-ton': m.presence.ton }, m.presence.texte),
-    titre ? el('small', { texte: m.enCours ? 'En cours' : 'Dernier jeu' }) : null,
+    titre ? el('small', { texte: m.enCours ? 'En cours' : jeu?.duCatalogue ? CATALOGUE_TROPHEES : 'Dernier jeu' }) : null,
     el('strong', { texte: titre ?? 'Aucun jeu récent' }),
     jeu?.progression === null || jeu?.progression === undefined ? (jeu?.court ? el('small', { texte: jeu.court }) : null)
       : el('span', { classe: 'cs-ligne-prog' }, barre(jeu.progression, jeu.titre), el('small', { texte: jeu.legende ?? jeu.progression + ' %' }))];
   const affiche = jeu ? ouvreur('affiche', 'cs-affiche', () => c.ficheJeu(jeu), ...contenu) : el('div', { classe: 'cs-affiche' }, ...contenu);
   const autres = m.jeux.filter((_, i) => i !== rang).slice(0, 6);
+  const titreAutres = autres.every((j) => j.duCatalogue) ? CATALOGUE_TROPHEES
+    : autres.some((j) => j.duCatalogue) ? 'Jeux et trophées' : 'Joués récemment';
   const derniers = m.faits.slice(0, 6);   // ceux qui débordent sont retirés après le rendu (ajusterDerniers)
   const toutVoir = (onglet, texte) => el('button', { type: 'button', classe: 'cs-tout', 'data-cle': 'tout-' + onglet, texte, onclick: () => c.choisir(onglet) });
   return el('div', { classe: 'cs-duo cs-accueil' },
@@ -74,7 +78,7 @@ export function pageAccueil(m, c) {
         el('span', {}, el('h2', { texte: m.pseudo ?? 'Profil ' + c.nom }), m.abonnement ? el('small', { texte: m.abonnement }) : null), m.score),
       m.collection?.() ?? null, c.etat(), c.renouveler()),
     el('div', { classe: 'cs-droite' },
-      autres.length ? carte('cs-recents', null, el('header', {}, el('h2', { texte: 'Joués récemment' }), m.jeux.length > 1 ? toutVoir('jeux', 'Tout voir') : null),
+      autres.length ? carte('cs-recents', null, el('header', {}, el('h2', { texte: titreAutres }), m.jeux.length > 1 ? toutVoir('jeux', 'Tout voir') : null),
         el('div', { classe: 'cs-tuiles' }, autres.map((j, i) => tuile('a' + (i + (rang === 0 ? 1 : 0)), j, c.ficheJeu)))) : null,
       derniers.length ? carte('cs-derniers', null, el('header', {}, el('h2', { texte: c.motDerniers }), toutVoir('faits', 'Tout voir')),
         el('div', { classe: 'cs-faits' }, derniers.map((f, i) => fait('d' + i, f, c.ficheFait, m.faitsLarges)))) : null));

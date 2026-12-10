@@ -93,7 +93,7 @@ export function creerPlayStationPsnawp(env, executer = executerPython, inscrireA
       ['Statut', statut], ['Présence compte', statutCompte ?? 'Inconnue'],
       ['Disponibilité', libellePresence(LIBELLE_DISPONIBILITE, brut?.presence_availability) ?? 'Inconnue'],
       ['Plateforme', plateforme ?? 'Inconnue'], ['Statut console', statutConsole ?? 'Inconnu'],
-      ['Accès présence', accesPresence],
+      ['Accès présence', accesPresence], ['Accès jeux', 'Lecteur limité'],
       ...compteurs, ['Total', total], ['Dern. conn', texte(brut?.last_online)],
       ['En cours', titre], ['Pseudo', texte(brut?.online_id)],
       ['Avatar', urlAvatar ? inscrireAvatar('playstation', urlAvatar) : null]].filter(([, valeur]) => valeur !== null);

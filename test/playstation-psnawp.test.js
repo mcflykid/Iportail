@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { creerPlayStationPsnawp } from '../server/prive/sources/playstation-psnawp.js';
+import { modelePlayStation } from '../modules/playstation/portail/playstation-modele.js';
 
 const NPSSO = 'A'.repeat(64);
 const releve = { online_id: 'Profil simulé', avatars: [{ size: 'm', url: 'https://static-resource.np.community.playstation.net/avatar.png' },
@@ -115,4 +116,21 @@ test('la source privée active PSNAWP avec le NPSSO seul', async () => {
   assert.equal(carte.pseudo, 'Profil simulé');
   assert.deepEqual([lignes.Niveau, lignes.Progression, lignes.Statut, lignes.Platine], [120, 0, 'En jeu', 0]);
   assert.match(carte.imageId, /^[a-f0-9]{24}$/);
+  const modele = modelePlayStation(carte);
+  assert.deepEqual(modele.vues, ['accueil', 'trophees']);
+  assert.match(modele.alerteJeux, /historique.*accès OAuth/);
+});
+
+test('des identifiants OAuth incomplets ou invalides laissent le NPSSO valide activer PSNAWP', async () => {
+  for (const oauth of [{ PSN_CLIENT_ID: 'client-fictif' }, {
+    PSN_CLIENT_ID: 'client invalide', PSN_CLIENT_SECRET: 'secret-fictif',
+  }]) {
+    let appelsNatifs = 0;
+    const source = creerSourcesPrivees({ env: { ...oauth, PSN_NPSSO: NPSSO },
+      executerPlayStation: async () => releve, appelerHttp: async () => { appelsNatifs++; } });
+    const carte = await source.lire('service', 'playstation');
+    assert.equal(carte.demo, false);
+    assert.equal(carte.pseudo, 'Profil simulé');
+    assert.equal(appelsNatifs, 0);
+  }
 });

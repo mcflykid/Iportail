@@ -1,8 +1,37 @@
 // Jeux, trophées et succès des consoles sur des réponses d’API fictives (#877, #844).
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { creerCacheFiches, elementsConsole, nomComparable, rarete } from '../server/prive/sources/consoles-jeux.js';
+import { creerPlayStationNative } from '../server/prive/sources/playstation-native.js';
+import { modelePlayStation } from '../modules/playstation/portail/playstation-modele.js';
+import { lireProfil } from '../modules/xbox/portail/xbox-modele.js';
+import { pageAccueil } from '../web/public/app-console-vues.js';
+import { CADENCES } from '../web/public/cadences-sources.js';
+import { installerDom } from './dom-minimal.mjs';
+
+// Le modèle et les vues sont ceux de l’app. Seule l’ouverture de la fenêtre est remplacée.
+const facade = new URL('../web/public/', import.meta.url);
+const socle = 'data:text/javascript,' + encodeURIComponent(`
+  export { el } from '${new URL('dom.js', facade)}';
+  export { anneau, nombres, quand } from '${new URL('app-console-vues.js', facade)}';
+  export { carte } from '${new URL('vues-machine.js', facade)}';
+  export const ouvrirConsole = ({ lire }) => lire;
+`);
+const resolution = registerHooks({ resolve: (nom, contexte, suivant) =>
+  suivant(nom === '/app/socle.js' ? socle : nom, contexte) });
+const { ouvrirApp } = await import('../modules/playstation/portail/playstation.js');
+resolution.deregister();
+const lirePlayStation = ouvrirApp();
+
+function accueilPlayStation(carte, t) {
+  installerDom();
+  t.after(() => { delete globalThis.document; });
+  const vue = lirePlayStation(carte);
+  const accueil = pageAccueil(vue, { nom: 'PlayStation', etat: () => vue.alerte, renouveler: () => null });
+  return { vue, accueil };
+}
 
 const PSN = { PSN_CLIENT_ID: 'client-fictif', PSN_CLIENT_SECRET: 'secret-fictif', PSN_REFRESH_TOKEN: 'renouvellement-fictif' };
 const XBOX = { XBOX_CLIENT_ID: 'application-fictive', XBOX_REFRESH_TOKEN: 'renouvellement-fictif' };
@@ -28,7 +57,7 @@ function sony(journal) {
     if (url.pathname.endsWith('/trophySummary')) return json({ trophyLevel: 309, progress: 64, earnedTrophies: { platinum: 2, gold: 18, silver: 53, bronze: 232 } });
     if (url.pathname.endsWith('/basicPresences')) return json({ basicPresence: { onlineStatus: 'offline' } });
     if (url.pathname.endsWith('/titles')) {
-      return json({ titles: [{ name: 'Jeu fictif 1™', titleId: 'PPSA00001_00', playDuration: 'PT20H30M', lastPlayedDateTime: '2026-12-01T21:00:00Z', imageUrl: IMG_PS('jaquette-1') },
+      return json({ titles: [{ name: 'Jeu fictif 1™', titleId: 'CUSA00001_00', playDuration: 'PT20H30M', lastPlayedDateTime: '2026-12-01T21:00:00Z', imageUrl: IMG_PS('jaquette-1') },
         { name: 'Jeu sans trophée', titleId: 'PPSA00002_00', playDuration: 'PT1H', lastPlayedDateTime: '2026-11-30T12:00:00Z', imageUrl: IMG_PS('jaquette-2') }] });
     }
     if (url.pathname.includes('/titles/trophyTitles')) return json({ titles: [] });
@@ -48,6 +77,167 @@ function sony(journal) {
   };
 }
 
+test('PlayStation : un rapprochement par nom respecte la réponse par identifiant et la plateforme', async () => {
+  const platine = { ...titreTrophees(1), progress: 100, earnedTrophies: titreTrophees(0).earnedTrophies };
+  const appeler = sony([]);
+  for (const [titleId, identifiantPresent, platform] of [
+    ['PPSA00001_00', true],
+    ['CUSA00001_00', true],
+    ['PPSA00001_00', false],
+    ['AAAA00001_00', false, 'PS5'],
+  ]) {
+    const source = creerSourcesPrivees({ env: PSN, appelerHttp: async (url) => {
+      if (url.pathname.endsWith('/titles')) return Response.json({ titles: [
+        { name: platine.trophyTitleName, titleId, platform, lastPlayedDateTime: jour(30), playDuration: 'PT1H' },
+      ] });
+      if (url.searchParams.has('npTitleIds')) {
+        return Response.json({ titles: identifiantPresent ? [{ npTitleId: titleId, trophyTitles: [] }] : [] });
+      }
+      if (url.pathname.endsWith('/trophyTitles')) return Response.json({ trophyTitles: [platine] });
+      return appeler(url);
+    } });
+    const jeux = modelePlayStation(await source.lire('service', 'playstation')).jeux;
+    const joue = jeux.find((jeu) => jeu.minutes === 60);
+    assert.deepEqual([joue.progression, joue.obtenus, joue.cle], [null, undefined, undefined]);
+    assert.ok(jeux.some((jeu) => jeu.plateforme === 'PS4' && jeu.obtenus?.platine === 1 && jeu.cle === platine.npCommunicationId));
+  }
+});
+
+test('PlayStation : un refus de l’historique reste visible avec un catalogue de trophées', async (t) => {
+  const appeler = sony([]);
+  const source = creerSourcesPrivees({ env: PSN, journal: () => {}, appelerHttp: async (url) => {
+    if (url.pathname.endsWith('/titles')) return new Response(null, { status: 403 });
+    return appeler(url);
+  } });
+  const carte = await source.lire('service', 'playstation');
+  const { vue, accueil } = accueilPlayStation(carte, t);
+  assert.equal(valeurs(carte)['Accès jeux'], 'Refusé');
+  assert.match(accueil.textContent, /refusé l’accès à l’historique/);
+  assert.ok(accueil.tous('h2').some((titre) => titre.textContent === 'Catalogue de trophées'));
+  assert.doesNotMatch(accueil.textContent, /Joués récemment|Dernier jeu/);
+  const tuiles = accueil.tous('button').filter((noeud) => noeud.className === 'cs-tuile');
+  assert.ok(tuiles.length && tuiles.every((tuile) => tuile.textContent.includes('Trophées') && !tuile.tous('time').length));
+  assert.equal(vue.jeux[0].detail.find(([libelle]) => libelle === 'Trophées mis à jour')?.[1].getAttribute('datetime'),
+    titreTrophees(0).lastUpdatedDateTime);
+  assert.ok(vue.jeux.every((jeu) => jeu.duCatalogue));
+});
+
+test('PlayStation : les champs de trophées invalides par identifiant laissent les valeurs du catalogue', async () => {
+  const titre = { ...titreTrophees(0), progress: 100 };
+  const appeler = sony([]);
+  for (const [progress, earnedTrophies, definedTrophies, attendu] of [
+    [null, null, null, [100, 1, 80]],
+    [101, { platinum: -1 }, [], [100, 1, 80]],
+    [0, null, { ...titre.definedTrophies, bronze: 0 }, [0, 1, 0]],
+  ]) {
+    const source = creerSourcesPrivees({ env: PSN, appelerHttp: async (url) => {
+      if (url.pathname.endsWith('/titles')) return Response.json({ titles: [
+        { name: 'Circuit nocturne', titleId: 'PPSA00001_00', playDuration: 'PT1H' },
+      ] });
+      if (url.searchParams.has('npTitleIds')) return Response.json({ titles: [
+        { npTitleId: 'PPSA00001_00', trophyTitles: [{ npCommunicationId: titre.npCommunicationId, progress, earnedTrophies, definedTrophies }] },
+      ] });
+      if (url.pathname.endsWith('/trophyTitles')) return Response.json({ trophyTitles: [titre] });
+      return appeler(url);
+    } });
+    const [jeu] = modelePlayStation(await source.lire('service', 'playstation')).jeux;
+    assert.deepEqual([jeu.progression, jeu.obtenus?.platine, jeu.definis?.bronze], attendu);
+  }
+});
+
+test('PlayStation : l’historique vide ne masque pas la date de présence gardée après un 503', async (t) => {
+  const premierReleve = Date.parse(jour(20));
+  let maintenant = premierReleve;
+  const appeler = sony([]);
+  const lire = creerPlayStationNative(PSN, null, async (url) => {
+    if (url.pathname.endsWith('/basicPresences')) {
+      return maintenant === premierReleve ? Response.json({ basicPresence: { onlineStatus: 'online' } })
+        : new Response(null, { status: 503 });
+    }
+    if (url.pathname.endsWith('/titles')) return Response.json({ titles: [] });
+    if (url.pathname.endsWith('/trophyTitles')) return Response.json({ trophyTitles: [] });
+    return appeler(url);
+  }, () => maintenant);
+  await lire();
+  maintenant += CADENCES.presenceConsole;
+  const paires = await lire();
+  const date = new Date(premierReleve).toISOString();
+  assert.equal(new Map(paires).get('Présence relevée'), date);
+  const { vue, accueil } = accueilPlayStation({ valeurs: paires.map(([libelle, valeur]) => ({ libelle, valeur })) }, t);
+  assert.match(accueil.textContent, /Données en cache du/);
+  assert.match(accueil.textContent, /aucun jeu récent/);
+  assert.equal(accueil.tous('br').length, 1);
+  assert.equal(accueil.tous('time')[0]?.getAttribute('datetime'), date);
+  assert.equal(vue.avance.find(([libelle]) => libelle === 'Présence relevée')?.[1].getAttribute('datetime'), date);
+  assert.ok(vue.notes.some((note) => /aucun jeu récent/.test(note)));
+});
+
+test('PlayStation : liste vide, refusée ou invalide avec un profil et des trophées lisibles (#896)', async (t) => {
+  for (const [etat, reponse, message, trace] of [
+    ['Vide', () => Response.json({ titles: [] }), /aucun jeu/i, []],
+    ['Refusé', () => Response.json({ detail: ID + ' acces-fictif' }, { status: 403 }), /refusé/i, ['PlayStation : accès à la liste des jeux refusé']],
+    ['Inaccessible', () => Response.json({ detail: ID + ' acces-fictif' }), /pas pu être lue/i, ['PlayStation : lecture de la liste des jeux impossible']],
+  ]) {
+    await t.test(etat, async () => {
+      const journal = [], appels = [];
+      const appeler = sony(appels);
+      const source = creerSourcesPrivees({ env: PSN, journal: (ligne) => journal.push(ligne), appelerHttp: async (url, options) => {
+        if (url.pathname.endsWith('/titles')) { appels.push('jeux'); return reponse(); }
+        if (url.pathname.endsWith('/trophyTitles')) return Response.json({ trophyTitles: [] });
+        return appeler(url, options);
+      } });
+      const carte = await source.lire('service', 'playstation');
+      const modele = modelePlayStation(carte);
+      assert.equal(carte.etat, 'ok');
+      assert.deepEqual([modele.niveau, modele.trophees.platine], [309, 2]);
+      assert.deepEqual(modele.vues, ['accueil', 'trophees']);
+      assert.equal(valeurs(carte)['Accès jeux'], etat);
+      assert.match(modele.alerteJeux, message);
+      await source.lire('service', 'playstation');
+      assert.equal(appels.filter((appel) => appel === 'jeux').length, 1);
+      assert.deepEqual(journal, trace);
+    });
+  }
+});
+
+test('PlayStation : la progression par identifiant conserve les jaquettes et le détail du catalogue (#877)', async () => {
+  const appeler = sony([]);
+  const source = creerSourcesPrivees({ env: PSN, appelerHttp: async (url, options) => {
+    if (url.pathname.endsWith('/titles')) return Response.json({ titles: [
+      { name: 'Circuit nocturne', titleId: 'PPSA00001_00', lastPlayedDateTime: jour(30) },
+      { name: 'Jeu fictif 1™', titleId: 'CUSA00002_00', lastPlayedDateTime: jour(29) },
+    ] });
+    if (url.searchParams.has('npTitleIds')) return Response.json({ titles: [
+      { npTitleId: 'PPSA00001_00', trophyTitles: [{ npCommunicationId: 'NPWR10000_00', progress: 42 }] },
+    ] });
+    if (url.pathname.endsWith('/icone-0.png')) return new Response(PNG, { headers: { 'Content-Type': 'image/png' } });
+    return appeler(url, options);
+  } });
+  const modele = modelePlayStation(await source.lire('service', 'playstation'));
+  assert.deepEqual(modele.vues, ['accueil', 'jeux', 'trophees']);
+  assert.equal(modele.jeux.length, 48);
+  const [premier, second] = modele.jeux;
+  assert.deepEqual([premier.titre, premier.progression, premier.obtenus?.platine, premier.plateforme], ['Circuit nocturne', 42, 1, 'PS5']);
+  assert.equal((await source.imageAvatar(premier.imageId))?.type, 'image/png');
+  assert.deepEqual([second.titre, second.progression, second.cle], ['Jeu fictif 1™', 1, 'NPWR10001_00']);
+  assert.equal(modele.jeux.some((jeu) => jeu.titre === 'Jeu fictif 0' || jeu.titre === 'Jeu fictif 1'), false);
+  assert.ok(modele.tropheesRecents.length);
+  assert.ok((await source.lireJeuConsole('playstation', premier.cle)).elements.length);
+});
+
+test('PlayStation : le catalogue des trophées remplit les onglets quand l’historique est refusé (#877)', async () => {
+  const appeler = sony([]);
+  const journal = [];
+  const source = creerSourcesPrivees({ env: PSN, journal: (ligne) => journal.push(ligne), appelerHttp: async (url, options) =>
+    url.pathname.endsWith('/titles') ? new Response(null, { status: 403 }) : appeler(url, options) });
+  const modele = modelePlayStation(await source.lire('service', 'playstation'));
+  assert.deepEqual(modele.vues, ['accueil', 'jeux', 'trophees']);
+  assert.equal(modele.jeux.length, 48);
+  assert.ok(modele.jeux.every((jeu) => jeu.imageId && jeu.progression !== null));
+  assert.ok(modele.tropheesRecents.length);
+  assert.deepEqual(journal, ['PlayStation : accès à la liste des jeux refusé']);
+});
+
 test('PlayStation : liste des jeux paginée et bornée, reliée aux trophées, sans identifiant ni adresse', async () => {
   const journal = [];
   const source = creerSourcesPrivees({ env: PSN, appelerHttp: sony(journal) });
@@ -58,6 +248,7 @@ test('PlayStation : liste des jeux paginée et bornée, reliée aux trophées, s
   // Jeu joué relié à sa liste de trophées par son nom (marque ™ ignorée) : jaquette, temps et progression réunis.
   const [premier] = jeux;
   assert.deepEqual([premier.titre, premier.minutes, premier.progression, premier.cle, premier.plateforme], ['Jeu fictif 1™', 1230, 1, 'NPWR10001_00', 'PS4']);
+  assert.equal(premier.duCatalogue, undefined);
   assert.deepEqual(premier.obtenus, { platine: 0, or: 1, argent: 2, bronze: 1 });
   assert.deepEqual(premier.definis, { platine: 1, or: 4, argent: 10, bronze: 80 });
   assert.match(premier.imageId, /^[a-f0-9]{24}$/);
@@ -136,7 +327,8 @@ function xbox(journal) {
 test('Xbox : historique paginé et borné, fiche complète conservée jusqu’au navigateur (#844)', async () => {
   const journal = [];
   const source = creerSourcesPrivees({ env: XBOX, appelerHttp: xbox(journal) });
-  const v = valeurs(await source.lire('service', 'xbox'));
+  const carte = await source.lire('service', 'xbox');
+  const v = valeurs(carte);
   assert.equal(journal.filter((c) => c.startsWith('titlehub')).length, 2, 'deux pages au plus');
   const jeux = v['Jeux récents'];
   assert.equal(jeux.length, 48);
@@ -146,6 +338,10 @@ test('Xbox : historique paginé et borné, fiche complète conservée jusqu’au
   assert.equal((await source.imageAvatar(jeux[0].imageId)).type, 'image/png', 'vignette lue sur le CDN du Store, réduite');
   const [succes] = v['Réalisations récentes'];
   assert.deepEqual([succes.titre, succes.score, succes.jeu, succes.rarete], ['Premier rallye', 10, 'Jeu Xbox 0', 12.3]);
+  const profil = lireProfil(carte);
+  assert.equal(profil.jeux.length, 48);
+  assert.ok(profil.jeux.every((jeu) => /^[a-f0-9]{24}$/.test(jeu.imageId)));
+  assert.equal(profil.succes[0].imageId, succes.imageId);
   assert.doesNotMatch(JSON.stringify(v), new RegExp(ID + '|https?:|xsts-fictif|acces-fictif'));
 });
 

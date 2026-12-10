@@ -8,6 +8,7 @@ const MAX_TROPHEES_JEU = 150;
 // Identifiant de jeu envoyé au navigateur pour ouvrir sa fiche : identifiant de catalogue public, jamais une URL.
 export const CLE_JEU = /^(?:NPWR\d{5}_\d{2}|\d{1,10})$/;
 const PLATEFORMES = new Set(['PS5', 'PS4', 'PS3', 'PS Vita', 'PC', 'Xbox Series', 'Xbox One', 'Xbox 360', 'Mobile']);
+const PLATEFORMES_PS = { PS5: 'PS5', PS4: 'PS4', PS3: 'PS3', PSVITA: 'PS Vita', PSPC: 'PC' };
 const METAUX = { platinum: 'platine', gold: 'or', silver: 'argent', bronze: 'bronze' };
 const NOMS_METAUX = ['platine', 'or', 'argent', 'bronze'];
 
@@ -25,7 +26,7 @@ export function metaux(objet) {
 }
 export function plateformePlayStation(texte) {
   const premiere = typeof texte === 'string' ? texte.split(',')[0].trim() : '';
-  return { PS5: 'PS5', PS4: 'PS4', PS3: 'PS3', PSVITA: 'PS Vita', PSPC: 'PC' }[premiere] ?? null;
+  return Object.hasOwn(PLATEFORMES_PS, premiere) ? PLATEFORMES_PS[premiere] : null;
 }
 export function plateformeXbox(appareils) {
   const liste = listeConsole(appareils);
@@ -52,6 +53,7 @@ function elementConsole(element, texte, type) {
   if (type === 'jeu') {
     if (typeof element.cle === 'string' && CLE_JEU.test(element.cle)) sortie.cle = element.cle;
     if (PLATEFORMES.has(element.plateforme)) sortie.plateforme = element.plateforme;
+    if (element.duCatalogue === true) sortie.duCatalogue = true;
     for (const cle of ['obtenus', 'definis']) { const c = compteurs(element[cle]); if (c) sortie[cle] = c; }
   } else {
     if (NOMS_METAUX.includes(element.metal)) sortie.metal = element.metal;
