@@ -59,3 +59,22 @@ test('la destination est relue et seules les adresses valides sont proposées', 
     assert.deepEqual(servir(), [503, undefined]);
   }
 });
+
+test('le placement historique Freebox garde ses mesures et sa place quand le module est retiré', async t => {
+  for (const actif of [true, false]) {
+    const dossierDonnees = await mkdtemp(join(tmpdir(), 'widget-freebox-'));
+    const app = creerApplication({ modulesActifs: ['freebox'], dossierDonnees, env: actif ? {} : { MODULES_DESACTIVES: 'freebox' }, journal() {} });
+    t.after(async () => { await app.arreterModules(); await rm(dossierDonnees, { recursive: true, force: true }); });
+    const headers = { cookie: app.auth.nomCookie + '=' + app.auth.creerSession().jeton };
+    const reponse = await viaMemoire(app.admin, '/admin/api/disposition', { headers });
+    assert.equal(reponse.statut, 200);
+    const d = JSON.parse(reponse.corps);
+    assert.equal(d.modulesActifs.includes('freebox'), actif);
+    assert.equal(d.widgets['app-freebox'].type, 'prive-appareil');
+    assert.equal(d.widgets['app-freebox'].config.appareil, 'freebox');
+    const { script, feuille } = d.widgetsModules.freebox;
+    for (const chemin of [script, feuille]) {
+      assert.equal((await viaMemoire(app.admin, chemin, { headers })).statut, actif ? 200 : 404);
+    }
+  }
+});

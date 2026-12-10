@@ -15,7 +15,7 @@ import { serviceSansDocker, SERVICES_RICHES, SERVICES_DOCKER_SEUL, APPAREILS_MUL
 import { afficheMesuresService, afficheService, estMoyenArr, estPetitConteneur } from './services-cartes.js';
 import { widgetSupervisionServices } from './widgets-supervision-services.js';
 import { carteAppareilMultimedia } from './widgets-appareils.js';
-import { carteFreebox } from './widgets-freebox.js';
+import { formatMesure, nombreMetrique } from './mesures-widget.js';
 import { carteEnedis } from './widget-enedis.js';
 import { fermerLecteurCamera, lecteurCameraOuvert, ouvrirLecteurCamera } from './lecteur-camera.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
@@ -360,23 +360,6 @@ function conteneurs(w) {
   });
   return noeud;
 }
-const nombreMetrique = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1, useGrouping: 'always' });
-const unitesOctets = ['o', 'Ko', 'Mo', 'Go', 'To', 'Po'];
-function formatOctets(o, suffixe = '') {
-  let rang = 0; while (o >= 1000 && rang < unitesOctets.length - 1) { o /= 1000; rang++; }
-  return `${nombreMetrique.format(o)} ${unitesOctets[rang]}${suffixe}`;
-}
-
-function formatMesure(valeur, unite) {
-  if (valeur == null) return '–';
-  if (typeof valeur !== 'number') return valeur;
-  if (unite === 'kB/s') return valeur < 1000 ? nombreMetrique.format(valeur) + ' Ko/s' : formatOctets(valeur * 1000, '/s');
-  if (unite === 'o' || unite === 'o/s') return formatOctets(valeur, unite === 'o/s' ? '/s' : '');
-  if (unite === 'TiB') valeur /= 1024 ** 4;
-  if (unite === 'jours' && valeur === 1) unite = 'jour';
-  return nombreMetrique.format(valeur) + (unite ? ` ${unite}` : '');
-}
-
 // Courbes de supervision : aucune valeur n'est interpolée dans du HTML ou du CSS.
 const STATS = {
   'prive-stats-cpu': { suffixe: 'cpu', titre: 'CPU', unite: '%' },
@@ -1253,11 +1236,14 @@ const ETATS_APPAREILS = { ok: ['vert', 'En ligne'], 'hors-ligne': ['rouge', 'Hor
 function appareilWidget(w, it) {
   const id = w.config.appareil;
   if (!Object.hasOwn(APPAREILS, id)) return null;
+  if (id === 'freebox') {
+    if (!moduleDisponible(id)) return null;
+    if (!w.config.variante) return widgetDeclare(id)?.(w, it) ?? null;
+  }
   if (w.config.variante && ['freebox', 'synology'].includes(id)) {
     return carteVarianteServeur({ ...w, config: { machine: id, variante: w.config.variante } }, it, valeurEquipement);
   }
   if (id === 'synology') return equipementSynology(w, it);
-  if (id === 'freebox') return carteFreebox(w.label || APPAREILS[id], it, outilsServices());
   if (id === 'enedis') return carteEnedis(w.label || APPAREILS[id], it, { variante: w.config.variante });
   if (APPAREILS_MULTIMEDIAS.includes(id)) return carteAppareilMultimedia(w.label || APPAREILS[id], id, it,
     el('img', { classe: 'ctr-icone', src: '/assets/icons-v2/' + id + '.svg', alt: '', draggable: 'false' }),

@@ -362,6 +362,22 @@ body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers
   --notif-rayon-carte: 22px; --notif-rayon-pile: 20px; --notif-rayon-menu: 18px; --notif-rayon-action: 12px;
 }
 
+/* Mesures et débits de la Freebox. */
+:root {
+  --freebox-widget-trait-clair: #e9c9c7;
+  --freebox-widget-fond-clair: #fff6f3;
+  --freebox-widget-rouge-clair: #aa1428;
+  --freebox-widget-montant-clair: #6b376b;
+  --freebox-widget-fond-sombre: #2c191e;
+  --freebox-widget-bord-sombre: #69363f;
+  --freebox-widget-rouge-sombre: #ff8795;
+  --freebox-widget-trait-sombre: #663941;
+  --freebox-widget-montant-sombre: #e8abe0;
+  --freebox-widget-etat-actif: #26844c;
+  --freebox-widget-etat-transition: #b87916;
+  --freebox-widget-rayon: 10px;
+}
+
 :root {
   --sorties-serie: #0a84ff; --sorties-film: #b25000; --sorties-album: #248a3d; --sorties-rayon-trait: 2px;
 }

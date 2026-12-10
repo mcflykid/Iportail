@@ -3523,35 +3523,6 @@ body:has(#ecran) .fenetre-portail :is(.fi-entete, .cal-periode, .cal-outils, .ma
 
 
 /* Les trois appareils gardent leur palette, y compris dans les aperçus de galerie. */
-.carte.widget-freebox {
-  container-type: inline-size;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  color: #2b191b;
-  background: var(--freebox-fond);
-  border-color: #e9c9c7;
-  --freebox-fond: #fff6f3;
-  --verre-ton: var(--freebox-fond);
-  --opaque-carte: var(--freebox-fond);
-  --freebox-rouge: #aa1428;
-  --freebox-secondaire: #6e3d45;
-  --freebox-fond-section: #fffdfb;
-  --freebox-trait: #e9c9c7;
-  --freebox-montant: #6b376b;
-}
-body.sombre .carte.widget-freebox,
-body[data-icones="sombre"] :where(#pages) .carte.widget-freebox {
-  color: #fff6f3;
-  --freebox-fond: #2c191e;
-  border-color: #69363f;
-  --freebox-rouge: #ff8795;
-  --freebox-secondaire: #f3c5c9;
-  --freebox-fond-section: #3c222a;
-  --freebox-trait: #663941;
-  --freebox-montant: #e8abe0;
-}
 .widget-freebox > header, .appareil-multimedia[data-marque] > header {
   display: flex;
   align-items: center;
@@ -3565,74 +3536,6 @@ body[data-icones="sombre"] :where(#pages) .carte.widget-freebox {
   font-size: 15px;
   font-weight: 760;
   line-height: 1.1;
-}
-.widget-freebox :is(h3 span, small, b, li span), .widget-freebox .freebox-mesure span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.freebox-statut, .freebox-demo {
-  color: var(--freebox-secondaire);
-  font-size: 10px;
-  white-space: nowrap;
-}
-.freebox-statut::before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-inline-end: 4px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.freebox-statut[data-etat='actif']::before { background: #26844c; }
-.freebox-statut[data-etat='coupe']::before { background: var(--freebox-rouge); }
-.freebox-statut[data-etat='transition']::before { background: #b87916; }
-.widget-freebox[data-format='petit'] .freebox-statut { position: absolute; inset: auto auto 10px 12px; }
-.freebox-contenu { flex: 1; min-height: 0; display: grid; gap: 7px 10px; align-content: start; }
-.widget-freebox[data-format='petit'] .freebox-contenu { align-content: center; padding-bottom: 13px; }
-.freebox-debits, .freebox-infos { display: flex; gap: 4px 12px; align-items: baseline; flex-wrap: wrap; }
-.freebox-mesure { display: grid; gap: 2px; min-width: 0; }
-.freebox-mesure span, .freebox-legende { color: var(--freebox-secondaire); font-size: 10px; }
-.freebox-mesure b, .freebox-hotes b, .freebox-legende b { font-variant-numeric: tabular-nums; line-height: 1.1; }
-.freebox-debits b { color: var(--freebox-rouge); font-size: clamp(13px, 10cqi, 25px); letter-spacing: -.045em; }
-.widget-freebox[data-format='petit'] .freebox-debits { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.widget-freebox[data-format='moyen'] .freebox-contenu { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); align-items: center; }
-.widget-freebox[data-format='moyen'] .freebox-debits b { font-size: clamp(15px, 6cqi, 25px); }
-.widget-freebox[data-format='moyen'] .freebox-infos { grid-column: 1 / -1; border-top: 1px solid var(--freebox-trait); padding-top: 5px; }
-.freebox-infos .freebox-mesure b { font-size: 12px; }
-.freebox-courbe { min-width: 0; }
-.widget-freebox h4 { margin: 0 0 3px; color: var(--freebox-secondaire); font-size: 11px; }
-.freebox-courbe svg { display: block; width: 100%; height: 25px; }
-.freebox-courbe line { stroke: var(--freebox-trait); stroke-width: .6; }
-.freebox-courbe :is(path, circle) { stroke: currentColor; stroke-width: 1.3; }
-.freebox-courbe circle { fill: currentColor; }
-.freebox-descendant { color: var(--freebox-rouge); }
-.freebox-montant { color: var(--freebox-montant); }
-.freebox-courbe path.freebox-montant { stroke-dasharray: 3 2; }
-.freebox-legende, .freebox-hotes ul { margin: 0; padding: 0; list-style: none; }
-.freebox-legende { display: flex; flex-wrap: wrap; gap: 2px 8px; }
-.freebox-legende li { display: flex; gap: 4px; align-items: baseline; min-width: 0; }
-.widget-freebox[data-format='moyen'] .freebox-legende span { position: absolute; clip-path: inset(50%); }
-.widget-freebox[data-format='grand'] .freebox-contenu { grid-template-rows: auto auto auto minmax(0, 1fr); }
-.widget-freebox[data-format='grand'] .freebox-courbe svg { height: clamp(35px, 15cqi, 76px); }
-.widget-freebox[data-format='grand'] .freebox-courbe { padding: 6px 8px; border-radius: 10px; background: var(--freebox-fond-section); }
-.freebox-hotes { display: flex; flex-direction: column; min-height: 0; }
-.freebox-hotes ul { min-height: 0; overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; }
-.freebox-hotes ul:focus-visible { outline: 1px solid var(--freebox-rouge); outline-offset: -1px; }
-.freebox-hotes li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-top: 1px solid var(--freebox-trait); font-size: 11px; }
-.freebox-hotes li span { margin-inline-end: auto; }
-
-@container (max-width: 280px) {
-  .widget-freebox[data-format='moyen'] .freebox-contenu { row-gap: 4px; }
-  .widget-freebox[data-format='moyen'] .freebox-debits {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
-  }
-  .widget-freebox[data-format='moyen'] .freebox-debits b { font-size: 13px; }
-  .widget-freebox[data-format='moyen'] .freebox-courbe svg { height: 22px; }
 }
 
 body .appareil-multimedia[data-marque] {
@@ -4390,8 +4293,6 @@ body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] 
 /* Disques en 2×2 : « 7 / 10 en bon état » passait sur quatre lignes. */
 .disques-petit .baies { grid-template-columns: minmax(0, 1fr); }
 .disques-petit .baies :is(strong, span) { white-space: nowrap; }
-/* Widget Freebox : titre à 12 px comme tous les widgets (il était à 15 px). */
-.widget-freebox > header h3 { font-size: 12px; font-weight: 650; }
 /* Supervision des services : le titre est un bouton de 20 px de haut ; la zone tactile est élargie sans changer l'apparence. */
 .suivi-services-widget h3 button { position: relative; }
 .suivi-services-widget h3 button::after { content: ''; position: absolute; inset: -12px 0; }
@@ -4671,12 +4572,6 @@ body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle) { min-width: 30px
 .media[data-format="petit"] > header .nav + .nav { left: auto; right: 6px; margin: 0; }
 .media[data-format="petit"] > header .nav:disabled { opacity: .0; pointer-events: none; }   /* pas de flèche « précédent » sur la première page */
 
-/* Freebox en moyen : la rangée « Appareils / Wi-Fi / Depuis » ne touche plus le bord de la carte (signalé le 25 novembre 2026) ;
-   le contenu garde une marge basse et le titre du bloc de courbe est resserré pour rendre la hauteur. */
-.carte.widget-freebox[data-format='moyen'] { padding-bottom: 20px; }
-.widget-freebox[data-format='moyen'] .freebox-contenu { row-gap: 5px; }
-.widget-freebox[data-format='moyen'] .freebox-courbe svg { height: 24px; }
-.widget-freebox[data-format='moyen'] h4 { margin-bottom: 1px; }
 
 /* Consoles (Xbox, PlayStation) : plus de fond derrière les compteurs « Amis / Abonnés / Abonnements » (demande du propriétaire,
    25 novembre 2026), comme pour les autres tuiles de mesure. */

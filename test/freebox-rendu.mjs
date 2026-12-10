@@ -21,9 +21,14 @@ try {
 <link rel="stylesheet" href="${url('web/admin/atelier.css')}">
 <body><output id="resultat"></output>
 <script>window.addEventListener("error", (e) => document.querySelector("#resultat").textContent = String(e.message || e.target.src), true)</script>
+<script type="importmap">${JSON.stringify({ imports: { "/app/": url("web/public/") } })}</script>
 <script type="module" src="./recette.js"></script>`);
   await writeFile(join(dossier, 'recette.js'), `
 import { fabriquerWidget } from ${JSON.stringify(url('web/public/widgets.js'))};
+import { definirModules, definirWidgetsModules } from ${JSON.stringify(url('web/public/modules-apps.js'))};
+definirModules(['freebox']);
+definirWidgetsModules({ freebox: { module: 'freebox', script: ${JSON.stringify(url('modules/freebox/portail/widgets/freebox.js'))},
+  feuille: ${JSON.stringify(url('modules/freebox/portail/widgets/freebox.css'))} } });
 const fiche = ${JSON.stringify({ ...fiche, icone: url('assets/icons/freebox.svg') })};
 const exemple = fiche.apercuRiche;
 window.fetch = async (chemin) => {

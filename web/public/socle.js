@@ -26,4 +26,5 @@ export * from '/app/verrou-prive.js';
 // Deux fichiers exportent « etat » : celui des gabarits garde son nom, celui de la session devient etatSession.
 export { etat } from '/app/visualisation.js';
 export { etat as etatSession } from '/app/connexion.js';
+export { formatMesure, valeurEquipement } from '/app/mesures-widget.js';
 export { vivant } from '/app/widgets-sources.js';

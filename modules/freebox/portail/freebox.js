@@ -1,6 +1,6 @@
 import { vueDhcp } from './dhcp.js';
 import { vueRedirections } from './redirections.js';
-import { equiperFenetre, restaurerFenetre, actionBarre, equiperBarreApp, iconeBarre, el, svg, jsonGet } from '/app/socle.js';
+import { chargerFeuilleModule, equiperFenetre, restaurerFenetre, actionBarre, equiperBarreApp, iconeBarre, el, svg, jsonGet } from '/app/socle.js';
 import { creerVueSwitch } from './switch.js';
 import { creerRubriqueReseau } from './reseau.js';
 import { debit, etatSource, joignabilite } from './freebox-resume.js';
@@ -120,8 +120,7 @@ export async function ouvrirFreebox({ autorise = () => document.body.classList.c
     if (destination(rubrique)) ouverte?.dispatchEvent(new CustomEvent('freebox-rubrique', { detail: rubrique }));
     return ouverte;
   }
-  if (!document.querySelector('link[href="/app/modules/freebox/freebox.css"]'))
-    document.head.append(el('link', { rel: 'stylesheet', href: '/app/modules/freebox/freebox.css' }));
+  void chargerFeuilleModule('freebox').catch(() => {});
 
   const dialogue = el('dialog', { classe: 'freebox-fenetre', 'aria-label': 'Freebox', closedby: 'any' });
   // Le pictogramme de la box fait partie du titre (masqué aux lecteurs d’écran) : l’ensemble reste centré.

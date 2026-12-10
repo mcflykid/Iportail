@@ -12,7 +12,7 @@
     "Autorisation de l’app sur la Freebox"
   ],
   "widgets": [
-    "Freebox (débit, appareils)"
+    { "id": "freebox", "nom": "Freebox (débit, appareils)" }
   ],
   "sousTitre": "Débits, fibre et appareils de votre réseau",
   "donnees": [

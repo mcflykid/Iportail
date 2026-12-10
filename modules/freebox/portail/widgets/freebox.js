@@ -1,5 +1,4 @@
-import { surveillerSource } from './rafraichissement.js';
-import { el, svg, iconeMono } from './dom.js';
+import { el, formatMesure as formater, iconeMono, lireSource, surveillerSource, svg } from '/app/socle.js';
 
 const NOMS_DEBITS = ['Descendant', 'Montant'];
 const SERIES = NOMS_DEBITS.map((nom) => ({ nom, unite: 'o/s' }));
@@ -70,15 +69,18 @@ function courbe(historique, grand, formater) {
       el('li', marque, el('span', { texte: nom }), el('b', { texte: valeur })))));
 }
 
-export function carteFreebox(titre, format, { lire, formater }, exemple) {
+export function monter(carte, w, format) {
+  const titre = w.label || 'Freebox';
   const petit = format.w < 4, grand = format.h >= 4;
   const etat = el('span', { classe: 'freebox-statut', role: 'status', texte: 'Chargement…' });
   const badge = el('small', { classe: 'freebox-demo', texte: 'Démo', hidden: true });
   const corps = el('div', { classe: 'freebox-contenu' });
   const marque = iconeMono('freebox');   // silhouette de la Freebox Delta (plus le « F » rouge), même famille que les autres icônes d'en-tête
-  const carte = el('article', { classe: 'carte verre-reflet widget-freebox', 'data-format': petit ? 'petit' : grand ? 'grand' : 'moyen' },
-    el('header', {}, el('h3', {}, marque, el('span', { texte: titre, title: titre })), badge, petit ? null : etat),
-    corps, petit ? etat : null);
+  carte.classList.add('widget-freebox');
+  carte.dataset.format = petit ? 'petit' : grand ? 'grand' : 'moyen';
+  carte.append(el('header', {}, el('h3', {}, marque, el('span', { texte: titre, title: titre })), badge, petit ? null : etat),
+    corps);
+  if (petit) carte.append(etat);
 
   function afficher(d, historique) {
     const m = new Map(d.valeurs.map((mesure) => [mesure.libelle, mesure]));
@@ -117,8 +119,8 @@ export function carteFreebox(titre, format, { lire, formater }, exemple) {
     }
   }
 
-  if (exemple || format.apercu) {
-    const d = exemple ?? exempleGalerie();
+  if (format.apercu) {
+    const d = exempleGalerie();
     afficher(d, d.historique);
   } else {
     const maj = async (lirePrincipale) => {
@@ -127,7 +129,7 @@ export function carteFreebox(titre, format, { lire, formater }, exemple) {
         const natif = d.valeurs.find(({ libelle }) => libelle === 'Historique des débits')?.valeur;
         let historique = Array.isArray(natif) ? { series: SERIES, points: natif } : d.historique;
         if (!petit && !historique && !d.demo && grand) {
-          const releves = await lire('/admin/api/prive/supervision/freebox?fenetre=24h').catch(() => null);
+          const releves = await lireSource('/admin/api/prive/supervision/freebox?fenetre=24h').catch(() => null);
           if (!releves?.demo) historique = releves;
         }
         afficher(d, historique);
@@ -135,5 +137,4 @@ export function carteFreebox(titre, format, { lire, formater }, exemple) {
     };
     surveillerSource(carte, '/admin/api/prive/service/freebox', maj);
   }
-  return carte;
 }

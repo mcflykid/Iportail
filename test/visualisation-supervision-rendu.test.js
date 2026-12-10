@@ -84,6 +84,8 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
       await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
       await evaluer(`(async () => {
         const { fabriquerWidget } = await import('/app/widgets.js');
+        const registre = performance.getEntriesByType('resource').find((e) => new URL(e.name).pathname === '/app/modules-apps.js');
+        (await import(registre.name)).definirModules(['freebox']);
         const grille = document.querySelector('#grille'); grille.replaceChildren();
         for (const [id, w, l, h] of ${JSON.stringify(WIDGETS)}) {
           const n = fabriquerWidget({ label: id, ...w }, { w: l, h, rafraichir: false });
