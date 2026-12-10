@@ -3,7 +3,7 @@
 export const COMPTE_PORTAIL = 1000;
 export const COMPTE_PROXY = 1001;
 // Groupe du dossier /iportail-moteur (root:1001, 0750 dans l’image) : seul le proxy peut le traverser.
-export const GROUPE_MOTEUR = 1001;
+const GROUPE_MOTEUR = 1001;
 // Groupe de la socket filtrée : partagé par le proxy (groupe principal) et le portail.
 export const GROUPE_LECTURE = 1002;
 export const SOCKET_MOTEUR = '/iportail-moteur/docker.sock';

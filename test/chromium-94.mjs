@@ -2,13 +2,14 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as pause } from 'node:timers/promises';
+import { diagnosticsNavigateurActifs, releverDiagnosticCDP } from '../outils/banc/diagnostic-navigateur.mjs';
 
 // Le mode processus unique bloque Emulation.setDeviceMetricsOverride dès que Runtime est actif (Chromium 1255 :
 // 10 échecs sur 10, aucun sans). Il reste disponible pour un bac à sable qui interdit les processus enfants.
-const processusUnique = () => process.env.CHROMIUM_PROCESSUS_UNIQUE === '1' ? ['--single-process'] : [];
+const processusUnique = () => process.env.CHROMIUM_PROCESSUS_UNIQUE === '1';
 
 export function argumentsLancement(profil) {
-  return ['--headless', '--no-sandbox', ...processusUnique(), '--disable-breakpad', '--disable-crash-reporter',
+  return ['--headless', '--no-sandbox', ...(processusUnique() ? ['--single-process'] : []), '--disable-breakpad', '--disable-crash-reporter',
     '--disable-gpu', '--disable-gpu-compositing', '--allow-file-access-from-files', '--disable-background-networking',
     '--user-data-dir=' + profil, '--remote-debugging-pipe', '--window-size=1400,800', 'about:blank'];
 }
@@ -24,6 +25,7 @@ export async function avecChromium(executable, profil, recette, delai = 4000) {
     texte = lignes.pop();
     for (const ligne of lignes) {
       const { id, result, error, method, params } = JSON.parse(ligne);
+      releverDiagnosticCDP(method, params);
       if (method) evenements.get(method)?.(params);
       const commande = commandes.get(id);
       if (!commande) continue;
@@ -52,6 +54,10 @@ export async function avecChromium(executable, profil, recette, delai = 4000) {
     const { sessionId } = await appeler('Target.attachToTarget',
       { targetId: targetInfos.find(({ type }) => type === 'page').targetId, flatten: true });
     const envoyer = (method, params) => appeler(method, params, sessionId);
+    if (diagnosticsNavigateurActifs()) {
+      await envoyer('Log.enable');
+      if (!processusUnique()) await envoyer('Runtime.enable');
+    }
     return await recette(envoyer, (method, traiter) => evenements.set(method, traiter));
   } finally {
     chrome.kill('SIGTERM');

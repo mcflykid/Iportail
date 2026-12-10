@@ -8,7 +8,7 @@ const ETATS = { 'en-ligne': 'En ligne', 'hors-ligne': 'Hors ligne', decouvert: '
 const TYPES = {
   appletv: 'Apple TV', iphone: 'iPhone', ipad: 'iPad', montre: 'Montre', mac: 'Mac', console: 'Console',
   imprimante: 'Imprimante', nas: 'NAS', lampe: 'Lampe', camera: 'Caméra', domotique: 'Domotique', tv: 'Téléviseur',
-  switch: 'Switch', routeur: 'Routeur', ordinateur: 'Ordinateur', appareil: 'Autre appareil',
+  switch: 'Commutateur', routeur: 'Routeur', ordinateur: 'Ordinateur', appareil: 'Autre appareil',
 };
 const COLONNES = [['ethernet', 'Ethernet Freebox', 'M9 3h6v5H9zM12 8v5M5 16v-3h14v3M2 16h6v5H2zM16 16h6v5h-6z'],
   ['netgear', 'Ethernet · Commutateur', 'M3 8h18v8H3zM7 12h.01M11 12h.01M15 12h.01'],
@@ -107,7 +107,7 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
       Number.isInteger(a.portSwitch) ? 'Port Netgear ' + a.portSwitch : null].filter(Boolean).join(' · ');
     const champs = [
       ['État', ETATS[a.etat]], ['Type', TYPES[a.type]], ['Adresse IP', a.ip], ['Adresse MAC', a.mac],
-      ['Constructeur', a.constructeur], ['Interface', interfaceTexte],
+      ['Constructeur', a.constructeur], ...(a.modele ? [['Modèle', a.modele]] : []), ['Interface', interfaceTexte],
       ['Signal Wi-Fi', Number.isFinite(a.signal) ? a.signal + ' dBm' : null],
       ['Vitesse du lien', Number.isFinite(a.vitesse) ? a.vitesse + ' Mbit/s' : null],
       ['Débit descendant', debit(a.descendant)], ['Débit montant', debit(a.montant)],
@@ -157,14 +157,17 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
 
   function noeudCarte(n, parId) {
     const appareil = parId.get(n.appareil ?? n.id);
+    const nom = n.nom ?? appareil?.nom;
+    const modele = n.modele ?? appareil?.modele;
+    const titre = modele && !nom?.toLowerCase().includes(modele.toLowerCase()) ? nom + ' · ' + modele : nom;
     const enfants = (n.enfants ?? []).filter(e => n.portsDisponibles !== false || e.type !== 'port' || e.enfants?.length);
     const sousArbre = enfants.length ? liensCarte(enfants, parId) : null;
     let corps;
     if (appareil) {
       corps = el('button', { classe: 'fbr-appareil fbr-noeud' + (n.type === 'switch' ? ' fbr-switch' : ''), type: 'button',
         'data-appareil-reseau': appareil.id, 'data-type': n.type, onclick: () => ouvrirFiche(appareil.id) },
-      el('span', { classe: 'fbr-identite' }, el('strong', { texte: n.nom ?? appareil.nom }),
-        el('small', { texte: [n.type === 'switch' ? 'Switch' : null, n.portsDisponibles === false ? 'Ports non relevés' : null, n.ip ?? appareil.ip,
+      el('span', { classe: 'fbr-identite' }, el('strong', { texte: titre }),
+        el('small', { texte: [n.ip ?? appareil.ip,
           mesureLien(n)].filter(Boolean).join(' · ') || TYPES[n.type] || 'Appareil' })),
       pastille(appareil), appareil.nouveau ? el('span', { classe: 'fbr-nouveau', texte: 'Nouveau' }) : null);
     } else if (n.type === 'port') {
@@ -173,7 +176,7 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
         el('strong', { texte: n.nom }), el('small', { texte: libre ? 'Libre' : Number.isFinite(n.vitesse) ? n.vitesse + ' Mbit/s' : 'Actif' }));
     } else {
       corps = el('span', { classe: n.type === 'agregation' ? 'fbr-port fbr-agregation' : 'fbr-groupe' },
-        el('strong', { texte: n.nom }), n.portsDisponibles === false ? el('small', { texte: 'Ports non relevés' }) : null);
+        el('strong', { texte: titre }));
     }
     return el('li', { 'data-noeud': n.type }, corps, sousArbre);
   }
@@ -223,7 +226,7 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
       const actifs = Boolean(filtre) || vue.etat !== 'tout' || vue.type !== 'tout';
       const retenus = d.appareils.filter((a) => (!a.infrastructure || actifs) && (vue.etat === 'ignores' ? a.ignore : !a.ignore)
         && (['tout', 'ignores'].includes(vue.etat) || (vue.etat === 'nouveaux' ? a.nouveau : a.etat === vue.etat))
-        && (vue.type === 'tout' || a.type === vue.type) && correspond(filtre, a.nom, a.ip, a.constructeur));
+        && (vue.type === 'tout' || a.type === vue.type) && correspond(filtre, a.nom, a.ip, a.constructeur, a.modele));
       const enLigne = retenus.filter((a) => !a.infrastructure && a.etat === 'en-ligne');
       const tuileBox = boxDev ? el('button', { classe: 'fbr-box', type: 'button', 'data-appareil-reseau': boxDev.id, 'aria-label': 'Fiche ' + boxDev.nom, onclick: () => ouvrirFiche(boxDev.id) },
         pastille(boxDev), el('span', { classe: 'fbr-identite' }, el('strong', { texte: boxDev.nom }), el('small', { texte: boxDev.ip || 'Freebox' }))) : null;
@@ -249,7 +252,7 @@ export function creerRubriqueReseau({ surFiche = () => {} } = {}) {
       annonce.textContent = nombreAppareils(retenus.length);
     }
     const champ = el('input', { type: 'search', classe: 'fbr-recherche', 'aria-label': 'Rechercher un appareil',
-      placeholder: 'Nom, IP ou constructeur', value: vue.recherche, oninput(e) { vue.recherche = e.target.value; presenter(); } });
+      placeholder: 'Nom, IP, constructeur ou modèle', value: vue.recherche, oninput(e) { vue.recherche = e.target.value; presenter(); } });
     const actualiser = bouton('Actualiser', async () => {
       actualiser.disabled = true;
       await charger();

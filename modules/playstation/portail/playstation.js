@@ -31,6 +31,7 @@ function collection(m) {
 function lire(donnees) {
   const m = modelePlayStation(donnees);
   const releve = m.presenceReleveeLe ?? m.profilReleveLe;
+  const cache = releve ? el('span', {}, 'Données en cache du ', quand(releve, date)) : null;
   const ton = m.statut === 'En jeu' ? 'jeu' : m.compte.etat === 'en-ligne' ? 'ligne' : 'hors';
   return {
     pseudo: m.pseudo, imageId: m.imageId, pochetteId: m.pochetteId, enCours: m.jeuActuel,
@@ -45,7 +46,7 @@ function lire(donnees) {
           ...(j.obtenus?.platine ? [['Platine', 'Obtenu']] : []),
           ...(dureeJeu(j.minutes) ? [['Temps de jeu', dureeJeu(j.minutes)]] : []),
           ...(j.plateforme ? [['Plateforme', j.plateforme]] : []),
-          ...(j.date ? [['Dernière partie', quand(j.date, date)]] : [])] };
+          ...(j.date ? [[j.duCatalogue ? 'Trophées mis à jour' : 'Dernière partie', quand(j.date, date)]] : [])] };
     }),
     faits: m.tropheesRecents.map((f) => ({ ...f, detail: [...(f.jeu ? [['Jeu', f.jeu]] : []),
       ...(f.metal ? [['Trophée', LIBELLES_METAUX[f.metal]]] : []), ...(f.date ? [['Obtenu le', quand(f.date, date)]] : []),
@@ -57,10 +58,12 @@ function lire(donnees) {
     renouveler: m.compte.etat === 'inconnu',
     // Compte et console restent deux états distincts (#35) : l’un ne remplace jamais l’autre.
     avance: [['Compte', m.compte.libelle], ['Console', m.console.libelle], ['Plateforme', m.console.plateforme],
-      ['Progression du niveau', m.progression === null ? null : m.progression + ' %'], ['Dernière connexion', quand(m.derniereConnexion, date)]],
-    notes: [m.ecart, m.alerte, m.partiel.length ? 'Données partielles : ' + m.partiel.join(', ') + ' non communiqué(s).' : null].filter(Boolean),
-    alerte: releve ? el('span', {}, 'Données en cache du ', quand(releve, date))
-      : m.alerte ?? (m.ecart ? 'Compte et console ne concordent pas.' : m.partiel.length ? 'Données partielles.' : null),
+      ['Progression du niveau', m.progression === null ? null : m.progression + ' %'], ['Dernière connexion', quand(m.derniereConnexion, date)],
+      ...(m.presenceReleveeLe ? [['Présence relevée', quand(m.presenceReleveeLe, date)]] : []),
+      ...(m.profilReleveLe ? [['Profil relevé', quand(m.profilReleveLe, date)]] : [])],
+    notes: [m.ecart, m.alerte, m.alerteJeux, m.partiel.length ? 'Données partielles : ' + m.partiel.join(', ') + ' non communiqué(s).' : null].filter(Boolean),
+    alerte: cache && m.alerteJeux ? el('span', {}, cache, el('br'), m.alerteJeux)
+      : cache ?? m.alerteJeux ?? m.alerte ?? (m.ecart ? 'Compte et console ne concordent pas.' : m.partiel.length ? 'Données partielles.' : null),
   };
 }
 

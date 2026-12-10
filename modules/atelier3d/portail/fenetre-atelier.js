@@ -1,7 +1,7 @@
 import { equiperFenetre } from '/app/socle.js';
 
 export function ouvrirFenetreAtelier({ sessionAtelier, source, autorise, dialogue, boutonsActualiser,
-  retourSuivi, barre, statut, zoneAce, apercuFile, alerteMachine, alertesThermiques, retour, email, password,
+  retourSuivi, barre, retour, email, password,
   enregistrer, reconnecter, dissocier, saisieDissociation, confirmerDissociation, confirmationCompte,
   formulaire, camera, consignes, confirmation, boiteNotifications, vueNotifications, historique,
   dialogueFiche, apercuFichier, gestionFichiers, fichiersImprimante, sourceFichiers, envoiFichier, fichiers,
@@ -79,16 +79,8 @@ export function ouvrirFenetreAtelier({ sessionAtelier, source, autorise, dialogu
     },
   });
   const minuterie = setInterval(() => { if (!document.hidden) void charger(); }, 20_000);
-  const ajusterFile = () => apercuFile.ajuster();
-  addEventListener('resize', ajusterFile);
-  // Une alerte qui apparaît ou une police plus haute réduit la place sans redimensionner la fenêtre.
-  const observateurFile = new ResizeObserver(ajusterFile);
-  for (const n of [statut, alerteMachine, alertesThermiques.element, zoneAce]) observateurFile.observe(n);
   dialogue.addEventListener('close', () => {
     sessionAtelier.ferme = true;
-    apercuFile.oublier();
-    removeEventListener('resize', ajusterFile);
-    observateurFile.disconnect();
     camera.detruire();
     confirmation.remove();
     confirmationCompte.remove();

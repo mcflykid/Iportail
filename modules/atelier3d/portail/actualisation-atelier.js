@@ -5,7 +5,7 @@ import { horodatage } from './cartes-suivi.js';
 
 export function creerActualisationAtelier({ sessionAtelier, autorise, parc, boutonsActualiser, boutonParc,
   retourSuivi, pastilleDemo, statut, infosBandeau, zoneChronologie, colonneMachine, zoneAce, zoneStatistiques,
-  apercuFile, alertesThermiques, statutCompte, email, password, enregistrer, reconnecter, dissocier,
+  alertesThermiques, statutCompte, email, password, enregistrer, reconnecter, dissocier,
   boutonCertificatsSuivi, retourCertificatsSuivi, suiviCertificats, camera, media, retourSechage,
   zoneThermique, grille, suivi, confirmation, liste, boiteNotifications, apercuFichier, gestionFichiers,
   fichiersImprimante, envoiFichier, etapesConnexion, choisir, actualisation, dateLecture, numeroVersion,
@@ -149,8 +149,6 @@ export function creerActualisationAtelier({ sessionAtelier, autorise, parc, bout
         !['disponible', 'detail_indisponible'].includes(resultat.etat),
         resultat.chronologie_impression, resultat.apercu_impression, resultat.alertes_thermiques);
       actualiserCommandes(resultat);
-      apercuFile.retablir();
-      if (!suivi.hidden) void apercuFile.actualiser(resultat.imprimante);
       afficherReglages(resultat);
       parc.afficher(resultat);
       if (selectionChangee) {
@@ -168,7 +166,6 @@ export function creerActualisationAtelier({ sessionAtelier, autorise, parc, bout
     } catch {
       if (controle.signal.aborted || !sessionAtelier.visible || !autorise()) return;
       messageCloud(ETATS.lecteur_indisponible);
-      apercuFile.vider();
       const archiver = mesures => Object.fromEntries(Object.entries(mesures).map(([nom, mesure]) =>
         [nom, { ...mesure, fraicheur: 'archive' }]));
       if (sessionAtelier.dernier) {

@@ -15,8 +15,6 @@ import { imposerZoom, pilotesRendu } from './pilotes-moteurs.mjs';
 
 const pilotes = await pilotesRendu();
 const BASE = '/admin/api/prive/atelier3d/';
-const FILE = ['Boîte à vis.gcode', 'Clip de câble ×8.gcode', 'Pied de lampe.gcode', 'Crochet mural ×4.gcode']
-  .map((nom, i) => ({ reference: String(i + 1).repeat(32), nom }));
 // Horloge figée (fuseau Europe/Paris) : les heures affichées, et donc la mise en page, ne dépendent plus du
 // moment du test. Le cas « nuit » place la fin d'impression le lendemain (texte plus long).
 const JOUR = Date.parse('2026-11-30T11:00:00+01:00');
@@ -50,7 +48,6 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
     if (chemin === 'etat') return panne ? json(503, {}) : json(200, etatResume({ alerte, maintenant }));
     if (chemin === 'certificats') return json(200, { installee_le: '2026-11-30T12:00:00Z', en_cours: false });
     if (chemin === 'commandes/journal') return json(200, { journal: [] });
-    if (chemin === 'file-attente') return json(200, { imprimante: 'a'.repeat(32), entrees: FILE });
     if (chemin === 'historique') return json(200, { etat: 'disponible', suite: false, impressions: [] });
     // Lecteur vidéo factice : une page vide, qui n'annonce jamais être prête (aucune session n'est demandée).
     if (chemin === 'camera/visionneuse') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<!doctype html><title>Caméra fictive</title>'); }
@@ -92,14 +89,13 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         await evaluer(`dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: 'atelier3d' } }))`);
         await attendre("document.querySelector('.atelier3d-grille')?.getAttribute('aria-busy') === 'false' && !!document.querySelector('.atelier3d-bandeau progress')", `résumé chargé (${cas})`);
         if (avecAlerte) await attendre("!document.querySelector('.atelier3d-alerte-machine:not(.atelier3d-alertes-thermiques)').hidden", `alerte affichée (${cas})`);
-        await attendre("!!document.querySelector('.atelier3d-apercu-file li:first-child bdi')", `file d’attente chargée (${cas})`);
         await evaluer(`document.body.classList.toggle('sombre', ${sombre})`);
         await pause(250);
         const m = await evaluer(`(() => {
           const contenu = document.querySelector('.atelier3d-contenu');
           const suivi = document.querySelector('#atelier3d-suivi');
           const bandeau = suivi.querySelector('.atelier3d-bandeau');
-          const colonnes = [bandeau, ...suivi.querySelectorAll('.atelier3d-colonne-machine > section, .atelier3d-zone-ace > section, .atelier3d-carte-file')].map((c) => c.getBoundingClientRect());
+          const colonnes = [bandeau, ...suivi.querySelectorAll('.atelier3d-colonne-machine > section, .atelier3d-zone-ace > section')].map((c) => c.getBoundingClientRect());
           const provenances = [...suivi.querySelectorAll('.atelier3d-grille .atelier3d-mesure small')];
           const visible = (n) => { const r = n.getBoundingClientRect(); return r.width > 1 && r.height > 1; };
           return {
@@ -129,13 +125,8 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
                 actualiser: !!b.querySelector('.barre-app-fin button[aria-label="Actualiser"][title="Actualiser"]') };
             })(),
             nomsCouleur: [...suivi.querySelectorAll('.atelier3d-emplacements .atelier3d-nom-couleur')].filter(visible).map((n) => n.textContent),
-            titresTronques: [...suivi.querySelectorAll('.atelier3d-emplacements .atelier3d-mesure:nth-child(4) strong, .atelier3d-apercu-file bdi, .atelier3d-infos-impression bdi')]
+            titresTronques: [...suivi.querySelectorAll('.atelier3d-emplacements .atelier3d-mesure:nth-child(4) strong, .atelier3d-infos-impression bdi')]
               .map((n) => (n.closest('[title]')?.getAttribute('title') ?? '') === n.textContent),
-            file: (() => {
-              const zone = [...suivi.querySelectorAll('section')].find((n) => n.querySelector('h2')?.textContent === 'File d’attente');
-              return zone ? { noms: [...zone.querySelectorAll('li')].filter(visible).map((li) => li.textContent),
-                gerer: [...zone.querySelectorAll('button')].find((b) => b.textContent.startsWith('Gérer la file') && visible(b))?.textContent } : null;
-            })(),
           };
         })()`);
         if (captures) await navigateur.capture(join(captures, `${pilote.moteur}-${format}-${sombre ? 'sombre' : 'clair'}${avecAlerte ? '-alerte' : ''}${nuit ? '-nuit' : ''}.png`));
@@ -151,7 +142,7 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         assert.equal(m.progression, 47, `progression dans le bandeau (${cas})`);
         assert.ok(m.pause, `commande de pause dans le bandeau (${cas})`);
         assert.ok(m.camera, `bascule Aperçu / Caméra sur la grande carte (${cas})`);
-        assert.equal(m.colonnes, 4, `grande carte, Kobra, filament et file (${cas})`);
+        assert.equal(m.colonnes, 3, `grande carte, Kobra et filament (${cas})`);
         assert.ok(m.provenances > 10 && m.textesProvenance, `provenances conservées dans le document (${cas})`);
         assert.equal(m.provenancesVisibles, 0, `provenances en infobulle, masquées au repos (${cas})`);
         assert.ok(m.defilementH <= 1 && m.pageH <= 1, `aucun débordement horizontal (${cas})`);
@@ -165,32 +156,15 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
         assert.equal(m.bobines.length, 4, `quatre bobines (${cas})`);
         assert.ok(m.fiches.length === 2 && m.fiches.every(([l, h]) => l >= 44 && h >= 44), `boutons « Fiche » de 44 × 44 px au moins (${cas}) : ${JSON.stringify(m.fiches)}`);
         assert.deepEqual(m.nomsCouleur, ['Blanc', 'Bleu', 'Orange', 'Noir'], `couleur nommée en texte (${cas})`);
-        assert.ok(m.titresTronques.length >= 6 && m.titresTronques.every(Boolean), `texte complet en infobulle sur les noms tronqués (${cas})`);
+        assert.ok(m.titresTronques.length >= 5 && m.titresTronques.every(Boolean), `texte complet en infobulle sur les noms tronqués (${cas})`);
         assert.equal(new Set(m.bobines).size, 1, `les quatre bobines sur une rangée (${cas})`);
         assert.deepEqual(m.chargees, [false, true, false, false], `bobine chargée signalée (${cas})`);
-        assert.ok(m.file?.gerer, `aperçu de la file avec « Gérer la file » (${cas})`);
-        assert.ok(m.file.noms.length >= 1 && m.file.noms.every((nom, i) => nom.includes(FILE[i].nom)), `premières entrées de la file dans l’ordre (${cas})`);
-        // Les entrées masquées faute de place restent annoncées : visibles + N = taille de la file.
-        assert.equal(m.file.noms.length + Number(/\(\+(\d+)\)/.exec(m.file.gerer)?.[1] ?? 0), FILE.length, `file complète annoncée (${cas})`);
-        if (format !== 'telephone' && !avecAlerte) assert.equal(m.file.noms.length, 3, `trois entrées quand la place le permet (${cas})`);
-        if (format === 'bureau' && !sombre && !avecAlerte) {
-          // « Gérer la file » ouvre la file complète dans Fichiers Cloud et y pose le focus.
-          const g = await evaluer(`(async () => {
-            const zone = document.querySelector('.atelier3d-carte-file');
-            [...zone.querySelectorAll('button')].find((b) => b.textContent.startsWith('Gérer la file')).click();
-            await new Promise((ok) => setTimeout(ok, 300));
-            const file = document.querySelector('.atelier3d-file-attente');
-            return { suivi: document.querySelector('#atelier3d-suivi').hidden, fichiers: document.querySelector('#atelier3d-fichiers').hidden,
-              ouverte: file.open, focus: document.activeElement === file.querySelector('summary') };
-          })()`);
-          assert.deepEqual(g, { suivi: true, fichiers: false, ouverte: true, focus: true }, 'Gérer la file ouvre la file complète');
-        }
         if (format === 'telephone') assert.equal(m.abscisses, 1, `une colonne sur téléphone (${cas})`);
         else {
           assert.ok(m.defilementV <= 1, `aucun défilement vertical, ${m.defilementV} px de trop (${cas})`);
           assert.equal(m.abscisses, 2, `deux colonnes côte à côte (${cas})`);
           if (avecAlerte && !nuit) {
-            // Une alerte plus haute (police plus grande sous Linux) : la file cède des lignes, l’écran ne défile pas.
+            // Une alerte plus haute (police plus grande sous Linux) : le résumé doit encore tenir sur l’écran.
             const reste = await evaluer(`(async () => {
               document.querySelector('.atelier3d-alerte-machine').style.paddingBlockEnd = '28px';
               await new Promise((ok) => setTimeout(ok, 200));
@@ -246,28 +220,21 @@ test('le résumé de l’Atelier 3D tient sur un écran en tablette et sur burea
       await attendre("!document.querySelector('#atelier3d-suivi').hidden", 'retour au résumé par le segment');
       assert.equal(await evaluer(`document.activeElement === ${segment('suivi')}`), true, '« Maintenant » garde le focus');
 
-      // Lecteur indisponible : l’aperçu de la file se vide au lieu de garder l’ancienne liste.
+      // Lecteur indisponible : le suivi garde les mesures précédentes et signale la panne.
       const fenetre = "document.querySelector('dialog.atelier3d-fenetre[open]')";
       const grille = `${fenetre}.querySelector('.atelier3d-grille')`;
-      const liste = `${fenetre}.querySelectorAll('.atelier3d-apercu-file li')`;
-      await attendre(`${grille}.getAttribute('aria-busy') === 'false' && ${liste}.length > 0`, 'aperçu chargé avant la panne');
+      const progression = `${grille}.querySelector('progress')?.value`;
+      await attendre(`${grille}.getAttribute('aria-busy') === 'false' && ${progression} === 47`, 'suivi chargé avant la panne');
       panne = true;
       const actualisationLancee = await evaluer(`(() => {
         ${fenetre}.querySelector('.atelier3d-entete button[aria-label="Actualiser"]').click();
         return ${grille}.getAttribute('aria-busy') === 'true';
       })()`);
       assert.ok(actualisationLancee, 'l’actualisation après la panne a démarré');
-      // La grille redevient disponible après le traitement de la réponse, indépendamment de l’état de la file.
+      // La grille redevient disponible après le traitement de la réponse.
       await attendre(`${grille}.getAttribute('aria-busy') === 'false'`, 'actualisation après la panne terminée');
-      const file = await evaluer(`(() => {
-        const carte = ${fenetre}.querySelector('.atelier3d-carte-file');
-        return {
-          message: carte.querySelector('[role=status]').textContent,
-          compteur: carte.querySelector('.atelier3d-nombre-file').textContent,
-          lignes: carte.querySelectorAll('.atelier3d-apercu-file li').length,
-        };
-      })()`);
-      assert.deepEqual(file, { message: 'File d’attente indisponible.', compteur: '', lignes: 0 }, 'aperçu vidé en cas de panne');
+      assert.equal(await evaluer(progression), 47, 'progression archivée');
+      assert.match(await evaluer(fenetre + ".querySelector('.atelier3d-statut').textContent"), /indisponible/i);
       panne = false;
       assert.deepEqual(ecritures, [], 'aucune écriture envoyée');
       // Seule erreur attendue : la réponse 503 provoquée volontairement pour simuler la panne du lecteur.

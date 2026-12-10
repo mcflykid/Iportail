@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
 import { creerLecteurSauvegardes } from '../server/prive/sources/sauvegardes.js';
 import { creerApplication } from './serveur-fixture.mjs';
 import { valider, projectionPublique } from '../server/disposition.js';
@@ -46,6 +47,86 @@ test('sondes fixes, HTTPS strict et catalogue sans redirection suivie', async ()
     ['http://plex.local:32400/web', 'HEAD', 'manual'],
     ['https://exemple.test/sante', 'HEAD', 'manual'],
   ]);
+});
+
+for (const statut of [405, 501]) {
+  test(`la sonde reprend en GET après HEAD ${statut} et annule le corps sans le lire`, async () => {
+    const adresse = 'https://service.example.test/sante';
+    const env = { SUPERVISION_SERVICES: JSON.stringify([{ service: 'plex', https: adresse }]) };
+    const appels = [];
+    let lectures = 0, annulations = 0;
+    const corps = new ReadableStream({
+      pull() { lectures++; },
+      cancel() { annulations++; },
+    }, { highWaterMark: 0 });
+    const [sonde] = creerSondesServices({ env, appeler: async (url, options) => {
+      appels.push({ url: url.href, ...options });
+      return options.method === 'HEAD' ? new Response(null, { status: statut }) : new Response(corps);
+    } })();
+    assert.equal(await sonde.sonderEtat(), 'ok');
+    assert.deepEqual(appels.map(({ url, method, redirect }) => [url, method, redirect]), [
+      [adresse, 'HEAD', 'manual'], [adresse, 'GET', 'manual'],
+    ]);
+    assert.equal(appels[1].signal, appels[0].signal);
+    assert.equal(appels[1].signal.aborted, true);
+    assert.equal(lectures, 0);
+    assert.equal(annulations, 1);
+  });
+}
+
+test('le repli GET reste soumis à l’échéance de la sonde HEAD', async (t) => {
+  const echeance = new AbortController();
+  const delai = t.mock.method(AbortSignal, 'timeout', () => echeance.signal);
+  const env = { PLEX_URL: 'https://service.example.test' };
+  const methodes = [];
+  const [sonde] = creerSondesServices({ env, appeler: async (_url, { method, signal }) => {
+    methodes.push(method);
+    if (method === 'HEAD') return new Response(null, { status: 405 });
+    echeance.abort(new DOMException('Échéance de la sonde', 'TimeoutError'));
+    signal.throwIfAborted();
+    return new Response(null);
+  } })();
+  assert.equal(await sonde.sonderEtat(), 'injoignable');
+  assert.deepEqual(methodes, ['HEAD', 'GET']);
+  assert.deepEqual(delai.mock.calls.map(({ arguments: args }) => args), [[3500]]);
+});
+
+test('la sonde épingle HEAD et GET et ne se connecte pas à une résolution refusée', async (t) => {
+  const adresse = 'https://service.example.test/sante';
+  const env = { SUPERVISION_SERVICES: JSON.stringify([{ service: 'plex', https: adresse }]) };
+  const appels = [];
+  const adresses = [{ address: '10.20.30.40', family: 4 }];
+  const refus = [{ address: '127.0.0.1', family: 4 }];
+  let resolutions = [];
+  const fetchDirect = t.mock.method(globalThis, 'fetch', async (_url, { method }) =>
+    new Response(null, { status: method === 'HEAD' ? 405 : 200 }));
+  const [sonde] = creerSondesServices({
+    env,
+    resoudre: async () => resolutions.shift(),
+    https(url, { method, lookup }, recevoir) {
+      assert.equal(url.href, adresse);
+      lookup(url.hostname, { all: true }, (erreur, selection) => {
+        assert.ifError(erreur);
+        appels.push([method, selection]);
+      });
+      const req = new EventEmitter();
+      req.end = () => recevoir(Object.assign(Readable.from([]), { statusCode: method === 'HEAD' ? 405 : 200, headers: {} }));
+      return req;
+    },
+  })();
+  resolutions = [refus];
+  assert.equal(await sonde.sonderEtat(), 'injoignable');
+  assert.deepEqual(appels, []);
+
+  resolutions = [adresses, refus];
+  assert.equal(await sonde.sonderEtat(), 'injoignable');
+  assert.deepEqual(appels, [['HEAD', adresses]]);
+
+  appels.length = 0;
+  resolutions = [adresses, adresses];
+  assert.equal(await sonde.sonderEtat(), 'ok');
+  assert.deepEqual(appels, [['HEAD', adresses], ['GET', adresses]]);
+  assert.equal(fetchDirect.mock.callCount(), 0);
 });
 
 test('historique, observation manquante et alertes persistantes sur panne, retour et sauvegarde ancienne', async (t) => {

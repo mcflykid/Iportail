@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chargerInterface } from '../../../test/charger-interface.mjs';
-import { construireReseau } from '../../../server/prive/sources/reseau-topologie.js';
-import { reseauSimule } from '../../../test/reseau-126-fixture.mjs';
+import { installerDom } from '../../../test/dom-minimal.mjs';
+import { construireReseau, profilsReseau } from '../../../server/prive/sources/reseau-topologie.js';
+import { creerInventaireReseau } from '../../../server/supervision/inventaire-reseau.js';
+import { hoteReseau, reseauSimule } from '../../../test/reseau-126-fixture.mjs';
 
-const { elaguer, regrouperPortsLibres } = await chargerInterface('freebox', 'reseau.js');
+const { creerRubriqueReseau, elaguer, regrouperPortsLibres } = await chargerInterface('freebox', 'reseau.js');
 
 // Topologie fictive (adresses réservées à la documentation) : box → Ethernet (ports, switch Netgear) et Wi-Fi par bande.
 const reseau = construireReseau(reseauSimule());
@@ -21,6 +25,101 @@ test('sans filtre la carte garde toute la hiérarchie box → switch → apparei
   assert.ok(switchNetgear, 'le switch est relié à un port de la box');
   assert.ok(noms(switchNetgear).includes('PlayStation 5'), 'un appareil est relié à un port du switch');
   assert.ok(vue.enfants.some((n) => n.type === 'wifi' && n.enfants.length), 'les bandes Wi-Fi portent leurs appareils');
+});
+
+test('la carte affiche l’identité et les ports réellement relevés du commutateur', async (t) => {
+  installerDom();
+  t.after(() => { delete globalThis.document; });
+  const dossier = await mkdtemp(join(tmpdir(), 'carte-freebox-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const cas = [
+    { cle: 'ip', nom: 'Commutateur Boréal · GS308E', ports: true },
+    { cle: 'configuration', nom: 'Netgear' },
+    { cle: 'hors-ligne', nom: 'Netgear GS308E' },
+    { cle: 'mac', nom: 'Netgear GS308E' },
+    { cle: 'inconnu', nom: 'Commutateur' },
+  ];
+  for (const { cle, nom, ports } of cas) {
+    await t.test(cle, async (t) => {
+      const d = reseauSimule();
+      const suivi = d.hotes.find((h) => h.primary_name === 'Netgear GS308E');
+      const amont = d.portsBox[1];
+      suivi.primary_name = 'Équipement filaire';
+      d.profils = [];
+      d.portAmontNetgear = amont.id;
+      if (['ip', 'configuration', 'hors-ligne'].includes(cle)) {
+        d.profils = profilsReseau({ NETGEAR_URL: 'http://' + suivi.l3connectivities[0].addr,
+          NETGEAR_NOM: cle === 'ip' ? 'Commutateur Boréal' : cle === 'hors-ligne' ? nom : undefined }, []);
+      }
+      if (cle === 'hors-ligne') {
+        d.hotes = d.hotes.filter((h) => h !== suivi);
+        amont.mac_list = amont.mac_list.filter((e) => e.mac !== suivi.l2ident.id);
+      }
+      if (cle === 'ip') suivi.vendor_name = 'Netgear GS308E';
+      if (cle === 'mac') amont.mac_list.find((e) => e.mac === suivi.l2ident.id).name = 'Netgear GS308E';
+      if (!ports) delete d.portsSwitch;
+
+      const inventaire = creerInventaireReseau({ fichier: join(dossier, cle + '.sqlite'), lireSources: async () => d });
+      const donnees = await inventaire.lire();
+      t.mock.method(globalThis, 'fetch', async (chemin) => {
+        assert.equal(chemin, '/admin/api/prive/reseau');
+        return Response.json(donnees);
+      });
+      const vue = creerRubriqueReseau();
+      await vue.actualiser();
+      vue.afficher();
+      vue.noeud.tous('button').find((b) => b.textContent === 'Carte').dispatchEvent(new Event('click'));
+      const branche = vue.noeud.tous('li').find((n) => n.getAttribute('data-noeud') === 'switch');
+      assert.equal(branche.children[0].tous('strong')[0].textContent, nom);
+      assert.doesNotMatch(branche.textContent, /Ports non relevés/);
+      if (ports) {
+        const port = branche.tous('li').find((n) => n.children[0].tous('strong')[0]?.textContent === 'Port 3');
+        assert.equal(port?.children[0].tous('small')[0].textContent, '1000 Mbit/s');
+        assert.equal(port?.tous('button')[0].tous('strong')[0].textContent, 'PlayStation 5');
+        assert.match(branche.textContent, /Ports 5 à 8 · libres/);
+      } else {
+        assert.ok(branche.tous('li').every((n) => !n.getAttribute('data-noeud')?.startsWith('port')));
+      }
+    });
+  }
+});
+
+test('la recherche garde le commutateur quand on saisit le modèle affiché sur la carte', async (t) => {
+  installerDom();
+  t.after(() => { delete globalThis.document; });
+  const hote = hoteReseau('Équipement filaire', 12);
+  const profils = profilsReseau({ NETGEAR_URL: hote.l3connectivities[0].addr, NETGEAR_NOM: 'Commutateur Atlas' }, []);
+  const portsBox = [{ id: 1, link: 'up', mac_list: [{ mac: hote.l2ident.id, name: 'Netgear GS308E' }] }];
+  const dossier = await mkdtemp(join(tmpdir(), 'recherche-freebox-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  let date = 1_800_000_000_000;
+  let sources = { hotes: [hote], profils };
+  const inventaire = creerInventaireReseau({ fichier: join(dossier, 'inventaire.sqlite'), lireSources: async () => sources, horloge: () => date });
+  assert.equal((await inventaire.lire()).appareils.find((a) => a.type === 'switch')?.modele, undefined);
+  sources = { hotes: [], profils: [{ ...profils[0], nom: 'Commutateur Atlas GS308E' }] };
+  date += 31_000;
+  let donnees = await inventaire.lire();
+  t.mock.method(globalThis, 'fetch', async (chemin) => {
+    assert.equal(chemin, '/admin/api/prive/reseau');
+    return Response.json(donnees);
+  });
+  const vue = creerRubriqueReseau();
+  await vue.actualiser();
+  vue.afficher();
+  vue.noeud.tous('button').find((b) => b.textContent === 'Carte').dispatchEvent(new Event('click'));
+  const commutateur = () => vue.noeud.tous('li').find((n) => n.getAttribute('data-noeud') === 'switch');
+  const champ = vue.noeud.tous('input').find((n) => n.getAttribute('type') === 'search');
+  assert.equal(commutateur()?.tous('strong')[0]?.textContent, 'Commutateur Atlas · GS308E');
+  champ.value = 'GS308E';
+  champ.dispatchEvent(new Event('input'));
+  assert.equal(commutateur()?.tous('strong')[0]?.textContent, 'Commutateur Atlas · GS308E');
+  assert.equal(donnees.appareils.find((a) => a.type === 'switch' && a.etat === 'hors-ligne')?.modele, 'GS308E');
+  sources = { hotes: [hote], portsBox, profils };
+  date += 31_000;
+  donnees = await inventaire.lire();
+  await vue.actualiser();
+  assert.equal(commutateur()?.tous('strong')[0]?.textContent, 'Commutateur Atlas · GS308E');
+  assert.equal(donnees.appareils.find((a) => a.type === 'switch' && a.etat === 'en-ligne')?.modele, 'GS308E');
 });
 
 test('un filtre ne garde que les branches menant à un appareil retenu', () => {

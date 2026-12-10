@@ -42,7 +42,7 @@ body.sombre .musique-fenetre { --accent: #b9a3ff; --accent-plein: #7150d6; --foc
 .mus-champ[hidden] { display: none; }
 .mus-recherche { flex: 1; min-width: 0; height: var(--mus-cible); border: 0; color: var(--texte-principal); background: transparent; font: inherit; font-size: 16px; }
 .mus-recherche:focus-visible { outline: none; }
-.mus-artistes, .mus-albums, .mus-titres { margin: 0; padding: 0; list-style: none; }
+.mus-artistes, .mus-albums, .mus-titres, .mus-titres-credit { margin: 0; padding: 0; list-style: none; }
 .mus-artistes { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .mus-ligne { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--mus-cible); padding: 4px 10px; border: 0;
   border-radius: var(--rayon-commande); color: inherit; background: transparent; font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
@@ -95,10 +95,11 @@ body.sombre .musique-fenetre { --accent: #b9a3ff; --accent-plein: #7150d6; --foc
   border-radius: var(--rayon-pilule); color: var(--sur-accent-plein); background: var(--accent-plein); font-size: 12px; font-weight: 600; }
 .mus-badge .mus-picto { width: 14px; height: 14px; }
 
-.mus-titres { border-radius: var(--rayon-groupe); background: var(--surface); overflow: hidden; }
-.mus-titres > li + li { position: relative; }
+:is(.mus-titres, .mus-titres-credit) { border-radius: var(--rayon-groupe); background: var(--surface); overflow: hidden; }
+:is(.mus-titres, .mus-titres-credit) > li + li { position: relative; }
 /* Filet iOS : il commence après la colonne des numéros. */
-.mus-titres > li + li::before { content: ""; position: absolute; top: 0; left: 52px; right: 0; border-top: var(--filet) solid var(--filet-couleur); }
+:is(.mus-titres, .mus-titres-credit) > li + li::before { content: ""; position: absolute; top: 0; left: 52px; right: 0; border-top: var(--filet) solid var(--filet-couleur); }
+.mus-titres-artiste .mus-album-actions { margin-block-start: var(--espace-2); }
 .mus-titre { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--espace-2); width: 100%;
   min-height: max(46px, var(--mus-cible)); padding: 4px var(--espace-4) 4px var(--espace-2); border: 0; color: inherit; background: transparent;
   font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
@@ -245,7 +246,7 @@ body.sombre .musique-fenetre { --accent: #b9a3ff; --accent-plein: #7150d6; --foc
 }
 
 @media (prefers-contrast: more) {
-  .mus-titres > li + li::before, .mus-rangees > li + li::before { border-top-color: var(--contour-fort); }
+  :is(.mus-titres, .mus-titres-credit, .mus-rangees) > li + li::before { border-top-color: var(--contour-fort); }
   .mus-secondaire, .mus-duree, .mus-temps { color: var(--texte-principal); }
 }
 @media (prefers-reduced-transparency: reduce) {

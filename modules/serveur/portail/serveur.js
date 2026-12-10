@@ -1,4 +1,4 @@
-import { equiperFenetre, restaurerFenetre, equiperBarreApp, api, lireCsrf, el, svg, duree, bandeau, carte, creerHistorique, creerOnglets, disques, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/socle.js';
+import { equiperFenetre, restaurerFenetre, equiperBarreApp, api, lireCsrf, el, svg, duree, bandeau, carte, creerHistoriqueMachine, creerOnglets, disques, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/socle.js';
 import { creerVueCapteurs } from './serveur-capteurs.js';
 import { ficheSmart } from './serveur-smart.js';
 import { ETAT_SMART, TON_SMART, age, causesSmart, lireSmart, phraseSmart, resume } from './smart-modele.js';
@@ -46,7 +46,8 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
 
   let smart = lireSmart(null);
   let vue = 'chargement', donnees = null, rubrique = 'apercu', lu = null, generation = 0, minuterie, amorce = false;
-  const historique = creerHistorique();
+  const historique = creerHistoriqueMachine('serveur');
+  let series = historique.courant();
   const capteurs = creerVueCapteurs(dialogue);
 
   const listeRubriques = (s) => rubriques(s, smart.disponible);
@@ -96,7 +97,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
   const COURBES = { Processeur: ['cpu', 100], 'Mémoire': ['ram', 100], 'Réception': ['reception'], 'Émission': ['emission'] };
   const tuile = (t, liens) => {
     const [cle, max] = COURBES[t.nom];
-    return tuileCourbe({ nom: t.nom, valeur: t.valeur, aide: t.aide, points: historique.lire(cle), max,
+    return tuileCourbe({ nom: t.nom, valeur: t.valeur, aide: t.aide, points: series.lire(cle), max,
       action: liens && t.cible ? () => choisir(t.cible, true) : null, classe: liens ? '' : 'vm-grande vm-moitie' });
   };
 
@@ -165,7 +166,14 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     onglets.noeud.hidden = lecture.hidden = !s;
     if (!s) {
       capteurs.suivre(false);
-      zone.replaceChildren(vue === 'chargement' ? vide('Lecture du serveur…') : pageErreur());
+      const derniers = vue === 'chargement' ? series.derniers() : null;
+      const tuiles = derniers && Object.keys(derniers).length
+        ? activite({ ...lireServeur(null), ...derniers }).map((t) => tuile(t, false)) : [];
+      if (tuiles.length && historique.estDemo()) {
+        lecture.hidden = false;
+        lecture.textContent = 'Données de démonstration';
+      }
+      zone.replaceChildren(derniers ? vide(tuiles.length ? 'Actualisation des derniers relevés…' : 'Lecture du serveur…') : pageErreur(), ...tuiles);
       if (focus || dedans) (zone.querySelector('h2') ?? titre).focus({ preventScroll: true });
       return;
     }
@@ -198,13 +206,13 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     await Promise.all(SOURCES.map(async ([chemin, cles]) => {
       const r = await api(chemin + '?fenetre=24h');
       // Des relevés de démonstration ne sont jamais mêlés à la courbe.
-      if (!r.ok || r.donnees?.demo || !Array.isArray(r.donnees?.points)) return;
+      if (!dialogue.isConnected || !autorise() || !r.ok || r.donnees?.demo || !Array.isArray(r.donnees?.points)) return;
       cles.forEach((cle, i) => {
         const facteur = /^k/i.test(r.donnees.series?.[i]?.unite ?? '') ? 1000 : 1;
-        historique.amorcer(cle, r.donnees.points.map((p) => ({ date: p.date, valeur: typeof p.valeurs?.[i] === 'number' ? p.valeurs[i] * facteur : null })));
+        historique.reel.amorcer(cle, r.donnees.points.map((p) => ({ date: p.date, valeur: typeof p.valeurs?.[i] === 'number' ? p.valeurs[i] * facteur : null })));
       });
     }));
-    if (dialogue.isConnected && donnees) rendre();
+    if (dialogue.isConnected && autorise() && donnees) rendre();
   }
 
   // ----- Chargement : la dernière lecture réussie est conservée si une actualisation échoue -----
@@ -213,14 +221,14 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     if (!silencieux) { actualiser.disabled = true; annonce.textContent = 'Actualisation…'; }
     // La santé SMART est lue à part : son absence ou son échec ne bloque jamais le relevé du serveur.
     const [r, rs] = await Promise.all([api('prive/serveur/nexus'), api('prive/smart')]);
-    if (revision !== generation || !dialogue.isConnected) return;
+    if (revision !== generation || !dialogue.isConnected || !autorise()) return;
     if (rs.ok) smart = lireSmart(rs.donnees);
     if (r.statut === 401) dispatchEvent(new CustomEvent('session-expiree'));
     actualiser.disabled = false;
     if (r.ok && r.donnees && typeof r.donnees === 'object') {
       donnees = r.donnees; lu = new Date(); vue = 'ok'; annonce.textContent = silencieux ? '' : 'Serveur actualisé.';
       const releve = lireServeur(donnees);
-      for (const cle of ['cpu', 'ram', 'reception', 'emission']) historique.ajouter(cle, releve[cle]);
+      series = historique.relever(donnees, releve, ['cpu', 'ram', 'reception', 'emission']);
       if (!amorce && !releve.demo) void amorcer();
     } else if (donnees) {
       vue = 'perime'; annonce.textContent = 'Actualisation impossible. La dernière lecture est conservée.';

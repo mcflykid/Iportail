@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { id, dossierExemple, autreCloud, fichierDepose, contenuCloud } from './exemples-reglages.mjs';
+import { dossierExemple, fichierDepose, contenuCloud } from './exemples-reglages.mjs';
 
 export async function verifierFichiers({ page, theme, width, captures, transfert, simulation, activer, suivi,
   declencher, boutonCloud, vueCloud, actualiserAtelier }) {
@@ -293,99 +293,5 @@ export async function verifierFichiers({ page, theme, width, captures, transfert
   await activer(filDossiers.getByRole('button', { name: 'Clé USB', exact: true }));
   await ouvrirDossierUsb.waitFor();
   await source.selectOption('cloud');
-  const panneauFile = vueStockage.locator('details.atelier3d-file-attente');
-  const resumeFile = panneauFile.locator('summary');
-  const ajouterPlateau = vueStockage.getByRole('button', { name: 'Ajouter <Plateau>.gcode à la file d’attente' });
-  await ajouterPlateau.waitFor();
-  const lectureFile = Promise.withResolvers();
-  simulation.attenteFile = lectureFile.promise;
-  try {
-    await activer(resumeFile);
-    await panneauFile.getByText('Lecture de la file…').waitFor();
-    assert.equal(await ajouterPlateau.isDisabled(), true);
-  } finally { lectureFile.resolve(); simulation.attenteFile = null; }
-  await panneauFile.getByText('La file d’attente est vide.').waitFor();
-  assert.equal(await ajouterPlateau.isEnabled(), true);
-  const avantFile = simulation.ecritures.filter(([a]) => a === 'commandes/confirmer').length;
-  const modifierPendant = async (bouton, pendant, fermerAvant = false) => {
-    const modification = Promise.withResolvers(), reponse = Promise.withResolvers();
-    simulation.attenteModificationFile = () => { modification.resolve(); return reponse.promise; };
-    try {
-      if (fermerAvant) {
-        const resume = await resumeFile.elementHandle();
-        try {
-          await bouton.evaluate((cible, resume) => { resume.click(); cible.click(); }, resume);
-        } finally { await resume.dispose(); }
-      } else await declencher(bouton);
-      await modification.promise;
-      await pendant();
-    } finally { reponse.resolve(); simulation.attenteModificationFile = null; }
-  };
-  await modifierPendant(ajouterPlateau, async () => {
-    assert.equal(await ajouterPlateau.isDisabled(), true);
-  }, true);
-  await panneauFile.getByText('<Plateau>.gcode', { exact: true }).waitFor();
-  await activer(vueStockage.getByRole('button', { name: 'Suivante', exact: true }));
-  const ajouterPageDeux = vueStockage.getByRole('button', { name: 'Ajouter Deuxième page.gcode à la file d’attente' });
-  const ajoutPageDisponible = ajouterPageDeux.and(vueStockage.locator('button[aria-disabled="false"]'));
-  await modifierPendant(ajouterPageDeux, async () => { await activer(resumeFile); });
-  await ajoutPageDisponible.waitFor();
-  assert.equal(await panneauFile.getAttribute('open'), null);
-  await activer(resumeFile);
-  const monter = panneauFile.getByRole('button', { name: 'Monter Deuxième page.gcode', exact: true });
-  await monter.waitFor();
-  await declencher(monter);
-  const premierFichier = panneauFile.getByRole('listitem').first().locator('strong');
-  await premierFichier.filter({ hasText: 'Deuxième page.gcode' }).waitFor();
-  const descendre = panneauFile.getByRole('button', { name: 'Descendre Deuxième page.gcode' });
-  if (width >= 1000) assert.equal(await descendre.evaluate(n => n === document.activeElement), true);
-  await modifierPendant(descendre, async () => {
-    await activer(resumeFile);
-    simulation.fileAttente.reverse();
-  });
-  await ajoutPageDisponible.waitFor();
-  await activer(resumeFile);
-  await premierFichier.filter({ hasText: 'Deuxième page.gcode' }).waitFor({ timeout: 5000 });
-  assert.equal(simulation.ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFile);
-  await activer(panneauFile.getByRole('button', { name: 'Préparer la prochaine impression', exact: true }));
-  await lancement.getByText('File d’attente Cloud', { exact: true }).waitFor();
-  await activer(lancement.getByText('Le plateau est dégagé et les bobines indiquées sont prêtes.'));
-  assert.equal(await lancer.isDisabled(), true);
-  await confirmerSaisie.fill('PLATEAU DÉGAGÉ');
-  if (captures) await page.screenshot({ path: join(captures, `file-attente-${process.env.MOTEUR}-${width}-${theme}.png`) });
-  await confirmerSaisie.press('Enter');
-  await premierFichier.filter({ hasText: '<Plateau>.gcode' }).waitFor();
-  assert.equal(simulation.ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFile + 1);
-  await activer(panneauFile.getByRole('button', { name: 'Retirer <Plateau>.gcode', exact: true }));
-  await panneauFile.getByText('La file d’attente est vide.').waitFor();
-  assert.equal(await panneauFile.evaluate(n => n.scrollWidth <= n.clientWidth), true);
-  for (const rouvrirPendantLecture of [false, true]) {
-    await activer(resumeFile);
-    simulation.fileAttente.splice(0, simulation.fileAttente.length, simulation.entreeFile.get(id));
-    const lecturePerimee = Promise.withResolvers();
-    simulation.attenteFile = lecturePerimee.promise;
-    try {
-      await activer(resumeFile);
-      await panneauFile.getByText('Lecture de la file…').waitFor();
-      await activer(resumeFile);
-      simulation.fileAttente.splice(0, simulation.fileAttente.length, simulation.entreeFile.get(autreCloud));
-      if (rouvrirPendantLecture) await activer(resumeFile);
-    } finally { lecturePerimee.resolve(); simulation.attenteFile = null; }
-    if (!rouvrirPendantLecture) {
-      await ajoutPageDisponible.waitFor();
-      await activer(resumeFile);
-    }
-    await premierFichier.filter({ hasText: 'Deuxième page.gcode' }).waitFor({ timeout: 5000 });
-  }
-  simulation.retraitFileEnPanne = true;
-  const prochaine = panneauFile.getByRole('button', { name: 'Préparer la prochaine impression', exact: true });
-  await activer(prochaine);
-  await lancement.getByText('File d’attente Cloud', { exact: true }).waitFor();
-  await activer(lancement.getByText('Le plateau est dégagé et les bobines indiquées sont prêtes.'));
-  await confirmerSaisie.fill('PLATEAU DÉGAGÉ');
-  await confirmerSaisie.press('Enter');
-  await vueStockage.getByText('Demande reçue par Anycubic. Le retrait de la file a échoué.', { exact: true }).waitFor();
-  await panneauFile.getByText('Envoi à vérifier', { exact: true }).waitFor();
-  assert.equal(await prochaine.isDisabled(), true);
-  assert.equal(simulation.ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantFile + 2);
+  await vueStockage.getByText('<Plateau>.gcode', { exact: true }).waitFor();
 }

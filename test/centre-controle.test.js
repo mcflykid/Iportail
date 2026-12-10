@@ -9,6 +9,7 @@ import { lignesEmpilees } from '../web/public/grille-accueil.js';
 import { definirRegion, exemple, formaterHeure, jourCivil, ordreSemaine, partiesHeure, rangDansSemaine, temperature } from '../web/public/region.js';
 import { reglagesCorrespondants } from '../web/public/recherche-reglages.js';
 import { sectionsRecherche } from '../web/public/recherche.js';
+import { contraste } from '../outils/banc/mesure-atelier.mjs';
 const { calendrierMois } = await chargerInterface('calendrier', 'calendrier.js');
 
 const lire = (chemin) => readFileSync(new URL('../' + chemin, import.meta.url), 'utf8');
@@ -129,6 +130,39 @@ test('le centre de contrôle n’invente aucune route de redémarrage (tuile Con
   assert.doesNotMatch(source, /'notifications'|badge-notifications|ouvrirNotifications/);
   assert.doesNotMatch(source, /\.style\./);
   assert.doesNotMatch(lire('web/public/centre-controle.css'), /!\s*important/);
+});
+
+test('les libellés complets du Centre peuvent passer à la ligne sur tous les formats', () => {
+  const css = lire('web/public/centre-controle.css');
+  assert.match(css, /\.cc-tuile :is\(strong, small\)\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  assert.doesNotMatch(css, /\.cc-tuile (?:strong|small)\s*\{[^}]*(?:ellipsis|nowrap)/);
+  assert.match(css, /\.cc-grille\s*\{[^}]*grid-auto-rows:\s*minmax\(var\(--cc-u\), auto\)/);
+  assert.match(css, /--cc-tuile:\s*color-mix\([^;]+var\(--carte-verre\)[^;]+transparent/);
+});
+
+test('les états des tuiles en clair atteignent 4,5:1 sur un fond gris en plein écran', (t) => {
+  const css = lire('web/public/centre-controle.css');
+  const jetons = lire('web/public/jetons.css');
+  const [, transparence] = css.match(/--cc-tuile:\s*color-mix\(in srgb, var\(--carte-verre\), transparent calc\((\d+)% \* var\(--reflet-permis\)\)\)/);
+  assert.match(css, /--cc-voile:\s*color-mix\(in srgb, var\(--fond-app\), var\(--voile\) calc\(100% \* var\(--reflet-permis\)\)\)/);
+  assert.match(css, /\.cc-tuile\s*\{[^}]*background:\s*var\(--cc-tuile\)/);
+  const rgb = (nom) => jetons.match(new RegExp(`--${nom}: rgb\\(([^)]+)\\)`))[1].split(/[ /]+/).map(Number);
+  const superposer = (fond, [r, g, b, alpha]) => [r, g, b].map((c, i) => c * alpha + fond[i] * (1 - alpha));
+  const [r, g, b, alpha] = rgb('carte-verre');
+  const voile = superposer([204, 204, 204], rgb('voile'));
+  const tuile = superposer(voile, [r, g, b, alpha * (1 - transparence / 100)]);
+  const [, role] = css.match(/\.cc-tuile small\s*\{[^}]*color:\s*var\(--([\w-]+)\)/);
+  const texte = jetons.match(new RegExp(`--${role}: #([a-f0-9]{6})`))[1].match(/../g).map((c) => parseInt(c, 16));
+  const rapport = contraste(texte, tuile);
+  const mesure = `Contraste des états sur #ccc : ${rapport.toFixed(2)}:1`;
+  assert.ok(rapport >= 4.5, mesure);
+  t.diagnostic(mesure);
+});
+
+test('le titre du média conserve sa balise sans classe inutilisée', () => {
+  const source = lire('web/public/centre-controle.js');
+  assert.match(source.split('\n').find((ligne) => ligne.includes('el(\'strong\'') && ligne.includes('texte: l.titre')) ?? '',
+    /el\('strong', \{ texte: l\.titre \}\)/);
 });
 
 test('la région est validée et projetée au public', () => {

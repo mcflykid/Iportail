@@ -26,7 +26,21 @@ function minutesJeu(duree) {
   return parties ? Number(parties[1] ?? 0) * 60 + Number(parties[2] ?? 0) : null;
 }
 
-export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = Date.now, inscrireAvatar = () => null) {
+function plateformeHistorique(jeu) {
+  const plateforme = plateformePlayStation(jeu.platform);
+  if (plateforme || typeof jeu.titleId !== 'string') return plateforme;
+  if (/^PPSA\d{5}(?:_\d{2})?$/.test(jeu.titleId)) return 'PS5';
+  return /^CUSA\d{5}(?:_\d{2})?$/.test(jeu.titleId) ? 'PS4' : null;
+}
+
+function rapprocherParNom(jeu, titre) {
+  const plateforme = plateformeHistorique(jeu);
+  const plateformes = typeof titre?.trophyTitlePlatform === 'string'
+    ? titre.trophyTitlePlatform.split(',').map(plateformePlayStation).filter(Boolean) : [];
+  return !plateforme || !plateformes.length || plateformes.includes(plateforme) ? titre : null;
+}
+
+export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = Date.now, inscrireAvatar = () => null, journal = () => {}) {
   if (!/^[-a-zA-Z0-9]{3,80}$/.test(env.PSN_CLIENT_ID ?? '') || !jeton(env.PSN_CLIENT_SECRET)
       || !(/^[A-Za-z0-9_-]{64}$/.test(env.PSN_NPSSO ?? '') || jeton(env.PSN_REFRESH_TOKEN))) return null;
   const client = env.PSN_CLIENT_ID;
@@ -103,7 +117,7 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
   const versionTrophees = (jeu) => jeu?.npServiceName === 'trophy2' || /PS5|PSPC/.test(jeu?.trophyTitlePlatform ?? '') ? 'trophy2' : 'trophy';
   const cheminTrophees = (cle, version) => '/npCommunicationIds/' + cle + '/trophyGroups/all/trophies?npServiceName=' + version;
   // Jeux connus de la dernière lecture : seule une fiche de cette liste peut être demandée (#877).
-  let catalogue = new Map(), compteCourant = null;
+  let catalogue = new Map(), compteCourant = null, derniereErreurJeux;
   const fiches = creerCacheFiches(horloge);
 
   async function dernieresRealisations(titres, id, texte) {
@@ -160,6 +174,13 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
       titresTrophees(id),
     ]) : [{}, {}, { pages: [], titres: [] }];
     if (!trophees && !profil && !releve.valeur) throw new Error('Données PlayStation indisponibles');
+    const erreurJeux = listeJeux.erreur;
+    const jeuxRefuses = [401, 403].includes(erreurJeux?.statutHttp);
+    // Le cache peut resservir le même échec. Le journal ne reprend aucun détail de la requête.
+    if (erreurJeux && erreurJeux !== derniereErreurJeux) {
+      journal(jeuxRefuses ? 'PlayStation : accès à la liste des jeux refusé' : 'PlayStation : lecture de la liste des jeux impossible');
+    }
+    derniereErreurJeux = erreurJeux;
 
     const texte = (valeur) => texteAppareil(valeur, [id, npsso, rafraichissement, acces?.jeton, secretClient]);
     const presence = releve.valeur?.basicPresence;
@@ -205,33 +226,39 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
     ]);
     const plus = plusProfil ?? ancienProfil.valeur?.profile?.plus;
     // Jeux joués (jaquette, temps, dernière partie) reliés à leur liste de trophées, puis les jeux à trophées seuls.
-    const parNom = new Map();
+    const parNom = new Map(), parCle = new Map();
     for (const titre of distinctions) {
       const nom = nomComparable(titre?.trophyTitleName);
       if (nom) parNom.set(nom, parNom.has(nom) ? null : titre);
+      if (/^NPWR\d{5}_\d{2}$/.test(titre?.npCommunicationId ?? '')) parCle.set(titre.npCommunicationId, titre);
     }
     const relies = new Set();
-    const decrire = (distinction) => distinction ? {
-      progression: pourcentageConsole(distinction.progress), plateforme: plateformePlayStation(distinction.trophyTitlePlatform),
-      cle: CLE_JEU.test(distinction.npCommunicationId ?? '') ? distinction.npCommunicationId : null,
-      obtenus: metaux(distinction.earnedTrophies), definis: metaux(distinction.definedTrophies),
-    } : { progression: null };
+    const decrire = (distinction, secours) => ({
+      progression: pourcentageConsole(distinction?.progress) ?? pourcentageConsole(secours?.progress),
+      plateforme: plateformePlayStation(distinction?.trophyTitlePlatform) ?? plateformePlayStation(secours?.trophyTitlePlatform),
+      cle: CLE_JEU.test(distinction?.npCommunicationId ?? '') ? distinction.npCommunicationId : null,
+      obtenus: metaux(distinction?.earnedTrophies) ?? metaux(secours?.earnedTrophies),
+      definis: metaux(distinction?.definedTrophies) ?? metaux(secours?.definedTrophies),
+    });
     const joues = jeuxJoues.map((item) => {
       const jeu = listeConsole(progressions.valeur?.titles).find((j) => j?.npTitleId === item.titleId);
-      const correspondances = jeu ? listeConsole(jeu.trophyTitles) : [parNom.get(nomComparable(item.name))].filter(Boolean);
-      const distinction = correspondances.length === 1 ? correspondances[0] : null;
+      const correspondances = listeConsole(jeu?.trophyTitles).filter(Boolean);
+      const distinction = jeu ? (correspondances.length === 1 ? correspondances[0] : null)
+        : rapprocherParNom(item, parNom.get(nomComparable(item.name)));
+      const secours = jeu && distinction ? parCle.get(distinction.npCommunicationId) : null;
       if (distinction) relies.add(distinction.npCommunicationId ?? distinction);
-      return { titre: texte(item.name), minutes: minutesJeu(item.playDuration), date: dateConsole(item.lastPlayedDateTime), ...decrire(distinction),
-        imageId: inscrireAvatar('playstation', item.imageUrl) ?? inscrireAvatar('playstation', distinction?.trophyTitleIconUrl) };
+      return { titre: texte(item.name), minutes: minutesJeu(item.playDuration), date: dateConsole(item.lastPlayedDateTime), ...decrire(distinction, secours),
+        imageId: inscrireAvatar('playstation', item.imageUrl) ?? inscrireAvatar('playstation', distinction?.trophyTitleIconUrl)
+          ?? inscrireAvatar('playstation', secours?.trophyTitleIconUrl) };
     });
     const seuls = distinctions.filter((d) => !relies.has(d?.npCommunicationId ?? d) && texte(d?.trophyTitleName)).map((d) => ({
-      titre: texte(d.trophyTitleName), date: dateConsole(d.lastUpdatedDateTime), ...decrire(d),
+      titre: texte(d.trophyTitleName), duCatalogue: true, date: dateConsole(d.lastUpdatedDateTime), ...decrire(d),
       imageId: inscrireAvatar('playstation', d.trophyTitleIconUrl) }));
     const jeux = [...joues, ...seuls].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, MAX_JEUX)
       .map((j) => Object.fromEntries(Object.entries(j).filter(([, v]) => v !== null && v !== undefined)));
-    catalogue = new Map(distinctions.filter((d) => /^NPWR\d{5}_\d{2}$/.test(d?.npCommunicationId ?? ''))
-      .map((d) => [d.npCommunicationId, versionTrophees(d)]));
+    catalogue = new Map([...parCle].map(([cle, d]) => [cle, versionTrophees(d)]));
     compteCourant = id;
+    const accesJeux = jeuxRefuses ? 'Refusé' : erreurJeux || !id ? 'Inaccessible' : jeuxJoues.length ? null : 'Vide';
     const datesProfil = [resultatProfil, resume, listeJeux, ...listeTrophees.pages, progressions, ancienProfil]
       .filter((r) => r.erreur && r.date).map((r) => r.date);
     const dateProfil = [...datesProfil, ...realisations.dates].sort()[0];
@@ -243,7 +270,8 @@ export function creerPlayStationNative(env, coffre, appeler = fetch, horloge = D
       ['PS Plus', [1, true].includes(plus) ? 'Actif' : [0, false].includes(plus) ? 'Inactif' : null],
       ['En cours', titre], ['Pseudo', pseudo], ['Avatar', imageId], ['Pochette', pochette],
       ['Présence relevée', releve.erreur || (etatPublie === 'offline' && !derniere) ? releve.date : null],
-      ['Profil relevé', dateProfil], ['Jeux récents', jeux], ['Réalisations récentes', realisations.elements]].filter(([, v]) => v != null);
+      ['Profil relevé', dateProfil], ['Accès jeux', accesJeux],
+      ['Jeux récents', jeux], ['Réalisations récentes', realisations.elements]].filter(([, v]) => v != null);
   };
   // Fiche d’un jeu : tous ses trophées, obtenus ou non, lus à la demande et gardés dix minutes.
   async function lireJeu(cle) {

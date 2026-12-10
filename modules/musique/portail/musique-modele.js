@@ -26,7 +26,7 @@ export function filtrerArtistes(artistes, recherche) {
 
 export const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 
-export const REPETITIONS = Object.freeze(['non', 'tout', 'un']);
+const REPETITIONS = Object.freeze(['non', 'tout', 'un']);
 
 // File de lecture : les titres de l’album ou de la liste choisie. Précédent revient au début du titre s’il est joué depuis
 // plus de 3 secondes, ou s’il est le premier de la file (rien avant lui), comme sur les lecteurs habituels ; sinon il passe

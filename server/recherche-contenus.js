@@ -1,6 +1,6 @@
 // Recherche de contenus exposés par les apps (point d’extension `recherche` du manifeste).
 // Chaque fournisseur ne renvoie que des données de son app adaptées à la session de la route ; la durée, le nombre et la taille des textes sont bornés.
-export const LONGUEUR_REQUETE_MAX = 100;
+const LONGUEUR_REQUETE_MAX = 100;
 const delaiDefaut = 1500, maxParFournisseur = 6, maxTotal = 12;
 
 export function requeteValide(texte) {

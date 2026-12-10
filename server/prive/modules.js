@@ -10,11 +10,11 @@ export { manifestesReserves } from './routes-reservees.js';
 const charger = createRequire(import.meta.url);
 export const identifiantModuleValide = (id) => /^[a-z][a-z0-9-]*$/.test(id);
 // Seule version vivante du contrat de module (docs/etude/architecture-modules.md, § 5.3).
-export const CONTRAT_MODULES = 1;
+const CONTRAT_MODULES = 1;
 // « environnement » et « donnees-portail » sont des droits hérités, plus larges que le contrat : la liste des apps
 // qui les déclarent est figée par test/contrat-modules.test.js et ne peut que diminuer.
 export const PERMISSIONS = Object.freeze(['internet', 'reseau-local', 'coffre', 'stockage', 'sous-processus', 'environnement', 'donnees-portail']);
-export const CLE_COFFRE = /^[A-Z][A-Z0-9_]{1,63}$/;
+const CLE_COFFRE = /^[A-Z][A-Z0-9_]{1,63}$/;
 
 // Champs du contrat qui touchent à la sécurité : une valeur invalide écarte le module au lieu d’être ignorée.
 const liste = (v, valide, max) => {

@@ -4,8 +4,14 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setImmediate as attendreTour, setTimeout as attendre } from 'node:timers/promises';
 import test from 'node:test';
+import { creerRoutesMaison } from '../server/admin/routes-maison.js';
+import { creerHue, appairerHue } from '../server/prive/sources/hue.js';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+import { LIBELLES_CAUSES } from '../server/prive/sources/lumieres.js';
+import { lireOctetsNatifs } from '../server/prive/sources/natif-http.js';
+import { contexteCollecte } from '../server/sources/annulation.js';
 
 const SECRET = 'fictif-aucun-acces';
 const COMPTE = '0'.repeat(32);
@@ -199,7 +205,6 @@ test('caméra : image fixe lue avec les identifiants en en-tête, types et taill
 });
 
 test('Hue : appairage par le bouton du pont, lampes et commande en direct', async () => {
-  const { creerHue, appairerHue } = await import('../server/prive/sources/hue.js');
   const vus = [];
   const reponse = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { 'content-type': 'application/json' } });
   const ID = '11111111-1111-1111-1111-111111111111', DEV = '22222222-2222-2222-2222-222222222222';
@@ -209,6 +214,7 @@ test('Hue : appairage par le bouton du pont, lampes et commande en direct', asyn
     assert.equal(options.headers['hue-application-key'], 'cle-hue');
     if (u.pathname.endsWith('/resource/light')) return reponse({ data: [{ id: ID, owner: { rid: DEV }, metadata: { name: 'Salle de bain' }, on: { on: true }, dimming: { brightness: 60 }, color_temperature: {} }] });
     if (u.pathname.endsWith('/resource/room')) return reponse({ data: [{ metadata: { name: 'Salle de bain bas' }, children: [{ rtype: 'device', rid: DEV }] }] });
+    if (u.pathname.endsWith('/resource/zone')) return reponse({}, 404);
     if (u.pathname.endsWith('/zigbee_connectivity')) return reponse({ data: [{ owner: { rid: DEV }, status: 'connected' }] });
     if (options.method === 'PUT') { assert.deepEqual(JSON.parse(options.body), { on: { on: false } }); return reponse({ errors: [], data: [] }); }
     throw new Error('route inattendue ' + u.pathname);
@@ -224,4 +230,213 @@ test('Hue : appairage par le bouton du pont, lampes et commande en direct', asyn
   await hue.commander('hue:' + ID, 'basculer');
   await assert.rejects(hue.commander('hue:../../x', 'basculer'), { statut: 404 });
   assert.equal(creerHue({ HUE_URL: 'https://x' }), null);
+});
+
+const ENV_HUE = { HUE_URL: 'https://pont.example.test', HUE_APP_KEY: 'cle-fictive' };
+const CLIP_VIDE = { errors: [], data: [] };
+const ID_LAMPE_HUE = '11111111-1111-1111-1111-111111111111';
+
+test('Hue : trois lectures simultanées par pont, sonde d’accès comprise', async () => {
+  const appels = [];
+  const actifs = new Map(), maxima = new Map();
+  let maximumTotal = 0;
+  const pont = async (url) => {
+    const origine = url.origin;
+    actifs.set(origine, (actifs.get(origine) ?? 0) + 1);
+    maxima.set(origine, Math.max(maxima.get(origine) ?? 0, actifs.get(origine)));
+    maximumTotal = Math.max(maximumTotal, [...actifs.values()].reduce((somme, nombre) => somme + nombre, 0));
+    appels.push([origine, url.pathname.split('/').at(-1)]);
+    await attendreTour();
+    actifs.set(origine, actifs.get(origine) - 1);
+    return Response.json(CLIP_VIDE);
+  };
+  const autre = 'https://autre-pont.example.test';
+  const [lampes, acces, autresLampes] = await Promise.all([
+    creerHue(ENV_HUE, pont).lampes(),
+    creerHue({ ...ENV_HUE, HUE_URL: ENV_HUE.HUE_URL + '/' }, pont).verifierAcces(),
+    creerHue({ ...ENV_HUE, HUE_URL: autre }, pont).lampes(),
+  ]);
+  assert.deepEqual([lampes, acces, autresLampes], [[], { ok: true }, []]);
+  assert.deepEqual([...maxima.values()], [3, 3]);
+  assert.equal(maximumTotal, 6);
+  assert.deepEqual(appels.filter(([origine]) => origine === ENV_HUE.HUE_URL).map(([, ressource]) => ressource).sort(),
+    ['light', 'light', 'room', 'zigbee_connectivity', 'zone']);
+});
+
+for (const statut of [429, 503]) {
+  test(`Hue : reprend une lecture après HTTP ${statut}`, async () => {
+    let appels = 0;
+    const hue = creerHue(ENV_HUE, async (url) => {
+      if (!url.pathname.endsWith('/light')) return Response.json(CLIP_VIDE);
+      if (++appels === 1) return Response.json(CLIP_VIDE, { status: statut });
+      return Response.json({ errors: [], data: [{ id: ID_LAMPE_HUE }] });
+    });
+    assert.deepEqual((await hue.lampes()).map(({ id }) => id), ['hue:' + ID_LAMPE_HUE]);
+    assert.equal(appels, 2);
+  });
+}
+
+test('Hue : une surcharge persistante laisse la lecture en échec après deux essais', async () => {
+  let appels = 0;
+  const hue = creerHue(ENV_HUE, async () => {
+    appels++;
+    return Response.json(CLIP_VIDE, { status: 429 });
+  });
+  await assert.rejects(hue.verifierAcces(), { statutHttp: 429 });
+  assert.equal(appels, 2);
+});
+
+test('Hue : respecte une attente annoncée trop longue pour une reprise brève', async () => {
+  let appels = 0;
+  const hue = creerHue(ENV_HUE, async () => {
+    appels++;
+    return Response.json(CLIP_VIDE, { status: 503, headers: { 'Retry-After': '60' } });
+  });
+  await assert.rejects(hue.verifierAcces(), { statutHttp: 503 });
+  assert.equal(appels, 1);
+});
+
+test('Hue : un pont vide répond avec un tableau de données vide', async () => {
+  const hue = creerHue(ENV_HUE, async () => Response.json(CLIP_VIDE));
+  assert.deepEqual(await hue.verifierAcces(), { ok: true });
+  assert.deepEqual(await hue.lampes(), []);
+});
+
+test('Hue : les erreurs CLIP signalent un refus même avec HTTP 200 et des données', async () => {
+  const erreurs = [{ description: 'Motif fictif du pont' }];
+  for (const corps of [{ errors: erreurs }, { errors: erreurs, data: [] }]) {
+    let appels = 0;
+    const hue = creerHue(ENV_HUE, async () => { appels++; return Response.json(corps); });
+    await assert.rejects(hue.verifierAcces(), { message: 'Lecture refusée par le pont Hue', statut: 503, causeHue: 'hue-refus' });
+    assert.equal(appels, 1);
+  }
+});
+
+test('Hue : un JSON mal formé ou une enveloppe CLIP invalide fait échouer la sonde', async () => {
+  for (const corps of ['{', '{}', '{"data":{}}', '{"data":[],"errors":{}}']) {
+    const hue = creerHue(ENV_HUE, async () => new Response(corps, { headers: { 'Content-Type': 'application/json' } }));
+    await assert.rejects(hue.verifierAcces(), { message: 'Réponse du pont Hue invalide', statut: 503, causeHue: 'hue-reponse' });
+  }
+});
+
+test('Hue : une clé refusée en HTTP conserve son diagnostic sans reprise', async () => {
+  let appels = 0;
+  const hue = creerHue(ENV_HUE, async () => { appels++; return Response.json({}, { status: 403 }); });
+  await assert.rejects(hue.verifierAcces(), { statutHttp: 403, causeHue: 'hue-cle' });
+  assert.equal(appels, 1);
+});
+
+test('Hue : une commande ou un appairage en surcharge ne sont pas rejoués', async () => {
+  const ecritures = [];
+  const pont = async (_url, { method = 'GET' }) => {
+    if (method === 'GET') return Response.json({ errors: [], data: [{ id: ID_LAMPE_HUE }] });
+    ecritures.push(method);
+    return Response.json({}, { status: 503 });
+  };
+  const hue = creerHue(ENV_HUE, pont);
+  await assert.rejects(hue.commander('hue:' + ID_LAMPE_HUE, 'allumer'), { statutHttp: 503 });
+  await assert.rejects(appairerHue(ENV_HUE, null, pont), { statutHttp: 503 });
+  assert.deepEqual(ecritures, ['PUT', 'POST']);
+});
+
+test('Hue : quatre lectures de 2,25 s aboutissent avec trois places', { timeout: 10_000 }, async () => {
+  const hue = creerHue(ENV_HUE, async (url, { signal }) => {
+    await attendre(2250, undefined, { signal });
+    const data = url.pathname.endsWith('/light') ? [{ id: ID_LAMPE_HUE }] : [];
+    return Response.json({ errors: [], data });
+  });
+  assert.deepEqual((await hue.lampes()).map(({ id }) => id), ['hue:' + ID_LAMPE_HUE]);
+});
+
+test('Maison : la route des lumières distingue un pont vide des erreurs Hue', async () => {
+  for (const [corps, problemes] of [
+    [JSON.stringify(CLIP_VIDE), []],
+    [JSON.stringify({ errors: [{ description: 'Motif fictif du pont' }], data: [] }), ['Le pont Hue a refusé la lecture']],
+    ['{', ['Réponse du pont Hue invalide']],
+  ]) {
+    const privees = creerSourcesPrivees({ env: ENV_HUE, appelerHttp: async (url) =>
+      new Response(url.pathname.endsWith('/light') ? corps : JSON.stringify(CLIP_VIDE), {
+        headers: { 'Content-Type': 'application/json' },
+      }) });
+    const { apresBarriere } = creerRoutesMaison({ privees, LIBELLES_CAUSES });
+    const res = {
+      writeHead(statut, entetes) { Object.assign(this, { statut, entetes }); },
+      end(octets) { this.corps = JSON.parse(octets); },
+    };
+    await apresBarriere({ req: { method: 'GET' }, res, chemin: '/admin/api/prive/lumieres', sessionReelle: true });
+    assert.equal(res.statut, 200);
+    assert.equal(res.entetes['Cache-Control'], 'no-store');
+    assert.deepEqual(res.corps, { demo: false, elements: [], problemes });
+  }
+});
+
+test('Hue : une collecte annulée quitte la file avant que le pont libère une place', async () => {
+  const bloquees = Promise.withResolvers();
+  const appels = [];
+  const hue = creerHue(ENV_HUE, async (url) => {
+    appels.push(url.pathname.split('/').at(-1));
+    if (appels.length <= 3) await bloquees.promise;
+    return Response.json(CLIP_VIDE);
+  });
+  const actives = Array.from({ length: 3 }, () => hue.verifierAcces());
+  const controle = new AbortController();
+  const annulee = contexteCollecte.run(controle.signal, () => hue.scenes()).catch(e => e);
+  const suivante = hue.verifierAcces();
+  try {
+    await attendreTour();
+    assert.deepEqual(appels, ['light', 'light', 'light']);
+    controle.abort();
+    assert.equal(await Promise.race([annulee, attendreTour()]), controle.signal.reason);
+    assert.deepEqual(appels, ['light', 'light', 'light']);
+  } finally {
+    bloquees.resolve();
+    await Promise.all([...actives, annulee, suivante]);
+  }
+  assert.deepEqual(appels, ['light', 'light', 'light', 'light']);
+});
+
+test('Hue : dépassement du délai de file sans requête vers le pont', { timeout: 7000 }, async () => {
+  const bloquees = Promise.withResolvers();
+  let appels = 0;
+  const hue = creerHue(ENV_HUE, async () => {
+    appels++;
+    await bloquees.promise;
+    return Response.json(CLIP_VIDE);
+  });
+  const actives = Array.from({ length: 3 }, () => hue.verifierAcces());
+  const enAttente = hue.scenes().catch(e => e);
+  const controle = new AbortController();
+  try {
+    const echeance = attendre(5000, undefined, { signal: controle.signal });
+    assert.equal((await Promise.race([enAttente, echeance]))?.name, 'TimeoutError');
+    assert.equal(appels, 3);
+  } finally {
+    controle.abort();
+    bloquees.resolve();
+    await Promise.all([...actives, enAttente]);
+  }
+  assert.equal(appels, 3);
+});
+
+test('Hue : la lecture des zones ignore seulement une ressource absente', async () => {
+  const lire = (reponseZone) => creerHue(ENV_HUE, async (url) =>
+    url.pathname.endsWith('/zone') ? reponseZone : Response.json(CLIP_VIDE)).lampes();
+  assert.deepEqual(await lire(new Response(null, { status: 404 })), []);
+  await assert.rejects(lire(Response.json({ errors: [{ description: 'Refus fictif des zones' }], data: [] })),
+    { causeHue: 'hue-refus' });
+  await assert.rejects(lire(Response.json({ data: {} })), { causeHue: 'hue-reponse' });
+  await assert.rejects(lire(Response.json({}, { status: 403 })), { causeHue: 'hue-cle' });
+});
+
+test('Hue : le dépassement de 1 Mio donne le même diagnostic avec ou sans taille annoncée', async () => {
+  const octets = new Uint8Array(1024 * 1024 + 1);
+  for (const longueurAnnoncee of [false, true]) {
+    const appeler = async () => new Response(octets, { headers: {
+      'Content-Type': 'application/json',
+      ...(longueurAnnoncee ? { 'Content-Length': octets.length } : {}),
+    } });
+    await assert.rejects(creerHue(ENV_HUE, appeler).verifierAcces(), { causeHue: 'hue-reponse' });
+    await assert.rejects(lireOctetsNatifs(new URL(ENV_HUE.HUE_URL), {}, { appeler, types: ['application/json'] }),
+      { message: 'Réponse trop volumineuse', statutHttp: 200 });
+  }
 });

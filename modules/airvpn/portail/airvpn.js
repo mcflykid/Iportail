@@ -98,12 +98,16 @@ function vueConnexion(donnees, serveurs) {
     carteCompte)];
 }
 
-function vueAppareils({ sessions, compte }, serveurs) {
-  if (compte.etat !== 'disponible') return [message('La liste des appareils demande la clé d’API AirVPN.')];
-  if (!sessions.length) return [message('Aucune autre session ouverte avec ce compte AirVPN.')];
+export function vueAppareils({ sessions, sessionSuivie, compte }, serveurs) {
+  if (compte?.etat === 'non-configure') return [message('Enregistrez la clé d’API AirVPN dans Réglages pour voir les sessions actives.')];
+  if (compte?.etat !== 'disponible' || !Array.isArray(sessions)) {
+    return [message('Impossible de lire les sessions AirVPN. Actualisez pour réessayer.')];
+  }
+  const actives = sessionSuivie ? [sessionSuivie, ...sessions] : sessions;
+  if (!actives.length) return [message('Aucune session active sur ce compte AirVPN.')];
   // Safari retire la sémantique de liste d’un ul mis en grille : role="list" la rétablit.
-  return [message('Les autres sessions ouvertes avec ce compte AirVPN (lecture seule).'),
-    el('ul', { classe: 'airvpn-carte airvpn-sessions', role: 'list' }, sessions.map(session => {
+  return [message('Sessions actives de votre compte AirVPN.'),
+    el('ul', { classe: 'airvpn-carte airvpn-sessions', role: 'list' }, actives.map(session => {
       const details = [session.serveur ?? 'Serveur inconnu', session.pays && pays.of(session.pays),
         'depuis ' + dureeCourte(session.depuis), '↓ ' + octets(session.recus) + ' ↑ ' + octets(session.envoyes)].filter(Boolean).join(' · ');
       return el('li', { classe: 'airvpn-session' },

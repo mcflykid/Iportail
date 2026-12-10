@@ -19,17 +19,21 @@ export async function lireOctetsNatifs(url, options = {}, { appeler = fetch, typ
     });
     if (statuts.includes(reponse.status)) return { statut: reponse.status, headers: reponse.headers };
     const type = reponse.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
-    if ((!reponse.ok && !statutsAvecCorps.includes(reponse.status)) || reponse.redirected || !types.includes(type) || Number(reponse.headers.get('content-length')) > limite) {
+    const tailleRecue = reponse.headers.get('content-length') ?? '';
+    function erreurReponse(message) {
       const attente = reponse.headers.get('retry-after');
       const reessaiMs = !attente ? undefined : /^\d+$/.test(attente) ? Number(attente) * 1000 : Math.max(0, Date.parse(attente) - Date.now());
-      throw Object.assign(new Error('Service indisponible'), { statutHttp: reponse.status, reessaiMs,
-        typeRecu: type ?? '', tailleRecue: reponse.headers.get('content-length') ?? '' });
+      return Object.assign(new Error(message), { statutHttp: reponse.status, reessaiMs, typeRecu: type ?? '', tailleRecue });
     }
+    if ((!reponse.ok && !statutsAvecCorps.includes(reponse.status)) || reponse.redirected || !types.includes(type)) {
+      throw erreurReponse('Service indisponible');
+    }
+    if (Number(tailleRecue) > limite) throw erreurReponse('Réponse trop volumineuse');
     const morceaux = [];
     let taille = 0;
     for await (const morceau of reponse.body ?? []) {
       taille += morceau.byteLength;
-      if (taille > limite) throw new Error('Réponse trop volumineuse');
+      if (taille > limite) throw erreurReponse('Réponse trop volumineuse');
       morceaux.push(morceau);
     }
     return { octets: Buffer.concat(morceaux, taille), statut: reponse.status, headers: reponse.headers };

@@ -7,7 +7,7 @@ import { lecteur, lireAuHasard } from '../lecteur.js';
 const CADENCE = 5 * 60_000;   // les ajouts sont rares ; le visiteur n’a que 600 requêtes par tranche de 10 min
 
 // Petit (2 × 2) : un album ; moyen (4 × 2) : trois ; grand (4 × 4) : six et les actions.
-export const formatWidget = (it) => (it.w === 2 ? 'petit' : it.h <= 2 ? 'moyen' : 'grand');
+const formatWidget = (it) => (it.w === 2 ? 'petit' : it.h <= 2 ? 'moyen' : 'grand');
 export const PAR_PAGE = Object.freeze({ petit: 1, moyen: 3, grand: 6 });
 const RECENTS_EN_LECTURE = 4;
 

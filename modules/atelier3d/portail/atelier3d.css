@@ -251,17 +251,6 @@ body .atelier3d-fenetre :is(#atelier3d-suivi, #atelier3d-reglages)
 #atelier3d-suivi .atelier3d-emplacements .atelier3d-nuancier > span { border-width: 2px; }
 :is(#atelier3d-suivi, #atelier3d-historique-mesures) .atelier3d-emplacements .atelier3d-mesure:nth-child(4) dd { color: var(--ios-secondaire, GrayText); }
 #atelier3d-suivi .atelier3d-badge-chargee { color: var(--atelier3d-accent); }
-#atelier3d-suivi .atelier3d-carte-file > .atelier3d-nombre-file { color: var(--ios-secondaire, GrayText); }
-.atelier3d-apercu-file li {
-  border-block-start: .5px solid var(--ios-filet, GrayText);
-}
-.atelier3d-apercu-file li:first-child { border-block-start: 0; }
-.atelier3d-apercu-file small { color: var(--ios-secondaire, GrayText); }
-.atelier3d-badge-suivante {
-  border-radius: var(--rayon-pilule);
-  background: var(--atelier3d-accent-fond);
-  color: var(--atelier3d-accent);
-}
 .atelier3d-segments {
   border-radius: var(--rayon-pilule);
 }

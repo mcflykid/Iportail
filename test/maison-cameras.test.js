@@ -1,7 +1,7 @@
 // Régression #510 : grille des caméras de Maison adaptée au nombre de caméras et ordre des filtres stable.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dispositionCameras, ordonnerCameras } from '../modules/maison/portail/maison-pieces.js';
+import { dispositionCameras, dispositionCamerasAjustee, ordonnerCameras } from '../modules/maison/portail/maison-pieces.js';
 
 test('deux caméras en paysage : côte à côte, les tuiles occupent la hauteur disponible', () => {
   const d = dispositionCameras({ nombre: 2, largeur: 1110, hauteur: 560 });
@@ -39,6 +39,19 @@ test('trois et quatre caméras tiennent sans défilement', () => {
 test('mesures absentes ou nulles : une colonne, sans largeur imposée', () => {
   assert.deepEqual(dispositionCameras({ nombre: 2, largeur: 0, hauteur: 0 }), { colonnes: 1, lignes: 2, largeur: null, hauteur: null });
   assert.deepEqual(dispositionCameras({ nombre: 0, largeur: 800, hauteur: 600 }), { colonnes: 1, lignes: 0, largeur: null, hauteur: null });
+});
+
+test('huit caméras tiennent dans la grille ajustée de la tablette et gardent le repli sur téléphone', () => {
+  const mesures = { nombre: 8, largeur: 706, hauteur: 320, largeurEcran: 768 };
+  const grille = dispositionCamerasAjustee(mesures);
+  assert.ok(grille, 'La grille de la tablette doit rester ajustée sous 200 px par tuile');
+  const { colonnes, lignes, largeur, hauteur } = grille;
+  assert.deepEqual([colonnes, lignes], [3, 3]);
+  assert.ok(largeur < 200);
+  assert.ok(colonnes * largeur + (colonnes - 1) * 16 <= mesures.largeur);
+  assert.ok(lignes * hauteur + (lignes - 1) * 16 <= mesures.hauteur);
+  assert.equal(dispositionCamerasAjustee({ ...mesures, largeur: 356, largeurEcran: 390 }), null);
+  assert.equal(dispositionCamerasAjustee({ ...mesures, nombre: 0 }), null);
 });
 
 test('l’imprimante suit toujours la chambre, quel que soit l’ordre d’arrivée', () => {

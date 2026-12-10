@@ -22,21 +22,24 @@ const CHEMIN_PARTIE = /^\/library\/parts\/\d{1,12}\/(?:\d{1,16}\/)?file\.[A-Za-z
 const LIMITE_JSON = 4 * 1024 * 1024;
 const LIMITE_IMAGE = 768 * 1024;
 const PAGE_ARTISTES = 500;
+const MAX_ENFANTS = 500;
 export const MAX_ARTISTES = 5000;
+const MAX_PAGES_ARTISTES = Math.ceil(MAX_ARTISTES / PAGE_ARTISTES) + 1;
 const MAX_REFERENCES = 50_000;
 const DUREE_SECTIONS = 5 * 60_000;
 // Vue « Titres », lecture aléatoire et derniers albums (#887) : tout est borné.
-export const MAX_TITRES = 30_000;        // au-delà, la liste est annoncée comme tronquée
+const MAX_TITRES = 30_000;        // au-delà, la liste est annoncée comme tronquée
 const PAGE_PLEX_TITRES = 1000;
-export const PAGE_TITRES = 100;          // titres envoyés au navigateur par demande
-export const MAX_ALEATOIRE = 500;
+const PAGE_TITRES = 100;          // titres envoyés au navigateur par demande
+const MAX_ALEATOIRE = 500;
 export const MAX_RECENTS = 12;
 const DELAI_TITRES = 45_000;             // relecture complète de la bibliothèque
-const INTERVALLE_RELECTURE = 60_000;     // « Actualiser » ne la relit pas plus souvent
+const INTERVALLE_RELECTURE = 60_000;     // délai après un échec et limite des relectures de la vue Titres
 export const TRIS = Object.freeze(['nom', 'artiste', 'ajout']);
 // Champs lourds inutiles à la liste des titres.
 const SANS_DETAILS = 'excludeElements=Media,Genre,Mood,Country,Style,Collection&excludeFields=summary';
 const plier = (valeur) => valeur.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr');
+const normaliserNom = (nom) => nom.normalize('NFC').toLocaleLowerCase('fr');
 const ordre = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
 const COMPARER = {
   nom: (a, b) => ordre.compare(a.titre, b.titre) || ordre.compare(a.artiste, b.artiste),
@@ -44,10 +47,11 @@ const COMPARER = {
   ajout: (a, b) => b.ajout - a.ajout,
 };
 const idPlex = (valeur) => (ID.test(String(valeur ?? '')) ? String(valeur) : null);
+const cleArtiste = (section, cle) => section + ':' + cle;
 // Listes Plex (artistes, albums, titres) gardées en mémoire pour rouvrir l’app sans attendre Plex : durée, nombre
 // d’entrées et taille totale bornés. Jamais de flux, de jaquette ni de jeton ; une réponse qui contiendrait le jeton
 // n’est pas gardée. « Actualiser » relit Plex (en-tête Cache-Control: no-cache).
-export const CACHE_LISTES = Object.freeze({ duree: 30 * 60_000, entrees: 64, octets: 16 * 1024 * 1024 });
+const CACHE_LISTES = Object.freeze({ duree: 30 * 60_000, entrees: 64, octets: 16 * 1024 * 1024 });
 // Formats lus directement par les navigateurs, d’après le conteneur déclaré par Plex. Le type renvoyé au navigateur
 // vient de cette table, jamais de l’en-tête du serveur Plex.
 export const FORMATS = Object.freeze({
@@ -69,6 +73,13 @@ const entier = (valeur, min, max) => {
   return Number.isSafeInteger(n) && n >= min && n <= max ? n : null;
 };
 const imageValide = (...chemins) => chemins.find((c) => typeof c === 'string' && CHEMIN_IMAGE.test(c)) ?? null;
+const cheminPage = (section, type, debut, taille) => `/library/sections/${section}/all?type=${type}`
+  + `&X-Plex-Container-Start=${debut}&X-Plex-Container-Size=${taille}`;
+const lirePage = (conteneur, debut, taille) => {
+  const page = Array.isArray(conteneur.Metadata) ? conteneur.Metadata.slice(0, taille) : [];
+  const total = entier(conteneur.totalSize, 0, 1e7);
+  return { page, fin: page.length < taille || (total !== null && debut + page.length >= total) };
+};
 
 // lireAcces() → { url, jeton, fichier } relu à chaque appel : un changement dans le coffre est pris en compte
 // sans redémarrage, et les références de l’ancien serveur sont alors oubliées.
@@ -128,21 +139,23 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
 
   // Liste Plex lue à travers le cache (clé : génération de la configuration + chemin). `frais` : relit Plex.
   const listes = new Map();
-  let octetsListes = 0;
-  async function liste(etat, chemin, frais = false) {
+  let octetsListes = 0, revisionLecture = 0;
+  async function liste(etat, chemin, frais = false, annulation) {
+    annulation?.throwIfAborted();
     const cle = etat.generation + ' ' + chemin;
     const garde = listes.get(cle);
     if (garde && !frais && Date.now() < garde.expiration) {
       listes.delete(cle);
       listes.set(cle, garde);   // replacée en fin : les entrées les moins récemment lues partent les premières
       const secret = await lireSecret(etat.jeton, etat.fichier).catch(() => { throw refus(503, 'Jeton Plex indisponible'); });
-      return { conteneur: garde.conteneur, secret, lu: garde.expiration - cache.duree };
+      return { conteneur: garde.conteneur, secret, lu: garde.expiration - cache.duree, revision: garde.revision };
     }
     // Une relecture qui échoue laisse l’ancienne entrée en place ; une relecture réussie la remplace.
-    const { conteneur, secret, taille, avecJeton } = await json(etat, chemin);
+    const { conteneur, secret, taille, avecJeton } = await json(etat, chemin, annulation);
+    const lu = Date.now(), revision = ++revisionLecture;
     if (listes.get(cle)) { octetsListes -= listes.get(cle).taille; listes.delete(cle); }
     if (!avecJeton && taille <= cache.octets) {
-      listes.set(cle, { conteneur, taille, expiration: Date.now() + cache.duree });
+      listes.set(cle, { conteneur, taille, expiration: lu + cache.duree, revision });
       octetsListes += taille;
       for (const [ancienne, entree] of listes) {
         if (listes.size <= cache.entrees && octetsListes <= cache.octets) break;
@@ -150,7 +163,7 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
         octetsListes -= entree.taille;
       }
     }
-    return { conteneur, secret, lu: Date.now() };
+    return { conteneur, secret, lu, revision };
   }
 
   // Bibliothèques musicales du serveur (type « artist »), relues toutes les 5 minutes : [{ id, titre }].
@@ -164,45 +177,124 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
     return liste;
   }
 
-  // Tous les titres des bibliothèques musicales, sous une forme réduite, partagés par les deux vues. Une seule relecture à
-  // la fois : les demandes simultanées attendent la même.
-  let catalogue = null;
-  async function lireCatalogue(etat) {
-    const annulation = AbortSignal.timeout(DELAI_TITRES);
-    const titres = [];
-    let tronque = false;
-    for (const { id: section } of await sectionsMusique(etat)) {
-      for (let debut = 0; !tronque; debut += PAGE_PLEX_TITRES) {
-        const { conteneur, secret } = await json(etat, `/library/sections/${section}/all?type=10&${SANS_DETAILS}`
-          + `&X-Plex-Container-Start=${debut}&X-Plex-Container-Size=${PAGE_PLEX_TITRES}`, annulation);
-        const page = Array.isArray(conteneur.Metadata) ? conteneur.Metadata : [];
-        for (const m of page) {
+  async function releverTitres(etat, sections, annulation, retenir) {
+    const titres = [], completes = new Set();
+    let examines = 0;
+    for (const section of sections) {
+      for (let debut = 0; ; debut += PAGE_PLEX_TITRES) {
+        const reste = MAX_TITRES - examines;
+        if (!reste) return { titres, completes, tronque: true };
+        const chemin = cheminPage(section, 10, debut, PAGE_PLEX_TITRES) + '&' + SANS_DETAILS;
+        const { conteneur, secret } = await (retenir ? liste(etat, chemin, false, annulation) : json(etat, chemin, annulation));
+        const { page, fin } = lirePage(conteneur, debut, PAGE_PLEX_TITRES);
+        for (const m of page.slice(0, reste)) {
           const cle = idPlex(m?.ratingKey);
           if (!cle || m.type !== 'track') continue;
-          if (titres.length === MAX_TITRES) { tronque = true; break; }
           const titre = texte(m.title, secret) || 'Titre sans nom';
-          const artiste = texte(m.originalTitle, secret) || texte(m.grandparentTitle, secret);
+          const artisteAlbum = texte(m.grandparentTitle, secret);
+          const artiste = texte(m.originalTitle, secret) || artisteAlbum;
+          const credit = artiste && normaliserNom(artiste) !== normaliserNom(artisteAlbum) ? normaliserNom(artiste) : '';
+          const artisteCle = idPlex(m.grandparentRatingKey);
           const album = texte(m.parentTitle, secret);
-          titres.push({ cle, section, titre, artiste, album, albumCle: idPlex(m.parentRatingKey), artisteCle: idPlex(m.grandparentRatingKey),
+          const piste = { cle, section, titre, artiste, credit, album, albumCle: idPlex(m.parentRatingKey), artisteCle,
             image: imageValide(m.parentThumb, m.thumb), duree: entier(m.duration, 0, 24 * 3_600_000),
-            ajout: entier(m.addedAt, 0, 1e11) ?? 0, cherche: plier(`${titre}\n${artiste}\n${album}`) });
+            ajout: entier(m.addedAt, 0, 1e11) ?? 0, cherche: plier(`${titre}\n${artiste}\n${album}`) };
+          if (!retenir || retenir(piste)) titres.push(piste);
         }
-        const total = entier(conteneur.totalSize, 0, 1e7);
-        if (page.length < PAGE_PLEX_TITRES || (total !== null && debut + page.length >= total)) break;
+        if (page.length > reste) return { titres, completes, tronque: true };
+        examines += page.length;
+        if (fin) { completes.add(section); break; }
       }
     }
-    return { titres, tronque, ordres: new Map() };
+    return { titres, completes, tronque: false };
   }
-  async function tousLesTitres(etat, frais) {
-    const age = catalogue?.lu ? Date.now() - catalogue.lu : Infinity;
-    const perime = catalogue?.generation !== etat.generation || (catalogue.lu && (age >= cache.duree || (frais && age >= INTERVALLE_RELECTURE)));
-    if (perime) {
-      const nouveau = { generation: etat.generation, lu: 0 };
-      nouveau.promesse = lireCatalogue(etat).then((contenu) => Object.assign(nouveau, contenu, { lu: Date.now() }))
-        .catch((erreur) => { if (catalogue === nouveau) catalogue = null; throw erreur; });
-      catalogue = nouveau;
+
+  async function lireCatalogue(etat, sections, revision) {
+    const annulation = AbortSignal.timeout(DELAI_TITRES);
+    const bibliotheques = sections ?? (await sectionsMusique(etat)).map(s => s.id);
+    const releve = await releverTitres(etat, bibliotheques, annulation);
+    const parents = new Set(), credits = new Map();
+    for (const t of releve.titres) {
+      if (t.artisteCle) parents.add(cleArtiste(t.section, t.artisteCle));
+      if (!t.credit) continue;
+      if (!credits.has(t.credit)) credits.set(t.credit, new Set());
+      credits.get(t.credit).add(t.section);
     }
-    return catalogue.promesse;
+    return { ...releve, parents, credits, ordres: new Map(), lu: Date.now(), revision };
+  }
+
+  // Les deux vues partagent une seule relecture. En cas d’échec, le dernier index de cette configuration reste utilisable.
+  async function tousLesTitres(etat, frais, { sections, revisionMin = 0 } = {}) {
+    const garde = etat.catalogue ??= {};
+    // L’index doit avoir commencé après la dernière page d’artistes relue. Garder un seul relevé en vol.
+    if (garde.promesse && garde.revision < revisionMin) await garde.promesse.catch(() => {});
+    if (garde.promesse) return garde.promesse;
+    const maintenant = Date.now();
+    if (garde.erreur && maintenant - garde.echec < INTERVALLE_RELECTURE) {
+      if (garde.valeur) return garde.valeur;
+      throw garde.erreur;
+    }
+    const age = maintenant - (garde.valeur?.lu ?? -Infinity);
+    if (age < cache.duree && garde.valeur.revision >= revisionMin
+      && (!frais || (!sections && age < INTERVALLE_RELECTURE))) return garde.valeur;
+    garde.revision = ++revisionLecture;
+    garde.promesse = lireCatalogue(etat, sections, garde.revision).then((releve) => {
+      garde.erreur = null;
+      garde.valeur = releve;
+      return releve;
+    }, (erreur) => {
+      garde.erreur = erreur;
+      garde.echec = Date.now();
+      if (garde.valeur) return garde.valeur;
+      throw erreur;
+    }).finally(() => { garde.promesse = null; });
+    return garde.promesse;
+  }
+
+  // Si le catalogue ne couvre pas la section, un seul parcours de secours à la fois, partagé pour la même fiche.
+  // Il ne retient que ses titres et réutilise le cache borné de pages Plex.
+  let releveSection;
+  async function completerSection(etat, section, cle, retenir) {
+    if (releveSection) {
+      const enCours = releveSection;
+      return enCours.etat === etat && enCours.section === section && enCours.cle === cle ? enCours.promesse : null;
+    }
+    const annulation = AbortSignal.timeout(DELAI_TITRES);
+    const promesse = releverTitres(etat, [section], annulation, retenir).catch(() => null).finally(() => { releveSection = null; });
+    releveSection = { etat, section, cle, promesse };
+    return promesse;
+  }
+
+  async function lireArtistes(etat, sections, frais) {
+    const artistes = [];
+    let pages = 0, revision = 0;
+    for (const section of sections) {
+      for (let debut = 0; ; debut += PAGE_ARTISTES) {
+        if (pages >= MAX_PAGES_ARTISTES) return { artistes, tronque: true, revision };
+        pages++;
+        const { conteneur, secret, revision: revisionPage } = await liste(etat, cheminPage(section, 8, debut, PAGE_ARTISTES), frais);
+        revision = Math.max(revision, revisionPage);
+        const { page, fin } = lirePage(conteneur, debut, PAGE_ARTISTES);
+        for (const m of page) {
+          const cle = idPlex(m?.ratingKey), nom = texte(m?.title, secret);
+          if (!cle || !nom || m.type !== 'artist') continue;
+          artistes.push({ cle, section, nom, image: imageValide(m.thumb), tri: texte(m.titleSort, secret) || nom });
+        }
+        if (fin) break;
+      }
+    }
+    return { artistes, tronque: false, revision };
+  }
+
+  function creditsUniques({ artistes, tronque }) {
+    const noms = new Map();
+    if (tronque) return noms;
+    for (const a of artistes) {
+      const nom = normaliserNom(a.nom), cle = cleArtiste(a.section, a.cle);
+      if (!noms.has(nom)) noms.set(nom, cle);
+      else if (noms.get(nom) !== cle) noms.set(nom, null);
+    }
+    return noms;
   }
 
   // Une vue : son périmètre de bibliothèques et sa façon de nommer les éléments.
@@ -217,11 +309,12 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
       return etat;
     }
     const autorisees = async (etat, frais) => new Set((await sectionsMusique(etat, frais)).map((s) => s.id));
-    function nommer(type, cle, section, image) {
+    function nommer(type, cle, section, image, nom) {
       const id = opaque ? createHmac('sha256', cleSignature).update(type + ':' + cle).digest('base64url').slice(0, 22) : cle;
       if (!references.has(id) && references.size >= MAX_REFERENCES) references.delete(references.keys().next().value);
       // Un élément renommé sans jaquette (artiste cité par un titre) garde celle de sa liste.
-      references.set(id, { type, cle, section, image: image ?? references.get(id)?.image ?? null });
+      const avant = references.get(id);
+      references.set(id, { type, cle, section, image: image ?? avant?.image ?? null, nom: nom ?? avant?.nom });
       return id;
     }
     function reference(id, type) {
@@ -238,7 +331,7 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
       const section = String(conteneur.librarySectionID ?? ref.section);
       if (section !== ref.section || !permis.has(section)) throw refus(404, 'Introuvable');
       const elements = (Array.isArray(conteneur.Metadata) ? conteneur.Metadata : [])
-        .filter((m) => m?.type === typeAttendu && ID.test(String(m.ratingKey ?? ''))).slice(0, 500);
+        .filter((m) => m?.type === typeAttendu && ID.test(String(m.ratingKey ?? ''))).slice(0, MAX_ENFANTS);
       return { elements, secret, section };
     }
 
@@ -304,40 +397,66 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
       async artistes({ frais = false } = {}) {
         const etat = etatCourant();
         if (!etat) return null;
-        const artistes = [];
-        let tronque = false;
-        for (const section of await autorisees(etat, frais)) {
-          for (let debut = 0; ; debut += PAGE_ARTISTES) {
-            const { conteneur, secret } = await liste(etat, `/library/sections/${section}/all?type=8`
-              + `&X-Plex-Container-Start=${debut}&X-Plex-Container-Size=${PAGE_ARTISTES}`, frais);
-            const page = Array.isArray(conteneur.Metadata) ? conteneur.Metadata : [];
-            for (const m of page) {
-              const cle = String(m?.ratingKey ?? '');
-              const nom = texte(m?.title, secret);
-              if (!ID.test(cle) || !nom || m?.type !== 'artist') continue;
-              if (artistes.length === MAX_ARTISTES) { tronque = true; break; }
-              const image = imageValide(m.thumb);
-              artistes.push({ id: nommer('artist', cle, section, image), nom, image: Boolean(image), tri: texte(m.titleSort, secret) || nom });
-            }
-            const total = entier(conteneur.totalSize, 0, 1e7);
-            if (tronque || page.length < PAGE_ARTISTES || (total !== null && debut + page.length >= total)) break;
-          }
-          if (tronque) break;
-        }
-        const ordre = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
-        artistes.sort((a, b) => ordre.compare(a.tri, b.tri));
-        return { artistes: artistes.map(({ tri, ...a }) => a), tronque };
+        const sections = await autorisees(etat, frais);
+        const inventaire = await lireArtistes(etat, sections, frais);
+        const catalogue = await tousLesTitres(etat, frais, { sections, revisionMin: inventaire.revision }).catch(() => null);
+        const uniques = creditsUniques(inventaire);
+        // Seul un index complet et assez récent permet de conclure qu’un artiste est vide.
+        const peutFiltrer = catalogue && !catalogue.tronque && catalogue.revision >= inventaire.revision
+          && [...sections].every(section => catalogue.completes.has(section));
+        const artistes = peutFiltrer ? inventaire.artistes.filter(a => {
+          const cle = cleArtiste(a.section, a.cle), nom = normaliserNom(a.nom);
+          const credits = catalogue.credits.get(nom);
+          return catalogue.parents.has(cle) || credits?.has(a.section)
+            || (uniques.get(nom) === cle && credits && [...credits].some(s => sections.has(s)));
+        }) : inventaire.artistes;
+        return { tronque: inventaire.tronque || artistes.length > MAX_ARTISTES,
+          artistes: artistes.slice(0, MAX_ARTISTES).sort((a, b) => ordre.compare(a.tri, b.tri)).map(a => ({
+            id: nommer('artist', a.cle, a.section, a.image, a.nom), nom: a.nom, image: Boolean(a.image),
+          })) };
       },
 
-      async albums(id, { frais = false } = {}) {
+      async ficheArtiste(id, { debut = 0, frais = false } = {}) {
         const etat = etatCourant();
         if (!etat) return null;
-        const { elements, secret, section } = await enfants(etat, reference(id, 'artist'), 'album', frais);
-        return elements.map((m) => {
+        const artiste = reference(id, 'artist');
+        const [{ elements, secret, section }, catalogue] = await Promise.all([
+          enfants(etat, artiste, 'album', frais), tousLesTitres(etat, frais).catch(() => null),
+        ]);
+        const albums = elements.map((m) => {
           const image = imageValide(m.thumb, m.parentThumb);
           return { id: nommer('album', String(m.ratingKey), section, image), titre: texte(m.title, secret) || 'Album sans titre',
             annee: entier(m.year, 1000, 3000), image: Boolean(image) };
         });
+        const nom = normaliserNom(artiste.nom ?? '');
+        const sections = await autorisees(etat);
+        const credits = catalogue?.credits.get(nom);
+        // Le nom d’un interprète doit désigner un seul artiste dans les bibliothèques permises pour relier deux sections.
+        const interSection = credits && [...credits].some(s => s !== section && sections.has(s))
+          && await lireArtistes(etat, sections, frais).then(inventaire => creditsUniques(inventaire).get(nom) === cleArtiste(section, artiste.cle), () => false);
+        const correspond = (t) => t.credit ? t.credit === nom && (t.section === section || interSection)
+          : t.section === section && t.artisteCle === artiste.cle;
+        let titres = catalogue?.titres.filter(t => sections.has(t.section) && correspond(t)) ?? [];
+        if (catalogue?.tronque && !catalogue.completes.has(section)) {
+          const local = await completerSection(etat, section, artiste.cle, correspond);
+          if (local) {
+            const autres = titres.filter(t => t.section !== section).slice(0, MAX_TITRES - local.titres.length);
+            titres = [...local.titres, ...autres];
+          }
+        }
+        const apparitions = new Map(), propres = new Set(albums.map(a => a.id));
+        let apparitionsTronquees = false;
+        for (const t of titres) {
+          if (!t.albumCle || (t.section === section && t.artisteCle === artiste.cle) || apparitions.has(t.albumCle)) continue;
+          const idAlbum = nommer('album', t.albumCle, t.section, t.image);
+          if (propres.has(idAlbum)) continue;
+          if (apparitions.size === MAX_ENFANTS) { apparitionsTronquees = true; break; }
+          apparitions.set(t.albumCle, { id: idAlbum, titre: t.album || 'Album sans titre', image: Boolean(t.image) });
+        }
+        const precedent = debut > 0 ? Math.max(0, debut - PAGE_TITRES) : null;
+        const suivant = debut + PAGE_TITRES < titres.length ? debut + PAGE_TITRES : null;
+        return { albums, apparitions: [...apparitions.values()], titres: titres.slice(debut, debut + PAGE_TITRES).map(titrePublie),
+          totalTitres: titres.length, precedent, suivant, tronque: !catalogue || catalogue.tronque || apparitionsTronquees };
       },
 
       async titres(id, { frais = false } = {}) {

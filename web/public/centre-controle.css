@@ -37,9 +37,10 @@ body.session-ouverte:has(#bouton-centre-controle:not([hidden])) #statut { right:
    Bureau : panneau sous le bouton. iPad (pointeur tactile, 761 px et plus) : plein écran. Téléphone : plein écran, défilement permis.
    Couleurs : uniquement les jetons de jetons.css, sauf l’indigo de « Ne pas déranger ». */
 #centre-controle {
-  --cc-u: 96px;
-  --cc-g: var(--espace-3);
-  --cc-tuile: var(--carte-verre);
+  --cc-u: 88px;
+  --cc-g: 10px;
+  --cc-tuile: color-mix(in srgb, var(--carte-verre), transparent calc(5% * var(--reflet-permis)));
+  --cc-voile: color-mix(in srgb, var(--fond-app), var(--voile) calc(100% * var(--reflet-permis)));
   --cc-actif: var(--tuile-active);
   --cc-sur-actif: var(--sur-tuile-active);
   --cc-indigo: #5856d6;
@@ -54,14 +55,12 @@ body.session-ouverte:has(#bouton-centre-controle:not([hidden])) #statut { right:
   border: var(--filet) solid var(--filet-couleur);
   border-radius: var(--rayon-dock);
   color: var(--texte-principal);
-  background: var(--commande-verre);
+  background: color-mix(in srgb, var(--commande-verre), transparent calc(30% * var(--reflet-permis)));
   -webkit-backdrop-filter: var(--verre-surface);
   backdrop-filter: var(--verre-surface);
   box-shadow: var(--ombre-flottante);
   font-size: calc(15px * var(--echelle-texte, 1));
 }
-/* En sombre, les tuiles sont un verre clair et léger (comme iPadOS) plutôt qu’une carte presque opaque. */
-body.sombre #centre-controle { --cc-tuile: color-mix(in srgb, var(--texte-principal) 13%, transparent); }
 #centre-controle[open] { display: block; animation: cc-entree var(--duree-fenetre) var(--courbe-entree) both; transform-origin: top right; }
 #centre-controle::backdrop { background: var(--voile); overflow: hidden; overscroll-behavior: contain; }
 @keyframes cc-entree { from { opacity: 0; transform: translateY(-14px) scale(.96); } to { opacity: 1; transform: none; } }
@@ -71,7 +70,7 @@ body.sombre #centre-controle { --cc-tuile: color-mix(in srgb, var(--texte-princi
 .cc-grille {
   display: grid;
   grid-template-columns: repeat(4, var(--cc-u));
-  grid-auto-rows: var(--cc-u);
+  grid-auto-rows: minmax(var(--cc-u), auto);
   grid-auto-flow: row dense;
   gap: var(--cc-g);
 }
@@ -86,13 +85,14 @@ body.sombre #centre-controle { --cc-tuile: color-mix(in srgb, var(--texte-princi
 
 /* Tuiles */
 .cc-tuile {
-  position: relative; min-width: 0; box-sizing: border-box; margin: 0; padding: var(--espace-3);
-  display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: var(--espace-2);
+  position: relative; min-width: 0; box-sizing: border-box; margin: 0; padding: var(--espace-2);
+  display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: var(--espace-1);
   border: var(--filet) solid var(--filet-couleur); border-radius: var(--rayon-widget);
   color: var(--texte-principal); font: inherit; text-align: start;
   background: var(--cc-tuile);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--reflet-lisere) calc(45% * var(--reflet-permis)), transparent);
 }
-.cc-2x1 { flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--espace-3); }
+.cc-2x1 { flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--cc-g); }
 button.cc-tuile { cursor: pointer; transition: transform var(--duree-appui) ease, background-color var(--duree-appui) ease; }
 button.cc-tuile:active { transform: scale(.97); }
 button.cc-tuile:disabled { opacity: .62; cursor: progress; }
@@ -103,8 +103,9 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
 .cc-icone { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .cc-icone .cc-plein { fill: currentColor; stroke: none; }
 .cc-textes { display: grid; min-width: 0; max-width: 100%; }
-.cc-tuile strong { font-size: var(--texte-widget); font-weight: 650; line-height: var(--ligne-widget); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cc-tuile small { font-size: var(--meta-widget); line-height: var(--ligne-meta); color: var(--texte-secondaire); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-tuile :is(strong, small) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.cc-tuile strong { font-size: var(--texte-widget); font-weight: 650; line-height: var(--ligne-widget); }
+.cc-tuile small { font-size: var(--meta-widget); line-height: var(--ligne-meta); color: var(--texte-secondaire); }
 
 /* Bascule active : tuile pleine, pastille colorée, état écrit (jamais la couleur seule). */
 .cc-bascule[aria-pressed="true"] { background: var(--cc-actif); color: var(--cc-sur-actif); border-color: transparent; }
@@ -141,9 +142,9 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
   color: var(--texte-principal); font: inherit; background: var(--remplissage); cursor: pointer;
 }
 .cc-piece .cc-icone { width: 17px; height: 17px; }
-/* Un nom de pièce long passe sur deux lignes au lieu d’être coupé : l’ampoule lui laisse la place. */
+/* L’ampoule laisse la place aux noms de pièce longs. */
 .cc-piece-longue .cc-piece-icone { display: none; }
-.cc-piece strong { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.15; }
+.cc-piece strong { line-height: 1.15; }
 .cc-piece[aria-pressed="true"] { background: var(--cc-actif); color: var(--cc-sur-actif); }
 .cc-piece[aria-pressed="true"] small { color: color-mix(in srgb, var(--cc-sur-actif) 74%, transparent); }
 .cc-piece[aria-pressed="true"] .cc-piece-icone { color: var(--attention-vif); }
@@ -154,13 +155,12 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
 /* Scènes : tuiles 1×1 ordinaires ; sans lumières reliées, elles restent visibles mais inactives. */
 .cc-scene:disabled { opacity: .55; cursor: default; }
 
-/* Lecture en cours 2×2 : affichage seul (aucun bouton). Affiche, titre sur deux lignes, source, progression. */
+/* Lecture en cours 2×2 : affichage seul (aucun bouton). Affiche, titre, source, progression. */
 .cc-lecture { display: grid; grid-template-rows: auto 1fr auto auto; align-items: start; gap: var(--espace-2); }
 .cc-lecture[data-etat="attente"], .cc-lecture[data-etat="aucune"] { display: flex; }
 .cc-lecture-haut { display: flex; gap: var(--espace-2); align-items: center; min-width: 0; width: 100%; }
 .cc-affiche { flex: none; width: 56px; height: 56px; border-radius: var(--rayon-commande); object-fit: cover; background: var(--remplissage); }
 .cc-affiche-vide { display: grid; place-items: center; color: var(--texte-secondaire); }
-.cc-tuile .cc-titre-lecture { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .cc-lecture-etat { align-self: end; }
 .cc-progression { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 6px; border: 0; border-radius: var(--rayon-pilule); overflow: hidden; background: var(--remplissage); color: var(--texte-principal); }
 .cc-progression::-webkit-progress-bar { background: var(--remplissage); border-radius: var(--rayon-pilule); }
@@ -183,14 +183,13 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
 @media (pointer: coarse) and (min-width: 761px) {
   #centre-controle {
     inset: 0; width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none;
-    background: var(--voile);
+    background: var(--cc-voile);
   }
   #centre-controle::backdrop { background: transparent; }
   .cc-panneau {
     position: absolute; top: max(88px, calc(env(safe-area-inset-top) + 72px)); right: max(56px, env(safe-area-inset-right));
     padding: 0;
   }
-  .cc-tuile { -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande); }
 }
 /* iPad en paysage : huit colonnes, pour que tout tienne sans défilement (règle du projet), quand elles se remplissent
    sans trou (grilleCentre dans centre-controle.js pose data-colonnes). */
@@ -198,16 +197,21 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
 /* Téléphone : plein écran, quatre colonnes à la largeur de l’écran ; la page peut défiler. */
 @media (max-width: 760px) {
   #centre-controle {
-    --cc-u: calc((100vw - 2 * var(--espace-4) - 3 * var(--cc-g)) / 4);
-    --cc-g: 10px;
-    inset: 0; width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; background: var(--voile);
+    inset: 0; width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none;
+    background: var(--cc-voile);
   }
-  .cc-panneau { margin: max(72px, calc(env(safe-area-inset-top) + 56px)) var(--espace-4) var(--espace-6); padding: 0; }
-  .cc-grille { grid-auto-rows: minmax(var(--cc-u), auto); }
-  .cc-tuile { padding: var(--espace-2); border-radius: var(--rayon-groupe); -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande); }
+  .cc-panneau {
+    margin-block: max(72px, calc(env(safe-area-inset-top) + 56px)) max(var(--espace-6), env(safe-area-inset-bottom));
+    margin-inline: max(var(--espace-4), env(safe-area-inset-left)) max(var(--espace-4), env(safe-area-inset-right));
+    padding: 0;
+    container-type: inline-size;
+  }
+  .cc-grille {
+    --cc-u: calc((100cqi - 3 * var(--cc-g)) / 4);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .cc-tuile { border-radius: var(--rayon-groupe); }
   .cc-rond { width: 38px; height: 38px; }
-  /* Le téléphone peut défiler : un nom long passe à la ligne au lieu d’être coupé. */
-  .cc-tuile :is(strong, small) { white-space: normal; overflow-wrap: break-word; }
 }
 
 /* Personnalisation (maquette validée le 8 décembre 2026) : « + » en haut à gauche, puis Rétablir, Annuler et OK en modification.
@@ -283,7 +287,7 @@ button.cc-tuile:disabled { opacity: .62; cursor: progress; }
 
 /* Préférences d’accessibilité : verre remplacé par un fond plein, mouvements retirés. */
 body:is(.transparence-reduite, .contraste) #centre-controle { background: var(--fond-app); -webkit-backdrop-filter: none; backdrop-filter: none; }
-body:is(.transparence-reduite, .contraste) .cc-tuile { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+body:is(.transparence-reduite, .contraste) .cc-tuile { background: var(--surface); }
 body:is(.transparence-reduite, .contraste) .cc-bascule[aria-pressed="true"] { background: var(--cc-actif); }
 body.reduire-animations #centre-controle[open] { animation: none; }
 body.reduire-animations :is(button.cc-tuile, .cc-tuile.cc-appui) { transition: none; }

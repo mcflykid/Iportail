@@ -93,6 +93,14 @@ const MARQUE_NAVIGATEUR = /chromiumPourTests\(|pilotesRendu\(|temoin-reglages\.m
 const testsNavigateur = () => fichiersTests().filter((f) => f !== 'test/navigateur-recettes.test.js'
   && MARQUE_NAVIGATEUR.test(readFileSync(join(racine, f), 'utf8')));
 
+test('le double Playwright et la garde des attentes restent hors des tests de rendu', () => {
+  const suite = fichiersTests(), rendus = testsNavigateur();
+  for (const fichier of ['test/navigateur-diagnostic.test.js', 'test/verification-attentes.test.js']) {
+    assert.ok(suite.includes(fichier), fichier);
+    assert.ok(!rendus.includes(fichier), fichier);
+  }
+});
+
 test('chaque test de rendu de la suite échoue si le navigateur est exigé, sinon se déclare ignoré', async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-rendu-sans-chromium-'));
   t.after(() => rm(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));

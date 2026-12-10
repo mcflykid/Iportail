@@ -130,12 +130,11 @@ class ClientMqtt(mqtt.Client):
 
 
 class Suivi(SuiviCatalogue, SuiviHistorique, SuiviPilotage, SuiviFichiers, SuiviLancements):
-    def __init__(self, session, archives_thermiques=None, fiches_filament=None, file_attente=None, *,
+    def __init__(self, session, archives_thermiques=None, fiches_filament=None, *,
                  coffre_compte=None, dossier_selection=None):
         self.session = session
         self.fiches_filament = fiches_filament
         self.archives_thermiques = archives_thermiques
-        self.file_attente = file_attente
         self.verrou_thermique = asyncio.Lock()
         self.lecture_tendances = False
         self.compte = Compte(coffre=coffre_compte)

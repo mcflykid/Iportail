@@ -2,7 +2,7 @@
 // PLAYWRIGHT_MODULE=/chemin/vers/@playwright/test/index.mjs [MOTEURS=chromium|webkit] node modules/musique/tests/jaquettes-rendu.mjs
 // Safari ignore loading="lazy" dans une liste qui défile : l’app demandait des centaines de jaquettes d’un coup, saturait les
 // connexions du navigateur et laissait un artiste sans album bloqué sur « Lecture des albums… ». Vérifie, connecté puis en
-// visiteur : peu de jaquettes à l’ouverture, jamais plus de 4 chez Plex à la fois, la suite au défilement, et « Aucun album »
+// visiteur : peu de jaquettes à l’ouverture, jamais plus de 4 chez Plex à la fois, la suite au défilement, et les crédits
 // sans attente. En visiteur, un défilement lent de toute la liste ne prend jamais plus de 400 jaquettes : le plafond public
 // (600 requêtes par adresse et par 10 minutes) laisse toujours de quoi ouvrir un artiste et écouter. Données fictives seulement.
 import assert from 'node:assert/strict';
@@ -58,10 +58,11 @@ try {
           await page.waitForTimeout(2500);
           const ouverture = demandees;
           assert.ok(ouverture > 0 && ouverture < 80, `${etiquette} : ${ouverture} jaquettes demandées à l’ouverture`);
-          // Un artiste sans album : la liste répond tout de suite, sans attendre les jaquettes.
+          // Une fiche avec une compilation et un titre répond sans attendre les jaquettes.
           const debut = Date.now();
           await fenetre.getByRole('button', { name: 'Ensemble Témoin' }).click();
-          await fenetre.getByText('Aucun album pour cet artiste.').waitFor({ timeout: 5000 });
+          await fenetre.getByRole('heading', { name: 'Apparaît dans' }).waitFor({ timeout: 5000 });
+          await fenetre.locator('.mus-titres-artiste').getByRole('button', { name: /Coda imaginaire/ }).waitFor({ timeout: 5000 });
           const attente = Date.now() - debut;
           // Défilement jusqu’au bas de la liste : les jaquettes devenues visibles arrivent à leur tour.
           await fenetre.locator('.mus-artistes > li').last().scrollIntoViewIfNeeded();
@@ -91,7 +92,7 @@ try {
             budget = `, ${demandees} pour toute la liste sans refus`;
           }
           assert.deepEqual(erreurs, [], `${etiquette} : erreurs de page`);
-          console.log(`ok ${etiquette} : ${ouverture} jaquettes à l’ouverture, ${demandees} après défilement, « Aucun album » en ${attente} ms${budget}`);
+          console.log(`ok ${etiquette} : ${ouverture} jaquettes à l’ouverture, ${demandees} après défilement, fiche artiste en ${attente} ms${budget}`);
         } finally { await contexte.close(); }
       }
     } finally { await navigateur.close(); }

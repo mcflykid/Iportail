@@ -11,7 +11,6 @@ from atelier.dossiers import lire_fichier_prive, ouvrir_dossier_prive, remplacer
 _FICHIER = "commandes.json"
 _OCTETS_MAX = 65_536
 _ACTIONS = {"pause", "reprise", "arreter", "lancer", "lancer-interne", "lancer-usb", "reimprimer",
-            "lancer-file-attente",
             "secher", "arreter-sechage", "charger", "decharger", "chauffer", "ventiler", "eclairer", "regler-vitesse",
             "activer-relais", "desactiver-relais", "modifier-bobine",
             "renommer-fichier", "renommer-imprimante", "deplacer-fichier", "supprimer-fichier", "supprimer-fichier-imprimante",
@@ -44,6 +43,9 @@ class JournalCommandes:
         if type(lignes) is not list or len(lignes) > 100:
             raise ValueError("Journal invalide")
         for ligne in lignes:
+            # L’ancien libellé persiste dans les volumes déjà utilisés.
+            if type(ligne) is dict and ligne.get("action") == "lancer-file-attente":
+                ligne["action"] = "lancer"
             _valider(ligne)
         if len({ligne["id"] for ligne in lignes}) != len(lignes):
             raise ValueError("Événements de commande en double")

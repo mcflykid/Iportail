@@ -7,6 +7,10 @@ import { lireOctetsNatifs, adresseNative } from './natif-http.js';
 
 const ATTRIBUTS = ['printer-state', 'printer-state-reasons', 'printer-make-and-model', 'marker-names', 'marker-levels', 'marker-colors', 'printer-up-time', 'printer-impressions-completed'];
 const ETATS = { 3: 'Au repos', 4: 'Impression', 5: 'Arrêtée' };
+const MOTIFS = { 'cover-open': 'Capot ouvert', 'door-open': 'Porte ouverte',
+  'marker-supply-empty': 'Consommables épuisés', 'toner-empty': 'Toner épuisé',
+  'output-area-full': 'Bac de sortie plein', paused: 'Imprimante en pause' };
+const AVERTISSEMENTS_PAPIER = { 'media-empty': 'Bac vide.', 'media-needed': 'Papier requis.', 'media-jam': 'Bourrage papier signalé.' };
 // Une HP ignore parfois « requested-attributes » et renvoie tout (une dizaine de Kio) : marge large.
 const LIMITE = 256 * 1024;
 const DELAI = 8000;   // une imprimante en veille met plusieurs secondes à répondre
@@ -149,8 +153,8 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
       renameSync(fichier + '.tmp', fichier);
     } catch { /* Le relevé reste disponible en mémoire si le disque est indisponible. */ }
   }
-  async function lireMesuresHP(adresse, options) {
-    const hp = await lireHPLEDM(adresse, appelerBrut ?? creerTransportPrive(adresse, options));
+  const lireHP = (adresse, options) => lireHPLEDM(adresse, appelerBrut ?? creerTransportPrive(adresse, options));
+  function mesuresHP(hp) {
     memoriserEncre(hp.noir, hp.couleur);
     return [['État', hp.etat], niveauPourcent('Encre N.', hp.noir),
       niveauPourcent('Encre coul', hp.couleur), ['Connexion', 'En ligne'],
@@ -159,9 +163,11 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
   return async () => {
     // Une HP peut répondre au serveur web tout en laissant expirer toutes ses lectures IPP.
     // Le choix reste limité à la même imprimante, déclarée comme HP dans la configuration privée.
-    if (env.HP_DESKJET_URL && adresseNative(env.HP_DESKJET_URL).hostname === adresseNative(env.IMPRIMANTE_URL).hostname) {
+    let hp;
+    if (env.HP_DESKJET_URL && adresseNative(env.HP_DESKJET_URL).hostname === base.hostname) {
       try {
-        return await lireMesuresHP(env.HP_DESKJET_URL);
+        hp = await lireHP(env.HP_DESKJET_URL);
+        if (hp.etat !== 'État non communiqué') return mesuresHP(hp);
       } catch { /* Les autres firmwares HP peuvent encore répondre en IPP. */ }
     }
     const schema = base.protocol === 'https:' ? 'ipps://' : 'ipp://';
@@ -192,13 +198,14 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
       }
     }
     if (!reponse) {
+      if (hp) return mesuresHP(hp);
       if (derniere?.reseau) {
         // Certaines HP DeskJet 2700 répondent au HTTP LEDM sur le même hôte alors que
         // leur port IPP ne répond pas. L’adresse IPP, déjà configurée explicitement,
         // borne l’essai au même appareil et le lecteur LEDM n’envoie que des GET.
         if (!env.HP_DESKJET_URL) {
           try {
-            return await lireMesuresHP(adresseHpMemeHote.href, { localeSeulement: true });
+            return mesuresHP(await lireHP(adresseHpMemeHote.href, { localeSeulement: true }));
           } catch { /* L’imprimante peut être hors ligne ou utiliser un autre service. */ }
         }
         return injoignable(dernier);
@@ -206,19 +213,36 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
       throw derniere ?? new Error('Imprimante indisponible');
     }
     candidatMemorise = choisi;
-    const donnees = decoderLectureIPP(reponse.octets);
-    const noir = encre(donnees, true), couleur = encre(donnees, false);
+    let donnees;
+    try { donnees = decoderLectureIPP(reponse.octets); }
+    catch (erreur) { if (hp) return mesuresHP(hp); throw erreur; }
+    const noir = hp?.noir ?? encre(donnees, true), couleur = hp?.couleur ?? encre(donnees, false);
     memoriserEncre(noir, couleur);
-    const raisons = (donnees['printer-state-reasons'] ?? []).map((r) => String(r).replace(/-(?:warning|report|error)$/, ''));
-    const pages = donnees['printer-impressions-completed']?.[0];
+    const raisonsBrutes = donnees['printer-state-reasons'] ?? [];
+    const sansSeverite = r => String(r).replace(/-(?:warning|report|error)$/, '');
+    const raisons = raisonsBrutes.map(sansSeverite);
+    // Sans suffixe, IPP donne à la raison la sévérité erreur. « none » et la veille ne sont pas des incidents.
+    const incidents = raisonsBrutes.map(String).filter(r => !/-(?:warning|report)$/.test(r)
+      && !['none', 'power-save'].includes(sansSeverite(r))).map(sansSeverite);
+    const code = donnees['printer-state']?.[0];
+    const etat = incidents.length ? 'Arrêtée'
+      : raisons.includes('power-save') ? 'En veille'
+      : (Number.isInteger(code) && ETATS[code]) || 'État non communiqué';
+    const motif = incidents.find(r => Object.hasOwn(MOTIFS, r));
+    const annoncesPapier = Object.entries(AVERTISSEMENTS_PAPIER)
+      .filter(([raison]) => raisonsBrutes.includes(raison + '-warning') && !incidents.includes(raison))
+      .map(([, message]) => message).join(' ');
+    const pages = hp?.pages ?? donnees['printer-impressions-completed']?.[0];
     const modele = texteAppareil(donnees['printer-make-and-model']?.[0]);
-    return [['État', ETATS[donnees['printer-state']?.[0]] ?? 'Inconnu'],
+    return [['État', etat],
       niveauPourcent('Encre N.', noir), niveauPourcent('Encre coul', couleur),
       ['Connexion', 'En ligne'],
       ...(modele ? [['Modèle', modele]] : []),
-      ...(raisons.includes('media-empty') ? [['Bac', 'Vide']] : raisons.includes('media-needed') ? [['Bac', 'Papier requis']] : []),
-      ...(raisons.includes('media-jam') ? [['Papier', 'Bourrage']] : []),
+      ...(incidents.includes('media-empty') ? [['Bac', 'Vide']] : incidents.includes('media-needed') ? [['Bac', 'Papier requis']] : []),
+      ...(incidents.includes('media-jam') ? [['Papier', 'Bourrage']] : []),
+      ...(annoncesPapier ? [['Avertissement papier', annoncesPapier]] : []),
       ...(raisons.includes('marker-supply-empty') ? [['Consommables', 'Épuisés']] : raisons.includes('marker-supply-low') ? [['Consommables', 'Niveau bas']] : []),
+      ...(motif ? [['Motif', MOTIFS[motif]]] : []),
       ...(Number.isSafeInteger(pages) && pages >= 0 ? [['Impressions', pages]] : [])];
   };
 }

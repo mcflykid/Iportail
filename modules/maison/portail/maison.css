@@ -1,2 +1,11 @@
 /* Feuille partagée avec les widgets du portail. */
 @import url("/app/maison.css");
+
+.maison-piece h2 > svg { flex: none; }
+.maison-piece h2 > span, .maison-filtres-cameras .maison-pastille {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.maison-camera .carte.camera > header { height: auto; }

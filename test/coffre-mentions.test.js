@@ -18,6 +18,16 @@ function volume(t) {
   return { dossier, fichier: cheminsDonnees(dossier).mentions, coffre: creerCoffre({ dossier, env: {} }) };
 }
 
+test('#928 : une rubrique Cookies vide conserve son titre et affiche la notice par défaut', t => {
+  const { dossier, fichier } = volume(t);
+  const { cookies: defaut } = creerMentions(dossier)();
+  const title = 'Cookies du portail fictif';
+  writeFileSync(fichier, JSON.stringify({ cookies: { title, blocks: [] } }), { mode: 0o600 });
+  const { cookies } = creerMentions(dossier)();
+  assert.equal(cookies.title, title);
+  assert.deepEqual(cookies.blocks, defaut.blocks);
+});
+
 test('la reprise et le transfert conservent le texte que le portail public publie', async t => {
   const source = volume(t);
   const brut = { ...JSON.parse(readFileSync(exemple, 'utf8')), horsFormat: 'note-fictive-non-publiee' };

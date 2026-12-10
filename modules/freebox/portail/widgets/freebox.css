@@ -97,3 +97,33 @@ body[data-icones="sombre"] :where(#pages) .carte.widget-freebox {
 .widget-freebox[data-format='moyen'] .freebox-contenu { row-gap: 5px; }
 .widget-freebox[data-format='moyen'] .freebox-courbe svg { height: 24px; }
 .widget-freebox[data-format='moyen'] h4 { margin-bottom: 1px; }
+
+/* La variante Appareils conserve le cadre serveur et répartit les relevés sur toute la hauteur du petit format. */
+.serveur-variante[data-variante="freebox-appareils"][data-format="petit"] .serveur-corps {
+  align-content: stretch;
+  overflow: auto;
+}
+.serveur-variante[data-variante="freebox-appareils"][data-format="petit"] .serveur-mesures {
+  block-size: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(min-content, 1fr);
+  gap: 0;
+}
+.serveur-variante[data-variante="freebox-appareils"][data-format="petit"] .serveur-mesures > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: var(--espace-1);
+}
+.serveur-variante[data-variante="freebox-appareils"][data-format="petit"] .serveur-mesures > div + div {
+  border-block-start: var(--filet) solid var(--filet-couleur);
+}
+.serveur-variante[data-variante="freebox-appareils"][data-format="petit"] .serveur-mesures dt {
+  font-size: var(--meta-widget);
+  white-space: normal;
+}
+.serveur-variante[data-variante="freebox-appareils"][data-format="petit"] .serveur-mesures dd {
+  font-size: calc(1.25 * var(--valeur-widget));
+  line-height: 1.1;
+}

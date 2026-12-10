@@ -13,7 +13,7 @@ import { adresseRtsp, sourcesRtspCameras } from './go2rtc-embarque.js';
 import { codeQr } from './qr-code.js';
 
 const NOM = /^[a-z][a-z0-9_]{0,23}$/;
-export const DUREE_APPAIRAGE = 10 * 60_000;
+const DUREE_APPAIRAGE = 10 * 60_000;
 // Délai laissé à l'iPhone pour terminer l'ajout après l'appairage, avant de refermer l'appairage.
 const GRACE_APRES_APPAIRAGE = 60_000;
 // Codes refusés par HomeKit (et par go2rtc).
@@ -23,7 +23,7 @@ const MAX_APPAIRAGES = 16;
 export const cleCoffreHomekit = (nom) => 'HOMEKIT_' + nom.toUpperCase() + '_KEY';
 const refus = (statut) => Object.assign(new Error('HomeKit indisponible.'), { statut });
 const variable = (nom, champ) => 'HK_' + nom.toUpperCase() + '_' + champ;
-export const libelleCamera = (nom) => nom[0].toUpperCase() + nom.slice(1).replaceAll('_', ' ');
+const libelleCamera = (nom) => nom[0].toUpperCase() + nom.slice(1).replaceAll('_', ' ');
 
 function adressePrivee(adresse) {
   const parties = adresse.split('.');

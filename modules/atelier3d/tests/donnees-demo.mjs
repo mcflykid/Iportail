@@ -81,9 +81,6 @@ export const tendancesDemo = (jours, maintenant = Date.now()) => ({ etat: 'dispo
     impressions: i % 3 === 2 ? 0 : 1 + (i % 2), minutes: i % 3 === 2 ? 0 : 90 + i * 7, durees_connues: i % 3 === 2 ? 0 : 1 + (i % 2),
     temperatures: i % 3 === 2 ? null : [[24, 215], [23, 60]] })) });
 
-export const fileAttenteDemo = (id) => ({ imprimante: id,
-  entrees: [NOMS[1], NOMS[2], NOMS[3]].map((nom, i) => ({ reference: ref(i + 60), nom: nom + '.gcode' })) });
-
 // Réponse de démonstration à une lecture de l’Atelier : { statut, corps }, ou null pour une route non couverte.
 // `chemin` est la route sans préfixe ni paramètres ; `params` un URLSearchParams.
 export function reponseDemo(chemin, params, { selection, maintenant = Date.now() } = {}) {
@@ -91,7 +88,6 @@ export function reponseDemo(chemin, params, { selection, maintenant = Date.now()
   if (chemin === 'etat') return ok(etatDemo(selection, { maintenant }));
   if (chemin === 'certificats') return ok({ installee_le: iso(24, maintenant), en_cours: false });
   if (chemin === 'commandes/journal') return ok({ journal: [] });
-  if (chemin === 'file-attente') return ok(fileAttenteDemo(selection));
   if (chemin === 'historique') return ok({ etat: 'disponible', suite: false, impressions: impressionsDemo(maintenant) });
   if (chemin === 'historique/detail') { const f = ficheDemo(params.get('ref'), maintenant); return f ? ok({ etat: 'disponible', fiche: f }) : { statut: 404, corps: {} }; }
   if (chemin === 'tendances') return ok(tendancesDemo(Number(params.get('jours')) === 30 ? 30 : 7, maintenant));

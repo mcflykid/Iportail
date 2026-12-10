@@ -72,7 +72,7 @@ class DetailHistorique(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fiche["grammes"], 125)
         self.assertNotIn(image, str(fiche))
         with patch("suivi_historique.telecharger_apercu", new_callable=AsyncMock, return_value=b"PNG fictif") as telecharger:
-            self.assertEqual(await suivi.lire_apercu(ref), b"PNG fictif")
+            self.assertEqual(await suivi.lire_apercu(ref), ("png", b"PNG fictif"))
             telecharger.assert_awaited_once_with(image)
             suivi.client.revision = 1
             self.assertIsNone(await suivi.lire_apercu(ref))

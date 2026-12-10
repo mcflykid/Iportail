@@ -31,16 +31,12 @@ export async function installerSimulation({ page, origine, versionWeb, theme, cs
   const fichierUsb = '9'.repeat(32);
   let usbSupprime = false;
   transfert.attenteDepot = null;
-  simulation.fileAttente = [];
   simulation.originaux = [];
   simulation.carnet = { revision: 'c'.repeat(32), aujourdhui: '2026-12-01', cumuls: { heures: 125.25, kg: .85 }, a_faire: 1,
     buse: null, plateau: null, rappels: [{ id: 'vis-z', nom: 'Entretenir la vis de l’axe Z', unite: 'jours',
       intervalle: 90, actif: true, etat: 'a_faire', ecoule: 92, historique: [] }] };
   simulation.originalRef = 'b'.repeat(64);
   simulation.nomOriginal = 'Cube <original>.gcode';
-  simulation.retraitFileEnPanne = false;
-  simulation.entreeFile = new Map([[id, { reference: '6'.repeat(32), nom: '<Plateau>.gcode' }],
-    [autreCloud, { reference: '7'.repeat(32), nom: 'Deuxième page.gcode' }]]);
   simulation.dateAlerte = recent;
   simulation.episodesThermiques = [];
   page.on('pageerror', err => simulation.erreurs.push(err.message));
@@ -126,16 +122,6 @@ export async function installerSimulation({ page, origine, versionWeb, theme, cs
             octets: 8, gcode_associe: true, apercu: true, telechargeable: page === '1', ajoute_le: recent }] : []),
         ],
       } });
-    }
-    if (action === 'file-attente') {
-      // Le résumé lit aussi la file (aperçu) de l’imprimante sélectionnée, quelle qu’elle soit.
-      const cible = url.searchParams.get('imprimante');
-      assert.equal(url.searchParams.size, 1);
-      assert.ok([id, 'b'.repeat(32)].includes(cible));
-      if (cible !== id) return route.fulfill({ json: { imprimante: cible, entrees: [] } });
-      const entrees = [...simulation.fileAttente];
-      if (simulation.attenteFile) await simulation.attenteFile;
-      return route.fulfill({ json: { imprimante: id, entrees } });
     }
     if (action === 'commandes/journal') return route.fulfill({ json: { actives: simulation.commandesActives, journal: simulation.journalCommandes } });
     if (['entretien', 'entretien/modifier'].includes(action)) {
@@ -313,24 +299,6 @@ export async function installerSimulation({ page, origine, versionWeb, theme, cs
     }
     const corps = requete.postData() ? requete.postDataJSON() : null;
     simulation.ecritures.push([action, corps]);
-    if (action === 'file-attente/modifier') {
-      assert.equal(corps.imprimante, id);
-      if (corps.action === 'ajouter') {
-        const entree = simulation.entreeFile.get(corps.reference);
-        assert.ok(entree);
-        simulation.fileAttente.push(entree);
-      } else {
-        const place = simulation.fileAttente.findIndex(entree => entree.reference === corps.reference);
-        assert.ok(place >= 0);
-        if (corps.action === 'retirer') simulation.fileAttente.splice(place, 1);
-        else if (corps.action === 'monter') [simulation.fileAttente[place - 1], simulation.fileAttente[place]] = [simulation.fileAttente[place], simulation.fileAttente[place - 1]];
-        else if (corps.action === 'descendre') [simulation.fileAttente[place + 1], simulation.fileAttente[place]] = [simulation.fileAttente[place], simulation.fileAttente[place + 1]];
-        else assert.fail('Action inattendue');
-      }
-      const entrees = [...simulation.fileAttente];
-      if (simulation.attenteModificationFile) await simulation.attenteModificationFile();
-      return route.fulfill({ json: { imprimante: id, entrees } });
-    }
     if (action === 'fichiers-imprimante/supprimer/preparer') {
       assert.deepEqual(corps, { source: 'usb', reference: fichierUsb });
       return route.fulfill({ json: { jeton: 'd'.repeat(32), fichier: 'Cube USB.gcode' } });
@@ -406,22 +374,12 @@ export async function installerSimulation({ page, origine, versionWeb, theme, cs
       return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id,
         fichier: usb ? 'Cube USB.gcode' : 'Cube historique.gcode', bobines: ['ACE 1 · emplacement 1 · PLA'] } });
     }
-    if (action === 'commandes/lancer-file-attente/preparer') {
-      assert.deepEqual(corps, { reference: simulation.fileAttente[0]?.reference });
-      preparerCommande = 'lancer-file-attente';
-      return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id,
-        fichier: simulation.fileAttente[0].nom, bobines: ['ACE 1 · emplacement 1 · PLA'] } });
-    }
     if (action === 'commandes/confirmer') {
       // #895 : seul le lancement garde un mot ; les autres commandes envoient le ticket seul.
       const saisie = { lancer: 'PLATEAU DÉGAGÉ', 'lancer-usb': 'PLATEAU DÉGAGÉ',
-        reimprimer: 'PLATEAU DÉGAGÉ', 'lancer-file-attente': 'PLATEAU DÉGAGÉ' }[preparerCommande];
+        reimprimer: 'PLATEAU DÉGAGÉ' }[preparerCommande];
       assert.deepEqual(corps, { jeton: 'd'.repeat(32), ...(saisie ? { saisie } : {}) });
       if (simulation.bloquerJournal) return route.fulfill({ status: 503, json: { erreur: 'journal_indisponible' } });
-      if (preparerCommande === 'lancer-file-attente') {
-        if (simulation.retraitFileEnPanne) simulation.fileAttente[0] = { ...simulation.fileAttente[0], a_verifier: true };
-        else simulation.fileAttente.shift();
-      }
       simulation.phaseCommande = { pause: 'en_pause', reprise: 'en_cours', arreter: 'arretee',
         lancer: 'telechargement' }[preparerCommande] ?? simulation.phaseCommande;
       if (preparerCommande === 'secher') simulation.sechageAce = 'en_cours';
@@ -430,8 +388,7 @@ export async function installerSimulation({ page, origine, versionWeb, theme, cs
         simulation.operationFilament = { action: preparerCommande, emplacement: 1, phase: 'attente' };
       }
       simulation.journalCommandes.unshift({ action: preparerCommande, date: Date.parse(maintenant), resultat: 'acceptee' });
-      return route.fulfill({ json: { resultat: preparerCommande === 'lancer-file-attente' && simulation.retraitFileEnPanne
-        ? 'acceptee_retrait_incomplet' : 'acceptee' } });
+      return route.fulfill({ json: { resultat: 'acceptee' } });
     }
     if (action === 'certificats') {
       await new Promise(ok => setTimeout(ok, 200));

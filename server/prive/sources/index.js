@@ -217,11 +217,8 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     },
     imprimante: () => creerImprimanteIPP(env, appelerHttp, Date.now,
       { fichier: dossierDonnees ? cheminsDonnees(dossierDonnees).imprimanteEncre : undefined }),
-    playstation: () => {
-      // Les identifiants OAuth enregistrés par le propriétaire restent prioritaires.
-      if (env.PSN_CLIENT_ID && env.PSN_CLIENT_SECRET) return creerPlayStationNative(env, coffre, appelerConsoles, Date.now, avatars.inscrire);
-      return creerPlayStationPsnawp(env, executerPlayStation, avatars.inscrire);
-    },
+    playstation: () => creerPlayStationNative(env, coffre, appelerConsoles, Date.now, avatars.inscrire, journal)
+      ?? creerPlayStationPsnawp(env, executerPlayStation, avatars.inscrire),
     xbox: () => creerXboxNatif(env, coffre, appelerConsoles, Date.now, avatars.inscrire),
     appletv: () => creerAppleTvNative(env),
   };

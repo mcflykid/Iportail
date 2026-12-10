@@ -4,6 +4,7 @@
 // tests et jamais dans l'image : la police du produit ne change pas.
 // RECETTE_POLICE_SYSTEME=1 garde la police du système, pour une capture destinée à un regard humain.
 import { readFileSync } from 'node:fs';
+import { suivreContexte } from './diagnostic-navigateur.mjs';
 
 export const NOM_POLICE_RECETTE = 'Iportail Recette';
 // Inter 4.1, variable, docs/font-files/InterVariable.woff2 du dépôt rsms/inter (étiquette v4.1).
@@ -32,8 +33,9 @@ export function scriptPoliceRecette() {
   return script;
 }
 
-const equiperContexte = async (contexte) => {
-  await contexte.addInitScript({ content: scriptPoliceRecette() });
+const equiperContexte = async (contexte, avecPolice) => {
+  suivreContexte(contexte);
+  if (avecPolice) await contexte.addInitScript({ content: scriptPoliceRecette() });
   return contexte;
 };
 
@@ -43,20 +45,20 @@ export function equiperPlaywright(playwright, executableChromium) {
   const avecPolice = policeRecetteActive();
   for (const moteur of ['chromium', 'webkit', 'firefox']) {
     const type = playwright[moteur];
-    if (typeof type?.launch !== 'function' || type.policeRecette || (!avecPolice && (moteur !== 'chromium' || !executableChromium))) continue;
+    if (typeof type?.launch !== 'function' || type.policeRecette) continue;
     const options = (o = {}) => moteur === 'chromium' ? { ...o, executablePath: o.executablePath ?? executableChromium,
       ...(avecPolice && { args: [...(o.args ?? []), ...ARGUMENTS_POLICE_CHROMIUM] }) } : o;
     const lancer = type.launch.bind(type);
     type.launch = async (o) => {
       const navigateur = await lancer(options(o));
       const nouveau = navigateur?.newContext?.bind(navigateur);
-      if (avecPolice && nouveau) navigateur.newContext = async (oc) => equiperContexte(await nouveau(oc));
+      if (nouveau) navigateur.newContext = async (oc) => equiperContexte(await nouveau(oc), avecPolice);
       return navigateur;
     };
     const persistant = type.launchPersistentContext?.bind(type);
     if (persistant) type.launchPersistentContext = async (dossier, o) => {
       const contexte = await persistant(dossier, options(o));
-      return avecPolice ? equiperContexte(contexte) : contexte;
+      return equiperContexte(contexte, avecPolice);
     };
     type.policeRecette = true;
   }

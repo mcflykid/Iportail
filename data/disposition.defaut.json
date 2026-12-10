@@ -94,11 +94,56 @@
   "creditsReglages": [
     {
       "titre": "Polices DejaVu",
-      "texte": "Conditions de redistribution incluses dans assets/polices/LICENSE."
+      "licence": "Bitstream Vera et Arev",
+      "texte": "Les conditions de redistribution des polices figurent dans assets/polices/LICENSE."
     },
     {
-      "titre": "Illustrations",
-      "texte": "Pictogrammes et fonds génériques du portail."
+      "titre": "Icônes et marques",
+      "texte": "Les noms et logos de produits servent à identifier les services. Les marques appartiennent à leurs titulaires. Les avis indiquent quels visuels sont dessinés pour Iportail et précisent les sources, les licences et les conditions propres aux icônes reprises, dont celles de Beszel, File Browser et FreshRSS.",
+      "liens": [
+        { "text": "Crédits des icônes d’apps", "href": "https://github.com/mcflykid/Iportail/blob/main/assets/icons-v2/apps/CREDITS-NATIVES.md" },
+        { "text": "Crédits des icônes de services", "href": "https://github.com/mcflykid/Iportail/blob/main/assets/icons-v2/apps/CREDITS-SERVICES.md" }
+      ]
+    },
+    {
+      "titre": "Atelier 3D",
+      "texte": "Le client cloud reprend du code de hass-anycubic_cloud_v3 (GPL-3.0). La visionneuse utilise Agora Web SDK 4.24.10 (MIT). Les bibliothèques Python livrent leurs avis dans leurs propres métadonnées.",
+      "liens": [
+        { "text": "Avis de l’Atelier 3D", "href": "https://github.com/mcflykid/Iportail/blob/main/modules/atelier3d/THIRD_PARTY_NOTICES.md" }
+      ]
+    },
+    {
+      "titre": "Apple TV et PlayStation",
+      "licence": "MIT",
+      "texte": "Les intégrations utilisent les bibliothèques Python pyatv pour Apple TV et PSNAWP pour PlayStation. Les avis des dépendances Python sont livrés avec leurs métadonnées dans l’image.",
+      "liens": [
+        { "text": "Licence de pyatv", "href": "https://github.com/postlund/pyatv/blob/v0.18.0/LICENSE.md" },
+        { "text": "Licence de PSNAWP", "href": "https://github.com/mcflykid/Iportail/blob/main/modules/playstation/LICENSE-PSNAWP" }
+      ]
+    },
+    {
+      "titre": "Vidéo et disques",
+      "texte": "L’image complète fournit le relais vidéo go2rtc (MIT), les avis de Go et des dépendances du relais, ainsi que les textes GPL v2 et LGPL v2.1 pour FFmpeg. L’image livre aussi la licence GPL v2 ou ultérieure de smartmontools. Les seuils de santé des disques citent Scrutiny (MIT).",
+      "liens": [
+        { "text": "Licence de go2rtc", "href": "https://github.com/AlexxIT/go2rtc/blob/v1.9.15/LICENSE" },
+        { "text": "Licences de FFmpeg et de smartmontools", "href": "https://github.com/mcflykid/Iportail/tree/main/licences" },
+        { "text": "Avis de Scrutiny", "href": "https://github.com/mcflykid/Iportail/blob/main/server/smart/LICENSE-scrutiny.txt" }
+      ]
+    },
+    {
+      "titre": "Outils de développement",
+      "texte": "Biome (MIT ou Apache-2.0) sert à vérifier le code. La police Inter (SIL Open Font License 1.1) sert aux tests de rendu.",
+      "liens": [
+        { "text": "Sources de Biome", "href": "https://github.com/biomejs/biome" },
+        { "text": "Licence de la police de test", "href": "https://github.com/mcflykid/Iportail/blob/main/test/polices/Inter-OFL.txt" }
+      ]
+    },
+    {
+      "titre": "Références d’interface",
+      "texte": "Les avis du projet recensent aussi les exemples d’interface et les comportements étudiés, dont FreshRSS pour Actualités.",
+      "liens": [
+        { "text": "Références du projet", "href": "https://github.com/mcflykid/Iportail/blob/main/docs/credits-interface.md" }
+      ]
     }
   ]
 }

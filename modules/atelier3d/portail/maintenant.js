@@ -1,11 +1,11 @@
 // Rubrique « Maintenant » épurée : l’impression en grand (aperçu ou caméra, progression, actions),
-// la chauffe, le filament et la file en second plan. La technique reste dans Réglages › Avancé.
+// la chauffe et le filament en second plan. La technique reste dans Réglages › Avancé.
 import { el } from '/app/socle.js';
 
 const VERSION = new URL(import.meta.url).search;
 
 // Feuille de style propre à la rubrique, chargée une fois à côté de celle de l’Atelier.
-export function chargerStyleMaintenant() {
+function chargerStyleMaintenant() {
   if (document.querySelector('link[data-atelier3d-maintenant]')) return;
   document.head.append(el('link', { rel: 'stylesheet', href: new URL('maintenant.css' + VERSION, import.meta.url).href,
     'data-atelier3d-maintenant': '' }));
@@ -35,9 +35,13 @@ export function creerMedia({ tuileCamera, boutonCamera, camera }) {
   new MutationObserver(synchroniser).observe(camera.zone, { attributes: true, attributeFilter: ['hidden'] });
   return {
     element,
-    // Aperçu de la pièce venu du Cloud ; sans aperçu, une phrase courte tient la place.
     apercu(image) {
-      cadre.replaceChildren(image ?? el('p', { texte: 'Aucun aperçu à afficher.' }));
+      const vide = () => el('p', { texte: 'Aucun aperçu à afficher.' });
+      if (image && cadre.firstElementChild?.getAttribute('src') === image.getAttribute('src')) return;
+      image?.addEventListener('error', () => {
+        if (!cadre.firstElementChild) cadre.append(vide());
+      }, { once: true });
+      cadre.replaceChildren(image ?? vide());
     },
   };
 }

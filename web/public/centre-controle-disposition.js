@@ -23,7 +23,7 @@ export const CATALOGUE = Object.freeze({
 });
 const TUILES_MAX = Object.keys(CATALOGUE).length;
 
-export const tailleValide = (cle, taille) => Object.hasOwn(CATALOGUE, cle) && CATALOGUE[cle].tailles.includes(taille);
+const tailleValide = (cle, taille) => Object.hasOwn(CATALOGUE, cle) && CATALOGUE[cle].tailles.includes(taille);
 // Taille suivante dans l'ordre du catalogue (poignée du coin), ou la même s'il n'y en a qu'une.
 export function tailleSuivante(cle, taille) {
   const tailles = CATALOGUE[cle]?.tailles ?? [taille];
@@ -32,7 +32,7 @@ export function tailleSuivante(cle, taille) {
 export const libelleTaille = (taille) => taille.replace('x', ' × ');
 
 // Liste propre : seulement des clés du catalogue, chacune une fois, avec une taille permise.
-export function nettoyerDisposition(liste) {
+function nettoyerDisposition(liste) {
   if (!Array.isArray(liste)) return null;
   const vues = new Set(), propre = [];
   for (const t of liste.slice(0, TUILES_MAX * 2)) {

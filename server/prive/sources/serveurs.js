@@ -28,10 +28,11 @@ export function demoServeur(machine) {
       section('Ventilation', [ligne('Ventilo 1', 950, 'tr/min')]),
       section('Disque', [ligne('Libre', 62, '%'), ligne('État', 'Normal', null, 'ok')])],
     disques: [{ position: 1, modele: '', temperature: 39, etat: 'ok' }] };
-  return { demo: true, nom: NOMS[machine], mesures: [
+  const dateReleve = Date.now();
+  return { demo: true, dateReleve, nom: NOMS[machine], mesures: [
     ligne('Processeur', 25, '%'), ligne('Charge 5m', 0.34), ligne('RAM', 48, '%'),
     ligne(machine === 'synology' ? 'Temp. NAS' : 'Temp.', 41, '°C', 'ok'),
-    ligne('Démarrage', Date.now() - 2 * 86_400_000, 'date'), raid(0, false),
+    ligne('Démarrage', dateReleve - 2 * 86_400_000, 'date'), raid(0, false),
   ], sections: [section('Espace disque', [ligne('Occupation', 52, '%')])],
     ...(machine === 'synology' ? { volumes: [{ position: 1, etat: 'ok', total: 4e12, utilise: 2.08e12, libre: 1.92e12 }], disquesDisponibles: true } : {}),
   disques: [{ position: 1, modele: 'Disque de démonstration', temperature: 32, etat: 'ok' }] };
@@ -68,7 +69,7 @@ export function creerCarteNexus(env, horloge = Date.now) {
     const sansRaid = mesures.raidDegrades === null && mesures.raidAnomalie === undefined
       ? ((await lireRaidSysfs(env.DISQUES_SYS))?.grappes === 0 ? 'aucune' : 'non-lu') : null;
     const duree = nombre(uptime.trim().split(/\s+/)[0]);
-    return { demo: false, nom: texteAppareil(env.SERVEUR_NOM) ?? NOMS.nexus, manques: { raid: sansRaid, volumes: !volumes.length }, mesures: [
+    return { demo: false, dateReleve: date, nom: texteAppareil(env.SERVEUR_NOM) ?? NOMS.nexus, manques: { raid: sansRaid, volumes: !volumes.length }, mesures: [
       ligne('Processeur', mesures.cpu, '%'), ligne('Charge 5m', nombre(charge.trim().split(/\s+/)[1])),
       ligne('RAM', mesures.memoire, '%'), ligne('Temp. CPU', mesures.temperature, '°C', statutThermique(mesures.temperature)),
       ligne('Démarrage', demarrage(duree, date), 'date'),
@@ -180,6 +181,7 @@ export async function lireCarteSynology(json, _env, horloge = Date.now, sensible
   const { stockage, disquesDisponibles, disques } = resultatStockage;
   const info = { ...systeme, ...information };
   if (!information && !systeme && !usage && !stockage) throw new Error('Synology indisponible');
+  const dateReleve = horloge();
   const u = usage?.cpu ?? {}, memoire = usage?.memory ?? {};
   const t = mesureDsm(info.temperature ?? info.sys_temp, -40, 150);
   const duree = mesureDsm(dureeDsm(info));
@@ -201,11 +203,11 @@ export async function lireCarteSynology(json, _env, horloge = Date.now, sensible
     : [section('Espace disque', [ligne('Occupation', mesuresStockage.nas_volume, '%')])];
   sections.push(...sectionsSanteDsm(complements, systeme, usage, ligne));
   const connues = (lignes) => lignes.filter((m) => m.valeur != null);
-  return { demo: false, nom: nom(info), mesures: connues([
+  return { demo: false, dateReleve, nom: nom(info), mesures: connues([
     ligne('Processeur', occupationCpu >= 0 && occupationCpu <= 100 ? occupationCpu : null, '%'), ligne('Charge 5m', charge),
     ligne('RAM', ram >= 0 && ram <= 100 ? ram : null, '%'),
     ligne('Temp. NAS', t, '°C', statutThermique(t)),
-    ligne('Démarrage', demarrage(duree, horloge()), 'date'), ligne('En service', duree, 's'),
+    ligne('Démarrage', demarrage(duree, dateReleve), 'date'), ligne('En service', duree, 's'),
     raid(mesuresStockage.nas_raid, volumes.some((v) => v.reconstruction !== undefined)),
   ]), sections: sections.map((s) => section(s.titre, connues(s.mesures))).filter((s) => s.mesures.length),
   volumes, disquesDisponibles, disques: projeterDisques(disques, info) };

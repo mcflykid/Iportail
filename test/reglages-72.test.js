@@ -99,7 +99,10 @@ test('Informations exige un cookie valide et renvoie uniquement les données pr�
   assert.equal(rep.donnees.conteneurs, null);
   assert.equal(rep.donnees.etatConteneurs, 'non_configure');
   assert.ok(rep.donnees.stockage.utilise >= 14 && rep.donnees.stockage.disponible >= 0);
-  assert.equal(rep.donnees.credits.length, 2);
+  assert.deepEqual(rep.donnees.credits.map(credit => credit.titre), [
+    'Polices DejaVu', 'Icônes et marques', 'Atelier 3D', 'Apple TV et PlayStation', 'Vidéo et disques',
+    'Outils de développement', 'Références d’interface',
+  ]);
   assert.match(rep.donnees.licencePolices, /Bitstream Vera Fonts Copyright/);
   assert.doesNotMatch(JSON.stringify(rep.donnees), /echantillon|lien-fictif|portail-infos-|octets-fictifs/);
 });

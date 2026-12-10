@@ -1,0 +1,18 @@
+.widget-appletv[data-format="moyen"] .appareil-corps {
+  flex: 1;
+  align-content: stretch;
+}
+.widget-appletv[data-format="moyen"] .appareil-corps:has(> .appareil-entete-contenu + .appareil-details) {
+  grid-template-rows: minmax(min-content, 1fr) auto;
+}
+.widget-appletv[data-format="moyen"] .appareil-entete-contenu {
+  padding: var(--espace-1) var(--espace-2);
+  border-radius: var(--rayon-commande);
+  background: var(--remplissage);
+}
+.widget-appletv[data-format="moyen"] .appareil-titre {
+  font-size: calc(1.25 * var(--valeur-widget));
+}
+.widget-appletv[data-format="moyen"] .appareil-ligne {
+  padding-inline: var(--espace-2);
+}

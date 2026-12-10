@@ -17,8 +17,6 @@ export const ORIGINAUX = 'historique/originaux';
 export const LIRE_ORIGINAL = ORIGINAUX + '/telechargement';
 export const DEPOSER_ORIGINAL = ORIGINAUX + '/depot';
 export const RETIRER_ORIGINAL = ORIGINAUX + '/retirer';
-export const FILE_ATTENTE = 'file-attente';
-export const MODIFIER_FILE_ATTENTE = FILE_ATTENTE + '/modifier';
 // Diagnostic en lecture seule ; démarrer la capture ne touche qu’à la mémoire du lecteur, jamais à l’imprimante.
 export const DIAGNOSTIC = 'diagnostic';
 export const CAPTURE_DIAGNOSTIC = DIAGNOSTIC + '/capture';
@@ -27,7 +25,6 @@ export const MICROLOGICIEL = 'micrologiciel';
 export const ENTRETIEN = 'entretien';
 export const MODIFIER_ENTRETIEN = ENTRETIEN + '/modifier';
 export const TAILLE_CARNET = 2 * 1024 * 1024 + 32 * 1024;
-export const ACTIONS_FILE_ATTENTE = new Set(['ajouter', 'retirer', 'monter', 'descendre']);
 export const ACTIONS_CAMERA = new Set(['camera/ouvrir', 'camera/presence', 'camera/fermer', 'camera/diagnostic', 'camera/echec']);
 // Échecs du direct signalés par le navigateur : un code fixe part au journal, sans adresse ni jeton (#875).
 export const ECHECS_CAMERA = new Set(['injoignable', 'sans_image', 'ouverture_impossible', 'interrompue', 'indisponible']);
@@ -58,7 +55,7 @@ export function clesNotificationsAdmises(cles) {
 export const LIMITE_ENVOI = 100 * 1024 * 1024;
 export const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indisponible']);
 export const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
-export const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', FILE_ATTENTE,
+export const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud',
   FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, ...APERCUS, TELECHARGER, VISIONNEUSE_AGORA, SDK_AGORA,
   ENTRETIEN, ORIGINAUX, LIRE_ORIGINAL, 'commandes/journal', NOTIFICATIONS, DIAGNOSTIC, MICROLOGICIEL].map(action => PRE + action));
 export const PREPARATIONS = new Map([
@@ -70,7 +67,7 @@ export const PREPARATIONS = new Map([
 ]);
 export const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER,
   PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, PREPARER_RENOMMAGE, CONFIRMER_RENOMMAGE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
-  MODIFIER_FILE_ATTENTE, MODIFIER_ENTRETIEN, DEPOSER_ORIGINAL, RETIRER_ORIGINAL, CAPTURE_DIAGNOSTIC, ...PREPARATIONS.keys(),
+  MODIFIER_ENTRETIEN, DEPOSER_ORIGINAL, RETIRER_ORIGINAL, CAPTURE_DIAGNOSTIC, ...PREPARATIONS.keys(),
   ...ECRITURES_NOTIFICATIONS].map(action => PRE + action));
 export const cache = { 'Cache-Control': 'private, no-store' };
 export const ACTIONS_COMPTE = new Set(['compte', 'reconnexion', 'dissociation']);

@@ -4,7 +4,7 @@ import { qualite, carteMachine, infosImpression, carteChronologie, carteVentilat
   carteAce } from './cartes-suivi.js';
 
 export function creerRenduSuivi({ sessionAtelier, actualiserSuivi, retourSuivi, statut, infosBandeau,
-  zoneChronologie, colonneMachine, zoneAce, zoneStatistiques, apercuFile, alerteMachine, provenanceAlerte,
+  zoneChronologie, colonneMachine, zoneAce, zoneStatistiques, alerteMachine, provenanceAlerte,
   alertesThermiques, media, ouverturesConsigne, reglagesMachine, reglageVitesse, pilotageAce, zoneThermique,
   commandesKobra, connexion, tendances, catalogueFilaments }) {
   let alerteAffichee = null, alerteMasquee = null;
@@ -45,7 +45,8 @@ export function creerRenduSuivi({ sessionAtelier, actualiserSuivi, retourSuivi, 
     const focusReglage = ouverturesConsigne.find(bouton => bouton === document.activeElement);
     const focusTendances = tendances.bouton === document.activeElement;
     const focusFilaments = document.activeElement === catalogueFilaments.bouton;
-    const carteBoitiers = carteAce(ace, catalogueFilaments);
+    const imprime = ['en_cours', 'en_pause', 'pause_en_cours', 'reprise_en_cours'].includes(machine?.statut?.valeur);
+    const carteBoitiers = carteAce(ace, catalogueFilaments, imprime);
     carteBoitiers.append(pilotageAce);
     infosBandeau.replaceChildren(...infosImpression(machine, apercu, archive).childNodes);
     media.apercu(infosBandeau.querySelector('.atelier3d-apercu-impression'));
@@ -55,7 +56,6 @@ export function creerRenduSuivi({ sessionAtelier, actualiserSuivi, retourSuivi, 
     colonneMachine.replaceChildren(carteMachine(machine, nom, [commandesKobra.ouvrir]));
     zoneStatistiques.replaceChildren(...[carteStatistiques(machine, sessionAtelier.dernier?.imprimante ? tendances.bouton : null)].filter(Boolean));
     zoneAce.replaceChildren(carteBoitiers);
-    apercuFile.ajuster();
     if (focusAce) focusAce.focus({ preventScroll: true });
     focusReglage?.focus({ preventScroll: true });
     if (focusTendances) tendances.bouton.focus({ preventScroll: true });

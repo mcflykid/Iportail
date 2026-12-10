@@ -1,4 +1,6 @@
+import asyncio
 import base64
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -9,6 +11,82 @@ from releves import Releves
 
 
 class ImpressionActive(unittest.IsolatedAsyncioTestCase):
+    def suivi_usb(self):
+        suivi = Suivi(None)
+        suivi.etat, suivi.selection, suivi.client = "disponible", "a" * 32, SimpleNamespace(revision=0)
+        suivi.cible = (3,)
+        suivi.imprimantes = {suivi.selection: {"device_status": 1}}
+        suivi.releves.cloud({"device_status": 1, "is_printing": 2}, {
+            "project": {"id": 7, "print_status": 1, "gcode_name": "essais/cube.gcode", "source": "udisk"},
+        })
+        return suivi
+
+    async def test_un_detail_cloud_lent_ne_bloque_pas_actualiser_et_une_autre_cible_invalide_image(self):
+        suivi = self.suivi_usb()
+        suivi.prochaine = time.monotonic() + 60
+        ref = suivi.reference_apercu()
+        commence, repondre = asyncio.Event(), asyncio.Event()
+
+        async def detail(*args, **kwargs):
+            commence.set()
+            await repondre.wait()
+            return {"task_id": 7, "printer_id": 3, "image_id": "image/cube.png"}
+
+        suivi.lire_cloud_bornee = AsyncMock(side_effect=detail)
+        with patch("suivi_historique.telecharger_apercu", new_callable=AsyncMock, return_value=b"image") as telecharger:
+            apercu = asyncio.create_task(suivi.lire_apercu(ref))
+            try:
+                await asyncio.wait_for(commence.wait(), 1)
+                etat = await asyncio.wait_for(suivi.actualiser(), 1)
+                self.assertEqual(etat["apercu_impression"], ref)
+                self.assertFalse(apercu.done())
+                suivi.cible = (4,)
+            finally:
+                repondre.set()
+                image = await apercu
+            self.assertIsNone(image)
+            telecharger.assert_not_awaited()
+
+    async def test_une_connexion_mqtt_relance_apercu_usb_avant_expiration_du_cache(self):
+        suivi = self.suivi_usb()
+        suivi.lire_cloud_bornee = AsyncMock(return_value={})
+        png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC")
+        suivi.demander_stockage_imprimante = AsyncMock(return_value={"state": "done", "data": {
+            "file_details": {"png_image": base64.b64encode(png).decode()},
+        }})
+        ref = suivi.reference_apercu()
+        suivi.mqtt_etat = "mqtt_connexion"
+        self.assertIsNone(await suivi.lire_apercu(ref))
+        self.assertIsNone(await suivi.lire_apercu(ref))
+        suivi.lire_cloud_bornee.assert_awaited_once()
+        suivi.demander_stockage_imprimante.assert_not_awaited()
+
+        suivi.mqtt, suivi.mqtt_etat = object(), "mqtt_connecte"
+        self.assertEqual(await suivi.lire_apercu(ref), ("png", png))
+        contexte = suivi.contexte_stockage_imprimante()
+        suivi.demander_stockage_imprimante.assert_awaited_once_with(contexte, "apercu", "usb", ("essais",), "cube.gcode")
+        suivi.mqtt_etat = "mqtt_connexion"
+        self.assertEqual(await suivi.lire_apercu(ref), ("png", png))
+        self.assertEqual(suivi.lire_cloud_bornee.await_count, 2)
+
+    def test_le_detail_http_remplace_la_case_mqtt_apres_quinze_minutes_sans_releve(self):
+        heure = ["2026-11-30T12:00:00Z"]
+        r = Releves(lambda: heure[0])
+        machine = {"device_status": 1, "is_printing": 2}
+        detail = {"project": {"id": 7, "print_status": 1}, "multi_color_box": [{"id": 0, "loaded_slot": -1}]}
+        r.cloud(machine, detail)
+        r.mqtt({"type": "multiColorBox", "action": "autoUpdateInfo", "state": "done",
+                "data": {"id": 0, "loaded_slot": 0}})
+        heure[0] = "2026-11-30T12:00:30Z"
+        r.cloud(machine, detail)
+        self.assertEqual(r.ace[0]["mesures"]["emplacement_charge"]["valeur"], 1)
+
+        heure[0] = "2026-11-30T12:15:00Z"
+        r.cloud(machine, detail)
+        mesure = r.public()["ace"]["boitiers"][0]["mesures"]["emplacement_charge"]
+        self.assertEqual(mesure, {"valeur": 0, "source": "cloud_http", "horodatage": heure[0]})
+        self.assertEqual(r.tache, 7)
+
     def test_suivi_et_chronologie_appartiennent_a_une_seule_tache(self):
         heure = ["2026-11-30T12:00:00Z"]
         r = Releves(lambda: heure[0])
@@ -80,3 +158,84 @@ class ImpressionActive(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(await suivi.lire_apercu(ref))
             self.assertNotEqual(suivi.reference_apercu(), ref)
             self.assertNotIn("option", str(suivi.releves.public()))
+
+    def test_le_cloud_necrase_pas_la_case_mqtt_pendant_la_meme_tache(self):
+        heure = ["2026-11-30T12:00:00Z"]
+        r = Releves(lambda: heure[0])
+        machine = {"device_status": 1, "is_printing": 2}
+
+        def cloud(tache):
+            r.cloud(machine, {"project": {"id": tache, "print_status": 1, "progress": 9},
+                              "multi_color_box": [{"id": 0, "loaded_slot": "-1",
+                                                  "slots": [{"index": n, "status": 1} for n in range(4)]},
+                                                 {"id": 1, "loaded_slot": -1}]})
+
+        def mqtt(index):
+            r.mqtt({"type": "multiColorBox", "action": "autoUpdateInfo", "state": "done",
+                    "data": {"id": 0, "loaded_slot": index}})
+
+        cloud(7)
+        mqtt(0)
+        heure[0] = "2026-11-30T12:00:30Z"
+        cloud(7)
+        self.assertEqual(len(r.ace[0]["emplacements"]), 4)
+        self.assertEqual(r.ace[0]["mesures"]["emplacement_charge"]["valeur"], 1)
+        self.assertEqual(r.ace[1]["mesures"]["emplacement_charge"]["valeur"], 0)
+        mqtt(-1)
+        self.assertEqual(r.ace[0]["mesures"]["emplacement_charge"]["valeur"], 0)
+        mqtt(2)
+        cloud(8)
+        self.assertEqual(r.ace[0]["mesures"]["emplacement_charge"]["valeur"], 0)
+
+    async def test_apercu_actif_dans_le_detail_cloud_ou_le_fichier_exact_sur_usb(self):
+        suivi = Suivi(None)
+        suivi.etat, suivi.selection, suivi.client = "disponible", "a" * 32, SimpleNamespace(revision=0)
+        suivi.cible = (3,)
+        suivi.releves.cloud({"device_status": 1, "is_printing": 2},
+                            {"project": {"id": 7, "taskid": 11, "print_status": 1,
+                                         "gcode_name": "essais/cube.gcode", "source": "udisk"}})
+        suivi.releves.mqtt({"type": "print", "action": "start", "state": "printing",
+                            "data": {"taskid": 7, "progress": 9, "filename": "essais/cube.gcode"}})
+        ref = suivi.reference_apercu()
+        self.assertIsNotNone(ref)
+        png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC")
+        suivi.lire_cloud_bornee = AsyncMock(return_value={"task_id": 11, "printer_id": 3,
+                                                         "thumbnail": f"https://{HOTE_APERCU}/image/cube.png"})
+        suivi.entetes_pilotage = lambda: {}
+        suivi.imprimantes = {suivi.selection: {"device_status": 1}}
+        suivi.mqtt, suivi.mqtt_etat = object(), "mqtt_connecte"
+        suivi.client._cloud_request_budget = SimpleNamespace(acquire=AsyncMock())
+
+        async def envoyer(_, ordre):
+            self.assertEqual(ordre, {"order_id": 1239, "printer_id": 3, "project_id": 0,
+                                     "data": {"root": "udisk", "filename": "essais/cube.gcode", "plate_index": 0}})
+            rapport = {"type": "file", "action": "fileDetails", "state": "done",
+                       "data": {"file_details": {"png_image": base64.b64encode(png).decode()}}}
+            suivi.recevoir_mqtt({**rapport, "msgid": "hors-demande", "data": {}}, 1)
+            suivi.recevoir_mqtt({**rapport, "msgid": "reponse-fictive"}, 1)
+            return {"code": 1, "data": {"msgid": "reponse-fictive"}}
+
+        with (patch("suivi_historique.telecharger_apercu", new_callable=AsyncMock, return_value=png),
+              patch("suivi_fichiers.transmettre_stockage_imprimante", side_effect=envoyer) as transmettre):
+            self.assertEqual(await suivi.lire_apercu(ref), ("png", png))
+            self.assertEqual(suivi.lire_cloud_bornee.await_args.args[-1], 11)
+            transmettre.assert_not_awaited()
+
+        suivi.cache_apercu = None
+        suivi.lire_cloud_bornee.return_value = {"task_id": 13, "printer_id": 3, "img": f"https://{HOTE_APERCU}/image/autre.png"}
+        with (patch("suivi_historique.telecharger_apercu", new_callable=AsyncMock) as telecharger,
+              patch("suivi_fichiers.transmettre_stockage_imprimante", side_effect=envoyer) as transmettre):
+            self.assertEqual(await suivi.lire_apercu(ref), ("png", png))
+            self.assertEqual(await suivi.lire_apercu(ref), ("png", png))
+            transmettre.assert_awaited_once()
+            telecharger.assert_not_awaited()
+
+        suivi.cache_apercu = None
+
+        async def changer_tache(*args):
+            reponse = await envoyer(*args)
+            suivi.releves.effacer_impression()
+            return reponse
+
+        with patch("suivi_fichiers.transmettre_stockage_imprimante", side_effect=changer_tache):
+            self.assertIsNone(await suivi.lire_apercu(ref))

@@ -1,4 +1,4 @@
-// Santé SMART (#753) : le superviseur n’ouvre le canal IPC du portail et ne lance la collecte que si l’option est active.
+// Santé SMART (#753) : les relevés passent par le canal IPC du portail si l’option est active.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import test from 'node:test';
@@ -7,7 +7,7 @@ import { superviser } from '../server/superviseur.js';
 function scene(smart, env = { PATH: '/bin', IPORTAIL_SMART_CANAL: '1' }) {
   const lances = [], collectes = [];
   const lancer = (executable, args, options) => {
-    const enfant = Object.assign(new EventEmitter(), { args, options, envoyes: [], connected: true, kill() {},
+    const enfant = Object.assign(new EventEmitter(), { args, options, envoyes: [], connected: true,
       send(m, rappel) { this.envoyes.push(m); rappel?.(); } });
     lances.push(enfant);
     return enfant;
@@ -18,9 +18,9 @@ function scene(smart, env = { PATH: '/bin', IPORTAIL_SMART_CANAL: '1' }) {
   return { lances, collectes, superviseur };
 }
 
-test('SMART inactif : pas de canal IPC, pas de collecte, variable du canal retirée', () => {
+test('SMART inactif : canal d’arrêt IPC, aucune collecte et variable SMART retirée', () => {
   const { lances, collectes } = scene({ actif: false });
-  assert.equal(lances[0].options.stdio, 'inherit');
+  assert.deepEqual(lances[0].options.stdio, ['inherit', 'inherit', 'inherit', 'ipc']);
   assert.equal(lances[0].options.env.IPORTAIL_SMART_CANAL, undefined);
   assert.deepEqual(collectes, []);
 });

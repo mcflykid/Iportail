@@ -19,7 +19,7 @@ const CIBLES_CONSIGNE = {
   'regler-vitesse': { mode: 99 },
 };
 export const ACTIONS_CONSIGNE = new Set(Object.keys(CIBLES_CONSIGNE));
-export const LANCEMENTS = new Set(['lancer', 'lancer-interne', 'lancer-usb', 'reimprimer', 'lancer-file-attente']);
+export const LANCEMENTS = new Set(['lancer', 'lancer-interne', 'lancer-usb', 'reimprimer']);
 export const emplacementAdmis = valeur => Number.isInteger(valeur) && valeur >= 1 && valeur <= 4;
 export function consigneAdmise(action, consigne) {
   const cibles = Object.hasOwn(CIBLES_CONSIGNE, action) ? CIBLES_CONSIGNE[action] : null;
@@ -40,7 +40,7 @@ const DELAI_COMMANDES_MS = 5_000;
 const MAX_TICKETS = 64;
 
 // Avis consultatifs du prévol : une liste mal formée est ignorée, jamais transmise telle quelle.
-export function alertesAdmises(valeur) {
+function alertesAdmises(valeur) {
   const position = nombre => Number.isInteger(nombre) && nombre >= 1 && nombre <= 4;
   const grammes = nombre => typeof nombre === 'number' && Number.isFinite(nombre) && nombre >= 0 && nombre <= 100_000;
   if (!Array.isArray(valeur) || valeur.length > 8) return [];
@@ -190,7 +190,6 @@ export class ControleCommandes {
       if (generation !== this.#generation || this.horloge() >= expireA) return await terminer('rejetee');
       this.#derniersEnvois.set(imprimante, this.horloge());
       let resultat = 'incertaine';
-      let retraitIncomplet = false;
       try {
         const ordre = { action, imprimante, expireA };
         if (ACTIONS.has(action)) ordre.tache = tache;
@@ -203,14 +202,11 @@ export class ControleCommandes {
         }
         if (ACTIONS_FILAMENT.has(action) || action === 'modifier-bobine') ordre.choix = choix.reference ?? null;
         const reponse = await this.transmettre(ordre);
-        retraitIncomplet = action === 'lancer-file-attente' && reponse === 'acceptee_retrait_incomplet';
-        if (retraitIncomplet) resultat = 'acceptee';
         if (reponse === 'acceptee' || reponse === 'rejetee') resultat = reponse;
       } catch {
         // Une réponse perdue peut suivre un ordre reçu. Une seule tentative.
       }
-      const journalise = await terminer(resultat);
-      return retraitIncomplet && journalise === 'acceptee' ? 'acceptee_retrait_incomplet' : journalise;
+      return await terminer(resultat);
     } finally {
       this.#enCours.delete(imprimante);
     }

@@ -126,7 +126,10 @@ test('parcours artistes → albums → titres → flux, jeton absent de tout ce 
   const albums = await lireJson(await garder(await appeler(API + 'artistes/101')));
   assert.deepEqual(albums.json.albums, [
     { id: '201', titre: 'Lumière d’essai', annee: 2021, image: true }, { id: '202', titre: 'Nuit de démonstration', annee: 2024, image: true }]);
-  assert.deepEqual((await lireJson(await appeler(API + 'artistes/102'))).json, { albums: [] });
+  const temoin = await lireJson(await appeler(API + 'artistes/102'));
+  assert.deepEqual(temoin.json.albums, []);
+  assert.deepEqual(temoin.json.apparitions.map(a => a.id), ['202']);
+  assert.deepEqual(temoin.json.titres.map(t => t.id), ['305']);
 
   const titres = await lireJson(await garder(await appeler(API + 'albums/201')));
   assert.deepEqual(titres.json.titres.map((x) => [x.id, x.titre, x.numero, x.duree]),
@@ -390,7 +393,7 @@ test('un flux annulé avant l’ouverture ne contacte plus Plex', async (t) => {
   t.after(plex.arreter);
   const vue = creerClientPlex({ lireAcces: () => ({ url: plex.url, jeton: JETON }) }).creerVue();
   await vue.artistes();
-  await vue.albums('101');
+  await vue.ficheArtiste('101');
   await vue.titres('201');
   const avant = plex.requetes.length;
   const controle = new AbortController();
@@ -430,7 +433,9 @@ test('jaquettes : Plex n’en reçoit que quelques-unes à la fois, la file est 
   const rafale = Promise.all(artistes.slice(0, 20).map((a) => appeler(API + 'images/' + a.id).then((r) => r.arrayBuffer())))
     .then(() => { rafaleTerminee = true; });
   const temoin = artistes.find((a) => a.nom === 'Ensemble Témoin');
-  assert.deepEqual(await (await appeler(API + 'artistes/' + temoin.id)).json(), { albums: [] });
+  const fiche = await (await appeler(API + 'artistes/' + temoin.id)).json();
+  assert.deepEqual(fiche.albums, []);
+  assert.deepEqual(fiche.titres.map(t => t.titre), ['Coda imaginaire']);
   assert.equal(rafaleTerminee, false, 'albums retardés par les jaquettes');
   await rafale;
   assert.equal(plex.images.maximum, 3);

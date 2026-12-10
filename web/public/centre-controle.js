@@ -110,7 +110,7 @@ export function tuilesActives(moduleDisponible, { lecture = true } = {}) {
 // en 4×1), en commençant par la fin. Les tuiles qui gardent leur forme (pièces, scènes, ronds) ne bougent pas.
 const ELARGIES = { '1x1': '2x1', '2x1': '4x1' };
 const ELARGISSABLES = new Set(['theme', 'verrou', 'reglages', 'silence', 'telecommande', 'imprimante', 'soiree', 'eteindre']);
-export function equilibrerTuiles(tuiles, colonnes = 4) {
+function equilibrerTuiles(tuiles, colonnes = 4) {
   const resultat = tuiles.map((t) => ({ ...t }));
   const cases = (t) => Number(t.taille[0]) * Number(t.taille[2]);
   for (const ordre of ['1x1', '2x1']) {
@@ -397,7 +397,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
         : el('span', { classe: 'cc-affiche cc-affiche-vide' }, icone('lecture'));
       image.addEventListener?.('error', () => image.replaceWith(el('span', { classe: 'cc-affiche cc-affiche-vide' }, icone('lecture'))), { once: true });
       section.append(
-        el('div', { classe: 'cc-lecture-haut' }, image, el('div', { classe: 'cc-textes' }, el('strong', { classe: 'cc-titre-lecture', texte: l.titre }),
+        el('div', { classe: 'cc-lecture-haut' }, image, el('div', { classe: 'cc-textes' }, el('strong', { texte: l.titre }),
           el('small', { texte: [l.source, l.sousTitre].filter(Boolean).join(' · ') }))),
         l.progression === null ? null : el('progress', { classe: 'cc-progression', max: '100', value: String(l.progression), 'aria-hidden': 'true' }),
         el('small', { classe: 'cc-lecture-etat', texte: libelle + (l.progression === null ? '' : ' · ' + l.progression + ' %') }));

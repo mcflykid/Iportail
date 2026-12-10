@@ -20,7 +20,6 @@ from fiches_filament import FABRICANT, ID as ID_FICHE_FILAMENT, TAILLE_REQUETE, 
 from atelier.coffre_filaments import ouvrir_canal_filaments
 from fichiers_cloud import entier
 from fichiers_imprimante import SOURCES as SOURCES_IMPRIMANTE
-from file_attente import ACTIONS_FILE_ATTENTE, FileAttente
 from journal_commandes import JournalCommandes
 from originaux import ArchiveOriginaux, ArchivePleine, nom_original
 from pilotage import identifiant
@@ -36,7 +35,7 @@ async def creer_application(creer_suivi, journal_mqtt):
     dossier_prive = donnees("private")
     coffre_fiches = ouvrir_canal_filaments()
     fiches = FichesFilament(dossier_prive, coffre=coffre_fiches)
-    suivi = creer_suivi(session, ArchivesThermiques(dossier_prive), fiches, FileAttente(dossier_prive),
+    suivi = creer_suivi(session, ArchivesThermiques(dossier_prive), fiches,
                   coffre_compte=coffre_compte, dossier_selection=dossier_prive)
     originaux = ArchiveOriginaux(dossier_prive)
     carnet = CarnetEntretien(dossier_prive)
@@ -157,10 +156,11 @@ async def creer_application(creer_suivi, journal_mqtt):
         reference = req.query.get("ref", "")
         if len(req.query) != 1 or not re.fullmatch(r"[a-f0-9]{32}", reference):
             return web.json_response({}, status=400)
-        image = await suivi.lire_apercu(reference)
-        if not image:
+        apercu = await suivi.lire_apercu(reference)
+        if not apercu:
             return web.json_response({}, status=404)
-        return web.json_response({"png": base64.b64encode(image).decode("ascii")})
+        format_image, image = apercu
+        return web.json_response({"format": format_image, "image": base64.b64encode(image).decode("ascii")})
 
     async def impressions(req):
         ref = req.query.get("imprimante", "")
@@ -327,31 +327,6 @@ async def creer_application(creer_suivi, journal_mqtt):
             raise web.HTTPBadRequest()
         return web.json_response(await suivi.lire_fichiers(ref, page))
 
-    async def file_attente(req):
-        imprimante = req.query.get("imprimante")
-        if len(req.query) != 1 or not reference_admise(imprimante):
-            raise web.HTTPBadRequest()
-        try:
-            return web.json_response(await suivi.gerer_file_attente(imprimante), headers={"Cache-Control": "no-store"})
-        except ValueError:
-            raise web.HTTPConflict() from None
-        except OSError:
-            raise web.HTTPServiceUnavailable() from None
-
-    async def modifier_file_attente(req):
-        if not commandes_actives:
-            raise web.HTTPForbidden()
-        corps = objet(await req.json())
-        if (req.query or set(corps) != {"imprimante", "action", "reference"} or corps["action"] not in ACTIONS_FILE_ATTENTE
-                or not reference_admise(corps["imprimante"]) or not reference_admise(corps["reference"])):
-            raise web.HTTPBadRequest()
-        try:
-            return web.json_response(await suivi.gerer_file_attente(**corps), headers={"Cache-Control": "no-store"})
-        except ValueError:
-            raise web.HTTPConflict() from None
-        except OSError:
-            raise web.HTTPServiceUnavailable() from None
-
     def reference_stockage_imprimante(req, champ, racine=False):
         source, ref = req.query.get("source"), req.query.get(champ, "")
         if (len(req.query) != 2 or source not in SOURCES_IMPRIMANTE
@@ -466,8 +441,6 @@ async def creer_application(creer_suivi, journal_mqtt):
     app.router.add_get(r"/historique/originaux/{action:telechargement}", servir_originaux, allow_head=False)
     app.router.add_post(r"/historique/originaux/{action:depot|retirer}", servir_originaux)
     app.router.add_get("/fichiers-cloud", fichiers_cloud, allow_head=False)
-    app.router.add_get("/file-attente", file_attente, allow_head=False)
-    app.router.add_post("/file-attente/modifier", modifier_file_attente)
     app.router.add_get("/fichiers-imprimante", fichiers_imprimante, allow_head=False)
     app.router.add_get("/fichiers-imprimante/apercu", apercu_imprimante, allow_head=False)
     app.router.add_post("/fichiers-imprimante/supprimer/preparer", preparer_suppression_imprimante)

@@ -3,11 +3,17 @@
 // Adresse fixe du pont (HUE_URL), validation TLS par une autorité ou par empreinte approuvée côté serveur.
 import { open } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
-import { lireJsonNatif } from './natif-http.js';
+import { setTimeout as attendre } from 'node:timers/promises';
+import { reunirSignaux, signalCollecte } from '../../sources/annulation.js';
+import { creerGarde } from '../../sources/commun.js';
+import { lireOctetsNatifs } from './natif-http.js';
 import { appelerReseauLocal } from './infrastructure.js';
 import { CERTIFICAT_TLS_DIFFERENT } from './destinations.js';
 
 const TEXTE = (v, max = 60) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '');
+const DELAI_ATTENTE_MS = 4000;
+const DELAI_LECTURE_MS = 4000;
+const lecturesParPont = new Map();
 
 function transportHue(env, appeler, { appelerLocal = appelerReseauLocal, journal = console.warn } = {}) {
   if (appeler) return appeler;
@@ -52,16 +58,47 @@ function transportHue(env, appeler, { appelerLocal = appelerReseauLocal, journal
   };
 }
 
-async function json(url, chemin, options = {}, appeler = appelerReseauLocal) {
-  // Le pont répond 403 quand la clé d'application est refusée ; tout le reste est une panne de liaison.
-  return lireJsonNatif(new URL(chemin, url), options, { appeler, statuts: [] })
-    .catch((e) => {
-      const codeTls = e?.code ?? e?.cause?.code;
-      const certificat = codeTls === CERTIFICAT_TLS_DIFFERENT ||
-        ['DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_HAS_EXPIRED', 'ERR_TLS_CERT_ALTNAME_INVALID', 'CERTIFICATE_VERIFY_FAILED'].includes(codeTls);
-      throw Object.assign(new Error('Pont Hue indisponible'), { statut: 503, statutHttp: e?.statutHttp,
-        causeHue: [401, 403].includes(e?.statutHttp) ? 'hue-cle' : certificat ? 'hue-certificat' : 'hue-pont' });
-    });
+function reponseInvalide() {
+  return Object.assign(new Error('Réponse du pont Hue invalide'), { statut: 503, causeHue: 'hue-reponse' });
+}
+
+async function json(url, chemin, options, appeler) {
+  const cible = new URL(chemin, url);
+  const lecture = !options.method;
+  let reponse;
+  try {
+    options.signal?.throwIfAborted();
+    reponse = await lireOctetsNatifs(cible, options, { appeler, types: ['application/json'] });
+  } catch (e) {
+    const { statutHttp, reessaiMs } = e ?? {};
+    if (lecture && statutHttp >= 200 && statutHttp < 300) throw reponseInvalide();
+    const codeTls = e?.code ?? e?.cause?.code;
+    const certificat = codeTls === CERTIFICAT_TLS_DIFFERENT ||
+      ['DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_HAS_EXPIRED', 'ERR_TLS_CERT_ALTNAME_INVALID', 'CERTIFICATE_VERIFY_FAILED'].includes(codeTls);
+    throw Object.assign(new Error('Pont Hue indisponible'), { statut: 503, statutHttp, reessaiMs,
+      causeHue: [401, 403].includes(statutHttp) ? 'hue-cle' : certificat ? 'hue-certificat' : 'hue-pont' });
+  }
+  try {
+    return JSON.parse(reponse.octets.toString('utf8'));
+  } catch {
+    if (lecture) throw reponseInvalide();
+    throw Object.assign(new Error('Pont Hue indisponible'), { statut: 503, causeHue: 'hue-pont' });
+  }
+}
+
+async function lireClip(url, chemin, options, appeler) {
+  const reponse = await json(url, chemin, options, appeler).catch(async (e) => {
+    const pause = Math.max(250, e.reessaiMs || 0);
+    // Une seule reprise, dans le délai de la lecture initiale.
+    if (![429, 503].includes(e.statutHttp) || pause > 1000) throw e;
+    await attendre(pause, undefined, { signal: options.signal }).catch(() => { throw e; });
+    return json(url, chemin, options, appeler);
+  });
+  if (Array.isArray(reponse?.errors) && reponse.errors.length) {
+    throw Object.assign(new Error('Lecture refusée par le pont Hue'), { statut: 503, causeHue: 'hue-refus' });
+  }
+  if (!Array.isArray(reponse?.data) || (reponse.errors !== undefined && !Array.isArray(reponse.errors))) throw reponseInvalide();
+  return reponse.data;
 }
 
 // Appairage : renvoie 'ok' (clé obtenue), 'attente' (bouton du pont pas encore appuyé) ; lève une erreur si le pont ne répond pas.
@@ -110,7 +147,29 @@ export function creerHue(env, appeler, transport) {
   if (!HUE_URL || !HUE_APP_KEY) return null;
   appeler = transportHue(env, appeler, transport);
   const entetes = { 'hue-application-key': HUE_APP_KEY };
-  const lire = (chemin) => json(HUE_URL, '/clip/v2/resource/' + chemin, { headers: entetes }, appeler).then((r) => r?.data ?? []);
+  async function lire(chemin) {
+    const origine = new URL(HUE_URL).origin;
+    let pont = lecturesParPont.get(origine);
+    if (!pont) {
+      pont = { garde: creerGarde(3), lectures: 0 };
+      lecturesParPont.set(origine, pont);
+    }
+    pont.lectures++;
+    const controle = new AbortController();
+    const collecte = reunirSignaux([controle.signal, signalCollecte()]);
+    let sortir;
+    try {
+      collecte.throwIfAborted();
+      sortir = pont.garde.essayerEntrer() ??
+        await pont.garde.entrer(reunirSignaux([collecte, AbortSignal.timeout(DELAI_ATTENTE_MS)]));
+      const signal = reunirSignaux([collecte, AbortSignal.timeout(DELAI_LECTURE_MS)]);
+      return await lireClip(HUE_URL, '/clip/v2/resource/' + chemin, { headers: entetes, signal }, appeler);
+    } finally {
+      controle.abort();
+      sortir?.();
+      if (--pont.lectures === 0) lecturesParPont.delete(origine);
+    }
+  }
   return {
     async verifierAcces() { await lire('light'); return { ok: true }; },
     async scenes() {
@@ -133,7 +192,12 @@ export function creerHue(env, appeler, transport) {
       }
     },
     async lampes() {
-      const [lumieres, pieces, zones, liaisons] = await Promise.all([lire('light'), lire('room'), lire('zone').catch(() => []), lire('zigbee_connectivity')]);
+      const [lumieres, pieces, zones, liaisons] = await Promise.all([
+        lire('light'), lire('room'), lire('zone').catch((erreur) => {
+          if (erreur.statutHttp === 404) return [];
+          throw erreur;
+        }), lire('zigbee_connectivity'),
+      ]);
       const piece = new Map();
       for (const p of [...zones, ...pieces]) for (const e of p.children ?? []) if (e?.rtype === 'device') piece.set(e.rid, TEXTE(p.metadata?.name));
       const joignable = new Map(liaisons.map((z) => [z.owner?.rid, z.status === 'connected']));

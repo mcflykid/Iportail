@@ -10,12 +10,14 @@ const mot = (v) => typeof v === 'string' && v.trim() ? v : null;
 function resumer(lire, horsLigne) {
   const etat = mot(lire('État'));
   if (horsLigne) return ['veille', 'En veille ou éteinte', null];
-  if (lire('Papier') === 'Bourrage') return ['erreur', 'Bourrage papier', 'Retirez la feuille coincée, puis actualisez.'];
-  if (lire('Bac') || etat === 'Papier requis') return ['erreur', 'Papier requis', 'Ajoutez du papier dans le bac, puis actualisez.'];
-  if (etat === 'Arrêtée') return ['erreur', 'Arrêtée', 'Regardez l’écran ou les voyants de l’imprimante.'];
+  if (etat === 'Arrêtée' && lire('Papier') === 'Bourrage') return ['erreur', 'Bourrage papier', 'Retirez la feuille coincée, puis actualisez.'];
+  if ((etat === 'Arrêtée' && lire('Bac')) || etat === 'Papier requis') return ['erreur', 'Papier requis', 'Ajoutez du papier dans le bac, puis actualisez.'];
+  if (etat === 'Arrêtée') return ['erreur', 'Erreur', mot(lire('Motif')) ?? 'Regardez l’écran ou les voyants de l’imprimante.'];
   if (etat === 'Au repos') return ['prete', 'Prête', null];
   if (etat === 'En veille') return ['veille', 'En veille', null];
-  if (etat && etat !== 'Inconnu') return ['occupee', etat + '…', null];
+  if (etat === 'Impression') return ['occupee', 'Impression en cours', null];
+  if (etat && !['Inconnu', 'État non communiqué'].includes(etat)) return ['occupee', etat + '…', null];
+  if (lire('Connexion') === 'En ligne') return ['veille', 'Imprimante joignable', null];
   return ['veille', 'État inconnu', null];
 }
 
@@ -82,11 +84,13 @@ export async function ouvrirHP({ autorise = () => document.body.classList.contai
   const releve = el('p', { role: 'status', texte: '' });
   const principale = el('section', { classe: 'hp-carte hp-etat', 'data-ton': 'veille' }, dessinImprimante(), el('div', {}, etat, releve));
   const alerte = el('p', { classe: 'hp-alerte', role: 'status', hidden: true });
+  const avertissementPapier = el('p', { classe: 'hp-alerte', 'data-ton': 'attention', role: 'status', hidden: true });
+  const alertes = el('div', { classe: 'hp-alertes', hidden: true }, alerte, avertissementPapier);
   const encres = el('div', { classe: 'hp-encres' });
   const historique = el('section', { classe: 'hp-carte hp-historique' });
   const resume = el('span', { texte: '' });
   const rangee = el('button', { type: 'button', classe: 'hp-carte hp-rangee', onclick: () => montrer(true) }, el('span', { texte: 'Avancé' }), resume);
-  const accueil = el('div', { classe: 'hp-accueil' }, principale, alerte, encres, historique, rangee);
+  const accueil = el('div', { classe: 'hp-accueil' }, principale, alertes, encres, historique, rangee);
   const faits = el('dl', { classe: 'hp-carte hp-faits' });
   const avance = el('div', { classe: 'hp-avance', hidden: true }, faits,
     el('a', { classe: 'hp-carte hp-lien', href: '/admin/api/prive/hp/dashboard', target: '_blank', rel: 'noopener noreferrer',
@@ -123,6 +127,9 @@ export async function ouvrirHP({ autorise = () => document.body.classList.contai
       : lire('Consommables') ? `Consommables : ${String(lire('Consommables')).toLowerCase()}.` : '');
     alerte.hidden = !alerte.textContent;
     alerte.dataset.ton = conseil ? 'erreur' : 'attention';
+    avertissementPapier.textContent = mot(lire('Avertissement papier')) ?? '';
+    avertissementPapier.hidden = !avertissementPapier.textContent;
+    alertes.hidden = alerte.hidden && avertissementPapier.hidden;
     encres.replaceChildren(cartouche('Noir', noir, ['noir']), cartouche('Couleur', couleur, ['cyan', 'magenta', 'jaune']));
     const pages = Number.isSafeInteger(lire('Impressions')) ? nombre.format(lire('Impressions')) : null;
     const connexion = erreur ? '—' : mot(lire('Connexion')) ?? '—';

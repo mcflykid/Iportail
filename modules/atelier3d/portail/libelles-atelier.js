@@ -16,12 +16,10 @@ export const RESULTATS_COMMANDES = {
 };
 export const SOURCES_LANCEMENT = {
   lancer: 'Cloud', 'lancer-interne': 'Stockage interne', 'lancer-usb': 'Clé USB', reimprimer: 'Historique Cloud',
-  'lancer-file-attente': 'File d’attente Cloud',
 };
 export const NOMS_LANCEMENT = {
   lancer: 'Lancement Cloud', 'lancer-interne': 'Lancement depuis le stockage interne',
   'lancer-usb': 'Lancement depuis la clé USB', reimprimer: 'Réimpression Cloud',
-  'lancer-file-attente': 'Lancement depuis la file d’attente',
 };
 export const ACTIONS_IMPRESSION = {
   pause: { phases: ['en_cours'], bouton: 'Mettre en pause', nom: 'Pause',

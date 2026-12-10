@@ -20,6 +20,7 @@ test('carte Serveur lit charge Unix, dernier démarrage et température sur des 
       'class/hwmon/hwmon0/fan2_input': '1050', 'proc/mdstat': 'md0 : active raid6 sda[0]\n  1024 blocks [7/7] [UUUUUUU]\n' }).map(([p, v]) => writeFile(join(racine, p), v)));
     const maintenant = 1800000000000;
     const d = await creerCarteNexus({ SUPERVISION_RACINE: racine, DISQUES_SYS: racine }, () => maintenant)();
+    assert.equal(d.dateReleve, maintenant);
     assert.equal(d.mesures.find((m) => m.libelle === 'Charge 5m').valeur, 0.22);
     assert.equal(d.mesures.find((m) => m.libelle === 'RAM').valeur, 40);
     assert.equal(d.mesures.find((m) => m.libelle === 'Temp. CPU').etat, 'attention');
@@ -32,6 +33,7 @@ test('carte Serveur lit charge Unix, dernier démarrage et température sur des 
 });
 
 test('cartes DSM et Freebox extraient la capacité et les capteurs sans propager les numéros de série', async () => {
+  const maintenant = 1_800_000_000_123;
   const dsm = await lireCarteSynology(async (url) => {
     const api = new URL(url, 'https://127.0.0.1').searchParams.get('api');
     return { success: true, data: {
@@ -39,7 +41,8 @@ test('cartes DSM et Freebox extraient la capacité et les capteurs sans propager
       'SYNO.Core.System.Utilization': { cpu: { total_load: 25 }, memory: { real_usage: 37 } },
       'SYNO.Storage.CGI.Storage': { disks: [{ bay: 3, model: 'Disque C', temp: 44, status: 'failing' }, { bay: 1, model: 'Disque A', temp: 40, status: 'normal', serial: 'serie-fictive-interne' }], volumes: [{ used_size: 80, free_size: 20, total_size: 100, status: 'normal' }] },
     }[api] };
-  });
+  }, {}, () => maintenant);
+  assert.equal(dsm.dateReleve, maintenant);
   assert.equal(dsm.disques[0].modele, 'Disque A');
   assert.deepEqual(dsm.disques.map((d) => [d.position, d.etat]), [[1, 'ok'], [3, 'erreur']]);
   assert.equal(dsm.sections[0].mesures[1].valeur, 80);

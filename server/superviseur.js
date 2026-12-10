@@ -14,6 +14,7 @@ import { creerJournalDemarrage } from './journal-technique.js';
 import { COMPTE_PORTAIL, COMPTE_PROXY, GROUPE_LECTURE, SOCKET_FILTREE, SOCKET_MOTEUR, identiteProxy } from './identite.js';
 import { lireAmontDocker } from './docker-proxy.js';
 import { demarrerCollecteSmart, planifierSmart } from './smart/collecteur.js';
+import { ARRET_ENFANT } from './arret-enfant.js';
 import paquet from '../package.json' with { type: 'json' };
 
 const LANCEUR = fileURLToPath(new URL('./lancer-sous.js', import.meta.url));
@@ -90,34 +91,56 @@ const environnementProxy = (env, plan) => ({ ...Object.fromEntries(VARIABLES_PRO
 export function superviser({ plan, smart = { actif: false }, demarrerSmart = demarrerCollecteSmart, env = process.env, journal, lancer = spawn, sortir = (code) => process.exit(code),
   signaux = process, minuteur = setTimeout, annuler = clearTimeout, maintenant = Date.now, executable = process.execPath }) {
   const enfants = new Set();
-  let arret = false, relance = null, essais = 0, collecte = null;
-  const demarrer = (role, envEnfant, args = [], stdio = 'inherit') => {
-    const enfant = lancer(executable, [LANCEUR, role, ...args], { stdio, env: envEnfant });
+  let arret = false, limite = null, relance = null, essais = 0, collecte = null;
+  const erreurEnfant = (erreur) => {
+    const code = typeof erreur?.code === 'string' && /^[A-Z0-9_]{2,40}$/.test(erreur.code) ? erreur.code : 'INCONNU';
+    journal?.message?.('[superviseur] ⚠ ' + code);
+  };
+  const demarrer = (role, envEnfant, termine, args = []) => {
+    const enfant = lancer(executable, [LANCEUR, role, ...args], { stdio: ['inherit', 'inherit', 'inherit', 'ipc'], env: envEnfant });
     enfants.add(enfant);
-    enfant.once('exit', () => enfants.delete(enfant));
+    enfant.on('error', erreurEnfant);
+    const finEnfant = (code) => {
+      if (!enfants.delete(enfant)) return;
+      termine(code);
+      finArret();
+    };
+    enfant.once('exit', finEnfant);
+    // Un lancement raté émet « close » après « error », sans émettre « exit ».
+    enfant.once('close', () => finEnfant(1));
     return enfant;
   };
   function lancerProxy() {
     relance = null;
     const debut = maintenant();
-    const proxy = demarrer('proxy', environnementProxy(env, plan), [plan.amont ? 'amont' : String(plan.groupeSocket)]);
-    proxy.once('exit', () => {
+    demarrer('proxy', environnementProxy(env, plan), () => {
       if (arret) return;
       if (maintenant() - debut > SERVICE_STABLE_MS) essais = 0;
       journal?.evenement('docker_proxy_relance');
       relance = minuteur(lancerProxy, delaiRelance(essais++));
-    });
+    }, [plan.amont ? 'amont' : String(plan.groupeSocket)]);
+  }
+  function finArret() {
+    if (limite === null || enfants.size) return;
+    annuler(limite.minuteur);
+    const { code } = limite;
+    limite = null;
+    sortir(code);
   }
   function arreter(code) {
     if (arret) return;
     arret = true;
     if (relance) annuler(relance);
     collecte?.arreter();
-    for (const enfant of enfants) enfant.kill('SIGTERM');
-    const limite = minuteur(() => { for (const enfant of enfants) enfant.kill('SIGKILL'); sortir(code); }, ARRET_MAX_MS);
-    const fin = () => { if (!enfants.size) { annuler(limite); sortir(code); } };
-    for (const enfant of enfants) enfant.once('exit', () => queueMicrotask(fin));
-    fin();
+    for (const enfant of enfants) {
+      if (enfant.connected) enfant.send(ARRET_ENFANT, (erreur) => { if (erreur) erreurEnfant(erreur); });
+    }
+    limite = { code, minuteur: minuteur(() => {
+      limite = null;
+      journal?.message?.('[superviseur] ⚠ ARRET_ENFANT_DELAI');
+      sortir(code);
+    }, ARRET_MAX_MS) };
+    finArret();
   }
   if (plan.proxy) lancerProxy();
   // HOME du compte node de l’image (1000), comme lorsque le conteneur démarrait directement sous ce compte.
@@ -125,11 +148,10 @@ export function superviser({ plan, smart = { actif: false }, demarrerSmart = dem
   const { IPORTAIL_SMART_CANAL: _canal, ...envBase } = env;
   const envPortail = { ...envBase, HOME: '/home/node', ...(plan.proxy && { DOCKER_SOCKET: SOCKET_FILTREE }),
     ...(smart.actif && { IPORTAIL_SMART_CANAL: '1' }) };
-  const portail = demarrer('portail', envPortail, [], smart.actif ? ['inherit', 'inherit', 'inherit', 'ipc'] : 'inherit');
+  // Portail arrêté : tout s’arrête avec un code d’échec, et Docker relance le conteneur.
+  const portail = demarrer('portail', envPortail, (code) => { if (!arret) arreter(code || 1); });
   // Sens unique : le superviseur n’écoute aucun message du portail.
   if (smart.actif) collecte = demarrerSmart({ envoyer: (message) => { if (portail.connected) portail.send(message, () => {}); } });
-  // Portail arrêté : tout s’arrête avec un code d’échec, et Docker relance le conteneur.
-  portail.once('exit', (code) => { if (!arret) arreter(code || 1); });
   for (const signal of ['SIGTERM', 'SIGINT']) signaux.on(signal, () => arreter(0));
   return { arreter, enfants };
 }

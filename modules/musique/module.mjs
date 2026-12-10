@@ -50,7 +50,7 @@ export const LIMITES = Object.freeze({
   jaquettes: 4,             // jaquettes demandées à Plex en même temps (privé et public confondus)
   jaquettesAttente: 32,     // jaquettes en file au-delà : 503 avec « Retry-After », Plex n’est jamais submergé
 });
-export const LIMITES_PUBLIQUES = Object.freeze({
+const LIMITES_PUBLIQUES = Object.freeze({
   plage: 2 * 1024 * 1024,   // une réponse publique ne dépasse jamais 2 Mio : la lecture avance par plages successives
   duree: 2 * 60_000,
   simultanes: 4,            // flux publics ouverts en même temps, tous visiteurs confondus
@@ -199,7 +199,7 @@ export function creerModule({ coffre, lireAccesPlex = coffre && (() => ({ url: c
   }
 
   // Listes et jaquettes, communes aux deux vues.
-  async function lister(req, res, vue, [, liste, idListe, idImage, petite], entetes) {
+  async function lister(req, res, vue, [, liste, idListe, idImage, petite], entetes, parametres) {
     const frais = veutFrais(req);
     try {
       if (idImage) {
@@ -207,7 +207,11 @@ export function creerModule({ coffre, lireAccesPlex = coffre && (() => ({ url: c
         res.writeHead(200, { ...ENTETES_IMAGE, 'Content-Type': type, 'Content-Length': octets.length });
         return res.end(req.method === 'HEAD' ? undefined : octets);
       }
-      if (liste === 'artistes') return repondreJson(res, 200, { albums: await vue.albums(idListe, { frais }) }, entetes);
+      if (liste === 'artistes') {
+        const demande = demandeTitres(parametres);
+        if (!demande || 'tri' in demande || 'q' in demande) return repondreErreur(res, 404);
+        return repondreJson(res, 200, await vue.ficheArtiste(idListe, { ...demande, frais }), entetes);
+      }
       if (liste === 'albums') return repondreJson(res, 200, { titres: await vue.titres(idListe, { frais }) }, entetes);
       const { artistes, tronque } = await vue.artistes({ frais });
       return repondreJson(res, 200, { etat: 'pret', artistes, tronque }, entetes);
@@ -236,7 +240,7 @@ export function creerModule({ coffre, lireAccesPlex = coffre && (() => ({ url: c
       if (route[6]) return relayer(req, res, prive, route[6]);
       if (!route[4] && !plex.configure()) return repondreJson(res, 200, { etat: 'non-configure' }, ENTETES);
       if (route[7]) return parcourir(req, res, prive, route[7], url.searchParams);
-      return lister(req, res, prive, [null, ...route.slice(2, 6)], ENTETES);
+      return lister(req, res, prive, [null, ...route.slice(2, 6)], ENTETES, url.searchParams);
     },
 
     // Écoute publique : appelée par le routeur sans session, en GET ou HEAD seulement (voir server/index.js).
@@ -256,9 +260,9 @@ export function creerModule({ coffre, lireAccesPlex = coffre && (() => ({ url: c
       limiteur.echec(adresse);   // chaque requête publique compte
       const route = PUBLIC.exec(url.pathname);
       if (route[7]) return parcourir(req, res, publique, route[7], url.searchParams);
-      if (url.search) return repondreErreur(res, 404);
+      if (url.search && route[2] !== 'artistes') return repondreErreur(res, 404);
       if (route[6]) return relayer(req, res, publique, route[6], { public: true, adresse });
-      return lister(req, res, publique, [null, ...route.slice(2, 6)], ENTETES);
+      return lister(req, res, publique, [null, ...route.slice(2, 6)], ENTETES, url.searchParams);
     },
   };
 }

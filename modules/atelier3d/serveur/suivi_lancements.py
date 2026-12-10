@@ -2,26 +2,23 @@
 import asyncio
 import hashlib
 import json
-import logging
 import time
 from atelier.dossiers import donnees
 from anycubic.http_transport import AnycubicRateLimited
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
-from fichiers_cloud import CatalogueCloud, parametres_page
 from fichiers_imprimante import CatalogueImprimante, format_lancement_stockage, segment_admis
 from impressions import detail_correspond, historique, identifiant_tache
 from lancement_cloud import prevol, prevol_stockage
 from manque_filament import manques_filament
 from pilotage import (
-    FICHIERS_DOSSIER_CLOUD, identifiant, lire_details, lire_fiche_cloud, lire_stockage,
+    identifiant, lire_details, lire_fiche_cloud, lire_stockage,
     transmettre_lancement, transmettre_lancement_stockage,
 )
 from releves import chiffre, objet
 
 
 LANCEMENTS_STOCKAGE = {"lancer-interne": "interne", "lancer-usb": "usb"}
-LANCEMENT_FILE_ATTENTE = "lancer-file-attente"
-LANCEMENTS_SOURCES = (*LANCEMENTS_STOCKAGE, "reimprimer", LANCEMENT_FILE_ATTENTE)
+LANCEMENTS_SOURCES = (*LANCEMENTS_STOCKAGE, "reimprimer")
 
 
 class SuiviLancements:
@@ -32,9 +29,11 @@ class SuiviLancements:
                 and identifiant(self.cible[0]) and not self.filament_en_cours() and self.releves.tache is None
                 and self.releves.machine.get("statut", {}).get("valeur") == "au_repos")
 
-    async def lire_cloud_bornee(self, requete, *args, **kwargs):
+    async def lire_cloud_bornee(self, requete, *args, contexte_valide=None, **kwargs):
         budget = self.client._cloud_request_budget
         await budget.acquire()
+        if contexte_valide is not None and not contexte_valide():
+            raise ValueError("Contexte de lecture modifié")
         try:
             reponse = objet(await requete(self.entetes_pilotage(), *args, **kwargs))
         except AnycubicRateLimited as erreur:
@@ -77,33 +76,6 @@ class SuiviLancements:
             raise ValueError("État modifié")
         plan = prevol(cible, detail, fichier, objet(gcode))
         return plan, objet(detail.get("project")).get("id")
-
-    async def prevol_file_attente(self, reference):
-        cle = self.cle_thermique()
-        if not self.file_attente or not cle:
-            raise ValueError("File d’attente indisponible")
-        file = await asyncio.to_thread(self.file_attente.lire, cle)
-        entree = next(iter(file["entrees"]), None)
-        if not entree or entree["reference"] != reference or entree.get("a_verifier"):
-            raise ValueError("Prochaine impression modifiée")
-        fichier = tuple(entree["fichier"])
-        dossier = fichier[2]
-        catalogue = CatalogueCloud(self.sel_catalogue)
-        ref_catalogue = catalogue.reference("fichier", fichier[0])
-        page = entree["page"]
-        for numero in (page, page + 1, page - 1):
-            if 1 <= numero <= 1000:
-                lignes = await self.lire_cloud_bornee(lire_stockage, FICHIERS_DOSSIER_CLOUD,
-                                                       corps=parametres_page(dossier, numero))
-                catalogue.fichiers(lignes, dossier)
-                if catalogue.fichier_interne(ref_catalogue) == fichier:
-                    break
-        else:
-            raise ValueError("Fichier Cloud modifié ou indisponible")
-        plan, projet = await self.prevol_fichier_cloud(fichier)
-        identite = [id(self.client), cle, file["revision"], fichier, projet]
-        preuve = self.preuve_lancement_source(LANCEMENT_FILE_ATTENTE, reference, identite, plan, self.sel_catalogue)
-        return fichier[0], {**plan, "revision_file": file["revision"]}, preuve
 
     async def preparer_lancement_cloud(self, reference):
         async with self.lock:
@@ -169,11 +141,8 @@ class SuiviLancements:
         if not self.lancement_disponible():
             raise ValueError("Imprimante indisponible")
         async with asyncio.timeout(38):
-            if action == LANCEMENT_FILE_ATTENTE:
-                res = await self.prevol_file_attente(reference)
-            else:
-                res = (await self.prevol_reimpression(reference) if action == "reimprimer"
-                       else await self.prevol_lancement_stocke(action, reference))
+            res = (await self.prevol_reimpression(reference) if action == "reimprimer"
+                   else await self.prevol_lancement_stocke(action, reference))
         if not self.lancement_disponible():
             raise ValueError("État modifié")
         return res
@@ -188,17 +157,6 @@ class SuiviLancements:
             except Exception:
                 return {}
 
-    async def terminer_envoi_file(self, cle, reference, resultat):
-        if resultat in ("acceptee", "rejetee"):
-            try:
-                action = "retirer" if resultat == "acceptee" else "liberer"
-                await asyncio.to_thread(self.file_attente.modifier, cle, action, reference)
-            except (OSError, ValueError):
-                logging.warning("Impossible de finaliser l’entrée de la file d’attente.")
-                if resultat == "acceptee":
-                    return "acceptee_retrait_incomplet"
-        return resultat
-
     async def lancer_cloud(self, ordre):
         async with self.lock:
             expire = ordre.get("expireA")
@@ -210,7 +168,6 @@ class SuiviLancements:
                 return "rejetee"
             imprimante = self.cible[0]
             source = LANCEMENTS_STOCKAGE.get(action)
-            cle_file = self.cle_thermique() if action == LANCEMENT_FILE_ATTENTE else None
             contexte = self.contexte_stockage_imprimante() if source else self.contexte_historique()
             maintenant = time.monotonic()
             self.derniers_lancements = {cible: instant for cible, instant in self.derniers_lancements.items()
@@ -233,24 +190,12 @@ class SuiviLancements:
 
             if not prevol_valide():
                 return "rejetee"
-            if cle_file:
-                try:
-                    # Même après une coupure, l’entrée reste bloquée dès la première tentative.
-                    await asyncio.to_thread(self.file_attente.modifier, cle_file, "reserver", ordre["reference"],
-                                            revision=plan["revision_file"])
-                except (OSError, ValueError):
-                    return "rejetee"
-                if not prevol_valide():
-                    return await self.terminer_envoi_file(cle_file, ordre["reference"], "rejetee")
             self.derniers_lancements[imprimante] = time.monotonic()
             try:
                 if source:
                     return await transmettre_lancement_stockage(self.entetes_pilotage(), imprimante, source, fichier,
                                                                 plan["correspondances"])
-                resultat = await transmettre_lancement(self.entetes_pilotage(), imprimante, fichier, plan["correspondances"])
-                if cle_file:
-                    return await self.terminer_envoi_file(cle_file, ordre["reference"], resultat)
-                return resultat
+                return await transmettre_lancement(self.entetes_pilotage(), imprimante, fichier, plan["correspondances"])
             except AnycubicRateLimited as erreur:
                 self.client._cloud_request_budget.defer(erreur.retry_after)
                 return "incertaine"

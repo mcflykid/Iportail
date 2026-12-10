@@ -9,9 +9,11 @@ test('la détection exigée utilise les caches simulés de macOS et Linux, puis 
   const maison = await mkdtemp(join(tmpdir(), 'cache-navigateur-'));
   t.after(() => rm(maison, { recursive: true, force: true }));
   // Isoler aussi la résolution des paquets locaux pour ne jamais charger le Playwright du poste.
-  await mkdir(join(maison, 'banc'));
-  for (const nom of ['navigateur.mjs', 'banc/chromium.mjs', 'banc/police-recette.mjs']) {
-    await copyFile(new URL('../outils/' + nom, import.meta.url), join(maison, nom));
+  for (const nom of ['outils/navigateur.mjs', 'outils/banc/chromium.mjs', 'outils/banc/police-recette.mjs',
+    'outils/banc/diagnostic-navigateur.mjs', 'server/journal-technique.js']) {
+    const chemin = join(maison, nom);
+    await mkdir(dirname(chemin), { recursive: true });
+    await copyFile(new URL('../' + nom, import.meta.url), chemin);
   }
   async function installer(nom, contenu = '') {
     const chemin = join(maison, nom);
@@ -24,7 +26,7 @@ test('la détection exigée utilise les caches simulés de macOS et Linux, puis 
   for (const nom of ['PLAYWRIGHT_MODULE', 'CHROMIUM_BIN', 'IPORTAIL_SANS_NAVIGATEUR']) delete env[nom];
   const sonde = await installer('sonde.mjs', `
     import assert from 'node:assert/strict';
-    import { exigerNavigateur } from './navigateur.mjs';
+    import { exigerNavigateur } from './outils/navigateur.mjs';
     const { chromium, playwright } = await exigerNavigateur('Cache simulé', { chromium: true, playwright: true });
     assert.equal(playwright.chromium.etiquette, process.argv[2]);
     const optionsFictives = playwright.chromium.launch;

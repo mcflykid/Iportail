@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -39,6 +40,16 @@ class JournalTest(unittest.TestCase):
             with self.subTest(invalide=invalide), self.assertRaises(ValueError):
                 self.journal.noter(invalide)
         self.assertEqual(len(self.journal.lire()), 1)
+
+    def test_un_ancien_lancement_ne_bloque_pas_le_journal_apres_mise_a_jour(self):
+        precedent = evenement(action="lancer-file-attente", resultat="acceptee")
+        fichier = self.dossier / "commandes.json"
+        fichier.write_text(json.dumps([precedent]))
+        fichier.chmod(0o600)
+        self.assertEqual(self.journal.lire(), [{"action": "lancer", "date": 1_000, "resultat": "acceptee"}])
+        self.journal.noter(evenement(date=2_000))
+        with self.assertRaises(ValueError):
+            self.journal.noter(evenement(action=precedent["action"]))
 
     def test_refuse_lien_et_fichier_invalide(self):
         cible = self.dossier / "cible"

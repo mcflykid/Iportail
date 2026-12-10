@@ -9,6 +9,7 @@ import test from 'node:test';
 import { creerProxyDocker } from '../server/docker-proxy.js';
 import { creerApplication } from './serveur-fixture.mjs';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+import { creerQbittorrent } from '../server/prive/sources/qbittorrent.js';
 
 const CLE = 'valeur-fictive-test';
 const LISTE = '/containers/json?all=true';
@@ -336,6 +337,74 @@ test('qBittorrent identifie le portail et conserve la session sans publier le co
   assert.equal(sansTransfert.valeurs[0].valeur, 3);
   assert.equal(identifications, 2);
   assert.ok(serveur.appels.every(({ url, methode }) => methode === 'GET' || url === '/api/v2/auth/login'));
+});
+
+test('qBittorrent renvoie le cookie WebUI personnalisé uniquement au service configuré', async () => {
+  const origine = 'https://service.example.test';
+  const cookie = 'session.WebUI-test=valeur-fictive-session';
+  const appels = [];
+  let redirection = false;
+  const relever = creerQbittorrent(origine, { QBITTORRENT_USERNAME: 'lecteur-fictif', QBITTORRENT_PASSWORD: CLE },
+    async (url, { method, headers, redirect }) => {
+      appels.push([url, method, headers.cookie, redirect]);
+      if (url.endsWith('/api/v2/auth/login')) {
+        return new Response('Ok.', { headers: [
+          ['Set-Cookie', 'trop-long=' + 'x'.repeat(257)],
+          ['Set-Cookie', cookie + '; HttpOnly; Secure; Path=/'],
+        ] });
+      }
+      if (redirection) return Response.redirect('https://ailleurs.example.test/');
+      return Response.json([{ name: 'valeur-fictive-session', progress: 0.5, dlspeed: 0, upspeed: 0 }]);
+    });
+  const releve = await relever();
+  assert.equal(releve.telechargements, 1);
+  assert.equal(releve.liste[0].nom, 'Sans nom');
+  redirection = true;
+  await assert.rejects(relever(), /Réponse refusée/);
+  assert.deepEqual(appels, [
+    [origine + '/api/v2/auth/login', 'POST', undefined, 'error'],
+    [origine + '/api/v2/torrents/info', 'GET', cookie, 'error'],
+    [origine + '/api/v2/torrents/info', 'GET', cookie, 'error'],
+  ]);
+});
+
+test('qBittorrent garde le cookie de session usuel en présence d’un cookie de proxy', async () => {
+  const origine = 'https://service.example.test';
+  const relever = creerQbittorrent(origine, { QBITTORRENT_USERNAME: 'lecteur-fictif', QBITTORRENT_PASSWORD: CLE },
+    async (url, { headers }) => {
+      if (url === origine + '/api/v2/auth/login') {
+        return new Response(null, { status: 204, headers: [
+          ['Set-Cookie', 'contexte=fictif'],
+          ['Set-Cookie', 'QBT_SID_8080=session-fictive; HttpOnly'],
+        ] });
+      }
+      assert.equal(headers.cookie, 'QBT_SID_8080=session-fictive');
+      return Response.json([]);
+    });
+  assert.equal((await relever()).telechargements, 0);
+});
+
+test('qBittorrent choisit le cookie WebUI configuré parmi deux cookies valides', async () => {
+  const origine = 'https://service.example.test';
+  const nomCookie = 'session.WebUI-test';
+  const cookie = nomCookie + '=session-fictive';
+  const env = { QBITTORRENT_USERNAME: 'lecteur-fictif', QBITTORRENT_PASSWORD: CLE, QBITTORRENT_COOKIE_NAME: nomCookie };
+  const appels = [];
+  const relever = creerQbittorrent(origine, env, async (url, { method, headers }) => {
+    appels.push([url, method, headers.cookie]);
+    if (url === origine + '/api/v2/auth/login') {
+      return new Response('Ok.', { headers: [
+        ['Set-Cookie', nomCookie + '-proxy=contexte-fictif; Path=/'],
+        ['Set-Cookie', cookie + '; HttpOnly; Secure; Path=/'],
+      ] });
+    }
+    return Response.json([]);
+  });
+  assert.equal((await relever()).telechargements, 0);
+  assert.deepEqual(appels, [
+    [origine + '/api/v2/auth/login', 'POST', undefined],
+    [origine + '/api/v2/torrents/info', 'GET', cookie],
+  ]);
 });
 
 test('redirections, types incorrects et réponses trop grandes donnent une erreur générique et gardée trente secondes', async (t) => {

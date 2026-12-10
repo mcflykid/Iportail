@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
+import { spawn } from 'node:child_process';
+import { EventEmitter, once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { identitePortail, identiteProxy, prendreIdentite, SOCKET_FILTREE, SOCKET_MOTEUR } from '../server/identite.js';
 import { construction } from '../server/docker-proxy.js';
 import { EVENEMENT_PLAN, delaiRelance, exigerDossierSocket, planifierDocker, superviser } from '../server/superviseur.js';
 import { creerJournalDemarrage } from '../server/journal-technique.js';
+import { ARRET_ENFANT } from '../server/arret-enfant.js';
 
 // Processus fictif : reproduit le noyau, qui retire les capacités dès que root quitte ses trois identifiants.
 function processusFictif({ uid = 0, garderRoot = false, sansCapacites = false } = {}) {
@@ -77,18 +80,20 @@ test('la lecture de Docker reste facultative et compatible avec les anciennes co
 });
 
 function scene(plan, env = { PATH: '/bin', SECRET_FICTIF: 'x' }) {
-  const lances = [], minuteurs = [], sorties = [], signaux = new EventEmitter(), journal = [];
+  const lances = [], minuteurs = [], sorties = [], signaux = new EventEmitter(), journal = [], messages = [];
   let instant = 0;
   const lancer = (executable, args, options) => {
-    const enfant = Object.assign(new EventEmitter(), { args, options, signaux: [], kill(s) { this.signaux.push(s); } });
+    const enfant = Object.assign(new EventEmitter(), { args, options, messages: [], connected: true,
+      send(message, rappel) { this.messages.push(message); rappel(); } });
     lances.push(enfant);
     return enfant;
   };
   const superviseur = superviser({ plan, env, lancer, signaux,
-    journal: { evenement: (id) => journal.push(id) }, sortir: (code) => sorties.push(code), executable: 'node',
+    journal: { evenement: (id) => journal.push(id), message: (texte) => messages.push(texte) },
+    sortir: (code) => sorties.push(code), executable: 'node',
     minuteur: (f, ms) => { const m = { f, ms }; minuteurs.push(m); return m; }, annuler: (m) => { m.annule = true; },
     maintenant: () => instant });
-  return { lances, minuteurs, sorties, signaux, journal, superviseur, avancer: (ms) => { instant += ms; } };
+  return { lances, minuteurs, sorties, signaux, journal, messages, superviseur, avancer: (ms) => { instant += ms; } };
 }
 const role = (enfant) => enfant.args[1];
 const planActif = planifierDocker({ env: {}, uid: 0, lire: socket(998) });
@@ -209,22 +214,109 @@ test('un proxy qui tombe est relancé avec une attente croissante et plafonnée'
   assert.deepEqual(s.sorties, []);
 });
 
+test('le message d’arrêt atteint les deux enfants quand le Compose interdit de les signaler', { timeout: 5000 }, async (t) => {
+  const compose = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
+  assert.match(compose, /user: "0:0"/);
+  assert.match(compose, /cap_drop:\s*- ALL\s*cap_add:\s*- SETUID\s*- SETGID\s*security_opt:/);
+  assert.equal(identitePortail(true).uid, 1000);
+  assert.equal(planActif.proxy.uid, 1001);
+  const enfants = [], erreurs = [], fermetures = [];
+  const signaux = new EventEmitter();
+  const sorties = new EventEmitter();
+  const fin = once(sorties, 'sortie');
+  const canal = new URL('../server/arret-enfant.js', import.meta.url);
+  const lancer = (executable, [, role], options) => {
+    const enfant = spawn(executable, ['--input-type=module', '-e', `
+      import { relayerArret } from ${JSON.stringify(canal.href)};
+      relayerArret();
+      const service = setInterval(() => {}, 1000);
+      process.once('SIGTERM', () => {
+        clearInterval(service);
+        process.send('fermé', () => process.exit(0));
+      });
+      process.send('prêt');
+    `], { ...options, stdio: ['ignore', 'ignore', 'ignore', ...(Array.isArray(options.stdio) ? options.stdio.slice(3) : [])] });
+    const tuer = enfant.kill.bind(enfant);
+    t.after(() => { if (enfant.exitCode === null && enfant.signalCode === null) tuer('SIGKILL'); });
+    enfant.kill = () => { throw Object.assign(new Error('Signal inter-UID interdit'), { code: 'EPERM' }); };
+    fermetures.push(once(enfant, 'exit'));
+    enfants.push({ role, enfant });
+    return enfant;
+  };
+  superviser({ plan: planActif, signaux, lancer, sortir: (code) => sorties.emit('sortie', code),
+    journal: { message: (texte) => erreurs.push(texte), evenement() {} } });
+  assert.deepEqual(enfants.map(({ role }) => role), ['proxy', 'portail']);
+  assert.ok(enfants.every(({ enfant }) => enfant.connected), 'les deux rôles ont un canal IPC');
+  const recevoir = () => Promise.all(enfants.map(async ({ enfant }) => {
+    const [message] = await once(enfant, 'message');
+    return message;
+  }));
+  assert.deepEqual(await recevoir(), ['prêt', 'prêt']);
+  const fermes = recevoir();
+  signaux.emit('SIGTERM');
+  assert.deepEqual(await fermes, ['fermé', 'fermé']);
+  assert.deepEqual(await Promise.all(fermetures), [[0, null], [0, null]]);
+  assert.deepEqual(await fin, [0]);
+  assert.deepEqual(erreurs, []);
+});
+
 test('portail arrêté ou signal reçu : tout s’arrête, avec un délai borné', async () => {
   const s = scene(planActif);
   const [proxy, portail] = s.lances;
   portail.emit('exit', 0);
-  assert.deepEqual(proxy.signaux, ['SIGTERM']);
-  proxy.emit('exit', null, 'SIGTERM');
+  assert.deepEqual(proxy.messages, [ARRET_ENFANT]);
+  proxy.emit('exit', 0);
   await Promise.resolve();
   // Un portail arrêté de lui-même donne un code d’échec : Docker relance le conteneur.
   assert.deepEqual(s.sorties, [1]);
 
   const t = scene(planActif);
   t.signaux.emit('SIGTERM');
-  assert.deepEqual(t.lances.map((e) => e.signaux), [['SIGTERM'], ['SIGTERM']]);
+  assert.deepEqual(t.lances.map((e) => e.messages), [[ARRET_ENFANT], [ARRET_ENFANT]]);
   const limite = t.minuteurs.at(-1);
   assert.equal(limite.ms, 10_000);
   limite.f();
-  assert.deepEqual(t.lances.map((e) => e.signaux.at(-1)), ['SIGKILL', 'SIGKILL']);
+  assert.deepEqual(t.lances.map((e) => e.messages), [[ARRET_ENFANT], [ARRET_ENFANT]]);
+  assert.deepEqual(t.messages, ['[superviseur] ⚠ ARRET_ENFANT_DELAI']);
   assert.deepEqual(t.sorties, [0]);
+});
+
+test('des erreurs d’envoi IPC laissent le superviseur attendre les deux sorties', async () => {
+  const s = scene(planActif);
+  const [proxy, portail] = s.lances;
+  proxy.send = (_message, rappel) => rappel(Object.assign(new Error('détail fictif'), { code: 'EPIPE' }));
+  portail.send = (_message, rappel) => rappel(Object.assign(new Error('autre détail fictif'), { code: 'ERR_IPC_CHANNEL_CLOSED' }));
+
+  s.signaux.emit('SIGTERM');
+  assert.deepEqual(s.messages, ['[superviseur] ⚠ EPIPE', '[superviseur] ⚠ ERR_IPC_CHANNEL_CLOSED']);
+  assert.deepEqual(s.sorties, []);
+  proxy.emit('exit', 0);
+  await Promise.resolve();
+  assert.deepEqual(s.sorties, []);
+  portail.emit('exit', 0);
+  await Promise.resolve();
+  assert.deepEqual(s.sorties, [0]);
+  assert.equal(s.minuteurs.at(-1).annule, true);
+});
+
+test('un canal fermé ne dispense pas d’attendre la sortie de l’enfant ou l’échéance', () => {
+  const s = scene(planActif);
+  s.lances[0].connected = false;
+  s.signaux.emit('SIGTERM');
+  assert.deepEqual(s.lances.map((e) => e.messages), [[], [ARRET_ENFANT]]);
+  assert.deepEqual(s.sorties, []);
+  s.lances[1].emit('exit', 0);
+  assert.deepEqual(s.sorties, []);
+  s.minuteurs.at(-1).f();
+  assert.deepEqual(s.messages, ['[superviseur] ⚠ ARRET_ENFANT_DELAI']);
+  assert.deepEqual(s.sorties, [0]);
+});
+
+test('un portail qui ne démarre pas déclenche l’arrêt en échec', () => {
+  const s = scene({ proxy: null });
+  const [portail] = s.lances;
+  portail.emit('error', Object.assign(new Error('détail fictif'), { code: 'ENOENT' }));
+  portail.emit('close', -2);
+  assert.deepEqual(s.messages, ['[superviseur] ⚠ ENOENT']);
+  assert.deepEqual(s.sorties, [1]);
 });

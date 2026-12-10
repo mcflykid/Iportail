@@ -17,13 +17,13 @@ const ESPACE = 4; // marge blanche réglementaire autour du code QR, en modules
 
 export const lireHomekit = () => api('prive/maison/homekit');
 
-export function libelleEtatHomekit(camera) {
+function libelleEtatHomekit(camera) {
   if (!camera.active) return 'Masquée dans Apple Maison';
   if (!camera.appareils) return 'Pas encore ajoutée';
   return camera.appareils === 1 ? 'Ajoutée · 1 appareil Apple' : `Ajoutée · ${camera.appareils} appareils Apple`;
 }
 
-export function dessinQr(lignes) {
+function dessinQr(lignes) {
   const taille = lignes.length + ESPACE * 2;
   const traces = lignes.flatMap((ligne, y) => [...ligne].flatMap((c, x) => c === '1' ? [`M${x + ESPACE} ${y + ESPACE}h1v1h-1z`] : []));
   return svg('svg', { viewBox: `0 0 ${taille} ${taille}`, class: 'maison-homekit-qr', role: 'img',

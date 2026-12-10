@@ -1,4 +1,4 @@
-import { equiperFenetre, fermerFenetreReduite, restaurerFenetre, actionBarre, equiperBarreApp, iconeBarre, el, jsonGet, svg, duree, SEUILS_VOLUME, bandeau, carte, creerHistorique, creerOnglets, disques, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/socle.js';
+import { equiperFenetre, fermerFenetreReduite, restaurerFenetre, actionBarre, equiperBarreApp, iconeBarre, el, jsonGet, svg, duree, SEUILS_VOLUME, bandeau, carte, creerHistoriqueMachine, creerOnglets, disques, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/socle.js';
 import { capaciteVolumes, disquesDuChassis, etatBaie, formaterDebit, resumeBaies } from './synology-facade.js';
 
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
@@ -126,30 +126,40 @@ const carteVolumes = (dialogue, nas) => carte('vm-moitie', 'Volumes', nas.volume
       detail: alerte?.texte ?? `${formaterOctets(v.utilise)} utilisé · ${formaterOctets(v.libre)} disponible`, action: () => ficheVolume(dialogue, v, nas.stockage) });
   })) : vide('Aucun détail de volume disponible.'));
 
+function tuilesActivite(nas, historique, aller) {
+  const tuile = (nom, cle, formater, max) => {
+    const mesure = nas[cle];
+    return tuileCourbe({ nom, valeur: mesure == null ? null : formater(mesure), max, points: historique.lire(cle),
+      action: aller && mesure != null ? () => aller('activite') : null, classe: aller ? '' : 'vm-grande vm-moitie' });
+  };
+  const pourcent = (v) => nombre(v, ' %');
+  return [
+    tuile('Processeur', 'cpu', pourcent, 100),
+    tuile('Mémoire', 'ram', pourcent, 100),
+    tuile('Réception', 'reception', formaterDebit),
+    ...aller ? [] : [tuile('Émission', 'emission', formaterDebit)],
+  ];
+}
+
+function tuileTemperature(temperature, historique, aller) {
+  return tuileCourbe({ nom: 'Température', valeur: temperature == null ? null : nombre(temperature, ' °C'),
+    points: historique.lire('temperature'), action: aller && temperature != null ? () => aller('systeme') : null });
+}
+
 function pages(dialogue, donnees, historique, aller) {
   const nas = lireNas(donnees);
-  const tuile = (nom, cle, valeur, { max, aide, cible, grande } = {}) => tuileCourbe({ nom, valeur, aide, max, points: historique.lire(cle),
-    action: cible && valeur !== null ? () => aller(cible) : null, classe: grande ? 'vm-grande vm-moitie' : '' });
-  const pourcent = (v) => v === null ? null : nombre(v, ' %');
-  const debit = (v) => v === null ? null : formaterDebit(v);
-  const tuiles = (grande) => [
-    tuile('Processeur', 'cpu', pourcent(nas.cpu), { max: 100, cible: grande ? null : 'activite', grande }),
-    tuile('Mémoire', 'ram', pourcent(nas.ram), { max: 100, cible: grande ? null : 'activite', grande }),
-    tuile('Réception', 'reception', debit(nas.reception), { cible: grande ? null : 'activite', grande }),
-  ];
   return {
     apercu: () => [
       bandeau(etatGlobal(donnees, nas), aller),
-      ...tuiles(false),
-      tuile('Température', 'temperature', nas.temperature === null ? null : nombre(nas.temperature, ' °C'), { cible: 'systeme' }),
+      ...tuilesActivite(nas, historique, aller),
+      tuileTemperature(nas.temperature, historique, aller),
       carteVolumes(dialogue, nas),
       carte('vm-moitie', 'Services', nas.services.length
         ? lignes(...nas.services.flatMap((s) => (s.mesures ?? []).map((m) => ligne(nomMesure(m) === 'État' ? s.titre : nomMesure(m), valeurTeintee(valeurMesure(m))))).slice(0, 6))
         : vide('Aucun service remonté par le NAS.')),
     ],
     activite: () => [
-      ...tuiles(true),
-      tuile('Émission', 'emission', debit(nas.emission), { grande: true }),
+      ...tuilesActivite(nas, historique),
       carte('', 'Interfaces réseau', nas.reseau.length ? lignes(...nas.reseau.map((s) => ligne(s.titre.replace(/^Réseau\s+/i, ''),
         (s.mesures ?? []).map((m) => `${nomMesure(m)} ${valeurMesure(m)}`).join(' · ')))) : vide('Aucune interface remontée.')),
     ],
@@ -204,7 +214,14 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
     fin: [lienDsm, boutonActualiser] });
 
   let donnees = null, rubrique = 'apercu', revision = 0, lu = null;
-  const historique = creerHistorique();
+  const historique = creerHistoriqueMachine('synology');
+  let series = historique.courant();
+  const derniers = series.derniers();
+  if (Object.keys(derniers).length) {
+    if (historique.estDemo()) lecture.textContent = 'Données de démonstration';
+    zone.replaceChildren(vide('Actualisation des derniers relevés…'), ...tuilesActivite(derniers, series),
+      ...(derniers.temperature == null ? [] : [tuileTemperature(derniers.temperature, series)]));
+  }
   const onglets = creerOnglets('Sections Synology', (id) => choisir(id));
   onglets.noeud.hidden = true;
   dialogue.append(barre, onglets.noeud, contenu, statut); document.body.append(dialogue);
@@ -216,7 +233,7 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
     onglets.noeud.hidden = false;
     onglets.suivre(RUBRIQUES.map(([id, libelle_, trace]) => ({ id, libelle: libelle_, icone: picto(trace) })), rubrique);
     zone.dataset.rubrique = rubrique;
-    zone.replaceChildren(...pages(dialogue, donnees, historique, (id) => { choisir(id); onglets.noeud.querySelector('[aria-selected="true"]').focus(); })[rubrique]());
+    zone.replaceChildren(...pages(dialogue, donnees, series, (id) => { choisir(id); onglets.noeud.querySelector('[aria-selected="true"]').focus(); })[rubrique]());
     lecture.textContent = [lu ? 'Lu à ' + HEURE.format(lu) : null, donnees.demo === true ? 'Données de démonstration' : null].filter(Boolean).join(' · ');
     contenu.setAttribute('aria-busy', 'false');
     // WebKit remonte en haut quand le contenu est remplacé : une relecture ne doit pas déplacer la lecture.
@@ -235,17 +252,16 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
     contenu.setAttribute('aria-busy', 'true');
     try {
       const reponse = await jsonGet('/admin/api/prive/serveur/synology');
-      if (!dialogue.isConnected || generation !== revision) return;
+      if (!dialogue.isConnected || generation !== revision || !autorise()) return;
       // Reprise réussie depuis « Réessayer » : ce bouton disparaît, le focus passe à l'onglet actif (contrôle stable).
       const depuisErreur = document.activeElement?.closest?.('.synology-erreur') != null;
       donnees = reponse; lu = new Date();
-      const nas = lireNas(donnees);
-      for (const cleSerie of ['cpu', 'ram', 'reception', 'emission', 'temperature']) historique.ajouter(cleSerie, nas[cleSerie]);
+      series = historique.relever(donnees, lireNas(donnees), ['cpu', 'ram', 'reception', 'emission', 'temperature']);
       rendre();
       if (depuisErreur) onglets.noeud.querySelector('[aria-selected="true"]').focus();
       statut.textContent = annonce ? 'Informations actualisées.' : '';
     } catch {
-      if (!dialogue.isConnected || generation !== revision) return;
+      if (!dialogue.isConnected || generation !== revision || !autorise()) return;
       donnees = null;
       onglets.noeud.hidden = true;
       lecture.textContent = '';
