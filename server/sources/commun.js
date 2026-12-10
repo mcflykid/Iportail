@@ -120,13 +120,42 @@ export async function attendreSources(limite = 5_000) {
 export function creerGarde(max = 2) {
   let actives = 0;
   const file = [];
+  const occupee = () => actives >= max;
+  function creerSortie() {
+    let sortie = false;
+    return () => {
+      if (sortie) return;
+      sortie = true;
+      // La place passe directement à la première lecture en attente.
+      const suivante = file.shift();
+      if (suivante) suivante();
+      else actives -= 1;
+    };
+  }
+  function essayerEntrer() {
+    if (occupee()) return;
+    actives += 1;
+    return creerSortie();
+  }
   return {
-    occupee: () => actives >= max,
-    async entrer() {
-      while (actives >= max) await new Promise((r) => file.push(r));
-      actives += 1;
-      let sortie = false;
-      return () => { if (sortie) return; sortie = true; actives -= 1; file.shift()?.(); };
+    occupee,
+    essayerEntrer,
+    async entrer(signal) {
+      signal?.throwIfAborted();
+      const sortir = essayerEntrer();
+      if (sortir) return sortir;
+      return new Promise((resoudre, rejeter) => {
+        function accorder() {
+          signal?.removeEventListener('abort', annuler);
+          resoudre(creerSortie());
+        }
+        function annuler() {
+          file.splice(file.indexOf(accorder), 1);
+          rejeter(signal.reason);
+        }
+        file.push(accorder);
+        signal?.addEventListener('abort', annuler, { once: true });
+      });
     },
   };
 }

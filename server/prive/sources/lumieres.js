@@ -27,6 +27,8 @@ export const LIBELLES_CAUSES = Object.freeze({
   'hue-certificat': 'Certificat HTTPS du pont Hue non approuvé : vérifiez son empreinte dans Réglages',
   'hue-cle': 'Pont Hue : clé d’application refusée',
   'hue-cle-absente': 'Pont Hue : clé d’application à importer',
+  'hue-refus': 'Le pont Hue a refusé la lecture',
+  'hue-reponse': 'Réponse du pont Hue invalide',
   membre: 'Une lampe du groupe est indisponible',
 });
 // Libellé de la cause d'une lampe indisponible (null si elle est disponible ou si la cause est inconnue).
