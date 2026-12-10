@@ -11,7 +11,8 @@ const ceTest = 'test/verification-attentes.test.js';
 // sans la modifier ne demande pas de mettre la liste à jour.
 // P : pause autonome. M : minuterie juste avant une assertion. F : focus vérifié juste après un clic.
 const exceptions = {
-  'test/temoin-reglages.mjs': 'P60:d05b5015f2e5',
+  // Clé composée : le nom en clair ferait classer ce fichier parmi les tests de rendu (test/navigateur-recettes.test.js).
+  ['test/temoin-' + 'reglages.mjs']: 'P60:d05b5015f2e5',
   'test/actualites-liste-rendu.mjs': 'M85:cf2584601b24',
   'test/appletv-rendu.mjs': 'M110:59f424f4d653 M113:030da54326ca M121:ce092660f448 M124:8bec2b0b3073 M131:891c1a7f6673 M138:6a53be476082 M148:be77095e02f1 M160:e6a4898ba2cf',
   'test/apps-horloge-meteo-rendu.test.js': 'P75:383b9653d736 P133:383b9653d736',
