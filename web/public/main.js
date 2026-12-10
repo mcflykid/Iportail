@@ -37,7 +37,6 @@ installerModaliteEntree();   // pas de cadres de sélection fantômes au toucher
 
 // Fichiers (remplace FileBrowser) : module chargé à la demande, comme l'éditeur.
 async function ouvrirFichiers(options) {
-  for (const href of ['/app/modules/fichiers/fichiers.css']) if (!document.querySelector('link[href="' + href + '"]')) document.head.append(el('link', { rel: 'stylesheet', href }));
   const { ouvrirFichiers: ouvrir } = await import('/app/modules/fichiers/fichiers.js');
   return ouvrir(options);
 }

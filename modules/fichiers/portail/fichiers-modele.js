@@ -43,3 +43,18 @@ export function nomDossierDisponible(elements, depart = 1) {
     if (!noms.has(nom)) return nom;
   }
 }
+
+const octets = (n) => {
+  if (!Number.isFinite(n)) return '';
+  const u = ['o', 'Ko', 'Mo', 'Go', 'To']; let i = 0, v = n;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return (i ? v.toLocaleString('fr-FR', { maximumFractionDigits: v < 10 ? 1 : 0 }) : v) + ' ' + u[i];
+};
+const EXT_IMAGE = /\.(png|jpe?g|gif|webp)$/i, EXT_TEXTE = /\.(txt|md|log|json)$/i;
+// Modifiable dans l'éditeur : mêmes types et même limite (512 Kio) que le serveur.
+const EXT_MODIFIABLES = /\.(txt|md|log|json|ya?ml|conf|ini|csv|xml|toml)$/i;
+const modifiable = (e) => e.type === 'fichier' && EXT_MODIFIABLES.test(e.nom) && e.taille <= 512 * 1024;
+const joindre = (dossier, nom) => (dossier ? dossier + '/' : '') + nom;
+const parentDe = (chemin) => chemin.split('/').slice(0, -1).join('/');
+
+export { octets, EXT_IMAGE, EXT_TEXTE, modifiable, joindre, parentDe };

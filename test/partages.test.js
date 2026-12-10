@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, readFile, symlink, rm, realpath } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { creerFichiers } from '../server/prive/fichiers.js';
+import { creerFichiers } from '../modules/fichiers/serveur/fichiers.js';
 import { creerPartages } from '../modules/fichiers/serveur/partages.js';
 import { creerApplication } from './serveur-fixture.mjs';
 
