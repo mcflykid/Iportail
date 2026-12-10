@@ -87,10 +87,11 @@ test('app privée, app privée avec serveur et app publique : fichiers créés, 
     assert.equal(manifeste.id, id);
     assert.equal(manifeste.portee, options[0] === '--publique' ? 'publique' : 'privee');
     assert.equal(manifeste.sessionReelle, options[0] === '--publique' ? undefined : true);
-    assert.equal(existsSync(join(racine, 'modules', id, 'module.mjs')), options[0] === '--serveur');
-    for (const fichier of ['portail/' + id + '.js', 'portail/' + id + '.css', 'tests/' + id + '.test.js']) {
-      assert.ok(existsSync(join(racine, 'modules', id, fichier)), fichier);
-    }
+    // Arborescence type (docs/regles/apps.md), exacte : rien de plus, rien de vide.
+    assert.deepEqual(readdirSync(join(racine, 'modules', id), { recursive: true }).sort(), [
+      'manifest.json', ...(options[0] === '--serveur' ? ['module.mjs', 'routes.mjs', 'sources.mjs'] : []),
+      'portail', 'portail/' + id + '.css', 'portail/' + id + '.js', 'tests', 'tests/module.test.js',
+    ].sort());
     // Relancer refuse, et le fichier existant garde son contenu.
     writeFileSync(join(racine, 'modules', id, 'manifest.json'), contenu('modules/' + id + '/manifest.json').replace('Utilitaires', 'Modifié'));
     const avantListe = listing();
@@ -105,8 +106,8 @@ test('app privée, app privée avec serveur et app publique : fichiers créés, 
 
 test('un seul fichier existant suffit à tout refuser : aucun fichier partiel', () => {
   mkdirSync(join(racine, 'modules', 'exemple-partiel', 'tests'), { recursive: true });
-  writeFileSync(join(racine, 'modules', 'exemple-partiel', 'tests', 'exemple-partiel.test.js'), '// existant\n');
-  refuse('app', ['exemple-partiel'], /exemple-partiel\.test\.js/);
+  writeFileSync(join(racine, 'modules', 'exemple-partiel', 'tests', 'module.test.js'), '// existant\n');
+  refuse('app', ['exemple-partiel'], /module\.test\.js/);
   assert.equal(existsSync(join(racine, 'modules', 'exemple-partiel', 'manifest.json')), false);
 });
 
@@ -114,13 +115,16 @@ test('widget : créé dans l’app, jamais écrasé', () => {
   const { code, erreur, sortie } = lancer('widget', ['exemple-prive', 'mesure-demo']);
   assert.equal(code, 0, erreur);
   assert.match(sortie, /widgets-variantes\.js/, 'les étapes de branchement sont rappelées');
-  for (const fichier of ['portail/widget-mesure-demo.js', 'portail/widget-mesure-demo.css', 'tests/widget-mesure-demo.test.js']) {
+  for (const fichier of ['portail/widgets/mesure-demo.js', 'tests/widget-mesure-demo.test.js']) {
     assert.ok(existsSync(join(racine, 'modules', 'exemple-prive', fichier)), fichier);
   }
-  assert.match(contenu('modules/exemple-prive/portail/widget-mesure-demo.js'), /export function rendreWidgetMesureDemo/);
+  assert.match(contenu('modules/exemple-prive/portail/widgets/mesure-demo.js'), /export function rendreWidgetMesureDemo/);
+  const feuille = contenu('modules/exemple-prive/portail/exemple-prive.css');
+  assert.match(feuille, /\.exemple-prive-contenu[\s\S]*\.widget-exemple-prive-mesure-demo \{/, 'le style du widget suit celui de l’app');
   const avantListe = listing();
   assert.equal(lancer('widget', ['exemple-prive', 'mesure-demo']).code, 2);
   assert.deepEqual(listing(), avantListe);
+  assert.equal(contenu('modules/exemple-prive/portail/exemple-prive.css'), feuille, 'la feuille n’est pas complétée deux fois');
   refuse('widget', ['exemple-prive', 'Mauvais_Nom'], /invalide/);
 });
 
@@ -141,7 +145,7 @@ test('les tests générés passent, apps, widget et sources ensemble', () => {
   // Le lanceur imbriqué ne doit pas hériter du contexte du lanceur courant.
   delete env.NODE_TEST_CONTEXT;
   const fichiers = [
-    ...['exemple-prive', 'exemple-serveur', 'exemple-public'].map((id) => 'modules/' + id + '/tests/' + id + '.test.js'),
+    ...['exemple-prive', 'exemple-serveur', 'exemple-public'].map((id) => 'modules/' + id + '/tests/module.test.js'),
     'modules/exemple-prive/tests/widget-mesure-demo.test.js',
     ...['service-public', 'service-lan', 'service-voisin'].map((nom) => 'test/source-' + nom + '.test.js'),
   ];
