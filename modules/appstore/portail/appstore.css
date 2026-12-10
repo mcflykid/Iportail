@@ -23,6 +23,7 @@ body.sombre .appstore-fenetre { color-scheme: dark; }
   z-index: 2; display: grid; grid-template-columns: var(--cible-tactile, var(--cible)) minmax(0, 1fr); align-items: center; gap: var(--espace-3);
   min-height: var(--entete-app); padding: 6px var(--espace-4); border: 0; background: transparent;
 }
+html body .app-plein-ecran .barre-app .appstore-fermer { display: inline-grid; }
 .appstore-fermer {
   display: inline-grid; place-items: center; width: var(--cible-tactile, var(--cible)); height: var(--cible-tactile, var(--cible)); padding: 0; border: 0;
   border-radius: var(--rayon-pilule); color: var(--texte-principal); box-shadow: var(--ombre-carte); font: inherit; font-size: 22px; line-height: 1; cursor: pointer;
@@ -111,7 +112,7 @@ html body .appstore-entete.barre-fenetre.barre-app { block-size: auto; max-block
 .appstore-vedette-surtitre { color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .appstore-vedette-accroche { margin-block-start: 4px; font-size: calc(26px * var(--echelle-titres, .92) * var(--echelle-texte, 1)); font-weight: 700; line-height: 1.12; text-wrap: balance; }
 .appstore-fenetre .appstore-vedette-affiche > :is(.ios-pict, .tuile) {
-  position: absolute; inset: -24px -28px auto auto; width: 200px; height: 200px; border: 0; border-radius: 23%; overflow: hidden; rotate: 9deg; box-shadow: 0 20px 40px rgb(0 0 0 / .3);
+  position: absolute; inset: -24px -28px auto auto; width: 200px; height: 200px; border: 0; border-radius: var(--rayon-icone-app); overflow: hidden; rotate: 9deg; box-shadow: 0 20px 40px rgb(0 0 0 / .3);
 }
 .appstore-vedette-affiche > .ios-pict svg { width: 55%; height: 55%; }
 .appstore-vedette-pied {
@@ -170,7 +171,7 @@ body.reduire-animations .appstore-rayons .appstore-cartes { scroll-behavior: aut
 
 /* Icônes : gabarit Iportail (23 % d’arrondi), même pour les tracés de secours. */
 .appstore-fenetre :is(.appstore-app, .appstore-vedette-pied, .cat-hero) > :is(.ios-pict, .tuile) {
-  width: var(--as-icone); height: var(--as-icone); border-radius: 23%; overflow: hidden; box-shadow: inset 0 0 0 var(--filet) var(--filet-couleur);
+  width: var(--as-icone); height: var(--as-icone); border-radius: var(--rayon-icone-app); overflow: hidden; box-shadow: inset 0 0 0 var(--filet) var(--filet-couleur);
 }
 .appstore-fenetre :is(.appstore-app, .appstore-vedette-pied, .cat-hero) > .ios-pict svg { width: 55%; height: 55%; }
 .appstore-fenetre :is(.appstore-app, .appstore-vedette-pied, .cat-hero) > .tuile { border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
@@ -234,7 +235,7 @@ html body .appstore-fenetre .cat-hero p { margin: 0; color: var(--texte-secondai
 .appstore-fenetre .cat-statut.rouge { color: var(--erreur); }
 .appstore-fiche-groupes { columns: 3 280px; column-gap: var(--espace-6); }
 .appstore-fiche-groupes > .ios-groupe { break-inside: avoid; margin: 0 0 var(--espace-4); }
-.appstore-fenetre .ios-liste { border-radius: 20px; background: var(--surface); }
+.appstore-fenetre .ios-liste { border-radius: var(--rayon-groupe); background: var(--surface); }
 .appstore-fenetre .ios-ligne { min-height: 40px; padding-block: 6px; color: var(--texte-principal); background: var(--surface); font-size: 15px; }
 .appstore-fenetre .ios-ligne + .ios-ligne::before { background: var(--filet-couleur); }
 .appstore-fenetre :is(.ios-titre-groupe, .ios-pied, .ios-sous, .ios-valeur) { color: var(--texte-secondaire); }

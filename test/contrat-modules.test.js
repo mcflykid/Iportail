@@ -96,7 +96,7 @@ const STYLE_EN_DUR = {
   'modules/airvpn/portail/airvpn.css (rayons)': 2,
   'modules/appstore/portail/appstore.css (couleurs)': 19,
   'modules/appstore/portail/appstore.css (ombres)': 5,
-  'modules/appstore/portail/appstore.css (rayons)': 5,
+  'modules/appstore/portail/appstore.css (rayons)': 4,
   'modules/appstore/portail/appstore.css (règles .ios-*)': 20,
   'modules/atelier3d/portail/atelier3d.css (couleurs)': 11,
   'modules/atelier3d/portail/atelier3d.css (ombres)': 1,

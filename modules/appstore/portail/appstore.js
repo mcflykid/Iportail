@@ -2,7 +2,7 @@
 // Toute la logique du catalogue (lecture, opérations, confirmations, fiche) vient de /admin/app/catalogue-apps.js, partagé avec
 // Réglages > Apps. Ce module n’ajoute que la présentation : onglets de verre flottants, cartes et pastilles Obtenir / Ouvrir.
 // Le serveur reste seul juge : session réelle, origine, jeton anti-CSRF et empreintes sont contrôlés par ses routes.
-import { el, svg, equiperFenetre, restaurerFenetre, equiperBarreApp } from '/app/socle.js';
+import { chargerFeuille, chargerFeuilleModule, el, svg, equiperFenetre, restaurerFenetre, equiperBarreApp } from '/app/socle.js';
 import { groupe, rangee } from '/admin/app/composants-ios.js';
 import { creerCatalogue, filtrerCatalogue, libelleEtat, PREFIXE_FICHE } from '/admin/app/catalogue-apps.js';
 
@@ -16,16 +16,12 @@ const NOMS = Object.fromEntries([...RUBRIQUES.map(([id, nom]) => [id, nom]), ['r
 const picto = (d) => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d }));
 const compact = matchMedia('(max-width: 760px)');
 
-function chargerStyle(href) {
-  if (!document.querySelector(`link[href="${href}"]`)) document.head.append(el('link', { rel: 'stylesheet', href }));
-}
-
 export function ouvrirApp({ source, autorise = () => document.body.classList.contains('session-ouverte') } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
   if (restaurerFenetre('appstore')) return document.querySelector('.appstore-fenetre[open]');
   // Listes groupées et confirmations du catalogue : mêmes styles que Réglages (précédent : Actualités).
-  chargerStyle('/admin/app/fenetre-reglages.css');
-  chargerStyle('/app/modules/appstore/appstore.css');
+  void chargerFeuille('/admin/app/fenetre-reglages.css').catch(() => {});
+  void chargerFeuilleModule('appstore').catch(() => {});
 
   let rubrique = 'decouvrir', ficheOuverte = null, retour = null, requete = '';
 
