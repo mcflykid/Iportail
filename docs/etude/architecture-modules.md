@@ -312,6 +312,8 @@ Ces outils sont d'abord de **simples réexportations** des fonctions existantes 
 
 Réalisé à l'étape 4 (#883) : `web/public/socle.js`, `server/socle.js` pour les fonctions sans pouvoir (réponses HTTP, relevés, annulation) et `server/prive/outils-modules.js` pour les outils donnés selon les permissions. `notifier` n'existe pas encore : le cœur n'a pas de fonction générique à réexporter. Les accès propres à une app que le cœur garde encore (Atelier 3D, AirVPN, Notifications, consoles) passent par `services[id]` de l'hôte, jusqu'au déménagement de l'étape 6.
 
+Réalisé à l'étape 5 (#883, #884, #889) : cadre, états et gabarits de widgets dans `web/public/visualisation.js` (`cadreWidget`, `enteteWidget`, `etatWidget`, `montrerEtat`, `attendreListe`, `remplirListe`, `affiche`, `figureAffiche`) et `chargerFeuille` (`web/public/feuilles.js`) pour toute feuille d'app, tous réexportés par `socle.js`. Actualités, app modèle, a déménagé de bout en bout : widget dans `portail/widgets/actualites.js`, découvert par le champ `widgets` du manifeste (mêmes types de placement), style dans `portail/actualites.css` (valeurs propres en jetons `--actualites-*`), démonstration et recherche dans `sources.mjs`. Le rôle public charge le `sources.mjs` d'une app publique, jamais son `module.mjs`. Restent dans le socle pour Actualités : l'icône d'accueil et sa pastille (dessinées avant tout chargement d'app), cinq règles partagées avec le widget Activité (`.carte.actu, .carte.act`…) et les routes `/api/actualites` de `server/index.js`.
+
 ### 5.4 L'isolation par conventions et tests de garde
 
 Des tests de quelques secondes, lancés à chaque changement. Chaque liste d'exceptions est figée sur l'existant et ne peut que diminuer, comme dans `test/taille-fichiers.test.js`.
