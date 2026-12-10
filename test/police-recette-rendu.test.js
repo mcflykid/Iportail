@@ -14,6 +14,9 @@ import { EMPREINTE_POLICE_RECETTE, FICHIER_POLICE_RECETTE, NOM_POLICE_RECETTE } 
 import { chargerPlaywright, chromiumPourTests } from '../outils/navigateur.mjs';
 
 const LARGEUR = 374.64; // « Iportail · Réglages généraux 0123456789 » en Inter 600, 16 px
+// WebKit sous Linux (WPE/GTK) arrondit les avances de glyphe au pixel : la même police chargée y mesure 377,11 px (CI du lot 6).
+// La tolérance reste de 0,5 px ; seule la référence change, et le chargement d'Inter est prouvé à part (faces « loaded »).
+const LARGEUR_WEBKIT_LINUX = 377.11;
 const MESURE = `(async () => {
   await document.fonts.ready;
   const t = document.querySelector('#t');
@@ -43,7 +46,8 @@ function verifier(moteur, { largeur, police, faces, servie }, erreurs) {
   assert.equal(police, NOM_POLICE_RECETTE, `police imposée (${moteur})`);
   assert.deepEqual(faces, ['loaded'], `police chargée (${moteur})`);
   assert.equal(servie, true, `police prête pour tout le texte (${moteur})`);
-  assert.ok(Math.abs(largeur - LARGEUR) < 0.5, `largeur d'Inter (${moteur}) : ${largeur}`);
+  const attendue = moteur === 'webkit' && process.platform === 'linux' ? LARGEUR_WEBKIT_LINUX : LARGEUR;
+  assert.ok(Math.abs(largeur - attendue) < 0.5, `largeur d'Inter (${moteur}) : ${largeur}`);
   assert.deepEqual([...erreurs], [], `aucune erreur ni refus de CSP (${moteur})`);
 }
 
