@@ -105,7 +105,7 @@
    "/^\\/admin\\/api\\/prive\\/coffre\\/(exporter|apercu|importer)$/",
    "/^\\/admin\\/api\\/prive\\/decouverte-conteneurs(?:\\/(accepter|refuser|reinitialiser))?$/",
    "/^\\/admin\\/api\\/prive\\/echeances(?:\\/(verifier))?$/",
-   "/^\\/admin\\/api\\/prive\\/fichiers\\/(etat|liste|contenu|dossier|renommer|deplacer|supprimer|envoi|reglages|recherche|partages|partager|revoquer|copier|fichier|ecrire|corbeille|restaurer|purger)$/",
+   "/^\\/admin\\/api\\/prive\\/fichiers\\/(etat|liste|contenu|dossier|renommer|deplacer|supprimer|envoi|reglages|recherche|recents|partages|partager|revoquer|copier|fichier|ecrire|corbeille|restaurer|purger)$/",
    "/^\\/admin\\/api\\/prive\\/maison\\/homekit(?:\\/([a-z][a-z0-9_]{0,23})(?:\\/(appairer|revoquer))?)?$/",
    "/^\\/admin\\/api\\/prive\\/medias\\/(recents|livres)$/",
    "/^\\/admin\\/api\\/prive\\/medias\\/image\\/([a-f0-9]{24})$/",

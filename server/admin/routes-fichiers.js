@@ -7,7 +7,7 @@ export function creerRoutesFichiers(app) {
 
   async function apresBarriere({ req, res, chemin, parametres, ip }) {
     const { fichiers, partages, urlPubliquePartage } = app;
-    const fichiersRoute = /^\/admin\/api\/prive\/fichiers\/(etat|liste|contenu|dossier|renommer|deplacer|supprimer|envoi|reglages|recherche|partages|partager|revoquer|copier|fichier|ecrire|corbeille|restaurer|purger)$/.exec(chemin);
+    const fichiersRoute = /^\/admin\/api\/prive\/fichiers\/(etat|liste|contenu|dossier|renommer|deplacer|supprimer|envoi|reglages|recherche|recents|partages|partager|revoquer|copier|fichier|ecrire|corbeille|restaurer|purger)$/.exec(chemin);
     if (fichiersRoute) {
       const action = fichiersRoute[1];
       if (action === 'etat' && req.method === 'GET') return repondreJson(res, 200, { actif: Boolean(fichiers) }, { 'Cache-Control': 'no-store' });
