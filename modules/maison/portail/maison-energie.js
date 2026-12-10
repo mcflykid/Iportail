@@ -1,5 +1,4 @@
-import { el, svg } from '/app/dom.js';
-import { formatDate, formaterHeure, jourCivil } from '/app/region.js';
+import { el, svg, formatDate, formaterHeure, jourCivil } from '/app/socle.js';
 import { bilanCompteur, ecartPeriode, periodeCompteur } from './maison-bilan-electricite.js';
 import { bilanEnergie, formatDuree, joursEnergie, PERIODES_ENERGIE } from '/app/maison-energie.js';
 import { bilansTempo, comparaisonAnnuelle, courbesTempo, moisElectricite } from '/app/electricite-modele.js';

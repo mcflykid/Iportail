@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
-import { creerMoteur } from '../server/actualites/index.js';
+import { creerMoteur } from '../modules/actualites/serveur/index.js';
 import { ouvrirChromium } from '../outils/banc/chromium.mjs';
 import { chromiumPourTests } from '../outils/navigateur.mjs';
 
@@ -86,8 +86,11 @@ test('les images RSS de contenu s’affichent dans la liste et le lecteur public
     assert.match(lecteur.texte, /Article avec image intégrée/);
     await evaluer(`(async () => {
       document.querySelectorAll('dialog[open]').forEach(d => d.close());
-      const {equipementActualites} = await import('/app/widgets-maison.js');
-      const carte = equipementActualites({label:'Actualités'},{w:4,h:2,rafraichir:false});
+      const {cadreWidget, chargerFeuille} = await import('/app/socle.js');
+      const {monter} = await import('/app/modules/actualites/widgets/actualites.js');
+      await chargerFeuille('/app/modules/actualites/actualites.css');
+      const carte = cadreWidget('');
+      monter(carte, {label:'Actualités'}, {w:4,h:2,rafraichir:false});
       document.body.append(carte);
     })()`);
     for (let i = 0; i < 150 && !(await evaluer("document.querySelectorAll('.actu-moyen .actu-lien').length === 3")); i++) await pause(30);

@@ -1,4 +1,4 @@
-import { el, svg, jsonGet } from '/app/dom.js';
+import { el, svg, jsonGet } from '/app/socle.js';
 import { debit } from './freebox-resume.js';
 
 const PERIODES = [['heure', 'Heure'], ['jour', 'Jour'], ['semaine', 'Semaine'], ['mois', 'Mois']];

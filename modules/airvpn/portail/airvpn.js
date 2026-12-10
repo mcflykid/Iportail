@@ -1,9 +1,4 @@
-import { el, fermerAuClicExterieur, jsonGet } from '/app/dom.js';
-import { imageIconeSysteme } from '/app/icones-apps.js';
-import { lireCsrf } from '/app/connexion.js';
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { actionBarre, equiperBarreApp, iconeBarre } from '/app/barre-app.js';
-import { barreCapacite, etat, miniCourbe } from '/app/visualisation.js';
+import { el, fermerAuClicExterieur, jsonGet, imageIconeSysteme, lireCsrf, equiperFenetre, restaurerFenetre, actionBarre, equiperBarreApp, iconeBarre, barreCapacite, etat, miniCourbe } from '/app/socle.js';
 import { bornes, debit, drapeau, duree, dureeCourte, octets } from './airvpn-modele.js';
 
 const CSS = '/app/modules/airvpn/airvpn.css';

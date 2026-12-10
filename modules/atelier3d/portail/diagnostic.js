@@ -1,5 +1,4 @@
-import { api } from '/app/connexion.js';
-import { el } from '/app/dom.js';
+import { api, el } from '/app/socle.js';
 
 const CHEMIN = 'prive/atelier3d/diagnostic';
 const INTERVALLE_MS = 5000;

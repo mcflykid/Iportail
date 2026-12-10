@@ -3,6 +3,7 @@ import { access, readFile, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
+import { ARGUMENTS_POLICE_CHROMIUM, policeRecetteActive, scriptPoliceRecette } from './police-recette.mjs';
 
 export async function trouverChromium() {
   const caches = [join(homedir(), 'Library/Caches/ms-playwright'), join(homedir(), '.cache/ms-playwright')];
@@ -19,7 +20,7 @@ export async function trouverChromium() {
 
 export async function ouvrirChromium(executable, profil, origine) {
   const navigateur = spawn(executable, ['--headless', '--disable-background-networking', '--disable-extensions', '--no-first-run',
-    '--remote-debugging-port=0', '--user-data-dir=' + profil, 'about:blank'], { stdio: 'ignore', detached: process.platform !== 'win32' });
+    '--remote-debugging-port=0', '--user-data-dir=' + profil, ...(policeRecetteActive() ? ARGUMENTS_POLICE_CHROMIUM : []), 'about:blank'], { stdio: 'ignore', detached: process.platform !== 'win32' });
   let socket, erreurDepart;
   navigateur.once('error', (e) => { erreurDepart = e; });
   // Chromium lance des processus enfants (GPU, utilitaires) qui continuent d’écrire dans le profil après la sortie du
@@ -88,6 +89,8 @@ export async function ouvrirChromium(executable, profil, origine) {
       }
     });
     for (const domaine of ['Page', 'Runtime', 'Log', 'Network', 'Fetch']) await appeler(domaine + '.enable');
+    // Police commune des rendus (#885), posée avant les scripts de chaque page.
+    if (policeRecetteActive()) await appeler('Page.addScriptToEvaluateOnNewDocument', { source: scriptPoliceRecette() });
     const evaluer = async (expression) => {
       const r = await appeler('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'Évaluation Chromium impossible');

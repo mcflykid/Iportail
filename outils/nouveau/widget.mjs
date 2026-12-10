@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Crée un widget dans une app existante : rendu par nœuds texte, trois formats, états explicites, aide, feuille de style et test.
+// Crée un widget dans une app existante : rendu par nœuds texte, trois formats, états explicites, aide, style et test.
 //   node outils/nouveau/widget.mjs <app> <nom> [--plan] [--racine <dossier>]
 // Convention du dépôt : le widget résume, l'app donne accès aux détails (docs/direction-artistique.md). Le module garde son
-// rendu dans modules/<app>/portail/ ; le branchement dans la disposition reste une étape explicite (voir « À faire ensuite »).
-import { existsSync } from 'node:fs';
+// rendu dans modules/<app>/portail/widgets/ et son style à la suite de portail/<app>.css (créée au besoin) ; le branchement dans la
+// disposition reste une étape explicite (voir « À faire ensuite »).
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ErreurUsage, RACINE_DEPOT, ecrireFichiers, identifiantValide, lancer, lireArguments, libelleDepuis, pascal } from './commun.mjs';
 
@@ -14,7 +15,7 @@ function rendu({ app, nom }) {
   const titre = libelleDepuis(nom);
   return `// Widget « ${titre} » de l'app ${app}. Il résume : le nom, la valeur ou l'état principal et son unité, puis l'âge du relevé.
 // Les détails, l'historique et les options avancées restent dans l'app. Rendu par nœuds texte uniquement : aucune donnée n'est interprétée comme du HTML.
-import { el } from '/app/dom.js';
+import { el } from '/app/socle.js';
 
 // Formats pris en charge (colonnes × lignes) : à reporter dans web/public/widgets-variantes.js au branchement du widget.
 export const VARIANTES = Object.freeze({
@@ -77,7 +78,8 @@ export function rendreWidget${pascal(nom)}(donnees = {}, { variante = 'petit', m
 
 function css({ app, nom }) {
   const c = 'widget-' + app + '-' + nom;
-  return `/* Widget ${nom} (app ${app}) : jetons du portail uniquement, thèmes clair et sombre hérités. Aucune couleur en dur.
+  return `
+/* Widget ${nom} (app ${app}) : jetons du portail uniquement, thèmes clair et sombre hérités. Aucune couleur en dur.
    Titre 14 px, libellé en gras, valeur en graisse normale avec chiffres tabulaires, pied sur sa propre ligne. */
 .${c} {
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--espace-2);
@@ -98,6 +100,7 @@ function css({ app, nom }) {
 .${c}-aide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .${c}[data-variante="petit"] .${c}-valeur { font-size: var(--texte-corps); }
 .${c}[data-variante="grand"] { gap: var(--espace-3); }
+/* Fin du widget ${nom} */
 `;
 }
 
@@ -131,8 +134,9 @@ async function charger(t) {
   const precedent = globalThis.document;
   globalThis.document = { createElement: (tag) => new Noeud(tag), addEventListener() {} };
   t.after(() => { if (precedent) globalThis.document = precedent; else delete globalThis.document; });
+  // La porte du socle est remplacée par web/public/dom.js, qui fournit el : le test reste sans navigateur ni connexion.
   const dom = new URL('../../../web/public/dom.js', import.meta.url).href;
-  return import(moduleJs(lire('../portail/widget-${nom}.js').replace('/app/dom.js', dom)));
+  return import(moduleJs(lire('../portail/widgets/${nom}.js').replace('/app/socle.js', dom)));
 }
 
 const donnees = (surcharge = {}) => ({ etat: 'ok', releve: 1_800_000_000_000, mesures: [
@@ -205,8 +209,11 @@ test('l’aide est reliée au widget et affichée en infobulle sur les mesures',
 });
 
 test('le code et la feuille de style respectent les règles du portail', () => {
-  assert.doesNotMatch(lire('../portail/widget-${nom}.js'), /innerHTML|insertAdjacentHTML|outerHTML/);
-  assert.doesNotMatch(lire('../portail/widget-${nom}.css'), /#[0-9a-f]{3,8}\\b|rgba?\\(/i, 'jetons du portail, pas de couleur en dur');
+  assert.doesNotMatch(lire('../portail/widgets/${nom}.js'), /innerHTML|insertAdjacentHTML|outerHTML/);
+  // Seul le bloc de ce widget est contrôlé : le reste de la feuille relève de test/contrat-modules.test.js.
+  const [bloc] = lire('../portail/${app}.css').match(/\\/\\* Widget ${nom} [\\s\\S]*?\\/\\* Fin du widget ${nom} \\*\\//) ?? [];
+  assert.ok(bloc, 'le style du widget est dans la feuille de l’app');
+  assert.doesNotMatch(bloc, /#[0-9a-f]{3,8}\\b|rgba?\\(/i, 'jetons du portail, pas de couleur en dur');
 });
 `;
 }
@@ -220,16 +227,22 @@ export function genererWidget(argv) {
   if (!existsSync(join(racine, 'modules', app, 'manifest.json'))) {
     throw new ErreurUsage('L’app « ' + app + ' » n’existe pas (modules/' + app + '/manifest.json absent). La créer d’abord : node outils/nouveau/app.mjs ' + app);
   }
-  const portail = 'modules/' + app + '/portail/widget-' + nom;
-  const fichiers = {
-    [portail + '.js']: rendu({ app, nom }),
-    [portail + '.css']: css({ app, nom }),
-    ['modules/' + app + '/tests/widget-' + nom + '.test.js']: test({ app, nom }),
-  };
-  const chemins = ecrireFichiers(racine, fichiers, { plan: options.plan });
+  const dossier = 'modules/' + app + '/';
+  const feuille = dossier + 'portail/' + app + '.css';
+  const cible = join(racine, feuille);
+  if (existsSync(cible) && readFileSync(cible, 'utf8').includes('.widget-' + app + '-' + nom + ' {')) {
+    throw new ErreurUsage('Refus d’écraser, rien n’a été écrit. Style du widget déjà présent dans ' + feuille);
+  }
+  const chemins = ecrireFichiers(racine, {
+    [dossier + 'portail/widgets/' + nom + '.js']: rendu({ app, nom }),
+    [dossier + 'tests/widget-' + nom + '.test.js']: test({ app, nom }),
+  }, { plan: options.plan });
+  // Ajout en fin de feuille : le contenu existant n'est jamais réécrit.
+  if (!options.plan) appendFileSync(cible, css({ app, nom }));
+  chemins.push(feuille);
   return { chemins, plan: Boolean(options.plan), suite: [
     'Ajouter « ' + libelleDepuis(nom) + ' » à widgets[] dans modules/' + app + '/manifest.json (fiche du catalogue).',
-    'Brancher le widget : variantes et formats dans web/public/widgets-variantes.js, validation côté serveur dans server/disposition.js.',
+    'Brancher le widget : variantes et formats dans web/public/widgets-variantes.js, validation côté serveur dans server/disposition.js ; charger portail/' + app + '.css avec le widget.',
     'Alimenter le widget par une source serveur (node outils/nouveau/source.mjs <nom>), jamais par un appel direct de l’interface au service.',
     'Rejouer les recettes de widgets (npm run recettes:widgets) aux formats petit, moyen et grand, en clair et en sombre.',
   ] };

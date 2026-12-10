@@ -353,12 +353,16 @@ test('redirections, types incorrects et réponses trop grandes donnent une erreu
   const messages = [];
   const sources = creerSourcesPrivees({ env: { SEERR_URL: serveur.adresse, SECRETS_PRIVE_DIR: repertoire },
     journal: (message) => messages.push(message) });
-  for (const etape of ['redirect', 'html', 'volume']) {
+  // Échecs ralentis (§ 5.5) : l’erreur est gardée trente secondes, puis deux fois plus après chaque nouvel échec.
+  for (const [i, etape] of ['redirect', 'html', 'volume'].entries()) {
     mode = etape;
     const erreur = { statut: 503, message: 'Source privée indisponible' };
     await assert.rejects(sources.lire('service', 'seerr'), erreur);
     await assert.rejects(sources.lire('service', 'seerr'), erreur);
-    t.mock.timers.tick(30_000);
+    t.mock.timers.tick(30_000 * 2 ** i - 1);
+    await assert.rejects(sources.lire('service', 'seerr'), erreur);
+    assert.equal(serveur.appels.length, i + 1);
+    t.mock.timers.tick(1);
   }
   assert.equal(cible.appels.length, 0);
   assert.equal(serveur.appels.length, 3);

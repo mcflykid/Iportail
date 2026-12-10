@@ -6,3 +6,14 @@ export function duree(s) {
   if (h) return h + ' h ' + min + ' min';
   return Math.max(1, min) + ' min';
 }
+
+// Âge d’un évènement, en toutes lettres courtes (« il y a 5 min ») ; chaîne vide pour une date illisible.
+export function ageEvenement(iso, maintenant = Date.now()) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return '';
+  const s = Math.max(0, (maintenant - t) / 1000);
+  if (s < 90) return 'à l’instant';
+  if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
+  if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
+  return `il y a ${Math.round(s / 86400)} j`;
+}

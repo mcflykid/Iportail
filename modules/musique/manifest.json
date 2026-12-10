@@ -1,12 +1,17 @@
 {
   "id": "musique",
+  "contrat": 1,
   "nom": "Musique",
   "portee": "publique",
   "categorie": "Jeux et médias",
   "sousTitre": "La bibliothèque musicale Plex dans le navigateur",
   "description": "Parcourir artistes, albums et titres de la bibliothèque musicale Plex et les écouter dans le navigateur, avec ou sans connexion.",
+  "widgets": ["Musique"],
   "prerequis": ["Adresse et jeton Plex enregistrés dans Réglages"],
   "donnees": ["Artistes, albums, titres et jaquettes de la bibliothèque musicale", "Flux audio relayé à la demande, sans copie"],
   "emplacementDonnees": "Serveur Plex ; Iportail ne conserve aucune donnée musicale",
-  "accesReseau": ["Serveur Plex configuré (bibliothèques musicales seulement)"]
+  "accesReseau": ["Serveur Plex configuré (bibliothèques musicales seulement)"],
+  "permissions": ["internet", "reseau-local", "coffre"],
+  "cles": ["PLEX_URL", "PLEX_TOKEN", "PLEX_TOKEN_FILE"],
+  "routes": ["/admin/api/prive/musique/", "/api/musique/"]
 }

@@ -26,20 +26,60 @@ export function filtrerArtistes(artistes, recherche) {
 
 export const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 
-// File de lecture : les titres de l’album choisi, dans l’ordre. Précédent revient au début du titre
-// s’il est joué depuis plus de 3 secondes, ou s’il est le premier de la file (rien avant lui), comme sur les
-// lecteurs habituels ; sinon il passe au titre d’avant.
-export function creerFile() {
-  let titres = [], index = -1;
+export const REPETITIONS = Object.freeze(['non', 'tout', 'un']);
+
+// File de lecture : les titres de l’album ou de la liste choisie. Précédent revient au début du titre s’il est joué depuis
+// plus de 3 secondes, ou s’il est le premier de la file (rien avant lui), comme sur les lecteurs habituels ; sinon il passe
+// au titre d’avant. L’aléatoire et la répétition restent choisis d’une file à l’autre.
+export function creerFile({ hasard = Math.random } = {}) {
+  let base = [], titres = [], index = -1, aleatoire = false, repeter = 'non';
+  const melanger = (liste) => {
+    const r = liste.slice();
+    for (let i = r.length - 1; i > 0; i--) {
+      const j = Math.floor(hasard() * (i + 1));
+      [r[i], r[j]] = [r[j], r[i]];
+    }
+    return r;
+  };
+  // `choisi` reste le titre en cours : en tête d’un mélange, ou à sa place dans l’ordre d’origine.
+  function ordonner(choisi) {
+    if (aleatoire) titres = choisi ? [choisi, ...melanger(base.filter((t) => t !== choisi))] : melanger(base);
+    else titres = base.slice();
+    index = titres.length ? Math.max(0, titres.indexOf(choisi)) : -1;
+  }
+  const courant = () => titres[index] ?? null;
+  const suivant = () => {
+    if (index + 1 < titres.length) index++;
+    else if (repeter !== 'non' && titres.length) index = 0;
+    else return null;
+    return titres[index];
+  };
+  const repetition = (mode) => {
+    if (REPETITIONS.includes(mode)) repeter = mode;
+    return repeter;
+  };
   return {
-    remplir(liste, depart) { titres = liste.slice(); index = Math.max(0, titres.findIndex((t) => t.id === depart)); return titres[index] ?? null; },
-    courant: () => titres[index] ?? null,
-    suivant() { if (index + 1 >= titres.length) return null; index++; return titres[index]; },
+    remplir(liste, depart) { base = liste.slice(); ordonner(base.find((t) => t.id === depart)); return courant(); },
+    // Suite d’une liste paginée : ajoutée après ce qui est déjà en file.
+    ajouter(liste) {
+      const neufs = liste.filter((t) => !base.some((b) => b.id === t.id));
+      base.push(...neufs);
+      titres.push(...(aleatoire ? melanger(neufs) : neufs));
+    },
+    courant,
+    suivant,
+    // Fin naturelle d’un titre : « répéter un titre » le rejoue.
+    fin: () => (repeter === 'un' ? courant() : suivant()),
     precedent(position = 0) {
-      if (position > 3 || index <= 0) return { titre: titres[index] ?? null, recommencer: true };
+      if (position > 3 || index <= 0) return { titre: courant(), recommencer: true };
       index--; return { titre: titres[index], recommencer: false };
     },
-    aSuivant: () => index + 1 < titres.length,
+    aleatoire(oui) { aleatoire = Boolean(oui); if (base.length) ordonner(courant()); },
+    estAleatoire: () => aleatoire,
+    repetition,
+    repeterSuivant: () => repetition(REPETITIONS[(REPETITIONS.indexOf(repeter) + 1) % REPETITIONS.length]),
+    restants: () => titres.length - 1 - index,
+    aSuivant: () => index + 1 < titres.length || (repeter !== 'non' && titres.length > 0),
     aPrecedent: () => index > 0,
   };
 }

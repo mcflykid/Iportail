@@ -8,6 +8,7 @@ import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js'
 import { infobulleReseau, texteSemainePlex } from './textes-infobulles.js';
 import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
+import { widgetDeModule, widgetDeclare } from './widgets-modules.js';
 import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from './maison-lampe.js';
 import { ATELIER_MAISON, DEMO_ENERGIE, bilanEnergie, formatWh, joursEnergie } from './maison-energie.js';
 import { serviceSansDocker, SERVICES_RICHES, SERVICES_DOCKER_SEUL, APPAREILS_MULTIMEDIAS, modeReseauWidget } from './services-modele.js';
@@ -19,11 +20,11 @@ import { carteFreebox } from './widgets-freebox.js';
 import { carteEnedis } from './widget-enedis.js';
 import { fermerLecteurCamera, lecteurCameraOuvert, ouvrirLecteurCamera } from './lecteur-camera.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
-import { barreCapacite, chiffreHeros, etat, miniCourbe, niveauRatio } from './visualisation.js';
+import { affiche, barreCapacite, cadreWidget as carte, chiffreHeros, etat, figureAffiche, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
 import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, RELEVE,
   messageDockerNonConfiguree } from './dom.js';
-import { equipementSynology, valeur as valeurEquipement, equipementActualites, equipementActivite } from './widgets-maison.js';
+import { equipementSynology, valeur as valeurEquipement, equipementActivite } from './widgets-maison.js';
 import { ouvrirDetailMeteo, texteVigilance } from './meteo-detail.js';
 import { lectureIOS } from './widget-lecture.js';
 import { formaterHeure, partiesHeure, fuseauReglages, localeReglages, temperature as enTemperature } from './region.js';
@@ -36,7 +37,6 @@ import { verrouPrive } from './verrou-prive.js';
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
 
 let compteur = 0;
-const carte = (classe, ...e) => el('article', { classe: 'carte verre-reflet ' + classe }, ...e);
 
 // ---------- Horloge : analogique façon iOS (par défaut) ou numérique ----------
 function heureDans(f) {
@@ -234,13 +234,6 @@ function exempleMeteo(ville) {
 }
 
 // ---------- Carrousels Plex / Kavita ----------
-const teinte = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.codePointAt(0)) % 360; return h; };
-function affiche(e, cheminImage = '/api/image/') {
-  if (e.imageId) return el('img', { classe: 'affiche', src: cheminImage + e.imageId, alt: '', loading: 'lazy', decoding: 'async' });
-  const p = el('div', { classe: 'affiche vide', 'aria-hidden': 'true' }, el('span', { texte: [...e.titre][0] || '?' }));
-  p.style.setProperty('--t', teinte(e.titre));
-  return p;
-}
 function media(sorte, titre) {
   return (w, it) => {
     const cheminListe = (it.sourcesPrivees ? '/admin/api/prive/medias/' : '/api/medias/') + sorte;
@@ -260,9 +253,8 @@ function media(sorte, titre) {
     let elements = [], page = 0;
     function dessiner() {
       page = Math.min(page, Math.max(0, Math.ceil(elements.length / parVue) - 1));
-      piste.replaceChildren(...elements.slice(page * parVue, (page + 1) * parVue).map((e) => el('figure', {}, affiche(e, cheminImage),
-        el('figcaption', {}, el('strong', { texte: e.titre, title: e.titre }),
-          format === 'petit' || !e.sousTitre ? null : el('span', { texte: e.sousTitre, title: e.sousTitre })))));
+      piste.replaceChildren(...elements.slice(page * parVue, (page + 1) * parVue)
+        .map((e) => figureAffiche(e, { cheminImage, sousTitre: format !== 'petit' })));
       prec.hidden = suiv.hidden = elements.length <= parVue;
       prec.disabled = page === 0; suiv.disabled = (page + 1) * parVue >= elements.length;
     }
@@ -289,7 +281,6 @@ function media(sorte, titre) {
     return noeud;
   };
 }
-
 // ---------- Widgets alimentés par /api/widget/<nom> ----------
 // Charge les données, redessine à chaque réponse, affiche un message sobre en cas d'échec.
 function vivant(noeud, chemin, dessiner) {
@@ -2215,13 +2206,13 @@ const REGISTRE = {
   vitrine,
   'prive-services': widgetSupervisionServices,
   'prive-conteneurs': conteneurs, 'prive-conteneurs-sante': conteneursSante, 'prive-conteneur': conteneurWidget, 'prive-catalogue': widgetCatalogue,
-  'prive-machines': widgetMachines, actualites: equipementActualites, 'prive-actualites': equipementActualites, 'prive-activite': equipementActivite,
+  'prive-machines': widgetMachines, 'prive-activite': equipementActivite,
   'prive-appareil': appareilWidget, 'prive-consommation': consommationWidget, 'prive-lumieres': lumieresWidget, 'prive-camera': cameraWidget,
   ...Object.fromEntries(Object.keys(STATS).map((type) => [type, statsPrivees])),
   horloge, meteo,
   'media-recents': media('recents', 'Ajouts récents Plex'),
   'media-livres': media('livres', 'Ajouts récents Kavita'),
-  lecture: lectureIOS, sorties, disques, 'media-classement': classement, 'media-historique': historique,
+  lecture: lectureIOS, sorties, disques, 'media-classement': classement, 'media-historique': historique, musique: widgetDeModule('musique', '/app/modules/musique/widget-albums.js', 'media'),
 };
 
 // Comme sur iPad, toucher un widget ouvre son application : l'app choisie dans le widget (config.app), sinon l'app qui correspond à son service.
@@ -2233,7 +2224,7 @@ function appDuWidget(w) {
   if (choix && appsConnues[choix]) return appsConnues[choix];
   const prive = sessionWidgets;
   const natifs = {
-    horloge: 'horloge', meteo: 'meteo', sorties: 'calendrier',
+    horloge: 'horloge', meteo: 'meteo', sorties: 'calendrier', musique: 'musique',
     actualites: 'actualites', 'prive-actualites': 'actualites',
     'prive-lumieres': 'maison', 'prive-camera': 'maison',
     'prive-consommation': 'maison', 'prive-activite': 'maison', 'prive-machines': 'serveur', 'prive-conteneurs': 'serveur',
@@ -2243,7 +2234,7 @@ function appDuWidget(w) {
   const appareil = w.config?.appareil;
   const idNatif = w.type === 'prive-appareil' ? ({ imprimante: 'hp', enedis: 'maison', netgear: 'reseau' }[appareil] || appareil)
     : w.type.startsWith('prive-stats-') ? 'serveur' : natifs[w.type];
-  if (idNatif && moduleDisponible(idNatif) && (prive || ['meteo', 'horloge', 'actualites', 'calendrier'].includes(idNatif))) {
+  if (idNatif && moduleDisponible(idNatif) && (prive || ['meteo', 'horloge', 'actualites', 'calendrier', 'musique'].includes(idNatif))) {
     return { systeme: idNatif };
   }
   const parType = { lecture: 'plex', 'media-recents': 'plex', 'media-livres': 'kavita', 'media-classement': 'plex', 'media-historique': 'plex' };
@@ -2287,7 +2278,7 @@ const ICONES_NATIVES = {
   horloge: 'horloge', meteo: 'meteo', sorties: 'calendrier', actualites: 'actualites', 'prive-actualites': 'actualites',
   'prive-lumieres': 'maison', 'prive-camera': 'maison', 'prive-consommation': 'maison', 'prive-activite': 'maison',
   'prive-machines': 'serveur', 'prive-conteneurs': 'serveur',
-  lecture: 'plex', 'media-recents': 'plex', 'media-classement': 'plex', 'media-historique': 'plex', 'media-livres': 'kavita', vitrine: 'serveur',
+  lecture: 'plex', 'media-recents': 'plex', 'media-classement': 'plex', 'media-historique': 'plex', 'media-livres': 'kavita', vitrine: 'serveur', musique: 'musique',
 };
 export function appIconeWidget(w) {
   if (!w?.type || ['prive-conteneur', 'prive-catalogue'].includes(w.type)) return null;
@@ -2308,7 +2299,7 @@ function poserIconeApp(noeud, w) {
   noeud.style.setProperty('--icone-app-sombre', `url("${chemins.sombre}")`);
 }
 export function fabriquerWidget(w, it) {
-  const f = w && REGISTRE[w.type];
+  const f = w && (Object.hasOwn(REGISTRE, w.type) ? REGISTRE[w.type] : widgetDeclare(w.type));
   const noeud = f ? f(w, it) : null;
   if (noeud) poserIconeApp(noeud, w);
   if (noeud && ['prive-conteneur', 'prive-catalogue'].includes(w.type)

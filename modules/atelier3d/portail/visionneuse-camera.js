@@ -1,6 +1,4 @@
-import { el } from '/app/dom.js';
-import { api, lireCsrf } from '/app/connexion.js';
-import { ouvrirLecteurCamera } from '/app/lecteur-camera.js';
+import { el, api, lireCsrf, ouvrirLecteurCamera } from '/app/socle.js';
 import { expliquerEtapes } from './etapes-camera.js';
 
 const SOURCE = '/admin/api/prive/atelier3d/camera/visionneuse';

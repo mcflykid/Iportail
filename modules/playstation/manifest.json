@@ -1,5 +1,6 @@
 {
   "id": "playstation",
+  "contrat": 1,
   "nom": "PlayStation",
   "portee": "privee",
   "sessionReelle": true,
@@ -20,5 +21,7 @@
   "emplacementDonnees": "PlayStation et coffre Iportail",
   "accesReseau": [
     "Services PlayStation"
-  ]
+  ],
+  "permissions": ["internet"],
+  "routes": ["/admin/api/prive/playstation/jeu/"]
 }

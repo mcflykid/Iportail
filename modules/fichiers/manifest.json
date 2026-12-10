@@ -1,5 +1,6 @@
 {
   "id": "fichiers",
+  "contrat": 1,
   "nom": "Fichiers",
   "portee": "privee",
   "libelle": "Fichiers",
@@ -15,5 +16,7 @@
   "emplacementDonnees": "Dossier de fichiers configuré et volume Iportail",
   "accesReseau": [
     "Dossier monté, selon la configuration"
-  ]
+  ],
+  "permissions": [],
+  "routes": ["/admin/api/prive/fichiers", "/api/partage", "/partage"]
 }

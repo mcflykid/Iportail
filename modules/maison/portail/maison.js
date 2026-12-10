@@ -1,10 +1,5 @@
-import { equiperFenetre, fermerFenetreReduite, lireOuvertureApps, restaurerFenetre } from '/app/fenetres.js';
-import { equiperBarreApp } from '/app/barre-app.js';
-import { contexteApp } from '/app/contexte-app.js';
+import { equiperFenetre, fermerFenetreReduite, lireOuvertureApps, restaurerFenetre, equiperBarreApp, contexteApp, el, iconeMono, svg, jsonGet, api, lireCsrf, moduleDisponible } from '/app/socle.js';
 // Fenêtre Maison : lumières, aperçu protégé de la caméra et appareils du foyer.
-import { el, iconeMono, svg, jsonGet } from '/app/dom.js';
-import { api, lireCsrf } from '/app/connexion.js';
-import { moduleDisponible } from '/app/modules-apps.js';
 import { FILTRES_ACTIVITE, jourActiviteMaison, ouvrirHistoriqueMaison, rendreActiviteMaison } from './maison-activite.js';
 import { chargerFeuilleMaison, creerFeuilleLampe } from '/app/maison-lampe.js';
 import { formatDuree, DEMO_ENERGIE } from '/app/maison-energie.js';

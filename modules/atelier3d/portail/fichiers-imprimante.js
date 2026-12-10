@@ -1,4 +1,4 @@
-import { el, jsonGet } from '/app/dom.js';
+import { el, jsonGet } from '/app/socle.js';
 
 const ROUTE = '/admin/api/prive/atelier3d/fichiers-imprimante';
 const LIBELLES = { interne: 'Stockage interne', usb: 'Clé USB' };

@@ -91,6 +91,9 @@ test('route publique : dernier relevé servi 10 minutes pendant une panne DSM, p
   maintenant += 11 * 60_000;   // plus de 10 minutes sans relevé valide : jamais d'état périmé
   assert.equal((await fetch(base + '/api/widget/disques/synology')).status, 503);
   faux.etat.panne = false;
+  // Échecs ralentis (§ 5.5) : après ce deuxième échec, l’attente double avant la relecture suivante.
+  maintenant += 120_000;
+  assert.equal((await fetch(base + '/api/widget/disques/synology')).status, 503);
   maintenant += 120_000;
   assert.equal((await fetch(base + '/api/widget/disques/synology')).status, 200);
 });

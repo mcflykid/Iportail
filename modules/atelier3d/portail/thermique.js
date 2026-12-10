@@ -1,4 +1,4 @@
-import { el, svg } from '/app/dom.js';
+import { el, svg } from '/app/socle.js';
 
 const HEURE = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const CADRE = { gauche: 42, droite: 388, haut: 12, bas: 115 };

@@ -333,6 +333,11 @@ const serveur = createServer((req, res) => {
     res.writeHead(body ? 200 : 404, { 'content-type': 'application/json' });
     return res.end(JSON.stringify(body ?? {}));
   }
+  // Porte du socle (/app/socle.js) : elle réexporte ici les seules doublures servies par cette recette.
+  if (req.url.split('?')[0] === '/app/socle.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript' });
+    return res.end(`export * from '/app/barre-app.js'; export * from '/app/connexion.js'; export * from '/app/dom.js'; export * from '/app/fenetres.js'; export { etat as etatSession } from '/app/connexion.js';`);
+  }
   if (req.url === '/app/fenetres.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fenetres);
   }

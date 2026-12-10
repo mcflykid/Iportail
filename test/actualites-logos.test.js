@@ -1,7 +1,7 @@
 // Logos des chaînes d'Actualités : lecture dans le flux, reconnaissance du format par le contenu, refus du reste.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lireDocumentFlux } from '../server/actualites/formats.js';
+import { lireDocumentFlux } from '../modules/actualites/serveur/formats.js';
 import { logoValide, typeLogo, telechargerLogo } from '../modules/actualites/serveur/reseau.js';
 
 const rss = (image) => `<?xml version="1.0"?><rss version="2.0"><channel><title>Chaîne</title>${image}

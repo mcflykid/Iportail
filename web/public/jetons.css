@@ -228,3 +228,17 @@ body.sombre :where(.maison-fenetre, .actualites-fenetre, .cal-fenetre, .fichiers
   --ios-hauteur-accueil: 28px;
 }
 
+
+/* Identité d’Actualités (étude iportail-7, fiche 1) : modules/actualites/portail/actualites.css lit ces valeurs, jamais en dur. */
+:root {
+  --actualites-rouge: #d70015; --actualites-rouge-sombre: #ff6b81; --actualites-framboise: #98334f; --actualites-framboise-sombre: #ffa8bf;
+  --actualites-blanc: #fff; --actualites-onglet: rgb(120 120 128 / .2); --actualites-voile: rgb(0 0 0 / .44);
+  --actualites-anneau-media: 0 0 0 2px var(--media-texte); --actualites-ombre-logo: 0 6px 22px rgb(0 0 0 / .28);
+  --actualites-rayon-miniature: 5px; --actualites-rayon-bouton: 8px; --actualites-rayon-image: 14px; --actualites-rayon-carte: 16px;
+  --actualites-rayon-barre: 25px; --actualites-rayon-segment: 10px;
+}
+/* Teinte de chaque chaîne : calculée sur l’élément qui porte --actu-teinte. */
+:is(.actualites-pastille-chaine, .actualites-visuel) {
+  --actualites-fond-chaine: hsl(var(--actu-teinte) 62% 35%);
+  --actualites-degrade-chaine: linear-gradient(135deg, hsl(var(--actu-teinte) 58% 42%), hsl(var(--actu-teinte) 56% 26%));
+}

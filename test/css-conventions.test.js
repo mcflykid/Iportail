@@ -36,7 +36,9 @@ function classesSources(sources) {
     /\bclass\s*:\s*['"`]([^'"`$]*)/g,
     /\bclassName\s*=\s*['"`]([^'"`$]*)/g,
     /\bclassList\.(?:add|remove|toggle)\s*\(\s*['"`]([^'"`$]*)/g,
-    /\bcarte\s*\(\s*['"`]([^'"`$]*)/g,
+    // Gabarits du socle qui reçoivent la classe en premier argument (cadre, état), et la ligne vide du gabarit liste.
+    /\b(?:carte|cadreWidget|etatWidget)\s*\(\s*['"`]([^'"`$]*)/g,
+    /\bclasseVide\s*:\s*['"`]([^'"`$]*)/g,
     /\bclass=['"]([^'"]*)['"]/g,
   ];
   for (const source of sources) for (const expression of expressions) {

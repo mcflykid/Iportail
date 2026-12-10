@@ -1,13 +1,7 @@
 // App Notifications : historique de 7 jours façon Centre de notifications d’iPadOS 26 (maquette du 8 décembre 2026).
 // Une colonne de piles par app : toucher déplie, glisser vers la gauche efface (annulable 5 s), appui long, clic droit
 // ou « ⋯ » ouvrent le menu (lecture, ouverture, pause Discord, effacement). Recherche et masquées sous « Avancé ».
-import { equiperFenetre, fermerFenetreReduite, restaurerFenetre } from '/app/fenetres.js';
-import { actionBarre, equiperBarreApp } from '/app/barre-app.js';
-import { el, svg } from '/app/dom.js';
-import { api, lireCsrf } from '/app/connexion.js';
-import { fuseauReglages } from '/app/region.js';
-import { cheminIconeSysteme, ICONES_APPS, ICONES_SYSTEME, imageIconeApp } from '/app/icones-apps.js';
-import { ALIAS_APPS, appLiee, destination } from '/app/notifications-apps.js';
+import { equiperFenetre, fermerFenetreReduite, restaurerFenetre, actionBarre, equiperBarreApp, el, svg, api, lireCsrf, fuseauReglages, cheminIconeSysteme, ICONES_APPS, ICONES_SYSTEME, imageIconeApp, ALIAS_APPS, appLiee, destination } from '/app/socle.js';
 import { enLots, estImportante, estNonLue, filtrer, grouper, suiteReponse } from './notifications-modele.js';
 
 const FEUILLE = '/app/modules/notifications/notifications.css';

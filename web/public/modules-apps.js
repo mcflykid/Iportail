@@ -3,6 +3,15 @@ let actifs = new Set();
 export function definirModules(ids) { actifs = new Set(Array.isArray(ids) ? ids : []); }
 export function moduleDisponible(id) { return id === 'reglages' || actifs.has(id); }
 
+// Widgets déclarés par les manifestes, par identifiant de placement : { module, script, feuille }. Envoyés par le serveur
+// avec la disposition, pour toutes les apps installées : une app réactivée retrouve ses widgets sans recharger la page.
+let widgetsModules = {};
+export function definirWidgetsModules(liste) { widgetsModules = liste && typeof liste === 'object' ? liste : {}; }
+export function widgetDuModule(type) {
+  const declaration = Object.hasOwn(widgetsModules, type) ? widgetsModules[type] : null;
+  return declaration && moduleDisponible(declaration.module) ? declaration : null;
+}
+
 // Modules sans icône d’app (comme sur iPadOS) : leurs commandes vivent ailleurs. Les places enregistrées sont conservées, masquées.
 export const SANS_ICONE = new Set(['appletv']);
 

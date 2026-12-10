@@ -1,5 +1,6 @@
 {
   "id": "maison",
+  "contrat": 1,
   "nom": "Maison",
   "portee": "privee",
   "libelle": "Maison",
@@ -19,5 +20,7 @@
   "emplacementDonnees": "Appareils, fournisseurs et volume Iportail",
   "accesReseau": [
     "Appareils locaux et services configurés"
-  ]
+  ],
+  "permissions": ["reseau-local"],
+  "routes": ["/admin/api/prive/maison/activite"]
 }

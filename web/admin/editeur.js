@@ -1,5 +1,5 @@
 import { FORMATS_WIDGETS, iconeTaille, libelleTaille, trierTailles } from '/app/formats-widgets.js';
-import { definirModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from '/app/modules-apps.js';
+import { definirModules, moduleDisponible, redirigerElectriciteHistorique, redirigerReseauHistorique } from '/app/modules-apps.js';
 import { FONDS_LIVRES, FOND_ARDOISE, FOND_PRIVE, estFondPrive, fondLivre } from '/app/fonds-livres.js';
 import { construireAvecSourcesReelles } from '/app/rafraichissement.js';
 import { lireCsrf } from '/app/connexion.js';
@@ -54,7 +54,7 @@ export const NOMS_TYPES = { horloge: 'Horloge', meteo: 'Météo', lecture: 'En c
   'prive-stats-reseau': 'LAN', 'prive-stats-disques': 'Disque E/S',
   'prive-stats-temperatures': 'Disque température', 'prive-stats-temperature-cpu': 'Température CPU',
   actualites: 'Actualités', 'prive-activite': 'Activité des appareils',
-  'prive-stats-freebox': 'Débits Freebox',
+  'prive-stats-freebox': 'Débits Freebox', musique: 'Musique',
 };
 // Taille par défaut d'un nouveau widget : la première taille autorisée de son type.
 const TAILLES = Object.fromEntries(Object.entries(TAILLES_AUTORISEES).map(([type, liste]) => [type, liste[0]]));
@@ -1840,7 +1840,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       // Le type générique « Conteneur » n'est plus proposé : chaque conteneur a déjà son entrée (ci-dessous), et ce modèle sans nom
       // tombait dans la première app de la liste (une variante « Conteneur » en trop dans Agregarr, signalé le 25 novembre 2026).
       // « Activité des appareils » (Maison, variante 4) n'est pas proposée (décision propriétaire, 26/11/2026).
-      const types = Object.keys(TAILLES).filter((t) => !['prive-appareil', 'prive-catalogue', 'prive-conteneur', 'prive-activite'].includes(t));
+      const types = Object.keys(TAILLES).filter((t) => !['prive-appareil', 'prive-catalogue', 'prive-conteneur', 'prive-activite'].includes(t) && (t !== 'musique' || moduleDisponible(t)));
       // Horloge numérique retirée de la galerie : elle faisait double emploi avec l'horloge par défaut (26/11/2026).
       const VARIANTES_MASQUEES = new Set(['horloge:numerique', 'disques:synology']);
       // Home Assistant n'a plus de widget (demande du propriétaire, 25 novembre 2026) ; son conteneur reste dans le widget Conteneurs.

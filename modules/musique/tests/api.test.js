@@ -3,45 +3,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cheminsDonnees } from '../../../server/chemins-donnees.js';
-import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { creerModule } from '../module.mjs';
 import { creerClientPlex } from '../plex.mjs';
 import { demarrerPlexFictif, JETON, wav } from './plex-fictif.mjs';
+import { lireJson, montage } from './montage.mjs';
 
 const API = '/admin/api/prive/musique/';
 const PUB = '/api/musique/';
 const OPAQUE = /^[A-Za-z0-9_-]{22}$/;
-
-async function montage(t, { plex, env = {}, role, modulesActifs = ['musique', 'notifications'], preparer } = {}) {
-  const dossier = await mkdtemp(join(tmpdir(), 'iportail-musique-'));
-  await preparer?.(dossier);
-  const journal = [];
-  const app = creerApplication({ dossierDonnees: dossier, modulesActifs, ...(role && { role }), journal: (l) => journal.push(String(l)),
-    env: { SUPERVISION_ACTIVE: '0', ...(plex && { PLEX_URL: plex.url, PLEX_TOKEN: JETON }), ...env } });
-  // Rôle public : seule l’écoute publique existe.
-  const serveur = app.admin ?? app.publique;
-  serveur.listen(0, '127.0.0.1');
-  await once(serveur, 'listening');
-  const origine = 'http://127.0.0.1:' + serveur.address().port;
-  t.after(async () => {
-    serveur.closeAllConnections();
-    await new Promise((fin) => serveur.close(fin));
-    await app.arreterModules?.();
-    await rm(dossier, { recursive: true, force: true });
-  });
-  const session = app.auth?.creerSession();
-  const cookie = session ? app.auth.nomCookie + '=' + session.jeton : '';
-  const csrf = session ? app.auth.session({ headers: { cookie } }).csrf : '';
-  const appeler = (chemin, { avecSession = true, headers = {}, ...options } = {}) =>
-    fetch(origine + chemin, { ...options, headers: { ...(avecSession && cookie && { cookie }), ...headers } });
-  return { app, origine, appeler, csrf, journal };
-}
-
-const lireJson = async (reponse) => ({ statut: reponse.status, json: await reponse.json().catch(() => null), entetes: reponse.headers });
 
 test('sans session, en rôle public ou module désactivé : aucune route ni ressource Musique', async (t) => {
   const plex = await demarrerPlexFictif();

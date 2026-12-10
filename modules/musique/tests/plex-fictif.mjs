@@ -67,6 +67,25 @@ export const TITRES = {
   204: [['306', 'Piste réservée', 1, 300]],
 };
 const SECONDES = 6;
+// Listes à plat d’une bibliothèque, comme Plex : type 9 (albums) et type 10 (titres), avec leur date d’ajout (plus la
+// clé est grande, plus l’ajout est récent).
+const ARTISTE_DE = (album) => Object.keys(ALBUMS).find((a) => ALBUMS[a].some((x) => x.ratingKey === String(album)));
+const NOMS_ARTISTES = Object.fromEntries([...ARTISTES, ...ARTISTES_RESERVES].map((a) => [a.ratingKey, a.title]));
+function aPlat(section, type, ajoutes) {
+  const albums = Object.values(ALBUMS).flat().filter((a) => SECTION_DE(a.ratingKey) === section);
+  const complet = (a) => ({ ...a, parentRatingKey: ARTISTE_DE(a.ratingKey), parentTitle: NOMS_ARTISTES[ARTISTE_DE(a.ratingKey)],
+    addedAt: 1_700_000_000 + Number(a.ratingKey) });
+  if (type === '9') return albums.map(complet).sort((a, b) => b.addedAt - a.addedAt);
+  const titres = albums.flatMap((a) => (TITRES[a.ratingKey] ?? []).map(([ratingKey, title, index]) => ({ ratingKey, type: 'track', title,
+    index, duration: SECONDES * 1000, parentRatingKey: a.ratingKey, parentTitle: a.title, parentThumb: a.thumb,
+    grandparentRatingKey: ARTISTE_DE(a.ratingKey), grandparentTitle: NOMS_ARTISTES[ARTISTE_DE(a.ratingKey)],
+    addedAt: 1_700_000_000 + Number(ratingKey) })));
+  if (section !== SECTION) return titres;
+  return [...titres, ...Array.from({ length: ajoutes }, (_, i) => ({ ratingKey: String(20_000 + i), type: 'track',
+    title: 'Piste fictive ' + String(i + 1).padStart(5, '0'), index: i + 1, duration: 60_000, parentRatingKey: '201',
+    parentTitle: 'Lumière d’essai', parentThumb: pochette(201), grandparentRatingKey: '101', grandparentTitle: 'Les Lucioles Fictives',
+    addedAt: 1_600_000_000 + i }))];
+}
 const COULEURS = { 101: [[255, 149, 0], [255, 45, 85]], 102: [[88, 86, 214], [0, 122, 255]],
   201: [[52, 199, 89], [0, 199, 190]], 202: [[25, 25, 112], [175, 82, 222]], 103: [[90, 90, 90], [30, 30, 30]], 204: [[90, 90, 90], [30, 30, 30]] };
 
@@ -77,10 +96,11 @@ const COULEURS = { 101: [[255, 149, 0], [255, 45, 85]], 102: [[88, 86, 214], [0,
 // options.nombreux : artistes fictifs supplémentaires, sans album, chacun avec sa jaquette (grandes bibliothèques).
 // options.delaiImage : délai de réponse d’une jaquette, en millisecondes (Plex occupé à réduire les images).
 // options.delaiListe : délai de réponse d’une liste (artistes, albums, titres), en millisecondes.
+// options.titresNombreux : titres fictifs supplémentaires dans les listes à plat (pagination).
 // options.fuiteJeton : le nom d’un artiste contient le jeton (serveur Plex défaillant), pour vérifier qu’il ne ressort pas.
 // options.taillesReelles : la jaquette suit la largeur demandée (16 à 640 px) et porte du grain, pour mesurer les poids.
 export async function demarrerPlexFictif({ vide: videInitial = false, interrompre = [], tenir = [], sansSection = false, nombreux = 0, delaiImage = 0,
-  delaiListe = 0, taillesReelles = false, fuiteJeton = false } = {}) {
+  delaiListe = 0, taillesReelles = false, fuiteJeton = false, titresNombreux = 0 } = {}) {
   let vide = videInitial;
   // Clés 5000 et suivantes : « Artiste fictif 0001 »… ; aucune ne recoupe les identifiants fixes ci-dessus.
   const supplementaires = Array.from({ length: nombreux }, (_, i) => ({ ratingKey: String(5000 + i), type: 'artist',
@@ -104,6 +124,14 @@ export async function demarrerPlexFictif({ vide: videInitial = false, interrompr
     if (p === '/library/sections') {
       return json(res, { size: 3, Directory: [{ key: String(SECTION_FILMS), type: 'movie', title: 'Films' },
         { key: String(SECTION), type: 'artist', title: 'Musique partagée' }, { key: String(SECTION_RESERVEE), type: 'artist', title: 'Musique réservée' }] });
+    }
+    const aPlatDe = /^\/library\/sections\/(\d+)\/all$/.exec(p);
+    if (aPlatDe && ['9', '10'].includes(url.searchParams.get('type'))) {
+      const debut = Number(url.searchParams.get('X-Plex-Container-Start') ?? 0);
+      const taille = Number(url.searchParams.get('X-Plex-Container-Size') ?? 50);
+      const tous = vide ? [] : aPlat(Number(aPlatDe[1]), url.searchParams.get('type'), titresNombreux);
+      const metadonnees = tous.slice(debut, debut + taille);
+      return json(res, { size: metadonnees.length, totalSize: tous.length, librarySectionID: Number(aPlatDe[1]), Metadata: metadonnees });
     }
     if (p === `/library/sections/${SECTION}/all`) {
       const debut = Number(url.searchParams.get('X-Plex-Container-Start') ?? 0);

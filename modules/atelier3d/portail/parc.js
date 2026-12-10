@@ -1,4 +1,4 @@
-import { el } from '/app/dom.js';
+import { el } from '/app/socle.js';
 
 const ETATS = {
   en_ligne: 'En ligne', hors_ligne: 'Hors ligne', inconnue: 'État inconnu',

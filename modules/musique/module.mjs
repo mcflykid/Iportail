@@ -1,7 +1,8 @@
 // App Musique (#704) : lecture de la bibliothèque musicale Plex.
 //
 // Routes privées (/admin/api/prive/musique/…) : vraie session exigée par le routeur des modules. Lecture seule (GET, HEAD)
-// de toutes les bibliothèques musicales ; aucune écriture.
+// de toutes les bibliothèques musicales ; aucune écriture. « titres » (tri, recherche, pages), « aleatoire » et « recents »
+// existent aussi en public, avec les mêmes bornes.
 //
 // Routes publiques (/api/musique/…) : écoute sans connexion, toujours permise (décision du propriétaire, 8 décembre 2026 :
 // plus de réglage pour l’activer). Tant que Plex n’est pas configuré, elles répondent 404 sans rien contacter.
@@ -14,16 +15,31 @@
 // Le jeton Plex ne quitte jamais le serveur (voir plex.mjs).
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
-import { creerLimiteur, repondreErreur, repondreJson, surFermetureReponse } from '../../server/securite.js';
-import { reunirSignaux } from '../../server/sources/annulation.js';
-import { creerClientPlex, fluxNode, ID } from './plex.mjs';
+import { creerLimiteur, repondreErreur, repondreJson, surFermetureReponse, noterReleve, reunirSignaux } from '../../server/socle.js';
+import { creerClientPlex, fluxNode, ID, TRIS } from './plex.mjs';
 
-const PRIVE = /^\/admin\/api\/prive\/musique\/(?:(bibliotheque)|(artistes|albums)\/(\d{1,12})|images\/(\d{1,12})(\/petite)?|titres\/(\d{1,12})\/flux)$/;
-const PUBLIC = /^\/api\/musique\/(?:(bibliotheque)|(artistes|albums)\/([A-Za-z0-9_-]{22})|images\/([A-Za-z0-9_-]{22})(\/petite)?|titres\/([A-Za-z0-9_-]{22})\/flux)$/;
+const PRIVE = /^\/admin\/api\/prive\/musique\/(?:(bibliotheque)|(artistes|albums)\/(\d{1,12})|images\/(\d{1,12})(\/petite)?|titres\/(\d{1,12})\/flux|(titres|aleatoire|recents))$/;
+const PUBLIC = /^\/api\/musique\/(?:(bibliotheque)|(artistes|albums)\/([A-Za-z0-9_-]{22})|images\/([A-Za-z0-9_-]{22})(\/petite)?|titres\/([A-Za-z0-9_-]{22})\/flux|(titres|aleatoire|recents))$/;
 const ENTETES = { 'Cache-Control': 'private, no-store' };
 // Jaquettes : cache du navigateur seulement (une journée), jamais d’un intermédiaire.
 const ENTETES_IMAGE = { 'Cache-Control': 'private, max-age=86400' };
 const PLAGE = /^bytes=(\d{1,15})-(\d{0,15})$/;
+const RECHERCHE_MAX = 100;
+// « Actualiser » envoie Cache-Control: no-cache : les listes sont relues chez Plex au lieu du cache mémoire.
+const veutFrais = (req) => /(?:^|,)\s*no-cache\s*(?:,|$)/i.test(req.headers['cache-control'] ?? '');
+
+// Paramètres de la vue « Titres » : seuls tri, debut et q, une fois chacun et bornés ; sinon `null`.
+function demandeTitres(parametres) {
+  const demande = {};
+  for (const [nom, valeur] of parametres) {
+    if (Object.hasOwn(demande, nom)) return null;
+    if (nom === 'tri' && TRIS.includes(valeur)) demande.tri = valeur;
+    else if (nom === 'debut' && /^\d{1,6}$/.test(valeur)) demande.debut = Number(valeur);
+    else if (nom === 'q' && valeur.length <= RECHERCHE_MAX) demande.q = valeur;
+    else return null;
+  }
+  return demande;
+}
 const PLAGE_REPONSE = /^bytes (\d{1,15})-(\d{1,15})\/(?:\d{1,15}|\*)$/;
 export const LIMITES = Object.freeze({
   octets: 1024 ** 3,        // 1 Gio par réponse : bien au-delà d’un album entier en FLAC
@@ -43,7 +59,9 @@ export const LIMITES_PUBLIQUES = Object.freeze({
   fenetre: 10 * 60_000,
 });
 
-export function creerModule({ lireAccesPlex, journal = () => {}, transport, resoudre, cacheListes,
+// Le jeton Plex est lu à la demande par le coffre limité aux clés de l’app, jamais transmis au navigateur.
+export function creerModule({ coffre, lireAccesPlex = coffre && (() => ({ url: coffre.lire('PLEX_URL'), jeton: coffre.lire('PLEX_TOKEN'),
+  fichier: coffre.lire('PLEX_TOKEN_FILE') })), journal = () => {}, transport, resoudre, cacheListes,
   limites: limitesDemandees, limitesPubliques = LIMITES_PUBLIQUES } = {}) {
   // Une borne omise garde sa valeur par défaut : jamais de file sans limite.
   const limites = { ...LIMITES, ...limitesDemandees };
@@ -162,10 +180,27 @@ export function creerModule({ lireAccesPlex, journal = () => {}, transport, reso
     }
   }
 
+  // Titres, lecture aléatoire et derniers albums (#887), communs aux deux vues.
+  async function parcourir(req, res, vue, route, parametres) {
+    const demande = route === 'titres' ? demandeTitres(parametres) : parametres.size ? null : {};
+    if (!demande) return repondreErreur(res, 404);
+    const frais = veutFrais(req);
+    try {
+      if (route === 'aleatoire') return repondreJson(res, 200, await vue.aleatoire(), ENTETES);
+      const { lu, duree, ...contenu } = await (route === 'titres' ? vue.feuilleter({ ...demande, frais }) : vue.recents({ frais }));
+      // Le widget affiche l’âge de ce relevé.
+      if (route === 'recents') noterReleve({ mesure: lu, cycle: duree });
+      return repondreJson(res, 200, contenu, ENTETES);
+    } catch (erreur) {
+      const statut = erreur?.statut === 404 ? 404 : 503;
+      if (statut === 503) signaler('Bibliothèque Plex indisponible.');
+      return repondreErreur(res, statut);
+    }
+  }
+
   // Listes et jaquettes, communes aux deux vues.
-  // « Actualiser » envoie Cache-Control: no-cache : les listes sont relues chez Plex au lieu du cache mémoire.
   async function lister(req, res, vue, [, liste, idListe, idImage, petite], entetes) {
-    const frais = /(?:^|,)\s*no-cache\s*(?:,|$)/i.test(req.headers['cache-control'] ?? '');
+    const frais = veutFrais(req);
     try {
       if (idImage) {
         const { octets, type } = await avecPlace(res, () => vue.image(idImage, { petite: Boolean(petite) }));
@@ -200,6 +235,7 @@ export function creerModule({ lireAccesPlex, journal = () => {}, transport, reso
       if (id !== undefined && !ID.test(id)) return repondreErreur(res, 404);
       if (route[6]) return relayer(req, res, prive, route[6]);
       if (!route[4] && !plex.configure()) return repondreJson(res, 200, { etat: 'non-configure' }, ENTETES);
+      if (route[7]) return parcourir(req, res, prive, route[7], url.searchParams);
       return lister(req, res, prive, [null, ...route.slice(2, 6)], ENTETES);
     },
 
@@ -219,6 +255,7 @@ export function creerModule({ lireAccesPlex, journal = () => {}, transport, reso
       }
       limiteur.echec(adresse);   // chaque requête publique compte
       const route = PUBLIC.exec(url.pathname);
+      if (route[7]) return parcourir(req, res, publique, route[7], url.searchParams);
       if (url.search) return repondreErreur(res, 404);
       if (route[6]) return relayer(req, res, publique, route[6], { public: true, adresse });
       return lister(req, res, publique, [null, ...route.slice(2, 6)], ENTETES);

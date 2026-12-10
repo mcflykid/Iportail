@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Duplex } from 'node:stream';
 import test from 'node:test';
-import { creerMoteur } from '../server/actualites/index.js';
+import { creerMoteur } from '../modules/actualites/serveur/index.js';
 import { telechargerMiniature, TAILLE_IMAGE } from '../modules/actualites/serveur/reseau.js';
 import { projectionPublique, valider } from '../server/disposition.js';
 import { creerApplication } from './serveur-fixture.mjs';

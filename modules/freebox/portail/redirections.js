@@ -1,4 +1,4 @@
-import { el } from '/app/dom.js';
+import { el } from '/app/socle.js';
 
 const ligne = (libelle, valeur) => valeur == null ? null : el('div', {}, el('dt', { texte: libelle }), el('dd', { texte: String(valeur) }));
 const etat = actif => actif === true ? 'Actif' : actif === false ? 'Désactivé' : 'Non relevé';

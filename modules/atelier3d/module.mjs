@@ -1,4 +1,4 @@
-import { reunirSignaux } from '../../server/sources/annulation.js';
+import { reunirSignaux, repondreJson, repondreErreur, lireJson, surFermetureReponse } from '../../server/socle.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { confirmerAssociation, dissocierCompte, etatDissociation } from '../../server/stockage/dissociation-atelier3d.js';
 import { cheminsDonnees } from '../../server/chemins-donnees.js';
@@ -11,7 +11,6 @@ import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { repondreJson, repondreErreur, lireJson, surFermetureReponse } from '../../server/securite.js';
 import { ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, consigneAdmise,
   ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIE_LANCEMENT } from './commandes.mjs';
 import { projeterEtapesCamera, projeterEchec, SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';

@@ -1,5 +1,4 @@
-import { el } from '/app/dom.js';
-import { api } from '/app/connexion.js';
+import { el, api } from '/app/socle.js';
 
 // La Freebox laisse deux minutes pour valider la demande sur son écran (le serveur oublie la demande ensuite).
 export const DUREE_MAX = 120_000;

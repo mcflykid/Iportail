@@ -1,5 +1,4 @@
-import { el, svg } from '/app/dom.js';
-import { surveillerSource } from '/app/rafraichissement.js';
+import { el, svg, surveillerSource } from '/app/socle.js';
 import { ouvrirFeuilleMaison } from './maison-feuille.js';
 
 const paris = { timeZone: 'Europe/Paris' };

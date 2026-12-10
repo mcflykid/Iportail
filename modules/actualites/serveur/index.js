@@ -1,5 +1,4 @@
-import { noterReleve } from '../../../server/releve.js';
-import { CADENCES } from '../../../web/public/cadences-sources.js';
+import { noterReleve, CADENCES } from '../../../server/socle.js';
 import { randomUUID } from 'node:crypto';
 import { decouvrirFlux } from './decouverte.js';
 import { analyserOpml, exporterOpml, lireDocumentFlux } from './formats.js';

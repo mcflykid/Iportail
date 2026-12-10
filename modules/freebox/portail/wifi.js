@@ -1,5 +1,5 @@
 import { typeAppareil } from './dhcp.js';
-import { el, svg } from '/app/dom.js';
+import { el, svg } from '/app/socle.js';
 import { debit } from './freebox-resume.js';
 import { DUREE_OCCUPATION } from './occupation.js';
 

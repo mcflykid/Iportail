@@ -16,7 +16,7 @@ import { installerEcranVerrouille } from './ecran-verrouille.js';
 import { renouvelerContextesPrives } from './contexte-app.js';
 import { serviceDeCarte } from './services-cartes.js';
 import { ouvrirFicheService } from './fiche-service.js';
-import { definirModules, moduleDisponible, avecEquipementsNatifs, redirigerReseauHistorique } from './modules-apps.js';
+import { definirModules, definirWidgetsModules, moduleDisponible, avecEquipementsNatifs, redirigerReseauHistorique } from './modules-apps.js';
 let arreterPastilleActualites;
 function suivrePastilleActualites(autorise) {
   const active = autorise() && moduleDisponible('actualites') && document.querySelector('[data-systeme="actualites"]');
@@ -263,6 +263,7 @@ async function reprendreSession(e, { restaurerPrivees = false, session = version
   }
   disposition = r.donnees;
   definirModules(disposition.modulesActifs);
+  definirWidgetsModules(disposition.widgetsModules);
   nomAdministrateur = e.nomAdministrateur;
   privees = !(restaurerPrivees && masquagePriveesRetenu());
   deverrouille = true;
@@ -305,6 +306,7 @@ function nettoyerVuePrivee() {
 function afficherVuePublique() {
   disposition = dernierePublique;
   definirModules(disposition?.modulesActifs);
+  definirWidgetsModules(disposition?.widgetsModules);
   if (!disposition) return;
   appliquerReglages();
   afficher();

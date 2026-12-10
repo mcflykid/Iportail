@@ -75,7 +75,7 @@ test('Réglages AirVPN exige une vraie session, son origine et son jeton CSRF', 
   const dossierDonnees = join(dossier, 'donnees');
   await mkdir(module, { recursive: true });
   await mkdir(dossierDonnees);
-  await writeFile(join(module, 'manifest.json'), JSON.stringify({ id: 'airvpn', portee: 'privee', sessionReelle: true }));
+  await writeFile(join(module, 'manifest.json'), JSON.stringify({ id: 'airvpn', contrat: 1, portee: 'privee', sessionReelle: true, routes: ['/admin/api/prive/airvpn/'] }));
   await writeFile(join(dossierDonnees, 'sans-mot-de-passe.json'), JSON.stringify({ actif: true }));
   const journal = [];
   const app = creerApplication({

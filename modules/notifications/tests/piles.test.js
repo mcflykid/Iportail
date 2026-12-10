@@ -6,7 +6,7 @@ import test from 'node:test';
 const doublures = {
   'fenetres.js': 'export const equiperFenetre = () => {}, fermerFenetreReduite = () => {}, restaurerFenetre = () => false;',
   'barre-app.js': 'export const actionBarre = () => null, equiperBarreApp = (barre) => barre;',
-  'connexion.js': 'export const lireCsrf = () => "fictif", api = (...args) => globalThis.apiNotifications(...args);',
+  'connexion.js': 'export const lireCsrf = () => "fictif", etat = async () => null, api = (...args) => globalThis.apiNotifications(...args);',
   'region.js': 'export const fuseauReglages = () => "Europe/Paris";',
   'icones-apps.js': 'export const ICONES_APPS = {}, ICONES_SYSTEME = {}, cheminIconeSysteme = () => "", imageIconeApp = () => null;',
   'notifications-apps.js': 'export const ALIAS_APPS = {}, appLiee = () => null, destination = () => null;',

@@ -1,5 +1,5 @@
 // Choix « Cartes / Liste » d’Actualités : préférence d’affichage propre à ce navigateur, comme l’ouverture des apps.
-// Le widget (web/public/widgets-maison.js) lit la même clé et le même événement.
+// Le widget (portail/widgets/actualites.js) lit le même choix et suit le même événement.
 const CLE = 'iportail-actualites-affichage';
 export const EVENEMENT_AFFICHAGE = 'actualites-affichage';
 

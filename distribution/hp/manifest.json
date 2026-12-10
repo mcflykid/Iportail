@@ -1,5 +1,6 @@
 {
   "id": "hp",
+  "contrat": 1,
   "version": "1.1.0",
   "nom": "Imprimante",
   "portee": "privee",
@@ -20,5 +21,7 @@
   "emplacementDonnees": "Imprimante et cache partagé dans le volume Iportail",
   "accesReseau": [
     "Imprimante sur le réseau local"
-  ]
+  ],
+  "permissions": ["reseau-local", "environnement", "donnees-portail"],
+  "routes": ["/admin/api/prive/hp/dashboard", "/admin/api/prive/hp/historique"]
 }

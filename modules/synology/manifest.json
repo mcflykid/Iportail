@@ -1,5 +1,6 @@
 {
   "id": "synology",
+  "contrat": 1,
   "nom": "Synology",
   "portee": "privee",
   "sessionReelle": true,
@@ -20,5 +21,7 @@
   "emplacementDonnees": "NAS et supervision Iportail",
   "accesReseau": [
     "Interface DSM sur le réseau configuré"
-  ]
+  ],
+  "permissions": ["reseau-local", "environnement"],
+  "routes": ["/admin/api/prive/synology/dsm"]
 }

@@ -1,5 +1,6 @@
 {
   "id": "appletv",
+  "contrat": 1,
   "nom": "Apple TV",
   "portee": "privee",
   "sessionReelle": true,
@@ -20,5 +21,6 @@
   "emplacementDonnees": "Réseau local et coffre Iportail",
   "accesReseau": [
     "Apple TV sur le réseau local"
-  ]
+  ],
+  "permissions": ["reseau-local"]
 }

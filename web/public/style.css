@@ -1415,22 +1415,6 @@ body.edition #statut { justify-content: center; text-align: center; }
 .carte.actu, .carte.act { display: flex; flex-direction: column; gap: 6px; padding: var(--widget-marge-bloc) var(--widget-marge-laterale); background: var(--verre-clair); color: var(--texte, #1c1c1e); }
 .actu header, .act header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .actu h3, .act h3 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; }
-.actu-onglets { display: flex; gap: 4px; }
-.actu-onglets button { font: inherit; font-size: 11px; padding: 2px 9px; border: 0; border-radius: 999px; background: rgb(120 120 128 / .2); color: inherit; cursor: pointer; }
-.actu-onglets button[aria-pressed='true'] { background: #d70015; color: #fff; }
-.actu-liste { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 12px; overflow: hidden; }
-.actu-liste li { min-width: 0; }
-.actu-lien { display: grid; gap: 1px; color: inherit; text-decoration: none; min-width: 0; }
-a.actu-lien:hover .actu-titre { text-decoration: underline; }
-.actu-source { font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #d70015; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.actu-titre { font-size: 13px; font-weight: 650; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.actu-age { font-size: 11px; color: var(--texte-2, #6c6c70); }
-/* Article déjà ouvert : coche avant la source et titre allégé, comme la pastille « Lu » de l’app. */
-.actu-lu .actu-source::before { content: '✓\00a0'; content: '✓\00a0' / ''; }
-.actu-lu .actu-titre { font-weight: 500; }
-.actu-petit .actu-titre { font-size: 14px; -webkit-line-clamp: 4; }
-.actu-moyen .actu-titre { -webkit-line-clamp: 1; }
-.actu-vide { color: var(--texte-2, #6c6c70); font-size: 12px; }
 .actu-etat, .act-etat { margin: 0; font-size: 10.5px; color: var(--texte-2, #6c6c70); text-align: center; }
 
 /* Activité des appareils : un tableau « dernier changement » par groupe */
@@ -1451,8 +1435,6 @@ a.actu-lien:hover .actu-titre { text-decoration: underline; }
 
 /* Contraste (banc de l'atelier, 24/11) : textes secondaires lisibles sur le verre sombre, rouge des sources plus foncé en clair, ciel gris plus profond sous un texte blanc. */
 .prive-carte :is(small, .equipement-message, .lib, .resume) { color: var(--verre-texte-2); }
-body.sombre .actu-source,
-body[data-icones="sombre"] :where(#pages) .actu-source { color: #ff6b81; }
 .meteo[data-ciel='nuageux'] { background: linear-gradient(180deg, #4f6f96 0%, #7d94b0 100%); }
 .meteo[data-ciel='neige'] { background: linear-gradient(180deg, #5f7f9f 0%, #8fa6c0 100%); }
 
@@ -2863,240 +2845,6 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
   line-height: 16px; font-variant-numeric: tabular-nums; box-shadow: 0 1px 4px #0004; pointer-events: none;
 }
 .sans-pastilles .actualites-pastille { display: none; }
-/* Identité « framboise » (étude iportail-7, fiche 1) : accent, focus et repère des articles ; les autres --actu-* viennent
-   de apps-apparence.css, qui lit --accent sur la fenêtre. */
-.actualites-fenetre {
-  --accent: #98334f; --focus: var(--accent); --actu-rose: var(--accent); --selection: color-mix(in srgb, var(--accent) 16%, transparent);
-  width: min(1150px, calc(100% - 24px)); height: min(830px, calc(100% - 24px)); max-width: none; max-height: none;
-  margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--actu-bord); border-radius: var(--rayon-fenetre);
-  background: var(--actu-fond); color: var(--actu-texte); box-shadow: var(--ombre-flottante);
-  container: actualites / inline-size;
-  font-size: 1rem;
-  color-scheme: light;
-}
-.sombre .actualites-fenetre {
-  --accent: #ffa8bf;
-  color-scheme: dark;
-}
-.actualites-fenetre[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
-.actualites-fenetre[open]:focus { outline: none; }
-.actualites-fenetre::backdrop { background: var(--voile); }
-.actualites-entete {
-  display: flex; align-items: center; gap: .7em; min-height: 56px;
-  padding: max(9px, env(safe-area-inset-top)) clamp(14px, 3vw, 28px) 9px;
-  border-bottom: 1px solid var(--actu-bord);
-}
-.actualites-entete h1 { font-size: calc(1.02em * var(--echelle-titres, .92)); margin: 0; }
-.actualites-fenetre :is(h1, h2)[tabindex="-1"]:focus { outline: none; box-shadow: none; }
-.actualites-fenetre button:where(:not(.actualites-reglages *, .trait-accueil)) {
-  cursor: pointer; font: inherit; color: inherit; background: var(--actu-volet);
-  border: 0; border-radius: 12px; padding: .48em .75em; min-height: 44px;
-}
-.actualites-fenetre button:disabled { opacity: .48; cursor: default; }
-.actualites-fenetre :is(button, a, input, select):focus-visible {
-  outline: 2px solid var(--actu-accent); outline-offset: 2px;
-}
-.actualites-corps { display: grid; grid-template-columns: clamp(210px, 21cqi, 270px) minmax(0, 1fr); min-height: 0; }
-.actualites-filtres, .actualites-contenu { overflow: auto; overscroll-behavior: contain; min-height: 0; }
-.actualites-fenetre .actualites-navigation { display: none; color: var(--actu-accent); }
-.actualites-filtres { padding: 20px 14px 36px; border-inline-end: 1px solid var(--actu-bord); background: var(--actu-volet); }
-.actualites-groupe + .actualites-groupe { margin-top: 24px; }
-.actualites-groupe h2 { margin: 0 10px 5px; color: var(--actu-discret); font-size: calc(.78em * var(--echelle-titres, .92)); font-weight: 650; overflow-wrap: anywhere; }
-.actualites-groupe button { display: flex; align-items: center; gap: .6em; text-align: start; width: 100%; background: transparent; }
-.actualites-groupe button:hover, .actualites-groupe button[aria-pressed="true"] { background: var(--actu-selection); }
-.actualites-groupe button[aria-pressed="true"] { color: var(--actu-accent); font-weight: 700; }
-.actualites-libelle { min-width: 0; overflow-wrap: anywhere; }
-.actualites-symbole { flex: 0 0 1.55em; color: var(--actu-accent); text-align: center; font-size: 1.2em; }
-:is(.actualites-pastille-chaine, .actualites-visuel) { --actu-teinte: 340deg; }
-:is(.actualites-pastille-chaine, .actualites-visuel)[data-teinte="1"] { --actu-teinte: 255deg; }
-:is(.actualites-pastille-chaine, .actualites-visuel)[data-teinte="2"] { --actu-teinte: 205deg; }
-:is(.actualites-pastille-chaine, .actualites-visuel)[data-teinte="3"] { --actu-teinte: 170deg; }
-:is(.actualites-pastille-chaine, .actualites-visuel)[data-teinte="4"] { --actu-teinte: 32deg; }
-:is(.actualites-pastille-chaine, .actualites-visuel)[data-teinte="5"] { --actu-teinte: 296deg; }
-.actualites-pastille-chaine {
-  display: grid; place-items: center; flex: 0 0 1.75em; height: 1.75em; border-radius: 50%; font-weight: 700;
-  font-size: .9em; background: hsl(var(--actu-teinte) 62% 35%); color: white;
-}
-.actualites-contenu {
-  padding: clamp(18px, 4cqi, 56px) clamp(16px, 4cqi, 72px) max(50px, env(safe-area-inset-bottom));
-  scroll-padding-block: 18px;
-}
-.actualites-liste { max-width: 1260px; margin-inline: auto; }
-.actualites-recherche:not([hidden]) {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) 44px; align-items: center;
-  max-width: 1260px; min-height: 44px; margin: 0 auto 18px; padding-inline-start: 12px;
-  border: 1px solid var(--actu-bord); border-radius: 12px; background: var(--actu-volet);
-}
-.actualites-recherche svg { width: 20px; height: 20px; color: var(--actu-discret); }
-.actualites-recherche input {
-  min-width: 0; min-height: 44px; padding-inline: 8px; border: 0; border-radius: 8px;
-  background: transparent; color: inherit; font: inherit; font-size: max(16px, 1em);
-}
-.actualites-recherche input::placeholder { color: var(--actu-discret); opacity: 1; }
-.actualites-fenetre .actualites-recherche input:focus-visible { outline-offset: -2px; }
-.actualites-recherche input::-webkit-search-cancel-button { display: none; }
-.actualites-fenetre .actualites-recherche button {
-  width: 44px; padding: 0; background: transparent;
-}
-.actualites-recherche button svg { display: block; margin-inline: auto; }
-.actualites-icone-vue { width: 1.55em; height: 1.2em; }
-.actualites-dialogue-vue {
-  position: fixed; inset: 0; margin: auto;
-  box-sizing: border-box; width: min(390px, calc(100% - 32px)); height: fit-content; max-height: 85dvh;
-  padding: clamp(16px, 4vw, 24px); border: 1px solid var(--actu-bord); border-radius: 20px;
-  background: var(--actu-volet); color: var(--actu-texte); overflow-wrap: anywhere;
-}
-.actualites-dialogue-vue::backdrop { background: rgb(0 0 0 / .44); }
-.actualites-dialogue-vue h2 { margin: 0 0 16px; font-size: calc(1.1em * var(--echelle-titres, .92)); }
-.actualites-dialogue-vue label { display: grid; gap: 6px; margin-block-end: 14px; }
-.actualites-dialogue-vue input {
-  box-sizing: border-box; min-height: 44px; width: 100%; padding-inline: 10px;
-  border: 1px solid var(--actu-bord); border-radius: var(--ios-rayon-controle, 10px);
-  background: var(--actu-fond); color: inherit; font: inherit; font-size: max(16px, 1em);
-}
-.actualites-dialogue-vue .actualites-actions { justify-content: flex-end; margin: 0; }
-.actualites-dialogue-vue button[type="submit"] { background: var(--actu-selection); font-weight: 650; }
-.actualites-dialogue-vue button[data-destructif] { color: var(--ios-rouge-texte, var(--actu-texte)); }
-.actualites-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55em; margin-block: 0 20px; }
-.actualites-titre-page { justify-content: space-between; }
-.actualites-titre-page h2 { margin: 0; font-size: clamp(1.52em, 4.14cqi, 2.67em); line-height: 1.07; overflow-wrap: anywhere; }
-.actualites-actions :is(button, a) { color: var(--actu-accent); font-size: .88em; }
-.actualites-statut { color: var(--actu-discret); margin: 0 0 1em; }
-.actualites-statut:empty { display: none; }
-.actualites-grille {
-  padding: 0; margin: 0 0 22px; list-style: none; display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15em), 1fr)); gap: clamp(14px, 2cqi, 24px);
-}
-.actualites-une { grid-column: 1 / -1; }
-.actualites-grille li { min-width: 0; }
-.actualites-grille .actualites-article {
-  display: grid; align-content: start; width: 100%; height: 100%; padding: 0; overflow: hidden; text-align: start;
-  border-radius: 16px; background: var(--actu-volet);
-}
-.actualites-grille .actualites-article:hover { background: var(--actu-selection); }
-.actualites-ligne { position: relative; }
-.actualites-ligne > .actualites-article { touch-action: pan-y; touch-action: pan-y pinch-zoom; }
-.actualites-ligne .actualites-panneau-ligne {
-  position: absolute;
-  inset-inline-end: .4rem;
-  color: var(--actu-texte);
-  background: var(--actu-volet);
-  border: 1px solid var(--actu-bord);
-  border-radius: 12px;
-}
-/* « ⋯ » : un carré de 28 px sur l’image. Le voile de protection du texte (5,7:1 même sur du blanc) le garde lisible
-   sur une photo claire comme sombre. La zone tactile garde 44 × 44 px grâce au ::after invisible, dans la carte. */
-.actualites-ligne .actualites-actions-ligne {
-  position: absolute; inset-block-start: 8px; inset-inline-end: 8px; z-index: 1;
-  display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0;
-  border: 0; border-radius: var(--rayon-commande); color: var(--media-texte); background: var(--voile-texte); backdrop-filter: var(--verre-voile);
-  font-size: 17px; line-height: 1;
-}
-.actualites-ligne .actualites-actions-ligne::after { content: ''; position: absolute; inset: -8px; }
-.actualites-ligne .actualites-actions-ligne:focus-visible { box-shadow: 0 0 0 2px var(--media-texte); }
-body:is(.transparence-reduite, .contraste) :is(.actualites-ligne .actualites-actions-ligne, .actualites-deja-lu) { backdrop-filter: none; }
-.actualites-panneau-ligne:not([hidden]) {
-  inset-block-start: calc(8px + 28px + .35rem);
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  gap: .25rem;
-  max-inline-size: calc(100% - .8rem);
-  padding: .35rem;
-}
-.actualites-panneau-ligne button { min-height: 44px; }
-.actualites-visuel {
-  display: grid; position: relative; place-items: center; width: 100%; aspect-ratio: 16 / 9;
-  font: 700 clamp(1.9em, 5cqi, 4em) / 1 Georgia, serif; color: white;
-  background: linear-gradient(135deg, hsl(var(--actu-teinte) 58% 42%), hsl(var(--actu-teinte) 56% 26%));
-}
-.actualites-visuel img, .actualites-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.actualites-visuel img { position: absolute; inset: 0; }
-.actualites-legende { display: grid; align-content: center; gap: .45em; min-width: 0; padding: .9em 1em 1em; }
-.actualites-article strong {
-  font-size: 1.12em; line-height: 1.25; overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
-}
-.actualites-article[data-lu="true"] strong { font-weight: 550; }
-/* Article déjà ouvert : pastille « ✓ Lu » dans le coin haut gauche de l’image, même voile que le bouton « ⋯ ». */
-.actualites-grille .actualites-article { position: relative; }
-.actualites-deja-lu {
-  position: absolute; inset-block-start: 8px; inset-inline-start: 8px; display: inline-flex; align-items: center; gap: 5px;
-  height: 22px; padding-inline: 7px 8px; border-radius: var(--rayon-pilule); pointer-events: none;
-  color: var(--media-texte); background: var(--voile-texte); backdrop-filter: var(--verre-voile); font-size: 12px; font-weight: 650; line-height: 1;
-}
-.actualites-deja-lu::before {
-  content: ''; width: 8px; height: 4px; border: solid currentColor; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg);
-}
-.actualites-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2em .6em; color: var(--actu-discret); font-size: .8em; overflow-wrap: anywhere; }
-.actualites-meta span { font-weight: 650; }
-.actualites-une strong { font: 700 clamp(1.4em, 3.2cqi, 2.7em) / 1.13 Georgia, serif; }
-@container actualites (min-width: 760px) {
-  .actualites-une .actualites-article { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-content: stretch; }
-  .actualites-une .actualites-visuel { aspect-ratio: 2 / 1; align-self: stretch; }
-  .actualites-une .actualites-legende { padding: clamp(1em, 2.5cqi, 2em); }
-}
-.actualites-lecteur { max-width: 680px; margin-inline: auto; overflow-wrap: anywhere; }
-.actualites-lecteur h2 { margin: .35em 0 .65em; font: 700 clamp(1.5em, 2.9cqi, 2.25em) / 1.13 Georgia, serif; }
-.actualites-lecteur p { font-size: 1.125em; line-height: 1.6; white-space: pre-line; }
-.actualites-lecteur h3 { margin: 1.4em 0 .4em; font: 700 1.25em / 1.25 Georgia, serif; }
-.actualites-lecteur .actualites-figure { margin: 1.2em 0; }
-.actualites-lecteur .actualites-figure img { display: block; width: 100%; height: auto; border-radius: 14px; }
-.actualites-lecteur p.actualites-mention { font-size: .875em; color: var(--actu-discret); border-inline-start: 3px solid currentColor; padding-inline-start: 10px; }
-.actualites-photo { aspect-ratio: 16 / 9; overflow: hidden; border-radius: 16px; margin-bottom: 1.25em; }
-html[data-transition-actualites] { view-transition-name: none; }
-html[data-transition-actualites]::view-transition { pointer-events: none; }
-::view-transition-group(actualites-transition-titre),
-::view-transition-group(actualites-transition-image) {
-  animation-duration: var(--actualites-duree-transition, 450ms);
-  animation-timing-function: cubic-bezier(.2,.75,.25,1);
-}
-::view-transition-old(actualites-transition-image),
-::view-transition-new(actualites-transition-image) { height: 100%; object-fit: cover; border-radius: 16px; }
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(actualites-transition-titre),
-  ::view-transition-group(actualites-transition-image),
-  ::view-transition-old(actualites-transition-titre),
-  ::view-transition-new(actualites-transition-titre),
-  ::view-transition-old(actualites-transition-image),
-  ::view-transition-new(actualites-transition-image) { animation: none; }
-}
-.actualites-verre {
-  position: sticky; top: 0; z-index: 1; width: fit-content; padding: 6px;
-  border: 1px solid var(--actu-bord); border-radius: 25px; background: var(--actu-verre); backdrop-filter: var(--verre-surface);
-}
-.actualites-verre :is(button, a) {
-  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .45em .75em;
-  border-radius: 999px; background: var(--actu-volet); text-decoration: none;
-}
-.actualites-verre :is(button, a):hover, .actualites-verre button[aria-pressed="true"] { background: var(--actu-selection); }
-body:is(.transparence-reduite, .contraste) .actualites-verre { background: var(--actu-fond); backdrop-filter: none; }
-.actualites-suivi { max-width: 780px; margin-inline: auto; }
-.actualites-suivi .actualites-reglages, body.sombre .actualites-suivi .actualites-reglages { --reg-accent: var(--actu-accent); }
-.actualites-reglages .actualites-ordre button {
-  min-height: 44px; min-width: 44px; padding: .4em .7em; border: 0; border-radius: 12px;
-  color: var(--actu-accent); background: var(--actu-volet); font: inherit; cursor: pointer;
-}
-.actualites-edition-chaine { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; border-bottom: 1px solid var(--actu-bord); }
-.actualites-edition-chaine > button { flex: 1 1 14em; min-width: 0; }
-.actualites-ordre { display: flex; gap: 4px; margin: 0 10px 4px auto; }
-@container actualites (max-width: 760px) {
-  .actualites-fenetre .actualites-navigation { display: inline-flex; align-items: center; }
-  .actualites-corps { grid-template-columns: minmax(0, 1fr); }
-  .actualites-corps:not([data-navigation="true"]) .actualites-filtres,
-  .actualites-corps[data-navigation="true"] .actualites-contenu { display: none; }
-  .actualites-filtres { border: 0; }
-}
-@media (orientation: portrait) {
-  .actualites-fenetre .actualites-navigation { display: inline-flex; align-items: center; }
-  .actualites-corps { grid-template-columns: minmax(0, 1fr); }
-  .actualites-corps:not([data-navigation="true"]) .actualites-filtres,
-  .actualites-corps[data-navigation="true"] .actualites-contenu { display: none; }
-  .actualites-filtres { border: 0; }
-}
-@media (prefers-reduced-transparency: reduce) {
-  .actualites-verre { background: var(--actu-fond); backdrop-filter: none; }
-}
 
 /* Calendrier des sorties */
 .sorties-ouvrir { position: absolute; inset: 0; border: 0; border-radius: inherit; background: transparent; }
@@ -3460,40 +3208,6 @@ html:not([data-entree='pointeur']) :is(.app:focus-visible .tuile, .pile:focus-vi
 /* Caméra : la fenêtre s'ouvre à moitié de l'ancienne taille ; le bouton plein écran met la caméra seule en plein écran (fond noir, image entière). */
 .camera-direct-scene:fullscreen { display: grid; place-items: center; border-radius: 0; background: #000; }
 .camera-direct-scene:fullscreen :is(.camera-direct-video, .camera-direct-image) { width: 100%; height: 100%; max-height: none; object-fit: contain; }
-
-/* Les titres et miniatures du widget Actualités gardent le même gabarit dans les deux vues. */
-.carte.actu { padding: var(--widget-marge-bloc) var(--widget-marge-laterale); }
-.actu header { min-height: 18px; }
-.actu h3 { min-width: 0; }
-.actu h3 svg { flex: 0 0 16px; width: 16px; height: 16px; }
-.actu h3 > span, .actu-app { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.actu-app { border: 0; background: transparent; color: inherit; font: inherit; padding: 0; cursor: pointer; }
-.actu-app:hover { text-decoration: underline; }
-.actu .actu-liste { gap: 6px; overflow: auto; }
-.actu .actu-titre { display: block; white-space: nowrap; text-overflow: ellipsis; }
-.actu-lien:has(.actu-miniature) { grid-template-columns: minmax(0, 1fr) 32px; }
-.actu-lien:has(.actu-miniature) > span { grid-column: 1; }
-.actu-miniature { grid-column: 2; grid-row: 1 / span 2; align-self: center; border-radius: 5px; object-fit: cover; }
-.actu-moyen .actu-liste { display: grid; grid-template-rows: repeat(3, minmax(min-content, 1fr)); gap: 2px; }
-.actu-moyen .actu-liste li { align-content: center; }
-.actu-moyen .actu-lien { row-gap: 0; }
-.actu-moyen .actu-source { line-height: 1.05; }
-.actu-moyen .actu-titre { line-height: 1.12; }
-.actu-attente .actu-lien { grid-template-columns: minmax(0, 1fr); }
-.actu-attente :is(.actu-source, .actu-titre) {
-  border-radius: var(--rayon-pilule);
-  background: currentColor;
-  color: var(--texte-2);
-  opacity: .20;
-}
-.actu-attente .actu-source { inline-size: 40%; }
-.actu-attente .actu-titre { inline-size: 80%; }
-.actu-moyen .actu-lien:has(.actu-miniature) { grid-template-columns: minmax(0, 1fr) 25px; }
-.actu-moyen .actu-miniature { width: 25px; height: 25px; }
-.actu-petit .actu-lien:has(.actu-miniature) { grid-template-columns: minmax(0, 1fr); }
-.actu-petit .actu-miniature { grid-column: 1; grid-row: 3; margin-top: 4px; }
-.actu.actu-petit .actu-etat:not([hidden]), .actu.actu-moyen .actu-etat:not([hidden]) { display: block; }
-.actu .actu-etat[hidden] { display: none; }
 /* Variantes des widgets Horloge et Météo. Les cadrans historiques suivent toujours le thème. */
 body .horloge-ios[data-cadran='clair'] .cad-face { fill: #fafafc; stroke: #d9d9df; }
 body .horloge-ios[data-cadran='clair'] :is(.cad-heure, .cad-aig-h, .cad-aig-m) { stroke: #1c1c1e; }
@@ -4028,7 +3742,10 @@ body dialog.fenetre-plein-ecran:is(.fichiers-fenetre, .cal-fenetre, .maison-fene
 @media (max-width: 640px) {
   /* Plus spécifique que la forme commune (apps-apparence.css, chargée après) ; « .barre-app » doublée plutôt que
      « .barre-fenetre », absente quand l’app s’ouvre hors du gestionnaire de fenêtres. */
-  html body .cal-outils.barre-app.barre-app { grid-template-rows: minmax(var(--entete-app), auto) auto; block-size: auto; max-block-size: none; padding-block-end: 8px; }
+  /* Deux colonnes : les options à leur taille, la recherche sur le reste. Avec les trois colonnes communes, la recherche
+     imposait la largeur naturelle de son champ (20 caractères, mesurés d'après la police), qui varie selon le système :
+     sous Linux, elle sortait de la barre à 320 px (#885). */
+  html body .cal-outils.barre-app.barre-app { grid-template-columns: max-content minmax(0, 1fr); grid-template-rows: minmax(var(--entete-app), auto) auto; block-size: auto; max-block-size: none; padding-block-end: 8px; }
   /* Les quatre vues prennent toute la seconde ligne ; la recherche se loge à côté des options. */
   html body .cal-outils.barre-app.barre-app > .barre-app-fin { grid-area: 1 / 2 / 2 / -1; justify-self: stretch; }
   html body .cal-outils.barre-app.barre-app > .cal-segments { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; }
@@ -4971,7 +4688,6 @@ body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] 
 /* Zone tactile d'au moins 44 px pour les flèches rondes de 26 px, sans changer leur aspect. */
 .media header .nav, .carte.classement header .nav, .mois-nav .nav { position: relative; }
 .media header .nav::after, .carte.classement header .nav::after, .mois-nav .nav::after { content: ''; position: absolute; inset: -9px; }
-.actu .actu-liste li[hidden] { display: none; }
 
 /* Zone tactile de 44 px pour le raccourci télécommande Apple TV. */
 .appareil-multimedia header .telecommande-raccourci { min-width: 44px; min-height: 44px; margin-block: -13px; }
@@ -5006,22 +4722,6 @@ body:not(.edition) #ecran #points {
    Les cadres posés par une classe explicite (.selectionne, aria-current) ne sont pas concernés. */
 html[data-entree='pointeur'] body :focus-visible:not(input, textarea, select, [contenteditable]),
 html[data-entree='pointeur'] body :is(#ecran, .fenetre-portail, .menu-contextuel) :focus-visible:not(input, textarea, select, [contenteditable]) { outline: none; }
-
-/* Trait d'accueil de la fenêtre Actualités : même rendu que dans Fichiers, Calendrier, Maison et Boutique (un simple trait,
-   sans fond ni cadre). Il héritait du style général des boutons de la fenêtre (rectangle sombre de 44 px, signalé le 25 novembre 2026). */
-.actualites-fenetre > .trait-accueil { height: 28px; }   /* trait commun, toujours visible (règle plus bas) */
-
-/* Logos des chaînes (récupérés par le portail) : dans la pastille ronde et au centre de la vignette d'un article sans photo.
-   Fond clair derrière le logo : beaucoup de logos sont sombres ou transparents. */
-.actualites-pastille-chaine { position: relative; overflow: hidden; }
-.actualites-pastille-chaine img.actualites-logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 12%; background: #fff; }
-.actualites-visuel img.actualites-logo { position: static; inset: auto; width: auto; height: auto; max-width: 38%; max-height: 60%; object-fit: contain;
-  padding: clamp(8px, 2cqi, 18px); border-radius: 22%; background: #fff; box-shadow: 0 6px 22px rgb(0 0 0 / .28); }
-
-/* Widget Actualités vide (« Aucun article ») : texte centré au milieu de la carte, à l'horizontale comme à la verticale
-   (demande du propriétaire, 25 novembre 2026). */
-.actu-liste:has(> .actu-vide) { justify-content: center; align-items: center; }
-.actu-vide { text-align: center; }
 
 /* Le chargement et l’erreur restent lisibles; l’âge du relevé passe par le pied commun. */
 .carte.prive-stats > .stats-etat { margin-block: auto; text-align: center; }
@@ -5391,7 +5091,6 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 /* Les deux états s’ancrent au coin supérieur droit de la tuile. Le point vert reste plus petit que l’alerte rouge. */
 .app > .tuile:has(> .badge-etat) { position: relative; }
 .app > .tuile > .badge-etat.vert { inset: -3px -3px auto auto; width: 10px; height: 10px; border-width: 1.5px; }
-
 /* Convention commune « pas de données » (26/11/2026, demande du propriétaire : messages placés n'importe où, widgets vides) :
    tout message d'absence de données (indisponible, aucune donnée, chargement) occupe la place libre de la carte, centré dans
    les deux sens, même taille et même discrétion. La couleur suit celle du widget (verre clair ou sombre).

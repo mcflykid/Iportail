@@ -1,5 +1,5 @@
 import { auNettoyage, el, jsonGet } from './dom.js';
-import { CADENCES, minimumSource } from './cadences-sources.js';
+import { CADENCES, RELIRE_MIN, decalageSource, minimumSource, reculer } from './cadences-sources.js';
 import { marquerReleve, qualifierReleve } from './releve.js';
 import { RELEVE } from './dom.js';
 import { jetonMemoire, memoriser, oublier, relire, viderMemoirePrivee } from './memoire-widgets.js';
@@ -12,7 +12,10 @@ export function normaliserRythme(valeur) {
   return RYTHMES.includes(secondes) ? secondes : CADENCES.rapide / 1000;
 }
 
-export function creerOrdonnanceur({ maintenant = () => performance.now(), reveiller, minimum = minimumSource } = {}) {
+// Budget de rafraîchissement (docs/etude/architecture-modules.md, § 5.5) : la cadence retenue est la plus lente entre
+// celle de la source, le réglage de l’utilisateur et celle de l’abonné ; seuls l’onglet visible et les widgets à
+// l’écran lisent, et les widgets identiques partagent une seule lecture par clé. `decaler` étale les cycles.
+export function creerOrdonnanceur({ maintenant = () => performance.now(), reveiller, minimum = minimumSource, decaler = () => 0 } = {}) {
   const sources = new Map();
   let visible = true, rythme = CADENCES.rapide, eco = false;
   const actifs = (source) => [...source.abonnes].filter((a) => visible && a.visible && !a.occupe);
@@ -27,7 +30,7 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
     const base = delai(source);
     // En préparation (#529), Retry-After reste une borne minimale, même si le cycle normal est plus court.
     if (source.preparation) return source.mesure + Math.max(CADENCES.rapide, source.attente ?? Math.min(base, ATTENTE_PREPARATION));
-    return source.mesure + Math.max(base, Math.min(900_000, base * (2 ** source.echecs)), source.attente ?? 0);
+    return source.mesure + source.decalage + Math.max(base, Math.min(900_000, reculer(base, source.echecs)), source.attente ?? 0);
   };
   const reveil = () => {
     let prochaine = Infinity;
@@ -43,7 +46,8 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
   };
   function sourcePour(cle, charger) {
     if (!sources.has(cle)) sources.set(cle, {
-      charger, minimum: minimum(cle), abonnes: new Set(), mesure: -Infinity, echecs: 0, attente: null, preparation: false,
+      charger, minimum: minimum(cle), decalage: decaler(cle), abonnes: new Set(), mesure: -Infinity, echecs: 0, attente: null,
+      preparation: false, forcage: -Infinity,
     });
     return sources.get(cle);
   }
@@ -117,8 +121,20 @@ export function creerOrdonnanceur({ maintenant = () => performance.now(), reveil
     async lire(cle, charger) {
       const source = sourcePour(cle, charger);
       const attente = source.attente ?? (source.preparation ? ATTENTE_PREPARATION : 0);
-      if (maintenant() >= source.mesure + Math.max(source.minimum * (2 ** source.echecs), attente)) await lancer(source);
+      if (maintenant() >= source.mesure + Math.max(reculer(source.minimum, source.echecs), attente)) await lancer(source);
       return source.reponse;
+    },
+    // « Relire maintenant » après une action de l’utilisateur : au plus une fois par RELIRE_MIN et par source,
+    // jamais avant la fin d’une attente demandée par le serveur (Retry-After).
+    relireMaintenant(cle) {
+      const source = sources.get(cle);
+      const t = maintenant();
+      if (!source || source.enCours || t < source.forcage + RELIRE_MIN || t < source.mesure + (source.attente ?? 0)) return false;
+      source.forcage = t;
+      source.mesure = -Infinity;
+      for (const a of source.abonnes) a.reprise = true;
+      reveil();
+      return true;
     },
     async verifier() {
       // Premier chargement groupé : toutes les sources dues démarrent avant la première attente. Le parallélisme
@@ -164,7 +180,7 @@ function commun() {
   const reduction = globalThis.matchMedia?.('(prefers-reduced-data: reduce)');
   const connexion = globalThis.navigator?.connection;
   const appliquer = () => ordonnanceur.regler(choix, reduction?.matches || connexion?.saveData);
-  ordonnanceur = creerOrdonnanceur({ reveiller: (delai) => {
+  ordonnanceur = creerOrdonnanceur({ decaler: decalageSource, reveiller: (delai) => {
     clearTimeout(minuteur);
     if (Number.isFinite(delai)) {
       minuteur = setTimeout(() => ordonnanceur.verifier(), Math.min(2_147_483_647, Math.max(0, delai)));
@@ -205,6 +221,8 @@ const json = (chemin) => {
 };
 // Le choix appartient à l’abonné. La galerie et une autre vue peuvent partager la même réponse en cache.
 let signalerSource;
+// Suivi en cours, à reprendre pour un widget construit plus tard (widget d’app chargé à la demande).
+export const suiviSourcesCourant = () => signalerSource;
 export function construireAvecSourcesReelles(construire, signaler) {
   const precedent = signalerSource;
   signalerSource = signaler;
@@ -237,6 +255,9 @@ function lecturePourWidget(lecture, chemin, signaler) {
 export function lireSource(chemin, charger = () => json(chemin)) {
   return lecturePourWidget(commun().lire(chemin, charger), chemin, signalerSource);
 }
+
+// À appeler après une action de l’utilisateur qui change la source (allumer une lampe, ajouter un flux…).
+export function relireSource(chemin) { return commun().relireMaintenant(chemin); }
 
 export function viderSourcesPrivees() { ordonnanceur?.viderPrive(); viderMemoirePrivee(); }
 

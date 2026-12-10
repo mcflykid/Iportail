@@ -35,6 +35,7 @@ const WIDGETS = [
   ['media-livres', 'Livres Kavita', 'Médias', [[4, 4], [4, 6]]],
   ['media-classement', 'Classement Plex', 'Médias', [[4, 6]]],
   ['media-historique', 'Activité Plex', 'Médias', [[4, 2]]],
+  ['musique', 'Musique', 'Médias', [[4, 4], [2, 2], [4, 2]]],
   ['prive-lumieres', 'Lumières', 'Domotique', [[4, 2], [4, 4], [4, 6]]],
   ['prive-consommation', 'Consommation', 'Domotique', [[2, 2], [4, 2]], {}, 'maison'],
   ['prive-camera', 'Caméra', 'Domotique', [[4, 2]]],

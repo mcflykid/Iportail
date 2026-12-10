@@ -93,8 +93,10 @@ test('un module Actualités désactivé ne renvoie rien', async (t) => {
 });
 
 test('un module privé n’est retenu que pour la route à session réelle, et sa cible reste un identifiant court', async () => {
-  const modules = new Map([['serveur', { portee: 'privee', recherche: { type: 'Service' } }], ['actualites', { portee: 'publique', recherche: { type: 'Article' } }]]);
-  const registre = creerFournisseursRecherche({ ouvrirActualites: async () => null, suiviServices: { lire: () => ({ services: [
+  // Le fournisseur d’Actualités vient de son sources.mjs, comme le registre des modules le donne.
+  const modules = new Map([['serveur', { portee: 'privee', recherche: { type: 'Service' } }], ['actualites', { portee: 'publique', recherche: { type: 'Article' },
+    chargerSources: () => import('../modules/actualites/sources.mjs') }]]);
+  const registre = creerFournisseursRecherche({ modules, services: { actualites: async () => null }, suiviServices: { lire: () => ({ services: [
     { id: 'plex', nom: 'Plex', disponible: true }, { id: 'sonarr', nom: 'Sonarr', disponible: false }] }) } });
   assert.deepEqual(fournisseursDeclares(modules, registre).map((f) => f.module), ['actualites']);
   const prives = fournisseursDeclares(modules, registre, () => {}, new Set(), { prive: true });

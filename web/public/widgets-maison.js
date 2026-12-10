@@ -1,11 +1,9 @@
-import { marquerReleve } from './releve.js';
-import { lireSource, surveillerSource } from './rafraichissement.js';
+import { surveillerSource } from './rafraichissement.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
 import { equiperFenetre, restaurerFenetre } from './fenetres.js';
-import { moduleDisponible } from './modules-apps.js';
-import { el, svg, jsonGet, tenirSurUneLigne, lienSur, RELEVE } from './dom.js';
-import { imageSiDisponible } from './images.js';
-import { etat as etatVisuel } from './visualisation.js';
+import { el, svg, jsonGet, tenirSurUneLigne } from './dom.js';
+import { etat as etatVisuel, iconeWidget } from './visualisation.js';
+import { ageEvenement } from './durees.js';
 
 const dates = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });   // court : « 22 nov. » tient dans une tuile
 const datesCompletes = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short', year: 'numeric' });
@@ -193,141 +191,15 @@ export function equipementSynology(w, it) {
   return noeud;
 }
 
-// ---------- Âge d'un évènement, en toutes lettres courtes ----------
-function ageDe(iso, maintenant = Date.now()) {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return '';
-  const s = Math.max(0, (maintenant - t) / 1000);
-  if (s < 90) return 'à l’instant';
-  if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
-  if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
-  return `il y a ${Math.round(s / 86400)} j`;
-}
-const iconeSvg = (traces) => svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut', 'aria-hidden': 'true' }, traces.map((d) => svg('path', { d })));
-
-// ---------- Actualités : titres des flux natifs ----------
-// Petit 2×2 : un titre ; moyen 4×2 : trois titres ; grand 4×4 : six titres avec le flux et l'âge, sections Non lus / Favoris ; énorme 4×6 : dix titres.
-// Choix « Liste » de l'app (clé et événement d'actualites-affichage.js) : pas de miniatures.
-const enListe = () => { try { return localStorage.getItem('iportail-actualites-affichage') === 'liste'; } catch { return false; } };
-export function equipementActualites(w, it) {
-  const grand = it.h >= 4, enorme = it.h >= 6, petit = !(it.w >= 4);
-  const nombre = enorme ? 10 : grand ? 6 : petit ? 1 : 3;
-  let section = 'non-lus', donnees = null;
-  const liste = el('ul', { classe: 'actu-liste' }), etat = el('p', { classe: 'actu-etat', role: 'status', texte: 'Chargement…' });
-  if (!grand) {
-    liste.setAttribute('aria-busy', 'true');
-    etat.classList.add('sr-only');
-    for (let i = 0; i < nombre; i++) {
-      liste.append(el('li', { classe: 'actu-attente', 'aria-hidden': 'true' },
-        el('div', { classe: 'actu-lien' },
-          el('span', { classe: 'actu-source', texte: '\u00a0' }),
-          el('span', { classe: 'actu-titre', texte: '\u00a0' }))));
-    }
-  }
-  const onglets = grand ? el('div', { classe: 'actu-onglets', role: 'group', 'aria-label': 'Section' }) : null;
-  const lecturePrivee = Boolean(it.pagePrivee && document.body.classList.contains('session-ouverte'));
-  const libelle = w.label || 'Actualités';
-  const titre = el('span', { texte: libelle });
-  const boutonApp = el('button', { type: 'button', classe: 'actu-app', 'aria-label': 'Ouvrir l’app Actualités', texte: libelle, hidden: true });
-  const noeud = el('article', { classe: 'carte verre-reflet actu avec-age-collecte' }, el('header', {}, el('h3', {},
-    iconeSvg(['M5 4h12v16H7a2 2 0 01-2-2z', 'M17 8h2v10a2 2 0 01-2 2', 'M8 8h6M8 12h6M8 16h4']),
-    titre, boutonApp), onglets), liste, etat);
-  // La page privée est rendue uniquement pour une session ouverte.
-  const prive = () => noeud.isConnected && noeud.closest('.page.privee') && document.body.classList.contains('session-ouverte');
-  const autorise = () => Boolean(prive() && !document.body.classList.contains('edition'));
-  function actualiserTitre() {
-    titre.hidden = lecturePrivee && moduleDisponible('actualites');
-    boutonApp.hidden = !titre.hidden;
-  }
-  actualiserTitre();
-  boutonApp.addEventListener('click', async () => {
-    if (!autorise() || !moduleDisponible('actualites')) return;
-    const { ouvrirActualites } = await import('/app/modules/actualites/actualites.js');
-    if (autorise()) ouvrirActualites({ autorise, source: boutonApp });
-  });
-  if (petit) noeud.classList.add('actu-petit');
-  else if (!grand) noeud.classList.add('actu-moyen');
-  const suivreAffichage = () => { if (noeud.isConnected) { if (donnees) dessiner(); } else globalThis.removeEventListener?.('actualites-affichage', suivreAffichage); };
-  globalThis.addEventListener?.('actualites-affichage', suivreAffichage);
-  function dessiner() {
-    const sections = donnees?.sections ?? [];
-    if (onglets) {
-      onglets.replaceChildren(...sections.map((s) => {
-        const b = el('button', { type: 'button', texte: s.titre, 'aria-pressed': String(s.id === section) });
-        b.addEventListener('click', () => { section = s.id; dessiner(); });
-        return b;
-      }));
-    }
-    const rubrique = !petit && !grand ? 'recents' : section;
-    let courante = sections.find((s) => s.id === rubrique) ?? sections[0];
-    // Rien de non lu : on montre les articles récents plutôt qu'un « Aucun article » trompeur (l'app en contient).
-    if (courante?.id === 'non-lus' && !courante.elements?.length) courante = sections.find((s) => s.id === 'recents' && s.elements?.length) ?? courante;
-    const elements = (courante?.elements ?? donnees?.elements ?? []).slice(0, nombre);
-    liste.replaceChildren(...(elements.length ? elements.map((e) => {
-      const lien = typeof e.lien === 'string' && (prive() || e.lien.startsWith('https://')) ? lienSur(e.lien) : null;
-      // Le nom du flux peut être une liste « A | B | C » : on affiche le premier nom, la liste complète reste dans l'infobulle.
-      const nomFlux = String(e.source || '').split(' | ')[0];
-      const contenu = [el('span', { classe: 'actu-source', texte: nomFlux, title: e.source || '' }), el('span', { classe: 'actu-titre', texte: e.titre || '', title: e.titre || '' }),
-        grand ? el('span', { classe: 'actu-age', texte: ageDe(e.date ?? e.quand) }) : null,
-        e.lu === true ? el('span', { classe: 'sr-only', texte: 'Déjà lu' }) : null].filter(Boolean);
-      const miniature = !enListe() && !prive() && typeof e.imageId === 'string' && /^[a-f0-9]{24}$/.test(e.imageId)
-        ? imageSiDisponible('/api/actualites/image/' + e.imageId, { classe: 'actu-miniature', width: 32, height: 32 }) : null;
-      const article = lien ? el('a', { classe: 'actu-lien', href: lien, target: '_blank', rel: 'noopener noreferrer' }, ...contenu, miniature)
-        : el('div', { classe: 'actu-lien' }, ...contenu, miniature);
-      if (lien) article.addEventListener('click', (ev) => { if (document.body.classList.contains('edition')) ev.preventDefault(); });
-      return el('li', e.lu === true ? { classe: 'actu-lu' } : {}, article);
-    }) : [el('li', { classe: 'actu-vide', texte: 'Aucun article' })]));
-    liste.removeAttribute('aria-busy');
-    etat.classList.remove('sr-only');
-    etat.textContent = donnees?.demo ? 'Données de démonstration' : '';
-    etat.hidden = !donnees?.demo;
-    ajusterListe();
-  }
-  // Un article qui ne tient pas en entier dans la carte est masqué plutôt que coupé à mi-hauteur (la liste complète est dans l'app).
-  // Recalculé aussi à chaque changement de taille de la liste (mise en page tardive, rotation, taille de texte).
-  function ajusterListe() {
-    // Le format moyen réserve une rangée à chacun des trois articles récents.
-    if (!liste.isConnected || (!petit && !grand)) return;
-    const bas = liste.getBoundingClientRect().bottom;
-    for (const li of liste.children) li.hidden = false;
-    for (const li of liste.children) if (li.getBoundingClientRect().bottom > bas + 1 && li !== liste.firstElementChild) li.hidden = true;
-  }
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => requestAnimationFrame(ajusterListe)).observe(liste);
-  const chemin = lecturePrivee ? '/admin/api/prive/actualites' : '/api/actualites';
-  async function actualiser(lireDonnees) {
-    actualiserTitre();
-    try {
-      donnees = await lireDonnees();
-      if (!lecturePrivee || prive()) {
-        if (it.rafraichir === false) marquerReleve(noeud, donnees?.[RELEVE]);
-        dessiner();
-      }
-    } catch (erreur) {
-      // Une collecte encore en préparation laisse en place le gabarit ou le relevé précédent.
-      if (!grand && erreur?.preparation) return;
-      if (it.rafraichir === false) marquerReleve(noeud);
-      liste.replaceChildren();
-      liste.removeAttribute('aria-busy');
-      etat.classList.remove('sr-only');
-      onglets?.replaceChildren();
-      etat.hidden = false;
-      etat.textContent = 'Actualités indisponibles';
-    }
-  }
-  if (it.rafraichir !== false) surveillerSource(noeud, chemin, actualiser);
-  else void actualiser(() => lireSource(chemin));
-  return noeud;
-}
-
 // ---------- Activité des appareils : état et dernier changement (comme la vue « Activité » de Home Assistant) ----------
 // Moyen 4×2 : les quatre changements les plus récents ; grand 4×4 : un tableau par groupe ; énorme 4×6 : tous les appareils + « Journal complet ».
 export function equipementActivite(w, it, { dansMaison = false } = {}) {
   const grand = it.h >= 4, enorme = it.h >= 6;
   const corps = el('div', { classe: 'act-corps' }), etat = el('p', { classe: 'act-etat', role: 'status', texte: 'Chargement…' });
-  const noeud = el('article', { classe: 'carte verre-reflet act' }, el('header', {}, el('h3', {}, iconeSvg(['M4 12h4l2-6 4 12 2-6h4']), tenirSurUneLigne(dansMaison ? el('span', { texte: w.label || 'Activité' }) :
+  const noeud = el('article', { classe: 'carte verre-reflet act' }, el('header', {}, el('h3', {}, iconeWidget(['M4 12h4l2-6 4 12 2-6h4']), tenirSurUneLigne(dansMaison ? el('span', { texte: w.label || 'Activité' }) :
     el('button', { type: 'button', classe: 'raccourci-maison', texte: w.label || 'Activité', 'data-onglet-maison': 'Activité' }), 9))), corps, etat);
   if (!grand) noeud.classList.add('act-moyen');
-  const quand = (iso) => (iso ? ageDe(iso) : 'inconnu');
+  const quand = (iso) => (iso ? ageEvenement(iso) : 'inconnu');
   const ligne = (a, groupe) => el('div', { classe: 'act-ligne' }, tenirSurUneLigne(el('span', { classe: 'act-nom', texte: a.nom, title: groupe ? `${groupe} · ${a.nom}` : a.nom }), 9),
     el('b', { classe: 'act-etat-appareil', texte: a.libelleEtat || '—' }), el('span', { classe: 'act-quand', texte: quand(a.dernierChangement) }));
   async function ouvrirJournal() {

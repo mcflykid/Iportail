@@ -1,8 +1,7 @@
 // Renommage de l’imprimante dans le compte Anycubic (#225). Le lecteur relit le catalogue à la préparation
 // et à la confirmation : un nom changé entre-temps ailleurs fait échouer l’envoi plutôt que de l’écraser.
 // La confirmation est un bouton rouge explicite, sans mot à taper (#895).
-import { api } from '/app/connexion.js';
-import { el } from '/app/dom.js';
+import { api, el } from '/app/socle.js';
 
 const CHEMIN = 'prive/atelier3d/imprimante/renommer';
 const LONGUEUR_NOM = 64;

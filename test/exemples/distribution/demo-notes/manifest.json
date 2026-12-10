@@ -1,5 +1,6 @@
 {
   "id": "demo-notes",
+  "contrat": 1,
   "nom": "Notes de démonstration",
   "libelle": "Notes",
   "portee": "privee",
@@ -26,5 +27,6 @@
     "Notes de démonstration"
   ],
   "emplacementDonnees": "Volume de données Iportail",
-  "reglagesEffacables": true
+  "reglagesEffacables": true,
+  "routes": ["/admin/api/prive/demo-notes/"]
 }

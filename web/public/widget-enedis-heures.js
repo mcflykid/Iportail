@@ -1,6 +1,7 @@
 // Variante « Heure par heure » du widget Électricité (#881) : 24 barres de kWh pour le dernier jour relevé.
 // Le calcul vit dans enedis-heures-modele.js ; ici, seulement le rendu en nœuds texte et en SVG.
 import { el, svg } from './dom.js';
+import { chargerFeuille } from './feuilles.js';
 import { comparerAvecVeille, consommationParHeure, heuresCreuses, veilleDeLaCourbe } from './enedis-heures-modele.js';
 
 const unDecimal = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -10,20 +11,14 @@ const kWh = (wh) => unDecimal.format(wh / 1000) + ' kWh';
 const kWhFin = (wh) => deuxDecimales.format(wh / 1000) + ' kWh';
 const plage = (h) => `${h} h – ${h + 1} h`;
 
-// Feuille propre à la variante : chargée avec elle, pour ne pas alourdir style.css.
-function chargerFeuille() {
-  if (!document.querySelector('link[href="/app/widget-enedis-heures.css"]')) {
-    document.head.append(el('link', { rel: 'stylesheet', href: '/app/widget-enedis-heures.css' }));
-  }
-}
-
 // `mesure` (libellé, valeur, détail, classe) vient du widget Électricité, pour garder ses chiffres et sa mise en page.
 // Renvoie null sans courbe exploitable : l'appelant affiche alors messageCourbeAbsente.
 export function heuresDuJour(donnees, { grand, mesure }) {
   const courbe = donnees?.courbe;
   const jour = consommationParHeure(courbe?.points, courbe?.intervalleMinutes, { date: courbe?.date });
   if (!jour || !jour.heures.some((h) => h.wh !== null)) return null;
-  chargerFeuille();
+  // Feuille propre à la variante : chargée avec elle, pour ne pas alourdir style.css.
+  void chargerFeuille('/app/widget-enedis-heures.css').catch(() => {});
   const creuses = heuresCreuses(donnees?.contrat?.creuses);
   const veille = grand ? veilleDeLaCourbe(donnees) : null;
   const comparaison = comparerAvecVeille(jour, veille);

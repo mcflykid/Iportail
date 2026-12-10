@@ -1,5 +1,6 @@
 {
   "id": "appstore",
+  "contrat": 1,
   "nom": "App Store",
   "portee": "privee",
   "sessionReelle": true,
@@ -14,5 +15,6 @@
   "emplacementDonnees": "Volume de données Iportail",
   "accesReseau": [
     "Aucun accès réseau requis par l’app"
-  ]
+  ],
+  "permissions": []
 }

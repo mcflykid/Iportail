@@ -1,5 +1,6 @@
 {
   "id": "module-natif",
+  "contrat": 1,
   "nom": "Inventaire de démonstration",
   "portee": "privee",
   "sessionReelle": true

@@ -54,7 +54,7 @@ export const serviceSansDocker = (service) => natureDe(service) === 'materiel'; 
 // Famille d'un service ou d'un widget : d'abord par identifiant, sinon d'après l'ancienne catégorie du catalogue.
 const PAR_ID = Object.freeze({
   plex: 'Médias', kavita: 'Médias', tautulli: 'Médias', seerr: 'Médias', agregarr: 'Médias', posterizarr: 'Médias',
-  lecture: 'Médias', sorties: 'Médias', 'media-recents': 'Médias', 'media-livres': 'Médias', 'media-classement': 'Médias', 'media-historique': 'Médias',
+  lecture: 'Médias', musique: 'Médias', sorties: 'Médias', 'media-recents': 'Médias', 'media-livres': 'Médias', 'media-classement': 'Médias', 'media-historique': 'Médias',
   sonarr: 'Automatisation', radarr: 'Automatisation', prowlarr: 'Automatisation', profilarr: 'Automatisation', qbittorrent: 'Automatisation', gluetun: 'Automatisation',
   homeassistant: 'Maison', hue: 'Maison', enedis: 'Maison', 'prive-lumieres': 'Maison', 'prive-camera': 'Maison', 'prive-consommation': 'Maison',
   freebox: 'Appareils', synology: 'Appareils', imprimante: 'Appareils', playstation: 'Appareils', xbox: 'Appareils', appletv: 'Appareils', netgear: 'Appareils',

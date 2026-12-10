@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
-import { CSP, repondreErreur } from '../../server/securite.js';
+import { CSP, repondreErreur } from '../../server/socle.js';
 
 export const VISIONNEUSE_AGORA = 'camera/visionneuse';
 export const SDK_AGORA = 'camera/agora-4.24.10.js';

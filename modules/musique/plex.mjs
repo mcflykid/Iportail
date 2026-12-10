@@ -8,12 +8,12 @@
 //   pas désigner un film, une photo ou un fichier arbitraire.
 // - Vue publique : les identifiants internes Plex ne sortent pas ; chaque élément reçoit un identifiant opaque signé
 //   (HMAC d’une clé tirée au démarrage).
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { creerTransportPrive, origineService } from '../../server/prive/sources/destinations.js';
+import { origineService, reunirSignaux } from '../../server/socle.js';
+import { creerTransportPrive } from '../../server/prive/sources/destinations.js';
 import { lireCorps } from '../../server/prive/sources/http.js';
 import { lireSecret } from '../../server/medias/secret.js';
-import { reunirSignaux } from '../../server/sources/annulation.js';
 
 export const ID = /^[1-9]\d{0,11}$/;
 export const ID_OPAQUE = /^[A-Za-z0-9_-]{22}$/;
@@ -25,6 +25,25 @@ const PAGE_ARTISTES = 500;
 export const MAX_ARTISTES = 5000;
 const MAX_REFERENCES = 50_000;
 const DUREE_SECTIONS = 5 * 60_000;
+// Vue « Titres », lecture aléatoire et derniers albums (#887) : tout est borné.
+export const MAX_TITRES = 30_000;        // au-delà, la liste est annoncée comme tronquée
+const PAGE_PLEX_TITRES = 1000;
+export const PAGE_TITRES = 100;          // titres envoyés au navigateur par demande
+export const MAX_ALEATOIRE = 500;
+export const MAX_RECENTS = 12;
+const DELAI_TITRES = 45_000;             // relecture complète de la bibliothèque
+const INTERVALLE_RELECTURE = 60_000;     // « Actualiser » ne la relit pas plus souvent
+export const TRIS = Object.freeze(['nom', 'artiste', 'ajout']);
+// Champs lourds inutiles à la liste des titres.
+const SANS_DETAILS = 'excludeElements=Media,Genre,Mood,Country,Style,Collection&excludeFields=summary';
+const plier = (valeur) => valeur.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr');
+const ordre = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
+const COMPARER = {
+  nom: (a, b) => ordre.compare(a.titre, b.titre) || ordre.compare(a.artiste, b.artiste),
+  artiste: (a, b) => ordre.compare(a.artiste, b.artiste) || ordre.compare(a.album, b.album) || ordre.compare(a.titre, b.titre),
+  ajout: (a, b) => b.ajout - a.ajout,
+};
+const idPlex = (valeur) => (ID.test(String(valeur ?? '')) ? String(valeur) : null);
 // Listes Plex (artistes, albums, titres) gardées en mémoire pour rouvrir l’app sans attendre Plex : durée, nombre
 // d’entrées et taille totale bornés. Jamais de flux, de jaquette ni de jeton ; une réponse qui contiendrait le jeton
 // n’est pas gardée. « Actualiser » relit Plex (en-tête Cache-Control: no-cache).
@@ -117,7 +136,7 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
       listes.delete(cle);
       listes.set(cle, garde);   // replacée en fin : les entrées les moins récemment lues partent les premières
       const secret = await lireSecret(etat.jeton, etat.fichier).catch(() => { throw refus(503, 'Jeton Plex indisponible'); });
-      return { conteneur: garde.conteneur, secret };
+      return { conteneur: garde.conteneur, secret, lu: garde.expiration - cache.duree };
     }
     // Une relecture qui échoue laisse l’ancienne entrée en place ; une relecture réussie la remplace.
     const { conteneur, secret, taille, avecJeton } = await json(etat, chemin);
@@ -131,7 +150,7 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
         octetsListes -= entree.taille;
       }
     }
-    return { conteneur, secret };
+    return { conteneur, secret, lu: Date.now() };
   }
 
   // Bibliothèques musicales du serveur (type « artist »), relues toutes les 5 minutes : [{ id, titre }].
@@ -143,6 +162,47 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
       .map((s) => ({ id: String(s.key), titre: texte(s.title, secret, 80) || 'Musique' }));
     etat.sections = { liste, expiration: Date.now() + DUREE_SECTIONS };
     return liste;
+  }
+
+  // Tous les titres des bibliothèques musicales, sous une forme réduite, partagés par les deux vues. Une seule relecture à
+  // la fois : les demandes simultanées attendent la même.
+  let catalogue = null;
+  async function lireCatalogue(etat) {
+    const annulation = AbortSignal.timeout(DELAI_TITRES);
+    const titres = [];
+    let tronque = false;
+    for (const { id: section } of await sectionsMusique(etat)) {
+      for (let debut = 0; !tronque; debut += PAGE_PLEX_TITRES) {
+        const { conteneur, secret } = await json(etat, `/library/sections/${section}/all?type=10&${SANS_DETAILS}`
+          + `&X-Plex-Container-Start=${debut}&X-Plex-Container-Size=${PAGE_PLEX_TITRES}`, annulation);
+        const page = Array.isArray(conteneur.Metadata) ? conteneur.Metadata : [];
+        for (const m of page) {
+          const cle = idPlex(m?.ratingKey);
+          if (!cle || m.type !== 'track') continue;
+          if (titres.length === MAX_TITRES) { tronque = true; break; }
+          const titre = texte(m.title, secret) || 'Titre sans nom';
+          const artiste = texte(m.originalTitle, secret) || texte(m.grandparentTitle, secret);
+          const album = texte(m.parentTitle, secret);
+          titres.push({ cle, section, titre, artiste, album, albumCle: idPlex(m.parentRatingKey), artisteCle: idPlex(m.grandparentRatingKey),
+            image: imageValide(m.parentThumb, m.thumb), duree: entier(m.duration, 0, 24 * 3_600_000),
+            ajout: entier(m.addedAt, 0, 1e11) ?? 0, cherche: plier(`${titre}\n${artiste}\n${album}`) });
+        }
+        const total = entier(conteneur.totalSize, 0, 1e7);
+        if (page.length < PAGE_PLEX_TITRES || (total !== null && debut + page.length >= total)) break;
+      }
+    }
+    return { titres, tronque, ordres: new Map() };
+  }
+  async function tousLesTitres(etat, frais) {
+    const age = catalogue?.lu ? Date.now() - catalogue.lu : Infinity;
+    const perime = catalogue?.generation !== etat.generation || (catalogue.lu && (age >= cache.duree || (frais && age >= INTERVALLE_RELECTURE)));
+    if (perime) {
+      const nouveau = { generation: etat.generation, lu: 0 };
+      nouveau.promesse = lireCatalogue(etat).then((contenu) => Object.assign(nouveau, contenu, { lu: Date.now() }))
+        .catch((erreur) => { if (catalogue === nouveau) catalogue = null; throw erreur; });
+      catalogue = nouveau;
+    }
+    return catalogue.promesse;
   }
 
   // Une vue : son périmètre de bibliothèques et sa façon de nommer les éléments.
@@ -160,7 +220,8 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
     function nommer(type, cle, section, image) {
       const id = opaque ? createHmac('sha256', cleSignature).update(type + ':' + cle).digest('base64url').slice(0, 22) : cle;
       if (!references.has(id) && references.size >= MAX_REFERENCES) references.delete(references.keys().next().value);
-      references.set(id, { type, cle, section, image });
+      // Un élément renommé sans jaquette (artiste cité par un titre) garde celle de sa liste.
+      references.set(id, { type, cle, section, image: image ?? references.get(id)?.image ?? null });
       return id;
     }
     function reference(id, type) {
@@ -181,8 +242,64 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
       return { elements, secret, section };
     }
 
+    const artisteDe = (cle, section) => (cle ? nommer('artist', cle, section, null) : null);
+    const titrePublie = (t) => ({ id: nommer('track', t.cle, t.section, t.image), titre: t.titre, artiste: t.artiste, album: t.album,
+      albumId: t.albumCle ? nommer('album', t.albumCle, t.section, t.image) : null, artisteId: artisteDe(t.artisteCle, t.section),
+      duree: t.duree, image: Boolean(t.image && t.albumCle) });
+
     return {
       configure: () => Boolean(configuration()),
+
+      // Vue « Titres » : tri, recherche (titre, artiste, album) et pages de PAGE_TITRES.
+      async feuilleter({ tri = 'nom', debut = 0, q = '', frais = false } = {}) {
+        const etat = etatCourant();
+        if (!etat) return null;
+        const tout = await tousLesTitres(etat, frais);
+        if (!tout.ordres.has(tri)) tout.ordres.set(tri, [...tout.titres].sort(COMPARER[tri]));
+        const permis = await autorisees(etat);
+        const cherche = plier(q.trim());
+        const liste = tout.ordres.get(tri).filter((t) => permis.has(t.section) && (!cherche || t.cherche.includes(cherche)));
+        return { titres: liste.slice(debut, debut + PAGE_TITRES).map(titrePublie), total: liste.length, tronque: tout.tronque, lu: tout.lu };
+      },
+
+      // Lecture aléatoire de toute la bibliothèque : MAX_ALEATOIRE titres différents au plus.
+      async aleatoire() {
+        const etat = etatCourant();
+        if (!etat) return null;
+        const tout = await tousLesTitres(etat, false);
+        const permis = await autorisees(etat);
+        const liste = tout.titres.filter((t) => permis.has(t.section));
+        // Mélange de Fisher-Yates arrêté dès que la file est pleine.
+        const combien = Math.min(MAX_ALEATOIRE, liste.length);
+        for (let i = 0; i < combien; i++) {
+          const j = randomInt(i, liste.length);
+          [liste[i], liste[j]] = [liste[j], liste[i]];
+        }
+        return { titres: liste.slice(0, combien).map(titrePublie) };
+      },
+
+      // Derniers albums ajoutés, toutes bibliothèques musicales confondues.
+      async recents({ frais = false } = {}) {
+        const etat = etatCourant();
+        if (!etat) return null;
+        const albums = [];
+        let lu = Date.now();
+        for (const section of await autorisees(etat, frais)) {
+          const page = await liste(etat, `/library/sections/${section}/all?type=9&sort=addedAt:desc`
+            + `&X-Plex-Container-Start=0&X-Plex-Container-Size=${MAX_RECENTS}`, frais);
+          lu = Math.min(lu, page.lu);
+          for (const m of (Array.isArray(page.conteneur.Metadata) ? page.conteneur.Metadata : []).slice(0, MAX_RECENTS)) {
+            const cle = idPlex(m?.ratingKey);
+            if (!cle || m.type !== 'album') continue;
+            albums.push({ cle, section, image: imageValide(m.thumb, m.parentThumb), ajout: entier(m.addedAt, 0, 1e11) ?? 0,
+              artisteCle: idPlex(m.parentRatingKey), titre: texte(m.title, page.secret) || 'Album sans titre',
+              artiste: texte(m.parentTitle, page.secret), annee: entier(m.year, 1000, 3000) });
+          }
+        }
+        return { lu, duree: cache.duree, albums: albums.sort(COMPARER.ajout).slice(0, MAX_RECENTS).map((a) => ({
+          id: nommer('album', a.cle, a.section, a.image), titre: a.titre, artiste: a.artiste,
+          artisteId: artisteDe(a.artisteCle, a.section), annee: a.annee, image: Boolean(a.image) })) };
+      },
 
       async artistes({ frais = false } = {}) {
         const etat = etatCourant();

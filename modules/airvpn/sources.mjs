@@ -1,7 +1,7 @@
 import { isIP } from 'node:net';
 import { creerClient } from '../../server/medias/http.js';
-import { creerTransportPrive, origineAutorisee, origineService } from '../../server/prive/sources/destinations.js';
-import { cacheSource, nombre, textePublic } from '../../server/sources/commun.js';
+import { origineAutorisee, origineService, cacheSource, nombre, textePublic } from '../../server/socle.js';
+import { creerTransportPrive } from '../../server/prive/sources/destinations.js';
 import { DUREE_RELEVE, memoriserReleve, projeterReleves } from './releves.mjs';
 
 const AIRVPN = 'https://airvpn.org';

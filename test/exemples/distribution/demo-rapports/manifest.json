@@ -1,5 +1,6 @@
 {
   "id": "demo-rapports",
+  "contrat": 1,
   "nom": "Rapports de démonstration",
   "libelle": "Rapports",
   "portee": "privee",

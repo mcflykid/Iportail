@@ -16,7 +16,6 @@ const EXCEPTIONS = {
   'web/public/style.css': 5759,
   'web/admin/editeur.js': 2879,
   'modules/atelier3d/serveur/lecteur.py': 2719,
-  'server/index.js': 2443,
   'web/public/widgets.js': 2392,
   'modules/atelier3d/portail/atelier3d.js': 2068,
   'web/admin/fenetre-reglages.js': 1442,

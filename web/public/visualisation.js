@@ -5,6 +5,7 @@
 // - chaque figure a un nom accessible ou un tableau caché ; les noms sont insérés comme texte (jamais de balisage) ;
 // - les entrées sont bornées (ratios entre 0 et 1, valeurs finies, valeurs manquantes à null) ;
 // - couleurs et textes viennent des jetons (style.css, .viz-*), clair et sombre compris.
+// Le socle dessine aussi le cadre, les états et les gabarits des widgets d’app (étude, § 5.3) : l’app fournit les données.
 import { el, svg } from './dom.js';
 
 const nombre = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -113,3 +114,53 @@ export function etat(niveau, mot) {
   const [forme, cle] = NIVEAUX[niveau] ?? NIVEAUX.neutre;
   return el('span', { classe: 'viz-etat', 'data-niveau': cle }, el('i', { classe: 'viz-forme', 'aria-hidden': 'true', texte: forme }), el('span', { texte: String(mot ?? '') }));
 }
+
+// ---------- Cadre, états et gabarits des widgets (docs/etude/architecture-modules.md, § 5.3 ; fiche #883) ----------
+// Une app ne redessine pas ces éléments : elle les reçoit par /app/socle.js et y range ses données.
+
+// Cadre : la carte de verre commune à tous les widgets. L’app y ajoute sa classe, puis son en-tête et son contenu.
+export const cadreWidget = (classe, ...contenu) => el('article', { classe: 'carte verre-reflet ' + classe }, ...contenu);
+// Icône monochrome du titre, à partir de tracés 24 × 24.
+export const iconeWidget = (traces) => svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut', 'aria-hidden': 'true' },
+  traces.map((d) => svg('path', { d })));
+// Titre : icône puis libellé, et à la suite ce que l’en-tête porte en plus (onglets, boutons).
+export const enteteWidget = (icone, libelle, ...suite) => el('header', {}, el('h3', {}, icone, ...[libelle].flat()), ...suite);
+
+// États : chargement, sans données, erreur (avec « Réessayer » si l’app sait relancer la lecture) ; « ok » n’affiche
+// que le texte donné. L’état verrouillé (réservé au privé) est verrouPrive, réexporté lui aussi par la porte du socle.
+export const TEXTES_ETATS = Object.freeze({ chargement: 'Chargement…', vide: 'Aucune donnée', erreur: 'Indisponible pour le moment' });
+export function montrerEtat(noeud, cas, { texte, reessayer } = {}) {
+  const message = texte ?? TEXTES_ETATS[cas] ?? '';
+  noeud.textContent = message;
+  noeud.hidden = !message;
+  if (cas === 'erreur' && typeof reessayer === 'function') {
+    noeud.append(' ', el('button', { type: 'button', classe: 'widget-reessayer', texte: 'Réessayer', onclick: reessayer }));
+  }
+  return noeud;
+}
+export const etatWidget = (classe, cas = 'chargement', options) => montrerEtat(el('p', { classe, role: 'status' }), cas, options);
+
+// Gabarit liste : lignes d’attente pendant le chargement (taille réservée, cachées aux lecteurs d’écran), puis une ligne par
+// élément, ou une seule ligne « vide » quand il n’y en a aucun.
+export function attendreListe(liste, nombre, ligne) {
+  liste.setAttribute('aria-busy', 'true');
+  for (let i = 0; i < nombre; i += 1) liste.append(ligne(i));
+  return liste;
+}
+export function remplirListe(liste, elements, ligne, { vide = TEXTES_ETATS.vide, classeVide } = {}) {
+  liste.replaceChildren(...(elements.length ? elements.map(ligne) : [el('li', { classe: classeVide, texte: vide })]));
+  liste.removeAttribute('aria-busy');
+  return liste;
+}
+
+// Gabarit grille d’affiches : jaquette (ou initiale sur une teinte tirée du titre) et légende.
+const teinte = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.codePointAt(0)) % 360; return h; };
+export function affiche(e, cheminImage = '/api/image/') {
+  if (e.imageId) return el('img', { classe: 'affiche', src: cheminImage + e.imageId, alt: '', loading: 'lazy', decoding: 'async' });
+  const p = el('div', { classe: 'affiche vide', 'aria-hidden': 'true' }, el('span', { texte: [...e.titre][0] || '?' }));
+  p.style.setProperty('--t', teinte(e.titre));
+  return p;
+}
+export const figureAffiche = (e, { cheminImage, sousTitre = true } = {}) => el('figure', {}, affiche(e, cheminImage),
+  el('figcaption', {}, el('strong', { texte: e.titre, title: e.titre }),
+    !sousTitre || !e.sousTitre ? null : el('span', { texte: e.sousTitre, title: e.sousTitre })));

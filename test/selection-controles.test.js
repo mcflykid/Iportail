@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { changementsDepuis, profilsModifies } from '../outils/selectionner-controles.mjs';
+import { changementsDepuis, fichiersAClasser, planVerification, profilsModifies, zoneDuTest } from '../outils/selectionner-controles.mjs';
 
 test('le plan cumule les profils métier et conserve la suite Node pour le socle', () => {
   assert.deepEqual(profilsModifies(['docs/notice.md']), ['socle']);
@@ -25,4 +25,58 @@ test('la sélection suit la base Git, les suppressions, les deux noms et les nou
   writeFileSync(join(cwd, 'nouveau.txt'), 'fixture');
   assert.deepEqual(changementsDepuis(cwd, 'HEAD').fichiers, ['après test.txt', 'avant.txt', 'nouveau.txt']);
   assert.throws(() => changementsDepuis(cwd, 'reference-inconnue'));
+});
+
+// #885 : la carte des tests ciblés ne doit pas mentir. Chaque test, recette ou test Python a une zone ; un test nouveau
+// dont le nom ne désigne ni une app ni un domaine connu du socle fait échouer la suite jusqu’à son classement.
+test('chaque fichier de test appartient à une zone de la carte', () => {
+  const fichiers = fichiersAClasser();
+  assert.ok(fichiers.length > 400, 'la carte voit toute la suite');
+  assert.deepEqual(fichiers.filter((f) => !zoneDuTest(f)), [],
+    'tests sans zone : les nommer d’après leur app ou les ajouter à outils/selectionner-controles.mjs');
+  assert.equal(zoneDuTest('test/domaine-inconnu.test.js'), null);
+  assert.equal(zoneDuTest('test/notifications-api.test.js', ['notifications']), 'app:notifications');
+  assert.equal(zoneDuTest('modules/meteo/tests/widget.test.js'), 'app:meteo');
+  assert.equal(zoneDuTest('test/test_playstation_psnawp.py', ['playstation']), 'app:playstation');
+  assert.equal(zoneDuTest('test/securite.test.js'), 'securite');
+  assert.equal(zoneDuTest('test/contrat-modules.test.js'), 'contrat');
+});
+
+test('la carte cible une app seule, lance tout pour le socle et rien de lourd pour la documentation', () => {
+  assert.equal(planVerification([]).mode, 'rien');
+  assert.equal(planVerification(['docs/etude/architecture-modules.md', 'README.md']).mode, 'docs');
+  for (const f of ['server/index.js', 'web/public/socle.js', 'package.json', 'outils/navigateur.mjs', '.github/workflows/qualification.yml',
+    'test/serveur-fixture.mjs', 'distribution/hp/manifest.json']) {
+    assert.equal(planVerification(['modules/meteo/portail/meteo.js', f]).mode, 'tout', f);
+  }
+  const plan = planVerification(['modules/meteo/portail/meteo.js', 'docs/notice.md']);
+  assert.equal(plan.mode, 'cible');
+  const zones = new Set(plan.tests.map((f) => zoneDuTest(f)));
+  assert.ok(zones.has('app:meteo') && zones.has('contrat') && zones.has('securite'), [...zones].join(', '));
+  assert.ok(plan.tests.every((f) => ['app:meteo', 'contrat', 'securite'].includes(zoneDuTest(f))
+    || readFileSync(f, 'utf8').includes('modules/meteo/')), 'aucun test du socle sans lien avec l’app');
+  assert.ok(plan.tests.length < fichiersAClasser().length / 3, 'une app seule ne relance pas toute la suite');
+  assert.ok(plan.recettes.every((r) => zoneDuTest(r) === 'app:meteo'), plan.recettes.join(', '));
+  assert.deepEqual(planVerification(['test/registre.test.js']).tests.includes('test/registre.test.js'), true);
+});
+
+test('la file des tests lourds n’est suivie que si elle appartient au compte et n’est modifiable par personne d’autre', async () => {
+  const { mkdtemp, writeFile, chmod, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join: joindre } = await import('node:path');
+  const { fileLourdeSure } = await import('../outils/selectionner-controles.mjs');
+  const dossier = await mkdtemp(joindre(tmpdir(), 'file-lourde-'));
+  const fichier = joindre(dossier, 'file.sh');
+  try {
+    assert.equal(fileLourdeSure(fichier), false, 'absente');
+    await writeFile(fichier, 'exec "$@"\n');
+    await chmod(fichier, 0o644);
+    assert.equal(fileLourdeSure(fichier), true, 'propre au compte');
+    await chmod(fichier, 0o664);
+    assert.equal(fileLourdeSure(fichier), false, 'modifiable par le groupe');
+    await chmod(fichier, 0o646);
+    assert.equal(fileLourdeSure(fichier), false, 'modifiable par tous');
+    await chmod(fichier, 0o644);
+    assert.equal(fileLourdeSure(fichier, process.getuid() + 1), false, 'appartenant à un autre compte');
+  } finally { await rm(dossier, { recursive: true, force: true }); }
 });

@@ -1,5 +1,4 @@
-import { el } from '/app/dom.js';
-import { api } from '/app/connexion.js';
+import { el, api } from '/app/socle.js';
 
 // Aperçu de la file d’attente sur le résumé, en lecture seule : la même route GET que la gestion,
 // aucune écriture. Monter, descendre, retirer et lancer restent dans Fichiers (bouton « Gérer la file »).

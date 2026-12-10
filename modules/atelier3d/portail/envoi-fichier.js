@@ -1,5 +1,4 @@
-import { el, fermerAuClicExterieur, lireReponsePortail } from '/app/dom.js';
-import { lireCsrf } from '/app/connexion.js';
+import { el, fermerAuClicExterieur, lireReponsePortail, lireCsrf } from '/app/socle.js';
 
 const ROUTE = '/admin/api/prive/atelier3d/fichiers-cloud/envoi';
 const MAX_OCTETS = 100 * 1024 * 1024;

@@ -1,6 +1,6 @@
 # Documentation d’Iportail
 
-Index des documents, classés par thème. Les règles d’architecture, de données et de sécurité sont dans [AGENTS.md](../AGENTS.md) ; la sécurité et la contribution à la racine : [SECURITY.md](../SECURITY.md), [CONTRIBUTING.md](../CONTRIBUTING.md).
+Index des documents, classés par thème. Les règles d’architecture, de données et de sécurité sont résumées dans [AGENTS.md](../AGENTS.md) et détaillées dans `regles/` ([apps](regles/apps.md), [code](regles/code.md), [interface](regles/interface.md), [sécurité](regles/securite.md)) ; la sécurité et la contribution à la racine : [SECURITY.md](../SECURITY.md), [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Installation et exploitation
 

@@ -1,6 +1,6 @@
 // Résumé en tête de l’écran Maison : lumières, lampes injoignables, électricité et activité.
 // Lecture seule : les puces mènent à la lampe, à l’onglet ou au journal concerné.
-import { el, svg } from '/app/dom.js';
+import { el, svg } from '/app/socle.js';
 import { resumeAccueil } from './maison-accueil-modele.js';
 
 const PICTOS = {

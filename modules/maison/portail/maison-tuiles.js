@@ -1,5 +1,5 @@
 // Tuiles de l’écran Maison : toucher allume ou éteint, appui long (clic droit, touche Menu) ouvre les réglages.
-import { el, svg } from '/app/dom.js';
+import { el, svg } from '/app/socle.js';
 import { installerAppuiLong } from '/app/maison-lampe.js';
 import { libelleCauseLumiere, libelleEtatLumiere } from '/app/maison-modele.js';
 

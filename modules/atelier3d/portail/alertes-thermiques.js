@@ -1,4 +1,4 @@
-import { el } from '/app/dom.js';
+import { el } from '/app/socle.js';
 
 const ZONES = { buse: 'Buse', plateau: 'Plateau' };
 const TITRES = { lente: 'Chauffe lente', baisse: 'Température en baisse', mesure_incoherente: 'Mesure incohérente' };

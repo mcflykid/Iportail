@@ -1,10 +1,6 @@
 import { lireAffichage, memoriserAffichage } from './actualites-affichage.js';
 import { equiperBalayage } from './actualites-balayage.js';
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { equiperBarreApp } from '/app/barre-app.js';
-import { el, jsonGet, lienSur, svg } from '/app/dom.js';
-import { imageSiDisponible } from '/app/images.js';
-import { api, lireCsrf } from '/app/connexion.js';
+import { chargerFeuille, equiperFenetre, restaurerFenetre, equiperBarreApp, el, jsonGet, lienSur, svg, imageSiDisponible, api, lireCsrf } from '/app/socle.js';
 import { creerTransitionArticle } from './transition-article.js';
 
 const CHEMIN = 'prive/actualites/';
@@ -72,11 +68,12 @@ export function pastilleChaine(nom, cle = nom, adresseLogo = null) {
   return avecLogo(el('span', { classe: 'actualites-pastille-chaine', 'data-teinte': teinteChaine(cle), 'aria-hidden': 'true' }), nom, adresseLogo, 'actualites-logo');
 }
 
-export function ouvrirActualites({ prive = true, autorise, source: origine }) {
-  if (!autorise() || document.querySelector('.actualites-fenetre[open]')) return;
-  if (!document.querySelector('link[href="/app/modules/actualites/actualites-liste.css"]')) {
-    document.head.append(el('link', { rel: 'stylesheet', href: '/app/modules/actualites/actualites-liste.css' }));
-  }
+const ouverte = () => document.querySelector('.actualites-fenetre[open]');
+export async function ouvrirActualites({ prive = true, autorise, source: origine }) {
+  if (!autorise() || ouverte()) return;
+  // Le style de l’app arrive avec elle : la fenêtre ne s’ouvre jamais sans lui. Une feuille introuvable n’empêche pas la lecture.
+  await chargerFeuille('/app/modules/actualites/actualites.css').catch(() => {});
+  if (!autorise() || ouverte()) return;
   const idFenetre = prive ? 'actualites' : 'actualites-visiteur';
   if (restaurerFenetre(idFenetre)) return;
   const apiLecture = prive ? URL_API : '/api/actualites/';

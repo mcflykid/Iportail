@@ -1,6 +1,4 @@
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { actionBarre, equiperBarreApp } from '/app/barre-app.js';
-import { el, jsonGet, svg } from '/app/dom.js';
+import { equiperFenetre, restaurerFenetre, actionBarre, equiperBarreApp, el, jsonGet, svg } from '/app/socle.js';
 
 const SEUIL_BAS = 15;
 const nombre = new Intl.NumberFormat('fr-FR');

@@ -11,7 +11,7 @@ import { link, lstat, mkdir, open, opendir, readdir, readFile, readlink, realpat
 import { basename, dirname, extname, join, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Readable, Transform } from 'node:stream';
-import { fluxZip, LIMITE_ENTREES_ZIP, LIMITE_FICHIER_ZIP, LIMITE_ARCHIVE_ZIP } from '../../../server/prive/zip.js';
+import { fluxZip, LIMITE_ENTREES_ZIP, LIMITE_FICHIER_ZIP, LIMITE_ARCHIVE_ZIP } from '../../../server/socle.js';
 
 export const CORBEILLE = '.corbeille';
 // Apparence des dossiers (façon app Fichiers d'iPadOS 26) : listes fermées, jamais de valeur libre venue du navigateur.

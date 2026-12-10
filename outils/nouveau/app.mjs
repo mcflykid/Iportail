@@ -1,14 +1,17 @@
 #!/usr/bin/env node
-// Crée une app native : modules/<id>/ avec manifeste, interface minimale, serveur facultatif et test de base.
+// Crée une app native : modules/<id>/ selon l'arborescence type (docs/regles/apps.md) : manifeste, portail/ et tests/ ;
+// --serveur ajoute module.mjs, routes.mjs et sources.mjs. portail/widgets/ est créé par le générateur de widget.
 //   node outils/nouveau/app.mjs <id> [--privee|--publique] [--serveur] [--plan] [--racine <dossier>]
 // Par défaut l'app est privée (session réelle exigée). Aucun fichier existant n'est écrasé.
 import { ErreurUsage, RACINE_DEPOT, ecrireFichiers, identifiantValide, lancer, lireArguments, libelleDepuis } from './commun.mjs';
 
 const USAGE = 'Usage : node outils/nouveau/app.mjs <id> [--privee|--publique] [--serveur] [--plan] [--racine <dossier>]';
 
-function manifeste({ id, privee }) {
+function manifeste({ id, privee, serveur }) {
   return JSON.stringify({
     id,
+    // Version du contrat de module : le registre écarte un contrat inconnu (docs/etude/architecture-modules.md, § 5.3).
+    contrat: 1,
     nom: libelleDepuis(id),
     portee: privee ? 'privee' : 'publique',
     // Privée : la session reste exigée pour le catalogue et les ressources, même en mode local sans mot de passe.
@@ -22,15 +25,21 @@ function manifeste({ id, privee }) {
     donnees: [],
     emplacementDonnees: 'Aucune donnée enregistrée',
     accesReseau: ['Aucun accès réseau requis par l’app'],
+    // Outils reçus par creerModule(outils) : internet, reseau-local, coffre, stockage, sous-processus. Une app qui déclare
+    // internet ou reseau-local dit dans accesReseau à quoi elle se connecte.
+    permissions: [],
+    // Préfixe réservé : le routeur des modules ne confie à l'app aucune route en dehors.
+    ...(serveur && { routes: [`/admin/api/prive/${id}/`] }),
   }, null, 2) + '\n';
 }
 
 function interfaceJs({ id, serveur }) {
+  // L'app n'importe que la porte du socle (/app/socle.js) et ses propres fichiers.
   const lecture = serveur
-    ? `import { el, jsonGet } from '/app/dom.js';`
-    : `import { el } from '/app/dom.js';`;
+    ? `import { actionBarre, el, equiperBarreApp, equiperFenetre, jsonGet, restaurerFenetre } from '/app/socle.js';`
+    : `import { actionBarre, el, equiperBarreApp, equiperFenetre, restaurerFenetre } from '/app/socle.js';`;
   const charger = serveur
-    ? `// Lecture seule : la route est servie par module.mjs et protégée par la session du routeur des modules.
+    ? `// Lecture seule : la route est servie par routes.mjs et protégée par la session du routeur des modules.
 async function lireDonnees(signal) {
   const reponse = await jsonGet('/admin/api/prive/${id}/exemple', { signal });
   return Array.isArray(reponse?.lignes) ? reponse.lignes : [];
@@ -40,8 +49,6 @@ async function lireDonnees() {
   return [];
 }`;
   return `${lecture}
-import { equiperFenetre, restaurerFenetre } from '/app/fenetres.js';
-import { actionBarre, equiperBarreApp } from '/app/barre-app.js';
 
 // Chaque feuille est ajoutée une seule fois, même si l'app est rouverte.
 function chargerFeuille(href, marqueur) {
@@ -124,9 +131,24 @@ function css(id) {
 `;
 }
 
-function moduleServeur(id) {
-  return `// Partie serveur de l'app ${id}. Chargée seulement par les rôles privé et unique : le rôle public ne charge aucun module.mjs.
-import { repondreErreur, repondreJson } from '../../server/securite.js';
+function fichiersServeur(id) {
+  return {
+    'module.mjs': `// Partie serveur de l'app ${id}. Chargée seulement par les rôles privé et unique : le rôle public ne charge aucun module.mjs.
+import { creerRoutes } from './routes.mjs';
+
+export function creerModule(outils) {
+  return creerRoutes(outils);
+}
+`,
+    'sources.mjs': `// Lectures de données de l'app ${id}. Données fictives : à remplacer par la lecture réelle, projetée champ par champ
+// (jamais un objet brut du service). Une requête sortante passe par le transport épinglé (node outils/nouveau/source.mjs <nom>).
+export async function lireExemple() {
+  return [{ libelle: 'Exemple', valeur: '1' }];
+}
+`,
+    'routes.mjs': `// Routes privées de l'app ${id}, toutes sous /admin/api/prive/${id}/.
+import { repondreErreur, repondreJson } from '../../server/socle.js';
+import { lireExemple } from './sources.mjs';
 
 const ROUTE = '/admin/api/prive/${id}/exemple';
 const ENTETES = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' };
@@ -135,7 +157,7 @@ const ENTETES = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-r
 // DELETE, l'origine exacte et l'en-tête X-CSRF de la session. Ne jamais contourner ce contrôle. GET et HEAD sont réservés à la lecture.
 // Pour ajouter une écriture : déclarer la méthode attendue, borner le corps (lireJson(req, taille) de server/securite.js),
 // valider chaque champ, répondre 405 aux autres méthodes et ajouter un test de refus (session, origine, CSRF, taille).
-export function creerModule({ journal = () => {} } = {}) {
+export function creerRoutes({ journal = () => {} } = {}) {
   return {
     accepte: (chemin) => chemin === ROUTE,
     async servir(req, res) {
@@ -144,12 +166,11 @@ export function creerModule({ journal = () => {} } = {}) {
         return res.end();
       }
       try {
-        // Données fictives : à remplacer par la lecture réelle, projetée champ par champ (jamais un objet brut du service).
         if (req.method === 'HEAD') {
           res.writeHead(200, { ...ENTETES, 'Content-Type': 'application/json; charset=utf-8' });
           return res.end();
         }
-        return repondreJson(res, 200, { lignes: [{ libelle: 'Exemple', valeur: '1' }] }, ENTETES);
+        return repondreJson(res, 200, { lignes: await lireExemple() }, ENTETES);
       } catch {
         journal('[${id}] lecture impossible');
         return repondreErreur(res, 503);
@@ -157,7 +178,8 @@ export function creerModule({ journal = () => {} } = {}) {
     },
   };
 }
-`;
+`,
+  };
 }
 
 function testApp({ id, privee, serveur }) {
@@ -256,18 +278,18 @@ export function genererApp(argv) {
   if (serveur && !privee) throw new ErreurUsage('Le rôle public ne charge aucun module.mjs : --serveur exige une app privée.');
   const dossier = 'modules/' + id + '/';
   const fichiers = {
-    [dossier + 'manifest.json']: manifeste({ id, privee }),
+    [dossier + 'manifest.json']: manifeste({ id, privee, serveur }),
     [dossier + 'portail/' + id + '.js']: interfaceJs({ id, serveur }),
     [dossier + 'portail/' + id + '.css']: css(id),
-    ...(serveur && { [dossier + 'module.mjs']: moduleServeur(id) }),
-    [dossier + 'tests/' + id + '.test.js']: testApp({ id, privee, serveur }),
+    ...(serveur && Object.fromEntries(Object.entries(fichiersServeur(id)).map(([nom, texte]) => [dossier + nom, texte]))),
+    [dossier + 'tests/module.test.js']: testApp({ id, privee, serveur }),
   };
   const chemins = ecrireFichiers(options.racine ?? RACINE_DEPOT, fichiers, { plan: options.plan });
   return { chemins, plan: Boolean(options.plan), suite: [
     'Décrire l’app dans manifest.json (description, données, accès réseau) ; un champ facultatif invalide est ignoré.',
     'Ajouter son entrée dans APPS_SOURCES (web/public/apps-sources-modele.js) et son icône (docs/direction-artistique.md) pour qu’elle apparaisse dans la bibliothèque.',
     'Si l’app est distribuée comme module optionnel : node outils/empreintes-distribution.mjs --ecrire.',
-    'Lancer le test : node --test modules/' + id + '/tests/' + id + '.test.js',
+    'Lancer le test : node --test modules/' + id + '/tests/module.test.js',
   ] };
 }
 
