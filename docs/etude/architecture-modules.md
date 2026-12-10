@@ -310,6 +310,8 @@ Une app n'importe **que** les outils du socle et ses propres fichiers.
 
 Ces outils sont d'abord de **simples réexportations** des fonctions existantes : pas de nouvelle couche, juste une porte unique, que le test de garde surveille.
 
+Réalisé à l'étape 4 (#883) : `web/public/socle.js`, `server/socle.js` pour les fonctions sans pouvoir (réponses HTTP, relevés, annulation) et `server/prive/outils-modules.js` pour les outils donnés selon les permissions. `notifier` n'existe pas encore : le cœur n'a pas de fonction générique à réexporter. Les accès propres à une app que le cœur garde encore (Atelier 3D, AirVPN, Notifications, consoles) passent par `services[id]` de l'hôte, jusqu'au déménagement de l'étape 6.
+
 ### 5.4 L'isolation par conventions et tests de garde
 
 Des tests de quelques secondes, lancés à chaque changement. Chaque liste d'exceptions est figée sur l'existant et ne peut que diminuer, comme dans `test/taille-fichiers.test.js`.

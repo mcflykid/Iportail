@@ -25,7 +25,7 @@ const DOSSIERS_APPS = ['modules', 'distribution'];
 // --- Exceptions figées le 2026-12-10 : nombre de violations par fichier. Elles ne peuvent que baisser. ---
 
 // Le socle (server/, web/) nomme une app par son chemin (modules/<id>) ou compare un identifiant à son nom (id === '<app>').
-// Le registre (server/prive/modules.js) y figure aussi : l’étape 4 de l’étude retire ces cas.
+// Le registre (server/prive/modules.js) n’y figure plus depuis l’étape 4 : les routes et les outils viennent des manifestes.
 const SOCLE_NOMME_UNE_APP = {
   'server/actualites/formats.js': 1,
   'server/actualites/index.js': 1,
@@ -36,7 +36,6 @@ const SOCLE_NOMME_UNE_APP = {
   'server/prive/boutique.js': 3,
   'server/prive/catalogue-apps.js': 1,
   'server/prive/fichiers.js': 1,
-  'server/prive/modules.js': 7,
   'server/prive/sources/appletv-metadonnees.js': 1,
   'server/prive/sources/playstation-psnawp.js': 1,
   'server/supervision/echeances.js': 6,
@@ -53,6 +52,28 @@ const SOCLE_NOMME_UNE_APP = {
 };
 // Une app importe un fichier qui n’est ni le socle ni elle-même (paquet npm, fichier hors du dépôt, outil de test hors tests/).
 const IMPORT_HORS_SOCLE = {};
+// Une app importe directement un fichier du socle au lieu de sa porte unique : web/public/socle.js côté navigateur,
+// server/socle.js et l’objet outils de creerModule côté serveur (étape 4 de l’étude). Restent les fichiers propres à une app
+// encore rangés dans le socle (étape 6) et ceux qui donnent un accès système, à recevoir par les outils.
+const IMPORT_SOCLE_DIRECT = {
+  'distribution/hp/module.mjs': 2,
+  'modules/actualites/portail/actualites-gestion.js': 1,
+  'modules/actualites/serveur/coffre.js': 3,
+  'modules/actualites/serveur/stockage.js': 1,
+  'modules/airvpn/sources.mjs': 2,
+  'modules/appletv/portail/appletv.js': 1,
+  'modules/appstore/portail/appstore.js': 2,
+  'modules/atelier3d/materiel-client.mjs': 2,
+  'modules/atelier3d/module.mjs': 3,
+  'modules/fichiers/serveur/fichiers.js': 2,
+  'modules/fichiers/serveur/partages.js': 2,
+  'modules/maison/portail/maison-energie.js': 2,
+  'modules/maison/portail/maison-tuiles.js': 2,
+  'modules/maison/portail/maison.js': 7,
+  'modules/meteo/portail/meteo.js': 1,
+  'modules/musique/plex.mjs': 3,
+  'modules/serveur/portail/serveur-capteurs.js': 1,
+};
 // Une app importe le code d’une autre app.
 const IMPORT_AUTRE_APP = {
   'modules/atelier3d/tests/camera-rendu.mjs': 1,
@@ -150,19 +171,24 @@ const lignesDeCode = (texte) => texte.split('\n').map((ligne, i) => ({ ligne, nu
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s+|\brequire\(\s*)(['"])([^'"\\\s]+)\1/g;
 const SYSTEME = new Set(['fs', 'fs/promises', 'net', 'tls', 'dgram', 'dns', 'dns/promises', 'http', 'https', 'http2', 'child_process']);
 
-// Classe un import d’une app : 'soi', 'socle', 'systeme' (module Node interdit), 'autre-app:<id>' ou 'hors-socle'.
+// Portes uniques du socle : une app n’importe aucun autre de ses fichiers (hors tests).
+const PORTES = new Set(['web/public/socle.js', 'server/socle.js']);
+
+// Classe un import d’une app : 'soi', 'socle' (une porte), 'socle-direct' (un autre fichier du socle), 'systeme'
+// (module Node interdit), 'autre-app:<id>' ou 'hors-socle'.
 function classerImport(fichier, specifiant, ids) {
   const app = appDuChemin(fichier, ids);
   if (isBuiltin(specifiant)) return SYSTEME.has(specifiant.replace(/^node:/, '')) ? 'systeme' : 'socle';
   let cible;
   if (specifiant.startsWith('.')) cible = posix.normalize(posix.join(posix.dirname(fichier), specifiant));
   else if (/^\/(?:admin\/)?app\/modules\/[^/]+\//.test(specifiant)) cible = 'modules/' + specifiant.split('/modules/')[1];
-  else if (/^\/(?:admin\/)?app\//.test(specifiant)) return 'socle';
+  else if (/^\/app\//.test(specifiant)) cible = 'web/public/' + specifiant.slice('/app/'.length);
+  else if (/^\/admin\/app\//.test(specifiant)) cible = 'web/admin/' + specifiant.slice('/admin/app/'.length);
   else return 'hors-socle';
   const proprietaire = appDuChemin(cible, ids);
   if (proprietaire === app) return 'soi';
   if (proprietaire) return 'autre-app:' + proprietaire;
-  if (/^(?:server|web)\//.test(cible)) return 'socle';
+  if (/^(?:server|web)\//.test(cible)) return PORTES.has(cible) || estTest(fichier) ? 'socle' : 'socle-direct';
   // Les tests d’une app peuvent emprunter le banc de test commun.
   return estTest(fichier) && /^(?:test|outils)\//.test(cible) ? 'socle' : 'hors-socle';
 }
@@ -170,7 +196,7 @@ function classerImport(fichier, specifiant, ids) {
 // Violations du contrat dans les fichiers donnés, par règle : [{ fichier, numero, extrait }].
 function analyser(racine, fichiers) {
   const ids = identifiantsApps(racine);
-  const regles = { SOCLE_NOMME_UNE_APP: [], IMPORT_HORS_SOCLE: [], IMPORT_AUTRE_APP: [], ACCES_SYSTEME: [], RENDU_HTML: [], STYLE_EN_DUR: [] };
+  const regles = { SOCLE_NOMME_UNE_APP: [], IMPORT_HORS_SOCLE: [], IMPORT_SOCLE_DIRECT: [], IMPORT_AUTRE_APP: [], ACCES_SYSTEME: [], RENDU_HTML: [], STYLE_EN_DUR: [] };
   const noter = (regle, fichier, numero, extrait) => regles[regle].push({ fichier, numero, extrait: extrait.trim().slice(0, 140) });
   const listeIds = ids.join('|');
   const NOMME = new RegExp(`(?:modules|distribution)/(?:${listeIds})(?![\\w-])|\\b\\w*(?:id|Id|ID)\\s*[!=]==\\s*(['"])(?:${listeIds})\\1|(['"])(?:${listeIds})\\2\\s*[!=]==\\s*[\\w.?]*(?:id|Id|ID)\\b`, 'g');
@@ -210,6 +236,7 @@ function analyser(racine, fichiers) {
       for (const [, , specifiant] of ligne.matchAll(IMPORT)) {
         const classe = classerImport(fichier, specifiant, ids);
         if (classe === 'hors-socle') noter('IMPORT_HORS_SOCLE', fichier, numero, ligne);
+        else if (classe === 'socle-direct') noter('IMPORT_SOCLE_DIRECT', fichier, numero, ligne);
         else if (classe.startsWith('autre-app:')) noter('IMPORT_AUTRE_APP', fichier, numero, ligne);
         else if (classe === 'systeme' && !estTest(fichier)) noter('ACCES_SYSTEME', fichier, numero, ligne);
       }
@@ -243,6 +270,8 @@ const CONSIGNES = {
     + 'Déclarer le besoin dans le manifeste de l’app (widgets, routes, recherche…) et laisser le registre le découvrir.',
   IMPORT_HORS_SOCLE: 'Une app n’importe que le socle (server/, web/, /app/…) et ses propres fichiers. Pas de paquet npm ni de fichier hors du dépôt : '
     + 'ajouter l’outil au socle. Le banc de test (test/, outils/) est réservé à modules/<id>/tests/.',
+  IMPORT_SOCLE_DIRECT: 'Une app passe par la porte du socle : /app/socle.js dans le navigateur, ../../server/socle.js et les outils '
+    + 'reçus par creerModule(outils) côté serveur. Ajouter la réexportation manquante à la porte, ou déménager le fichier propre à l’app dans modules/<id>/.',
   IMPORT_AUTRE_APP: 'Une app n’importe jamais le code d’une autre app : déclarer l’autre app dans « dependances » du manifeste '
     + 'et passer par le socle, ou remonter le code partagé dans le socle.',
   ACCES_SYSTEME: 'Une app n’accède pas directement au système (node:fs, réseau, node:child_process, fetch( global, process.env) : '
@@ -251,7 +280,7 @@ const CONSIGNES = {
   STYLE_EN_DUR: 'Une feuille d’app n’écrit ni couleur, ni ombre, ni rayon en dur : utiliser les jetons de web/public/jetons.css (var(--…)). '
     + 'Elle ne restyle pas un composant commun .ios-* : faire évoluer le composant dans le socle.',
 };
-const EXCEPTIONS = { SOCLE_NOMME_UNE_APP, IMPORT_HORS_SOCLE, IMPORT_AUTRE_APP, ACCES_SYSTEME, RENDU_HTML, STYLE_EN_DUR };
+const EXCEPTIONS = { SOCLE_NOMME_UNE_APP, IMPORT_HORS_SOCLE, IMPORT_SOCLE_DIRECT, IMPORT_AUTRE_APP, ACCES_SYSTEME, RENDU_HTML, STYLE_EN_DUR };
 
 const constats = analyser(RACINE, fichiersDuDepot(RACINE));
 for (const [nom, consigne] of Object.entries(CONSIGNES)) {
@@ -262,8 +291,12 @@ test('le contrat reconnaît chaque violation sur un exemple fictif', () => {
   const ids = ['alpha', 'beta'];
   assert.equal(classerImport('modules/alpha/portail/alpha.js', './vue.js', ids), 'soi');
   assert.equal(classerImport('modules/alpha/portail/alpha.js', '/app/modules/alpha/vue.js', ids), 'soi');
-  assert.equal(classerImport('modules/alpha/portail/alpha.js', '/app/dom.js', ids), 'socle');
-  assert.equal(classerImport('modules/alpha/module.mjs', '../../server/securite.js', ids), 'socle');
+  assert.equal(classerImport('modules/alpha/portail/alpha.js', '/app/socle.js', ids), 'socle');
+  assert.equal(classerImport('modules/alpha/portail/alpha.js', '/app/dom.js', ids), 'socle-direct');
+  assert.equal(classerImport('modules/alpha/portail/alpha.js', '/admin/app/composants-ios.js', ids), 'socle-direct');
+  assert.equal(classerImport('modules/alpha/module.mjs', '../../server/socle.js', ids), 'socle');
+  assert.equal(classerImport('modules/alpha/module.mjs', '../../server/securite.js', ids), 'socle-direct');
+  assert.equal(classerImport('modules/alpha/tests/module.test.js', '../../../server/securite.js', ids), 'socle');
   assert.equal(classerImport('modules/alpha/module.mjs', 'node:crypto', ids), 'socle');
   assert.equal(classerImport('modules/alpha/module.mjs', 'node:fs/promises', ids), 'systeme');
   assert.equal(classerImport('modules/alpha/module.mjs', 'child_process', ids), 'systeme');
@@ -290,4 +323,46 @@ test('une app et un widget générés respectent le contrat', (t) => {
   assert.ok(fichiers.some((f) => f.endsWith('.css')) && fichiers.some((f) => estScript(f)), 'les générateurs ont produit script et feuille');
   const violations = Object.entries(analyser(racine, fichiers)).flatMap(([nom, liste]) => liste.map((c) => `${nom} : ${c.fichier}:${c.numero} ${c.extrait}`));
   assert.deepEqual(violations, [], 'Corriger le générateur outils/nouveau/ pour qu’il produise une app conforme au contrat.');
+});
+
+// --- Manifestes livrés : contrat, permissions et routes (§ 5.3 de l’étude, étape 4) ---
+
+// Droits hérités, plus larges que le contrat (tout l’environnement, tout le dossier de données). Figés : ne peuvent que diminuer.
+const PERMISSIONS_HERITEES = {
+  environnement: ['airvpn', 'atelier3d', 'hp', 'synology'],
+  'donnees-portail': ['atelier3d', 'hp'],
+};
+
+const manifestesLivres = () => DOSSIERS_APPS.flatMap((dossier) => existsSync(join(RACINE, dossier))
+  ? readdirSync(join(RACINE, dossier)).filter((id) => existsSync(join(RACINE, dossier, id, 'manifest.json')))
+    .map((id) => JSON.parse(readFileSync(join(RACINE, dossier, id, 'manifest.json'), 'utf8'))) : []);
+
+test('chaque manifeste livré suit le contrat 1 et explique ses accès réseau', () => {
+  const ecarts = [];
+  for (const m of manifestesLivres()) {
+    const permissions = m.permissions ?? [];
+    const reseau = permissions.includes('internet') || permissions.includes('reseau-local');
+    const annonceAucun = (m.accesReseau ?? []).some((t) => /^Aucun accès réseau/.test(t));
+    if (m.contrat !== 1) ecarts.push(`${m.id} : "contrat": 1 manquant`);
+    if (!Array.isArray(m.permissions)) ecarts.push(`${m.id} : "permissions" manquant (liste, vide si l’app ne reçoit aucun outil)`);
+    if (reseau && (annonceAucun || !(m.accesReseau ?? []).length)) {
+      ecarts.push(`${m.id} : déclare internet ou reseau-local sans dire dans accesReseau à quoi l’app se connecte`);
+    }
+    if (permissions.includes('coffre') !== Boolean(m.cles?.length)) ecarts.push(`${m.id} : la permission coffre va avec la liste « cles », et seulement avec elle`);
+  }
+  assert.deepEqual(ecarts, [], 'Compléter le manifeste (docs/etude/architecture-modules.md, § 5.3).');
+});
+
+test('les droits hérités environnement et donnees-portail ne s’étendent pas', () => {
+  const constats = Object.fromEntries(Object.keys(PERMISSIONS_HERITEES).map((p) => [p,
+    manifestesLivres().filter((m) => (m.permissions ?? []).includes(p)).map((m) => m.id).sort()]));
+  assert.deepEqual(constats, PERMISSIONS_HERITEES, 'Ces droits ne peuvent que diminuer : passer par les outils (coffre, stockage, '
+    + 'transport). Si une app les a perdus, la retirer de PERMISSIONS_HERITEES (test/contrat-modules.test.js).');
+});
+
+test('les préfixes de routes réservés ne se chevauchent pas d’une app à l’autre', () => {
+  const routes = manifestesLivres().flatMap((m) => [m.routes ?? []].flat().map((r) => [r, m.id]));
+  const couvre = (a, b) => a.endsWith('/') ? b.startsWith(a) : b === a || b.startsWith(a + '/');
+  const chevauchements = routes.flatMap(([a, x]) => routes.filter(([b, y]) => x !== y && couvre(a, b)).map(([b, y]) => `${x} ${a} couvre ${y} ${b}`));
+  assert.deepEqual(chevauchements, []);
 });
