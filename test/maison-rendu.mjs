@@ -136,12 +136,14 @@ try {
       if (erreurRoute) throw erreurRoute;
       return result.value;
     };
-    async function attendre(expression) {
+    async function attendre(condition, description = condition) {
+      const verifier = typeof condition === 'function' ? condition : () => evaluer(condition);
       for (let i = 0; i < 180; i++) {
-        if (await evaluer(expression)) return;
+        if (erreurRoute) throw erreurRoute;
+        if (await verifier()) return;
         await pause(25);
       }
-      throw new Error('Condition non atteinte : ' + expression);
+      throw new Error('Condition non atteinte : ' + description);
     }
     const dimensions = (width, height) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await cdp('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
@@ -226,19 +228,20 @@ try {
       }`);
       assert.equal(await evaluer(feuille + '.querySelector("output").textContent'), '65 %');
       assert.equal(commandes.length, 0, 'Le curseur attend la fin des crans');
-      await pause(250);
+      const attendreFinCommande = () => attendre(() => enVol === 0, 'réponse de la source fictive');
+      await attendre(() => commandes.some(({ action, valeur }) => action === 'luminosite' && valeur === 65), 'luminosité à 65 %');
       assert.deepEqual(commandes.map(({ action, valeur }) => [action, valeur]), [['luminosite', 65]]);
-      await pause(2500);
+      await attendreFinCommande();
       await evaluer(feuille + '.querySelector("[aria-label=Bleu]").click()');
-      await pause(250);
+      await attendre(() => commandes.some(({ action, valeur }) => action === 'couleur' && valeur.h === 224 && valeur.s === 100), 'couleur bleue');
       assert.deepEqual(commandes.at(-1).valeur, { h: 224, s: 100 });
       assert.equal(commandes.at(-1).action, 'couleur');
-      await pause(2500);
+      await attendreFinCommande();
       await evaluer(`const blanc = ${feuille}.querySelector('[aria-label=Blanc]'); blanc.value = 4300; blanc.dispatchEvent(new Event('input'))`);
-      await pause(250);
+      await attendre(() => commandes.some(({ action, valeur }) => action === 'blanc' && valeur === 4300), 'blanc à 4 300 K');
       assert.equal(commandes.at(-1).action, 'blanc');
       assert.equal(commandes.at(-1).valeur, 4300);
-      await pause(2500);
+      await attendreFinCommande();
       await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', windowsVirtualKeyCode: 27 });
       await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', windowsVirtualKeyCode: 27 });
       await attendre('!' + feuille);

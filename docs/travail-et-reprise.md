@@ -98,13 +98,19 @@ Ces rôles ne dépendent d’aucun outil. Une session ne fait pas la relecture c
 - `test/taille-fichiers.test.js` plafonne chaque fichier js, mjs, css et py à 1000 lignes (hors `distribution/`, `test/exemples/` et code tiers). Les fichiers déjà plus longs figurent dans sa liste d’exceptions avec leur taille actuelle : ils ne peuvent pas grossir, seulement diminuer. Si le test échoue, découper le fichier par responsabilité au lieu de relever la limite. Quand un fichier diminue, abaisser sa valeur ; quand il passe sous le plafond, retirer son entrée.
 - Pour créer une app, un widget ou une source de départ conformes aux conventions : `node outils/nouveau/app.mjs <id>`, `node outils/nouveau/widget.mjs <app> <nom>` et `node outils/nouveau/source.mjs <nom>`. Chaque générateur accepte `--plan` pour prévisualiser sans écrire et n’écrase jamais un fichier existant.
 
+### Attendre dans un test
+
+Un test attend l’état voulu, jamais un délai fixe. Après une action asynchrone, attendre une réponse, un événement, un changement du DOM ou le déplacement du focus avant de vérifier le résultat. Utiliser une assertion qui se réessaie, `waitFor`, `waitForFunction` ou une boucle `attendre` bornée qui vérifie la condition à chaque tour.
+
+La garde `test/verification-attentes.test.js` repère les cas évidents. Retirer les exceptions à mesure que les scénarios attendent l’état voulu.
+
 ### Écrire une recette navigateur
 
 - Construire une fixture locale isolée sur données fictives. Intercepter les services externes sur les routes réellement consommées, sans contacter d’appareil.
 - Reproduire le défaut depuis le point d’entrée normal de l’interface et faire échouer une assertion précise avant de corriger, puis rejouer la même reproduction.
 - Réutiliser `outils/navigateur.mjs`, les fixtures et `outils/lancer-recettes.mjs`. Appeler `exigerNavigateur` avant tout travail : sans navigateur, une recette échoue, ou se saute explicitement avec `RECETTE_SANS_NAVIGATEUR=1` (code 77). `IPORTAIL_EXIGER_NAVIGATEUR=1` refuse ce saut. Aucun scénario non exécuté ne passe avec le code zéro.
 - Fixer les préférences d’affichage du navigateur de test (`Emulation.setEmulatedMedia` : schéma de couleur, transparence, contraste) : une machine de CI hérite sinon de réglages système qui changent le rendu.
-- Préférer les sélecteurs accessibles et les assertions qui se réessaient. Éviter les délais fixes, les sélecteurs de mise en page fragiles, les sauts de complaisance et les délais élargis pour cacher un défaut.
+- Préférer les sélecteurs accessibles et les assertions qui se réessaient. Éviter les sélecteurs de mise en page fragiles, les sauts de complaisance et les délais élargis pour cacher un défaut.
 
 ### Vérifier le candidat localement avant GitHub
 
