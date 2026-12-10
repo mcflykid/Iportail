@@ -22,7 +22,6 @@ const EXCEPTIONS = {
   'modules/atelier3d/portail/atelier3d.css': 1258,
   'web/admin/fenetre-reglages.css': 1232,
   'modules/fichiers/portail/fichiers.js': 1129,
-  'modules/atelier3d/module.mjs': 1133,
 };
 
 // Code tiers, généré ou de démonstration : hors du garde-fou.

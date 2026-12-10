@@ -11,12 +11,8 @@ import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, choixBobineAdmis, consigneAdmise,
-  ControleCommandes, emplacementAdmis, LANCEMENTS, SAISIE_LANCEMENT } from './commandes.mjs';
-import { projeterEtapesCamera, projeterEchec, SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
+import { ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, ControleCommandes, LANCEMENTS } from './commandes.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
-import { projeterDiagnostic } from './diagnostic-rapports.mjs';
-import { projeterMicrologiciel } from './micrologiciel.mjs';
 import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE, materialiserPourLecteur, migrerMateriel,
   telechargerMateriel } from './materiel-client.mjs';
 import { creerJournalAtelier } from './journal-technique.mjs';
@@ -24,82 +20,11 @@ import { ouvrirInstallationLocale } from './installation-locale.mjs';
 import { CERTIFICATS_MQTT } from '../../server/prive/coffre-materiel-atelier3d.js';
 import { connecterCompteLecteur } from './serveur/canal-compte.mjs';
 import { DESCRIPTEUR_FILAMENTS, ouvrirCanalFilaments } from './serveur/canal-filaments.mjs';
+import { ENVOYER, DEPOSER_ORIGINAL, RESULTATS_ENVOI, LIMITE_TELECHARGEMENT, LECTURES, ECRITURES, cache } from './contrat-routes.mjs';
+import { creerRoutesCommandes } from './routes-commandes.mjs';
+import { creerRouteur } from './routeur.mjs';
 
-const PRE = '/admin/api/prive/atelier3d/';
-const APERCUS = new Set(['apercu-impression', 'fichiers-cloud/apercu']);
-const FICHIERS_IMPRIMANTE = 'fichiers-imprimante';
-const APERCU_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/apercu';
-const SOURCES_IMPRIMANTE = new Set(['interne', 'usb']);
-const PREPARER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/preparer';
-const CONFIRMER_SUPPRESSION_IMPRIMANTE = FICHIERS_IMPRIMANTE + '/supprimer/confirmer';
-// Renommage de l’imprimante dans le compte : préparation relue côté lecteur, puis confirmation par ticket.
-const PREPARER_RENOMMAGE = 'imprimante/renommer/preparer';
-const CONFIRMER_RENOMMAGE = 'imprimante/renommer';
-const TELECHARGER = 'fichiers-cloud/telechargement';
-const ENVOYER = 'fichiers-cloud/envoi';
-const ORIGINAUX = 'historique/originaux';
-const LIRE_ORIGINAL = ORIGINAUX + '/telechargement';
-const DEPOSER_ORIGINAL = ORIGINAUX + '/depot';
-const RETIRER_ORIGINAL = ORIGINAUX + '/retirer';
-const FILE_ATTENTE = 'file-attente';
-const MODIFIER_FILE_ATTENTE = FILE_ATTENTE + '/modifier';
-// Diagnostic en lecture seule ; démarrer la capture ne touche qu’à la mémoire du lecteur, jamais à l’imprimante.
-const DIAGNOSTIC = 'diagnostic';
-const CAPTURE_DIAGNOSTIC = DIAGNOSTIC + '/capture';
-// Notes de version du micrologiciel : lecture seule, jamais d'installation ni d'écriture vers la machine.
-const MICROLOGICIEL = 'micrologiciel';
-const ENTRETIEN = 'entretien';
-const MODIFIER_ENTRETIEN = ENTRETIEN + '/modifier';
-const TAILLE_CARNET = 2 * 1024 * 1024 + 32 * 1024;
-const ACTIONS_FILE_ATTENTE = new Set(['ajouter', 'retirer', 'monter', 'descendre']);
-const ACTIONS_CAMERA = new Set(['camera/ouvrir', 'camera/presence', 'camera/fermer', 'camera/diagnostic', 'camera/echec']);
-// Échecs du direct signalés par le navigateur : un code fixe part au journal, sans adresse ni jeton (#875).
-const ECHECS_CAMERA = new Set(['injoignable', 'sans_image', 'ouverture_impossible', 'interrompue', 'indisponible']);
-const ETATS_CAMERA = new Set(['ouverte', 'fermee', 'occupee', 'indisponible', 'arret_en_cours', 'journal_indisponible']);
-const GESTION_FICHIERS = new Map([
-  ['fichiers-cloud/gestion/preparer', new Map([['renommer', 'nom'], ['deplacer', 'destination'], ['supprimer', null]])],
-  ['fichiers-cloud/gestion/confirmer', null],
-]);
-const ETATS_GESTION = new Set(['acceptee', 'rejetee', 'occupee', 'incertaine', 'journal_indisponible']);
-const ETATS_FICHIER_LOT = new Set([...ETATS_GESTION, 'non_envoyee']);
-const TAILLE_LOT_FICHIERS = 4;
-function referenceFichier(valeur) {
-  return typeof valeur === 'string' && /^[a-f0-9]{32}$/.test(valeur);
-}
-function selectionFichiersAdmise(references) {
-  return Array.isArray(references) && references.length >= 2 && references.length <= TAILLE_LOT_FICHIERS &&
-    references.every(referenceFichier) && new Set(references).size === references.length;
-}
-// Boîte de notifications du compte (#227) : lecture privée, écritures soumises à l’interrupteur des commandes.
-const NOTIFICATIONS = 'notifications';
-const ECRITURES_NOTIFICATIONS = new Set(['notifications/lire', 'notifications/effacer/preparer', 'notifications/effacer']);
-const ETATS_NOTIFICATIONS = new Set(['acceptee', 'rejetee', 'occupee', 'incertaine', 'partielle', 'journal_indisponible']);
-const MAX_CLES_NOTIFICATIONS = 100;
-function clesNotificationsAdmises(cles) {
-  return Array.isArray(cles) && cles.length >= 1 && cles.length <= MAX_CLES_NOTIFICATIONS &&
-    cles.every(referenceFichier) && new Set(cles).size === cles.length;
-}
-const LIMITE_ENVOI = 100 * 1024 * 1024;
-const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indisponible']);
-const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
-const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud', FILE_ATTENTE,
-  FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, ...APERCUS, TELECHARGER, VISIONNEUSE_AGORA, SDK_AGORA,
-  ENTRETIEN, ORIGINAUX, LIRE_ORIGINAL, 'commandes/journal', NOTIFICATIONS, DIAGNOSTIC, MICROLOGICIEL].map(action => PRE + action));
-const PREPARATIONS = new Map([
-  ['commandes/pause/preparer', 'pause'],
-  ['commandes/reprise/preparer', 'reprise'],
-  ['commandes/arreter/preparer', 'arreter'],
-  ...[...LANCEMENTS].map(action => ['commandes/' + action + '/preparer', action]),
-  ...[...ACTIONS_REGLAGE_ACE, ...ACTIONS_FILAMENT, ...ACTIONS_CONSIGNE].map(action => ['commandes/' + action + '/preparer', action]),
-]);
-const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER,
-  PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, PREPARER_RENOMMAGE, CONFIRMER_RENOMMAGE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
-  MODIFIER_FILE_ATTENTE, MODIFIER_ENTRETIEN, DEPOSER_ORIGINAL, RETIRER_ORIGINAL, CAPTURE_DIAGNOSTIC, ...PREPARATIONS.keys(),
-  ...ECRITURES_NOTIFICATIONS].map(action => PRE + action));
 const lecteur = fileURLToPath(new URL('./serveur/lecteur.py', import.meta.url));
-const cache = { 'Cache-Control': 'private, no-store' };
-const ACTIONS_COMPTE = new Set(['compte', 'reconnexion', 'dissociation']);
-ECRITURES.add(PRE + 'dissociation');
 
 function daterMesures(mesures, maintenant, archive, mqttConnecte) {
   return Object.fromEntries(Object.entries(mesures).map(([nom, { valeur, source, horodatage }]) => {
@@ -241,17 +166,19 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
   const environnement = volume => ({ PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: volume,
     PYTHONNOUSERSITE: '1',
   });
-  let enfant, fin, demarrage, installation, ferme = false, reessai = 0, ecritures = 0, transfertCloud = false, envoiCloud = false, gestionCloud = false;
-  let operationArchive = false;
-  let relance, canalInstallation, cameraContactee = false, refusMigration = null;
+  let enfant, fin, demarrage, ferme = false, reessai = 0, canalInstallation;
+  const operations = {
+    installation: undefined, ecritures: 0, transfertCloud: false, envoiCloud: false, gestionCloud: false,
+    operationArchive: false, relance: undefined, cameraContactee: false, refusMigration: null, operationCompte: undefined,
+  };
   const contexteRequete = new AsyncLocalStorage();
   const requetesActives = new Set();
-  let generationCompte = 0, operationCompte, minuteurNotifications;
+  let generationCompte = 0, minuteurNotifications;
 
   function verifierContexte() {
     const courante = contexteRequete.getStore();
     if (courante && courante.generation !== generationCompte ||
-        operationCompte && (!courante || operationCompte.requete !== courante)) {
+        operations.operationCompte && (!courante || operations.operationCompte.requete !== courante)) {
       throw new Error('Transition de compte en cours.');
     }
   }
@@ -259,14 +186,14 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
   function changerCompte(traiter) {
     const requete = contexteRequete.getStore();
     const operation = { requete };
-    operationCompte = operation;
+    operations.operationCompte = operation;
     generationCompte++;
     commandes.invalider();
     if (requete) requete.generation = generationCompte;
     for (const active of requetesActives) {
       if (active !== requete && !active.res.writableFinished) active.res.destroy();
     }
-    operation.fin = Promise.resolve().then(traiter).finally(() => { operationCompte = null; });
+    operation.fin = Promise.resolve().then(traiter).finally(() => { operations.operationCompte = null; });
     return operation.fin;
   }
 
@@ -275,12 +202,12 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
     await dissocierCompte(dossierDonnees, {
       arreter: arreterLecteur, effacerCoffre: effacerCompteCoffreAtelier3d,
     });
-    cameraContactee = false;
+    operations.cameraContactee = false;
     reessai = 0;
   }
 
   function reprendreDissociation() {
-    if (!ferme && !operationCompte && etatDissociation(dossierDonnees) === 'purge') return changerCompte(purgerCompte);
+    if (!ferme && !operations.operationCompte && etatDissociation(dossierDonnees) === 'purge') return changerCompte(purgerCompte);
   }
 
   async function servirCompte(req, res, action) {
@@ -296,7 +223,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
         return repondreErreur(res, 400);
       }
       verifierContexte();
-      if (operationCompte || installation || ferme) return repondreErreur(res, 409);
+      if (operations.operationCompte || operations.installation || ferme) return repondreErreur(res, 409);
       const statut = await changerCompte(async () => {
         if (estDissociation) {
           await purgerCompte();
@@ -326,15 +253,15 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
   function migrer() {
     try {
       migrerMateriel(cheminsMateriel(dossierDonnees, env), coffreAtelier3d);
-      refusMigration = null;
+      operations.refusMigration = null;
     } catch (e) {
       const droits = e?.code === DROITS_MATERIEL_HISTORIQUE;
       const cause = droits ? DROITS_MATERIEL_HISTORIQUE : 'migration_indisponible';
-      if (refusMigration !== cause) {
+      if (operations.refusMigration !== cause) {
         journal(droits ? '[atelier3d] Droits du dossier trop ouverts. Matériel MQTT historique non repris.'
           : '[atelier3d] Migration du matériel client indisponible. Les fichiers non vérifiés sont conservés.');
       }
-      refusMigration = cause;
+      operations.refusMigration = cause;
     }
   }
 
@@ -362,7 +289,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
     const proc = enfant;
     if (!proc) return;
     proc.kill();
-    const delai = setTimeout(() => proc.kill('SIGKILL'), cameraContactee ? 28_000 : 3000);
+    const delai = setTimeout(() => proc.kill('SIGKILL'), operations.cameraContactee ? 28_000 : 3000);
     try { await fin; } finally { clearTimeout(delai); }
   }
 
@@ -378,17 +305,17 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
     if (JSON.stringify(coffreAtelier3d.relire()) !== JSON.stringify(item)) throw new Error('Installation indisponible');
 
     // Isoler le changement de socket des requêtes qui arrivent pendant le remplacement.
-    relance = (async () => {
+    operations.relance = (async () => {
       await arreterLecteur();
       reessai = 0;
       return connecter();
     })();
     try {
-      const socket = await relance;
+      const socket = await operations.relance;
       // Amorcer la première lecture même si l’interface a été fermée pendant l’installation.
       void appeler(socket, '/etat').catch(() => {});
       return item.installeeLe;
-    } finally { relance = null; }
+    } finally { operations.relance = null; }
   }
 
   // Suivre le lecteur actif sans le démarrer pour le Centre seul.
@@ -397,9 +324,9 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
     minuteurNotifications = setTimeout(async function releverNotificationsAtelier() {
       const generation = generationCompte;
       try {
-        if (ferme || enfant !== proc || operationCompte || installation) return;
+        if (ferme || enfant !== proc || operations.operationCompte || operations.installation) return;
         const { statut, donnees } = await appeler(socket, '/notifications-centre');
-        if (statut === 200 && !ferme && enfant === proc && generation === generationCompte && !operationCompte) {
+        if (statut === 200 && !ferme && enfant === proc && generation === generationCompte && !operations.operationCompte) {
           importerNotificationsAtelier(donnees);
         }
       } catch {
@@ -483,7 +410,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
 
   async function connecter() {
     verifierContexte();
-    if (!ferme && !operationCompte) await reprendreDissociation();
+    if (!ferme && !operations.operationCompte) await reprendreDissociation();
     verifierContexte();
     if (ferme || Date.now() < reessai) throw new Error('Lecteur indisponible');
     demarrage ??= lancer().catch(err => {
@@ -502,11 +429,11 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
 
   function demanderInstallation() {
     const { clientMonte, mqttMonte } = cheminsMateriel(dossierDonnees, env);
-    if (clientMonte || mqttMonte || installation || operationCompte || ecritures || transfertCloud || operationArchive || ferme || !coffreAtelier3d) {
+    if (clientMonte || mqttMonte || operations.installation || operations.operationCompte || operations.ecritures || operations.transfertCloud || operations.operationArchive || ferme || !coffreAtelier3d) {
       return null;
     }
-    installation = installerCertificats().finally(() => { installation = null; });
-    return installation;
+    operations.installation = installerCertificats().finally(() => { operations.installation = null; });
+    return operations.installation;
   }
 
   const commandes = new ControleCommandes({
@@ -533,310 +460,23 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
       return (await appelerCommande(chemin, ordre)).resultat;
     },
   });
-
-  async function servirGestionFichiers(req, res, action, session) {
-    if (!commandesActives) return repondreErreur(res, 403);
-    if (installation || envoiCloud || transfertCloud || gestionCloud) return repondreErreur(res, 409);
-    if (typeof session !== 'string' || !/^[a-f0-9]{64}$/.test(session)) return repondreErreur(res, 401);
-    const operations = GESTION_FICHIERS.get(action);
-    if (!operations) gestionCloud = true;
-    ecritures++;
-    try {
-      const corps = await lireJson(req, 1024);
-      const groupe = operations && corps && Object.hasOwn(corps, 'references');
-      if (operations) {
-        const champ = operations.get(corps?.action);
-        const selectionAdmise = groupe
-          ? corps.action !== 'renommer' && !Object.hasOwn(corps, 'reference') && selectionFichiersAdmise(corps.references)
-          : referenceFichier(corps?.reference);
-        if (!selectionAdmise || champ === undefined ||
-            Object.keys(corps).length !== (champ ? 3 : 2) ||
-            (champ === 'nom' && (typeof corps.nom !== 'string' || corps.nom.length > 200)) ||
-            (champ === 'destination' && !referenceFichier(corps.destination))) return repondreErreur(res, 400);
-      } else if (!corps || !referenceFichier(corps.jeton) || Object.keys(corps).length !== 1) return repondreErreur(res, 400);
-      const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 8192);
-      if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
-      if (operations) {
-        const { jeton, fichier, fichiers, nouveau_nom, destination } = donnees;
-        const noms = groupe ? fichiers : [fichier];
-        if (!referenceFichier(jeton) || !Array.isArray(noms) ||
-            noms.length !== (groupe ? corps.references.length : 1) ||
-            !noms.every(nom => typeof nom === 'string' && nom.length > 0 && nom.length <= 512)) {
-          return repondreErreur(res, 503);
-        }
-        const plan = { jeton, action: corps.action, ...(groupe ? { fichiers } : { fichier }) };
-        if (corps.action === 'renommer' && typeof nouveau_nom === 'string' && nouveau_nom.length <= 512) {
-          plan.nouveau_nom = nouveau_nom;
-        } else if (corps.action === 'deplacer' && typeof destination === 'string' && destination.length <= 4200) {
-          plan.destination = destination;
-        }
-        return repondreJson(res, 200, plan, cache);
-      }
-      if (donnees.etat === 'lot') {
-        const { resultats } = donnees;
-        if (!Array.isArray(resultats) || resultats.length < 2 || resultats.length > TAILLE_LOT_FICHIERS ||
-            !resultats.every(etat => ETATS_FICHIER_LOT.has(etat))) return repondreErreur(res, 503);
-        return repondreJson(res, 200, { etat: 'lot', resultats }, cache);
-      }
-      if (!ETATS_GESTION.has(donnees.etat)) return repondreErreur(res, 503);
-      return repondreJson(res, 200, { etat: donnees.etat }, cache);
-    } catch (err) {
-      return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
-    } finally {
-      if (!operations) gestionCloud = false;
-      ecritures--;
-    }
-  }
-
-  async function servirNotifications(req, res, action, session) {
-    if (!commandesActives) return repondreErreur(res, 403);
-    if (installation) return repondreErreur(res, 409);
-    if (typeof session !== 'string' || !/^[a-f0-9]{64}$/.test(session)) return repondreErreur(res, 401);
-    ecritures++;
-    try {
-      const corps = await lireJson(req, 8192);
-      const confirmation = action === 'notifications/effacer';
-      const admis = corps && !Array.isArray(corps) && typeof corps === 'object' && (confirmation
-        ? Object.keys(corps).length === 1 && referenceFichier(corps.jeton)
-        : Object.keys(corps).length === 1 && clesNotificationsAdmises(corps.cles));
-      if (!admis) return repondreErreur(res, 400);
-      const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 8192);
-      if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
-      if (action === 'notifications/effacer/preparer') {
-        const { jeton, nombre } = donnees ?? {};
-        if (!referenceFichier(jeton) || !Number.isSafeInteger(nombre) || nombre !== corps.cles.length) {
-          return repondreErreur(res, 503);
-        }
-        return repondreJson(res, 200, { jeton, nombre }, cache);
-      }
-      if (!ETATS_NOTIFICATIONS.has(donnees?.etat)) return repondreErreur(res, 503);
-      return repondreJson(res, 200, { etat: donnees.etat }, cache);
-    } catch (err) {
-      return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
-    } finally {
-      ecritures--;
-    }
-  }
-
-  async function servirSuppressionImprimante(req, res, action, session) {
-    if (!commandesActives) return repondreErreur(res, 403);
-    if (installation || gestionCloud) return repondreErreur(res, 409);
-    if (typeof session !== 'string' || !/^[a-f0-9]{64}$/.test(session)) return repondreErreur(res, 401);
-    const preparation = action === PREPARER_SUPPRESSION_IMPRIMANTE;
-    ecritures++;
-    try {
-      const corps = await lireJson(req, 256);
-      if (!corps || Object.keys(corps).length !== (preparation ? 2 : 1) || (preparation
-        ? !referenceFichier(corps.reference) || !SOURCES_IMPRIMANTE.has(corps.source)
-        : !referenceFichier(corps.jeton))) return repondreErreur(res, 400);
-      const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 4096);
-      if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
-      if (preparation) {
-        const { jeton, fichier } = donnees;
-        if (!referenceFichier(jeton) || typeof fichier !== 'string' || !fichier || fichier.length > 512) {
-          return repondreErreur(res, 503);
-        }
-        return repondreJson(res, 200, { jeton, fichier }, cache);
-      }
-      if (!ETATS_GESTION.has(donnees.etat)) return repondreErreur(res, 503);
-      return repondreJson(res, 200, { etat: donnees.etat }, cache);
-    } catch (err) {
-      return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
-    } finally { ecritures--; }
-  }
-
-  async function servirRenommage(req, res, action, session) {
-    if (!commandesActives) return repondreErreur(res, 403);
-    if (installation) return repondreErreur(res, 409);
-    if (typeof session !== 'string' || !/^[a-f0-9]{64}$/.test(session)) return repondreErreur(res, 401);
-    const preparation = action === PREPARER_RENOMMAGE;
-    ecritures++;
-    try {
-      const corps = await lireJson(req, 1024);
-      if (!corps || Array.isArray(corps) || typeof corps !== 'object' || (preparation
-        ? Object.keys(corps).length !== 1 || typeof corps.nom !== 'string' || !corps.nom.trim() || corps.nom.length > 256
-        : Object.keys(corps).length !== 1 || !referenceFichier(corps.jeton))) {
-        return repondreErreur(res, 400);
-      }
-      const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 4096);
-      if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
-      if (preparation) {
-        const { jeton, ancien, nom } = donnees;
-        if (!referenceFichier(jeton) || ![ancien, nom].every(texte => typeof texte === 'string' && texte && texte.length <= 64)) {
-          return repondreErreur(res, 503);
-        }
-        return repondreJson(res, 200, { jeton, ancien, nom }, cache);
-      }
-      if (!ETATS_GESTION.has(donnees.etat)) return repondreErreur(res, 503);
-      return repondreJson(res, 200, { etat: donnees.etat }, cache);
-    } catch (err) {
-      return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
-    } finally { ecritures--; }
-  }
-
-  async function servirActionCamera(req, res, action, session) {
-    if (typeof session !== 'string' || !/^[a-f0-9]{64}$/.test(session)) return repondreErreur(res, 401);
-    if (installation && action !== 'camera/fermer') return repondreErreur(res, 409);
-    ecritures++;
-    try {
-      const corps = await lireJson(req, 256);
-      if (action === 'camera/echec') {
-        if (!corps || Object.keys(corps).length !== 2 || !referenceFichier(corps.lecteur) || !ECHECS_CAMERA.has(corps.raison)) {
-          return repondreErreur(res, 400);
-        }
-        diagnostic.noter('camera_' + corps.raison);
-        return repondreJson(res, 200, { etat: 'notee' }, cache);
-      }
-      const ouvrir = action === 'camera/ouvrir';
-      if (!corps || Object.keys(corps).length !== (ouvrir ? 2 : 1) || !referenceFichier(corps.lecteur) ||
-          (ouvrir && !referenceFichier(corps.imprimante))) return repondreErreur(res, 400);
-      if (ouvrir) cameraContactee = true;
-      const { statut, donnees } = await appeler(await connecter(), '/' + action, { ...corps, session }, 8192);
-      if (statut !== 200 || !ETATS_CAMERA.has(donnees?.etat)) return repondreErreur(res, 503);
-      const reponse = { etat: donnees.etat };
-      if (ouvrir && reponse.etat === 'ouverte') {
-        const { appid, channel, rtc_token, client_uid, printer_uid,
-          encryption_mode, encryption_key, encryption_kdf_salt, duree_s } = donnees.session;
-        reponse.session = { appid, channel, rtc_token, client_uid, printer_uid,
-          encryption_mode, encryption_key, encryption_kdf_salt, duree_s };
-      }
-      // Seules la raison d’échec et les étapes de démarrage, d’un jeu fixe d’identifiants, sortent du lecteur.
-      if (ouvrir && reponse.etat === 'indisponible') reponse.echec = projeterEchec(donnees.echec);
-      if (action === 'camera/diagnostic') reponse.diagnostic = projeterEtapesCamera(donnees.diagnostic);
-      return repondreJson(res, 200, reponse, cache);
-    } catch (err) {
-      return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
-    } finally { ecritures--; }
-  }
-
-  async function servirDiagnostic(req, res, action) {
-    const capture = action === CAPTURE_DIAGNOSTIC;
-    if (capture && installation) return repondreErreur(res, 409);
-    if (capture) ecritures++;
-    try {
-      const corps = capture ? await lireJson(req, 64) : undefined;
-      if (capture && (!corps || Array.isArray(corps) || typeof corps !== 'object' || Object.keys(corps).length)) {
-        return repondreErreur(res, 400);
-      }
-      const { statut, donnees } = await appeler(await connecter(), '/' + action, corps, 512 * 1024);
-      if (capture) {
-        if (statut === 409) return repondreErreur(res, 409);
-        if (statut !== 200 || donnees?.etat !== 'demarree') return repondreErreur(res, 503);
-        return repondreJson(res, 200, { etat: 'demarree' }, cache);
-      }
-      if (statut !== 200) return repondreErreur(res, 503);
-      return repondreJson(res, 200, projeterDiagnostic(donnees), cache);
-    } catch (err) {
-      return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
-    } finally {
-      if (capture) ecritures--;
-    }
-  }
-
-  async function servirMicrologiciel(res) {
-    try {
-      const { statut, donnees } = await appeler(await connecter(), '/' + MICROLOGICIEL, undefined, 64 * 1024);
-      if (statut !== 200) return repondreErreur(res, 503);
-      return repondreJson(res, 200, projeterMicrologiciel(donnees), cache);
-    } catch { return repondreErreur(res, 503); }
-  }
-
-  async function servirFileAttente(req, res, action, chemin, imprimante) {
-    const ecriture = action === MODIFIER_FILE_ATTENTE;
-    if (ecriture && !commandesActives) return repondreErreur(res, 403);
-    if (ecriture && installation) return repondreErreur(res, 409);
-    if (ecriture) ecritures++;
-    try {
-      const corps = ecriture ? await lireJson(req, 192) : undefined;
-      if (ecriture && (!corps || Object.keys(corps).length !== 3 || !ACTIONS_FILE_ATTENTE.has(corps.action)
-          || !referenceFichier(corps.imprimante) || !referenceFichier(corps.reference))) return repondreErreur(res, 400);
-      const { statut, donnees } = await appeler(await connecter(), chemin, corps);
-      if (statut !== 200) return repondreErreur(res, [400, 409].includes(statut) ? statut : 503);
-      const cible = corps?.imprimante ?? imprimante;
-      const entrees = donnees?.entrees;
-      if (donnees?.imprimante !== cible || !Array.isArray(entrees) || entrees.length > 30 ||
-          !entrees.every(e => referenceFichier(e?.reference) && typeof e.nom === 'string' && e.nom.length >= 1 && e.nom.length <= 512 &&
-            (e.a_verifier === undefined || e.a_verifier === true))) {
-        return repondreErreur(res, 503);
-      }
-      return repondreJson(res, 200, { imprimante: cible,
-        entrees: entrees.map(({ reference, nom, a_verifier }) => ({ reference, nom, ...(a_verifier && { a_verifier }) })),
-      }, cache);
-    } catch (e) {
-      return repondreErreur(res, [400, 413].includes(e.statut) ? e.statut : 503);
-    } finally { if (ecriture) ecritures--; }
-  }
-
-  async function servirCommande(req, res, action, sessionId) {
-    if (!commandesActives) {
-      if (action !== 'commandes/journal') return repondreErreur(res, 403);
-      const reponse = await appelerCommande('/pilotage/journal').catch(() => null);
-      const journal = Array.isArray(reponse?.journal) ? reponse.journal.filter(
-        ligne => ['ouvrir-camera', 'fermer-camera'].includes(ligne?.action)) : [];
-      return repondreJson(res, 200, { actives: false, journal }, cache);
-    }
-    if (installation) return repondreErreur(res, 409);
-    if (action === 'commandes/journal') {
-      const { journal } = await appelerCommande('/pilotage/journal');
-      return repondreJson(res, 200, { actives: true, journal }, cache);
-    }
-    ecritures++;
-    try {
-      if (PREPARATIONS.has(action)) {
-        const preparation = PREPARATIONS.get(action);
-        if (LANCEMENTS.has(preparation)) {
-          const corps = await lireJson(req, 128);
-          if (!corps || Object.keys(corps).length !== 1 || typeof corps.reference !== 'string'
-              || !/^[a-f0-9]{32}$/.test(corps.reference)) return repondreErreur(res, 400);
-          return repondreJson(res, 200, await commandes.preparer(preparation, sessionId, corps.reference), cache);
-        }
-        if (action === 'commandes/modifier-bobine/preparer') {
-          const corps = await lireJson(req, 128);
-          if (!choixBobineAdmis(corps)) return repondreErreur(res, 400);
-          return repondreJson(res, 200, await commandes.preparer('modifier-bobine', sessionId, corps), cache);
-        }
-        if (action === 'commandes/charger/preparer') {
-          const corps = await lireJson(req, 128);
-          if (!corps || Object.keys(corps).length !== 1 || !emplacementAdmis(corps.emplacement)) {
-            return repondreErreur(res, 400);
-          }
-          return repondreJson(res, 200, await commandes.preparer('charger', sessionId, corps.emplacement), cache);
-        }
-        if (ACTIONS_CONSIGNE.has(PREPARATIONS.get(action))) {
-          const consigne = PREPARATIONS.get(action);
-          const corps = await lireJson(req, 128);
-          if (!corps || Object.keys(corps).length !== 1 || !consigneAdmise(consigne, corps.reference)) {
-            return repondreErreur(res, 400);
-          }
-          return repondreJson(res, 200, await commandes.preparer(consigne, sessionId, corps.reference), cache);
-        }
-        if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
-          return repondreErreur(res, 400);
-        }
-        return repondreJson(res, 200, await commandes.preparer(PREPARATIONS.get(action), sessionId), cache);
-      }
-      const corps = await lireJson(req, 128);
-      if (!corps || Object.keys(corps).some(cle => cle !== 'jeton' && cle !== 'saisie')
-          || typeof corps.jeton !== 'string' || !/^[a-f0-9]{32}$/.test(corps.jeton)
-          || (Object.hasOwn(corps, 'saisie') && corps.saisie !== SAISIE_LANCEMENT)) {
-        return repondreErreur(res, 400);
-      }
-      return repondreJson(res, 200, { resultat: await commandes.executer(corps.jeton, sessionId, corps.saisie) }, cache);
-    } finally { ecritures--; }
-  }
-
   async function arreter() {
     ferme = true;
     clearTimeout(minuteurNotifications);
-    if (installation) await installation.catch(() => {});
+    if (operations.installation) await operations.installation.catch(() => {});
     const fermerCanal = await canalInstallation;
     canalInstallation = null;
     await fermerCanal?.();
-    await operationCompte?.fin.catch(() => {});
+    await operations.operationCompte?.fin.catch(() => {});
     await arreterLecteur();
   }
 
-  const api = {
+  const actions = creerRoutesCommandes({ operations, commandesActives, diagnostic, connecter, appelerCommande,
+    commandes, appeler });
+  const servirRequete = creerRouteur({ operations, actions, env, dossierDonnees, versionPortail,
+    commandesActives, servirCompte, dateCertificats, connecter, demanderInstallation, qualifierEtat, appeler,
+    relayerFichier, nomEnvoi, relayerEnvoi, transfertIndisponible });
+  return {
     demarrer() {
       if (canalInstallation || !coffreAtelier3d) return canalInstallation;
       ferme = false;
@@ -856,7 +496,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
       return canalInstallation;
     },
     suspendre: arreter,
-    diagnosticMigrationMqtt: () => refusMigration === DROITS_MATERIEL_HISTORIQUE ? refusMigration : null,
+    diagnosticMigrationMqtt: () => operations.refusMigration === DROITS_MATERIEL_HISTORIQUE ? operations.refusMigration : null,
     accepte: chemin => LECTURES.has(chemin) || ECRITURES.has(chemin),
     async servir(req, res, url, contexte) {
       const requete = { res, generation: generationCompte };
@@ -866,274 +506,6 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
       surFermetureReponse(res, retirer);
       return contexteRequete.run(requete, () => servirRequete(req, res, url, contexte));
     },
-    async servirRequete(req, res, url, contexte) {
-      res.setHeader('Cache-Control', cache['Cache-Control']);
-      const action = url.pathname.slice(PRE.length);
-      const methodes = action === 'certificats' ? ['GET', 'POST'] : [LECTURES.has(url.pathname) ? 'GET' : 'POST'];
-      if (!methodes.includes(req.method)) {
-        res.setHeader('Allow', methodes.join(', '));
-        return repondreErreur(res, 405);
-      }
-      let chemin = '/' + action;
-      if (action === 'historique') {
-        const page = url.searchParams.get('page');
-        const imprimante = url.searchParams.get('imprimante');
-        if (url.searchParams.size !== 2 || !/^(?:[1-9]\d{0,2}|1000)$/.test(page ?? '') ||
-            !/^[a-f0-9]{32}$/.test(imprimante ?? '')) return repondreErreur(res, 400);
-        chemin += '?' + new URLSearchParams({ page, imprimante });
-      } else if (action === NOTIFICATIONS) {
-        const page = url.searchParams.get('page');
-        const imprimante = url.searchParams.get('imprimante');
-        if (url.searchParams.size !== 2 || !/^(?:[1-9]\d?|1\d\d|2[0-4]\d|250)$/.test(page ?? '') ||
-            !/^[a-f0-9]{32}$/.test(imprimante ?? '')) return repondreErreur(res, 400);
-        chemin += '?' + new URLSearchParams({ page, imprimante });
-      } else if (action === 'tendances') {
-        const jours = url.searchParams.get('jours');
-        const imprimante = url.searchParams.get('imprimante');
-        if (url.searchParams.size !== 2 || !['7', '30'].includes(jours) ||
-            !/^[a-f0-9]{32}$/.test(imprimante ?? '')) return repondreErreur(res, 400);
-        chemin += '?' + new URLSearchParams({ jours, imprimante });
-      } else if (action === 'filaments' && url.search) {
-        const ref = url.searchParams.get('ref');
-        if (url.searchParams.size !== 1 || !/^(?:fab-)?[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
-        chemin += '?' + new URLSearchParams({ ref });
-      } else if ([FILE_ATTENTE, ENTRETIEN, MODIFIER_ENTRETIEN].includes(action)) {
-        const imprimante = url.searchParams.get('imprimante');
-        if (url.searchParams.size !== 1 || !referenceFichier(imprimante)) return repondreErreur(res, 400);
-        chemin += '?' + new URLSearchParams({ imprimante });
-      } else if (action === 'fichiers-cloud') {
-        const page = url.searchParams.get('page');
-        const dossier = url.searchParams.get('dossier');
-        if (url.searchParams.size !== 2 || !/^(?:[1-9]\d{0,2}|1000)$/.test(page ?? '') ||
-            !/^(?:racine|[a-f0-9]{32})$/.test(dossier ?? '')) return repondreErreur(res, 400);
-        chemin += '?' + new URLSearchParams({ page, dossier });
-      } else if (action === FICHIERS_IMPRIMANTE || action === APERCU_IMPRIMANTE) {
-        const source = url.searchParams.get('source');
-        const champ = action === FICHIERS_IMPRIMANTE ? 'dossier' : 'ref';
-        const ref = url.searchParams.get(champ);
-        const racine = champ === 'dossier' && ref === 'racine';
-        if (url.searchParams.size !== 2 || !SOURCES_IMPRIMANTE.has(source) || (!racine && !referenceFichier(ref))) {
-          return repondreErreur(res, 400);
-        }
-        chemin += '?' + new URLSearchParams({ source, [champ]: ref });
-      } else if ([ORIGINAUX, LIRE_ORIGINAL, DEPOSER_ORIGINAL, RETIRER_ORIGINAL].includes(action)) {
-        const ref = url.searchParams.get('ref');
-        const avecOriginal = action === LIRE_ORIGINAL || action === RETIRER_ORIGINAL;
-        const original = url.searchParams.get('original');
-        if (url.searchParams.size !== (avecOriginal ? 2 : 1) || !referenceFichier(ref) ||
-            (avecOriginal && !/^[a-f0-9]{64}$/.test(original ?? ''))) return repondreErreur(res, 400);
-        chemin += '?' + new URLSearchParams(avecOriginal ? { ref, original } : { ref });
-      } else if (APERCUS.has(action) || action === TELECHARGER || action === 'historique/detail') {
-        const ref = url.searchParams.get('ref');
-        if (url.searchParams.size !== 1 || !/^[a-f0-9]{32}$/.test(ref ?? '')) return repondreErreur(res, 400);
-        chemin += '?' + new URLSearchParams({ ref });
-      } else if (url.search) return repondreErreur(res, 400);
-      if (operationCompte) return repondreErreur(res, 409);
-      if (ACTIONS_COMPTE.has(action)) return servirCompte(req, res, action);
-      if (action === VISIONNEUSE_AGORA || action === SDK_AGORA) return servirCameraAgora(res, action);
-      if (ACTIONS_CAMERA.has(action)) return servirActionCamera(req, res, action, contexte?.sessionId);
-      if (action === DIAGNOSTIC || action === CAPTURE_DIAGNOSTIC) return servirDiagnostic(req, res, action);
-      if (action === MICROLOGICIEL) return servirMicrologiciel(res);
-      if (action === FILE_ATTENTE || action === MODIFIER_FILE_ATTENTE) {
-        return servirFileAttente(req, res, action, chemin, url.searchParams.get('imprimante'));
-      }
-      if (action === ENTRETIEN || action === MODIFIER_ENTRETIEN) {
-        const modification = action === MODIFIER_ENTRETIEN;
-        if (modification && installation) return repondreErreur(res, 409);
-        if (modification) ecritures++;
-        try {
-          const corps = modification ? await lireJson(req, 4096) : undefined;
-          if (modification && (!corps || Array.isArray(corps) || typeof corps !== 'object'))
-            return repondreErreur(res, 400);
-          const calendrier = contexte?.calendrierPortail?.();
-          if (!calendrier) return repondreErreur(res, 503);
-          chemin += '&' + new URLSearchParams(calendrier);
-          const { statut, donnees } = await appeler(await connecter(), chemin, corps, TAILLE_CARNET);
-          if (statut === 200) return repondreJson(res, 200, donnees, cache);
-          return repondreErreur(res, [400, 404, 409].includes(statut) ? statut : 503);
-        } catch (err) {
-          return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
-        } finally {
-          if (modification) ecritures--;
-        }
-      }
-      if (GESTION_FICHIERS.has(action)) return servirGestionFichiers(req, res, action, contexte?.sessionId);
-      if (ECRITURES_NOTIFICATIONS.has(action)) return servirNotifications(req, res, action, contexte?.sessionId);
-      if (action === PREPARER_SUPPRESSION_IMPRIMANTE || action === CONFIRMER_SUPPRESSION_IMPRIMANTE) {
-        return servirSuppressionImprimante(req, res, action, contexte?.sessionId);
-      }
-      if (action === PREPARER_RENOMMAGE || action === CONFIRMER_RENOMMAGE) {
-        return servirRenommage(req, res, action, contexte?.sessionId);
-      }
-      if (action === ORIGINAUX || action === RETIRER_ORIGINAL) {
-        const retrait = action === RETIRER_ORIGINAL;
-        if (retrait && !commandesActives) return repondreErreur(res, 403);
-        if (retrait && (operationArchive || installation)) return repondreErreur(res, 409);
-        if (retrait) {
-          operationArchive = true;
-          ecritures++;
-        }
-        try {
-          if (retrait) {
-            const corps = await lireJson(req, 64);
-            if (!corps || Array.isArray(corps) || typeof corps !== 'object' || Object.keys(corps).length)
-              return repondreErreur(res, 400);
-          }
-          const { statut, donnees } = await appeler(await connecter(), chemin, retrait ? {} : undefined);
-          if (statut === 200) return repondreJson(res, 200, donnees, cache);
-          return repondreErreur(res, [400, 403, 404, 409].includes(statut) ? statut : 503);
-        } catch (err) {
-          return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
-        } finally {
-          if (retrait) {
-            operationArchive = false;
-            ecritures--;
-          }
-        }
-      }
-      if (action === LIRE_ORIGINAL) {
-        if (operationArchive || installation) return transfertIndisponible(res, 409, true);
-        operationArchive = true;
-        try { return await relayerFichier(await connecter(), chemin, res, true); }
-        catch { if (!res.destroyed) return transfertIndisponible(res, 503, true); }
-        finally { operationArchive = false; }
-      }
-      if (action === ENVOYER || action === DEPOSER_ORIGINAL) {
-        const original = action === DEPOSER_ORIGINAL;
-        if (!commandesActives) return repondreErreur(res, 403);
-        const nom = nomEnvoi(req.headers['x-atelier-fichier'], original);
-        const longueur = req.headers['content-length'];
-        const taille = /^[1-9]\d{0,8}$/.test(longueur ?? '') ? Number(longueur) : 0;
-        if (taille > LIMITE_ENVOI) return repondreErreur(res, 413);
-        if (!taille || !nom || req.headers['content-type'] !== 'application/octet-stream'
-            || req.headers['content-encoding'] || req.headers['transfer-encoding']) return repondreErreur(res, 400);
-        if (installation || (original ? operationArchive : envoiCloud || gestionCloud)) return repondreErreur(res, 409);
-        if (original) {
-          contexte?.prolongerReception?.();
-          operationArchive = true;
-        } else envoiCloud = true;
-        ecritures++;
-        try { return await relayerEnvoi(await connecter(), req, res, nom, taille, chemin); }
-        catch { if (!res.destroyed) return repondreErreur(res, 503); }
-        finally {
-          if (original) operationArchive = false;
-          else envoiCloud = false;
-          ecritures--;
-        }
-      }
-      if (action === TELECHARGER) {
-        if (transfertCloud || gestionCloud || installation) return transfertIndisponible(res, 409);
-        transfertCloud = true;
-        try { return await relayerFichier(await connecter(), chemin, res); }
-        catch { if (!res.destroyed) return transfertIndisponible(res, 503); }
-        finally { transfertCloud = false; }
-      }
-      if (action === 'filaments' || action === 'filaments/modifier') {
-        const ecriture = action === 'filaments/modifier';
-        if (ecriture && installation) return repondreErreur(res, 409);
-        if (ecriture) ecritures++;
-        try {
-          const corps = ecriture ? await lireJson(req, 144 * 1024) : undefined;
-          const { statut, donnees } = await appeler(await connecter(), chemin, corps, 144 * 1024);
-          if (statut === 200) return repondreJson(res, 200, donnees, cache);
-          return repondreErreur(res, [400, 404, 413].includes(statut) ? statut : 503);
-        } catch (err) {
-          return repondreErreur(res, [400, 413].includes(err.statut) ? err.statut : 503);
-        } finally {
-          if (ecriture) ecritures--;
-        }
-      }
-      if (action.startsWith('commandes/')) {
-        try { return await servirCommande(req, res, action, contexte?.sessionId); }
-        catch (err) {
-          if ([400, 413].includes(err.statut)) return repondreErreur(res, err.statut);
-          if (err.code === 'journal_indisponible') {
-            return repondreJson(res, 503, { erreur: err.code }, cache);
-          }
-          if (['etat_ancien', 'etat_incompatible', 'tache_modifiee', 'confirmation_invalide',
-            'commande_en_cours', 'frequence_limitee', 'confirmations_limitees'].includes(err.code)) {
-            return repondreJson(res, 409, { erreur: err.code }, cache);
-          }
-          return repondreErreur(res, 503);
-        }
-      }
-      if (action === 'certificats') {
-        if (req.method === 'GET') {
-          const date = await dateCertificats();
-          return repondreJson(res, 200, { installee_le: date, en_cours: Boolean(installation),
-            ...(!date && refusMigration && { etat: 'a_reinstaller' }),
-            ...(!date && refusMigration === DROITS_MATERIEL_HISTORIQUE && { cause: refusMigration }),
-          }, cache);
-        }
-        if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
-          return repondreErreur(res, 400);
-        }
-        const { clientMonte, mqttMonte } = cheminsMateriel(dossierDonnees, env);
-        if (clientMonte || mqttMonte) {
-          return repondreErreur(res, 409, 'L’installation nécessite le volume géré de l’Atelier 3D.');
-        }
-        const enCours = demanderInstallation();
-        if (!enCours) return repondreErreur(res, 409);
-        try {
-          const installee_le = await enCours;
-          if (installee_le === null) return repondreErreur(res, 409, 'Le matériel a changé pendant le téléchargement.');
-          return repondreJson(res, 200, { installee_le }, cache);
-        } catch {
-          return repondreJson(res, 503, { erreur: 'Installation des certificats indisponible.' }, cache);
-        }
-      }
-      const ecriture = req.method === 'POST';
-      if (ecriture && installation) return repondreErreur(res, 409);
-      if (ecriture) ecritures++;
-      try {
-        const corps = action === 'imprimante' ? await lireJson(req, 8192) : undefined;
-        if (action === 'imprimante' && (typeof corps?.id !== 'string' || !/^[a-f0-9]{32}$/.test(corps.id))) {
-          return repondreErreur(res, 400);
-        }
-        const { statut, donnees } = await appeler(await (relance ?? connecter()), chemin,
-          action === 'imprimante' ? { id: corps.id } : undefined,
-          APERCUS.has(action) || action === APERCU_IMPRIMANTE ? 720 * 1024
-            : action === FICHIERS_IMPRIMANTE ? 1024 * 1024 : action === 'fichiers-cloud' ? 512 * 1024 : undefined);
-        if (action === APERCU_IMPRIMANTE) {
-          if (statut !== 200 || typeof donnees.image !== 'string') return repondreErreur(res, 404);
-          const image = Buffer.from(donnees.image, 'base64');
-          const png = donnees.format === 'png' && image.subarray(0, 8).toString('hex') === '89504e470d0a1a0a';
-          const jpeg = donnees.format === 'jpeg' && image.subarray(0, 2).toString('hex') === 'ffd8' &&
-            image.subarray(-2).toString('hex') === 'ffd9';
-          if (image.length < 33 || image.length > 512 * 1024 || (!png && !jpeg)) return repondreErreur(res, 404);
-          res.writeHead(200, { ...cache, 'Content-Type': png ? 'image/png' : 'image/jpeg', 'Content-Length': image.length,
-            'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
-          return res.end(image);
-        }
-        if (APERCUS.has(action)) {
-          if (statut !== 200 || typeof donnees.png !== 'string') return repondreErreur(res, 404);
-          const image = Buffer.from(donnees.png, 'base64');
-          if (image.length < 33 || image.length > 512 * 1024 ||
-              image.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') return repondreErreur(res, 404);
-          res.writeHead(200, { ...cache, 'Content-Type': 'image/png', 'Content-Length': image.length,
-            'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
-          return res.end(image);
-        }
-        if (ecriture) {
-          if (statut !== 200 && statut !== 422) throw new Error('Lecteur indisponible');
-          return repondreJson(res, statut, { ok: statut === 200 }, cache);
-        }
-        if (statut !== 200) throw new Error('Lecteur indisponible');
-        if (['historique', 'historique/detail', 'tendances', 'fichiers-cloud', FICHIERS_IMPRIMANTE, NOTIFICATIONS].includes(action)) {
-          return repondreJson(res, 200, donnees, cache);
-        }
-        return repondreJson(res, 200, {
-          ...qualifierEtat(donnees), version: versionPortail, commandes_actives: commandesActives,
-        }, cache);
-      } catch (err) {
-        if ([400, 413].includes(err.statut)) return repondreErreur(res, err.statut);
-        return repondreJson(res, 503, { etat: 'lecteur_indisponible' }, cache);
-      } finally {
-        if (ecriture) ecritures--;
-      }
-    },
     arreter,
   };
-  const { servirRequete, ...module } = api;
-  return module;
 }
