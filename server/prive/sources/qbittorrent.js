@@ -3,8 +3,8 @@ import { clientBrut, configurerSecret } from './http.js';
 import { textePublic } from '../../sources/commun.js';
 import { compteur, liste } from './mesures.js';
 
-// qBittorrent ≥ 5 nomme son cookie « QBT_SID_<port> » (avant : « SID ») : on garde le nom exact reçu.
-const COOKIES = /^((?:QBT_)?SID(?:_\d{1,5})?)=([A-Za-z0-9_~.%+=\/-]{1,256})(?:;|$)/;
+const COOKIE_SESSION = /^([\w!#$%&'*+.^`|~-]+)=([A-Za-z0-9_~.%+=\/-]{1,256})(?:;|$)/;
+const NOM_COOKIE_USUEL = /^(?:QBT_)?SID(?:_\d{1,5})?$/;
 
 // Un torrent en cours, réduit à ce que le widget affiche : nom (tronqué), avancement, débit, état simplifié.
 const ETATS = { error: 'erreur', missingFiles: 'erreur', pausedDL: 'pause', stoppedDL: 'pause', queuedDL: 'attente', stalledDL: 'attente', checkingDL: 'verification', checkingResumeData: 'verification', metaDL: 'metadonnees', forcedMetaDL: 'metadonnees' };
@@ -25,6 +25,7 @@ export function creerQbittorrent(adresse, env, appeler) {
   const avecCle = cle.valeur || env.QBITTORRENT_API_KEY_FILE;
   const utilisateur = configurerSecret(env, 'QBITTORRENT_USERNAME', 'qbittorrent-username');
   const passe = configurerSecret(env, 'QBITTORRENT_PASSWORD', 'qbittorrent-password');
+  const nomCookie = env.QBITTORRENT_COOKIE_NAME;
 
   async function connecter(client, signal) {
     const [username, password] = await Promise.all([
@@ -35,8 +36,12 @@ export function creerQbittorrent(adresse, env, appeler) {
       headers: { origin: client.origine, referer: client.origine + '/',
         'content-type': 'application/x-www-form-urlencoded' },
     });
-    const cookies = headers.getSetCookie?.() ?? [headers.get('set-cookie')];
-    const trouve = cookies.map((valeur) => valeur?.match(COOKIES)).find(Boolean);
+    const recus = headers.getSetCookie?.() ?? [headers.get('set-cookie')];
+    const cookies = recus.map((valeur) => valeur?.match(COOKIE_SESSION)).filter(Boolean);
+    // Sans nom configuré, privilégier les noms usuels si le proxy ajoute un cookie.
+    const trouve = nomCookie
+      ? cookies.find(([, nom]) => nom === nomCookie)
+      : cookies.find(([, nom]) => NOM_COOKIE_USUEL.test(nom)) ?? (cookies.length === 1 ? cookies[0] : null);
     const session = trouve?.[2];
     if ((!sansContenu && contenu.trim() !== 'Ok.') || !session) throw new Error('Identification qBittorrent refusée');
     expiration = Date.now() + 900_000;

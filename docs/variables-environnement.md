@@ -51,7 +51,7 @@ Les URL d’intégration se configurent côté serveur. Les paramètres du table
 | --- | --- |
 | Médias et téléchargements | `PLEX_URL` et `PLEX_TOKEN`, `KAVITA_URL` et `KAVITA_KEY`, `TAUTULLI_URL` et `TAUTULLI_API_KEY`, `GLUETUN_URL` et `GLUETUN_API_KEY`. Les clés et jetons de cette ligne ont une variante `_FILE`. |
 | Services Arr | `PROWLARR_URL`, `SONARR_URL`, `RADARR_URL`, `SEERR_URL`, `POSTERIZARR_URL`, avec `_API_KEY` et `_API_KEY_FILE` pour le préfixe correspondant. |
-| qBittorrent | `QBITTORRENT_URL`, `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD`, `QBITTORRENT_API_KEY` et leurs variantes `_FILE` pour les accès. |
+| qBittorrent | `QBITTORRENT_URL`, `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD`, `QBITTORRENT_API_KEY` et leurs variantes `_FILE` pour les accès. Avec l’authentification WebUI, `QBITTORRENT_COOKIE_NAME` permet d’exiger le nom exact du cookie de session, notamment si un proxy renvoie d’autres cookies. |
 | Dockhand | `DOCKHAND_URL`, `DOCKHAND_USERNAME`, `DOCKHAND_PASSWORD` pour le suivi des échéances et accès associés. |
 | Freebox et réseau | `FREEBOX_URL`, `FREEBOX_APP_ID`, `FREEBOX_APP_TOKEN` et `FREEBOX_PLAYER_ADRESSE`, `FREEBOX_PLAYER_CODE` si la télécommande réseau est utilisée. `NETGEAR_URL` et `NETGEAR_PORTS_URL` indiquent le commutateur et son export de ports. `NETGEAR_PORT_AMONT_FREEBOX`, `RESEAU_ALIAS`, `RESEAU_FILAIRES_VIA_NETGEAR` et `RESEAU_PORTS_AGREGATION_NAS` sont des aides de câblage facultatives. |
 | Imprimante | `IMPRIMANTE_URL` pour IPP et `HP_DESKJET_URL` pour le complément HP LEDM de la même imprimante. |

@@ -5,6 +5,7 @@ import { SERVICES_SUIVIS } from '../../supervision/services-types.js';
 import { adresseNative, lireJsonNatif } from './natif-http.js';
 import { lireSecret } from '../../medias/secret.js';
 import { configurerSecret } from './http.js';
+import { creerTransportPrive } from './destinations.js';
 
 const DELAI = 3500;
 
@@ -33,9 +34,13 @@ function sonderTcp(url, connecter) {
 
 async function sonderHttp(url, appeler, catalogue) {
   const controle = new AbortController();
+  const options = { redirect: 'manual', signal: reunirSignaux([controle.signal, AbortSignal.timeout(DELAI)]) };
   try {
-    const reponse = await appeler(url, { method: 'HEAD', redirect: 'manual',
-      signal: reunirSignaux([controle.signal, AbortSignal.timeout(DELAI)]) });
+    let reponse = await appeler(url, { ...options, method: 'HEAD' });
+    if (!reponse.redirected && [405, 501].includes(reponse.status)) {
+      reponse = await appeler(url, { ...options, method: 'GET' });
+      void reponse.body?.cancel().catch(() => {});
+    }
     // La sonde de présence du catalogue accepte une redirection locale de connexion sans lire sa cible.
     if (!reponse.redirected && (reponse.ok || catalogue && reponse.status >= 300 && reponse.status < 400)) return 'ok';
     return [401, 403].includes(reponse.status) ? 'refuse' : 'injoignable';
@@ -57,7 +62,7 @@ function sondeTunnel(env, appeler) {
   }];
 }
 
-export function creerSondesServices({ env, appeler = fetch, connecter = connect }) {
+export function creerSondesServices({ env, appeler, connecter = connect, resoudre, https }) {
   const brut = env.SUPERVISION_SERVICES;
   let choix = Object.keys(SERVICES_SUIVIS);
   if (brut !== undefined) {
@@ -105,7 +110,9 @@ export function creerSondesServices({ env, appeler = fetch, connecter = connect 
         }
         const mesurer = sonder ?? (mode === 'tcp'
           ? async () => await sonderTcp(url, connecter) ? 'ok' : 'injoignable'
-          : () => sonderHttp(url, appeler, mode === 'catalogue'));
+          : () => sonderHttp(url, appeler ?? creerTransportPrive(url, {
+            resoudre, https, delai: DELAI, redirectionsLues: true,
+          }), mode === 'catalogue'));
         const sonderEtat = async () => {
           try { return await mesurer(); }
           catch (e) { return [401, 403].includes(e?.statutHttp) ? 'refuse' : 'injoignable'; }
