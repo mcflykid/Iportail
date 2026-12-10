@@ -54,7 +54,7 @@ test('Horloge et Météo sont consultables depuis leurs modules publics', { skip
         const {ouvrirApp} = await import('/app/modules/horloge/horloge.js');
         window.horloge = ouvrirApp({autorise:()=>true});
       })()`);
-      for (let i = 0; i < 100 && !(await evaluer('document.querySelector("[data-app-horloge]") && document.querySelector("link[data-horloge-style]")?.sheet')); i++) await pause(30);
+      for (let i = 0; i < 100 && !(await evaluer('document.querySelector("[data-app-horloge]") && Array.from(document.styleSheets).find(f => f.href?.includes("/horloge/horloge.css"))')); i++) await pause(30);
       const clock = await evaluer(`(() => {
         const d=document.querySelector('[data-app-horloge]'), t=[...d.querySelectorAll('time')], r=d.getBoundingClientRect(), c=d.querySelector('.app-source-contenu');
         return {open:d.open, title:d.getAttribute('aria-label'), count:t.length, values:t.map(x=>x.textContent), dates:d.querySelectorAll('small').length,

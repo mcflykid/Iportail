@@ -1,8 +1,8 @@
 // Widget « Santé des disques » (#753), variante « smart » du widget Disques. Il résume : l'état le plus grave d'abord,
 // puis, en format moyen, une ligne par disque. Le détail (raisons, attributs) reste dans l'app Serveur, rubrique Santé.
 // Rendu par nœuds texte uniquement ; la réponse de /admin/api/prive/smart est relue par lireSmart.
-import { el } from '/app/socle.js';
-import { ETAT_SMART, lireSmart, phraseSmart, resume } from './smart-modele.js';
+import { el, iconeMono, vivant } from '/app/socle.js';
+import { ETAT_SMART, lireSmart, phraseSmart, resume } from '../smart-modele.js';
 
 const TONS = { ok: 'ok', attention: 'attention', critique: 'erreur', inconnu: 'inconnu', veille: 'inconnu' };
 const COURT = { ok: 'Bon état', attention: 'À surveiller', critique: 'Panne probable', inconnu: 'Illisible', veille: 'En veille' };
@@ -10,14 +10,7 @@ export const APERCU_SANTE_DISQUES = Object.freeze({ disponible: true, releve: 0,
   { nom: 'sda', etat: 'ok', temperature: 34, modele: 'Disque 1' }, { nom: 'sdb', etat: 'ok', temperature: 36, modele: 'Disque 2' },
   { nom: 'nvme0', etat: 'ok', temperature: 41, modele: 'SSD NVMe' }] });
 
-function feuille() {
-  if (document.querySelector('link[href="/app/modules/serveur/widget-sante-disques.css"]')) return;
-  document.head.append(el('link', { rel: 'stylesheet', href: '/app/modules/serveur/widget-sante-disques.css' }));
-}
-
-// noeud : carte du widget (en-tête déjà posé) ; petit : format 2 × 2.
 export function dessinerSanteDisques(noeud, reponse, { petit = false } = {}) {
-  feuille();
   const s = lireSmart(reponse);
   const n = resume(s);
   const ton = s.disponible && n.total ? TONS[n.pire] : 'inconnu';
@@ -43,4 +36,13 @@ export function dessinerSanteDisques(noeud, reponse, { petit = false } = {}) {
   const reste = s.disques.length - lignes.length;
   corps.replaceChildren(...[etat, el('ul', { classe: 'sante-disques-liste' }, lignes),
     reste > 0 ? el('small', { classe: 'sante-disques-aide', texte: '+ ' + reste + ' dans l’app Serveur' }) : null].filter(Boolean));
+}
+
+export function monter(noeud, w, it) {
+  const petit = it.w === 2;
+  noeud.classList.add('sante-disques');
+  if (petit) noeud.classList.add('petit');
+  noeud.append(el('header', {}, el('h3', {}, iconeMono('disques'), el('span', { texte: w.label }))));
+  if (it.apercu) dessinerSanteDisques(noeud, APERCU_SANTE_DISQUES, { petit });
+  else vivant(noeud, '/admin/api/prive/smart', (d) => dessinerSanteDisques(noeud, d, { petit }));
 }

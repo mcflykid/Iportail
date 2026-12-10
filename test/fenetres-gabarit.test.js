@@ -1,3 +1,4 @@
+import { styleFenetre } from './sources-reglages.mjs';
 // Gabarit commun des fenêtres : un seul seuil de navigation compacte (760 px utiles),
 // partagé entre CSS et JavaScript, et un seul trait d’accueil pour les apps du socle.
 import assert from 'node:assert/strict';
@@ -23,7 +24,7 @@ test('les fenêtres du socle basculent en un volet au même seuil', () => {
     ['web/public/app-source.css', /@container app-source \((max|min)-width: ?(\d+)px\)/g],
   ];
   for (const [fichier, motif] of attendus) {
-    const trouves = [...sansCommentaires(lire(fichier)).matchAll(motif)];
+    const trouves = [...sansCommentaires(fichier === 'web/admin/fenetre-reglages.css' ? styleFenetre() : lire(fichier)).matchAll(motif)];
     assert.ok(trouves.length, `${fichier} : aucun seuil de fenêtre`);
     for (const [requete, borne, valeur] of trouves) {
       assert.equal(Number(valeur), borne === 'max' ? 760 : 761, `${fichier} : ${requete}`);
@@ -46,7 +47,7 @@ test('les apps du socle gardent le trait d’accueil commun, toujours visible', 
 
 test('les en-têtes laissent la place de la capsule partout où elle est visible', () => {
   const style = sansCommentaires(lire('web/public/style.css'));
-  const reglages = sansCommentaires(lire('web/admin/fenetre-reglages.css'));
+  const reglages = sansCommentaires(styleFenetre());
   // Fenêtre agrandie sans survol : la capsule reste visible, la barre d’app lui garde sa place.
   // La réserve est une variable : les autres barres la prennent en marge intérieure, la barre d’app commune décale son début.
   assert.match(style, /@media \(hover: none\) \{[^@]*\.fenetre-portail\.fenetre-plein-ecran:not\(\.app-plein-ecran\) \.barre-fenetre \{ --reserve-capsule: max\(62px, 5%\); \}\s*\.fenetre-portail\.fenetre-plein-ecran:not\(\.app-plein-ecran\) \.barre-fenetre:not\(\.barre-app\) \{ padding-inline-start: var\(--reserve-capsule\); \}/);
@@ -68,7 +69,7 @@ test('les titres du socle ont une échelle compacte distincte du texte et des me
   const jetons = sansCommentaires(lire('web/public/jetons.css'));
   const style = sansCommentaires(lire('web/public/style.css'));
   const barre = sansCommentaires(lire('web/public/apps-apparence.css'));
-  const reglages = sansCommentaires(lire('web/admin/fenetre-reglages.css'));
+  const reglages = sansCommentaires(styleFenetre());
   assert.match(jetons, /--echelle-titres:\s*\.92/);
   assert.match(jetons, /--texte-grand-titre:\s*2rem/);
   assert.match(jetons, /--texte-titre:\s*1\.25rem/);

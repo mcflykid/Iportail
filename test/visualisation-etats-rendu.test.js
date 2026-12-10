@@ -82,6 +82,8 @@ test('famille 3 : chaque état en forme + mot, un seul résumé quand tout va bi
       await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
       await evaluer(`(async () => {
         const { fabriquerWidget } = await import('/app/widgets.js');
+        const registre = performance.getEntriesByType('resource').find((e) => new URL(e.name).pathname === '/app/modules-apps.js');
+        (await import(registre.name)).definirModules(['synology']);
         const grille = document.querySelector('#grille');
         for (const [id, w, l, h] of ${JSON.stringify(WIDGETS)}) {
           const n = fabriquerWidget({ ...w }, { w: l, h, rafraichir: false });

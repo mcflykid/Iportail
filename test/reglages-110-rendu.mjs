@@ -9,23 +9,11 @@ import { Readable, Writable } from 'node:stream';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
 import { avecChromium } from './chromium-94.mjs';
-import { trouverChromium } from '../outils/banc/chromium.mjs';
-import { navigateurExige } from '../outils/navigateur.mjs';
+import { exigerNavigateur } from '../outils/navigateur.mjs';
 
-// Recette manuelle, hors de `npm test`. Elle ne passe jamais pour réussie : sans Chromium désigné par CHROMIUM_BIN,
-// elle échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77, rien n’est vérifié).
 // Toute erreur, y compris asynchrone, donne une sortie non nulle.
 process.on('unhandledRejection', (e) => { console.error(e); process.exitCode = 1; });
-const executable = process.env.CHROMIUM_BIN ? await trouverChromium() : null;
-if (!executable) {
-  if (process.env.RECETTE_SANS_NAVIGATEUR === '1' && !navigateurExige()) {
-    console.log('IGNORÉE · Réglages 110 : RECETTE_SANS_NAVIGATEUR=1, rien n’a été vérifié.');
-    process.exit(77);
-  }
-  console.error('ÉCHEC · Réglages 110 : navigateur introuvable. Définir CHROMIUM_BIN vers un Chromium local '
-    + '(ou RECETTE_SANS_NAVIGATEUR=1 pour sauter explicitement la recette).');
-  process.exit(1);
-}
+const { chromium: executable } = await exigerNavigateur('Réglages 110', { chromium: true });
 const dossier = await mkdtemp(join(tmpdir(), 'nexus-110-rendu-'));
 const origine = 'http://localhost:8081';
 const disposition = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url)));

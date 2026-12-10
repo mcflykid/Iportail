@@ -35,12 +35,14 @@ test('la réfraction du panneau Verre se compose avec le filtre du fond', { skip
       const diagnostic = await evaluer(`(() => {
         const chemin = '/admin/app/fenetre-reglages.css';
         const lien = document.querySelector('link[href="' + chemin + '"]');
+        const apparence = Array.from(lien?.sheet?.cssRules ?? [])
+          .find(regle => regle.href?.endsWith('reglages-apparence.css'))?.styleSheet;
         const panneau = document.querySelector('.ios-verre-apercu');
         return {
           navigateur: navigator.userAgent,
           feuilleReglages: {
             chargee: Boolean(lien?.sheet),
-            contientRefraction: Array.from(lien?.sheet?.cssRules ?? [])
+            contientRefraction: Array.from(apparence?.cssRules ?? [])
               .some((regle) => regle.cssText.includes('--refraction-apercu')),
             statutHttp: performance.getEntriesByName(location.origin + chemin).at(-1)?.responseStatus,
           },

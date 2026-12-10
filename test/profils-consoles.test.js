@@ -5,7 +5,8 @@ import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { creerPlayStationNative } from '../server/prive/sources/playstation-native.js';
 import { creerXboxNatif } from '../server/prive/sources/xbox-native.js';
 import { creerGroupeMinuteurs } from '../web/public/dom.js';
-import { carteAppareilMultimedia } from '../web/public/widgets-appareils.js';
+import './porte-socle-node.mjs';
+const { monter } = await import('../modules/playstation/portail/widgets/playstation.js');
 
 const PSN = { PSN_CLIENT_ID: 'client-fictif', PSN_CLIENT_SECRET: 'secret-fictif', PSN_REFRESH_TOKEN: 'renouvellement-fictif' };
 const XBOX = { XBOX_CLIENT_ID: 'application-fictive', XBOX_REFRESH_TOKEN: 'renouvellement-fictif' };
@@ -60,7 +61,7 @@ test('le widget PlayStation conserve le statut projeté par les deux lecteurs', 
     attributs = {};
     dataset = {};
     enfants = [];
-    classList = { remove() {} };
+    classList = { add() {}, remove() {} };
     setAttribute(nom, valeur) { this.attributs[nom] = valeur; }
     append(...enfants) { this.enfants.push(...enfants); }
     replaceChildren(...enfants) { this.enfants = enfants; }
@@ -104,8 +105,8 @@ test('le widget PlayStation conserve le statut projeté par les deux lecteurs', 
         minuteurs.arreter();
         viderSourcesPrivees();
         const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(carte));
-        const widget = minuteurs.construire(() => carteAppareilMultimedia('PlayStation', 'playstation',
-          { w: 4, h: 2 }, null, '/admin/api/prive/service/playstation'));
+        const widget = new Noeud('article');
+        minuteurs.construire(() => monter(widget, { label: 'PlayStation' }, { w: 4, h: 2 }));
         await new Promise((ok) => setTimeout(ok, 10));
         fetch.mock.restore();
         const noeuds = widget.lister();

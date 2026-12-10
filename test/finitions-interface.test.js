@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { cielHoraire, faitJour } from '../web/public/meteo-heures.js';
+import { cielHoraire, faitJour } from '../modules/meteo/portail/meteo-heures.js';
 import { chargerInterface } from './charger-interface.mjs';
 
 const { joursAgenda } = await chargerInterface('calendrier', 'calendrier.js');

@@ -11,6 +11,7 @@
   ],
   "widgets": [
     "Énergie",
+    { "id": "prive-activite", "nom": "Activité" },
     "Lumières"
   ],
   "sousTitre": "Éclairage, caméras et consommation",

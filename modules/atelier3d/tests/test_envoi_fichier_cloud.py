@@ -98,8 +98,8 @@ class RouteDepot(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as dossier, \
                 patch.dict("os.environ", {"ATELIER3D_DONNEES": dossier, "ATELIER3D_COMMANDES": "1"}), \
                 patch("lecteur.Suivi", return_value=suivi), \
-                patch("lecteur.lire_stockage", return_value={"code": 1, "data": {"available_bytes": 100}}), \
-                patch("lecteur.modifier_stockage", side_effect=ecrire) as modifier, \
+                patch("suivi_fichiers.lire_stockage", return_value={"code": 1, "data": {"available_bytes": 100}}), \
+                patch("suivi_fichiers.modifier_stockage", side_effect=ecrire) as modifier, \
                 patch("envoi_fichier_cloud.aiohttp.ClientSession.put") as transfert:
             (Path(dossier) / "private").mkdir(mode=0o700)
             async with TestClient(TestServer(await application())) as client:
@@ -127,7 +127,7 @@ class RouteDepot(unittest.IsolatedAsyncioTestCase):
 
         with tempfile.TemporaryDirectory() as dossier, \
                 patch.dict("os.environ", {"ATELIER3D_DONNEES": dossier, "ATELIER3D_COMMANDES": "1"}), \
-                patch("lecteur.Suivi", return_value=suivi), patch("lecteur.deposer", side_effect=valider) as depot:
+                patch("lecteur.Suivi", return_value=suivi), patch("suivi_fichiers.deposer", side_effect=valider) as depot:
             (Path(dossier) / "private").mkdir(mode=0o700)
             async with TestClient(TestServer(await application())) as client:
                 chemin = "/fichiers-cloud/envoi"
@@ -156,8 +156,8 @@ class RouteDepot(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as dossier, \
                 patch.dict("os.environ", {"ATELIER3D_DONNEES": dossier, "ATELIER3D_COMMANDES": "1"}), \
                 patch("lecteur.Suivi", return_value=suivi), \
-                patch("lecteur.modifier_stockage") as modifier, \
-                patch("lecteur.deposer", return_value={"etat": "indexe", "reservation_liberee": True}) as depot:
+                patch("suivi_fichiers.modifier_stockage") as modifier, \
+                patch("suivi_fichiers.deposer", return_value={"etat": "indexe", "reservation_liberee": True}) as depot:
             (Path(dossier) / "private").mkdir(mode=0o700)
             async with TestClient(TestServer(await application())) as client:
                 lecture, ecriture = await asyncio.open_connection(client.host, client.port)

@@ -11,6 +11,7 @@ Ces règles valent pour tout agent, quel que soit l’outil.
 - **Deux canaux.** Chaque fusion sur `main` publie l’image de développement `ghcr.io/mcflykid/iportail:dev` (et `dev-<SHA court>`), suivie par l’instance de recette. Une release `vX.Y.Z` publie `iportail:X.Y.Z` et `latest` ; elle se décide après la recette de l’image de développement. Voir [canaux et images](docs/canaux-docker.md).
 - **Compte rendu honnête.** Distinguer données fictives, intégration sur `main`, image déployée et recette réelle. Signaler ce qui a échoué ou n’a pas été vérifié.
 - Le [guide de travail](docs/travail-et-reprise.md) détaille les rôles, les tests, la relecture et la préparation d’une version.
+- Consulter [la reprise des lots](docs/reprise.md) pour les branches en cours et la prochaine action.
 
 ## Les règles en bref
 

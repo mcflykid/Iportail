@@ -32,7 +32,6 @@ const SOCLE_NOMME_UNE_APP = {
   'server/chemins-donnees.js': 8,
   'server/prive/boutique.js': 3,
   'server/prive/catalogue-apps.js': 1,
-  'server/prive/fichiers.js': 1,
   'server/prive/sources/appletv-metadonnees.js': 1,
   'server/prive/sources/playstation-psnawp.js': 1,
   'server/supervision/echeances.js': 6,
@@ -41,10 +40,10 @@ const SOCLE_NOMME_UNE_APP = {
   'web/public/accueil-modele.js': 1,
   'web/public/affichage.js': 7,
   'web/public/ecran-verrouille.js': 3,
-  'web/public/main.js': 13,
+  'web/public/main.js': 12,
   'web/public/modules-apps.js': 2,
   'web/public/telecommande.js': 2,
-  'web/public/widgets.js': 5,
+  'web/public/widgets.js': 1,
 };
 // Une app importe un fichier qui n’est ni le socle ni elle-même (paquet npm, fichier hors du dépôt, outil de test hors tests/).
 const IMPORT_HORS_SOCLE = {};
@@ -56,8 +55,7 @@ const IMPORT_SOCLE_DIRECT = {
   'modules/actualites/portail/actualites-gestion.js': 1,
   'modules/actualites/serveur/coffre.js': 3,
   'modules/actualites/serveur/stockage.js': 1,
-  'modules/airvpn/sources.mjs': 2,
-  'modules/appletv/portail/appletv.js': 1,
+  'modules/airvpn/sources.mjs': 1,
   'modules/appstore/portail/appstore.js': 2,
   'modules/atelier3d/materiel-client.mjs': 2,
   'modules/atelier3d/module.mjs': 3,
@@ -65,8 +63,7 @@ const IMPORT_SOCLE_DIRECT = {
   'modules/fichiers/serveur/partages.js': 2,
   'modules/maison/portail/maison-energie.js': 2,
   'modules/maison/portail/maison-tuiles.js': 2,
-  'modules/maison/portail/maison.js': 7,
-  'modules/meteo/portail/meteo.js': 1,
+  'modules/maison/portail/maison.js': 5,
   'modules/musique/plex.mjs': 3,
   'modules/serveur/portail/serveur-capteurs.js': 1,
 };
@@ -79,7 +76,6 @@ const IMPORT_AUTRE_APP = {
 const ACCES_SYSTEME = {
   'modules/actualites/serveur/reseau.js': 4,
   'modules/actualites/serveur/stockage.js': 1,
-  'modules/airvpn/sources.mjs': 1,
   'modules/atelier3d/camera-agora.mjs': 1,
   'modules/atelier3d/installation-locale.mjs': 3,
   'modules/atelier3d/materiel-client.mjs': 3,
@@ -89,7 +85,6 @@ const ACCES_SYSTEME = {
   'modules/fichiers/serveur/partages.js': 2,
   'modules/musique/portail/commun.js': 1,
   'modules/musique/portail/lecteur.js': 1,
-  'modules/synology/module.mjs': 1,
 };
 // Rendu HTML brut : innerHTML ou insertAdjacentHTML.
 const RENDU_HTML = {};
@@ -101,7 +96,7 @@ const STYLE_EN_DUR = {
   'modules/airvpn/portail/airvpn.css (rayons)': 2,
   'modules/appstore/portail/appstore.css (couleurs)': 19,
   'modules/appstore/portail/appstore.css (ombres)': 5,
-  'modules/appstore/portail/appstore.css (rayons)': 5,
+  'modules/appstore/portail/appstore.css (rayons)': 4,
   'modules/appstore/portail/appstore.css (règles .ios-*)': 20,
   'modules/atelier3d/portail/atelier3d.css (couleurs)': 11,
   'modules/atelier3d/portail/atelier3d.css (ombres)': 1,
@@ -115,15 +110,11 @@ const STYLE_EN_DUR = {
   'modules/fichiers/portail/fichiers.css (rayons)': 39,
   'modules/freebox/portail/freebox.css (couleurs)': 20,
   'modules/freebox/portail/freebox.css (ombres)': 3,
-  'modules/freebox/portail/freebox.css (rayons)': 29,
-  'modules/horloge/portail/horloge.css (couleurs)': 12,
+  'modules/freebox/portail/freebox.css (rayons)': 23,
+  'modules/horloge/portail/horloge.css (couleurs)': 11,
   'modules/horloge/portail/horloge.css (ombres)': 2,
   'modules/musique/portail/musique.css (couleurs)': 8,
   'modules/musique/portail/musique.css (rayons)': 3,
-  'modules/musique/portail/widget-albums.css (couleurs)': 9,
-  'modules/musique/portail/widget-albums.css (ombres)': 1,
-  'modules/musique/portail/widget-albums.css (rayons)': 2,
-  'modules/notifications/portail/notifications.css (rayons)': 7,
   'modules/playstation/portail/playstation.css (couleurs)': 18,
   'modules/playstation/portail/playstation.css (rayons)': 2,
   'modules/serveur/portail/serveur.css (couleurs)': 4,

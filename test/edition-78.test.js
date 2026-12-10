@@ -1,3 +1,4 @@
+import { sourceFenetre } from './sources-reglages.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -18,7 +19,7 @@ test('Spotlight respecte les sources activées', () => {
 });
 
 test('un contrôle désactivé dans Réglages porte une raison documentée', () => {
-  const source = readFileSync(new URL('../web/admin/fenetre-reglages.js', import.meta.url), 'utf8');
+  const source = sourceFenetre();
   const documentation = readFileSync(new URL('../docs/reglages.md', import.meta.url), 'utf8');
   for (const ligne of source.split('\n').filter((l) => /(?:\.disabled\s*=|\b(?:disabled|desactive):)/.test(l))) {
     if (/\.disabled\s*=\s*false\s*;/.test(ligne)) continue;

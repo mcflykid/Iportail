@@ -50,7 +50,7 @@ class LancementCloud(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(plan["fichier"], FICHIER[-1])
         ordre = {"action": "reimprimer", "imprimante": choix, "reference": ref, "preuve": plan["preuve"],
                  "expireA": round(time.time() * 1000) + 59_000}
-        with patch("lecteur.transmettre_lancement", new_callable=AsyncMock, return_value="incertaine") as envoyer:
+        with patch("suivi_lancements.transmettre_lancement", new_callable=AsyncMock, return_value="incertaine") as envoyer:
             fiche["gcode_id"] = 18
             self.assertEqual(await suivi.lancer_cloud(ordre), "rejetee")
             envoyer.assert_not_awaited()
@@ -137,8 +137,8 @@ class LancementCloud(unittest.IsolatedAsyncioTestCase):
             "code": 1, "data": GCODE if endpoint == API_ENDPOINT.project_gcode_info_fdm else [CIBLE],
         })
         details = AsyncMock(return_value={"code": 1, "data": DETAIL})
-        with (patch("lecteur.lire_stockage", source), patch("lecteur.lire_details", details),
-              patch("lecteur.transmettre_lancement", new_callable=AsyncMock, return_value="incertaine") as envoyer):
+        with (patch("suivi_lancements.lire_stockage", source), patch("suivi_lancements.lire_details", details),
+              patch("suivi_lancements.transmettre_lancement", new_callable=AsyncMock, return_value="incertaine") as envoyer):
             fiche = await suivi.preparer_lancement_cloud("b" * 32)
             self.assertEqual(fiche["fichier"], FICHIER[-1])
             self.assertEqual(fiche["alertes"], [])

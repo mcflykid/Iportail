@@ -1,5 +1,6 @@
 // Génère une recette Safari autonome. Aucun serveur, paquet ou appareil réel n'est nécessaire.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { styleFenetre } from './sources-reglages.mjs';
 import { posix } from 'node:path';
 import { Buffer } from 'node:buffer';
 
@@ -25,8 +26,9 @@ async function inclure(chemin) {
 await Promise.all(['/app/modules/maison/maison.js', '/app/connexion.js', '/admin/app/editeur.js'].map(inclure));
 const [page, disposition, ...css] = await Promise.all([
   'web/public/index.html', 'data/disposition.defaut.json',
-  'web/public/jetons.css', 'web/public/style.css', 'web/public/maison.css', 'web/admin/fenetre-reglages.css',
+  'web/public/jetons.css', 'web/public/style.css', 'web/public/maison.css',
 ].map(lire));
+css.push(styleFenetre());
 const moduleEssai = `
 import { ouvrirMaison } from 'nexus:/app/modules/maison/maison.js';
 import { setCsrf } from 'nexus:/app/connexion.js';

@@ -12,7 +12,7 @@
   "widgets": [
     "Serveur (mesures)",
     "Disques",
-    "Santé des disques"
+    { "id": "sante-disques", "nom": "Santé des disques" }
   ],
   "sousTitre": "Machines, stockage et services",
   "donnees": [

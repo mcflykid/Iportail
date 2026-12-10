@@ -13,18 +13,9 @@ const MARGE = 40;
 
 // Taille actuelle en lignes ; la marge s'ajoute à la comparaison. Ne jamais relever une valeur : découper le fichier.
 const EXCEPTIONS = {
-  'web/public/style.css': 5759,
-  'web/admin/editeur.js': 2879,
-  'modules/atelier3d/serveur/lecteur.py': 2719,
-  'web/public/widgets.js': 2392,
-  'modules/atelier3d/portail/atelier3d.js': 2068,
-  'web/admin/fenetre-reglages.js': 1442,
-  'modules/atelier3d/tests/reglages-rendu.mjs': 1666,
-  'modules/atelier3d/portail/atelier3d.css': 1258,
-  'modules/atelier3d/tests/module.test.js': 1391,
-  'web/admin/fenetre-reglages.css': 1232,
-  'modules/fichiers/portail/fichiers.js': 1129,
-  'modules/atelier3d/module.mjs': 1133,
+  'web/public/style.css': 5008,
+  'web/public/widgets.js': 2080,
+  'modules/fichiers/portail/fichiers.js': 1115,
 };
 
 // Code tiers, généré ou de démonstration : hors du garde-fou.

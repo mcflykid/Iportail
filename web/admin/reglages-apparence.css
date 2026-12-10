@@ -1,0 +1,288 @@
+/* Réglages Iportail : navigation compacte, panneaux à forte lisibilité, aperçus du portail. */
+/* Couleurs : alias des rôles de web/public/jetons.css, qui basculent seuls en sombre. */
+:is(.ios-fenetre, .actualites-reglages) {
+  --reg-fond: var(--fond-app); --reg-navigation: var(--fond-navigation); --reg-carte: var(--surface);
+  --reg-encre: var(--texte-principal); --reg-secondaire: var(--texte-secondaire); --reg-accent: var(--accent); --reg-actif: var(--selection);
+}
+.ios-fenetre, body.sombre .ios-fenetre { background: var(--reg-fond); color: var(--reg-encre); }
+.ios-fenetre .ios-liste-col, body.sombre .ios-fenetre .ios-liste-col { background: var(--reg-navigation); color: var(--reg-encre); border-color: color-mix(in srgb, var(--reg-secondaire), transparent 73%); }
+.ios-navigation-haut { position: sticky; top: 0; z-index: 2; padding: 8px 0 3px; background: var(--reg-navigation); }
+.ios-liste-col .ios-statut { font-size: calc(20px * var(--echelle-texte, 1)); letter-spacing: -.03em; padding: 8px 6px 10px; }
+:is(.ios-fenetre, .actualites-reglages) :is(.ios-liste,.ios-ligne,.ios-bloc),
+body.sombre :is(.ios-fenetre, .actualites-reglages) :is(.ios-liste,.ios-ligne,.ios-bloc) { background: var(--reg-carte); color: var(--reg-encre); }
+body .ios-fenetre .ios-liste-col .ios-liste { background: transparent; border-radius: 0; overflow: visible; }
+body .ios-fenetre .ios-liste-col .ios-ligne { min-height: 42px; background: transparent; border-radius: 12px; }
+.ios-fenetre .ios-liste-col .ios-ligne.choisie { background: var(--reg-actif); }
+.ios-fenetre .ios-liste-col .ios-chevron { display: inline-block; width: 6px; height: 6px; border-color: var(--reg-secondaire); }
+body :is(.ios-fenetre, .actualites-reglages) :is(.ios-valeur,.ios-sous,.ios-titre-groupe,.ios-pied) { color: var(--reg-secondaire); }
+:is(.ios-fenetre, .actualites-reglages) .ios-valeur { flex: none; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ios-fenetre .ios-liste-col .ios-valeur { font-size: calc(12px * var(--echelle-texte, 1)); }
+.ios-fenetre .ios-liste-col .ios-ligne.choisie .ios-valeur { color: var(--reg-secondaire); }
+:is(.ios-fenetre, .actualites-reglages) .ios-titre-groupe { text-transform: none; font-variant-caps: normal; font-weight: 600; letter-spacing: normal; }
+.ios-fenetre .ios-pict[data-c='violet'] { background: #8051a1; }
+.ios-fenetre .ios-pict[data-c='ardoise'] { background: #445a76; }
+.ios-fenetre .ios-detail-col, body.sombre .ios-fenetre .ios-detail-col { overflow: hidden; background: var(--reg-fond); color: var(--reg-encre); }
+.ios-fenetre .ios-barre { grid-template-columns: 44px minmax(0, 1fr) 44px; min-height: 64px; padding: 8px 18px; color: var(--reg-encre); }
+.ios-fenetre .ios-barre.compacte { background: var(--reg-carte); box-shadow: 0 1px color-mix(in srgb, var(--reg-secondaire), transparent 74%); }
+.ios-barre .ios-titre-barre { grid-column: 2; font-size: calc(17px * var(--echelle-titres, .92) * var(--echelle-texte, 1)); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#reglages .ios-barre .ios-titre-barre:focus { outline: none; box-shadow: none; }
+.ios-barre .ios-retour { grid-column: 1; width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--reg-secondaire), transparent 70%); background: color-mix(in srgb, var(--reg-carte), transparent 14%); backdrop-filter: var(--verre-commande); }
+.ios-barre .ios-retour::before { border-color: var(--reg-accent); margin: 0 0 1px 4px; }
+.ios-detail-contenu.pousse { animation-timing-function: var(--ressort, cubic-bezier(.2, .8, .2, 1)); }
+:is(.ios-fenetre, .actualites-reglages) :is(button, input, select, a):focus-visible, .ios-lettre:focus-visible { outline: 2px solid var(--reg-accent); outline-offset: -2px; }
+.ios-recherche-cadre:focus-within { outline: 2px solid var(--reg-accent); }
+
+.ios-lettre-section { padding: 4px 0 0; }
+.ios-lettre { scroll-margin-block: 12px; padding: 5px 15px; font-size: calc(12px * var(--echelle-texte, 1)); color: var(--reg-secondaire); background: var(--reg-fond); }
+.ios-index { position: sticky; top: 5px; display: grid; grid-template-columns: 1fr; overflow: visible; padding: 3px; background: var(--reg-carte); }
+.ios-index button { background: transparent; border: 0; color: var(--reg-accent); min-height: 24px; border-radius: 8px; font-size: calc(12px * var(--echelle-texte, 1)); }
+.ios-index button:hover { background: var(--reg-actif); }
+.ios-fenetre .ios-liste:has(> .ios-alphabetique), .ios-fenetre .ios-liste:has(> div > .ios-alphabetique) { overflow: visible; }
+
+.ios-choix-visuels { padding: 14px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; border: 0; min-inline-size: 0; }
+.ios-visuellement-cache { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.ios-choix-visuel { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 8px; border: 1px solid transparent; border-radius: 15px; cursor: pointer; }
+.ios-choix-visuel:has(:checked) { background: var(--reg-actif); border-color: var(--reg-accent); font-weight: 650; }
+.ios-choix-visuel > input { align-self: center; margin: 0; accent-color: var(--reg-accent); }
+.ios-echantillon { position: relative; display: grid; align-items: end; justify-items: center; isolation: isolate; overflow: hidden; min-height: 96px; background: #6994af; border-radius: 15px; }
+.ios-echantillon > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
+.ios-choix-visuel > .ios-echantillon { width: 100%; max-width: 230px; aspect-ratio: 16 / 9; }
+.ios-verre-apercu, .ios-apercu-dock { min-height: 112px; margin: 14px; }
+.ios-verre-apercu > span {
+  --force-verre: var(--verre-apercu, .55);
+  --verre-surface: blur(calc(var(--verre-min-surface) + var(--verre-plage-surface) * var(--force-verre))) saturate(calc(1 + .5 * var(--force-verre)));
+  align-self: center; padding: 12px 22px;
+  background: var(--carte-opaque);
+  border: 1px solid var(--filet-couleur); border-radius: 14px; color: var(--texte-principal);
+}
+.ios-verre-apercu > .ios-apercu-refraction {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* Le fond enfant conserve la luminosité et le flou appliqués par JavaScript. */
+  filter: var(--refraction-apercu, none);
+}
+@supports (filter: url("verre-apercu.svg#refraction")) and (background: color-mix(in srgb, white, transparent)) {
+  .ios-verre-apercu {
+    /* Seul le calque photo de cet aperçu est déformé. */
+    --refraction-apercu: url("verre-apercu.svg#refraction");
+    --part-fond-apercu: calc(8% + 20% * var(--verre-apercu, .55));
+  }
+  .ios-verre-apercu > span {
+    background: color-mix(in srgb, var(--carte-opaque), transparent var(--part-fond-apercu));
+    -webkit-backdrop-filter: var(--flou-apercu, var(--verre-surface));
+    backdrop-filter: var(--flou-apercu, var(--verre-surface));
+  }
+}
+body:is(.transparence-reduite, .contraste) .ios-verre-apercu {
+  --refraction-apercu: none;
+  --part-fond-apercu: 0%;
+  --flou-apercu: none;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .ios-verre-apercu {
+    --refraction-apercu: none;
+    --part-fond-apercu: 0%;
+    --flou-apercu: none;
+  }
+}
+.ios-apercu-texte { padding: 18px; font-size: calc(16px * var(--texte-apercu, 1)); color: var(--reg-encre); }
+.ios-apercu-texte p { margin-top: 5px; }
+.ios-apercu-texte.gras { font-weight: 600; }
+.ios-reglage-curseur { display: grid; grid-template-columns: 1fr auto; gap: 7px; padding: 14px 18px; }
+.ios-reglage-curseur output { color: var(--reg-secondaire); font-variant-numeric: tabular-nums; }
+.ios-rail { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; color: var(--reg-secondaire); }
+.ios-rail > span:last-child { font-size: 1.4em; }
+.ios-rail input { min-width: 0; accent-color: var(--reg-accent); }
+.ios-echantillon-dock { display: flex; align-items: center; gap: clamp(2px, 1vw, 8px); min-width: 0; max-width: 100%; border-radius: 12px; padding: 4px; margin-bottom: 9px; background: #edf5ffb3; color: #172b43; }
+.ios-echantillon-dock > :is(img, i) { width: var(--icone-dock, 24px); min-width: 0; max-width: 16vw; aspect-ratio: 1; object-fit: contain; font-style: normal; display: grid; place-items: center; }
+.ios-apercu-dock[data-taille='petit'] { --icone-dock: 17px; }
+.ios-apercu-dock[data-taille='grand'] { --icone-dock: 33px; }
+.ios-mouvement-apercu { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 16px; }
+.ios-mouvement-pastille { width: 18px; height: 18px; border-radius: 8px; background: var(--reg-accent); }
+.ios-mouvement-apercu button { border: 1px solid var(--reg-secondaire); background: var(--reg-carte); padding: 6px 10px; border-radius: 10px; }
+body:is(.transparence-reduite,.contraste) .ios-fenetre .ios-retour { backdrop-filter: none; }
+@media (max-width: 760px) {
+  .ios-fenetre .ios-barre { padding-inline: 12px; }
+  .ios-choix-visuels { padding: 10px; gap: 5px; }
+  .ios-choix-visuel { padding: 5px; }
+  .ios-echantillon-dock { gap: 3px; }
+}
+.ios-fenetre :is(.ios-ligne,.ios-pied).rouge { color: #a32031; }
+body.sombre .ios-fenetre :is(.ios-ligne,.ios-pied).rouge { color: #ff9caa; }
+
+/* Pages : l'aide et le commutateur ne doivent pas coller aux bords du cadre ; les vignettes respirent. */
+.ios-bloc.libre { padding: 14px 16px 16px; }
+.ios-bloc.libre > p:first-child { margin: 0 0 8px; padding: 0 2px; line-height: 1.35; }
+.ios-bloc.libre > label:nth-child(2) { margin-bottom: 10px; }
+
+/* Champ de recherche : un seul anneau arrondi autour de tout le champ (pas de cadre carré à l'intérieur). */
+.ios-fenetre .ios-recherche:focus, .ios-fenetre .ios-recherche:focus-visible { outline: none; }
+.ios-recherche-cadre { transition: box-shadow .18s ease; }
+.ios-recherche-cadre:focus-within { outline: none; box-shadow: 0 0 0 2px var(--reg-accent); }
+
+/* Recherche en tête de liste (Conteneurs, Apps) : un seul champ arrondi, sans cadre autour. */
+
+/* Rangées seules (ex. « Modifier l'écran d'accueil ») : même arrondi que les autres cartes, pas une pilule. */
+.ios-liste { border-radius: 16px; }
+
+/* Apparence : page plus compacte (moins de défilement). */
+.ios-choix-visuels { padding: 10px 12px; gap: 8px; }
+.ios-choix-visuel { gap: 4px; padding: 6px; }
+.ios-choix-visuel > .ios-echantillon { max-width: 150px; }
+.ios-fenetre .ios-choix-visuels.ios-choix-apparence {
+  grid-auto-columns: minmax(0, 8rem);
+  justify-content: center;
+  gap: clamp(8px, 4%, 32px);
+  margin: 0;
+  padding-block: 20px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--reg-secondaire), transparent 75%);
+}
+.ios-choix-apparence .ios-choix-visuel:has(:checked) { background: none; border-color: transparent; }
+.ios-choix-apparence .ios-choix-visuel > .ios-echantillon {
+  width: 104px; max-width: 100%; min-height: 0; aspect-ratio: 104 / 150;
+}
+.ios-heure-apercu {
+  align-self: start; margin-top: 16%; color: #fff; font-size: 1.125rem; font-weight: 700;
+  text-shadow: 0 1px 4px #000, 0 1px 10px #000;
+  font-variant-numeric: tabular-nums;
+}
+@media (forced-colors: none) {
+  .ios-choix-apparence .ios-choix-visuel > input {
+    appearance: none;
+    -webkit-appearance: none;
+    display: grid;
+    place-items: center;
+    width: 1.25rem; height: 1.25rem;
+    border: 1px solid var(--reg-secondaire);
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  .ios-choix-apparence .ios-choix-visuel > input:checked {
+    background: var(--accent-plein);
+    border-color: var(--accent-plein);
+  }
+  .ios-choix-apparence .ios-choix-visuel > input:checked::after {
+    content: '';
+    width: .5rem; height: .28rem;
+    border: solid var(--sur-accent-plein); border-width: 0 0 2px 2px;
+    transform: translateY(-1px) rotate(-45deg);
+  }
+  .ios-choix-apparence .ios-choix-visuel > input:focus-visible { outline-offset: 3px; }
+}
+.ios-fenetre .ios-ligne.compte-deconnexion { justify-content: center; }
+.ios-verre-apercu { min-height: 64px; margin: 10px 14px; }
+.ios-verre-apercu > span { padding: 8px 18px; }
+.carte-page.nouvelle .mini-bas { background: none; }
+
+/* Sécurité : champs de mot de passe sur une ligne compacte, même rythme que les autres pages. */
+.ios-fenetre input[type='password'] { min-width: 0; width: 55%; }
+
+/* Bouts du curseur « Taille du dock » : petits dessins de dock (nombreuses petites icônes / quelques grandes). */
+.ios-borne-dessin { display: inline-flex; align-items: center; color: var(--reg-secondaire, #aeaeb2); }
+.ios-borne-dessin svg { display: block; max-width: none; }
+
+/* Listes alphabétiques (Apps, Conteneurs) : tout est arrondi, et les lettres ne forment plus de bandes noires. */
+.ios-lettre-section { padding: 0; }
+.ios-lettre { margin: 0; padding: 6px 16px; font-size: calc(12px * var(--echelle-texte, 1)); font-weight: 600; letter-spacing: .04em; color: var(--reg-secondaire); background: rgb(255 255 255 / .05); }
+.ios-lettre-section:first-child .ios-lettre { border-radius: 0; }
+.ios-index { border-radius: 14px; padding: 4px 2px; }
+.ios-fenetre .ios-liste:has(.ios-alphabetique) { background: transparent; border-radius: 0; }
+
+/* Lignes d'action (« Appliquer ») et champs de formulaire : même aspect partout dans Réglages. */
+.ios-ligne.accent { color: var(--reg-accent); font-weight: 600; justify-content: center; }
+.ios-ligne.champ :is(input[type='text'], input[type='password'], select) { background: rgb(255 255 255 / .08); border: 1px solid transparent; border-radius: 10px; padding: 6px 10px; font: inherit; color: inherit; text-align: right; min-width: 160px; max-width: 60%; }
+.ios-ligne.champ select { text-align-last: right; }
+.ios-fenetre .ios-ligne.accent, .ios-fenetre button.ios-ligne.accent { color: #0a84ff; }
+
+/* Contrôle segmenté (style des icônes) : cinq choix sur une ligne, le choix actuel en surbrillance. */
+.ios-segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 12px; background: rgb(118 118 128 / .24); }
+.ios-segment { border: 0; padding: 7px 4px; border-radius: 9px; background: transparent; color: inherit; font: inherit; font-size: calc(13px * var(--echelle-texte, 1)); cursor: pointer; white-space: nowrap; }
+.ios-segment.actif { background: var(--accent-plein); color: var(--sur-accent-plein); font-weight: 600; box-shadow: 0 1px 4px rgb(0 0 0 / .25); }
+.ios-segment:not(.actif):hover { background: rgb(255 255 255 / .1); }
+
+/* Pages : vignettes plus petites (quatre par ligne) pour que la page tienne sans défilement. */
+.ios-bloc.libre .grille-pages { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 10px; margin-top: 8px; }
+.ios-bloc.libre .mini-cadre { border-radius: 10px; }
+.ios-bloc.libre .mini-nom, .ios-bloc.libre .mini-bas { font-size: calc(11px * var(--echelle-texte, 1)); }
+.ios-bloc.libre .coche-page { width: 22px; height: 22px; font-size: calc(13px * var(--echelle-texte, 1)); }
+
+/* Le formulaire d’application est partagé avec la feuille de l’éditeur. */
+.ios-bloc.formulaire .bloc label.champ {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 44px; padding: 6px 16px; font-size: calc(15px * var(--echelle-texte, 1));
+}
+.ios-bloc.formulaire .bloc label.champ + label.champ { border-top: 1px solid rgb(127 127 140 / .2); }
+.ios-bloc.formulaire .bloc :is(label.champ input, label.champ select) {
+  flex: 1; min-width: 0; max-width: 65%; margin-left: auto; border: 0;
+  border-radius: 8px; background: transparent; color: var(--reg-accent); font: inherit; text-align: right;
+}
+.ios-bloc.formulaire .apercu-champ { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ios-bloc.formulaire .apercu { width: 32px; height: 32px; flex: none; object-fit: contain; }
+.ios-bloc.formulaire .principal { display: block; width: 100%; min-height: 44px; border: 0; border-radius: 12px; background: #0a68cf; color: #fff; font: inherit; font-weight: 650; }
+body.sombre .panneau-message:not(.neutre) { --feuille-danger: #ff918a; }
+
+/* Grande carte d'en-tête des pages de réglages (comme Réglages d'iPadOS) : grosse icône, titre en gras, description */
+.ios-hero { display: grid; gap: 6px; margin: 0 0 22px; padding: 22px 24px 20px; border-radius: 30px; background: var(--reg-carte); }
+.ios-hero .ios-pict { width: 58px; height: 58px; border-radius: 15px; margin-bottom: 10px; }
+.ios-hero .ios-pict svg { width: 34px; height: 34px; }
+.ios-hero h3 { margin: 8px 0 0; font-size: calc(28px * var(--echelle-texte, 1)); font-weight: 800; letter-spacing: -.02em; }
+.ios-hero p { margin: 0; font-size: calc(15px * var(--echelle-texte, 1)); line-height: 1.4; color: var(--reg-secondaire); }
+
+/* Mise en page des nouvelles rubriques, avec les couleurs propres au portail. */
+.ios-fenetre .ios-liste-col .ios-ligne,
+.ios-fenetre .ios-detail-contenu .ios-ligne { min-height: 52px; }
+.ios-fenetre .ios-ligne:has(.ios-sous) { min-height: 73px; }
+.ios-fenetre .ios-ligne .ios-pict { width: 29px; height: 29px; }
+.ios-fenetre .ios-detail-contenu {
+  align-self: center;
+  width: 100%;
+  max-width: 880px;
+  padding-inline: 20px;
+}
+.ios-fenetre .ios-detail-contenu .ios-valeur { font-size: 1.0625rem; }
+.ios-fenetre .ios-detail-contenu .ios-sous { font-size: .875rem; }
+.ios-fenetre .ios-detail-contenu .ios-titre-groupe { font-size: calc(17px * var(--echelle-titres, .92) * var(--echelle-texte, 1)); margin: 0 20px 8px; }
+.ios-fenetre .ios-detail-contenu .ios-pied { font-size: .8125rem; margin-inline: 20px; }
+.ios-fenetre .ios-detail-contenu .ios-pied:empty { margin: 0; }
+.ios-fenetre .ios-liste-groupes .ios-groupe { margin-bottom: 10px; }
+.ios-fenetre .ios-liste-col .compte-portail { color: var(--reg-encre); }
+.ios-fenetre .compte-bloc { margin-block: 6px 14px; }
+.ios-fenetre .compte-identite > span { color: var(--reg-secondaire); }
+/* Carte Administrateur (comme le compte en tête de Réglages Système) : une seule carte avec « Pages privées » dessous. */
+.ios-fenetre .ios-liste-col .compte-bloc { gap: 0; background: var(--reg-carte); border-radius: var(--rayon-groupe); overflow: hidden; }
+.ios-fenetre .ios-liste-col button.compte-portail { display: flex; min-height: 64px; padding: 10px 14px; border: 0; border-radius: 0; background: transparent; }
+.ios-fenetre .ios-liste-col button.compte-portail:hover { background: var(--reg-actif); }
+.ios-fenetre .ios-liste-col button.compte-portail.choisie { background: var(--reg-actif); }
+.ios-fenetre .ios-liste-col button.compte-portail > .compte-identite { flex: 1; }
+.ios-fenetre .ios-liste-col button.compte-portail > [aria-hidden="true"]:last-child { color: var(--reg-secondaire); font-size: 1.375rem; }
+.ios-fenetre .ios-liste-col .compte-bloc > .ios-groupe { margin: 0; border-top: var(--filet) solid var(--filet-couleur); }
+.ios-fenetre .ios-ligne .ios-coche:where(svg) {
+  flex: none; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2.5;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.ios-fenetre .ios-detail-contenu .ios-ligne.avec-icone .ios-pict { width: 29px; height: 29px; }
+.ios-fenetre .ios-detail-contenu .ios-groupe { margin-bottom: 35px; }
+.ios-fenetre .ios-detail-contenu .ios-liste:not(:has(.ios-alphabetique)) { border-radius: 26px; }
+.ios-fenetre .ios-liste-groupes .ios-ligne.choisie { border-radius: 26px; }
+.ios-fenetre .ios-detail-contenu .ios-ligne + .ios-ligne::before { right: 16px; }
+.ios-fenetre button.ios-ligne.accent, .ios-fenetre .ios-coche { color: var(--reg-accent); }
+.ios-fenetre button.ios-ligne:disabled { color: var(--reg-secondaire); cursor: default; }
+.ios-fenetre .ios-choix-visuels { color-scheme: light; }
+body.sombre .ios-fenetre .ios-choix-visuels { color-scheme: dark; }
+.ios-fenetre .ios-barre .ios-retour { width: 44px; height: 44px; }
+.ios-fenetre-miniature {
+  position: absolute;
+  inset: 16%;
+  border-radius: 8px;
+  background: linear-gradient(var(--reg-accent) 0 13%, var(--reg-carte) 13%);
+}
+.ios-mode-fenetre.plein-ecran .ios-fenetre-miniature { inset: 0; }
+.ios-fenetre .ios-index button { color: var(--reg-accent); }
+@media (min-width: 761px) {
+  .ios-fenetre { grid-template-columns: max(320px, 15.625rem) minmax(0, 1fr); }
+  .ios-fenetre .ios-liste-col .ios-chevron { display: none; }
+}
+@media (max-width: 760px) {
+  .ios-fenetre .ios-liste-col .ios-chevron { display: inline-block; }
+}

@@ -1,22 +1,15 @@
 // Widget « Musique » (#887) : comme les ajouts récents de Plex, les derniers albums ajoutés ; pendant une écoute, les
 // commandes du titre en cours. Toucher une pochette ouvre l’album ; toucher le reste du widget ouvre l’app.
 import { auNettoyage, el, RELEVE, lireSource, surveillerSource, marquerReleve } from '/app/socle.js';
-import { baseMusique, creerImages, picto, sessionPrivee } from './commun.js';
-import { lecteur, lireAuHasard } from './lecteur.js';
+import { baseMusique, creerImages, picto, sessionPrivee } from '../commun.js';
+import { lecteur, lireAuHasard } from '../lecteur.js';
 
-const FEUILLE = '/app/modules/musique/widget-albums.css';
 const CADENCE = 5 * 60_000;   // les ajouts sont rares ; le visiteur n’a que 600 requêtes par tranche de 10 min
 
 // Petit (2 × 2) : un album ; moyen (4 × 2) : trois ; grand (4 × 4) : six et les actions.
 export const formatWidget = (it) => (it.w === 2 ? 'petit' : it.h <= 2 ? 'moyen' : 'grand');
 export const PAR_PAGE = Object.freeze({ petit: 1, moyen: 3, grand: 6 });
 const RECENTS_EN_LECTURE = 4;
-
-function chargerStyle() {
-  if (!document.querySelector('link[data-musique-widget]')) {
-    document.head.append(el('link', { rel: 'stylesheet', href: FEUILLE, 'data-musique-widget': true }));
-  }
-}
 
 const bouton = (classe, nom, picture, onclick) => el('button', { type: 'button', classe, 'aria-label': nom, title: nom, onclick }, picture);
 
@@ -26,7 +19,7 @@ function ouvrirAlbum(album) {
 }
 
 export function monter(noeud, w, it) {
-  chargerStyle();
+  noeud.classList.add('media');
   const format = formatWidget(it), parPage = PAR_PAGE[format];
   const prive = Boolean(it.sourcesPrivees) && sessionPrivee();
   const images = creerImages({ prive });

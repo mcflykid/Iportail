@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import * as meteo from '../web/public/meteo-detail.js';
+import './porte-socle-node.mjs';
+const meteo = await import('../modules/meteo/portail/meteo-detail.js');
 
 
 test('la zone de défilement Météo est nommée et accessible par Tab', () => {
-  const rendu = readFileSync(new URL('../web/public/meteo-detail.js', import.meta.url), 'utf8');
+  const rendu = readFileSync(new URL('../modules/meteo/portail/meteo-detail.js', import.meta.url), 'utf8');
   const attributs = rendu.match(/el\('div', \{ classe: 'md-defile'([^}]*)\}/)?.[1];
   assert.ok(attributs, 'la zone des prévisions déclare des attributs de focus');
   assert.match(attributs, /\btabindex: 0\b/);

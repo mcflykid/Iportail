@@ -72,7 +72,7 @@ class ImpressionActive(unittest.IsolatedAsyncioTestCase):
             suivi.releves.tache = 8
             return b"fictif"
 
-        with patch("lecteur.telecharger_apercu", new_callable=AsyncMock, side_effect=changer_de_tache) as telecharger:
+        with patch("suivi_historique.telecharger_apercu", new_callable=AsyncMock, side_effect=changer_de_tache) as telecharger:
             self.assertIsNone(await suivi.lire_apercu("b" * 32))
             telecharger.assert_not_awaited()
             self.assertIsNone(await suivi.lire_apercu(ref))

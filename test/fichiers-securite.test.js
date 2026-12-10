@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { creerFichiers, nomValide, segments } from '../server/prive/fichiers.js';
+import { creerFichiers, nomValide, segments } from '../modules/fichiers/serveur/fichiers.js';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

@@ -94,11 +94,11 @@ const TEST_DIRECT = (f) => /^test\/[^/]+\.test\.js$/.test(f) || (f.startsWith('t
 export function planVerification(fichiers, { tout = false, racine = RACINE } = {}) {
   if (tout) return { mode: 'tout', raisons: [['--tout', 'vérification complète avant envoi']], apps: [] };
   const raisons = [], apps = new Set(), directs = new Set();
-  let docs = 0, python = false;
+  let docs = 0;
   for (const f of fichiers) {
     const app = /^modules\/([a-z][a-z0-9-]*)\//.exec(f)?.[1];
     if (DOCUMENTATION.test(f) && !f.startsWith('modules/')) docs++;
-    else if (app) { apps.add(app); python ||= /\.py$|^modules\/[^/]+\/(?:requirements|pyproject)/.test(f); }
+    else if (app) apps.add(app);
     else if (TEST_DIRECT(f)) directs.add(f);
     else raisons.push([f, raisonTout(f)]);
   }
@@ -114,7 +114,7 @@ export function planVerification(fichiers, { tout = false, racine = RACINE } = {
   });
   for (const id of apps) raisons.push([`modules/${id}/`, 'app seule : ses tests, ses recettes, le contrat de module et les tests de sécurité']);
   for (const f of directs) raisons.push([f, 'test modifié : relancé tel quel']);
-  return { mode: 'cible', raisons, apps: [...apps], tests, python: python && apps.has('atelier3d'),
+  return { mode: 'cible', raisons, apps: [...apps], tests,
     recettes: recettesTouchees(fichiers, recettesNavigateur(racine).map((f) => relative(racine, f)), modules) };
 }
 
@@ -157,20 +157,17 @@ function listeRecettesCi() {
 
 export function etapesDuPlan(plan, { base, concurrence = 2 } = {}) {
   const node = process.execPath;
-  const biome = existsSync(join(RACINE, 'node_modules/.bin/biome')) ? [join(RACINE, 'node_modules/.bin/biome')]
-    : ['npx', '-y', '@biomejs/biome@' + JSON.parse(readFileSync(join(RACINE, 'package.json'), 'utf8')).devDependencies['@biomejs/biome']];
   const python = (dossier) => ({ commande: [process.env.PYTHON || 'python3', '-B', '-m', 'unittest', 'discover', '-s', dossier, '-p', 'test_*.py'] });
   const etapes = [
     { nom: 'espaces', pourquoi: 'blancs en fin de ligne et marqueurs de conflit', commande: ['git', 'diff', '--check', base ?? 'HEAD'] },
-    { nom: 'lint', pourquoi: 'Biome, comme la CI', commande: [...biome, 'lint', '.'] },
+    { nom: 'lint', pourquoi: 'Biome, comme la CI', commande: [node, 'outils/lint.mjs', '.'] },
     { nom: 'publication', pourquoi: 'dépôt public : aucune donnée privée', commande: [node, 'outils/verifier-publication.mjs'] },
   ];
   if (plan.mode === 'rien' || plan.mode === 'docs') return etapes;
   etapes.push({ nom: 'registre', pourquoi: 'manifestes des apps', commande: [node, 'outils/verifier-registre.mjs'] },
     { nom: 'empreintes', pourquoi: 'catalogue des apps optionnelles', commande: [node, 'outils/empreintes-distribution.mjs'] });
   const exige = plan.mode === 'tout' ? { IPORTAIL_EXIGER_NAVIGATEUR: '1' } : {};
-  // Le lecteur de l’Atelier importe ses dépendances (aiohttp…) : PYTHON désigne l’interpréteur qui les a installées.
-  const atelier = { ...python('modules/atelier3d/tests'), prerequis: 'aiohttp', env: { PYTHONPATH: join(RACINE, 'modules/atelier3d/serveur') } };
+  const atelier = { commande: [node, 'outils/python-atelier.mjs'] };
   if (plan.mode === 'tout') {
     etapes.push({ nom: 'python', pourquoi: 'lecteur Python de la PlayStation, comme la CI', ...python('test') },
       { nom: 'python-atelier3d', pourquoi: 'lecteur Python de l’Atelier 3D (absent de la CI)', ...atelier },
@@ -180,7 +177,7 @@ export function etapesDuPlan(plan, { base, concurrence = 2 } = {}) {
         commande: [node, 'outils/lancer-recettes.mjs', ...new Set([...listeRecettesCi(), ...(plan.recettes ?? [])])] });
     return etapes;
   }
-  if (plan.python) etapes.push({ nom: 'python-atelier3d', pourquoi: 'fichier Python de l’Atelier 3D modifié', ...atelier });
+  if (plan.apps.includes('atelier3d')) etapes.push({ nom: 'python-atelier3d', pourquoi: 'module Atelier 3D modifié', ...atelier });
   if (plan.apps.includes('playstation')) etapes.push({ nom: 'python', pourquoi: 'lecteur Python de la PlayStation', ...python('test') });
   if (plan.tests.length) etapes.push({ nom: 'tests', pourquoi: plan.tests.length + ' fichier(s) de test choisi(s) par la carte', lourd: true, env: exige,
     commande: [node, '--test', '--test-concurrency=' + concurrence, ...plan.tests] });
@@ -214,14 +211,8 @@ function lancer() {
   }
   for (const e of etapes) console.log(`▸ ${e.nom} · ${e.pourquoi}${e.lourd && existsSync(FILE_LOURDE) ? ' · par la file lourde' : ''}`);
   if (options.includes('--plan')) return 0;
-  const debut = Date.now(), echecs = [], sautees = [];
+  const debut = Date.now(), echecs = [];
   for (const e of etapes) {
-    if (e.prerequis && spawnSync(e.commande[0], ['-c', 'import ' + e.prerequis]).status !== 0) {
-      // Jamais compté comme réussi : sauté et annoncé dans la vérification complète, échec quand le fichier a changé.
-      console.log(`\n${e.nom} · ${plan.mode === 'tout' ? 'sautée' : 'échec'} · ${e.commande[0]} sans ${e.prerequis} (définir PYTHON)`);
-      (plan.mode === 'tout' ? sautees : echecs).push(e.nom);
-      continue;
-    }
     const [commande, ...args] = e.lourd ? lourd(e.commande) : e.commande;
     console.log(`\n▶ ${e.nom}`);
     const t = Date.now();
@@ -231,8 +222,7 @@ function lancer() {
     console.log(`${e.nom} · ${r.status === 0 ? 'réussi' : 'échec'} · ${Math.round((Date.now() - t) / 1000)} s`);
     if (r.signal) break;
   }
-  console.log(`\nDurée totale · ${Math.round((Date.now() - debut) / 1000)} s · ${echecs.length ? 'à reprendre : ' + echecs.join(', ') : 'tout est vert'}`
-    + (sautees.length ? ' · non vérifié : ' + sautees.join(', ') : ''));
+  console.log(`\nDurée totale · ${Math.round((Date.now() - debut) / 1000)} s · ${echecs.length ? 'à reprendre : ' + echecs.join(', ') : 'tout est vert'}`);
   return echecs.length ? 1 : 0;
 }
 

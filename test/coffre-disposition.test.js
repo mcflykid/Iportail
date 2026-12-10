@@ -12,7 +12,7 @@ import { creerPortabiliteCoffre } from '../server/prive/coffre-portable.js';
 import { lireEtatCatalogue } from '../server/prive/catalogue-apps.js';
 import { ecrireCatalogueCoffre } from '../server/prive/catalogue-coffre.js';
 import { creerApplication } from '../server/index.js';
-import { creerMeteo } from '../server/meteo.js';
+import { creerMeteo } from '../modules/meteo/sources.mjs';
 import { sauvegarderVolume, restaurerVolume } from '../server/stockage/sauvegarde-volume.js';
 import { migrerVolume } from '../server/stockage/migration-volume.js';
 import { creerPositionMeteo } from '../server/stockage/position-meteo.js';

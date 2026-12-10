@@ -20,7 +20,6 @@ import { creerAuth } from '../auth.js';
 import { creerSuiviServices } from '../supervision/services.js';
 import { choixNotification, entreeAuCentre } from '../supervision/centre-notifications.js';
 import { creerEcheances } from '../supervision/echeances.js';
-import { creerMeteo, creerVigilance } from '../meteo.js';
 import { creerLecteurMediasPrives, creerMedias } from '../medias/index.js';
 import { creerSources } from '../sources/index.js';
 import { reprendreSources } from '../sources/commun.js';
@@ -215,10 +214,23 @@ export function assembler(opts = {}) {
     diagnosticInstallation: opts.diagnosticDemarrage ? etat => etat === 'code_retrait_echec' && diagnostic.evenement('installation_code_retrait_echec') : null,
     annoncerCode: diagnostic.codeInstallation ? (code, expire) => diagnostic.codeInstallation(code, expire) : null,
     exiger2fa: production || env.EXIGER_2FA !== '0', secure: cookieSecurise, codeDansFichier });
-  const meteo = creerMeteo({ lireDisposition: () => stockage.lire(), appeler: opts.appelerMeteo || opts.appelerHttp || fetch, journal });
-  const vigilance = role === 'public' ? null : creerVigilance({ cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
-    departement: env.VIGILANCE_DEPARTEMENT, zone: env.VIGILANCE_ZONE, nuts: env.VIGILANCE_NUTS,
-    appeler: opts.appelerMeteo || opts.appelerHttp || fetch, horloge: opts.horlogeSupervision, journal });
+  const sourcesMeteo = new WeakMap();
+  function ouvrirMeteo() {
+    const module = modules.get('meteo');
+    if (!module?.chargerSources || !module.permissions.includes('internet')) return null;
+    if (!sourcesMeteo.has(module)) {
+      const sources = module.chargerSources().then(({ creerSources }) => {
+        const { transport } = charger('../prive/outils-modules.js').creerOutils('meteo', module, contexteModules);
+        return creerSources({ lireDisposition: () => stockage.lire(), journal,
+          appeler: opts.appelerMeteo || opts.appelerHttp || ((url, options) => transport(url)(url, options)),
+          vigilance: role === 'public' ? null : { cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
+            departement: env.VIGILANCE_DEPARTEMENT, zone: env.VIGILANCE_ZONE, nuts: env.VIGILANCE_NUTS, horloge: opts.horlogeSupervision } });
+      });
+      sourcesMeteo.set(module, sources);
+    }
+    return sourcesMeteo.get(module);
+  }
+  const vigilance = role !== 'public' && modules.has('meteo') ? async () => (await ouvrirMeteo())?.lireVigilance() : null;
   const lireMentions = creerMentions(dossierDonnees, { journalActif: Boolean(auth), journal,
     coffre: opts.reprendreMentions === false ? null : coffre,
   });
@@ -381,7 +393,7 @@ export function assembler(opts = {}) {
     return { ...projectionPublique(disposition, new Set(modulesActifs)), modulesActifs, widgetsModules: widgetsDesModules(manifestes, modulesActifs) };
   }
 
-  const repondreRecherche = creerReponseRecherche({ modules, journal, repondreJson, repondreErreur, services: { actualites: ouvrirActualites }, suiviServices });
+  const repondreRecherche = creerReponseRecherche({ modules, journal, repondreJson, repondreErreur, services: { actualites: ouvrirActualites, serveur: () => suiviServices?.lire().services } });
 
   // Dépendances remises aux briques (#811). Les valeurs paresseuses sont lues à chaque accès.
   return {
@@ -391,7 +403,7 @@ export function assembler(opts = {}) {
       connexionDirecteLocale, connexionLocale, connexions, cookieSecurise, decouverteConteneurs, diagnostic,
       dispositionPublique, dossierDonnees, echeances, env, essaiLocal, etatLumiereActuel, fichierOuvert, fichiers,
       freeboxPlayer, homekit, hotesAdmin, iconesLivrees, iconesPortail, identifiantMaison, installationSurHttps, journal,
-      licencePolices, limiteurBoutique, lireMachines, lireMediasPrives, lireMentions, manifestes, meteo, modeLocalPermis,
+      licencePolices, limiteurBoutique, lireMachines, lireMediasPrives, lireMentions, manifestes, ouvrirMeteo, modeLocalPermis,
       modules, modulesAccessibles, nomConteneurDetailValide, noterDiscord, notifieur, opts, ouvrirActualites, pageAncienLien,
       periodeCalendrier, portabiliteCoffre, presenterAppleTvCompanion, privees, production, proprietaireRoute, proxyFiable,
       reglagesAiDot, relaisAdmin, relaisAdminRequis, repondreRecherche, reseau, role, roleDemande, salonsDiscord, sansAppStore,

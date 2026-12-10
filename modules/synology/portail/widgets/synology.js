@@ -1,46 +1,6 @@
-import { surveillerSource } from './rafraichissement.js';
-import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
-import { equiperFenetre, restaurerFenetre } from './fenetres.js';
-import { el, svg, jsonGet, tenirSurUneLigne } from './dom.js';
-import { etat as etatVisuel, iconeWidget } from './visualisation.js';
-import { ageEvenement } from './durees.js';
+import { el, svg, tenirSurUneLigne, valeurEquipement as valeur, etat as etatVisuel, montrerBulleDisque, masquerBulleDisque, surveillerSource } from '/app/socle.js';
 
-const dates = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });   // court : « 22 nov. » tient dans une tuile
-const datesCompletes = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short', year: 'numeric' });
-const jour = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
-const heure = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', timeStyle: 'medium', hourCycle: 'h23' });
-const nombres = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const ETATS = { ok: 'Normal', attention: 'À surveiller', erreur: 'Anomalie', inconnu: 'Inconnu' };
-
-export function valeur(v, unite) {
-  if (v == null || v === '—') return '—';
-  if (unite === 'heure' || unite === 'date-heure') {
-    const d = new Date(v);
-    if (!Number.isFinite(+d)) return '—';
-    return unite === 'heure' && jour.format(d) === jour.format(new Date()) ? heure.format(d)
-      : `${datesCompletes.format(d)} · ${heure.format(d)}`;
-  }
-  if (unite === 'date' || (typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v))) {
-    const d = new Date(v);
-    return Number.isFinite(+d) ? dates.format(d) : '—';
-  }
-  if (!Number.isFinite(v)) return String(v);
-  if (unite === 's') {
-    const jours = Math.floor(v / 86400), heures = Math.floor(v % 86400 / 3600);
-    return jours ? `${jours} j ${heures} h` : heures ? `${heures} h ${Math.floor(v % 3600 / 60)} min`
-      : v >= 60 ? `${Math.floor(v / 60)} min` : `${v} s`;
-  }
-  if (unite === 'o/s' && v >= 1_000_000) return nombres.format(v / 1_000_000) + ' Mo/s';
-  // Même écriture que le reste du portail (« Ko/s ») ; sous 1 Ko/s on reste en o/s (« 70 o/s » et non « 0,07 ko/s »).
-  if (unite === 'o/s') return v >= 1000 ? nombres.format(v / 1000) + ' Ko/s' : nombres.format(v) + ' o/s';
-  if (unite === 'o') {
-    const unites = ['o', 'Ko', 'Mo', 'Go', 'To', 'Po'];
-    let rang = 0;
-    while (v >= 1000 && rang < unites.length - 1) { v /= 1000; rang += 1; }
-    return nombres.format(v) + ' ' + unites[rang];
-  }
-  return nombres.format(v) + (unite ? ' ' + unite : '');
-}
 
 function pastille(etat) {
   const statut = Object.hasOwn(ETATS, etat) ? etat : 'inconnu';
@@ -61,7 +21,7 @@ function mesures(lignes) {
   }));
 }
 
-function cadre(label, chemin, afficher, {
+function remplirCadre(noeud, label, chemin, afficher, {
   diagnostic = null, messageErreur = null, lire = null, conserverRendu = false, centrerEtatVide = false,
 } = {}) {
   const etat = el('p', { classe: 'equipement-message', role: 'status', texte: 'Chargement…' });
@@ -69,7 +29,8 @@ function cadre(label, chemin, afficher, {
   const titre = tenirSurUneLigne(el('span', { texte: label, title: label }), 9);
   const icone = svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut', 'aria-hidden': 'true' },
     svg('path', { d: 'M5 4h14v6H5zM5 14h14v6H5zM8 7h1M8 17h1' }));
-  const noeud = el('article', { classe: 'carte verre-reflet prive-carte conteneur equipement-carte' },
+  noeud.classList.add('prive-carte', 'conteneur');
+  noeud.append(
     el('header', {}, el('h3', {}, icone, titre)), interieur, etat);
   function positionnerEtatVide() {
     if (!centrerEtatVide) return;
@@ -103,14 +64,13 @@ function cadre(label, chemin, afficher, {
     }
   }
   surveillerSource(noeud, chemin, actualiser, { charger: lire ?? undefined });
-  return noeud;
 }
 
 // Photos détourées des appareils, comme sur le tableau de bord de Home Assistant.
-export function equipementSynology(w, it) {
+export function monter(noeud, w, it) {
   const petit = it.w === 2, compact = it.h <= 2;
   const source = '/admin/api/prive/serveur/synology' + (compact ? '/baies' : '');
-  const noeud = cadre(w.label || 'Synology', source, (d) => {
+  remplirCadre(noeud, w.label || 'Synology', source, (d) => {
     // RAID en forme + mot (idée 7, 1er décembre 2026), hors de la grille des mesures.
     const raid = (d.mesures ?? []).find((m) => m.libelle === 'RAID' && typeof m.valeur === 'string' && m.valeur);
     const [niveauRaid, motRaid] = { ok: ['ok', 'RAID normal'], attention: ['attention', 'RAID en reconstruction'],
@@ -188,53 +148,4 @@ export function equipementSynology(w, it) {
   if (petit) noeud.classList.add('synology-petit');
   else noeud.classList.add('equipement-ligne');
   if (compact) noeud.classList.add('synology-compact');
-  return noeud;
-}
-
-// ---------- Activité des appareils : état et dernier changement (comme la vue « Activité » de Home Assistant) ----------
-// Moyen 4×2 : les quatre changements les plus récents ; grand 4×4 : un tableau par groupe ; énorme 4×6 : tous les appareils + « Journal complet ».
-export function equipementActivite(w, it, { dansMaison = false } = {}) {
-  const grand = it.h >= 4, enorme = it.h >= 6;
-  const corps = el('div', { classe: 'act-corps' }), etat = el('p', { classe: 'act-etat', role: 'status', texte: 'Chargement…' });
-  const noeud = el('article', { classe: 'carte verre-reflet act' }, el('header', {}, el('h3', {}, iconeWidget(['M4 12h4l2-6 4 12 2-6h4']), tenirSurUneLigne(dansMaison ? el('span', { texte: w.label || 'Activité' }) :
-    el('button', { type: 'button', classe: 'raccourci-maison', texte: w.label || 'Activité', 'data-onglet-maison': 'Activité' }), 9))), corps, etat);
-  if (!grand) noeud.classList.add('act-moyen');
-  const quand = (iso) => (iso ? ageEvenement(iso) : 'inconnu');
-  const ligne = (a, groupe) => el('div', { classe: 'act-ligne' }, tenirSurUneLigne(el('span', { classe: 'act-nom', texte: a.nom, title: groupe ? `${groupe} · ${a.nom}` : a.nom }), 9),
-    el('b', { classe: 'act-etat-appareil', texte: a.libelleEtat || '—' }), el('span', { classe: 'act-quand', texte: quand(a.dernierChangement) }));
-  async function ouvrirJournal() {
-    if (restaurerFenetre('journal-appareils')) return;
-    const dlg = el('dialog', { classe: 'act-dialogue', 'aria-label': 'Journal complet' });
-    const liste = el('ul', { classe: 'act-journal' });
-    const barre = el('header', { classe: 'detail-entete' }, el('h2', { texte: 'Journal complet' }));
-    dlg.addEventListener('close', () => dlg.remove(), { once: true });
-    dlg.append(barre, liste);
-    document.body.append(dlg);
-    equiperFenetre(dlg, barre, { id: 'journal-appareils', titre: 'Journal complet', privee: true });
-    try {
-      const j = await jsonGet('/admin/api/prive/journal-activite');
-      const heure = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris' });
-      liste.replaceChildren(...((Array.isArray(j) ? j : []).slice(0, 200).map((c) => el('li', {}, el('span', { classe: 'act-j-quand', texte: Number.isFinite(Date.parse(c.quand)) ? heure.format(new Date(c.quand)) : 'date inconnue' }),
-        el('b', { texte: c.appareil || '' }), el('span', { texte: `${c.avant || '—'} → ${c.apres || '—'}` })))));
-      if (!liste.childElementCount) liste.append(el('li', { classe: 'actu-vide', texte: 'Aucun changement enregistré' }));
-    } catch { liste.replaceChildren(el('li', { classe: 'actu-vide', texte: 'Journal indisponible' })); }
-  }
-  async function actualiser(lireDonnees) {
-    try {
-      const d = await lireDonnees();
-      const groupes = Array.isArray(d.groupes) ? d.groupes : [];
-      if (!grand) {
-        const recents = groupes.flatMap((g) => (g.appareils ?? []).map((a) => ({ ...a, groupe: g.titre }))).sort((a, b) => (Date.parse(b.dernierChangement) || 0) - (Date.parse(a.dernierChangement) || 0)).slice(0, 4);
-        corps.replaceChildren(...recents.map((a) => ligne(a, a.groupe)));
-      } else {
-        corps.replaceChildren(...groupes.map((g) => el('section', { classe: 'act-groupe' }, el('h4', { texte: g.titre }), ...(g.appareils ?? []).map((a) => ligne(a)))));
-        if (enorme) { const b = el('button', { type: 'button', classe: 'act-journal-bouton', texte: 'Journal complet' }); b.addEventListener('click', ouvrirJournal); corps.append(b); }
-      }
-      const vide = !groupes.some((g) => g.appareils?.length);
-      etat.textContent = vide ? 'Aucune activité enregistrée.' : d.demo ? 'Données de démonstration' : '';
-      etat.hidden = !vide && !d.demo;
-    } catch { etat.hidden = false; etat.textContent = 'Activité indisponible'; }
-  }
-  surveillerSource(noeud, '/admin/api/prive/activite-tableaux', actualiser);
-  return noeud;
 }

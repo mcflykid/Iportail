@@ -10,3 +10,4 @@ export { origineAutorisee, origineService } from './prive/sources/destinations.j
 export { creerRouteJeuConsole } from './prive/consoles-route.js';
 export { fluxZip, LIMITE_ARCHIVE_ZIP, LIMITE_ENTREES_ZIP, LIMITE_FICHIER_ZIP } from './prive/zip.js';
 export { CADENCES } from '../web/public/cadences-sources.js';
+export { isIP, isIPv4, isIPv6 } from 'node:net';

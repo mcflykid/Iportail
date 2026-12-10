@@ -72,7 +72,8 @@ export function creerStatique(racine, { cache = 'no-cache', version = null, hote
           res.setHeader('Vary', 'Accept-Encoding');
           if (accepteGzip(req.headers['accept-encoding'])) {
             if (!Object.hasOwn(e, 'gzip')) {
-              const gzip = gzipSync(corps, { level: 1 });
+              // Les feuilles modulaires plus courtes gardent le budget de transfert au niveau 2.
+              const gzip = gzipSync(corps, { level: extension === '.css' ? 2 : 1 });
               e.gzip = gzip.length < corps.length ? {
                 corps: gzip, etag: '"' + createHash('sha256').update(gzip).digest('hex').slice(0, 24) + '"',
               } : null;

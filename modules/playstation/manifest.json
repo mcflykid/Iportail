@@ -12,7 +12,7 @@
     "Python embarqué dans l’image"
   ],
   "widgets": [
-    "PlayStation"
+    { "id": "playstation", "nom": "PlayStation" }
   ],
   "sousTitre": "Vos jeux, trophées et présence",
   "donnees": [

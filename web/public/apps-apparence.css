@@ -138,7 +138,7 @@ html body .barre-fenetre.barre-app { container: barre-app / inline-size; }
 @container barre-app (max-width: 600px) {
   html body .barre-app .barre-app-fermer:is(:has(~ :not([hidden])), :not([hidden]) ~ *) { display: none; }
 }
-html body .app-plein-ecran .barre-app :is(.airvpn-fermer, .appstore-fermer, .freebox-fermer, .synology-fermer) { display: inline-grid; }
+html body .app-plein-ecran .barre-app :is(.airvpn-fermer, .freebox-fermer, .synology-fermer) { display: inline-grid; }
 
 /* Actualités, lecteur : article précédent et suivant. */
 .actualites-fenetre .actualites-verre .actualites-voisin { min-width: 44px; font-size: 1.35em; line-height: 1; }

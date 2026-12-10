@@ -1,6 +1,7 @@
 // Widget Musique : branchement dans la disposition et retrait avec le module. Le rendu et les commandes sont vérifiés
 // dans un navigateur par la recette (tests/lecteur-rendu.mjs).
 import test from 'node:test';
+import { verifierPlacementModule } from '../../../test/placement-module.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { projectionPublique, valider } from '../../../server/disposition.js';
@@ -32,3 +33,6 @@ test('module désactivé : le widget n’affiche rien et son code n’est pas ch
   // Aucun document n’existe ici : créer une carte ou charger le module ferait échouer l’appel.
   assert.equal(fabrique({ type: 'musique', config: {} }, { w: 4, h: 4 }), null);
 });
+
+test('le retrait de Musique masque le script et la feuille du widget et conserve les albums placés', (t) =>
+  verifierPlacementModule(t, 'musique', 'meteo', { feuilleWidget: true, widget: { type: 'musique', label: 'Albums', config: {} } }));

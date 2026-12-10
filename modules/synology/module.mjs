@@ -1,4 +1,4 @@
-import { isIPv4, isIPv6 } from 'node:net';
+import { isIPv4, isIPv6 } from '../../server/socle.js';
 
 const ROUTE_DSM = '/admin/api/prive/synology/dsm';
 

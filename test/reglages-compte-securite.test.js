@@ -1,7 +1,7 @@
+import { sourceFenetre } from './sources-reglages.mjs';
 // Compte et sécurité (retour du propriétaire sur la 0.2.34, variante iPadOS du 8/12/2026) : carte lisible, page sans
 // défilement, Contrôle de sécurité, « mot de passe ». Coffre, Accès et échéances et AirVPN sont dans la liste latérale.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { chromium, temoinReglages } from './temoin-reglages.mjs';
 
@@ -96,6 +96,6 @@ test('Compte et sécurité tient sur un écran ; mot de passe et coffre ont leur
 });
 
 test('le mot de passe s’appelle « mot de passe », pas « code d’accès »', () => {
-  const reglages = readFileSync(new URL('../web/admin/fenetre-reglages.js', import.meta.url), 'utf8');
+  const reglages = sourceFenetre();
   assert.doesNotMatch(reglages, /code d[’']accès/i);
 });

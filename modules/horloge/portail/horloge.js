@@ -1,4 +1,4 @@
-import { el, svg, fuseauReglages, localeReglages, formaterHeure, villeDuFuseau, equiperFenetre, restaurerFenetre, actionBarre, equiperBarreApp } from '/app/socle.js';
+import { chargerFeuilleModule, el, svg, fuseauReglages, localeReglages, formaterHeure, villeDuFuseau, equiperFenetre, restaurerFenetre, actionBarre, equiperBarreApp } from '/app/socle.js';
 import { anglesAiguilles, decalageMinutes, ecartJours, libelleDecalage, estNuit, lireVilles, VILLES_MAX,
   formaterDuree, creerChrono, creerMinuteur, fuseauAffichable } from './horloge-modele.js';
 
@@ -36,7 +36,7 @@ function lancerMinuteur() {
   programmerSonnerie();
 }
 
-function chargerFeuille(href, marqueur) {
+function chargerStyleCommun(href, marqueur) {
   if (document.querySelector(`link[${marqueur}]`)) return;
   document.head.append(el('link', { rel: 'stylesheet', href, [marqueur]: '' }));
 }
@@ -62,8 +62,8 @@ function cadran() {
 export function ouvrirApp({ source, autorise = () => true, maintenant = () => new Date() } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
   if (restaurerFenetre('horloge')) return document.querySelector('[data-app-horloge]');
-  chargerFeuille('/app/app-source.css', 'data-app-source-style');
-  chargerFeuille('/app/modules/horloge/horloge.css', 'data-horloge-style');
+  chargerStyleCommun('/app/app-source.css', 'data-app-source-style');
+  void chargerFeuilleModule('horloge').catch(() => {});
   const reference = fuseauReglages();
   const jourRelatif = new Intl.RelativeTimeFormat(localeReglages(), { numeric: 'auto' });
   let villes = villesEnregistrees();

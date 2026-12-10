@@ -17,9 +17,9 @@ test('la comparaison conserve un seul panneau et isole la réfraction du contenu
 });
 
 test('le pilote filtre seulement le fond de l’aperçu Verre et prévoit un aplat de repli', () => {
-  const css = readFileSync(new URL('../web/admin/fenetre-reglages.css', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../web/admin/reglages-apparence.css', import.meta.url), 'utf8');
   assert.match(css, /\.ios-verre-apercu > \.ios-apercu-refraction\s*\{[^}]*filter: var\(--refraction-apercu, none\)/);
-  const reglages = readFileSync(new URL('../web/admin/fenetre-reglages.js', import.meta.url), 'utf8');
+  const reglages = readFileSync(new URL('../web/admin/reglages-commandes.js', import.meta.url), 'utf8');
   assert.match(reglages, /classe === 'ios-verre-apercu'\s*\? el\('div', \{ classe: 'ios-apercu-refraction' \}, couche\)/);
   assert.match(css, /\.ios-verre-apercu > span\s*\{[^}]*background: var\(--carte-opaque\)/);
   assert.match(css, /@supports \(filter: url\("verre-apercu\.svg#refraction"\)\)/);

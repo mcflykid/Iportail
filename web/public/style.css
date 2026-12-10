@@ -63,15 +63,6 @@ body.sans-etiquettes .etiquette { display: none; }
 /* Cartes de widgets */
 .carte { position: relative; overflow: hidden; border-radius: 22px; background: var(--carte); border: .5px solid rgba(255, 255, 255, .8); box-shadow: 0 6px 22px rgba(0, 0, 0, .12); min-width: 0; }
 
-/* Horloge */
-
-/* Météo : icône en haut à droite, texte en bas à gauche */
-.meteo { background: #fff; color: var(--texte); }
-.meteo.nuit { background: #1c1c1e; color: #fff; }
-.meteo-ico { width: 100%; height: 100%; overflow: visible; }
-.soleil { fill: #ffa51f; } .rayon { stroke: #ffa51f; stroke-width: 4; stroke-linecap: round; } .lune { fill: #d9dbe3; }
-.nuage { fill: #b8bfcc; } .pluie { stroke: #3d8bff; stroke-width: 3.5; stroke-linecap: round; } .neige { fill: #8fb8ff; }
-.brume { stroke: #b8bfcc; stroke-width: 4; stroke-linecap: round; } .eclair { fill: #ffd60a; }
 
 /* Carrousels */
 .media { display: flex; flex-direction: column; padding: var(--widget-marge-bloc) var(--widget-marge-laterale); background: rgba(250, 251, 255, .95); }
@@ -182,17 +173,6 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 .disques { padding: var(--widget-marge-bloc) var(--widget-marge-laterale); display: flex; flex-direction: column; gap: 8px; }
 .disques .etat { color: var(--verre-texte-2); }
 
-.carte.sorties { display: flex; flex-direction: column; gap: 4px; }
-.carte.sorties > ul { flex: 1; min-height: 0; list-style: none; padding: 0; display: flex; flex-direction: column; justify-content: space-between; }
-.sortie { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.quand { flex: none; width: 44px; text-align: right; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.quand b { display: block; font-size: 13px; font-weight: 600; } .quand small { display: block; font-size: 11px; color: var(--texte-2); }
-.trait { flex: none; width: 3px; align-self: stretch; margin: 4px 0; border-radius: 2px; background: #0a84ff; }
-.sortie.film .trait { background: #b25000; } .sortie.album .trait { background: #248a3d; }
-.quoi { min-width: 0; display: flex; flex-direction: column; }
-.quoi strong { font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.quoi span { font-size: 11.5px; color: var(--texte-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sorties .etat { position: absolute; top: 15px; right: 16px; font-size: 10px; opacity: .7; }   /* en haut à droite : ne recouvre plus la dernière ligne */
 
 .baies { display: grid; grid-template-columns: repeat(var(--n, 10), 1fr); gap: 5px; flex: 1; align-items: stretch; }
 .baie { display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 0 4px; border-radius: 5px; background: #48484a; font-size: 11px; color: #d1d1d6; min-height: 52px; }
@@ -271,9 +251,6 @@ html:not([data-entree='pointeur']) .dossier-grille .app:focus-visible .tuile { b
 /* Gabarit commun : les cartes privées et Disques prennent la matière et les textes de tous les widgets, dans chaque thème. */
 .disques, .prive-carte { --verre-texte-2: var(--texte-2); }
 .baie { background: rgba(255, 255, 255, .16); } .baie.vide { background: rgba(255, 255, 255, .07); }
-/* Météo : comme l'app Météo d'Apple */
-.meteo { background: linear-gradient(180deg, rgba(64, 138, 232, .93) 0%, rgba(138, 188, 246, .9) 100%); color: #fff; border-color: rgba(255, 255, 255, .35); }
-.meteo.nuit { background: linear-gradient(180deg, rgba(28, 38, 78, .92) 0%, rgba(62, 78, 128, .86) 100%); }
 /* Icônes : forme « squircle » et étiquettes blanches avec ombre légère, comme sur l'écran d'accueil iPadOS */
 .tuile { border-radius: var(--rayon-icone-app); }
 .etiquette { color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .6), 0 0 1px rgba(0, 0, 0, .35); font-weight: 500; }
@@ -308,55 +285,7 @@ body[data-icones="sombre"] :where(#pages) .affiche { box-shadow: 0 4px 14px rgba
 /* Accessibilité */
 body.reduire-animations *, body.reduire-animations *::before, body.reduire-animations *::after { animation: none; transition: none; scroll-behavior: auto; }
 body.contraste .etiquette { text-shadow: 0 0 3px #000, 0 1px 3px #000; font-weight: 700; }
-/* ==========================================================================
-   Météo façon iOS : ville, grande température fine, condition, max / min, prévisions horaires (grand format)
-   ========================================================================== */
-.meteo { display: flex; flex-direction: row; gap: 14px; padding: var(--widget-marge-bloc) var(--widget-marge-laterale) 12px; color: #fff; background: linear-gradient(180deg, #3a7bd5 0%, #7db3ee 100%); }
-.meteo[data-ciel='nuit'] { background: linear-gradient(180deg, #1d2a52 0%, #3d4f86 100%); }
-.meteo[data-ciel='nuageux'] { background: linear-gradient(180deg, #5b7fa8 0%, #a3b8cf 100%); }
-.meteo[data-ciel='pluie'] { background: linear-gradient(180deg, #424f66 0%, #7b8aa0 100%); }
-.meteo[data-ciel='neige'] { background: linear-gradient(180deg, #7f9bb8 0%, #cfdcea 100%); }
-.m-gauche { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.m-ville { display: flex; align-items: center; gap: 5px; font-size: 15px; font-weight: 600; }
-.m-ville-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.m-fleche { flex: none; width: 11px; height: 11px; fill: #fff; stroke: #fff; stroke-width: 1.5; stroke-linejoin: round; }
-.m-temp { font-size: 52px; font-weight: 200; line-height: 1.04; letter-spacing: -.02em; margin-top: 2px; }
-.m-bas { margin-top: auto; display: flex; flex-direction: column; gap: 1px; }
-.m-ico { width: 24px; height: 24px; margin-bottom: 1px; }
-.m-ico .meteo-ico { width: 100%; height: 100%; }
-.m-cond { font-size: 14px; font-weight: 600; } .m-maxmin { font-size: 13px; opacity: .92; }
-.meteo.large .m-gauche { flex: 0 0 38%; }
-.m-heures { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; padding-left: 8px; border-left: .5px solid rgba(255, 255, 255, .28); }
-.m-heure { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
-.m-h { opacity: .92; font-weight: 500; } .m-heure b { font-size: 16px; font-weight: 500; }
-.m-h-ico { width: 26px; height: 26px; } .m-h-ico .meteo-ico { width: 100%; height: 100%; }
-@media (max-width: 760px) { .m-temp { font-size: 46px; } }
 
-/* ==========================================================================
-   Horloge analogique façon iOS : cadran, aiguilles sombres, trotteuse orange
-   ========================================================================== */
-.horloge-ios { background: var(--verre-clair); display: flex; align-items: center; justify-content: center; padding: 8px; gap: 12px; }
-.cad-zone { flex: none; height: 100%; aspect-ratio: 1; display: grid; place-items: center; }
-.cadran { width: 100%; height: 100%; display: block; }
-.cad-face { fill: rgba(255, 255, 255, .96); stroke: rgba(0, 0, 0, .12); stroke-width: 1.5; }
-.cad-heure { stroke: #1c1c1e; stroke-width: 3; stroke-linecap: round; } .cad-minute { stroke: rgba(60, 60, 67, .45); stroke-width: 1.4; stroke-linecap: round; }
-.cad-chiffre { fill: #1c1c1e; font-size: 23px; font-weight: 600; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Rounded', system-ui, sans-serif; }
-.cad-ville { fill: #8e8e93; font-size: 11px; font-weight: 600; letter-spacing: .08em; }
-.cad-aig-h, .cad-aig-m { stroke: #1c1c1e; stroke-linecap: round; } .cad-aig-h { stroke-width: 7.5; } .cad-aig-m { stroke-width: 5; }
-.cad-aig-s { stroke: #ff9500; stroke-width: 2.2; stroke-linecap: round; } .cad-sec-pivot { fill: #ff9500; } .cad-pivot { fill: #fff; }
-.horloge-ios .cad-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
-.cad-num { font-size: 40px; font-weight: 300; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-.cad-date { font-size: 14px; color: var(--texte-2); text-transform: capitalize; }
-body.sombre .cad-face,
-body[data-icones="sombre"] :where(#pages) .cad-face { fill: #1c1c1e; stroke: rgba(255, 255, 255, .18); }
-body.sombre .cad-heure,
-body[data-icones="sombre"] :where(#pages) .cad-heure { stroke: #f2f2f7; } body.sombre .cad-minute,
-body[data-icones="sombre"] :where(#pages) .cad-minute { stroke: rgba(235, 235, 245, .4); } body.sombre .cad-chiffre,
-body[data-icones="sombre"] :where(#pages) .cad-chiffre { fill: #f2f2f7; }
-body.sombre .cad-aig-h, body.sombre .cad-aig-m,
-body[data-icones="sombre"] :where(#pages) .cad-aig-h,
-body[data-icones="sombre"] :where(#pages) .cad-aig-m { stroke: #f2f2f7; } body.sombre .cad-pivot,
-body[data-icones="sombre"] :where(#pages) .cad-pivot { fill: #1c1c1e; }
 
 /* Barre d'état (comme l'iPad) et séparateur du dock */
 #statut { position: absolute; z-index: 3; top: 8px; height: 32px; left: 26px; right: 26px; display: flex; gap: 10px; align-items: center; justify-content: flex-start; text-align: left; font-size: 14.5px; font-weight: 600; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .55); pointer-events: none; }
@@ -414,58 +343,8 @@ body[data-icones="sombre"] :where(#pages) .stats-grille { stroke: rgba(235, 235,
 body.sombre .stats-axe,
 body[data-icones="sombre"] :where(#pages) .stats-axe { fill: #aaa; }
 
-/* Petite horloge : le cadran EST le widget, un vrai cercle (comme l'horloge analogique d'iOS), sans carte carrée autour. */
-.horloge-ios:not(.large) { background: transparent; border: 0; box-shadow: none; padding: 0; overflow: visible; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.horloge-ios:not(.large) .cad-zone { width: 100%; height: 100%; border-radius: 50%; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .28)); }
-.horloge-ios:not(.large) .cadran { border-radius: 50%; }
-.cad-face { stroke: none; }
 
-/* ---------- Détail météo (plein écran, comme l'app Météo d'iOS) ---------- */
 .carte.cliquable { cursor: pointer; }
-.meteo-detail { position: fixed; inset: 0; z-index: 60; color: #fff; background: linear-gradient(180deg, #3a7bd5 0%, #7db3ee 100%); animation: md-entree .28s ease-out; }
-.meteo-detail[data-ciel='nuit'] { background: linear-gradient(180deg, #121a3a 0%, #34457c 100%); }
-.meteo-detail[data-ciel='nuageux'] { background: linear-gradient(180deg, #4d6f98 0%, #9db3ca 100%); }
-.meteo-detail[data-ciel='pluie'] { background: linear-gradient(180deg, #333f55 0%, #6f7f96 100%); }
-.meteo-detail[data-ciel='neige'] { background: linear-gradient(180deg, #6f8caa 0%, #c6d5e6 100%); }
-@keyframes md-entree { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
-.md-defile { height: 100%; overflow-y: auto; padding: 28px max(16px, calc(50% - 360px)) 40px; display: flex; flex-direction: column; gap: 14px; }
-.md-defile:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.md-entete { text-align: center; padding: 18px 0 8px; }
-.md-ville { margin: 0; font-size: 30px; font-weight: 500; }
-.md-temp { font-size: 96px; font-weight: 200; line-height: 1.02; letter-spacing: -.03em; margin-left: .16em; }
-.md-cond { font-size: 20px; font-weight: 500; opacity: .95; }
-.md-maxmin { font-size: 18px; font-weight: 500; opacity: .92; margin-top: 2px; }
-.md-carte { border-radius: 20px; padding: 12px 16px 14px; background: rgb(10 20 36 / .24); border: .5px solid rgba(255, 255, 255, .28); backdrop-filter: var(--verre-surface); -webkit-backdrop-filter: var(--verre-surface); }
-.md-titre { margin: 0 0 8px; font-size: 12.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; opacity: .85; padding-bottom: 8px; border-bottom: .5px solid rgba(255, 255, 255, .28); }
-.md-heures { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-.md-heure { flex: none; width: 54px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 14px; }
-.md-h { font-weight: 500; font-size: 13px; }
-.md-ico { width: 30px; height: 30px; } .md-ico .meteo-ico { width: 100%; height: 100%; }
-.md-pluie { font-size: 11px; font-weight: 600; color: #b5dcff; min-height: 13px; } .md-pluie.vide { color: transparent; }
-.md-heure b { font-size: 17px; font-weight: 500; }
-.md-jours { list-style: none; margin: 0; padding: 0; }
-.md-jour { display: grid; grid-template-columns: minmax(84px, 1.2fr) 34px 38px 34px minmax(70px, 2fr) 34px; align-items: center; gap: 8px; padding: 7px 0; border-top: .5px solid rgba(255, 255, 255, .2); font-size: 17px; }
-.md-jour:first-child { border-top: 0; }
-.md-nom { font-weight: 500; } .md-min { text-align: right; opacity: .85; } .md-max { text-align: left; }
-.md-barre { position: relative; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, .22); }
-.md-barre i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, #6fd3a8, #f4d35e, #ff9f43); }
-.md-blocs { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
-.md-bloc { min-height: 118px; display: flex; flex-direction: column; }
-.md-valeur { font-size: 34px; font-weight: 400; line-height: 1.1; }
-.md-note { margin: auto 0 0; font-size: 13.5px; opacity: .85; padding-top: 6px; }
-.md-source { text-align: center; font-size: 12px; opacity: .92; margin: 6px 0 0; }
-.md-heures { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .45) transparent; }
-.md-heures::-webkit-scrollbar { height: 5px; } .md-heures::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .45); border-radius: 3px; } .md-heures::-webkit-scrollbar-track { background: transparent; }
-
-/* Détail météo : tout tient dans l'écran (deux colonnes, dès la tablette en portrait) ; sur téléphone, la colonne unique défile. */
-@media (min-width: 760px) and (min-height: 560px) {
-  .md-defile { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 14px 16px; overflow: hidden; padding: 20px max(24px, calc(50% - 560px)) 22px; }
-  .md-entete { grid-column: 1 / -1; padding: 6px 0 0; }
-  .md-ville { font-size: 26px; } .md-temp { font-size: clamp(60px, 12vh, 92px); } .md-cond { font-size: 18px; } .md-maxmin { font-size: 16px; }
-  .md-blocs { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); flex: 1; min-height: 0; }
-  .md-bloc { min-height: 0; } .md-valeur { font-size: clamp(24px, 4.4vh, 34px); }
-  .md-jour { padding: 5px 0; font-size: 16px; }
-}
 
 /* Fond dédié aux pages privées : fixe (non modifiable), il apparaît en fondu quand la page affichée est privée. */
 #fond-prive { position: absolute; inset: 0; background: #0b1220 center / cover no-repeat; opacity: 0; transition: opacity .5s; z-index: 0; pointer-events: none; }
@@ -509,35 +388,6 @@ body.reduire-animations #cadenas { transition: none; }
 .pile:focus-visible { outline: 2px solid #0a84ff; outline-offset: 3px; }
 body.reduire-animations .pile-element { transition: none; }
 
-/* Toutes les heures d'un coup, en rangées égales (le nombre de colonnes vient de meteo-detail.js) : ni bande à faire glisser,
-   ni heures masquées (règle « un écran sans défilement », 1er décembre 2026). */
-.md-heures { display: grid; grid-template-columns: repeat(var(--colonnes, 12), minmax(0, 1fr)); gap: 10px 2px; overflow: hidden; }
-.md-heure { flex: 1 1 0; width: auto; min-width: 0; }
-/* Identité Météo (étude iportail-7, fiche 10) : bleu ciel pour l'anneau de focus. Les liens gardent la couleur du texte
-   et se distinguent par leur soulignement : le bleu ciel serait illisible sur les ciels clairs (jour, neige). */
-.meteo-detail { --accent: #a4d7ff; --focus: #a4d7ff; }
-.meteo-detail a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-/* Tablette peu haute : les jours et les cartes ne se tassent jamais sous leur contenu ; si l'ensemble dépasse, la vue défile
-   (en dernier recours, même sans vigilance) plutôt que de rogner les dernières lignes. */
-@media (min-width: 760px) and (min-height: 560px) {
-  .meteo-detail .md-defile { overflow-y: auto; grid-template-rows: auto auto minmax(auto, 1fr) auto; }
-  .meteo-detail .md-defile > .md-carte:nth-of-type(2), .meteo-detail .md-defile > .md-blocs, .meteo-detail .md-jours { min-height: auto; }
-  .meteo-detail .md-defile > .md-blocs { grid-template-rows: repeat(3, minmax(min-content, 1fr)); }
-}
-
-/* Détail météo, tablette et grand écran : rien ne reste vide (la hauteur est partagée entre les jours et les cartes) */
-@media (min-width: 760px) and (min-height: 560px) {
-  .md-defile { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
-  .md-defile > .md-carte:nth-of-type(1) { grid-column: 1 / -1; }
-  .md-defile > .md-carte:nth-of-type(2) { grid-column: 1; grid-row: 3; display: flex; flex-direction: column; min-height: 0; }
-  .md-defile > .md-blocs { grid-column: 2; grid-row: 3; grid-template-rows: repeat(3, minmax(0, 1fr)); min-height: 0; }
-  .md-defile > .md-source { grid-column: 1 / -1; grid-row: 4; }
-  .md-jours { flex: 1; display: flex; flex-direction: column; justify-content: space-around; min-height: 0; }
-  .md-jour { flex: 1; padding: 0; }
-  .md-bloc { padding-bottom: 10px; }
-  .md-valeur { font-size: clamp(26px, 5vh, 40px); }
-}
-.md-blocs > .md-bloc:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 /* ---------- Animations « iOS » : ressorts légers, ouverture depuis l'élément touché, entrée en cascade ---------- */
 :root { --ressort: cubic-bezier(.34, 1.4, .64, 1); --fluide: cubic-bezier(.2, .8, .2, 1); }
@@ -550,8 +400,6 @@ body.entree #dock { animation: dock-entree .6s var(--ressort) .15s both; }
 .carte { transition: transform .4s var(--ressort); }
 .carte.cliquable:active { transform: scale(.97); transition-duration: .08s; }
 .point { transition: transform .3s var(--ressort), background .2s; } .point.actif { transform: scale(1.35); }
-.meteo-detail { transform-origin: var(--origine, 50% 50%); animation: md-zoom .5s var(--fluide) both; }
-@keyframes md-zoom { from { opacity: 0; transform: scale(.18); border-radius: 60px; } 55% { opacity: 1; } to { opacity: 1; transform: none; border-radius: 0; } }
 #cadenas { transition: opacity .22s ease, transform .35s var(--ressort); }
 /* Bibliothèque, dernière vue du carrousel. */
 .page.bibliotheque { display: block; }
@@ -1001,7 +849,6 @@ body[data-icones="sombre"] :where(#pages) .chaleur-legende i[data-n='4'] { backg
 :is(.disques, .synology-baies) .chaleur-bulle { flex-direction: row; align-items: baseline; gap: 2px 8px; }
 :is(.disques, .synology-baies) .chaleur-bulle .bulle-total { margin: 0; }
 .disques .chaleur-bulle { max-width: none; white-space: nowrap; }
-.synology-baies .chaleur-bulle { width: max-content; max-width: 92%; flex-wrap: wrap; overflow-wrap: anywhere; }
 
 
 .liste-paginee .telechargements { flex: 1; }
@@ -1189,7 +1036,6 @@ body.reduire-animations .lumiere { transition: none; }
 .etat-service { display: inline-block; padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, currentColor 9%, transparent); color: var(--texte-2); font-size: 11px; white-space: nowrap; }
 
 /* Cartes privées des équipements et de l’Atelier. */
-.equipement-carte { container-type: inline-size; }
 .equipement-interieur { min-height: 0; flex: 1; overflow: auto; scrollbar-width: thin; }
 .equipement-interieur h4 { font-size: 11px; margin: 10px 0 5px; text-align: left; }
 .equipement-mesures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tuile-ecart); }
@@ -1239,7 +1085,6 @@ body.reduire-animations .lumiere { transition: none; }
 }
 :is(.carte.media, .carte.classement) > header .nav { margin-block: 0; }
 .carte.sorties, .carte.lecture-ios { padding-block-start: var(--widget-marge-bloc); padding-inline: var(--widget-marge-laterale); }
-.carte.sorties { padding-bottom: var(--widget-marge-bloc); }                   /* même marge en bas qu'en haut : la dernière ligne ne touche plus le bord */
 
 /* Convention de titre, identique pour tous les widgets : mini-icône de l’app en couleur (20 px, gabarit d’icône d’Iportail) puis le titre,
    même taille et même graisse (choix du propriétaire, 1er décembre 2026). Plus de pictogramme gris ni de logo désaturé. */
@@ -1299,19 +1144,6 @@ body[data-icones="sombre"] :is(.icone-app-widget > header, .icone-app-widget > .
 .camera-direct-son[aria-pressed='true'] { background: #0a84ff; }
 .camera-son-ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-/* Météo Petit (2×2) : la grille à 9 lignes réduit les cases ; le contenu se resserre pour tout tenir. */
-.meteo:not(.large) { padding: 10px 14px 8px; }
-.meteo .m-gauche { min-height: 0; }
-.meteo .m-ville-nom { display: block; min-width: 0; }
-.meteo .m-bas { min-height: 0; }
-.meteo.large .m-temp { font-size: 43px; }
-.meteo.large .m-ico { width: 19px; height: 19px; }
-.meteo.large .m-cond, .meteo.large .m-maxmin { font-size: 12px; }
-.meteo:not(.large) .m-ville { font-size: 14px; }
-.meteo:not(.large) .m-temp { font-size: 42px; margin-top: 0; }
-.meteo:not(.large) .m-ico { width: 20px; height: 20px; }
-.meteo:not(.large) .m-cond { font-size: 13px; line-height: 1.15; }
-.meteo:not(.large) .m-maxmin { font-size: 12px; line-height: 1.15; }
 
 .camera-direct-fixe { position: absolute; top: 10px; left: 10px; border-radius: 999px; padding: 5px 9px; background: #252525; color: #fff; font-size: 12px; }
 /* Direct (#510) : la scène remplit la fenêtre ; l'image ou la vidéo y est centrée en entier (contain) sur fond noir.
@@ -1344,7 +1176,6 @@ body[data-icones="sombre"] :is(.icone-app-widget > header, .icone-app-widget > .
 #pages .page > .element[data-type='widget'], #pages .page > .element[data-type='pile'] { zoom: var(--zoom-el, 1); }
 #pages .page > .app .tuile { width: min(calc(56px * var(--zoom-el, 1)), 100%); }
 
-.carte.sorties .sortie[hidden] { display: none; }
 
 /* Point d'état dans le coin intérieur des widgets : couleurs et libellé ARIA portés par le badge existant. */
 .prive-carte.conteneur, .prive-carte:has(> header > .badge-etat) { overflow: visible; }
@@ -1400,17 +1231,6 @@ body.edition #statut { justify-content: center; text-align: center; }
 .stats-petit .stats-zone { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; place-items: stretch; gap: 6px; }
 .stats-resume:empty { display: none; }   /* plus de ligne min · moy · max : pas de case vide */
 
-/* Météo grande (4×4) : l'en-tête (temps actuel + prochaines heures) puis cinq jours avec barres de températures */
-.meteo.haut { display: flex; flex-direction: column; }
-.meteo.haut .m-tete { display: flex; flex: 0 0 44%; min-height: 0; }
-.meteo.haut .m-jours { flex: 1; min-height: 0; display: grid; grid-auto-rows: 1fr; align-items: center; margin: 4px 12px 8px; padding-top: 4px; border-top: .5px solid rgb(255 255 255 / .28); }
-.m-jour { display: grid; grid-template-columns: 34px 24px 28px minmax(0, 1fr) 28px; align-items: center; gap: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
-.m-jour-nom { font-weight: 600; text-transform: capitalize; }
-.m-jour-ico svg { width: 22px; height: 22px; display: block; }
-.m-jour-min { text-align: right; opacity: .7; } .m-jour-max { text-align: left; }
-.m-jour-piste { position: relative; height: 4px; border-radius: 2px; background: rgb(255 255 255 / .25); }
-.m-jour-barre { position: absolute; top: 0; bottom: 0; left: var(--g); right: var(--d); border-radius: 2px; background: linear-gradient(90deg, #6fd6ff, #ffd166); }
-
 /* Actualités (flux natifs) : petit = un titre ; moyen = trois ; grand = six avec flux et âge ; énorme = dix */
 .carte.actu, .carte.act { display: flex; flex-direction: column; gap: 6px; padding: var(--widget-marge-bloc) var(--widget-marge-laterale); background: var(--verre-clair); color: var(--texte, #1c1c1e); }
 .actu header, .act header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1418,25 +1238,17 @@ body.edition #statut { justify-content: center; text-align: center; }
 .actu-etat, .act-etat { margin: 0; font-size: 10.5px; color: var(--texte-2, #6c6c70); text-align: center; }
 
 /* Activité des appareils : un tableau « dernier changement » par groupe */
-.act-corps { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; gap: 6px; overflow: hidden; }
-.act-groupe { display: grid; gap: 3px; }
 .act-groupe h4 { margin: 0 0 1px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--texte-2, #6c6c70); }
-.act-ligne { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: baseline; gap: 8px; font-size: 12.5px; }
-.act-etat-appareil { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .act-quand { font-size: 11px; color: var(--texte-2, #6c6c70); white-space: nowrap; text-align: right; }
 .act-journal-bouton { align-self: center; font: inherit; font-size: 12px; padding: 4px 14px; border: 0; border-radius: 999px; background: rgb(10 132 255 / .15); color: #0a84ff; cursor: pointer; }
 .act-dialogue { width: min(560px, calc(100% - 32px)); max-height: 80vh; padding: 20px; border: .5px solid rgb(128 128 128 / .3); border-radius: 24px; color: #1c1c1e; background: rgb(250 250 252 / .96); backdrop-filter: var(--verre-surface); box-shadow: 0 20px 60px rgb(0 0 0 / .35); overflow: auto; }
 .act-dialogue::backdrop { background: rgb(0 0 0 / .35); backdrop-filter: var(--verre-voile); }
-.act-dialogue h2 { margin: 0 0 10px; font-size: 20px; }
-.act-journal { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .act-journal li { display: grid; grid-template-columns: 8.5em minmax(0, 1fr) auto; gap: 10px; padding: 6px 0; border-bottom: .5px solid rgb(128 128 128 / .25); }
 .act-j-quand { color: #6c6c70; font-variant-numeric: tabular-nums; }
 .actu-petit .actu-etat, .actu-moyen .actu-etat, .act-moyen .act-etat { display: none; }   /* petits formats : toute la place aux titres */
 
 /* Contraste (banc de l'atelier, 24/11) : textes secondaires lisibles sur le verre sombre, rouge des sources plus foncé en clair, ciel gris plus profond sous un texte blanc. */
 .prive-carte :is(small, .equipement-message, .lib, .resume) { color: var(--verre-texte-2); }
-.meteo[data-ciel='nuageux'] { background: linear-gradient(180deg, #4f6f96 0%, #7d94b0 100%); }
-.meteo[data-ciel='neige'] { background: linear-gradient(180deg, #5f7f9f 0%, #8fa6c0 100%); }
 
 /* Santé Docker. */
 .conteneurs .mesure { white-space: nowrap; }
@@ -1722,12 +1534,6 @@ body.reduire-animations dialog:is(.connexion-carte, .maison-fenetre, .fichiers-f
   animation: nexus-fondu-entree .26s ease both;
 }
 
-/* Horloge numérique (style au choix) : heure bleue, minutes roses, croisement violet. */
-.horloge { background: var(--verre-clair); }
-.horloge .heure { position: absolute; inset: 0; }
-.horloge svg { display: block; width: 100%; height: 100%; }
-.chiffre { font-size: 80px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.chiffre.h { fill: var(--h); } .chiffre.m { fill: var(--m); } .chiffre.croise { fill: var(--croise); }
 
 /* L’image couvre la tuile entière. Le tracé reste visible si le PNG est indisponible. */
 .tuile > img.image-systeme { display: none; width: 100%; height: 100%; border-radius: 0; }
@@ -1745,7 +1551,6 @@ body[data-icones="sombre"] :where(#pages) .carte { border: 0; box-shadow: inset 
 @supports (corner-shape: superellipse(2)) { .carte { corner-shape: superellipse(2.4); } }
 
 /* Mode clair : les widgets à texte blanc gardent un verre sombre (ou bleu pour la Météo) ; sur le verre blanc commun leur texte était illisible. */
-body:not(.sombre, [data-icones="sombre"]).verre-renforce .meteo { --verre-ton: rgb(52 118 210 / .9); }
 
 /* Centre de notifications et annonces réservés à la session administrateur. Plus de cloche dans la barre d'état depuis le
    25 novembre 2026 : le centre s'ouvre par le bouton date et heure, le geste du bord supérieur et la touche N (gestes-centres.js). */
@@ -2560,9 +2365,6 @@ body.edition .dock-fenetres-reduites { display: none; }
 body.reduire-animations .page-fleche, body.reduire-animations .barre-fenetre { transition: none; }
 .fenetre-portail .fenetre-prise { translate: 0 var(--fenetre-defilement, 0px); }
 body.reduire-animations .ios-surface .ios-fenetre.entre,
-body.reduire-animations .meteo-detail { animation: none; }
-.meteo-detail[open] { width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; }
-.meteo-barre { position: absolute; top: 8px; left: 12px; right: 12px; z-index: 3; min-height: 32px; }
 .camera-barre { position: absolute; z-index: 2; top: 10px; left: 10px; width: calc(100% - 60px); }
 .camera-direct.fenetre-portail:not(.fenetre-plein-ecran) .camera-direct-fixe { top: 40px; }
 .fenetre-visiteur { container: visiteur / inline-size; }
@@ -2751,14 +2553,6 @@ body.sombre .choix-ios-dialogue {
 .media-message { margin: auto 0; text-align: center; color: var(--texte-2); font-size: 12px; }
 .media .piste[hidden] { display: none; }
 
-.carte.sorties > ul { overflow: auto; }
-.carte.sorties-semaine > ul { justify-content: start; gap: 3px; }
-.sorties-semaine .sortie-jour { padding: 6px 0 0; font-size: 11px; font-weight: 650; color: var(--texte-2); }
-.sorties-petit .sortie { flex-direction: column; align-items: stretch; gap: 4px; justify-content: center; min-height: 75px; }
-.sorties-petit .quand { width: 100%; text-align: start; }
-.sorties-petit .quand :is(b, small) { display: inline; margin-inline-end: 5px; }
-.sorties-petit .trait { display: none; }
-.sorties-vides { margin: auto 0; text-align: center; font-size: 12px; }
 .disques-petit .baies, .plex-jour { display: grid; align-content: center; justify-items: center; gap: 4px; flex: 1; }
 .disques-petit .baies strong, .plex-jour strong { font-size: 24px; font-variant-numeric: tabular-nums; }
 .disques-petit .baies span, .plex-jour span { font-size: 12px; }
@@ -2829,14 +2623,6 @@ body.grandes-icones #dock .tuile { scale: var(--dock-zoom, 1.06); }
 body.sombre .classement .rangs li > div:not(.affiche) > span,
 body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affiche) > span { color: #dedee8; }
 
-.m-corps { display: contents; }
-.meteo-vigilance { margin: 0; padding: 2px 5px; border-radius: 5px; font-size: 11px; font-weight: 650; line-height: 1.2; }
-.meteo-vigilance[data-niveau='jaune'] { background: #ffe9a3; color: #473700; }
-.meteo-vigilance[data-niveau='orange'] { background: #ffcd9e; color: #512400; }
-.meteo-vigilance[data-niveau='rouge'] { background: #ffc5c5; color: #591212; }
-.md-vigilances { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; }
-.md-vigilances h3 { margin: 0; font-size: 12px; }
-.meteo-detail:has(.md-vigilances) .md-defile { overflow-y: auto; grid-template-rows: auto auto minmax(260px, 1fr) auto; }
 /* Actualités */
 .tuile.actualites-icone { background: linear-gradient(155deg, #ff4169, #c71540); }
 .app .actualites-pastille {
@@ -2846,10 +2632,6 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
 }
 .sans-pastilles .actualites-pastille { display: none; }
 
-/* Calendrier des sorties */
-.sorties-ouvrir { position: absolute; inset: 0; border: 0; border-radius: inherit; background: transparent; }
-.sorties-ouvrir:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
-.edition .sorties-ouvrir { display: none; }
 /* Le lanceur daté a son propre fond. Le pictogramme sert aux surfaces statiques. */
 body .tuile.cal-icone { display: grid; place-items: center; container-type: inline-size; padding: 0; border-width: 0; }
 .cal-date {
@@ -3076,8 +2858,6 @@ body:not(.sombre):is(.contraste, .transparence-reduite) .carte.lecture-ios {
   --opaque-lisere: rgb(255 255 255 / .55);
   --texte-2: #e0e0e5;
 }
-body:is(.contraste, .transparence-reduite) .carte.meteo { --opaque-carte: #20579d; --opaque-lisere: rgb(255 255 255 / .6); }
-body:is(.contraste, .transparence-reduite) .carte.meteo.nuit { --opaque-carte: #222e55; }
 body:is(.contraste, .transparence-reduite) :is(.carte, #dock, #cadenas, .dossier-panneau, .recherche-rapide,
     .connexion-carte, .act-dialogue, .choix-ios-dialogue, #panneau, #centre-notifications, .notification-banniere) {
   background: var(--opaque-surface, var(--surface-opaque));
@@ -3208,21 +2988,6 @@ html:not([data-entree='pointeur']) :is(.app:focus-visible .tuile, .pile:focus-vi
 /* Caméra : la fenêtre s'ouvre à moitié de l'ancienne taille ; le bouton plein écran met la caméra seule en plein écran (fond noir, image entière). */
 .camera-direct-scene:fullscreen { display: grid; place-items: center; border-radius: 0; background: #000; }
 .camera-direct-scene:fullscreen :is(.camera-direct-video, .camera-direct-image) { width: 100%; height: 100%; max-height: none; object-fit: contain; }
-/* Variantes des widgets Horloge et Météo. Les cadrans historiques suivent toujours le thème. */
-body .horloge-ios[data-cadran='clair'] .cad-face { fill: #fafafc; stroke: #d9d9df; }
-body .horloge-ios[data-cadran='clair'] :is(.cad-heure, .cad-aig-h, .cad-aig-m) { stroke: #1c1c1e; }
-body .horloge-ios[data-cadran='clair'] .cad-minute { stroke: #98989f; }
-body .horloge-ios[data-cadran='clair'] .cad-chiffre { fill: #1c1c1e; }
-body .horloge-ios[data-cadran='clair'] .cad-pivot { fill: #fff; }
-body .horloge-ios[data-cadran='sombre'] .cad-face { fill: #202128; stroke: #474950; }
-body .horloge-ios[data-cadran='sombre'] :is(.cad-heure, .cad-aig-h, .cad-aig-m) { stroke: #f2f2f7; }
-body .horloge-ios[data-cadran='sombre'] .cad-minute { stroke: #848690; }
-body .horloge-ios[data-cadran='sombre'] .cad-chiffre { fill: #f2f2f7; }
-body .horloge-ios[data-cadran='sombre'] .cad-pivot { fill: #202128; }
-.horloge-ios[data-cadran] :is(.cad-num, .cad-date) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.meteo.large[data-variante='actuelle'] .m-gauche, .meteo.haut[data-variante='jours'] .m-gauche { flex: 1; }
-.meteo.haut[data-variante='jours'] .m-tete { flex-basis: 38%; }
-.meteo.haut[data-variante='jours'] .m-jours { margin-inline: 0; }
 
 .horloge-villes, .appareil-multimedia {
   padding: var(--widget-marge-bloc) var(--widget-marge-laterale);
@@ -3242,35 +3007,6 @@ body[data-icones="sombre"] :where(#pages) :is(.horloge-villes, .appareil-multime
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.horloge-villes-liste {
-  display: grid;
-  align-content: center;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  gap: 2px 12px;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-.horloge-villes-liste li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 5.3em);
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-  line-height: 1.15;
-}
-.horloge-villes-liste span { font-size: 13px; font-weight: 600; }
-.horloge-villes-liste time { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.horloge-villes-liste small { color: var(--texte-2); font-size: 11px; text-align: right; }
-.horloge-villes[data-variante='ville'] li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.horloge-villes[data-variante='ville'] time { font-size: 34px; letter-spacing: -.04em; }
-.horloge-villes[data-variante='ville'] small { text-align: left; font-size: 13px; }
-.horloge-villes[data-format='grand'] .horloge-villes-liste { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(65px, 1fr); gap: 8px; }
-.horloge-villes[data-format='grand'] li { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 3px; padding: 8px; border-radius: 12px; background: rgb(127 127 140 / .12); }
-.horloge-villes[data-format='grand'] time { font-size: clamp(18px, 2vw, 26px); }
-.horloge-villes[data-format='grand'] small { text-align: left; }
 
 .appareil-multimedia > header { display: flex; gap: 6px; }
 .appareil-etat { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #8e8e93; }
@@ -3779,35 +3515,6 @@ body:has(#ecran) .fenetre-portail :is(.fi-entete, .cal-periode, .cal-outils, .ma
 
 
 /* Les trois appareils gardent leur palette, y compris dans les aperçus de galerie. */
-.carte.widget-freebox {
-  container-type: inline-size;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  color: #2b191b;
-  background: var(--freebox-fond);
-  border-color: #e9c9c7;
-  --freebox-fond: #fff6f3;
-  --verre-ton: var(--freebox-fond);
-  --opaque-carte: var(--freebox-fond);
-  --freebox-rouge: #aa1428;
-  --freebox-secondaire: #6e3d45;
-  --freebox-fond-section: #fffdfb;
-  --freebox-trait: #e9c9c7;
-  --freebox-montant: #6b376b;
-}
-body.sombre .carte.widget-freebox,
-body[data-icones="sombre"] :where(#pages) .carte.widget-freebox {
-  color: #fff6f3;
-  --freebox-fond: #2c191e;
-  border-color: #69363f;
-  --freebox-rouge: #ff8795;
-  --freebox-secondaire: #f3c5c9;
-  --freebox-fond-section: #3c222a;
-  --freebox-trait: #663941;
-  --freebox-montant: #e8abe0;
-}
 .widget-freebox > header, .appareil-multimedia[data-marque] > header {
   display: flex;
   align-items: center;
@@ -3821,74 +3528,6 @@ body[data-icones="sombre"] :where(#pages) .carte.widget-freebox {
   font-size: 15px;
   font-weight: 760;
   line-height: 1.1;
-}
-.widget-freebox :is(h3 span, small, b, li span), .widget-freebox .freebox-mesure span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.freebox-statut, .freebox-demo {
-  color: var(--freebox-secondaire);
-  font-size: 10px;
-  white-space: nowrap;
-}
-.freebox-statut::before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-inline-end: 4px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.freebox-statut[data-etat='actif']::before { background: #26844c; }
-.freebox-statut[data-etat='coupe']::before { background: var(--freebox-rouge); }
-.freebox-statut[data-etat='transition']::before { background: #b87916; }
-.widget-freebox[data-format='petit'] .freebox-statut { position: absolute; inset: auto auto 10px 12px; }
-.freebox-contenu { flex: 1; min-height: 0; display: grid; gap: 7px 10px; align-content: start; }
-.widget-freebox[data-format='petit'] .freebox-contenu { align-content: center; padding-bottom: 13px; }
-.freebox-debits, .freebox-infos { display: flex; gap: 4px 12px; align-items: baseline; flex-wrap: wrap; }
-.freebox-mesure { display: grid; gap: 2px; min-width: 0; }
-.freebox-mesure span, .freebox-legende { color: var(--freebox-secondaire); font-size: 10px; }
-.freebox-mesure b, .freebox-hotes b, .freebox-legende b { font-variant-numeric: tabular-nums; line-height: 1.1; }
-.freebox-debits b { color: var(--freebox-rouge); font-size: clamp(13px, 10cqi, 25px); letter-spacing: -.045em; }
-.widget-freebox[data-format='petit'] .freebox-debits { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.widget-freebox[data-format='moyen'] .freebox-contenu { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); align-items: center; }
-.widget-freebox[data-format='moyen'] .freebox-debits b { font-size: clamp(15px, 6cqi, 25px); }
-.widget-freebox[data-format='moyen'] .freebox-infos { grid-column: 1 / -1; border-top: 1px solid var(--freebox-trait); padding-top: 5px; }
-.freebox-infos .freebox-mesure b { font-size: 12px; }
-.freebox-courbe { min-width: 0; }
-.widget-freebox h4 { margin: 0 0 3px; color: var(--freebox-secondaire); font-size: 11px; }
-.freebox-courbe svg { display: block; width: 100%; height: 25px; }
-.freebox-courbe line { stroke: var(--freebox-trait); stroke-width: .6; }
-.freebox-courbe :is(path, circle) { stroke: currentColor; stroke-width: 1.3; }
-.freebox-courbe circle { fill: currentColor; }
-.freebox-descendant { color: var(--freebox-rouge); }
-.freebox-montant { color: var(--freebox-montant); }
-.freebox-courbe path.freebox-montant { stroke-dasharray: 3 2; }
-.freebox-legende, .freebox-hotes ul { margin: 0; padding: 0; list-style: none; }
-.freebox-legende { display: flex; flex-wrap: wrap; gap: 2px 8px; }
-.freebox-legende li { display: flex; gap: 4px; align-items: baseline; min-width: 0; }
-.widget-freebox[data-format='moyen'] .freebox-legende span { position: absolute; clip-path: inset(50%); }
-.widget-freebox[data-format='grand'] .freebox-contenu { grid-template-rows: auto auto auto minmax(0, 1fr); }
-.widget-freebox[data-format='grand'] .freebox-courbe svg { height: clamp(35px, 15cqi, 76px); }
-.widget-freebox[data-format='grand'] .freebox-courbe { padding: 6px 8px; border-radius: 10px; background: var(--freebox-fond-section); }
-.freebox-hotes { display: flex; flex-direction: column; min-height: 0; }
-.freebox-hotes ul { min-height: 0; overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; }
-.freebox-hotes ul:focus-visible { outline: 1px solid var(--freebox-rouge); outline-offset: -1px; }
-.freebox-hotes li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-top: 1px solid var(--freebox-trait); font-size: 11px; }
-.freebox-hotes li span { margin-inline-end: auto; }
-
-@container (max-width: 280px) {
-  .widget-freebox[data-format='moyen'] .freebox-contenu { row-gap: 4px; }
-  .widget-freebox[data-format='moyen'] .freebox-debits {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
-  }
-  .widget-freebox[data-format='moyen'] .freebox-debits b { font-size: 13px; }
-  .widget-freebox[data-format='moyen'] .freebox-courbe svg { height: 22px; }
 }
 
 body .appareil-multimedia[data-marque] {
@@ -3934,10 +3573,8 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multime
   background-image: var(--console-reflet);
 }
 .console-logo { width: 21px; height: 21px; flex: none; color: var(--console-accent); }
-[data-marque='playstation'] .console-logo { width: 39px; }
 .appareil-multimedia[data-marque][data-format='petit'] h3 { font-size: clamp(11px, 11cqi, 15px); }
 .appareil-multimedia[data-marque][data-format='petit'] .console-logo { width: 15px; height: 15px; }
-.appareil-multimedia[data-marque='playstation'][data-format='petit'] .console-logo { width: 23px; }
 .appareil-multimedia[data-marque] .appareil-titre { font-size: clamp(13px, 6cqi, 22px); }
 .appareil-multimedia[data-marque] .appareil-corps, .appareil-multimedia[data-marque] .appareil-entete-contenu { gap: 5px 10px; }
 .appareil-multimedia[data-marque] .appareil-avatar { width: clamp(26px, 10cqi, 52px); height: auto; aspect-ratio: 1; }
@@ -3945,15 +3582,6 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multime
 .appareil-multimedia[data-marque] .appareil-distinctions .appareil-ligne { background: var(--console-tile); }
 .appareil-multimedia[data-marque] .appareil-historique svg { fill: var(--console-accent); }
 .appareil-multimedia[data-marque] .appareil-ligne { gap: 4px; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .appareil-entete-contenu { align-items: center; }
-.appareil-multimedia[data-marque='playstation'][data-format='grand'] .appareil-corps { align-content: space-between; flex: 1; }
-.appareil-multimedia[data-marque='xbox'] .appareil-entete-contenu { padding-inline-start: 8px; border-inline-start: 3px solid var(--console-accent); }
-.appareil-multimedia[data-marque='xbox'][data-format='petit'] .appareil-corps { border-top: 2px solid var(--console-trait); }
-.appareil-multimedia[data-marque='xbox'][data-format='moyen'] .appareil-entete-contenu { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
-.appareil-multimedia[data-marque='xbox'][data-format='moyen'] .appareil-profil { max-width: none; }
-.appareil-multimedia[data-marque='xbox'][data-format='moyen'] .appareil-entete-contenu > :only-child { grid-column: 1 / -1; }
-.appareil-multimedia[data-marque='xbox'][data-format='grand'] .appareil-distinctions b,
-.appareil-multimedia[data-marque='xbox'][data-format='vertical'] .appareil-distinctions b { color: var(--console-accent); font-size: 21px; }
 .appareil-multimedia[data-format='vertical'] .appareil-corps { grid-auto-rows: auto; align-content: space-between; flex: 1; }
 .appareil-multimedia[data-format='vertical'] .appareil-entete-contenu { flex-wrap: wrap; }
 .appareil-multimedia[data-format='vertical'] .appareil-activite { flex: 1 1 100%; }
@@ -3983,18 +3611,6 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multime
 }
 .maison-appletv h2 { margin: 0; font-size: 14px; font-weight: 650; }
 .maison-appletv-etat { margin: 4px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.equipement-synology .equipement-interieur { overflow-x: hidden; }
-.equipement-synology .equipement-interieur > section { margin-block: 8px; }
-.equipement-synology .equipement-interieur > section .equipement-mesures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.prive-carte.conteneur.equipement-synology .metrique > b { display: flex; font-size: 14px; }
-.equipement-synology .metrique > b > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.equipement-synology .synology-section-dsm .metrique:nth-child(2) { grid-column: span 2; }
-.equipement-synology .equipement-interieur h4 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.synology-compact .equipement-interieur { display: flex; align-items: center; }
-.synology-compact .equipement-mesures { flex: 1; min-width: 0; }
-.equipement-synology .synology-resume .metrique { padding-inline: 2px; }
-.prive-carte.conteneur.equipement-synology .synology-resume .metrique > b { font-size: 12px; gap: 2px; }
-.synology-petit .equipement-mesures .metrique { background: transparent; }
 /* Disponibilité des services et fraîcheur des sauvegardes */
 .suivi-services-widget { display: flex; flex-direction: column; gap: 6px; }
 .suivi-services-widget .suivi-services-bilan > .viz-etat { gap: 4px; font-size: calc(12px * var(--echelle-texte, 1)); }
@@ -4595,27 +4211,6 @@ body.sombre #ecran:has(.bibliotheque-active) #fond::after { opacity: .45; }
   #dock .dock-apps-recentes:not([hidden]) { padding-inline-start: 10px; border-inline-start-color: rgb(255 255 255 / .42); }
 }
 
-/* Météo : dégradé selon le ciel (jour, nuit, nuageux, pluie, orage, brouillard, neige), comme l’app Météo d’iOS.
-   Le widget et le détail partagent une palette qui garde les petits libellés lisibles sous la lueur. */
-:is(.meteo, .meteo-detail)[data-ciel] {
-  --ciel-haut: #20599f; --ciel-bas: #3465a2; --ciel-lueur: rgb(255 238 184 / .075);
-  --ciel-lueur-pos: 16% 4%;
-}
-:is(.meteo, .meteo-detail)[data-ciel='nuit'] { --ciel-haut: #0f1a3e; --ciel-bas: #364b86; --ciel-lueur: rgb(190 205 255 / .14); --ciel-lueur-pos: 82% 6%; }
-:is(.meteo, .meteo-detail)[data-ciel='nuageux'] { --ciel-haut: #3a506c; --ciel-bas: #4d627d; --ciel-lueur: rgb(255 255 255 / .08); --ciel-lueur-pos: 30% 0%; }
-:is(.meteo, .meteo-detail)[data-ciel='pluie'] { --ciel-haut: #323d52; --ciel-bas: #52637a; --ciel-lueur: rgb(190 210 235 / .1); --ciel-lueur-pos: 50% 0%; }
-:is(.meteo, .meteo-detail)[data-ciel='orage'] { --ciel-haut: #232738; --ciel-bas: #575c7a; --ciel-lueur: rgb(205 190 255 / .12); --ciel-lueur-pos: 70% 12%; }
-:is(.meteo, .meteo-detail)[data-ciel='brouillard'] { --ciel-haut: #484f5b; --ciel-bas: #535f6d; --ciel-lueur: rgb(255 255 255 / .08); --ciel-lueur-pos: 50% 40%; }
-:is(.meteo, .meteo-detail)[data-ciel='neige'] { --ciel-haut: #415a79; --ciel-bas: #48617d; --ciel-lueur: rgb(255 255 255 / .08); --ciel-lueur-pos: 50% 0%; }
-:is(.meteo, .meteo-detail)[data-ciel],
-body.verre-renforce:not(.transparence-reduite):not(.contraste) :is(#ecran, #panneau) .meteo[data-ciel] {
-  background-color: var(--ciel-bas);
-  background-image:
-    radial-gradient(ellipse 70% 55% at var(--ciel-lueur-pos), var(--ciel-lueur), transparent 70%),
-    linear-gradient(180deg, var(--ciel-haut) 0%, var(--ciel-bas) 100%);
-}
-body:is(.transparence-reduite, .contraste) .meteo-detail[data-ciel],
-body:is(.transparence-reduite, .contraste) .meteo[data-ciel] { background-image: linear-gradient(180deg, var(--ciel-haut), var(--ciel-bas)); }
 
 /* Personnaliser (25/11/2026) : Transparent et Teinté s'appliquent aussi aux widgets, comme sur iPadOS (icônes ET widgets).
    Un widget est lui-même un `.carte` (ou en contient un) : on cible donc `#pages .carte`, doublé (`.carte.carte`) pour passer devant la règle du verre renforcé (`body.verre-renforce … :is(.carte, #dock…)`, spécificité d'un identifiant). Le style reste choisi dans reglages.icones ; seule la couleur de teinte gagne une luminosité (--lum-noir / --lum-blanc posées par affichage.js). */
@@ -4634,11 +4229,6 @@ body.verre-renforce[data-icones="teinte"] #pages .carte.carte {
 }
 :is(body[data-icones="transparent"], body[data-icones="teinte"]) #pages .carte :is(h3, h4, small, p, li, b, strong, span, em, time, div) { color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .25); }
 :is(body[data-icones="transparent"], body[data-icones="teinte"]) #pages .carte header :is(img, svg) { filter: grayscale(1) brightness(1.6); }   /* seulement les logos d'en-tête : les pochettes gardent leurs couleurs */
-/* La météo peint son ciel en dégradé avec une règle plus précise : on la neutralise explicitement pour Transparent et Teinté. */
-:is(body.verre-renforce[data-icones="transparent"], body.verre-renforce[data-icones="teinte"]) #pages .carte.carte.meteo[data-ciel] { background-image: none; }
-body.verre-renforce[data-icones="teinte"] #pages .carte.carte.meteo[data-ciel] { background-color: var(--teinte-fond); }
-body.verre-renforce[data-icones="transparent"] #pages .carte.carte.meteo[data-ciel] { background-color: rgb(34 38 50 / .36); }
-body.verre-renforce.sombre[data-icones="transparent"] #pages .carte.carte.meteo[data-ciel] { background-color: rgb(24 26 36 / .46); }
 
 /* Audit widgets, famille « appareils et maison » (25 novembre 2026) : en-têtes alignés sur les marges communes, icône 16 px et titre 12 px / 650,
    zones tactiles du titre de Maison à 44 px sans changer la mise en page. */
@@ -4646,12 +4236,7 @@ body.verre-renforce.sombre[data-icones="transparent"] #pages .carte.carte.meteo[
 .prive-carte.lumieres.lumieres-moyen { padding-block: var(--widget-marge-bloc); }
 .carte.widget-freebox, body .carte.appareil-multimedia[data-marque] { padding: var(--widget-marge-bloc) var(--widget-marge-laterale); }
 .carte.widget-freebox > header h3, body .carte.appareil-multimedia[data-marque] > header h3 { font-size: 12px; font-weight: 650; }
-body .carte.appareil-multimedia[data-marque='xbox'] .console-logo { width: 16px; }
-body .carte.appareil-multimedia[data-marque='playstation'] .console-logo { width: 35px; }
 body .carte.appareil-multimedia[data-marque][data-format='petit'] .console-logo { height: 16px; }
-body .carte.appareil-multimedia[data-marque='xbox'][data-format='petit'] .console-logo { width: 16px; }
-body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] .console-logo { width: 35px; }
-.act-journal-bouton { min-height: 44px; }
 /* Xbox 4×6 : le pseudo garde sa place, l'activité passe en dessous au lieu de le réduire à « Joueur… ». */
 .appareil-multimedia[data-format='vertical'] .console-entete { flex-wrap: wrap; }
 .appareil-multimedia[data-format='vertical'] .console-entete .console-profil { flex: none; max-width: 100%; }
@@ -4667,13 +4252,9 @@ body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] 
 /* ---------- Audit des widgets « serveur et supervision » (25 novembre 2026) ---------- */
 /* Cartes Serveur / Freebox : la valeur est un bloc, pour que tenirSurUneLigne() puisse réduire la police (« 2,8 Mo/s » était coupé en « 2,8 … » en 2×2). */
 .equipement-mesures .metrique > b > span { display: block; min-width: 0; max-width: 100%; }
-/* Synology compact (2×2 et 4×2) : le contenu dépassait de 2 px et faisait apparaître une barre de défilement. */
-.synology-compact .equipement-interieur { overflow: hidden; }
 /* Disques en 2×2 : « 7 / 10 en bon état » passait sur quatre lignes. */
 .disques-petit .baies { grid-template-columns: minmax(0, 1fr); }
 .disques-petit .baies :is(strong, span) { white-space: nowrap; }
-/* Widget Freebox : titre à 12 px comme tous les widgets (il était à 15 px). */
-.widget-freebox > header h3 { font-size: 12px; font-weight: 650; }
 /* Supervision des services : le titre est un bouton de 20 px de haut ; la zone tactile est élargie sans changer l'apparence. */
 .suivi-services-widget h3 button { position: relative; }
 .suivi-services-widget h3 button::after { content: ''; position: absolute; inset: -12px 0; }
@@ -4772,8 +4353,6 @@ body.grandes-icones #ecran:not([data-cols='4']) #pages .page > .app > .tuile { w
 /* Consoles (PlayStation, Xbox) en format moyen : le contenu occupe toute la hauteur de la carte (titre en haut, trophées
    en bas) au lieu de rester tassé en haut avec du vide dessous (signalé le 25 novembre 2026). */
 .appareil-multimedia[data-marque][data-format='moyen'] .appareil-corps { flex: 1; align-content: space-between; gap: 4px; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .console-compteur { padding-block: 7px; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .console-score b { font-size: clamp(22px, 9cqi, 34px); }
 
 /* Messages des widgets de service (« Aucune demande à valider », etc.) : lisibles, 13 px au lieu de 11 px (signalé le 25 novembre 2026).
    Le texte reste sur une seule ligne et centré. */
@@ -4870,10 +4449,6 @@ body #points .point.prive.actif:not(.point-bibliotheque, .nouvelle)::before { ba
 .serveur-variante .serveur-volume, .serveur-variante .serveur-baies, .serveur-variante .serveur-baies > * { background: none; }
 
 /* Synology en 4 × 2 : rangée des huit baies en haut (comme le widget des disques du serveur), puis les mesures en dessous. */
-.synology-compact .equipement-interieur { flex-direction: column; align-items: stretch; justify-content: center; gap: 8px; }
-.synology-compact .equipement-mesures { flex: 0 1 auto; }
-.synology-baies { flex: 0 0 auto; gap: 4px; }
-.synology-baies .baie { min-height: 0; padding: 5px 0 4px; gap: 3px; justify-content: center; font-size: 10px; }
 .synology-baies .baie.vide { background: rgba(255, 255, 255, .07); }
 .disques .baie, .synology-baies .baie { color: #f4f4f8; background: #45454c; }
 .synology-baies .baie.vide { color: #d3d3dc; background: #34343b; }
@@ -4882,10 +4457,6 @@ body #points .point.prive.actif:not(.point-bibliotheque, .nouvelle)::before { ba
 /* Icône Plex des en-têtes : le chevron plein du logo (et non plus un simple trait fin), demande du propriétaire du 25 novembre 2026. */
 .carte header svg.ctr-icone.icone-plex, .prive-carte header svg.ctr-icone.icone-plex { fill: currentColor; stroke-width: 1; }
 
-/* Synology en 4 × 2 : les baies seules, grandes cases qui remplissent la carte (comme les disques du serveur). */
-.synology-compact .equipement-interieur { align-items: stretch; justify-content: stretch; }
-.synology-baies { flex: 1 1 auto; gap: 5px; align-items: stretch; }
-.synology-baies .baie { min-height: 52px; padding: 6px 0 4px; gap: 0; justify-content: space-between; font-size: 11px; }
 
 /* Cloudflare (sans « Connexions » : seulement Statut et IP publique) : les deux tuiles se partagent une même rangée. */
 .prive-carte.conteneur.carte-riche.carte-service-moyen .metriques.metriques-service.riche-mesures[data-grille="vpn"]:not(:has(> :nth-child(3))) {
@@ -4953,12 +4524,6 @@ body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle) { min-width: 30px
 .media[data-format="petit"] > header .nav + .nav { left: auto; right: 6px; margin: 0; }
 .media[data-format="petit"] > header .nav:disabled { opacity: .0; pointer-events: none; }   /* pas de flèche « précédent » sur la première page */
 
-/* Freebox en moyen : la rangée « Appareils / Wi-Fi / Depuis » ne touche plus le bord de la carte (signalé le 25 novembre 2026) ;
-   le contenu garde une marge basse et le titre du bloc de courbe est resserré pour rendre la hauteur. */
-.carte.widget-freebox[data-format='moyen'] { padding-bottom: 20px; }
-.widget-freebox[data-format='moyen'] .freebox-contenu { row-gap: 5px; }
-.widget-freebox[data-format='moyen'] .freebox-courbe svg { height: 24px; }
-.widget-freebox[data-format='moyen'] h4 { margin-bottom: 1px; }
 
 /* Consoles (Xbox, PlayStation) : plus de fond derrière les compteurs « Amis / Abonnés / Abonnements » (demande du propriétaire,
    25 novembre 2026), comme pour les autres tuiles de mesure. */
@@ -5065,7 +4630,6 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 .widget-enedis[data-format="petit"][data-variante="enedis-cout"] .enedis-mesure.principale { --enedis-chiffre-max: 20px; }
 .widget-enedis[data-variante="enedis-courbe"] .enedis-mesures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
 .widget-enedis[data-variante="enedis-courbe"] .enedis-courbe-zone { min-height: 32px; }
-.synology-baies { position: relative; }   /* repère de l’infobulle des baies (26/11/2026) */
 /* Icônes d'apps : l'image reprend l'arrondi de sa case, partout (accueil, dock, dossiers, bibliothèque). Les logos à fond plein
    (Agregarr, Dockhand, TV, Posterizarr…) gardaient des coins carrés, contrairement à iOS (signalé le 26/11/2026). */
 .tuile > img.image-systeme { border-radius: inherit; }
@@ -5130,9 +4694,6 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 }
 /* Trophées puis dernière connexion sur deux lignes : côte à côte, les deux textes étaient tronqués ; le niveau garde sa largeur. */
 .appareil-multimedia[data-marque][data-format='moyen'] .console-score { flex: none; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .appareil-corps { overflow-y: auto; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .console-compteur { padding-block: 0; }
-.appareil-multimedia[data-marque='playstation'][data-format='moyen'] .console-score b { font-size: clamp(20px, 8cqi, 29px); }
 
 
 /* Widget sans aucune donnée (source en panne dès le départ) : seul l'en-tête reste, le message occupe le reste, centré. */

@@ -76,7 +76,7 @@ class GestionCloud(unittest.IsolatedAsyncioTestCase):
         choix = {"action": "supprimer", "reference": self.ref}
         journal = Mock()
         plan = await suivi.preparer_modification_cloud(SESSION, choix)
-        with patch("lecteur.modifier_stockage", new_callable=AsyncMock,
+        with patch("suivi_fichiers.modifier_stockage", new_callable=AsyncMock,
                    return_value={"code": 1, "data": {"failed": [13]}}) as envoyer:
             autre_session = await suivi.confirmer_modification_cloud("b" * 64, plan["jeton"], journal)
             self.assertEqual(autre_session, "rejetee")
@@ -127,7 +127,7 @@ class GestionCloud(unittest.IsolatedAsyncioTestCase):
         journal = Mock()
         choix = {"action": "supprimer", "references": refs}
         plan = await suivi.preparer_modification_cloud(SESSION, choix)
-        with patch("lecteur.modifier_stockage", new_callable=AsyncMock, side_effect=[
+        with patch("suivi_fichiers.modifier_stockage", new_callable=AsyncMock, side_effect=[
             {"code": 1, "data": ""}, TimeoutError(),
         ]) as envoyer:
             self.assertEqual(await suivi.confirmer_modification_cloud("b" * 64, plan["jeton"], journal), "rejetee")
@@ -157,7 +157,7 @@ class GestionCloud(unittest.IsolatedAsyncioTestCase):
             "destination": self.destination,
         })
         journal = Mock()
-        with patch("lecteur.modifier_stockage", new_callable=AsyncMock,
+        with patch("suivi_fichiers.modifier_stockage", new_callable=AsyncMock,
                    return_value={"code": 1, "data": ""}) as envoyer:
             resultat = await suivi.confirmer_modification_cloud(SESSION, plan["jeton"], journal)
         self.assertEqual(resultat, ["acceptee", "occupee"])

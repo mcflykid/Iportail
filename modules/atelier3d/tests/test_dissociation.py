@@ -54,7 +54,7 @@ class CompteDissocie(unittest.IsolatedAsyncioTestCase):
             await reprendre.wait()
             return b"apercu fictif"
 
-        with patch("lecteur.telecharger_apercu", lire):
+        with patch("suivi_historique.telecharger_apercu", lire):
             ancien = asyncio.create_task(suivi.lire_apercu("reference"))
             await asyncio.wait_for(appel.wait(), 1)
             await suivi.reinitialiser_session()

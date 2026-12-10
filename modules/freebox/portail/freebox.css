@@ -120,7 +120,7 @@ body:is(.transparence-reduite, .contraste) .freebox-onglets { background: var(--
 
 .freebox-switch { min-width: 0; min-height: 0; display: grid; align-content: start; gap: 8px; overflow: auto; }
 .freebox-switch-commandes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.freebox-switch-commandes select,.freebox-switch-ports button { border: 0; background: var(--fb-surface); border-radius: 12px; padding-inline: 8px; }
+.freebox-switch-commandes select,.freebox-switch-ports button { border: 0; background: var(--fb-surface); border-radius: var(--rayon-commande); padding-inline: 8px; }
 .freebox-switch-ports { display: flex; flex: 1 1 auto; gap: 4px; flex-wrap: wrap; }
 .freebox-switch-ports button strong,.freebox-switch-ports button small { display: block; }
 .freebox-switch-ports button small { color: var(--fb-secondaire); font-size: 11px; }
@@ -136,7 +136,7 @@ body:is(.transparence-reduite, .contraste) .freebox-onglets { background: var(--
 .freebox-switch-figure circle { fill: currentColor; }
 .freebox-switch-legende { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0; margin: 0; list-style: none; }
 .freebox-switch-compteurs { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr)); gap: 6px; }
-.freebox-switch-compteurs section { background: var(--fb-surface); border-radius: 12px; padding: 7px 9px; }
+.freebox-switch-compteurs section { background: var(--fb-surface); border-radius: var(--rayon-commande); padding: 7px 9px; }
 .freebox-switch-compteurs :is(h3,dl,dd) { margin: 0; font-size: 12px; }
 .freebox-switch-compteurs dl > div { display: flex; justify-content: space-between; gap: 4px; padding-block: 3px; border-top: 1px solid var(--fb-filet); }
 .freebox-switch-compteurs dd { font-variant-numeric: tabular-nums; text-align: end; }
@@ -163,7 +163,7 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
 .fbr-outils { display: grid; gap: 8px; }
 .fbr-barre-recherche { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .fbr-barre-filtres { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
-.fbr :is(.fbr-recherche, select, .fbr-nom input) { min-height: var(--cible-tactile, 44px); width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--fbr-trait); border-radius: 12px; background: var(--fb-surface); color: var(--fb-encre); padding-inline: 12px; font: inherit; }
+.fbr :is(.fbr-recherche, select, .fbr-nom input) { min-height: var(--cible-tactile, 44px); width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--fbr-trait); border-radius: var(--rayon-commande); background: var(--fb-surface); color: var(--fb-encre); padding-inline: 12px; font: inherit; }
 .fbr-action, .fbr-filtres button, .fbr-retour { display: inline-flex; align-items: center; justify-content: center; min-height: var(--cible-tactile, 44px); min-width: var(--cible-tactile, 44px); padding: 0 14px; border: 0; border-radius: 22px; background: var(--fb-surface); color: var(--fb-accent); font: inherit; text-decoration: none; cursor: pointer; }
 .fbr-action:disabled { opacity: .55; cursor: wait; }
 .fbr-retour { justify-self: start; }
@@ -200,7 +200,7 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
 .fbr-etat[data-etat="indisponible"] { background: #ff9f0a; }
 .fbr-etat[data-etat="decouvert"] { background: var(--fb-accent); }
 .fbr-nouveau { padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, var(--fb-accent) 16%, transparent); color: var(--fb-accent); font-size: .76em; font-weight: 650; }
-.fbr-hors { padding: 0 12px; border-radius: 12px; background: var(--fb-surface); }
+.fbr-hors { padding: 0 12px; border-radius: var(--rayon-commande); background: var(--fb-surface); }
 .fbr-hors summary { padding: 13px 3px; cursor: pointer; font-weight: 650; min-height: 20px; }
 .fbr-hors-liste { padding-bottom: 9px; }
 .fbr-fiche { border-radius: 20px; background: var(--fb-surface); }
@@ -223,7 +223,7 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
 
 /* Carte du réseau : Internet → Freebox → branches (Ethernet, Wi-Fi) → ports et switch → appareils, reliés par des traits.
    Étroit : arbre vertical avec rail à gauche. Large : les branches de la Freebox s’alignent en colonnes sous un rail horizontal. */
-.fbr-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: none; gap: 2px; padding: 2px; border-radius: 12px; background: var(--fb-segment); }
+.fbr-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: none; gap: 2px; padding: 2px; border-radius: var(--rayon-commande); background: var(--fb-segment); }
 .fbr-modes button { border-radius: 10px; }
 .fbr-carte .fbr-arbre, .fbr-carte .fbr-branches { list-style: none; margin: 0; padding: 0; }
 .fbr-carte { align-items: stretch; --fbr-pas: 20px; --fbr-centre: 26px; }
@@ -241,7 +241,7 @@ body.sombre .fbr { --fbr-radio: #83c6fb; --fbr-switch: #c4a7f4; --fbr-actif: #84
 .fbr-branche { --seg: var(--fbr-trait); }
 .fbr-branche[data-segment="ethernet"] { --seg: var(--fbr-cuivre); }
 .fbr-branche[data-segment="wifi"] { --seg: var(--fbr-radio); }
-.fbr-branche-tete { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 6px 12px; border-radius: 12px; background: color-mix(in srgb, var(--seg) 8%, var(--fb-surface)); min-width: 0; }
+.fbr-branche-tete { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 6px 12px; border-radius: var(--rayon-commande); background: color-mix(in srgb, var(--seg) 8%, var(--fb-surface)); min-width: 0; }
 .fbr-branche-tete strong { font-weight: 650; overflow-wrap: anywhere; }
 .fbr-carte .fbr-arbre > li::before, .fbr-carte .fbr-arbre > li::after { border-color: color-mix(in srgb, var(--seg, var(--fbr-trait)) 55%, transparent); }
 .fbr-port, .fbr-groupe { display: flex; align-items: baseline; gap: 8px; min-height: 40px; padding: 6px 10px; align-content: center; flex-wrap: wrap; border-radius: 10px; border: 1px dashed var(--fbr-trait); color: var(--fb-secondaire); font-size: .92em; }

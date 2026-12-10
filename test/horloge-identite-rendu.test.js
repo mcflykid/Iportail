@@ -35,7 +35,7 @@ test('Horloge montre des cadrans justes, l’heure en texte et les villes sur un
       // Heure fixée : 1er décembre 2026, 10 h 08 min 30 s à Paris.
       await evaluer(`(async () => { const { ouvrirApp } = await import('/app/modules/horloge/horloge.js');
         window.horloge = ouvrirApp({ autorise: () => true, maintenant: () => new Date('2026-12-01T09:08:30Z') }); })()`);
-      for (let i = 0; i < 100 && !(await evaluer('document.querySelector("[data-app-horloge]") && document.querySelector("link[data-horloge-style]")?.sheet')); i++) await pause(30);
+      for (let i = 0; i < 100 && !(await evaluer('document.querySelector("[data-app-horloge]") && Array.from(document.styleSheets).find(f => f.href?.includes("/horloge/horloge.css"))')); i++) await pause(30);
       await pause(150);
       const m = await evaluer(`(() => {
         const d = document.querySelector('[data-app-horloge]'), c = d.querySelector('.app-source-contenu'), local = d.querySelector('.horloge-local');

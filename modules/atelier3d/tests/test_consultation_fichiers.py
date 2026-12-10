@@ -30,7 +30,7 @@ class ConsultationFichiers(unittest.IsolatedAsyncioTestCase):
             {"file_id": 99, "gcode_id": 6, "img": miniature},
             {"file_id": 7, "gcode_id": 6, "img": miniature},
         ])
-        with patch("lecteur.telecharger_apercu", new_callable=AsyncMock, return_value=b"PNG fictif") as img:
+        with patch("suivi_fichiers.telecharger_apercu", new_callable=AsyncMock, return_value=b"PNG fictif") as img:
             self.assertIsNone(await suivi.lire_apercu_fichier(ref))
             img.assert_not_awaited()
             self.assertEqual(await suivi.lire_apercu_fichier(ref), b"PNG fictif")
@@ -54,7 +54,7 @@ class ConsultationFichiers(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((destination, annonce), (url, 8))
             yield blocs(), 8
 
-        with patch("lecteur.Suivi", return_value=suivi), patch("lecteur.ouvrir_telechargement", ouvrir):
+        with patch("lecteur.Suivi", return_value=suivi), patch("suivi_fichiers.ouvrir_telechargement", ouvrir):
             async with TestClient(TestServer(await application())) as client:
                 chemin = "/fichiers-cloud/telechargement"
                 self.assertEqual((await client.get(chemin, params={"ref": "b" * 32})).status, 404)

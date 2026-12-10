@@ -12,7 +12,7 @@
     "Adresse et jumelage à renseigner sur cette fiche"
   ],
   "widgets": [
-    "Apple TV"
+    { "id": "appletv", "nom": "Apple TV" }
   ],
   "sousTitre": "La télécommande, depuis le centre de contrôle",
   "donnees": [

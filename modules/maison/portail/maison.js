@@ -1,4 +1,4 @@
-import { equiperFenetre, fermerFenetreReduite, lireOuvertureApps, restaurerFenetre, equiperBarreApp, contexteApp, el, iconeMono, svg, jsonGet, api, lireCsrf, moduleDisponible } from '/app/socle.js';
+import { equiperFenetre, fermerFenetreReduite, lireOuvertureApps, restaurerFenetre, equiperBarreApp, contexteApp, el, iconeMono, boutonTelecommande, etatTelecommande, messageFreebox, svg, jsonGet, api, lireCsrf, moduleDisponible } from '/app/socle.js';
 // Fenêtre Maison : lumières, aperçu protégé de la caméra et appareils du foyer.
 import { FILTRES_ACTIVITE, jourActiviteMaison, ouvrirHistoriqueMaison, rendreActiviteMaison } from './maison-activite.js';
 import { chargerFeuilleMaison, creerFeuilleLampe } from '/app/maison-lampe.js';
@@ -10,9 +10,8 @@ import { lireHomekit, ouvrirFeuilleHomekit } from './maison-homekit.js';
 import { creerResume } from './maison-accueil.js';
 import { creerTuileLampe } from './maison-tuiles.js';
 import { cameraWidget, fermerDirectCamera } from '/app/widgets.js';
-import { resumeAppleTv } from '/app/widgets-appareils.js';
-import { boutonTelecommande, etatTelecommande, messageFreebox } from '/app/telecommande.js';
-import { grouperLumieresParPiece, iconePiece, SCENES, planScene, dispositionCameras, ordonnerCameras } from '/app/maison-modele.js';
+import { dispositionCameras, iconePiece, ordonnerCameras, resumeAppleTv } from './maison-pieces.js';
+import { grouperLumieresParPiece, SCENES, planScene } from '/app/maison-modele.js';
 
 import { creerCommandesLampe, envoyerCommandeLampe } from '/app/maison-commandes.js';
 

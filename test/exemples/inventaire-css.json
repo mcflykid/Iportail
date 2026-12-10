@@ -17,9 +17,24 @@
       "rayons": 54
     },
     "admin/fenetre-reglages.css": {
-      "couleurs": 225,
+      "couleurs": 43,
+      "flous": 0,
+      "rayons": 18
+    },
+    "admin/reglages-navigation.css": {
+      "couleurs": 129,
+      "flous": 0,
+      "rayons": 22
+    },
+    "admin/reglages-apparence.css": {
+      "couleurs": 21,
       "flous": 1,
-      "rayons": 70
+      "rayons": 21
+    },
+    "admin/reglages-notifications-services.css": {
+      "couleurs": 32,
+      "flous": 0,
+      "rayons": 9
     },
     "admin/nouveautes-connexion.css": {
       "couleurs": 0,
@@ -67,9 +82,9 @@
       "rayons": 5
     },
     "public/style.css": {
-      "couleurs": 927,
-      "flous": 7,
-      "rayons": 178
+      "couleurs": 760,
+      "flous": 6,
+      "rayons": 150
     },
     "public/widget-lecture.css": {
       "couleurs": 19,

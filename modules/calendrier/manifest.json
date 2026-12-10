@@ -10,7 +10,7 @@
     "Un calendrier à relier pour afficher des événements"
   ],
   "widgets": [
-    "Calendrier (prochains événements)"
+    { "id": "sorties", "nom": "Calendrier (prochains événements)" }
   ],
   "sousTitre": "Dates, sorties et échéances",
   "donnees": [

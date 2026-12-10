@@ -22,13 +22,13 @@ function lancer(env) {
 }
 
 test('sans navigateur, la recette Réglages 110 échoue avec un message clair', async () => {
-  const r = await lancer({});
+  const r = await lancer({ IPORTAIL_SANS_NAVIGATEUR: '1' });
   assert.equal(r.code, 1);
   assert.match(r.erreur, /ÉCHEC · Réglages 110 : navigateur introuvable/);
 });
 
 test('le saut de la recette n’a lieu qu’avec RECETTE_SANS_NAVIGATEUR=1, affiché en clair et avec un code distinct', async () => {
-  const r = await lancer({ RECETTE_SANS_NAVIGATEUR: '1' });
+  const r = await lancer({ IPORTAIL_SANS_NAVIGATEUR: '1', RECETTE_SANS_NAVIGATEUR: '1' });
   assert.equal(r.code, 77);
   assert.match(r.sortie, /IGNORÉE · Réglages 110 : RECETTE_SANS_NAVIGATEUR=1, rien n’a été vérifié/);
 });

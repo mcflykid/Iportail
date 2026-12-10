@@ -72,6 +72,7 @@ const fichiers = new Map([
   ['/app/modules/freebox/wifi.js', lire('modules/freebox/portail/wifi.js')],
   ['/app/modules/freebox/occupation.js', lire('modules/freebox/portail/occupation.js')],
   ['/app/modules/freebox/freebox-resume.js', lire('modules/freebox/portail/freebox-resume.js')],
+  ['/app/feuilles.js', lire('web/public/feuilles.js')],
   ['/app/connexion.js', lire('web/public/connexion.js')],
   ['/app/memoire-widgets.js', lire('web/public/memoire-widgets.js')],   // importé par connexion.js
   ['/app/contexte-app.js', lire('web/public/contexte-app.js')],
@@ -336,7 +337,7 @@ const serveur = createServer((req, res) => {
   // Porte du socle (/app/socle.js) : elle réexporte ici les seules doublures servies par cette recette.
   if (req.url.split('?')[0] === '/app/socle.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
-    return res.end(`export * from '/app/barre-app.js'; export * from '/app/connexion.js'; export * from '/app/dom.js'; export * from '/app/fenetres.js'; export { etat as etatSession } from '/app/connexion.js';`);
+    return res.end(`export * from '/app/feuilles.js'; export * from '/app/barre-app.js'; export * from '/app/connexion.js'; export * from '/app/dom.js'; export * from '/app/fenetres.js'; export { etat as etatSession } from '/app/connexion.js';`);
   }
   if (req.url === '/app/fenetres.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fenetres);

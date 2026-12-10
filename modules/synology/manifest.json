@@ -12,7 +12,7 @@
     "Compte DSM à renseigner"
   ],
   "widgets": [
-    "Synology (disques, santé)"
+    { "id": "synology", "nom": "Synology (disques, santé)" }
   ],
   "sousTitre": "NAS, disques et sauvegardes",
   "donnees": [

@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile, readFile, readdir, symlink, rm, realpath } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
-import { creerFichiers, nomValide, segments, CORBEILLE } from '../server/prive/fichiers.js';
+import { creerFichiers, nomValide, segments, CORBEILLE } from '../modules/fichiers/serveur/fichiers.js';
 
 async function prepare(t) {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'nexus-fichiers-')));

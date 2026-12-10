@@ -7,7 +7,7 @@ import { creerCacheVitrine, presenterVitrine, projeterWidgetPublic, trouverWidge
 export function creerApiPublique(app) {
   const { supervision, privees, lireMachines, suiviServices, boutique, ouvrirActualites, activite, servirPartage,
     connexionDirecteLocale, roleDemande, applicationsPubliques, repondreRecherche, dispositionPublique, stockage, role,
-    lireMentions, licencePolices, meteo, vigilance, modules, visiteur, signalerPanneWidget, servirSourceWidget } = app;
+    lireMentions, licencePolices, ouvrirMeteo, modules, visiteur, signalerPanneWidget, servirSourceWidget } = app;
   // ---------- API publique (lecture seule) ----------
   const cacheVitrine = creerCacheVitrine({ delai: CADENCES.vitrine });
   async function lireDonneesVitrine(widget) {
@@ -91,10 +91,10 @@ export function creerApiPublique(app) {
       }, { 'Cache-Control': 'private, no-store' });
     }
     if (chemin === '/api/meteo') {
-      const [v, alertes] = await Promise.all([meteo.lire(), vigilance?.()]);
-      if (!v && !alertes?.length) return repondreErreur(res, 503);
-      const resultat = vigilance ? { ...(v ?? { ville: 'Paris', temperature: null }),
-        vigilance: alertes, vigilanceLieu: vigilance.lieu, vigilanceDepartement: vigilance.departement } : v;
+      const sources = await ouvrirMeteo();
+      if (!sources) return repondreErreur(res, 404);
+      const resultat = await sources.lire();
+      if (!resultat) return repondreErreur(res, 503);
       // Le cache de la source conserve la mesure. L’âge HTTP est recalculé à chaque réponse.
       return repondreJson(res, 200, resultat, { 'Cache-Control': 'private, no-store' });
     }

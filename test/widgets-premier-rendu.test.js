@@ -9,7 +9,7 @@ import { creerOrdonnanceur } from '../web/public/rafraichissement.js';
 import { cacheSource } from '../server/sources/commun.js';
 import { creerSources } from '../server/sources/index.js';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
-import { creerMeteo, creerVigilance } from '../server/meteo.js';
+import { creerMeteo, creerVigilance } from '../modules/meteo/sources.mjs';
 import { creerPublication } from '../modules/actualites/serveur/publication.js';
 
 const CLE = 'valeur-fictive-test';

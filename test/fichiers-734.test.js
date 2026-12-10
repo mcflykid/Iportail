@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile, readFile, readdir, symlink, rm, realpath, ut
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { creerFichiers } from '../server/prive/fichiers.js';
+import { creerFichiers } from '../modules/fichiers/serveur/fichiers.js';
 
 async function prepare(t, options = {}) {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'iportail-fichiers-734-')));
@@ -197,6 +197,12 @@ test('routes : envoi avec conflit, recherche et étiquette exigent session, orig
   assert.deepEqual(trouve.donnees.resultats.map((r) => r.chemin).sort(), ['Dossier/rapport (1).txt', 'Dossier/rapport.txt']);
   assert.equal((await requete('prive/fichiers/recherche?q=rapport', { serveur: app.publique })).statut, 404);
   assert.equal((await requete('prive/fichiers/recherche?' + new URLSearchParams({ chemin: '..', q: 'x' }))).statut, 400);
+  // Récents : la route HTTP doit exister (le bouton « Récents » recevait 404), en lecture seule et hors du rôle public.
+  const recents = await requete('prive/fichiers/recents');
+  assert.equal(recents.statut, 200);
+  assert.ok(recents.donnees.resultats.some((r) => r.chemin === 'Dossier/rapport.txt'));
+  assert.equal((await requete('prive/fichiers/recents', { serveur: app.publique })).statut, 404);
+  assert.equal((await requete('prive/fichiers/recents', { methode: 'POST', corps: {}, csrf: session.csrf })).statut, 405);
   // Étiquette : écriture par POST dédié avec CSRF et origine.
   const corps = { etiquette: { chemin: 'Dossier', couleur: 'orange' } };
   assert.equal((await requete('prive/fichiers/reglages', { methode: 'POST', corps })).statut, 403);

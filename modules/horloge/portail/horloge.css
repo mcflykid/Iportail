@@ -1,7 +1,7 @@
 /* Horloge : calquée sur celle d'iPadOS, accent orange, onglets flottants en verre (verre-reflets.css). */
 .app-source-fenetre[data-app-horloge] {
   container: app-source / size;
-  --accent: #a34b00; --focus: var(--accent); --horloge-orange: #ff9500;
+  --accent: #a34b00; --focus: var(--accent); --horloge-orange: var(--horloge-trotteuse);
 }
 body.sombre .app-source-fenetre[data-app-horloge] { --accent: #ff9f0a; }
 .app-source-fenetre[data-app-horloge] [hidden] { display: none !important; }
@@ -96,3 +96,85 @@ html body [data-app-horloge] .app-source-barre .barre-app-action { border-radius
 @media (forced-colors: active) {
   .horloge-onglet[aria-selected="true"], .horloge-duree[aria-pressed="true"] { outline: 2px solid Highlight; }
 }
+
+/* ==========================================================================
+   Horloge analogique façon iOS : cadran, aiguilles sombres, trotteuse orange
+   ========================================================================== */
+.horloge-ios { background: var(--verre-clair); display: flex; align-items: center; justify-content: center; padding: 8px; gap: 12px; }
+.cad-zone { flex: none; height: 100%; aspect-ratio: 1; display: grid; place-items: center; }
+.cadran { width: 100%; height: 100%; display: block; }
+.cad-face { fill: var(--horloge-cadran); stroke: var(--horloge-contour); stroke-width: 1.5; }
+.cad-heure { stroke: var(--horloge-encre); stroke-width: 3; stroke-linecap: round; } .cad-minute { stroke: var(--horloge-minutes); stroke-width: 1.4; stroke-linecap: round; }
+.cad-chiffre { fill: var(--horloge-encre); font-size: 23px; font-weight: 600; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Rounded', system-ui, sans-serif; }
+.cad-ville { fill: var(--horloge-ville); font-size: 11px; font-weight: 600; letter-spacing: .08em; }
+.cad-aig-h, .cad-aig-m { stroke: var(--horloge-encre); stroke-linecap: round; } .cad-aig-h { stroke-width: 7.5; } .cad-aig-m { stroke-width: 5; }
+.cad-aig-s { stroke: var(--horloge-trotteuse); stroke-width: 2.2; stroke-linecap: round; } .cad-sec-pivot { fill: var(--horloge-trotteuse); } .cad-pivot { fill: var(--horloge-pivot); }
+.horloge-ios .cad-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.cad-num { font-size: 40px; font-weight: 300; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.cad-date { font-size: 14px; color: var(--texte-2); text-transform: capitalize; }
+body.sombre .cad-face,
+body[data-icones="sombre"] :where(#pages) .cad-face { fill: var(--horloge-encre); stroke: var(--horloge-contour-nuit); }
+body.sombre .cad-heure,
+body[data-icones="sombre"] :where(#pages) .cad-heure { stroke: var(--horloge-encre-nuit); } body.sombre .cad-minute,
+body[data-icones="sombre"] :where(#pages) .cad-minute { stroke: var(--horloge-minutes-nuit); } body.sombre .cad-chiffre,
+body[data-icones="sombre"] :where(#pages) .cad-chiffre { fill: var(--horloge-encre-nuit); }
+body.sombre .cad-aig-h, body.sombre .cad-aig-m,
+body[data-icones="sombre"] :where(#pages) .cad-aig-h,
+body[data-icones="sombre"] :where(#pages) .cad-aig-m { stroke: var(--horloge-encre-nuit); } body.sombre .cad-pivot,
+body[data-icones="sombre"] :where(#pages) .cad-pivot { fill: var(--horloge-encre); }
+
+/* Petite horloge : le cadran EST le widget, un vrai cercle (comme l'horloge analogique d'iOS), sans carte carrée autour. */
+.horloge-ios:not(.large) { background: transparent; border: 0; box-shadow: none; padding: 0; overflow: visible; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.horloge-ios:not(.large) .cad-zone { width: 100%; height: 100%; border-radius: 50%; filter: var(--horloge-filtre-cadran); }
+.horloge-ios:not(.large) .cadran { border-radius: 50%; }
+.cad-face { stroke: none; }
+
+/* Horloge numérique (style au choix) : heure bleue, minutes roses, croisement violet. */
+.horloge { background: var(--verre-clair); }
+.horloge .heure { position: absolute; inset: 0; }
+.horloge svg { display: block; width: 100%; height: 100%; }
+.chiffre { font-size: 80px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.chiffre.h { fill: var(--h); } .chiffre.m { fill: var(--m); } .chiffre.croise { fill: var(--croise); }
+
+/* Variantes du widget Horloge. Les cadrans historiques suivent toujours le thème. */
+body .horloge-ios[data-cadran='clair'] .cad-face { fill: var(--horloge-cadran-clair); stroke: var(--horloge-contour-clair); }
+body .horloge-ios[data-cadran='clair'] :is(.cad-heure, .cad-aig-h, .cad-aig-m) { stroke: var(--horloge-encre); }
+body .horloge-ios[data-cadran='clair'] .cad-minute { stroke: var(--horloge-minutes-clair); }
+body .horloge-ios[data-cadran='clair'] .cad-chiffre { fill: var(--horloge-encre); }
+body .horloge-ios[data-cadran='clair'] .cad-pivot { fill: var(--horloge-pivot); }
+body .horloge-ios[data-cadran='sombre'] .cad-face { fill: var(--horloge-cadran-sombre); stroke: var(--horloge-contour-sombre); }
+body .horloge-ios[data-cadran='sombre'] :is(.cad-heure, .cad-aig-h, .cad-aig-m) { stroke: var(--horloge-encre-nuit); }
+body .horloge-ios[data-cadran='sombre'] .cad-minute { stroke: var(--horloge-minutes-sombre); }
+body .horloge-ios[data-cadran='sombre'] .cad-chiffre { fill: var(--horloge-encre-nuit); }
+body .horloge-ios[data-cadran='sombre'] .cad-pivot { fill: var(--horloge-cadran-sombre); }
+.horloge-ios[data-cadran] :is(.cad-num, .cad-date) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.horloge-villes-liste {
+  display: grid;
+  align-content: center;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  gap: 2px 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.horloge-villes-liste li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 5.3em);
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  line-height: 1.15;
+}
+.horloge-villes-liste span { font-size: 13px; font-weight: 600; }
+.horloge-villes-liste time { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.horloge-villes-liste small { color: var(--texte-2); font-size: 11px; text-align: right; }
+.horloge-villes[data-variante='ville'] li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.horloge-villes[data-variante='ville'] time { font-size: 34px; letter-spacing: -.04em; }
+.horloge-villes[data-variante='ville'] small { text-align: left; font-size: 13px; }
+.horloge-villes[data-format='grand'] .horloge-villes-liste { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(65px, 1fr); gap: 8px; }
+.horloge-villes[data-format='grand'] li { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 3px; padding: 8px; border-radius: var(--horloge-rayon-ville); background: var(--horloge-surface-ville); }
+.horloge-villes[data-format='grand'] time { font-size: clamp(18px, 2vw, 26px); }
+.horloge-villes[data-format='grand'] small { text-align: left; }

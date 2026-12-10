@@ -1,20 +1,15 @@
 import { choixRythmeWidgets } from '/app/rafraichissement.js';
 import { estCompact } from '/app/seuils.js';
 import { journalConnexions } from './journal-connexions.js';
-import { PALIERS_ZOOM, appliquerZoomEcran, controleTailleTexte, memoriserAccessibilite, optionAccessibilite, raccourcisTouche, zoomEcran } from '/app/accessibilite.js';
-import { peindreApercuFond } from '/app/affichage.js';
-import { definirRegion, exemple as exempleRegion, LOCALES_FORMAT } from '/app/region.js';
-import { coordonneesMeteo, sombreMaintenant } from '/app/heure-apparence.js';
+import { memoriserAccessibilite, optionAccessibilite } from '/app/accessibilite.js';
 import { animerFermeture, choisirOuvertureApps, equiperFenetre, lireOuvertureApps, OUVERTURES_APPS } from '/app/fenetres.js';
-// Fenêtre « Réglages » façon iPadOS : liste à gauche (titre, recherche, groupes, icônes colorées), détail à droite.
-// Sur petit écran (iPhone) : pile de navigation avec bouton retour. Elle pilote le même modèle que l'éditeur.
-import { el, svg } from '/app/dom.js';
-import { api, exigerMotDePasse, lireCsrf, masquerSiConfirme, setCsrf } from '/app/connexion.js';
+import { el } from '/app/dom.js';
+import { api, lireCsrf, setCsrf } from '/app/connexion.js';
 import { moduleDisponible } from '/app/modules-apps.js';
 import { cheminIconeSysteme, imageIconeApp } from '/app/icones-apps.js';
 import { contenuInformations } from '/app/informations.js';
 import { carteCompte } from '/app/reglages-visiteur.js';
-import { correspondRecherche, emplacementApp, groupesAlphabetiques, valeursCategories } from './reglages-modele.js';
+import { correspondRecherche, emplacementApp, valeursCategories } from './reglages-modele.js';
 import { groupe, interrupteur, menuChoix, rangee, segmente } from './composants-ios.js';
 import { reglagesEcheances } from './echeances-reglages.js';
 import { reglagesNotifications, titreNotification } from './notifications-reglages.js';
@@ -23,9 +18,16 @@ import { entreesReglages } from '/app/entrees-reglages.js';
 import { creerCatalogue, PREFIXE_FICHE } from './catalogue-apps.js';
 import { sectionConteneurs } from './reglages-conteneurs.js';
 import { sectionApps } from './reglages-apps.js';
-import { aideAdresseService } from './aide-adresse-service.js';
 import { controleSecurite, creerEtatCompte, ouvrirNouveauxCodes, sectionCoffre } from './reglages-securite.js';
 import { ligneSessionsActives, sectionSessions } from './reglages-sessions.js';
+import { listeAlphabetique, pastilleEtat, apercuFond, dessinDock, curseur, choixVisuels, pictogramme } from './reglages-commandes.js';
+import { creerReglagesGeneraux } from './reglages-general.js';
+import { creerAccesServices } from './reglages-acces-services.js';
+import { creerActivite } from './reglages-activite.js';
+import { creerReglagesAffichage } from './reglages-affichage.js';
+
+// Fenêtre « Réglages » façon iPadOS : liste à gauche (titre, recherche, groupes, icônes colorées), détail à droite.
+// Sur petit écran (iPhone) : pile de navigation avec bouton retour. Elle pilote le même modèle que l'éditeur.
 
 const PARENTS = { motdepasse: 'securite', sessions: 'securite', informations: 'general', credits: 'general', mentions: 'general', pages: 'accueil' };
 const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparence: 'Apparence',
@@ -46,111 +48,6 @@ const MOTS = { general: 'langue région date fuseau réinitialiser version', air
   echeances: 'renouvellement certificat jeton domaine accès', securite: 'compte mot de passe code connexion double authentification codes secours contrôle pages privées administrateur se déconnecter session',
   motdepasse: 'changer demander code accès', sessions: 'appareils navigateurs connectés révoquer déconnecter autres', coffre: 'export import sauvegarde phrase archive restaurer transfert' };
 
-function listeAlphabetique(entrees, nom, rendre) {
-  const index = el('nav', { classe: 'ios-index', 'aria-label': 'Index alphabétique' });
-  const titres = new Map();
-  const groupes = groupesAlphabetiques(entrees, nom, { chiffresFin: true }).map(([lettre, elements]) => {
-    const titre = el('h3', { classe: 'ios-lettre', id: 'ios-apps-lettre-' + (lettre === '#' ? 'autres' : lettre), tabindex: '-1', texte: lettre });
-    titres.set(lettre, titre);
-    return el('section', { classe: 'ios-lettre-section' }, titre, el('div', { classe: 'ios-liste' }, elements.map(rendre)));
-  });
-  for (const lettre of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#') {
-    const titre = titres.get(lettre);
-    index.append(titre ? el('button', { type: 'button', texte: lettre, 'aria-controls': titre.id,
-      'aria-label': lettre === '#' ? 'Chiffres et autres caractères' : `Lettre ${lettre}`, onclick: () => {
-      titre.focus({ preventScroll: true }); titre.scrollIntoView({ block: 'start' });
-    } }) : el('span', { 'aria-hidden': 'true', texte: lettre }));
-  }
-  return el('div', { classe: 'ios-alphabetique' }, el('div', { classe: 'ios-lettres' }, groupes), index);
-}
-
-const ETATS_SOURCES = { ok: 'Répond', demo: 'Démonstration', inconnu: 'Inconnu', indisponible: 'Indisponible', 'hors-ligne': 'Hors ligne' };
-const ETATS_DOCKER = { running: 'En marche', exited: 'Arrêté', dead: 'Arrêté', created: 'Arrêté',
-  paused: 'En pause', restarting: 'Redémarrage', removing: 'Retrait en cours' };
-const ETATS_ACCES = { coffre: 'Défini', absent: 'Non défini', serveur: 'Fourni par le serveur' };
-function pastilleEtat(etat, docker = false) {
-  const libelles = docker ? ETATS_DOCKER : ETATS_SOURCES;
-  const libelle = Object.hasOwn(libelles, etat) ? libelles[etat] : 'État inconnu';
-  return el('span', { classe: 'ios-etat', 'data-etat': etat, texte: libelle });
-}
-
-function apercuFond(r, classe, premierPlan) {
-  const couche = el('div', { classe: 'ios-apercu-fond' });
-  peindreApercuFond(couche, r.fond, { sombre: classe === 'ios-mode-sombre' });
-  const fond = classe === 'ios-verre-apercu'
-    ? el('div', { classe: 'ios-apercu-refraction' }, couche)
-    : couche;
-  return el('div', { classe: 'ios-echantillon ' + classe, 'aria-hidden': 'true' }, fond, premierPlan);
-}
-
-// Une borne du curseur : un texte ou un petit dessin (nœud SVG).
-const borne = (b) => (typeof b === 'string' ? el('span', { 'aria-hidden': 'true', texte: b }) : el('span', { 'aria-hidden': 'true', classe: 'ios-borne-dessin' }, b));
-// Petit dock dessiné : n icônes de côté c dans une barre arrondie (sert aux deux bouts du curseur « Taille du dock »).
-const dessinDock = (n, c) => {
-  const largeur = n * c + (n + 1) * 2, haut = c + 6;
-  return svg('svg', { viewBox: `0 0 ${largeur} ${haut}`, width: largeur, height: haut, 'aria-hidden': 'true' },
-    [svg('rect', { x: 0, y: 0, width: largeur, height: haut, rx: Math.min(6, haut / 2.4), fill: 'currentColor', opacity: '.22' }),
-      ...Array.from({ length: n }, (_, i) => svg('rect', { x: 2 + i * (c + 2), y: 3, width: c, height: c, rx: c * 0.28, fill: 'currentColor', opacity: '.85' }))]);
-};
-function curseur(titre, min, max, valeur, bornes, modifier, format = (v) => v + ' %') {
-  const controle = el('input', { type: 'range', classe: 'ios-curseur', min, max, value: valeur, 'aria-label': titre, 'aria-valuetext': format(valeur) });
-  const affiche = el('output', { texte: format(valeur), 'aria-hidden': 'true' });
-  controle.addEventListener('input', () => {
-    const v = Number(controle.value);
-    affiche.value = format(v); controle.setAttribute('aria-valuetext', format(v)); modifier(v);
-  });
-  return el('div', { classe: 'ios-reglage-curseur' }, el('span', { texte: titre }), affiche,
-    el('div', { classe: 'ios-rail' }, borne(bornes[0]), controle, borne(bornes[1])));
-}
-
-function choixVisuels(nom, options, valeur, changer, apparence = false) {
-  const classe = 'ios-choix-visuels' + (apparence ? ' ios-choix-apparence' : '');
-  return el('fieldset', { classe }, el('legend', { classe: 'ios-visuellement-cache', texte: nom }),
-    ...options.map(([id, texte, image]) => {
-      const input = el('input', { type: 'radio', name: nom, value: id, checked: id === valeur });
-      input.addEventListener('change', () => changer(id));
-      const libelle = el('span', { texte });
-      return el('label', { classe: 'ios-choix-visuel' }, image, ...(apparence ? [libelle, input] : [input, libelle]));
-    }));
-}
-
-
-// Tracés Tabler (licence MIT) pour les icônes colorées de la liste.
-const TRACES = {
-  grille: ['M4 4h6v6h-6z', 'M14 4h6v6h-6z', 'M4 14h6v6h-6z', 'M14 14h6v6h-6z'],
-  photo: ['M15 8h.01', 'M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z', 'M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5', 'M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3'],
-  pages: ['M7 7m0 2.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z', 'M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1'],
-  dock: ['M4 4m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z', 'M4 15h16'],
-  cadenas: ['M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6z', 'M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0', 'M8 11v-4a4 4 0 1 1 8 0v4'],
-  oeil: ['M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0', 'M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6'],
-  roue: ['M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z', 'M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0'],
-  acces: ['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', 'M10 16.5l2 -3l2 3m-2 -3v-2l3 -1m-6 0l3 1', 'M12 7.5l0 .01'],
-  contraste: ['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', 'M12 3v18', 'M12 9l4.65 -4.65', 'M12 14.3l7.37 -7.37'],
-  cloche: ['M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6', 'M9 17v1a3 3 0 0 0 6 0v-1'],
-  plus: ['M12 5l0 14', 'M5 12l14 0'],
-  loupe: ['M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0', 'M21 21l-6 -6'],
-  activite: ['M3 12h4l3-8l4 16l3-8h4'],
-  info: ['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', 'M12 11v5', 'M12 8h.01'],
-  langue: ['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', 'M3 12h18', 'M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0 -18'],
-  reseau: ['M9 3h6v5H9z M12 8v5M5 16v-3h14v3M2 16h6v5H2zM16 16h6v5h-6z'],
-  routeur: ['M3 15h18v5H3z M6 15V7m12 8V7M7 17.5h.1m3 0h.1'],
-  wifi: ['M3 8a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0M9 16a4 4 0 0 1 6 0m-3 4h.01'],
-  ordinateur: ['M3 4h18v12H3z M8 21h8m-4-5v5'],
-  telephone: ['M7 2h10v20H7z M11 19h2'],
-  tablette: ['M4 3h16v18H4z M11 18h2'],
-  montre: ['M7 7h10v10H7z M10 7V3h4v4m-4 10v4h4v-4m-2-10v3l2 1'],
-  manette: ['M7 7h10c3 0 4 4 4 8s-3 4-5 0H8c-2 4-5 4-5 0s1-8 4-8zm0 2v5m-2-2h4m7-2h.1m2 3h.1'],
-  imprimante: ['M7 8V3h10v5M7 17H3V8h18v9h-4M7 14h10v7H7zM6 11h.1'],
-  nas: ['M4 3h16v18H4z M4 12h16M7 8h.1m3 0h.1M7 16h.1m3 0h.1'],
-  lampe: ['M9 17h6m-5 4h4M9 15c0-2-3-2-3-6a6 6 0 1 1 12 0c0 4-3 4-3 6'],
-  camera: ['M3 6h13v12H3z M16 10l5-3v10l-5-3'],
-  'appareil-reseau': ['M5 5h14v14H5z M9 9h6v6H9zM3 9h2m-2 6h2m14-6h2m-2 6h2'],
-  redemarrer: ['M3 12a9 9 0 1 1 2.6 6.4', 'M3 4v8h8'],
-  liste: ['M9 6h11M9 12h11M9 18h11', 'M4 6h.01M4 12h.01M4 18h.01'],
-};
-const pictogramme = (nom, couleur) => el('span', { classe: 'ios-pict', style: null, 'data-c': couleur },
-  svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, TRACES[nom].map((d) => svg('path', { d }))));
-
 let rubriqueReduite, notificationReduite;
 
 export function creerFenetre(ctx) {
@@ -159,13 +56,11 @@ export function creerFenetre(ctx) {
   const sectionPrivee = id => id === 'journal' || id === 'airvpn';
   const sectionsPriveesVisibles = () => ctx.privees() && Boolean(lireCsrf() && lireCsrf() !== 'essai');
   let infosSupervision = null, chargementSupervision = null, numeroChargementSupervision = 0;
-  let donneesActivite = null, chargementActivite = null, numeroActivite = 0, periodeActivite = 'jour', appareilActivite = null, erreurActivite = false;
-  const detailActivite = new Map();
   let informations, informationsLegales, commandes, fondFerme = false;
   const recherches = { conteneurs: '', appareils: '' };
   let rechercheApps = '', conteneurOuvert = null, basculeApp = null;
   let attenteConteneur = null, revenirAppDepuisNotification = null;
-  let diagnostic, etatsDocker, resumeDocker;
+  const cacheServices = {};
   let focusNotificationsApp = false;
   let animerOuverture = false, animerDetail = false;      // animations jouées seulement à l'ouverture et au changement de section (pas à chaque redessin)
   const racine = el('dialog', { id: 'reglages', 'aria-label': 'Réglages' });
@@ -224,7 +119,6 @@ export function creerFenetre(ctx) {
     fermerReglages: () => fermer(false),
     changerModules: (liste) => ctx.modulesActifs?.(liste) });
 
-
   // Grande carte d'en-tête en haut de chaque page principale (icône, titre, description), comme dans Réglages d'iPadOS.
   const DESCRIPTIONS = {
     general: 'Nom et version du portail, langue et formats.',
@@ -255,7 +149,7 @@ export function creerFenetre(ctx) {
   }
   function detailAvecHero(id) {
     const section = SECTIONS.find((s) => s.id === id);
-    const sousPage = PARENTS[id] || (id === 'notifications' && notificationCourante) || (id === 'apps' && appCourante) || (Object.hasOwn(recherches, id) && conteneurOuvert) || (id === 'activite' && appareilActivite);
+    const sousPage = PARENTS[id] || (id === 'notifications' && notificationCourante) || (id === 'apps' && appCourante) || (Object.hasOwn(recherches, id) && conteneurOuvert) || (id === 'activite' && activite.appareil);
     const hero = section && DESCRIPTIONS[id] && !sousPage
       ? [el('section', { classe: 'ios-hero' }, pictogramme(section.pict, section.couleur), el('h3', { texte: section.titre }), el('p', { texte: DESCRIPTIONS[id] }))] : [];
     return [...hero, ...detail[id]()];
@@ -268,65 +162,6 @@ export function creerFenetre(ctx) {
     if (!EN_COLONNES.has(id)) return blocs;
     const hero = blocs[0]?.classList?.contains('ios-hero') ? [blocs.shift()] : [];
     return [...hero, el('div', { classe: 'ios-colonnes' }, ...blocs)];
-  }
-  // Général › Informations, en lecture seule (comme sur iPad). Les valeurs arrivent après coup : lireInformations redessine la page.
-  function groupesPortail() {
-    const rep = lireInformations(), d = rep.donnees;
-    const champ = (titre, valeur) => ligne({ titre, valeur: valeur ?? 'Indisponible' });
-    const date = d?.dernierEnregistrement ? new Intl.DateTimeFormat('fr-FR', {
-      dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Paris',
-    }).format(new Date(d.dernierEnregistrement)) : '—';
-    const octets = (n) => {
-      if (n == null) return null;
-      const [unite, diviseur] = n >= 1e9 ? ['gigabyte', 1e9] : n >= 1e6 ? ['megabyte', 1e6]
-        : n >= 1000 ? ['kilobyte', 1000] : ['byte', 1];
-      return new Intl.NumberFormat('fr-FR', { style: 'unit', unit: unite, maximumFractionDigits: 2 }).format(n / diviseur);
-    };
-    if (!d) return [groupe('Portail', [ligne({ titre: rep.erreur ? 'Informations indisponibles' : 'Chargement…' })])];
-    const nombre = (n) => n ?? '?';
-    const conteneurs = d.etatConteneurs === 'non_configure' ? 'Docker non relié'
-      : d.etatConteneurs === 'indisponible' ? 'Liste indisponible'
-        : `${d.conteneurs} détecté${d.conteneurs > 1 ? 's' : ''}`;
-    const contenu = `${nombre(d.pages)} pages (dont ${ctx.modele().pages.filter((p) => p.prive).length} privées), ${nombre(d.apps)} apps, ${nombre(d.widgets)} widgets`;
-    // Le vocabulaire technique (révision de la disposition) reste replié, comme dans les fiches d’apps.
-    const technique = el('details', { classe: 'cat-technique' }, el('summary', { texte: 'Informations techniques' }),
-      groupe(null, [champ('Révision de la disposition', String(ctx.modele().rev ?? '?'))]));
-    return [
-      // La version garde son canal (#680) : une image de développement ne se confond pas avec une version publiée.
-      groupe('Votre portail', [champ('Nom', d.nom), champ('Version', `${d.version ?? 'Indisponible'} · ${d.canalVersion ?? 'Canal inconnu'}`), champ('Dernier enregistrement', date), ligne({ titre: 'Contenu', sousTitre: contenu }),
-        champ('Conteneurs', conteneurs)]),
-      groupe('Place', [champ('Utilisée par Iportail', octets(d.stockage?.utilise)), champ('Libre sur le disque', octets(d.stockage?.disponible))]),
-      technique,
-    ];
-  }
-  // Comme « Langue et région » d’iPadOS : format de l’heure, premier jour de la semaine, unités, et un exemple qui suit les choix.
-  function groupeLangue() {
-    const r = ctx.modele().reglages;
-    const g = r.region ??= { heures: '24', semaine: 'lundi', unites: 'metrique' };
-    const change = (cle, valeur) => { g[cle] = valeur; definirRegion(r); modifier(); afficher(); };
-    const ex = exempleRegion(g);
-    const semaine = menuChoix('Premier jour de la semaine', [['lundi', 'Lundi'], ['samedi', 'Samedi'], ['dimanche', 'Dimanche']]
-      .map(([id, nom]) => ({ id, nom })), g.semaine, (v) => change('semaine', v));
-    const unites = menuChoix('Température', [{ id: 'metrique', nom: 'Celsius (°C)' }, { id: 'imperial', nom: 'Fahrenheit (°F)' }],
-      g.unites, (v) => change('unites', v));
-    const langue = menuChoix('Langue des formats', Object.entries({ auto: 'Automatique', ...LOCALES_FORMAT }).map(([id, nom]) => ({ id, nom })),
-      g.locale ?? 'fr-FR', (v) => change('locale', v));
-    const fuseaux = [...new Set(['UTC', 'Europe/Paris', ...Intl.supportedValuesOf('timeZone')])];
-    const fuseau = menuChoix('Fuseau horaire', [{ id: 'auto', nom: 'Automatique (appareil)' },
-      ...fuseaux.map((id) => ({ id, nom: id.replaceAll('_', ' ') }))],
-      g.fuseau ?? 'Europe/Paris', (v) => change('fuseau', v), { recherche: 'Rechercher un fuseau horaire' });
-    return groupe('Langue et région', [ligne({ titre: 'Langue des formats', controle: langue.bouton }), ligne({ titre: 'Fuseau horaire', controle: fuseau.bouton }),
-      champLigne('Format 24 h', interrupteur(g.heures !== '12', (v) => change('heures', v ? '24' : '12'))),
-      ligne({ titre: 'Premier jour de la semaine', controle: semaine.bouton }), ligne({ titre: 'Température', controle: unites.bouton })],
-    `Exemple : ${ex.heure}, ${ex.date}, ${ex.nombre}, ${ex.temperature}. Le calendrier et la météo suivent ces choix.`);
-  }
-  function groupeReinitialiser() {
-    const alerte = el('p', { role: 'status', classe: 'ios-pied' });
-    const reinitialiser = () => {
-      if (!confirm('Réinitialiser les pages publiques ? Les dossiers et piles en seront retirés. Les pages privées et la sécurité sont conservées.')) return;
-      alerte.textContent = ctx.reinitialiser() || 'Pages publiques réorganisées. Enregistrez pour confirmer les changements.';
-    };
-    return groupe('Réinitialiser', [ligne({ titre: 'Réinitialiser la disposition publique', rouge: true, onclick: reinitialiser })], alerte);
   }
   // État du compte : il donne la pastille de la carte Administrateur et le Contrôle de sécurité ; relu à chaque ouverture.
   const etatCompte = creerEtatCompte(() => {
@@ -400,223 +235,7 @@ export function creerFenetre(ctx) {
     return !erreur;
   }
 
-  // Depuis le 26 novembre 2026 (revue de sécurité), le serveur refuse qu'une adresse change de serveur sans ressaisir les clés
-  // du service dans la même demande : sinon l'ancienne clé partirait vers le nouveau serveur. La feuille de l'adresse propose donc
-  // aussi ces clés, obligatoires seulement quand le serveur (schéma, hôte ou port) change.
-  const origineDe = (v) => { try { return new URL(v).origin; } catch { return null; } };
-  function modifierAcces(service, champ, actualiser, tous = []) {
-    const titre = el('h1', { id: 'ios-acces-titre', texte: champ.libelle });
-    const feuille = el('dialog', { classe: 'ios-feuille-actions ios-feuille-acces', 'aria-labelledby': titre.id });
-    const erreur = el('p', { classe: 'ios-acces-erreur', role: 'alert' });
-    const saisie = champ.choix
-      ? el('select', { autofocus: true, required: true, 'aria-labelledby': titre.id },
-        el('option', { value: '', texte: 'Choisir une valeur' }),
-        champ.choix.map(([id, libelle]) => el('option', { value: id, texte: libelle })))
-      : el('input', { type: champ.secret ? 'password' : champ.id === 'url' ? 'url' : 'text',
-        autofocus: true, required: true, autocomplete: champ.secret ? 'new-password' : 'off',
-        spellcheck: 'false', autocapitalize: 'off', maxlength: champ.longueurMax ?? (champ.id === 'url' ? 200 : undefined),
-        ...(champ.id === 'certificat' ? { pattern: '(?:[A-Fa-f0-9]{64}|(?:[A-Fa-f0-9]{2}:){31}[A-Fa-f0-9]{2})', name: champ.id } : {}),
-        'aria-labelledby': titre.id });
-    if (!champ.secret) saisie.value = champ.valeur || '';
-    const annuler = el('button', { type: 'button', texte: 'Annuler', onclick: () => feuille.close() });
-    const enregistrer = el('button', { type: 'submit', texte: 'Enregistrer' });
-    const effacer = el('button', { type: 'button', classe: 'rouge ios-acces-effacer', texte: 'Effacer',
-      disabled: champ.etat !== 'coffre', // raison-78: acces-hors-coffre
-      title: champ.etat !== 'coffre' ? 'Seules les valeurs du coffre peuvent être effacées ici.' : null,
-      onclick: () => envoyer({ supprimer: [champ.id] }) });
-    const cles = champ.id === 'url' ? tous.filter((c) => c.secret && !c.facultatif && c.etat !== 'absent').map((c) => ({ c,
-      saisie: el('input', { type: 'password', autocomplete: 'new-password', spellcheck: 'false', autocapitalize: 'off',
-        'aria-label': c.libelle + ' (à ressaisir si le serveur change)', placeholder: c.libelle }) })) : [];
-    const blocCles = cles.length ? el('div', { classe: 'ios-acces-cles' },
-      el('p', { classe: 'ios-pied', texte: 'Si le serveur change, ressaisissez aussi :' }), ...cles.map(({ saisie: s }) => s)) : null;
-    // Modifier ou effacer une clé demande le mot de passe administrateur (26/11/2026, sauf fenêtre de 15 min #869) ; jamais gardé.
-    const mdpAdmin = champ.secret || cles.length ? el('input', { type: 'password', autocomplete: 'current-password', maxlength: 200,
-      'aria-label': 'Mot de passe administrateur', placeholder: 'Mot de passe administrateur' }) : null;
-    const aide = champ.aide ? el('p', { classe: 'ios-pied', id: titre.id + '-aide', texte: champ.aide }) : null;
-    if (aide) saisie.setAttribute('aria-describedby', aide.id);
-    void masquerSiConfirme(mdpAdmin);
-    const commandes = el('fieldset', { classe: 'ios-acces-commandes' }, aide, champ.id === 'url' ? aideAdresseService({ variableOrigines: champ.variableOrigines, avecCles: cles.length > 0 }) : null, saisie, blocCles, mdpAdmin, erreur,
-      el('div', { classe: 'ios-acces-boutons' }, annuler, enregistrer), effacer);
-    feuille.append(titre, el('form', { onsubmit: (e) => {
-      e.preventDefault();
-      if (!saisie.value.trim()) return;
-      const champs = { [champ.id]: saisie.value };
-      if (cles.length && origineDe(saisie.value.trim()) !== origineDe(champ.valeur || '')) {
-        const manque = cles.find(({ saisie: s }) => !s.value.trim());
-        if (manque) { erreur.textContent = 'Le serveur change : ressaisissez « ' + manque.c.libelle + ' ».'; manque.saisie.focus(); return; }
-        for (const { c, saisie: s } of cles) champs[c.id] = s.value;
-      }
-      void envoyer({ champs });
-    } }, commandes));
-    async function envoyer(corps) {
-      if (commandes.disabled) return;
-      commandes.disabled = true; // raison-78: acces-en-cours
-      erreur.textContent = '';
-      // La valeur saisie ne reste pas à l’écran pendant la requête, même si elle est refusée.
-      saisie.value = '';
-      for (const { saisie: s } of cles) s.value = '';
-      if (mdpAdmin) { corps = { ...corps, motDePasse: mdpAdmin.value }; mdpAdmin.value = ''; }
-      const rep = await api('prive/acces/' + service, { method: 'POST', corps }); if (!feuille.open) return;
-      if (rep.ok && Array.isArray(rep.donnees?.champs)) {
-        feuille.close();
-        actualiser(rep.donnees.champs, champ.id);
-        return;
-      }
-      // Le serveur dit pourquoi il refuse (format, serveur changé…) : on l'affiche au lieu d'un message vague (26/11/2026).
-      const redemande = rep.donnees?.motDePasseRequis === true && exigerMotDePasse(mdpAdmin, mdpAdmin, false);
-      erreur.textContent = redemande ? 'Les 15 minutes sont écoulées : ressaisissez la valeur et le mot de passe administrateur.' : rep.statut === 429 ? 'Trop de tentatives. Réessayez dans un quart d’heure.' : rep.donnees?.erreur || 'Impossible de modifier cet accès.';
-      commandes.disabled = false; saisie.focus();
-    }
-    feuille.addEventListener('cancel', (e) => {
-      e.stopPropagation();
-      if (commandes.disabled) e.preventDefault();
-    });
-    feuille.addEventListener('close', () => {
-      saisie.value = '';
-      for (const { saisie: s } of cles) s.value = '';
-      feuille.remove();
-    }, { once: true });
-    racine.append(feuille);
-    feuille.showModal();
-  }
-
-  function accesDuService(service) {
-    const zone = el('div');
-    if (!service) return zone;
-    const droits = el('div');
-    // « Tester la connexion » (26/11/2026) : lit la route existante du service et dit tout de suite si l'accès marche,
-    // sans aller vérifier sur l'accueil. Lancé aussi automatiquement après chaque enregistrement.
-    const resultatTest = el('p', { classe: 'ios-pied', role: 'status' });
-    async function tester() {
-      resultatTest.textContent = 'Test en cours…';
-      resultatTest.classList.remove('rouge');
-      const rep = await api(service === 'enedis' ? 'prive/enedis' : 'prive/service/' + encodeURIComponent(service));
-      if (!resultatTest.isConnected) return;
-      const ok = rep.ok && rep.donnees && rep.donnees.demo !== true && !rep.donnees.alerte;
-      resultatTest.textContent = ok ? 'Connexion réussie.' : rep.ok && rep.donnees?.demo ? 'Pas encore configuré (données de démonstration).'
-        : rep.donnees?.erreur === 'consentement' ? 'Connexion à MyElectricalData réussie, mais Enedis refuse l’accès au compteur : consentement à donner sur le site MyElectricalData.'
-        : rep.donnees?.erreur === 'connexion' ? 'Client ID ou Client Secret refusés par MyElectricalData.'
-        : rep.ok && rep.donnees?.alerte === 'consentement' ? 'Accès refusé : consentement ou clé à renouveler.' : 'Service injoignable ou clé refusée.';
-      resultatTest.classList.toggle('rouge', !ok);
-    }
-    // Informations non secrètes (adresse, hôte, identifiant…) masquées par défaut, révélées par un interrupteur
-    // (demande du propriétaire, 26/11/2026). Les clés ne sont jamais envoyées au navigateur : rien à révéler ici.
-    // « Afficher les informations » montre tout, clés comprises (choix du propriétaire, 26/11/2026 : « je suis déjà en admin ») ;
-    // les clés du coffre sont demandées au serveur seulement à ce moment-là, puis oubliées quand on masque ou quitte l'onglet.
-    let reveler = false, cles = {};
-    const afficherChamps = (champs, focus) => {
-      const appareilSuivi = champ => service === 'airvpn' && champ.id === 'appareil';
-      const visibles = champs.filter(champ => !appareilSuivi(champ) &&
-        (champ.secret ? champ.revelable !== false && champ.etat !== 'absent' : champ.valeur));
-      const texte = (champ) => {
-        if (appareilSuivi(champ)) return champ.valeur;
-        if (champ.secret) return champ.etat !== 'absent' ? (reveler ? cles[champ.id] ?? '(fichier secret du serveur)' : '••••••••') : null;
-        return champ.valeur ? (reveler ? champ.choix?.find(([id]) => id === champ.valeur)?.[1] ?? champ.valeur : '••••••••') : null;
-      };
-      const boutons = champs.map((champ) => ligne({
-        titre: champ.libelle, valeur: appareilSuivi(champ) && champ.etat === 'absent' ? 'Par défaut' : ETATS_ACCES[champ.etat], sousTitre: texte(champ),
-        chevron: true, onclick: () => modifierAcces(service, champ, afficherChamps, champs),
-      }));
-      const masquer = () => { reveler = false; cles = {}; if (zone.isConnected) afficherChamps(champs); };
-      if (visibles.length) boutons.unshift(rangee({ titre: 'Afficher les informations',
-        controle: interrupteur(reveler, async (v) => {
-          if (!v) { masquer(); zone.querySelector('[role="switch"]')?.focus({ preventScroll: true }); return; }
-          const rep = await api('prive/acces/' + service + '/reveler', { method: 'POST', corps: {} });
-          cles = rep.ok && rep.donnees?.valeurs && typeof rep.donnees.valeurs === 'object' ? rep.donnees.valeurs : {};
-          reveler = true; afficherChamps(champs); zone.querySelector('[role="switch"]')?.focus({ preventScroll: true });
-          // Tout se masque de nouveau dès qu'on quitte l'onglet ou l'app (comme un écran verrouillé).
-          document.addEventListener('visibilitychange', function remasquer() {
-            if (!document.hidden) return;
-            document.removeEventListener('visibilitychange', remasquer);
-            if (reveler) masquer();
-          });
-        }) }));
-      const test = champs.length && service !== 'airvpn' && service !== 'cloudflared'
-        ? groupe(null, [ligne({ titre: 'Tester la connexion', onclick: () => void tester() })], resultatTest) : null;
-      zone.replaceChildren(...(champs.length ? [groupe('Connexion au service', boutons, 'Adresse et clé d’accès servent aux chiffres du widget. Elles sont rangées dans le coffre du serveur ; modifier ou effacer une clé demande le mot de passe administrateur.'), ...(test ? [test] : [])] : []), droits);
-      if (test && focus && !champs.find(c => c.id === focus)?.cablage) void tester();
-      if (focus) boutons[champs.findIndex(({ id }) => id === focus) + (visibles.length ? 1 : 0)]?.focus({ preventScroll: true });
-    };
-    async function charger() {
-      zone.replaceChildren(el('p', { classe: 'ios-pied', role: 'status', texte: 'Chargement des accès…' }));
-      const rep = await api('prive/acces');
-      if (!zone.isConnected) return;
-      if (!rep.ok) {
-        zone.replaceChildren(groupe(null, [ligne({ titre: 'Réessayer', onclick: charger })],
-          el('p', { classe: 'ios-pied rouge', role: 'alert', texte: 'Impossible de lire les accès.' })));
-        return;
-      }
-      const services = rep.donnees?.services ?? {};
-      afficherChamps(Object.hasOwn(services, service) ? services[service] : []);
-      if (service !== 'freebox') return;
-      const repDroits = await api('prive/freebox/droits');
-      if (!droits.isConnected || !repDroits.ok || !repDroits.donnees?.droits?.length) return;
-      const noms = { calls: 'Journal des appels', settings: 'Réglages de la Freebox',
-        home: 'Alarme et maison connectée', player: 'Gestion du Player' };
-      droits.replaceChildren(groupe('Droits Freebox OS', repDroits.donnees.droits
-        .filter((id) => Object.hasOwn(noms, id)).map((id) => ligne({ titre: noms[id], valeur: 'Droit à accorder' })),
-      'Freebox OS → Paramètres → Gestion des accès → Applications'));
-    }
-    void charger();
-    return zone;
-  }
-
-  const nomService = (id) => ({
-    beszel: 'Beszel Hub', beszelagent: 'Beszel Agent', cloudflared: 'Tunnel Cloudflare', homeassistant: 'Home Assistant',
-    crossseed: 'Cross-seed', plex: 'Plex', kavita: 'Kavita', qbittorrent: 'qBittorrent',
-    freebox: 'Freebox', synology: 'Synology', appletv: 'Apple TV', playstation: 'PlayStation', xbox: 'Xbox',
-    imprimante: 'Imprimante', netgear: 'Netgear', tautulli: 'Tautulli', gluetun: 'Gluetun',
-    prowlarr: 'Prowlarr', sonarr: 'Sonarr', radarr: 'Radarr', seerr: 'Seerr', posterizarr: 'Posterizarr',
-    filebrowser: 'File Browser', dockhand: 'Dockhand', nexus: 'Serveur',
-  })[id] ?? id ?? '';
-
-  function iconeService({ w, source, nom }) {
-    const apps = ctx.modele().apps;
-    const ressources = ctx.ressources().icones ?? [];
-    const alias = { homeassistant: 'home-assistant', portail: 'portail', playstation: 'playstation', imprimante: 'hp' };
-    const ids = [source, nom].filter(Boolean);
-    const image = ids.map((id) => Object.hasOwn(apps, id) ? apps[id].icone : null).find(Boolean);
-    const fichier = ids.map((id) => ressources.find((f) => f.slice(0, f.lastIndexOf('.')) === (alias[id] || id))).find(Boolean);
-    const chemin = w.config.icone || image || (fichier ? '/assets/icons/' + fichier : null);
-    return chemin ? imageIconeApp(chemin, { classe: 'ios-pict photo' }, { id: w.config.icone ? undefined : source || nom }) : null;
-  }
-
-  const lireDiagnostic = () => diagnostic ??= api('prive/diagnostic');
-  function indicateur({ suivi, suiviDocker }) {
-    const etat = suiviDocker && ctx.conteneursInfos().find(({ nom }) => nom === suiviDocker)?.etat;
-    const pastille = pastilleEtat(etat || '', Boolean(suiviDocker));
-    if (suiviDocker) pastille.dataset.suiviDocker = suiviDocker;
-    if (suivi) pastille.dataset.suivi = suivi;
-    return pastille;
-  }
-
-  function chargerEtatsConteneurs(pastilles) {
-    const maj = (pastille, etat, docker) => {
-      const nouvelle = pastilleEtat(etat, docker);
-      pastille.dataset.etat = etat;
-      pastille.textContent = nouvelle.textContent;
-    };
-    if (pastilles.some((p) => p.dataset.suiviDocker)) {
-      etatsDocker ??= api('prive/conteneurs');
-      etatsDocker.then((rep) => {
-        if (!rep.ok) return;
-        const etats = new Map(rep.donnees.elements.map(({ nom, etat }) => [nom, etat]));
-        for (const p of pastilles.filter((p) => p.dataset.suiviDocker)) {
-          const etat = etats.get(p.dataset.suiviDocker);
-          if (etat) maj(p, etat, true);
-          if (etat && rep.donnees.demo) p.textContent += ' · Démo';
-        }
-      });
-    }
-    if (pastilles.some((p) => p.dataset.suivi && !p.dataset.suiviDocker)) {
-      lireDiagnostic().then((rep) => {
-        for (const p of pastilles.filter((p) => p.dataset.suivi && !p.dataset.suiviDocker)) {
-          const etat = rep.donnees?.sources?.[p.dataset.suivi];
-          if (etat) maj(p, etat, false);
-        }
-      });
-    }
-  }
+  const { accesDuService, nomService, iconeService, indicateur, chargerEtatsConteneurs } = creerAccesServices({ ctx, racine, ligne, cacheServices });
 
   function retourConteneur() {
     const cible = 'conteneur-' + conteneurOuvert;
@@ -626,6 +245,7 @@ export function creerFenetre(ctx) {
   }
 
   const modifier = () => { ctx.marquer(); (ctx.redessinerDiffere || ctx.redessiner)(); majListe(); };   // curseurs : on redessine après une courte pause, pas à chaque cran
+  const { groupesPortail, groupeLangue, groupeReinitialiser } = creerReglagesGeneraux({ ctx, ligne, champLigne, lireInformations, afficher, modifier });
   const bascule = (titre, objet, cle, { defaut = false } = {}) => {
     const controle = interrupteur(objet[cle] ?? defaut, (v) => { objet[cle] = v; modifier(); });
     return champLigne(titre, controle);
@@ -692,150 +312,16 @@ export function creerFenetre(ctx) {
     return informations;
   }
 
-  function chargerActivite() {
-    const numero = ++numeroActivite, periode = periodeActivite;
-    const requete = api('prive/activite?periode=' + encodeURIComponent(periode));
-    chargementActivite = requete;
-    erreurActivite = false;
-    requete.then((rep) => {
-      if (numero !== numeroActivite) return;
-      donneesActivite = rep.ok ? rep.donnees : null;
-      erreurActivite = !rep.ok;
-    }).catch(() => { if (numero === numeroActivite) { donneesActivite = null; erreurActivite = true; } })
-      .finally(() => {
-        if (numero !== numeroActivite) return;
-        chargementActivite = null;
-        if (ouverte && courante === 'activite') racine.querySelector('.ios-detail-contenu')?.replaceChildren(...detailAvecHero('activite'));
-        majListe();
-      });
-    return requete;
-  }
-
-  const dureeActivite = (ms) => {
-    if (!Number.isFinite(ms) || ms <= 0) return '0 min';
-    const minutes = Math.floor(ms / 60000), h = Math.floor(minutes / 60), m = minutes % 60;
-    return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
-  };
-  const dateActivite = (ms, format = 'short') => Number.isFinite(ms)
-    ? new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', ...(format === 'long' ? { dateStyle: 'full', timeStyle: 'short' } : { dateStyle: 'short', timeStyle: 'short' }) }).format(new Date(ms))
-    : 'Aucun changement connu';
-  const couleurActivite = { lumieres: '#ff9f0a', appareils: '#0a84ff', atelier: '#30b0c7' };
-
-  function graphiqueActivite(tranches, series, legende, intitulé) {
-    const max = Math.max(1, ...tranches.map((t, i) => series.reduce((n, s) => n + (t[s.id] ?? s.valeurs?.[i] ?? 0), 0)));
-    const largeur = 720, haut = 150, plafond = 112, pas = largeur / Math.max(tranches.length, 1), marge = Math.max(3, Math.min(12, pas * .25));
-    const svgGraph = svg('svg', { viewBox: `0 0 ${largeur} ${haut}`, role: 'img', 'aria-label': intitulé, classe: 'activite-graphique' });
-    const lignes = [0, .5, 1].map((v) => svg('line', { x1: 0, x2: largeur, y1: 12 + plafond * v, y2: 12 + plafond * v, stroke: 'currentColor', opacity: '.1' }));
-    svgGraph.append(...lignes);
-    const bulle = el('div', { classe: 'stats-bulle activite-bulle', role: 'tooltip', hidden: true });
-    const afficherBulle = (barre, t, i) => {
-      bulle.replaceChildren(el('b', { texte: t.libelle || t.date || `Point ${i + 1}` }));
-      for (const s of series) {
-        const valeur = t[s.id] ?? s.valeurs?.[i] ?? 0;
-        bulle.append(el('div', { classe: 'activite-ligne-bulle' }, el('i', { 'data-cat': s.id }), el('span', { texte: `${s.nom} · ${dureeActivite(valeur)}` })));
-      }
-      bulle.hidden = false;
-      const r = barre.getBoundingClientRect(), x = Math.max(8, Math.min(innerWidth - 250, r.left + r.width / 2 - 120));
-      const y = r.top > 140 ? r.top - 12 : r.bottom + 12;
-      bulle.style.setProperty('--stats-x', `${x}px`); bulle.style.setProperty('--stats-y', `${y}px`);
-      bulle.classList.toggle('dessous', r.top <= 140);
-    };
-    tranches.forEach((t, i) => {
-      const x = i * pas + marge / 2, w = Math.max(2, pas - marge);
-      const total = series.reduce((n, s) => n + (t[s.id] ?? s.valeurs?.[i] ?? 0), 0);
-      let y = 12 + plafond;
-      const rectangles = [];
-      for (const s of series) {
-        const valeur = t[s.id] ?? s.valeurs?.[i] ?? 0;
-        if (!valeur) continue;
-        const h = valeur / max * plafond; y -= h;
-        rectangles.push(svg('rect', { x, y, width: w, height: Math.max(1, h), rx: Math.min(4, w / 2), fill: couleurActivite[s.id] || s.couleur || '#8e8e93' }));
-      }
-      if (!total) rectangles.push(svg('rect', { x, y: 12 + plafond - 2, width: w, height: 2, rx: 1, fill: '#8e8e93', opacity: '.4' }));
-      const barre = svg('g', { tabindex: '0', role: 'img', 'aria-label': `${t.libelle || t.date}: ${series.map((s) => `${s.nom}, ${dureeActivite(t[s.id] ?? s.valeurs?.[i] ?? 0)}`).join(', ')}` }, rectangles);
-      barre.addEventListener('pointerenter', () => afficherBulle(barre, t, i));
-      barre.addEventListener('focus', () => afficherBulle(barre, t, i));
-      barre.addEventListener('pointerleave', () => { bulle.hidden = true; });
-      barre.addEventListener('blur', () => { bulle.hidden = true; });
-      svgGraph.append(barre);
-      if (tranches.length <= 14 || i % Math.ceil(tranches.length / 12) === 0) svgGraph.append(svg('text', { x: x + w / 2, y: haut - 4, 'text-anchor': 'middle', fill: 'currentColor', opacity: '.65', texte: (t.libelle || t.date || '').replace(' h', '') }));
-    });
-    const cle = el('div', { classe: 'activite-legende' }, ...legende.map((s) => el('span', { classe: 'activite-legende-item' }, el('i', { 'data-cat': s.id }), el('span', { texte: s.nom }))));
-    return el('div', { classe: 'activite-graphique-zone' }, svgGraph, cle, bulle);
-  }
+  const activite = creerActivite({ ligne, afficher, majListe,
+    estVisible: () => ouverte && courante === 'activite',
+    afficherDetail: () => racine.querySelector('.ios-detail-contenu')?.replaceChildren(...detailAvecHero('activite')),
+  });
 
   // ---------- pages de détail ----------
 
   const detail = {
     journal: () => sectionsPriveesVisibles() ? [journalConnexions()] : [],
-    activite() {
-      const attendre = () => [groupe(null, [el('p', { classe: 'ios-pied activite-message', role: erreurActivite ? 'alert' : 'status', texte: erreurActivite ? 'Activité indisponible pour le moment.' : 'Chargement de l’activité…' }),
-        erreurActivite ? ligne({ titre: 'Réessayer', pict: 'activite', couleur: 'violet', onclick: () => { erreurActivite = false; chargerActivite(); afficher(); } }) : null].filter(Boolean))];
-      if (appareilActivite) {
-        let etatDetail = detailActivite.get(appareilActivite + ':' + periodeActivite);
-        if (!etatDetail) {
-          etatDetail = { chargement: true };
-          detailActivite.set(appareilActivite + ':' + periodeActivite, etatDetail);
-          const id = appareilActivite, periode = periodeActivite;
-          api(`prive/activite/${encodeURIComponent(id)}?periode=${encodeURIComponent(periode)}`).then((rep) => {
-            if (appareilActivite !== id || periodeActivite !== periode) return;
-            detailActivite.set(id + ':' + periode, rep.ok ? { donnees: rep.donnees } : { erreur: true }); afficher();
-          }).catch(() => { if (appareilActivite === id && periodeActivite === periode) { detailActivite.set(id + ':' + periode, { erreur: true }); afficher(); } });
-        }
-        if (etatDetail.chargement || etatDetail.erreur) return [
-          groupe(null, [el('p', { classe: 'ios-pied activite-message', role: etatDetail.erreur ? 'alert' : 'status', texte: etatDetail.erreur ? 'Historique de cet appareil indisponible.' : 'Chargement de l’historique…' }),
-            etatDetail.erreur ? ligne({ titre: 'Réessayer', pict: 'activite', couleur: 'violet', onclick: () => { detailActivite.delete(appareilActivite + ':' + periodeActivite); afficher(); } }) : null].filter(Boolean)),
-        ];
-        const a = etatDetail.donnees;
-        const legende = [{ id: 'actif', nom: 'Actif', couleur: couleurActivite[a.categorie] }, { id: 'inconnu', nom: 'Inconnu', couleur: '#8e8e93' }];
-        const serie = [{ ...legende[0], valeurs: a.tranches.map((t) => t.active) }, { ...legende[1], valeurs: a.tranches.map((t) => t.inconnu) }];
-        const courbe = graphiqueActivite(a.tranches, serie, legende, `Activité de ${a.nom} sur ${periodeActivite === 'jour' ? '24 heures' : '7 jours'}`);
-        const changements = a.changements.length ? a.changements.map((c) => ligne({ titre: c.etat, sousTitre: dateActivite(c.date, 'long') }))
-          : [ligne({ titre: 'Aucun changement connu', sousTitre: 'sur cette période' })];
-        return [
-          groupe('État actuel', [ligne({ titre: a.etat, sousTitre: a.actif ? 'Actif' : 'Dernier état connu', avant: el('span', { classe: 'activite-pastille ' + (a.actif ? 'actif' : 'inactif'), 'aria-hidden': 'true' }) }),
-            ligne({ titre: 'Durée active', valeur: dureeActivite(a.total) }), ligne({ titre: 'Dernier changement', sousTitre: dateActivite(a.dernierChangement, 'long') })]),
-          groupe(periodeActivite === 'jour' ? 'Aujourd’hui' : '7 derniers jours', [courbe]),
-          groupe('Changements d’état', changements, 'Les 50 changements les plus récents de la période.'),
-        ];
-      }
-      if (!donneesActivite && !chargementActivite && !erreurActivite) chargerActivite();
-      if (!donneesActivite) return attendre();
-      // Les lumières n'apparaissent pas ici (elles sont dans l'app Maison) : comme sur iOS, Réglages ne montre pas ce qui s'allume chez soi.
-      const d = { ...donneesActivite, categories: donneesActivite.categories.filter((c) => c.id !== 'lumieres'),
-        appareils: donneesActivite.appareils.filter((a) => a.categorie !== 'lumieres') };
-      d.total = d.appareils.reduce((somme, a) => somme + (a.duree || 0), 0);
-      const segment = segmente('Période', [['jour', 'Aujourd’hui'], ['semaine', '7 derniers jours']], periodeActivite, (p) => {
-        periodeActivite = p; donneesActivite = null; chargementActivite = null; erreurActivite = false; detailActivite.clear(); chargerActivite();
-        racine.querySelector('.ios-detail-contenu')?.replaceChildren(...detailAvecHero('activite'));
-      }, { classe: 'ios-segments', classeBouton: 'ios-segment' });
-      const comparaison = d.comparaison.difference === 0 ? 'Comme la période précédente'
-        : `${d.comparaison.difference > 0 ? '+' : '−'}${dureeActivite(Math.abs(d.comparaison.difference))} par rapport à la période précédente`;
-      const resumer = el('div', { classe: 'activite-resume' }, el('span', { classe: 'activite-surtitre', texte: 'Temps actif cumulé' }),
-        el('strong', { texte: `${dureeActivite(d.total)} d’activité` }), el('span', { classe: 'activite-comparaison', texte: comparaison }));
-      const legende = d.categories.map((c) => ({ ...c, nom: c.nom }));
-      const courbe = graphiqueActivite(d.tranches, legende, legende, periodeActivite === 'jour' ? 'Temps actif par heure aujourd’hui' : 'Temps actif par jour sur les sept derniers jours');
-      const maximum = Math.max(1, ...d.appareils.map((a) => a.duree));
-      const lignes = [];
-      for (const cat of d.categories) {
-        const appareils = d.appareils.filter((a) => a.categorie === cat.id);
-        if (!appareils.length) continue;
-        lignes.push(groupe(cat.nom, appareils.map((a) => el('button', { type: 'button', classe: 'ios-ligne activite-appareil', 'data-appareil': a.id,
-          onclick: () => { appareilActivite = a.id; afficher(); } },
-          el('i', { classe: 'activite-icone', 'data-cat': a.categorie, 'aria-hidden': 'true' }, a.categorie === 'lumieres' ? '●' : a.categorie === 'atelier' ? '⌁' : '◉'),
-          el('span', { classe: 'activite-appareil-texte' }, el('span', { classe: 'ios-titre', texte: a.nom }),
-            el('span', { classe: 'activite-etat' }, el('i', { classe: 'activite-pastille ' + (a.actif ? 'actif' : 'inactif'), 'aria-hidden': 'true' }), el('span', { texte: a.etat })),
-            el('progress', { classe: 'activite-progression', max: maximum, value: a.duree, 'aria-label': `${a.nom}, ${dureeActivite(a.duree)}` })),
-          el('span', { classe: 'activite-duree', texte: dureeActivite(a.duree) }), el('span', { classe: 'ios-chevron', 'aria-hidden': 'true' }))),
-          appareils.length ? null : 'Aucun appareil configuré dans cette catégorie.'));
-      }
-      return [
-        groupe(null, [resumer, segment]),
-        groupe(periodeActivite === 'jour' ? 'Par heure' : 'Par jour', [courbe]),
-        ...lignes,
-        d.appareils.length ? null : groupe('Appareils', [el('p', { classe: 'ios-pied activite-message', texte: 'Aucun appareil n’est configuré pour le suivi.' })]),
-      ].filter(Boolean);
-    },
+    activite: activite.contenu,
     accueil() {
       const m = ctx.modele(), r = m.reglages;
       const accueil = r.accueil ??= {};
@@ -901,102 +387,8 @@ export function creerFenetre(ctx) {
         groupe('À propos', [lienPage(TITRES.mentions, 'mentions'), lienPage(TITRES.credits, 'credits')]), groupeReinitialiser()];
     },
     informations: () => groupesPortail(),
-    accessibilite() {
-      const a = ctx.modele().reglages.accessibilite;
-      // Vision (anciennement « Affichage et taille du texte ») : aperçu, taille et graisse du texte.
-      const exemple = el('div', { classe: 'ios-apercu-texte' }, el('strong', { texte: 'Page d’accueil' }), el('p', { texte: 'Les titres et les libellés suivent la taille de texte choisie.' }));
-      const maj = () => { exemple.style.setProperty('--texte-apercu', (a.tailleTexte ?? 100) / 100); exemple.classList.toggle('gras', a.gras); };
-      maj();
-      // Mouvement (anciennement « Animation ») : un aperçu montre l’effet du réglage.
-      const point = el('span', { classe: 'ios-mouvement-pastille', 'aria-hidden': 'true' });
-      const apercu = el('div', { classe: 'ios-mouvement-apercu' }, point,
-        el('button', { type: 'button', texte: 'Jouer l’aperçu', onclick: () => {
-          point.getAnimations().forEach((animation) => animation.cancel());
-          if (optionAccessibilite(a, 'animations')) {
-            point.animate([{ opacity: .15 }, { opacity: 1 }], { duration: 260 });
-            return;
-          }
-          point.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(88px)' }, { transform: 'translateX(0)' }], { duration: 540 });
-        } }));
-      return [
-        groupe('Vision', [exemple, controleTailleTexte(a.tailleTexte, (v) => { a.tailleTexte = v; maj(); modifier(); }),
-          champLigne('Texte en gras', interrupteur(a.gras, (v) => { a.gras = v; maj(); modifier(); })),
-          basculeAccessibilite('Réduire la transparence', a, 'transparenceReduite'),
-          basculeAccessibilite('Contraste renforcé', a, 'contraste'),
-          basculeAccessibilite('Repères I et O sur les interrupteurs', a, 'etiquettesIO')],
-          'Repères : un I sur un interrupteur allumé, un O sur un interrupteur éteint.'),
-        // Zoom de l’écran : réglage local à cet appareil (stocké dans le navigateur, jamais dans la disposition).
-        groupe('Zoom de l’écran', PALIERS_ZOOM.map(([id, nom]) => ligne({ titre: nom, coche: zoomEcran() === id,
-          onclick: () => { memoriserAccessibilite('zoomEcran', id); appliquerZoomEcran(); afficher(); } })),
-        'Agrandit ou réduit tout le portail, sur cet appareil seulement.'),
-        groupe('Mouvement', [apercu, basculeAccessibilite('Réduire les animations', a, 'animations')],
-          'Réduit les transitions et le mouvement des icônes.'),
-        // Raccourcis à une touche (WCAG 2.1.4) : réglage de cet appareil, clé commune avec l'app Notifications.
-        avecPastille(groupe('Clavier', [champLigne('Raccourcis à une touche', interrupteur(raccourcisTouche(), (v) => {
-          memoriserAccessibilite('raccourcisTouche', v); afficher();
-        }))], 'N : notifications. C : Centre de contrôle. V : verrouiller.'),
-        pastilleAppareil()),
-      ];
-    },
-    apparence() {
-      const r = ctx.modele().reglages;
-      const apercu = (classe) => apercuFond(r, classe, el('span', { classe: 'ios-heure-apercu', texte: '09:41' }));
-      const horaire = r.apparenceAuto ??= { mode: 'systeme', debut: '20:00', fin: '07:00' };
-      const automatique = r.apparence === 'automatique';
-      const choisir = (mode, focus) => {
-        r.apparence = mode;
-        modifier();
-        afficher();
-        racine.querySelector(focus)?.focus({ preventScroll: true });
-      };
-      const auto = interrupteur(automatique, (v) => {
-        const sombre = sombreMaintenant(r.apparence, horaire, coordonneesMeteo(ctx.modele()), matchMedia('(prefers-color-scheme: dark)').matches);
-        choisir(v ? 'automatique' : sombre ? 'sombre' : 'clair', '[aria-label="Automatique"]');
-      });
-      auto.setAttribute('aria-label', 'Automatique');
-      // En mode automatique, les radios restent disponibles pour forcer l’une des deux apparences.
-      const choix = choixVisuels('Choisir une apparence',
-        [['clair', 'Claire', apercu('ios-mode-clair')], ['sombre', 'Sombre', apercu('ios-mode-sombre')]],
-        r.apparence, (v) => choisir(v, '.ios-choix-apparence input:checked'), true);
-      // Programme de l’apparence automatique (anciennement une sous-page) : en retrait sous « Automatique », comme Réglages Système.
-      const programme = [['systeme', 'Système'], ['soleil', 'Sombre jusqu’au lever du soleil'], ['horaires', 'Programme personnalisé']]
-        .map(([v, nom]) => ligne({ titre: nom, coche: horaire.mode === v, classe: 'retrait', destination: 'programme-' + v, onclick: () => {
-          horaire.mode = v; modifier(); afficher();
-          racine.querySelector(`[data-destination="programme-${v}"]`)?.focus({ preventScroll: true });
-        } }));
-      const heure = (cle, label) => {
-        const input = el('input', { type: 'time', value: horaire[cle], required: true, 'aria-label': label });
-        input.addEventListener('change', () => {
-          const autre = cle === 'debut' ? 'fin' : 'debut';
-          if (!input.value || input.value === horaire[autre]) {
-            input.setCustomValidity('Choisissez une heure différente de l’autre horaire.');
-            input.reportValidity();
-            input.value = horaire[cle];
-            input.setCustomValidity('');
-            return;
-          }
-          horaire[cle] = input.value; modifier();
-        });
-        const ligneHeure = champLigne(label, input);
-        ligneHeure.classList.add('retrait');
-        return ligneHeure;
-      };
-      // Verre (anciennement une sous-page) : aperçu et curseur sur place.
-      const verre = apercuFond(r, 'ios-verre-apercu', el('span', { texte: 'Serveur' }));
-      const montrerVerre = (v) => verre.style.setProperty('--verre-apercu', v / 100);
-      montrerVerre(r.intensiteVerre ?? 15);
-      return [
-        groupe('Apparence', [choix, champLigne('Automatique', auto),
-          ...(automatique ? [...programme, ...(horaire.mode === 'horaires' ? [heure('debut', 'Sombre à'), heure('fin', 'Claire à')] : [])] : [])],
-        'Le mode Automatique peut suivre l’appareil, le lever et le coucher du soleil ou vos horaires.',
-        { nomChoix: 'Programme de l’apparence automatique' }),   // les options du programme forment leur propre radiogroup (#563)
-        groupe('Verre', [verre, curseur('Intensité du verre', 0, 100, r.intensiteVerre ?? 15, ['◇', '◆'], (v) => {
-          r.intensiteVerre = v; montrerVerre(v); modifier();
-        })]),
-        // Style des icônes : déplacé depuis Écran d’accueil, comme dans Réglages Système (décision du propriétaire).
-        reglagesIcones(r),
-      ];
-    },
+    ...creerReglagesAffichage({ ctx, racine, ligne, champLigne, pastilleAppareil, avecPastille, modifier, basculeAccessibilite, reglagesIcones,
+    afficher }),
     notifications() {
       if (infosSupervision === null && !chargementSupervision) {
         const numero = ++numeroChargementSupervision;
@@ -1107,7 +499,7 @@ export function creerFenetre(ctx) {
         enregistrer: enregistrerWidgetConteneurs, retour: retourConteneur, privees: sectionsPriveesVisibles,
         libelleEtat: (etat) => pastilleEtat(etat, true).textContent,
         ouverte: () => conteneurOuvert, ouvrir: (id) => { conteneurOuvert = id; afficherSousPage(); },
-        etatsDocker: () => (etatsDocker ??= api('prive/conteneurs')), resume: () => (resumeDocker ??= api('prive/conteneurs-resume')) }, section);
+        etatsDocker: () => (cacheServices.etatsDocker ??= api('prive/conteneurs')), resume: () => (cacheServices.resumeDocker ??= api('prive/conteneurs-resume')) }, section);
     },
     pages() { return [el('div', { classe: 'ios-bloc libre' }, ctx.contenuPages(() => afficher()))]; },
     echeances() { return [reglagesEcheances()]; },
@@ -1166,7 +558,7 @@ export function creerFenetre(ctx) {
   const parentCourant = () => PARENTS[courante];
   const sectionCourante = () => navigationPrincipale(parentCourant() || courante);
   const titreCourant = () => courante === 'notifications' && notificationCourante ? titreNotification(notificationCourante, infosSupervision) || TITRES.notifications
-    : courante === 'activite' && appareilActivite ? detailActivite.get(appareilActivite + ':' + periodeActivite)?.donnees?.nom || 'Appareil'
+    : courante === 'activite' && activite.appareil ? activite.titreAppareil()
     : courante === 'apps' && appCourante ? (appCourante.startsWith(PREFIXE_FICHE) ? catalogue.trouver(appCourante.slice(PREFIXE_FICHE.length))?.nom : ctx.modele().apps[appCourante]?.label) || TITRES.apps
       : Object.hasOwn(recherches, courante) && conteneurOuvert ? ctx.modele().widgets[conteneurOuvert]?.label || TITRES[courante] : TITRES[courante];
   const indexe = SECTIONS.concat(Object.keys(PARENTS).map((id) => {
@@ -1237,8 +629,8 @@ export function creerFenetre(ctx) {
     id = ANCIENNES_PAGES[id] ?? id;
     if (id === 'notifications') { infosSupervision = null; numeroChargementSupervision += 1; chargementSupervision = null; }
     if (id === 'informations') informations = null;
-    if (id !== 'activite') appareilActivite = null;
-    if (Object.hasOwn(recherches, id)) diagnostic = etatsDocker = resumeDocker = null;
+    if (id !== 'activite') activite.fermerAppareil();
+    if (Object.hasOwn(recherches, id)) cacheServices.diagnostic = cacheServices.etatsDocker = cacheServices.resumeDocker = null;
     revenirAppDepuisNotification = null;
     focusNotificationsApp = false;
     courante = id; notificationCourante = notificationParente = null; appCourante = retourFiche = basculeApp = null; conteneurOuvert = null; detailOuvert = true; animerDetail = true; afficher();
@@ -1278,7 +670,7 @@ export function creerFenetre(ctx) {
       return;
     }
     if (Object.hasOwn(recherches, courante) && conteneurOuvert) { retourConteneur(); return; }
-    if (courante === 'activite' && appareilActivite) { appareilActivite = null; animerDetail = true; afficher(); return; }
+    if (courante === 'activite' && activite.appareil) { activite.fermerAppareil(); animerDetail = true; afficher(); return; }
     const parent = parentCourant();
     if (parent) {
       const enfant = courante;
@@ -1337,7 +729,7 @@ export function creerFenetre(ctx) {
       + (courante === 'accessibilite' ? ' ios-accessibilite' : '')
       + (animerDetail ? ' pousse' : '') },
       ...blocsDetail(courante));
-    const sous = Boolean(PARENTS[courante] || courante === 'notifications' && notificationCourante || courante === 'apps' && appCourante || Object.hasOwn(recherches, courante) && conteneurOuvert || courante === 'activite' && appareilActivite);
+    const sous = Boolean(PARENTS[courante] || courante === 'notifications' && notificationCourante || courante === 'apps' && appCourante || Object.hasOwn(recherches, courante) && conteneurOuvert || courante === 'activite' && activite.appareil);
     const parent = notificationParente ? titreNotification(notificationParente, infosSupervision)
       : revenirAppDepuisNotification ? ctx.modele().apps[revenirAppDepuisNotification]?.label || 'Apps'
       : TITRES[parentCourant()] || (sous ? TITRES[courante] : 'Réglages');
@@ -1413,7 +805,7 @@ export function creerFenetre(ctx) {
       });
       informations = informationsLegales = null;
       etatCompte.oublier(); void etatCompte.charger();
-      diagnostic = etatsDocker = resumeDocker = null;
+      cacheServices.diagnostic = cacheServices.etatsDocker = cacheServices.resumeDocker = null;
       revenirAppDepuisNotification = notificationParente = null;
       focusNotificationsApp = false;
       courante = section;

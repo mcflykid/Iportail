@@ -1,0 +1,193 @@
+/* Météo : icône en haut à droite, texte en bas à gauche */
+/* Météo : comme l'app Météo d'Apple */
+.meteo { background: var(--meteo-blanc); color: var(--texte); }
+.meteo.nuit { background: var(--meteo-fond-nuit); color: var(--meteo-blanc); }
+.meteo-ico { width: 100%; height: 100%; overflow: visible; }
+.soleil { fill: var(--meteo-soleil); } .rayon { stroke: var(--meteo-soleil); stroke-width: 4; stroke-linecap: round; } .lune { fill: var(--meteo-lune); }
+.nuage { fill: var(--meteo-nuage); } .pluie { stroke: var(--meteo-pluie); stroke-width: 3.5; stroke-linecap: round; } .neige { fill: var(--meteo-neige); }
+.brume { stroke: var(--meteo-nuage); stroke-width: 4; stroke-linecap: round; } .eclair { fill: var(--meteo-eclair); }
+
+.meteo { background: var(--meteo-widget-jour); color: var(--meteo-blanc); border-color: var(--meteo-bordure); }
+.meteo.nuit { background: var(--meteo-widget-nuit); }
+
+/* ==========================================================================
+   Météo façon iOS : ville, grande température fine, condition, max / min, prévisions horaires (grand format)
+   ========================================================================== */
+.meteo { display: flex; flex-direction: row; gap: 14px; padding: var(--widget-marge-bloc) var(--widget-marge-laterale) 12px; color: var(--meteo-blanc); background: var(--meteo-widget-jour-renforce); }
+.meteo[data-ciel='nuit'] { background: var(--meteo-widget-nuit-renforce); }
+.meteo[data-ciel='nuageux'] { background: var(--meteo-widget-nuageux); }
+.meteo[data-ciel='pluie'] { background: var(--meteo-widget-pluie); }
+.meteo[data-ciel='neige'] { background: var(--meteo-widget-neige); }
+.m-gauche { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.m-ville { display: flex; align-items: center; gap: 5px; font-size: 15px; font-weight: 600; }
+.m-ville-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-fleche { flex: none; width: 11px; height: 11px; fill: var(--meteo-blanc); stroke: var(--meteo-blanc); stroke-width: 1.5; stroke-linejoin: round; }
+.m-temp { font-size: 52px; font-weight: 200; line-height: 1.04; letter-spacing: -.02em; margin-top: 2px; }
+.m-bas { margin-top: auto; display: flex; flex-direction: column; gap: 1px; }
+.m-ico { width: 24px; height: 24px; margin-bottom: 1px; }
+.m-ico .meteo-ico { width: 100%; height: 100%; }
+.m-cond { font-size: 14px; font-weight: 600; } .m-maxmin { font-size: 13px; opacity: .92; }
+.meteo.large .m-gauche { flex: 0 0 38%; }
+.m-heures { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; padding-left: 8px; border-left: .5px solid var(--meteo-filet); }
+.m-heure { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.m-h { opacity: .92; font-weight: 500; } .m-heure b { font-size: 16px; font-weight: 500; }
+.m-h-ico { width: 26px; height: 26px; } .m-h-ico .meteo-ico { width: 100%; height: 100%; }
+@media (max-width: 760px) { .m-temp { font-size: 46px; } }
+
+/* ---------- Détail météo (plein écran, comme l'app Météo d'iOS) ---------- */
+.meteo-detail { position: fixed; inset: 0; z-index: 60; color: var(--meteo-blanc); background: var(--meteo-detail-jour); animation: md-entree .28s ease-out; }
+.meteo-detail[data-ciel='nuit'] { background: var(--meteo-detail-nuit); }
+.meteo-detail[data-ciel='nuageux'] { background: var(--meteo-detail-nuageux); }
+.meteo-detail[data-ciel='pluie'] { background: var(--meteo-detail-pluie); }
+.meteo-detail[data-ciel='neige'] { background: var(--meteo-detail-neige); }
+@keyframes md-entree { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+.md-defile { height: 100%; overflow-y: auto; padding: 28px max(16px, calc(50% - 360px)) 40px; display: flex; flex-direction: column; gap: 14px; }
+.md-defile:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.md-entete { text-align: center; padding: 18px 0 8px; }
+.md-ville { margin: 0; font-size: 30px; font-weight: 500; }
+.md-temp { font-size: 96px; font-weight: 200; line-height: 1.02; letter-spacing: -.03em; margin-left: .16em; }
+.md-cond { font-size: 20px; font-weight: 500; opacity: .95; }
+.md-maxmin { font-size: 18px; font-weight: 500; opacity: .92; margin-top: 2px; }
+.md-carte { border-radius: var(--meteo-rayon-carte); padding: 12px 16px 14px; background: var(--meteo-surface); border: .5px solid var(--meteo-filet); backdrop-filter: var(--verre-surface); -webkit-backdrop-filter: var(--verre-surface); }
+.md-titre { margin: 0 0 8px; font-size: 12.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; opacity: .85; padding-bottom: 8px; border-bottom: .5px solid var(--meteo-filet); }
+.md-heures { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.md-heure { flex: none; width: 54px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 14px; }
+.md-h { font-weight: 500; font-size: 13px; }
+.md-ico { width: 30px; height: 30px; } .md-ico .meteo-ico { width: 100%; height: 100%; }
+.md-pluie { font-size: 11px; font-weight: 600; color: var(--meteo-precipitations); min-height: 13px; } .md-pluie.vide { color: transparent; }
+.md-heure b { font-size: 17px; font-weight: 500; }
+.md-jours { list-style: none; margin: 0; padding: 0; }
+.md-jour { display: grid; grid-template-columns: minmax(84px, 1.2fr) 34px 38px 34px minmax(70px, 2fr) 34px; align-items: center; gap: 8px; padding: 7px 0; border-top: .5px solid var(--meteo-filet-jour); font-size: 17px; }
+.md-jour:first-child { border-top: 0; }
+.md-nom { font-weight: 500; } .md-min { text-align: right; opacity: .85; } .md-max { text-align: left; }
+.md-barre { position: relative; height: 5px; border-radius: var(--meteo-rayon-barre); background: var(--meteo-piste-detail); }
+.md-barre i { position: absolute; top: 0; bottom: 0; border-radius: var(--meteo-rayon-barre); background: linear-gradient(90deg, var(--meteo-minimum), var(--meteo-moyenne), var(--meteo-maximum)); }
+.md-blocs { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.md-bloc { min-height: 118px; display: flex; flex-direction: column; }
+.md-valeur { font-size: 34px; font-weight: 400; line-height: 1.1; }
+.md-note { margin: auto 0 0; font-size: 13.5px; opacity: .85; padding-top: 6px; }
+.md-source { text-align: center; font-size: 12px; opacity: .92; margin: 6px 0 0; }
+.md-heures { scrollbar-width: thin; scrollbar-color: var(--meteo-pouce) transparent; }
+.md-heures::-webkit-scrollbar { height: 5px; } .md-heures::-webkit-scrollbar-thumb { background: var(--meteo-pouce); border-radius: var(--meteo-rayon-barre); } .md-heures::-webkit-scrollbar-track { background: transparent; }
+
+/* Détail météo : tout tient dans l'écran (deux colonnes, dès la tablette en portrait) ; sur téléphone, la colonne unique défile. */
+@media (min-width: 760px) and (min-height: 560px) {
+  .md-defile { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 14px 16px; overflow: hidden; padding: 20px max(24px, calc(50% - 560px)) 22px; }
+  .md-entete { grid-column: 1 / -1; padding: 6px 0 0; }
+  .md-ville { font-size: 26px; } .md-temp { font-size: clamp(60px, 12vh, 92px); } .md-cond { font-size: 18px; } .md-maxmin { font-size: 16px; }
+  .md-blocs { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); flex: 1; min-height: 0; }
+  .md-bloc { min-height: 0; } .md-valeur { font-size: clamp(24px, 4.4vh, 34px); }
+  .md-jour { padding: 5px 0; font-size: 16px; }
+}
+
+/* Toutes les heures d'un coup, en rangées égales (le nombre de colonnes vient de meteo-detail.js) : ni bande à faire glisser,
+   ni heures masquées (règle « un écran sans défilement », 1er décembre 2026). */
+.md-heures { display: grid; grid-template-columns: repeat(var(--colonnes, 12), minmax(0, 1fr)); gap: 10px 2px; overflow: hidden; }
+.md-heure { flex: 1 1 0; width: auto; min-width: 0; }
+/* Identité Météo (étude iportail-7, fiche 10) : bleu ciel pour l'anneau de focus. Les liens gardent la couleur du texte
+   et se distinguent par leur soulignement : le bleu ciel serait illisible sur les ciels clairs (jour, neige). */
+.meteo-detail { --accent: var(--meteo-focus); --focus: var(--meteo-focus); }
+.meteo-detail a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* Tablette peu haute : les jours et les cartes ne se tassent jamais sous leur contenu ; si l'ensemble dépasse, la vue défile
+   (en dernier recours, même sans vigilance) plutôt que de rogner les dernières lignes. */
+@media (min-width: 760px) and (min-height: 560px) {
+  .meteo-detail .md-defile { overflow-y: auto; grid-template-rows: auto auto minmax(auto, 1fr) auto; }
+  .meteo-detail .md-defile > .md-carte:nth-of-type(2), .meteo-detail .md-defile > .md-blocs, .meteo-detail .md-jours { min-height: auto; }
+  .meteo-detail .md-defile > .md-blocs { grid-template-rows: repeat(3, minmax(min-content, 1fr)); }
+}
+
+/* Détail météo, tablette et grand écran : rien ne reste vide (la hauteur est partagée entre les jours et les cartes) */
+@media (min-width: 760px) and (min-height: 560px) {
+  .md-defile { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .md-defile > .md-carte:nth-of-type(1) { grid-column: 1 / -1; }
+  .md-defile > .md-carte:nth-of-type(2) { grid-column: 1; grid-row: 3; display: flex; flex-direction: column; min-height: 0; }
+  .md-defile > .md-blocs { grid-column: 2; grid-row: 3; grid-template-rows: repeat(3, minmax(0, 1fr)); min-height: 0; }
+  .md-defile > .md-source { grid-column: 1 / -1; grid-row: 4; }
+  .md-jours { flex: 1; display: flex; flex-direction: column; justify-content: space-around; min-height: 0; }
+  .md-jour { flex: 1; padding: 0; }
+  .md-bloc { padding-bottom: 10px; }
+  .md-valeur { font-size: clamp(26px, 5vh, 40px); }
+}
+.md-blocs > .md-bloc:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+.meteo-detail { transform-origin: var(--origine, 50% 50%); animation: md-zoom .5s var(--fluide) both; }
+@keyframes md-zoom { from { opacity: 0; transform: scale(.18); border-radius: var(--meteo-rayon-zoom); } 55% { opacity: 1; } to { opacity: 1; transform: none; border-radius: 0; } }
+
+/* Météo Petit (2×2) : la grille à 9 lignes réduit les cases ; le contenu se resserre pour tout tenir. */
+.meteo:not(.large) { padding: 10px 14px 8px; }
+.meteo .m-gauche { min-height: 0; }
+.meteo .m-ville-nom { display: block; min-width: 0; }
+.meteo .m-bas { min-height: 0; }
+.meteo.large .m-temp { font-size: 43px; }
+.meteo.large .m-ico { width: 19px; height: 19px; }
+.meteo.large .m-cond, .meteo.large .m-maxmin { font-size: 12px; }
+.meteo:not(.large) .m-ville { font-size: 14px; }
+.meteo:not(.large) .m-temp { font-size: 42px; margin-top: 0; }
+.meteo:not(.large) .m-ico { width: 20px; height: 20px; }
+.meteo:not(.large) .m-cond { font-size: 13px; line-height: 1.15; }
+.meteo:not(.large) .m-maxmin { font-size: 12px; line-height: 1.15; }
+
+/* Météo grande (4×4) : l'en-tête (temps actuel + prochaines heures) puis cinq jours avec barres de températures */
+.meteo.haut { display: flex; flex-direction: column; }
+.meteo.haut .m-tete { display: flex; flex: 0 0 44%; min-height: 0; }
+.meteo.haut .m-jours { flex: 1; min-height: 0; display: grid; grid-auto-rows: 1fr; align-items: center; margin: 4px 12px 8px; padding-top: 4px; border-top: .5px solid var(--meteo-separation); }
+.m-jour { display: grid; grid-template-columns: 34px 24px 28px minmax(0, 1fr) 28px; align-items: center; gap: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.m-jour-nom { font-weight: 600; text-transform: capitalize; }
+.m-jour-ico svg { width: 22px; height: 22px; display: block; }
+.m-jour-min { text-align: right; opacity: .7; } .m-jour-max { text-align: left; }
+.m-jour-piste { position: relative; height: 4px; border-radius: var(--meteo-rayon-piste); background: var(--meteo-piste-widget); }
+.m-jour-barre { position: absolute; top: 0; bottom: 0; left: var(--g); right: var(--d); border-radius: var(--meteo-rayon-piste); background: linear-gradient(90deg, var(--meteo-minimum-widget), var(--meteo-maximum-widget)); }
+
+
+.meteo[data-ciel='nuageux'] { background: var(--meteo-widget-nuageux-renforce); }
+.meteo[data-ciel='neige'] { background: var(--meteo-widget-neige-renforce); }
+
+body:not(.sombre, [data-icones="sombre"]).verre-renforce .meteo { --verre-ton: var(--meteo-verre); }
+
+body.reduire-animations .meteo-detail { animation: none; }
+.meteo-detail[open] { width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; }
+.meteo-barre { position: absolute; top: 8px; left: 12px; right: 12px; z-index: 3; min-height: 32px; }
+
+.m-corps { display: contents; }
+.meteo-vigilance { margin: 0; padding: 2px 5px; border-radius: var(--meteo-rayon-alerte); font-size: 11px; font-weight: 650; line-height: 1.2; }
+.meteo-vigilance[data-niveau='jaune'] { background: var(--meteo-jaune-fond); color: var(--meteo-jaune-texte); }
+.meteo-vigilance[data-niveau='orange'] { background: var(--meteo-orange-fond); color: var(--meteo-orange-texte); }
+.meteo-vigilance[data-niveau='rouge'] { background: var(--meteo-rouge-fond); color: var(--meteo-rouge-texte); }
+.md-vigilances { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; }
+.md-vigilances h3 { margin: 0; font-size: 12px; }
+.meteo-detail:has(.md-vigilances) .md-defile { overflow-y: auto; grid-template-rows: auto auto minmax(260px, 1fr) auto; }
+
+body:is(.contraste, .transparence-reduite) .carte.meteo { --opaque-carte: var(--meteo-opaque); --opaque-lisere: var(--meteo-opaque-bordure); }
+body:is(.contraste, .transparence-reduite) .carte.meteo.nuit { --opaque-carte: var(--meteo-opaque-nuit); }
+
+.meteo.large[data-variante='actuelle'] .m-gauche, .meteo.haut[data-variante='jours'] .m-gauche { flex: 1; }
+.meteo.haut[data-variante='jours'] .m-tete { flex-basis: 38%; }
+.meteo.haut[data-variante='jours'] .m-jours { margin-inline: 0; }
+
+/* Météo : dégradé selon le ciel (jour, nuit, nuageux, pluie, orage, brouillard, neige), comme l’app Météo d’iOS.
+   Le widget et le détail partagent une palette qui garde les petits libellés lisibles sous la lueur. */
+:is(.meteo, .meteo-detail)[data-ciel] {
+   --ciel-haut: var(--meteo-jour-haut); --ciel-bas: var(--meteo-jour-bas); --ciel-lueur: var(--meteo-jour-lueur);
+  --ciel-lueur-pos: 16% 4%;
+}
+:is(.meteo, .meteo-detail)[data-ciel='nuit'] {  --ciel-haut: var(--meteo-nuit-haut); --ciel-bas: var(--meteo-nuit-bas); --ciel-lueur: var(--meteo-nuit-lueur); --ciel-lueur-pos: 82% 6%; }
+:is(.meteo, .meteo-detail)[data-ciel='nuageux'] {  --ciel-haut: var(--meteo-nuageux-haut); --ciel-bas: var(--meteo-nuageux-bas); --ciel-lueur: var(--meteo-nuageux-lueur); --ciel-lueur-pos: 30% 0%; }
+:is(.meteo, .meteo-detail)[data-ciel='pluie'] {  --ciel-haut: var(--meteo-pluie-haut); --ciel-bas: var(--meteo-pluie-bas); --ciel-lueur: var(--meteo-pluie-lueur); --ciel-lueur-pos: 50% 0%; }
+:is(.meteo, .meteo-detail)[data-ciel='orage'] {  --ciel-haut: var(--meteo-orage-haut); --ciel-bas: var(--meteo-orage-bas); --ciel-lueur: var(--meteo-orage-lueur); --ciel-lueur-pos: 70% 12%; }
+:is(.meteo, .meteo-detail)[data-ciel='brouillard'] {  --ciel-haut: var(--meteo-brouillard-haut); --ciel-bas: var(--meteo-brouillard-bas); --ciel-lueur: var(--meteo-brouillard-lueur); --ciel-lueur-pos: 50% 40%; }
+:is(.meteo, .meteo-detail)[data-ciel='neige'] {  --ciel-haut: var(--meteo-neige-haut); --ciel-bas: var(--meteo-neige-bas); --ciel-lueur: var(--meteo-neige-lueur); --ciel-lueur-pos: 50% 0%; }
+:is(.meteo, .meteo-detail)[data-ciel],
+body.verre-renforce:not(.transparence-reduite):not(.contraste) :is(#ecran, #panneau) .meteo[data-ciel] {
+  background-color: var(--ciel-bas);
+  background-image:
+    radial-gradient(ellipse 70% 55% at var(--ciel-lueur-pos), var(--ciel-lueur), transparent 70%),
+    linear-gradient(180deg, var(--ciel-haut) 0%, var(--ciel-bas) 100%);
+}
+body:is(.transparence-reduite, .contraste) .meteo-detail[data-ciel],
+body:is(.transparence-reduite, .contraste) .meteo[data-ciel] { background-image: linear-gradient(180deg, var(--ciel-haut), var(--ciel-bas)); }
+
+/* La météo peint son ciel en dégradé avec une règle plus précise : on la neutralise explicitement pour Transparent et Teinté. */
+:is(body.verre-renforce[data-icones="transparent"], body.verre-renforce[data-icones="teinte"]) #pages .carte.carte.meteo[data-ciel] { background-image: none; }
+body.verre-renforce[data-icones="teinte"] #pages .carte.carte.meteo[data-ciel] { background-color: var(--teinte-fond); }
+body.verre-renforce[data-icones="transparent"] #pages .carte.carte.meteo[data-ciel] { background-color: var(--meteo-transparent); }
+body.verre-renforce.sombre[data-icones="transparent"] #pages .carte.carte.meteo[data-ciel] { background-color: var(--meteo-transparent-sombre); }

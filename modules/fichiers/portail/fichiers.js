@@ -1,25 +1,13 @@
-import { equiperFenetre, fermerFenetreReduite, restaurerFenetre, equiperBarreApp, el, fermerAuClicExterieur, lireReponsePortail, api as appelAdmin, lireCsrf, etatSession, setCsrf } from '/app/socle.js';
+import { chargerFeuilleModule, equiperFenetre, fermerFenetreReduite, restaurerFenetre, equiperBarreApp, el, fermerAuClicExterieur, lireReponsePortail, api as appelAdmin, lireCsrf, etatSession, setCsrf } from '/app/socle.js';
 // Fenêtre « Fichiers » : remplace FileBrowser. Parcourir, aperçu, envoyer, renommer, déplacer, mettre à la corbeille.
 // Toutes les données viennent du serveur (administration, session ouverte). Affichage sans innerHTML (textContent / createElement).
 import { COULEURS, dessin, dessinDossier, GLYPHES, ICO, NOMS_ICONES } from './fichiers-icones.js';
 import { bilanEnvoi, creerRechercheProfonde, demanderConflit, envoyerAvecConflits, groupeEtiquettes, pastillesFiltre } from './fichiers-annexes.js';
-import { creerHistorique, nomDossierDisponible, trierFichiers, typeFichier } from './fichiers-modele.js';
+import { octets, EXT_IMAGE, EXT_TEXTE, modifiable, joindre, parentDe, creerHistorique, nomDossierDisponible, trierFichiers, typeFichier } from './fichiers-modele.js';
 
 const CHEMIN = 'prive/fichiers/';
 const BASE = '/admin/api/' + CHEMIN;
 const dateFr = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
-const octets = (n) => {
-  if (!Number.isFinite(n)) return '';
-  const u = ['o', 'Ko', 'Mo', 'Go', 'To']; let i = 0, v = n;
-  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-  return (i ? v.toLocaleString('fr-FR', { maximumFractionDigits: v < 10 ? 1 : 0 }) : v) + ' ' + u[i];
-};
-const EXT_IMAGE = /\.(png|jpe?g|gif|webp)$/i, EXT_TEXTE = /\.(txt|md|log|json)$/i;
-// Modifiable dans l'éditeur : mêmes types et même limite (512 Kio) que le serveur.
-const EXT_MODIFIABLES = /\.(txt|md|log|json|ya?ml|conf|ini|csv|xml|toml)$/i;
-const modifiable = (e) => e.type === 'fichier' && EXT_MODIFIABLES.test(e.nom) && e.taille <= 512 * 1024;
-const joindre = (dossier, nom) => (dossier ? dossier + '/' : '') + nom;
-const parentDe = (chemin) => chemin.split('/').slice(0, -1).join('/');
 const url = (action, params) => BASE + action + '?' + new URLSearchParams(params);
 
 async function api(chemin, options) {
@@ -51,6 +39,7 @@ function placerMenu(menu, ancre) {
 
 export async function ouvrirFichiers({ source = document.activeElement, autorise = () => true } = {}) {
   if (!autorise() || restaurerFenetre('fichiers') || document.querySelector('.fichiers-fenetre')) return;
+  void chargerFeuilleModule('fichiers').catch(() => {});
   const pageSource = source?.closest('[data-page-id]')?.dataset.pageId;
   // Le jeton anti-CSRF est redemandé ici : ce module peut tenir sa propre copie de connexion.js (versions d'URL différentes selon l'écoute).
   const session = await etatSession();
@@ -840,7 +829,7 @@ export async function ouvrirFichiers({ source = document.activeElement, autorise
         el('div', { classe: 'fi-actions' }, annulation ? bouton('Annuler', () => d.close('annule')) : null, el('button', { type: 'submit', value: 'ok', classe: 'fi-bouton fi-valider' + (danger ? ' danger' : ''), texte: valider })));
       if (avantValider) f.addEventListener('submit', (ev) => { if (avantValider() === false) ev.preventDefault(); });
       d.append(f); feuilles.append(d);
-      d.addEventListener('close', () => { d.remove(); resolve(d.returnValue === 'annule' || d.returnValue === '' ? false : true); });
+      d.addEventListener('close', () => { d.remove(); resolve(d.returnValue !== 'annule' && d.returnValue !== ''); });
       d.showModal();
       (danger ? f.querySelector('button') : contenu.querySelector?.('select, input') ?? f.querySelector('.fi-valider')).focus();
     });

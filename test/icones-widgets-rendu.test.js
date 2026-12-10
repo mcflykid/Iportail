@@ -87,7 +87,6 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
     const corps = document.querySelector('#pages [data-id="w-lecture"] .lec-corps');
     corps.replaceChildren(...rendreLecture({ lectures: [], demo: true }, 'moyen')); return corps.querySelector('header h3 span')?.textContent; })()`), 'Plex');
   await evaluer(`(async () => {
-    const { carteAppareilMultimedia } = await import('/app/widgets-appareils.js');
     const entreeConnexion = performance.getEntriesByType('resource').find((r) => r.name.includes('/app/connexion.js'));
     const { setCsrf } = await import(entreeConnexion?.name ?? '/app/connexion.js');
     const etat = await (await fetch('/admin/api/etat')).json();
@@ -96,7 +95,10 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
     window.fetch = (...args) => String(args[0]).endsWith('/admin/api/prive/service/appletv')
       ? Promise.resolve(Response.json({ demo: false, telecommande: true, valeurs: [{ libelle: 'État', valeur: 'Veille' }] }))
       : charger(...args);
-    const carte = carteAppareilMultimedia('Apple TV', 'appletv', { w: 4, h: 2 }, null, '/admin/api/prive/service/appletv');
+    const { monter } = await import('/app/modules/appletv/widgets/appletv.js');
+    const carte = document.createElement('article');
+    carte.className = 'carte verre-reflet';
+    monter(carte, { label: 'Apple TV' }, { w: 4, h: 2 });
     carte.id = 'temoin-appletv';
     carte.style.cssText = 'position:fixed;inset:10px auto auto 10px;width:280px;height:140px';
     document.body.prepend(carte);
@@ -118,6 +120,7 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
         const carte = fabriquerWidget({ type: 'prive-appareil', config: { appareil }, label: appareil }, { w, h: 2, rafraichir: false });
         carte.style.cssText = 'position:fixed;top:10px;left:10px;height:140px;width:' + (w * 70) + 'px';
         document.body.append(carte);
+        for (let i = 0; i < 100 && !carte.querySelector('.appareil-etat'); i++) await new Promise((ok) => setTimeout(ok, 20));
         const pastille = carte.querySelector('.appareil-etat')?.getBoundingClientRect();
         const cadenas = carte.querySelector('.widget-verrou-prive')?.getBoundingClientRect();
         if (!pastille || !cadenas || (pastille.right > cadenas.left && cadenas.right > pastille.left

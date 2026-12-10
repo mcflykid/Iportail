@@ -79,7 +79,7 @@ function lireFiche(meta) {
 // Une entrée texte (ancienne forme) ou sans fichier n’est qu’un libellé du catalogue.
 const widgetsDeclares = (meta, dossier) => (Array.isArray(meta.widgets) ? meta.widgets : []).slice(0, 12)
   .filter((w) => identifiantModuleValide(w?.id ?? '') && existsSync(join(dossier, 'portail', 'widgets', w.id + '.js')))
-  .map((w) => ({ id: w.id, types: [w.id, ...(Array.isArray(w.alias) ? w.alias : []).filter(identifiantModuleValide).slice(0, 4)] }));
+  .map((w) => ({ id: w.id, feuilleWidget: existsSync(join(dossier, 'portail', 'widgets', w.id + '.css')), types: [w.id, ...(Array.isArray(w.alias) ? w.alias : []).filter(identifiantModuleValide).slice(0, 4)] }));
 
 // Widgets des apps données, par type de placement : script et feuille servis sous /app/modules/<id>/. Le premier déclaré l’emporte.
 export function widgetsDesModules(manifestes, ids) {
@@ -87,8 +87,10 @@ export function widgetsDesModules(manifestes, ids) {
   for (const id of ids) {
     const meta = manifestes.get(id);
     for (const w of meta?.widgets ?? []) {
+      const base = `/app/modules/${id}`;
+      const feuille = w.feuilleWidget ? `${base}/widgets/${w.id}.css` : meta.feuille ? `${base}/${id}.css` : null;
       for (const type of w.types) {
-        resultat[type] ??= { module: id, script: `/app/modules/${id}/widgets/${w.id}.js`, feuille: meta.feuille ? `/app/modules/${id}/${id}.css` : null };
+        resultat[type] ??= { module: id, script: `${base}/widgets/${w.id}.js`, feuille };
       }
     }
   }

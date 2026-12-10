@@ -68,6 +68,8 @@ test('famille 2 : une barre de capacité du socle par ratio, niveau nommé, sans
       await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
       await evaluer(`(async () => {
         const { fabriquerWidget } = await import('/app/widgets.js');
+        const registre = performance.getEntriesByType('resource').find((e) => new URL(e.name).pathname === '/app/modules-apps.js');
+        (await import(registre.name)).definirModules(['freebox', 'synology']);
         const grille = document.querySelector('#grille'); grille.replaceChildren();
         for (const [id, w, l, h] of ${JSON.stringify(WIDGETS)}) {
           const n = fabriquerWidget({ ...w }, { w: l, h, rafraichir: false });

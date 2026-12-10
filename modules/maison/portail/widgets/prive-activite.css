@@ -1,0 +1,7 @@
+.act-corps { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; gap: 6px; overflow: hidden; }
+.act-groupe { display: grid; gap: 3px; }
+.act-ligne { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: baseline; gap: 8px; font-size: 12.5px; }
+.act-etat-appareil { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.act-dialogue h2 { margin: 0 0 10px; font-size: 20px; }
+.act-journal { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.act-journal-bouton { min-height: 44px; }

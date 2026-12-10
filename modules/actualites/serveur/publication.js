@@ -81,7 +81,9 @@ function motifSecret(valeur) {
   return new RegExp('(?<![A-Za-z0-9])' + echapperMotif(valeur) + '(?![A-Za-z0-9])', 'g');
 }
 function contientSecret(texte, valeur) {
-  return typeof valeur === 'string' ? texte.includes(valeur) : (valeur.lastIndex = 0, valeur.test(texte));
+  if (typeof valeur === 'string') return texte.includes(valeur);
+  valeur.lastIndex = 0;
+  return valeur.test(texte);
 }
 
 // Retire les adresses (« schéma://… » ou « //… ») d'un texte. Même résultat que l'ancienne expression

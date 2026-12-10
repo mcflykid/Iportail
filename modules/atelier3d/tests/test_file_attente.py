@@ -99,7 +99,7 @@ class LancementFileAttente(unittest.IsolatedAsyncioTestCase):
                     return modifier(cle, action, *args, **kwargs)
 
                 with patch.object(stockage, "modifier", side_effect=ecriture), patch(
-                    "lecteur.transmettre_lancement", new_callable=AsyncMock, return_value="acceptee"
+                    "suivi_lancements.transmettre_lancement", new_callable=AsyncMock, return_value="acceptee"
                 ) as envoyer:
                     resultat = await suivi.lancer_cloud(ordre)
                     if action_en_echec == "reserver":
@@ -154,7 +154,7 @@ class LancementFileAttente(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(plan["fichier"], "cube.gcode")
             ordre = {"action": action, "imprimante": cible, "reference": ref_cube,
                      "preuve": plan["preuve"], "expireA": round(time.time() * 1000) + 59_000}
-            with patch("lecteur.transmettre_lancement", new_callable=AsyncMock, return_value="acceptee") as envoyer:
+            with patch("suivi_lancements.transmettre_lancement", new_callable=AsyncMock, return_value="acceptee") as envoyer:
                 await suivi.gerer_file_attente(cible, "monter", ref_boite)
                 await suivi.gerer_file_attente(cible, "descendre", ref_boite)
                 self.assertEqual(await suivi.lancer_cloud(ordre), "rejetee")

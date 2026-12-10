@@ -1,3 +1,4 @@
+import { sourceEditeur } from './sources-reglages.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -24,13 +25,13 @@ test('fond d’une page : l’appui long entre en modification, le clic droit ou
 });
 
 test('le menu widget affiche une rangée de pictogrammes de taille native (plus d’observateur sur le DOM)', () => {
-  const editeur = lire('web/admin/editeur.js'), menu = lire('web/public/menu-contextuel.js');
+  const editeur = sourceEditeur(), menu = lire('web/public/menu-contextuel.js');
   assert.ok(!editeur.includes('presenterTaillesContextuelles'), 'ancien contournement supprimé');
   assert.match(menu, /classe: 'menu-formats', role: 'group', 'aria-label': 'Taille du widget'/);
 });
 
 test('éditeur : suggestions de pile, bulle du fond mémorisée, textContent seulement', () => {
-  const editeur = lire('web/admin/editeur.js');
+  const editeur = sourceEditeur();
   assert.match(editeur, /section\('Suggestions de widgets'/);
   assert.match(editeur, /const CLE_BULLE_FOND = 'portail\.bulle-fond-vue'/);
   assert.match(editeur, /Ajouter des widgets en modes portrait et paysage/);

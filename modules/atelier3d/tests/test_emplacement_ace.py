@@ -43,7 +43,7 @@ class EmplacementAce(unittest.IsolatedAsyncioTestCase):
         suivi.releves.machine["statut"] = {"valeur": "au_repos"}
         details = AsyncMock(return_value=(CIBLE, DETAIL))
         with (patch.object(suivi, "lire_machine_pour_prevol", details),
-              patch("lecteur.transmettre_emplacement", new_callable=AsyncMock, return_value="acceptee") as envoyer):
+              patch("suivi_pilotage.transmettre_emplacement", new_callable=AsyncMock, return_value="acceptee") as envoyer):
             fiche = await suivi.preparer_reglage_ace("modifier-bobine", CHOIX)
             ordre = {"action": "modifier-bobine", "choix": CHOIX, "imprimante": suivi.selection,
                      "preuve": fiche["preuve"], "expireA": round(time.time() * 1000) + 59_000}
