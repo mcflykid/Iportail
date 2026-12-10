@@ -237,7 +237,7 @@ test('Aucune alerte envoyée hors du portail ne contient d’adresse IP ni de co
 
 test('Garde-fou : aucun message envoyé hors du portail n’interpole une adresse IP', async () => {
   const { readFile } = await import('node:fs/promises');
-  for (const fichier of ['server/index.js', 'server/notifications.js']) {
+  for (const fichier of ['server/admin/routes-securite.js', 'server/notifications.js']) {
     const code = await readFile(new URL('../' + fichier, import.meta.url), 'utf8');
     const envois = code.split('\n').filter(ligne => /envoyer\(|const message = `/.test(ligne));
     assert.ok(envois.length > 0, fichier);
