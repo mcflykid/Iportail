@@ -16,6 +16,7 @@ import { installerEdition } from './centre-controle-edition.js';
 import { lignesEmpilees } from './grille-accueil.js';
 
 const INTERVALLE = 10_000;      // actualisation tant que le panneau est ouvert
+const DELAI_RELECTURE_MAISON = 2 * INTERVALLE; // laisse au cycle périodique une chance de répondre
 const APPUI_LONG = 500;         // toucher prolongé (ms) : ouvre l'app du module, comme le geste « options » d'iPadOS
 const SEUIL_GLISSE = 60;        // distance (px) du glissement vers le bas depuis le coin
 
@@ -209,19 +210,23 @@ export function basculeTheme(apparence, sombreAffiche) {
 // ---------- Panneau ----------
 export function installerCentreControle({ lireDisposition, surDisposition, ouvrirReglages, autorise, moduleDisponible = () => true, verrouiller = null,
   sombreAffiche = () => document.body.classList.contains('sombre') }) {
-  let dialogue = null, minuterie = null, session = false, versionChargement = 0;
+  let dialogue = null, minuterie = null, session = false;
   const bouton = el('button', { id: 'bouton-centre-controle', type: 'button', hidden: true, 'aria-label': 'Centre de contrôle',
     'aria-haspopup': 'dialog', 'aria-expanded': 'false' },
   svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, DESSINS.reglage.map((d) => svg('path', { d }))));
   document.getElementById('ecran').append(bouton);
 
   const fermer = () => { if (dialogue?.open) dialogue.close(); };
-  const arreter = () => { clearInterval(minuterie); minuterie = null; versionChargement++; };
+  const arreter = () => { clearInterval(minuterie); minuterie = null; };
 
   function ouvrir() {
     if (dialogue || !session || !autorise()) return false;
     const etat = { vpn: undefined, freebox: undefined, lumieres: undefined, plex: undefined, appletv: undefined, atelier: undefined, maj: null };
+    const versionsRecues = new Map();
+    let versionChargement = 0;
     let occupe = 0;   // commandes Maison ou curseur en cours : on ne redessine pas sous le doigt
+    let pieceEnCours = null;
+    let confirmerMaison = null;
     const libre = () => !occupe && !edition?.active() && !zone.querySelector('.cc-bascule:disabled');
     const zone = el('div', { classe: 'cc-grille' });
     const panneau = el('div', { classe: 'cc-panneau', tabindex: '-1', autofocus: true },
@@ -230,6 +235,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
     dialogue = el('dialog', { id: 'centre-controle', 'aria-label': 'Centre de contrôle', closedby: 'any' }, panneau);
     const instance = dialogue;
     instance.addEventListener('close', () => {
+      confirmerMaison?.(false);
       arreter(); bouton.setAttribute('aria-expanded', 'false');
       if (dialogue === instance) dialogue = null;
       instance.remove();
@@ -322,17 +328,34 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       occupe++;
       for (const b of zone.querySelectorAll('.cc-piece, .cc-scene')) b.disabled = true;
     }
-    async function commanderLampes(plan, quoi) {
+    async function commanderLampes(plan, quoi, depuisPiece = false) {
       if (!plan.length) { message(`${quoi} : rien à changer.`); return; }
+      pieceEnCours = depuisPiece ? quoi : null;
       occuper(); message('');
       try {
         const resultats = await Promise.all(plan.map(({ lampe, action, valeur }) => envoyerCommandeLampe(lampe.id, action, valeur).catch(() => false)));
         const echecs = resultats.filter((r) => !r).length;
         if (echecs) message(`${quoi} : ${echecs} lumière${echecs > 1 ? 's' : ''} n’a pas répondu. Réessayez.`);
-      } finally { occupe--; }
-      await charger();
+        if (instance.open) {
+          // Une lecture lancée avant la fin des commandes ne peut pas confirmer leur nouvel état.
+          versionsRecues.set('lumieres', versionChargement + 1);
+          let minuteur;
+          try {
+            const relue = await new Promise((confirmer) => {
+              confirmerMaison = confirmer;
+              minuteur = setTimeout(() => confirmer(false), DELAI_RELECTURE_MAISON);
+              charger();
+            });
+            if (!relue) etat.lumieres = null;
+          } finally {
+            clearTimeout(minuteur);
+            confirmerMaison = null;
+          }
+        }
+      } finally { occupe--; pieceEnCours = null; }
+      if (instance.open && libre()) dessiner();
     }
-    const lampesMaison = () => (etat.lumieres && !etat.lumieres.demo && Array.isArray(etat.lumieres.elements) ? etat.lumieres.elements : null);
+    const lampesMaison = (lumieres = etat.lumieres) => (!lumieres?.demo && Array.isArray(lumieres?.elements) ? lumieres.elements : null);
     const etatMaison = () => (etat.lumieres === undefined ? 'Chargement…' : etat.lumieres === null ? 'Injoignable'
       : etat.lumieres.demo ? 'Aucune lumière reliée' : null);
 
@@ -348,14 +371,15 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
         el('div', { classe: 'cc-pieces' }, ...pieces.map((piece) => {
           const plan = planPiece(piece);
           const b = el('button', { type: 'button', classe: 'cc-piece' + (piece.nom.length > 10 ? ' cc-piece-longue' : ''), 'data-piece': piece.nom, 'data-etat': piece.etat, 'aria-pressed': String(piece.etat === 'on'),
-            disabled: !plan.length, 'aria-label': `${piece.nom}, ${piece.texte.toLowerCase()}`,
+            disabled: occupe > 0 || !plan.length, 'aria-label': `${piece.nom}, ${piece.texte.toLowerCase()}`,
             onclick: async () => {
               if (b.disabled || occupe) return;
               b.querySelector('small').textContent = 'Envoi…';
-              await commanderLampes(planPiece(piece), piece.nom);
+              await commanderLampes(planPiece(piece), piece.nom, true);
             } },
           // Nom long : deux lignes, puis le nom complet en infobulle (le lecteur d'écran lit l'étiquette entière).
-          el('span', { classe: 'cc-piece-icone' }, icone('ampoule')), el('strong', { texte: piece.nom, title: piece.nom }), el('small', { texte: piece.texte }));
+          el('span', { classe: 'cc-piece-icone' }, icone('ampoule')), el('strong', { texte: piece.nom, title: piece.nom }),
+          el('small', { texte: piece.nom === pieceEnCours ? 'Envoi…' : piece.texte }));
           return b;
         })));
       appuiLong(section, ouvrirMaison);
@@ -365,7 +389,7 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
     // Scènes favorites de l'app Maison (aucune nouvelle capacité côté serveur) : une tuile par scène.
     function tuileScene(id, nom, dessin, taille) {
       const lampes = lampesMaison();
-      return el('button', { type: 'button', classe: `cc-tuile cc-${taille} cc-scene`, 'data-tuile': id, disabled: !lampes,
+      return el('button', { type: 'button', classe: `cc-tuile cc-${taille} cc-scene`, 'data-tuile': id, disabled: occupe > 0 || !lampes,
         'aria-label': lampes ? `Scène ${nom}` : `Scène ${nom}, indisponible`,
         onclick: () => !occupe && commanderLampes(planScene(id, lampes.filter((l) => !l.groupe && !l.sansCommande)).map(({ lampe, action, valeur }) =>
           ({ lampe, action: action === 'basculer' ? (lampe.etat === 'on' ? 'eteindre' : 'allumer') : action, valeur })), nom) },
@@ -384,7 +408,8 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
     function tuileLecture(taille) {
       const indispo = etat.plex === null && (etat.appletv === null || !moduleDisponible('appletv'));
       const l = resumeLecture(etat.plex, etat.appletv);
-      const attente = etat.plex === undefined ? 'Chargement…' : indispo && l.etat === 'aucune' ? 'Indisponible' : null;
+      const charge = etat.plex === undefined || (l.etat === 'aucune' && etat.appletv === undefined && moduleDisponible('appletv'));
+      const attente = charge ? 'Chargement…' : indispo && l.etat === 'aucune' ? 'Indisponible' : null;
       const libelle = attente ?? (l.etat === 'aucune' ? 'Rien en lecture' : l.etat === 'pause' ? 'En pause' : 'Lecture');
       const section = el('section', { classe: `cc-tuile cc-${taille} cc-lecture`, 'data-tuile': 'lecture', 'data-etat': attente ? 'attente' : l.etat,
         'aria-label': l.etat === 'aucune' || attente ? `Lecture en cours : ${libelle.toLowerCase()}`
@@ -489,29 +514,34 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
       surDisposition(ecriture.donnees);
     }
 
-    async function charger() {
+    function charger() {
       const version = ++versionChargement;
       const reseau = tuilesActives(moduleDisponible).find((t) => t.cle === 'reseau')?.ronds ?? [];
+      async function actualiser(cle, lecture) {
+        const reponse = await lecture;
+        // Chaque source se dessine dès sa réponse. Un cycle lancé entre-temps ne la périme que s'il a répondu.
+        if (!instance.open || !instance.isConnected || version < (versionsRecues.get(cle) ?? 0)) return;
+        const donnees = reponse?.ok ? reponse.donnees : null;
+        if (cle === 'lumieres' && confirmerMaison) {
+          // Un échec ne doit pas écarter une relecture exploitable d’un autre cycle.
+          if (!lampesMaison(donnees)) return;
+          confirmerMaison(true);
+        }
+        versionsRecues.set(cle, version);
+        const precedent = etat[cle];
+        etat[cle] = donnees;
+        if (lecture) etat.maj = new Date();
+        // Pendant une commande ou une modification, le redessin attend la fin de l'interaction.
+        if ((lecture || precedent != null) && libre()) dessiner();
+      }
       // Lectures seulement : aucune de ces routes ne commande l'Apple TV ni l'imprimante.
-      const [vpn, freebox, lumieres, plex, appletv, atelier] = await Promise.all([
-        reseau.includes('vpn') ? api('prive/service/gluetun') : null,
-        reseau.includes('freebox') ? api('prive/serveur/freebox') : null,
-        moduleDisponible('maison') ? api('prive/lumieres') : null,
-        // Même lecture que les widgets de l'accueil : une seule requête par cycle pour tous (#827).
-        lireSource('/admin/api/prive/lecture').then((donnees) => ({ ok: true, donnees }), () => null),
-        moduleDisponible('appletv') ? api('prive/service/appletv') : null,
-        moduleDisponible('atelier3d') ? api('prive/atelier3d/etat') : null,
-      ]);
-      if (version !== versionChargement || !instance.isConnected) return;   // une réponse tardive ne touche pas un panneau fermé
-      etat.vpn = vpn?.ok ? vpn.donnees : null;
-      etat.freebox = freebox?.ok ? freebox.donnees : null;
-      etat.lumieres = lumieres?.ok ? lumieres.donnees : null;
-      etat.plex = plex?.ok ? plex.donnees : null;
-      etat.appletv = appletv?.ok ? appletv.donnees : null;
-      etat.atelier = atelier?.ok ? atelier.donnees : null;
-      etat.maj = new Date();
-      // Pendant une bascule ou un glissement en cours, on ne redessine pas sous le doigt.
-      if (libre()) dessiner();
+      void actualiser('vpn', reseau.includes('vpn') ? api('prive/service/gluetun') : null);
+      void actualiser('freebox', reseau.includes('freebox') ? api('prive/serveur/freebox') : null);
+      void actualiser('lumieres', moduleDisponible('maison') ? api('prive/lumieres') : null);
+      // Même lecture que les widgets de l'accueil : une seule requête par cycle pour tous (#827).
+      void actualiser('plex', lireSource('/admin/api/prive/lecture').then((donnees) => ({ ok: true, donnees }), () => null));
+      void actualiser('appletv', moduleDisponible('appletv') ? api('prive/service/appletv') : null);
+      void actualiser('atelier', moduleDisponible('atelier3d') ? api('prive/atelier3d/etat') : null);
     }
 
     edition = installerEdition({ instance, panneau, zone, rendre: rendreTuile, disponibles: presentes, affichees: () => grilleAffichee().tuiles,
@@ -525,8 +555,8 @@ export function installerCentreControle({ lireDisposition, surDisposition, ouvri
     bouton.setAttribute('aria-expanded', 'true');
     dessiner();
     instance.showModal();
-    void charger();
-    minuterie = setInterval(() => { if (!document.hidden) void charger(); }, INTERVALLE);
+    charger();
+    minuterie = setInterval(() => { if (!document.hidden) charger(); }, INTERVALLE);
     return true;
   }
 
