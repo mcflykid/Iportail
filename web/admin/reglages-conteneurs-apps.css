@@ -23,6 +23,7 @@
   padding: 7px 0 7px 16px; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .reg-app-ouvrir:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .reg-app-ouvrir .ios-valeur { margin-inline-start: auto; flex: none; white-space: nowrap; }
+.reg-app-ouvrir .reg-app-stockage { white-space: normal; overflow-wrap: anywhere; }
 /* Cible tactile de 44 px (compensée quand la page est zoomée) : bordure transparente au-dessus et au-dessous, l’interrupteur dessiné garde sa taille. */
 .reg-app .ios-switch { box-sizing: border-box; height: max(44px, var(--cible-tactile, 44px)); border-block: calc((max(44px, var(--cible-tactile, 44px)) - 28px) / 2) solid transparent; background-clip: padding-box; }
 

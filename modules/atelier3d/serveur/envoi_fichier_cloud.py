@@ -12,7 +12,7 @@ from yarl import URL
 from anycubic.http_transport import ResolveurPublic
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from apercu_impression import HOTE_APERCU
-from atelier.dossiers import ouvrir_dossier_prive
+from atelier.dossiers import ouvrir_dossier_prive, verifier_ecriture
 from consultation_fichiers import origine_stockage
 from fichiers_cloud import entier, nom_sur
 
@@ -63,6 +63,7 @@ class Gcode:
 
 @contextmanager
 def fichier_prive(chemin):
+    verifier_ecriture()
     with ouvrir_dossier_prive(chemin) as dossier:
         nom = ".envoi-" + secrets.token_hex(16)
         fd = os.open(nom, os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_RDWR, 0o600, dir_fd=dossier)
@@ -76,6 +77,7 @@ async def recevoir(blocs, fichier, annonce):
     empreinte = hashlib.sha256()
     taille = 0
     async for bloc in blocs:
+        verifier_ecriture()
         taille += len(bloc)
         if taille > annonce:
             raise ValueError("Taille dépassée")

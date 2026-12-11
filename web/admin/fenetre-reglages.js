@@ -627,6 +627,7 @@ export function creerFenetre(ctx) {
   function aller(id) {
     if (attenteConteneur || sectionPrivee(id) && !sectionsPriveesVisibles()) return;
     id = ANCIENNES_PAGES[id] ?? id;
+    if (id === 'apps') catalogue.invalider();
     if (id === 'notifications') { infosSupervision = null; numeroChargementSupervision += 1; chargementSupervision = null; }
     if (id === 'informations') informations = null;
     if (id !== 'activite') activite.fermerAppareil();
@@ -808,6 +809,7 @@ export function creerFenetre(ctx) {
       cacheServices.diagnostic = cacheServices.etatsDocker = cacheServices.resumeDocker = null;
       revenirAppDepuisNotification = notificationParente = null;
       focusNotificationsApp = false;
+      if (section === 'apps') catalogue.invalider();
       courante = section;
       // Les sous-pages dynamiques restent accessibles par la navigation interne ou la reprise d’une fenêtre réduite.
       notificationCourante = sourceReduite ?? (section === 'notifications' && titreNotification(sousPage, null) ? sousPage : null);

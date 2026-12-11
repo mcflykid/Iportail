@@ -51,6 +51,7 @@ export function servirImageActualites(req, res, image) {
 }
 
 function repondreErreurActualites(res, e) {
+  if (e?.code === 'QUOTA_MODULE') return repondreJson(res, 507, { erreur: e.message }, CACHE_PRIVE);
   if ([400, 408, 409, 422].includes(e?.statut) && e.message !== 'Actualités indisponibles.')
     return repondreJson(res, e.statut, { erreur: e.message }, CACHE_PRIVE);
   return repondreErreur(res, [400, 404, 413, 429].includes(e?.statut) ? e.statut : 503);

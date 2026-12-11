@@ -112,6 +112,7 @@ export function creerMoteur({ persistance, horloge = Date.now, telecharger = tel
   }
   function collecter() {
     if (cycle) return cycle.promesse;
+    if (persistance.lectureSeule?.()) return Promise.resolve();
     const controle = new AbortController();
     async function effectuer() {
       const sources = base.aCollecter();
@@ -122,7 +123,7 @@ export function creerMoteur({ persistance, horloge = Date.now, telecharger = tel
           try {
             const r = await telecharger(source.url, { url: source.destination, etag: source.etag, modifie: source.modifie },
               { annulation: controle.signal });
-            if (!controle.signal.aborted) {
+            if (!controle.signal.aborted && !persistance.lectureSeule?.()) {
               const document = r ? lireDocumentFlux(r.texte, r.url, horloge()) : null;
               // Origine du site : celle du premier article public (le flux peut être sur un autre nom d'hôte que le site).
               const lienSite = document?.articles.find((a) => a.lien?.startsWith('https://'))?.lien;
@@ -132,7 +133,7 @@ export function creerMoteur({ persistance, horloge = Date.now, telecharger = tel
                 base.noterVerification(source.id, await completude.controler(document.articles, controle.signal).catch(() => null));
             }
           } catch (e) {
-            if (!controle.signal.aborted) {
+            if (!controle.signal.aborted && !persistance.lectureSeule?.()) {
               // 429/503 : on respecte l'attente demandée. 410 : le flux est signalé disparu, relu seulement une fois par semaine.
               if (e?.statut === 410) base.reporter(source.id, horloge() + 7 * 86400_000, true);
               else if (e?.reessayerApres !== undefined) base.reporter(source.id, horloge() + e.reessayerApres);
@@ -143,9 +144,10 @@ export function creerMoteur({ persistance, horloge = Date.now, telecharger = tel
         }
       }
       await Promise.all(Array.from({ length: Math.min(sources.length, 4) }, traiter));
-      if (!controle.signal.aborted) await completude.extraire(controle.signal);
-      if (!controle.signal.aborted) await publication.collecterImages(controle.signal);
-      if (!controle.signal.aborted) await publication.collecterLogos(controle.signal);
+      const continuer = () => !controle.signal.aborted && !persistance.lectureSeule?.();
+      if (continuer()) await completude.extraire(controle.signal);
+      if (continuer()) await publication.collecterImages(controle.signal);
+      if (continuer()) await publication.collecterLogos(controle.signal);
     }
     cycle = { controle, promesse: effectuer().finally(() => { cycle = null; }) };
     return cycle.promesse;

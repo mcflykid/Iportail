@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Connexion au centre utilisateur Anycubic par code d’autorisation lié à PKCE."""
 
-from atelier.dossiers import donnees
+from atelier.dossiers import StockageLectureSeule, donnees, verifier_ecriture
 from atelier.identifiants_coffre import ConfirmationCompteIndeterminee
 import aiohttp
 import asyncio, base64, contextlib, hashlib, json, logging, math, os, pathlib, re, secrets, stat, time
@@ -118,6 +118,13 @@ class AccountAuth:
             ):
                 raise RuntimeError("Compte Anycubic différent")
         value = {**data, "obtained_at": time.time()}
+        if not nouveau_compte:
+            try:
+                verifier_ecriture()
+            except StockageLectureSeule:
+                # Le jeton renouvelé permet de poursuivre le suivi sans écrire sur le volume.
+                self.state = value
+                return
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.path.parent, 0o700)
         self._ecrire_prive(self.path, json.dumps(value).encode())
@@ -287,6 +294,8 @@ class AccountAuth:
                 resultat = await self._login_result(session, candidat)
                 if not self.valid(resultat.get("access_token", "")):
                     raise RuntimeError("Jeton Anycubic non valide")
+                # Autoriser ensemble l’association et sa restauration éventuelle.
+                verifier_ecriture()
                 ancien_etat = self.state.copy()
                 ancien_fichier = self.path.read_bytes() if self.path.is_file() else None
                 retablir = avant_enregistrement() if avant_enregistrement is not None else None

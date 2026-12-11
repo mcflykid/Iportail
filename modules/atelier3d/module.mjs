@@ -154,7 +154,7 @@ async function relayerEnvoi(socketPath, req, res, nom, taille, chemin = '/' + EN
 }
 
 export function creerModule({ optionsAtelier = {}, sousProcessus, journal, journalAtelier, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments,
-  importerNotificationsAtelier, installationLocale }) {
+  importerNotificationsAtelier, installationLocale, quotaAtelier }) {
   const python = optionsAtelier.python || '/opt/atelier3d/bin/python';
   const commandesActives = optionsAtelier.commandesActives === true;
   const montages = installationLocale?.montages ?? {};
@@ -217,6 +217,7 @@ export function creerModule({ optionsAtelier = {}, sousProcessus, journal, journ
           typeof corps.password !== 'string' || !corps.password || corps.password.length > 512)) {
         return repondreErreur(res, 400);
       }
+      if (!estDissociation) await verifierPlace();
       verifierContexte();
       if (operations.operationCompte || operations.installation || ferme) return repondreErreur(res, 409);
       const statut = await changerCompte(async () => {
@@ -288,11 +289,23 @@ export function creerModule({ optionsAtelier = {}, sousProcessus, journal, journ
     try { await fin; } finally { clearTimeout(delai); }
   }
 
+  function verifierEcriture() {
+    quotaAtelier?.verifierEcriture(join(volumeAtelier, 'private'));
+  }
+
+  async function verifierPlace() {
+    if (!quotaAtelier) return;
+    await quotaAtelier.actualiser();
+    verifierEcriture();
+  }
+
   async function installerCertificats() {
+    await verifierPlace();
     migrer();
     const actuel = coffreAtelier3d.lire();
     const item = await telechargerMateriel(sousProcessus, python, environnement(volumeAtelier), actuel?.profil);
     if (!item.mqtt || !item.profil || ferme) throw new Error('Installation indisponible');
+    verifierEcriture();
     // Un import a pu écrire dans le coffre pendant le téléchargement.
     if (!isDeepStrictEqual(coffreAtelier3d.lire(), actuel)) return null;
     coffreAtelier3d.ecrire(item);
@@ -338,7 +351,7 @@ export function creerModule({ optionsAtelier = {}, sousProcessus, journal, journ
     const espace = await installationLocale.creerTemporaire();
     const tmp = await espace.chemin();
     const socket = join(tmp, 's');
-    let proc;
+    let proc, retirerSuiviQuota;
     let canalInterrompu = false;
     try {
       const envPython = { ...environnement(volumeAtelier),
@@ -347,6 +360,27 @@ export function creerModule({ optionsAtelier = {}, sousProcessus, journal, journ
         ...(coffreCompteAtelier3d && { ATELIER3D_COMPTE_COFFRE: '1' }),
         ...(coffreFilaments && { ATELIER3D_CANAL_FILAMENTS: '1' }),
       };
+      if (quotaAtelier) {
+        const temoin = await espace.creerTemoinEcriture();
+        envPython.ATELIER3D_TEMOIN_ECRITURE = temoin.chemin;
+        const actualiserTemoin = blocage => {
+          let interrompre = blocage === 'indisponible';
+          try { temoin.autoriser(blocage === null); }
+          catch (err) {
+            if (!proc) throw err;
+            interrompre = true;
+          }
+          if (blocage || interrompre) commandes.invalider();
+          // Un volume non vérifiable ne peut pas être confié au lecteur.
+          if (interrompre) {
+            canalInterrompu = true;
+            void arreterLecteur().catch(() => journal('[atelier3d] Arrêt du lecteur indisponible.'));
+          }
+        };
+        verifierLecture();
+        actualiserTemoin(quotaAtelier.etat());
+        retirerSuiviQuota = quotaAtelier.suivre(actualiserTemoin);
+      }
       if (ferme) throw new Error('Lecteur arrêté');
       proc = sousProcessus(python, ['-B', lecteur, socket], { env: envPython,
         stdio: ['ignore', 'ignore', 'pipe',
@@ -372,6 +406,7 @@ export function creerModule({ optionsAtelier = {}, sousProcessus, journal, journ
         });
       }
     } catch (e) {
+      retirerSuiviQuota?.();
       proc?.on('error', () => {});
       proc?.kill();
       await espace.fermer();
@@ -383,6 +418,7 @@ export function creerModule({ optionsAtelier = {}, sousProcessus, journal, journ
       proc.once('close', ok);
     });
     fin = fermeture.finally(async () => {
+      retirerSuiviQuota?.();
       clearTimeout(minuteurNotifications);
       enfant = null;
       demarrage = null;
@@ -401,13 +437,21 @@ export function creerModule({ optionsAtelier = {}, sousProcessus, journal, journ
     throw new Error('Démarrage indisponible');
   }
 
+  function verifierLecture() {
+    if (quotaAtelier?.etat() === 'indisponible') verifierEcriture();
+    quotaAtelier?.verifierChemins(join(volumeAtelier, 'private'));
+  }
+
   async function connecter() {
+    verifierContexte();
+    await quotaAtelier?.actualiser();
+    verifierLecture();
     verifierContexte();
     if (!ferme && !operations.operationCompte) await reprendreDissociation();
     verifierContexte();
     if (ferme || Date.now() < reessai) throw new Error('Lecteur indisponible');
     demarrage ??= lancer().catch(err => {
-      diagnostic.noter('lecteur_indisponible');
+      if (err?.code !== 'QUOTA_MODULE') diagnostic.noter('lecteur_indisponible');
       if (!enfant) demarrage = null;
       throw err;
     });
@@ -470,13 +514,14 @@ export function creerModule({ optionsAtelier = {}, sousProcessus, journal, journ
   const actions = creerRoutesCommandes({ operations, commandesActives, diagnostic, connecter, appelerCommande,
     commandes, appeler });
   const servirRequete = creerRouteur({ operations, actions, montages, versionPortail,
-    commandesActives, servirCompte, dateCertificats, connecter, demanderInstallation, qualifierEtat, appeler,
+    commandesActives, servirCompte, dateCertificats, connecter, verifierPlace, demanderInstallation, qualifierEtat, appeler,
     relayerFichier, nomEnvoi, relayerEnvoi, transfertIndisponible });
   return {
     demarrer() {
       if (canalInstallation || !coffreAtelier3d || !installationLocale) return canalInstallation;
       ferme = false;
       reessai = 0;
+      // La reprise transfère les fichiers historiques vers le coffre et libère leur place dans le volume.
       migrer();
       void Promise.resolve().then(reprendreDissociation)
         .catch(() => journal('[atelier3d] Dissociation du compte incomplète.'));

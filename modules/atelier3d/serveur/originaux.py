@@ -10,7 +10,7 @@ import stat
 import struct
 from zipfile import BadZipFile, ZipFile
 
-from atelier.dossiers import ouvrir_dossier_prive
+from atelier.dossiers import ouvrir_dossier_prive, verifier_ecriture
 from envoi_fichier_cloud import MAX_OCTETS
 from fichiers_cloud import nom_sur
 
@@ -157,6 +157,7 @@ class ArchiveOriginaux:
     async def deposer(self, cle, nom, taille, blocs, admis):
         if not nom_original(nom) or not 1 <= taille <= MAX_OCTETS:
             raise ValueError("Original invalide")
+        verifier_ecriture()
         with self._dossier(creer=True) as dossier:
             with suppress(FileNotFoundError):
                 os.unlink(TEMPORAIRE, dir_fd=dossier)
@@ -178,6 +179,7 @@ class ArchiveOriginaux:
         empreinte = hashlib.sha256()
         projet = nom.lower().endswith(".3mf")
         async for bloc in blocs:
+            verifier_ecriture()
             recus += len(bloc)
             if recus > taille or (not projet and b"\0" in bloc):
                 raise ValueError("Original invalide")
@@ -199,6 +201,7 @@ class ArchiveOriginaux:
             existant, source = _ouvrir(dossier, cle, reference)
         except FileNotFoundError:
             os.fsync(fichier.fileno())
+            verifier_ecriture()
             os.replace(TEMPORAIRE, _nom_blob(cle, reference), src_dir_fd=dossier, dst_dir_fd=dossier)
             os.fsync(dossier)
             return {"reference": reference, "nom": nom, "octets": taille}

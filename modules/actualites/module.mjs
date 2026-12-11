@@ -10,8 +10,8 @@ export function creerModule({ preparerMoteur, journal }) {
   let service, collecte;
   function ouvrirActualites() {
     if (!service && preparerMoteur) {
-      service = Promise.resolve().then(() => ({
-        moteur: creerMoteur(preparerMoteur()),
+      service = Promise.resolve().then(async () => ({
+        moteur: creerMoteur(await preparerMoteur()),
       })).catch(() => { service = null; journal?.('[actualites] Stockage indisponible.'); return null; });
     }
     return service ?? Promise.resolve(null);
