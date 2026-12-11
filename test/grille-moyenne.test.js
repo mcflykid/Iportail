@@ -1,6 +1,7 @@
 // Grille moyenne 12 × 6 : conversion des anciennes pages (éléments sous la 6e ligne), une seule fois.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { LIGNES_ACCUEIL } from '../web/public/accueil-modele.js';
 import { grilleMoyenne } from '../server/grille-moyenne.js';
 import { valider } from '../server/disposition.js';
 
@@ -43,7 +44,7 @@ test('une page illisible ou hors de la grille reste intacte (la validation la re
 
 test('la validation convertit une seule fois : le marqueur reglages.grilleMoyenne est posé puis respecté', () => {
   const brut = { version: 3, rev: 1, apps: { a: { label: 'A', href: 'https://exemple.test/', icone: '/assets/icons/plex.png' } }, widgets: {}, dock: [],
-    pages: [{ id: 'publique', elements: [{ type: 'app', id: 'a', col: 0, lig: 7, w: 1, h: 1 }] }] };
+    pages: [{ id: 'publique', elements: [{ type: 'app', id: 'a', col: 0, lig: LIGNES_ACCUEIL, w: 1, h: 1 }] }] };
   const une = valider(brut, { lectureHistorique: true });
   assert.equal(une.ok, true, JSON.stringify(une.erreurs));
   assert.equal(une.disposition.reglages.grilleMoyenne, true);

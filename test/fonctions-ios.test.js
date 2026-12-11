@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { projectionPublique, valider } from '../server/disposition.js';
+import { COLONNES_ACCUEIL, LIGNES_ACCUEIL } from '../web/public/accueil-modele.js';
 import { classerApps, suggestions } from '../web/public/bibliotheque.js';
 
 const defaut = () => JSON.parse(readFileSync(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
+const capaciteAccueil = COLONNES_ACCUEIL * LIGNES_ACCUEIL;
 
 test('bibliothèque : recherche, ordre alphabétique et ordre d’ajout validé', () => {
   const apps = { z: { label: 'Zulu', ajoutee: 1 }, e: { label: 'Écran', ajoutee: 2 }, a: { label: 'Alpha' } };
@@ -188,15 +190,16 @@ test('déposer une app sur une autre crée un dossier à la case cible et libèr
   assert.equal(d.dossiers.dossier.label, 'Référence');
 });
 
-test('réinitialiser : la case 98 termine la page, la suivante ouvre une page', () => {
-  const apps = Object.fromEntries(Array.from({ length: 99 }, (_, i) =>
-    ['test-' + i, { label: 'App fictive ' + String(i).padStart(2, '0'), bibliothequePublique: true }]));
+test('réinitialiser : la dernière case termine la page, la suivante ouvre une page', () => {
+  const apps = Object.fromEntries(Array.from({ length: capaciteAccueil + 1 }, (_, i) =>
+    ['test-' + i, { label: 'App fictive ' + String(i).padStart(String(capaciteAccueil).length, '0'), bibliothequePublique: true }]));
   const d = { apps, dossiers: {}, piles: {}, widgets: {}, dock: [], pages: [{ id: 'accueil', elements: [] }] };
   const resultat = reinitialiserAccueil(d);
   assert.equal(resultat.pages.length, 2);
-  assert.equal(resultat.pages[0].elements.length, 98);
-  assert.deepEqual(resultat.pages[0].elements.at(-1), { type: 'app', id: 'test-97', col: 13, lig: 6, w: 1, h: 1 });
-  assert.deepEqual(resultat.pages[1].elements, [{ type: 'app', id: 'test-98', col: 0, lig: 0, w: 1, h: 1 }]);
+  assert.equal(resultat.pages[0].elements.length, capaciteAccueil);
+  assert.deepEqual(resultat.pages[0].elements.at(-1),
+    { type: 'app', id: 'test-' + (capaciteAccueil - 1), col: COLONNES_ACCUEIL - 1, lig: LIGNES_ACCUEIL - 1, w: 1, h: 1 });
+  assert.deepEqual(resultat.pages[1].elements, [{ type: 'app', id: 'test-' + capaciteAccueil, col: 0, lig: 0, w: 1, h: 1 }]);
   assert.deepEqual(d.pages[0].elements, []);
 });
 
@@ -204,7 +207,8 @@ test('réinitialiser : les cases libres des pages publiques suffisent au plafond
   const apps = Object.fromEntries(['c', 'a', 'b'].map(id =>
     [id, { label: id.toUpperCase(), href: `https://${id}.test/`, icone: '/assets/icons/plex.svg', bibliothequePublique: true }]));
   const pages = Array.from({ length: 50 }, (_, i) => ({ id: 'page-' + i,
-    elements: [{ type: 'widget', id: 'lecture', col: 11, lig: 6, w: 1, h: 1 }], ...(i === 48 ? { prive: true } : {}) }));
+    elements: [{ type: 'widget', id: 'lecture', col: COLONNES_ACCUEIL - 3, lig: LIGNES_ACCUEIL - 1, w: 1, h: 1 }],
+    ...(i === 48 ? { prive: true } : {}) }));
   const d = { apps, dossiers: {}, piles: {}, widgets: { lecture: { type: 'lecture', label: 'Lecture fictive', config: {} } },
     dock: [], pages };
   const validation = valider(d);
@@ -219,8 +223,8 @@ test('réinitialiser : les cases libres des pages publiques suffisent au plafond
   assert.deepEqual(appsDansOrdreVisible, ['a', 'b', 'c']);
   assert.equal(valider(resultat).ok, true);
 
-  pages[49].elements = Array.from({ length: 98 }, (_, i) =>
-    ({ type: 'widget', id: 'lecture', col: i % 14, lig: Math.floor(i / 14), w: 1, h: 1 }));
+  pages[49].elements = Array.from({ length: capaciteAccueil }, (_, i) =>
+    ({ type: 'widget', id: 'lecture', col: i % COLONNES_ACCUEIL, lig: Math.floor(i / COLONNES_ACCUEIL), w: 1, h: 1 }));
   const avecDernierePagePleine = reinitialiserAccueil(d);
   assert.equal(avecDernierePagePleine.pages.length, 50);
   assert.deepEqual(avecDernierePagePleine.pages[49], pages[49]);

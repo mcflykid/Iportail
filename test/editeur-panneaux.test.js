@@ -369,7 +369,7 @@ test('un glisser tactile au bord change de page après avoir atteint la fin du d
   const it = { type: 'app', id: 'atlas', col: 5, lig: 1, w: 1, h: 1 };
   const modele = { pages: [{ elements: [it] }, { elements: [] }] }, etat = {};
   const { commencerGlisser } = creerGlissement({
-    F: () => modele, cfg: () => ({ cols: 14, lignes: 7 }), msg: {}, etat,
+    F: () => modele, cfg: () => ({ cols: 14, lignes: 8 }), msg: {}, etat,
     pageEstPrivee: () => false, estElementPrive: () => false, planifier: () => null,
   });
   const pointeur = { pointerId: 1, pointerType: 'touch', clientX: 310, clientY: 100 };

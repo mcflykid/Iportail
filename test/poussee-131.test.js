@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { COLONNES_ACCUEIL, LIGNES_ACCUEIL } from '../web/public/accueil-modele.js';
 import { calculerPoussee } from '../web/admin/poussee.js';
 
 const it = (id, col, lig = 0, w = 1, h = 1, type = w === 1 ? 'app' : 'widget') => ({ id, col, lig, w, h, type });
@@ -89,13 +90,14 @@ test('une poussée qui échoue sur la page suivante laisse toutes les pages inta
   assert.deepEqual(pages, avant);
 });
 
-test('la poussée atteint les bords de la grille 14 × 7 et refuse tout dépassement sans déplacer les voisins', () => {
-  const source = it('source', 12, 6);
-  const pages = [page([source, it('voisin', 13, 6)])];
+test('la poussée atteint les bords de la grille 14 × 8 et refuse tout dépassement sans déplacer les voisins', () => {
+  const lig = LIGNES_ACCUEIL - 1;
+  const source = it('source', 12, lig);
+  const pages = [page([source, it('voisin', 13, lig)])];
   const avant = structuredClone(pages);
-  const options = { cols: 14, lignes: 7 };
-  assert.deepEqual(positions(pousser(pages, source, 0, 0, 13, 6, options)), { voisin: [12, 6], source: [13, 6] });
-  assert.equal(pousser(pages, source, 0, 0, 14, 6, options), null);
-  assert.equal(pousser(pages, source, 0, 0, 13, 7, options), null);
+  const options = { cols: COLONNES_ACCUEIL, lignes: LIGNES_ACCUEIL };
+  assert.deepEqual(positions(pousser(pages, source, 0, 0, 13, lig, options)), { voisin: [12, lig], source: [13, lig] });
+  assert.equal(pousser(pages, source, 0, 0, 14, lig, options), null);
+  assert.equal(pousser(pages, source, 0, 0, 13, LIGNES_ACCUEIL, options), null);
   assert.deepEqual(pages, avant);
 });

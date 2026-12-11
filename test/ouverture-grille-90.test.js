@@ -19,13 +19,13 @@ test('le mode est local au navigateur, validé et plein écran par défaut', asy
   assert.equal(await choisirOuvertureApps('plein-ecran'), true);
 });
 
-test('les fenêtres de référence et les deux orientations de l’iPad utilisent 14 × 7', () => {
+test('les fenêtres de référence et les deux orientations de l’iPad utilisent 14 × 8', () => {
   for (const [largeur, hauteur] of [[1440, 900], [1180, 820], [820, 1180], [744, 1133], [2560, 1440], [1366, 768], [744, 600]]) {
-    assert.deepEqual(calculerGrille(largeur, hauteur), { compacte: false, placee: true, cols: 14, lignes: 7 }, `${largeur} × ${hauteur}`);
+    assert.deepEqual(calculerGrille(largeur, hauteur), { compacte: false, placee: true, cols: 14, lignes: 8 }, `${largeur} × ${hauteur}`);
   }
   for (const [largeur, hauteur] of [[743, 600], [744, 599], [390, 844], [1180, 599]]) {
     assert.equal(calculerGrille(largeur, hauteur, { largeur: 1000 }).placee, false, 'le seuil suit le viewport avant le zoom');
-    assert.deepEqual(calculerGrille(largeur, hauteur, { edition: true }), { compacte: true, placee: true, cols: 14, lignes: 7 });
+    assert.deepEqual(calculerGrille(largeur, hauteur, { edition: true }), { compacte: true, placee: true, cols: 14, lignes: 8 });
   }
 });
 

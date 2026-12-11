@@ -186,7 +186,7 @@ test('grille moyenne : la page « suite » suit sa page d’origine dans chaque 
   const brut = base();
   brut.reglages = {};   // ancien fichier : pas encore converti
   brut.widgets.mur = { type: 'prive-conteneur', label: 'Mur', config: { conteneur: 'mur' } };
-  brut.pages.push({ id: 'p1', prive: true, elements: [widget('mur', 0, 0, 12, 6), widget('voisin', 0, 6, 4, 2)] });
+  brut.pages.push({ id: 'p1', prive: true, elements: [widget('mur', 0, 0, 12, 6), widget('voisin', 0, 8, 4, 2)] });
   brut.pages[1].elements = [];
   brut.profils = [profil('maison', ['p1']), profil('travail', ['publique'])];
   const v = valider(brut, { lectureHistorique: true });

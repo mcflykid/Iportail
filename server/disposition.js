@@ -23,6 +23,8 @@ export { widgetReservePrive } from '../web/public/widgets-visibilite.js';
 
 export const GRILLE = { colonnes: COLONNES_ACCUEIL, lignes: LIGNES_ACCUEIL, dockMax: 5 };
 const FORMAT_ACCUEIL = `${GRILLE.colonnes}x${GRILLE.lignes}`;
+const LIGNES_ACCUEIL_PRECEDENTES = 7;
+const FORMAT_ACCUEIL_PRECEDENT = `14x${LIGNES_ACCUEIL_PRECEDENTES}`;
 const ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 // Matériel du réseau : un widget `prive-appareil` ne contient que l'identifiant de l'appareil, jamais d'adresse ni de nom Docker.
 // « hp » est l'ancien nom de l'imprimante (migré en « imprimante »).
@@ -181,7 +183,9 @@ function sourceDesPages(brut, lectureHistorique) {
   const suites = new Map(), pagesBoutique = new Set();
   const migrer = (pages) => {
     const source = sansBoutique(pages, pagesBoutique);
-    return lectureHistorique && brut.reglages?.grilleAccueil !== FORMAT_ACCUEIL && brut.reglages?.grilleMoyenne !== true ? grilleMoyenne(source, { suites }) : source;
+    const format = brut.reglages?.grilleAccueil;
+    return lectureHistorique && format !== FORMAT_ACCUEIL && format !== FORMAT_ACCUEIL_PRECEDENT && brut.reglages?.grilleMoyenne !== true
+      ? grilleMoyenne(source, { suites }) : source;
   };
   if (brut.paysage) return { pages: migrer(brut.paysage.pages), dock: dockSansBoutique(brut.paysage.dock ?? brut.portrait?.dock), suites, pagesBoutique };
   return { pages: migrer(brut.pages), dock: dockSansBoutique(brut.dock), suites, pagesBoutique };
@@ -570,7 +574,8 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
   }
 
   const source = sourceDesPages(brut, lectureHistorique);
-  const lignesAdmissibles = lectureHistorique && r.grilleAccueil !== FORMAT_ACCUEIL ? LIGNES_HISTORIQUES : GRILLE.lignes;
+  const lignesAdmissibles = !lectureHistorique || r.grilleAccueil === FORMAT_ACCUEIL ? GRILLE.lignes
+    : r.grilleAccueil === FORMAT_ACCUEIL_PRECEDENT ? LIGNES_ACCUEIL_PRECEDENTES : LIGNES_HISTORIQUES;
   // Les quatre places des apps ordinaires précèdent le groupe des icônes fixes.
   const dockApps = [], dockVersPrive = [];
   for (const id of Array.isArray(source.dock) ? source.dock : []) {
