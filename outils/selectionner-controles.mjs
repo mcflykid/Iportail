@@ -57,7 +57,7 @@ export const MOTS_SOCLE = new Set(`accessibilite accueil activation activite aid
   chemins chromium classement cloudflare coffre competence competences compose compression consoles conteneurs contexte
   corrections corriger css deconnexion decouverte defauts defilement dependances diagnostic disposition disques dissociation
   dock docker dockhand dom durabilite echeances echelle ecran editeur edition electricite enedis energie entrees exercice
-  fenetres fiche finitions fonctions fond fonds gabarit galerie generateurs gestes gluetun go2rtc graduations grille home
+  fenetres fiche finitions fonctions fond fonds gabarit isolation galerie generateurs gestes gluetun go2rtc graduations grille home
   homekit hp icones images importer imports incidents infobulles informations installation ipp jetons journal lanceurs
   libelle lumieres maj materiel medias memoire menu menus migration navigateur navigation netgear ouverture parite partages
   personnaliser placements plein police polices poussee prechauffage prive profil profils proxy radiogroup rafraichissement
