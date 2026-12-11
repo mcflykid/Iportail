@@ -1,6 +1,6 @@
 import { el, RELEVE, surveillerSource, svg, temperature as enTemperature, tenirSurUneLigne } from '/app/socle.js';
 import { ouvrirDetailMeteo, texteVigilance } from '../meteo-detail.js';
-import { cielHoraire } from '../meteo-heures.js';
+import { cielHoraire, libelleHeure } from '../meteo-heures.js';
 import { cielMeteo as ciel, libelleMeteo as LIBELLES } from '../meteo-modele.js';
 import { iconeMeteo } from '../icone-meteo.js';
 
@@ -48,14 +48,15 @@ export function monter(noeud, w, it) {
       cond.textContent = LIBELLES(m.code);
       temp.textContent = nf.format(enTemperature(m.temperature)) + '°';
       maxmin.textContent = m.max == null || m.min == null ? '' : `Max ${enTemperature(m.max)}° · Min ${enTemperature(m.min)}°`;
-      prevision.replaceChildren(...(m.heures || []).slice(0, it.w >= 6 ? 6 : 4).map((h, i) => el('div', { classe: 'm-heure' }, el('span', { classe: 'm-h', texte: i === 0 ? 'Maint.' : String(h.h).padStart(2, '0') + ' h' }), el('div', { classe: 'm-h-ico' }, iconeMeteo(...cielHoraire(m, h, i))), el('b', { texte: enTemperature(h.temperature) + '°' }))));
+      prevision.replaceChildren(...(m.heures || []).slice(0, it.w >= 6 ? 6 : 4).map((h, i) => el('div', { classe: 'm-heure' }, el('span', { classe: 'm-h', texte: libelleHeure(h, i) }), el('div', { classe: 'm-h-ico' }, iconeMeteo(...cielHoraire(m, h, i))), el('b', { texte: enTemperature(h.temperature) + '°' }))));
       if (joursEl) {
         const jours = (Array.isArray(m.jours) ? m.jours : []).slice(0, 5);
         const bas = jours.length ? Math.min(...jours.map((j) => j.min)) : 0, hautT = jours.length ? Math.max(...jours.map((j) => j.max)) : 1, etendue = Math.max(1, hautT - bas);
         joursEl.replaceChildren(...jours.map((j, i) => {
           const barre = el('i', { classe: 'm-jour-barre' });
           barre.style.setProperty('--g', ((j.min - bas) / etendue * 100).toFixed(1) + '%'); barre.style.setProperty('--d', ((hautT - j.max) / etendue * 100).toFixed(1) + '%');
-          const nomJour = i === 0 ? 'Auj.' : new Date(j.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '');
+          const actuel = m.dateJour === undefined ? i === 0 : m.dateJour === j.date;
+          const nomJour = actuel ? 'Auj.' : new Date(j.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '');
           return el('div', { classe: 'm-jour' }, el('span', { classe: 'm-jour-nom', texte: nomJour }), el('span', { classe: 'm-jour-ico' }, iconeMeteo(j.code, true)),
             el('span', { classe: 'm-jour-min', texte: nf.format(enTemperature(j.min)) + '°' }), el('span', { classe: 'm-jour-piste' }, barre), el('span', { classe: 'm-jour-max', texte: nf.format(enTemperature(j.max)) + '°' }));
         }));

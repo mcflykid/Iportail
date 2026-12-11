@@ -1,5 +1,4 @@
-// Identité de Météo (étude iportail-7, fiche 10) et règle « un écran sans défilement » : toutes les heures sont visibles
-// d’un coup, en rangées égales (jamais de pagination ni de bande à faire glisser), sans défilement sur tablette et bureau.
+// Identité de Météo (#930) : ouverture sur la synthèse, toutes les heures en rangées et détail consultable au défilement.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp } from 'node:fs/promises';
@@ -18,7 +17,7 @@ const METEO = { ville: 'Villefictive', temperature: 14, code: 2, jour: true, min
   details: { humidite: 72, vent: 18, rafales: 41, uv: 2, lever: '08:21', coucher: '16:56', pression: 1018 },
   vigilance: [{ niveau: 'orange', phenomene: 'Vent violent' }, { niveau: 'jaune', phenomene: 'Pluie-inondation' }], vigilanceLieu: 'Département fictif' };
 
-test('Météo montre toutes les heures d’un coup et tient sur un écran en tablette et bureau', { skip: !chromium }, async () => {
+test('Météo rend toutes les heures, puis permet de parcourir la fiche entière', { skip: !chromium }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'meteo-identite-'));
   const app = creerApplication({ dossierDonnees: dossier, role: 'public', env: { DEV: '1' }, journal() {} });
   const gerer = app.publique.listeners('request')[0];
@@ -64,7 +63,12 @@ test('Météo montre toutes les heures d’un coup et tient sur un écran en tab
         const heures = [...d.querySelectorAll('.md-heures > .md-heure')];
         const rangees = {}; for (const h of heures) { const y = Math.round(h.getBoundingClientRect().top); rangees[y] = (rangees[y] ?? 0) + 1; }
         const tronques = [...d.querySelectorAll('.md-heure > *')].filter((n) => n.scrollWidth > n.clientWidth + 1).length;
-        return { heures: heures.length, rangees: Object.values(rangees), tronques, scroll: defile.scrollHeight - defile.clientHeight,
+        const zone = defile.getBoundingClientRect();
+        const visibles = [...d.querySelectorAll('.md-ville, .md-temp, .md-entete .md-ressenti, .md-entete .meteo-vigilance')]
+          .every((n) => { const r = n.getBoundingClientRect(); return r.top >= zone.top - 1 && r.bottom <= zone.bottom + 1; });
+        const premierTitre = defile.querySelector(':scope > .md-carte .md-titre').getBoundingClientRect();
+        return { heures: heures.length, rangees: Object.values(rangees), tronques, visibles,
+          horairesVisibles: premierTitre.top >= zone.top - 1 && premierTitre.bottom <= zone.bottom + 1,
           large: defile.scrollWidth - defile.clientWidth, accent: getComputedStyle(d).getPropertyValue('--accent').trim(),
           focus: getComputedStyle(d).getPropertyValue('--focus').trim(), bande: d.querySelector('.md-heures').clientWidth,
           cellule: heures[0] && Math.round(heures[0].getBoundingClientRect().height), maint: heures[0] && heures[0].querySelector('.md-h').scrollWidth };
@@ -74,7 +78,24 @@ test('Météo montre toutes les heures d’un coup et tient sur un écran en tab
       assert.ok(Math.max(...m.rangees) - Math.min(...m.rangees) <= 1, `${ou} : rangées d’heures égales ${m.rangees}`);
       assert.equal(m.tronques, 0, `${ou} : aucune heure tronquée`);
       assert.ok(m.large <= 1, `${ou} : aucun débordement horizontal`);
-      if (width >= 800) assert.ok(m.scroll <= 1, `${ou} : tient sur un écran sans défilement (${m.scroll} px de trop) ${JSON.stringify(m)}`);
+      assert.ok(m.visibles, `${ou} : ville, température, ressenti et vigilances visibles à l’ouverture`);
+      assert.ok(m.horairesVisibles, `${ou} : les horaires sont annoncés dès l’ouverture`);
+      const pied = await evaluer(`(async () => {
+        const d = document.querySelector('#meteo-detail'), zone = d.querySelector('.md-defile');
+        zone.scrollTop = zone.scrollHeight;
+        await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+        const cadre = zone.getBoundingClientRect();
+        const source = zone.querySelector(':scope > .md-source').getBoundingClientRect();
+        const rappel = zone.querySelector('.md-rappel');
+        const cartes = [...zone.querySelectorAll('.md-carte')];
+        return { sourceVisible: source.top >= cadre.top - 1 && source.bottom <= cadre.bottom + 1,
+          rappelVisible: getComputedStyle(rappel).visibility === 'visible',
+          enteteDefilee: zone.scrollTop >= zone.querySelector('.md-entete').offsetHeight,
+          coupes: cartes.filter((n) => n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1).length };
+      })()`);
+      assert.ok(pied.sourceVisible, `${ou} : attribution atteignable`);
+      assert.equal(pied.coupes, 0, `${ou} : aucune carte rognée`);
+      assert.equal(pied.rappelVisible, pied.enteteDefilee, `${ou} : le rappel apparaît une fois l’en-tête défilé`);
       assert.equal(m.accent, '#a4d7ff', `${ou} : accent bleu ciel`);
       assert.equal(m.focus, '#a4d7ff', `${ou} : anneau de focus bleu ciel`);
       await evaluer('document.querySelector("#meteo-detail").close()');
