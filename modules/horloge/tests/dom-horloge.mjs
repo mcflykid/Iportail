@@ -3,6 +3,7 @@ import { registerHooks } from 'node:module';
 const dom = new URL('../../../web/public/dom.js', import.meta.url).href;
 const barre = new URL('../../../web/public/barre-app.js', import.meta.url).href;
 const socle = 'data:text/javascript,' + encodeURIComponent(`
+  export const planifier = () => {}, iconeMono = () => null, partiesHeure = () => ({}), VILLES_DEFAUT = [];
   export { el, svg } from '/app/dom.js';
   export { actionBarre, equiperBarreApp } from '/app/barre-app.js';
   export const chargerFeuilleModule = async () => {}, restaurerFenetre = () => false,
@@ -119,7 +120,9 @@ export function installerHorloge(t, maintenant = new Date('2026-12-01T09:08:30Z'
 const chemins = new Map([['/app/socle.js', socle], ['/app/dom.js', dom], ['/app/barre-app.js', barre]]);
 const crochet = registerHooks({ resolve: (id, contexte, suite) => chemins.has(id)
   ? { shortCircuit: true, url: chemins.get(id) } : suite(id, contexte) });
-export const { ouvrirApp } = await import('../portail/horloge.js').finally(() => crochet.deregister());
+export const [{ ouvrirApp }, { monter }] = await Promise.all([
+  import('../portail/horloge.js'), import('../portail/widgets/horloge.js'), import('../portail/horloge-carte.js'),
+]).finally(() => crochet.deregister());
 
 export function saisir(champ, valeur) {
   champ.value = valeur;

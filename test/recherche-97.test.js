@@ -92,3 +92,20 @@ test('les raccourcis de recherche ignorent la saisie, la composition et les rép
     assert.equal(raccourciRecherche({ code: 'Space', metaKey: true, ...event }), false);
   }
 });
+
+test('une app masquée quitte les résultats, sites et suggestions de la recherche', () => {
+  const d = { ...disposition, reglages: { recherche: { suggestions: 3, appsMasquees: ['publique'] } } };
+  const sections = sectionsRecherche(d, 'Écran public');
+  for (const nom of ['meilleurs', 'apps', 'sites', 'suggestions']) {
+    assert.ok(sections[nom].every(entree => entree.id !== 'publique'), nom);
+  }
+  assert.ok(appsVisibles(d).some(([id]) => id === 'publique'));
+});
+
+test('un masquage s’applique aux apps natives et à leurs entrées de recherche', () => {
+  const options = { session: true, privees: true };
+  const id = 'reglages';
+  assert.ok(sectionsRecherche(disposition, 'réglages', options).apps.some(a => a.app.systeme === id));
+  const d = { ...disposition, reglages: { recherche: { appsMasquees: [id] } } };
+  assert.ok(sectionsRecherche(d, 'réglages', options).apps.every(a => a.app.systeme !== id));
+});

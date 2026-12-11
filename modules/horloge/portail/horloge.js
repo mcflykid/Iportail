@@ -3,8 +3,13 @@ import { anglesAiguilles, decalageMinutes, ecartJours, libelleDecalage, estNuit,
   formaterDuree, creerChrono, creerMinuteur, fuseauAffichable } from './horloge-modele.js';
 
 import { activerAlarmes, ecranAlarmes } from './horloge-ecran-alarmes.js';
+import { cadran } from './horloge-cadran.js';
 import { autoriserSon, sonner } from './horloge-son.js';
 
+const CLE_CADRANS = 'iportail-horloge-cadrans';
+const CADRANS = [
+  ['auto', 'Automatique'], ['numerique', 'Numérique'], ['clair', 'Cadran clair'], ['sombre', 'Cadran sombre'],
+];
 const CLE_VILLES = 'iportail-horloge-villes';
 const VILLES_DEFAUT = ['America/New_York', 'Asia/Tokyo', 'America/Los_Angeles', 'Europe/London',
   'Asia/Dubai', 'Asia/Kolkata', 'Asia/Singapore', 'Australia/Sydney', 'Europe/Paris'];
@@ -42,18 +47,6 @@ function villesEnregistrees() {
   return lireVilles(texte, fuseauAffichable, VILLES_DEFAUT);
 }
 
-function cadran() {
-  const graduations = Array.from({ length: 12 }, (_, i) => svg('line', { class: i % 3 ? 'graduation' : 'graduation repere',
-    x1: 100, y1: 12, x2: 100, y2: i % 3 ? 22 : 30, transform: `rotate(${i * 30} 100 100)` }));
-  const aiguille = (classe, longueur) => svg('line', { class: 'aiguille ' + classe, x1: 100, y1: 112, x2: 100, y2: 100 - longueur });
-  const aiguilles = { heures: aiguille('aiguille-heures', 48), minutes: aiguille('aiguille-minutes', 72), secondes: aiguille('aiguille-secondes', 80) };
-  const noeud = svg('svg', { class: 'horloge-cadran', viewBox: '0 0 200 200', 'aria-hidden': 'true' },
-    svg('circle', { class: 'cadran-fond', cx: 100, cy: 100, r: 96 }), ...graduations, ...Object.values(aiguilles));
-  return { noeud, regler(angles) {
-    if (angles) for (const [nom, angle] of Object.entries(angles)) aiguilles[nom].setAttribute('transform', `rotate(${angle} 100 100)`);
-  } };
-}
-
 export function ouvrirApp({ source, autorise = () => true, maintenant = () => new Date() } = {}) {
   if (!autorise() || document.body.classList.contains('edition')) return null;
   if (restaurerFenetre('horloge')) return document.querySelector('[data-app-horloge]');
@@ -62,6 +55,14 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
   const reference = fuseauReglages();
   const jourRelatif = new Intl.RelativeTimeFormat(localeReglages(), { numeric: 'auto' });
   let villes = villesEnregistrees();
+  const cadrans = new Map();
+  try {
+    const choix = JSON.parse(localStorage.getItem(CLE_CADRANS) ?? '{}');
+    for (const fuseau of [reference, ...villes]) {
+      const style = choix?.[fuseau];
+      if (CADRANS.some(([id]) => id === style)) cadrans.set(fuseau, style);
+    }
+  } catch { /* Stockage facultatif. */ }
   let edition = false, vue = 'monde', horloges = [], seconde = -1, pageVilles = 0, vueAlarmes;
   const alarmes = activerAlarmes();
 
@@ -72,6 +73,7 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
 
   function enregistrer(liste) {
     villes = liste;
+    for (const fuseau of cadrans.keys()) if (fuseau !== reference && !villes.includes(fuseau)) cadrans.delete(fuseau);
     try { localStorage.setItem(CLE_VILLES, JSON.stringify(villes)); } catch { /* stockage bloqué : choix gardé jusqu'à la fermeture */ }
   }
 
@@ -114,6 +116,15 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
         action.disabled = disabled;
         return action;
       };
+      const choisirCadran = edition ? el('select', {
+        classe: 'horloge-style', 'aria-label': 'Cadran de ' + ville,
+        onchange: (e) => {
+          cadrans.set(fuseau, e.currentTarget.value);
+          try { localStorage.setItem(CLE_CADRANS, JSON.stringify(Object.fromEntries(cadrans))); }
+          catch { /* Le choix reste disponible dans cette fenêtre. */ }
+          reglerHorloges();
+        },
+      }, CADRANS.map(([id, texte]) => el('option', { value: id, selected: id === (cadrans.get(fuseau) ?? 'auto'), texte }))) : null;
       const commandes = edition && rang ? el('div', { classe: 'horloge-ordre' },
         mouvement('Monter', -1, 'horloge-monter', 'M6 14l6-6 6 6', position === 0),
         mouvement('Descendre', 1, 'horloge-descendre', 'M6 10l6 6 6-6', position === liste.length - 1),
@@ -124,7 +135,7 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
         }, 'horloge-retirer')) : null;
       grille.append(el('li', { classe: rang ? 'horloge-ville-ligne' : 'horloge-local', 'data-fuseau': fuseau },
         aiguilles.noeud, el('div', { classe: 'horloge-texte' }, relatif, el('span', { classe: 'horloge-ville', texte: ville }), heure),
-        commandes));
+        choisirCadran, commandes));
       return { fuseau, local: !rang, aiguilles, relatif, heure };
     });
     function paginer(delta, classe) {
@@ -138,7 +149,16 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
       bouton('horloge-capsule horloge-page-precedente', 'Précédente', () => paginer(-1, 'horloge-page-precedente'), { disabled: pageVilles === 0 }),
       el('span', { role: 'status', texte: `Page ${pageVilles + 1} sur ${pages}` }),
       bouton('horloge-capsule horloge-page-suivante', 'Suivante', () => paginer(1, 'horloge-page-suivante'), { disabled: pageVilles === pages - 1 })) : null;
-    return el('div', { classe: 'horloge-monde' + (edition ? ' horloge-monde-edition' : '') }, grille, pagination,
+    return el('div', { classe: 'horloge-monde' + (edition ? ' horloge-monde-edition' : '') },
+      bouton('horloge-capsule horloge-ouvrir-carte', 'Carte jour et nuit', async (e) => {
+        const source = e.currentTarget;
+        try {
+          const { ouvrirCarte } = await import('./horloge-carte.js');
+          if (panneau.contains(source) && dialogue.open && !dialogue.querySelector('.horloge-carte')) {
+            ouvrirCarte(dialogue, [reference, ...villesDuMonde()], source, maintenant);
+          }
+        } catch { annonceVilles.textContent = 'Carte indisponible. Réessayez.'; }
+      }), grille, pagination,
       liste.length ? null : el('p', { classe: 'horloge-note', texte: 'Ajoutez une ville pour comparer son heure à l’heure locale.' }),
       villes.length >= VILLES_MAX ? el('p', { classe: 'horloge-note', role: 'status', texte: `Limite de ${VILLES_MAX} villes atteinte.` }) : null);
   }
@@ -146,8 +166,10 @@ export function ouvrirApp({ source, autorise = () => true, maintenant = () => ne
   function reglerHorloges() {
     const t = maintenant();
     for (const h of horloges) {
-      h.aiguilles.regler(anglesAiguilles(t, h.fuseau));
-      h.aiguilles.noeud.classList.toggle('nuit', estNuit(t, h.fuseau));
+      const style = cadrans.get(h.fuseau) ?? 'auto';
+      h.aiguilles.noeud.classList.toggle('cadran-masque', style === 'numerique');
+      if (style !== 'numerique') h.aiguilles.regler(anglesAiguilles(t, h.fuseau));
+      h.aiguilles.noeud.classList.toggle('nuit', style === 'sombre' || style === 'auto' && estNuit(t, h.fuseau));
       h.heure.textContent = formaterHeure(t, { fuseau: h.fuseau });
       h.heure.dateTime = t.toISOString();
       h.relatif.textContent = h.local ? 'Heure locale' : `${jourRelatif.format(ecartJours(t, h.fuseau, reference), 'day').replace(/^./, (c) => c.toLocaleUpperCase())}, ${libelleDecalage(decalageMinutes(t, h.fuseau, reference)).toLocaleLowerCase()}`;

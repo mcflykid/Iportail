@@ -160,7 +160,7 @@ export function assembler(opts = {}) {
     lireValeurPrivee: (cle) => envSources[cle],
     secretsMontes: new Map([['airvpn', secretMonte('GLUETUN_API_KEY')], ['musique', secretMonte('PLEX_TOKEN')]]),
     pilotesLecture: new Map([['xbox', ficheJeu]]),
-    lectures: { meteo: async () => (await ouvrirMeteo())?.lire(),
+    lectures: { meteo: async (choix) => (await ouvrirMeteo())?.lire(choix),
       ...(role !== 'public' && { serveur: () => suiviServices?.lire().services }) },
     services: {
       meteo: { demarrerVigilance: () => charger('../supervision/vigilance.js').surveillerVigilance({
@@ -253,8 +253,14 @@ export function assembler(opts = {}) {
     if (!sourcesMeteo.has(module)) {
       const sources = module.chargerSources().then(({ creerSources }) => {
         const { transport } = charger('../prive/outils-modules.js').creerOutils('meteo', module, contexteModules);
-        return creerSources({ lireDisposition: () => stockage.lire(), journal,
-          appeler: opts.appelerMeteo || opts.appelerHttp || ((url, options) => transport(url)(url, options)),
+        const appeler = opts.appelerMeteo || opts.appelerHttp || ((url, options) => transport(url)(url, options));
+        let lecteurAir;
+        const lireAir = async (position) => {
+          lecteurAir ??= import('../sources/qualite-air.js')
+            .then(({ creerQualiteAir }) => creerQualiteAir({ appeler: opts.appelerMeteo || opts.appelerHttp }));
+          return (await lecteurAir)(position);
+        };
+        return creerSources({ lireDisposition: () => stockage.lire(), journal, appeler, lireAir,
           vigilance: role === 'public' ? null : { cle: env.METEO_FRANCE_VIGILANCE_API_KEY, jeton: env.METEO_FRANCE_VIGILANCE_TOKEN,
             departement: env.VIGILANCE_DEPARTEMENT, zone: env.VIGILANCE_ZONE, nuts: env.VIGILANCE_NUTS, horloge: opts.horlogeSupervision } });
       });
@@ -433,7 +439,8 @@ export function assembler(opts = {}) {
     return { ...projectionPublique(disposition, new Set(modulesActifs), manifestes), modulesActifs, contributionsModules: creerContributionsModules(modules, modulesActifs, { role: 'public' }), interfacesModules: interfacesDesModules(modules, modulesActifs), widgetsModules: widgetsDesModules(manifestes, modulesActifs) };
   }
 
-  const repondreRecherche = creerReponseRecherche({ modules, journal, repondreJson, repondreErreur });
+  const repondreRecherche = creerReponseRecherche({ modules, journal, repondreJson, repondreErreur,
+    lireAppsMasquees: () => stockage.lire().reglages.recherche?.appsMasquees });
 
   // Dépendances remises aux briques (#811). Les valeurs paresseuses sont lues à chaque accès.
   return {

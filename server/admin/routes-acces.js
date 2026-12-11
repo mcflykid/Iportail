@@ -19,7 +19,7 @@ export function creerRoutesAcces(app) {
       diagnostic, sessionDeverrouillee, cameras, ACCES, journal, origineAdmin, stockage, boutique, avecAppsServices,
       sansAppStore, iconesPortail, modulesAccessibles, manifestes, supervision, noterConnexion } = app;
     // Catalogue des apps : lecture et opérations réservées à une vraie session administrateur (jamais l’accès local sans mot de passe).
-    const routeCatalogue = /^\/admin\/api\/prive\/catalogue-apps(?:\/([a-z][a-z0-9-]*)\/(installer|activer|desactiver|desinstaller|supprimer-donnees))?$/.exec(chemin);
+    const routeCatalogue = /^\/admin\/api\/prive\/catalogue-apps(?:\/([a-z][a-z0-9-]*)\/(installer|activer|desactiver|desinstaller|supprimer-donnees|taille-donnees))?$/.exec(chemin);
     if (routeCatalogue) {
       const cache = { 'Cache-Control': 'no-store' };
       if (!catalogueApps) return repondreErreur(res, 404);
@@ -28,6 +28,10 @@ export function creerRoutesAcces(app) {
       if (!idApp) {
         if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return repondreErreur(res, 405); }
         return repondreJson(res, 200, await catalogueApps.lister(true), cache);
+      }
+      if (operation === 'taille-donnees') {
+        if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return repondreErreur(res, 405); }
+        return repondreJson(res, 200, { octets: await catalogueApps.tailleDonnees(idApp) }, cache);
       }
       if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return repondreErreur(res, 405); }
       if (operation === 'supprimer-donnees') {

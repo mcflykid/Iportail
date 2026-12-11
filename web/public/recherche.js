@@ -11,9 +11,14 @@ const ordre = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
 const motsDe = (texte) => cleRecherche(texte).split(/\s+/).filter(Boolean);
 const correspond = (texte, mots) => mots.every((mot) => cleRecherche(texte).includes(mot));
 
+export function appDansRecherche(disposition, id) {
+  return !disposition.reglages?.recherche?.appsMasquees?.includes(id);
+}
+
 function catalogue(d, options) {
   if (d.reglages?.recherche?.apps === false) return [];
   return [...appsVisibles(d, options).filter(([, app]) => !app.systeme), ...appsNativesVisibles({ ...options, apps: d.apps })].flatMap(([id, app]) => {
+    if (!appDansRecherche(d, app.systeme ?? id)) return [];
     const lien = lienSur(app.href);
     if (!lien && !app.systeme) return [];
     return [{ type: 'App', id, label: app.label, app, lien, hote: lien ? new URL(lien).hostname : '' }];
@@ -66,7 +71,7 @@ export function sectionsRecherche(d, requete, options = {}) {
   const apps = toutes.filter(({ label }) => correspond(label, mots)).sort(tri);
   const sites = toutes.filter(({ hote, label }) => hote && correspond(label + ' ' + hote, mots)).sort(tri);
   const cibles = destinations(d, mots, options).sort(tri);
-  const reglages = reglagesCorrespondants(requete, options);   // pages de Réglages, avec leur chemin (administrateur seulement)
+  const reglages = reglagesCorrespondants(requete, { ...options, appVisible: id => appDansRecherche(d, id) });   // pages de Réglages, avec leur chemin (administrateur seulement)
   const meilleurs = (apps.length ? apps : sites.length ? sites : cibles.length ? cibles : reglages).slice(0, 3);
   const frequentes = suggestionsRecherche(d, options, apps).filter((a) => !meilleurs.includes(a));
   return { meilleurs,
@@ -164,7 +169,7 @@ export function installerRecherche({ lire, autorisee }) {
 
     function selectionner(entree) {
       const { disposition, session, privees } = lire();
-      const courants = champ.value.trim() ? [...Object.values(sectionsRecherche(disposition, champ.value, { session, privees })).flat(), ...articles]
+      const courants = champ.value.trim() ? [...Object.values(sectionsRecherche(disposition, champ.value, { session, privees })).flat(), ...articles.filter(a => appDansRecherche(disposition, a.module))]
         : suggestionsRecherche(disposition, { session, privees });
       const autorisee = courants.find((r) => r.type === entree.type && r.id === entree.id && r.lien === entree.lien && r.page === entree.page);
       if (!autorisee) { rendre(); return; }
@@ -231,8 +236,10 @@ export function installerRecherche({ lire, autorisee }) {
       const saisie = champ.value.trim();
       const { meilleurs, apps, sites, destinations, reglages, suggestions } = sectionsRecherche(disposition, saisie, options);
       const recentes = !saisie && disposition.reglages?.recherche?.recentes ? lireRecentes(session && privees) : [];
-      const commande = saisie && contenusPrives ? actionsModule('recherche', () => ({ saisie }), saisie) : null;
-      statut.textContent = saisie && !meilleurs.length && !articles.length && (!commande || commande.hidden) ? 'Aucun résultat.' : '';
+      const visible = id => appDansRecherche(lire().disposition, id);
+      const commande = saisie && contenusPrives ? actionsModule('recherche', () => ({ saisie }), saisie, visible) : null;
+      const contenusVisibles = articles.filter(a => visible(a.module));
+      statut.textContent = saisie && !meilleurs.length && !contenusVisibles.length && (!commande || commande.hidden) ? 'Aucun résultat.' : '';
       const contenus = [
         commande,
         bloc('Meilleur résultat', meilleurs, { tuiles: true }),
@@ -240,8 +247,8 @@ export function installerRecherche({ lire, autorisee }) {
           : suggestionsRecherche(disposition, options)),
         bloc('Apps', tout ? apps : apps.slice(0, APERCU_APPS)),
         bloc('Réglages', tout ? reglages : reglages.slice(0, APERCU_REGLAGES)),
-        bloc('Articles', articles.filter((a) => a.type === 'Article'), { sites: true }),
-        bloc('Services', articles.filter((a) => a.type === 'Service')),
+        bloc('Articles', contenusVisibles.filter((a) => a.type === 'Article'), { sites: true }),
+        bloc('Services', contenusVisibles.filter((a) => a.type === 'Service')),
         bloc('Sites web', tousLesSites || tout ? sites : sites.slice(0, APERCU_SITES), {
           sites: true, action: sites.length > APERCU_SITES && !tousLesSites && !tout
             ? el('button', { type: 'button', classe: 'recherche-action recherche-plus', role: 'option', 'aria-selected': 'false', 'aria-label': 'Plus de sites web',
@@ -286,9 +293,9 @@ export function installerRecherche({ lire, autorisee }) {
             const detail = typeof r?.detail === 'string' ? r.detail.slice(0, 120) : '';
             if (typeof r?.titre !== 'string' || !r.titre) return [];
             if (r.type === 'Service') return typeof r.cible === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(r.cible)
-              ? [{ type: 'Service', id: r.cible, label: r.titre.slice(0, 160), detail }] : [];
+              ? [{ type: 'Service', module: r.module, id: r.cible, label: r.titre.slice(0, 160), detail }] : [];
             const lien = typeof r.lien === 'string' ? lienSur(r.lien) : null;
-            return lien ? [{ type: 'Article', id: lien, label: r.titre.slice(0, 160), detail, lien }] : [];
+            return lien ? [{ type: 'Article', module: r.module, id: lien, label: r.titre.slice(0, 160), detail, lien }] : [];
           });
           rendre({ conserverDefilement: true });
         } catch { /* Contenus facultatifs : annulation, délai ou réseau. */ }

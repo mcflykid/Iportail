@@ -29,6 +29,7 @@ const CHEMINS = [
   [['Compte et sécurité', 'Mot de passe'], 'motdepasse', null, 'changer demander code accès'],
   [['Compte et sécurité', 'Sessions actives'], 'sessions', null, 'appareils navigateurs connectés révoquer déconnecter'],
   // Sécurité et données : rubriques de premier niveau depuis la refonte du 8/12/2026.
+  [['Confidentialité'], 'confidentialite', null, 'internet réseau local coffre accès apps'],
   [['Coffre et transfert'], 'coffre', null, 'export import sauvegarde phrase archive restaurer secrets'],
   [['Accès et échéances'], 'echeances', null, 'renouvellement certificat jeton domaine expire'],
   [['Apps'], 'apps', null, 'applications placer retirer'],
@@ -73,15 +74,17 @@ export function cibleReglage(entree) {
 // Entrées dont tous les mots de la requête figurent dans le chemin ou les mots-clés ; le titre exact passe en premier.
 // L’entrée « Freebox › Réseau » exige la session privée ET l’app Freebox : sinon elle fermerait la recherche sans rien ouvrir.
 // Les pages de réglages des apps sont ajoutées depuis les contributions des modules actifs.
-export function reglagesCorrespondants(requete, { session = false, privees = true } = {}) {
+export function reglagesCorrespondants(requete, { session = false, privees = true, appVisible = () => true } = {}) {
   if (!session) return [];
   const mots = nettoyer(requete).split(/\s+/).filter(Boolean);
   if (!mots.length) return [];
   const cle = nettoyer(requete);
   const rang = (r) => { const t = nettoyer(r.label); return t === cle ? 0 : t.startsWith(cle) ? 1 : r.chemin.length; };
-  const offerte = (r) => r.module !== undefined || r.section !== 'reseau'
-    || (privees && moduleDisponible('freebox'));
+  const offerte = (r) => {
+    if (r.section === 'confidentialite') return privees;
+    if (r.module) return appVisible(r.module) && (r.portee !== 'privee' || privees);
+    return r.section !== 'reseau' || (privees && moduleDisponible('freebox') && appVisible('freebox'));
+  };
   return [...REGLAGES_RECHERCHABLES, ...reglagesModules].filter((r) => offerte(r)
-    && (r.module === undefined || r.portee !== 'privee' || privees)
     && mots.every((mot) => r.cle.includes(mot))).sort((a, b) => rang(a) - rang(b));
 }

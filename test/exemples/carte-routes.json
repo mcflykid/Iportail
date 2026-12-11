@@ -101,7 +101,7 @@
    "/^\\/admin\\/api\\/prive\\/camera(?:\\/([a-z][a-z0-9_]{0,23}))?\\/hls\\/(stream\\.m3u8|hls\\/(?:playlist\\.m3u8|init\\.mp4|segment\\.m4s))$/",
    "/^\\/admin\\/api\\/prive\\/camera\\/([a-z][a-z0-9_]{0,23})\\/direct$/",
    "/^\\/admin\\/api\\/prive\\/camera\\/([a-z][a-z0-9_]{0,23})\\/rtsp$/",
-   "/^\\/admin\\/api\\/prive\\/catalogue-apps(?:\\/([a-z][a-z0-9-]*)\\/(installer|activer|desactiver|desinstaller|supprimer-donnees))?$/",
+   "/^\\/admin\\/api\\/prive\\/catalogue-apps(?:\\/([a-z][a-z0-9-]*)\\/(installer|activer|desactiver|desinstaller|supprimer-donnees|taille-donnees))?$/",
    "/^\\/admin\\/api\\/prive\\/coffre\\/(exporter|apercu|importer)$/",
    "/^\\/admin\\/api\\/prive\\/decouverte-conteneurs(?:\\/(accepter|refuser|reinitialiser))?$/",
    "/^\\/admin\\/api\\/prive\\/echeances(?:\\/(verifier))?$/",
