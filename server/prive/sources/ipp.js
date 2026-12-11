@@ -4,13 +4,15 @@ import { lireHPLEDM } from './hp-ledm.js';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { lireOctetsNatifs, adresseNative } from './natif-http.js';
+import { signalCollecte } from '../../sources/annulation.js';
 
 const ATTRIBUTS = ['printer-state', 'printer-state-reasons', 'printer-make-and-model', 'marker-names', 'marker-levels', 'marker-colors', 'printer-up-time', 'printer-impressions-completed'];
 const ETATS = { 3: 'Au repos', 4: 'Impression', 5: 'Arrêtée' };
 const MOTIFS = { 'cover-open': 'Capot ouvert', 'door-open': 'Porte ouverte',
   'marker-supply-empty': 'Consommables épuisés', 'toner-empty': 'Toner épuisé',
-  'output-area-full': 'Bac de sortie plein', paused: 'Imprimante en pause' };
+  'output-area-full': 'Bac de sortie plein', paused: 'Imprimante en pause', shutdown: 'Imprimante arrêtée' };
 const AVERTISSEMENTS_PAPIER = { 'media-empty': 'Bac vide.', 'media-needed': 'Papier requis.', 'media-jam': 'Bourrage papier signalé.' };
+const NON_COMMUNIQUE = 'État non communiqué';
 // Une HP ignore parfois « requested-attributes » et renvoie tout (une dizaine de Kio) : marge large.
 const LIMITE = 256 * 1024;
 const DELAI = 8000;   // une imprimante en veille met plusieurs secondes à répondre
@@ -71,6 +73,19 @@ export function decoderLectureIPP(buffer) {
   throw invalide();
 }
 
+function etatIPP(donnees) {
+  const code = donnees['printer-state']?.[0];
+  const brutes = (donnees['printer-state-reasons'] ?? []).filter(r => typeof r === 'string' && /^[a-z][a-z0-9._-]{0,254}$/.test(r));
+  const sansSeverite = r => r.replace(/-(?:warning|report|error)$/, '');
+  const raisons = brutes.map(sansSeverite);
+  // RFC 8011 : sans suffixe, une raison n’est bloquante que si l’imprimante est arrêtée.
+  const incidents = brutes.filter(r => r.endsWith('-error') || (code === 5 && !/-(?:warning|report)$/.test(r)))
+    .map(sansSeverite).filter(r => r !== 'none' && r !== 'power-save');
+  const etat = incidents.length || code === 5 ? ETATS[5]
+    : raisons.includes('power-save') ? 'En veille' : (Number.isInteger(code) && ETATS[code]) || null;
+  return { etat, brutes, raisons, incidents };
+}
+
 function encre(donnees, noir) {
   const niveaux = donnees['marker-levels'] ?? [];
   const noms = donnees['marker-names'] ?? [];
@@ -99,6 +114,28 @@ function injoignable(dernier) {
     niveauPourcent('Encre N.', dernier?.noir), niveauPourcent('Encre coul', dernier?.couleur),
     ['Connexion', 'Hors ligne'],
     ...(dernier ? [['Dernier relevé', FORMAT_HEURE.format(dernier.date)]] : [])];
+}
+
+function mesuresIPP({ donnees, statut }, secours, hp, noir, couleur) {
+  const { brutes, raisons, incidents } = statut;
+  const traduit = incidents.find(r => Object.hasOwn(MOTIFS, r));
+  const motif = traduit ? MOTIFS[traduit]
+    : incidents.find(r => !Object.hasOwn(AVERTISSEMENTS_PAPIER, r)) ?? (!statut.etat ? hp?.motif : undefined);
+  const annoncesPapier = Object.entries(AVERTISSEMENTS_PAPIER)
+    .filter(([raison]) => (brutes.includes(raison + '-warning') || brutes.includes(raison)) && !incidents.includes(raison))
+    .map(([, message]) => message).join(' ');
+  const pages = hp?.pages ?? donnees['printer-impressions-completed']?.[0] ?? secours['printer-impressions-completed']?.[0];
+  const modele = texteAppareil(donnees['printer-make-and-model']?.[0] ?? secours['printer-make-and-model']?.[0]);
+  return [['État', statut.etat ?? hp?.etat ?? NON_COMMUNIQUE],
+    niveauPourcent('Encre N.', noir), niveauPourcent('Encre coul', couleur),
+    ['Connexion', 'En ligne'],
+    ...(modele ? [['Modèle', modele]] : []),
+    ...(incidents.includes('media-empty') ? [['Bac', 'Vide']] : incidents.includes('media-needed') ? [['Bac', 'Papier requis']] : []),
+    ...(incidents.includes('media-jam') ? [['Papier', 'Bourrage']] : []),
+    ...(annoncesPapier ? [['Avertissement papier', annoncesPapier]] : []),
+    ...(raisons.includes('marker-supply-empty') ? [['Consommables', 'Épuisés']] : raisons.includes('marker-supply-low') ? [['Consommables', 'Niveau bas']] : []),
+    ...(motif ? [['Motif', motif]] : []),
+    ...(Number.isSafeInteger(pages) && pages >= 0 ? [['Impressions', pages]] : [])];
 }
 
 // Dernier relevé d'encre gardé sur disque (`fichier`, dans le dossier de données) : l'imprimante dort la plupart du temps et un
@@ -131,7 +168,13 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
   const base = adresseNative(env.IMPRIMANTE_URL);
   if (!base.port) base.port = '631';
   const appeler = appelerAvecEtiquette(appelerBrut ?? creerTransportPrive(base));
-  let candidatMemorise = null;
+  let candidatEtat, candidatNoir, candidatCouleur;
+  const schema = base.protocol === 'https:' ? 'ipps://' : 'ipp://';
+  // Les HP peuvent répondre sur « / » et d'autres imprimantes sur /ipp/print. Un essai fixe le chemin HTTP
+  // et le chemin annoncé dans « printer-uri », qui peuvent différer selon le serveur IPP.
+  const candidats = base.pathname === '/'
+    ? [['/', '/'], ['/', '/ipp/print'], ['/ipp/print', '/ipp/print']]
+    : [[base.pathname, base.pathname]];
   let dernier = lireDernierReleve(fichier);   // dernier relevé réussi : { noir, couleur, date }
   let historique = lireHistoriqueEncre(fichier);
   const adresseHpMemeHote = new URL(base.href);
@@ -154,34 +197,44 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
     } catch { /* Le relevé reste disponible en mémoire si le disque est indisponible. */ }
   }
   const lireHP = (adresse, options) => lireHPLEDM(adresse, appelerBrut ?? creerTransportPrive(adresse, options));
-  function mesuresHP(hp) {
-    memoriserEncre(hp.noir, hp.couleur);
-    return [['État', hp.etat], niveauPourcent('Encre N.', hp.noir),
+  async function lireRepliHP() {
+    if (env.HP_DESKJET_URL) return null;
+    // Sans adresse LEDM déclarée, borner la lecture HTTP au même hôte local.
+    try { return await lireHP(adresseHpMemeHote.href, { localeSeulement: true }); }
+    catch { return null; }
+  }
+  function mesuresHP(hp, enregistrer = true) {
+    if (enregistrer) memoriserEncre(hp.noir, hp.couleur);
+    return [['État', hp.etat ?? NON_COMMUNIQUE], niveauPourcent('Encre N.', hp.noir),
       niveauPourcent('Encre coul', hp.couleur), ['Connexion', 'En ligne'],
+      ...(hp.motif ? [['Motif', hp.motif]] : []),
       ...(hp.pages !== null ? [['Impressions', hp.pages]] : [])];
   }
-  return async () => {
+  return async (publierPartiel) => {
     // Une HP peut répondre au serveur web tout en laissant expirer toutes ses lectures IPP.
     // Le choix reste limité à la même imprimante, déclarée comme HP dans la configuration privée.
+    const signal = signalCollecte();
     let hp;
     if (env.HP_DESKJET_URL && adresseNative(env.HP_DESKJET_URL).hostname === base.hostname) {
-      try {
-        hp = await lireHP(env.HP_DESKJET_URL);
-        if (hp.etat !== 'État non communiqué') return mesuresHP(hp);
-      } catch { /* Les autres firmwares HP peuvent encore répondre en IPP. */ }
+      try { hp = await lireHP(env.HP_DESKJET_URL); }
+      catch { /* Les autres firmwares HP peuvent encore répondre en IPP. */ }
+      signal.throwIfAborted();
+      if (hp?.etat && (hp.noir !== null || hp.couleur !== null)) return mesuresHP(hp);
+      if (hp) publierPartiel?.(mesuresHP(hp, false));
     }
-    const schema = base.protocol === 'https:' ? 'ipps://' : 'ipp://';
-    // La HP DeskJet 2700 répond à l'IPP sur « / » (et ne répond pas sur /ipp/print) ; d'autres modèles font l'inverse.
-    // Chaque essai associe un chemin HTTP à l'adresse d'imprimante (« printer-uri ») annoncée dans la requête : une HP qui reçoit
-    // une adresse différente du chemin appelé peut répondre « non trouvé » (0x0406). On essaie donc « / » avec l'adresse « / », puis
-    // « / » avec /ipp/print, puis /ipp/print ; l'essai qui a réussi est mémorisé.
-    const candidats = base.pathname === '/'
-      ? [['/', '/'], ['/', '/ipp/print'], ['/ipp/print', '/ipp/print']]
-      : [[base.pathname, base.pathname]];
-    const memorise = candidatMemorise?.join('→');
-    if (memorise) candidats.sort((a, b) => (b.join('→') === memorise) - (a.join('→') === memorise));
-    let reponse, derniere, choisi;
-    for (const candidat of candidats) {
+    let releve, premiereLecture, encreNoire, encreCouleur, derniere;
+    function mesures(choisi, enregistrer = false) {
+      const noir = hp?.noir ?? choisi.noir ?? encreNoire?.noir ?? null;
+      const couleur = hp?.couleur ?? choisi.couleur ?? encreCouleur?.couleur ?? null;
+      if (enregistrer) memoriserEncre(noir, couleur);
+      return mesuresIPP(choisi, premiereLecture.donnees, hp, noir, couleur);
+    }
+    const essais = new Set([candidatEtat, candidatNoir, candidatCouleur, ...candidats].filter(Boolean));
+    for (const candidat of essais) {
+      signal.throwIfAborted();
+      // Une fois l’état connu, seuls les chemins qui complétaient l’encre peuvent encore servir.
+      if (releve && !(candidat === candidatNoir && hp?.noir == null && !encreNoire)
+        && !(candidat === candidatCouleur && hp?.couleur == null && !encreCouleur)) continue;
       const [chemin, cheminUri] = candidat;
       const url = new URL(base.href); url.pathname = chemin;
       try {
@@ -189,60 +242,36 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
           method: 'POST', headers: { 'Content-Type': 'application/ipp', Accept: 'application/ipp' },
           body: encoderLectureIPP(schema + url.host + cheminUri),
         }, { appeler, types: ['application/ipp'], limite: LIMITE, delai: DELAI });
-        const statut = statutIPP(essai.octets);
-        if (statut === null || statut >= 0x0400) throw new Error('Réponse IPP refusée');
-        reponse = essai; choisi = candidat; break;
+        const code = statutIPP(essai.octets);
+        if (code === null || code >= 0x0400) throw new Error('Réponse IPP refusée');
+        const donnees = decoderLectureIPP(essai.octets);
+        const statut = etatIPP(donnees);
+        const lecture = { candidat, donnees, statut, noir: encre(donnees, true), couleur: encre(donnees, false) };
+        premiereLecture ??= lecture;
+        if (statut.etat) releve ??= lecture;
+        if (lecture.noir !== null) encreNoire ??= lecture;
+        if (lecture.couleur !== null) encreCouleur ??= lecture;
       } catch (e) {
         derniere = e;
-        if (e.reseau) break;   // aucune réponse : inutile d'essayer d'autres chemins, l'imprimante dort ou est éteinte
+        if (e.reseau && !premiereLecture) break;
+        continue;
       }
+      publierPartiel?.(mesures(releve ?? premiereLecture));
     }
-    if (!reponse) {
+    signal.throwIfAborted();
+    const choisi = releve ?? premiereLecture;
+    if (!choisi) {
+      if (derniere?.reseau) hp ??= await lireRepliHP();
+      signal.throwIfAborted();
       if (hp) return mesuresHP(hp);
-      if (derniere?.reseau) {
-        // Certaines HP DeskJet 2700 répondent au HTTP LEDM sur le même hôte alors que
-        // leur port IPP ne répond pas. L’adresse IPP, déjà configurée explicitement,
-        // borne l’essai au même appareil et le lecteur LEDM n’envoie que des GET.
-        if (!env.HP_DESKJET_URL) {
-          try {
-            return mesuresHP(await lireHP(adresseHpMemeHote.href, { localeSeulement: true }));
-          } catch { /* L’imprimante peut être hors ligne ou utiliser un autre service. */ }
-        }
-        return injoignable(dernier);
-      }
+      if (derniere?.reseau) return injoignable(dernier);
       throw derniere ?? new Error('Imprimante indisponible');
     }
-    candidatMemorise = choisi;
-    let donnees;
-    try { donnees = decoderLectureIPP(reponse.octets); }
-    catch (erreur) { if (hp) return mesuresHP(hp); throw erreur; }
-    const noir = hp?.noir ?? encre(donnees, true), couleur = hp?.couleur ?? encre(donnees, false);
-    memoriserEncre(noir, couleur);
-    const raisonsBrutes = donnees['printer-state-reasons'] ?? [];
-    const sansSeverite = r => String(r).replace(/-(?:warning|report|error)$/, '');
-    const raisons = raisonsBrutes.map(sansSeverite);
-    // Sans suffixe, IPP donne à la raison la sévérité erreur. « none » et la veille ne sont pas des incidents.
-    const incidents = raisonsBrutes.map(String).filter(r => !/-(?:warning|report)$/.test(r)
-      && !['none', 'power-save'].includes(sansSeverite(r))).map(sansSeverite);
-    const code = donnees['printer-state']?.[0];
-    const etat = incidents.length ? 'Arrêtée'
-      : raisons.includes('power-save') ? 'En veille'
-      : (Number.isInteger(code) && ETATS[code]) || 'État non communiqué';
-    const motif = incidents.find(r => Object.hasOwn(MOTIFS, r));
-    const annoncesPapier = Object.entries(AVERTISSEMENTS_PAPIER)
-      .filter(([raison]) => raisonsBrutes.includes(raison + '-warning') && !incidents.includes(raison))
-      .map(([, message]) => message).join(' ');
-    const pages = hp?.pages ?? donnees['printer-impressions-completed']?.[0];
-    const modele = texteAppareil(donnees['printer-make-and-model']?.[0]);
-    return [['État', etat],
-      niveauPourcent('Encre N.', noir), niveauPourcent('Encre coul', couleur),
-      ['Connexion', 'En ligne'],
-      ...(modele ? [['Modèle', modele]] : []),
-      ...(incidents.includes('media-empty') ? [['Bac', 'Vide']] : incidents.includes('media-needed') ? [['Bac', 'Papier requis']] : []),
-      ...(incidents.includes('media-jam') ? [['Papier', 'Bourrage']] : []),
-      ...(annoncesPapier ? [['Avertissement papier', annoncesPapier]] : []),
-      ...(raisons.includes('marker-supply-empty') ? [['Consommables', 'Épuisés']] : raisons.includes('marker-supply-low') ? [['Consommables', 'Niveau bas']] : []),
-      ...(motif ? [['Motif', MOTIFS[motif]]] : []),
-      ...(Number.isSafeInteger(pages) && pages >= 0 ? [['Impressions', pages]] : [])];
+    if (!choisi.statut.etat) hp ??= await lireRepliHP();
+    signal.throwIfAborted();
+    candidatEtat = choisi.candidat;
+    candidatNoir = choisi.noir !== null ? choisi.candidat : encreNoire?.candidat ?? candidatNoir;
+    candidatCouleur = choisi.couleur !== null ? choisi.candidat : encreCouleur?.candidat ?? candidatCouleur;
+    return mesures(choisi, true);
   };
 }

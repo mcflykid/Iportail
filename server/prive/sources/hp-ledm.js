@@ -21,9 +21,25 @@ export function decoderConsommablesHP(xml) {
   return niveaux;
 }
 
-const ETATS = { inPowerSave: 'En veille', ready: 'Au repos', printing: 'Impression',
-  copying: 'Copie', scanning: 'Numérisation', processing: 'Traitement', offline: 'Hors ligne',
+const ETATS = { inPowerSave: 'En veille', ready: 'Au repos', idle: 'Au repos', printing: 'Impression',
+  copying: 'Copie', scanning: 'Numérisation', processing: 'Impression', offline: 'Hors ligne',
   canceling: 'Annulation', mediaEmpty: 'Papier requis' };
+
+function decoderEtatHP(xml) {
+  // Une notification de consommable peut précéder l’état de l’imprimante.
+  // Consommer les commentaires, sections CDATA et instructions avant de chercher les éléments.
+  const elements = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<\?[\s\S]*?(?:\?>|$)|<((?:[\w.-]+:)?StatusCategory)(?:\s[^<>]*)?>([^<]*)<\/\1\s*>/g;
+  const categories = Array.from(xml.matchAll(elements), ([, , categorie]) => categorie?.trim());
+  if (categories.includes('closeDoorOrCover')) return { etat: 'Arrêtée', motif: 'Porte ou capot ouvert' };
+  const etats = categories.filter(categorie => Object.hasOwn(ETATS, categorie)).map(categorie => ETATS[categorie]);
+  return { etat: etats.find(etat => etat !== 'Au repos') ?? etats[0] ?? null };
+}
+
+function decoderUsageHP(xml) {
+  const imprimante = /<(?:[\w.-]+:)?PrinterSubunit(?:\s[^>]*)?>([\s\S]*?)<\/(?:[\w.-]+:)?PrinterSubunit>/.exec(xml)?.[1];
+  const total = imprimante ? champ(imprimante, 'TotalImpressions') : undefined;
+  return /^\d+$/.test(total ?? '') && Number.isSafeInteger(Number(total)) ? Number(total) : null;
+}
 
 export async function lireHPLEDM(adresse, appeler) {
   const base = adresseNative(adresse);
@@ -38,12 +54,14 @@ export async function lireHPLEDM(adresse, appeler) {
     if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error('Réponse HP invalide');
     return xml;
   };
-  const [consommables, statut, usage] = await Promise.allSettled([lire('ConsumableConfigDyn'), lire('ProductStatusDyn'), lire('ProductUsageDyn')]);
-  if (consommables.status !== 'fulfilled') throw new Error('Lecture HP indisponible');
-  const niveaux = decoderConsommablesHP(consommables.value);
-  const etat = statut.status === 'fulfilled' ? champ(statut.value, 'StatusCategory') : undefined;
-  const imprimante = usage.status === 'fulfilled' ? /<(?:[\w.-]+:)?PrinterSubunit(?:\s[^>]*)?>([\s\S]*?)<\/(?:[\w.-]+:)?PrinterSubunit>/.exec(usage.value)?.[1] : undefined;
-  const total = imprimante ? champ(imprimante, 'TotalImpressions') : undefined;
-  const pages = /^\d+$/.test(total ?? '') && Number.isSafeInteger(Number(total)) ? Number(total) : null;
-  return { ...niveaux, etat: Object.hasOwn(ETATS, etat) ? ETATS[etat] : 'État non communiqué', pages };
+  const [consommables, statut, usage] = await Promise.allSettled([
+    lire('ConsumableConfigDyn').then(decoderConsommablesHP),
+    lire('ProductStatusDyn').then(decoderEtatHP),
+    lire('ProductUsageDyn').then(decoderUsageHP),
+  ]);
+  const niveaux = consommables.status === 'fulfilled' ? consommables.value : { noir: null, couleur: null };
+  const etat = statut.status === 'fulfilled' ? statut.value : { etat: null };
+  const pages = usage.status === 'fulfilled' ? usage.value : null;
+  if (consommables.status === 'rejected' && !etat.etat && pages === null) throw new Error('Lecture HP indisponible');
+  return { ...niveaux, ...etat, pages };
 }

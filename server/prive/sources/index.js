@@ -114,10 +114,10 @@ function presenterService(nom, mesures, demo, avatarDemo = null) {
     ...(nom === 'tautulli' ? { sessions: demo ? DEMO_LECTURES : (sessions || []) } : {}) };
 }
 
-function memoriser(charger, duree, journaliser, { ageMax, observer,
+function memoriser(charger, duree, journaliser, { ageMax, observer, delaiPartiel,
   projeterErreur = (erreur) => erreur instanceof ErreurSessionXbox ? erreur : null } = {}) {
   return charger && cacheSource(charger, journaliser, {
-    duree, ageMax, observer,
+    duree, ageMax, observer, delaiPartiel,
     erreurPublique: (erreur) => projeterErreur(erreur) ?? Object.assign(new Error('Source privée indisponible'), { statut: 503 }),
   });
 }
@@ -243,7 +243,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     }
     const courant = { version, natif, lecture,
       charger: memoriser(lecture, cadenceService(nom), () => journal('Source privée ' + nom + ' indisponible'),
-        { observer: observer(nom) }) };
+        { observer: observer(nom), delaiPartiel: nom === 'imprimante' && natif ? 9_000 : undefined }) };
     lecteurs.set(nom, courant);
     return courant;
   }
