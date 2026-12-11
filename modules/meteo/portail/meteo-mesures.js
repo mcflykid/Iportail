@@ -65,6 +65,14 @@ function cartePrecipitations(p) {
       : `${prochaine.debut} – ${prochaine.fin}`} (${mesure(prochaine.mm, 'mm')})` : null));
 }
 
+export function carteQualiteAir(indice) {
+  if (!Number.isFinite(indice) || indice < 0) return null;
+  const niveaux = ['Bonne', 'Assez bonne', 'Moyenne', 'Mauvaise', 'Très mauvaise', 'Extrêmement mauvaise'];
+  const niveau = niveaux[Math.min(5, Math.max(0, Math.ceil(indice / 20) - 1))];
+  return bloc('Qualité de l’air', niveau, note(`Indice européen ${NOMBRE.format(indice)}`),
+    note('Estimation · Copernicus CAMS et Open-Meteo'));
+}
+
 export function cartesMesures(m) {
   const d = m.details ?? {};
   const ecart = Number.isFinite(m.ressenti)

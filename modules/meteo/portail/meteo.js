@@ -10,5 +10,6 @@ export async function ouvrirApp({ source, autorise = () => true } = {}) {
     return donnees;
   };
   return ouvrirDetailMeteo(null, { iconeMeteo, libelle: libelleMeteo, ciel: cielMeteo, depuis: source, lire,
+    lireAir: signal => jsonGet('/api/modules/meteo/air', { signal }),
     autorise: () => autorise() && !document.body.classList.contains('edition') });
 }

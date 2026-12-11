@@ -179,3 +179,15 @@ test('fermer pendant le chargement annule la lecture et permet une réouverture'
   assert.match(suivante.textContent, /Prévisions sur 2 jours/);
   assert.equal(trouver(suivante, 'md-defile').scrollTop, 0);
 });
+
+test('la qualité de l’air apparaît uniquement avec un indice valide, zéro compris', async (t) => {
+  simuler(t);
+  for (const indice of [null, 0]) {
+    const fond = ouvrirDetailMeteo(releve, { ciel, libelle, iconeMeteo,
+      lireAir: async () => ({ ville: releve.ville, indice }) });
+    await Promise.resolve();
+    const titres = tous(fond, 'md-titre').map(n => n.textContent);
+    assert.equal(titres.includes('Qualité de l’air'), indice !== null);
+    fond.close();
+  }
+});

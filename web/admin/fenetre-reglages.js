@@ -17,6 +17,9 @@ import { ouvrirHistoriqueDepuisReglages } from './navigation-notifications.js';
 import { entreesReglages } from '/app/entrees-reglages.js';
 import { creerCatalogue, PREFIXE_FICHE } from './catalogue-apps.js';
 import { sectionConteneurs } from './reglages-conteneurs.js';
+import { groupesConfidentialite } from './reglages-confidentialite.js';
+import { appDansRecherche } from '/app/recherche.js';
+import { formatMesure } from '/app/mesures-widget.js';
 import { sectionApps } from './reglages-apps.js';
 import { controleSecurite, creerEtatCompte, ouvrirNouveauxCodes, sectionCoffre } from './reglages-securite.js';
 import { ligneSessionsActives, sectionSessions } from './reglages-sessions.js';
@@ -29,10 +32,10 @@ import { creerReglagesAffichage } from './reglages-affichage.js';
 // Fenêtre « Réglages » façon iPadOS : liste à gauche (titre, recherche, groupes, icônes colorées), détail à droite.
 // Sur petit écran (iPhone) : pile de navigation avec bouton retour. Elle pilote le même modèle que l'éditeur.
 
-const PARENTS = { motdepasse: 'securite', sessions: 'securite', informations: 'general', credits: 'general', mentions: 'general', pages: 'accueil' };
+const PARENTS = { motdepasse: 'securite', sessions: 'securite', confidentialite: 'securite', informations: 'general', credits: 'general', mentions: 'general', pages: 'accueil' };
 const TITRES = { general: 'Général', accessibilite: 'Accessibilité', apparence: 'Apparence',
   accueil: 'Écran d’accueil et Dock', multitache: 'Multitâche et fenêtres', recherche: 'Recherche',
-  journal: 'Journal', notifications: 'Notifications', activite: 'Activité', securite: 'Compte et sécurité', apps: 'Apps',
+  confidentialite: 'Confidentialité', journal: 'Journal', notifications: 'Notifications', activite: 'Activité', securite: 'Compte et sécurité', apps: 'Apps',
   conteneurs: 'Conteneurs', appareils: 'Appareils et services', pages: 'Pages',
   langue: 'Langue et région', reinitialisation: 'Réinitialiser',
   verre: 'Verre', programmation: 'Options d’apparence automatique', informations: 'Informations', credits: 'Crédits', mentions: 'Mentions légales', animation: 'Animation',
@@ -53,7 +56,7 @@ let rubriqueReduite, notificationReduite;
 export function creerFenetre(ctx) {
   let ouverte = false, courante = 'accueil', recherche = '', detailOuvert = false;
   let notificationCourante = null, notificationParente = null;
-  const sectionPrivee = id => id === 'journal' || id === 'airvpn';
+  const sectionPrivee = id => id === 'journal' || id === 'airvpn' || id === 'confidentialite';
   const sectionsPriveesVisibles = () => ctx.privees() && Boolean(lireCsrf() && lireCsrf() !== 'essai');
   let infosSupervision = null, chargementSupervision = null, numeroChargementSupervision = 0;
   let informations, informationsLegales, commandes, fondFerme = false;
@@ -93,7 +96,7 @@ export function creerFenetre(ctx) {
     ['coffre', 'cadenas', 'orange', 6], ['echeances', 'activite', 'indigo', 6], ['airvpn', 'wifi', 'bleu', 6],
   ].map(([id, pict, couleur, groupe]) => ({ id, titre: TITRES[id], pict, couleur, groupe }));
   let appCourante = null;                       // sous-page « Apps » : null (liste), l'identifiant d'une app ou « module:<id> » (fiche du catalogue)
-  let retourCatalogue = null;
+  let retourCatalogue = null, retourConfidentialite = null;
   let retourFiche = null;                       // fiche du catalogue d'où l'on a ouvert les raccourcis d'une app
 
   // ---------- briques de l'interface ----------
@@ -246,6 +249,15 @@ export function creerFenetre(ctx) {
 
   const modifier = () => { ctx.marquer(); (ctx.redessinerDiffere || ctx.redessiner)(); majListe(); };   // curseurs : on redessine après une courte pause, pas à chaque cran
   const { groupesPortail, groupeLangue, groupeReinitialiser } = creerReglagesGeneraux({ ctx, ligne, champLigne, lireInformations, afficher, modifier });
+  const choixRechercheApp = (id) => groupe('Recherche', [champLigne('Afficher dans la recherche ⌘K',
+    interrupteur(appDansRecherche(ctx.modele(), id), (afficherApp) => {
+      const r = ctx.modele().reglages.recherche ??= {};
+      const ids = new Set(r.appsMasquees ?? []);
+      if (afficherApp) ids.delete(id);
+      else ids.add(id);
+      r.appsMasquees = [...ids];
+      modifier();
+    }))]);
   const bascule = (titre, objet, cle, { defaut = false } = {}) => {
     const controle = interrupteur(objet[cle] ?? defaut, (v) => { objet[cle] = v; modifier(); });
     return champLigne(titre, controle);
@@ -427,6 +439,34 @@ export function creerFenetre(ctx) {
         },
       });
     },
+    confidentialite() {
+      const zone = el('div');
+      const dessiner = () => {
+        if (catalogue.etat() !== 'ok') {
+          const invalide = ['erreur', 'session'].includes(catalogue.etat());
+          zone.replaceChildren(invalide ? groupe(null, [ligne({ titre: 'Accès indisponibles', sousTitre: 'Réessayer', onclick: charger })])
+            : el('p', { role: 'status', classe: 'ios-pied', texte: 'Chargement des apps…' }));
+          return;
+        }
+        zone.replaceChildren(...groupesConfidentialite(catalogue.apps()).map(([titre, apps]) =>
+          groupe(apps.length ? `${titre} · ${apps.length} app${apps.length > 1 ? 's' : ''}` : titre, apps.length ? apps.map(app => ligne({ titre: app.nom, icone: catalogue.icone(app), chevron: true, destination: `acces-${titre}-${app.id}`,
+            onclick: () => {
+              retourConfidentialite = `acces-${titre}-${app.id}`;
+              courante = 'apps'; appCourante = PREFIXE_FICHE + app.id;
+              afficherSousPage();
+            } }))
+            : [el('p', { classe: 'ios-pied', texte: 'Aucune app' })])));
+      };
+      async function charger() {
+        const attente = catalogue.charger();
+        dessiner();
+        await attente;
+        if (zone.isConnected) dessiner();
+      }
+      if (catalogue.etat() === 'attente') void charger();
+      else dessiner();
+      return [zone];
+    },
     apps() {
       const m = ctx.modele();
       if (appCourante?.startsWith(PREFIXE_FICHE)) {
@@ -434,6 +474,17 @@ export function creerFenetre(ctx) {
         if (!catalogue.trouver(id) && catalogue.etat() === 'attente') void catalogue.charger().then(() => { if (appCourante === PREFIXE_FICHE + id) afficher(); });
         const fiche = catalogue.fiche(id, { racine, placee: Object.hasOwn(m.apps, id) });
         // Sans app à part, l’adresse et le jumelage de l’Apple TV se règlent sur sa fiche.
+        if (catalogue.trouver(id)?.installee) {
+          fiche.splice(1, 0, choixRechercheApp(id));
+          const stockage = el('div', { hidden: true });
+          fiche.push(stockage);
+          void api('prive/catalogue-apps/' + encodeURIComponent(id) + '/taille-donnees').then(r => {
+            const octets = r.donnees?.octets;
+            if (r.ok && stockage.isConnected && Number.isSafeInteger(octets) && octets >= 0) {
+              stockage.replaceWith(groupe('Stockage', [ligne({ titre: 'Données sur le portail', valeur: formatMesure(octets, 'o') })]));
+            }
+          }).catch(() => { /* Taille facultative. */ });
+        }
         return id === 'appletv' && moduleDisponible(id) && sectionsPriveesVisibles() ? [...fiche, accesDuService(id)] : fiche;
       }
       if (appCourante && Object.hasOwn(m.apps, appCourante)) {
@@ -474,7 +525,7 @@ export function creerFenetre(ctx) {
         const entete = el('section', { classe: 'ios-hero ios-hero-conteneur', 'aria-label': 'App' },
           a.icone ? imageIconeApp(a.icone, { classe: 'ios-pict photo' }, { id }) : pictogramme('grille', 'gris'),
           el('h3', { texte: a.label }), el('p', { texte: etat.libelle }));
-        return [entete, groupe('Sur l’écran d’accueil', [notification,
+        return [entete, choixRechercheApp(a.systeme ?? id), groupe('Sur l’écran d’accueil', [notification,
           placement('Sur la page actuelle', 'page', 'grille', 'bleu', etat.page, ctx.placerApp),
           placement('Dans le Dock', 'dock', 'dock', 'violet', etat.dock, ctx.placerAppDock),
         ]), ...(surEcran ? [groupe(null, [ligne({ titre: 'Retirer de l’écran', rouge: true, onclick: () =>
@@ -513,6 +564,7 @@ export function creerFenetre(ctx) {
         return ligneDuree;
       }
       return [...blocsCompte(),
+        ...(sectionsPriveesVisibles() ? [groupe(null, [lienPage(TITRES.confidentialite, 'confidentialite', null, 'cadenas', 'bleu')])] : []),
         groupe('Session', [ligneSessionsActives({ ligne, aller }), dureeSession(), el('button', { type: 'button', classe: 'ios-ligne compte-deconnexion rouge',
           texte: 'Se déconnecter', onclick: (e) => deconnecter(e.currentTarget) })], 'Au-delà de 7 jours, le portail redemande le mot de passe.'),
       ];
@@ -582,7 +634,7 @@ export function creerFenetre(ctx) {
   function carteAdministrateur() {
     const pagesPrivees = interrupteur(ctx.privees(), (v) => {
       ctx.setPrivees(v);
-      if (sectionPrivee(courante) || Object.hasOwn(recherches, courante)) afficher(); else majListe();
+      if (courante === 'securite' || sectionPrivee(courante) || Object.hasOwn(recherches, courante)) afficher(); else majListe();
       racine.querySelector('.compte-bloc [role="switch"]')?.focus();
     });
     // Pastille rouge chiffrée sur l’avatar, comme sur l’icône d’une app : la barre garde sa hauteur et la carte reste lisible.
@@ -634,6 +686,7 @@ export function creerFenetre(ctx) {
     if (Object.hasOwn(recherches, id)) cacheServices.diagnostic = cacheServices.etatsDocker = cacheServices.resumeDocker = null;
     revenirAppDepuisNotification = null;
     focusNotificationsApp = false;
+    retourConfidentialite = null;
     courante = id; notificationCourante = notificationParente = null; appCourante = retourFiche = basculeApp = null; conteneurOuvert = null; detailOuvert = true; animerDetail = true; afficher();
     racine.querySelector('.ios-titre-barre, .informations-titre-barre')?.focus({ preventScroll: true });
   }
@@ -662,6 +715,12 @@ export function creerFenetre(ctx) {
     }
     if (courante === 'apps' && appCourante) {
       const id = appCourante, versFiche = retourFiche === id;
+      if (!versFiche && retourConfidentialite) {
+        const destination = retourConfidentialite;
+        aller('confidentialite');
+        racine.querySelector(`[data-destination="${CSS.escape(destination)}"]`)?.focus({ preventScroll: true });
+        return;
+      }
       // Depuis les raccourcis d'une app du catalogue, Retour revient à sa fiche.
       appCourante = versFiche ? PREFIXE_FICHE + id : null; retourFiche = null; afficherSousPage();
       const destination = versFiche ? 'placement' : retourCatalogue ?? 'app-' + id.replace(PREFIXE_FICHE, '');
@@ -733,6 +792,7 @@ export function creerFenetre(ctx) {
     const sous = Boolean(PARENTS[courante] || courante === 'notifications' && notificationCourante || courante === 'apps' && appCourante || Object.hasOwn(recherches, courante) && conteneurOuvert || courante === 'activite' && activite.appareil);
     const parent = notificationParente ? titreNotification(notificationParente, infosSupervision)
       : revenirAppDepuisNotification ? ctx.modele().apps[revenirAppDepuisNotification]?.label || 'Apps'
+      : courante === 'apps' && appCourante && !retourFiche && retourConfidentialite ? TITRES.confidentialite
       : TITRES[parentCourant()] || (sous ? TITRES[courante] : 'Réglages');
     const champDetail = contenu.querySelector(':scope > .ios-recherche-detail');
     if (champDetail) contenu.prepend(champDetail);
@@ -813,7 +873,7 @@ export function creerFenetre(ctx) {
       courante = section;
       // Les sous-pages dynamiques restent accessibles par la navigation interne ou la reprise d’une fenêtre réduite.
       notificationCourante = sourceReduite ?? (section === 'notifications' && titreNotification(sousPage, null) ? sousPage : null);
-      appCourante = null;
+      appCourante = retourConfidentialite = null;
       conteneurOuvert = null;
       if (section === 'conteneurs' && sousPage) {
         const m = ctx.modele(), config = Object.hasOwn(m.widgets, sousPage) ? m.widgets[sousPage].config : null;

@@ -1,5 +1,8 @@
 import { el, formaterHeure, fuseauReglages, iconeMono, localeReglages, partiesHeure, planifier, svg, villeDuFuseau, VILLES_DEFAUT } from '/app/socle.js';
 
+import { cadran } from '../horloge-cadran.js';
+import { anglesAiguilles, estNuit } from '../horloge-modele.js';
+
 let compteur = 0;
 
 // ---------- Horloge : analogique façon iOS (par défaut) ou numérique ----------
@@ -15,23 +18,29 @@ export function monter(noeud, w, it) {
 }
 function horlogeVilles(noeud, w, it) {
   const mondiale = w.config.variante === 'mondiale';
-  const fuseaux = mondiale ? w.config.fuseaux ?? VILLES_DEFAUT : [w.config.fuseau || fuseauReglages()];
+  const fuseaux = mondiale ? (w.config.fuseaux ?? VILLES_DEFAUT).slice(0, 4) : [w.config.fuseau || fuseauReglages()];
   const liste = el('ul', { classe: 'horloge-villes-liste' });
   const titre = mondiale ? 'Horloge mondiale' : villeDuFuseau(fuseaux[0]);
   noeud.classList.add('horloge-villes');
   noeud.append(el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: titre }))), liste);
   noeud.dataset.variante = w.config.variante;
-  noeud.dataset.format = it.h >= 4 ? 'grand' : 'compact';
+  const grand = mondiale && it.h >= 4;
+  noeud.dataset.format = grand ? 'grand' : 'compact';
   const villes = fuseaux.map((fuseau) => {
     const ville = villeDuFuseau(fuseau);
     const heure = el('time');
     const date = el('small');
-    liste.append(el('li', {}, mondiale ? el('span', { texte: ville, title: ville }) : null, heure, date));
+    const analogique = grand ? cadran({ secondes: false }) : null;
+    liste.append(el('li', {}, analogique?.noeud, mondiale ? el('span', { texte: ville, title: ville }) : null, heure, date));
     const fd = new Intl.DateTimeFormat(localeReglages(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: fuseau });
     return (maintenant) => {
       heure.textContent = formaterHeure(maintenant, { fuseau });   // 24 h ou 12 h selon Langue et région
       heure.dateTime = maintenant.toISOString();
       date.textContent = fd.format(maintenant);
+      if (analogique) {
+        analogique.regler(anglesAiguilles(maintenant, fuseau));
+        analogique.noeud.classList.toggle('nuit', estNuit(maintenant, fuseau));
+      }
     };
   });
   function tick() {

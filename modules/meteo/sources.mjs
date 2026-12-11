@@ -9,19 +9,19 @@ const MAX_OCTETS = 96 * 1024;
 // plutôt qu'une météo ancienne présentée comme actuelle (même règle que les instantanés : jamais de données périmées).
 const AGE_MAX_MS = 60 * 60 * 1000;
 
+// La position vient de la disposition validée (nombres bornés), jamais de la requête.
+function positionMeteo(lireDisposition) {
+  const d = lireDisposition();
+  if (Object.hasOwn(d, 'positionMeteo')) return d.positionMeteo;
+  const w = Object.values(d.widgets).find((x) => x.type === 'meteo');
+  return w ? w.config : null;
+}
+
 export function creerMeteo({ lireDisposition, appeler, journal = console.log, horloge = Date.now }) {
   // `releve` = date du dernier succès : elle seule dit si la valeur gardée est encore assez récente.
   let cache = { cle: '', expire: 0, valeur: null, releve: 0 };
   let enCours = null;
   let prochainJournal = -Infinity;
-
-  // La position vient de la disposition validée (nombres bornés), jamais de la requête.
-  function position() {
-    const d = lireDisposition();
-    if (Object.hasOwn(d, 'positionMeteo')) return d.positionMeteo;
-    const w = Object.values(d.widgets).find((x) => x.type === 'meteo');
-    return w ? w.config : null;
-  }
 
   async function chercher(p) {
     const url = `${BASE}?latitude=${p.lat}&longitude=${p.lon}&${PARAMETRES_PREVISIONS}`;
@@ -50,7 +50,7 @@ export function creerMeteo({ lireDisposition, appeler, journal = console.log, ho
 
   return {
     async lire() {
-      const p = position();
+      const p = positionMeteo(lireDisposition);
       if (!p) return null;
       const cle = `${p.lat},${p.lon}`;
       const t = horloge();
@@ -319,12 +319,17 @@ export function creerVigilance({ cle, jeton, departement, zone, nuts, appeler, h
 }
 
 // Une instance par application : la route et les notifications partagent la collecte de vigilance.
-export function creerSources({ lireDisposition, appeler, journal, vigilance }) {
+export function creerSources({ lireDisposition, appeler, journal, vigilance, lireAir }) {
   const previsions = creerMeteo({ lireDisposition, appeler, journal });
   const lireVigilance = vigilance && creerVigilance({ ...vigilance, appeler, journal });
   return {
     lireVigilance,
-    async lire() {
+    async lire(choix) {
+      if (choix === 'air') {
+        const position = positionMeteo(lireDisposition);
+        if (!position) return null;
+        return { ville: position.ville, indice: await lireAir(position) };
+      }
       const [meteo, alertes] = await Promise.all([previsions.lire(), lireVigilance?.()]);
       if (!meteo && !alertes?.length) return null;
       return lireVigilance ? { ...(meteo ?? { ville: 'Paris', temperature: null }), vigilance: alertes,
@@ -334,6 +339,7 @@ export function creerSources({ lireDisposition, appeler, journal, vigilance }) {
 }
 
 export async function lirePublique({ chemin, ouvrir }) {
+  if (chemin === '/air') return ouvrir?.('air');
   if (chemin !== '/') return null;
   const mesures = await ouvrir?.();
   if (!mesures) throw Object.assign(new Error('Prévisions indisponibles.'), { statut: 503 });
