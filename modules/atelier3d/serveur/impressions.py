@@ -4,6 +4,7 @@ import re
 from collections import Counter
 from datetime import datetime, timezone
 
+from etat_impression import identifiant_tache
 from releves import borne, chiffre
 
 TAILLE_PAGE = 20
@@ -34,12 +35,6 @@ def compteurs(base):
         "impressions_minutes": minutes,
         "filament_kg": nombre(poids, 1_000_000),
     }
-
-
-def identifiant_tache(valeur):
-    if isinstance(valeur, str) and re.fullmatch(r"[1-9][0-9]{0,15}", valeur):
-        valeur = int(valeur)
-    return valeur if type(valeur) is int and 0 < valeur < 2**53 else None
 
 
 def tache_historique(ligne):

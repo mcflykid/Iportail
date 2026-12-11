@@ -16,13 +16,15 @@ from impressions import (
 )
 from messages_compte import texte as texte_cloud
 from parc import ParcMachines
-from pilotage import identifiant, lire_details, lire_fiche_cloud, transmettre_message
+from pilotage import identifiant, lire_details, lire_fiche_cloud, lire_stockage, transmettre_message
 from releves import chiffre, objet
 from tendances import lire_jours
 
 
 ATTENTE_RELEVE_NOTIFICATIONS = 3
 PAGES_HISTORIQUE_DATE_MAX = 20
+ERREURS_CLOUD_APERCU = (AnycubicAuthError, AnycubicHTTPUnauthorized, AnycubicRateLimited,
+                       aiohttp.ClientError, OSError, TimeoutError, ValueError)
 
 
 class SuiviHistorique:
@@ -32,7 +34,7 @@ class SuiviHistorique:
             return None
         imprimante = self.cible[0] if self.cible else None
         champs = json.dumps([self.generation_session, self.selection, imprimante, self.client.revision, releves.tache,
-                            releves.tache_apercu, releves.apercu_impression, releves.source_apercu,
+                            releves.tache_apercu, releves.gcode_apercu, releves.apercu_impression, releves.source_apercu,
                             releves.chemin_apercu]).encode()
         return hashlib.blake2s(champs, key=self.cle_apercu, digest_size=16).hexdigest()
 
@@ -41,6 +43,31 @@ class SuiviHistorique:
             return None
         fiche = self.fiche_historique_admise(reference)
         return fiche["image"] if fiche else None
+
+    async def chercher_apercu_cloud(self, imprimante, projet, tache, gcode, url, contexte_valide):
+        url_detail = None
+        if tache:
+            try:
+                async with asyncio.timeout(12):
+                    detail = objet(await self.lire_cloud_bornee(lire_fiche_cloud, tache, contexte_valide=contexte_valide))
+            except ERREURS_CLOUD_APERCU:
+                detail = {}
+            if not contexte_valide():
+                return None
+            if (any(identifiant_tache(detail.get(cle)) for cle in ("id", "task_id", "taskid"))
+                    and detail_correspond(detail, imprimante, tache, projet)):
+                url_detail = url_apercu(detail)
+                if url_detail and url_detail != url and (image := await telecharger_apercu(url_detail)):
+                    return image
+                gcode = gcode or identifiant_tache(detail.get("gcode_id"))
+        if gcode and contexte_valide():
+            async with asyncio.timeout(12):
+                fichier = objet(await self.lire_cloud_bornee(lire_stockage, API_ENDPOINT.project_gcode_info_fdm,
+                                                             query={"id": str(gcode)}, contexte_valide=contexte_valide))
+            if contexte_valide() and identifiant_tache(fichier.get("gcode_id")) == gcode:
+                if (url_fichier := url_apercu(fichier)) and url_fichier not in (url, url_detail):
+                    return await telecharger_apercu(url_fichier)
+        return None
 
     async def lire_apercu_actif(self, reference, interroger_machine):
         url = self.releves.apercu_impression
@@ -52,25 +79,18 @@ class SuiviHistorique:
                     return None
                 client, imprimante, projet = self.client, self.cible[0], self.releves.tache
                 tache = identifiant_tache(self.releves.tache_apercu or projet)
+                gcode = self.releves.gcode_apercu
                 source, chemin = self.releves.source_apercu, self.releves.chemin_apercu
 
             def contexte_valide():
                 return client is self.client and reference == self.reference_apercu()
 
-            if tache:
-                try:
-                    async with asyncio.timeout(12):
-                        detail = objet(await self.lire_cloud_bornee(lire_fiche_cloud, tache, contexte_valide=contexte_valide))
-                except (AnycubicAuthError, AnycubicHTTPUnauthorized, AnycubicRateLimited,
-                        aiohttp.ClientError, OSError, TimeoutError, ValueError):
-                    detail = {}
-                if not contexte_valide():
-                    return None
-                if (any(identifiant_tache(detail.get(cle)) for cle in ("id", "task_id", "taskid"))
-                        and detail_correspond(detail, imprimante, tache, projet)
-                        and (image_detail := url_apercu(detail)) and image_detail != url
-                        and (image := await telecharger_apercu(image_detail))):
+            try:
+                image = await self.chercher_apercu_cloud(imprimante, projet, tache, gcode, url, contexte_valide)
+                if image:
                     return "png", image
+            except ERREURS_CLOUD_APERCU:
+                pass
             if interroger_machine and source and chemin and contexte_valide() and (contexte := self.contexte_stockage_imprimante()):
                 rapport = await self.demander_stockage_imprimante(contexte, "apercu", source, chemin[:-1], chemin[-1])
                 return decoder_apercu(rapport)

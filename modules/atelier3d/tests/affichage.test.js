@@ -26,6 +26,17 @@ test('une impression sans nom est titrée avec sa date', () => {
   assert.deepEqual(titreImpression('cube.gcode', ' du 01/01 10:00'), ['cube.gcode', ' du 01/01 10:00']);
 });
 
+test('les relevés isolés restent visibles et la courbe ne comble pas les minutes manquantes', () => {
+  const debut = 1_800_000_000;
+  const buse = carteThermique([[debut, 190, 60, 200, 60], [debut + 60, 192, 60, 200, 60],
+    [debut + 180, null, 60, 200, 60], [debut + 240, 197, 60, 200, 60]]).tous('figure')[0];
+  const mesure = buse.tous('path').find(chemin => chemin.getAttribute('data-serie') === 'mesure');
+  assert.match(mesure.getAttribute('d'), /^M[\d,]+ L[\d,]+ M[\d,]+$/);
+  const point = buse.tous('circle').find(repere => repere.getAttribute('cx') === '388');
+  assert.ok(point);
+  assert.equal(point.getAttribute('r'), '3');
+});
+
 test('Échap garde le chemin de fermeture du dialogue du socle depuis chaque rubrique', () => {
   const lire = chemin => readFileSync(new URL(chemin, import.meta.url), 'utf8');
   assert.match(lire('../portail/fenetre-atelier.js'), /equiperFenetre\(dialogue, barre,/);

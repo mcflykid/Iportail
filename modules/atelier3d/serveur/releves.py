@@ -8,7 +8,7 @@ from ace_telemetry import ace2_pro_telemetry
 from alertes_thermiques import AlertesThermiques
 from apercu_impression import url_apercu
 from consignes import CANAL_ECLAIRAGE, limites_eclairage, limites_impression, limites_repos, limites_ventilation
-from etat_impression import PHASES_ACTIVES, TERMINAUX, EtatImpression
+from etat_impression import PHASES_ACTIVES, TERMINAUX, EtatImpression, identifiant_tache
 from fiches_filament import SKU, rapprochement
 from thermique import TemperaturesRecentes
 from ventilation import libelles_modes, reglages_projet
@@ -148,6 +148,7 @@ class Releves:
         self.chronologie_impression = []
         self.apercu_impression = None
         self.tache_apercu = None
+        self.gcode_apercu = None
         self.source_apercu = None
         self.chemin_apercu = None
         self.limites_chauffe = {"repos": {}, "impression": {}}
@@ -198,6 +199,7 @@ class Releves:
         self.chronologie_impression.clear()
         self.apercu_impression = None
         self.tache_apercu = None
+        self.gcode_apercu = None
         self.source_apercu = None
         self.chemin_apercu = None
         if self.machine.get("erreur_machine", {}).get("valeur", {}).get("tache"):
@@ -268,6 +270,8 @@ class Releves:
             self.apercu_impression = url_apercu(projet) or self.apercu_impression
             if (taskid := chiffre(projet.get("taskid"))) and taskid > 0:
                 self.tache_apercu = taskid
+            if "gcode_id" in projet:
+                self.gcode_apercu = identifiant_tache(projet["gcode_id"])
             if isinstance(source := projet.get("source"), str):
                 source = {"local": "interne", "udisk": "usb", "usb": "usb"}.get(source)
                 if source != self.source_apercu:

@@ -6,7 +6,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from apercu_impression import HOTE_APERCU, lire_png, url_apercu
+from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from lecteur import Suivi
+from pilotage import lire_fiche_cloud, lire_stockage
 from releves import Releves
 
 
@@ -20,6 +22,69 @@ class ImpressionActive(unittest.IsolatedAsyncioTestCase):
             "project": {"id": 7, "print_status": 1, "gcode_name": "essais/cube.gcode", "source": "udisk"},
         })
         return suivi
+
+    async def test_apercu_depuis_le_gcode_du_projet_meme_si_la_fiche_est_indisponible(self):
+        suivi = self.suivi_usb()
+        suivi.releves.cloud({"device_status": 1, "is_printing": 2}, {
+            "project": {"id": 8, "print_status": 1, "source": "cloud", "gcode_id": "17"},
+        })
+        ref = suivi.reference_apercu()
+        url = f"https://{HOTE_APERCU}/image/cube.png"
+
+        async def lire(requete, *args, contexte_valide, **kwargs):
+            self.assertTrue(contexte_valide())
+            if requete is lire_fiche_cloud:
+                raise ValueError("Fiche fictive indisponible")
+            self.assertIs(requete, lire_stockage)
+            self.assertEqual(args, (API_ENDPOINT.project_gcode_info_fdm,))
+            self.assertEqual(kwargs, {"query": {"id": "17"}})
+            return {"gcode_id": 17, "image_id": "image/cube.png"}
+
+        suivi.lire_cloud_bornee = AsyncMock(side_effect=lire)
+        suivi.demander_stockage_imprimante = AsyncMock()
+        with patch("suivi_historique.telecharger_apercu", new_callable=AsyncMock, return_value=b"image") as telecharger:
+            self.assertEqual(await suivi.lire_apercu(ref, interroger_machine=False), ("png", b"image"))
+            telecharger.assert_awaited_once_with(url)
+        suivi.demander_stockage_imprimante.assert_not_awaited()
+
+    async def test_apercu_depuis_le_gcode_dune_fiche_associee_seulement_si_le_fichier_correspond(self):
+        suivi = self.suivi_usb()
+        ref = suivi.reference_apercu()
+        fiche = {"task_id": 7, "printer_id": 3, "gcode_id": 17}
+        autre = {"gcode_id": 18, "image_id": "image/autre.png"}
+        fichier = {"gcode_id": 17, "image_id": "image/cube.png"}
+        with patch("suivi_historique.telecharger_apercu", new_callable=AsyncMock, return_value=b"image") as telecharger:
+            suivi.lire_cloud_bornee = AsyncMock(side_effect=[{**fiche, "printer_id": 4}])
+            self.assertIsNone(await suivi.lire_apercu(ref, interroger_machine=False))
+            suivi.lire_cloud_bornee.assert_awaited_once()
+            suivi.cache_apercu = None
+            suivi.lire_cloud_bornee = AsyncMock(side_effect=[fiche, autre])
+            self.assertIsNone(await suivi.lire_apercu(ref, interroger_machine=False))
+            self.assertEqual(suivi.lire_cloud_bornee.await_count, 2)
+            telecharger.assert_not_awaited()
+            suivi.cache_apercu = None
+            suivi.lire_cloud_bornee = AsyncMock(side_effect=[fiche, fichier])
+            self.assertEqual(await suivi.lire_apercu(ref, interroger_machine=False), ("png", b"image"))
+            telecharger.assert_awaited_once_with(f"https://{HOTE_APERCU}/image/cube.png")
+
+    async def test_un_gcode_modifie_invalide_la_reponse_en_cours(self):
+        suivi = self.suivi_usb()
+        machine = {"device_status": 1, "is_printing": 2}
+        suivi.releves.cloud(machine, {"project": {"id": 7, "print_status": 1, "gcode_id": 17}})
+        ref = suivi.reference_apercu()
+
+        async def lire(requete, *args, **kwargs):
+            if requete is lire_fiche_cloud:
+                return {"task_id": 7, "printer_id": 3}
+            suivi.releves.cloud(machine, {"project": {"id": 7, "print_status": 1, "gcode_id": 18}})
+            return {"gcode_id": 17, "image_id": "image/cube.png"}
+
+        suivi.lire_cloud_bornee = AsyncMock(side_effect=lire)
+        with patch("suivi_historique.telecharger_apercu", new_callable=AsyncMock) as telecharger:
+            self.assertIsNone(await suivi.lire_apercu(ref, interroger_machine=False))
+            telecharger.assert_not_awaited()
+        self.assertNotEqual(suivi.reference_apercu(), ref)
+        self.assertIsNone(suivi.cache_apercu)
 
     async def test_un_detail_cloud_lent_ne_bloque_pas_actualiser_et_une_autre_cible_invalide_image(self):
         suivi = self.suivi_usb()
