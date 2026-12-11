@@ -4,7 +4,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { changementsDepuis, etapesDuPlan, fichiersAClasser, planVerification, profilsModifies, zoneDuTest } from '../outils/selectionner-controles.mjs';
+import { creerAuth, totpCode } from '../server/auth.js';
+import { cheminsDonnees } from '../server/chemins-donnees.js';
 
 test('le plan cumule les profils métier et conserve la suite Node pour le socle', () => {
   assert.deepEqual(profilsModifies(['docs/notice.md']), ['socle']);
@@ -111,4 +114,56 @@ test('Playwright n’est importé du cache npx que depuis une entrée créée po
     await chmod(entree, 0o755);
     assert.equal(await entreeNpxPlaywright(entree, process.getuid() + 1), false, 'entrée d’un autre compte');
   } finally { await rm(entree, { recursive: true, force: true }); }
+});
+
+test('la vérification complète peut sauter explicitement les recettes navigateur', () => {
+  const plan = planVerification(['.github/workflows/qualification.yml']);
+  const etapes = etapesDuPlan(plan, { sansNavigateur: true });
+  assert.equal(etapes.find(e => e.nom === 'suite').env.IPORTAIL_SANS_NAVIGATEUR, '1');
+  assert.ok(!etapes.some(e => e.nom === 'recettes'));
+  assert.ok(etapesDuPlan(plan).some(e => e.nom === 'recettes'));
+});
+
+test('le saut local ne retire pas les recettes si le navigateur ou la vérification complète est exigé', (t) => {
+  const dossier = mkdtempSync(join(tmpdir(), 'iportail-index-'));
+  t.after(() => rmSync(dossier, { recursive: true, force: true }));
+  const cwd = new URL('../', import.meta.url);
+  const env = { ...process.env, GIT_INDEX_FILE: join(dossier, 'index') };
+  // Simule un changement du workflow, même sur une copie de travail propre en CI.
+  execFileSync('git', ['read-tree', 'HEAD'], { cwd, env });
+  execFileSync('git', ['update-index', '--force-remove', '.github/workflows/qualification.yml'], { cwd, env });
+  const plan = (exiger, options = []) => execFileSync('npm', ['run', 'verifier', '--', '--depuis=HEAD', '--plan', ...options], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...env, RECETTE_SANS_NAVIGATEUR: '1', IPORTAIL_EXIGER_NAVIGATEUR: exiger },
+  });
+  const local = plan('0');
+  assert.match(local, /^▸ suite · suite Node sans navigateur/m);
+  assert.doesNotMatch(local, /^▸ recettes ·/m);
+  for (const [exiger, options] of [['1', ['--tout']], ['1', []], ['0', ['--tout']]]) {
+    const sortie = plan(exiger, options);
+    assert.match(sortie, /^▸ recettes ·/m);
+    assert.match(sortie, /^▸ suite · suite Node complète, navigateur exigé/m);
+  }
+});
+
+test('le code de confirmation généré par la qualification Docker survit au changement de pas TOTP', async (t) => {
+  const dossierDonnees = mkdtempSync(join(tmpdir(), 'iportail-totp-'));
+  t.after(() => rmSync(dossierDonnees, { recursive: true, force: true }));
+  const fichiers = cheminsDonnees(dossierDonnees);
+  const totp = { secret: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', actif: false, dernierPas: -1, secours: [] };
+  writeFileSync(fichiers.auth, JSON.stringify({
+    algo: 'scrypt', N: 32768, r: 8, p: 1, longueur: 64, sel: '0'.repeat(32), hash: '0'.repeat(128), totp,
+  }), { mode: 0o600 });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-15T12:00:29.950Z') });
+  const auth = creerAuth({ dossierDonnees, codeDansFichier: true, journal: () => {} });
+  const code = readFileSync(fichiers.codeInstallation, 'utf8').trim();
+  // Exécute le calcul du client sans démarrer le moteur Docker réservé à GitHub Actions.
+  const script = readFileSync(new URL('../outils/qualifier-docker.mjs', import.meta.url), 'utf8');
+  const calcul = /^\s*const codeTotp = (.+);$/m.exec(script)?.[1];
+  assert.ok(calcul, 'calcul de la confirmation dans le script Docker');
+  const codeTotp = runInNewContext(calcul, { totpCode, totp, Date });
+  t.mock.timers.tick(100);
+  const confirmation = await auth.confirmerInstallation(code, codeTotp);
+  assert.equal(confirmation.ok, true, confirmation.erreur);
 });
