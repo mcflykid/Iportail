@@ -21,9 +21,10 @@ export async function trouverChromium() {
   return null;
 }
 
-export async function ouvrirChromium(executable, profil, origine) {
+export async function ouvrirChromium(executable, profil, origine, argumentsSupplementaires = []) {
   const navigateur = spawn(executable, ['--headless', '--disable-background-networking', '--disable-extensions', '--no-first-run',
-    '--remote-debugging-port=0', '--user-data-dir=' + profil, ...(policeRecetteActive() ? ARGUMENTS_POLICE_CHROMIUM : []), 'about:blank'], { stdio: 'ignore', detached: process.platform !== 'win32' });
+    '--remote-debugging-port=0', '--user-data-dir=' + profil, ...(policeRecetteActive() ? ARGUMENTS_POLICE_CHROMIUM : []),
+    ...argumentsSupplementaires, 'about:blank'], { stdio: 'ignore', detached: process.platform !== 'win32' });
   let socket, erreurDepart;
   navigateur.once('error', (e) => { erreurDepart = e; });
   // Chromium lance des processus enfants (GPU, utilitaires) qui continuent d’écrire dans le profil après la sortie du

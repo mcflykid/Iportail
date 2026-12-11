@@ -71,7 +71,10 @@ try {
   await new Promise((resolve, reject) => { serveur.once('error', reject); serveur.listen(0, '127.0.0.1', resolve); });
   const origine = 'http://127.0.0.1:' + serveur.address().port;
   profil = await mkdtemp(fileURLToPath(new URL('./.recette-90-', import.meta.url)));
-  chrome = await ouvrirChromium(CHROMIUM, profil, origine);
+  // Le lancement direct n’ajoute pas la souris de Playwright. Sans pointeur détecté sous Linux, le CSS tactile s’applique.
+  chrome = await ouvrirChromium(CHROMIUM, profil, origine, [
+    '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
+  ]);
   const { appeler, evaluer } = chrome;
   await appeler('Page.navigate', { url: origine + '/' });
   async function attendre(condition) {
@@ -128,10 +131,12 @@ try {
   await evaluer('document.querySelector("[data-commande=agrandir]").click()');
   assert.equal(await evaluer('document.querySelector("dialog[open]").offsetWidth'), 1080);
   assert.equal(await evaluer('document.querySelector(".commandes-fenetre").hidden'), true);
+  assert.equal(await evaluer('matchMedia("(hover: hover) and (pointer: fine)").matches'), true, 'souris de bureau');
+  const opaciteCapsule = 'getComputedStyle(document.querySelector(".capsule-fenetre")).opacity';
   await appeler('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 35, y: 80 });
-  assert.equal(await evaluer('getComputedStyle(document.querySelector(".capsule-fenetre")).opacity'), '0');
+  await attendre(`${opaciteCapsule} === '0'`);
   await appeler('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 35, y: 4 });
-  assert.equal(await evaluer('getComputedStyle(document.querySelector(".capsule-fenetre")).opacity'), '1');
+  await attendre(`${opaciteCapsule} === '1'`);
   assert.equal(await evaluer('recette.choisir("plein-ecran")'), true);
 
   await evaluer('recette.editer()');

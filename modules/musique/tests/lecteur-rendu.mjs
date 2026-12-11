@@ -109,7 +109,9 @@ async function widget({ navigateur, ecran, theme, origine, etiquette }) {
     // « Lecture aléatoire » : la musique démarre sans ouvrir l’app, les trois tailles montrent le titre en cours.
     const hasard = grand.getByRole('button', { name: 'Lecture aléatoire' });
     if (ecran.toucher) await activer(hasard); else await hasard.press('Enter');
-    await expect.poll(() => audio.evaluate((a) => !a.paused && a.currentTime > 0.3), { timeout: 15_000 }).toBe(true);
+    await expect.poll(() => audio.evaluate((a) => !a.paused && a.currentTime > 0.3), {
+      timeout: 15_000, message: `${etiquette} : le flux public du widget doit avancer`,
+    }).toBe(true);
     await expect(fenetre).toHaveCount(0);
     for (const c of [grand, moyen, petit]) await expect(c.locator('.mus-w-lecture')).toBeVisible();
     const enCours = await grand.locator('.mus-w-titre').textContent();
@@ -171,6 +173,13 @@ const fichierDefaut = join(dossier, 'disposition-recette.json');
 await writeFile(fichierDefaut, JSON.stringify(disposition));
 const application = creerApplication({ dossierDonnees: dossier, env, modulesActifs: ['musique'], fichierDefaut,
   journal(texte) { code ??= /15 minutes\) : (\S+)/.exec(texte)?.[1]; } });
+// WebKit/GStreamer sous Linux omet Range au démarrage et identifie ses requêtes audio par Icy-MetaData.
+// Le banc fournit cette première plage au vrai relais public, qui continue de refuser les GET sans plage en production.
+if (process.platform === 'linux') application.admin.prependListener('request', (req) => {
+  if (req.method === 'GET' && req.headers['icy-metadata'] === '1' && /^\/api\/musique\/titres\/[A-Za-z0-9_-]{22}\/flux$/.test(req.url)) {
+    req.headers.range ??= 'bytes=0-';
+  }
+});
 const resultats = [];
 try {
   assert.ok((await application.auth.installer(code, randomBytes(24).toString('hex'), 'recette')).ok);
@@ -400,13 +409,8 @@ try {
               await expect(vue.locator('.mus-titres button')).toHaveCount(3);
               await activer(vue.locator('.mus-titres button').first());
               const audioVisiteur = pageVisiteur.locator('audio.mus-audio');
-              // WebKit sous Linux (GStreamer) ouvre le flux sans plage d’octets ; le flux public l’exige et répond 416.
-              // Safari (iPhone, iPad, Mac), Chrome et Firefox envoient toujours une plage. Écart suivi dans une issue.
-              const lectureVisiteur = !(moteur === webkit && process.platform === 'linux');
-              if (lectureVisiteur) {
-                await expect.poll(() => audioVisiteur.evaluate((a) => !a.paused && a.currentTime > 0.4), { timeout: 15_000 }).toBe(true);
-                sonore ||= await audioVisiteur.evaluate((a) => !a.muted || a.volume > 0);
-              }
+              await expect.poll(() => audioVisiteur.evaluate((a) => !a.paused && a.currentTime > 0.4), { timeout: 15_000 }).toBe(true);
+              sonore ||= await audioVisiteur.evaluate((a) => !a.muted || a.volume > 0);
               assert.match(await audioVisiteur.evaluate((a) => a.currentSrc), /\/api\/musique\/titres\/[A-Za-z0-9_-]{22}\/flux$/);
               await expect(vue.locator('.mus-lecteur-titre')).toHaveText('Premier signal');
               await photoDe(pageVisiteur, 'visiteur-1-lecture');
@@ -419,7 +423,7 @@ try {
               // App fermée : la musique continue, et un événement de session du portail ne coupe pas l’écoute du visiteur.
               const avantVisiteur = await audioVisiteur.evaluate((a) => a.currentTime);
               await pageVisiteur.evaluate(() => { dispatchEvent(new Event('session-expiree')); dispatchEvent(new Event('fermer-editeur-verrou')); });
-              if (lectureVisiteur) await expect.poll(() => audioVisiteur.evaluate((a) => !a.paused && a.currentTime), { timeout: 10_000 }).toBeGreaterThan(avantVisiteur + 0.3);
+              await expect.poll(() => audioVisiteur.evaluate((a) => !a.paused && a.currentTime), { timeout: 10_000 }).toBeGreaterThan(avantVisiteur + 0.3);
               assert.ok(!(await pageVisiteur.content()).includes(JETON), `${etiquette} : jeton dans la page du visiteur`);
             } finally { await visiteur.close(); }
 
