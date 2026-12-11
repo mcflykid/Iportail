@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { creerApplication } from './serveur-fixture.mjs';
+import { viaMemoire } from './maison-http-memoire.mjs';
 import { empreinteDossierSync, versionAuMoins } from '../server/prive/catalogue-apps.js';
 import { construireCatalogue } from '../outils/empreintes-distribution.mjs';
 import { creerCoffre } from '../server/prive/coffre.js';
@@ -67,6 +68,58 @@ test('le catalogue exige une vraie session et le jeton anti-CSRF', async () => {
     assert.equal((await fetch(t.base + '/admin/api/prive/catalogue-apps', { method: 'DELETE', headers: { ...entetes(s), origin: t.base } })).status, 405);
     assert.equal((await trouver(t, s, 'demo-notes')).statut, 'disponible', 'rien n’a été installé par les refus');
   } finally { t.fin(); }
+});
+
+test('une écriture anonyme du catalogue sans origine reçoit 401', async (t) => {
+  const dossier = mkdtempSync(join(tmpdir(), 'portail-catalogue-'));
+  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: {}, journal() {} });
+  t.after(async () => {
+    await app.fermer();
+    rmSync(dossier, { recursive: true, force: true });
+  });
+  const catalogue = '/admin/api/prive/catalogue-apps';
+  for (const chemin of [catalogue, `${catalogue}/inconnue/installer`]) {
+    for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {
+      const { statut } = await viaMemoire(app.admin, chemin, { method });
+      assert.equal(statut, 401, `${method} ${chemin}`);
+    }
+  }
+});
+
+test('les écritures du catalogue exigent l’origine exacte même avec une session et un jeton valides', async (t) => {
+  const dossier = mkdtempSync(join(tmpdir(), 'portail-catalogue-'));
+  const distribution = preparerDistribution();
+  const app = creerApplication({ dossierDonnees: dossier, racineDistribution: distribution, role: 'prive', env: {}, journal() {} });
+  t.after(async () => {
+    await app.fermer();
+    rmSync(dossier, { recursive: true, force: true });
+    rmSync(distribution, { recursive: true, force: true });
+  });
+  const { jeton, csrf } = app.auth.creerSession();
+  const cookie = `${app.auth.nomCookie}=${jeton}`;
+  const host = '127.0.0.1:18081';
+  const origin = `http://${host}`;
+  const session = { cookie, 'x-csrf': csrf };
+  const catalogue = '/admin/api/prive/catalogue-apps';
+  const envoyer = (action, headers) => viaMemoire(app.admin, `${catalogue}/demo-notes/${action}`, {
+    method: 'POST', headers: { host, 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(action === 'supprimer-donnees' ? { confirmer: true } : {}),
+  });
+  const lireEtat = () => creerCoffre({ dossier, env: {} }).lire(CLE_CATALOGUE);
+  const avant = lireEtat();
+  for (const action of ['installer', 'activer', 'desactiver', 'desinstaller', 'supprimer-donnees']) {
+    assert.equal((await envoyer(action, session)).statut, 403, `${action} sans origine`);
+  }
+  assert.equal((await envoyer('installer', { ...session, origin: `https://${host}` })).statut, 403, 'autre schéma à hôte identique');
+  assert.equal((await envoyer('installer', { ...session, origin: 'http://autre.example' })).statut, 403, 'autre hôte');
+  assert.equal((await envoyer('installer', { origin })).statut, 401, 'sans session');
+  assert.equal((await envoyer('installer', { cookie, origin })).statut, 403, 'sans jeton');
+  assert.equal((await envoyer('installer', { cookie, origin, 'x-csrf': 'jeton-invalide' })).statut, 403, 'jeton invalide');
+  const liste = await viaMemoire(app.admin, catalogue, { headers: { host, cookie } });
+  assert.equal(liste.statut, 200, 'la lecture accepte une session sans origine');
+  assert.equal(JSON.parse(liste.corps).apps.find(app => app.id === 'demo-notes').statut, 'disponible');
+  assert.equal(lireEtat(), avant, 'aucun refus ne modifie les choix enregistrés');
+  assert.equal((await envoyer('installer', { ...session, origin })).statut, 200, 'origine exacte');
 });
 
 test('la liste distingue intégrées, disponibles et indisponibles avec leur motif', async () => {
