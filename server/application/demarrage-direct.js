@@ -175,9 +175,10 @@ export async function demarrerDirectement(env, diagnostic, creerApplication) {
     });
     serveur?.listen(port, hote, () => diagnostic.evenement(evenement));
   };
+  ecouterArret(arret);
+  if (arretEnCours) return;
   diagnostic.phase('ecoute');
   diagnostic.evenement('ecoute_attendue');
   ecouter(app.publique, portPublic, hotePublic, 'public_disponible');
   ecouter(app.admin, portAdmin, hoteAdmin, 'admin_disponible');
-  ecouterArret(arret);
 }
