@@ -30,8 +30,7 @@
   padding: calc(14px / var(--zoom-page, 1)) var(--marge-accueil-droite) var(--retrait-grille) var(--marge-accueil-gauche);
   grid-template-columns: repeat(var(--cols), minmax(var(--piste-min), 1fr));
   grid-template-rows: repeat(var(--lignes), minmax(var(--piste-min), 1fr));
-  column-gap: var(--ecart-colonnes);
-  row-gap: calc(24px / var(--zoom-page, 1));
+  gap: var(--ecart-colonnes);
   grid-auto-flow: row;
   min-width: 0;
   justify-content: start;
@@ -57,6 +56,25 @@ body.grandes-icones :is(#ecran .page-grille, .mini-contenu[data-grille-placee]) 
 /* Le libellé et la cible peuvent utiliser une partie de l’écart sans rejoindre la case voisine. */
 :is(.page-grille, .mini-contenu[data-grille-placee]) > .app > .etiquette {
   max-width: calc(100% + var(--ecart-colonnes) - 2px);
+}
+/* Le nom prend sa hauteur dans la case. La tuile carrée peut rétrécir si le nom revient à la ligne. */
+body:not(.sans-etiquettes, .grandes-icones) #ecran:not(.grille-compacte) .page-grille > .app:has(> .etiquette) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, max-content) auto;
+  justify-content: stretch;
+  align-content: center;
+  justify-items: center;
+}
+body:not(.sans-etiquettes, .grandes-icones) #ecran:not(.grille-compacte) .page-grille > .app:has(> .etiquette) > .tuile {
+  width: auto;
+  height: min(64px, calc(var(--piste-courte) * .8));
+  max-height: 100%;
+}
+#ecran:not(.grille-compacte) .page-grille > .app > .etiquette {
+  width: max-content;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 @media (pointer: coarse) {
   #pages .page-grille > .app::after {

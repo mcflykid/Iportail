@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { ouvrirChromium } from '../outils/banc/chromium.mjs';
+import { LIGNES_ACCUEIL } from '../web/public/accueil-modele.js';
 import { exigerNavigateur } from '../outils/navigateur.mjs';
 import { lireManifestesModules, widgetsDesModules } from '../server/prive/modules.js';
 // Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
@@ -20,6 +21,19 @@ const disposition = {
   dock: ['reglages'], // L’horloge n’a plus qu’un format : le redimensionnement se vérifie sur la météo (2 × 2 ou 4 × 2).
   widgets: { meteo: { type: 'meteo', label: 'Météo', config: { variante: 'actuelle', ville: 'Ville fictive', lat: 48, lon: 2 } } },
   pages: [{ id: 'publique', elements: [{ id: 'meteo', type: 'widget', col: 8, lig: 0, w: 2, h: 2 }] }],
+};
+const grille = {
+  ...disposition,
+  apps: Object.fromEntries(['Radio des étoiles', 'Carnet de voyage', 'Atlas des nuages'].map((label, i) =>
+    [`app-${i}`, { label, href: 'https://exemple.test/', icone: '/assets/icons/plex.svg', bibliothequePublique: true }])),
+  widgets: { ...disposition.widgets, ...Object.fromEntries(['a', 'b', 'c', 'd'].map(id => [id, disposition.widgets.meteo])) },
+  pages: [{ id: 'publique', elements: [
+    ...disposition.pages[0].elements,
+    ...[[0, 0, 2], [4, 0, 2], [0, 2, 2], [0, 4, 4]].map(([col, lig, h], i) =>
+      ({ id: 'abcd'[i], type: 'widget', col, lig, w: 4, h })),
+    ...[[8, 6], [8, 7], [9, 7]].map(([col, lig], i) =>
+      ({ id: `app-${i}`, type: 'app', col, lig, w: 1, h: 1 })),
+  ] }],
 };
 const script = `
   import { majPoints, rendre } from '/app/affichage.js';
@@ -40,7 +54,7 @@ const script = `
   };
   document.body.classList.add('pret', 'reduire-animations');
   window.recette = {
-    rendre: () => { appliquerZoomEcran(); rendre(disposition); majPoints(); },
+    rendre: (mesurer = false) => { appliquerZoomEcran(); rendre(mesurer ? ${JSON.stringify(grille)} : disposition); majPoints(); },
     mode: lireOuvertureApps,
     choisir: choisirOuvertureApps,
     ouvrir: () => ouvrirReglagesVisiteur({ lireReglages: () => disposition.reglages }),
@@ -89,27 +103,47 @@ try {
   for (const [width, height] of tailles) {
     await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     const resultat = await evaluer(`(() => {
-      recette.rendre();
-      const page = document.querySelector('.page[data-p]'), item = page.querySelector('.element');
-      const zone = page.getBoundingClientRect(), cadre = item.getBoundingClientRect();
+      recette.rendre(true);
+      const page = document.querySelector('.page[data-p]');
+      const zone = page.getBoundingClientRect();
+      const [a, b, c, d, cadre] = ['a', 'b', 'c', 'd', 'meteo'].map(id =>
+        page.querySelector('[data-id="' + id + '"]').getBoundingClientRect());
       const style = getComputedStyle(page);
       const zoom = Number(getComputedStyle(document.documentElement).zoom);
       const gauche = zone.left + parseFloat(style.paddingLeft) * zoom;
       const droite = zone.right - parseFloat(style.paddingRight) * zoom;
       const bas = zone.bottom - parseFloat(style.paddingBottom) * zoom;
+      const noms = [...page.querySelectorAll('.app > .etiquette')];
+      const [nomHaut, nomBas, nomVoisin] = noms.map(e => e.getBoundingClientRect());
       return {
         cols: style.gridTemplateColumns.split(' ').length, lignes: style.gridTemplateRows.split(' ').length,
         contenu: cadre.left >= gauche && cadre.right <= droite && cadre.top >= zone.top && cadre.bottom <= bas,
+        empilementContenu: d.bottom <= bas + 1,
+        defilementVertical: page.scrollHeight - page.clientHeight,
         ecartX: parseFloat(style.columnGap) * zoom, ecartY: parseFloat(style.rowGap) * zoom,
+        horizontal: b.left - a.right, verticaux: [c.top - a.bottom, d.top - c.bottom],
+        nomsEntiers: noms.every(nom => {
+          const cadre = nom.getBoundingClientRect(), caseApp = nom.parentElement.getBoundingClientRect();
+          return cadre.height > 0 && nom.scrollWidth <= nom.clientWidth + 1 && nom.scrollHeight <= nom.clientHeight + 1 &&
+            cadre.bottom <= caseApp.bottom + 1 && cadre.top >= nom.previousElementSibling.getBoundingClientRect().bottom - 1;
+        }),
+        nomsDistincts: nomHaut.bottom < nomBas.top && nomBas.right < nomVoisin.left,
         retraitGauche: gauche, retraitDroit: innerWidth - droite,
         retraitPoints: document.querySelector('#points').getBoundingClientRect().top - bas,
       };
     })()`);
-    assert.deepEqual([resultat.cols, resultat.lignes, resultat.contenu], [14, 7, true], width + '×' + height);
-    for (const [nom, attendu] of Object.entries({ ecartX: 13, ecartY: 24, retraitGauche: 26, retraitDroit: 26, retraitPoints: 8 })) {
+    assert.deepEqual([resultat.cols, resultat.lignes, resultat.contenu], [14, 8, true], width + '×' + height);
+    assert.ok(resultat.defilementVertical <= 1, `Défilement vertical à ${width} × ${height}`);
+    assert.ok(resultat.empilementContenu, `Empilement hors grille à ${width} × ${height}`);
+    for (const [nom, attendu] of Object.entries({ ecartX: 13, ecartY: 13, horizontal: 13, retraitGauche: 26, retraitDroit: 26, retraitPoints: 8 })) {
       assert.ok(Math.abs(resultat[nom] - attendu) <= 1, `${width} × ${height} : ${nom}, ${resultat[nom]} px`);
     }
+    for (const vertical of resultat.verticaux) {
+      assert.ok(Math.abs(vertical - resultat.horizontal) <= 1, `${width} × ${height} : écarts visibles ${resultat.horizontal} et ${vertical} px`);
+    }
+    assert.ok(resultat.nomsEntiers && resultat.nomsDistincts, `Noms coupés ou chevauchés à ${width} × ${height}`);
   }
+  await evaluer('recette.rendre()');
   assert.equal(await evaluer('recette.mode()'), 'plein-ecran');
   await evaluer('void recette.ouvrir()');
   assert.deepEqual(await evaluer(`(() => {
@@ -145,11 +179,11 @@ try {
     document.querySelector('[aria-label="Taille du widget"] button:nth-child(2)').click();
     [...document.querySelectorAll('#panneau button')].find(b => b.textContent === 'Appliquer').click()`);
   await attendre('!document.querySelector("#panneau[open]")');
-  await evaluer(`for (let i = 0; i < 7; i++) {
+  await evaluer(`for (let i = 0; i < ${LIGNES_ACCUEIL}; i++) {
     document.querySelector('.element[data-id=meteo]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, cancelable: true }));
   }
   [...document.querySelectorAll('#barre button')].find(b => b.textContent.trim() === 'Ajouter un widget').click()`);
-  assert.equal(await evaluer('document.querySelector(".element[data-id=meteo]").style.gridRowStart'), '6');
+  assert.equal(await evaluer('document.querySelector(".element[data-id=meteo]").style.gridRowStart'), String(LIGNES_ACCUEIL - 1));
   await evaluer(`document.querySelector('.galerie-ligne[aria-label^="Horloge"]').click();
     [...document.querySelectorAll('#panneau button')].find(b => b.textContent === 'Ajouter le widget').click();
     document.querySelector('#panneau button[aria-label=Fermer]').click()`);
@@ -159,7 +193,7 @@ try {
   const elements = await evaluer('window.enregistrement.pages[0].elements');
   assert.equal(elements.length, 2);
   const meteo = elements.find((it) => it.id === 'meteo');
-  assert.deepEqual([meteo.lig, meteo.w, meteo.h], [5, 4, 2]);
+  assert.deepEqual([meteo.lig, meteo.w, meteo.h], [LIGNES_ACCUEIL - 2, 4, 2]);
   console.log('Recette Chromium 90 réussie.');
 } finally {
   await chrome?.fermer();

@@ -104,7 +104,7 @@ test('chaque classe des sélecteurs publics existe dans les sources web', () => 
 
 test('la grille placée utilise des pistes explicites par axe et conserve les en-têtes alignés', () => {
   const { cols, lignes } = calculerGrille(1920, 1080);
-  assert.deepEqual([cols, lignes], [14, 7]);
+  assert.deepEqual([cols, lignes], [14, 8]);
   assert.match(css, /grid-template-columns: repeat\(var\(--cols\), minmax\(var\(--piste-min\), 1fr\)\)/);
   assert.match(css, /grid-template-rows: repeat\(var\(--lignes\), minmax\(var\(--piste-min\), 1fr\)\)/);
   assert.match(lire('web/public/index.html'), /<link rel="stylesheet" href="\/app\/accueil-grille.css">/);

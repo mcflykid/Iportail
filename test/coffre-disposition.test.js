@@ -115,8 +115,8 @@ test('la migration de grille se sauvegarde par la route authentifiée et conserv
   const { csrf } = app.auth.session({ headers: { cookie } });
   const suivante = structuredClone(app.stockage.lire());
   assert.deepEqual(suivante.pages[0].elements, [widget('coin', 11, 5)]);
-  assert.deepEqual(suivante.pages[1].elements, [widget('prive', 2, 0, 10, 7)]);
-  suivante.pages[0].elements[0] = widget('coin', 13, 6);
+  assert.deepEqual(suivante.pages[1].elements, [widget('prive', 2, 0, 10, 8)]);
+  suivante.pages[0].elements[0] = widget('coin', 13, 7);
   assert.equal(Buffer.from(ouvrir().lire(nom), 'base64').toString(), ancienne);
 
   // Le routeur de production traite les requêtes sur un flux en mémoire, sans ouvrir de port.

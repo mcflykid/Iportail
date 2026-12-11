@@ -129,10 +129,9 @@ test('les anciennes références aux services de la tâche 114 gardent des widge
   const resultat = valider(brut, { lectureHistorique: true });
   assert.equal(resultat.ok, true, JSON.stringify(resultat));
   assert.deepEqual(resultat.disposition.pages.slice(1).map(({ id, prive, elements }) => ({ id, prive, elements })), [
-    { id: 'privee', prive: true, elements: [...elements.slice(0, 3),
-      { type: 'widget', id: 'torrent', col: 8, lig: 5, w: 4, h: 2 }] },
-    { id: 'privee-suite', prive: true, elements: elements.slice(3, 6).map(e => ({ ...e, lig: 0 })) },
-    { id: 'privee-suite-2', prive: true, elements: elements.slice(6).map(e => ({ ...e, lig: 0 })) },
+    { id: 'privee', prive: true, elements: elements.slice(0, 6) },
+    { id: 'privee-suite', prive: true, elements: [...elements.slice(6).map(e => ({ ...e, lig: 0 })),
+      { type: 'widget', id: 'torrent', col: 8, lig: 0, w: 4, h: 2 }] },
   ]);
   assert.equal(resultat.disposition.widgets.comptes, undefined);
   assert.ok(!conteneursAttendus(resultat.disposition).includes('immich'));

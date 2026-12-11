@@ -37,11 +37,12 @@ test('en mode installé, le voile de défilement et les commandes laissent libre
   assert.match(pleinEcran, /#st-heure, #st-date\s*\{\s*display: none/);
 });
 
-test('les pistes de l’iPad gardent deux écarts distincts en pixels visibles, même sous zoom', () => {
+test('les pistes de l’iPad partagent le même écart de 13 px visibles, même sous zoom', () => {
   const grille = readFileSync(new URL('../web/public/accueil-grille.css', import.meta.url), 'utf8');
   assert.match(grille, /--ecart-colonnes: calc\(13px \/ var\(--zoom-page, 1\)\)/);
-  assert.match(grille, /column-gap: var\(--ecart-colonnes\)/);
-  assert.match(grille, /row-gap: calc\(24px \/ var\(--zoom-page, 1\)\)/);
+  const pistes = grille.match(/#ecran #pages > \.page-grille\s*\{([^}]*)\}/)?.[1];
+  assert.match(pistes, /\bgap: var\(--ecart-colonnes\);/);
+  assert.doesNotMatch(pistes, /(?:row|column)-gap:/);
   assert.match(grille, /--retrait-grille: calc\(8px \/ var\(--zoom-page, 1\)\)/);
   assert.match(grille, /bottom: calc\(var\(--bas-points\) \+ var\(--hauteur-points\)\)/);
   assert.match(grille, /padding: calc\(14px \/ var\(--zoom-page, 1\)\) var\(--marge-accueil-droite\) var\(--retrait-grille\) var\(--marge-accueil-gauche\)/);
@@ -73,6 +74,13 @@ test('les tuiles des apps réservent la place du libellé sur la hauteur de la r
   assert.match(affichage, /setProperty\('--piste-hauteur', pistes\.hauteur \+ 'px'\)/);
   const miniatures = readFileSync(new URL('../web/admin/editeur-pages.js', import.meta.url), 'utf8');
   assert.match(miniatures, /for \(const variable of \[[^\]]*'--piste-hauteur'/);
+});
+
+test('les noms longs de l’accueil placé se replient dans une piste réservée', () => {
+  const grille = lireAccueil('accueil-grille.css');
+  assert.match(grille, /grid-template-rows: minmax\(0, max-content\) auto;/);
+  assert.match(grille, /max-height: 100%;/);
+  assert.match(grille, /white-space: normal;\s*overflow-wrap: anywhere;/);
 });
 
 test('le Dock suit le rayon de Dock et respecte la zone sûre', () => {

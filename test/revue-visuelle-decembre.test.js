@@ -17,7 +17,7 @@ test('la grille dense du format compact comble les trous et la tablette debout g
   assert.equal(lignesEmpilees([{ col: 0, lig: 0, w: 4, h: 2 }, { col: 4, lig: 0, w: 2, h: 2 }, { col: 6, lig: 0, w: 4, h: 2 },
     { col: 10, lig: 0, w: 2, h: 2 }], 8), 4);
   for (const [largeur, hauteur] of [[820, 1180], [1024, 1366]]) {
-    assert.deepEqual(calculerGrille(largeur, hauteur), { compacte: false, placee: true, cols: 14, lignes: 7 });
+    assert.deepEqual(calculerGrille(largeur, hauteur), { compacte: false, placee: true, cols: 14, lignes: 8 });
   }
 });
 
