@@ -30,6 +30,15 @@ import { creerNavigationHistorique } from './navigation-historique.js';
 import { creerActualisationAtelier } from './actualisation-atelier.js';
 import { ouvrirFenetreAtelier } from './fenetre-atelier.js';
 
+// Action intermodule explicitement déclarée dans le manifeste : seul le lecteur Atelier connaît ses routes vidéo.
+export const actions = Object.freeze({
+  cameraMaison({ autorise, surFermeture }) {
+    if (typeof autorise !== 'function' || (surFermeture !== undefined && typeof surFermeture !== 'function')) return null;
+    return creerVisionneuseCamera({ fenetre: true, surFermeture,
+      autorise: id => /^[a-f0-9]{32}$/.test(id ?? '') && autorise() });
+  },
+});
+
 export function ouvrirApp({ source, autorise }) {
   if (!autorise()) return null;
   if (restaurerFenetre('atelier3d')) return document.querySelector('.atelier3d-fenetre');
@@ -350,14 +359,14 @@ export function ouvrirApp({ source, autorise }) {
   const quotaFichiers = el('p', {});
   const dossierCloud = el('select', { id: 'atelier3d-dossier-cloud', name: 'dossier' });
   const rechercheFichiers = el('input', { id: 'atelier3d-recherche-fichiers', type: 'search', name: 'q', maxlength: 100,
-    placeholder: 'Rechercher dans ce dossier' });
+    'aria-label': 'Rechercher dans ce dossier', placeholder: 'Rechercher dans ce dossier' });
   const triFichiers = el('select', { name: 'tri', 'aria-label': 'Trier les fichiers' },
     el('option', { value: 'nom', texte: 'Nom' }), el('option', { value: 'taille', texte: 'Taille' }),
     el('option', { value: 'date', texte: 'Date' }), el('option', { value: 'duree', texte: 'Durée estimée' }));
+  const rechercheCloud = el('form', { classe: 'atelier3d-recherche-cloud', 'aria-label': 'Recherche dans les fichiers Cloud' },
+    rechercheFichiers, triFichiers, el('button', { type: 'submit', texte: 'Rechercher' }));
   const filtreDossier = el('form', { classe: 'atelier3d-filtres atelier3d-actions', hidden: true, 'aria-label': 'Dossier Cloud' },
     el('div', {}, el('label', { for: dossierCloud.id, texte: 'Dossier' }), dossierCloud),
-    el('div', {}, el('label', { for: rechercheFichiers.id, texte: 'Rechercher' }), rechercheFichiers),
-    el('div', {}, triFichiers),
     el('button', { type: 'submit', texte: 'Ouvrir le dossier' }));
   const fichiersPrecedents = el('button', { type: 'button', texte: 'Précédente' });
   const fichiersSuivants = el('button', { type: 'button', texte: 'Suivante' });
@@ -375,7 +384,7 @@ export function ouvrirApp({ source, autorise }) {
     outilsSelection, listeFichiers);
   const fichiers = el('section', { id: 'atelier3d-fichiers', 'aria-labelledby': titreFichiers.id, hidden: true },
     titreFichiers, el('div', { classe: 'atelier3d-source-fichiers' },
-      el('label', { for: sourceFichiers.id, texte: 'Source des fichiers' }), sourceFichiers),
+      el('label', { for: sourceFichiers.id, texte: 'Source des fichiers' }), sourceFichiers), rechercheCloud,
     retourLancement, panneauCloud, fichiersImprimante.element);
   const titreReglages = el('h2', { id: 'atelier3d-titre-reglages', tabindex: '-1', texte: 'Réglages' });
   const connexion = el('p', { role: 'status', texte: statut.textContent });
@@ -519,7 +528,7 @@ export function ouvrirApp({ source, autorise }) {
   const navigationFichiers = creerNavigationFichiers({ sessionAtelier, autorise, resumeLancement, confirmation,
     ouvrirConfirmation, historique, etatFiche, dialogueFiche, apercuFichier, titreFichiers, etatFichiers,
     retourLancement, retourGestion, resultatsGestion, gestionFichiers, fichiersImprimante, sourceFichiers,
-    quotaFichiers, dossierCloud, rechercheFichiers, triFichiers, filtreDossier, fichiersPrecedents, fichiersSuivants, relireFichiers,
+    quotaFichiers, dossierCloud, rechercheCloud, rechercheFichiers, triFichiers, filtreDossier, fichiersPrecedents, fichiersSuivants, relireFichiers,
     listeFichiers, choisirFichiers, gererSelection, nombreSelection, envoiFichier, panneauCloud,
     fichiers, nomImprimante, indiquerOperation });
   const pilotage = creerPilotageMachine({ appareil, videos, sessionAtelier, autorise, boutonsCommande, retourCommande,

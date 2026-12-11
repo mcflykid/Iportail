@@ -94,7 +94,7 @@ test('HP LEDM ignore les fausses catégories dans les commentaires et les sectio
 });
 
 test('le tableau de bord HP utilise uniquement la configuration et retire le port IPP', async () => {
-  const m = creerModule({ env: { IMPRIMANTE_URL: 'http://hp.test:631/ipp/print' } });
+  const m = creerModule({ adresseImprimante: () => 'http://hp.test:631/ipp/print' });
   const headers = {};
   const res = { setHeader(k,v) { headers[k] = v; }, writeHead(code, h) { this.status = code; Object.assign(headers, h); }, end() {} };
   assert.equal(m.accepte('/admin/api/prive/hp/dashboard'), true);

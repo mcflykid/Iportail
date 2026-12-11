@@ -1,22 +1,17 @@
 import { reunirSignaux, repondreJson, repondreErreur, lireJson, surFermetureReponse } from '../../server/socle.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { confirmerAssociation, dissocierCompte, etatDissociation } from '../../server/stockage/dissociation-atelier3d.js';
-import { cheminsDonnees } from '../../server/chemins-donnees.js';
-import { spawn } from 'node:child_process';
-import { access, mkdtemp, rm, stat } from 'node:fs/promises';
+import { access, stat } from 'node:fs/promises';
 import { request } from 'node:http';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { ACTIONS_AXES, ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, ControleCommandes, LANCEMENTS } from './commandes.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
-import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE, materialiserPourLecteur, migrerMateriel,
+import { DROITS_MATERIEL_HISTORIQUE, materialiserPourLecteur,
   telechargerMateriel } from './materiel-client.mjs';
 import { creerJournalAtelier } from './journal-technique.mjs';
-import { ouvrirInstallationLocale } from './installation-locale.mjs';
 import { CERTIFICATS_MQTT } from '../../server/prive/coffre-materiel-atelier3d.js';
 import { connecterCompteLecteur } from './serveur/canal-compte.mjs';
 import { DESCRIPTEUR_FILAMENTS, ouvrirCanalFilaments } from './serveur/canal-filaments.mjs';
@@ -158,12 +153,14 @@ async function relayerEnvoi(socketPath, req, res, nom, taille, chemin = '/' + EN
   } finally { retirerAnnulation(); }
 }
 
-export function creerModule({ env, dossierDonnees, journal, journalAtelier, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments, effacerCompteCoffreAtelier3d, importerNotificationsAtelier }) {
-  const python = env.ATELIER3D_PYTHON || '/opt/atelier3d/bin/python';
-  const commandesActives = env.ATELIER3D_COMMANDES === '1';
-  const diagnostic = creerJournalAtelier(journal, { detail: env.IPORTAIL_LOG_DETAIL === '1', publier: journalAtelier });
-  const volumeAtelier = () => resolve(cheminsDonnees(dossierDonnees).atelier);
-  const environnement = volume => ({ PATH: process.env.PATH, LANG: 'C.UTF-8', ATELIER3D_DONNEES: volume,
+export function creerModule({ optionsAtelier = {}, sousProcessus, journal, journalAtelier, versionPortail, coffreAtelier3d, coffreCompteAtelier3d, coffreFilaments,
+  importerNotificationsAtelier, installationLocale }) {
+  const python = optionsAtelier.python || '/opt/atelier3d/bin/python';
+  const commandesActives = optionsAtelier.commandesActives === true;
+  const montages = installationLocale?.montages ?? {};
+  const diagnostic = creerJournalAtelier(journal, { detail: optionsAtelier.detail === true, publier: journalAtelier });
+  const volumeAtelier = installationLocale?.volume;
+  const environnement = volume => ({ PATH: optionsAtelier.cheminExecutables, LANG: 'C.UTF-8', ATELIER3D_DONNEES: volume,
     PYTHONNOUSERSITE: '1',
   });
   let enfant, fin, demarrage, ferme = false, reessai = 0, canalInstallation;
@@ -198,16 +195,14 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
   }
 
   async function purgerCompte() {
-    if (!effacerCompteCoffreAtelier3d) throw new Error('Coffre du compte indisponible.');
-    await dissocierCompte(dossierDonnees, {
-      arreter: arreterLecteur, effacerCoffre: effacerCompteCoffreAtelier3d,
-    });
+    if (!installationLocale) throw new Error('Coffre du compte indisponible.');
+    await installationLocale.dissocierCompte(arreterLecteur);
     operations.cameraContactee = false;
     reessai = 0;
   }
 
   function reprendreDissociation() {
-    if (!ferme && !operations.operationCompte && etatDissociation(dossierDonnees) === 'purge') return changerCompte(purgerCompte);
+    if (!ferme && !operations.operationCompte && installationLocale?.etatCompte() === 'purge') return changerCompte(purgerCompte);
   }
 
   async function servirCompte(req, res, action) {
@@ -229,7 +224,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
           await purgerCompte();
           return 200;
         }
-        let etat = etatDissociation(dossierDonnees);
+        let etat = installationLocale?.etatCompte();
         if (etat === 'purge' || estAssociation && etat === 'dissocie') {
           // Un arrêt après l’écriture des nouveaux identifiants a pu laisser une association non confirmée.
           await purgerCompte();
@@ -238,7 +233,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
         if (!estAssociation && etat === 'dissocie') return 422;
         const { statut } = await appeler(await connecter(), '/' + action,
           estAssociation ? { email: corps.email, password: corps.password } : {});
-        if (estAssociation && statut === 200) confirmerAssociation(dossierDonnees, Boolean(coffreCompteAtelier3d));
+        if (estAssociation && statut === 200) installationLocale.confirmerCompte(Boolean(coffreCompteAtelier3d));
         if (statut !== 200 && statut !== 422) throw new Error('Lecteur indisponible.');
         return statut;
       });
@@ -252,7 +247,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
 
   function migrer() {
     try {
-      migrerMateriel(cheminsMateriel(dossierDonnees, env), coffreAtelier3d);
+      installationLocale.reprendreMateriel();
       operations.refusMigration = null;
     } catch (e) {
       const droits = e?.code === DROITS_MATERIEL_HISTORIQUE;
@@ -274,7 +269,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
   }
 
   async function dateCertificats() {
-    const mqtt = cheminsMateriel(dossierDonnees, env).mqttMonte;
+    const mqtt = montages.mqttMonte;
     if (!mqtt) {
       try { return coffreAtelier3d?.lire()?.installeeLe ?? null; }
       catch { return null; }
@@ -294,10 +289,9 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
   }
 
   async function installerCertificats() {
-    const volume = volumeAtelier();
     migrer();
     const actuel = coffreAtelier3d.lire();
-    const item = await telechargerMateriel(python, environnement(volume), actuel?.profil);
+    const item = await telechargerMateriel(sousProcessus, python, environnement(volumeAtelier), actuel?.profil);
     if (!item.mqtt || !item.profil || ferme) throw new Error('Installation indisponible');
     // Un import a pu écrire dans le coffre pendant le téléchargement.
     if (!isDeepStrictEqual(coffreAtelier3d.lire(), actuel)) return null;
@@ -340,22 +334,21 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
 
   async function lancer() {
     migrer();
-    const prefixe = join(tmpdir(), 'atelier3d-');
-    // Sur macOS, sockaddr_un réserve 104 octets, terminateur compris.
-    const tmp = await mkdtemp(Buffer.byteLength(prefixe + 'XXXXXX/s') >= 104 ? '/tmp/atelier3d-' : prefixe);
+    if (!installationLocale) throw new Error('Canal temporaire indisponible');
+    const espace = await installationLocale.creerTemporaire();
+    const tmp = await espace.chemin();
     const socket = join(tmp, 's');
     let proc;
     let canalInterrompu = false;
     try {
-      const chemins = cheminsMateriel(dossierDonnees, env);
-      const envPython = { ...environnement(volumeAtelier()),
-        ...await materialiserPourLecteur(tmp, lireMateriel(), chemins),
+      const envPython = { ...environnement(volumeAtelier),
+        ...await materialiserPourLecteur(espace, lireMateriel(), montages),
         ...(commandesActives && { ATELIER3D_COMMANDES: '1' }),
         ...(coffreCompteAtelier3d && { ATELIER3D_COMPTE_COFFRE: '1' }),
         ...(coffreFilaments && { ATELIER3D_CANAL_FILAMENTS: '1' }),
       };
       if (ferme) throw new Error('Lecteur arrêté');
-      proc = spawn(python, ['-B', lecteur, socket], { env: envPython,
+      proc = sousProcessus(python, ['-B', lecteur, socket], { env: envPython,
         stdio: ['ignore', 'ignore', 'pipe',
           coffreCompteAtelier3d ? 'pipe' : 'ignore',
           coffreFilaments ? 'pipe' : 'ignore'] });
@@ -381,7 +374,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
     } catch (e) {
       proc?.on('error', () => {});
       proc?.kill();
-      await rm(tmp, { recursive: true, force: true });
+      await espace.fermer();
       throw e;
     }
     enfant = proc;
@@ -394,7 +387,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
       enfant = null;
       demarrage = null;
       reessai = canalInterrompu ? 0 : Date.now() + 10_000;
-      await rm(tmp, { recursive: true, force: true });
+      await espace.fermer();
     });
     for (let i = 0; i < 80 && enfant === proc && !ferme; i++) {
       try {
@@ -428,7 +421,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
   }
 
   function demanderInstallation() {
-    const { clientMonte, mqttMonte } = cheminsMateriel(dossierDonnees, env);
+    const { clientMonte, mqttMonte } = montages;
     if (clientMonte || mqttMonte || operations.installation || operations.operationCompte || operations.ecritures || operations.transfertCloud || operations.operationArchive || ferme || !coffreAtelier3d) {
       return null;
     }
@@ -476,24 +469,24 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
 
   const actions = creerRoutesCommandes({ operations, commandesActives, diagnostic, connecter, appelerCommande,
     commandes, appeler });
-  const servirRequete = creerRouteur({ operations, actions, env, dossierDonnees, versionPortail,
+  const servirRequete = creerRouteur({ operations, actions, montages, versionPortail,
     commandesActives, servirCompte, dateCertificats, connecter, demanderInstallation, qualifierEtat, appeler,
     relayerFichier, nomEnvoi, relayerEnvoi, transfertIndisponible });
   return {
     demarrer() {
-      if (canalInstallation || !coffreAtelier3d) return canalInstallation;
+      if (canalInstallation || !coffreAtelier3d || !installationLocale) return canalInstallation;
       ferme = false;
       reessai = 0;
       migrer();
       void Promise.resolve().then(reprendreDissociation)
         .catch(() => journal('[atelier3d] Dissociation du compte incomplète.'));
-      canalInstallation = ouvrirInstallationLocale(dossierDonnees, async () => {
+      canalInstallation = installationLocale.ouvrir(async () => {
         const enCours = demanderInstallation();
         if (!enCours) return 409;
         return (await enCours) === null ? 409 : 200;
       }).catch(() => { journal('[atelier3d] Canal d’installation local indisponible.'); });
       if (coffreFilaments) {
-        void access(join(volumeAtelier(), 'private', 'fiches-filament.json'))
+        void access(join(volumeAtelier, 'private', 'fiches-filament.json'))
           .then(() => connecter()).catch(() => {});
       }
       return canalInstallation;

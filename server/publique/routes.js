@@ -1,14 +1,16 @@
 // API publique en lecture seule : partages, santé, disposition publique, vitrine, météo, actualités, médias (#811).
+import { signalLectureModule } from '../prive/lectures-modules.js';
 import { CADENCES } from '../../web/public/cadences-sources.js';
 import { enTetesSecurite, repondreJson, repondreErreur } from '../securite.js';
 import donneesDefaut from '../../data/disposition.defaut.json' with { type: 'json' };
 import { DATE_MENTIONS } from '../mentions.js';
 import { creerCacheVitrine, presenterVitrine, projeterWidgetPublic, trouverWidgetVitrine } from '../vitrine.js';
 
+const typesImages = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/x-icon', 'image/vnd.microsoft.icon']);
 export function creerApiPublique(app) {
   const { supervision, privees, lireMachines, suiviServices, boutique, ouvrirActualites, activite, servirPartage,
     connexionDirecteLocale, roleDemande, applicationsPubliques, repondreRecherche, dispositionPublique, stockage, role,
-    lireMentions, licencePolices, ouvrirMeteo, modules, visiteur, signalerPanneWidget, servirSourceWidget } = app;
+    lireMentions, licencePolices, modules, visiteur, signalerPanneWidget, servirSourceWidget } = app;
   // ---------- API publique (lecture seule) ----------
   const cacheVitrine = creerCacheVitrine({ delai: CADENCES.vitrine });
   async function lireDonneesVitrine(widget) {
@@ -49,8 +51,29 @@ export function creerApiPublique(app) {
     if (type === 'prive-telechargements') return privees.lire('telechargements');
     return null;
   }
+  async function lireModule(req, res, id, chemin, parametres) {
+    const m = modules.get(id);
+    if (!m?.lecturePublique || m.portee !== 'publique') return repondreErreur(res, 404);
+    if (!['GET', 'HEAD'].includes(req.method)) return repondreErreur(res, 405);
+    try {
+      const signal = signalLectureModule(m);
+      const source = await m.chargerSources();
+      if (signal.aborted || modules.get(id) !== m) return repondreErreur(res, 404);
+      const image = /^\/image\/([a-f0-9]{24})$/.exec(chemin);
+      if (image && source.lireImagePublique) {
+        const contenu = await source.lireImagePublique({ id: image[1], signal, ouvrir: m.lecture });
+        if (signal.aborted || modules.get(id) !== m || !typesImages.has(contenu?.type) || !Buffer.isBuffer(contenu.octets)
+          || !contenu.octets.length || contenu.octets.length > 3 * 1024 * 1024) return repondreErreur(res, 404);
+        enTetesSecurite(res, { cache: 'no-store' });
+        res.writeHead(200, { 'Content-Type': contenu.type, 'Content-Length': contenu.octets.length });
+        return res.end(req.method === 'HEAD' ? undefined : contenu.octets);
+      }
+      const donnees = await source.lirePublique({ chemin, parametres, signal, ouvrir: m.lecture });
+      if (signal.aborted || modules.get(id) !== m || donnees == null) return repondreErreur(res, 404);
+      return repondreJson(res, 200, donnees, { 'Cache-Control': m.cacheLecturePublique });
+    } catch (e) { return repondreErreur(res, [400, 404].includes(e?.statut) ? e.statut : 503); }
+  }
   async function apiPublique(req, res, chemin, parametres) {
-    const { actualites } = app;   // promesse paresseuse du moteur d’actualités : lue à chaque requête
     const lien = /^\/api\/partage\/([A-Za-z0-9_-]{22})\/(info|acces|liste|fichier|zip)$/.exec(chemin);
     if (lien) return servirPartage(req, res, lien[1], lien[2]);
     if (chemin === '/health') {
@@ -60,6 +83,8 @@ export function creerApiPublique(app) {
       }
       return repondreJson(res, 200, { ok: true }, entetes);
     }
+    const routeModule = /^\/api\/modules\/([a-z][a-z0-9-]*)(\/[a-z0-9/-]{1,120})?$/.exec(chemin);
+    if (routeModule) return lireModule(req, res, routeModule[1], routeModule[2] ?? '/', parametres);
     if (chemin === '/api/modules') return repondreJson(res, 200, { modules: applicationsPubliques() }, { 'Cache-Control': 'no-store' });
     // Recherche universelle (#743) : contenus publics des apps qui déclarent `recherche` dans leur manifeste, sans session.
     if (chemin === '/api/recherche') return repondreRecherche(res, parametres.get('q'));
@@ -91,46 +116,13 @@ export function creerApiPublique(app) {
       return repondreJson(res, 200, { ...lireMentions(), credits: donneesDefaut.creditsReglages, dateCredits: DATE_MENTIONS, licencePolices,
       }, { 'Cache-Control': 'private, no-store' });
     }
-    if (chemin === '/api/meteo') {
-      const sources = await ouvrirMeteo();
-      if (!sources) return repondreErreur(res, 404);
-      const resultat = await sources.lire();
-      if (!resultat) return repondreErreur(res, 503);
-      // Le cache de la source conserve la mesure. L’âge HTTP est recalculé à chaque réponse.
-      return repondreJson(res, 200, resultat, { 'Cache-Control': 'private, no-store' });
+    const aliasLecture = /^\/api\/([a-z][a-z0-9-]*)(\/.*)?$/.exec(chemin);
+    if (aliasLecture && aliasLecture[2] !== '/' && modules.get(aliasLecture[1])?.aliasLecturePublique) {
+      return lireModule(req, res, aliasLecture[1], aliasLecture[2] ?? '/', parametres);
     }
-    if (chemin === '/api/actualites') {
-      try {
-        const service = await actualites;
-        if (!service && modules.has('actualites') && role !== 'public') return repondreErreur(res, 503);
-        const vueApp = parametres.get('vue') === 'app';
-        const publication = vueApp && modules.has('actualites') && parametres.has('recherche')
-          ? await modules.get('actualites').chargerSources() : null;
-        const recherche = publication?.recherchePublication(parametres);
-        let donnees = service ? await service.moteur.publication.lister(vueApp, recherche)
-          : modules.has('actualites') ? (await modules.get('actualites').chargerSources())[vueApp ? 'applicationDemo' : 'actualitesDemo']
-            : vueApp ? { demo: true, categories: [], sources: [], articles: [] } : { demo: true, elements: [] };
-        if (!service && recherche) donnees = publication.chercherPublication(donnees, recherche);
-        return repondreJson(res, 200, donnees, { 'Cache-Control': 'no-store' });
-      } catch (e) { return repondreErreur(res, e?.statut === 400 ? 400 : 503); }
-    }
-    const articleActualites = /^\/api\/actualites\/article\/([a-f0-9]{24})$/.exec(chemin);
-    if (articleActualites) {
-      try {
-        const service = await actualites;
-        if (!service && modules.has('actualites') && role !== 'public') return repondreErreur(res, 503);
-        const id = articleActualites[1];
-        const article = service ? await service.moteur.publication.lire(id)
-          : modules.has('actualites') ? (await modules.get('actualites').chargerSources()).articleDemo(id) : null;
-        return article ? repondreJson(res, 200, article, { 'Cache-Control': 'no-store' }) : repondreErreur(res, 404);
-      } catch (e) { return repondreErreur(res, e.statut === 404 ? 404 : 503); }
-    }
-    const imageActualites = /^\/api\/actualites\/image\/([a-f0-9]{24})$/.exec(chemin);
-    if (imageActualites) {
-      const service = await actualites;
-      return service ? service.servirImage(req, res, service.moteur.publication.image(imageActualites[1]))
-        : repondreErreur(res, 404);
-    }
+    // Les placements historiques attendent une liste vide au retrait du lecteur.
+    if (chemin === '/api/actualites' && !modules.has('actualites')) return repondreJson(res, 200, parametres.get('vue') === 'app'
+      ? { demo: true, categories: [], sources: [], articles: [] } : { demo: true, elements: [] }, { 'Cache-Control': 'no-store' });
     let m = /^\/api\/medias\/([a-z]+)$/.exec(chemin);
     if (m) {
       try { return repondreJson(res, 200, await visiteur.medias(m[1]).lister(m[1]), { 'Cache-Control': 'private, max-age=30' }); }

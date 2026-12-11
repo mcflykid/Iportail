@@ -4,7 +4,7 @@ import { appsNativesVisibles, iconeSysteme, noterOuvertureApp } from './affichag
 import { el, lienSur, svg } from './dom.js';
 import { appsVisibles, cleRecherche, suggestions } from './bibliotheque.js';
 import { imageIconeApp } from './icones-apps.js';
-import { reglagesCorrespondants } from './recherche-reglages.js';
+import { cibleReglage, reglagesCorrespondants } from './recherche-reglages.js';
 
 const APERCU_APPS = 3, APERCU_SITES = 3, APERCU_DESTINATIONS = 2, APERCU_REGLAGES = 3;
 const ordre = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
@@ -171,7 +171,12 @@ export function installerRecherche({ lire, autorisee }) {
       if (disposition.reglages?.recherche?.recentes) memoriser(champ.value, session && privees);
       fermer();
       if (autorisee.type === 'Service') { lire().ouvrirService?.(autorisee.id, document.getElementById('ouvrir-recherche')); return; }
-      if (autorisee.type === 'Réglage') { lire().ouvrirReglages?.(autorisee.section, autorisee.sous); return; }
+      if (autorisee.type === 'Réglage') {
+        const cible = cibleReglage(autorisee);
+        if (cible?.type === 'app') window.dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: cible.id } }));
+        else if (cible) lire().ouvrirReglages?.(cible.section, cible.sous);
+        return;
+      }
       if (autorisee.lien) {
         if (autorisee.app) noterOuvertureApp(autorisee.app);
         window.open(autorisee.lien, '_blank', 'noopener,noreferrer');

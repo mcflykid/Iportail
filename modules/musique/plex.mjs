@@ -10,10 +10,7 @@
 //   (HMAC d’une clé tirée au démarrage).
 import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { origineService, reunirSignaux } from '../../server/socle.js';
-import { creerTransportPrive } from '../../server/prive/sources/destinations.js';
-import { lireCorps } from '../../server/prive/sources/http.js';
-import { lireSecret } from '../../server/medias/secret.js';
+import { origineService, reunirSignaux, lireCorps } from '../../server/socle.js';
 
 export const ID = /^[1-9]\d{0,11}$/;
 export const ID_OPAQUE = /^[A-Za-z0-9_-]{22}$/;
@@ -85,7 +82,7 @@ const lirePage = (conteneur, debut, taille) => {
 
 // lireAcces() → { url, jeton, fichier } relu à chaque appel : un changement dans le coffre est pris en compte
 // sans redémarrage, et les références de l’ancien serveur sont alors oubliées.
-export function creerClientPlex({ lireAcces, transport = creerTransportPrive, resoudre , cache: bornesCache } = {}) {
+export function creerClientPlex({ lireAcces, transport, lireJetonMonte, resoudre, cache: bornesCache } = {}) {
   const cache = { ...CACHE_LISTES, ...bornesCache };
   let courant = null;
 
@@ -106,9 +103,18 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
     return courant;
   }
 
+  async function jeton(etat) {
+    if (typeof etat.jeton === 'string' && etat.jeton.trim()) return etat.jeton;
+    try {
+      const valeur = await lireJetonMonte?.();
+      if (typeof valeur === 'string' && valeur.trim()) return valeur;
+    } catch { /* L’erreur publique ne révèle aucune information du coffre. */ }
+    throw refus(503, 'Jeton Plex indisponible');
+  }
+
   async function demander(etat, chemin, { accepte, signal, headers = {}, methode = 'GET' }) {
     if (!etat.base || !etat.appeler) throw refus(503, 'Adresse Plex invalide');
-    const secret = await lireSecret(etat.jeton, etat.fichier).catch(() => { throw refus(503, 'Jeton Plex indisponible'); });
+    const secret = await jeton(etat);
     const reponse = await etat.appeler(etat.base + chemin, {
       method: methode, signal,
       headers: { accept: accepte, 'X-Plex-Token': secret, 'X-Plex-Product': 'Iportail', 'X-Plex-Client-Identifier': 'iportail-musique', ...headers },
@@ -149,7 +155,7 @@ export function creerClientPlex({ lireAcces, transport = creerTransportPrive, re
     if (garde && !frais && Date.now() < garde.expiration) {
       listes.delete(cle);
       listes.set(cle, garde);   // replacée en fin : les entrées les moins récemment lues partent les premières
-      const secret = await lireSecret(etat.jeton, etat.fichier).catch(() => { throw refus(503, 'Jeton Plex indisponible'); });
+      const secret = await jeton(etat);
       return { conteneur: garde.conteneur, secret, lu: garde.expiration - cache.duree, revision: garde.revision };
     }
     // Une relecture qui échoue laisse l’ancienne entrée en place ; une relecture réussie la remplace.

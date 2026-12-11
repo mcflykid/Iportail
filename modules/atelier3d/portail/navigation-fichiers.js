@@ -7,7 +7,7 @@ export function creerNavigationFichiers({ sessionAtelier, autorise, resumeLancem
   ouvrirConfirmation, historique, etatFiche, dialogueFiche, apercuFichier, titreFichiers, etatFichiers,
   retourLancement, retourGestion, resultatsGestion, gestionFichiers, fichiersImprimante, sourceFichiers,
   quotaFichiers, dossierCloud, filtreDossier, fichiersPrecedents, fichiersSuivants, relireFichiers,
-  rechercheFichiers, triFichiers,
+  rechercheCloud, rechercheFichiers, triFichiers,
   listeFichiers, choisirFichiers, gererSelection, nombreSelection, envoiFichier, panneauCloud,
   fichiers, nomImprimante, indiquerOperation }) {
   let suiteFichiers = false;
@@ -140,6 +140,10 @@ export function creerNavigationFichiers({ sessionAtelier, autorise, resumeLancem
       }
     }
   }
+  rechercheCloud.addEventListener('submit', event => {
+    event.preventDefault();
+    void chargerFichiers(sessionAtelier.dossierActif, 1);
+  });
   filtreDossier.addEventListener('submit', event => {
     event.preventDefault();
     void chargerFichiers(dossierCloud.value, 1);
@@ -158,6 +162,7 @@ export function creerNavigationFichiers({ sessionAtelier, autorise, resumeLancem
   function afficherSourceFichiers() {
     const source = sourceFichiers.value;
     const cloud = source === 'cloud';
+    rechercheCloud.hidden = !cloud;
     panneauCloud.hidden = !cloud;
     fichiersImprimante.element.hidden = cloud;
     apercuFichier.fermer();

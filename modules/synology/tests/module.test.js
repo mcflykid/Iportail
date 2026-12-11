@@ -14,17 +14,17 @@ function reponse() {
 }
 
 test('la route DSM accepte uniquement son chemin dédié', () => {
-  const module = creerModule({ env: { SYNOLOGY_DSM_URL: 'https://nas.example.test/' } });
+  const module = creerModule({ adresseDsm: 'https://nas.example.test/' });
   assert.equal(module.accepte('/admin/api/prive/synology/dsm'), true);
   assert.equal(module.accepte('/admin/api/prive/synology/dsm/'), false);
   assert.equal(module.accepte('/admin/api/prive/synology/autre'), false);
 });
 
 test('la route DSM redirige vers la cible HTTPS de configuration sans réutiliser la requête', async () => {
-  const module = creerModule({ env: {
-    SYNOLOGY_DSM_URL: 'https://nas.example.test:5001/webman/index.cgi',
-    SYNOLOGY_URL: 'https://autre.example.test/',
-  } });
+  const module = creerModule({
+    adresseDsm: 'https://nas.example.test:5001/webman/index.cgi',
+    adresseNas: 'https://autre.example.test/',
+  });
   const res = reponse();
   await module.servir({ method: 'GET' }, res, new URL('https://portail.test/admin/api/prive/synology/dsm?next=https://evil.test'));
   assert.equal(res.status, 302);
@@ -34,7 +34,7 @@ test('la route DSM redirige vers la cible HTTPS de configuration sans réutilise
 });
 
 test('la route DSM accepte une cible HTTP uniquement sur un hôte local', async () => {
-  const module = creerModule({ env: { SYNOLOGY_DSM_URL: 'http://127.0.0.1:5000/' } });
+  const module = creerModule({ adresseDsm: 'http://127.0.0.1:5000/' });
   const res = reponse();
   await module.servir({ method: 'GET' }, res, new URL('https://portail.test/admin/api/prive/synology/dsm'));
   assert.equal(res.status, 302);
@@ -49,7 +49,7 @@ test('la cible invalide ne devient jamais un redirect et le repli est vérifié 
     'http://nas.example.test/',
   ]) {
     await t.test(url.replace(/[^:]+:\/\//, 'scheme://'), async () => {
-      const module = creerModule({ env: { SYNOLOGY_DSM_URL: url } });
+      const module = creerModule({ adresseDsm: url });
       const res = reponse();
       await module.servir({ method: 'GET' }, res, new URL('https://portail.test/admin/api/prive/synology/dsm'));
       assert.equal(res.status, 503);
@@ -58,7 +58,7 @@ test('la cible invalide ne devient jamais un redirect et le repli est vérifié 
     });
   }
 
-  const module = creerModule({ env: { SYNOLOGY_DSM_URL: 'http://public.example.test/', SYNOLOGY_URL: 'https://nas.example.test/' } });
+  const module = creerModule({ adresseDsm: 'http://public.example.test/', adresseNas: 'https://nas.example.test/' });
   const res = reponse();
   await module.servir({ method: 'GET' }, res, new URL('https://portail.test/admin/api/prive/synology/dsm'));
   assert.equal(res.status, 302);
@@ -66,7 +66,7 @@ test('la cible invalide ne devient jamais un redirect et le repli est vérifié 
 });
 
 test('HEAD reste une redirection sans corps et les autres méthodes sont refusées', async () => {
-  const module = creerModule({ env: { SYNOLOGY_DSM_URL: 'https://nas.example.test/' } });
+  const module = creerModule({ adresseDsm: 'https://nas.example.test/' });
   const head = reponse();
   await module.servir({ method: 'HEAD' }, head, new URL('https://portail.test/admin/api/prive/synology/dsm'));
   assert.equal(head.status, 302);

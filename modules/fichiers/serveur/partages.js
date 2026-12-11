@@ -1,11 +1,7 @@
+import { segmentsDocument as segments } from '../../../server/socle.js';
 // Partages publics en lecture seule. Les mutations administratives et les
 // réservations sont validées sur disque avant de devenir visibles en mémoire.
-import { cheminsDonnees } from '../../../server/chemins-donnees.js';
-import { CLE_PARTAGES_FICHIERS, ecrireEtatFichiers, lireEtatFichiers } from '../../../server/prive/fichiers-coffre.js';
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
-import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
-import { ecrireJsonDurable, segments } from './fichiers.js';
 
 const erreur = (statut, message) => Object.assign(new Error(message), { statut });
 const FORMAT_ID = /^[A-Za-z0-9_-]{21}[AQgw]$/;
@@ -26,29 +22,12 @@ const verifierLimite = (limite) => limite === null || (Number.isInteger(limite) 
 // il permet de reconnaître le lien sans pouvoir s'en servir (32 bits d'une empreinte de l'identifiant de 128 bits).
 export const codePartage = (id) => createHash('sha256').update('partage:' + id).digest('hex').slice(0, 8);
 
-export function creerPartages({ dossierDonnees, fichiers, coffre, journal = () => {}, maintenant = () => Date.now() }) {
-  if (!dossierDonnees || !fichiers) return null;
-  const chemin = cheminsDonnees(dossierDonnees).fichiersPartages;
+export function creerPartages({ etat, fichiers, journal = () => {}, maintenant = () => Date.now() }) {
+  if (!etat || !fichiers) return null;
   let chargement, valeurCoffre, ecriture = Promise.resolve(), panne = false;
-  async function lireEtatFichier() {
-    let fh;
-    try { fh = await open(chemin, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
-    catch (e) {
-      if (e.code === 'ENOENT') return { secret: randomBytes(32).toString('hex'), partages: {} };
-      throw e;
-    }
-    try {
-      const infos = await fh.stat();
-      if (!infos.isFile() || infos.size > MAX_STOCKAGE) throw stockageIndisponible();
-      const tampon = Buffer.alloc(infos.size + 1);
-      const { bytesRead } = await fh.read(tampon, 0, tampon.length, 0);
-      if (bytesRead !== infos.size) throw stockageIndisponible();
-      return JSON.parse(tampon.subarray(0, bytesRead).toString('utf8'));
-    } finally { await fh.close(); }
-  }
   async function lireEtat() {
-    const brut = coffre ? (valeurCoffre === undefined ? { secret: randomBytes(32).toString('hex'), partages: {} }
-      : lireEtatFichiers(CLE_PARTAGES_FICHIERS, valeurCoffre)) : await lireEtatFichier();
+    const lu = await etat.lire();
+    const brut = lu === undefined ? { secret: randomBytes(32).toString('hex'), partages: {} } : lu;
     if (typeof brut?.secret !== 'string' || !HASH.test(brut.secret) ||
         !brut.partages || typeof brut.partages !== 'object' || Array.isArray(brut.partages) ||
         Object.keys(brut.partages).length > MAX_PARTAGES) throw stockageIndisponible();
@@ -68,8 +47,8 @@ export function creerPartages({ dossierDonnees, fichiers, coffre, journal = () =
   }
   function charger() {
     if (panne) return Promise.reject(stockageIndisponible());
-    if (coffre && coffre.lire(CLE_PARTAGES_FICHIERS) !== valeurCoffre) {
-      valeurCoffre = coffre.lire(CLE_PARTAGES_FICHIERS);
+    if (etat.chiffre && etat.revision() !== valeurCoffre) {
+      valeurCoffre = etat.revision();
       chargement = undefined;
     }
     return chargement ??= lireEtat().catch(() => { chargement = undefined; throw stockageIndisponible(); });
@@ -79,17 +58,15 @@ export function creerPartages({ dossierDonnees, fichiers, coffre, journal = () =
       const chargementCourant = charger();
       const avant = valeurCoffre;
       const g = await chargementCourant;
-      if (coffre && coffre.lire(CLE_PARTAGES_FICHIERS) !== avant) throw stockageIndisponible();
+      if (etat.chiffre && etat.revision() !== avant) throw stockageIndisponible();
       const copie = { ...g.partages };
       const projet = action(copie);
       if (!projet) return false;
       const suivant = { secret: g.secret, partages: copie };
       try {
         if (Buffer.byteLength(JSON.stringify(suivant)) > MAX_STOCKAGE) throw stockageIndisponible();
-        if (coffre) {
-          ecrireEtatFichiers(coffre, dossierDonnees, CLE_PARTAGES_FICHIERS, suivant);
-          valeurCoffre = coffre.lire(CLE_PARTAGES_FICHIERS);
-        } else await ecrireJsonDurable(chemin, suivant);
+        await etat.ecrire(suivant, avant);
+        valeurCoffre = etat.revision();
       } catch (e) {
         // Après une erreur de synchronisation, la version durable est incertaine.
         // Suspendre les liens jusqu'au redémarrage, sans revenir à un ancien compteur.

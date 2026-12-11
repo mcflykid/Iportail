@@ -1,5 +1,4 @@
-import { groupe, interrupteur, rangee } from '/admin/app/composants-ios.js';
-import { el, jsonGet, lireReponsePortail, api, lireCsrf } from '/app/socle.js';
+import { groupe, interrupteur, rangee, el, jsonGet, lireReponsePortail, api, lireCsrf } from '/app/socle.js';
 import { pastilleChaine } from './actualites.js';
 
 const CHEMIN = 'prive/actualites/';

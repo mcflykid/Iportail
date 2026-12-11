@@ -1,6 +1,4 @@
-import { isIP } from '../../server/socle.js';
-import { creerClient } from '../../server/medias/http.js';
-import { origineAutorisee, origineService, cacheSource, nombre, textePublic } from '../../server/socle.js';
+import { isIP, lireJsonTransport, origineService, cacheSource, nombre, textePublic } from '../../server/socle.js';
 import { DUREE_RELEVE, memoriserReleve, projeterReleves } from './releves.mjs';
 
 const AIRVPN = 'https://airvpn.org';
@@ -58,8 +56,8 @@ function respecterReessai(appeler, horloge) {
   };
 }
 
-export function creerSourcesAirvpn({ transport, env = {}, lireCle = () => undefined, lireCleGluetun = () => env.GLUETUN_API_KEY,
-  lireAdresseGluetun = () => env.GLUETUN_URL, lireOrigineGluetun = () => undefined,
+export function creerSourcesAirvpn({ transport, lireCle = () => undefined, lireCleGluetun = () => undefined,
+  lireAdresseGluetun = () => undefined, autoriserOrigineGluetun = () => false,
   lireAppareil = () => undefined, etatCle = () => ({ presente: false, revision: 0 }),
   appelerAirvpn = transport(AIRVPN, { publiqueSeulement: true, delai: 4000 }),
   appelerGluetun,
@@ -81,11 +79,10 @@ export function creerSourcesAirvpn({ transport, env = {}, lireCle = () => undefi
     derniersAppels.push(maintenant);
     return appelerAvecReessai(url, options);
   }
-  const ouvrirAirvpn = creerClient(AIRVPN, null, 'acces-https', { appeler: transportAirvpn });
   let enVol = Promise.resolve();
   function lireAirvpn(lire) {
     // Attend la fin du corps précédent avant d'ouvrir l'autre lecture, même en cas d'erreur.
-    const lecture = enVol.then(async () => lire(await ouvrirAirvpn()));
+    const lecture = enVol.then(lire);
     enVol = lecture.then(() => undefined, () => undefined);
     return lecture;
   }
@@ -94,19 +91,16 @@ export function creerSourcesAirvpn({ transport, env = {}, lireCle = () => undefi
     // L’accès existant sélectionne une origine déclarée côté serveur ou approuvée à l’import du coffre,
     // comme pour le reste du portail. Les trois chemins restent fixes.
     const origine = origineService(lireAdresseGluetun());
-    return origineAutorisee(env, 'GLUETUN_URL', origine, undefined, lireOrigineGluetun()) ? origine : null;
+    return origine && autoriserOrigineGluetun(origine) ? origine : null;
   }
 
   function creerLectureGluetun(origine) {
     const appeler = appelerGluetun ?? transport(origine, { localeSeulement: true, boucleLocale: true, delai: 4000 });
     return cache('Gluetun', async () => {
-      const ouvrir = creerClient(origine, env.GLUETUN_API_KEY_FILE, lireCleGluetun(), {
-        typesJson: ['application/json', 'text/plain'], appeler,
-      });
-      if (!ouvrir) throw new Error('Accès Gluetun incomplet');
-      const client = await ouvrir();
-      const options = { method: 'GET', headers: { 'X-API-Key': client.secret } };
-      const lire = chemin => client.json(chemin, options, signal());
+      const cle = await lireCleGluetun();
+      if (typeof cle !== 'string' || !cle.trim()) throw new Error('Accès Gluetun incomplet');
+      const options = { method: 'GET', headers: { 'X-API-Key': cle } };
+      const lire = chemin => lireJsonTransport(appeler, origine + chemin, options, signal(), ['application/json', 'text/plain']);
       const vpn = await lire('/v1/vpn/status');
       const releve = horloge();
       if (vpn?.status !== 'running') return { etat: vpn?.status === 'stopped' ? 'coupe' : 'inconnu', releve };
@@ -120,7 +114,7 @@ export function creerSourcesAirvpn({ transport, env = {}, lireCle = () => undefi
   }
 
   const lireServeurs = cache('statut public', async () => {
-    const donnees = await lireAirvpn(client => client.json('/api/status/', { method: 'GET' }, signal()));
+    const donnees = await lireAirvpn(() => lireJsonTransport(transportAirvpn, STATUT_AIRVPN, { method: 'GET' }, signal()));
     if (donnees?.result !== 'ok' || !Array.isArray(donnees.servers)) throw new Error('Statut AirVPN invalide');
     return new Map(donnees.servers.flatMap(serveur => {
       const nom = textePublic(serveur?.public_name);
@@ -132,12 +126,12 @@ export function creerSourcesAirvpn({ transport, env = {}, lireCle = () => undefi
     }));
   }, 300_000);
 
-  const creerLectureCompte = revision => cache('compte', () => lireAirvpn(async client => {
+  const creerLectureCompte = revision => cache('compte', () => lireAirvpn(async () => {
     const courant = etatCle();
     if (!courant.presente || courant.revision !== revision) return null;
     const cle = lireCle();
     if (!cle) return null;
-    const donnees = await client.json('/api/userinfo/', { method: 'GET', headers: { 'API-KEY': cle } }, signal());
+    const donnees = await lireJsonTransport(transportAirvpn, COMPTE_AIRVPN, { method: 'GET', headers: { 'API-KEY': cle } }, signal());
     if (donnees?.result !== 'ok' || !donnees.user || !Array.isArray(donnees.sessions) || donnees.sessions.length > 100) {
       throw new Error('Compte AirVPN indisponible');
     }

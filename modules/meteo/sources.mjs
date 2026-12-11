@@ -332,3 +332,10 @@ export function creerSources({ lireDisposition, appeler, journal, vigilance }) {
     },
   };
 }
+
+export async function lirePublique({ chemin, ouvrir }) {
+  if (chemin !== '/') return null;
+  const mesures = await ouvrir?.();
+  if (!mesures) throw Object.assign(new Error('Prévisions indisponibles.'), { statut: 503 });
+  return mesures;
+}

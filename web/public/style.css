@@ -2616,12 +2616,12 @@ body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affic
 
 /* Actualités */
 .tuile.actualites-icone { background: linear-gradient(155deg, #ff4169, #c71540); }
-.app .actualites-pastille {
+.app .pastille-module {
   position: absolute; inset: -4px -5px auto auto; z-index: 2; min-width: 20px; padding: 2px 5px;
   border-radius: 999px; background: #bc2844; color: white; font-size: 11px; font-weight: 750; text-align: center;
   line-height: 16px; font-variant-numeric: tabular-nums; box-shadow: 0 1px 4px #0004; pointer-events: none;
 }
-.sans-pastilles .actualites-pastille { display: none; }
+.sans-pastilles .pastille-module { display: none; }
 
 /* Le lanceur daté a son propre fond. Le pictogramme sert aux surfaces statiques. */
 body .tuile.cal-icone { display: grid; place-items: center; container-type: inline-size; padding: 0; border-width: 0; }

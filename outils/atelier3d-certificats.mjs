@@ -1,10 +1,10 @@
 import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
+import { demanderInstallationLocale } from '../server/prive/installation-modules.js';
 
 try {
   if (process.argv.length !== 3 || process.argv[2] !== '--installer') {
     throw new Error('Usage : node outils/atelier3d-certificats.mjs --installer');
   }
-  const { demanderInstallationLocale } = await import('../modules/atelier3d/installation-locale.mjs');
   const statut = await demanderInstallationLocale(dossierDonneesConfigure(process.env));
   if (statut !== 200) {
     console.error(statut === 409

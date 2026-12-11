@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { creerContributionsModules } from '../server/prive/contributions-modules.js';
+import airvpn from '../modules/airvpn/manifest.json' with { type: 'json' };
 import { definirModules } from '../web/public/modules-apps.js';
-import { REGLAGES_RECHERCHABLES, reglagesCorrespondants } from '../web/public/recherche-reglages.js';
+import { definirContributionsReglages, REGLAGES_RECHERCHABLES, reglagesCorrespondants } from '../web/public/recherche-reglages.js';
 
 const racine = new URL('../', import.meta.url).pathname;
 const ANCIEN = 'Code et sécurité';
@@ -37,11 +39,15 @@ test('aucun texte de l’interface ni du module AirVPN ne garde l’ancien nom d
 });
 
 test('AirVPN se trouve dans la recherche seulement avec son module actif et les pages privées', () => {
-  definirModules([]);
+  const projeter = ids => {
+    definirModules(ids);
+    definirContributionsReglages(creerContributionsModules(new Map([[airvpn.id, airvpn]]), ids).reglages);
+  };
+  projeter([]);
   assert.equal(reglagesCorrespondants('vpn', { session: true }).some((r) => r.section === 'airvpn'), false, 'module absent');
-  definirModules(['airvpn']);
+  projeter(['airvpn']);
   try {
     assert.ok(reglagesCorrespondants('airvpn', { session: true }).some((r) => r.section === 'airvpn'), 'module actif');
     assert.equal(reglagesCorrespondants('vpn', { session: true, privees: false }).some((r) => r.section === 'airvpn'), false, 'pages privées masquées');
-  } finally { definirModules([]); }
+  } finally { projeter([]); }
 });

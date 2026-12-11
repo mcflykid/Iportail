@@ -139,31 +139,3 @@ html body .barre-fenetre.barre-app { container: barre-app / inline-size; }
   html body .barre-app .barre-app-fermer:is(:has(~ :not([hidden])), :not([hidden]) ~ *) { display: none; }
 }
 html body .app-plein-ecran .barre-app :is(.airvpn-fermer, .freebox-fermer, .synology-fermer) { display: inline-grid; }
-
-/* Actualités, lecteur : article précédent et suivant. */
-.actualites-fenetre .actualites-verre .actualites-voisin { min-width: 44px; font-size: 1.35em; line-height: 1; }
-.actualites-fenetre .actualites-verre .actualites-voisin:disabled { opacity: .35; }
-
-/* Actualités, barre de lecture : sur une seule ligne ; en étroit les noms restent lus, seuls les signes se voient. */
-.actualites-fenetre .actualites-navigation[hidden] { display: none; }
-.actualites-fenetre .actualites-signe { display: none; }
-@container actualites (max-width: 760px) {
-  .actualites-fenetre .actualites-verre { flex-wrap: nowrap; gap: 4px; max-inline-size: 100%; }
-  .actualites-fenetre .actualites-verre :is(button, a) { min-width: 44px; padding-inline: .5em; }
-  .actualites-fenetre .actualites-signe { display: inline; font-size: 1.25em; }
-  .actualites-fenetre .actualites-texte { position: absolute; overflow: hidden; clip-path: inset(50%); inline-size: 1px; block-size: 1px; white-space: nowrap; }
-}
-
-/* Actualités : feuille d’action de confirmation, en bas de l’écran. */
-.actualites-feuille {
-  position: fixed; inset: auto 0 max(12px, env(safe-area-inset-bottom)); box-sizing: border-box; width: min(390px, calc(100% - 24px));
-  margin: 0 auto; padding: 10px; border: 1px solid var(--actu-bord); border-radius: var(--rayon-feuille); text-align: center;
-  color: var(--actu-texte); background: var(--commande-verre); backdrop-filter: var(--verre-commande);
-}
-.actualites-feuille[open] { display: grid; gap: 6px; }
-.actualites-feuille::backdrop { background: var(--voile); }
-.actualites-feuille h2 { margin: 6px 8px; color: var(--actu-discret); font-size: .85rem; font-weight: 600; }
-.actualites-fenetre .actualites-feuille button { min-height: 50px; border: 0; border-radius: var(--rayon-pilule); color: var(--actu-accent); background: var(--actu-volet); font-weight: 600; }
-
-/* Actualités : le titre à la une se lit en entier dans les cas courants. */
-.actualites-fenetre .actualites-une strong { -webkit-line-clamp: 6; }

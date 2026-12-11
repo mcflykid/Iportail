@@ -1,7 +1,7 @@
 import { repondreJson, repondreErreur, lireJson } from '../../server/socle.js';
 import { csvTendances } from './csv-tendances.mjs';
 import { SDK_AGORA, servirCameraAgora, VISIONNEUSE_AGORA } from './camera-agora.mjs';
-import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE } from './materiel-client.mjs';
+import { DROITS_MATERIEL_HISTORIQUE } from './materiel-client.mjs';
 import { PRE, APERCUS, FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, SOURCES_IMPRIMANTE,
   PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, PREPARER_RENOMMAGE, CONFIRMER_RENOMMAGE,
   TELECHARGER, ENVOYER, ORIGINAUX, LIRE_ORIGINAL, DEPOSER_ORIGINAL, RETIRER_ORIGINAL,
@@ -9,7 +9,7 @@ import { PRE, APERCUS, FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, SOURCES_IMPRIMANT
   TAILLE_CARNET, ACTIONS_CAMERA, GESTION_FICHIERS, referenceFichier, NOTIFICATIONS, ECRITURES_NOTIFICATIONS,
   LIMITE_ENVOI, LECTURES, cache, ACTIONS_COMPTE } from './contrat-routes.mjs';
 
-export function creerRouteur({ operations, actions, env, dossierDonnees, versionPortail, commandesActives,
+export function creerRouteur({ operations, actions, montages, versionPortail, commandesActives,
   servirCompte, dateCertificats, connecter, demanderInstallation, qualifierEtat, appeler, relayerFichier,
   nomEnvoi, relayerEnvoi, transfertIndisponible }) {
   return async function servirRequete(req, res, url, contexte) {
@@ -274,7 +274,7 @@ export function creerRouteur({ operations, actions, env, dossierDonnees, version
       if (req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0) !== 0) {
         return repondreErreur(res, 400);
       }
-      const { clientMonte, mqttMonte } = cheminsMateriel(dossierDonnees, env);
+      const { clientMonte, mqttMonte } = montages;
       if (clientMonte || mqttMonte) {
         return repondreErreur(res, 409, 'L’installation nécessite le volume géré de l’Atelier 3D.');
       }

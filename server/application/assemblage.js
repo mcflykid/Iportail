@@ -1,7 +1,8 @@
+import { creerContributionsModules } from '../prive/contributions-modules.js';
 // Assemblage (#811) : construction des services privés et publics, une seule fois, puis remise aux briques par l’objet `app`.
 import { creerJournalDemarrage, creerJournalWidgets } from '../journal-technique.js';
 import { cheminsDonnees, dossierDonneesConfigure, verifierRangementDemarrage } from '../chemins-donnees.js';
-import { creerModules, creerModule, creerProprietaireRoute, dossiersInterfaces, lireManifestesModules, manifestesReserves, widgetsDesModules } from '../prive/modules.js';
+import { creerModules, creerModule, creerProprietaireRoute, dossiersInterfaces, interfacesDesModules, lireManifestesModules, manifestesReserves, widgetsDesModules } from '../prive/modules.js';
 import { creerCatalogueApps, empreinteDossierSync, lireDistribution, lireEtatCatalogue, versionAuMoins } from '../prive/catalogue-apps.js';
 import { creerJournalConnexions, decrireConnexion } from '../prive/journal-connexions.js';
 import { detailConnexion } from '../prive/alertes-securite.js';
@@ -148,14 +149,32 @@ export function assembler(opts = {}) {
   // Outils remis aux apps selon leurs permissions (server/prive/outils-modules.js). Les accès propres à une app que le socle
   // garde encore (étape 6 de l’étude) passent par `services`, chacun réservé à son app.
   const lireJeuConsole = (nom, cle) => privees?.lireJeuConsole?.(nom, cle) ?? null;
+  const secretMonte = cle => new Map([[cle, () => charger('../medias/secret.js').lireSecret(envSources[cle], env[cle + '_FILE'])]]);
   const contexteModules = { racine: racineModules, coffre, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
+    instanceActive: (id, instance) => modules.get(id) === instance,
+    notifier: ({ module, type, detail }) => supervision?.notifierModule(module, type, detail) ?? false,
     lireValeurPrivee: (cle) => envSources[cle],
+    secretsMontes: new Map([['airvpn', secretMonte('GLUETUN_API_KEY')], ['musique', secretMonte('PLEX_TOKEN')]]),
+    lectures: { meteo: async () => (await ouvrirMeteo())?.lire(),
+      ...(role !== 'public' && { serveur: () => suiviServices?.lire().services }) },
     services: {
-      actualites: { ouvrirActualites: () => ouvrirActualites() },
+      meteo: { demarrerVigilance: () => charger('../supervision/vigilance.js').surveillerVigilance({
+        lire: async () => (await ouvrirMeteo())?.lireVigilance(), fichier: chemins.supervision,
+        reglages: () => stockage.lire().reglages, horloge: opts.horlogeSupervision, journal, noterDiscord,
+      }) },
+      hp: { adresseImprimante: () => env.HP_DESKJET_URL || env.IMPRIMANTE_URL,
+        lireHistorique: () => charger('../prive/sources/ipp.js').lireHistoriqueEncre(chemins.imprimanteEncre) },
+      synology: { adresseDsm: env.SYNOLOGY_DSM_URL, adresseNas: env.SYNOLOGY_URL },
+      actualites: { preparerMoteur: () => {
+        const { persistanceActualites } = charger('../prive/persistance-actualites.js');
+        return { ...opts.actualites, persistance: persistanceActualites(dossierDonnees, coffre), journal };
+      } },
       airvpn: { accesAirvpn: {
         lireCle: () => coffre?.lire('AIRVPN_API_KEY'),
         etatCle: () => ({ presente: coffre?.existe('AIRVPN_API_KEY') === true, revision: coffre?.version('AIRVPN_API_KEY') ?? 0 }),
-        lireAppareil: () => coffre?.lire('AIRVPN_APPAREIL'), lireOrigineGluetun: () => coffre?.origineImportee?.('GLUETUN_URL'),
+        lireAppareil: () => coffre?.lire('AIRVPN_APPAREIL'),
+        autoriserOrigineGluetun: origine => charger('../prive/sources/destinations.js').origineAutorisee(
+          env, 'GLUETUN_URL', origine, undefined, coffre?.origineImportee?.('GLUETUN_URL')),
       } },
       // App Notifications : accès au centre, résolu à la requête (la supervision est créée après le registre).
       notifications: { accesNotifications: {
@@ -165,12 +184,15 @@ export function assembler(opts = {}) {
         mettreEnPause: (source, duree) => supervision.mettreEnPause(source, duree),
         reprendre: (source) => supervision.reprendre(source),
       } },
-      atelier3d: { journalAtelier: diagnostic.atelier,
+      atelier3d: { journalAtelier: diagnostic.atelier, optionsAtelier: {
+        cheminExecutables: process.env.PATH, python: env.ATELIER3D_PYTHON, commandesActives: env.ATELIER3D_COMMANDES === '1',
+        detail: env.IPORTAIL_LOG_DETAIL === '1',
+      },
         importerNotificationsAtelier: (evenements) => supervision.importerNotificationsAtelier(evenements),
+        installationLocale: role === 'public' ? undefined : charger('../prive/installation-modules.js').creerInstallationAtelier(dossierDonnees, env, coffre),
         coffreAtelier3d: coffre?.materielAtelier3d,
         coffreCompteAtelier3d: compteDansCoffre ? coffre?.compteAtelier3d : null,
-        coffreFilaments: coffre?.fichesFilament,
-        effacerCompteCoffreAtelier3d: coffre?.compteAtelier3d.effacer },
+        coffreFilaments: coffre?.fichesFilament },
       // Consoles : fiche d’un jeu par les sources privées, créées plus bas.
       xbox: { lireJeuConsole }, playstation: { lireJeuConsole },
     } };
@@ -231,7 +253,6 @@ export function assembler(opts = {}) {
     }
     return sourcesMeteo.get(module);
   }
-  const vigilance = role !== 'public' && modules.has('meteo') ? async () => (await ouvrirMeteo())?.lireVigilance() : null;
   const lireMentions = creerMentions(dossierDonnees, { journalActif: Boolean(auth), journal,
     coffre: opts.reprendreMentions === false ? null : coffre,
   });
@@ -263,10 +284,7 @@ export function assembler(opts = {}) {
     lireFriseLampes: (fin) => activite?.lireFriseLampes(fin), lireDisposition: () => stockage.lire(),
   }));
   // Le rôle public ne charge ni le moteur de flux ni son stockage.
-  let actualites;
-  const ouvrirActualites = () => actualites ??= Promise.resolve().then(() =>
-    modules.get('actualites')?.ouvrirMoteur?.({ dossier: dossierDonnees, coffre, journal, ...opts.actualites })
-  ).catch(() => { journal('[actualites] Stockage indisponible.'); actualites = null; return null; });
+  const ouvrirActualites = () => modules.get('actualites')?.ouvrirActualites?.() ?? Promise.resolve(null);
   // Amorçage : CPU, débits et charge se calculent entre deux relevés. Sans amorçage, les widgets restent vides
   // une à deux minutes après chaque redémarrage ; on prend donc deux relevés rapprochés dès le démarrage.
   if (privees && !opts.sourcesPrivees && env.DEV !== '1') {
@@ -346,11 +364,21 @@ export function assembler(opts = {}) {
   const limiteurBoutique = creerLimiteur({ max: 20, fenetreMs: 60_000 });
   // App Fichiers (remplace FileBrowser) : un seul dossier racine, administration seulement.
   let partages = null;      // créé juste après : un renommage ou une suppression dans Fichiers met à jour les liens de partage
-  const fichiers = modules.get('fichiers')?.creerFichiers?.({ racine: env.FICHIERS_RACINE, dossierDonnees, coffre: existsSync(chemins.fichiersReglages) ? null : coffre, journal, surChemin: (a, n) => partages?.suivre(a, n), limiteEnvoi: Number(env.FICHIERS_ENVOI_MAX) || undefined,
-    quotaOctets: env.FICHIERS_QUOTA_OCTETS === undefined ? undefined : Number(env.FICHIERS_QUOTA_OCTETS),
-    reserveOctets: env.FICHIERS_RESERVE_OCTETS === undefined ? undefined : Number(env.FICHIERS_RESERVE_OCTETS),
-  });
-  partages = fichiers ? modules.get('fichiers').creerPartages({ dossierDonnees, fichiers, coffre: existsSync(chemins.fichiersPartages) ? null : coffre, journal }) : null;
+  let fichiers = null;
+  const explorateur = modules.get('fichiers');
+  if (explorateur?.creerFichiers) {
+    const { creerEspaceDocuments, etatsDocuments } = charger('../prive/espace-documents.js');
+    const documents = creerEspaceDocuments({ racine: env.FICHIERS_RACINE, dossierDonnees, journal,
+      limiteEnvoi: Number(env.FICHIERS_ENVOI_MAX) || undefined,
+      quotaOctets: env.FICHIERS_QUOTA_OCTETS === undefined ? undefined : Number(env.FICHIERS_QUOTA_OCTETS),
+      reserveOctets: env.FICHIERS_RESERVE_OCTETS === undefined ? undefined : Number(env.FICHIERS_RESERVE_OCTETS) });
+    if (documents) {
+      const etats = etatsDocuments(dossierDonnees, { reglages: existsSync(chemins.fichiersReglages) ? null : coffre,
+        partages: existsSync(chemins.fichiersPartages) ? null : coffre });
+      fichiers = explorateur.creerFichiers({ documents, reglages: etats.reglages, surChemin: (a, n) => partages?.suivre(a, n) });
+      partages = explorateur.creerPartages({ etat: etats.partages, fichiers, journal });
+    }
+  }
   // Adresse publique du portail (pour afficher le lien complet à envoyer). Facultatif ; jamais utilisée pour appeler quoi que ce soit.
   const urlPubliquePartage = (() => { try { const u = new URL(env.PARTAGE_URL_PUBLIQUE ?? ''); return ['https:', 'http:'].includes(u.protocol) ? u.origin : ''; } catch { return ''; } })();
   if (role !== 'public') {
@@ -358,6 +386,7 @@ export function assembler(opts = {}) {
     catch { journal('[activite] configuration indisponible'); }
   }
   const supervision = role === 'public' ? null : creerCycleSupervision({
+    contributionsModules: () => creerContributionsModules(modules, [...modules.keys()]),
     env, envSources, cameras, dossierDonnees, destinations, journal, appeler: opts.appelerSupervision,
     horloge: opts.horlogeSupervision,
     complementBilan: () => [...modules.values()].find(m => typeof m.complementBilan === 'function')?.complementBilan(),
@@ -392,10 +421,10 @@ export function assembler(opts = {}) {
 
   function dispositionPublique(disposition) {
     const modulesActifs = applicationsPubliques();
-    return { ...projectionPublique(disposition, new Set(modulesActifs)), modulesActifs, widgetsModules: widgetsDesModules(manifestes, modulesActifs) };
+    return { ...projectionPublique(disposition, new Set(modulesActifs), manifestes), modulesActifs, contributionsModules: creerContributionsModules(modules, modulesActifs, { role: 'public' }), interfacesModules: interfacesDesModules(modules, modulesActifs), widgetsModules: widgetsDesModules(manifestes, modulesActifs) };
   }
 
-  const repondreRecherche = creerReponseRecherche({ modules, journal, repondreJson, repondreErreur, services: { actualites: ouvrirActualites, serveur: () => suiviServices?.lire().services } });
+  const repondreRecherche = creerReponseRecherche({ modules, journal, repondreJson, repondreErreur });
 
   // Dépendances remises aux briques (#811). Les valeurs paresseuses sont lues à chaque accès.
   return {
@@ -405,15 +434,14 @@ export function assembler(opts = {}) {
       connexionDirecteLocale, connexionLocale, connexions, cookieSecurise, decouverteConteneurs, diagnostic,
       dispositionPublique, dossierDonnees, echeances, env, essaiLocal, etatLumiereActuel, fichierOuvert, fichiers,
       freeboxPlayer, homekit, hotesAdmin, iconesLivrees, iconesPortail, identifiantMaison, installationSurHttps, journal,
-      licencePolices, limiteurBoutique, lireMachines, lireMediasPrives, lireMentions, manifestes, ouvrirMeteo, modeLocalPermis,
+      licencePolices, limiteurBoutique, lireMachines, lireMediasPrives, lireMentions, manifestes, modeLocalPermis,
       modules, modulesAccessibles, nomConteneurDetailValide, noterDiscord, notifieur, opts, ouvrirActualites, pageAncienLien,
       periodeCalendrier, portabiliteCoffre, presenterAppleTvCompanion, privees, production, proprietaireRoute, proxyFiable,
       reglagesAiDot, relaisAdmin, relaisAdminRequis, repondreRecherche, reseau, role, roleDemande, salonsDiscord, sansAppStore,
       sansAuth, servirAdminWeb, servirAssets, servirFonds, servirWeb, smart, sources, sourcesWidgetsPrives, spectateursCamera,
       stockage, suiviServices, supervision, texteAppareil, texteAppleTvValide, toucheAppleTvValide, tracerWidget,
-      urlPubliquePartage, versionExecution, versionWeb, vigilance, visiteur,
+      urlPubliquePartage, versionExecution, versionWeb, visiteur,
     get activite() { return activite; },
-    get actualites() { return actualites; },
     get partages() { return partages; },
     get ouvertPersistant() { return accesLocal.ouvertPersistant; },
     set ouvertPersistant(valeur) { accesLocal.ouvertPersistant = valeur; },

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CORBEILLE, creerFichiers } from '../serveur/fichiers.js';
+import { CORBEILLE, creerFichiers } from '../../../test/fichiers-fixture.mjs';
 
 async function racineFictive(t) {
   const racine = await mkdtemp(join(tmpdir(), 'iportail-listes-'));

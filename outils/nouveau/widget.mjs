@@ -4,7 +4,7 @@
 // Convention du dépôt : le widget résume, l'app donne accès aux détails (docs/direction-artistique.md). Le module garde son
 // rendu dans modules/<app>/portail/widgets/ et son style à la suite de portail/<app>.css (créée au besoin) ; le branchement dans la
 // disposition reste une étape explicite (voir « À faire ensuite »).
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ErreurUsage, RACINE_DEPOT, ecrireFichiers, identifiantValide, lancer, lireArguments, libelleDepuis, pascal } from './commun.mjs';
 
@@ -72,6 +72,11 @@ export function rendreWidget${pascal(nom)}(donnees = {}, { variante = 'petit', m
     etat === 'perime' ? el('p', { classe: '${classe}-etat', texte: TEXTES_ETAT.perime }) : null,
     el('footer', {}, el('time', { texte: ageRelatif(donnees?.releve, maintenant) })),
     el('span', { id: identifiant, classe: '${classe}-aide', texte: AIDE }));
+}
+
+// Point d'entrée attendu par le registre : le cadre et la disposition appartiennent au socle.
+export function monter(cadre, widget, emplacement) {
+  cadre.replaceChildren(rendreWidget${pascal(nom)}(widget, { variante: emplacement?.variante }));
 }
 `;
 }
@@ -227,6 +232,12 @@ export function genererWidget(argv) {
   if (!existsSync(join(racine, 'modules', app, 'manifest.json'))) {
     throw new ErreurUsage('L’app « ' + app + ' » n’existe pas (modules/' + app + '/manifest.json absent). La créer d’abord : node outils/nouveau/app.mjs ' + app);
   }
+  const manifesteChemin = join(racine, 'modules', app, 'manifest.json');
+  const manifeste = JSON.parse(readFileSync(manifesteChemin, 'utf8'));
+  if ((manifeste.widgets ?? []).length >= 12) throw new ErreurUsage('Limite de widgets du manifeste atteinte.');
+  if ((manifeste.widgets ?? []).some((widget) => widget.id === nom || widget.alias?.includes(nom))) {
+    throw new ErreurUsage('Refus d’écraser, rien n’a été écrit. Le type de widget « ' + nom + ' » est déjà déclaré.');
+  }
   const dossier = 'modules/' + app + '/';
   const feuille = dossier + 'portail/' + app + '.css';
   const cible = join(racine, feuille);
@@ -238,12 +249,15 @@ export function genererWidget(argv) {
     [dossier + 'tests/widget-' + nom + '.test.js']: test({ app, nom }),
   }, { plan: options.plan });
   // Ajout en fin de feuille : le contenu existant n'est jamais réécrit.
-  if (!options.plan) appendFileSync(cible, css({ app, nom }));
-  chemins.push(feuille);
+  if (!options.plan) {
+    appendFileSync(cible, css({ app, nom }));
+    manifeste.widgets = [...(manifeste.widgets ?? []), { id: nom, nom: libelleDepuis(nom), formats: [[2, 2], [4, 2], [4, 4]] }];
+    writeFileSync(manifesteChemin, JSON.stringify(manifeste, null, 2) + '\n');
+  }
+  chemins.push(feuille, dossier + 'manifest.json');
   return { chemins, plan: Boolean(options.plan), suite: [
-    'Ajouter « ' + libelleDepuis(nom) + ' » à widgets[] dans modules/' + app + '/manifest.json (fiche du catalogue).',
-    'Brancher le widget : variantes et formats dans web/public/widgets-variantes.js, validation côté serveur dans server/disposition.js ; charger portail/' + app + '.css avec le widget.',
-    'Alimenter le widget par une source serveur (node outils/nouveau/source.mjs <nom>), jamais par un appel direct de l’interface au service.',
+    'Adapter les formats et les variantes dans la déclaration du widget du manifeste.',
+    'Alimenter le widget par une source serveur (node outils/nouveau/source.mjs ' + app + ' <nom>), jamais par un appel direct de l’interface au service.',
     'Rejouer les recettes de widgets (npm run recettes:widgets) aux formats petit, moyen et grand, en clair et en sombre.',
   ] };
 }

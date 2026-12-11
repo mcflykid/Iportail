@@ -41,12 +41,21 @@ function majPastilleActualites(n) {
   versionCompteur++;
   nonLus = Number.isSafeInteger(n) && n > 0 ? n : 0;
   for (const icone of document.querySelectorAll('[data-systeme="actualites"]')) {
-    const pastille = icone.querySelector('.actualites-pastille');
+    const pastille = icone.querySelector('.pastille-module');
     if (!pastille) continue;
     pastille.hidden = !nonLus;
     pastille.textContent = nonLus > 99 ? '99+' : String(nonLus);
     icone.setAttribute('aria-label', nonLus ? `Actualités, ${nonLus} non lu${nonLus > 1 ? 's' : ''}` : 'Actualités');
   }
+}
+
+export function suivrePastille(autorise, surveiller) {
+  return surveiller(document.body, URL_API + 'compteur', lire => actualiserPastilleActualites(autorise, lire), { global: true });
+}
+
+export function ouvrirApp({ source, autorise, autorisePrive }) {
+  const prive = autorisePrive();
+  return ouvrirActualites({ source, prive, autorise: prive ? autorisePrive : autorise });
 }
 
 export async function actualiserPastilleActualites(autorise, lire = () => jsonGet(URL_API + 'compteur')) {

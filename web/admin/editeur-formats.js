@@ -1,3 +1,4 @@
+import { variantesDeclarees } from '/app/modules-apps.js';
 import { FORMATS_WIDGETS, iconeTaille, libelleTaille, trierTailles } from '/app/formats-widgets.js';
 import { varianteWidget } from '/app/widgets-variantes.js';
 import { widgetReservePrive } from '/app/widgets-visibilite.js';
@@ -77,7 +78,10 @@ const taillesConteneur = (service, conteneur) => conteneurPetitUniquement({ serv
   : Object.hasOwn(FORMATS_SERVICES, service) ? FORMATS_SERVICES[service]
   : !service || SANS_API.has(service) || serviceSansDocker(service) || SERVICES_PETIT_ET_MOYEN.includes(service) ? [[2, 2], [4, 2]] : [[4, 2]];
 const taillePourConteneur = (service, courante, conteneur) => taillesConteneur(service, conteneur).find(([w, h]) => courante && w === courante.w && h === courante.h) || taillesConteneur(service, conteneur)[0];
+const taillesDeclarees = w => variantesDeclarees(w.type)?.find(v => v.id === (w.config?.variante ?? ''))?.tailles;
 const taillesWidget = (w, courante) => {
+  const formats = taillesDeclarees(w);
+  if (formats) return taillesPour(w.type, courante, formats);
   const variante = varianteWidget(w.type, w.config?.variante);
   if (variante) return taillesPour(w.type, courante, variante.tailles);
   if (w.type === 'prive-appareil') return taillesPour(w.type, courante, formatsAppareil(w.config.appareil));
@@ -90,7 +94,7 @@ const taillesWidget = (w, courante) => {
   return taillesPour(w.type, courante);
 };
 const APPAREILS_RICHES = [['enedis', 'Électricité'], ['freebox', 'Freebox'], ['synology', 'Synology'], ['imprimante', 'Imprimante'], ['playstation', 'PlayStation'], ['xbox', 'Xbox'], ['appletv', 'Apple TV']];
-const listeTailles = (w) => varianteWidget(w.type, w.config?.variante)?.tailles ??
+const listeTailles = (w) => taillesDeclarees(w) ?? varianteWidget(w.type, w.config?.variante)?.tailles ??
   (['prive-conteneur', 'prive-catalogue'].includes(w.type) ? taillesWidget(w) : w.type === 'prive-appareil' ? formatsAppareil(w.config.appareil) : TAILLES_AUTORISEES[w.type] || []);
 // Tailles possibles : celles du widget ; pour une pile, celles que TOUS ses widgets acceptent.
 const taillesPourElement = (modele, type, id, courante) => {

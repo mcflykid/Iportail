@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Duplex } from 'node:stream';
 import test from 'node:test';
 import { creerApplication } from './serveur-fixture.mjs';
-import { creerMoteur, telechargerFlux } from '../modules/actualites/serveur/index.js';
+import { creerMoteur, telechargerFlux } from '../outils/actualites-volume.mjs';
 import { creerCoffre } from '../server/prive/coffre.js';
 
 const route = '/admin/api/prive/actualites/import-opml/';

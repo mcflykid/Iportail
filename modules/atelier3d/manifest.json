@@ -15,7 +15,8 @@
   "widgets": [
     "Atelier 3D"
   ],
-  "permissions": ["internet", "reseau-local", "sous-processus", "environnement", "donnees-portail"],
+  "permissions": ["internet", "reseau-local", "sous-processus", "installation-locale", "actions-modules"],
+  "interface": { "actions": { "cameraMaison": ["maison"] } },
   "routes": ["/admin/api/prive/atelier3d/"],
   "accesReseau": ["Imprimante 3D sur le réseau local", "Service Cloud de l’imprimante en HTTPS"]
 }

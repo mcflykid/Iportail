@@ -33,3 +33,4 @@ export { montrerBulleDisque, masquerBulleDisque } from '/app/infobulles-disques.
 export { monterAppareilMultimedia } from '/app/widgets-appareils.js';
 export { consommationParHeure, messageCourbeAbsente } from '/app/enedis-heures-modele.js';
 export { actionsModule } from '/app/extensions-modules.js';
+export { groupe, interrupteur, rangee, segmente } from '/app/composants-ios.js';

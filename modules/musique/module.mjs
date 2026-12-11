@@ -76,7 +76,7 @@ export function creerModule({ coffre, lireAccesPlex = coffre && (() => ({ url: c
   limites: limitesDemandees, limitesPubliques = LIMITES_PUBLIQUES } = {}) {
   // Une borne omise garde sa valeur par défaut : jamais de file sans limite.
   const limites = { ...LIMITES, ...limitesDemandees };
-  const plex = creerClientPlex({ lireAcces: lireAccesPlex, transport, resoudre, cache: cacheListes });
+  const plex = creerClientPlex({ lireAcces: lireAccesPlex, lireJetonMonte: () => coffre?.lireSecret('PLEX_TOKEN'), transport, resoudre, cache: cacheListes });
   const prive = plex.creerVue();
   const publique = plex.creerVue({ opaque: true });
   const limiteur = creerLimiteur({ max: limitesPubliques.requetes, fenetreMs: limitesPubliques.fenetre });

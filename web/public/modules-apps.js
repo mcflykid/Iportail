@@ -1,15 +1,78 @@
+import { chargerScriptModule } from './chargement-modules.js';
+
 // L’administration peut masquer une app sans effacer sa place dans la disposition enregistrée.
 let actifs = new Set();
 export function definirModules(ids) { actifs = new Set(Array.isArray(ids) ? ids : []); }
 export function moduleDisponible(id) { return id === 'reglages' || actifs.has(id); }
 
+// Seules les entrées servies dans le répertoire du module peuvent être chargées par la bibliothèque.
+let interfaces = new Map();
+export function definirInterfacesModules(liste) {
+  interfaces = new Map(Object.entries(liste ?? {}).filter(([id, ui]) => {
+    if (!/^[a-z][a-z0-9-]*$/.test(id) || !ui) return false;
+    const actionsValides = (actions) => !actions || (typeof actions === 'object' && !Array.isArray(actions)
+      && Object.keys(actions).length <= 8 && Object.entries(actions).every(([nom, appelants]) =>
+        /^[a-z][a-zA-Z0-9]{0,39}$/.test(nom) && Array.isArray(appelants) && appelants.length > 0 && appelants.length <= 8
+        && new Set(appelants).size === appelants.length && appelants.every(appelant => /^[a-z][a-z0-9-]{0,47}$/.test(appelant))));
+    if ((ui.actionsModules !== true && ui.actions) || !actionsValides(ui.actions)) return false;
+    const base = '/app/modules/' + id + '/';
+    const local = (chemin, extension) => typeof chemin === 'string' && chemin.startsWith(base)
+      && extension.test(chemin.slice(base.length));
+    return local(ui.script, /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.js$/)
+      && (!ui.feuille || local(ui.feuille, /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.css$/))
+      && (!ui.icone || local(ui.icone, /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:jpg|png|webp)$/));
+  }));
+}
+export const interfaceModule = id => interfaces.get(id);
+export const idsInterfacesModules = () => [...interfaces.keys()];
+
+// Appel étroit d’une action d’un module actif, publiée pour l’appelant par son manifeste.
+// L’action reçoit seulement une source de DOM, une autorisation réévaluée et un petit objet de données.
+export async function executerActionModule(fournisseur, action, { appelant, source, autorise, surFermeture, donnees = {} } = {}) {
+  if (!moduleDisponible(fournisseur) || !moduleDisponible(appelant) || !/^[a-z][a-z0-9-]*$/.test(fournisseur ?? '')
+    || !/^[a-z][a-z0-9-]*$/.test(appelant ?? '') || !/^[a-z][a-zA-Z0-9]{0,39}$/.test(action ?? '')
+    || typeof Element === 'undefined' || !(source instanceof Element) || typeof autorise !== 'function' || !autorise()) return null;
+  const ui = interfaceModule(fournisseur), appelantUI = interfaceModule(appelant);
+  if (!ui?.actionsModules || !appelantUI?.actionsModules || !ui.actions?.[action]?.includes(appelant)) return null;
+  if ((surFermeture !== undefined && typeof surFermeture !== 'function')
+    || !donnees || Object.getPrototypeOf(donnees) !== Object.prototype || Object.keys(donnees).length > 4
+    || Object.entries(donnees).some(([cle, valeur]) => !/^[a-z][a-zA-Z0-9]{0,31}$/.test(cle)
+      || (typeof valeur !== 'string' && typeof valeur !== 'number' && typeof valeur !== 'boolean')
+      || (typeof valeur === 'string' && valeur.length > 128))) return null;
+  const autoriseEncore = () => moduleDisponible(fournisseur) && moduleDisponible(appelant) && autorise();
+  if (!autoriseEncore()) return null;
+  const module = await chargerScriptModule(fournisseur, ui.script);
+  if (!autoriseEncore()) return null;
+  const executer = module.actions?.[action];
+  if (typeof executer !== 'function') return null;
+  return executer({ source, autorise: autoriseEncore, surFermeture, donnees: { ...donnees } });
+}
+
 // Widgets déclarés par les manifestes, par identifiant de placement : { module, script, feuille }. Envoyés par le serveur
-// avec la disposition, pour toutes les apps installées : une app réactivée retrouve ses widgets sans recharger la page.
+// avec la disposition autorisée pour la session.
 let widgetsModules = {};
-export function definirWidgetsModules(liste) { widgetsModules = liste && typeof liste === 'object' ? liste : {}; }
+export function definirWidgetsModules(liste) {
+  widgetsModules = Object.fromEntries(Object.entries(liste ?? {}).filter(([type, m]) => {
+    if (!/^[a-z][a-z0-9-]*$/.test(type) || !m || !/^[a-z][a-z0-9-]*$/.test(m.module)) return false;
+    const base = '/app/modules/' + m.module + '/';
+    return typeof m.script === 'string' && m.script.startsWith(base) && /^widgets\/[a-z][a-z0-9-]*\.js$/.test(m.script.slice(base.length))
+      && (!m.feuille || (typeof m.feuille === 'string' && m.feuille.startsWith(base) && /^(?:widgets\/)?[a-z][a-z0-9-]*\.css$/.test(m.feuille.slice(base.length))));
+  }));
+}
 export function widgetDuModule(type) {
   const declaration = Object.hasOwn(widgetsModules, type) ? widgetsModules[type] : null;
   return declaration && moduleDisponible(declaration.module) ? declaration : null;
+}
+
+export function widgetsDeGalerie() {
+  return Object.entries(widgetsModules).filter(([type, m]) => m?.formats && type === m.id && moduleDisponible(m.module))
+    .map(([, m]) => m);
+}
+
+export function variantesDeclarees(type) {
+  const m = widgetDuModule(type);
+  return m?.formats && [{ id: '', nom: m.nom, tailles: m.formats },
+    ...m.variantes.map(v => ({ id: v.id, nom: v.nom, tailles: v.formats }))];
 }
 
 // Modules sans icône d’app (comme sur iPadOS) : leurs commandes vivent ailleurs. Les places enregistrées sont conservées, masquées.

@@ -10,13 +10,31 @@ const APP_PAR_TYPE = {
 };
 export const ALIAS_APPS = { nexus: 'admin' };
 
+let destinationParType = new Map();
+
+// Le serveur ne projette que les déclarations des modules actifs. En cas de doublon, aucune contribution n'est choisie.
+export function definirContributionsNotifications(contributions) {
+  const destinations = new Map();
+  if (!contributions || Object.getPrototypeOf(contributions) !== Object.prototype) { destinationParType = destinations; return; }
+  for (const definitions of Object.values(contributions)) {
+    if (!definitions || Object.getPrototypeOf(definitions) !== Object.prototype) continue;
+    for (const [type, declaration] of Object.entries(definitions ?? {})) {
+      if (!declaration || Object.getPrototypeOf(declaration) !== Object.prototype
+        || !/^[a-z][a-z0-9-]{0,39}$/.test(type) || !/^[a-z][a-z0-9-]{0,39}$/.test(declaration.destination ?? '')) continue;
+      if (destinations.has(type)) destinations.set(type, null);
+      else destinations.set(type, declaration.destination);
+    }
+  }
+  destinationParType = destinations;
+}
+
 export function sourceEffective(entree) {
   return entree.source === 'services' || entree.source === 'appareils' ? entree.type : entree.source;
 }
 
 // La destination reste disponible si la pastille a été désactivée dans Réglages.
 export function appLiee(entree) {
-  return entree.app || APP_PAR_TYPE[entree.type] ||
+  return entree.app || destinationParType.get(entree.type) || APP_PAR_TYPE[entree.type] ||
     (entree.source === 'services' ? entree.type.slice('service-'.length) : APP_PAR_SOURCE[entree.source]);
 }
 

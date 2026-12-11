@@ -5,6 +5,8 @@ import { TAILLES_AUTORISEES, NOMS_TYPES } from './editeur.js';
 import { libelleTaille } from '/app/formats-widgets.js';
 import { FORMATS_SERVICES } from '/app/services-modele.js';
 import { creerGroupeMinuteurs, el } from '/app/dom.js';
+import { api } from '/app/connexion.js';
+import { chargerFeuillesModules } from '/app/feuilles.js';
 
 // Réglages de démonstration par type (sinon aucun réglage).
 const CONFIG = {
@@ -22,6 +24,12 @@ const GAP = 12;
 const parametres = new URLSearchParams(location.search);
 let cellule = [72, 84, 96, 112].includes(Number(parametres.get('case'))) ? Number(parametres.get('case')) : 84, sombre = parametres.get('sombre') === '1', filtre = (parametres.get('q') || '').trim().toLowerCase();
 if (sombre) document.body.classList.add('sombre');
+
+// Précharge les feuilles déclarées par les interfaces disponibles, à la place des dépendances CSS historiques du socle.
+const interfaces = await api('disposition');
+if (interfaces.ok) {
+  await chargerFeuillesModules(interfaces.donnees?.interfacesModules, document.getElementById('atelier-css')).catch(() => {});
+}
 
 const barre = document.getElementById('atelier-barre'), corps = document.getElementById('atelier-corps');
 const champ = el('input', { type: 'search', placeholder: 'Filtrer les widgets', 'aria-label': 'Filtrer les widgets', value: filtre });

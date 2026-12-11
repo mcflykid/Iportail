@@ -1,11 +1,490 @@
-/* Feuille partagée avec les widgets du portail. */
-@import url("/app/maison.css");
+@import url('./electricite.css');
 
+body.maison-ouverte #ecran { filter: blur(12px); transform: scale(.975); transition: filter .25s ease, transform .25s ease; }
+body.reduire-animations.maison-ouverte #ecran { transition: none; }
+/* Identité « ambre doux » (étude iportail-7, fiche 9) : accent et focus ; l'ambre clair du sombre l'emporte (spécificité). */
+.maison-fenetre {
+  --accent: var(--maison-palette-8b4f1a); --focus: var(--accent);
+  position: fixed; inset: 2.2vh 2vw; width: auto; height: auto; max-width: 1500px; max-height: none; margin: auto; padding: 0;
+  border: 1px solid var(--bordure, var(--maison-palette-rgba-255-255-255-32)); border-radius: var(--rayon-fenetre); overflow: auto; color: var(--texte, var(--maison-palette-181818));
+  background: color-mix(in srgb, var(--fond-carte, var(--maison-palette-f5f5f7)) 82%, transparent); backdrop-filter: var(--verre-surface);
+  box-shadow: var(--ombre-flottante); overscroll-behavior: contain; scrollbar-width: thin;
+}
+.maison-fenetre::backdrop { background: var(--voile); backdrop-filter: var(--verre-voile); }
+.maison-entete { position: sticky; z-index: 3; top: 0; display: flex; justify-content: center; align-items: center; min-height: var(--entete-app); padding: 8px 76px; background: color-mix(in srgb, var(--fond-carte, var(--maison-palette-f5f5f7)) 76%, transparent); backdrop-filter: var(--verre-surface); }
+.maison-onglets button:focus-visible,.maison-fenetre button:focus-visible,.maison-fenetre input:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.maison-onglets { display: flex; justify-content: center; position: sticky; z-index: 4; bottom: calc(env(safe-area-inset-bottom, 0px) + 36px); top: auto; gap: 3px; margin: 16px auto 16px; padding: 5px; width: max-content; max-width: calc(100% - 28px); border-radius: var(--maison-rayon-999px); border: .5px solid var(--maison-palette-rgb-255-255-255-5); background: color-mix(in srgb, var(--fond-carte, var(--maison-palette-f5f5f7)) 62%, transparent); backdrop-filter: var(--verre-surface); box-shadow: var(--maison-ombre-0-10px-32px-0004-inset-0-1px-0-rgb-255-255-255-5); transition: padding .2s ease, gap .2s ease; }
+.maison-onglets button { min-width: 96px; padding: 10px 18px; border: 0; border-radius: var(--maison-rayon-999px); max-width: 14em; overflow: hidden; transition: min-width .2s ease, max-width .2s ease, padding .2s ease, opacity .2s ease; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.maison-onglets button[aria-selected="true"] { background: var(--fond-carte, var(--maison-palette-fff)); box-shadow: var(--maison-ombre-0-2px-7px-0002); }
+.maison-contenu { margin: 0 auto; padding: 0 clamp(16px, 3vw, 44px) 42px; outline: none; }
+.maison-reglage { display: grid; gap: 6px; margin-top: 12px; }
+.maison-reglage-entete { display: flex; justify-content: space-between; color: var(--texte-secondaire, var(--maison-palette-777)); font-size: 12px; }
+.maison-reglage input[type="range"] { width: 100%; height: 22px; margin: 0; accent-color: var(--maison-palette-e9a52d); cursor: pointer; }
+.maison-reglage:nth-of-type(2) input[type="range"] { accent-color: var(--maison-palette-ec67b5); }
+.maison-vide { color: var(--texte-secondaire, var(--maison-palette-777)); text-align: center; }
+.maison-camera { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 16px; align-items: start; }
+.maison-camera .camera { min-height: 0; height: auto; width: 100%; max-inline-size: 45rem; aspect-ratio: 16 / 9; }
+.maison-camera .camera > header { color: var(--ios-texte, CanvasText); pointer-events: none; }
+/* Grille ajustée (var(--maison-palette-510)) : colonnes et largeur calculées pour remplir l'écran sans défilement (maison.js). */
+.maison-camera.maison-camera-ajustee {
+  grid-template-columns: repeat(var(--camera-colonnes), var(--camera-largeur)); grid-auto-rows: var(--camera-hauteur);
+  justify-content: center; align-content: center; min-block-size: var(--camera-zone);
+}
+.maison-camera.maison-camera-ajustee .camera { max-inline-size: none; aspect-ratio: auto; height: 100%; }
+/* Tuiles en viseur sombre dans les deux thèmes, comme les caméras de l'app Maison d'iPadOS : jamais de case claire vide.
+   L'aperçu de la chambre reste flouté (l'image nette n'apparaît que dans le direct ouvert sur geste), mais il est visible. */
+.maison-camera .carte.camera .camera-cadre { background: var(--media-fond); color-scheme: dark; }
+.maison-camera .camera > header { z-index: 2; color: var(--media-texte); }
+/* Le nom d’une caméra ou d’une pièce reste entier : il passe à la ligne au lieu d’être tronqué. */
+.maison-camera .camera > header h3 > span { overflow: visible; var(--maison-palette-blanc)-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+.maison-camera .camera-voile { z-index: 1; padding: 2.5rem .75rem .75rem; }
+.maison-camera .camera-sans-apercu .camera-voile small { background: var(--media-commande); }
+.maison-camera-imprimante .camera-voile {
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--media-texte);
+  font: inherit;
+  cursor: pointer;
+}
+.maison-camera-imprimante .camera-voile small { padding: 0; background: none; color: var(--media-texte-secondaire); font-size: 13px; }
+.maison-camera-pictogramme { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 4px; border-radius: var(--maison-rayon-50); background: var(--media-commande); }
+.maison-camera-pictogramme svg { width: 26px; height: 26px; }
+.maison-camera-imprimante .camera-voile:disabled { cursor: default; }
+.maison-fenetre .maison-camera-imprimante .camera-voile:focus-visible { outline-offset: -4px; }
+.maison-filtres-cameras { margin-bottom: 18px; }
+.maison-statut { position: absolute; z-index: 5; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); margin: 0; padding: 10px 16px; border-radius: var(--maison-rayon-14px); background: var(--maison-palette-35353acc); color: var(--maison-palette-blanc); text-align: center; }
+.maison-statut[hidden] { display: none; }
+.maison-fenetre :is(.maison-puce, .maison-camera > .carte)[hidden] { display: none; }
+body.sombre .maison-fenetre { --accent: var(--maison-palette-ffc48c); --fond-carte: var(--maison-palette-26272c); --texte: var(--maison-palette-f4f4f6); --bordure: var(--maison-palette-ffffff22); color: var(--texte); background: color-mix(in srgb, var(--maison-palette-23242a) 84%, transparent); }
+@media (max-width: 760px) {
+  .maison-fenetre { inset: auto 0 0; width: auto; height: min(92dvh, 920px); max-height: 92dvh; border-radius: var(--maison-rayon-28px-28px-0-0); border-bottom: 0; }
+  .maison-entete { padding: 8px 62px; }   /* hauteur : celle de la barre d'app (56 px), comme ailleurs */
+  .maison-onglets { margin-bottom: 14px; }
+  .maison-onglets button { min-width: 0; padding: 9px 14px; }
+  .maison-contenu { padding: 0 17px 34px; }
+}
+.maison-reglage input[type="range"].maison-curseur-teinte,
+.maison-reglage input[type="range"].maison-curseur-blanc { appearance: none; -webkit-appearance: none; height: 22px; background: transparent; }
+.maison-reglage input[type="range"].maison-curseur-teinte::-webkit-slider-runnable-track { height: 8px; border-radius: var(--maison-rayon-8px); background: linear-gradient(90deg,var(--maison-palette-ff3344),var(--maison-palette-ff9d1b),var(--maison-palette-f7e900),var(--maison-palette-36cd52),var(--maison-palette-24cbd5),var(--maison-palette-3d6fff),var(--maison-palette-c13dff),var(--maison-palette-ff3344)); }
+.maison-reglage input[type="range"].maison-curseur-blanc::-webkit-slider-runnable-track { height: 8px; border-radius: var(--maison-rayon-8px); background: linear-gradient(90deg,var(--maison-palette-ffb54a),var(--maison-palette-fff4d1),var(--maison-palette-ffffff),var(--maison-palette-c9e5ff),var(--maison-palette-72aaff)); }
+.maison-reglage input[type="range"].maison-curseur-teinte::-moz-range-track { height: 8px; border-radius: var(--maison-rayon-8px); background: linear-gradient(90deg,var(--maison-palette-ff3344),var(--maison-palette-ff9d1b),var(--maison-palette-f7e900),var(--maison-palette-36cd52),var(--maison-palette-24cbd5),var(--maison-palette-3d6fff),var(--maison-palette-c13dff),var(--maison-palette-ff3344)); }
+.maison-reglage input[type="range"].maison-curseur-blanc::-moz-range-track { height: 8px; border-radius: var(--maison-rayon-8px); background: linear-gradient(90deg,var(--maison-palette-ffb54a),var(--maison-palette-fff4d1),var(--maison-palette-ffffff),var(--maison-palette-c9e5ff),var(--maison-palette-72aaff)); }
+.maison-reglage input[type="range"].maison-curseur-teinte::-webkit-slider-thumb,
+.maison-reglage input[type="range"].maison-curseur-blanc::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin-top: -5px; border: 2px solid var(--maison-palette-fff); border-radius: var(--maison-rayon-50); background: var(--maison-palette-7d6a54); box-shadow: var(--maison-ombre-0-1px-4px-0005); }
+.maison-reglage input[type="range"].maison-curseur-teinte::-moz-range-thumb,
+.maison-reglage input[type="range"].maison-curseur-blanc::-moz-range-thumb { width: 14px; height: 14px; border: 2px solid var(--maison-palette-fff); border-radius: var(--maison-rayon-50); background: var(--maison-palette-7d6a54); box-shadow: var(--maison-ombre-0-1px-4px-0005); }
+.maison-frise-bloc { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: var(--texte-secondaire, var(--maison-palette-777)); font-size: 10px; }
+.maison-frise { position: relative; flex: 1; height: 8px; border-radius: var(--maison-rayon-5px); overflow: hidden; background: var(--maison-palette-8e8e9330); }
+.maison-frise-segment { position: absolute; top: 0; bottom: 0; left: var(--debut); width: var(--largeur); background: var(--maison-palette-8e8e9370); }
+.maison-frise-segment.on { background: var(--maison-palette-efae36); }
+.maison-frise-segment.indisponible { background: repeating-linear-gradient(135deg,var(--maison-palette-ef8e31) 0 3px,var(--maison-palette-e5b27d) 3px 6px); }
+
+/* Barre d'onglets réduite en descendant : seul l'onglet actif reste visible (comme iPadOS 26). */
+.maison-onglets.reduite { padding: 3px; gap: 0; }
+.maison-onglets.reduite button:not([aria-selected="true"]) { min-width: 0; max-width: 0; padding-inline: 0; opacity: 0; pointer-events: none; }
+body.reduire-animations .maison-onglets, body.reduire-animations .maison-onglets button { transition: none; }
+body.transparence-reduite .maison-onglets { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--fond-carte, Canvas); }
+
+/* Pastilles de catégorie (filtrent les lumières) et scènes favorites. */
+.maison-pastilles { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; }
+.maison-pastille { display: inline-flex; align-items: baseline; gap: 7px; padding: 10px 16px; border: 1px solid var(--maison-palette-8e8e9324); border-radius: var(--maison-rayon-999px); font: inherit; font-size: 14px; color: inherit; background: color-mix(in srgb, var(--fond-carte, var(--maison-palette-fff)) 72%, transparent); cursor: pointer; }
+.maison-pastille strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.maison-pastille[aria-pressed="true"] { background: var(--maison-palette-ffbf45); color: var(--maison-palette-3d2800); border-color: transparent; box-shadow: var(--maison-ombre-0-3px-12px-e5a22b55); }
+
+/* La grille défile sous l'entête. La capsule reste accessible au bas de l'app. */
+.maison-fenetre[open] { display: flex; flex-direction: column; overflow: hidden; }
+.maison-fenetre .maison-entete { flex: none; }
+.maison-contenu { flex: 1; width: 100%; min-height: 0; overflow: auto; padding-bottom: 24px; }
+.maison-onglets { flex: none; position: relative; bottom: auto; margin-block: 8px max(12px, env(safe-area-inset-bottom)); }
+.maison-fenetre .maison-onglets button { min-width: 0; min-height: 42px; padding-inline: clamp(7px, 2vw, 18px); }
+.maison-panneau { width: 100%; margin-inline: auto; }
+.maison-panneau:not(:has(.maison-camera)) { max-width: 1100px; }
+.maison-fenetre.fenetre-plein-ecran .maison-onglets { margin-bottom: calc(36px + env(safe-area-inset-bottom, 0px)); }
+.maison-fenetre.fenetre-plein-ecran .maison-statut { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+.maison-lumiere-duree { margin: 4px 0 0; font-size: 12px; }
+.maison-frise-segment { fill: var(--maison-palette-8e8e9380); }
+.maison-frise-segment.on { fill: var(--maison-palette-efae36); }
+.maison-frise-segment.indisponible { fill: var(--maison-palette-cf7922); }
+.maison-mesures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.maison-mesure { min-width: 0; border: 1px solid var(--maison-palette-8e8e9330); border-radius: var(--maison-rayon-20px); padding: 16px; background: var(--fond-carte, var(--maison-palette-fff)); }
+.maison-mesure h2 { margin: 0 0 10px; font-size: calc(0.9375rem * var(--echelle-titres, .92)); }
+.maison-mesure strong { font-size: 25px; font-variant-numeric: tabular-nums; }
+.maison-mesure :is(p, details) { font-size: 13px; }
+.maison-choix-energie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.maison-choix-energie select { max-width: 100%; font: inherit; color: inherit; background: var(--fond-carte, var(--maison-palette-fff)); padding: 6px; border-radius: var(--maison-rayon-8px); }
+@media (max-width: 360px) {
+  .maison-onglets { max-width: calc(100% - 14px); gap: 2px; padding: 4px; }
+  .maison-fenetre .maison-onglets button { font-size: 13px; padding-inline: 6px; }
+}
+
+/* La feuille modale reste au premier plan de Maison, dans les deux modes d’ouverture. */
+.maison-ouvrir-reglages {
+  position: absolute; inset-inline-end: 16px; display: grid; place-items: center;
+  min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--maison-rayon-50);
+  background: var(--maison-palette-8e8e9326); color: inherit; cursor: pointer;
+}
+.maison-ouvrir-reglages svg { width: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+.maison-feuille {
+  position: fixed; inset: var(--maison-feuille-inset, 0); box-sizing: border-box;
+  width: min(var(--maison-feuille-largeur, 100%) - 24px, 540px);
+  max-width: none; max-height: min(var(--maison-feuille-hauteur, 100%) - 24px, 920px);
+  margin: auto; padding: 0; overflow: hidden;
+  container-type: inline-size;
+  border: 1px solid var(--feuille-trait); border-radius: var(--maison-rayon-24px);
+  --feuille-fond: var(--maison-palette-f3f3f8); --feuille-groupe: var(--maison-palette-fff); --feuille-trait: var(--maison-palette-dedee6); --feuille-note: var(--maison-palette-595963);
+  --feuille-encre: var(--maison-palette-1b1b21); --feuille-lien: var(--maison-palette-8b4f1a); --feuille-danger: var(--maison-palette-a62623); --feuille-bouton: var(--maison-palette-8b4f1a); --feuille-sur-bouton: var(--maison-palette-ffffff);
+  background: var(--feuille-fond); color: var(--feuille-encre);
+  font-size: calc(16px * var(--echelle-texte, 1)); color-scheme: light; box-shadow: var(--maison-ombre-0-16px-64px-0004);
+}
+body.sombre .maison-feuille {
+  --feuille-fond: var(--maison-palette-202025); --feuille-groupe: var(--maison-palette-2c2c32); --feuille-trait: var(--maison-palette-45454d); --feuille-note: var(--maison-palette-babbc5);
+  --feuille-encre: var(--maison-palette-f4f4f7); --feuille-lien: var(--maison-palette-ffc48c); --feuille-danger: var(--maison-palette-ffaaa5); --feuille-bouton: var(--maison-palette-ffc48c); --feuille-sur-bouton: var(--maison-palette-2b1700);
+  color-scheme: dark;
+}
+.maison-feuille[open] { display: flex; flex-direction: column; }
+.maison-feuille:modal, .maison-feuille-corps { overscroll-behavior: contain; }
+.maison-feuille::backdrop { overflow: hidden; overscroll-behavior: contain; background: var(--maison-palette-15151f66); }
+.maison-feuilles { display: contents; }
+.maison-feuille-entete {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  flex: none; min-height: 62px; padding: 6px 18px; border-bottom: 1px solid var(--feuille-trait);
+}
+.maison-feuille-entete h1 { margin: 0; font-size: calc(1.2em * var(--echelle-titres, .92)); line-height: 1.18; letter-spacing: -.02em; }
+.maison-feuille-corps, .maison-feuille-aidot { display: grid; align-content: start; gap: 22px; }
+.maison-feuille-corps { min-height: 0; padding: 18px; overflow: auto; scrollbar-width: thin; }
+.maison-feuille h2 {
+  margin: 0 12px 7px; color: var(--feuille-note); font-size: .78em; font-weight: 660;
+  letter-spacing: .06em; text-transform: uppercase;
+}
+.maison-feuille-groupe {
+  margin: 0; padding: 0; list-style: none; background: var(--feuille-groupe);
+  border: 1px solid var(--feuille-trait); border-radius: var(--rayon-groupe);
+}
+.maison-feuille-groupe:empty { display: none; }
+.maison-feuille-groupe > :not(:first-child),
+.maison-feuille-ligne + .maison-feuille-ligne { border-top: 1px solid var(--feuille-trait); }
+.maison-feuille-ligne, .maison-feuille-actions {
+  min-height: 46px; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px 12px; padding: 5px 12px;
+}
+.maison-feuille-ligne { overflow-wrap: anywhere; }
+.maison-feuille-actions { flex-wrap: wrap; justify-content: flex-end; }
+/* Retour d’enregistrement encore vide : pas de ligne blanche, la zone reste annoncée dès qu’elle reçoit un texte (var(--maison-palette-842)). */
+.maison-feuille-actions:has(> [role="status"]:only-child:empty) { min-height: 0; padding-block: 0; border: 0; }
+.maison-feuille-actions .maison-feuille-note { flex: 1 1 9em; margin: 0; }
+.maison-feuille-note:empty { display: none; }
+.maison-feuille-note, .maison-feuille-secondaire { color: var(--feuille-note); font-size: .84em; }
+.maison-feuille-note { margin: 6px 12px; }
+.maison-feuille fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.maison-feuille .maison-feuille-membres { margin-top: 6px; }
+.maison-feuille-membres legend { padding: 0 12px; color: var(--feuille-note); font-size: .84em; }
+.maison-feuille-piece legend { padding: 4px 12px; color: var(--feuille-note); font-size: .84em; }
+.maison-feuille-champs { display: flex; align-items: center; gap: 6px; }
+.maison-feuille input:not([type=checkbox]) {
+  box-sizing: border-box; width: 12em; max-width: 53%; min-width: 0; min-height: 34px;
+  padding: 4px 8px; border: 1px solid var(--feuille-trait); border-radius: var(--maison-rayon-8px);
+  background: var(--feuille-fond); color: inherit; font: inherit;
+}
+.maison-feuille input[type=number] { width: 5.8em; max-width: none; }
+.maison-feuille input[type=checkbox]:not([role=switch]) { width: 20px; height: 20px; accent-color: var(--feuille-bouton); }
+.maison-feuille input[aria-invalid=true] { border-color: var(--feuille-danger); }
+.maison-lampe-reglage label { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; flex: 1; min-width: 0; gap: 2px 10px; }
+.maison-lampe-reglage label span:first-child { font-weight: 600; }
+.maison-lampe-reglage input[type=text] { max-width: 100%; width: 9em; }
+.maison-feuille summary { color: var(--feuille-lien); cursor: pointer; }
+.maison-feuille summary::after { content: '›'; flex: none; font-size: 1.2em; }
+.maison-feuille details[open] summary::after { transform: rotate(90deg); }
+.maison-feuille details[open] summary { border-bottom: 1px solid var(--feuille-trait); }
+.maison-action, .maison-enregistrer {
+  min-height: 44px; padding: 5px 10px; border: 0; border-radius: var(--maison-rayon-999px);
+  font: inherit; font-size: .9em; font-weight: 650; cursor: pointer;
+}
+.maison-action { background: transparent; color: var(--feuille-lien); }
+.maison-supprimer { color: var(--feuille-danger); }
+.maison-enregistrer { padding-inline: 14px; background: var(--feuille-bouton); color: var(--feuille-sur-bouton); }
+.maison-enregistrer:disabled { opacity: .56; cursor: default; }
+.maison-feuille :is(summary, button, input):focus-visible { outline: 2px solid var(--feuille-lien); outline-offset: -2px; }
+/* Bouton plein et cases cochées (remplies d'ambre) : l'anneau se trace à l'extérieur, sinon il se confondrait avec l'ambre. */
+.maison-feuille :is(.maison-enregistrer, input[type=checkbox]):focus-visible { outline-offset: 2px; }
+/* Apple Maison : bouton à côté des filtres des caméras, puis feuille avec interrupteur, code d'ajout et code QR. */
+.maison-cameras-barre { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; margin-bottom: 18px; }
+.maison-cameras-barre .maison-filtres-cameras { flex: 1 1 auto; margin: 0; }
+.maison-cameras-barre .maison-ouvrir-homekit { margin-inline-start: auto; }
+.maison-fenetre .maison-ouvrir-homekit[hidden] { display: none; }
+.maison-homekit-camera { display: grid; gap: 10px; }
+.maison-homekit :is(.maison-feuille-actions, .maison-action, form)[hidden] { display: none; }
+.maison-homekit-camera .maison-feuille-note { margin: 0 12px; }
+.maison-homekit-confirmation .maison-feuille-note { margin: 0; padding: 4px 12px 0; }
+.maison-homekit-danger { background: var(--feuille-danger); }
+.maison-homekit-alerte { color: var(--feuille-danger); }
+.maison-homekit-guide { display: inline-flex; align-items: center; min-block-size: 44px; margin: 0 12px; color: var(--feuille-lien); font-size: .84em; text-underline-offset: 3px; }
+.maison-homekit-code {
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px;
+  padding: 14px; background: var(--feuille-groupe); border: 1px solid var(--feuille-trait); border-radius: var(--rayon-groupe);
+}
+.maison-homekit-code[hidden] { display: none; }
+.maison-homekit-qr { inline-size: min(176px, 60cqi); block-size: auto; border-radius: var(--ios-rayon-controle, var(--rayon-commande)); }
+.maison-homekit-texte { display: grid; gap: 6px; min-width: 0; }
+.maison-homekit-texte .maison-feuille-note { margin: 0; }
+.maison-homekit-chiffres {
+  margin: 0; font-size: 1.7em; font-weight: 700; letter-spacing: .08em;
+  font-variant-numeric: tabular-nums; text-align: center;
+}
+.maison-homekit-etapes { margin: 0; padding-inline-start: 1.3em; font-size: .9em; display: grid; gap: 4px; }
+@container (min-width: 440px) {
+  .maison-homekit-code { grid-template-columns: auto minmax(0, 1fr); justify-items: start; align-items: center; }
+  .maison-homekit-qr { inline-size: 168px; }
+  .maison-homekit-chiffres { text-align: start; }
+}
+@container (min-width: 440px) {
+  .maison-lampe-reglage label { grid-template-columns: minmax(0, 1fr) 9em; }
+  .maison-lampe-reglage input[type=text] { grid-area: 1 / 2 / span 2; }
+}
+@container (max-width: 440px) {
+  .maison-feuille-entete, .maison-feuille-corps { padding-inline: 12px; }
+}
+@media (max-width: 760px) {
+  .maison-fenetre.fenetre-portail:not(.fenetre-plein-ecran, .fenetre-placee) + .maison-feuilles .maison-feuille {
+    inset-block-start: 8dvh;
+    max-height: min(92dvh - 24px, 680px);
+  }
+}
+
+/* Les panneaux restent dans le DOM. L'attribut inert exclut le panneau masqué du parcours clavier. */
+.maison-panneau[inert] {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
+  visibility: hidden;
+  content-visibility: hidden;
+}
+@supports not (content-visibility: hidden) {
+  .maison-panneau[inert] { display: none; }
+}
+
+/* En plein écran, le fond de l'app couvre déjà le portail. Le verre reste utile en mode Fenêtres. */
+body .maison-fenetre.fenetre-plein-ecran {
+  background: var(--fond-carte, var(--maison-palette-f5f5f7));
+}
+.maison-fenetre.fenetre-plein-ecran,
+.maison-fenetre.fenetre-plein-ecran::backdrop,
+.maison-fenetre.fenetre-plein-ecran :is(.maison-entete, .maison-onglets) {
+  backdrop-filter: none;
+}
+
+/* Feuille partagée par les tuiles de l'app et du widget. */
+.maison-detail-lampe {
+  --detail-fond: var(--maison-palette-f9f8f4);
+  --detail-texte: var(--maison-palette-232021);
+  --detail-secondaire: var(--maison-palette-625b58);
+  box-sizing: border-box;
+  width: min(520px, calc(100% - 28px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: clamp(18px, 4vw, 28px);
+  border: 1px solid var(--maison-palette-ffffff50);
+  border-radius: var(--maison-rayon-30px);
+  color: var(--detail-texte);
+  background: color-mix(in srgb, var(--detail-fond) 92%, transparent);
+  backdrop-filter: var(--verre-surface);
+  box-shadow: var(--maison-ombre-0-24px-80px-0005);
+  overflow: auto;
+}
+body.sombre .maison-detail-lampe { --detail-fond: var(--maison-palette-262429); --detail-texte: var(--maison-palette-fbf8f5); --detail-secondaire: var(--maison-palette-c6bdc3); }
+.maison-detail-lampe::backdrop { background: var(--maison-palette-15132063); }
+body.transparence-reduite .maison-detail-lampe { background: var(--detail-fond); backdrop-filter: none; }
+.maison-detail-entete { position: relative; padding-inline-end: 48px; margin-bottom: 18px; }
+.maison-detail-entete h2 { margin: 0; font-size: calc(clamp(1.25rem, 4vw, 1.75rem) * var(--echelle-titres, .92)); overflow-wrap: anywhere; letter-spacing: -.025em; }
+.maison-detail-etat { color: var(--detail-secondaire); margin: 5px 0 0; font-size: 14px; }
+.maison-detail-fermer {
+  position: absolute; inset: 0 0 auto auto; display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: var(--maison-rayon-50); background: var(--maison-palette-8e8e932a); color: inherit; font-size: 16px; cursor: pointer;
+}
+.maison-detail-controles:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; margin-block: 22px; }
+.maison-detail-nuances { flex: 1 1 176px; min-width: 0; }
+.maison-detail-lampe .maison-reglage { margin: 0; }
+.maison-detail-lampe .maison-reglage-entete { color: var(--detail-secondaire); font-size: 14px; }
+.maison-detail-vertical { flex: 1 0 124px; padding: 14px; border-radius: var(--maison-rayon-20px); background: var(--maison-palette-8e8e931a); }
+.maison-detail-vertical .maison-reglage { justify-items: center; gap: 14px; }
+.maison-detail-vertical .maison-reglage-entete { gap: 6px; flex-wrap: wrap; }
+.maison-detail-vertical input[type="range"] {
+  writing-mode: vertical-lr; direction: rtl; width: 44px; height: clamp(112px, 25dvh, 178px); accent-color: var(--maison-palette-e49a23);
+}
+.maison-detail-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; border: 0; margin: 0 0 18px; padding: 0; }
+.maison-detail-palette legend { margin-bottom: 6px; color: var(--detail-secondaire); font-size: 14px; }
+.maison-detail-teinte {
+  display: grid; place-items: center; width: 100%; min-height: 40px; padding: 0; border: 0; border-radius: var(--maison-rayon-12px); color: var(--maison-palette-161318); cursor: pointer;
+}
+.maison-detail-teinte[aria-pressed="true"]::after { content: '✓'; font-weight: 800; font-size: 16px; }
+.maison-teinte-rouge { background: var(--maison-palette-ff6265); }
+.maison-teinte-orange { background: var(--maison-palette-ffa74f); }
+.maison-teinte-jaune { background: var(--maison-palette-f7df58); }
+.maison-teinte-vert { background: var(--maison-palette-56cc79); }
+.maison-teinte-cyan { background: var(--maison-palette-55dbe2); }
+.maison-teinte-bleu { background: var(--maison-palette-749fff); }
+.maison-teinte-violet { background: var(--maison-palette-bb90fb); }
+.maison-teinte-rose { background: var(--maison-palette-ff8ac8); }
+.maison-detail-temperature { display: flex; justify-content: space-between; color: var(--detail-secondaire); font-size: 12px; }
+.maison-detail-actions { display: flex; gap: 8px; }
+.maison-detail-actions button { flex: 1; min-height: 44px; border: 0; border-radius: var(--maison-rayon-14px); background: var(--maison-palette-ffbf45); color: var(--maison-palette-312000); font: inherit; font-weight: 650; cursor: pointer; }
+.maison-detail-actions button + button { background: var(--maison-palette-8e8e932a); color: inherit; }
+.maison-detail-lampe :disabled { opacity: .52; cursor: default; }
+.maison-detail-lampe :is(button, input, select):focus-visible { outline: 2px solid var(--maison-palette-577df4); outline-offset: 2px; }
+.maison-detail-message { margin: 12px 0 0; color: var(--detail-secondaire); font-size: 14px; }
+.maison-detail-message:empty { display: none; }
+
+.maison-activite-journal { display: grid; gap: 22px; }
+.maison-activite-jour h2 { margin: 0 0 9px; font-size: calc(1.0625rem * var(--echelle-titres, .92)); font-weight: 680; }
+.maison-activite-liste { list-style: none; margin: 0; padding: 0; border-radius: var(--maison-rayon-18px); overflow: hidden; background: var(--maison-palette-8e8e9313); }
+.maison-activite-ligne { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 58px; padding: 8px 14px; font-size: 15px; }
+.maison-activite-ligne + .maison-activite-ligne { border-top: 1px solid var(--maison-palette-8e8e9330); }
+.maison-activite-ligne time { font-size: 13px; color: var(--texte-secondaire, var(--maison-palette-625b58)); font-variant-numeric: tabular-nums; }
+.maison-activite-picto { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--maison-rayon-11px); }
+.maison-activite-picto svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.maison-activite-lumieres { background: var(--maison-palette-f6d47a); color: var(--maison-palette-5c3705); }
+.maison-activite-cameras { background: var(--maison-palette-bdd1ff); color: var(--maison-palette-243c83); }
+.maison-activite-appareils { background: var(--maison-palette-b4e3cc); color: var(--maison-palette-17503e); }
+
+/* Fond commun et commandes en verre sur les deux thèmes. */
+.maison-fenetre, body.sombre .maison-fenetre {
+  --ios-hauteur-accueil: var(--cible-tactile, 44px);
+  --fond-carte: var(--ios-groupe);
+  --texte: var(--ios-texte);
+  --bordure: var(--ios-filet);
+  background: var(--ios-fond);
+  backdrop-filter: none;
+}
+body .maison-fenetre.fenetre-plein-ecran { background: var(--ios-fond); }
+.maison-entete h1:focus { outline: none; }
+.maison-entete { background: var(--ios-fond); }
+.maison-fenetre.fenetre-plein-ecran .maison-onglets { margin-block-end: 8px; backdrop-filter: var(--verre-commande); }
+.maison-onglets { background: var(--ios-verre); border-color: var(--ios-filet); }
+.maison-onglets button[aria-selected="true"] { background: var(--ios-selection); box-shadow: var(--maison-ombre-none); }
+.maison-fenetre .maison-onglets button { font-size: .875rem; }
+.maison-fenetre :is(button, input):focus-visible { outline: var(--ios-focus-largeur) solid var(--focus); }
+.maison-journal .maison-activite-journal { gap: 8px; }
+.maison-journal .maison-activite-ligne { min-block-size: 48px; padding-block: 6px; }
+.maison-pagination-activite:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  margin-block-start: 10px;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.maison-pagination-activite button {
+  min-block-size: var(--cible-tactile, 44px);
+  padding-inline: 12px;
+  border: 1px solid var(--ios-filet);
+  border-radius: var(--ios-rayon-controle);
+  background: var(--ios-groupe);
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.maison-pagination-activite button:disabled { opacity: .5; cursor: default; }
+.maison-activite-liste { background: var(--ios-groupe); }
+.maison-journal .maison-appletv {
+  max-width: 24rem;
+  padding: 12px 16px;
+  margin-block-end: 16px;
+  border-radius: var(--maison-rayon-14px);
+  background: var(--ios-groupe);
+}
+.maison-journal .maison-appletv h2 { font-size: calc(1rem * var(--echelle-titres, .92)); }
+.maison-journal .maison-appletv-etat { var(--maison-palette-blanc)-space: normal; overflow-wrap: anywhere; }
+.maison-activite-jour h2 { font-size: calc(1.125rem * var(--echelle-titres, .92)); }
+.maison-activite-ligne { font-size: 1rem; overflow-wrap: anywhere; }
+.maison-activite-ligne + .maison-activite-ligne { border-color: var(--ios-filet); }
+.maison-activite-ligne time { font-size: .875rem; }
+body.texte-accessibilite .maison-fenetre .maison-onglets { flex-wrap: wrap; }
+body:is(.transparence-reduite, .contraste) .maison-fenetre .maison-onglets { backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce) {
+  body .maison-fenetre .maison-onglets, .maison-fenetre::backdrop { backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .maison-onglets, .maison-onglets button, body.maison-ouverte #ecran { transition: none; }
+}
+/* Six onglets avec l’Accueil : sur téléphone, une seule ligne qui défile ; les marges automatiques centrent la rangée
+   quand elle tient et gardent le premier onglet atteignable quand elle déborde. */
+@media (max-width: 420px) {
+  .maison-fenetre .maison-onglets { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .maison-fenetre .maison-onglets button { flex: none; padding-inline: 10px; }
+  .maison-fenetre .maison-onglets > :first-child { margin-inline-start: auto; }
+  .maison-fenetre .maison-onglets > :last-child { margin-inline-end: auto; }
+}
+
+/* Audit widgets (25 novembre 2026) : zones tactiles de Maison à 44 px au moins (onglets, filtres, scènes, lampes, interrupteurs, sélecteur de période). */
+.maison-fenetre .maison-onglets button { min-height: var(--cible-tactile, 44px); }
+.maison-fenetre .maison-contenu select { min-height: 44px; }
+
+/* ===== Écran Maison : résumé, scènes, pièces et tuiles, comme l’app Maison d’iPadOS 26 ===== */
+.maison-fenetre, body.sombre .maison-fenetre, body .maison-fenetre.fenetre-plein-ecran {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--attention-vif) 12%, var(--ios-fond)), var(--ios-fond) 55%,
+    color-mix(in srgb, var(--accent) 8%, var(--ios-fond)));
+}
+.maison-fenetre .maison-entete { background: transparent; backdrop-filter: none; }
+.maison-panneau.maison-panneau-maison { max-width: 1760px; }
+.maison-fenetre :is(.maison-puce, .maison-scene, .maison-tuile) {
+  border: .5px solid var(--ios-filet); font: inherit; color: var(--texte-principal); text-align: start;
+}
+.maison-fenetre :is(button.maison-puce, .maison-scene, .maison-tuile):not(:disabled) { cursor: pointer; }
+.maison-resume { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 4px 14px; }
+.maison-puce { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; min-height: 52px; padding: 6px 16px 6px 8px; border-radius: var(--rayon-pilule); }
+.maison-puce-picto, .maison-tuile-picto {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--maison-rayon-50); color: var(--neutre); background: var(--remplissage);
+}
+.maison-puce-picto svg, .maison-tuile-picto svg, .maison-piece h2 svg {
+  width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+.maison-puce-texte, .maison-tuile-texte { display: grid; min-width: 0; line-height: 1.25; overflow-wrap: anywhere; }
+.maison-puce-texte strong, .maison-tuile-texte strong { font-size: .875rem; font-weight: 650; }
+.maison-puce-texte small, .maison-tuile-etat { font-size: .8125rem; color: var(--texte-secondaire); font-variant-numeric: tabular-nums; }
+.maison-puce.alerte :is(small, .maison-puce-picto) { color: var(--attention); }
+@media (max-width: 600px) {
+  .maison-resume { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .maison-puce { gap: 8px; padding-inline-end: 10px; }
+}
+.maison-scenes { display: flex; gap: 10px; margin-block-end: 6px; padding: 4px; overflow-x: auto; scrollbar-width: thin; }
+.maison-scene { flex: none; min-height: 48px; padding: 8px 18px; border-radius: var(--rayon-groupe); font-weight: 650; }
+.maison-fenetre .maison-scene-native { background: color-mix(in srgb, var(--attention-vif) 24%, var(--commande-verre)); }
+.maison-scene:disabled { opacity: .45; }
+.maison-salles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 0 18px; align-items: start; }
+.maison-piece h2 { display: flex; align-items: center; gap: 8px; margin: 14px 4px 8px; font-size: calc(1.125rem * var(--echelle-titres, .92)); font-weight: 700; overflow-wrap: anywhere; }
+.maison-piece h2:focus { outline: none; }
+.maison-piece h2:focus-visible { outline: var(--ios-focus-largeur) solid var(--focus); border-radius: var(--maison-rayon-6px); }
+.maison-grille-lumieres { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.maison-tuile {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; min-height: 104px; padding: 10px;
+  border-radius: var(--rayon-groupe); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.maison-fenetre .maison-tuile.etat-on { color: var(--sur-tuile-active); background: var(--tuile-active); }
+.maison-tuile.etat-on .maison-tuile-etat { color: inherit; opacity: .7; }
+.maison-tuile.etat-on .maison-tuile-picto { color: var(--maison-palette-3d2800); background: var(--attention-vif); }
+.maison-fenetre .maison-tuile.etat-indisponible { border: 1.5px dashed var(--attention); }
+.maison-tuile.etat-indisponible .maison-tuile-etat { color: var(--attention); font-weight: 700; }
+.maison-tuile.etat-indisponible .maison-tuile-picto { color: var(--attention); }
+.maison-tuile:not(.etat-indisponible) .maison-tuile-alerte, .maison-tuile.etat-indisponible .maison-tuile-ampoule { display: none; }
+.maison-tuile.envoi { cursor: wait; }
+.maison-detail-suivi { display: grid; justify-items: start; gap: 8px; margin-block-start: 14px; }
+.maison-detail-suivi .maison-frise-bloc { justify-self: stretch; margin: 0; }
+.maison-detail-suivi .maison-pastille { min-height: 44px; align-items: center; background: var(--commande-verre); }
+
+/* Ajustements de noms longs et d’en-tête du widget Maison. */
 .maison-piece h2 > svg { flex: none; }
 .maison-piece h2 > span, .maison-filtres-cameras .maison-pastille {
   min-inline-size: 0;
   max-inline-size: 100%;
-  white-space: normal;
+  var(--maison-palette-blanc)-space: normal;
   overflow-wrap: anywhere;
 }
 .maison-camera .carte.camera > header { height: auto; }
+
+/* Réglages de Maison : un seul « Enregistrer », toujours visible en pied de feuille. */
+.maison-feuille-pied { display: flex; flex: none; justify-content: flex-end; padding: 10px 16px; border-block-start: 1px solid var(--filet-couleur); }
+.maison-feuille-pied .maison-enregistrer:disabled { opacity: .45; cursor: default; }

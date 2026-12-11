@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ouvrirStockage } from '../modules/actualites/serveur/stockage.js';
+import { ouvrirStockage } from '../outils/actualites-volume.mjs';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { creerPortabiliteCoffre } from '../server/prive/coffre-portable.js';
 import { cheminsDonnees } from '../server/chemins-donnees.js';

@@ -1,7 +1,7 @@
 // Écoutes HTTP, démarrage et arrêt des services avec elles, fermeture ordonnée (#811).
+import { retirerLecturesModule } from '../prive/lectures-modules.js';
 import { createServer } from 'node:http';
 import { DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from '../securite.js';
-import { surveillerVigilance } from '../supervision/vigilance.js';
 import { suspendreSources, attendreSources, annulerSources } from '../sources/commun.js';
 import { prechaufferWidgets } from '../prechauffage-widgets.js';
 
@@ -11,8 +11,7 @@ const pause = (ms) => new Promise((resoudre) => { const minuteur = setTimeout(re
 
 export function creerCycleVie(app) {
   const { env, gestionnaire, role, stockage, dispositionPublique, privees, sourcesWidgetsPrives, sources, journal, modules,
-    annoncesLan, cameras, homekit, ouvrirActualites, supervision, reseau, echeances, suiviServices, vigilance, chemins, opts,
-    noterDiscord, connexions, activite } = app;
+    annoncesLan, cameras, homekit, supervision, reseau, echeances, suiviServices, connexions, activite } = app;
   function creer(admin) {
     const depotsLongs = admin && env.ATELIER3D_COMMANDES === '1';
     const headersTimeout = 10_000;
@@ -44,18 +43,21 @@ export function creerCycleVie(app) {
     }).unref());
     ecoute.once('close', () => controlePrechauffage.abort());
   }
-  const arreterModules = () => Promise.all([...modules.values()].map(m => m.arreter?.()));
+  let arretModules;
+  const arreterModules = () => arretModules ??= Promise.allSettled([...modules.values()].map(async m => {
+    retirerLecturesModule(m);
+    try { await (m.arreter ?? m.suspendre)?.call(m); } catch { journal('[modules] Arrêt indisponible.'); }
+  }));
   if (admin) {
     const suivreReseau = env.DEV !== '1' && privees.reseauConfigure;
-    let arreterVigilance;
     admin.once('listening', () => {
-      modules.get('atelier3d')?.demarrer?.();
+      for (const m of modules.values()) {
+        try { Promise.resolve(m.demarrer?.()).catch(() => journal('[modules] Démarrage indisponible.')); }
+        catch { journal('[modules] Démarrage indisponible.'); }
+      }
       if (env.NODE_ENV === 'production' && env.DEV !== '1') annoncesLan.demarrer();
       cameras.demarrer();
       if (modules.has('maison')) void homekit?.demarrer();
-      if (modules.has('actualites')) {
-        void ouvrirActualites().then(service => { if (admin.listening) service?.moteur.demarrer(); });
-      }
       supervision.demarrer();
       if (suivreReseau) reseau.demarrer(privees.reseauConfigure);
       echeances.demarrer();
@@ -63,24 +65,18 @@ export function creerCycleVie(app) {
       void privees.demarrerDocker?.();
       void privees.demarrerEnedis?.();
       if (modules.has('maison')) privees.energieMaison?.demarrer();
-      if (vigilance) {
-        arreterVigilance = surveillerVigilance({ lire: vigilance, fichier: chemins.supervision,
-          reglages: () => stockage.lire().reglages, horloge: opts.horlogeSupervision, journal, noterDiscord });
-      }
     });
     admin.once('close', () => {
       annoncesLan.arreter();
       connexions.fermer();
       void cameras.arreter().catch(() => journal('[camera] Arrêt du relais indisponible.'));
       void homekit?.arreter();
-      void app.actualites?.then(service => service?.moteur.arreter());
       if (suivreReseau) reseau.arreter();
       void suiviServices.arreter()?.catch(() => {});
       echeances.arreter();
       privees.arreterDocker?.();
       void privees.arreterEnedis?.();
       privees.energieMaison?.arreter();
-      arreterVigilance?.();
       void supervision.arreter().catch(() => journal('[supervision] arrêt indisponible'))
         .finally(() => { try { activite?.fermer(); } catch { journal('[activite] arrêt indisponible'); } });
       void arreterModules();

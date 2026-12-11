@@ -280,6 +280,7 @@ function mesuresActiviteNas(carte) {
 export function creerCycleSupervision({
   env, envSources = env, cameras, dossierDonnees, lireReglages, lireConfiguration, destinations, journal, appeler, notifieur,
   horloge = Date.now, mesurer, lireVpn, lireActiviteBilan, complementBilan, privees, releverActivite, lireConteneursAttendus = () => [], lireLectures, atelierDisponible = () => false,
+  contributionsModules,
 }) {
   const actif = env.SUPERVISION_ACTIVE === '1';
   const racine = env.SUPERVISION_RACINE || '/lecture/supervision';
@@ -411,7 +412,7 @@ export function creerCycleSupervision({
     const heures = lireBilansReglages(configuration());
     const bilan = (active('bilan08') && heures.matin.actif) || (active('bilan21') && heures.soir.actif) ? 'bilan' : undefined;
     const rapportsActifs = active('bilan08') || active('bilan21');
-    const prochaine = JSON.stringify([alertes, bilan, rapportsActifs]);
+    const prochaine = JSON.stringify([alertes, bilan, rapportsActifs, contributionsModules]);
     if (moteur && prochaine === signature) return;
     moteur?.fermer();
     moteur = null;
@@ -423,6 +424,7 @@ export function creerCycleSupervision({
       respecterSilenceBilans: () => lireBilansReglages(configuration()).respecterSilence,
       journalActif: () => configuration().alertesPortail?.journal?.actif !== false,
       complementBilan,
+      contributionsModules,
       async preparerBilan(date) {
         const [disques, plex] = await Promise.all([
           lireInfosDisques(racineSys), lireActiviteBilan?.(date).catch(() => null),
@@ -578,6 +580,10 @@ export function creerCycleSupervision({
       relever();
     },
     relever,
+    notifierModule(id, type, detail = null) {
+      if (!demarre || fermeture) return false;
+      try { configurer(); return moteur?.notifierModule(id, type, detail) ?? false; } catch { avertir(); return false; }
+    },
     arreter() {
       if (!demarre) return fermeture ?? Promise.resolve();
       demarre = false;

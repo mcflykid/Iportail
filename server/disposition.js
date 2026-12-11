@@ -14,7 +14,9 @@ import { rangerAccueil, bornerHauteurHistorique } from './grille-accueil.js';
 import { identifiantVitrine, libelleVitrine, widgetsPosesPublics } from './vitrine.js';
 import { widgetReservePrive } from '../web/public/widgets-visibilite.js';
 import { fileURLToPath } from 'node:url';
-import { identifiantModuleValide, lireManifestesModules } from './prive/modules.js';
+import { tailleDeRemplacement } from './stockage/tailles-historiques.js';
+import { lirePlacementModule, TYPES_WIDGET } from './prive/widgets-modules.js';
+import { identifiantModuleValide, lireManifestesModules, widgetsDesModules } from './prive/modules.js';
 import { creerDispositionCoffre, VERSION_PROJECTION } from './prive/disposition-coffre.js';
 import { creerPositionMeteo } from './stockage/position-meteo.js';
 export { widgetReservePrive } from '../web/public/widgets-visibilite.js';
@@ -22,7 +24,6 @@ export { widgetReservePrive } from '../web/public/widgets-visibilite.js';
 export const GRILLE = { colonnes: COLONNES_ACCUEIL, lignes: LIGNES_ACCUEIL, dockMax: 5 };
 const FORMAT_ACCUEIL = `${GRILLE.colonnes}x${GRILLE.lignes}`;
 const ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
-const TYPES_WIDGET = ['prive-services', 'prive-machines', 'horloge', 'meteo', 'lecture', 'sorties', 'disques', 'media-recents', 'media-livres', 'media-classement', 'media-historique', 'prive-conteneurs', 'prive-conteneurs-sante', 'prive-conteneur', 'prive-appareil', 'prive-telechargements', 'prive-lectures', 'prive-lumieres', 'prive-consommation', 'prive-camera', 'prive-catalogue', 'actualites', 'prive-actualites', 'prive-activite', 'musique'];
 // Matériel du réseau : un widget `prive-appareil` ne contient que l'identifiant de l'appareil, jamais d'adresse ni de nom Docker.
 // « hp » est l'ancien nom de l'imprimante (migré en « imprimante »).
 const APPAREILS = ['freebox', 'netgear', 'imprimante', 'synology', 'playstation', 'xbox', 'appletv', 'enedis'];
@@ -61,35 +62,6 @@ const formatsDuWidget = (widget) => varianteWidget(widget.type, widget.config.va
   (widget.type === 'prive-appareil' ? formatsAppareil(widget.config.appareil)
     : ['prive-conteneur', 'prive-catalogue'].includes(widget.type) && conteneurPetitUniquement(widget.config)
       ? [[2, 2]] : estWidgetSonarr(widget) ? FORMATS_SERVICES.sonarr : FORMATS_SPECIFIQUES[widget.type]);
-// Tailles retirées du catalogue : elles étaient permises, un fichier enregistré avant peut donc
-// les contenir. Au chargement seulement (lectureHistorique), elles sont ramenées à la taille permise la plus proche ; à l'écriture,
-// elles restent refusées. Une taille jamais permise (fichier abîmé) reste refusée dans les deux cas.
-const TAILLES_RETIREES = [
-  { vise: estWidgetSonarr, tailles: [[4, 4], [4, 6]] },
-  { vise: (w) => w.type === 'prive-camera', tailles: [[4, 4]] },
-  { vise: (w) => w.type === 'sorties', tailles: [[4, 6]] },
-  { vise: (w) => w.type === 'prive-appareil' && w.config.appareil === 'appletv', tailles: [[4, 4]] },
-  { vise: (w) => ['prive-conteneur', 'prive-catalogue'].includes(w.type) && conteneurPetitUniquement(w.config), tailles: [[4, 2]] },
-  // Disques du serveur et Synology : plus de Grand (4 × 4).
-  { vise: (w) => w.type === 'disques' && ['nexus', 'synology'].includes(w.config.variante), tailles: [[4, 4]] },
-  // Horloges à cadran, numérique et « Heure d'une ville » : plus de Moyen (4 × 2).
-  { vise: (w) => w.type === 'horloge' && ['analogique', 'analogique-sombre', 'numerique', 'ville'].includes(w.config.variante), tailles: [[4, 2]] },
-  // PlayStation : seulement Moyen (4 × 2).
-  { vise: (w) => w.type === 'prive-appareil' && w.config.appareil === 'playstation', tailles: [[2, 2], [4, 4], [6, 4]] },
-  // Baies du Synology : plus de Petit (2 × 2), demande du propriétaire du 26/11/2026 ; le widget passe en Moyen (4 × 2).
-  { vise: (w) => (w.type === 'prive-appareil' && w.config.appareil === 'synology') || (w.type === 'disques' && w.config.variante === 'synology'), tailles: [[2, 2]] },
-];
-// Nouvelle taille d'un widget (ou des membres d'une pile, qui partagent la même taille) dont la taille a été retirée ; null sinon.
-// D'abord la plus grande taille permise qui tient dans l'emprise d'origine (aucun voisin touché), sinon la plus petite taille permise.
-function tailleDeRemplacement(widgets, w, h) {
-  const fautifs = widgets.filter((widget) => widget && formatsDuWidget(widget) && !formatsDuWidget(widget).some(([x, y]) => x === w && y === h));
-  if (!fautifs.length || !fautifs.every((widget) => TAILLES_RETIREES.some((r) => r.vise(widget) && r.tailles.some(([x, y]) => x === w && y === h)))) return null;
-  const listes = widgets.filter((widget) => widget && formatsDuWidget(widget)).map(formatsDuWidget);
-  const permises = listes[0].filter(([x, y]) => listes.every((l) => l.some(([a, b]) => a === x && b === y)));
-  const aire = ([x, y]) => x * y;
-  const dedans = permises.filter(([x, y]) => x <= w && y <= h).sort((a, b) => aire(b) - aire(a));
-  return dedans[0] ?? permises.toSorted((a, b) => aire(a) - aire(b))[0] ?? null;
-}
 const NOM_CONTENEUR = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 // Identifiant conservé uniquement pour migrer les dispositions enregistrées avant le retrait.
 const FRESHRSS_RETIRE = 'freshrss';
@@ -256,8 +228,15 @@ function validerProfils(brut, pages, pagesMigreesRetirees, signaler, suites = ne
 }
 
 export function valider(brut, { aliasSupervision, lectureHistorique = false, manifestes = manifestesLivres,
-  placementsModulesAbsents = new Set(), projectionStockee = false,
+  placementsModulesAbsents = new Set(), widgetsAnciens = {}, projectionStockee = false,
   appStoreActif = porteeSysteme(APP_STORE, manifestes) === 'privee' } = {}) {
+  const declarations = new Map(Object.entries(widgetsDesModules(manifestes, manifestes.keys())));
+  const formatsPlacement = w => {
+    const m = w?.module && declarations.get(w.type);
+    if (w?.module && m?.module !== w.module) return null;
+    return m ? m.variantes?.find(v => v.id === w.config.variante)?.formats ?? m.formats : formatsDuWidget(w);
+  };
+  const pagePriveeRequise = w => w?.module ? manifestes.get(w.module)?.portee === 'privee' : widgetPriveSeulement(w);
   const erreurs = [];
   const e = (m) => erreurs.push(m);
   // Lecture d'une disposition déjà enregistrée : ce qui a été permis autrefois est corrigé sans perte et noté ici
@@ -453,7 +432,13 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
       continue;
     }
     // « prive-service » : ancien type de widget, converti plus bas en widget conteneur.
-    if (!label || !(TYPES_WIDGET.includes(w?.type) || w?.type === 'prive-service' || TYPES_STATS.has(w?.type))) { e(`widget ${id} : nom ou type invalide.`); continue; }
+    if (!TYPES_WIDGET.includes(w?.type) && w?.type !== 'prive-service' && !TYPES_STATS.has(w?.type)) {
+      const placement = lirePlacementModule(w, label, declarations.get(w?.type), widgetsAnciens[id], lectureHistorique);
+      if (placement) sortie.widgets[id] = placement;
+      else e(`widget ${id} : nom ou type invalide.`);
+      continue;
+    }
+    if (!label) { e(`widget ${id} : nom ou type invalide.`); continue; }
     const cfg = {};
     const c = w.config && typeof w.config === 'object' && !Array.isArray(w.config) ? w.config : {};
     if (Object.hasOwn(c, 'variante')) {
@@ -675,8 +660,8 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
       const exigePrive = privee ? null
         : type === 'app' && adresseLocale(sortie.apps[id]?.href) ? `l'app « ${sortie.apps[id].label} » pointe vers le réseau local : elle exige une page privée`
         : portee === 'privee' ? 'cette icône exige une page privée'
-        : type === 'widget' && widgetPriveSeulement(sortie.widgets[id]) ? `le widget « ${id} » n'est autorisé que sur une page privée`
-        : type === 'pile' && sortie.piles[id].widgets.some((m) => widgetPriveSeulement(sortie.widgets[m])) ? `la pile « ${id} » contient un widget privé`
+        : type === 'widget' && pagePriveeRequise(sortie.widgets[id]) ? `le widget « ${id} » n'est autorisé que sur une page privée`
+        : type === 'pile' && sortie.piles[id].widgets.some((m) => pagePriveeRequise(sortie.widgets[m])) ? `la pile « ${id} » contient un widget privé`
         : null;
       if (exigePrive && !lectureHistorique) { e(`Page ${i + 1} : ${exigePrive}.`); continue; }
       if (exigePrive) avertir(`Page ${i + 1} : ${exigePrive} ; élément déplacé sur une page privée ajoutée après elle.`);
@@ -710,13 +695,13 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
         : type === 'pile' ? sortie.piles[id].widgets.map((m) => sortie.widgets[m]) : [];
       const formatInvalide = widgets.find((widget) => {
         if (!widget) return false;
-        const formats = formatsDuWidget(widget);
+        const formats = formatsPlacement(widget);
         return formats && !formats.some(([x, y]) => w === x && h === y);
       });
       let aAgrandir = false;
       if (formatInvalide) {
         // Ancien fichier : une taille retirée le 25 novembre 2026 est ramenée à la taille permise la plus proche.
-        const remplacement = lectureHistorique ? tailleDeRemplacement(widgets, w, h) : null;
+        const remplacement = lectureHistorique ? tailleDeRemplacement(widgets, w, h, formatsPlacement) : null;
         if (!remplacement) {
           const libelle = formatInvalide.type.startsWith('prive-') ? 'widget privé' : 'widget';
           e(`Page ${i + 1} : taille de ${libelle} invalide.`); continue;
@@ -730,7 +715,7 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
         if (!occupe.libre(col, lig, w, h)) { e(`Page ${i + 1} : ${id} chevauche un autre élément.`); continue; }
         occupe.poser(col, lig, w, h);
       }
-      const placement = bornerHauteurHistorique({ type, id, col, lig, w, h }, widgets.map(formatsDuWidget), avertir, e);
+      const placement = bornerHauteurHistorique({ type, id, col, lig, w, h }, widgets.map(formatsPlacement), avertir, e);
       if (exigePrive || aAgrandir) {
         (exigePrive ? versPrive : aReloger).push(placement);
         pagesMigrees.add(idPage);
@@ -796,7 +781,7 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
       const { disposition } = valider(brut, { lectureHistorique: true, manifestes });
       if (!disposition) throw new Error('Disposition privée invalide.');
       const position = Object.values(disposition.widgets).find(w => w.type === 'meteo')?.config;
-      return { ...projectionPublique(disposition, modulesPublics), meteoServeur: meteo().sceller(position, ancienneCapsule) };
+      return { ...projectionPublique(disposition, modulesPublics, manifestes), meteoServeur: meteo().sceller(position, ancienneCapsule) };
     },
   }) : null;
 
@@ -873,7 +858,7 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
       const placementsModulesAbsents = new Set(courante.pages.flatMap(page => page.elements
         .filter(it => it.type === 'systeme' && !porteeSysteme(it.id, manifestes))
         .map(it => `${Boolean(page.prive)}:${it.id}`)));
-      const v = valider(brut, { aliasSupervision, manifestes, placementsModulesAbsents, appStoreActif: appStoreActif() });
+      const v = valider(brut, { aliasSupervision, manifestes, placementsModulesAbsents, widgetsAnciens: courante.widgets, appStoreActif: appStoreActif() });
       if (!v.ok) return { ok: false, erreurs: v.erreurs };
       if (brut.rev !== courante.rev) return { ok: false, conflit: true, erreurs: ['La disposition a changé entre-temps. Rechargez avant d’enregistrer.'] };
       const suivante = { ...v.disposition, rev: courante.rev + 1 };
@@ -898,9 +883,14 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
 
 
 // Ce que le site public a le droit de savoir : jamais les pages privées, ni les applications ou widgets qui n'y figurent que là.
-export function projectionPublique(d, modulesPublics = modulesPublicsLivres) {
+export function projectionPublique(d, modulesPublics = modulesPublicsLivres, manifestes = manifestesLivres) {
   const apps = new Set(), dossiers = new Set(), widgets = new Set();
-  const estWidgetPrive = (id) => widgetPriveSeulement(d.widgets[id]);
+  const modeles = widgetsDesModules(manifestes, modulesPublics);
+  const estWidgetPrive = id => {
+    const w = d.widgets[id];
+    return w?.module ? !Object.hasOwn(modeles, w.type) || modeles[w.type].module !== w.module || modeles[w.type].prive !== false
+      : widgetPriveSeulement(w);
+  };
   const appPublique = (id) => Object.hasOwn(d.apps, id) && !adresseLocale(d.apps[id].href);
   const dock = d.dock.filter((id) => id === 'reglages' || !dockFixe(id) && appPublique(id));
   const dossierPublic = (id) => d.dossiers[id].enfants.some(appPublique);
@@ -957,7 +947,7 @@ export function projectionPublique(d, modulesPublics = modulesPublicsLivres) {
   }
   const { supervision, notifications, alertesPortail, maison, actualites, equipements, pastillesAppareils, appStorePropose, ...reglages } = d.reglages;
   const placesVitrine = widgetsPosesPublics(d);
-  reglages.aujourdhui = widgetsAujourdHui(d).filter((id) => !d.widgets[id]?.type.startsWith('prive-') || placesVitrine.has(id));
+  reglages.aujourdhui = widgetsAujourdHui(d).filter((id) => !estWidgetPrive(id)).filter((id) => d.widgets[id]?.module || !d.widgets[id]?.type.startsWith('prive-') || placesVitrine.has(id));
   for (const id of reglages.aujourdhui) widgets.add(id);
   if (reglages.activites) {
     const { active, plex } = reglages.activites;
@@ -971,7 +961,7 @@ export function projectionPublique(d, modulesPublics = modulesPublicsLivres) {
     identifiantsPublics.set(id, 'vitrine-' + identifiantVitrine(id, d.widgets[id]));
   }
   const sourceWidgets = Object.fromEntries([...widgets]
-    .filter((id) => !d.widgets[id]?.type.startsWith('prive-') || placesVitrine.has(id))
+    .filter((id) => d.widgets[id]?.module || !d.widgets[id]?.type.startsWith('prive-') || placesVitrine.has(id))
     .map((id) => [identifiantsPublics.get(id) ?? id, d.widgets[id]]));
   const widgetsRendus = widgetsPublics(sourceWidgets);
   for (const id of widgets) if (placesVitrine.has(id)) {

@@ -13,6 +13,7 @@ modules/*/docs/
 **/node_modules
 !server/
 !server/**
+!server/prive/index-routes-modules.js
 !web/
 !web/**
 !assets/
@@ -33,6 +34,7 @@ modules/*/docs/
 !outils/verifier-journal.mjs
 !outils/verifier-image.mjs
 !outils/installer-apk-image.sh
+!outils/generer-routes-reservees.mjs
 !outils/selectionner-modules-image.sh
 !outils/verrous/
 !outils/verrous/alpine-*.lock

@@ -5,8 +5,7 @@ import { once } from 'node:events';
 import { mkdtemp, mkdir, writeFile, appendFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { creerPartages } from '../modules/fichiers/serveur/partages.js';
-import { creerFichiers } from '../modules/fichiers/serveur/fichiers.js';
+import { creerFichiers, creerPartages } from './fichiers-fixture.mjs';
 
 test('HTTP local : HEAD, reprise, annulation avant le corps et 50 téléchargements pour cinq places', async (t) => {
   const dossierDonnees = await mkdtemp(join(tmpdir(), 'transferts-test-'));

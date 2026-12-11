@@ -26,10 +26,11 @@ async function inclure(chemin) {
 await Promise.all(['/app/modules/maison/maison.js', '/app/connexion.js', '/admin/app/editeur.js'].map(inclure));
 const [page, disposition, ...css] = await Promise.all([
   'web/public/index.html', 'data/disposition.defaut.json',
-  'web/public/jetons.css', 'web/public/style.css', 'web/public/maison.css',
+  'web/public/jetons.css', 'web/public/style.css', 'web/public/maison.css', 'modules/maison/portail/electricite.css',
+  'modules/maison/portail/maison.css',
 ].map(lire));
+css[4] = css[4].replace(/^@import .*;$/m, '');
 css.push(styleFenetre());
-css.push((await lire('modules/maison/portail/maison.css')).replace(/^@import .*;$/m, ''));
 modules['nexus:recette-ipv4'] = 'data:text/javascript;base64,' + Buffer.from(await lire('modules/maison/tests/reglages-ipv4.mjs')).toString('base64');
 const moduleEssai = `
 import { ouvrirMaison } from 'nexus:/app/modules/maison/maison.js';
@@ -181,11 +182,11 @@ try {
 } catch (e) { resultatRecette('Échec : ' + e.message); document.querySelector('.maison-feuille[open]')?.close(); }
 `;
 const html = page.replace(/<link [^>]+>|<script [^>]+><\/script>/g, '')
-  .replace('</head>', `${css.map((feuille, i) => `<style${i === css.length - 1 ? ' data-maison-css' : ''}>${feuille}</style>`).join('\n')}
+  .replace('</head>', `${css.map((feuille, i) => `<style${i === 2 ? ' data-maison-css' : ''}>${feuille}</style>`).join('\n')}
   <style>
     #recette-resultat { position: fixed; left: 10px; bottom: 6px; z-index: 10000; background: #fff; color: #222; padding: 5px; }
   </style>
-  <link href="/app/modules/maison/maison.css" data-maison-prete="1">
+  <link href="/app/maison.css" data-maison-prete="1">
   <script type="importmap">${JSON.stringify({ imports: modules })}</script></head>`)
   .replace('</body>', `<p id="recette-resultat" role="status">Recette en cours…</p><script type="module">${moduleEssai}</script></body>`);
 

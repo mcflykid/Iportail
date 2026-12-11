@@ -22,6 +22,6 @@
   "accesReseau": [
     "Imprimante sur le réseau local"
   ],
-  "permissions": ["reseau-local", "environnement", "donnees-portail"],
+  "permissions": ["reseau-local"],
   "routes": ["/admin/api/prive/hp/dashboard", "/admin/api/prive/hp/historique"]
 }

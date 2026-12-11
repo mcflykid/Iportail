@@ -6,6 +6,7 @@
 // - « installer » enregistre un paquet distribué et vérifié, puis le charge ; « désactiver » masque sans rien effacer ;
 // - MODULES_DESACTIVES reste prioritaire : le catalogue ne peut pas réactiver ce que le serveur a coupé ;
 // - aucun succès n’est annoncé avant la relecture de l’état effectif.
+import { retirerLecturesModule } from './lectures-modules.js';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -13,17 +14,11 @@ import { join } from 'node:path';
 import { identifiantModuleValide, lireManifestesModules } from './modules.js';
 import { CLE_CATALOGUE, ecrireCatalogueCoffre, INITIALISATION_APPS, lireCatalogueEncode, MIGRATION_HP } from './catalogue-coffre.js';
 
+import { versionAuMoins } from './version-modules.js';
+export { versionAuMoins };
+
 const LIMITE_FICHIERS = 2000;
 const LIMITE_OCTETS = 20 * 1024 * 1024;
-
-// Compare deux versions « 1.2.3 » ; une version illisible est traitée comme incompatible.
-export function versionAuMoins(version, minimum) {
-  const lire = (v) => /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v ?? ''))?.slice(1).map(Number);
-  const a = lire(version), b = lire(minimum);
-  if (!a || !b) return false;
-  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
-  return true;
-}
 
 // Empreinte d’un dossier de paquet : chemins triés et contenu. Liens symboliques et fichiers spéciaux sont refusés.
 function inspecterDossier(dossier, calculerEmpreinte = true) {
@@ -220,7 +215,11 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
   // Motif d’indisponibilité lisible : une app absente ou incompatible n’affiche aucune action.
   function motif(id, verification) {
     if (desactivesServeur.has(id)) return { code: 'serveur', texte: 'Désactivée par la configuration du serveur (MODULES_DESACTIVES).' };
-    if (estIntegre(id)) return null;
+    if (estIntegre(id)) {
+      const minimum = integres.get(id).fiche.iportailMin;
+      return minimum && !versionAuMoins(versionPortail, minimum)
+        ? { code: 'incompatible', texte: `Demande Iportail ${minimum} ou plus récent.` } : null;
+    }
     if (verification.ok) return null;
     return { code: verification.code, texte: ({
       'paquet-absent': 'Le paquet n’est pas présent dans cette image Iportail.',
@@ -329,6 +328,8 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     return executer(id, 'activation', async () => {
       if (!estInstalle(id)) return erreurCatalogue('non-installee');
       if (desactivesServeur.has(id)) return erreurCatalogue('serveur');
+      const minimum = integres.get(id)?.fiche.iportailMin;
+      if (minimum && !versionAuMoins(versionPortail, minimum)) return erreurCatalogue('incompatible', { minimum });
       if (voulu(id) && effectif(id)) return confirmer(id, { inchange: true });
       if (!estIntegre(id)) {
         const verification = await verifierPaquet(id);
@@ -366,7 +367,8 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       if (instance) {
         inactifs.set(id, instance);
         modules.delete(id);
-        try { await instance.suspendre?.(); }
+        retirerLecturesModule(instance);
+        try { await (instance.suspendre ?? instance.arreter)?.call(instance); }
         catch { journal('[catalogue] Arrêt indisponible pour ' + id + '.'); }
       }
       journal('[catalogue] ' + id + ' désactivé.');
@@ -384,7 +386,13 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       try {
         ecrire({ ...etat, installes: etat.installes.filter((x) => x !== id), desactives: etat.desactives.filter((x) => x !== id) });
       } catch { return erreurCatalogue('ecriture'); }
+      const instance = modules.get(id) ?? inactifs.get(id);
       modules.delete(id);
+      if (instance) {
+        retirerLecturesModule(instance);
+        try { await (instance.arreter ?? instance.suspendre)?.call(instance); }
+        catch { journal('[catalogue] Arrêt indisponible pour ' + id + '.'); }
+      }
       manifestes.delete(id);
       inactifs.delete(id);
       journal('[catalogue] ' + id + ' désinstallé.');

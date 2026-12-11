@@ -1,6 +1,10 @@
 {
   "id": "meteo",
   "contrat": 1,
+  "interface": {},
+  "lecturePublique": true,
+  "aliasLecturePublique": true,
+  "cacheLecturePublique": "private, no-store",
   "indispensable": true,
   "nom": "Météo",
   "portee": "publique",

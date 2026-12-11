@@ -1,17 +1,28 @@
 // Identité de Maison (étude iportail-7, fiche 9 « Maison · ambre doux ») : accent ambre pour la fenêtre et ses feuilles,
-// lisible en clair et en sombre, sur les jetons du socle. La feuille est partagée avec les widgets : seule l’app est visée.
+// lisible en clair et en sombre, sur les jetons du socle. Le paquet app porte la fenêtre ; les widgets gardent la feuille commune des lampes.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { lireInterface } from '../server/prive/interfaces-modules.js';
 
-const css = readFileSync(new URL('../web/public/maison.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = readFileSync(new URL('../modules/maison/portail/maison.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const jetons = readFileSync(new URL('../web/public/jetons.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const luminance = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255)
   .map((c) => (c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)).reduce((t, c, i) => t + c * [.2126, .7152, .0722][i], 0);
 const ratio = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
 const bloc = (selecteur) => new RegExp(`(?:^|\\n)${selecteur.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*\\}`).exec(css)?.[0] ?? '';
-const valeur = (texte, nom) => new RegExp(`${nom}:\\s*(#[0-9a-f]{6})`).exec(texte)?.[1];
+const valeur = (texte, nom) => {
+  const definition = new RegExp(`${nom}:\\s*(#[0-9a-f]{6}|var\\((--[\\w-]+)\\))`).exec(texte);
+  return definition?.[2] ? new RegExp(`${definition[2]}:\\s*(#[0-9a-f]{6})`).exec(jetons)?.[1] : definition?.[1];
+};
 
 test('Maison porte l’ambre doux de son étude, lisible en clair et en sombre', () => {
+  const dossier = new URL('../modules/maison/', import.meta.url).pathname;
+  const manifeste = JSON.parse(readFileSync(new URL('../modules/maison/manifest.json', import.meta.url), 'utf8'));
+  assert.equal(lireInterface(manifeste, dossier).interface.feuille, '/app/modules/maison/maison.css',
+    'la feuille est déclarée et servie depuis le paquet propriétaire');
+  assert.match(css, /^@import url\('\.\/electricite\.css'\);/);
+  assert.doesNotMatch(css, /@import[^;]*\/app\//, 'la feuille paquet ne dépend d’aucune URL globale');
   const clair = bloc('.maison-fenetre'), sombre = bloc('body.sombre .maison-fenetre');
   // Aucun bloc commun aux deux thèmes ne doit redéfinir l’accent (il écraserait l’ambre clair du sombre).
   assert.doesNotMatch(bloc('.maison-fenetre, body.sombre .maison-fenetre'), /--accent:/);

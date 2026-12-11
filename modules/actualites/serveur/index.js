@@ -15,11 +15,11 @@ export { decouvrirFlux } from './decouverte.js';
 const INTERVALLE = CADENCES.fluxActualites;
 const PAGE = 30;
 
-export function creerMoteur({ dossier, coffre, horloge = Date.now, telecharger = telechargerFlux, decouvrir = decouvrirFlux, resoudre, telechargerImage = telechargerMiniature, telechargerLogo = telechargerLogoParDefaut, telechargerPage = telechargerPageArticle,
+export function creerMoteur({ persistance, horloge = Date.now, telecharger = telechargerFlux, decouvrir = decouvrirFlux, resoudre, telechargerImage = telechargerMiniature, telechargerLogo = telechargerLogoParDefaut, telechargerPage = telechargerPageArticle,
   // Des flux simulés (tests, recettes) ne déclenchent jamais de lecture réelle des pages d’articles :
   // l’extraction n’utilise le réseau que si la collecte l’utilise aussi, ou si on lui fournit son propre transport.
   telechargerArticle = telecharger === telechargerFlux ? telechargerArticleComplet : async () => null, journal = () => {} }) {
-  const base = ouvrirStockage(dossier, horloge, { coffre });
+  const base = ouvrirStockage(persistance, horloge);
   const publication = creerPublication({ base, horloge, resoudre, telechargerImage, telechargerLogo, telechargerPage });
   const completude = creerCompletude({ base, telechargerArticle, resoudre, horloge });
   // L’article complet part en blocs : texte en clair, images remplacées par un identifiant du relais du module.

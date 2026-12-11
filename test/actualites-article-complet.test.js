@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { creerMoteur } from '../modules/actualites/serveur/index.js';
+import { creerMoteur } from '../outils/actualites-volume.mjs';
 import { extraireArticle, fluxDejaComplet, texteDesBlocs } from '../modules/actualites/serveur/extraction.js';
 import { requeteEpinglee, telechargerArticleComplet } from '../modules/actualites/serveur/reseau.js';
 
@@ -257,7 +257,7 @@ test('réglage : désactivé par source, puis vérifié de nouveau à la demande
 
 test('mise à jour : une base existante relit ses flux en entier une fois pour contrôler chaque source', async (t) => {
   const { DatabaseSync } = await import('node:sqlite');
-  const { ouvrirStockage } = await import('../modules/actualites/serveur/stockage.js');
+  const { ouvrirStockage } = await import('../outils/actualites-volume.mjs');
   const { cheminsDonnees } = await import('../server/chemins-donnees.js');
   const dossier = mkdtempSync(join(tmpdir(), 'actualites-complet-migration-'));
   t.after(() => rmSync(dossier, { recursive: true, force: true }));

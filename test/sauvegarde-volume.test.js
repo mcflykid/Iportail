@@ -12,8 +12,7 @@ import { creerApplication } from './serveur-fixture.mjs';
 import { cheminsDonnees } from '../server/chemins-donnees.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { ouvrirStockage } from '../server/supervision/stockage.js';
-import { creerFichiers } from '../modules/fichiers/serveur/fichiers.js';
-import { creerPartages } from '../modules/fichiers/serveur/partages.js';
+import { creerFichiers, creerPartages } from './fichiers-fixture.mjs';
 import { sauvegarderVolume, restaurerVolume } from '../server/stockage/sauvegarde-volume.js';
 
 const IMAGE = 'sha256:' + 'a'.repeat(64);

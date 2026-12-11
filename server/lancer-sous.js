@@ -22,4 +22,5 @@ try {
 relayerArret();
 // Le module cible ne démarre que s’il est le script principal : on le désigne comme tel avant de le charger.
 process.argv.splice(1, 3, fileURLToPath(new URL(CIBLES[role], import.meta.url)));
-await import(CIBLES[role]);
+if (role === 'portail') await import('./index.js');
+else await import('./docker-proxy.js');

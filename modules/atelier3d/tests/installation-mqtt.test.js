@@ -10,7 +10,7 @@ import { creerCoffre } from '../../../server/prive/coffre.js';
 import { creerPortabiliteCoffre } from '../../../server/prive/coffre-portable.js';
 import { emballerMateriel } from '../../../server/prive/coffre-materiel-atelier3d.js';
 import { materielMqttFictif } from '../../../test/exemples/coffre-portable/materiel-mqtt.mjs';
-import { socketInstallation } from '../installation-locale.mjs';
+import { socketInstallation } from '../../../server/prive/installation-modules.js';
 import { route, demarrer } from './serveur-atelier-fictif.mjs';
 
 test('les certificats sont installés une fois, puis le lecteur est relancé seul', async t => {

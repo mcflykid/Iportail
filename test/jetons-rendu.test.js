@@ -13,7 +13,7 @@ import { chromiumPourTests } from '../outils/navigateur.mjs';
 const chromium = await chromiumPourTests();
 const temoin = '<!doctype html><html lang="fr"><meta charset="utf-8">'
   + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css">'
-  + '<link rel="stylesheet" href="/app/apps-apparence.css"><link rel="stylesheet" href="/app/maison.css">'
+  + '<link rel="stylesheet" href="/app/apps-apparence.css"><link rel="stylesheet" href="/app/modules/maison/maison.css">'
   + '<link rel="stylesheet" href="/app/modules/airvpn/airvpn.css">'
   + '<link rel="stylesheet" href="/temoin-playstation.css">'
   + '<body><main id="pages"><div id="sur-pages"></div></main>'

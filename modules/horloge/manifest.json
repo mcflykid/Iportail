@@ -1,6 +1,7 @@
 {
   "id": "horloge",
   "contrat": 1,
+  "interface": {},
   "indispensable": true,
   "nom": "Horloge",
   "portee": "publique",

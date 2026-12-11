@@ -1,4 +1,8 @@
-import { actualiserActionsModules, definirExtensionsModules, interfaceModule } from './extensions-modules.js';
+import { actualiserActionsModules, definirExtensionsModules, interfaceModule as extensionPrivee } from './extensions-modules.js';
+import { chargerScriptModule } from './chargement-modules.js';
+import { definirContributionsReglages } from './recherche-reglages.js';
+import { definirContributionsNotifications } from './notifications-apps.js';
+import { chargerFeuille } from './feuilles.js';
 import { surveillerSource, viderSourcesPrivees } from './rafraichissement.js';
 import { APPS_SOURCES } from './apps-sources-modele.js';
 import { fenetresDeLApp, fermerFenetreReduite, fermerFenetresPrivees, restaurerFenetre } from './fenetres.js';
@@ -17,19 +21,30 @@ import { installerEcranVerrouille } from './ecran-verrouille.js';
 import { renouvelerContextesPrives } from './contexte-app.js';
 import { serviceDeCarte } from './services-cartes.js';
 import { ouvrirFicheService } from './fiche-service.js';
-import { definirModules, definirWidgetsModules, moduleDisponible, avecEquipementsNatifs, redirigerReseauHistorique } from './modules-apps.js';
-let arreterPastilleActualites;
-function suivrePastilleActualites(autorise) {
-  const active = autorise() && moduleDisponible('actualites') && document.querySelector('[data-systeme="actualites"]');
-  arreterPastilleActualites?.();
-  arreterPastilleActualites = undefined;
-  if (!active) return;
-  arreterPastilleActualites = surveillerSource(document.body, '/admin/api/prive/actualites/compteur', async (lire) => {
-    try {
-      const module = await import('/app/modules/actualites/actualites.js');
-      await module.actualiserPastilleActualites(autorise, lire);
-    } catch { /* La pastille est facultative. */ }
-  }, { global: true });
+import { definirModules, definirInterfacesModules, interfaceModule, idsInterfacesModules, definirWidgetsModules, moduleDisponible, avecEquipementsNatifs, redirigerReseauHistorique } from './modules-apps.js';
+const versionInterface = new URL(import.meta.url).search;
+function definirExtensions(d) {
+  definirExtensionsModules(d?.extensionsModules);
+  definirWidgetsModules(d?.widgetsModules);
+  definirInterfacesModules(d?.interfacesModules);
+  definirContributionsReglages(d?.contributionsModules?.reglages);
+  definirContributionsNotifications(d?.contributionsModules?.notifications);
+}
+let suivisPastilles = [];
+function suivrePastillesModules(autorise) {
+  for (const arreter of suivisPastilles) arreter();
+  const suivis = suivisPastilles = [];
+  if (!autorise()) return;
+  for (const id of idsInterfacesModules()) {
+    const ui = interfaceModule(id);
+    if (!ui.pastille || !moduleDisponible(id) || !document.querySelector(`[data-systeme="${id}"]`)) continue;
+    const actif = () => suivis === suivisPastilles && autorise() && moduleDisponible(id);
+    void chargerScriptModule(id, ui.script).then(module => {
+      if (!actif()) return;
+      const arreter = module.suivrePastille?.(actif, surveillerSource);
+      if (typeof arreter === 'function') suivis.push(arreter);
+    }).catch(() => { /* Une pastille indisponible laisse son icône utilisable. */ });
+  }
 }
 import { definirRegion, formaterHeure, fuseauReglages, localeReglages } from './region.js';
 import { installerModaliteEntree } from './modalite-entree.js';
@@ -140,7 +155,7 @@ function afficher() {
   rendre(dispositionVisible(), { privees, session: deverrouille, garderDock: true });
   actualiserPastilles(deverrouille, disposition.reglages.pastillesAppareils);
   actualiserCentre();
-  suivrePastilleActualites(autoriseAppPrivee);
+  suivrePastillesModules(autoriseAppPrivee);
 }
 // Cadenas en haut à droite : visible seulement quand la session est ouverte ; il déverrouille la modification (taille, déplacement).
 // En modification, le CSS fait s'effacer le cadenas en fondu pendant que la pastille « Terminer » prend sa place.
@@ -263,8 +278,7 @@ async function reprendreSession(e, { restaurerPrivees = false, session = version
   }
   disposition = r.donnees;
   definirModules(disposition.modulesActifs);
-  definirWidgetsModules(disposition.widgetsModules);
-  definirExtensionsModules(disposition.extensionsModules);
+  definirExtensions(disposition);
   nomAdministrateur = e.nomAdministrateur;
   privees = !(restaurerPrivees && masquagePriveesRetenu());
   deverrouille = true;
@@ -307,8 +321,7 @@ function nettoyerVuePrivee() {
 function afficherVuePublique() {
   disposition = dernierePublique;
   definirModules(disposition?.modulesActifs);
-  definirWidgetsModules(disposition?.widgetsModules);
-  definirExtensionsModules(null);
+  definirExtensions(disposition);
   if (!disposition) return;
   appliquerReglages();
   afficher();
@@ -476,17 +489,17 @@ async function demarrer() {
   // Le catalogue d'apps a changé les modules actifs : l'accueil se redessine sans recharger la page.
   addEventListener('modules-actifs', async (e) => {
     if (!Array.isArray(e.detail) || !disposition) return;
-    const courante = disposition = { ...disposition, modulesActifs: e.detail };
+    disposition = { ...disposition, modulesActifs: e.detail };
     definirModules(e.detail);
     actualiserActionsModules();
     afficher();
-    if (deverrouille) {
-      const r = await api('disposition');
-      if (r.ok && disposition === courante && deverrouille) {
-        definirExtensionsModules(r.donnees.extensionsModules);
-        afficher();
-      }
-    }
+    if (!deverrouille || verrouillageEnCours) return;
+    const precedente = disposition;
+    const r = await api('disposition');
+    if (!r.ok || precedente !== disposition || !deverrouille || verrouillageEnCours) return;
+    definirExtensions(r.donnees);
+    disposition = { ...disposition, extensionsModules: r.donnees.extensionsModules, contributionsModules: r.donnees.contributionsModules, interfacesModules: r.donnees.interfacesModules, widgetsModules: r.donnees.widgetsModules };
+    afficher();
   });
   addEventListener('session-verrouillee', () => {
     if (lireCsrf() && lireCsrf() !== 'essai' && !verrouServeur) {
@@ -593,16 +606,6 @@ async function demarrer() {
     },
   });
   majStatut(); setInterval(majStatut, 15000);
-  addEventListener('click', (e) => {
-    const bouton = e.target.closest?.('[data-ouvrir-calendrier], [data-systeme="calendrier"]');
-    if (!bouton || !moduleDisponible('calendrier') || enEdition || verrouillageEnCours || e.defaultPrevented) return;
-    const prive = () => deverrouille && privees && !enEdition && !verrouillageEnCours;
-    const modePrive = prive();
-    origineAnimation(bouton);
-    void import('/app/modules/calendrier/calendrier.js').then(({ ouvrirCalendrier }) => ouvrirCalendrier({
-      prive: modePrive, source: bouton, autorise: modePrive ? prive : () => !enEdition && !verrouillageEnCours,
-    })).catch(() => avis('Impossible d’ouvrir Calendrier.'));
-  });
   addEventListener('click', async (e) => {
     // « reseau » est l’ancien identifiant (widgets réseau, anciens raccourcis) : il ouvre la rubrique Réseau de Freebox.
     const bouton = e.target.closest?.('[data-systeme="freebox"], [data-systeme="reseau"], [data-systeme="synology"]');
@@ -616,30 +619,42 @@ async function demarrer() {
       if (autoriseAppPrivee()) await ouvrir({ source: bouton, autorise: autoriseAppPrivee, nom: disposition.reglages.equipements?.synology, rubrique });
     } catch { avis(id === 'freebox' ? 'Impossible d’ouvrir Freebox.' : 'Impossible d’ouvrir Synology.'); }
   });
+  function ouvrirEcranModule(id, bouton) {
+    const declaree = interfaceModule(id);
+    const historique = Object.hasOwn(APPS_SOURCES, id) && APPS_SOURCES[id];
+    const application = extensionPrivee(id) ?? (historique || declaree);
+    if (!application) return false;
+    const autorise = application.publique
+      ? () => !enEdition && !verrouillageEnCours
+      : application.sessionReelle ? autoriseFiche : id === 'appstore' ? autoriseAppStore : autoriseAppPrivee;
+    if (moduleDisponible(id) && autorise()) {
+      origineAnimation(bouton);
+      const prive = autoriseAppPrivee();
+      const script = declaree?.script ?? '/app/modules/' + id + '/' + id + '.js';
+      void Promise.all([chargerScriptModule(id, script), declaree?.feuille && chargerFeuille(declaree.feuille + versionInterface).catch(() => undefined)])
+        .then(([{ ouvrirApp }]) => {
+          if (moduleDisponible(id) && autorise()) return ouvrirApp({ source: bouton, autorise, prive, autoriseContenusPrives: autoriseAppPrivee,
+            autorisePrive: () => deverrouille && !enEdition && !verrouillageEnCours });
+        }).catch(() => avis('Impossible d’ouvrir ' + application.label + '.'));
+    }
+    return true;
+  }
+  addEventListener('click', e => {
+    const bouton = e.target.closest?.('[data-ouvrir-module]');
+    if (bouton && !e.defaultPrevented) ouvrirEcranModule(bouton.dataset.ouvrirModule, bouton);
+  });
   const clicSysteme = (e) => {
     const bouton = e.target.closest('[data-systeme]');
     if (!bouton || commandeDansWidget(e, bouton) || enEdition || !moduleDisponible(bouton.dataset.systeme)) return;
     const idSource = bouton.dataset.systeme;
-    const application = interfaceModule(idSource) ?? (Object.hasOwn(APPS_SOURCES, idSource) && APPS_SOURCES[idSource]);
-    if (application) {
-      const autorise = application.publique
-        ? () => !enEdition && !verrouillageEnCours
-        : application.sessionReelle ? autoriseFiche : idSource === 'appstore' ? autoriseAppStore : autoriseAppPrivee;
-      if (autorise()) {
-        origineAnimation(bouton);
-        void import('/app/modules/' + idSource + '/' + idSource + '.js?v=' + (new URL(import.meta.url).searchParams.get('v') || 'dev'))
-          .then(({ ouvrirApp }) => { if (autorise()) return ouvrirApp({ source: bouton, autorise }); })
-          .catch(() => avis('Impossible d’ouvrir ' + application.label + '.'));
-      }
+    if (idSource === 'maison') {
+      if (!(deverrouille && privees)) return;
+      origineAnimation(bouton);
+      void ouvrirMaisonPortail(bouton.dataset.maisonEnergie === 'true' ? 'Énergie' : undefined, bouton);
       return;
     }
+    if (ouvrirEcranModule(idSource, bouton)) return;
     if (bouton.dataset.systeme === 'reglages') { ouvrirReglages({ source: bouton }); return; }
-    if (bouton.dataset.systeme === 'actualites') {
-      const autorise = () => deverrouille && !enEdition && !verrouillageEnCours;
-      const prive = autorise();
-      void import('/app/modules/actualites/actualites.js').then(({ ouvrirActualites }) => ouvrirActualites({ prive, autorise: prive ? autorise : () => !enEdition && !verrouillageEnCours, source: bouton })).catch(() => avis('Impossible d’ouvrir Actualités.'));
-      return;
-    }
     if (bouton.dataset.systeme === 'fichiers' && deverrouille && privees) {
       origineAnimation(bouton);
       void ouvrirFichiers({ source: bouton, autorise: () => deverrouille && privees && !enEdition }).catch(() => avis('Impossible d’ouvrir Fichiers.'));
@@ -651,11 +666,7 @@ async function demarrer() {
         .catch(() => avis('Impossible d’ouvrir l’imprimante HP.'));
       return;
     }
-    if (bouton.dataset.systeme === 'maison' && deverrouille && privees) {
-      origineAnimation(bouton);
-      void ouvrirMaisonPortail(bouton.dataset.maisonEnergie === 'true' ? 'Énergie' : undefined, bouton);
-      return;
-    }
+
   };
   $('pages').addEventListener('click', clicSysteme); $('dock').addEventListener('click', clicSysteme);
   // Voie explicite pour lancer une app depuis Réglages (catalogue) : un relais éphémère dans #pages repasse par
@@ -666,7 +677,7 @@ async function demarrer() {
     const id = String(e.detail?.id ?? '');
     if (!/^[a-z][a-z0-9-]*$/.test(id)) return;
     if (!moduleDisponible(id)) { avis('Cette app n’est pas disponible.'); return; }
-    const publique = APPS_SOURCES[id]?.publique === true || ['actualites', 'calendrier', 'reglages'].includes(id);
+    const publique = (APPS_SOURCES[id] ?? interfaceModule(id))?.publique === true || ['calendrier', 'reglages'].includes(id);
     if (!publique && !(id === 'appstore' ? autoriseAppStore() : autoriseAppPrivee())) { avis('Ouverture impossible pour le moment.'); return; }
     const relais = el('button', { type: 'button', hidden: true, 'data-systeme': id });
     $('pages').append(relais);

@@ -1,7 +1,7 @@
 // Porte commune des deux écoutes (#811) : hôtes et relais d’administration, ressources et routeur des apps,
 // pages d’administration, fichiers statiques, puis API privée (server/admin/routeur.js) ou publique.
-import { cheminsDonnees } from './chemins-donnees.js';
 import { dansRoutes } from './prive/modules.js';
+import { cheminsDonnees } from './chemins-donnees.js';
 import { avecReleves } from './releve.js';
 import { NOM_ICONE_BOUTIQUE } from './catalogue/validation.js';
 import { createHash } from 'node:crypto';
@@ -48,27 +48,28 @@ export function creerRoutage(app) {
         const proprietaire = proprietaireRoute(chemin);
         if (proprietaire && !modules.has(proprietaire)) return repondreErreur(res, 404);
         // Fichiers d’interface d’une app : portail/<fichier> et ses widgets, portail/widgets/<fichier> (seul sous-dossier servi).
-        const ressource = /^\/app\/modules\/([a-z][a-z0-9-]*)\/((?:widgets\/)?[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:js|css))$/.exec(chemin)
-          ?? /^\/app\/modules\/(airvpn)\/(airvpn-logo\.png)$/.exec(chemin);
+        const ressource = /^\/app\/modules\/([a-z][a-z0-9-]*)\/(.+)$/.exec(chemin);
         if (ressource) {
-          const module = modules.get(ressource[1]);
+          const [, id, nom] = ressource;
+          const module = modules.get(id);
           if (!module?.servirInterface || !['HEAD', 'GET'].includes(req.method)) return repondreErreur(res, 404);
+          if (!/^(?:widgets\/)?[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:js|css)$/.test(nom) && !module.ressources?.includes(nom)) return repondreErreur(res, 404);
           if (module.portee === 'privee' && !admin) return repondreErreur(res, 404);
           if (module.portee === 'privee' && !auth.session(req, { passif: true }) && (module.sessionReelle || !accesLocalSansMotDePasse(req))) return repondreErreur(res, 401);
-          return module.servirInterface(req, res, ressource[2], ressource[1] === 'airvpn'
+          return module.servirInterface(req, res, nom, module.cacheInterface === 'no-store'
             ? { cacheReponse: 'private, no-store' } : undefined);
         }
         if (admin) {
           // Voie publique d’un module (écoute Musique, #704) : sans session, lecture seule, seulement en rôle unique ou
           // privé. L’écoute publique séparée (rôle public) ne charge aucun module.mjs et ne passe jamais ici.
-          const modulePublic = [...modules.values()].find(m => m.acceptePublic?.(chemin) && dansRoutes(m.routes, chemin));
-          if (modulePublic) {
+          const candidat = modules.get(proprietaire);
+          const module = dansRoutes(candidat?.routes, chemin) ? candidat : null;
+          if (module?.portee === 'publique' && chemin.startsWith('/api/') && module.acceptePublic?.(chemin)) {
             enTetesSecurite(res);
             if (!['HEAD', 'GET'].includes(req.method)) { res.setHeader('Allow', 'GET, HEAD'); return repondreErreur(res, 405); }
-            return await modulePublic.servirPublic(req, res, url, { adresse: cleAdresse(ipClient(req, { proxyFiable, autorises })) });
+            return await module.servirPublic(req, res, url, { adresse: cleAdresse(ipClient(req, { proxyFiable, autorises })) });
           }
-          const module = [...modules.values()].find(m => m.accepte?.(chemin, req.method) && dansRoutes(m.routes, chemin));
-          if (module) {
+          if (module?.accepte?.(chemin, req.method)) {
             enTetesSecurite(res);
             const session = auth.session(req, { passif: true });
             if (!session) return repondreErreur(res, 401);

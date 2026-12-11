@@ -8,8 +8,7 @@ import { sauvegarderVolume, restaurerVolume } from '../server/stockage/sauvegard
 import { CLE_REGLAGES_FICHIERS, CLE_PARTAGES_FICHIERS, LIMITE_FICHIERS_PRIVES } from '../server/prive/fichiers-coffre.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { creerPortabiliteCoffre } from '../server/prive/coffre-portable.js';
-import { creerFichiers } from '../modules/fichiers/serveur/fichiers.js';
-import { creerPartages } from '../modules/fichiers/serveur/partages.js';
+import { creerFichiers, creerPartages } from './fichiers-fixture.mjs';
 
 const motDePasse = 'mot-de-passe-de-lien-fictif';
 const phrase = 'Phrase fictive pour les liens';

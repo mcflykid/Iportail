@@ -598,6 +598,7 @@ export function creerCentreNotifications(db) {
   const noterAnycubic = db.prepare('INSERT OR IGNORE INTO centre_anycubic_vus (cle, date) VALUES (?, ?)');
   const vif = db.prepare('DELETE FROM centre_notifications WHERE date <= ?');
   const ajouter = db.prepare('INSERT INTO centre_notifications (type, variante, gravite, date, banniere, nom_appareil, incident, masquee, discord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const recente = db.prepare('SELECT id FROM centre_notifications WHERE type=? AND variante=? AND nom_appareil IS ? AND date>=? ORDER BY date DESC, id DESC LIMIT 1');
   const tout = db.prepare('SELECT * FROM centre_notifications ORDER BY date DESC, id DESC LIMIT ?');
   const sortDiscord = db.prepare('UPDATE centre_notifications SET discord=? WHERE type=? AND date=? AND discord IS NULL');
   const marquerPlusieurs = db.prepare('UPDATE centre_notifications SET lu=1 WHERE id IN (SELECT value FROM json_each(?))');
@@ -629,6 +630,12 @@ export function creerCentreNotifications(db) {
       const { lastInsertRowid } = ajouter.run(type, variante, gravite, date, Number(banniere === true), precision,
         incidentValide(type, incident) ? incident : null, Number(masquee === true), sortDiscordValide(discord));
       return Number(lastInsertRowid);
+    },
+    dejaRecente({ type, variante, detail = null, date, fenetre = 5 * 60_000 }) {
+      if (!Object.hasOwn(TYPES, type) || !varianteValide(type, variante) || !Number.isSafeInteger(date) || date < 0
+        || !Number.isSafeInteger(fenetre) || fenetre < 0) return false;
+      const precision = type === 'nouvel-appareil' ? null : detailNotification(type, variante, detail);
+      return Boolean(recente.get(type, variante, precision, Math.max(0, date - fenetre)));
     },
     importerAnycubic(evenements, maintenant, reglages) {
       if (!Array.isArray(evenements) || !evenements.length || evenements.length > 20) return;

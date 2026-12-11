@@ -39,13 +39,17 @@ const LIBELLES = Object.freeze({
 
 export function widgetsPosesPublics(disposition) {
   const ids = new Set();
+  const admis = id => {
+    const w = disposition.widgets[id];
+    return w && !w.module && w.type.startsWith('prive-') && !widgetReservePrive(w);
+  };
   for (const page of disposition.pages) {
     if (page.prive) continue;
     for (const placement of page.elements) {
-      if (placement.type === 'widget' && disposition.widgets[placement.id]?.type.startsWith('prive-') && !widgetReservePrive(disposition.widgets[placement.id])) ids.add(placement.id);
+      if (placement.type === 'widget' && admis(placement.id)) ids.add(placement.id);
       if (placement.type === 'pile') {
         for (const id of disposition.piles?.[placement.id]?.widgets ?? []) {
-          if (disposition.widgets[id]?.type.startsWith('prive-') && !widgetReservePrive(disposition.widgets[id])) ids.add(id);
+          if (admis(id)) ids.add(id);
         }
       }
     }

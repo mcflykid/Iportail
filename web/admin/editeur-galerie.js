@@ -1,5 +1,5 @@
 import { libelleTaille, trierTailles } from '/app/formats-widgets.js';
-import { moduleDisponible } from '/app/modules-apps.js';
+import { moduleDisponible, widgetsDeGalerie, variantesDeclarees } from '/app/modules-apps.js';
 import { construireAvecSourcesReelles } from '/app/rafraichissement.js';
 import { lireCsrf } from '/app/connexion.js';
 import { fabriquerWidget } from '/app/widgets.js';
@@ -227,13 +227,16 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
         if (!vus.has(cle)) { vus.add(cle); entrees.push({ groupe, nom, type, tailles: formats, action, config }); }
       };
       for (const [k, w] of libres) ajoutE(groupeWidget(w.type, w.label, w.config), w.label, w.type, listeTailles(w), (w1, h1, cible) => { const ok = ajouterWidget(k, w1, h1, cible); if (ok && !cible) panneauAjouter(); return ok; }, w.config);
-      for (const t of types) {
-        const variantes = VARIANTES_WIDGETS[t] ? Object.entries(VARIANTES_WIDGETS[t]).filter(([v]) => !VARIANTES_MASQUEES.has(t + ':' + v)).map(([v, modele]) =>
+      const modules = new Map(widgetsDeGalerie().map(m => [m.id, m]));
+      for (const t of new Set([...types, ...modules.keys()])) {
+        const declare = modules.get(t);
+        const variantes = declare ? variantesDeclarees(t).map(v => ({ nom: v.nom, tailles: v.tailles,
+          config: v.id ? { variante: v.id } : {} })) : VARIANTES_WIDGETS[t] ? Object.entries(VARIANTES_WIDGETS[t]).filter(([v]) => !VARIANTES_MASQUEES.has(t + ':' + v)).map(([v, modele]) =>
           { return { ...modele, config: configurationVariante(t, v) }; })
           : [];
         if (!variantes.length) variantes.push({ nom: NOMS_TYPES[t], tailles: TAILLES_AUTORISEES[t], config: configParDefaut(t) });
         for (const { nom: n, tailles, config } of variantes) {
-          ajoutE(groupeWidget(t, NOMS_TYPES[t], config), n, t, tailles, (w, h, cible) => {
+          ajoutE(declare?.nom ?? groupeWidget(t, NOMS_TYPES[t], config), n, t, tailles, (w, h, cible) => {
             const k = idUnique(slug(n), F().widgets);
             F().widgets[k] = { type: t, label: n, config: structuredClone(config) };
             const ok = ajouterWidget(k, w, h, cible);

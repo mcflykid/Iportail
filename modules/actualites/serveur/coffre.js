@@ -1,15 +1,13 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
-import { CLE_ABONNEMENTS, encoderAbonnements, lireAbonnements, releverAbonnements } from '../../../server/prive/actualites-coffre.js';
-import { cheminsDonnees } from '../../../server/chemins-donnees.js';
-import { synchroniserDossier } from '../../../server/stockage/reprise-coffre.js';
 
+const CLE_ABONNEMENTS = 'ACTUALITES_ABONNEMENTS';
 const CLE_INDEX = 'ACTUALITES_INDEX_KEY';
 const PREFIXE = 'iportail-abonnement-v1:';
 const CONFIGURATION = 'SELECT empreinte, assainie FROM configuration_coffre WHERE id = 1';
 const configurationIndisponible = () => new Error('Configuration Actualités indisponible.');
 
-export function creerCoffreActualites(coffre, dossier, horloge) {
-  const fichierCoffre = cheminsDonnees(dossier).coffre;
+export function creerCoffreActualites(coffre, horloge) {
+  const { encoderAbonnements, lireAbonnements, releverAbonnements } = coffre;
   let valeurVue, etatVu, urlsVues, valeurSynchronisee = Symbol();
 
   function cle() {
@@ -17,7 +15,7 @@ export function creerCoffreActualites(coffre, dossier, horloge) {
     if (valeur === undefined) {
       valeur = randomBytes(32).toString('hex');
       coffre.ecrire(CLE_INDEX, valeur);
-      synchroniserDossier(fichierCoffre);
+      coffre.synchroniser();
     }
     if (!/^[a-f0-9]{64}$/.test(valeur)) throw configurationIndisponible();
     return Buffer.from(valeur, 'hex');
@@ -70,7 +68,7 @@ export function creerCoffreActualites(coffre, dossier, horloge) {
     const valeur = encoderAbonnements(etat);
     if (coffre.lire(CLE_ABONNEMENTS) !== valeur) coffre.ecrire(CLE_ABONNEMENTS, valeur);
     if (verifier && coffre.relireValeur(CLE_ABONNEMENTS) !== valeur) throw configurationIndisponible();
-    synchroniserDossier(fichierCoffre);
+    coffre.synchroniser();
     return valeur;
   }
   function publier(db, etat) {

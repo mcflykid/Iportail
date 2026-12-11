@@ -106,7 +106,19 @@
 #atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-envoi-cloud { margin: 0; }
 #atelier3d-fichiers .atelier3d-panneau-cloud > details[open] { flex-basis: 100%; }
 #atelier3d-fichiers .atelier3d-panneau-cloud > details > summary { min-block-size: var(--cible-tactile, 44px); padding-block: 0; align-content: center; }
-/* Dossier, recherche et tri se répartissent sur la largeur disponible, y compris sous la feuille d’envoi. */
+/* Le dossier reste dans la barre des fichiers. Recherche et tri partagent la rangée du titre. */
+#atelier3d-fichiers > .atelier3d-recherche-cloud:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  flex: 0 1 28rem;
+  gap: .5rem;
+  margin-inline-start: auto;
+  padding-block-end: 0;
+  max-inline-size: 100%;
+}
+#atelier3d-fichiers > .atelier3d-recherche-cloud[hidden] { display: none; }
+#atelier3d-fichiers .atelier3d-recherche-cloud input { min-inline-size: 0; }
 #atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres:not([hidden]) { display: flex; flex-wrap: wrap; max-inline-size: 100%; align-items: center; gap: .5rem; }
 #atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres > div { min-inline-size: 0; max-inline-size: 100%; display: flex; align-items: center; gap: .4rem; }
 #atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres select { inline-size: auto; max-inline-size: min(16rem, 100%); }
@@ -146,6 +158,8 @@
   white-space: nowrap;
 }
 @container atelier3d-fichiers (max-width: 640px) {
+  #atelier3d-fichiers > .atelier3d-recherche-cloud:not([hidden]) { flex-basis: 100%; grid-template-columns: minmax(0, 1fr) auto; }
+  #atelier3d-fichiers .atelier3d-recherche-cloud input { grid-column: 1 / -1; }
   #atelier3d-fichiers .atelier3d-liste-fichiers { grid-template-columns: minmax(0, 1fr); }
   #atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-pagination { margin-inline-start: 0; }
 }

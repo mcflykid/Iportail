@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { creerCamera } from '../server/prive/sources/camera.js';
-import { creerPartages } from '../modules/fichiers/serveur/partages.js';
+import { creerPartages } from './fichiers-fixture.mjs';
 import { mkdtemp,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

@@ -43,6 +43,7 @@ async function dossierSur(chemin, creer) {
 // Stockage confiné à DATA_DIR/modules/<id>/ (ou son emplacement rangé) : chaque composant, du dossier de données
 // au fichier, est contrôlé sans suivre de lien, et le fichier final est ouvert avec O_NOFOLLOW.
 export function creerStockageModule(dossierDonnees, id) {
+  if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id)) throw refus();
   const racine = dossierDonnees;
   const base = join(cheminsDonnees(dossierDonnees).modules, id);
   const depuisRacine = relative(racine, base).split(sep);
@@ -50,6 +51,10 @@ export function creerStockageModule(dossierDonnees, id) {
 
   // Parcourt les dossiers jusqu’au parent du fichier ; renvoie son chemin, ou null s’il manque (lecture).
   async function parent(parties, creer) {
+    if (!(await dossierSur(racine, false))) {
+      if (creer) throw refus();
+      return null;
+    }
     let courant = racine;
     for (const p of [...depuisRacine, ...parties]) {
       courant = join(courant, p);
@@ -72,7 +77,7 @@ export function creerStockageModule(dossierDonnees, id) {
       if (!fichier) return null;
       try {
         const info = await fichier.stat();
-        if (!info.isFile() || info.size > TAILLE_MAX) throw refus();
+        if (!info.isFile() || info.nlink !== 1 || info.size > TAILLE_MAX) throw refus();
         return await fichier.readFile();
       } finally { await fichier.close(); }
     },
@@ -109,13 +114,17 @@ export function creerStockageModule(dossierDonnees, id) {
 }
 
 // Coffre limité aux clés déclarées par l’app (champ « cles » du manifeste), lues à la demande par l’hôte.
-function creerCoffreModule(id, cles, { lireValeurPrivee, coffre }) {
+function creerCoffreModule(id, cles, { lireValeurPrivee, coffre, secretsMontes }) {
   const permises = new Set(cles);
   // Une clé propre à l’app peut être saisie depuis son interface. Les clés des services restent en lecture seule.
   const propre = 'MODULE_' + id.replaceAll('-', '_').toUpperCase() + '_API_KEY';
+  function verifier(cle) {
+    if (!permises.has(cle) || (cle.startsWith('MODULE_') && cle.endsWith('_API_KEY') && cle !== propre)) throw refus();
+  }
   return Object.freeze({
+    lireSecret(cle) { verifier(cle); return secretsMontes?.get(id)?.get(cle)?.(); },
     lire(cle) {
-      if (!permises.has(cle) || (cle.startsWith('MODULE_') && cle.endsWith('_API_KEY') && cle !== propre)) throw refus();
+      verifier(cle);
       return cle === propre ? coffre?.lire(cle) : lireValeurPrivee?.(cle);
     },
     ...(permises.has(propre) && { ecrire(cle, valeur) {
@@ -157,7 +166,5 @@ export function creerOutils(id, meta, contexte) {
   if (permissions.has('internet') || permissions.has('reseau-local')) outils.transport = creerTransportModule(permissions);
   if (permissions.has('sous-processus')) outils.sousProcessus = spawn;
   if (meta.sources?.length) outils.source = creerSourcesModule(meta.sources, contexte.journal);
-  if (permissions.has('environnement')) outils.env = contexte.env;
-  if (permissions.has('donnees-portail')) outils.dossierDonnees = contexte.dossierDonnees;
   return outils;
 }

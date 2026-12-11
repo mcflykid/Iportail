@@ -1,3 +1,4 @@
+import { chargerScriptModule } from './chargement-modules.js';
 import { cleRecherche } from './bibliotheque.js';
 import { el } from './dom.js';
 import { lireCsrf } from './connexion.js';
@@ -31,7 +32,7 @@ export function actionsModule(contexte, donnees, saisie) {
           const bouton = e.currentTarget, session = lireCsrf();
           if (!session || session === 'essai') return;
           try {
-            const m = await import('/app/modules/' + id + '/' + id + '.js');
+            const m = await chargerScriptModule(id, '/app/modules/' + id + '/' + id + '.js');
             if (!bouton.isConnected || !moduleDisponible(id) || session !== lireCsrf()) return;
             const sujet = await donnees();
             if (bouton.isConnected && moduleDisponible(id) && session === lireCsrf()) await m.ouvrirAction(contexte, sujet, bouton);
