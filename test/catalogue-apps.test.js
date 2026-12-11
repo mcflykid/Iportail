@@ -6,6 +6,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync, read
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { racinesDonneesModule } from '../server/chemins-donnees.js';
 import { creerApplication } from './serveur-fixture.mjs';
 import { viaMemoire } from './maison-http-memoire.mjs';
 import { empreinteDossierSync, versionAuMoins } from '../server/prive/catalogue-apps.js';
@@ -467,4 +468,21 @@ test('installation existante : ses apps restent, une app du cœur désactivée e
     assert.equal((await operer(t, s, 'actualites', 'desactiver')).status, 200, 'Actualités n’est plus indispensable');
     assert.equal(JSON.parse(readFileSync(join(dossier, 'modules-catalogue.json'), 'utf8')).desactives.includes('serveur'), false);
   } finally { t.fin(); rmSync(dossier, { recursive: true, force: true }); }
+});
+
+test('la taille privée couvre les fichiers attribués à l’app, sans compter le code', async () => {
+  const t = await demarrer();
+  try {
+    const chemin = '/admin/api/prive/catalogue-apps/horloge/taille-donnees';
+    assert.equal((await fetch(t.base + chemin)).status, 401);
+    const s = await connecter(t);
+    const mesurer = () => fetch(t.base + chemin, { headers: entetes(s) });
+    assert.deepEqual(await (await mesurer()).json(), { octets: null });
+    const [racine] = racinesDonneesModule(t.dossier, 'horloge');
+    mkdirSync(racine, { recursive: true });
+    writeFileSync(join(racine, 'choix.json'), '[123]');
+    const reponse = await mesurer();
+    assert.equal(reponse.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await reponse.json(), { octets: 5 });
+  } finally { t.fin(); }
 });

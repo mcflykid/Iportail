@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
-import { installerHorloge, ouvrirApp, saisir } from './dom-horloge.mjs';
+import { installerHorloge, monter, ouvrirApp, saisir } from './dom-horloge.mjs';
 
 const CLE_VILLES = 'iportail-horloge-villes';
 const nomme = (racine, classe, nom) => {
@@ -190,5 +190,62 @@ test('une alarme locale se crée, se déclenche sans audio, se modifie et se sup
   bouton(dialogue, 'Supprimer l’alarme de 11:30').clic();
   await setImmediate();
   assert.match(panneau(dialogue).textContent, /Aucune alarme/);
+  dialogue.close();
+});
+
+test('le cadran se choisit par ville et reste choisi après réouverture', (t) => {
+  installerHorloge(t);
+  const dialogue = ouvrirApp();
+  bouton(dialogue, 'Modifier les villes').dispatchEvent(new Event('click'));
+  const tokyo = dialogue.querySelector('[data-fuseau="Asia/Tokyo"]');
+  const choix = tokyo.querySelector('select');
+  assert.ok(choix);
+  choix.value = 'numerique';
+  choix.dispatchEvent(new Event('change'));
+  assert.ok(tokyo.querySelector('.horloge-cadran').classList.contains('cadran-masque'));
+  dialogue.close();
+  const seconde = ouvrirApp();
+  assert.ok(seconde.querySelector('[data-fuseau="Asia/Tokyo"]').querySelector('.horloge-cadran').classList.contains('cadran-masque'));
+  assert.ok(seconde.querySelector('[data-fuseau="America/New_York"]').querySelector('.horloge-cadran'));
+  seconde.close();
+});
+
+test('le grand widget mondial montre quatre cadrans et le moyen garde la liste', (t) => {
+  const { document } = installerHorloge(t);
+  const config = { variante: 'mondiale', fuseaux: ['Asia/Tokyo', 'America/New_York', 'Australia/Sydney', 'Africa/Cairo'] };
+  for (const [h, nombre] of [[4, 4], [2, 0]]) {
+    const cadre = document.createElement('div');
+    monter(cadre, { config }, { w: 4, h, apercu: true });
+    assert.equal(cadre.querySelectorAll('.horloge-cadran').length, nombre);
+    assert.equal(cadre.querySelectorAll('time').length, 4);
+  }
+});
+
+test('la carte montre les villes choisies et déplace la nuit avec l’heure UTC', async (t) => {
+  const { memoire } = installerHorloge(t, new Date('2026-03-20T12:00:00Z'));
+  memoire.set(CLE_VILLES, JSON.stringify(['Asia/Tokyo']));
+  const dialogue = ouvrirApp();
+  bouton(dialogue, 'Carte jour et nuit').dispatchEvent(new Event('click'));
+  await setImmediate();
+  const carte = dialogue.querySelector('.horloge-carte');
+  assert.ok(carte.open);
+  assert.match(carte.textContent, /Tokyo/);
+  assert.match(carte.textContent, /Paris/);
+  const nuit = carte.querySelector('.horloge-carte-nuit');
+  const midi = nuit.getAttribute('d');
+  const centreNuit = (trace) => {
+    const points = trace.slice(1, -1).split('L').map(p => p.split(' ').map(Number));
+    const equateur = points.filter(([, y]) => y === 90);
+    assert.equal(equateur.length, 2);
+    return (equateur[0][0] + equateur[1][0]) / 2;
+  };
+  // À midi UTC, la nuit à l’équateur est centrée près de l’antiméridien.
+  const centreMidi = centreNuit(midi);
+  assert.ok(Math.min(centreMidi, 360 - centreMidi) < 5);
+  t.mock.timers.setTime(Date.parse('2026-03-21T00:00:00Z'));
+  t.mock.timers.tick(60_000);
+  assert.ok(Math.abs(centreNuit(nuit.getAttribute('d')) - 180) < 5);
+  carte.close();
+  assert.equal(document.activeElement, bouton(dialogue, 'Carte jour et nuit'));
   dialogue.close();
 });

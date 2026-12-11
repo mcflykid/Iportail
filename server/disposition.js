@@ -284,8 +284,11 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
     tarifKwh: (v) => v === null || Number.isFinite(v) && v >= 0 && v <= 100,
   });
   sortie.reglages.accueil = options('accueil', { bibliothequeSeulement: false });
-  sortie.reglages.recherche = options('recherche', { suggestions: 0, recentes: false, apps: true, serveur: true, pages: true },
-    { suggestions: (n) => entier(n, 0, 8) !== null });
+  sortie.reglages.recherche = options('recherche', { suggestions: 0, recentes: false, apps: true, serveur: true, pages: true,
+    ...(r.recherche?.appsMasquees !== undefined && { appsMasquees: [] }) },
+    { suggestions: (n) => entier(n, 0, 8) !== null,
+      appsMasquees: (ids) => Array.isArray(ids) && ids.length <= 512
+        && ids.every(id => typeof id === 'string' && ID.test(id)) });
   // Langue et région : format de l'heure, premier jour de la semaine et unités (appliqués aux horloges, au calendrier et à la météo).
   sortie.reglages.region = options('region', { heures: '24', semaine: 'lundi', unites: 'metrique', fuseau: FUSEAU_DEFAUT, locale: 'fr-FR' }, {
     heures: (v) => ['24', '12'].includes(v),
@@ -954,6 +957,10 @@ export function projectionPublique(d, modulesPublics = modulesPublicsLivres, man
   const placesVitrine = widgetsPosesPublics(d);
   reglages.aujourdhui = widgetsAujourdHui(d).filter((id) => !estWidgetPrive(id)).filter((id) => d.widgets[id]?.module || !d.widgets[id]?.type.startsWith('prive-') || placesVitrine.has(id));
   for (const id of reglages.aujourdhui) widgets.add(id);
+  if (reglages.recherche?.appsMasquees?.length) {
+    reglages.recherche = { ...reglages.recherche, appsMasquees: reglages.recherche.appsMasquees
+      .filter(id => id === 'reglages' || modulesPublics.has(id) || apps.has(id)) };
+  }
   if (reglages.activites) {
     const { active, plex } = reglages.activites;
     reglages.activites = { active, plex };

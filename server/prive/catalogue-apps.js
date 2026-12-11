@@ -8,6 +8,7 @@
 // - aucun succès n’est annoncé avant la relecture de l’état effectif.
 import { retirerLecturesModule } from '../lectures-modules.js';
 import { demarrerModule, ecarterModule } from './demarrage-module.js';
+import { quotaModule } from './quota-module.js';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -281,6 +282,7 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     }
     return {
       id, ...(f.iconeNative && { iconeNative: true }), sousTitre: f.sousTitre ?? '', aLaUne: f.aLaUne === true, nouveautes: f.nouveautes ?? [],
+      acces: (meta.permissions ?? []).filter(permission => ['internet', 'reseau-local', 'coffre'].includes(permission)),
       donnees: f.donnees ?? [], emplacementDonnees: f.emplacementDonnees ?? '', accesReseau: f.accesReseau ?? [],
       iportailMin: f.iportailMin ?? null, taille: integre ? taillesIntegrees.get(id) : verification?.octets ?? null,
       installee: estInstalle(id), versionImage: versionPortail, nom: f.nom ?? id, description: f.description ?? '', categorie: f.categorie ?? 'Autres', version: f.version ?? null,
@@ -422,5 +424,22 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     });
   }
 
-  return { lister, installer, activer, desactiver, desinstaller, 'supprimer-donnees': supprimerDonnees };
+  let mesureEnCours;
+  async function tailleDonnees(id) {
+    const meta = integres.get(id) ?? manifestesDistribues.get(id);
+    if (!meta || !estInstalle(id)) return null;
+    // Un seul inventaire du volume à la fois, même si plusieurs fiches sont ouvertes.
+    if (mesureEnCours) return mesureEnCours.id === id ? mesureEnCours.promesse : null;
+    const promesse = (async () => {
+      try {
+        const { octets } = await quotaModule(dossierDonnees, id, { env }).mesurer();
+        return octets || (meta.permissions?.includes('stockage') || meta.fiche?.reglagesEffacables ? 0 : null);
+      } catch { return null; }
+    })();
+    mesureEnCours = { id, promesse };
+    try { return await promesse; }
+    finally { mesureEnCours = null; }
+  }
+
+  return { lister, tailleDonnees, installer, activer, desactiver, desinstaller, 'supprimer-donnees': supprimerDonnees };
 }

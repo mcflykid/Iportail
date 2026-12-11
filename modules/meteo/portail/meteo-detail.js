@@ -1,6 +1,6 @@
 import { el, equiperFenetre, restaurerFenetre, tenirSurUneLigne } from '/app/socle.js';
 import { cielHoraire, libelleHeure } from './meteo-heures.js';
-import { cartesMesures, texteTemperature } from './meteo-mesures.js';
+import { carteQualiteAir, cartesMesures, texteTemperature } from './meteo-mesures.js';
 
 export const texteVigilance = (a) => `Vigilance ${a.niveau} · ${a.phenomene}`;
 const URL_VIGILANCE = 'https://vigilance.meteofrance.fr/fr';
@@ -157,9 +157,10 @@ function contenuMeteo(m, { iconeMeteo, libelle }, reessayer) {
     el('p', {}, `Maintenant ${texteTemperature(m.temperature)}`, elRessenti())) : null;
   const heures = m.prochaines?.length ? m.prochaines : Array.isArray(m.heures) ? m.heures : [];
   const prevision = carteHeures(m, heures, iconeMeteo, libelle);
-  return { entete, rappel, bandeau: prevision?.bandeau, noeuds: [
+  const mesures = disponible ? cartesMesures(m) : null;
+  return { entete, rappel, mesures, bandeau: prevision?.bandeau, noeuds: [
     rappel, entete, prevision?.carte, carteJours(m, iconeMeteo, libelle),
-    disponible ? cartesMesures(m) : reessayer ? boutonReessai(reessayer) : null,
+    mesures ?? (reessayer ? boutonReessai(reessayer) : null),
     disponible ? el('p', { classe: 'md-source' }, lien(URL_PREVISIONS, 'Données Open-Meteo'), ' (Météo-France)') : null,
   ] };
 }
@@ -167,7 +168,7 @@ function contenuMeteo(m, { iconeMeteo, libelle }, reessayer) {
 const boutonReessai = (reessayer) => el('button', { type: 'button', classe: 'md-reessayer', texte: 'Réessayer', onclick: reessayer });
 
 export function ouvrirDetailMeteo(m, options) {
-  const { ciel, depuis, lire, autorise = () => true } = options;
+  const { ciel, depuis, lire, lireAir, autorise = () => true } = options;
   if (!autorise()) return null;
   if (restaurerFenetre('meteo')) return document.getElementById('meteo-detail');
   const existante = document.getElementById('meteo-detail');
@@ -204,6 +205,12 @@ export function ouvrirDetailMeteo(m, options) {
     fond.setAttribute('aria-label', 'Météo de ' + meteo.ville);
     remplir(...contenu.noeuds);
     actualiserRappel();
+    const mesures = contenu.mesures;
+    if (mesures && lireAir) void lireAir(annulation.signal).then(donnees => {
+      if (contenu?.mesures !== mesures || annulation.signal.aborted || !autorise() || donnees?.ville !== meteo.ville) return;
+      const carte = carteQualiteAir(donnees.indice);
+      if (carte) mesures.append(carte);
+    }).catch(() => { /* La carte reste absente en cas de panne. */ });
     const bandeau = contenu.bandeau;
     if (bandeau) {
       const aligner = () => {

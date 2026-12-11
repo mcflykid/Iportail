@@ -2158,10 +2158,10 @@ body.edition #ouvrir-recherche,
 #ecran:has(.bibliotheque-active) #ouvrir-recherche { visibility: hidden; }
 #ouvrir-recherche svg { width: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #points .point, body:not(.edition) #points .point { min-inline-size: 28px; min-block-size: 28px; cursor: pointer; }
-.page-fleche { display: none; top: 50%; translate: 0 -50%; z-index: 3; font: 26px/1 system-ui; }
-.page-fleche[hidden] { display: none; }
-#page-precedente { left: 4px; }
-#page-suivante { right: 4px; }
+.page-fleche { display: none; top: 50%; left: 4px; translate: 0 -50%; z-index: 3; }
+.page-fleche::before { content: ""; width: 8px; height: 14px; background: currentColor; forced-color-adjust: none; scale: var(--sens-chevron, -1) 1;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 14'%3E%3Cpath d='M2 2l4 5-4 5' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+#page-suivante { left: auto; right: 4px; --sens-chevron: 1; }
 @media (hover: hover) and (pointer: fine) {
   .page-fleche:not([hidden]) { display: grid; opacity: 0; transition: opacity .14s ease; }
   .page-fleche:is(:hover, :focus-visible) { opacity: 1; }

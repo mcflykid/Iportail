@@ -18,19 +18,19 @@ export function actualiserActionsModules() {
 }
 
 // Le contexte contient seulement les données de la vue. L’hôte ignore quels modules proposent des actions.
-export function actionsModule(contexte, donnees, saisie) {
+export function actionsModule(contexte, donnees, saisie, visible = () => true) {
   const zone = el('span', { 'data-actions-module': contexte, hidden: true });
   function afficher() {
     const boutons = [];
     for (const [id, fiche] of extensions) {
       if (!moduleDisponible(id) || !Object.hasOwn(fiche.actions, contexte)) continue;
       const recherche = contexte === 'recherche';
-      if (recherche && ((fiche.moduleRecherche && !moduleDisponible(fiche.moduleRecherche))
+      if (recherche && (!visible(id) || (fiche.moduleRecherche && (!moduleDisponible(fiche.moduleRecherche) || !visible(fiche.moduleRecherche)))
         || !fiche.amorcesRecherche.some(mot => cleRecherche(mot) === cleRecherche(saisie).split(/\s+/)[0]))) continue;
       boutons.push(el('button', { type: 'button', ...(recherche && { classe: 'recherche-action', role: 'option', 'aria-selected': 'false' }), texte: fiche.actions[contexte], 'aria-haspopup': 'dialog',
         async onclick(e) {
           const bouton = e.currentTarget, session = lireCsrf();
-          if (!session || session === 'essai') return;
+          if (!session || session === 'essai' || (recherche && !visible(id))) return;
           try {
             const m = await chargerScriptModule(id, '/app/modules/' + id + '/' + id + '.js');
             if (!bouton.isConnected || !moduleDisponible(id) || session !== lireCsrf()) return;

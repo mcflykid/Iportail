@@ -16,14 +16,16 @@ export function creerFournisseursRecherche({ modules = new Map() }) {
     } })]));
 }
 
-export function creerReponseRecherche({ modules, journal, repondreJson, repondreErreur }) {
+export function creerReponseRecherche({ modules, journal, repondreJson, repondreErreur, lireAppsMasquees = () => [] }) {
   const signales = new Set();
   return async function repondre(res, texte, { prive = false } = {}) {
     const requete = requeteValide(texte);
     if (!requete) return repondreErreur(res, 400);
     const registre = creerFournisseursRecherche({ modules });
     const fournisseurs = fournisseursDeclares(modules, registre, journal, signales, { prive });
-    return repondreJson(res, 200, await creerRechercheContenus({ fournisseurs })(requete),
+    const masquees = new Set(lireAppsMasquees());
+    const visibles = fournisseurs.filter(fournisseur => !masquees.has(fournisseur.module));
+    return repondreJson(res, 200, await creerRechercheContenus({ fournisseurs: visibles })(requete),
       { 'Cache-Control': prive ? 'private, no-store' : 'no-store' });
   };
 }
