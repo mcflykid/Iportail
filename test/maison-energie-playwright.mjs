@@ -117,6 +117,21 @@ try {
             const erreurs = [], erreursPage = [];
             page.on('pageerror', (erreur) => erreurs.push(erreur.message));
             page.on('console', (m) => { if (m.type() === 'error') erreursPage.push(m.text()); });
+            const automne = theme === 'sombre';
+            let lecturesLinky = 0;
+            if (mode !== 'avant') {
+              const points = linky.courbe.points.filter(({ heure }) => !['09:30', '10:00'].includes(heure)
+                && (automne || !['02:30', '03:00'].includes(heure))).map((p) => ({ ...p, w: 1000 }));
+              if (automne) points.push({ heure: '02:30', w: 1000 }, { heure: '03:00', w: 1000 });
+              await page.route('**/admin/api/prive/enedis', (route) => {
+                lecturesLinky++;
+                return route.fulfill({ json: { ...linky, tarifs: null,
+                  courbe: { date: automne ? '2026-10-25' : '2026-03-29', intervalleMinutes: 30, points } } });
+              });
+              await page.route('**/admin/api/prive/maison/energie', (route) => route.fulfill({
+                json: { ...DEMO_ENERGIE, tarifKwh: automne ? 0.2 : null },
+              }));
+            }
             await page.goto(origine + '/recette');
             // Mode diagnostic : police plus large (Linux, Android) pour reproduire les libellés qui passent sur deux lignes.
             if (process.env.ENERGIE_POLICE_LARGE) await page.addStyleTag({ content: `body, body * { font-family: Verdana, 'DejaVu Sans', sans-serif !important; letter-spacing: .04em !important; }` });
@@ -155,6 +170,26 @@ try {
               };
               assert.match(await lire({ x: 2, y: trace.height / 2 }), /17 novembre · .* kWh/);
               assert.match(await lire({ x: trace.width - 2, y: trace.height / 2 }), /23 novembre · .* kWh/);
+              const periodeBilan = (id) => panneau.locator('[data-periode-bilan="' + id + '"]');
+              const avantPeriode = lecturesLinky;
+              await periodeBilan('semaine').press('Home');
+              await page.waitForFunction(() => document.activeElement?.dataset.periodeBilan === 'jour');
+              assert.equal(await periodeBilan('jour').getAttribute('aria-pressed'), 'true');
+              assert.equal(await panneau.getByLabel('Heure', { exact: true }).locator('option').count(), 24);
+              const heures = panneau.getByLabel('Heure', { exact: true });
+              await heures.selectOption('2');
+              const detail = panneau.locator('output');
+              assert.match(await detail.textContent(), automne ? /2 kWh · ≈ 0,40\s€.*doublée/ : /Heure inexistante/);
+              await heures.selectOption('9');
+              assert.match(await detail.textContent(), /Aucun relevé/);
+              const zoneJour = await ayantDesBords.boundingBox();
+              assert.match(await lire({ x: 1, y: zoneJour.height / 2 }), /0 h–1 h · .* kWh/);
+              assert.match(await lire({ x: zoneJour.width - 1, y: zoneJour.height / 2 }), /23 h–24 h · .* kWh/);
+              for (const [id, texte] of [['mois', '30 derniers jours'], ['annuel', '12 derniers mois'], ['semaine', '7 derniers jours']]) {
+                await periodeBilan(id).click();
+                assert.equal(await titre.textContent(), texte);
+              }
+              assert.equal(lecturesLinky, avantPeriode);
               await panneau.locator('.energie-avance').press('Enter');
               assert.equal(await page.evaluate(() => document.activeElement.dataset.vueEnergie), 'conso');
               const periodes = panneau.getByRole('group', { name: 'Période des relevés' });
@@ -236,7 +271,7 @@ try {
                 let tentative = 0;
                 await page.route('**/admin/api/prive/enedis', async (route) => {
                   tentative++;
-                  if (tentative === 1) await route.fulfill({ json: { jours: [] } });
+                  if (tentative === 1) await route.fulfill({ json: { jours: [], courbeEtat: 'non-souscrite' } });
                   else if (tentative === 2) await route.fulfill({ status: 503, json: { erreur: 'connexion' } });
                   else await route.fulfill({ json: { ...linky, cout: null, tarifs: null } });
                 });
@@ -247,6 +282,9 @@ try {
                 });
                 await panneau.getByText('Aucun relevé Enedis disponible.').waitFor();
                 assert.match(await panneau.innerText(), /MyElectricalData/);
+                await periodeBilan('jour').click();
+                assert.match(await panneau.innerText(), /autorisez la collecte.*MyElectricalData/);
+                assert.equal(await panneau.locator('.energie-graphique').count(), 0);
                 const reessayer = panneau.getByRole('button', { name: 'Réessayer' });
                 await reessayer.focus();
                 await reessayer.press('Enter');

@@ -192,3 +192,52 @@ test('la recette IPv4 de Chevet peut atteindre et utiliser le bouton Enregistrer
   assert.deepEqual(ecritures, [{ action: 'adresse', id: '0', adresse: '10.0.0.4' }]);
   assert.equal(bouton.disabled, true);
 });
+
+test('Lot Électricité · le bilan propose Jour, conserve Semaine par défaut et lit les deux bords', (t) => {
+  installerDomMaison(t);
+  const donnees = { aujourdhui: '2026-04-04', tarifKwh: 0.2 };
+  const courbe = { date: '2026-03-29', intervalleMinutes: 30, points: [
+    { heure: '00:30', w: 0 }, { heure: '01:00', w: 0 }, { heure: '00:00', w: 1000 },
+  ] };
+  const jours = [{ date: '2026-04-03', wh: 4000 }];
+  const bilan = (periodeBilan, linky, maison = donnees) => vueEnergie(maison, 'jour', () => {}, '', () => {}, linky,
+    { ...NAVIGATION_ENERGIE, periodeBilan });
+  const defaut = bilan(undefined, { jours, courbe });
+  const boutons = defaut.tous('button').filter((n) => n.getAttribute('data-periode-bilan'));
+  assert.deepEqual(boutons.map((n) => n.textContent), ['Jour', 'Semaine', 'Mois', 'Année']);
+  assert.equal(boutons[1].getAttribute('aria-pressed'), 'true');
+  for (const [id, nombre] of [['semaine', 7], ['mois', 30], ['annuel', 12]]) {
+    assert.equal(bilan(id, { jours, courbe }).tous('option').length, nombre);
+  }
+  const automne = { date: '2026-10-25', intervalleMinutes: 30, points: ['02:30', '03:00', '02:30', '03:00']
+    .map((heure) => ({ heure, w: 1000 })) };
+  const double = bilan('jour', { jours, courbe: automne });
+  assert.equal(double.tous('rect').length, 1);
+  assert.equal(double.tous('select')[0].value, '2');
+  assert.match(double.tous('rect')[0].textContent, /2 h–3 h · 2 kWh · ≈ 0,40\s€ · Heure doublée/);
+  assert.match(double.tous('section').find((n) => n.tous('figure').length).textContent, /hors abonnement/i);
+  const vue = bilan('jour', { jours: [], courbe }, { ...donnees, maison: { jours, source: 'historique' } });
+  assert.match(vue.textContent, /29 mars/);
+  assert.doesNotMatch(vue.textContent, /Aucun relevé Enedis disponible/);
+  assert.deepEqual(vue.tous('figcaption > span').map((n) => n.textContent), ['0 h', '6 h', '12 h', '18 h', '23 h']);
+  const [zero, partiel] = vue.tous('rect');
+  assert.equal(vue.tous('rect').length, 2);
+  assert.ok(Number(zero.getAttribute('height')) > 0);
+  assert.match(partiel.getAttribute('class'), /partiel/);
+  const [trace] = vue.tous('svg'), [lecture] = vue.tous('output'), [choix] = vue.tous('select');
+  trace.getBoundingClientRect = () => ({ left: 10, width: 240 });
+  for (const [clientX, indice, attendu] of [[10, '0', /0 h–1 h · 0 kWh · ≈ 0,00\s€/], [250, '23', /23 h–24 h · 0,5 kWh · ≈ 0,10\s€.*partiel/i]]) {
+    trace.dispatchEvent(Object.assign(new Event('click'), { clientX }));
+    assert.equal(choix.value, indice);
+    assert.match(lecture.textContent, attendu);
+  }
+  for (const [indice, attendu] of [[1, /Aucun relevé/], [2, /inexistante/i]]) {
+    choix.value = String(indice);
+    choix.dispatchEvent(new Event('change'));
+    assert.match(lecture.textContent, attendu);
+  }
+  assert.doesNotMatch(bilan('jour', { jours, courbe }, {}).tous('figure')[0].textContent, /€/);
+  const absent = bilan('jour', { jours: [], courbeEtat: 'non-souscrite' });
+  assert.match(absent.textContent, /autorisez.*MyElectricalData/);
+  assert.equal(absent.tous('figure').length, 0);
+});

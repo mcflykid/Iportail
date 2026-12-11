@@ -396,3 +396,17 @@ body.sombre .maison-energie {
   .energie-courbe .energie-figure .energie-graphique > svg { block-size: clamp(90px, 13dvh, 280px); }
   .maison-energie .energie-avance { padding-block: 6px; }
 }
+
+.energie-figure rect.energie-barre-partielle {
+  fill-opacity: .55;
+  stroke: currentColor;
+  stroke-dasharray: 2 2;
+  vector-effect: non-scaling-stroke;
+}
+.energie-axe-horaire { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 0; white-space: nowrap; }
+.energie-axe-horaire span { justify-self: center; }
+.energie-axe-horaire span:first-child { grid-column: 1; justify-self: start; }
+.energie-axe-horaire span:nth-child(2) { grid-column: 7; }
+.energie-axe-horaire span:nth-child(3) { grid-column: 13; }
+.energie-axe-horaire span:nth-child(4) { grid-column: 19; }
+.energie-axe-horaire span:last-child { grid-column: 24; justify-self: end; }

@@ -54,7 +54,7 @@ try {
     if (process.env.MOTEUR && process.env.MOTEUR !== moteur.name()) continue;
     const navigateur = await moteur.launch(process.env.CHROMIUM_BIN && moteur.name() === 'chromium' ? { executablePath: process.env.CHROMIUM_BIN } : {});
     try {
-      for (const [ecran, width, height] of [['telephone', 390, 844], ['tablette', 820, 1180], ['bureau', 1366, 900]]) {
+      for (const [ecran, width, height] of [['telephone', 390, 844], ['tablette', 820, 1180], ['tablette-paysage', 1180, 820], ['bureau', 1366, 900]]) {
         for (const colorScheme of ['light', 'dark']) {
           const page = await navigateur.newPage({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce' });
           const erreurs = [];
@@ -73,6 +73,7 @@ try {
                 barres: carte.querySelectorAll('.enedis-heures-jour svg rect').length,
                 creuses: carte.querySelectorAll('rect.creuse').length, pleines: carte.querySelectorAll('rect.pleine').length,
                 pointe: carte.querySelectorAll('rect.pointe').length, veille: carte.querySelectorAll('path.veille').length,
+                legende: carte.querySelector('.enedis-heures-legende')?.textContent ?? '',
                 resume: svgHeures?.getAttribute('aria-label') ?? null, vide: carte.querySelector('.enedis-vide')?.textContent ?? null,
                 chiffresRognes: [...carte.querySelectorAll('.enedis-mesure > b')].some((n) => n.scrollWidth > n.clientWidth + 1),
                 texte: carte.textContent,
@@ -104,6 +105,7 @@ try {
                 assert.equal(/veille/i.test(m.texte), m.id.endsWith('grand'), contexte(m));
               }
               if (m.id.startsWith('sans-contrat')) assert.equal(m.creuses + m.pleines, 0, `${contexte(m)} : aucune distinction sans contrat`);
+              if (m.id === 'sans-contrat-grand') assert.equal(m.legende, 'Veille', contexte(m));
               if (m.id.startsWith('partiel')) assert.match(m.texte, /sans relevé complet/, contexte(m));
               controles++;
             }

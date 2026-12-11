@@ -4,10 +4,13 @@ import { surveillerSource } from './rafraichissement.js';
 // Le résumé donne le dernier total, la courbe montre la puissance et la tendance rassemble les 30 jours.
 import { el, svg, iconeMono, tenirSurUneLigne } from './dom.js';
 import { bilansTempo, comparaisonMois, courbesTempo, moisElectricite } from './electricite-modele.js';
+import { messageCourbeAbsente } from './enedis-heures-modele.js';
 import { heuresDuJour } from './widget-enedis-heures.js';
 import { CADENCES } from './cadences-sources.js';
 import { infoReleveDepuisDate } from './releve.js';
 import { RELEVE } from './dom.js';
+
+export { messageCourbeAbsente };
 
 const unDecimal = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const entier = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
@@ -53,17 +56,6 @@ function barres(jours, { etiquettes = false, bornes = false } = {}) {
     bornes ? el('figcaption', { classe: 'enedis-bornes', 'aria-hidden': 'true' },
       el('span', { texte: jourCourt.format(dateUtc(jours[0].date)) }),
       jours.length > 1 ? el('span', { texte: jourCourt.format(dateUtc(jours.at(-1).date)) }) : null) : null);
-}
-
-// Sans courbe, le message dit pourquoi : collecte non activée chez Enedis, accès refusé, quota ou panne passagère.
-export function messageCourbeAbsente(etat) {
-  return ({
-    'non-souscrite': 'Courbe horaire non activée : autorisez la collecte de la courbe de charge sur MyElectricalData.',
-    refusee: 'Courbe horaire refusée par Enedis : renouvelez l’accès sur MyElectricalData.',
-    quota: 'Courbe horaire reportée : quota de la passerelle atteint, nouvel essai au prochain relevé.',
-    indisponible: 'Courbe horaire momentanément indisponible.',
-    vide: 'Courbe horaire sans mesure sur les derniers jours.',
-  })[etat] ?? 'Courbe horaire indisponible (à activer chez Enedis).';
 }
 
 function courbeJour(courbe) {
@@ -189,6 +181,20 @@ const NOMS_VARIANTES = {
   'enedis-comparaison-mois': 'Ce mois / l’an dernier', 'enedis-taxes': 'Taxes estimées',
 };
 
+function puissanceDuJour(d, grand) {
+  // La courbe garde son contexte de relevé et la limite du contrat à côté des mesures calculées.
+  const points = d.courbe?.points ?? [];
+  const watts = points.map((p) => p.w).filter(Number.isFinite);
+  const moyenne = watts.length ? watts.reduce((s, w) => s + w, 0) / watts.length : null;
+  return [courbeJour(d.courbe) ?? el('p', { classe: 'enedis-vide', texte: messageCourbeAbsente(d.courbeEtat) }),
+    watts.length ? el('div', { classe: 'enedis-mesures' },
+      mesure('Moyenne', `${unDecimal.format(moyenne / 1000)} kW`),
+      mesure('Maximum', `${unDecimal.format(Math.max(...watts) / 1000)} kW`),
+      grand ? mesure('Minimum', `${unDecimal.format(Math.min(...watts) / 1000)} kW`) : null,
+      grand ? mesure('Pointe mesurée', Number.isFinite(d.puissanceMax?.va) ? `${unDecimal.format(d.puissanceMax.va / 1000)} kVA` : '—', d.puissanceMax?.date ? `relevée le ${jourCourt.format(dateUtc(d.puissanceMax.date))}` : 'historique Enedis') : null,
+      grand ? mesure('Puissance souscrite', d.contrat?.puissance ?? '—', 'limite du contrat') : null) : null];
+}
+
 export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.now(), variante = 'enedis-resume' } = {}) {
   const titre = NOMS_VARIANTES[variante] && titreBase !== NOMS_VARIANTES[variante] ? `${titreBase} · ${NOMS_VARIANTES[variante]}` : titreBase;
   const petit = format.w < 4, grand = format.h >= 4;
@@ -202,6 +208,14 @@ export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.n
     badge.hidden = !d.demo;
     etat.textContent = d.alerte === 'consentement' ? 'Accès à renouveler' : '';
     etat.title = d.alerte === 'consentement' ? 'Renouvelez votre consentement sur myelectricaldata.fr' : '';
+    if (variante === 'enedis-heures' || variante === 'enedis-courbe') {
+      const contenu = variante === 'enedis-heures'
+        ? [heuresDuJour(d, { grand, mesure }) ?? el('p', { classe: 'enedis-vide', texte: messageCourbeAbsente(d.courbeEtat) })]
+        : puissanceDuJour(d, grand);
+      corps.replaceChildren(...contenu.filter(Boolean));
+      carte.classList.remove('sans-donnees');
+      return;
+    }
     const aujourdhui = new Intl.DateTimeFormat('fr-CA', { dateStyle: 'short', timeZone: 'Europe/Paris' }).format(maintenant());
     const b = bilanEnedis(d.jours, aujourdhui);
     if (!b.dernier) { carte.classList.add('sans-donnees'); corps.replaceChildren(el('p', { classe: 'enedis-vide', texte: 'Aucun relevé pour le moment.' })); return; }
@@ -218,21 +232,7 @@ export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.n
     const historique = moisElectricite(d);
     const hc = d.cout?.hier?.whCreuses, hp = d.cout?.hier?.whPleines;
     let contenu;
-    if (variante === 'enedis-courbe') {
-      // La courbe garde son contexte de relevé et la limite du contrat à côté des mesures calculées.
-      const points = d.courbe?.points ?? [];
-      const watts = points.map((p) => p.w).filter(Number.isFinite);
-      const moyenne = watts.length ? watts.reduce((s, w) => s + w, 0) / watts.length : null;
-      contenu = [courbeJour(d.courbe) ?? el('p', { classe: 'enedis-vide', texte: messageCourbeAbsente(d.courbeEtat) }),
-        watts.length ? el('div', { classe: 'enedis-mesures' },
-          mesure('Moyenne', `${unDecimal.format(moyenne / 1000)} kW`),
-          mesure('Maximum', `${unDecimal.format(Math.max(...watts) / 1000)} kW`),
-          grand ? mesure('Minimum', `${unDecimal.format(Math.min(...watts) / 1000)} kW`) : null,
-          grand ? mesure('Pointe mesurée', Number.isFinite(d.puissanceMax?.va) ? `${unDecimal.format(d.puissanceMax.va / 1000)} kVA` : '—', d.puissanceMax?.date ? `relevée le ${jourCourt.format(dateUtc(d.puissanceMax.date))}` : 'historique Enedis') : null,
-          grand ? mesure('Puissance souscrite', d.contrat?.puissance ?? '—', 'limite du contrat') : null) : null];
-    } else if (variante === 'enedis-heures') {
-      contenu = [heuresDuJour(d, { grand, mesure }) ?? el('p', { classe: 'enedis-vide', texte: messageCourbeAbsente(d.courbeEtat) })];
-    } else if (variante === 'enedis-historique') {
+    if (variante === 'enedis-historique') {
       const total30 = b.trente.reduce((s, j) => s + j.wh, 0);
       const douzeMois = historique.slice(-12);
       const saison = grand ? bilansTempo(courbesTempo(d.jours)).at(-1) : null;
