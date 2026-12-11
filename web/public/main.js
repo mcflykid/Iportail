@@ -9,7 +9,7 @@ import { fenetresDeLApp, fermerFenetreReduite, fermerFenetresPrivees, restaurerF
 import { directionPage } from './navigation-clavier.js';
 // Page du portail : Réglages s’ouvre en visiteur, la session débloque la gestion.
 import { el, svg, jsonGet, invaliderReponsesPrivees } from './dom.js';
-import { $, appliquerFond, rendre, majPoints, pageCourante, allerPage } from './affichage.js';
+import { $, appliquerFond, rendre, majPoints, pageCourante, allerPage, appSystemePublique } from './affichage.js';
 import { suivreDefilement, suivrePageAuRedimensionnement, suivreVoileStatut } from './defilement.js';
 import { dockFixe } from './accueil-modele.js';
 import { installerRecherche } from './recherche.js';
@@ -571,17 +571,18 @@ async function demarrer() {
       if (!session) return actionsContextuelles({ session, ouvrir, fenetres });
       if (n.dataset.biblioApp) {
         const id = n.dataset.biblioApp, d = vueEditeur?.modele || disposition;
-        const natif = id.startsWith('systeme:');          // app native : placée sur une page, jamais dans le dock ni un dossier
-        const placee = natif ? d.pages.some((pg) => pg.elements.some((e) => e.type === 'systeme' && e.id === id.slice(8))) || d.dock.includes(id.slice(8))
+        const natif = id.startsWith('systeme:');
+        const placee = natif ? d.pages.some((pg) => pg.elements.some((e) => e.type === 'systeme' && e.id === id.slice(8))) || d.dock.includes(id) || dockFixe(id.slice(8))
           : d.pages.some((pg) => pg.elements.some((e) => e.type === 'app' && e.id === id)) || d.dock.includes(id)
           || Object.values(d.dossiers || {}).some((x) => x.enfants.includes(id));
-        const placeDock = !natif && d.dock.filter((x) => !dockFixe(x)).length < 4;
+        const placeDock = (!natif || appSystemePublique(id.slice(8))) && d.dock.filter((x) => !dockFixe(x)).length < 4;
         const cibleB = { type: 'app', id, biblio: true };
         return actionsContextuelles({ session, ouvrir, biblio: { placee, placeDock },
           changer: (...action) => actionEditeur ? actionEditeur(cibleB, ...action) : ouvrirReglages({ actionInitiale: [cibleB, ...action] }) });
       }
       const page = n.closest('.page');
-      const cible = { type: n.dataset.type || (systeme ? 'systeme' : 'app'), id: n.dataset.id || n.dataset.dock || systeme,
+      const type = n.dataset.type || (systeme && (!n.dataset.dock || dockFixe(n.dataset.dock)) ? 'systeme' : 'app');
+      const cible = { type, id: n.dataset.id || n.dataset.dock || systeme,
         p: Number(page?.dataset.p), pageId: page?.dataset.pageId, dock: Boolean(n.dataset.dock),
         widgetActif: n.querySelector('.pile-element.actif')?.dataset.pileWidget };
       try {
@@ -599,7 +600,7 @@ async function demarrer() {
           etatService,
           raccourcis: raccourcisDeLApp(cible.type === 'systeme' ? systeme : null, n),
           variantes: variantesContextuelles(d, cible), empilable: empilableContextuel(d, cible),
-          supprimable: !dockFixe(cible.id) && (cible.type !== 'systeme' || Boolean(page)),
+          supprimable: !cible.dock || !dockFixe(cible.id),
           widgetActif: d.widgets[cible.widgetActif],
           changer: (...action) => actionEditeur ? actionEditeur(cible, ...action) : ouvrirReglages({ actionInitiale: [cible, ...action] }) });
       } catch { return actionsContextuelles({ session: false, ouvrir, fenetres }); }

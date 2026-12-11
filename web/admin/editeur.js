@@ -1,4 +1,4 @@
-import { definirModules } from '/app/modules-apps.js';
+import { cleAppDock, definirModules, idSystemeDock } from '/app/modules-apps.js';
 import { retirerAppDeLaDisposition } from './apps-modele.js';
 import { el, svg } from '/app/dom.js';
 import { $, appliquerFond, rendre, majPoints, prendreMaintienAccueil, lirePagesMasquees,
@@ -68,7 +68,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     redessiner();
     personnalisation.rafraichir();
     majHistorique();
-    msg.textContent = sens < 0 ? 'Modification annulée.' : 'Modification rétablie.';
+    annonce.textContent = sens < 0 ? 'Modification annulée.' : 'Modification rétablie.';
     return true;
   }
   let privees = priveesDepart;                               // commutateur de Réglages : afficher les pages privées
@@ -85,7 +85,8 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   let rafraichirPages;
   const feuille = piloterFeuille(panneau, () => panneau.replaceChildren());
   const msg = el('span', { classe: 'barre-msg', role: 'status' });
-  const marquer = () => { modifie = true; boutonAnnuler.hidden = false; msg.textContent = ''; };
+  const annonce = el('span', { classe: 'sr-only', role: 'status' });
+  const marquer = () => { modifie = true; boutonAnnuler.hidden = false; msg.textContent = ''; annonce.textContent = ''; };
   // Les panneaux lisent les valeurs courantes, y compris après une annulation ou une reprise.
   const etat = {
     get annulerGlisser() { return annulerGlisser; },
@@ -128,7 +129,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     taillesDe, libre, premierLibre, placeDansCategorie, placeRedim, dejaPlace, appPlacee, planifier,
     appliquerPoussee, placementAutomatique, placer, widgetDuConteneur, retirerConteneur, reglerConteneur,
     enregistrerWidgetConteneurs, pageDuConteneur, ajouterConteneur, ajouterAppareilDetecte, dossierEnEdition } = creerPlacement({
-    F, cfg, panneau, msg, marquer, redessiner, sauver, etat,
+    F, cfg, panneau, msg, annonce, marquer, redessiner, sauver, etat,
   });
   function redessiner(pageId = $('pages').querySelectorAll('.page[data-p]')[pageCourante()]?.dataset.pageId) {
     if (quitte) return;
@@ -140,7 +141,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     const vise = document.activeElement?.matches?.('#pages .element') ? { ...document.activeElement.dataset,
       p: document.activeElement.closest('.page').dataset.p } : null;
     appliquerFond(modele.reglages, modele);
-    const placerApp = enEdition ? (id) => (id.startsWith('systeme:') ? (dejaPlace('systeme', id.slice(8)) || F().dock.includes(id.slice(8)) || placer('systeme', id.slice(8), 1, 1, Number([...$('pages').querySelectorAll('.page[data-p]')].at(-1)?.dataset.p ?? 0)))
+    const placerApp = enEdition ? (id) => (id.startsWith('systeme:') ? (dejaPlace('systeme', id.slice(8)) || F().dock.includes(id) || placer('systeme', id.slice(8), 1, 1, Number([...$('pages').querySelectorAll('.page[data-p]')].at(-1)?.dataset.p ?? 0)))
       : placer('app', id, 1, 1, Number([...$('pages').querySelectorAll('.page[data-p]')].at(-1)?.dataset.p ?? 0))) : null;
     rendre(modele, { privees, session: true, placerApp, edition: enEdition, masquees: enEdition ? new Set() : masquees });
     const sections = [...$('pages').querySelectorAll('.page[data-p]')];
@@ -158,12 +159,12 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       if (!n || e.button !== 0 || !e.isPrimary) return;
       const cle = n.dataset.appBibliotheque, natif = cle.startsWith('systeme:');
       const type = natif ? 'systeme' : 'app', id = natif ? cle.slice(8) : cle;
-      if (natif ? dejaPlace(type, id) || F().dock.includes(id) : appPlacee(id)) return;
+      if (natif ? dejaPlace(type, id) || F().dock.includes(cle) : appPlacee(id)) return;
       commencerGlisser(n, { kind: 'bibliotheque', type, id }, e);
     });
     $('pages').querySelectorAll('.element').forEach((n) => {
       const p = Number(n.closest('.page').dataset.p), type = n.dataset.type, id = n.dataset.id;
-      if (type !== 'dossier' && (type !== 'systeme' || ['maison', 'fichiers', 'actualites', 'calendrier', 'electricite', 'freebox', 'reseau', 'synology'].includes(id))) n.append(el('button', { type: 'button', classe: 'retirer', 'aria-label': 'Retirer de la page', onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); retirerPlacement({ p, type, id }); } }, '−'));
+      if (type !== 'dossier') n.append(el('button', { type: 'button', classe: 'retirer', 'aria-label': 'Retirer de la page', onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); retirerPlacement({ p, type, id }); } }, '−'));
       if (type === 'widget' || type === 'pile') {
         const it = F().pages[p].elements.find((x) => x.type === type && x.id === id);
         const tailles = taillesDe(type, id, it);
@@ -191,14 +192,15 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       });
     });
     $('dock').querySelectorAll('[data-dock]').forEach((n) => {
-      const id = n.dataset.dock;
+      const cle = n.dataset.dock, natif = idSystemeDock(cle);
+      const type = natif ? 'systeme' : 'app', id = natif ?? cle;
       if (id === 'reglages') { n.addEventListener('click', (e) => { e.preventDefault(); fenetre.ouvrir(); }); return; }
       if (dockFixe(id)) return;
-      n.append(el('button', { type: 'button', classe: 'retirer', 'aria-label': 'Retirer du dock', onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.preventDefault(); e.stopPropagation(); retirerPlacement({ type: 'app', id, dock: true }); } }, '−'));
-      activerGlisser(n, { kind: 'dock', id });
+      n.append(el('button', { type: 'button', classe: 'retirer', 'aria-label': 'Retirer du dock', onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.preventDefault(); e.stopPropagation(); retirerPlacement({ type, id, dock: true }); } }, '−'));
+      activerGlisser(n, { kind: 'dock', type, id });
       n.addEventListener('keydown', (e) => {
         if (e.target !== n || e.key !== 'Enter') return;
-        e.preventDefault(); panneauApp(undefined, id);
+        e.preventDefault(); panneauElement(undefined, type, id);
       });
     });
     $('dock').hidden = false;
@@ -207,7 +209,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
 
   const { poigneeWidget, activerGlisser, commencerGlisser, surNouvellePage, deplacerVersPage, supprimerPageSiVide,
     empilerSur, retirerPlacement } = creerGlissement({
-    F, cfg, msg, marquer, dockOrdinaire, dockPlein, setDock, pageEstPrivee, estElementPrive, libre, planifier,
+    F, cfg, msg, annonce, marquer, dockOrdinaire, dockPlein, setDock, pageEstPrivee, estElementPrive, libre, planifier,
     appliquerPoussee, placementAutomatique, dossierEnEdition, redessiner, ancreElement, etat,
   });
   // Page où ranger une app venue de la bibliothèque : la dernière page qui a de la place (privée pour une app privée) ; sinon une nouvelle page, comme sur l'iPad.
@@ -231,21 +233,22 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       const depuisBibliotheque = !enEdition;
       if (depuisBibliotheque) demarrerEdition();
       const fini = () => { if (depuisBibliotheque && !msg.textContent) void terminer(); };
-      if (cible.id.startsWith('systeme:')) { const sid = cible.id.slice(8); if (!dejaPlace('systeme', sid) && !F().dock.includes(sid)) placer('systeme', sid, 1, 1, pageBibliotheque('systeme', sid)); fini(); return; }
-      if (appPlacee(cible.id)) { fini(); return; }
+      const cle = cible.id, natif = idSystemeDock(cle);
+      const type = natif ? 'systeme' : 'app', id = natif ?? cle;
+      if (natif ? dejaPlace(type, id) || F().dock.includes(cle) || dockFixe(id) : appPlacee(id)) { fini(); return; }
       if (action === 'ajouter-dock') {
-        if (estElementPrive('app', cible.id)) { msg.textContent = 'Le dock accepte uniquement les apps publiques.'; return; }
+        if (estElementPrive(type, id)) { msg.textContent = 'Le dock accepte uniquement les apps publiques.'; return; }
         if (dockPlein()) { msg.textContent = 'Le dock est plein (4 apps).'; return; }
-        insererDansDock(cible.id); marquer(); redessiner(); fini(); return;
+        insererDansDock(cle); marquer(); redessiner(); fini(); return;
       }
-      placer('app', cible.id, 1, 1, pageBibliotheque('app', cible.id));
+      placer(type, id, 1, 1, pageBibliotheque(type, id));
       fini();
       return;
     }
     const { type, id, dock, pageId } = cible;
     const p = pageId ? F().pages.findIndex((page) => page.id === pageId) : cible.p;
     const it = F().pages[p]?.elements.find((x) => x.type === type && x.id === id);
-    if (!it && !(dock && F().dock.includes(id))) return;
+    if (!it && !(dock && F().dock.includes(cleAppDock(type, id)))) return;
     const horsEdition = !enEdition;
     if (horsEdition) demarrerEdition();
     if (action === 'variante' && type === 'widget' && it) {
@@ -283,7 +286,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   }
   function ancreElement(p, type, id) {
     return $('pages').querySelector(`.page[data-p="${p}"] .element[data-type="${CSS.escape(type)}"][data-id="${CSS.escape(id)}"]`)
-      || (type === 'app' ? $('dock').querySelector(`[data-dock="${CSS.escape(id)}"]`) : null);
+      || (type === 'app' || type === 'systeme' ? $('dock').querySelector(`[data-dock="${CSS.escape(cleAppDock(type, id))}"]`) : null);
   }
   // La galerie « Ajouter » s'ouvre en grande feuille centrée (comme sur iPadOS) ; les autres panneaux restent un volet latéral.
   let feuilleGrande = false;
@@ -311,7 +314,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   const bouton = (texte, f, classe = '') => el('button', { type: 'button', classe, onclick: f, texte });
 
   const { formApp, panneauApp, panneauEmpiler, panneauAjouterALaPile, depiler, changerVariante, panneauElement } = creerPanneauxWidgets({
-    F, panneau, feuille, msg, marquer, dockPlein, insererDansDock, setDock, widgetExigePrive, estElementPrive,
+    F, panneau, feuille, msg, annonce, marquer, dockPlein, insererDansDock, setDock, widgetExigePrive, estElementPrive,
     taillesDe, premierLibre, placeDansCategorie, placeRedim, planifier, appliquerPoussee, placementAutomatique,
     redessiner, deplacerVersPage, supprimerPageSiVide, empilerSur, retirerPlacement, champ, optionsChoix,
     champChoix, ancreElement, ouvrirPour, fermerPanneau, section, bascule, retourPanneau, bouton, etat,
@@ -353,7 +356,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     if (!modifie) { enregistrerVisibilite(); return { ok: true }; }
     const rep = await api('disposition', { method: 'PUT', corps: modele });
     if (quitte) return { ok: false, message: 'Édition fermée.' };
-    if (rep.ok) { pousseeModifiee = false; modele = clone(rep.donnees); enregistree = clone(rep.donnees); modifie = false; enregistrerVisibilite(); boutonAnnuler.hidden = true; msg.textContent = `Enregistré (révision ${modele.rev}).`; redessiner(); reinitialiserHistorique(); return { ok: true }; }
+    if (rep.ok) { pousseeModifiee = false; modele = clone(rep.donnees); enregistree = clone(rep.donnees); modifie = false; enregistrerVisibilite(); boutonAnnuler.hidden = true; annonce.textContent = `Enregistré (révision ${modele.rev}).`; redessiner(); reinitialiserHistorique(); return { ok: true }; }
     if (pousseeModifiee && rep.statut === 409) {
       const recente = await api('disposition');
       if (recente.ok) {
@@ -365,7 +368,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   }
   async function annuler() {
     if (changements() && !confirm('Abandonner les modifications non enregistrées ?')) return;
-    const rep = await api('disposition'); if (rep.ok) { pousseeModifiee = false; modele = clone(rep.donnees); enregistree = clone(rep.donnees); modifie = false; visibiliteModifiee = false; masquees = lirePagesMasquees(); boutonAnnuler.hidden = true; msg.textContent = 'Modifications abandonnées.'; fermerPanneau(); redessiner(); reinitialiserHistorique(); }
+    const rep = await api('disposition'); if (rep.ok) { pousseeModifiee = false; modele = clone(rep.donnees); enregistree = clone(rep.donnees); modifie = false; visibiliteModifiee = false; masquees = lirePagesMasquees(); boutonAnnuler.hidden = true; annonce.textContent = 'Modifications abandonnées.'; fermerPanneau(); redessiner(); reinitialiserHistorique(); }
   }
   // Commandes flottantes de la modification.
   const TRACES = {
@@ -460,7 +463,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   });
   barre.replaceChildren(
     el('div', { classe: 'pastille-barre gauche' }, personnaliser, boutonAnnuler),
-    menuPersonnaliser, msg,
+    menuPersonnaliser, msg, annonce,
     el('div', { classe: 'pastille-barre droite' },
       el('button', { type: 'button', classe: 'pb pb-verre texte', texte: 'Annuler', title: 'Quitter sans enregistrer', onclick: abandonner }),
       pastilleBouton('Terminer', 'coche', terminer, 'pb-verre ok')));
@@ -523,7 +526,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       retirerAppDeLaDisposition(modele, id); insererDansDock(id);
       marquer(); redessiner();
     },
-    privees: () => privees, setPrivees: (v) => { privees = v; surChoixPrivees(v); msg.textContent = v ? 'Pages privées affichées.' : 'Pages privées masquées.'; redessiner(); },
+    privees: () => privees, setPrivees: (v) => { privees = v; surChoixPrivees(v); annonce.textContent = v ? 'Pages privées affichées.' : 'Pages privées masquées.'; redessiner(); },
     ajouterConteneurSuggere: ({ id, nom }) => ajouterConteneur(id, '', nom),
     marquer, redessiner, redessinerDiffere, contenuPages, ajouterConteneur, ajouterAppareilDetecte, ajouterConteneurDetecte: (nom) => ajouterConteneur(nom, serviceDuConteneur(nom)), retirerConteneur, reglerConteneur, widgetDuConteneur, pageDuConteneur, conteneursInfos: () => conteneursInfos, conteneursConnus: () => conteneursConnus, services: SERVICES, formApp: (id, apres) => formApp(id, apres), modifie: changements, enregistrer: sauver,
     modifierAccueil: () => avecBrouillon(() => {
@@ -568,7 +571,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     reinitialiserHistorique();
     brouillonRepris = true;
     surRepriseBrouillon();
-    msg.textContent = 'Modifications reprises.';
+    annonce.textContent = 'Modifications reprises.';
     return true;
   }
 
@@ -611,7 +614,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     if (reprise) {
       const p = F().pages.findIndex((page) => page.id === reprise.pageId);
       const noeud = p >= 0 ? ancreElement(p, reprise.type, reprise.id)
-        : [...$('dock').querySelectorAll('[data-dock]')].find((n) => n.dataset.dock === reprise.id);
+        : [...$('dock').querySelectorAll('[data-dock]')].find((n) => n.dataset.dock === cleAppDock(reprise.type, reprise.id));
       if (noeud) commencerGlisser(noeud, { kind: p >= 0 ? 'page' : 'dock', p: p >= 0 ? p : undefined,
         type: reprise.type, id: reprise.id }, reprise.debut, reprise);
     }

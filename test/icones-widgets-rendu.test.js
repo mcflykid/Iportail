@@ -122,16 +122,14 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
         document.body.append(carte);
         for (let i = 0; i < 100 && !carte.querySelector('.appareil-etat'); i++) await new Promise((ok) => setTimeout(ok, 20));
         const pastille = carte.querySelector('.appareil-etat')?.getBoundingClientRect();
-        const cadenas = carte.querySelector('.widget-verrou-prive')?.getBoundingClientRect();
-        if (!pastille || !cadenas || (pastille.right > cadenas.left && cadenas.right > pastille.left
-            && pastille.bottom > cadenas.top && cadenas.bottom > pastille.top)) recouvrements.push(appareil + ' ' + w);
+        if (!pastille || carte.querySelector('.widget-verrou-prive')) recouvrements.push(appareil + ' ' + w);
         carte.remove();
       }
     }
     document.body.classList.remove('edition');
     return recouvrements;
   })()`);
-  assert.deepEqual(badgesEnEdition, [], 'la pastille d’état et le cadenas privé restent séparés en édition');
+  assert.deepEqual(badgesEnEdition, [], 'la pastille d’état reste présente et le cadenas est retiré en édition');
   for (const theme of ['clair', 'sombre']) {
     await evaluer(`document.body.classList.toggle('sombre', ${theme === 'sombre'})`);
     await pause(300);

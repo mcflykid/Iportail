@@ -132,7 +132,7 @@ export const iconeWidget = (traces) => svg('svg', { viewBox: '0 0 24 24', class:
 export const enteteWidget = (icone, libelle, ...suite) => el('header', {}, el('h3', {}, icone, ...[libelle].flat()), ...suite);
 
 // États : chargement, sans données, erreur (avec « Réessayer » si l’app sait relancer la lecture) ; « ok » n’affiche
-// que le texte donné. L’état verrouillé (réservé au privé) est verrouPrive, réexporté lui aussi par la porte du socle.
+// que le texte donné.
 export const TEXTES_ETATS = Object.freeze({ chargement: 'Chargement…', vide: 'Aucune donnée', erreur: 'Indisponible pour le moment' });
 export function montrerEtat(noeud, cas, { texte, reessayer } = {}) {
   const message = texte ?? TEXTES_ETATS[cas] ?? '';

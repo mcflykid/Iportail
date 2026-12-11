@@ -13,9 +13,9 @@ const TEMOIN = '<!doctype html><html lang="fr"><meta name="viewport" content="wi
   + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/fenetre-reglages.css"><link rel="stylesheet" href="/admin/app/reglages-ipados.css"><body></body></html>';
 
 // Ouvre Réglages sur `section` au format donné ; renvoie { evaluer, attendre, ouvrir, fermer }.
-export async function temoinReglages({ env = {} } = {}) {
+export async function temoinReglages({ env = {}, modulesActifs } = {}) {
   const dossier = await mkdtemp(join(tmpdir(), 'reglages-temoin-'));
-  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { AUTH_DESACTIVEE: '1', ...env }, journal() {} });
+  const app = creerApplication({ dossierDonnees: dossier, role: 'prive', modulesActifs, env: { AUTH_DESACTIVEE: '1', ...env }, journal() {} });
   const servir = app.admin.listeners('request')[0];
   app.admin.removeListener('request', servir);
   app.admin.on('request', (req, res) => req.url === '/temoin'
@@ -59,6 +59,12 @@ export async function temoinReglages({ env = {} } = {}) {
     await attendre('!!document.querySelector("#reglages[open] .ios-detail-contenu")');
     await pause(450);   // animation d’entrée et chargements locaux
   }
+  async function ouvrirAccueil() {
+    await appeler('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
+    await appeler('Page.navigate', { url: origine + '/' });
+    await attendre("!!document.querySelector('body.pret.session-ouverte')");
+    await evaluer("document.querySelector('dialog.nouveautes-feuille[open]')?.close()");
+  }
   async function fermer() {
     await navigateur.fermer();
     await app.arreterModules?.();
@@ -76,5 +82,5 @@ export async function temoinReglages({ env = {} } = {}) {
     return nodes.filter((n) => !n.ignored && String(n.name?.value ?? '').includes(texte))
       .map((n) => ({ role: n.role?.value, nom: n.name?.value ?? '', description: n.description?.value ?? '' }));
   }
-  return { evaluer, attendre, ouvrir, fermer, touche, noeudsAccessibles, erreurs: navigateur.erreurs };
+  return { evaluer, attendre, ouvrir, ouvrirAccueil, fermer, touche, noeudsAccessibles, erreurs: navigateur.erreurs };
 }

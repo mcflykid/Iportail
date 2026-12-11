@@ -26,8 +26,6 @@ import { fuseauReglages } from './region.js';
 import { api } from './connexion.js';
 import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
 import { ageConteneur, aSurveiller, libelleMaj, niveauConteneur, nombreMaj, raisonMaj, resumeMaj, statutSante } from './widgets-sante.js';
-import { widgetReservePrive } from './widgets-visibilite.js';
-import { verrouPrive } from './verrou-prive.js';
 
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
 
@@ -2006,10 +2004,6 @@ export function fabriquerWidget(w, it) {
   if (noeud && ['prive-conteneur', 'prive-catalogue'].includes(w.type)
       && w.config.conteneur && !serviceSansDocker(w.config.service)) {
     noeud.classList.add('carte-docker');
-  }
-  if (noeud && document.body.classList.contains('edition') && widgetReservePrive(w)) {
-    noeud.classList.add('widget-prive-verrouille');
-    noeud.append(...verrouPrive());
   }
   return noeud ? attacherLien(noeud, w) : null;
 }

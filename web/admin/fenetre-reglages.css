@@ -367,7 +367,7 @@ span.cat-bouton { display: inline-flex; align-items: center; }
 }
 
 /* Le segment reste lisible sur téléphone et avec le texte agrandi. */
-.ios-placement-accueil { margin: 8px; grid-auto-columns: minmax(0, 1fr); }
+.ios-placement-accueil { grid-auto-columns: minmax(0, 1fr); }
 .ios-placement-accueil > .ios-segment {
   display: grid; place-items: center; min-height: var(--cible-tactile, 44px);
   text-align: center; white-space: normal; overflow-wrap: anywhere;
@@ -380,7 +380,7 @@ span.cat-bouton { display: inline-flex; align-items: center; }
   .ios-accueil .ios-hero { margin-block-end: 14px; }
   .ios-fenetre .ios-accueil .ios-colonnes > .ios-groupe { margin-block-end: 14px; }
   .ios-fenetre .ios-accueil .ios-ligne { min-height: var(--cible-tactile, 44px); }
-  .ios-accueil .ios-apercu-dock { min-height: 64px; margin-block: 10px; }
+  .ios-accueil .ios-apercu-dock { min-height: 64px; }
 }
 @container detail (min-width: 420px) and (max-width: 759px) {
   .ios-taille-dock { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }

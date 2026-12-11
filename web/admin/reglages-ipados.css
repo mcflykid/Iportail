@@ -16,7 +16,6 @@
   /* Toute la liste tient sur un iPad en paysage (820 px de haut) : on resserre les espaces, la carte et le champ,
      jamais les lignes (cible de 44 px). */
   .ios-surface .ios-fenetre .ios-liste-col { padding-block-end: 4px; }
-  .ios-surface .ios-fenetre .ios-liste-col .ios-statut { padding-block: 4px; }
   .ios-surface .ios-fenetre .ios-liste-col .ios-recherche-cadre { padding-block: 0; min-block-size: 36px; margin-block-end: 6px; }
   .ios-surface .ios-fenetre .ios-liste-col .compte-bloc { margin-block: 4px 8px; }
   .ios-surface .ios-fenetre .ios-liste-col button.compte-portail { min-block-size: 0; padding-block: 6px; }

@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, readdir
 import { join } from 'node:path';
 import { validerAlertesPortail } from './supervision/centre-notifications.js';
 import { serviceSansDocker, FORMATS_MACHINES, FORMATS_SERVICES, conteneurPetitUniquement, formatsAppareil, MESURES_WIDGET, SERVICES_RETIRES_DU_PORTAIL, SOURCES_PASTILLES, adresseLocale } from '../web/public/services-modele.js';
+import { idSystemeDock } from '../web/public/modules-apps.js';
 import { COLONNES_ACCUEIL, LIGNES_ACCUEIL, dockFixe, ICONES_PROFILS, PROFIL_TOUT, widgetsAujourdHui } from '../web/public/accueil-modele.js';
 import { grilleMoyenne, creerPlan, identifiantPageAjoutee, LIGNES_HISTORIQUES } from './grille-moyenne.js';
 import { rangerAccueil, bornerHauteurHistorique } from './grille-accueil.js';
@@ -232,7 +233,7 @@ function validerProfils(brut, pages, pagesMigreesRetirees, signaler, suites = ne
 }
 
 export function valider(brut, { aliasSupervision, lectureHistorique = false, manifestes = manifestesLivres,
-  placementsModulesAbsents = new Set(), widgetsAnciens = {}, projectionStockee = false,
+  placementsModulesAbsents = new Set(), dockModulesAbsents = new Set(), widgetsAnciens = {}, projectionStockee = false,
   appStoreActif = porteeSysteme(APP_STORE, manifestes) === 'privee' } = {}) {
   const declarations = new Map(Object.entries(widgetsDesModules(manifestes, manifestes.keys())));
   const formatsPlacement = w => {
@@ -582,8 +583,13 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
   // Les quatre places des apps ordinaires précèdent le groupe des icônes fixes.
   const dockApps = [], dockVersPrive = [];
   for (const id of Array.isArray(source.dock) ? source.dock : []) {
-    if (dockFixe(id) || ['boutique', 'atelier3d'].includes(id) || appsRetirees.has(id) || dockApps.includes(id)) continue;
-    if (Object.hasOwn(sortie.apps, id)) {
+    const natif = idSystemeDock(id);
+    if (dockFixe(natif ?? id) || ['boutique', 'atelier3d'].includes(id) || appsRetirees.has(id) || dockApps.includes(id)) continue;
+    if (natif !== null) {
+      const portee = porteeSysteme(natif, manifestes);
+      if (portee === 'publique' || (!portee && identifiantModuleValide(natif) && (lectureHistorique || dockModulesAbsents.has(id)))) dockApps.push(id);
+      else e(portee === 'privee' ? `dock : l’app « ${natif} » exige une page privée.` : `dock : app inconnue « ${id} ».`);
+    } else if (Object.hasOwn(sortie.apps, id)) {
       if (!adresseLocale(sortie.apps[id].href)) dockApps.push(id);
       // Ancien fichier : l'app locale quitte le dock pour une page privée ajoutée à la fin (rien n'est perdu).
       else if (lectureHistorique) { dockVersPrive.push(id); avertir(`dock : l'app « ${sortie.apps[id].label} » pointe vers le réseau local : déplacée sur une page privée.`); }
@@ -750,7 +756,7 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
   else sortie.reglages.aujourdhui = [...aujourd];
   // Comme sur iPadOS : une app n'existe qu'une seule fois (dock, page ou dossier). Priorité au dock, puis aux pages dans l'ordre, puis aux dossiers.
   const cleApp = (id) => `app:${id}`;
-  const dejaPlacee = new Set(sortie.dock.filter((id) => !dockFixe(id)).map(cleApp));
+  const dejaPlacee = new Set(sortie.dock.filter((id) => !dockFixe(id)).map((id) => idSystemeDock(id) ? id : cleApp(id)));
   for (const p of sortie.pages) p.elements = p.elements.filter((it) => {
     if (it.type !== 'app' && it.type !== 'systeme') return true;
     const cle = it.type === 'systeme' ? `systeme:${it.id}` : cleApp(it.id);
@@ -866,7 +872,8 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
       const placementsModulesAbsents = new Set(courante.pages.flatMap(page => page.elements
         .filter(it => it.type === 'systeme' && !porteeSysteme(it.id, manifestes))
         .map(it => `${Boolean(page.prive)}:${it.id}`)));
-      const v = valider(brut, { aliasSupervision, manifestes, placementsModulesAbsents, widgetsAnciens: courante.widgets, appStoreActif: appStoreActif() });
+      const dockModulesAbsents = new Set(courante.dock.filter((cle) => idSystemeDock(cle) && !porteeSysteme(idSystemeDock(cle), manifestes)));
+      const v = valider(brut, { aliasSupervision, manifestes, placementsModulesAbsents, dockModulesAbsents, widgetsAnciens: courante.widgets, appStoreActif: appStoreActif() });
       if (!v.ok) return { ok: false, erreurs: v.erreurs };
       if (brut.rev !== courante.rev) return { ok: false, conflit: true, erreurs: ['La disposition a changé entre-temps. Rechargez avant d’enregistrer.'] };
       const suivante = { ...v.disposition, rev: courante.rev + 1 };
@@ -900,7 +907,7 @@ export function projectionPublique(d, modulesPublics = modulesPublicsLivres, man
       : widgetPriveSeulement(w);
   };
   const appPublique = (id) => Object.hasOwn(d.apps, id) && !adresseLocale(d.apps[id].href);
-  const dock = d.dock.filter((id) => id === 'reglages' || !dockFixe(id) && appPublique(id));
+  const dock = d.dock.filter((id) => id === 'reglages' || !dockFixe(id) && (appPublique(id) || modulesPublics.has(idSystemeDock(id))));
   const dossierPublic = (id) => d.dossiers[id].enfants.some(appPublique);
   const pages = d.pages.filter((p) => !p.prive).map((p) => ({
     ...p,
@@ -915,7 +922,7 @@ export function projectionPublique(d, modulesPublics = modulesPublicsLivres, man
   }));
   const pagesVisibles = pages.filter((p) => p.elements.length > 0);   // pas de page vide à l'affichage public non plus
   if (pagesVisibles.length) pages.splice(0, pages.length, ...pagesVisibles);
-  for (const id of dock) if (id !== 'reglages') apps.add(id);
+  for (const id of dock) if (id !== 'reglages' && !idSystemeDock(id)) apps.add(id);
   for (const pg of pages) for (const it of pg.elements) {
     if (it.type === 'app') apps.add(it.id);
     else if (it.type === 'dossier') dossiers.add(it.id);

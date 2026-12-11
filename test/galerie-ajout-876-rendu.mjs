@@ -1,5 +1,5 @@
 // Mode modification et galerie « Ajouter un widget » (#876) : bouton Annuler, hauteur de la liste, aperçu d'Actualités,
-// légende de taille, cadenas des widgets privés. Données fictives, aux formats téléphone, tablette et bureau, en clair et en sombre.
+// légende de taille, en-têtes des widgets privés. Données fictives, aux formats téléphone, tablette et bureau, en clair et en sombre.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
@@ -89,24 +89,20 @@ async function verifierHauteurs(page, contexte) {
   assert.ok(!m.defile || m.videListe <= 8, `${contexte} : la liste défile alors qu'il reste de la place`);
 }
 
-// 5. Le cadenas d'un widget privé se comprend sans survol : bouton nommé, phrase affichée au toucher ; la galerie le dit aussi.
-async function verifierCadenas(page, contexte) {
-  await page.evaluate(async () => {
+// Le widget reste privé et conserve le titre et la durée, y compris en mode modification.
+async function verifierEntetePrive(page, contexte) {
+  const mesure = await page.evaluate(async () => {
     const { fabriquerWidget } = await import('/app/widgets.js');
-    const noeud = fabriquerWidget({ type: 'prive-lumieres', label: 'Lumières', config: {} }, { w: 2, h: 2 });
-    noeud.id = 'essai-verrou';
-    document.body.append(noeud);
+    const w = { type: 'prive-stats-temperature-cpu', label: 'Température CPU', config: { fenetre: '24h' } };
+    const carte = fabriquerWidget(w, { w: 4, h: 2, rafraichir: false });
+    document.body.append(carte);
+    const entete = carte.querySelector('header').textContent;
+    const verrou = !!carte.querySelector('.widget-verrou-prive, .widget-verrou-bulle');
+    carte.remove();
+    return { entete, verrou };
   });
-  // Le menu ouvert rend le reste de la page inerte pour l'arbre d'accessibilité : le nom est lu dans l'attribut.
-  const verrou = page.locator('#essai-verrou button.widget-verrou-prive');
-  assert.match(await verrou.getAttribute('aria-label') ?? '', /Privé uniquement.*connecté/, `${contexte} : le cadenas n'a pas de nom accessible`);
-  assert.match(await verrou.getAttribute('title'), /Privé uniquement/, `${contexte} : le cadenas n'a pas d'infobulle`);
-  const bulle = page.locator('#essai-verrou .widget-verrou-bulle');
-  assert.equal(await bulle.isVisible(), false, `${contexte} : la phrase s'affiche avant tout appui`);
-  await verrou.evaluate((n) => n.click());   // un appui (le clic synthétique évite le menu ouvert qui recouvre l'accueil)
-  assert.equal(await bulle.isVisible(), true, `${contexte} : un appui sur le cadenas n'affiche rien`);
-  assert.match(await bulle.textContent(), /visible seulement une fois connecté/i);
-  await page.evaluate(() => document.querySelector('#essai-verrou').remove());
+  assert.equal(mesure.verrou, false, contexte);
+  assert.match(mesure.entete, /Température CPU.*24 h/, contexte);
 }
 
 async function verifierMentionPrive(page, contexte) {
@@ -165,7 +161,7 @@ try {
         await page.locator('#barre .pb-verre.texte').waitFor();
         await verifierBoutonAnnuler(page, contexte);
         if (captures) await page.screenshot({ path: join(captures, `edition-${largeur}-${theme}.png`) });
-        await verifierCadenas(page, contexte);
+        await verifierEntetePrive(page, contexte);
         await ouvrirGalerie(page);
         await verifierApercuActualites(page, contexte);
         await verifierLegende(page, contexte);

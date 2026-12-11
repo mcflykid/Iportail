@@ -1,7 +1,7 @@
 import { interfaceModule as extensionPrivee, interfacesModules } from './extensions-modules.js';
 import { surveillerSource } from './rafraichissement.js';
 import { APPS_SOURCES } from './apps-sources-modele.js';
-import { SANS_ICONE, moduleDisponible, interfaceModule, idsInterfacesModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
+import { SANS_ICONE, moduleDisponible, idSystemeDock, interfaceModule, idsInterfacesModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
 import { appliquerAccessibilite, definirEchellePortrait, lireEchellePortrait, PLANCHER_PORTRAIT } from './accessibilite.js';
 import { actualiserFenetresReduites } from './fenetres.js';
 import { ouvrirDialogueDossier } from './dossiers.js';
@@ -271,6 +271,9 @@ const SYSTEME = {
 const etiquetteIcone = (texte) => tenirSurUneLigne(el('span', { classe: 'etiquette', texte }), 10);
 let nomSynology = '';
 const libelleSysteme = (id) => (id === 'synology' ? nomSynology : '') || (interfaceModule(id) ?? extensionPrivee(id) ?? SYSTEME[id])?.label || id;
+export function appSystemePublique(id) {
+  return appsNativesVisibles().some(([cle]) => cle === 'systeme:' + id);
+}
 export function appsNativesVisibles({ session = false, privees = false, apps = {} } = {}) {
   const ids = session && privees ? [...Object.keys(SYSTEME), ...interfacesModules()] : ['reglages', 'actualites', 'calendrier', ...Object.keys(APPS_SOURCES).filter(id => APPS_SOURCES[id].publique)];
   const declarees = idsInterfacesModules().filter(id => session && privees || interfaceModule(id).publique);
@@ -664,11 +667,16 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     ouvrirBibliotheque(e);
   };
   const dock = $('dock');
-  const ids = iconesDock(dispositionVue.dock.filter((id) => !SANS_ICONE.has(dispositionVue.apps[id]?.systeme)), { appStoreVisible: session && moduleDisponible('appstore') });
+  const ids = iconesDock(dispositionVue.dock.filter((id) => {
+    const natif = idSystemeDock(id);
+    return natif ? appSystemePublique(natif) : !SANS_ICONE.has(dispositionVue.apps[id]?.systeme);
+  }), { appStoreVisible: session && moduleDisponible('appstore') });
   const debutFixes = ids.findIndex(dockFixe);
   const voulus = ids.flatMap((id, i) => {
     const systeme = (interfaceModule(id) || extensionPrivee(id) || Object.hasOwn(SYSTEME, id)) && !['actualites', 'freebox', 'synology'].includes(id);
-    const a = systeme ? iconeSysteme(id, { dansDock: true }) : iconeApp(dispositionVue.apps[id], { dansDock: true, id });
+    const natif = idSystemeDock(id);
+    const a = natif || systeme ? iconeSysteme(natif || id, { dansDock: true }) : iconeApp(dispositionVue.apps[id], { dansDock: true, id });
+    if (natif) { a.dataset.type = 'systeme'; a.dataset.id = natif; }
     if (id === 'maison' && dispositionVue.maisonEnergieDock) a.dataset.maisonEnergie = 'true';
     if (id === 'freebox' && dispositionVue.freeboxReseauDock) a.dataset.rubriqueFreebox = 'Réseau';
     a.setAttribute('data-dock', id);

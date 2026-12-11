@@ -904,7 +904,6 @@ body[data-icones="sombre"] :where(#pages) :is(.prive-stats, .stats-bulle) { colo
 .vitrine-graphe { margin: 8px 14px 0; color: var(--h); }
 .vitrine-graphe[hidden] { display: none; }
 .vitrine-graphe svg { display: block; width: 100%; height: 36px; overflow: visible; }
-.widget-prive-verrouille { position: relative; }
 
 /* Pastilles d'état (principe de Homepage) : vert en cours, bleu démarrage, orange à surveiller, gris neutre, rouge erreur. */
 
@@ -1171,7 +1170,6 @@ body[data-icones="sombre"] :is(.icone-app-widget > header, .icone-app-widget > .
 /* Point d'état dans le coin intérieur des widgets : couleurs et libellé ARIA portés par le badge existant. */
 .prive-carte.conteneur, .prive-carte:has(> header > .badge-etat) { overflow: visible; }
 .carte > header > .badge-etat { position: static; order: 3; align-self: center; flex: none; margin-inline-start: auto; width: 10px; height: 10px; border: 0; box-shadow: none; }
-.widget-prive-verrouille > header:has(> .badge-etat) { padding-inline-end: 28px; }
 .badge-etat.bleu { background: #0a84ff; } .badge-etat.orange { background: #ff9f0a; } .badge-etat.gris { background: #8e8e93; }
 
 /* Réglages > Icônes : pastilles d'état désactivées (comme « Pastille d'app » sur iOS). */
