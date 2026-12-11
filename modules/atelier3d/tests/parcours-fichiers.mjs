@@ -239,6 +239,14 @@ export async function verifierFichiers({ page, theme, width, captures, transfert
   if (captures) await page.screenshot({ path: join(captures, `gestion-fichier-${process.env.MOTEUR}-${width}-${theme}.png`) });
   await activer(supprimer);
   await vueCloud.getByText('Ce dossier ne contient aucun fichier sur cette page.', { exact: true }).waitFor();
+  const recherche = vueCloud.getByRole('searchbox', { name: 'Rechercher dans ce dossier' });
+  const rechercher = vueCloud.getByRole('button', { name: 'Rechercher', exact: true });
+  await recherche.fill('Bobine');
+  await activer(rechercher);
+  await vueCloud.getByText('Aucun fichier ne correspond à la recherche sur cette page.', { exact: true }).waitFor();
+  await recherche.fill('');
+  await activer(rechercher);
+  await vueCloud.getByText('Ce dossier ne contient aucun fichier sur cette page.', { exact: true }).waitFor();
   await vueCloud.getByLabel('Dossier', { exact: true }).selectOption('racine');
   await activer(vueCloud.getByRole('button', { name: 'Ouvrir le dossier', exact: true }));
   await vueCloud.getByText('<Plateau>.gcode', { exact: true }).waitFor();

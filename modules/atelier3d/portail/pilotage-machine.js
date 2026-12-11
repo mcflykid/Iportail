@@ -171,12 +171,7 @@ export function creerPilotageMachine({ appareil, videos, sessionAtelier, autoris
       retourSechage.textContent = 'Réglage indisponible. Actualisez le suivi du boîtier.';
       return;
     }
-    const spec = ACTIONS_ACE[action];
-    const cible = action === 'secher'
-      ? nomImprimante(imprimante) + ' · ' + plan.modele + ' · ' + plan.temperature + ' °C pendant ' + plan.duree + ' min'
-      : nomImprimante(imprimante) + ' · ' + plan.modele;
-    ouvrirConfirmation({ jeton: plan.jeton, imprimante, action },
-      { question: spec.question, bouton: spec.confirmer, cible }, boutonSechage);
+    return envoyerCommande({ jeton: plan.jeton, imprimante, action });
   }
 
   function trajetFilament(resultat) {

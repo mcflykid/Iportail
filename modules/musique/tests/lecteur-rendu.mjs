@@ -162,7 +162,7 @@ const env = { EXIGER_2FA: '0', SUPERVISION_ACTIVE: '0', PLEX_URL: plex.url, PLEX
 let code;
 // Disposition d’une nouvelle installation (l’icône Musique doit figurer sur l’accueil visiteur), plus le widget en trois tailles.
 const disposition = JSON.parse(await readFile(fileURLToPath(new URL('../../../data/disposition.defaut.json', import.meta.url)), 'utf8'));
-const WIDGETS = [['grand', 4, 4, 0, 4], ['moyen', 4, 2, 4, 4], ['petit', 2, 2, 8, 4]];
+const WIDGETS = [['grand', 4, 4, 0, 2], ['moyen', 4, 2, 4, 2], ['petit', 2, 2, 8, 2]];
 for (const [taille, w, h, col, lig] of WIDGETS) {
   disposition.widgets['musique-' + taille] = { type: 'musique', label: 'Musique', config: {} };
   disposition.pages[0].elements.push({ type: 'widget', id: 'musique-' + taille, col, lig, w, h });

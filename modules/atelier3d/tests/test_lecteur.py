@@ -135,6 +135,7 @@ class Projection(unittest.TestCase):
         r.horloge = lambda: "2026-11-30T16:01:00.000Z"
         r.mqtt({"type": "multiColorBox", "action": "autoUpdateInfo", "state": "done",
                 "data": {"id": 0, "humidity": 0}})
+        a = r.public()["ace"]["boitiers"][0]
         self.assertEqual(a["mesures"]["temperature_c"]["horodatage"], INSTANT)
         self.assertEqual(a["mesures"]["humidite_pct"]["valeur"], 0)
         self.assertEqual(a["mesures"]["humidite_pct"]["source"], "cloud_mqtt")

@@ -33,13 +33,19 @@ class JournalTest(unittest.TestCase):
     def test_refuse_champs_et_transitions_non_autorises(self):
         entree = evenement()
         self.journal.noter(entree)
-        erreurs = [evenement(secret="fictif"), evenement(action="deplacer"),
+        erreurs = [evenement(secret="fictif"), evenement(action="commande-inconnue"),
                    evenement(resultat="acceptee"), evenement(date=True),
                    {**entree, "action": "reprise", "resultat": "acceptee"}]
         for invalide in erreurs:
             with self.subTest(invalide=invalide), self.assertRaises(ValueError):
                 self.journal.noter(invalide)
         self.assertEqual(len(self.journal.lire()), 1)
+
+    def test_accepte_le_deplacement(self):
+        self.journal.noter(evenement(action="deplacer"))
+        self.assertEqual(self.journal.lire(), [
+            {"action": "deplacer", "date": 1_000, "resultat": "en_cours"},
+        ])
 
     def test_un_ancien_lancement_ne_bloque_pas_le_journal_apres_mise_a_jour(self):
         precedent = evenement(action="lancer-file-attente", resultat="acceptee")

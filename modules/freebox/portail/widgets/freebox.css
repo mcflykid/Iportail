@@ -52,7 +52,9 @@ body[data-icones="sombre"] :where(#pages) .carte.widget-freebox {
 .freebox-debits b { color: var(--freebox-rouge); font-size: clamp(13px, 10cqi, 25px); letter-spacing: -.045em; }
 .widget-freebox[data-format='petit'] .freebox-debits { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .widget-freebox[data-format='moyen'] .freebox-contenu { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); align-items: center; }
-.widget-freebox[data-format='moyen'] .freebox-debits b { font-size: clamp(15px, 6cqi, 25px); }
+/* Les deux débits partagent la première colonne sans repousser les informations sous la carte. */
+.widget-freebox[data-format='moyen'] .freebox-debits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.widget-freebox[data-format='moyen'] .freebox-debits b { font-size: clamp(13px, 4.5cqi, 25px); }
 .widget-freebox[data-format='moyen'] .freebox-infos { grid-column: 1 / -1; border-top: 1px solid var(--freebox-trait); padding-top: 5px; }
 .freebox-infos .freebox-mesure b { font-size: 12px; }
 .freebox-courbe { min-width: 0; }
@@ -76,17 +78,6 @@ body[data-icones="sombre"] :where(#pages) .carte.widget-freebox {
 .freebox-hotes ul:focus-visible { outline: 1px solid var(--freebox-rouge); outline-offset: -1px; }
 .freebox-hotes li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-top: 1px solid var(--freebox-trait); font-size: 11px; }
 .freebox-hotes li span { margin-inline-end: auto; }
-
-@container (max-width: 280px) {
-  .widget-freebox[data-format='moyen'] .freebox-contenu { row-gap: 4px; }
-  .widget-freebox[data-format='moyen'] .freebox-debits {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
-  }
-  .widget-freebox[data-format='moyen'] .freebox-debits b { font-size: 13px; }
-  .widget-freebox[data-format='moyen'] .freebox-courbe svg { height: 22px; }
-}
 
 /* Widget Freebox : titre à 12 px comme tous les widgets (il était à 15 px). */
 .widget-freebox > header h3 { font-size: 12px; font-weight: 650; }

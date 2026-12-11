@@ -50,7 +50,7 @@ L’Atelier propose **Mettre en pause** pendant l’impression et **Reprendre** 
 
 ## Séchage manuel de l’ACE
 
-Dans **ACE et filaments**, le bouton apparaît lorsque la Kobra S1 sélectionnée est au repos et qu’un relevé récent identifie un ACE Pro ou ACE 2 Pro unique et son état de séchage. La température est fixée à **45 °C**. Choisissez le préréglage court (30 minutes), le préréglage standard (60 minutes) ou la durée dans les réglages ACE. La confirmation indique le boîtier, la température et la durée avant tout démarrage. Avant l’envoi, le lecteur relit les états Cloud de l’imprimante et du boîtier. Le journal indique la réponse à la demande. Seul le relevé de séchage confirme l’état du boîtier.
+Dans **ACE et filaments**, le bouton apparaît lorsque la Kobra S1 sélectionnée est au repos et qu’un relevé récent identifie un ACE Pro ou ACE 2 Pro unique et son état de séchage. La température est fixée à **45 °C**. Choisissez le préréglage court (30 minutes), le préréglage standard (60 minutes) ou la durée dans les réglages ACE. Un clic sur **Démarrer le séchage** ou **Arrêter le séchage** envoie immédiatement la demande. Le bouton propose l’action inverse dès que le relevé indique le nouvel état. Avant l’envoi, le lecteur relit les états Cloud de l’imprimante et du boîtier. Le journal indique la réponse à la demande. Seul le relevé de séchage confirme l’état du boîtier.
 
 ## Charger ou décharger le filament ACE
 

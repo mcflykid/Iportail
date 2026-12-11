@@ -71,8 +71,8 @@ export function creerNavigationFichiers({ sessionAtelier, autorise, resumeLancem
     quotaFichiers.textContent = '';
     etatFichiers.textContent = 'Lecture des fichiers Cloud…';
     try {
-      const parametres = new URLSearchParams({ page, dossier: reference,
-        q: rechercheFichiers.value.slice(0, 100), tri: triFichiers.value });
+      const recherche = rechercheFichiers.value.slice(0, 100).trim();
+      const parametres = new URLSearchParams({ page, dossier: reference, q: recherche, tri: triFichiers.value });
       const r = await jsonGet(RACINE + 'fichiers-cloud?' + parametres, { signal: controle.signal });
       if (controle.signal.aborted || !sessionAtelier.visible || fichiers.hidden || !autorise()) return;
       if (r.etat === 'dossier_indisponible' && reference !== 'racine') return void chargerFichiers('racine', 1);
@@ -94,7 +94,8 @@ export function creerNavigationFichiers({ sessionAtelier, autorise, resumeLancem
       suiteFichiers = r.suite && page < 1000;
       etatFichiers.textContent = r.fichiers.length
         ? 'Page ' + page + (r.couverture_partielle ? ' · Recherche limitée aux 400 premiers fichiers.' : '')
-        : 'Aucun fichier ne correspond à la recherche sur cette page.';
+        : recherche ? 'Aucun fichier ne correspond à la recherche sur cette page.'
+          : 'Ce dossier ne contient aucun fichier sur cette page.';
       quotaFichiers.textContent = r.quota
         ? tailleFichier(r.quota.utilise) + ' utilisés sur ' + tailleFichier(r.quota.total)
         : 'Quota indisponible.';

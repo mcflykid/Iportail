@@ -108,13 +108,19 @@ placer('syno-petit', 'prive-appareil', { appareil: 'synology' }, 0, 0, 2, 2);
 placer('syno-moyen', 'prive-appareil', { appareil: 'synology' }, 2, 0, 4, 2);
 placer('syno-grand', 'disques', { source: 'synology' }, 0, 2, 4, 4);
 await writeFile(join(dossier, 'disposition.json'), JSON.stringify(d));
+// En portrait, la grande carte occupe quatre hautes lignes. Ces réseaux fictifs
+// donnent assez de sections pour exercer le défilement au clavier dans les deux orientations.
+const utilisation = donnees['SYNO.Core.System.Utilization'];
+const donneesRecette = { ...donnees, 'SYNO.Core.System.Utilization': { ...utilisation,
+  network: [...utilisation.network, ...Array.from({ length: 8 }, (_, i) => ({ device: 'eth' + (i + 1), rx: 100, tx: 200 }))],
+} };
 const sourcesPrivees = creerSourcesPrivees({
   env: { SYNOLOGY_URL: 'https://dsm.example.test', SYNOLOGY_USERNAME: 'recette-dsm', SYNOLOGY_PASSWORD: 'fictif-local' },
   appelerHttp: async (url) => {
     assert.equal(url.origin, 'https://dsm.example.test');
     if (url.pathname.endsWith('/auth.cgi')) return Response.json({ success: true, data: { sid: 'session-fictive-dsm' } });
     const api = url.searchParams.get('api');
-    return Response.json({ success: Object.hasOwn(donnees, api), data: donnees[api] });
+    return Response.json({ success: Object.hasOwn(donneesRecette, api), data: donneesRecette[api] });
   },
 });
 application = creerApplication({
@@ -180,6 +186,7 @@ for (const [width, height] of [[1920, 1080], [1080, 1920]]) {
       });
       await page.screenshot({ animations: 'disabled', path: join(images, nom + '.png') });
       const contenu = grand.locator('.equipement-interieur');
+      assert.ok(await contenu.evaluate(e => e.scrollHeight > e.clientHeight + 1), nom + ' · le détail doit défiler');
       await contenu.focus();
       assert.ok(await contenu.evaluate((e) => document.activeElement === e));
       await page.keyboard.press('End');

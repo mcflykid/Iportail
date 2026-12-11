@@ -6,12 +6,15 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { ouvrirChromium } from '../outils/banc/chromium.mjs';
 import { exigerNavigateur } from '../outils/navigateur.mjs';
+import { lireManifestesModules, widgetsDesModules } from '../server/prive/modules.js';
 // Sans navigateur, la recette échoue ; RECETTE_SANS_NAVIGATEUR=1 la saute explicitement (code 77).
 const { chromium: CHROMIUM } = await exigerNavigateur('Ouverture de la grille', { chromium: true });
 
 const lire = (fichier) => readFile(new URL('../' + fichier, import.meta.url));
 const accueil = (await lire('web/public/index.html')).toString().replace('/app/main.js', '/recette.js')
   .replace('</head>', '<link rel="stylesheet" href="/admin/app/editeur.css"></head>');
+const modulesActifs = ['meteo', 'horloge'];
+const manifestes = lireManifestesModules(fileURLToPath(new URL('../modules/', import.meta.url)));
 const disposition = {
   version: 3, rev: 1, apps: {}, dossiers: {}, piles: {}, reglages: { accessibilite: {}, multitache: { mode: 'fenetres' } },
   dock: ['reglages'], // L’horloge n’a plus qu’un format : le redimensionnement se vérifie sur la météo (2 × 2 ou 4 × 2).
@@ -24,6 +27,9 @@ const script = `
   import { lireOuvertureApps, choisirOuvertureApps } from '/app/fenetres.js';
   import { ouvrirReglagesVisiteur } from '/app/reglages-visiteur.js';
   import { lancerEditeur } from '/admin/app/editeur.js';
+  import { definirModules, definirWidgetsModules } from '/app/modules-apps.js';
+  definirModules(${JSON.stringify(modulesActifs)});
+  definirWidgetsModules(${JSON.stringify(widgetsDesModules(manifestes, modulesActifs))});
   const disposition = ${JSON.stringify(disposition)};
   window.fetch = async (url, options) => {
     if (url === '/admin/api/disposition' && options?.method === 'PUT') {
@@ -44,9 +50,14 @@ const script = `
 
 const serveur = createServer(async (req, res) => {
   try {
-    const chemin = req.url;
+    const chemin = new URL(req.url, 'http://recette.test').pathname;
     if (chemin === '/') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(accueil);
     if (chemin === '/recette.js') return res.writeHead(200, { 'Content-Type': 'text/javascript' }).end(script);
+    const ressource = /^\/app\/modules\/(meteo|horloge)\/((?:widgets\/)?[a-z0-9-]+\.(js|css))$/.exec(chemin);
+    if (ressource) {
+      const contenu = await lire(`modules/${ressource[1]}/portail/${ressource[2]}`);
+      return res.writeHead(200, { 'Content-Type': ressource[3] === 'css' ? 'text/css' : 'text/javascript' }).end(contenu);
+    }
     const module = /^\/(admin\/)?app\/([a-z0-9-]+\.(js|css))$/.exec(chemin);
     if (module) {
       const contenu = await lire(`web/${module[1] ? 'admin' : 'public'}/${module[2]}`);

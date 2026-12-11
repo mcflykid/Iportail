@@ -65,6 +65,12 @@ export async function installerSimulation({ page, origine, versionWeb, theme, cs
             lignes: ['Optimisation fictive de la reprise.', '<img src=x onerror=window.__xss=1> ' + 'Ligne très longue '.repeat(12)] },
           { role: 'actuelle', version: '1.2.0.0', source: 'wiki', publie: null, lignes: ['Ancienne note fictive.'] }] } });
     }
+    if (action === 'micrologiciel/progression') {
+      assert.equal(requete.method(), 'GET');
+      assert.deepEqual([...url.searchParams], [['imprimante', id]]);
+      return route.fulfill({ json: { etat: 'disponible', appareils: [{ appareil: 'Kobra',
+        actuelle: '1.2.0.0', disponible: '1.2.3.4', phase: 'telechargement', pourcentage: 35 }] } });
+    }
     if (action === 'filaments') {
       const ref = url.searchParams.get('ref');
       if (ref === ficheFabricant.id) return route.fulfill({ json: ficheFabricant });
@@ -84,7 +90,7 @@ export async function installerSimulation({ page, origine, versionWeb, theme, cs
       }
       return route.fulfill({ json: { id: idBobine } });
     }
-    if (action === 'fichiers-cloud/envoi') {
+    if (action === 'fichiers-cloud/envoi' || action === 'fichiers-cloud/telechargement') {
       return route.continue();
     }
     if (action === 'fichiers-cloud/apercu') {
@@ -93,11 +99,21 @@ export async function installerSimulation({ page, origine, versionWeb, theme, cs
       if (url.searchParams.get('ref') === id) return route.fulfill({ contentType: 'image/png', body: png });
       return route.fulfill({ status: 404 });
     }
+    if (action === 'fichiers-imprimante' || action === 'fichiers-imprimante/apercu') {
+      assert.equal(requete.method(), simulation.commandesActives ? 'POST' : 'GET');
+      if (simulation.commandesActives) {
+        assert.equal(requete.headers()['x-csrf'], csrf);
+        assert.deepEqual(requete.postDataJSON(), {});
+      }
+    }
     if (action === 'fichiers-imprimante') {
       const source = url.searchParams.get('source'), dossier = url.searchParams.get('dossier');
-      assert.equal(url.searchParams.size, 2);
+      assert.deepEqual([...url.searchParams].sort(), [['dossier', dossier], ['q', ''], ['source', source], ['tri', 'nom']]);
       assert.ok(['interne', 'usb'].includes(source));
-      if (source === 'interne') return route.fulfill({ json: { etat: 'disponible', navigation: [], entrees: [] } });
+      if (source === 'interne') {
+        assert.equal(dossier, 'racine');
+        return route.fulfill({ json: { etat: 'disponible', navigation: [], entrees: [] } });
+      }
       if (dossier === 'racine') return route.fulfill({ json: { etat: 'disponible', navigation: [],
         entrees: [{ reference: dossierUsb, nom: 'Projets USB', dossier: true }] } });
       assert.equal(dossier, dossierUsb);
@@ -106,7 +122,7 @@ export async function installerSimulation({ page, origine, versionWeb, theme, cs
     }
     if (action === 'fichiers-imprimante/apercu') {
       assert.deepEqual(Object.fromEntries(url.searchParams), { source: 'usb', ref: fichierUsb });
-      return route.fulfill({ contentType: 'image/png', body: png });
+      return route.fulfill({ json: { format: 'png', image: png.toString('base64') } });
     }
     if (action === 'fichiers-cloud') {
       const page = url.searchParams.get('page'), dossier = url.searchParams.get('dossier');
@@ -230,8 +246,8 @@ export async function installerSimulation({ page, origine, versionWeb, theme, cs
       return route.fulfill({ json: { installee_le: certificats, en_cours: false,
         ...(!certificats && { etat: 'a_reinstaller', cause: 'droits_dossier' }) } });
     }
-    if (requete.method() === 'GET' && simulation.lecteurEnPanne) return route.fulfill({ status: 503 });
-    if (requete.method() === 'GET') return route.fulfill({ json: {
+    if (action === 'etat' && requete.method() === 'GET' && simulation.lecteurEnPanne) return route.fulfill({ status: 503 });
+    if (action === 'etat' && requete.method() === 'GET') return route.fulfill({ json: {
       mqtt: simulation.fluxMqtt ? 'mqtt_connecte' : certificats ? 'mqtt_connexion' : 'mqtt_certificats_absents',
       connexion: { certificats: certificats ? 'charges' : 'absents', compte: compte ? 'session_obtenue' : 'absent',
         flux: simulation.fluxMqtt, dernier_rapport_mqtt: simulation.fluxMqtt === 'actif' ? recent : null },
@@ -293,6 +309,7 @@ export async function installerSimulation({ page, origine, versionWeb, theme, cs
         } }],
       }] : [])] },
     } });
+    assert.equal(requete.method(), 'POST', 'Route de lecture inattendue : ' + action);
     if (requete.headers()['x-csrf'] !== csrf) {
       simulation.erreurs.push('Jeton CSRF manquant ou différent');
       return route.fulfill({ status: 403, json: { ok: false } });
@@ -331,29 +348,27 @@ export async function installerSimulation({ page, origine, versionWeb, theme, cs
       if (gestionCloud === 'supprimer') transfert.depotCloud = false;
       return route.fulfill({ json: { etat: 'acceptee' } });
     }
-    if (/^commandes\/(pause|reprise|arreter|secher|arreter-sechage)\/preparer$/.test(action)) {
+    if (/^commandes\/(pause|reprise|arreter)\/preparer$/.test(action)) {
       assert.equal(corps, null);
       preparerCommande = action.split('/')[1];
-      return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id,
-        ...(['secher', 'arreter-sechage'].includes(preparerCommande) && { modele: 'ACE 2 Pro' }),
-        ...(preparerCommande === 'secher' && { temperature: 45, duree: 60 }),
-      } });
+      return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id } });
     }
-    if (/^commandes\/(activer-relais|desactiver-relais)\/preparer$/.test(action)) {
+    if (/^commandes\/(secher|arreter-sechage|activer-relais|desactiver-relais)\/preparer$/.test(action)) {
       preparerCommande = action.split('/')[1];
-      assert.equal(corps, null);
-      return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id, modele: 'ACE 2 Pro' } });
+      assert.deepEqual(corps, { imprimante: id });
+      return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id, modele: 'ACE 2 Pro',
+        ...(preparerCommande === 'secher' && { temperature: 45, duree: 60 }) } });
     }
     if (/^commandes\/(charger|decharger)\/preparer$/.test(action)) {
       preparerCommande = action.split('/')[1];
-      assert.deepEqual(corps, preparerCommande === 'charger' ? { emplacement: 1 } : null);
+      assert.deepEqual(corps, preparerCommande === 'charger' ? { imprimante: id, emplacement: 1 } : { imprimante: id });
       return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id, modele: 'ACE 2 Pro',
         emplacement: 1, matiere: 'PLA', couleurs: ['#0C2D62'],
       } });
     }
     if (action === 'commandes/modifier-bobine/preparer') {
       preparerCommande = 'modifier-bobine';
-      assert.deepEqual(corps, { emplacement: 2, profil: 'pla-blanc' });
+      assert.deepEqual(corps, { imprimante: id, emplacement: 2, profil: 'pla-blanc' });
       return route.fulfill({ json: { jeton: 'd'.repeat(32), imprimante: id, modele: 'ACE 2 Pro',
         emplacement: 2, matiere: 'PLA', couleurs: ['#FFFFFF'] } });
     }

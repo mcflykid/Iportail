@@ -42,7 +42,7 @@ async function verifierDefilementClavier(navigateur, origine, nomMoteur, mode) {
     await lanceur.focus();
     assert.equal(await page.evaluate(() => document.activeElement.id), 'lanceur-meteo');
     await page.keyboard.press('Enter');
-    const dialogue = page.locator('#meteo-detail[open]');
+    const dialogue = page.getByRole('dialog', { name: 'Météo de Villefictive', exact: true });
     const defile = dialogue.locator('.md-defile');
     await defile.waitFor({ timeout: 5000 });
     const cas = `${nomMoteur} · ${mode}`;
@@ -88,7 +88,7 @@ async function verifierMeteoTactileWebKit(navigateur, origine) {
     page.setDefaultTimeout(5000);
     const lanceur = await ouvrirTemoinMeteo(page, origine, 'plein-ecran');
     await lanceur.tap();
-    const panneau = page.locator('#meteo-detail[open] .md-defile');
+    const panneau = page.getByRole('dialog', { name: 'Météo de Villefictive', exact: true }).locator('.md-defile');
     await panneau.waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => true));
     const depart = await panneau.evaluate(zone => zone.scrollHeight - zone.clientHeight);

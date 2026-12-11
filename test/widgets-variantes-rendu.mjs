@@ -92,7 +92,7 @@ placer(1, 'tv', 'prive-appareil', { appareil: 'appletv' }, 4, 4, 4, 2, 'Apple TV
 placer(2, 'freebox-petit', 'prive-appareil', { appareil: 'freebox' }, 0, 0, 2, 2, 'Freebox');
 placer(2, 'freebox-moyen', 'prive-appareil', { appareil: 'freebox' }, 2, 0, 4, 2, 'Freebox');
 placer(2, 'freebox-grand', 'prive-appareil', { appareil: 'freebox' }, 0, 2, 4, 4, 'Freebox');
-placer(2, 'xbox-vertical', 'prive-appareil', { appareil: 'xbox' }, 4, 2, 4, 6, 'Xbox');
+placer(2, 'xbox-vertical', 'prive-appareil', { appareil: 'xbox' }, 6, 1, 4, 6, 'Xbox');
 placer(3, 'puissance', 'prive-appareil', { appareil: 'enedis', variante: 'enedis-courbe' }, 0, 0, 4, 2, 'Électricité');
 await writeFile(join(dossier, 'disposition.json'), JSON.stringify(d));
 const sources = creerSourcesPrivees({ env: {} });
@@ -227,8 +227,13 @@ try {
         await expect(grandFree.locator('.freebox-infos')).toContainText('Appels manqués');
         await expect(page.locator('[data-id="xbox-vertical"][data-format="vertical"]')).toBeVisible();
         for (const carte of [petitFree, moyenFree, grandFree]) {
-          assert.ok(await carte.evaluate((e) => [...e.querySelectorAll('header, .freebox-debits, .freebox-infos, .freebox-courbe, .freebox-hotes')].every(
-            (n) => n.getBoundingClientRect().bottom <= e.getBoundingClientRect().bottom + 1)));
+          const debordements = await carte.evaluate((e) => {
+            const bas = e.getBoundingClientRect().bottom;
+            return [...e.querySelectorAll('header, .freebox-debits, .freebox-infos, .freebox-courbe, .freebox-hotes')]
+              .filter(n => n.getBoundingClientRect().bottom > bas + 1)
+              .map(n => [n.className || n.tagName, n.getBoundingClientRect().bottom - bas]);
+          });
+          assert.deepEqual(debordements, [], nom + ' · ' + await carte.getAttribute('data-id'));
           assert.ok(await carte.locator('.freebox-debits :is(b, span)').evaluateAll((valeurs) =>
             valeurs.every((e) => e.scrollWidth <= e.clientWidth + 1)));
         }

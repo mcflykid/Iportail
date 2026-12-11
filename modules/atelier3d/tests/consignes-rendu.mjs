@@ -233,8 +233,7 @@ try {
         assert.equal(await eclairage.evaluate(n => n === document.activeElement), true, 'Terminé rend le focus à Éclairage');
 
         // Vitesse : refusée au repos, puis seuls les modes annoncés par le projet en cours, effet immédiat (#895).
-        // Vitesse : dans la même feuille, sous les relevés de « Ventilation et vitesse ».
-        await carte.getByRole('region', { name: 'Ventilation et vitesse' }).getByText('Ventilateur de pièce', { exact: true }).waitFor();
+        await carte.getByRole('region', { name: 'Ventilation, éclairage et vitesse', exact: true }).getByText('Ventilateur de pièce', { exact: true }).waitFor();
         const vitesse = carte.getByRole('button', { name: 'Mode de vitesse de l’impression', exact: true });
         const [lv2, hv2] = await vitesse.evaluate(n => [n.offsetWidth, n.offsetHeight]);
         assert.ok(lv2 >= 44 && hv2 >= 44, `bouton Vitesse de 44 px au moins : ${lv2} × ${hv2}`);

@@ -272,16 +272,31 @@ try {
             await photographier(page, moteur.name(), ecran.nom, theme, '6-fiche');
             const obtenir = fiche.locator('.cat-hero .cat-bouton[data-action="installer"]');
             await expect(obtenir).toHaveText('Obtenir');
-            await activer(obtenir);
+            const [projection] = await Promise.all([
+              page.waitForResponse(r => r.url() === origine + '/admin/api/disposition' && r.request().method() === 'GET'),
+              activer(obtenir),
+            ]);
+            assert.equal(projection.status(), 200);
+            assert.ok((await projection.json()).modulesActifs.includes('guide'));
             await expect(fiche.getByText('L’app Guide Iportail est installée et active.')).toBeVisible();
             const ouvrir = fiche.locator('.cat-hero .cat-bouton[data-action="ouvrir"]');
             await expect(ouvrir).toBeFocused();
-            // Le portail a reçu la nouvelle liste : l’app est dans la bibliothèque. La liste alphabétique les montre toutes
-            // (une catégorie bien remplie range les suivantes dans son petit groupe, comme sur iPadOS).
-            await page.locator('.bibliotheque input').dispatchEvent('focus');
-            await expect(page.locator('.biblio-liste [data-biblio-app="systeme:guide"]')).toHaveCount(1);
-            await page.locator('.biblio-annuler').dispatchEvent('click');
             await photographier(page, moteur.name(), ecran.nom, theme, '7-installee');
+            // L’installation redessine l’accueil. Consulter la liste depuis le Dock, une fois la modale fermée.
+            await activer(store.locator('.appstore-fermer'));
+            await activer(page.locator('#dock .bibliotheque-bouton'));
+            const bibliotheque = page.locator('.bibliotheque-active');
+            const rechercheBiblio = bibliotheque.getByRole('searchbox');
+            if (ecran.toucher) await rechercheBiblio.tap(); else await rechercheBiblio.focus();
+            const guideInstalle = bibliotheque.locator('.biblio-liste [data-biblio-app="systeme:guide"]');
+            await expect(guideInstalle).toHaveCount(1);
+            await expect(guideInstalle).toBeVisible();
+            await activer(bibliotheque.locator('.biblio-annuler'));
+            await activer(bibliotheque.locator('.biblio-fermer'));
+            await expect(bibliotheque).toHaveCount(0);
+            await activer(lanceur);
+            await activer(carteGuide);
+            await expect(ouvrir).toBeVisible();
             // Désinstaller avec confirmation ; Échap annule et rend le focus.
             const retrait = fiche.locator('[data-destination="desinstaller"]');
             await activer(retrait);

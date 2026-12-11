@@ -99,6 +99,8 @@ export async function verifierPilotage({ page, theme, width, captures, simulatio
     '-' + width + '-' + theme + '.png')});
   await activer(ace.getByRole('button', { name: 'Arrêter le séchage', exact: true }));
   await ace.getByText('Demande de fin du séchage reçue par Anycubic.', { exact: true }).waitFor();
+  assert.equal(await confirmationOuverte.count(), 0, 'aucune confirmation pour l’arrêt du séchage');
+  await demarrerAce.waitFor();
   assert.equal(simulation.ecritures.filter(([a]) => a === 'commandes/confirmer').length, avantSechage + 2);
   const activerRelais = ace.getByRole('button', { name: 'Activer le remplacement automatique', exact: true });
   const desactiverRelais = ace.getByRole('button', { name: 'Désactiver le remplacement automatique', exact: true });
