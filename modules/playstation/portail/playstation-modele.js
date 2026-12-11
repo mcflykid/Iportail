@@ -68,8 +68,10 @@ export function modelePlayStation(d) {
     : compte.etat === 'en-ligne' && console_.etat === 'hors-ligne'
       ? 'Le compte est en ligne alors que la console est hors ligne (par exemple depuis un autre appareil).' : null;
 
-  const alerte = acces === 'Refusé' ? 'La présence n’est pas partagée par ce compte (accès refusé). Le profil et les trophées restent affichés.'
-    : acces === 'Inaccessible' ? 'La présence n’a pas pu être lue. Les dernières valeurs connues sont affichées quand elles existent.' : null;
+  const accesRevoque = acces === 'Révoqué';
+  const alerte = accesRevoque ? 'L’accès PlayStation a été révoqué ou a expiré. Renouvelez l’accès dans Réglages.'
+    : acces === 'Refusé' ? 'La présence n’est pas partagée par ce compte (accès refusé). Le profil et les trophées restent affichés.'
+      : acces === 'Inaccessible' ? 'La présence n’a pas pu être lue. Les dernières valeurs connues sont affichées quand elles existent.' : null;
   const manques = [];
   if (n('Niveau') === null) manques.push('niveau');
   if (!statutCompte && !statutConsole) manques.push('présence');
@@ -83,6 +85,7 @@ export function modelePlayStation(d) {
     niveau: n('Niveau'), progression: n('Progression') !== null && n('Progression') <= 100 ? n('Progression') : null,
     plus: t('PS Plus'),
     statut, jeuActuel: titre, compte, console: console_, ecart, alerte,
+    renouveler: accesRevoque || (accesJeux !== 'Lecteur limité' && compte.etat === 'inconnu'),
     derniereConnexion: dateIso(t('Dern. conn')),
     presenceReleveeLe: dateIso(t('Présence relevée')), profilReleveLe: dateIso(t('Profil relevé')),
     trophees: { ...compteur, total },

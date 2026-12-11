@@ -69,6 +69,7 @@ test('Freebox : attente puis accord, jeton écrit dans le coffre et jamais renvo
   let suivis = 0;
   const app = await demarrer(t, { FREEBOX_URL: FREEBOX }, {
     appelerSourcesPrivees: async (url) => {
+      if (url.pathname === '/api_version') return Response.json({ api_version: '8.0' });
       if (url.pathname.endsWith('/login/authorize/')) return Response.json({ success: true, result: { track_id: 7, app_token: JETON } });
       suivis++;
       return Response.json({ success: true, result: { status: suivis < 2 ? 'pending' : 'granted' } });

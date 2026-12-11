@@ -31,9 +31,7 @@ function demarrerWorker(npsso, python) {
       if (!demande) { processus.kill('SIGKILL'); return; }
       clearTimeout(demande.minuterie);
       try {
-        const valeur = JSON.parse(ligne);
-        if (valeur?.erreur) demande.reject(new Error('Lecture PlayStation indisponible'));
-        else demande.resolve(valeur);
+        demande.resolve(JSON.parse(ligne));
       } catch { demande.reject(new Error('Lecture PlayStation indisponible')); }
     }
   });
@@ -70,6 +68,10 @@ export function creerPlayStationPsnawp(env, executer = executerPython, inscrireA
   if (!/^[A-Za-z0-9_-]{64}$/.test(env.PSN_NPSSO ?? '')) return null;
   return async function lire() {
     const brut = await executer(env.PSN_NPSSO);
+    if (brut?.erreur === 'acces_revoque') {
+      return [['Statut', 'Accès à renouveler'], ['Accès présence', 'Révoqué']];
+    }
+    if (brut?.erreur) throw new Error('Lecture PlayStation indisponible');
     const resume = brut?.earned_trophies ?? {};
     const compteurs = [['Platine', resume.platinum], ['Or', resume.gold], ['Argent', resume.silver], ['Bronze', resume.bronze]]
       .map(([nom, valeur]) => [nom, entier(valeur)]);

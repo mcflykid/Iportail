@@ -10,6 +10,29 @@ const coffre = () => {
   return { lire: (cle) => valeurs.get(cle), ecrire: (cle, v) => valeurs.set(cle, v) };
 };
 
+test('Xbox augmente durablement le délai de cinq secondes après chaque slow_down', async () => {
+  const c = coffre();
+  const instants = [];
+  let temps = 0;
+  const autoriser = creerAutorisationXbox({ XBOX_CLIENT_ID: 'application-test' }, c, async (url) => {
+    if (url.pathname.endsWith('/devicecode')) return Response.json({ device_code: 'code-interne', user_code: 'ABCD-1234', interval: 5 });
+    instants.push(temps);
+    const erreur = ['slow_down', 'slow_down', 'authorization_pending'][instants.length - 1];
+    return erreur ? Response.json({ error: erreur }, { status: 400 }) : Response.json({ refresh_token: 'rafraichissement-test' });
+  }, () => temps);
+
+  assert.equal((await autoriser()).etat, 'attente');
+  for (const [instant, total] of [[4999, 0], [5000, 1], [14999, 1], [15000, 2], [29999, 2], [30000, 3], [44999, 3]]) {
+    temps = instant;
+    assert.equal((await autoriser()).etat, 'attente');
+    assert.equal(instants.length, total, `À ${temps} ms`);
+  }
+  temps = 45000;
+  assert.deepEqual(await autoriser(), { etat: 'accorde' });
+  assert.deepEqual(instants, [5000, 15000, 30000, 45000]);
+  assert.equal(c.lire('XBOX_REFRESH_TOKEN'), 'rafraichissement-test');
+});
+
 test('PSN lit le code de retour sans suivre la redirection et garde les jetons au coffre', async () => {
   const c = coffre();
   let disponibilite = 'online';

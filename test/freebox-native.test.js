@@ -7,12 +7,55 @@ import { creerAutorisationFreebox, creerLecteurFreeboxNatif } from '../server/pr
 const repond = (result) => Response.json({ success: true, result });
 const adresse = 'http://127.0.0.1:8899';
 
+test('la Freebox découvre la version avant l’appairage et partage la découverte entre ses lectures', async () => {
+  const chemins = [];
+  const env = { FREEBOX_URL: adresse };
+  let racineAnnoncee = '/passerelle/api/';
+  let prefixe = '/passerelle/api/v12/';
+  const transport = async (url, options) => {
+    assert.equal(url.origin, adresse);
+    assert.equal(options.redirect, 'manual');
+    chemins.push(url.pathname);
+    if (url.pathname === '/api_version') {
+      assert.equal(options.headers?.['X-Fbx-App-Auth'], undefined);
+      return Response.json({ api_version: '12.3', api_base_url: racineAnnoncee, api_domain: 'tiers.invalid' });
+    }
+    assert.ok(url.pathname.startsWith(prefixe), url.pathname);
+    switch (url.pathname.slice(prefixe.length)) {
+      case 'login/authorize/': return repond({ track_id: 42, app_token: 'jeton-fictif' });
+      case 'login/authorize/42': return repond({ status: 'granted' });
+      case 'login/': return repond({ challenge: 'essai' });
+      case 'login/session/':
+        assert.equal(JSON.parse(options.body).password, createHmac('sha1', 'jeton-fictif').update('essai').digest('hex'));
+        return repond({ session_token: 'session-fictive' });
+      case 'connection/':
+        assert.equal(options.headers['X-Fbx-App-Auth'], 'session-fictive');
+        return repond({ state: 'up' });
+      case 'wifi/config/': return repond({ enabled: true });
+      default: assert.fail(`Chemin inattendu : ${url.pathname}`);
+    }
+  };
+  const autoriser = creerAutorisationFreebox(env, { ecrire: (cle, valeur) => { env[cle] = valeur; } }, transport);
+  assert.deepEqual(await autoriser(), { etat: 'attente' });
+  assert.deepEqual(await autoriser(), { etat: 'accorde' });
+  const lecteur = creerLecteurFreeboxNatif(env, transport);
+  assert.deepEqual(await Promise.all([lecteur.lire('connexion'), lecteur.lire('wifi')]), [{ state: 'up' }, true]);
+  assert.deepEqual(chemins, ['/api_version', prefixe + 'login/authorize/', prefixe + 'login/authorize/42',
+    '/api_version', prefixe + 'login/', prefixe + 'login/session/', prefixe + 'connection/', prefixe + 'wifi/config/']);
+
+  racineAnnoncee = '//tiers.invalid/api/';
+  prefixe = '/api/v12/';
+  const lecteurProtege = creerLecteurFreeboxNatif(env, transport);
+  assert.deepEqual(await lecteurProtege.lire('connexion'), { state: 'up' });
+});
+
 test('la Freebox garde le jeton d’appairage en mémoire jusqu’à l’accord physique', async () => {
   const coffre = new Map();
   let compteur = 0;
   const autoriser = creerAutorisationFreebox({ FREEBOX_URL: adresse }, { ecrire: coffre.set.bind(coffre) }, async (url, opt) => {
     assert.equal(url.origin, adresse);
     assert.equal(opt.redirect, 'manual');
+    if (url.pathname === '/api_version') return Response.json({ api_version: '8.0' });
     compteur++;
     if (url.pathname.endsWith('/authorize/')) {
       assert.equal(opt.method, 'POST');

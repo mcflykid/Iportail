@@ -63,8 +63,11 @@ export function creerAutorisationXbox(env, coffre, appeler = fetch, horloge = Da
         attente = null;
         return { etat: 'accorde' };
       }
-      if (r.error === 'slow_down') attente.prochain += 5000;
-      else if (r.error !== 'authorization_pending') { attente = null; return { etat: 'refuse' }; }
+      if (r.error === 'slow_down') {
+        // RFC 8628 : le délai majoré s’applique aussi aux interrogations suivantes.
+        attente.intervalle += 5000;
+        attente.prochain += 5000;
+      } else if (r.error !== 'authorization_pending') { attente = null; return { etat: 'refuse' }; }
     }
     return { etat: 'attente', code: attente.code, verification: VERIFICATION };
   }
