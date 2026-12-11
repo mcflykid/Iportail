@@ -5,7 +5,7 @@ const VARIABLES = Object.freeze({
   hp: 'HP_DESKJET_URL',
 });
 
-function adresseFixe(valeur) {
+export function adresseSondeAppareil(valeur) {
   try {
     const url = new URL(valeur);
     if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash) return url;
@@ -24,7 +24,7 @@ function joindreTcp(url, delaiMs) {
 
 export function creerSondesAppareils(env, appeler = null, delaiMs = 3000) {
   return new Map(Object.entries(VARIABLES).map(([id, variable]) => {
-    const adresse = adresseFixe(env[variable]);
+    const adresse = adresseSondeAppareil(env[variable]);
     return [id, async () => {
       if (!adresse) return { etat: 'inconnu', ms: null };
       const debut = performance.now();

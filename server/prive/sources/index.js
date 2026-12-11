@@ -8,7 +8,7 @@ import { creerTransportConsoles } from './consoles-transport.js';
 import { creerScenes } from './scenes.js';
 import { APPAREILS_RICHES, presenterAppareil, texteAppareil } from './appareils-riches.js';
 import { creerEnedis, creerPlanificateurEnedis, demoEnedis } from './enedis.js';
-import { construireReseau, lirePortsNetgear, profilsReseau } from './reseau-topologie.js';
+import { construireReseau, lireCommutateurNetgear, profilsReseau } from './reseau-topologie.js';
 import { creerLecteurDsm, creerLecteurInterfacesDsm } from './synology-native.js';
 import { presenterReseau, DEMO_RESEAU } from './reseau-natif.js';
 import { creerCarteNexus, lireCarteSynology, lireCarteFreebox, demoServeur } from './serveurs.js';
@@ -124,7 +124,7 @@ function memoriser(charger, duree, journaliser, { ageMax, observer, delaiPartiel
 
 export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, observerIntegration,
   diagnosticDemarrage, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees,
-  executerPlayStation, horlogeDsm = Date.now } = {}) {
+  executerPlayStation, horlogeDsm = Date.now, lireDisposition } = {}) {
   reprendreSources();
   const observer = nom => (etat, cause) => observerIntegration?.(nom, etat, cause);
   // Les valeurs du coffre (saisies dans l'interface) passent avant le .env ; elles sont relues à chaque changement, sans redémarrage.
@@ -164,12 +164,16 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
   }
   let topologieNatif;
   async function releverTopologie(freebox, lireInterfaces) {
-    const [donnees, interfacesNas, portsSwitch] = await Promise.all([
-      freebox.lireTopologie(), lireInterfaces?.().catch(() => null), lirePortsNetgear(env.NETGEAR_PORTS_URL, appelerNatif),
+    const [donnees, interfacesNas, releveSwitch] = await Promise.all([
+      freebox.lireTopologie(), lireInterfaces?.().catch(() => null), lireCommutateurNetgear(env.NETGEAR_PORTS_URL, appelerHttp),
     ]);
-    return { ...donnees, interfacesNas, portsSwitch, portAmontNetgear: env.NETGEAR_PORT_AMONT_FREEBOX, alias: env.RESEAU_ALIAS,
+    const disposition = lireDisposition?.();
+    const idSuivi = disposition?.reglages?.pastillesAppareils?.netgear;
+    const appareilSuivi = idSuivi && Object.hasOwn(disposition.apps ?? {}, idSuivi) ? disposition.apps[idSuivi] : null;
+    return { ...donnees, interfacesNas, portsSwitch: releveSwitch?.ports, portAmontNetgear: env.NETGEAR_PORT_AMONT_FREEBOX, alias: env.RESEAU_ALIAS,
       filairesViaNetgear: env.RESEAU_FILAIRES_VIA_NETGEAR === '1', portsAgregationNas: env.RESEAU_PORTS_AGREGATION_NAS,
-      profils: profilsReseau(env, nomsCameras(env), configurationAiDot(coffre)?.adresses ?? adressesAiDot()) };
+      profils: profilsReseau(env, nomsCameras(env), configurationAiDot(coffre)?.adresses ?? adressesAiDot(),
+        { appareilSuivi, releveSwitch, sensibles: donnees.sensibles }) };
   }
   async function lireTopologieNatif() {
     const freebox = obtenirFreebox();

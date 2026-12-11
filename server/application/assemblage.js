@@ -259,7 +259,7 @@ export function assembler(opts = {}) {
   let activite = null;
   const privees = role === 'public' ? null : (opts.sourcesPrivees || creerSourcesPrivees({
     env, journal, coffre, dossierDonnees, appelerHttp: opts.appelerSourcesPrivees, observerIntegration: diagnostic.integration, diagnosticDemarrage: diagnostic, releverLampes: (lampes, date) => activite?.releverTableaux({ lampes }, date),
-    lireFriseLampes: (fin) => activite?.lireFriseLampes(fin),
+    lireFriseLampes: (fin) => activite?.lireFriseLampes(fin), lireDisposition: () => stockage.lire(),
   }));
   // Le rôle public ne charge ni le moteur de flux ni son stockage.
   let actualites;

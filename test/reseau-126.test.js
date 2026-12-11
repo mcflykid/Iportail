@@ -10,7 +10,7 @@ import { creerCoffre } from '../server/prive/coffre.js';
 import { creerLecteurFreeboxNatif } from '../server/prive/sources/freebox-native.js';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { creerLecteurInterfacesDsm } from '../server/prive/sources/synology-native.js';
-import { construireReseau, lirePortsNetgear } from '../server/prive/sources/reseau-topologie.js';
+import { construireReseau, lireCommutateurNetgear, profilsReseau } from '../server/prive/sources/reseau-topologie.js';
 import { creerInventaireReseau } from '../server/supervision/inventaire-reseau.js';
 import { creerCentreNotifications } from '../server/supervision/centre-notifications.js';
 import { cablageSimule, hoteReseau, reseauSimule } from './reseau-126-fixture.mjs';
@@ -116,6 +116,81 @@ test('le port amont déclaré prime et les appareils conservent leurs segments o
   }
 });
 
+test('un export limité aux ports complète le commutateur détecté par la Freebox', async () => {
+  const netgear = hoteReseau('Netgear GS308E', 12);
+  const poste = hoteReseau('Poste Indigo', 13);
+  const releveSwitch = await lireCommutateurNetgear('http://192.168.99.20/ports', async () => Response.json({
+    ports: [{ id: 7, link: 'up', mac_list: [poste.l2ident.id] }],
+  }));
+  const { arbre, appareils } = construireReseau({
+    hotes: [netgear, poste], portsSwitch: releveSwitch.ports,
+    portsBox: [{ id: 3, link: 'up', mac_list: [netgear.l2ident.id, poste.l2ident.id] }],
+    profils: profilsReseau({}, [], {}, { releveSwitch }),
+  });
+  const fiches = appareils.filter(a => a.type === 'switch');
+  assert.deepEqual(fiches.map(a => [a.nom, a.modele, a.portBox]), [['Netgear GS308E', 'GS308E', 3]]);
+  const ethernet = arbre.enfants[0].enfants.find(n => n.id === 'ethernet');
+  const branche = ethernet.enfants.find(n => n.id === 'box-3').enfants.find(n => n.id === 'netgear');
+  assert.equal(branche?.appareil, fiches[0].id);
+  assert.equal(branche.enfants.find(n => n.id === 'netgear-7').enfants[0].nom, 'Poste Indigo');
+});
+
+test('une sonde introuvable se replie sur l’IP de l’application suivie, avec priorité à la MAC', () => {
+  const parIp = hoteReseau('Équipement Opale', 12);
+  const parMac = hoteReseau('Équipement Azur', 13);
+  const portsBox = [[3, parIp], [4, parMac]].map(([id, h]) => ({ id, link: 'up', mac_list: [h.l2ident.id] }));
+  const appareilSuivi = { label: 'Commutateur Opale', href: 'http://192.168.99.12/' };
+  const env = { NETGEAR_URL: 'http://sonde-opale.local/' };
+  for (const [NETGEAR_MAC, port, mac] of [[undefined, 3, parIp.l2ident.id], [parMac.l2ident.id, 4, parMac.l2ident.id]]) {
+    const profils = profilsReseau({ ...env, NETGEAR_MAC }, [], {}, { appareilSuivi });
+    const { arbre, appareils } = construireReseau({ hotes: [parIp, parMac], portsBox, profils });
+    const fiches = appareils.filter(a => a.type === 'switch');
+    assert.deepEqual(fiches.map(a => [a.portBox, a.etat, a.mac]), [[port, 'en-ligne', mac]]);
+    const ethernet = arbre.enfants[0].enfants.find(n => n.id === 'ethernet');
+    const branche = ethernet.enfants.find(n => n.id === 'box-' + port).enfants.find(n => n.id === 'netgear');
+    assert.equal(branche?.appareil, fiches[0].id);
+  }
+});
+
+test('un nom court inconnu laisse la Freebox rattacher son unique commutateur au port relevé', () => {
+  const netgear = hoteReseau('Netgear GS308E', 12);
+  const { arbre, appareils } = construireReseau({
+    hotes: [netgear],
+    portsBox: [{ id: 3, link: 'up', mac_list: [netgear.l2ident.id] }],
+    profils: profilsReseau({ NETGEAR_URL: 'http://commutateur-essai' }, []),
+  });
+  const fiches = appareils.filter(a => a.type === 'switch');
+  assert.deepEqual(fiches.map(a => [a.nom, a.portBox, a.etat]), [['Netgear GS308E', 3, 'en-ligne']]);
+  const ethernet = arbre.enfants[0].enfants.find(n => n.id === 'ethernet');
+  assert.deepEqual(ethernet.enfants.map(n => n.id), ['box-3']);
+  assert.equal(ethernet.enfants[0].enfants.find(n => n.id === 'netgear')?.appareil, fiches[0].id);
+});
+
+test('le lien du commutateur correspond à l’hôte identifié par sa MAC', () => {
+  const netgear = hoteReseau('Netgear GS308E', 12, { name: 'commutateur-essai' });
+  const poste = hoteReseau('Poste Indigo', 13);
+  const env = { NETGEAR_MAC: netgear.l2ident.id };
+  const ancienneSonde = 'http://192.168.99.13/';
+  const interfaceIp = 'https://192.168.99.12:8443/';
+  const interfaceNom = 'http://commutateur-essai.local/';
+  for (const [NETGEAR_URL, href, attendu] of [
+    [ancienneSonde, undefined, null],
+    [ancienneSonde, interfaceIp, interfaceIp],
+    [interfaceIp, undefined, interfaceIp],
+    [interfaceNom, undefined, interfaceNom],
+  ]) {
+    const { arbre, appareils } = construireReseau({
+      hotes: [netgear, poste],
+      profils: profilsReseau({ ...env, NETGEAR_URL }, [], {}, { appareilSuivi: { href } }),
+    });
+    const fiche = appareils.find(a => a.type === 'switch');
+    assert.equal(fiche.ip, '192.168.99.12');
+    assert.equal(fiche.url, attendu);
+    const ethernet = arbre.enfants[0].enfants.find(n => n.id === 'ethernet');
+    assert.equal(ethernet.enfants.find(n => n.appareil === fiche.id)?.url, attendu);
+  }
+});
+
 test('l’inventaire journalise un conflit de câblage sans répéter le même diagnostic', async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'reseau-amont-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
@@ -210,13 +285,13 @@ test('les trois lecteurs natifs bornent les requêtes et réutilisent les accès
       ] } });
     });
   assert.deepEqual(await dsm(), d.interfacesNas);
-  assert.deepEqual(await lirePortsNetgear('http://192.168.99.12/ports', async (url, o) => {
+  assert.deepEqual((await lireCommutateurNetgear('http://192.168.99.12/ports', async (url, o) => {
     assert.equal(url.pathname, '/ports');
     assert.equal(o.method, 'GET');
     assert.equal(o.redirect, 'manual');
     return Response.json({ ports: d.portsSwitch });
-  }), d.portsSwitch);
-  assert.equal(await lirePortsNetgear('https://example.invalid/ports', () => assert.fail('Pas de requête hors LAN')), null);
+  })).ports, d.portsSwitch);
+  assert.equal(await lireCommutateurNetgear('https://example.invalid/ports', () => assert.fail('Pas de requête hors LAN')), null);
 
   const sansTable = construireReseau({ ...d, portsSwitch: null });
   const ethernet = sansTable.arbre.enfants[0].enfants[0];
