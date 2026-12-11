@@ -6,7 +6,8 @@ body[data-icones="sombre"] :where(#pages) .media[data-format] :is(.mus-w-action,
 .mus-picto { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .media .mus-w-hasard { position: relative; display: inline-grid; flex: none; place-items: center; width: 22px; height: 22px; margin-block: -4px; padding: 0; border: 0;
   border-radius: 50%; color: var(--mus-accent); background: var(--musique-fond-hasard); cursor: pointer; }
-.mus-w-hasard::after { content: ''; position: absolute; inset: -9px; }
+.mus-w-hasard::after { content: ''; position: absolute; inset: -11px; }
+:is(.mus-w-hasard, .mus-w-action):disabled { opacity: .4; cursor: default; }
 .mus-w-hasard:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .media .mus-w-hasard[hidden] { display: none; }
 .mus-w-hasard .mus-picto { width: 13px; height: 13px; }
@@ -30,7 +31,7 @@ body[data-icones="sombre"] :where(#pages) .media[data-format] :is(.mus-w-action,
 .mus-w-action .mus-picto { width: 15px; height: 15px; }
 .mus-w-action[aria-pressed="true"] { color: var(--musique-sur-violet); background: var(--musique-violet); }
 
-/* En lecture. Petit : pochette et lecture/pause. Moyen : pochette à gauche. Grand : de même, puis les ajouts récents. */
+/* En lecture. Petit : titre et lecture/pause. Moyen : pochette à gauche. Grand : de même, puis les ajouts récents. */
 .mus-w-lecture { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 0; margin-top: 4px; text-align: center; }
 .mus-w-lecture[hidden] { display: none; }
 .mus-w-haut { display: grid; flex: 1 1 0; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 2px 14px; width: 100%; min-height: 0; text-align: left; container-type: size; }
@@ -42,8 +43,9 @@ body[data-icones="sombre"] :where(#pages) .media[data-format] :is(.mus-w-action,
 .mus-w-haut .mus-w-commandes { justify-self: start; }
 .mus-w-pochette .affiche { width: auto; height: 100%; min-height: 0; aspect-ratio: 1; }
 .mus-w-pochette .affiche.mus-repli { display: grid; place-items: center; color: var(--texte-2); background: var(--remplissage); }
-.mus-w-cadre { position: relative; display: flex; flex: 1 1 0; flex-direction: column; align-items: center; min-height: 0; width: 100%; }
-.mus-w-cadre .mus-w-principale { position: absolute; right: 12%; bottom: 4px; box-shadow: var(--musique-ombre-commande); }
+.media[data-format="petit"] .mus-w-titre { max-width: 100%; }
+.media[data-format="petit"] .mus-w-principale { width: 44px; height: 44px; }
+.media[data-format="petit"] .mus-w-principale::after { inset: 0; }
 .mus-w-textes { display: flex; flex: none; flex-direction: column; min-width: 0; max-width: 100%; }
 .mus-w-titre, .mus-w-artiste { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mus-w-titre { font-size: 13px; }

@@ -4,26 +4,32 @@
 // portail ; une écoute de visiteur passe par les routes publiques, qui ne servent que la bibliothèque musicale.
 import { el } from '/app/socle.js';
 import { creerFile } from './musique-modele.js';
-import { baseMusique, lireMusique } from './commun.js';
+import { baseMusique, lireMusique, sessionPrivee } from './commun.js';
 
 const AVANCE = 5;   // titres restants sous lesquels la suite d’une liste paginée est demandée
+
+let demandeLecture = 0, demandeMelange = 0, generationPiste = 0, generationSession = 0;
 
 // `source` d’une file : { suite?() → titres suivants d’une liste paginée, melange?() → titres tirés de toute la liste }.
 export const lecteur = {
   audio: null, file: creerFile(), lecture: null, interrompue: false, formatRefuse: false, positionSure: 0,
   base: '', prive: false, vue: null, abonnes: new Set(), source: null, completion: null, albumDemande: null,
+  lecturePour(prive) { return prive || !lecteur.prive ? lecteur.lecture : null; },
   notifier() {
     lecteur.vue?.dessiner();
     for (const rappel of lecteur.abonnes) rappel();
   },
   // Nouvelle file : les titres donnés, à partir de `depart` (sinon le premier, ou un tirage en lecture aléatoire).
   jouer({ prive, titres, depart, source = null }) {
-    if (!titres.length) return;
-    Object.assign(lecteur, { base: baseMusique(prive), prive, source });
+    if (!titres.length || (prive && !sessionPrivee())) return;
+    demandeLecture++;
+    demandeMelange++;
+    Object.assign(lecteur, { base: baseMusique(prive), prive, source, completion: null });
     lecteur.file.remplir(titres, depart);
     lecteur.demarrer(lecteur.file.courant());
   },
   demarrer(t, position = 0) {
+    generationPiste++;
     const audio = obtenirAudio();
     Object.assign(lecteur, { lecture: t, interrompue: false, formatRefuse: false, positionSure: position });
     audio.src = lecteur.base + 'titres/' + encodeURIComponent(t.id) + '/flux';
@@ -34,15 +40,22 @@ export const lecteur = {
     lecteur.vue?.annoncer('Lecture : ' + t.titre);
     void lecteur.completer();
   },
-  async completer() {
+  completer() {
     const { source, file } = lecteur;
-    if (!source?.suite || lecteur.completion === source || file.restants() >= AVANCE) return;
-    lecteur.completion = source;
-    const titres = await source.suite().catch(() => []);
-    if (lecteur.completion === source) lecteur.completion = null;
-    if (lecteur.source !== source || !titres.length) return;
-    file.ajouter(titres);
-    lecteur.notifier();
+    if (!source?.suite || file.restants() >= AVANCE) return;
+    if (lecteur.completion) return lecteur.completion;
+    const remplir = async () => {
+      // Un déplacement dans la bibliothèque peut faire recouvrir toute une page par la précédente.
+      do {
+        const titres = await source.suite().catch(() => []);
+        if (lecteur.source !== source || !titres.length) return;
+        file.ajouter(titres);
+      } while (!file.restants());
+      lecteur.notifier();
+    };
+    const completion = remplir().finally(() => { if (lecteur.completion === completion) lecteur.completion = null; });
+    lecteur.completion = completion;
+    return completion;
   },
   basculer() {
     if (!lecteur.lecture) return;
@@ -61,11 +74,12 @@ export const lecteur = {
   // toute la liste est d’abord ajouté à la file.
   async basculerAleatoire() {
     const { file, source } = lecteur;
+    const demande = ++demandeMelange;
     file.aleatoire(!file.estAleatoire());
     lecteur.notifier();
     if (!file.estAleatoire() || !source?.melange) return;
-    const titres = await source.melange().catch(() => []);
-    if (lecteur.source !== source || !file.estAleatoire() || !titres.length) return;
+    const titres = await source.melange(() => demande === demandeMelange).catch(() => []);
+    if (demande !== demandeMelange || !titres.length) return;
     file.ajouter(titres);
     file.aleatoire(true);
     lecteur.notifier();
@@ -76,11 +90,14 @@ export const lecteur = {
   },
   // Arrêt complet : le flux est libéré et les commandes système disparaissent.
   arreter() {
+    demandeLecture++;
+    demandeMelange++;
+    generationPiste++;
     if (!lecteur.audio) return;
     lecteur.audio.pause();
     lecteur.audio.removeAttribute('src');
     lecteur.audio.load();
-    Object.assign(lecteur, { lecture: null, interrompue: false, formatRefuse: false, positionSure: 0, source: null });
+    Object.assign(lecteur, { lecture: null, interrompue: false, formatRefuse: false, positionSure: 0, source: null, completion: null, prive: false, base: '' });
     lecteur.file.remplir([], null);
     oublierSysteme();
     lecteur.notifier();
@@ -99,12 +116,16 @@ export async function tirage(prive) {
   return rep.ok && Array.isArray(rep.donnees?.titres) ? rep.donnees.titres : [];
 }
 
-// Toute la bibliothèque dans le désordre (bouton « Aléatoire » des titres et du widget). Faux si rien à jouer.
-export async function lireAuHasard(prive) {
+// Lecture aléatoire du widget ou de la vue Titres. Faux si le tirage est vide, null si la demande n’est plus d’actualité.
+export async function lireAuHasard(prive, choisir = () => tirage(prive), accessible = () => true) {
+  const demande = ++demandeLecture, session = generationSession;
+  const valide = () => demande === demandeLecture && accessible() && (!prive || (session === generationSession && sessionPrivee()));
+  if (!valide()) return null;
   // Safari (iPad) n’autorise la lecture que depuis un geste : le lecteur est préparé avant la demande au serveur.
   const audio = obtenirAudio();
   if (!lecteur.lecture) audio.load();
-  const titres = await tirage(prive);
+  const titres = await choisir(valide);
+  if (!valide()) return null;
   if (!titres.length) return false;
   lecteur.file.aleatoire(true);
   lecteur.jouer({ prive, titres });
@@ -112,7 +133,11 @@ export async function lireAuHasard(prive) {
 }
 
 // Déconnexion, session expirée ou portail verrouillé : une écoute connectée s’arrête aussitôt.
-for (const evenement of ['session-expiree', 'fin-session-privee', 'fermer-editeur-verrou']) addEventListener(evenement, () => { if (lecteur.prive) lecteur.arreter(); });
+for (const evenement of ['session-expiree', 'fin-session-privee', 'fermer-editeur-verrou']) addEventListener(evenement, () => {
+  generationSession++;
+  if (lecteur.albumDemande?.prive) lecteur.albumDemande = null;
+  if (lecteur.prive) lecteur.arreter();
+});
 
 export function obtenirAudio() {
   if (lecteur.audio) return lecteur.audio;
@@ -126,7 +151,12 @@ export function obtenirAudio() {
     if (navigator.mediaSession) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
     lecteur.notifier();
   });
-  audio.addEventListener('ended', () => {
+  audio.addEventListener('ended', async () => {
+    if (!lecteur.file.restants() && lecteur.source?.suite && lecteur.file.repetition() !== 'un') {
+      const generation = generationPiste;
+      await lecteur.completer();
+      if (generation !== generationPiste || !audio.ended) return;
+    }
     const t = lecteur.file.fin();
     if (t) lecteur.demarrer(t);
     else { lecteur.notifier(); lecteur.vue?.annoncer('Fin de la lecture.'); }
@@ -135,6 +165,7 @@ export function obtenirAudio() {
   // Les navigateurs signalent souvent une coupure réseau au démarrage comme un format refusé : le portail est donc
   // interrogé (HEAD) pour distinguer un format illisible ici (415, ou type que ce navigateur ne sait pas lire) d’une coupure.
   audio.addEventListener('error', async () => {
+    const generation = generationPiste;
     const t = lecteur.lecture;
     const src = audio.getAttribute('src');
     if (!t || !src) return;
@@ -143,7 +174,8 @@ export function obtenirAudio() {
     let format = false;
     if (audio.error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
       try {
-        const rep = await fetch(src, { method: 'HEAD', credentials: 'same-origin', signal: AbortSignal.timeout(8000) });
+        const rep = await fetch(src, { method: 'HEAD', headers: { Range: 'bytes=0-0' }, credentials: 'same-origin', signal: AbortSignal.timeout(8000) });
+        if (generation !== generationPiste || !lecteur.interrompue) return;
         if (lecteur.prive && [401, 423].includes(rep.status)) {
           lecteur.arreter();
           if (lecteur.vue) lecteur.vue.terminer(rep.status); else if (rep.status === 401) dispatchEvent(new Event('session-expiree'));
@@ -153,7 +185,7 @@ export function obtenirAudio() {
         format = rep.status === 415 || (rep.ok && type.startsWith('audio/') && audio.canPlayType(type) === '');
       } catch { /* coupure : la lecture pourra reprendre */ }
     }
-    if (lecteur.lecture !== t || !lecteur.interrompue) return;
+    if (generation !== generationPiste || !lecteur.interrompue) return;
     lecteur.formatRefuse = format;
     lecteur.notifier();
     lecteur.vue?.annoncer(format ? 'Format audio non lu par ce navigateur.' : 'Lecture interrompue.');

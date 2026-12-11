@@ -448,3 +448,23 @@ test('Plex non configuré : le privé le dit, le public ne contacte rien', async
   assert.deepEqual(await (await appeler(API + 'recents')).json(), { etat: 'non-configure' });
   assert.equal((await appeler(PUB + 'recents', { avecSession: false })).status, 404);
 });
+
+test('grande bibliothèque publique : deux actualisations conservent artistes, pagination et tirage bornés', async () => {
+  const nombreux = Array.from({ length: 30_001 }, (_, i) => ({ ratingKey: 10_000 + i,
+    title: 'Piste fictive ' + i, grandparentRatingKey: 101, parentRatingKey: 201 }));
+  const lire = fictif(nombreux);
+  const artistes = async () => (await lire(PUB + 'bibliotheque', { 'cache-control': 'no-cache' })).json.artistes;
+  const premiere = await artistes();
+  assert.ok(premiere.some(a => a.nom === 'Les Lucioles Fictives'));
+  assert.ok(premiere.every(a => OPAQUE.test(a.id)));
+  assert.deepEqual(await artistes(), premiere);
+  const page = (await lire(PUB + 'titres?debut=29900')).json;
+  assert.equal(page.total, 30_000);
+  assert.equal(page.tronque, true);
+  assert.equal(page.titres.length, 100);
+  assert.equal((await lire(PUB + 'titres?debut=30000')).json.titres.length, 0);
+  const tirage = (await lire(PUB + 'aleatoire')).json.titres;
+  assert.equal(tirage.length, 500);
+  assert.equal(new Set(tirage.map(t => t.id)).size, 500);
+  assert.ok(tirage.every(t => OPAQUE.test(t.id)));
+});

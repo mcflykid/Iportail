@@ -10,6 +10,7 @@ Depuis #887 : vue « Titres » (toute la bibliothèque à plat, recherche par ti
 - **Écoute sans connexion : toujours permise** (décision du propriétaire, 8 décembre 2026). Il n’y a plus de réglage pour l’activer ou la désactiver : connecté ou non, on parcourt et on écoute toutes les bibliothèques musicales Plex. Toute personne qui ouvre le portail peut donc écouter, et enregistrer ou rediffuser, les morceaux.
 - Un ancien fichier `DATA_DIR/reglages/modules/musique/reglages.json` (réglage retiré) n’est plus lu ; il peut rester sur le disque sans effet.
 - **Rôle public séparé** : il ne charge aucun `module.mjs` (règle du dépôt). L’app y reste une vitrine. L’écoute publique fonctionne en rôle `unique` (un seul serveur pour l’administration et les visiteurs). Tant que Plex n’est pas configuré, le visiteur voit aussi la vitrine.
+- Sur une page publique, le widget lit les albums et ouvre leurs fiches avec les identifiants publics, même en session. Une écoute privée en cours reste réservée à la page privée et bloque le lancement aléatoire depuis le widget public. Le verrouillage et la déconnexion arrêtent le lecteur privé et annulent ses tirages en attente.
 - `MODULES_DESACTIVES=musique` retire l’app et toutes ses routes sans toucher aux autres apps.
 
 ## Routes

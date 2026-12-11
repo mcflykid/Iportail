@@ -40,7 +40,18 @@ function demandeTitres(parametres) {
   }
   return demande;
 }
-const PLAGE_REPONSE = /^bytes (\d{1,15})-(\d{1,15})\/(?:\d{1,15}|\*)$/;
+const PLAGE_REPONSE = /^bytes (\d{1,15})-(\d{1,15})\/(\d{1,15}|\*)$/;
+
+// Taille réellement autorisée pour un 206. Plex peut raccourcir la plage au dernier octet.
+function taillePlage(entete, demandee) {
+  const match = PLAGE_REPONSE.exec(entete ?? '');
+  if (!match || !demandee) return 0;
+  const debut = Number(match[1]), fin = Number(match[2]);
+  if (debut !== Number(demandee[1]) || fin < debut || (demandee[2] && fin > Number(demandee[2]))
+      || (match[3] !== '*' && fin >= Number(match[3]))) return 0;
+  return fin - debut + 1;
+}
+
 export const LIMITES = Object.freeze({
   octets: 1024 ** 3,        // 1 Gio par réponse : bien au-delà d’un album entier en FLAC
   inactivite: 60_000,       // un flux en pause (le navigateur ne lit plus) est coupé ; il reprend par une plage
@@ -135,12 +146,11 @@ export function creerModule({ coffre, lireAccesPlex = coffre && (() => ({ url: c
         res.writeHead(416, { ...ENTETES, ...(plageRecue && /^bytes \*\/\d{1,15}$/.test(plageRecue) && { 'Content-Range': plageRecue }) });
         return res.end();
       }
-      const bornesRecues = PLAGE_REPONSE.exec(plageRecue ?? '');
+      const taille = reponse.status === 206 ? taillePlage(plageRecue, plage) : bornes.octets;
       if (![200, 206].includes(reponse.status) || (estPublic && reponse.status !== 206)
           || !(recu.startsWith('audio/') || recu === 'application/octet-stream')
           || (longueur !== null && (!/^\d{1,15}$/.test(longueur) || Number(longueur) > bornes.octets))
-          || (reponse.status === 206 && (!bornesRecues || Number(bornesRecues[1]) !== Number(plage?.[1])
-            || Number(bornesRecues[2]) - Number(bornesRecues[1]) + 1 > bornes.octets))) {
+          || (reponse.status === 206 && (!taille || taille > bornes.octets || (longueur !== null && Number(longueur) !== taille)))) {
         await reponse.body?.cancel().catch(() => {});
         throw Object.assign(new Error('Flux Plex refusé'), { statut: 503 });
       }
@@ -154,10 +164,11 @@ export function creerModule({ coffre, lireAccesPlex = coffre && (() => ({ url: c
       const compteur = new Transform({
         transform(morceau, _codage, suite) {
           total += morceau.byteLength;
-          if (total > bornes.octets) return suite(new Error('Flux trop volumineux'));
+          if (total > taille) return suite(new Error('Flux trop volumineux'));
           relancer();
           suite(null, morceau);
         },
+        flush(suite) { suite(reponse.status === 206 && total !== taille ? new Error('Plage incomplète') : null); },
       });
       await pipeline(fluxNode(reponse.body), compteur, res, { signal }).catch(() => {
         // Coupure (pause prolongée, fermeture, taille) : la réponse est interrompue, le navigateur redemandera une plage.

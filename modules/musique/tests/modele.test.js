@@ -114,3 +114,10 @@ test('la suite d’une liste paginée s’ajoute à la file, mélangée si l’a
   assert.deepEqual(ids(file, 5).sort(), ['a', 'b', 'c', 'e', 'f']);
   assert.equal(file.suivant(), null);
 });
+
+test('les pages qui se recouvrent gardent le premier exemplaire de chaque titre', () => {
+  const file = creerFile();
+  file.remplir(['a', 'a', 'b'].map(piste));
+  file.ajouter(['b', 'c', 'c', 'd'].map(piste));
+  assert.deepEqual(ids(file, 4), ['b', 'c', 'd', null]);
+});

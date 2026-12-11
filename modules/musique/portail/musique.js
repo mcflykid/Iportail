@@ -6,7 +6,7 @@
 // Connecté : routes privées. Visiteur : routes publiques, écoute permise sans réglage (décision du 8 décembre 2026) ;
 // la vitrine ne reste que si le portail ne sert pas la musique (Plex non configuré, rôle public séparé).
 // Grand écran : artistes | albums et titres | lecteur. Plus étroit : le lecteur passe en barre basse.
-// Compact (≤ 760 px) : un volet à la fois, retour nommé « Artistes ».
+// Compact (≤ 760 px) : un volet à la fois, retour aux artistes.
 import { chargerFeuilleModule, equiperFenetre, fermerFenetreReduite, restaurerFenetre, actionBarre, equiperBarreApp, el } from '/app/socle.js';
 import { duree, dureeParlee, filtrerArtistes, numero, pluriel } from './musique-modele.js';
 import { creerImages, lireMusique, picto, sessionPrivee } from './commun.js';
@@ -17,15 +17,17 @@ const REPETITION_LIBELLES = { non: 'Répétition désactivée', tout: 'Répéter
 
 export function ouvrirApp({ source, autorise = () => true } = {}) {
   // Une vraie session ouvre la vue complète ; sinon, la vue publique (ou la vitrine).
-  const prive = sessionPrivee();
+  const demande = lecteur.prendreAlbum();
+  const prive = sessionPrivee() && (demande?.prive ?? (source?.dataset?.musiquePrivee !== 'false'));
+  const lectureVisible = () => lecteur.lecturePour(prive);
   const accessible = () => autorise() && (!prive || sessionPrivee());
   if (!accessible()) return null;
   const ouverte = document.querySelector('.musique-fenetre[open]');
-  if (ouverte || restaurerFenetre('musique')) {
-    const album = lecteur.prendreAlbum();
-    if (album) lecteur.vue?.ouvrirAlbum(album);
+  if (lecteur.vue?.prive === prive && (ouverte || restaurerFenetre('musique'))) {
+    if (demande?.prive === prive) void lecteur.vue.ouvrirAlbum(demande.album);
     return ouverte ?? document.querySelector('.musique-fenetre[open]');
   }
+  ouverte?.close();
   fermerFenetreReduite('musique');
   void chargerFeuilleModule('musique').catch(() => {});
 
@@ -35,6 +37,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   const audio = obtenirAudio();
   const images = creerImages({ prive });
   const image = images.image;
+  let imagesPubliques;
   let revision = 0, termine = false, chargement = null;
 
   // --- Squelette -----------------------------------------------------------------------------------------------------
@@ -110,7 +113,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     if (annonce) annoncer(etat.erreur ? 'La bibliothèque est indisponible.' : 'Bibliothèque actualisée.');
   }
 
-  async function choisirArtiste(artiste, { albumId } = {}) {
+  async function choisirArtiste(artiste, albumDemande) {
     const generation = ++revision;
     Object.assign(etat, { artiste, fiche: null, album: null, titres: null, vue: 'albums', erreurFiche: false });
     dessinerArtistes();
@@ -120,12 +123,12 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     const rep = await lire(cheminArtiste());
     if (!rep || generation !== revision) return;
     if (!rep.ok || !Array.isArray(rep.donnees?.albums) || !Array.isArray(rep.donnees.apparitions)) {
+      if (albumDemande) return ouvrirAlbumSeul(albumDemande);
       etat.erreurFiche = true; dessinerContenu(); return;
     }
     etat.fiche = rep.donnees;
     dessinerContenu();
-    const { albums, apparitions } = etat.fiche;
-    const selection = [...albums, ...apparitions].find((a) => a.id === albumId) ?? albums[0];
+    const selection = albumDemande ?? etat.fiche.albums[0];
     if (selection) await choisirAlbum(selection, { focus: false });
   }
 
@@ -159,9 +162,16 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   async function ouvrirAlbum(album) {
     choisirMode('artistes');
     await chargement;
-    if (!dialogue.isConnected || !album.artisteId) return;
+    if (!dialogue.isConnected || !accessible()) return;
+    if (!album.artisteId) return ouvrirAlbumSeul(album);
     const artiste = etat.artistes?.find((a) => a.id === album.artisteId) ?? { id: album.artisteId, nom: album.artiste, image: false };
-    await choisirArtiste(artiste, { albumId: album.id });
+    await choisirArtiste(artiste, album);
+  }
+
+  function ouvrirAlbumSeul(album) {
+    Object.assign(etat, { artiste: null, fiche: null, vue: 'albums' });
+    dessinerArtistes();
+    return choisirAlbum(album);
   }
 
   function choisirMode(mode) {
@@ -228,7 +238,8 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     return rendu;
   }
   function dessinerContenuSeul() {
-    const retour = el('button', { type: 'button', classe: 'mus-retour', onclick: () => revenir() }, picto('retour'), 'Artistes');
+    const retour = el('button', { type: 'button', classe: 'mus-retour', 'aria-label': 'Retour aux artistes',
+      title: 'Retour aux artistes', onclick: () => revenir() }, picto('retour'));
     if (etat.erreur === 'vitrine') {
       contenu.replaceChildren(el('div', { classe: 'mus-vitrine' }, picto('note', 'mus-picto mus-picto-grand'),
         el('h2', { texte: 'Musique' }),
@@ -237,6 +248,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
       return;
     }
     if (!etat.artiste) {
+      if (etat.album) { contenu.replaceChildren(retour, dessinerTitres()); return; }
       contenu.replaceChildren(etatVide(etat.artistes?.length ? 'Choisissez un artiste pour voir ses albums et ses titres.' : 'Votre musique Plex s’affichera ici.'));
       return;
     }
@@ -249,7 +261,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
         compte ? el('p', { classe: 'mus-secondaire', texte: compte }) : null));
     if (etat.erreurFiche) { contenu.replaceChildren(entete, etatVide('Albums et titres indisponibles.', { reessayer: () => void choisirArtiste(etat.artiste) })); return; }
     if (!fiche) { contenu.replaceChildren(entete, el('p', { classe: 'mus-etat', role: 'status', texte: 'Lecture des albums et des titres…' })); return; }
-    if (!compte) {
+    if (!compte && !etat.album) {
       contenu.replaceChildren(entete, etatVide(fiche.tronque ? 'Aucun titre dans le relevé partiel de Plex.' : 'Aucun titre disponible pour cet artiste.'));
       return;
     }
@@ -275,7 +287,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
       image(a.id, a.image, 'mus-pochette'),
       el('span', { classe: 'mus-album-titre', texte: a.titre }),
       el('span', { classe: 'mus-secondaire', texte: a.annee ? String(a.annee) : '' }),
-      lecteur.lecture?.albumId === a.id ? badge() : null))))];
+      lectureVisible()?.albumId === a.id ? badge() : null))))];
   }
 
   function dessinerTitres() {
@@ -317,7 +329,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   function lignesTitres(titres, album) {
     const disques = album && new Set(titres.map((t) => t.disque)).size > 1;
     return titres.map((t) => {
-      const actif = lecteur.lecture?.id === t.id;
+      const actif = lectureVisible()?.id === t.id;
       const enPause = actif && audio.paused;
       return el('li', {}, el('button', { type: 'button', classe: 'mus-titre', 'data-titre': t.id, 'aria-current': actif ? 'true' : null,
         'aria-label': [t.titre, t.artiste, !album && t.album, duree((t.duree ?? NaN) / 1000),
@@ -342,7 +354,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     }
     for (const bouton of contenu.querySelectorAll('.mus-album')) {
       bouton.querySelector('.mus-badge')?.remove();
-      if (bouton.dataset.album === lecteur.lecture?.albumId) bouton.append(badge());
+      if (bouton.dataset.album === lectureVisible()?.albumId) bouton.append(badge());
     }
   }
   const badge = () => el('span', { classe: 'mus-badge' }, picto('egaliseur'), 'En lecture');
@@ -351,7 +363,8 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     const precedent = etat.artiste?.id;
     etat.vue = 'artistes';
     corps.dataset.vue = 'artistes';
-    if (precedent) listeArtistes.querySelector(`[data-artiste="${CSS.escape(precedent)}"]`)?.focus({ preventScroll: true });
+    if (!precedent) recherche.focus({ preventScroll: true });
+    else listeArtistes.querySelector(`[data-artiste="${CSS.escape(precedent)}"]`)?.focus({ preventScroll: true });
   }
 
   // --- Lecteur ---------------------------------------------------------------------------------------------------------
@@ -383,13 +396,15 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     el('div', { classe: 'mus-alerte-ligne' }, alerte, reprendre));
 
   function dessinerLecteur() {
-    const t = lecteur.lecture;
+    const t = lectureVisible();
     corps.toggleAttribute('data-lecture', Boolean(t));
     // La pochette n’est remplacée qu’au changement d’album : pause et reprise ne la font pas clignoter.
     const album = t?.image ? t.albumId : '';
-    if (pochetteLecteur.dataset.album !== album) {
-      pochetteLecteur.dataset.album = album;
-      pochetteLecteur.replaceChildren(image(album, Boolean(album), 'mus-pochette'));
+    const cle = album && (lecteur.prive ? 'prive-' : 'public-') + album;
+    if (pochetteLecteur.dataset.album !== cle) {
+      pochetteLecteur.dataset.album = cle;
+      const fabrique = t && prive && !lecteur.prive ? (imagesPubliques ??= creerImages({ prive: false })) : images;
+      pochetteLecteur.replaceChildren(fabrique.image(album, Boolean(album), 'mus-pochette'));
     }
     nomLecture.textContent = t?.titre ?? 'Aucune lecture';
     detailLecture.textContent = t ? [t.artiste, t.album].filter(Boolean).join(' · ') : 'Choisissez un titre.';
@@ -401,15 +416,17 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
     precedent.disabled = !t;
     suivant.disabled = !t || !file.aSuivant();
     dessinerModes();
-    alerte.hidden = !lecteur.interrompue;
-    reprendre.hidden = !lecteur.interrompue || lecteur.formatRefuse;
-    alerte.textContent = lecteur.formatRefuse ? 'Ce format audio n’est pas lu par ce navigateur.'
+    alerte.hidden = !t || !lecteur.interrompue;
+    reprendre.hidden = !t || !lecteur.interrompue || lecteur.formatRefuse;
+    alerte.textContent = !t ? '' : lecteur.formatRefuse ? 'Ce format audio n’est pas lu par ce navigateur.'
       : lecteur.interrompue ? 'Lecture interrompue : la connexion au serveur Plex a été perdue.' : '';
     progression();
   }
 
   function dessinerModes() {
-    const melange = file.estAleatoire(), repeter = file.repetition();
+    const masque = lecteur.prive && !prive;
+    aleatoire.disabled = repetition.disabled = masque;
+    const melange = !masque && file.estAleatoire(), repeter = masque ? 'non' : file.repetition();
     aleatoire.setAttribute('aria-pressed', String(melange));
     repetition.setAttribute('aria-pressed', String(repeter !== 'non'));
     repetition.setAttribute('aria-label', REPETITION_LIBELLES[repeter]);
@@ -419,9 +436,10 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   }
 
   function progression() {
-    const total = Number.isFinite(audio.duration) ? audio.duration : (lecteur.lecture?.duree ?? NaN) / 1000;
-    const position = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
-    curseur.disabled = !lecteur.lecture || !Number.isFinite(total);
+    const t = lectureVisible();
+    const total = t && Number.isFinite(audio.duration) ? audio.duration : (t?.duree ?? NaN) / 1000;
+    const position = t && Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+    curseur.disabled = !t || !Number.isFinite(total);
     curseur.max = String(Number.isFinite(total) ? Math.max(1, Math.floor(total)) : 0);
     if (!curseur.matches(':active')) curseur.value = String(Math.floor(position));
     // Remplissage de la piste (WebKit n’a pas de pseudo-élément de progression) : pourcentage synchronisé ici.
@@ -450,7 +468,7 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   // Espace bascule lecture et pause, sauf dans un champ, un bouton ou le curseur (qui gardent leur comportement).
   dialogue.addEventListener('keydown', (e) => {
     if (e.key !== ' ' || e.defaultPrevented || e.target.closest('input, button, textarea, select, a')) return;
-    if (!lecteur.lecture) return;
+    if (!lectureVisible()) return;
     e.preventDefault();
     basculer();
   });
@@ -459,11 +477,12 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   equiperFenetre(dialogue, barre, { id: 'musique', titre: 'Musique', systeme: 'musique', privee: true,
     autorise: accessible, source: source ?? document.activeElement });
   // La fenêtre ne fait qu’afficher le lecteur du portail : la fermer laisse la musique continuer.
-  const vue = { dessiner: () => { dessinerLecteur(); rafraichirLecture(); vueTitres.marquer(); }, progression, annoncer, terminer, ouvrirAlbum };
+  const vue = { prive, dessiner: () => { dessinerLecteur(); rafraichirLecture(); vueTitres.marquer(); }, progression, annoncer: texte => { if (lectureVisible()) annoncer(texte); }, terminer, ouvrirAlbum };
   lecteur.vue = vue;
   dialogue.addEventListener('close', () => {
     revision++;
     images.arreter();
+    imagesPubliques?.arreter();
     vueTitres.arreter();
     if (lecteur.vue === vue) lecteur.vue = null;
     dialogue.remove();
@@ -473,7 +492,6 @@ export function ouvrirApp({ source, autorise = () => true } = {}) {
   dessinerContenu();
   dessinerLecteur();
   chargement = chargerBibliotheque();
-  const albumDemande = lecteur.prendreAlbum();
-  if (albumDemande) void ouvrirAlbum(albumDemande);
+  if (demande && demande.prive === prive) void ouvrirAlbum(demande.album);
   return dialogue;
 }

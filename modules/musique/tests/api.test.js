@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { viaMemoire } from '../../../test/maison-http-memoire.mjs';
+import { creerApplication } from '../../../test/serveur-fixture.mjs';
 import { cheminsDonnees } from '../../../server/chemins-donnees.js';
 import { creerModule } from '../module.mjs';
 import { creerClientPlex } from '../plex.mjs';
@@ -529,4 +532,70 @@ test('cache des listes : « Actualiser » relit aussi les bibliothèques, et un 
   await plex.arreter();
   assert.equal((await appeler(API + 'bibliotheque', { headers: { 'cache-control': 'no-cache' } })).status, 503);
   assert.deepEqual(await (await appeler(API + 'bibliotheque')).json(), attendu);
+});
+
+test('reprise publique : la réponse correspond exactement à la plage du morceau demandé', async () => {
+  const piste = { type: 'track', ratingKey: '301', title: 'Piste fictive', librarySectionID: '3',
+    Media: [{ container: 'wav', Part: [{ key: '/library/parts/401/file.wav' }] }] };
+  const plagesTransmises = [];
+  let plageRecue = 'bytes 4-7/16', longueur = '4', section = '3';
+  const module = creerModule({ lireAccesPlex: () => ({ url: 'http://plex.test', jeton: JETON }),
+    limitesPubliques: { plage: 8, duree: 1000, simultanes: 1, parAdresse: 1, requetes: 9, fenetre: 60_000 },
+    transport: () => async (adresse, { headers }) => {
+      const chemin = new URL(adresse).pathname;
+      if (chemin === '/library/parts/401/file.wav') {
+        plagesTransmises.push(headers.range);
+        return new Response(new Uint8Array(Number(longueur)), { status: 206,
+          headers: { 'content-range': plageRecue, 'content-length': longueur, 'content-type': 'audio/wav' } });
+      }
+      const contenu = {
+        '/library/sections': { Directory: [{ key: '3', type: 'artist' }] },
+        '/library/sections/3/all': { Metadata: [piste], totalSize: 1 },
+        '/library/metadata/301': { Metadata: [{ ...piste, librarySectionID: section }] },
+      }[chemin];
+      assert.ok(contenu, chemin);
+      return Response.json({ MediaContainer: contenu });
+    } });
+  const serveur = createServer((req, res) => module.servirPublic(req, res, new URL(req.url, 'http://portail.test')));
+  const lire = (chemin, range, method = 'GET') => viaMemoire(serveur, PUB + chemin, { method, headers: range ? { range } : {} });
+  const { titres } = JSON.parse((await lire('titres')).corps);
+  assert.match(titres[0].id, OPAQUE);
+  const chemin = 'titres/' + titres[0].id + '/flux';
+  const reprise = await lire(chemin, 'bytes=4-7');
+  assert.equal(reprise.statut, 206);
+  assert.equal(reprise.corps.length, 4);
+  const tete = await lire(chemin, 'bytes=4-', 'HEAD');
+  assert.deepEqual(plagesTransmises, ['bytes=4-7', 'bytes=4-11']);
+  assert.equal(tete.statut, 206);
+  assert.equal(tete.entetes['cache-control'], 'private, no-store');
+  assert.equal(tete.corps.length, 0);
+  assert.equal((await lire(chemin)).statut, 416);
+  for ([plageRecue, longueur] of [['bytes 4-8/16', '5'], ['bytes 4-7/16', '5'], ['bytes 4-7/7', '4'], ['bytes 4-3/16', '4']]) {
+    assert.equal((await lire(chemin, 'bytes=4-7')).statut, 503, plageRecue);
+  }
+  section = '1';
+  assert.equal((await lire(chemin, 'bytes=4-7')).statut, 404);
+  assert.equal((await lire('titres')).statut, 429);
+});
+
+test('Titres, tirage et widget : vraie session, rôle vitrine et désactivation', async t => {
+  for (const [role, desactive] of [['unique', false], ['unique', true], ['public', false]]) {
+    const dossierDonnees = await mkdtemp(join(tmpdir(), 'musique-fictive-'));
+    const app = creerApplication({ role, dossierDonnees, modulesActifs: ['musique'], journal() {},
+      env: { SUPERVISION_ACTIVE: '0', ...(desactive && { MODULES_DESACTIVES: 'musique' }) } });
+    t.after(async () => { await app.arreterModules?.(); await rm(dossierDonnees, { recursive: true, force: true }); });
+    const serveur = app.admin ?? app.publique;
+    const session = app.auth?.creerSession();
+    const headers = session ? { cookie: app.auth.nomCookie + '=' + session.jeton } : {};
+    for (const route of ['titres', 'aleatoire', 'recents']) {
+      if (role === 'unique' && !desactive) {
+        assert.equal((await viaMemoire(serveur, API + route)).statut, 401);
+        assert.equal((await viaMemoire(serveur, API + route, { headers })).statut, 200);
+        assert.equal((await viaMemoire(serveur, PUB + route, { method: 'PUT' })).statut, 405);
+      } else {
+        assert.equal((await viaMemoire(serveur, API + route, { headers })).statut, 404);
+        assert.equal((await viaMemoire(serveur, PUB + route)).statut, 404);
+      }
+    }
+  }
 });
