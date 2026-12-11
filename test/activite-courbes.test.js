@@ -4,13 +4,13 @@ import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
 import { setCsrf } from '../web/public/connexion.js';
 import { viderMemoirePrivee } from '../web/public/memoire-widgets.js';
-import { creerHistorique, tuileCourbe } from '../web/public/vues-machine.js';
+import { creerHistorique, etatAppareil, tuileCourbe } from '../web/public/vues-machine.js';
 
 class Noeud extends EventTarget {
   enfants = [];
   attributs = {};
   dataset = {};
-  classList = { contains: () => false };
+  classList = { contains: () => false, toggle: () => {} };
 
   constructor(balise) { super(); this.balise = balise; }
   get children() { return this.enfants; }
@@ -52,7 +52,7 @@ function installerDocument(t) {
 // Les fenêtres et leur barre sont doublées. Les vues des apps, le rendu SVG et les lectures JSON sont réels.
 const web = new URL('../web/public/', import.meta.url);
 const socle = 'data:text/javascript,' + encodeURIComponent(`
-  ${['connexion', 'dom', 'durees', 'extensions-modules', 'seuils', 'vues-machine'].map((f) => `export * from '${new URL(f + '.js', web)}';`).join('\n')}
+  ${['connexion', 'dom', 'durees', 'extensions-modules', 'seuils', 'vues-machine', 'periodes-activite'].map((f) => `export * from '${new URL(f + '.js', web)}';`).join('\n')}
   import { el } from '${new URL('dom.js', web)}';
   export { etat as etatSession } from '${new URL('connexion.js', web)}';
   export function equiperFenetre() {}
@@ -102,7 +102,7 @@ function installerSource(t, route, initiale, supervision = () => ({ points: [] }
   t.mock.method(globalThis, 'fetch', async (chemin) => {
     if (chemin === route) return reponse instanceof Promise ? reponse : Response.json(reponse);
     if (chemin === '/admin/api/prive/smart') return Response.json({});
-    if (chemin.startsWith('/admin/api/prive/supervision/')) return Response.json(supervision(chemin));
+    if (chemin.startsWith('/admin/api/prive/supervision/')) return Response.json(await supervision(chemin));
     assert.fail('Lecture inattendue : ' + chemin);
   });
   return (suivante) => { reponse = suivante; };
@@ -149,6 +149,97 @@ for (const [nom, ouvrir, route, actualiser] of machines) {
     const tracesActualisees = traits(second).map((n) => n.attributs.d);
     assert.equal(tracesActualisees.length, 4);
     for (const d of tracesActualisees) assert.equal(d.split(' L').length, 3);
+  });
+}
+
+test('l’état commun privilégie l’absence de réponse, puis les problèmes observés et l’activité', () => {
+  const cause = { ton: 'erreur', texte: 'Stockage à vérifier' };
+  const causes = [cause];
+  assert.equal(etatAppareil({ repond: false, causes }).titre, 'Inconnu');
+  assert.equal(etatAppareil({ repond: false, horsLigne: true, causes }).titre, 'Hors ligne');
+  assert.deepEqual(etatAppareil({ repond: true, causes, veille: 'Repos' }), { ton: 'erreur', titre: 'Erreur', causes });
+  assert.equal(etatAppareil({ repond: true, veille: 'Repos' }).texte, 'Repos');
+  assert.equal(etatAppareil({ repond: true, veille: 'Repos' }).titre, 'En veille');
+  assert.equal(etatAppareil({ repond: true, occupation: 'Mise à jour' }).titre, 'Occupé');
+  assert.equal(etatAppareil({ repond: true }).titre, 'Prêt');
+});
+
+for (const [nom, ouvrir, route, actualiser] of machines) {
+  test(`${nom} sélectionne 1 h, 24 h et 7 j sans perdre les relevés ni le focus`, async (t) => {
+    const heure = 3_600_000, maintenant = Date.UTC(2026, 0, 8, 10);
+    t.mock.method(Date, 'now', () => maintenant);
+    const semaine = Promise.withResolvers();
+    let lecturesSemaine = 0;
+    installerSource(t, route, mesures(20, maintenant), (chemin) => {
+      const valeurs = [8, 12, 1000, 2000, 30];
+      if (chemin.endsWith('=7j')) {
+        lecturesSemaine++;
+        return semaine.promise.then(() => ({ points: [
+          { date: maintenant - 120 * heure, valeurs }, { date: maintenant - 119 * heure, valeurs },
+          { date: maintenant - heure, valeurs },
+        ] }));
+      }
+      assert.ok(chemin.endsWith('=24h'));
+      return { points: [
+        { date: maintenant - 2 * heure, valeurs }, { date: maintenant - 2 * heure + 300_000, valeurs },
+        { date: maintenant - 300_000, valeurs },
+      ] };
+    });
+    const dialogue = await ouvrir(options);
+    await setImmediate();
+    versActivite(dialogue);
+    const groupe = dialogue.lister().find((n) => n.attributs['aria-label'] === 'Période');
+    assert.ok(groupe);
+    assert.deepEqual(groupe.children.map((n) => n.enfants[0]), ['1 h', '24 h', '7 j']);
+    const [court, jour, long] = groupe.children;
+    const points = () => dialogue.lister().find((n) => n.className === 'vm-nom' && n.textContent === 'Processeur').parent;
+    const traces = () => traits(points()).map((n) => n.attributs.d);
+    assert.equal(jour.attributs['aria-checked'], 'true');
+    const tracesJour = traces();
+    court.focus();
+    court.dispatchEvent(new Event('click'));
+    assert.equal(court.attributs['aria-checked'], 'true');
+    assert.equal(traces().length, 1);
+    assert.notDeepEqual(traces(), tracesJour);
+    long.dispatchEvent(new Event('click'));
+    jour.dispatchEvent(new Event('click'));
+    semaine.resolve();
+    await setImmediate();
+    assert.deepEqual(traces(), tracesJour, 'la réponse tardive respecte le choix le plus récent');
+    long.focus();
+    long.dispatchEvent(new Event('click'));
+    assert.equal(long.attributs['aria-checked'], 'true');
+    assert.notDeepEqual(traces(), tracesJour);
+    cliquer(dialogue, actualiser);
+    await setImmediate();
+    assert.equal(document.activeElement, long);
+    assert.equal(lecturesSemaine, nom === 'Synology' ? 1 : 3);
+  });
+
+  test(`${nom} affiche un seul état avec sa raison et reste discret quand il répond normalement`, async (t) => {
+    const date = Date.UTC(2026, 0, 1, 10);
+    t.mock.method(Date, 'now', () => date);
+    const sain = mesures(20, date);
+    const servir = installerSource(t, route, sain);
+    const dialogue = await ouvrir(options);
+    await setImmediate();
+    const etats = () => dialogue.lister().filter((n) => n.attributs['aria-label'] === 'État général');
+    assert.equal(etats().length, 0);
+    servir({ ...sain, mesures: [...sain.mesures, { libelle: 'RAID', valeur: 'Dégradé', etat: 'erreur' }] });
+    cliquer(dialogue, actualiser);
+    await setImmediate();
+    assert.equal(etats().length, 1);
+    assert.equal(etats()[0].lister().find((n) => n.balise === 'h2').textContent, 'Erreur');
+    assert.ok(etats()[0].lister().some((n) => /protection des données|RAID/i.test(n.textContent ?? '')));
+    servir(Promise.resolve(new Response(null, { status: 503 })));
+    cliquer(dialogue, actualiser);
+    await setImmediate();
+    assert.equal(etats().length, 1);
+    assert.equal(etats()[0].lister().find((n) => n.balise === 'h2').textContent, 'Hors ligne');
+    servir(sain);
+    cliquer(dialogue, actualiser);
+    await setImmediate();
+    assert.equal(etats().length, 0);
   });
 }
 

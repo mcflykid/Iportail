@@ -132,7 +132,7 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     await ouvrir('serveur', 'complet');
     assert.equal(await evaluer('document.querySelectorAll(".vm-onglets [role=tab]").length'), 4);
     assert.equal(await evaluer('document.querySelector(".vm-onglets").getBoundingClientRect().top < 100'), true, 'onglets en haut sur grand écran');
-    assert.match(await texte('.vm-zone'), /Serveur en bon état/);
+    assert.equal(await evaluer('document.querySelectorAll(".vm-etat").length'), 0, 'aucun bandeau quand le serveur répond normalement');
     assert.doesNotMatch(await texte('.serveur-fenetre'), /null|undefined|NaN/);
     assert.equal(await evaluer('!!document.querySelector(".serveur-fenetre .vm-barre [aria-label^=Fermer]")'), true, 'croix commune à toutes les barres d’app (#840)');
     // Une tuile ouvre sa rubrique et le focus suit sur l'onglet.
@@ -179,12 +179,13 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     await aller('activite');
     scenario = 'erreur';
     await evaluer('document.querySelector(".srv-actualiser").click()');
-    await attendre('/conservée/.test(document.querySelector(".vm-lecture")?.textContent)');
+    await attendre('/conservée/.test(document.querySelector(".vm-etat")?.textContent)');
     assert.match(await texte('.vm-zone'), /2,4 Mo\/s/);
     // Dégradé, téléphone.
     await ouvrir('serveur', 'degrade', 390);
-    assert.match(await texte('.vm-zone'), /Anomalie détectée/);
-    assert.match(await texte('.vm-zone'), /RAID dégradé/);
+    assert.equal(await evaluer('document.querySelectorAll(".vm-etat").length'), 1);
+    assert.equal(await texte('.vm-etat h2'), 'Erreur');
+    assert.match(await texte('.vm-etat'), /Protection des données à vérifier/);
     await evaluer('document.querySelector("[data-cle=cause-raid]").click()');
     assert.equal(await onglet(), 'stockage');
     assert.match(await texte('.vm-zone'), /Aucun volume remonté/);
@@ -215,16 +216,15 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     }
     // Réponse 200 sans aucune mesure : pas d’état rassurant.
     await ouvrir('serveur', 'vide');
-    assert.match(await texte('.vm-etat'), /Relevés indisponibles/);
-    assert.doesNotMatch(await texte('.vm-etat'), /bon état/);
-    assert.equal(await evaluer('document.querySelector(".vm-etat").dataset.ton'), 'inconnu');
+    assert.equal(await texte('.vm-zone .vm-vide'), 'Relevés indisponibles');
+    assert.equal(await evaluer('document.querySelectorAll(".vm-etat").length'), 0, 'une donnée absente ne devient pas un état d’appareil');
     // Erreur puis réessai : le focus reste dans l’app.
     await ouvrir('serveur', 'erreur');
-    assert.match(await texte('.vm-zone'), /Serveur injoignable/);
+    assert.equal(await texte('.vm-zone h2'), 'Hors ligne');
     await evaluer('document.querySelector(".vm-primaire").focus()');
     scenario = 'complet';
     await evaluer('document.querySelector(".vm-primaire").click()');
-    await attendre('document.querySelector(".vm-etat")');
+    await attendre('document.querySelector(".serveur-fenetre").dataset.vue === "ok" && !document.querySelector(".vm-etat")');
     assert.equal(await evaluer('document.querySelector("dialog.serveur-fenetre").contains(document.activeElement) && document.activeElement !== document.body'), true);
     await ouvrir('serveur', 'expire');
     assert.match(await texte('.vm-zone'), /Session expirée/);
@@ -255,7 +255,7 @@ test('Serveur : parcours, focus, états et erreurs', { skip: !chromium }, async 
     // Après un échec passager, la relecture automatique continue et rétablit l’état à jour.
     scenario = 'erreur';
     await evaluer('document.querySelector(".srv-actualiser").click()');
-    await attendre('/conservée/.test(document.querySelector(".vm-lecture")?.textContent)');
+    await attendre('/conservée/.test(document.querySelector(".vm-etat")?.textContent)');
     scenario = 'inventaire';
     await evaluer('window.relireServeur()');
     await attendre('document.querySelector(".serveur-fenetre").dataset.vue === "ok"');

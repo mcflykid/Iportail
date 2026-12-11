@@ -1,5 +1,5 @@
 import { lireAnomalies, pageAnomalies } from './serveur-anomalies.js';
-import { actionsModule, equiperFenetre, restaurerFenetre, equiperBarreApp, api, lireCsrf, el, svg, duree, bandeau, carte, creerHistoriqueMachine, creerOnglets, disques, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/socle.js';
+import { actionsModule, equiperFenetre, restaurerFenetre, equiperBarreApp, api, lireCsrf, el, svg, duree, bandeau, carte, creerHistoriqueMachine, creerOnglets, creerPeriodesActivite, disques, etatAppareil, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/socle.js';
 import { creerVueCapteurs } from './serveur-capteurs.js';
 import { ficheSmart } from './serveur-smart.js';
 import { ETAT_SMART, TON_SMART, age, causesSmart, lireSmart, phraseSmart, resume } from './smart-modele.js';
@@ -25,6 +25,8 @@ const TONS = { ok: 'En bon état', attention: 'À surveiller', erreur: 'En défa
 const GRAVITE = { inconnu: 0, ok: 1, attention: 2, erreur: 3 };
 const SEUILS_VOLUMES = { attention: SEUILS_JAUGE.attention / 100, critique: SEUILS_JAUGE.critique / 100 };
 // Séries conservées par la supervision de l’hôte, pour que la courbe ne parte pas de zéro à l’ouverture.
+const HEURE_MS = 3_600_000, PAS_HISTORIQUE = 300_000;
+const CLES_ACTIVITE = ['cpu', 'ram', 'reception', 'emission'];
 const SOURCES = [['prive/supervision/cpu', ['cpu']], ['prive/supervision/memoire', ['ram']], ['prive/supervision/reseau', ['reception', 'emission']]];
 
 export async function ouvrirApp({ autorise = () => document.body.classList.contains('session-ouverte'), source } = {}) {
@@ -42,24 +44,28 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
   const onglets = creerOnglets('Rubriques du serveur', (id) => choisir(id));
   const lecture = el('p', { classe: 'vm-lecture' });
   const zone = el('div', { classe: 'vm-zone', role: 'tabpanel' });
-  const corps = el('main', { classe: 'vm-corps', tabindex: '-1', 'aria-busy': 'true' }, lecture, zone);
+  const periodes = creerPeriodesActivite('serveur', (semaine) => amorcer('7j', semaine), () => {
+    if (donnees && dialogue.isConnected && autorise()) rendre();
+  });
+  const corps = el('main', { classe: 'vm-corps', tabindex: '-1', 'aria-busy': 'true' }, el('div', { classe: 'vm-entete-contenu' }, lecture, periodes.noeud), zone);
   const annonce = el('p', { classe: 'vm-invisible', role: 'status', 'aria-live': 'polite' });
   const dialogue = el('dialog', { classe: 'vm-fenetre serveur-fenetre', 'aria-label': 'Serveur', 'data-vue': 'chargement' }, barre, onglets.noeud, corps, annonce);
 
   let smart = lireSmart(null), ecarts = null;
   let vue = 'chargement', donnees = null, rubrique = 'apercu', lu = null, generation = 0, minuterie, amorce = false;
-  const historique = creerHistoriqueMachine('serveur');
+  const historique = creerHistoriqueMachine('serveur', 24 * HEURE_MS, PAS_HISTORIQUE);
   let series = historique.courant();
   const capteurs = creerVueCapteurs(dialogue);
 
   const listeRubriques = (s) => [...rubriques(s, smart.disponible),
     ...(ecarts && !s.demo ? [{ id: 'inhabituel', libelle: 'Inhabituel' }] : [])];
   // Les disques à surveiller selon SMART s’ajoutent aux causes de l’aperçu.
-  function etatGlobal(s) {
-    const etat = sante(s), causes = [...etat.causes, ...causesSmart(smart)];
-    if (causes.length === etat.causes.length) return etat;
-    const ton = causes.some((c) => c.ton === 'erreur') ? 'erreur' : 'attention';
-    return { ton, titre: ton === 'erreur' ? 'Anomalie détectée' : 'À surveiller', causes };
+  function etatGlobal(s, constat) {
+    const occupation = s.reconstruction !== null && s.reconstruction >= 0 && s.raid?.etat !== 'erreur'
+      ? 'Protection des données en cours de reconstruction' : null;
+    const causes = constat.causes.filter((c) => !occupation || c.id !== 'raid')
+      .map((c) => c.id === 'raid' ? { ...c, texte: 'Protection des données à vérifier' } : c);
+    return etatAppareil({ repond: true, causes: [...causes, ...causesSmart(smart)], occupation });
   }
 
   // ----- Disques : le relevé du serveur et la santé SMART, réunis par le nom de l’appareil -----
@@ -98,17 +104,20 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
       s.reconstruction !== null ? 'Reconstruction : ' + pct(s.reconstruction) : null));
 
   const COURBES = { Processeur: ['cpu', 100], 'Mémoire': ['ram', 100], 'Réception': ['reception'], 'Émission': ['emission'] };
-  const tuile = (t, liens) => {
+  const tuile = (t, liens, parPeriode = false) => {
     const [cle, max] = COURBES[t.nom];
-    return tuileCourbe({ nom: t.nom, valeur: t.valeur, aide: t.aide, points: series.lire(cle), max,
+    const courbe = parPeriode ? periodes.courbe(cle, series, PAS_HISTORIQUE)
+      : { points: series.lire(cle).filter((p) => p.date >= Date.now() - HEURE_MS) };
+    return tuileCourbe({ nom: t.nom, valeur: t.valeur, aide: t.aide, ...courbe, max,
       action: liens && t.cible ? () => choisir(t.cible, true) : null, classe: liens ? '' : 'vm-grande vm-moitie' });
   };
 
   function pageApercu(s) {
-    const etat = etatGlobal(s);
+    const constat = sante(s);
     const aller = (id) => choisir(id, true);
     return [
-      bandeau({ ...etat, texte: etat.ton === 'inconnu' ? 'Le serveur ne remonte aucune mesure exploitable pour le moment.' : 'Aucune anomalie signalée par les relevés disponibles.' }, aller),
+      vue === 'perime' ? null : bandeau(etatGlobal(s, constat), aller),
+      vue !== 'perime' && constat.ton === 'inconnu' && !smart.disponible ? vide('Relevés indisponibles') : null,
       !s.demo && (s.cpu !== null || s.ram !== null) ? actionsModule('bilan-serveur', () => ({ cpu: s.cpu, ram: s.ram })) : null,
       !s.demo && ecarts?.episodes.some(e => e.enCours) ? el('button', { type: 'button', classe: 'vm-carte', texte: 'Voir les écarts inhabituels',
         onclick: () => choisir('inhabituel', true) }) : null,
@@ -122,7 +131,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
   }
 
   const pageActivite = (s) => [
-    ...activite(s).map((t) => tuile(t, false)),
+    ...activite(s).map((t) => tuile(t, false, true)),
     carte('', null, lignes(ligne('Charge moyenne sur 5 min', s.charge === null ? null : NOMBRE.format(s.charge), 'Tâches en attente de calcul'))),
   ];
 
@@ -154,10 +163,12 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
 
   // ----- États sans données -----
   function pageErreur() {
+    const horsLigne = vue === 'erreur' && etatAppareil({ repond: false, horsLigne: true,
+      texte: 'Le serveur ne répond pas. Vérifiez le serveur puis réessayez.' });
     const [t, contenu] = vue === 'expiree' ? ['Session expirée', 'Reconnectez-vous au portail pour relire l’état du serveur.']
       : vue === 'non-configure' ? ['Supervision non configurée', 'La lecture du serveur n’est pas activée sur cette installation. Les valeurs affichées ailleurs sont des données de démonstration.']
-        : ['Serveur injoignable', 'La lecture a échoué. Vérifiez le serveur puis réessayez.'];
-    return el('section', { classe: 'vm-carte vm-central verre-reflet' }, el('h2', { texte: t, tabindex: '-1' }), el('p', { texte: contenu }),
+        : [horsLigne.titre, horsLigne.texte];
+    return el('section', { classe: 'vm-carte vm-central verre-reflet', 'aria-label': horsLigne ? 'État général' : null }, el('h2', { texte: t, tabindex: '-1' }), el('p', { texte: contenu }),
       vue === 'erreur' ? el('button', { type: 'button', classe: 'vm-primaire', onclick: () => void charger(), texte: 'Réessayer' }) : null);
   }
 
@@ -171,6 +182,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     corps.setAttribute('aria-busy', String(vue === 'chargement'));
     onglets.noeud.hidden = lecture.hidden = !s;
     if (!s) {
+      periodes.suivre(false, historique.estDemo());
       capteurs.suivre(false);
       const derniers = vue === 'chargement' ? series.derniers() : null;
       const tuiles = derniers && Object.keys(derniers).length
@@ -185,14 +197,15 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     }
     const liste = listeRubriques(s);
     if (!liste.some((r) => r.id === rubrique)) rubrique = 'apercu';
+    periodes.suivre(rubrique === 'activite', historique.estDemo());
     onglets.suivre(liste.map((r) => ({ ...r, icone: icone(r.id) })), rubrique);
     titre.textContent = s.nom;
     zone.dataset.rubrique = rubrique;
-    zone.replaceChildren(...PAGES[rubrique](s).filter(Boolean));
+    const horsLigne = vue === 'perime' && bandeau(etatAppareil({ repond: false, horsLigne: true,
+      texte: 'Le serveur ne répond plus. La dernière lecture est conservée.' }));
+    zone.replaceChildren(...[horsLigne, ...PAGES[rubrique](s)].filter(Boolean));
     capteurs.suivre(rubrique === 'materiel' && !s.demo);
-    lecture.textContent = [lu ? 'Lu à ' + HEURE.format(lu) : null,
-      vue === 'perime' ? 'Dernière lecture conservée : le serveur ne répond plus' : null, s.demo ? 'Données de démonstration' : null].filter(Boolean).join(' · ');
-    lecture.dataset.ton = vue === 'perime' ? 'attention' : 'info';
+    lecture.textContent = [lu ? 'Lu à ' + HEURE.format(lu) : null, s.demo ? 'Données de démonstration' : null].filter(Boolean).join(' · ');
     // Depuis l’Aperçu, le focus suit sur l’onglet ouvert ; une relecture le laisse où il était.
     if (focus === 'onglet') onglets.noeud.querySelector('[aria-selected="true"]').focus({ preventScroll: true });
     else if (focus === 'titre') titre.focus({ preventScroll: true });
@@ -204,21 +217,22 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     if (id === rubrique) return;
     rubrique = id;
     rendre(deplacerFocus ? 'onglet' : undefined);
+    periodes.actualiser();
   }
 
-  async function amorcer() {
-    amorce = true;
-    if (lireCsrf() === 'essai') return;
-    await Promise.all(SOURCES.map(async ([chemin, cles]) => {
-      const r = await api(chemin + '?fenetre=24h');
+  async function amorcer(fenetre, destination) {
+    if (lireCsrf() === 'essai') return false;
+    const resultats = await Promise.all(SOURCES.map(async ([chemin, cles]) => {
+      const r = await api(chemin + '?fenetre=' + fenetre, { signal: AbortSignal.timeout(5000) });
       // Des relevés de démonstration ne sont jamais mêlés à la courbe.
-      if (!dialogue.isConnected || !autorise() || !r.ok || r.donnees?.demo || !Array.isArray(r.donnees?.points)) return;
+      if (!dialogue.isConnected || !autorise() || !r.ok || r.donnees?.demo || !Array.isArray(r.donnees?.points)) return false;
       cles.forEach((cle, i) => {
         const facteur = /^k/i.test(r.donnees.series?.[i]?.unite ?? '') ? 1000 : 1;
-        historique.reel.amorcer(cle, r.donnees.points.map((p) => ({ date: p.date, valeur: typeof p.valeurs?.[i] === 'number' ? p.valeurs[i] * facteur : null })));
+        destination.amorcer(cle, r.donnees.points.map((p) => ({ date: p.date, valeur: typeof p.valeurs?.[i] === 'number' ? p.valeurs[i] * facteur : null })));
       });
+      return true;
     }));
-    if (dialogue.isConnected && autorise() && donnees) rendre();
+    return resultats.every(Boolean);
   }
 
   // ----- Chargement : la dernière lecture réussie est conservée si une actualisation échoue -----
@@ -235,14 +249,21 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
       ecarts = lireAnomalies(r.donnees.inhabituel);
       donnees = r.donnees; lu = new Date(); vue = 'ok'; annonce.textContent = silencieux ? '' : 'Serveur actualisé.';
       const releve = lireServeur(donnees);
-      series = historique.relever(donnees, releve, ['cpu', 'ram', 'reception', 'emission']);
-      if (!amorce && !releve.demo) void amorcer();
+      series = historique.relever(donnees, releve, CLES_ACTIVITE);
+      if (!amorce && !releve.demo) {
+        amorce = true;
+        void amorcer('24h', historique.reel).then((reussie) => {
+          amorce = reussie;
+          if (dialogue.isConnected && autorise() && donnees) rendre();
+        });
+      }
     } else if (donnees) {
       vue = 'perime'; annonce.textContent = 'Actualisation impossible. La dernière lecture est conservée.';
     } else {
       vue = r.statut === 401 ? 'expiree' : r.statut === 404 ? 'non-configure' : 'erreur'; annonce.textContent = '';
     }
     rendre();
+    if (vue === 'ok') periodes.actualiser();
   }
   actualiser.addEventListener('click', () => void charger());
 

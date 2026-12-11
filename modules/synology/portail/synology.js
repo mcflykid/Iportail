@@ -1,4 +1,4 @@
-import { equiperFenetre, fermerFenetreReduite, restaurerFenetre, actionBarre, equiperBarreApp, iconeBarre, el, jsonGet, svg, duree, SEUILS_VOLUME, bandeau, carte, creerHistoriqueMachine, creerOnglets, disques, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/socle.js';
+import { equiperFenetre, fermerFenetreReduite, restaurerFenetre, actionBarre, equiperBarreApp, iconeBarre, el, jsonGet, svg, duree, SEUILS_VOLUME, bandeau, carte, creerHistoriqueMachine, creerOnglets, creerPeriodesActivite, disques, etatAppareil, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/socle.js';
 import { capaciteVolumes, disquesDuChassis, etatBaie, formaterDebit, resumeBaies } from './synology-facade.js';
 
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
@@ -86,18 +86,16 @@ function etatGlobal(donnees, nas) {
   const facade = resumeBaies(donnees);
   const causes = [];
   if (['erreur', 'alerte'].includes(facade.ton)) causes.push({ id: 'disques', ton: facade.ton, texte: facade.titre, rubrique: 'stockage' });
-  if (['erreur', 'alerte'].includes(ton(nas.raid))) causes.push({ id: 'raid', ton: ton(nas.raid), texte: `RAID : ${nas.raid}`, rubrique: 'stockage' });
+  const tonRaid = ton(nas.raid);
+  const occupation = /reconstruction/i.test(nas.raid) ? 'Protection des données en cours de reconstruction' : null;
+  if (!occupation && ['erreur', 'alerte'].includes(tonRaid)) {
+    causes.push({ id: 'raid', ton: tonRaid, texte: 'Protection des données à vérifier', rubrique: 'stockage' });
+  }
   for (const v of nas.volumes) {
     const alerte = remplissage(v);
     if (alerte) causes.push({ id: v.nom, ton: alerte.ton, texte: `${v.nom} · ${alerte.texte}`, rubrique: 'stockage' });
   }
-  if (causes.length) {
-    const grave = causes.some((c) => c.ton === 'erreur');
-    return { ton: grave ? 'erreur' : 'attention', titre: grave ? 'Anomalie détectée' : 'À surveiller', causes };
-  }
-  // Sans état des disques ni du RAID, on ne rassure pas.
-  if (!facade.ton && !ton(nas.raid)) return { ton: 'inconnu', titre: 'État du NAS inconnu', texte: facade.titre, causes };
-  return { ton: 'ok', titre: 'NAS en bon état', texte: facade.ton ? facade.titre : `RAID : ${nas.raid}`, causes };
+  return etatAppareil({ repond: true, causes, occupation });
 }
 
 function ficheBaie(dialogue, baie, disque) {
@@ -129,10 +127,11 @@ const carteVolumes = (dialogue, nas) => carte('vm-moitie', 'Volumes', nas.volume
       detail: alerte?.texte ?? `${formaterOctets(v.utilise)} utilisé · ${formaterOctets(v.libre)} disponible`, action: () => ficheVolume(dialogue, v, nas.stockage) });
   })) : vide('Aucun détail de volume disponible.'));
 
-function tuilesActivite(nas, historique, aller, messageVide) {
+function tuilesActivite(nas, historique, aller, messageVide, periodes) {
   const tuile = (nom, cle, formater, max) => {
     const mesure = nas[cle];
-    return tuileCourbe({ nom, valeur: mesure == null ? null : formater(mesure), max, points: historique.lire(cle), pas: PAS_HISTORIQUE, messageVide,
+    return tuileCourbe({ nom, valeur: mesure == null ? null : formater(mesure), max, messageVide,
+      ...(periodes ? periodes.courbe(cle, historique, PAS_HISTORIQUE) : { points: historique.lire(cle), pas: PAS_HISTORIQUE }),
       action: aller && mesure != null ? () => aller('activite') : null, classe: aller ? '' : 'vm-grande vm-moitie' });
   };
   const pourcent = (v) => nombre(v, ' %');
@@ -149,7 +148,7 @@ function tuileTemperature(temperature, historique, aller, messageVide) {
     points: historique.lire('temperature'), pas: PAS_HISTORIQUE, messageVide, action: aller && temperature != null ? () => aller('systeme') : null });
 }
 
-function pages(dialogue, donnees, historique, aller, messageVide) {
+function pages(dialogue, donnees, historique, aller, messageVide, periodes) {
   const nas = lireNas(donnees);
   return {
     apercu: () => [
@@ -162,7 +161,7 @@ function pages(dialogue, donnees, historique, aller, messageVide) {
         : vide('Aucun service remonté par le NAS.')),
     ],
     activite: () => [
-      ...tuilesActivite(nas, historique, null, messageVide),
+      ...tuilesActivite(nas, historique, null, messageVide, periodes),
       carte('', 'Interfaces réseau', nas.reseau.length ? lignes(...nas.reseau.map((s) => ligne(s.titre.replace(/^Réseau\s+/i, ''),
         (s.mesures ?? []).map((m) => `${nomMesure(m)} ${valeurMesure(m)}`).join(' · ')))) : vide('Aucune interface remontée.')),
     ],
@@ -204,7 +203,10 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
   const titre = el('h1', { id: 'synology-titre', texte: libelle });
   const lecture = el('p', { classe: 'vm-lecture' });
   const zone = el('div', { classe: 'vm-zone', role: 'tabpanel', 'aria-labelledby': 'synology-titre' }, vide('Lecture des informations du NAS…'));
-  const contenu = el('main', { id: 'synology-contenu', classe: 'vm-corps', tabindex: '-1', 'aria-busy': 'true' }, lecture, zone);
+  const periodes = creerPeriodesActivite('synology', (semaine) => amorcer('7j', semaine), () => {
+    if (donnees && dialogue.isConnected && autorise()) rendre();
+  });
+  const contenu = el('main', { id: 'synology-contenu', classe: 'vm-corps', tabindex: '-1', 'aria-busy': 'true' }, el('div', { classe: 'vm-entete-contenu' }, lecture, periodes.noeud), zone);
   const statut = el('p', { classe: 'vm-invisible', role: 'status', 'aria-live': 'polite' });
   const boutonActualiser = actionBarre('Actualiser Synology', 'actualiser', null, 'synology-action verre-reflet');
   // Le lien passe par une route privée, qui n'accepte que la cible DSM validée depuis la configuration.
@@ -220,6 +222,7 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
   const historique = creerHistoriqueMachine('synology', JOUR, PAS_HISTORIQUE);
   let series = historique.courant();
   let lectureHistorique, messageVide = 'Lecture de l’historique…';
+  periodes.suivre(false, historique.estDemo());
   const derniers = series.derniers();
   if (Object.keys(derniers).length) {
     if (historique.estDemo()) lecture.textContent = 'Données de démonstration';
@@ -237,7 +240,8 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
     onglets.noeud.hidden = false;
     onglets.suivre(RUBRIQUES.map(([id, libelle_, trace]) => ({ id, libelle: libelle_, icone: picto(trace) })), rubrique);
     zone.dataset.rubrique = rubrique;
-    zone.replaceChildren(...pages(dialogue, donnees, series, (id) => { choisir(id); onglets.noeud.querySelector('[aria-selected="true"]').focus(); }, messageVide)[rubrique]());
+    periodes.suivre(rubrique === 'activite', historique.estDemo());
+    zone.replaceChildren(...pages(dialogue, donnees, series, (id) => { choisir(id); onglets.noeud.querySelector('[aria-selected="true"]').focus(); }, messageVide, periodes)[rubrique]().filter(Boolean));
     lecture.textContent = [lu ? 'Lu à ' + HEURE.format(lu) : null, donnees.demo === true ? 'Données de démonstration' : null].filter(Boolean).join(' · ');
     contenu.setAttribute('aria-busy', 'false');
     // WebKit remonte en haut quand le contenu est remplacé : une relecture ne doit pas déplacer la lecture.
@@ -249,12 +253,13 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
     rubrique = id;
     rendre();
     contenu.scrollTop = 0;
+    periodes.actualiser();
   }
 
-  async function amorcer() {
-    const archives = await jsonGet('/admin/api/prive/supervision/nas?fenetre=24h', { signal: AbortSignal.timeout(5000) });
+  async function amorcer(fenetre, destination) {
+    const archives = await jsonGet('/admin/api/prive/supervision/nas?fenetre=' + fenetre, { signal: AbortSignal.timeout(5000) });
     if (!dialogue.isConnected || !autorise() || archives?.demo || !Array.isArray(archives?.points)) return false;
-    SERIES_ACTIVITE.forEach((cle, i) => historique.reel.amorcer(cle, archives.points.map((p) => ({
+    SERIES_ACTIVITE.forEach((cle, i) => destination.amorcer(cle, archives.points.map((p) => ({
       date: p?.date, valeur: p?.valeurs?.[i],
       ...(Number.isFinite(p?.dateReleve) && p.dateReleve !== p.date ? { dateReleve: p.dateReleve } : {}),
     }))));
@@ -265,7 +270,7 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
     const generation = ++revision;
     contenu.setAttribute('aria-busy', 'true');
     try {
-      lectureHistorique ??= amorcer().catch(() => false).then((disponible) => {
+      lectureHistorique ??= amorcer('24h', historique.reel).catch(() => false).then((disponible) => {
         if (!disponible) lectureHistorique = undefined;
         return disponible;
       });
@@ -277,18 +282,21 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
       series = historique.relever(donnees, lireNas(donnees), SERIES_ACTIVITE);
       messageVide = historique.estDemo() || historiqueDisponible ? undefined : 'Historique indisponible';
       rendre();
+      periodes.actualiser();
       if (depuisErreur) onglets.noeud.querySelector('[aria-selected="true"]').focus();
       statut.textContent = annonce ? 'Informations actualisées.' : '';
-    } catch {
+    } catch (erreur) {
       if (!dialogue.isConnected || generation !== revision || !autorise()) return;
       donnees = null;
       onglets.noeud.hidden = true;
       lecture.textContent = '';
+      periodes.suivre(false, false);
       // Un échec répété remplace le bouton : le focus clavier doit rester sur « Réessayer ».
       const refocaliser = document.activeElement?.closest?.('.synology-erreur') && zone.contains(document.activeElement);
       // Erreur : message + commande de reprise au même endroit que l'échec.
       zone.replaceChildren(el('div', { classe: 'vm-carte vm-central verre-reflet synology-erreur', role: 'alert' },
-        el('p', { texte: 'Les informations du NAS sont indisponibles. Réessayez dans un instant.' }),
+        bandeau(etatAppareil({ repond: false, horsLigne: erreur?.statut !== 401 && erreur?.statut !== 404,
+          texte: 'Les informations du NAS sont indisponibles. Réessayez dans un instant.' })),
         el('button', { type: 'button', classe: 'vm-primaire', texte: 'Réessayer', onclick: () => void actualiser(true) })));
       if (refocaliser) zone.querySelector('.synology-erreur button')?.focus();
       contenu.setAttribute('aria-busy', 'false');

@@ -74,7 +74,7 @@ const serveur = createServer(async (req, res) => {
   // Porte du socle (/app/socle.js) : elle réexporte ici les seules doublures servies par cette recette.
   if (url.pathname === '/app/socle.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
-    return res.end(`export * from '/app/barre-app.js'; export * from '/app/dom.js'; export * from '/app/durees.js'; export * from '/app/fenetres.js'; export * from '/app/seuils.js'; export * from '/app/vues-machine.js';`);
+    return res.end(`export * from '/app/barre-app.js'; export * from '/app/dom.js'; export * from '/app/durees.js'; export * from '/app/fenetres.js'; export * from '/app/seuils.js'; export * from '/app/vues-machine.js'; export { creerPeriodesActivite } from '/app/periodes-activite.js';`);
   }
   if (url.pathname === '/app/fenetres.js') {
     res.writeHead(200, { 'content-type': 'text/javascript' });
@@ -128,7 +128,8 @@ try {
     const format = `${width} × ${height} ${colorScheme}`;
     await page.goto(origine);
     const dialogue = page.locator('.synology-fenetre');
-    await dialogue.getByText('NAS en bon état', { exact: true }).waitFor();
+    await dialogue.getByRole('tab', { name: 'Aperçu' }).waitFor();
+    assert.equal(await dialogue.getByRole('region', { name: 'État général' }).count(), 0, 'aucun bandeau lorsque la baie répond normalement');
     assert.equal(await dialogue.locator('h1').textContent(), 'NAS de recette');
     assert.equal(await dialogue.locator('.vm-onglets.verre-reflet, .synology-action.verre-reflet').count(), 3, 'reflet sur les onglets et les boutons');
     assert.equal(await dialogue.locator('a.synology-dsm').evaluate((n) => getComputedStyle(n).borderRadius), '50%', 'bouton rond');
@@ -214,7 +215,8 @@ try {
     await page.waitForFunction(() => document.activeElement?.textContent === 'Réessayer');
     await fetch(origine + '/__panne?etat=200');
     await page.keyboard.press('Enter');
-    await dialogue.getByText('NAS en bon état', { exact: true }).waitFor();
+    await dialogue.getByRole('tab', { name: 'Aperçu' }).waitFor();
+    assert.equal(await dialogue.getByRole('region', { name: 'État général' }).count(), 0, 'aucun bandeau lorsque la baie répond normalement');
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role') + ':' + document.activeElement?.textContent), 'tab:Aperçu');
     const demandeDsm = page.context().waitForEvent('request', (requete) => requete.url().includes('/admin/api/prive/synology/dsm'));
     await page.context().route('https://nas.example.test/**', (route) => route.abort());
@@ -242,11 +244,12 @@ try {
   for (const schema of ['light', 'dark']) {
     const rouge = await navigateur.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: schema });
     await rouge.goto(origine + '/?critique=1');
-    await rouge.getByText('Anomalie détectée', { exact: true }).waitFor();
+    await rouge.getByRole('heading', { name: 'Erreur', exact: true }).waitFor();
+    assert.equal(await rouge.getByRole('region', { name: 'État général' }).count(), 1);
     assert.equal(await rouge.locator('.vm-etat').getAttribute('data-ton'), 'erreur');
-    for (const cause of ['RAID : Critique', 'Volume 1 · Presque plein : 92 %']) await rouge.getByRole('button', { name: cause }).waitFor();   // #821
+    for (const cause of ['Protection des données à vérifier', 'Volume 1 · Presque plein : 92 %']) await rouge.getByRole('button', { name: cause }).waitFor();   // #821
     await capturer(rouge, `critique-${schema}`);
-    await rouge.getByRole('button', { name: 'RAID : Critique' }).click();
+    await rouge.getByRole('button', { name: 'Protection des données à vérifier' }).click();
     assert.equal(await rouge.getByRole('tab', { name: 'Stockage' }).getAttribute('aria-selected'), 'true');
     assert.equal(await rouge.locator('.vm-point', { hasText: 'Critique' }).getAttribute('data-ton'), 'erreur');
     await rouge.close();
@@ -289,7 +292,8 @@ try {
   const iconesSombres = await navigateur.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
   await iconesSombres.addInitScript(() => document.addEventListener('DOMContentLoaded', () => document.body.dataset.icones = 'sombre'));
   await iconesSombres.goto(origine);
-  await iconesSombres.locator('.vm-etat').waitFor();
+  await iconesSombres.getByRole('tab', { name: 'Aperçu' }).waitFor();
+  assert.equal(await iconesSombres.getByRole('region', { name: 'État général' }).count(), 0);
   assert.equal(await iconesSombres.locator('a.synology-dsm').evaluate((a) => getComputedStyle(a).color), 'rgb(10, 102, 183)', 'bleu DSM clair sur fenêtre claire');
   await iconesSombres.close();
   console.log('Synology rendu privé : quatre onglets sur un écran (tablette et bureau), baies jusqu’à 32, fiches, clavier, tactile, erreur et reprise, clair/sombre et redirection DSM vérifiés.');
