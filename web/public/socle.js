@@ -21,6 +21,7 @@ export * from '/app/modules-apps.js';
 export * from '/app/notifications-apps.js';
 export * from '/app/lecteur-camera.js';
 export * from '/app/vues-machine.js';
+export { creerPeriodesActivite } from '/app/periodes-activite.js';
 export * from '/app/app-console.js';
 export * from '/app/verrou-prive.js';
 // Deux fichiers exportent « etat » : celui des gabarits garde son nom, celui de la session devient etatSession.

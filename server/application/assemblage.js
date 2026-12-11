@@ -92,6 +92,9 @@ export function assembler(opts = {}) {
     diagnostic: opts.diagnosticDemarrage ? diagnostic : null });
   const chemins = cheminsDonnees(dossierDonnees);
   if (role !== 'public') mkdirSync(dossierDonnees, { recursive: true, mode: 0o700 });
+  const suiviQuotas = role === 'public' ? null : charger('../prive/quota-module.js').creerSuiviQuotas(dossierDonnees, {
+    env, journal, producteursControles: ['actualites', 'atelier3d'],
+  });
 
   const racineModules = opts.racineModules ?? join(RACINE, 'modules');
   const smart = opts.smart ?? etatSmartProcessus(env);
@@ -167,9 +170,11 @@ export function assembler(opts = {}) {
       hp: { adresseImprimante: () => env.HP_DESKJET_URL || env.IMPRIMANTE_URL,
         lireHistorique: () => charger('../prive/sources/ipp.js').lireHistoriqueEncre(chemins.imprimanteEncre) },
       synology: { adresseDsm: env.SYNOLOGY_DSM_URL, adresseNas: env.SYNOLOGY_URL },
-      actualites: { preparerMoteur: () => {
+      actualites: { preparerMoteur: async () => {
         const { persistanceActualites } = charger('../prive/persistance-actualites.js');
-        return { ...opts.actualites, persistance: persistanceActualites(dossierDonnees, coffre), journal };
+        const quota = suiviQuotas.pour('actualites');
+        await quota.actualiser();
+        return { ...opts.actualites, persistance: persistanceActualites(dossierDonnees, coffre, quota), journal };
       } },
       airvpn: { accesAirvpn: {
         lireCle: () => coffre?.lire('AIRVPN_API_KEY'),
@@ -190,6 +195,7 @@ export function assembler(opts = {}) {
         cheminExecutables: process.env.PATH, python: env.ATELIER3D_PYTHON, commandesActives: env.ATELIER3D_COMMANDES === '1',
         detail: env.IPORTAIL_LOG_DETAIL === '1',
       },
+        quotaAtelier: suiviQuotas?.pour('atelier3d'),
         importerNotificationsAtelier: (evenements) => supervision.importerNotificationsAtelier(evenements),
         installationLocale: role === 'public' ? undefined : charger('../prive/installation-modules.js').creerInstallationAtelier(dossierDonnees, env, coffre),
         coffreAtelier3d: coffre?.materielAtelier3d,
@@ -202,6 +208,7 @@ export function assembler(opts = {}) {
     desactives: new Set(etatCatalogue.desactives) });
   const catalogueApps = role === 'public' ? null : creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env, journal,
     versionPortail: paquet.version, modules, coffre, manifestes, etatInitial: etatCatalogue, distribution: distribues, manifestesDistribues,
+    lireEtatStockage: suiviQuotas.lireEtat,
     creerInstance: (id, meta) => creerModule(id, meta, contexteModules) });
   // Lues à la requête : le catalogue active et désactive des modules sans redémarrage.
   const applicationsPubliques = () => [...modules].filter(([, m]) => m.portee === 'publique').map(([id]) => id);
@@ -441,7 +448,7 @@ export function assembler(opts = {}) {
       periodeCalendrier, portabiliteCoffre, presenterAppleTvCompanion, privees, production, proprietaireRoute, proxyFiable,
       reglagesAiDot, relaisAdmin, relaisAdminRequis, repondreRecherche, reseau, role, roleDemande, salonsDiscord, sansAppStore,
       sansAuth, servirAdminWeb, servirAssets, servirFonds, servirWeb, smart, sources, sourcesWidgetsPrives, spectateursCamera,
-      stockage, suiviServices, supervision, texteAppareil, texteAppleTvValide, toucheAppleTvValide, tracerWidget,
+      stockage, suiviQuotas, suiviServices, supervision, texteAppareil, texteAppleTvValide, toucheAppleTvValide, tracerWidget,
       urlPubliquePartage, versionExecution, versionWeb, visiteur,
     get activite() { return activite; },
     get partages() { return partages; },

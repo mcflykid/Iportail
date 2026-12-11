@@ -1,6 +1,6 @@
 // Capacités étroites d’installation locale et de fichiers éphémères pour les modules privés.
 import { createHash } from 'node:crypto';
-import { constants, lstatSync, unlinkSync } from 'node:fs';
+import { constants, lstatSync, unlinkSync, writeSync } from 'node:fs';
 import { chmod, lstat, mkdir, mkdtemp, open, rm, rmdir, unlink } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import { connect } from 'node:net';
@@ -112,7 +112,7 @@ async function creerEspaceTemporaire() {
     }
     return courant;
   }
-  let ferme = false;
+  let ferme = false, temoin;
   const verifierOuvert = () => { if (ferme) throw refuser(); };
   return Object.freeze({
     async chemin(chemin = '') {
@@ -149,10 +149,20 @@ async function creerEspaceTemporaire() {
       } catch (e) { throw e.code === 'EEXIST' ? refuser() : e; }
       finally { await fichier?.close(); }
     },
+    async creerTemoinEcriture() {
+      verifierOuvert();
+      const chemin = join(await parent([], false), 'quota');
+      temoin = await open(chemin, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+      const etats = [Buffer.from('0'), Buffer.from('1')];
+      return { chemin, autoriser(actif) {
+        if (writeSync(temoin.fd, etats[Number(actif)], 0, 1, 0) !== 1) throw refuser();
+      } };
+    },
     async fermer() {
       if (ferme) return;
       ferme = true;
-      await rm(racine, { recursive: true, force: true });
+      try { await temoin?.close(); }
+      finally { await rm(racine, { recursive: true, force: true }); }
     },
   });
 }

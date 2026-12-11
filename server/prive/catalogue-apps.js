@@ -147,7 +147,7 @@ const erreurCatalogue = (code, details = {}) => ({ ok: false, code, statut: ERRE
 
 // `distribution` et `manifestesDistribues` peuvent être fournis par l’appelant qui les a déjà lus au démarrage.
 export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistribution, env = {}, journal = () => {}, versionPortail, coffre,
-  modules, manifestes, creerInstance, etatInitial, distribution = lireDistribution(racineDistribution, journal),
+  modules, manifestes, creerInstance, etatInitial, lireEtatStockage, distribution = lireDistribution(racineDistribution, journal),
   manifestesDistribues = racineDistribution ? lireManifestesModules(racineDistribution) : new Map() }) {
   const { catalogueModules: fichierEtat, modules: racineReglages } = cheminsDonnees(dossierDonnees);
   const desactivesServeur = new Set((env.MODULES_DESACTIVES || '').split(',').map((id) => id.trim()).filter(Boolean));
@@ -273,6 +273,7 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     if (reel && !operation && statut === 'desactivee') actions.push('activer');
     if (reel && !operation && statut === 'active' && !f.indispensable) actions.push('desactiver');
     const accessible = effectif(id) && (meta.portee === 'publique' || session || !meta.sessionReelle);
+    const etatStockage = reel && statut === 'active' && effectif(id) && lireEtatStockage?.(id);
     if (statut === 'active' && accessible) actions.push('ouvrir');
     if (reel && !operation && !integre && !f.indispensable && estInstalle(id)) actions.push('desinstaller');
     if (reel && !operation && verification?.ok && !estInstalle(id) && f.reglagesEffacables) {
@@ -285,7 +286,7 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       installee: estInstalle(id), versionImage: versionPortail, nom: f.nom ?? id, description: f.description ?? '', categorie: f.categorie ?? 'Autres', version: f.version ?? null,
       portee: meta.portee, sessionReelle: meta.sessionReelle === true, prerequis: f.prerequis ?? [], dependances: f.dependances ?? [],
       widgets: f.widgets ?? [], indispensable: f.indispensable === true, origine: integre ? 'integre' : 'distribution',
-      statut, motif: m, operation, actions, redemarrageRequis: enAttente,
+      statut, motif: m, operation, actions, redemarrageRequis: enAttente, ...etatStockage,
       dependants: statut === 'active' ? dependantsActifs(id) : [],
     };
   }

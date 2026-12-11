@@ -1,15 +1,22 @@
 import base64
 import json
+import os
 from pathlib import Path
 import socket
 import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from atelier.identifiants_coffre import IdentifiantsCoffre
 from anycubic.account_auth import AccountAuth
+
+
+def jeton(sujet):
+    contenu = {"iss": "https://uc.makeronline.com", "tokenType": "access-token",
+               "sub": sujet, "exp": time.time() + 3600}
+    return "e30." + base64.urlsafe_b64encode(json.dumps(contenu).encode()).decode().rstrip("=") + ".fictif"
 
 
 class IdentifiantsCoffreTest(unittest.TestCase):
@@ -46,6 +53,25 @@ class IdentifiantsCoffreTest(unittest.TestCase):
 
 
 class AccordCompteTest(unittest.IsolatedAsyncioTestCase):
+    async def test_le_renouvellement_au_plafond_reste_en_memoire(self):
+        with tempfile.TemporaryDirectory() as temporaire:
+            dossier = Path(temporaire)
+            fichier = dossier / "session"
+            temoin = dossier / "quota"
+            auth = AccountAuth(credentials=dossier / "compte", state=fichier, fallback=dossier / "secours")
+            initial = jeton("compte-fictif")
+            auth.save({"access_token": initial, "refresh_token": "precedent"})
+            avant = fichier.read_bytes()
+            auth.post = AsyncMock(return_value={"access_token": jeton("compte-fictif"), "refresh_token": "suivant"})
+            with patch.dict(os.environ, {"ATELIER3D_TEMOIN_ECRITURE": str(temoin)}):
+                temoin.write_text("0")
+                await auth.refresh(None)
+                self.assertEqual(auth.state["refresh_token"], "suivant")
+                self.assertEqual(fichier.read_bytes(), avant)
+                temoin.write_text("1")
+                await auth.refresh(None)
+                self.assertEqual(json.loads(fichier.read_bytes())["refresh_token"], "suivant")
+
     async def verifier_session(self, *, accord_perdu):
         ancien = b'{"email":"ancien@example.invalid","password":"fictif"}'
         service, client = socket.socketpair()
@@ -56,11 +82,6 @@ class AccordCompteTest(unittest.IsolatedAsyncioTestCase):
             client.settimeout(0.02)
             fichier = Path(temporaire) / "session"
             auth = AccountAuth(state=fichier, coffre=coffre)
-
-            def jeton(sujet):
-                contenu = {"iss": "https://uc.makeronline.com", "tokenType": "access-token",
-                           "sub": sujet, "exp": time.time() + 3600}
-                return "e30." + base64.urlsafe_b64encode(json.dumps(contenu).encode()).decode().rstrip("=") + ".fictif"
 
             precedent = jeton("ancien")
             auth.save({"access_token": precedent})

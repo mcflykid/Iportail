@@ -5,6 +5,7 @@ import { chmod, lstat, unlink } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import { connect, isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { ecouterArret } from './arret-enfant.js';
 import { creerJournalDemarrage } from './journal-technique.js';
 import { epinglerDestination } from './prive/sources/destinations.js';
 import paquet from '../package.json' with { type: 'json' };
@@ -204,7 +205,7 @@ async function demarrerProxy(chemin = process.env.DOCKER_PROXY_SOCKET || SOCKET_
     process.umask(0o007);
     serveur.once('error', () => { signalerIndisponible(); process.exit(1); });
     serveur.listen(chemin, () => { void chmod(chemin, 0o660).catch(() => serveur.close(() => process.exit(1))); });
-    for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => serveur.close());
+    ecouterArret(() => serveur.close());
     // Double filtre : l’amont doit lui aussi refuser les écritures. Sinon, un avertissement le signale.
     if (amont) evenementProxy(EVENEMENT_SONDE[await sonderAmontDocker(amont)]);
   } catch { signalerIndisponible(); process.exitCode = 1; }

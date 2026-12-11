@@ -113,3 +113,14 @@ button.vm-carte, button.vm-volume { cursor: pointer; }
 @media (max-width: 640px) { .vm-fenetre { inline-size: 100%; block-size: 100dvh; border-width: 0; border-radius: 0; } }
 @media (prefers-reduced-transparency: reduce) { .vm-onglets { background: var(--vm-surface); backdrop-filter: none; -webkit-backdrop-filter: none; } }
 @media (forced-colors: active) { .vm-onglets button[aria-selected="true"] { outline: 2px solid Highlight; } }
+
+.vm-entete-contenu { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 8px; }
+.vm-periode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-end: 10px; }
+.vm-periodes { display: flex; max-inline-size: 100%; gap: 2px; padding: 3px; border-radius: var(--rayon-pilule); background: var(--vm-relief); }
+.vm-periodes button { min-block-size: 44px; min-inline-size: 44px; padding-inline: 12px; border: 0; border-radius: var(--rayon-pilule);
+  background: transparent; color: var(--vm-texte); font: inherit; white-space: nowrap; cursor: pointer; }
+.vm-periodes button[aria-checked="true"] { background: var(--vm-surface); color: var(--vm-accent); font-weight: 700; box-shadow: var(--ombre-carte); }
+.vm-periodes button:focus-visible { outline-offset: -3px; }
+.vm-periode-message { margin: 0; }
+.vm-periode-message:empty { display: none; }
+@media (forced-colors: active) { .vm-periodes button[aria-checked="true"] { border: 2px solid Highlight; } }

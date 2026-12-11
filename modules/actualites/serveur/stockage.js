@@ -112,26 +112,34 @@ export function ouvrirStockage(persistance, horloge) {
     }
   }
   // Connexions courtes : le portail et l'outil OPML partagent les mêmes transactions.
-  function avecBase(action) {
+  function ouvrirBase(action) {
     return persistance.avecBase(db => {
       db.indexer(normaliserRecherche);
       verifierMode(db);
-      if (protege) {
+      if (protege && !persistance.lectureSeule?.()) {
         db.exec('PRAGMA secure_delete = ON');
         if (initialise) protege.synchroniser(db);
       }
       return action(db);
     });
   }
-  function transaction(action) {
-    return avecBase((db) => {
+  function avecBase(action) {
+    if (!initialise && !persistance.lectureSeule?.()) initialiser();
+    return ouvrirBase(action);
+  }
+  function dansTransaction(action) {
+    return ouvrirBase((db) => {
       db.exec('BEGIN IMMEDIATE');
       try { verifierMode(db); const resultat = action(db); db.exec('COMMIT'); return resultat; }
       catch (e) { db.exec('ROLLBACK'); throw e; }
     });
   }
-  avecBase((db) => db.exec('PRAGMA journal_mode = WAL'));
-  transaction((db) => {
+  function transaction(action) {
+    persistance.verifierEcriture?.();
+    if (!initialise) initialiser();
+    return dansTransaction(action);
+  }
+  function migrerSchema(db) {
     db.exec(SCHEMA);
     if (protege) db.exec(`CREATE TABLE IF NOT EXISTS configuration_coffre (
       id INTEGER PRIMARY KEY, empreinte TEXT NOT NULL, assainie INTEGER NOT NULL)`);
@@ -171,17 +179,31 @@ export function ouvrirStockage(persistance, horloge) {
       limiterArticles(db);
       db.exec('PRAGMA user_version = 3');
     }
-  });
-
-  if (protege) avecBase(protege.synchroniser);
-  initialise = true;
+  }
+  function initialiser() {
+    ouvrirBase(db => db.exec('PRAGMA journal_mode = WAL'));
+    dansTransaction(migrerSchema);
+    if (protege) ouvrirBase(protege.synchroniser);
+    initialise = true;
+  }
+  if (!persistance.lectureSeule?.()) initialiser();
   function dechiffrerAdresses(ligne, nouvelles) {
     return protege ? { ...ligne, url: protege.adresse(ligne.url, nouvelles),
       ...('destination' in ligne ? { destination: protege.destinationBrute(ligne.destination, ligne.id) } : {}) } : ligne;
   }
+  function colonnesArticleComplet(db) {
+    // Une ancienne base au plafond ne peut pas encore appliquer la migration.
+    const colonnes = initialise ? null : new Set(db.prepare('PRAGMA table_info(flux)').all().map(({ name }) => name));
+    return {
+      article: !colonnes || colonnes.has('article_complet') ? 'f.article_complet' : '1',
+      flux: !colonnes || colonnes.has('flux_complet') ? 'f.flux_complet' : 'NULL',
+      verifie: !colonnes || colonnes.has('verifie') ? 'f.verifie' : 'NULL',
+    };
+  }
   function abonnements(db, nouvelles) {
+    const { article, flux, verifie } = colonnesArticleComplet(db);
     return db.prepare(`SELECT f.id, f.url, f.titre, f.categorie, f.visible, f.succes, f.echec, f.suspendu, f.disparu, f.logo, f.site,
-      f.article_complet, f.flux_complet, f.verifie, COALESCE(c.masquee, 0) AS masquee FROM flux f LEFT JOIN categories c ON c.nom = f.categorie
+      ${article} AS article_complet, ${flux} AS flux_complet, ${verifie} AS verifie, COALESCE(c.masquee, 0) AS masquee FROM flux f LEFT JOIN categories c ON c.nom = f.categorie
       WHERE f.supprime IS NULL
       ORDER BY f.position IS NULL, f.position, f.categorie COLLATE NOCASE, f.titre COLLATE NOCASE, f.id`).all().map(row => dechiffrerAdresses(row, nouvelles));
   }
@@ -374,8 +396,11 @@ export function ouvrirStockage(persistance, horloge) {
     },
     lire(id) {
       const { jointure, ou, params } = filtre({}, horloge(), 'a.id = ?');
-      const a = avecBase((db) => db.prepare(`SELECT ${champsArticle}, a.texte, a.complet, a.extraction,
-        f.article_complet AS articleComplet, f.flux_complet AS fluxComplet ${jointure} WHERE ${ou}`).get(...params, id));
+      const a = avecBase((db) => {
+        const { article, flux } = colonnesArticleComplet(db);
+        return db.prepare(`SELECT ${champsArticle}, a.texte, a.complet, a.extraction,
+          ${article} AS articleComplet, ${flux} AS fluxComplet ${jointure} WHERE ${ou}`).get(...params, id);
+      });
       if (!a) throw erreur(404);
       return presenter(a);
     },

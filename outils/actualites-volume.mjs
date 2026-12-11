@@ -4,8 +4,8 @@ import { creerMoteur as creerLecteur } from '../modules/actualites/serveur/index
 import { ouvrirStockage as ouvrirDepot } from '../modules/actualites/serveur/stockage.js';
 export { lireFlux, telechargerFlux, importerOpml, exporterOpml, decouvrirFlux } from '../modules/actualites/serveur/index.js';
 
-export function creerMoteur({ dossier, coffre, ...options }) {
-  return creerLecteur({ ...options, persistance: persistanceActualites(dossier, coffre) });
+export function creerMoteur({ dossier, coffre, quota, ...options }) {
+  return creerLecteur({ ...options, persistance: persistanceActualites(dossier, coffre, quota) });
 }
 export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
   return ouvrirDepot(persistanceActualites(dossier, coffre), horloge);

@@ -138,7 +138,7 @@ test('l’icône Actualités peut figurer sur une page publique', async () => {
 });
 
 test('l’outil local importe réellement 30 flux et les réexporte sans accès réseau', async (t) => {
-  const { execFileSync } = await import('node:child_process');
+  const { execFileSync, spawnSync } = await import('node:child_process');
   const { readFileSync, writeFileSync } = await import('node:fs');
   const { importerOpml, exporterOpml } = await chargerMoteur();
   const dossier = mkdtempSync(join(tmpdir(), 'actualites-opml-'));
@@ -157,6 +157,14 @@ test('l’outil local importe réellement 30 flux et les réexporte sans accès 
   lancer('export', sortie);
   assert.deepEqual(importerOpml(readFileSync(sortie, 'utf8')).sort((a, b) => a.url.localeCompare(b.url)),
     flux.sort((a, b) => a.url.localeCompare(b.url)));
+  const lancerSousQuota = (action, chemin) => spawnSync(process.execPath, ['outils/importer-opml.mjs', action, chemin],
+    { env: { ...process.env, DATA_DIR: dossier, MODULE_ACTUALITES_PLAFOND_OCTETS: '1' }, encoding: 'utf8' });
+  const refus = lancerSousQuota('import', source);
+  assert.equal(refus.status, 1);
+  assert.match(refus.stderr, /plafond de stockage/i);
+  const exportLectureSeule = join(dossier, 'lecture-seule.opml');
+  assert.equal(lancerSousQuota('export', exportLectureSeule).status, 0);
+  assert.equal(readFileSync(exportLectureSeule, 'utf8'), readFileSync(sortie, 'utf8'));
 });
 
 test('le dialogue HTTP protège la gestion et l’export et bascule le widget après un abonnement', async (t) => {

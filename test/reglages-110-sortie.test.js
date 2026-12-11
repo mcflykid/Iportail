@@ -41,7 +41,7 @@ test('une erreur asynchrone pendant la recette donne une sortie non nulle', asyn
   await writeFile(faux, '#!/usr/bin/env node\nsetInterval(() => {}, 1000);\n');
   await chmod(faux, 0o700);
   // TMPDIR dans le dossier du test : le compte fictif créé par la recette est supprimé avec lui.
-  const r = await lancer({ CHROMIUM_BIN: faux, TMPDIR: dossier });
+  const r = await lancer({ CHROMIUM_BIN: faux, IPORTAIL_SANS_NAVIGATEUR: '0', TMPDIR: dossier });
   assert.notEqual(r.code, 0, r.sortie + r.erreur);
   assert.match(r.erreur, /Délai Chromium/);
   assert.ok((await readdir(dossier)).some((nom) => nom.startsWith('nexus-110-rendu-')), 'dossier de la recette hors du test');

@@ -5,6 +5,10 @@
    Une valeur se change ici, jamais dans une feuille de composant. */
 
 :root {
+  /* Aplats du document en plein écran, dans la palette des fonds livrés. */
+  --fond-ecran-ardoise: #161a20;
+  --fond-ecran-prive: #0b1220;
+
   /* Palette et matières conservées pour les interfaces Maison et Électricité. */
   --maison-ombre-0-10px-32px-0004-inset-0-1px-0-rgb-255-255-255-5: 0 10px 32px #0004, inset 0 1px 0 rgb(255 255 255 / .5);
   --maison-ombre-0-2px-7px-0002: 0 2px 7px #0002;

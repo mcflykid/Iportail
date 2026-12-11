@@ -12,6 +12,7 @@ const INTRO = 'Les apps de votre portail. Une app désactivée quitte l’accuei
 // Ligne d’une app : le nom ouvre la fiche, l’interrupteur active ou désactive (un bouton ne peut pas contenir de case à cocher).
 function ligneAppReglages(catalogue, e, ouvrir, basculer) {
   const peutBasculer = !e.operation && (e.actions.includes('activer') || e.actions.includes('desactiver'));
+  const problemeStockage = e.problemeStockage && !e.operation;
   const valeur = e.operation || e.redemarrageRequis || e.statut === 'indisponible' ? libelleEtat(e)
     : peutBasculer ? null : e.statut === 'active' ? 'Toujours active' : libelleEtat(e);
   const controle = peutBasculer ? interrupteur(e.statut === 'active', (v) => basculer(e.id, v, controle)) : null;
@@ -23,8 +24,9 @@ function ligneAppReglages(catalogue, e, ouvrir, basculer) {
     el('button', { type: 'button', classe: 'reg-app-ouvrir', 'data-destination': 'app-' + e.id,
       onclick: () => ouvrir(PREFIXE_FICHE + e.id, 'app-' + e.id) },
     catalogue.icone(e), el('span', { classe: 'ios-texte' }, el('span', { classe: 'ios-titre', texte: e.nom }),
-      el('span', { classe: 'ios-sous', texte: e.sousTitre || e.categorie })),
-    valeur ? el('span', { classe: 'ios-valeur', texte: valeur }) : null),
+      el('span', { classe: problemeStockage ? 'ios-sous reg-app-stockage' : 'ios-sous',
+        texte: problemeStockage ? libelleEtat(e) : e.sousTitre || e.categorie })),
+    valeur && !problemeStockage ? el('span', { classe: 'ios-valeur', texte: valeur }) : null),
   controle);
 }
 

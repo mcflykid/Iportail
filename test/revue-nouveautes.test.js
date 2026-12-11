@@ -200,7 +200,8 @@ test('T66-4 : la CI sépare les droits, vérifie la référence et les workflows
   const release = await lire('.github/workflows/release.yml');
   assert.match(release, /tests:[\s\S]+verifier-release\.sh[\s\S]+verifier-publication\.mjs/);
   assert.match(release, /validation-image:[\s\S]+verifier-release\.sh[\s\S]+--load[\s\S]+image:\n    needs: \[tests, validation-image\]/);
-  assert.match(release, /promotion:\n    needs: \[image, compose-release\]/);
+  assert.match(release, /qualification-docker:\n    needs: \[image, compose-release\]\n    uses: \.\/\.github\/workflows\/qualification\.yml/);
+  assert.match(release, /promotion:\n    needs: \[image, qualification-docker\]/);
   assert.match(release, /attestation:\n    needs: image[\s\S]+attestations: write/);
   // La release n’est publiée qu’après la promotion de l’image contrôlée.
   assert.match(release, /publication:[\s\S]+needs: promotion[\s\S]+--draft=false/);
@@ -240,6 +241,16 @@ test('T66-4 : la CI sépare les droits, vérifie la référence et les workflows
   git('tag', 'v1.2.4');
   assert.equal(releasePour('refs/tags/v1.2.4', tete), 1, 'tag extérieur à la branche de publication');
   assert.equal(outil('verifier-diff', [base, tete], { GITHUB_EVENT_NAME: 'pull_request' }), 2);
+});
+
+test('les PR gardent la recette de coexistence avec l’ancien proxy Docker', async () => {
+  const qualification = await lire('.github/workflows/qualification.yml');
+  assert.match(qualification, /^  pull_request:/m);
+  const image = /^  image:\n((?: {4}[^\n]*\n|\n)+)/m.exec(qualification)?.[1];
+  assert.ok(image, 'job Compose');
+  assert.doesNotMatch(image, /^    if:/m, 'le job Compose s’exécute sur les PR');
+  assert.match(image, /iportail-qualification-proxy-docker-1/);
+  assert.match(qualification, /^  docker-neuf:\n    if: github\.event_name != 'pull_request'$/m);
 });
 
 test('T66-5 : le contrôle de publication refuse chemins privés, liens et grands fichiers, inspecte les SVG et masque les valeurs', async (t) => {

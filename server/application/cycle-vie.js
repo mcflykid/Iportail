@@ -12,7 +12,7 @@ const pause = (ms) => new Promise((resoudre) => { const minuteur = setTimeout(re
 
 export function creerCycleVie(app) {
   const { env, gestionnaire, role, stockage, dispositionPublique, privees, sourcesWidgetsPrives, sources, journal, modules,
-    annoncesLan, cameras, homekit, supervision, reseau, echeances, suiviServices, connexions, activite } = app;
+    annoncesLan, cameras, homekit, supervision, reseau, echeances, suiviQuotas, suiviServices, connexions, activite } = app;
   function creer(admin) {
     const depotsLongs = admin && env.ATELIER3D_COMMANDES === '1';
     const headersTimeout = 10_000;
@@ -53,6 +53,7 @@ export function creerCycleVie(app) {
     const { demarrerModule } = createRequire(import.meta.url)('../prive/demarrage-module.js');
     const suivreReseau = env.DEV !== '1' && privees.reseauConfigure;
     admin.once('listening', () => {
+      suiviQuotas?.demarrer(() => [...modules.keys()]);
       for (const [id, m] of modules) void demarrerModule(modules, id, m, journal);
       if (env.NODE_ENV === 'production' && env.DEV !== '1') annoncesLan.demarrer();
       cameras.demarrer();
@@ -66,6 +67,7 @@ export function creerCycleVie(app) {
       if (modules.has('maison')) privees.energieMaison?.demarrer();
     });
     admin.once('close', () => {
+      suiviQuotas?.arreter();
       annoncesLan.arreter();
       connexions.fermer();
       void cameras.arreter().catch(() => journal('[camera] Arrêt du relais indisponible.'));
@@ -91,6 +93,7 @@ export function creerCycleVie(app) {
   // Aucune écriture d'une source ne suit le retour de cette fonction.
   const fermer = async ({ ecoutes = [], attente = ATTENTE_COLLECTES } = {}) => {
     controlePrechauffage?.abort();
+    suiviQuotas?.arreter();
     suspendreSources();
     const arretSupervision = Promise.resolve().then(() => supervision?.arreter?.())
       .catch(() => journal('[supervision] arrêt indisponible'));

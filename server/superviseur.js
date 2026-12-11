@@ -132,14 +132,17 @@ export function superviser({ plan, smart = { actif: false }, demarrerSmart = dem
     arret = true;
     if (relance) annuler(relance);
     collecte?.arreter();
-    for (const enfant of enfants) {
-      if (enfant.connected) enfant.send(ARRET_ENFANT, (erreur) => { if (erreur) erreurEnfant(erreur); });
-    }
     limite = { code, minuteur: minuteur(() => {
       limite = null;
       journal?.message?.('[superviseur] ⚠ ARRET_ENFANT_DELAI');
       sortir(code);
     }, ARRET_MAX_MS) };
+    // Sans CAP_KILL, Linux refuse les signaux entre ces UID. Le canal hérité évite de viser un PID ou un groupe.
+    for (const enfant of enfants) {
+      if (!enfant.connected) continue;
+      try { enfant.send(ARRET_ENFANT, (erreur) => { if (erreur) erreurEnfant(erreur); }); }
+      catch (erreur) { erreurEnfant(erreur); }
+    }
     finArret();
   }
   if (plan.proxy) lancerProxy();

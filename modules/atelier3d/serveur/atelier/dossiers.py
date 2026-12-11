@@ -42,7 +42,25 @@ def lire_fichier_prive(dossier, nom, octets_max):
     return contenu
 
 
+class StockageLectureSeule(PermissionError):
+    """Le dernier relevé du portail interdit la croissance du volume."""
+
+
+def verifier_ecriture():
+    temoin = os.environ.get("ATELIER3D_TEMOIN_ECRITURE")
+    if temoin is None:
+        return
+    try:
+        with open(temoin, "rb") as fichier:
+            if fichier.read(1) == b"1":
+                return
+    except OSError:
+        pass
+    raise StockageLectureSeule("Stockage de l’Atelier en lecture seule")
+
+
 def remplacer_fichier_prive(dossier, nom, contenu):
+    verifier_ecriture()
     provisoire = "." + nom + ".tmp"
     try:
         os.unlink(provisoire, dir_fd=dossier)
@@ -54,6 +72,7 @@ def remplacer_fichier_prive(dossier, nom, contenu):
             fichier.write(contenu)
             fichier.flush()
             os.fsync(fichier.fileno())
+        verifier_ecriture()
         os.replace(provisoire, nom, src_dir_fd=dossier, dst_dir_fd=dossier)
         os.fsync(dossier)
     finally:

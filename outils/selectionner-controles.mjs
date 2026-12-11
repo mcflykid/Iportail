@@ -10,6 +10,7 @@ import { basename, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fichiersTests } from './decouvrir-tests.mjs';
 import { MOTIF_RECETTE, recettesNavigateur } from './lancer-recettes.mjs';
+import { navigateurExige } from './navigateur.mjs';
 
 const RACINE = fileURLToPath(new URL('../', import.meta.url));
 
@@ -152,12 +153,12 @@ const lourd = (commande) => fileLourdeSure() ? ['sh', FILE_LOURDE, ...commande] 
 function listeRecettesCi() {
   // Même liste que la CI des PR : lue dans le workflow pour ne jamais diverger.
   const flux = readFileSync(join(RACINE, '.github/workflows/qualification.yml'), 'utf8');
-  const liste = /npm run recettes:version -- ([^\n$]+)\$touchees/.exec(flux)?.[1].trim().split(/\s+/);
+  const liste = /npm run recettes:version -- ([^\n"]+)"\$\{recettes\[@\]\}"/.exec(flux)?.[1].trim().split(/\s+/);
   if (!liste?.length) throw new Error('Liste des recettes de la CI introuvable dans qualification.yml.');
   return liste;
 }
 
-export function etapesDuPlan(plan, { base, concurrence = 2 } = {}) {
+export function etapesDuPlan(plan, { base, concurrence = 2, sansNavigateur = false } = {}) {
   const node = process.execPath;
   const python = (dossier) => ({ commande: [process.env.PYTHON || 'python3', '-B', '-m', 'unittest', 'discover', '-s', dossier, '-p', 'test_*.py'] });
   const etapes = [
@@ -168,14 +169,15 @@ export function etapesDuPlan(plan, { base, concurrence = 2 } = {}) {
   if (plan.mode === 'rien' || plan.mode === 'docs') return etapes;
   etapes.push({ nom: 'registre', pourquoi: 'manifestes des apps', commande: [node, 'outils/verifier-registre.mjs'] },
     { nom: 'empreintes', pourquoi: 'catalogue des apps optionnelles', commande: [node, 'outils/empreintes-distribution.mjs'] });
-  const exige = plan.mode === 'tout' ? { IPORTAIL_EXIGER_NAVIGATEUR: '1' } : {};
+  const exige = sansNavigateur ? { IPORTAIL_SANS_NAVIGATEUR: '1', IPORTAIL_EXIGER_NAVIGATEUR: '0' }
+    : plan.mode === 'tout' ? { IPORTAIL_EXIGER_NAVIGATEUR: '1' } : {};
   const atelier = { commande: [node, 'outils/python-atelier.mjs'] };
   if (plan.mode === 'tout') {
     etapes.push({ nom: 'python', pourquoi: 'lecteur Python de la PlayStation, comme la CI', ...python('test') },
       { nom: 'python-atelier3d', pourquoi: 'lecteur Python de l’Atelier 3D (absent de la CI)', ...atelier },
-      { nom: 'suite', pourquoi: 'suite Node complète, navigateur exigé', lourd: true, env: exige,
-        commande: [node, 'outils/tester-portail.mjs', '--test-concurrency=' + concurrence] },
-      { nom: 'recettes', pourquoi: 'recettes de la CI et du module modifié', lourd: true, env: exige,
+      { nom: 'suite', pourquoi: sansNavigateur ? 'suite Node sans navigateur' : 'suite Node complète, navigateur exigé',
+        lourd: true, env: exige, commande: [node, 'outils/tester-portail.mjs', '--test-concurrency=' + concurrence] });
+    if (!sansNavigateur) etapes.push({ nom: 'recettes', pourquoi: 'recettes de la CI et du module modifié', lourd: true, env: exige,
         commande: [node, 'outils/lancer-recettes.mjs', ...new Set([...listeRecettesCi(), ...(plan.recettes ?? [])])] });
     return etapes;
   }
@@ -183,7 +185,7 @@ export function etapesDuPlan(plan, { base, concurrence = 2 } = {}) {
   if (plan.apps.includes('playstation')) etapes.push({ nom: 'python', pourquoi: 'lecteur Python de la PlayStation', ...python('test') });
   if (plan.tests.length) etapes.push({ nom: 'tests', pourquoi: plan.tests.length + ' fichier(s) de test choisi(s) par la carte', lourd: true, env: exige,
     commande: [node, '--test', '--test-concurrency=' + concurrence, ...plan.tests] });
-  if (plan.recettes.length) etapes.push({ nom: 'recettes', pourquoi: plan.recettes.length + ' recette(s) de l’app', lourd: true, env: exige,
+  if (!sansNavigateur && plan.recettes.length) etapes.push({ nom: 'recettes', pourquoi: plan.recettes.length + ' recette(s) de l’app', lourd: true, env: exige,
     commande: [node, 'outils/lancer-recettes.mjs', ...plan.recettes] });
   return etapes;
 }
@@ -198,13 +200,16 @@ function lancer() {
     return 2;
   }
   const diff = changementsDepuis(RACINE, valeur('--depuis') ?? 'origin/main');
-  const plan = planVerification(diff.fichiers, { tout: options.includes('--tout') });
+  const tout = options.includes('--tout');
+  const plan = planVerification(diff.fichiers, { tout });
   if (plan.mode === 'tout') plan.recettes = recettesTouchees(diff.fichiers, recettesNavigateur().map((f) => relative(RACINE, f)));
-  const etapes = etapesDuPlan(plan, { base: diff.base, concurrence });
+  const sansNavigateur = !tout && !navigateurExige() && process.env.RECETTE_SANS_NAVIGATEUR === '1';
+  const etapes = etapesDuPlan(plan, { base: diff.base, concurrence, sansNavigateur });
   console.log(`Vérification Iportail · ${diff.fichiers.length} fichier(s) modifié(s) depuis ${diff.base.slice(0, 12)} · mode ${plan.mode}`);
   for (const [quoi, pourquoi] of plan.raisons.slice(0, 12)) console.log(`  ${quoi} → ${pourquoi}`);
   if (plan.raisons.length > 12) console.log(`  … et ${plan.raisons.length - 12} autre(s) raison(s)`);
-  if (plan.mode === 'cible' && process.env.IPORTAIL_EXIGER_NAVIGATEUR !== '1') console.log('  Navigateur non exigé : un test de rendu sans navigateur est sauté et l’annonce.');
+  if (plan.mode === 'cible' && !navigateurExige()) console.log('  Navigateur non exigé : un test de rendu sans navigateur est sauté et l’annonce.');
+  if (sansNavigateur) console.log('  Recettes navigateur sautées explicitement (RECETTE_SANS_NAVIGATEUR=1).');
   if (plan.mode === 'tout') console.log('  Hors de ce poste : image Docker et parcours Compose (job « image » de la CI).');
   if (plan.mode === 'cible') {
     const parZone = Map.groupBy(plan.tests, (f) => zoneDuTest(f) ?? 'sans zone');

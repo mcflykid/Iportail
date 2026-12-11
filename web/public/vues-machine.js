@@ -46,10 +46,22 @@ export const ligne = (nom, valeur, precision) => el('div', { classe: 'vm-ligne' 
   el('dt', {}, nom, precision ? el('small', { texte: precision }) : null), el('dd', {}, valeur ?? 'Non disponible'));
 export const lignes = (...elements) => el('dl', { classe: 'vm-lignes' }, ...elements);
 
+// L’absence de réponse prime sur les dernières mesures. Une mesure manquante n’est pas un état d’appareil.
+export function etatAppareil({ repond, horsLigne = false, causes = [], veille, occupation, texte }) {
+  if (!repond) return { ton: 'inconnu', titre: horsLigne ? 'Hors ligne' : 'Inconnu', texte };
+  if (causes.length) return {
+    ton: causes.some((c) => c.ton === 'erreur') ? 'erreur' : 'attention', titre: 'Erreur', causes,
+  };
+  if (veille) return { ton: 'attention', titre: 'En veille', texte: veille };
+  if (occupation) return { ton: 'attention', titre: 'Occupé', texte: occupation };
+  return { ton: 'ok', titre: 'Prêt' };
+}
+
 // Bandeau d’état : le mot d’abord, la couleur ensuite ; chaque cause mène à sa rubrique.
 export function bandeau({ ton, titre, texte, causes = [] }, aller) {
+  if (ton === 'ok') return null;
   return el('section', { classe: 'vm-etat verre-reflet', 'data-ton': ton, 'aria-label': 'État général' },
-    el('span', { classe: 'vm-pastille', 'aria-hidden': 'true', texte: ton === 'ok' ? '✓' : ton === 'inconnu' ? '?' : '!' }),
+    el('span', { classe: 'vm-pastille', 'aria-hidden': 'true', texte: ton === 'inconnu' ? '?' : '!' }),
     el('div', {}, el('h2', { texte: titre }),
       causes.length ? el('ul', {}, causes.slice(0, 3).map((c) => el('li', {}, c.rubrique
         ? el('button', { type: 'button', 'data-cle': 'cause-' + c.id, texte: c.texte, onclick: () => aller(c.rubrique) })
@@ -58,8 +70,10 @@ export function bandeau({ ton, titre, texte, causes = [] }, aller) {
 
 const QUAND = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
 
+const DATE = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });
+
 // Tuile « grand chiffre et courbe » ; un bouton quand elle mène à une rubrique.
-export function tuileCourbe({ nom, valeur, aide, points, max, pas, action, classe = '', messageVide = 'Courbe disponible dans quelques minutes' }) {
+export function tuileCourbe({ nom, valeur, aide, points, max, pas, dateLongue, action, classe = '', messageVide = 'Courbe disponible dans quelques minutes' }) {
   let courbe;
   if (points.length > 1) {
     courbe = miniCourbe(points.map((p) => p.valeur), {
@@ -69,7 +83,7 @@ export function tuileCourbe({ nom, valeur, aide, points, max, pas, action, class
     courbe.setAttribute('aria-hidden', 'true');
   }
   const contenu = [el('span', { classe: 'vm-nom', texte: nom }), el('strong', { texte: valeur ?? 'Non disponible' }), courbe,
-    el('small', { texte: [aide, courbe ? 'depuis ' + QUAND.format(points[0].date) : messageVide].filter(Boolean).join(' · ') })];
+    el('small', { texte: [aide, courbe ? 'depuis ' + (dateLongue ? DATE : QUAND).format(points[0].date) : messageVide].filter(Boolean).join(' · ') })];
   return action
     ? el('button', { type: 'button', classe: 'vm-carte vm-tuile verre-reflet ' + classe, 'data-cle': 'tuile-' + nom, onclick: action }, ...contenu)
     : el('div', { classe: 'vm-carte vm-tuile verre-reflet ' + classe }, ...contenu);

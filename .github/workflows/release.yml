@@ -152,8 +152,14 @@ jobs:
             "$dossier/iportail.env.exemple" \
             --clobber
 
-  promotion:
+  qualification-docker:
     needs: [image, compose-release]
+    uses: ./.github/workflows/qualification.yml
+    with:
+      digest: ${{ needs.image.outputs.digest }}
+
+  promotion:
+    needs: [image, qualification-docker]
     runs-on: ubuntu-24.04
     permissions:
       packages: write

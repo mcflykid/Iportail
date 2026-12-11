@@ -42,3 +42,13 @@ test('les rubriques filtrent par catégorie, sous-titre et présence même si un
   assert.deepEqual(filtrerCatalogue(enrichies, { vue: 'recherche', recherche: 'cartouches' }), [bloquee]);
   assert.equal(libelleEtat({ ...bloquee, operation: 'desinstallation' }), 'Désinstallation en cours…');
 });
+
+test('le signalement de quota est visible pour une app active et disparaît au retour à la normale', () => {
+  assert.equal(libelleEtat({ ...apps[0], ecrituresSuspendues: 'plafond' }), 'Plafond atteint · écritures suspendues');
+  assert.equal(libelleEtat({ ...apps[0], ecrituresSuspendues: 'indisponible' }), 'Stockage indisponible · écritures suspendues');
+  assert.equal(libelleEtat(apps[0]), 'Installée · active');
+});
+
+test('un dépassement mesuré seul ne fait pas annoncer une suspension des écritures', () => {
+  assert.equal(libelleEtat({ ...apps[0], problemeStockage: 'plafond' }), 'Plafond de stockage atteint');
+});

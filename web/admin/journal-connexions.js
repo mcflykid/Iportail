@@ -122,7 +122,7 @@ function dessinerBilan(zone, { bilan, sessionsOuvertes, sessionDepuis, diagnosti
     integrite?.etat === 'intact' && Number.isFinite(integrite.verifieeLe)
       ? el('p', { classe: 'journal-derniere' }, 'Intégrité vérifiée à ', heure(integrite.verifieeLe, heures.format(integrite.verifieeLe)))
       : null,
-  ]));
+  ], 'Pensez à tester une sauvegarde tous les trois mois.'));
   if (diagnostics?.atelier3d === 'droits_dossier') {
     zone.append(groupe('Atelier 3D', [rangee({
       titre: 'Droits du dossier trop ouverts', sousTitre: 'Matériel MQTT historique non repris.',

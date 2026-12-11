@@ -3,6 +3,7 @@ import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs';
 import { creerMoteur, importerOpml } from './actualites-volume.mjs';
 import { creerCoffre } from '../server/prive/coffre.js';
+import { creerSuiviQuotas } from '../server/prive/quota-module.js';
 import { TAILLE_XML } from '../modules/actualites/serveur/xml.js';
 
 function lireFichier(chemin) {
@@ -31,8 +32,10 @@ try {
   mkdirSync(dossier, { recursive: true, mode: 0o700 });
   const verrou = reserverVolume(dossier, true);
   try {
+    const quota = creerSuiviQuotas(dossier, { env: process.env }).pour('actualites');
+    await quota.actualiser();
     const coffre = creerCoffre({ dossier, lectureStricte: true });
-    const moteur = creerMoteur({ dossier, coffre });
+    const moteur = creerMoteur({ dossier, coffre, quota });
     if (action === 'import') {
       const sources = importerOpml(lireFichier(fichier));
       moteur.abonner(sources);
@@ -44,6 +47,7 @@ try {
     }
   } finally { verrou.close(); }
 } catch (e) {
-  console.error(e.message?.startsWith('Usage :') ? e.message : 'Opération OPML impossible. Vérifiez le fichier et le dossier de données.');
+  console.error(e.code === 'QUOTA_MODULE' || e.message?.startsWith('Usage :')
+    ? e.message : 'Opération OPML impossible. Vérifiez le fichier et le dossier de données.');
   process.exitCode = 1;
 }

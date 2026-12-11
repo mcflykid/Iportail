@@ -15,6 +15,8 @@ test('la route de supervision restitue les mesures du NAS et lâ€™heure du relevÃ
   const debut = Date.UTC(2026, 0, 1, 10);
   let horloge = debut + PAS;
   const stockage = ouvrirStockage(join(dossierDonnees, 'supervision.sqlite'));
+  const ancien = debut - 5 * 24 * 3_600_000;
+  stockage.ajouter(ancien, { nas_cpu: 12, nas_ram: 24 });
   stockage.ajouter(debut, { t_synology: 36, cpu: 85, reception: 17000 });
   stockage.fermer();
 
@@ -46,7 +48,17 @@ test('la route de supervision restitue les mesures du NAS et lâ€™heure du relevÃ
       return { statut, entetes, donnees };
     }
     assert.equal((await lire('fenetre=24h', null)).statut, 401);
-    assert.equal((await lire('fenetre=7j')).statut, 400);
+    assert.equal((await lire('fenetre=7j', null)).statut, 401);
+    assert.equal((await lire('fenetre=30j')).statut, 400);
+    assert.equal((await lire('fenetre=7j&fenetre=24h')).statut, 400);
+    assert.equal((await lire('fenetre=7j&supplÃ©ment=1')).statut, 400);
+    const semaine = await lire('fenetre=7j');
+    assert.equal(semaine.statut, 200);
+    assert.equal(semaine.entetes['Cache-Control'], 'no-store');
+    assert.equal(semaine.donnees.pasMs, 3_600_000);
+    assert.equal(semaine.donnees.points.length, 168);
+    assert.deepEqual(semaine.donnees.points.find((p) => p.date === ancien), { date: ancien, valeurs: [12, 24, null, null, null] });
+    assert.deepEqual(semaine.donnees.points.at(-1), { date: debut, valeurs: [0, 27, 4200, 0, 37] });
     assert.equal((await lire('fenetre=24h&fenetre=24h')).statut, 400);
     const { statut, entetes, donnees: { series, points } } = await lire();
     assert.equal(statut, 200);

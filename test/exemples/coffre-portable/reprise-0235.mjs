@@ -203,6 +203,7 @@ test('reprise des deux coffres v1 et du volume complet produits par 0.2.35', asy
     assert.ok(lireCompteEncode(coffre.lire(CLE_COMPTE_ADMIN)).hash === compte.hash);
     const lecture = creerStockage({ dossierDonnees: volume, fichierDefaut: defaut, coffre }).lire();
     const attendu = structuredClone(original);
+    attendu.reglages.grilleAccueil = '14x7';
     attendu.reglages.alertesPortail.sources['impressions-3d'] = {
       autoriser: true, banniere: true, pastille: true, discord: null, alias: null, regroupement: 'auto', gravite: 'info',
     };

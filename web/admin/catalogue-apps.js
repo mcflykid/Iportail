@@ -23,6 +23,10 @@ const PROGRESSION = {
 };
 export function libelleEtat(e) {
   if (e.operation) return PROGRESSION[e.operation] ?? 'Opération en cours…';
+  if (e.ecrituresSuspendues === 'plafond') return 'Plafond atteint · écritures suspendues';
+  if (e.ecrituresSuspendues === 'indisponible') return 'Stockage indisponible · écritures suspendues';
+  if (e.problemeStockage === 'plafond') return 'Plafond de stockage atteint';
+  if (e.problemeStockage === 'indisponible') return 'Stockage indisponible';
   if (e.statut === 'active') return e.redemarrageRequis ? 'En attente de redémarrage' : 'Installée · active';
   if (e.statut === 'desactivee') return 'Installée · désactivée';
   if (e.statut === 'indisponible') return 'Indisponible';
@@ -50,6 +54,9 @@ export function creerCatalogue({ ligne, groupe, rafraichir, ouvrirPlacement, fer
   }
 
   const trouver = (id) => apps.find((a) => a.id === id);
+  function invalider() {
+    if (etat !== 'chargement' && !enCours) etat = 'attente';
+  }
   const modulesActifs = () => apps.filter((a) => a.statut === 'active' && !a.redemarrageRequis).map((a) => a.id);
 
   function icone(e, classe = 'ios-pict photo') {
@@ -256,6 +263,6 @@ export function creerCatalogue({ ligne, groupe, rafraichir, ouvrirPlacement, fer
     return blocs.filter(Boolean);
   }
 
-  return { charger, fiche, ligneApp, basculer, trouver, nouvelles, actionPrincipale, choisirVue, icone,
+  return { charger, invalider, fiche, ligneApp, basculer, trouver, nouvelles, actionPrincipale, choisirVue, icone,
     etat: () => etat, apps: () => apps, categorie: () => categorie, enCours: () => enCours !== null, message: () => message };
 }

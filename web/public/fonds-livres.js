@@ -2,15 +2,15 @@
 // Les images sont des créations originales (voir outils/fonds/generer-fonds.mjs), servies depuis /assets/.
 export const FOND_ARDOISE = '/assets/fond/ardoise.webp';
 
-// ton : « clair » ou « sombre » (aide à choisir un fond pour les widgets) ; x, y : centre d'intérêt du recadrage (en %).
+// ton : « clair » ou « sombre » (aide au choix) ; x, y : centre du recadrage (en %) ; couleurRepli : teinte du bas de l’image.
 export const FONDS_LIVRES = [
-  { id: 'aube', nom: 'Aube', chemin: '/assets/fond/aube.webp', ton: 'clair', x: 35, y: 40 },
-  { id: 'brume', nom: 'Brume', chemin: '/assets/fond/brume.webp', ton: 'clair', x: 50, y: 50 },
-  { id: 'dunes', nom: 'Dunes', chemin: '/assets/fond/dunes.webp', ton: 'clair', x: 62, y: 55 },
-  { id: 'lagon', nom: 'Lagon', chemin: '/assets/fond/lagon.webp', ton: 'clair', x: 40, y: 50 },
-  { id: 'foret', nom: 'Forêt', chemin: '/assets/fond/foret.webp', ton: 'clair', x: 55, y: 60 },
-  { id: 'montagnes', nom: 'Montagnes', chemin: '/assets/fond/montagnes.webp', ton: 'sombre', x: 55, y: 50 },
-  { id: 'nebuleuse', nom: 'Nébuleuse', chemin: '/assets/fond/nebuleuse.webp', ton: 'sombre', x: 50, y: 50 },
+  { id: 'aube', nom: 'Aube', chemin: '/assets/fond/aube.webp', ton: 'clair', x: 35, y: 40, couleurRepli: '#86aef0' },
+  { id: 'brume', nom: 'Brume', chemin: '/assets/fond/brume.webp', ton: 'clair', x: 50, y: 50, couleurRepli: '#cdd8e2' },
+  { id: 'dunes', nom: 'Dunes', chemin: '/assets/fond/dunes.webp', ton: 'clair', x: 62, y: 55, couleurRepli: '#6f3a26' },
+  { id: 'lagon', nom: 'Lagon', chemin: '/assets/fond/lagon.webp', ton: 'clair', x: 40, y: 50, couleurRepli: '#0b5f7e' },
+  { id: 'foret', nom: 'Forêt', chemin: '/assets/fond/foret.webp', ton: 'clair', x: 55, y: 60, couleurRepli: '#12302a' },
+  { id: 'montagnes', nom: 'Montagnes', chemin: '/assets/fond/montagnes.webp', ton: 'sombre', x: 55, y: 50, couleurRepli: '#171a43' },
+  { id: 'nebuleuse', nom: 'Nébuleuse', chemin: '/assets/fond/nebuleuse.webp', ton: 'sombre', x: 50, y: 50, couleurRepli: '#150d2c' },
   { id: 'ardoise', nom: 'Ardoise', chemin: FOND_ARDOISE, ton: 'sombre', x: 50, y: 50 },
 ].map((fond) => ({ ...fond, repli: fond.repli ?? fond.chemin, miniature: `/assets/fond/miniatures/${fond.id}.webp` }));
 

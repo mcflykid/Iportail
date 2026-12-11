@@ -54,6 +54,8 @@ try {
         const ouvrir = async () => {
           await page.goto(origine);
           await page.evaluate(async () => {
+            const { setCsrf } = await import('/app/connexion.js');
+            setCsrf('jeton-fictif');
             const { ouvrirActualites } = await import('/app/modules/actualites/actualites.js');
             ouvrirActualites({ autorise: () => true });
           });
@@ -63,6 +65,32 @@ try {
         };
 
         let app = await ouvrir();
+        // Sélection : clavier sur tous les formats, appui long tactile sur téléphone et tablette.
+        const selectionner = app.getByRole('button', { name: 'Sélectionner' });
+        await selectionner.focus();
+        await page.keyboard.press('Enter');
+        const cases = app.locator('[data-selection-article]');
+        await expect(cases).toHaveCount(3);
+        await expect(cases.first()).toBeFocused();
+        await page.keyboard.press('Space');
+        await expect(cases.first()).toBeChecked();
+        await expect(app.getByRole('status').filter({ hasText: '1 article sélectionné' })).toBeVisible();
+        await expect(app.getByRole('button', { name: 'Marquer comme lu', exact: true })).toBeEnabled();
+        await page.keyboard.press('Escape');
+        await expect(selectionner).toBeFocused();
+        await expect(cases).toHaveCount(0);
+        if (format !== 'bureau') {
+          const article = app.locator('[data-article="article-0"]');
+          const position = await article.boundingBox();
+          const point = { pointerId: 7, pointerType: 'touch', isPrimary: true,
+            clientX: position.x + position.width / 2, clientY: position.y + position.height / 2 };
+          await article.dispatchEvent('pointerdown', point);
+          await page.waitForTimeout(550);
+          await article.dispatchEvent('pointerup', point);
+          await expect(app.locator('[data-selection-article]').first()).toBeChecked();
+          await expect(app.getByRole('status').filter({ hasText: '1 article sélectionné' })).toBeVisible();
+          await app.getByRole('button', { name: 'Terminé' }).click();
+        }
         // Cartes par défaut : des images sont demandées.
         await expect(app.getByRole('radio', { name: 'Cartes' })).toBeChecked();
         await expect.poll(() => images.length).toBeGreaterThan(0);

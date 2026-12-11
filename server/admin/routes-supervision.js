@@ -278,8 +278,9 @@ export function creerRoutesSupervision(app) {
       if (mesure === 'nas' && !sessionReelle) return repondreErreur(res, 401);
       const fenetre = parametres.get('fenetre') ?? '24h';
       if (historiqueDedie && [...parametres.keys()].some((cle) => cle !== 'fenetre')) return repondreErreur(res, 400);
-      // Courbes au pas de collecte, avec la date individuelle du relevé DSM pour le NAS.
-      if (['conteneurs-cpu', 'nas'].includes(mesure) && fenetre !== '24h') return repondreErreur(res, 400);
+      // Le NAS propose aussi les moyennes horaires déjà employées pour les autres courbes sur 7 jours.
+      if (mesure === 'conteneurs-cpu' && fenetre !== '24h'
+        || mesure === 'nas' && !['24h', '7j'].includes(fenetre)) return repondreErreur(res, 400);
       if (mesure !== 'notifications' && (!FENETRES_SUPERVISION.includes(fenetre) || parametres.getAll('fenetre').length > 1)) {
         return repondreErreur(res, 400);
       }

@@ -10,7 +10,7 @@ import { PRE, APERCUS, FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, SOURCES_IMPRIMANT
   LIMITE_ENVOI, LECTURES, cache, ACTIONS_COMPTE } from './contrat-routes.mjs';
 
 export function creerRouteur({ operations, actions, montages, versionPortail, commandesActives,
-  servirCompte, dateCertificats, connecter, demanderInstallation, qualifierEtat, appeler, relayerFichier,
+  servirCompte, dateCertificats, connecter, verifierPlace, demanderInstallation, qualifierEtat, appeler, relayerFichier,
   nomEnvoi, relayerEnvoi, transfertIndisponible }) {
   return async function servirRequete(req, res, url, contexte) {
     res.setHeader('Cache-Control', cache['Cache-Control']);
@@ -120,6 +120,10 @@ export function creerRouteur({ operations, actions, montages, versionPortail, co
     } else if (url.search) return repondreErreur(res, 400);
     if (operations.operationCompte) return repondreErreur(res, 409);
     if (ACTIONS_COMPTE.has(action)) return servirCompte(req, res, action);
+    if (req.method === 'POST' && action !== DEPOSER_ORIGINAL && action !== ENVOYER) {
+      try { await verifierPlace?.(); }
+      catch { return repondreErreur(res, 503); }
+    }
     if (action === VISIONNEUSE_AGORA || action === SDK_AGORA) return servirCameraAgora(res, action);
     if (ACTIONS_CAMERA.has(action)) return actions.servirActionCamera(req, res, action, contexte?.sessionId);
     if (action === DIAGNOSTIC || action === CAPTURE_DIAGNOSTIC) return actions.servirDiagnostic(req, res, action);
@@ -216,7 +220,10 @@ export function creerRouteur({ operations, actions, montages, versionPortail, co
         operations.operationArchive = true;
       } else operations.envoiCloud = true;
       operations.ecritures++;
-      try { return await relayerEnvoi(await connecter(), req, res, nom, taille, chemin); }
+      try {
+        await verifierPlace?.();
+        return await relayerEnvoi(await connecter(), req, res, nom, taille, chemin);
+      }
       catch { if (!res.destroyed) return repondreErreur(res, 503); }
       finally {
         if (original) operations.operationArchive = false;

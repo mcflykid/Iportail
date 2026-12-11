@@ -83,7 +83,7 @@ const exceptions = {
   'modules/musique/portail/commun.js': ['GET /admin/api/prive/musique/{segment}', 'préfixe /api/musique/'],
   // Options HTTP, chemins et identifiants transmis à des fonctions de lecture ou d’action.
   'modules/notifications/portail/notifications.js': ['api(ROUTE + chemin)'],
-  'modules/serveur/portail/serveur.js': ["api(chemin + '?fenetre=24h')"],
+  'modules/serveur/portail/serveur.js': ["api(chemin + '?fenetre=' + fenetre)"],
   'web/public/app-console.js': ['GET /admin/api/prive/{segment}/jeu/{segment}'],
   'web/public/connexion.js': ["lireReponsePortail('/admin/api/' + chemin)"],
   'web/public/fiche-service.js': ['api(chemin)', 'préfixe /admin/api/prive/services-supervises/'],

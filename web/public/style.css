@@ -338,7 +338,7 @@ body[data-icones="sombre"] :where(#pages) .stats-axe { fill: #aaa; }
 .carte.cliquable { cursor: pointer; }
 
 /* Fond dédié aux pages privées : fixe (non modifiable), il apparaît en fondu quand la page affichée est privée. */
-#fond-prive { position: absolute; inset: 0; background: #0b1220 center / cover no-repeat; opacity: 0; transition: opacity .5s; z-index: 0; pointer-events: none; }
+#fond-prive { position: absolute; inset: 0; background: var(--fond-ecran-prive) center / cover no-repeat; opacity: 0; transition: opacity .5s; z-index: 0; pointer-events: none; }
 #fond-prive.fond-jour-demande { background-image: url('/assets/fond/prive.jpg?v=6518a582'); }
 body.page-privee #fond-prive { opacity: 1; }
 body.reduire-animations #fond-prive { transition: none; }
@@ -1395,12 +1395,12 @@ body.sombre :is(#fond, #fond-prive)::after { opacity: 1; }
   :is(#fond, #fond-prive), :is(#fond, #fond-prive)::after { transition: none; }
 }
 
-/* Le filtre porte sur le fond, indépendamment du défilement et de la réserve du dock. */
+#ecran:has(.bibliotheque-active) { --debord-fond-bibliotheque: 48px; }
 #ecran:has(.bibliotheque-active) #fond {
-  inset: calc(-48px + var(--bord-fond, 0px));
+  inset: calc(var(--bord-fond, 0px) - var(--debord-fond-bibliotheque));
   filter: brightness(var(--lum-fond, 1)) blur(calc(var(--flou-fond, 0px) + 30px));
 }
-#ecran:has(.bibliotheque-active) #fond-prive { inset: -48px; filter: blur(30px); }
+#ecran:has(.bibliotheque-active) #fond-prive { inset: calc(-1 * var(--debord-fond-bibliotheque)); filter: blur(30px); }
 
 #pages > .bibliotheque { padding: clamp(68px, 17dvh, 210px) 16px 40px; }
 .bibliotheque-contenu {

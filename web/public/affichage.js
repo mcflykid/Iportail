@@ -16,6 +16,7 @@ import { appsRecentes, appsVisibles, bibliotheque, compterOuverture, noterAppRec
 import { ICONES_SYSTEME, imageIconeSysteme, imageIconeApp } from './icones-apps.js';
 import { fabriquerWidget, fabriquerPile, definirApps } from './widgets.js';
 import { fuseauReglages, localeReglages } from './region.js';
+import { fondLivre } from './fonds-livres.js';
 
 export const $ = (id) => document.getElementById(id);
 function ajusterGrille(edition) {
@@ -164,6 +165,8 @@ let demandeFond;
 export function appliquerFond(r, disposition) {
   const fond = $('fond');
   const choix = r.fond;
+  const styleRacine = document.documentElement.style;
+  styleRacine.setProperty('--couleur-fond-ecran', choix?.couleurFin ?? choix?.couleur ?? fondLivre(choix?.chemin || choix?.repli)?.couleurRepli ?? '');
   demandeFond = null;
   fond.style.removeProperty('--image-nuit');
   fond.style.backgroundPosition = `${choix?.x ?? 50}% ${choix?.y ?? 50}%`;
@@ -173,6 +176,7 @@ export function appliquerFond(r, disposition) {
     let chemin = choix.chemin || choix.repli;
     img.onload = () => {
       if (demandeFond !== img) return;
+      styleRacine.setProperty('--couleur-fond-ecran', fondLivre(chemin)?.couleurRepli ?? '');
       fond.style.backgroundImage = peintureFond({ mode: 'image', chemin: img.src });
       fond.classList.add('pret');
       const variante = varianteNuit(chemin);
