@@ -1,5 +1,5 @@
-// Briques communes des apps qui suivent une machine (Serveur, Synology) : onglets flottants, cartes, courbes de la
-// dernière heure, disques et fiche. Chaque app alimente ses propres séries.
+// Briques communes des apps qui suivent une machine : onglets flottants, cartes, courbes, disques et fiche.
+// Chaque app alimente ses propres séries.
 import { el } from './dom.js';
 import { barreCapacite, miniCourbe } from './visualisation.js';
 export { creerHistorique, creerHistoriqueMachine } from './historique-courbes.js';
@@ -59,15 +59,17 @@ export function bandeau({ ton, titre, texte, causes = [] }, aller) {
 const QUAND = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
 
 // Tuile « grand chiffre et courbe » ; un bouton quand elle mène à une rubrique.
-export function tuileCourbe({ nom, valeur, aide, points, max, action, classe = '' }) {
+export function tuileCourbe({ nom, valeur, aide, points, max, pas, action, classe = '', messageVide = 'Courbe disponible dans quelques minutes' }) {
   let courbe;
   if (points.length > 1) {
-    courbe = miniCourbe(points.map((p) => p.valeur), { libelle: nom, min: 0, max, formater: (v) => String(Math.round(v)) });
+    courbe = miniCourbe(points.map((p) => p.valeur), {
+      libelle: nom, min: 0, max, formater: (v) => String(Math.round(v)), pas, dates: pas ? points.map((p) => p.date) : undefined,
+    });
     courbe.setAttribute('preserveAspectRatio', 'none');
     courbe.setAttribute('aria-hidden', 'true');
   }
   const contenu = [el('span', { classe: 'vm-nom', texte: nom }), el('strong', { texte: valeur ?? 'Non disponible' }), courbe,
-    el('small', { texte: [aide, courbe ? 'depuis ' + QUAND.format(points[0].date) : 'Courbe disponible dans quelques minutes'].filter(Boolean).join(' · ') })];
+    el('small', { texte: [aide, courbe ? 'depuis ' + QUAND.format(points[0].date) : messageVide].filter(Boolean).join(' · ') })];
   return action
     ? el('button', { type: 'button', classe: 'vm-carte vm-tuile verre-reflet ' + classe, 'data-cle': 'tuile-' + nom, onclick: action }, ...contenu)
     : el('div', { classe: 'vm-carte vm-tuile verre-reflet ' + classe }, ...contenu);

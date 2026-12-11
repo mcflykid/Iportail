@@ -1,7 +1,66 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { creerRoutesSupervision } from '../server/admin/routes-supervision.js';
+import { creerCycleSupervision } from '../server/notifications.js';
+import { ouvrirStockage, PAS } from '../server/supervision/stockage.js';
 import { mesuresSynology } from '../server/supervision/synology.js';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+
+test('la route de supervision restitue les mesures du NAS et l’heure du relevé DSM', async (t) => {
+  const dossierDonnees = await mkdtemp(join(tmpdir(), 'supervision-nas-'));
+  t.after(() => rm(dossierDonnees, { recursive: true, force: true }));
+  const debut = Date.UTC(2026, 0, 1, 10);
+  let horloge = debut + PAS;
+  const stockage = ouvrirStockage(join(dossierDonnees, 'supervision.sqlite'));
+  stockage.ajouter(debut, { t_synology: 36, cpu: 85, reception: 17000 });
+  stockage.fermer();
+
+  let demo = false;
+  const supervision = creerCycleSupervision({
+    env: { SUPERVISION_ACTIVE: '1' }, dossierDonnees, destinations: {}, horloge: () => horloge,
+    mesurer: async () => ({ cpu: 88, memoire: 96, reception: 22000, emission: 24000 }),
+    privees: { lireCarteSynology: async () => ({
+      demo, dateReleve: horloge - 1000,
+      mesures: [{ libelle: 'Processeur', valeur: 0 }, { libelle: 'RAM', valeur: 27 }],
+      sections: [
+        { titre: 'Système', mesures: [{ libelle: 'Temp. CPU', valeur: 38 }] },
+        { titre: 'Réseau eth0', mesures: [{ libelle: 'Réception', valeur: 2200 }] },
+        { titre: 'Réseau bond0', mesures: [{ libelle: 'Réception', valeur: 4200 }, { libelle: 'Émission', valeur: 0 }] },
+      ],
+    }) },
+  });
+  supervision.demarrer();
+  try {
+    await supervision.relever();
+    const { apresBarriere } = creerRoutesSupervision({ supervision, env: {}, texteAppareil: () => null });
+    async function lire(requete = 'fenetre=24h', sessionReelle = { csrf: 'session-fictive' }) {
+      let statut, entetes, donnees;
+      await apresBarriere({ req: { method: 'GET' }, chemin: '/admin/api/prive/supervision/nas', sessionReelle,
+        parametres: new URLSearchParams(requete), res: {
+          writeHead(code, extras) { statut = code; entetes = extras; },
+          end(corps) { donnees = JSON.parse(corps); },
+        } });
+      return { statut, entetes, donnees };
+    }
+    assert.equal((await lire('fenetre=24h', null)).statut, 401);
+    assert.equal((await lire('fenetre=7j')).statut, 400);
+    assert.equal((await lire('fenetre=24h&fenetre=24h')).statut, 400);
+    const { statut, entetes, donnees: { series, points } } = await lire();
+    assert.equal(statut, 200);
+    assert.equal(entetes['Cache-Control'], 'no-store');
+    assert.deepEqual(series.map((s) => s.unite), ['%', '%', 'o/s', 'o/s', '°C']);
+    assert.deepEqual(points.at(-2), { date: debut, valeurs: [null, null, null, null, 36] });
+    assert.deepEqual(points.at(-1), { date: horloge, dateReleve: horloge - 1000, valeurs: [0, 27, 4200, 0, 38] });
+
+    horloge += PAS;
+    demo = true;
+    await supervision.relever();
+    assert.deepEqual((await lire()).donnees.points.at(-1), { date: horloge, valeurs: [null, null, null, null, null] });
+  } finally { await supervision.arreter(); }
+});
 
 test('DSM : température, nombre de disques, RAID, remplissage et nettoyage projetés sans identifiants', () => {
   const mesures = mesuresSynology({

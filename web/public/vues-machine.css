@@ -48,8 +48,8 @@ button.vm-carte, button.vm-volume { cursor: pointer; }
 .vm-note { margin: 0; }
 .vm-tuile .viz-courbe { inline-size: 100%; block-size: 44px; }
 .vm-grande .viz-courbe { block-size: clamp(48px, 10dvh, 110px); }
-/* Étirés à la largeur, les repères ronds deviendraient des ovales. */
-.vm-tuile .viz-point { display: none; }
+/* Conserver les relevés isolés, même si les repères sont étirés avec la courbe. */
+.vm-tuile .viz-point:not([data-isole]) { display: none; }
 .vm-vide { margin: 0; padding: 12px 14px; border: 1px dashed var(--vm-filet); border-radius: var(--rayon-groupe); color: var(--vm-secondaire); }
 
 .vm-etat { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--rayon-groupe); background: var(--vm-surface); }

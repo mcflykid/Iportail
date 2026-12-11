@@ -31,6 +31,8 @@ const BORNES = {
   dockerActifs: [0, 200], dockerEnDefaut: [0, 200], systemdEchecs: [0, 1000], misesAJour: [0, 100000],
   fbx_descendant: [0, Number.MAX_SAFE_INTEGER], fbx_montant: [0, Number.MAX_SAFE_INTEGER],
   t_nexus: [-40, 150], t_synology: [-40, 150], t_freebox: [-40, 150],
+  nas_cpu: [0, 100], nas_ram: [0, 100], nas_reception: [0, Number.MAX_SAFE_INTEGER], nas_emission: [0, Number.MAX_SAFE_INTEGER],
+  nas_date: [0, Number.MAX_SAFE_INTEGER],
   nas_count: [0, MAX_BAIES_SYNOLOGY], nas_indisponible: [0, 1], nas_raid: [0, 1], nas_scrub: [0, 1], nas_maj: [0, 1], nas_volume: [0, 100], nas_smb: [0, 1],
   volume_systeme: [0, 100], volume_data: [0, 100], volume_home: [0, 100],
 };

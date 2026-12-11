@@ -27,14 +27,18 @@ export function niveauRatio(ratio, seuils = {}) {
 }
 
 // Tracés d’une série : une valeur manquante (null) coupe la courbe plutôt que de relier deux points éloignés.
-function traces(valeurs, largeur, hauteur, min, max) {
-  const n = valeurs.length, x = (i) => (n > 1 ? (i * largeur) / (n - 1) : largeur / 2);
+function traces(valeurs, largeur, hauteur, min, max, dates, pas) {
+  const n = valeurs.length, duree = dates ? dates.at(-1) - dates[0] : 0;
+  const x = duree > 0
+    ? (i) => ((dates[i] - dates[0]) * largeur) / duree
+    : (i) => (n > 1 ? (i * largeur) / (n - 1) : largeur / 2);
   const y = (v) => hauteur - 2 - ((v - min) / (max - min || 1)) * (hauteur - 4);
   const morceaux = [];
   let courant = [];
   valeurs.forEach((v, i) => {
+    const manque = dates && pas && i > 0 && Math.floor(dates[i] / pas) - Math.floor(dates[i - 1] / pas) > 1;
+    if (courant.length && (manque || !nombre(v))) { morceaux.push(courant); courant = []; }
     if (nombre(v)) courant.push(`${x(i).toFixed(1)} ${y(v).toFixed(1)}`);
-    else if (courant.length) { morceaux.push(courant); courant = []; }
   });
   if (courant.length) morceaux.push(courant);
   const dernier = valeurs.findLastIndex(nombre);
@@ -42,7 +46,7 @@ function traces(valeurs, largeur, hauteur, min, max) {
 }
 
 // Idée 1 : mini-courbe (24 h) dans la teinte d’accent, repère sur la valeur actuelle. Nom : valeur actuelle, minimum, maximum.
-export function miniCourbe(valeurs, { libelle = '', unite = '', hauteur = 40, largeur = 300, min, max, formater } = {}) {
+export function miniCourbe(valeurs, { libelle = '', unite = '', hauteur = 40, largeur = 300, min, max, formater, dates, pas } = {}) {
   // formater(valeur, unite) : le format des widgets (octets par seconde, etc.) ; sinon un nombre français et l’unité.
   const texte = (v) => (formater && nombre(v) ? formater(v, unite) : valeurTexte(v, unite));
   const points = liste(valeurs).slice(-2000).map((v) => (nombre(v) ? v : null));
@@ -58,20 +62,21 @@ export function miniCourbe(valeurs, { libelle = '', unite = '', hauteur = 40, la
   if (!connues.length) return figure;
   // Échelle verticale exposée : deux courbes comparées doivent partager le même minimum et le même maximum.
   figure.dataset.min = String(bas); figure.dataset.max = String(haut);
-  const { morceaux, point } = traces(points, largeur, hauteur, bas, haut);
+  const { morceaux, point } = traces(points, largeur, hauteur, bas, haut, dates?.slice(-points.length), pas);
   for (const m of morceaux) {
     if (m.length === 1) {
       // Un relevé isolé ne forme aucun trait. Le dernier a déjà son propre repère.
       if (m !== morceaux.at(-1)) {
         const [cx, cy] = m[0].split(' ');
-        figure.append(svg('circle', { class: 'viz-point', cx, cy, r: 2.5 }));
+        figure.append(svg('circle', { class: 'viz-point', 'data-isole': Boolean(pas), cx, cy, r: 2.5 }));
       }
       continue;
     }
     figure.append(svg('path', { class: 'viz-aire', d: `M${m[0].split(' ')[0]} ${hauteur} L${m.join(' L')} L${m.at(-1).split(' ')[0]} ${hauteur} Z` }));
     figure.append(svg('path', { class: 'viz-trait', d: 'M' + m.join(' L') }));
   }
-  if (point) figure.append(svg('circle', { class: 'viz-point', cx: point[0], cy: point[1], r: 3.5 }));
+  if (point) figure.append(svg('circle', { class: 'viz-point', 'data-isole': Boolean(pas) && morceaux.at(-1).length === 1,
+    cx: point[0], cy: point[1], r: 3.5 }));
   return figure;
 }
 

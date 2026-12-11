@@ -70,6 +70,8 @@ const MESURES = {
   temperatures: [['temperature', 'Processeur', '°C']],
   freebox: [['fbx_descendant', 'Descendant', 'kB/s'], ['fbx_montant', 'Montant', 'kB/s']],
   equipements: [['t_nexus', 'Serveur', '°C'], ['t_synology', 'Synology', '°C'], ['t_freebox', 'Freebox', '°C']],
+  nas: [['nas_cpu', 'Processeur', '%'], ['nas_ram', 'Mémoire', '%'], ['nas_reception', 'Réception', 'o/s'],
+    ['nas_emission', 'Émission', 'o/s'], ['t_synology', 'Température', '°C']],
 };
 const MINUTE = 60_000;
 const FENETRES = {
@@ -159,6 +161,7 @@ export function cpuConteneursDepuis(reponse) {
 export function lireCourbe(db, mesure, fenetre, date, disques = []) {
   const detailles = mesure === 'disques' && disques.length > 0;
   const capteurs = mesure === 'capteurs';
+  const dateDsm = mesure === 'nas' && fenetre === '24h';
   const champs = capteurs ? db.prepare(`
     SELECT capteur.key AS id, json_extract(capteur.value, '$[0]') AS nom, MAX(date) AS dernier
     FROM mesures, json_each(mesures.valeurs, '$.hwmon') AS capteur
@@ -187,9 +190,11 @@ export function lireCourbe(db, mesure, fenetre, date, disques = []) {
       `AVG(CASE WHEN ${v} IS NOT NULL THEN m${i * 2 + 1} END) AS e${i}`);
     return colonnes;
   });
+  // Le relevé DSM peut être partagé avec la lecture en direct : conserver sa date pour le dédupliquer.
   const lignes = champs.length ? db.prepare(`
     SELECT CAST(date / ? AS INTEGER) * ? AS debut, ${agreger.join(', ')}
-    FROM (SELECT date, ${extraire} FROM mesures WHERE date BETWEEN ? AND ?) GROUP BY debut
+    ${dateDsm ? ", MAX(json_extract(valeurs, '$.nas_date')) AS dateReleve" : ''}
+    FROM (SELECT date, ${extraire}${dateDsm ? ', valeurs' : ''} FROM mesures WHERE date BETWEEN ? AND ?) GROUP BY debut
   `).all(pasMs, pasMs, ...chemins, debut, maintenant) : [];
   const parDate = new Map(lignes.map((ligne) => [ligne.debut, ligne]));
   let partiels = 0;
@@ -199,6 +204,7 @@ export function lireCourbe(db, mesure, fenetre, date, disques = []) {
     const attendus = (Math.min(date + pasMs - PAS, maintenant) - date) / PAS + 1;
     if (ligne && champs.some((_, i) => ligne['n' + i] > 0 && ligne['n' + i] < attendus)) partiels++;
     const point = { date, valeurs: champs.map((_, i) => ligne?.['v' + i] ?? null) };
+    if (Number.isSafeInteger(ligne?.dateReleve)) point.dateReleve = ligne.dateReleve;
     if (detailles) point.details = point.valeurs.map((v, i) =>
       v === null ? null : { lecture: ligne['l' + i], ecriture: ligne['e' + i] });
     return point;
@@ -244,11 +250,30 @@ export async function collecterMesuresAppareils(privees, mesures, indisponibilit
   return {
     fbx_descendant: connexion?.rate_down ?? null, fbx_montant: connexion?.rate_up ?? null,
     t_nexus: mesures.temperature ?? null,
-    // DSM fournit la température du châssis sous « Temp. NAS » depuis la refonte de la carte.
-    t_synology: synology?.demo === true ? null : synology?.mesures?.find((m) =>
-      m.libelle === 'Temp. NAS' || m.libelle === 'Température interne')?.valeur ?? null,
+    t_synology: null,
+    ...mesuresActiviteNas(synology),
     t_freebox: temperatureFreebox(systeme),
   };
+}
+
+function mesuresActiviteNas(carte) {
+  if (!carte || carte.demo === true) return {};
+  const lire = (mesures, nom) => mesures?.find((m) => m.libelle === nom)?.valeur;
+  const interfaces = (carte.sections ?? []).filter((s) => /réseau|reseau|interface|connexion/i.test(s.titre));
+  // Les interfaces agrégées donnent déjà le débit de leurs ports.
+  const bonds = interfaces.filter((s) => /bond/i.test(s.titre));
+  const debit = (nom) => {
+    const valeurs = (bonds.length ? bonds : interfaces).map((s) => lire(s.mesures, nom)).filter(Number.isFinite);
+    return valeurs.length ? valeurs.reduce((total, valeur) => total + valeur, 0) : null;
+  };
+  const valeurs = {
+    nas_cpu: lire(carte.mesures, 'Processeur'), nas_ram: lire(carte.mesures, 'RAM'),
+    nas_reception: debit('Réception'), nas_emission: debit('Émission'),
+    t_synology: lire(carte.mesures, 'Temp. NAS') ?? lire(carte.mesures, 'Température interne')
+      ?? lire(carte.sections?.find((s) => s.titre === 'Système')?.mesures, 'Temp. CPU'),
+  };
+  if (Number.isSafeInteger(carte.dateReleve)) valeurs.nas_date = carte.dateReleve;
+  return Object.fromEntries(Object.entries(valeurs).filter(([, valeur]) => Number.isFinite(valeur)));
 }
 
 export function creerCycleSupervision({

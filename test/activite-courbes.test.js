@@ -202,6 +202,144 @@ test('Serveur insère le point de supervision collecté pendant la fermeture', a
   ]);
 });
 
+test('Synology trace l’historique de supervision dès l’ouverture puis le complète en direct', async (t) => {
+  const debut = Date.UTC(2026, 0, 1, 10);
+  let horloge = debut;
+  t.mock.method(Date, 'now', () => horloge);
+  const historique = {
+    points: [
+      { date: debut - 7_200_000, valeurs: [8, 24, 0, 1000, 32] },
+      { date: debut - 300_000, valeurs: [12, 27, 2000, 0, 35] },
+      { date: debut - 600_000, valeurs: [null, null, null, null, null] },
+      { date: debut, dateReleve: debut, valeurs: [95, 98, 9000, 9000, 55] },
+    ],
+  };
+  const relever = (base, temperature) => {
+    const releve = mesures(base, horloge);
+    releve.mesures.push({ libelle: 'Temp. NAS', valeur: temperature });
+    return releve;
+  };
+  const servir = installerSource(t, machines[0][2], relever(20, 38), (chemin) => {
+    assert.equal(chemin, '/admin/api/prive/supervision/nas?fenetre=24h');
+    return historique;
+  });
+  const dialogue = await ouvrirSynology(options);
+  await setImmediate();
+  assert.equal(traits(dialogue).length, 4, 'courbes et température visibles dès le premier Aperçu');
+  versActivite(dialogue);
+  assert.equal(traits(dialogue).length, 4, 'courbes visibles dès le premier onglet Activité');
+  for (const trait of traits(dialogue)) {
+    assert.equal(trait.attributs.d.split(' L').length, 2);
+    assert.ok(trait.parent.children.some((n) => n.balise === 'circle' && n.attributs['data-isole'] === 'true' && Number(n.attributs.cx) === 0));
+  }
+  assert.deepEqual(creerHistorique('synology').lire('cpu'), [
+    { date: debut - 7_200_000, valeur: 8 }, { date: debut - 300_000, valeur: 12 }, { date: debut, valeur: 20 },
+  ]);
+
+  horloge += 60_000;
+  servir(relever(25, 40));
+  cliquer(dialogue, 'Actualiser Synology');
+  await setImmediate();
+  for (const trait of traits(dialogue)) assert.equal(trait.attributs.d.split(' L').length, 3);
+});
+
+test('Synology conserve deux créneaux archivés malgré des heures DSM dans le même créneau', async (t) => {
+  const date = Date.UTC(2026, 0, 1, 10), pas = 300_000;
+  t.mock.method(Date, 'now', () => date);
+  installerSource(t, machines[0][2], mesures(25, date - 1000), () => ({
+    points: [
+      { date: date - pas, dateReleve: date - pas + 1000, valeurs: [96] },
+      { date, dateReleve: date - 1000, valeurs: [20] },
+    ],
+  }));
+  await ouvrirSynology(options);
+  await setImmediate();
+  const points = creerHistorique('synology').lire('cpu');
+  assert.deepEqual(points.map((p) => [p.date, p.valeur]), [[date - pas, 96], [date, 25]],
+    'le pic reste visible et le direct remplace son doublon DSM');
+});
+
+test('Synology espace les points selon leur date et coupe le tracé aux créneaux manquants', async (t) => {
+  const debut = Date.UTC(2026, 0, 1, 0), minute = 60_000;
+  const reprise = debut + 11 * 60 * minute;
+  t.mock.method(Date, 'now', () => reprise + minute);
+  installerSource(t, machines[0][2], mesures(25, reprise + minute), () => ({
+    points: [
+      { date: debut, valeurs: [8] },
+      { date: debut + 5 * minute, valeurs: [12] },
+      { date: debut + 10 * minute, valeurs: [null] },
+      { date: reprise, valeurs: [20] },
+    ],
+  }));
+  const dialogue = await ouvrirSynology(options);
+  await setImmediate();
+  versActivite(dialogue);
+  const abscisses = traits(dialogue).map((n) => [...n.attributs.d.matchAll(/[ML]([\d.]+) /g)].map(([, x]) => Number(x)));
+  assert.deepEqual(abscisses, [[0, 2.3], [299.5, 300]]);
+});
+
+test('Synology relance l’historique en échec lors de l’actualisation de la fenêtre', async (t) => {
+  const date = Date.UTC(2026, 0, 1, 10);
+  t.mock.method(Date, 'now', () => date);
+  let disponible = false, tentatives = 0;
+  const archive = { date: date - 300_000, valeur: 8 };
+  installerSource(t, machines[0][2], mesures(20, date), () => {
+    tentatives++;
+    if (!disponible) throw new Error('Supervision temporairement indisponible');
+    return { points: [{ date: archive.date, valeurs: [archive.valeur] }] };
+  });
+  const dialogue = await ouvrirSynology(options);
+  await setImmediate();
+  assert.equal(tentatives, 1);
+  assert.ok(dialogue.lister().some((n) => n.textContent === 'Historique indisponible'));
+
+  disponible = true;
+  cliquer(dialogue, 'Actualiser Synology');
+  cliquer(dialogue, 'Actualiser Synology');
+  await setImmediate();
+  assert.equal(tentatives, 2, 'les actualisations simultanées partagent la nouvelle lecture');
+  assert.deepEqual(creerHistorique('synology').lire('cpu'), [archive, { date, valeur: 20 }]);
+  assert.ok(!dialogue.lister().some((n) => n.textContent === 'Historique indisponible'));
+
+  cliquer(dialogue, 'Actualiser Synology');
+  await setImmediate();
+  assert.equal(tentatives, 2, 'la lecture réussie reste en mémoire');
+});
+
+test('Synology conserve 23 h 55 d’archives malgré trois heures de relevés directs', async (t) => {
+  const debut = Date.UTC(2026, 0, 1, 10), minute = 60_000, pas = 5 * minute;
+  let horloge = debut;
+  t.mock.method(Date, 'now', () => horloge);
+  const servir = installerSource(t, machines[0][2], mesures(20, debut), () => {
+    const fin = Math.floor(horloge / pas) * pas;
+    return { points: Array.from({ length: 288 }, (_, i) => ({ date: fin - (287 - i) * pas, valeurs: [8] })) };
+  });
+  const premier = await ouvrirSynology(options);
+  await setImmediate();
+  for (let i = 1; i <= 180; i++) {
+    horloge += minute;
+    servir(mesures(40, horloge));
+    cliquer(premier, 'Actualiser Synology');
+    await setImmediate();
+  }
+  const historique = creerHistorique('synology');
+  const plusAncien = { date: horloge - 287 * pas, valeur: 8 };
+  const plusRecent = { date: horloge, valeur: 40 };
+  const pendant = historique.lire('cpu');
+  premier.close();
+
+  horloge++;
+  await ouvrirSynology(options);
+  await setImmediate();
+  const apres = historique.lire('cpu');
+  assert.deepEqual(apres[0], plusAncien);
+  assert.deepEqual(apres.at(-1), plusRecent, 'le direct l’emporte à date égale');
+  assert.deepEqual(apres.at(-2), { date: plusRecent.date - minute, valeur: 40 }, 'le dernier relevé du créneau conserve sa date');
+  assert.equal(apres.length, 288);
+  assert.deepEqual(pendant.find((p) => p.date === plusAncien.date), plusAncien, 'l’archive reste disponible pendant les actualisations');
+  assert.ok(pendant.length <= 400);
+});
+
 test('Synology réaffiche la courbe de température et sa dernière valeur pendant la lecture', async (t) => {
   let horloge = Date.UTC(2026, 0, 1, 10);
   t.mock.method(Date, 'now', () => horloge);
@@ -227,6 +365,7 @@ test('Synology réaffiche la courbe de température et sa dernière valeur penda
   assert.ok(tuile, 'la tuile Température est déjà visible');
   assert.deepEqual(traits(tuile).map((n) => n.attributs.d), [trace]);
   assert.ok(tuile.lister().some((n) => n.textContent === '42 °C'));
+  await setImmediate();
 });
 
 test('Serveur et Synology conservent et signalent les courbes de démonstration dès la réouverture', async (t) => {
@@ -258,6 +397,7 @@ test('Serveur et Synology conservent et signalent les courbes de démonstration 
       servir(new Promise(() => {}));
       const autreSession = await ouvrir(options);
       assert.equal(traits(autreSession).length, 0);
+      await setImmediate();
     });
   }
 });
