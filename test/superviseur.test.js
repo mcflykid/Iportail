@@ -215,6 +215,7 @@ test('un proxy qui tombe est relancé avec une attente croissante et plafonnée'
 });
 
 test('le message d’arrêt atteint les deux enfants quand le Compose interdit de les signaler', { timeout: 5000 }, async (t) => {
+  t.mock.method(process, 'kill', () => assert.fail('le superviseur ne doit viser ni PID ni groupe'));
   const compose = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
   assert.match(compose, /user: "0:0"/);
   assert.match(compose, /cap_drop:\s*- ALL\s*cap_add:\s*- SETUID\s*- SETGID\s*security_opt:/);
@@ -227,11 +228,10 @@ test('le message d’arrêt atteint les deux enfants quand le Compose interdit d
   const canal = new URL('../server/arret-enfant.js', import.meta.url);
   const lancer = (executable, [, role], options) => {
     const enfant = spawn(executable, ['--input-type=module', '-e', `
-      import { relayerArret } from ${JSON.stringify(canal.href)};
+      import { ecouterArret, relayerArret } from ${JSON.stringify(canal.href)};
       relayerArret();
-      const service = setInterval(() => {}, 1000);
-      process.once('SIGTERM', () => {
-        clearInterval(service);
+      process.channel.ref();
+      ecouterArret(() => {
         process.send('fermé', () => process.exit(0));
       });
       process.send('prêt');
@@ -260,13 +260,40 @@ test('le message d’arrêt atteint les deux enfants quand le Compose interdit d
   assert.deepEqual(erreurs, []);
 });
 
-test('portail arrêté ou signal reçu : tout s’arrête, avec un délai borné', async () => {
+test('un arrêt reçu pendant le démarrage attend la fermeture ordonnée du portail', { timeout: 5000 }, async (t) => {
+  const canal = new URL('../server/arret-enfant.js', import.meta.url);
+  const demarrage = new URL('../server/application/demarrage-direct.js', import.meta.url);
+  const enfant = spawn(process.execPath, ['--input-type=module', '-e', `
+    import { once } from 'node:events';
+    import { relayerArret } from ${JSON.stringify(canal.href)};
+    import { demarrerDirectement } from ${JSON.stringify(demarrage.href)};
+    relayerArret();
+    process.channel.ref();
+    process.send('prêt');
+    // Le relais est enregistré en premier : il a traité la demande quand cette attente se termine.
+    await once(process, 'message');
+    await demarrerDirectement({ ROLE: 'public' }, { phase() {}, evenement() {} }, () => ({
+      fermer: () => new Promise(resolve => process.send('fermé', resolve)),
+    }));
+  `], { env: {}, stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+  t.after(() => { if (enfant.exitCode === null && enfant.signalCode === null) enfant.kill('SIGKILL'); });
+  const messages = [];
+  enfant.on('message', (message) => messages.push(message));
+  const fin = once(enfant, 'close');
+  const [pret] = await once(enfant, 'message');
+  assert.equal(pret, 'prêt');
+  enfant.send(ARRET_ENFANT);
+  assert.deepEqual(await fin, [0, null]);
+  assert.deepEqual(messages, ['prêt', 'fermé']);
+});
+
+test('portail arrêté ou signal reçu : tout s’arrête, avec un délai borné', (contexte) => {
+  contexte.mock.method(process, 'kill', () => assert.fail('aucun PID ni groupe ne doit être signalé, même à l’échéance'));
   const s = scene(planActif);
   const [proxy, portail] = s.lances;
   portail.emit('exit', 0);
   assert.deepEqual(proxy.messages, [ARRET_ENFANT]);
   proxy.emit('exit', 0);
-  await Promise.resolve();
   // Un portail arrêté de lui-même donne un code d’échec : Docker relance le conteneur.
   assert.deepEqual(s.sorties, [1]);
 
@@ -281,7 +308,39 @@ test('portail arrêté ou signal reçu : tout s’arrête, avec un délai borné
   assert.deepEqual(t.sorties, [0]);
 });
 
-test('des erreurs d’envoi IPC laissent le superviseur attendre les deux sorties', async () => {
+test('le superviseur attend encore un enfant qui se ferme 9,75 s après SIGTERM', () => {
+  const s = scene(planActif);
+  const [proxy, portail] = s.lances;
+  s.signaux.emit('SIGTERM');
+  portail.emit('exit', 0);
+
+  // À l’instant où le proxy va sortir, exécuter le minuteur d’arrêt s’il est déjà échu.
+  const limite = s.minuteurs.at(-1);
+  if (limite.ms <= 9_750) limite.f();
+  assert.deepEqual(s.sorties, []);
+  proxy.emit('exit', 0);
+
+  assert.deepEqual(s.sorties, [0]);
+  assert.deepEqual(s.messages, []);
+  assert.equal(limite.annule, true);
+});
+
+test('un refus synchrone EPERM est journalisé sans interrompre l’arrêt des autres enfants', () => {
+  const s = scene(planActif);
+  const [proxy, portail] = s.lances;
+  proxy.send = () => { throw Object.assign(new Error('détail fictif'), { code: 'EPERM' }); };
+
+  s.signaux.emit('SIGTERM');
+  assert.deepEqual(s.messages, ['[superviseur] ⚠ EPERM']);
+  assert.deepEqual(portail.messages, [ARRET_ENFANT]);
+  portail.emit('exit', 0);
+  assert.deepEqual(s.sorties, []);
+  proxy.emit('exit', 0);
+  assert.deepEqual(s.sorties, [0]);
+  assert.equal(s.minuteurs.at(-1).annule, true);
+});
+
+test('des erreurs d’envoi IPC laissent le superviseur attendre les deux sorties', () => {
   const s = scene(planActif);
   const [proxy, portail] = s.lances;
   proxy.send = (_message, rappel) => rappel(Object.assign(new Error('détail fictif'), { code: 'EPIPE' }));
@@ -291,10 +350,8 @@ test('des erreurs d’envoi IPC laissent le superviseur attendre les deux sortie
   assert.deepEqual(s.messages, ['[superviseur] ⚠ EPIPE', '[superviseur] ⚠ ERR_IPC_CHANNEL_CLOSED']);
   assert.deepEqual(s.sorties, []);
   proxy.emit('exit', 0);
-  await Promise.resolve();
   assert.deepEqual(s.sorties, []);
   portail.emit('exit', 0);
-  await Promise.resolve();
   assert.deepEqual(s.sorties, [0]);
   assert.equal(s.minuteurs.at(-1).annule, true);
 });

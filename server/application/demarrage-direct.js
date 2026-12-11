@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
+import { ecouterArret } from '../arret-enfant.js';
 import { creerStockage } from '../disposition.js';
 import { creerMentions } from '../mentions.js';
 import { verifierRepliHistorique } from '../stockage/confinement-volume.js';
@@ -178,5 +179,5 @@ export async function demarrerDirectement(env, diagnostic, creerApplication) {
   diagnostic.evenement('ecoute_attendue');
   ecouter(app.publique, portPublic, hotePublic, 'public_disponible');
   ecouter(app.admin, portAdmin, hoteAdmin, 'admin_disponible');
-  process.on('SIGTERM', () => arret()); process.on('SIGINT', () => arret());
+  ecouterArret(arret);
 }
