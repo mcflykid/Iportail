@@ -2,7 +2,6 @@
 :root {
   --marge-accueil-gauche: calc(max(26px, env(safe-area-inset-left, 0px)) / var(--zoom-page, 1));
   --marge-accueil-droite: calc(max(26px, env(safe-area-inset-right, 0px)) / var(--zoom-page, 1));
-  --haut-sur: calc(env(safe-area-inset-top, 0px) / var(--zoom-page, 1));
 }
 #ecran {
   --bas-points: calc(94px + env(safe-area-inset-bottom, 0px));
@@ -22,7 +21,7 @@
 
 /* La piste des pages garde toute sa largeur. Seul le contenu des pages d’accueil est en retrait. */
 #ecran.grille-placee:not(:has(.bibliotheque-active)) #pages {
-  top: calc(50px / var(--zoom-page, 1) + var(--haut-sur));
+  top: calc(50px / var(--zoom-page, 1) + var(--haut-sur, 0px));
   bottom: calc(var(--bas-points) + var(--hauteur-points));
 }
 
@@ -36,7 +35,7 @@
   grid-auto-flow: row;
   min-width: 0;
   justify-content: start;
-  overflow: clip;
+  overflow: hidden auto;
 }
 #ecran.grille-compacte #pages > .page-grille {
   --piste-min: calc(56px / var(--zoom-page, 1));

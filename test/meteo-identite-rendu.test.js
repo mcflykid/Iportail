@@ -91,10 +91,11 @@ test('Météo rend toutes les heures, puis permet de parcourir la fiche entière
         return { sourceVisible: source.top >= cadre.top - 1 && source.bottom <= cadre.bottom + 1,
           rappelVisible: getComputedStyle(rappel).visibility === 'visible',
           enteteDefilee: zone.scrollTop >= zone.querySelector('.md-entete').offsetHeight,
-          coupes: cartes.filter((n) => n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1).length };
+          coupes: cartes.filter((n) => n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1)
+            .map((n) => [n.querySelector('.md-titre').textContent, n.scrollWidth - n.clientWidth, n.scrollHeight - n.clientHeight]) };
       })()`);
       assert.ok(pied.sourceVisible, `${ou} : attribution atteignable`);
-      assert.equal(pied.coupes, 0, `${ou} : aucune carte rognée`);
+      assert.equal(pied.coupes.length, 0, `${ou} : aucune carte rognée (titre, débordement horizontal et vertical en px) ${JSON.stringify(pied.coupes)}`);
       assert.equal(pied.rappelVisible, pied.enteteDefilee, `${ou} : le rappel apparaît une fois l’en-tête défilé`);
       assert.equal(m.accent, '#a4d7ff', `${ou} : accent bleu ciel`);
       assert.equal(m.focus, '#a4d7ff', `${ou} : anneau de focus bleu ciel`);

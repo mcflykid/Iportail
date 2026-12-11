@@ -23,7 +23,7 @@ function carteUV(uv) {
   repere.style.setProperty('left', Math.min(uv / 11, 1) * 100 + '%');
   const graduations = [0, 3, 6, 8, 11].map((valeur) => {
     const graduation = el('span', { texte: valeur === 11 ? '11+' : valeur });
-    graduation.style.setProperty('left', valeur / 11 * 100 + '%');
+    if (valeur < 11) graduation.style.setProperty('left', valeur / 11 * 100 + '%');
     return graduation;
   });
   return bloc('Indice UV · Maximum du jour', NOMBRE.format(uv), note(niveau),

@@ -133,7 +133,7 @@ svg.md-ico { display: block; width: min(100%, 1.85rem); height: 1.85rem; }
 }
 .md-uv-graduations { position: relative; min-height: 1.3em; margin: 1px 4px 0; font-size: .75em; }
 .md-uv-graduations span { position: absolute; translate: -50%; }
-.md-uv-graduations span:last-child { translate: -100%; }
+.md-uv-graduations span:last-child { right: 0; translate: none; }
 .md-soleil { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; }
 .md-soleil strong { display: block; font-size: 1.25em; font-weight: 550; }
 .md-source { text-align: center; font-size: .82em; margin: 6px 0 0; }

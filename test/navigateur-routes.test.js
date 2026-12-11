@@ -55,7 +55,6 @@ const exceptions = {
     'GET /admin/api/prive/actualites/article/{segment}',
     'GET /admin/api/prive/actualites/image/{segment}',
     'GET /api/actualites/image/{segment}',
-    'POST /admin/api/prive/actualites/article/{segment}',
     'POST /admin/api/prive/actualites/vues/{segment}',
     'api(CHEMIN + chemin)',
   ],
