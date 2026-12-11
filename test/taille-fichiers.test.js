@@ -15,7 +15,6 @@ const MARGE = 40;
 const EXCEPTIONS = {
   'web/public/style.css': 4990,
   'web/public/widgets.js': 2080,
-  'modules/fichiers/portail/fichiers.js': 1115,
 };
 
 // Code tiers, généré ou de démonstration : hors du garde-fou.
