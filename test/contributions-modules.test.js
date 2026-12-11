@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { creerContributionsModules, normaliserContributionsModule, notifierModule, projectionContributionsModulesNormalisee } from '../server/prive/contributions-modules.js';
+import { creerContributionsModules, normaliserContributionsModule, notifierModule, projectionContributionsModulesNormalisee } from '../server/contributions-modules.js';
 import { creerReceptionNotificationsModules } from '../server/supervision/contributions-modules.js';
 import { creerSupervision } from '../server/supervision/index.js';
 

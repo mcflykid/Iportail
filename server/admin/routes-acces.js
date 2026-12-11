@@ -1,4 +1,4 @@
-import { creerContributionsModules } from '../prive/contributions-modules.js';
+import { creerContributionsModules } from '../contributions-modules.js';
 // Routes privées du catalogue des apps, des accès aux services, du coffre et de la disposition (#811).
 import { interfacesDesModules, widgetsDesModules } from '../prive/modules.js';
 import { reductionsAlertesSecurite } from '../prive/alertes-securite.js';

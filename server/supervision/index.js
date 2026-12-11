@@ -4,7 +4,7 @@ import { incidentsFreebox } from './freebox.js';
 import { entreeAuCentre, graviteNotification, sortDiscord, texteNotification } from './centre-notifications.js';
 import { ouvrirStockage, PAS } from './stockage.js';
 import { creerReceptionNotificationsModules } from './contributions-modules.js';
-import { projectionContributionsModulesNormalisee, projectionContributionsVide } from '../prive/contributions-modules.js';
+import { projectionContributionsModulesNormalisee, projectionContributionsVide } from '../contributions-modules.js';
 import { completerBilan, imageBilanEquipement } from './bilan.js';
 import { GROUPES_JOURNAL } from './journal.js';
 import { issuesDepuisMesures, changementsMaintenance, comparerInventairesMaintenance, normaliserInventaireMaintenance, changementMisesAJour } from './familles.js';

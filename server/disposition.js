@@ -15,7 +15,7 @@ import { identifiantVitrine, libelleVitrine, widgetsPosesPublics } from './vitri
 import { widgetReservePrive } from '../web/public/widgets-visibilite.js';
 import { fileURLToPath } from 'node:url';
 import { tailleDeRemplacement } from './stockage/tailles-historiques.js';
-import { lirePlacementModule, TYPES_WIDGET } from './prive/widgets-modules.js';
+import { lirePlacementModule, TYPES_WIDGET } from './widgets-modules.js';
 import { identifiantModuleValide, lireManifestesModules, widgetsDesModules } from './prive/modules.js';
 import { creerDispositionCoffre, VERSION_PROJECTION } from './prive/disposition-coffre.js';
 import { creerPositionMeteo } from './stockage/position-meteo.js';

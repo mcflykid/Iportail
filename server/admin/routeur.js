@@ -88,7 +88,8 @@ export function creerRouteurAdmin(app) {
     const exceptionVerrou = (req.method === 'GET' && (chemin === '/admin/api/etat' || chemin === '/admin/api/prive/notifications/non-lues'))
       || (req.method === 'POST' && chemin === '/admin/api/deconnexion');
     if (!exceptionVerrou && sessionReelle?.verrouillee) return refuserSessionVerrouillee(res);
-    const actualitesSensible = /^\/admin\/api\/prive\/actualites\/(?:vues|import-opml)(?:\/|$)/.test(chemin);
+    const sousRouteActualites = chemin.startsWith('/admin/api/prive/actualites/') && chemin.slice('/admin/api/prive/actualites/'.length);
+    const actualitesSensible = sousRouteActualites && /^(?:vues|import-opml)(?:\/|$)/.test(sousRouteActualites);
     const actionCoffre = /^\/admin\/api\/prive\/coffre\/(exporter|apercu|importer)$/.exec(chemin)?.[1];
     const routeHomekit = /^\/admin\/api\/prive\/maison\/homekit(?:\/([a-z][a-z0-9_]{0,23})(?:\/(appairer|revoquer))?)?$/.exec(chemin);
     const routeDecouverte = /^\/admin\/api\/prive\/decouverte-conteneurs(?:\/(accepter|refuser|reinitialiser))?$/.exec(chemin);

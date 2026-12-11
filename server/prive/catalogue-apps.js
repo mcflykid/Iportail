@@ -6,7 +6,7 @@
 // - « installer » enregistre un paquet distribué et vérifié, puis le charge ; « désactiver » masque sans rien effacer ;
 // - MODULES_DESACTIVES reste prioritaire : le catalogue ne peut pas réactiver ce que le serveur a coupé ;
 // - aucun succès n’est annoncé avant la relecture de l’état effectif.
-import { retirerLecturesModule } from './lectures-modules.js';
+import { retirerLecturesModule } from '../lectures-modules.js';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';

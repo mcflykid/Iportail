@@ -1,5 +1,6 @@
 // API publique en lecture seule : partages, santé, disposition publique, vitrine, météo, actualités, médias (#811).
-import { signalLectureModule } from '../prive/lectures-modules.js';
+import { signalLectureModule } from '../lectures-modules.js';
+import { resoudreLectureModule } from '../prive/modules.js';
 import { CADENCES } from '../../web/public/cadences-sources.js';
 import { enTetesSecurite, repondreJson, repondreErreur } from '../securite.js';
 import donneesDefaut from '../../data/disposition.defaut.json' with { type: 'json' };
@@ -83,8 +84,6 @@ export function creerApiPublique(app) {
       }
       return repondreJson(res, 200, { ok: true }, entetes);
     }
-    const routeModule = /^\/api\/modules\/([a-z][a-z0-9-]*)(\/[a-z0-9/-]{1,120})?$/.exec(chemin);
-    if (routeModule) return lireModule(req, res, routeModule[1], routeModule[2] ?? '/', parametres);
     if (chemin === '/api/modules') return repondreJson(res, 200, { modules: applicationsPubliques() }, { 'Cache-Control': 'no-store' });
     // Recherche universelle (#743) : contenus publics des apps qui déclarent `recherche` dans leur manifeste, sans session.
     if (chemin === '/api/recherche') return repondreRecherche(res, parametres.get('q'));
@@ -116,13 +115,13 @@ export function creerApiPublique(app) {
       return repondreJson(res, 200, { ...lireMentions(), credits: donneesDefaut.creditsReglages, dateCredits: DATE_MENTIONS, licencePolices,
       }, { 'Cache-Control': 'private, no-store' });
     }
-    const aliasLecture = /^\/api\/([a-z][a-z0-9-]*)(\/.*)?$/.exec(chemin);
-    if (aliasLecture && aliasLecture[2] !== '/' && modules.get(aliasLecture[1])?.aliasLecturePublique) {
-      return lireModule(req, res, aliasLecture[1], aliasLecture[2] ?? '/', parametres);
-    }
-    // Les placements historiques attendent une liste vide au retrait du lecteur.
+    const lecture = resoudreLectureModule(modules, chemin);
+    if (lecture) return lireModule(req, res, lecture.id, lecture.chemin, parametres);
+    // Sans lecteur, les anciennes adresses restent réservées. Les placements Actualités attendent une liste vide.
     if (chemin === '/api/actualites' && !modules.has('actualites')) return repondreJson(res, 200, parametres.get('vue') === 'app'
       ? { demo: true, categories: [], sources: [], articles: [] } : { demo: true, elements: [] }, { 'Cache-Control': 'no-store' });
+    if (chemin === '/api/meteo' || /^\/api\/actualites\/article\/([a-f0-9]{24})$/.test(chemin)
+      || /^\/api\/actualites\/image\/([a-f0-9]{24})$/.test(chemin)) return repondreErreur(res, 404);
     let m = /^\/api\/medias\/([a-z]+)$/.exec(chemin);
     if (m) {
       try { return repondreJson(res, 200, await visiteur.medias(m[1]).lister(m[1]), { 'Cache-Control': 'private, max-age=30' }); }

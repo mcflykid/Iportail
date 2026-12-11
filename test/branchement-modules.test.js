@@ -290,7 +290,7 @@ test('les ressources symboliques sont exclues de la découverte et de l’emprei
 });
 
 test('un alias réattribué ne transfère jamais un placement historique au nouveau module', async () => {
-  const { lirePlacementModule } = await import('../server/prive/widgets-modules.js');
+  const { lirePlacementModule } = await import('../server/widgets-modules.js');
   const w = { type: 'carte', module: 'precedent', label: 'Carte', config: { variante: 'petit' } };
   const nouveau = { module: 'nouveau', formats: [[2, 2]], variantes: [] };
   assert.deepEqual(lirePlacementModule(w, 'Carte', nouveau, w, false), w);

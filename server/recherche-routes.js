@@ -1,7 +1,7 @@
 // Câblage de la recherche universelle (#743) : registre des fournisseurs du socle et réponse commune des deux routes.
 // `GET /api/recherche` n’interroge que les modules publics (sans session) ; `GET /admin/api/prive/recherche` exige une vraie
 // session (contrôlée par l’appelant) et ajoute les modules privés actifs qui déclarent `recherche` dans leur manifeste.
-import { signalLectureModule } from './prive/lectures-modules.js';
+import { signalLectureModule } from './lectures-modules.js';
 import { creerRechercheContenus, fournisseursDeclares, requeteValide } from './recherche-contenus.js';
 
 // Chaque module reçoit uniquement le lecteur que l’hôte lui réserve.

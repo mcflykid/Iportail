@@ -2,7 +2,7 @@
 // accueil au style d’icônes sombre, fenêtres d’app élevées, réduction de transparence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -15,21 +15,19 @@ const temoin = '<!doctype html><html lang="fr"><meta charset="utf-8">'
   + '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css">'
   + '<link rel="stylesheet" href="/app/apps-apparence.css"><link rel="stylesheet" href="/app/modules/maison/maison.css">'
   + '<link rel="stylesheet" href="/app/modules/airvpn/airvpn.css">'
-  + '<link rel="stylesheet" href="/temoin-playstation.css">'
+  + '<link rel="stylesheet" href="/app/modules/playstation/playstation.css">'
   + '<body><main id="pages"><div id="sur-pages"></div></main>'
   + '<div class="maison-fenetre" id="maison"></div><div class="cal-fenetre" id="cal"></div><div class="airvpn-fenetre" id="airvpn"></div>'
   + '<div class="atelier3d-fenetre" id="atelier"></div><div class="app-source-fenetre ps-fenetre" id="ps"></div></body></html>';
 
 test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtres élevées', { skip: !chromium }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'jetons-rendu-'));
-  const app = creerApplication({ dossierDonnees: dossier, role: 'tout', env: { DEV: '1' }, journal() {} });
+  const app = creerApplication({ modulesActifs: ['maison', 'airvpn', 'playstation'], dossierDonnees: dossier,
+    role: 'tout', env: { DEV: '1' }, journal() {} });
   const gerer = app.admin.listeners('request')[0];
   app.admin.removeListener('request', gerer);
-  // Feuille d’un module privé servie telle quelle, sans session.
-  const playstation = await readFile(new URL('../modules/playstation/portail/playstation.css', import.meta.url), 'utf8');
   app.admin.on('request', (req, res) => {
     if (req.url === '/temoin-jetons') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(temoin);
-    if (req.url === '/temoin-playstation.css') return res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' }).end(playstation);
     return gerer(req, res);
   });
   let navigateur;
@@ -38,12 +36,16 @@ test('les alias des jetons suivent le thème, l’accueil sombre et les fenêtre
     const origine = 'http://127.0.0.1:' + app.admin.address().port;
     navigateur = await ouvrirChromium(chromium, join(dossier, 'chromium'), origine);
     const { appeler, evaluer } = navigateur;
+    const session = app.auth.creerSession();
+    await appeler('Network.setCookie', { name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true });
     const transparence = (value) => appeler('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-reduced-transparency', value }],
     });
     await transparence('no-preference');
     await appeler('Page.navigate', { url: origine + '/temoin-jetons' });
     for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete" && document.styleSheets.length === 6')); i++) await pause(30);
+    assert.equal(await evaluer('Array.from(document.styleSheets).filter(s => s.cssRules.length > 0).length'), 6,
+      'les six feuilles du témoin sont chargées avant la mesure des jetons');
     // Valeurs calculées des variables pour un état de <body>.
     const lire = (classes, icones = '') => evaluer(`(() => {
       document.body.className = ${JSON.stringify(classes)};

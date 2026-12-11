@@ -1,6 +1,6 @@
 // Porte commune des deux écoutes (#811) : hôtes et relais d’administration, ressources et routeur des apps,
 // pages d’administration, fichiers statiques, puis API privée (server/admin/routeur.js) ou publique.
-import { dansRoutes } from './prive/modules.js';
+import { accepteRoutePublique, dansRoutes } from './prive/modules.js';
 import { cheminsDonnees } from './chemins-donnees.js';
 import { avecReleves } from './releve.js';
 import { NOM_ICONE_BOUTIQUE } from './catalogue/validation.js';
@@ -64,7 +64,7 @@ export function creerRoutage(app) {
           // privé. L’écoute publique séparée (rôle public) ne charge aucun module.mjs et ne passe jamais ici.
           const candidat = modules.get(proprietaire);
           const module = dansRoutes(candidat?.routes, chemin) ? candidat : null;
-          if (module?.portee === 'publique' && chemin.startsWith('/api/') && module.acceptePublic?.(chemin)) {
+          if (accepteRoutePublique(module, chemin)) {
             enTetesSecurite(res);
             if (!['HEAD', 'GET'].includes(req.method)) { res.setHeader('Allow', 'GET, HEAD'); return repondreErreur(res, 405); }
             return await module.servirPublic(req, res, url, { adresse: cleAdresse(ipClient(req, { proxyFiable, autorises })) });

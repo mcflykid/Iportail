@@ -1,4 +1,4 @@
-import { creerContributionsModules } from '../prive/contributions-modules.js';
+import { creerContributionsModules } from '../contributions-modules.js';
 // Assemblage (#811) : construction des services privés et publics, une seule fois, puis remise aux briques par l’objet `app`.
 import { creerJournalDemarrage, creerJournalWidgets } from '../journal-technique.js';
 import { cheminsDonnees, dossierDonneesConfigure, verifierRangementDemarrage } from '../chemins-donnees.js';

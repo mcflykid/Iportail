@@ -83,7 +83,9 @@ export async function demanderInstallationLocale(dossierDonnees) {
 }
 
 async function creerEspaceTemporaire() {
-  const racine = await mkdtemp(join(tmpdir(), 'atelier3d-'));
+  const prefixe = join(tmpdir(), 'atelier3d-');
+  // Sur macOS, sockaddr_un réserve 104 octets, terminateur compris.
+  const racine = await mkdtemp(Buffer.byteLength(prefixe + 'XXXXXX/s') >= 104 ? '/tmp/atelier3d-' : prefixe);
   await chmod(racine, 0o700);
   function decouper(chemin = '') {
     if (typeof chemin !== 'string' || chemin.length > 300) throw refuser();

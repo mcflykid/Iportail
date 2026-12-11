@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { creerContributionsModules } from '../server/prive/contributions-modules.js';
+import { creerContributionsModules } from '../server/contributions-modules.js';
 import airvpn from '../modules/airvpn/manifest.json' with { type: 'json' };
 import { definirModules } from '../web/public/modules-apps.js';
 import { definirContributionsReglages, REGLAGES_RECHERCHABLES, reglagesCorrespondants } from '../web/public/recherche-reglages.js';

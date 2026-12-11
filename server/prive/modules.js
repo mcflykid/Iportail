@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import paquet from '../../package.json' with { type: 'json' };
-import { normaliserContributionsModule } from './contributions-modules.js';
+import { normaliserContributionsModule } from '../contributions-modules.js';
 import { creerReceptionNotificationsModules } from '../supervision/contributions-modules.js';
 import { versionAuMoins } from './version-modules.js';
-import { modeleWidget } from './widgets-modules.js';
+import { modeleWidget } from '../widgets-modules.js';
 import { routeValide } from './index-routes-modules.js';
 import { lireInterface } from './interfaces-modules.js';
 export { interfacesDesModules } from './interfaces-modules.js';
@@ -224,6 +224,21 @@ export function creerModule(id, meta, contexte) {
 
 // Un chemin appartient-il à l’un des préfixes réservés ? « /a/b/ » couvre ce qui suit ; « /a/b » couvre aussi « /a/b » lui-même.
 export const dansRoutes = (routes, p) => (routes ?? []).some((r) => r.endsWith('/') ? p.startsWith(r) : p === r || p.startsWith(r + '/'));
+
+export function accepteRoutePublique(module, chemin) {
+  return module?.portee === 'publique' && chemin.startsWith('/api/') && module.acceptePublic?.(chemin);
+}
+
+// Les lectures déclarées sont accessibles par leur adresse de module et, sur demande, par un alias.
+export function resoudreLectureModule(modules, chemin) {
+  const canonique = /^\/api\/modules\/([a-z][a-z0-9-]*)(\/[a-z0-9/-]{1,120})?$/.exec(chemin);
+  if (canonique) return { id: canonique[1], chemin: canonique[2] ?? '/' };
+  const alias = /^\/api\/([a-z][a-z0-9-]*)(\/.*)?$/.exec(chemin);
+  if (alias && alias[2] !== '/' && modules.get(alias[1])?.aliasLecturePublique) {
+    return { id: alias[1], chemin: alias[2] ?? '/' };
+  }
+  return null;
+}
 
 // Propriétaire d’un chemin d’après le champ « routes » des manifestes. L’hôte y passe aussi les manifestes livrés avec
 // l’image : un chemin reste réservé (404) quand son app est désactivée ou que son dossier a été retiré.

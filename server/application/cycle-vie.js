@@ -1,5 +1,5 @@
 // Écoutes HTTP, démarrage et arrêt des services avec elles, fermeture ordonnée (#811).
-import { retirerLecturesModule } from '../prive/lectures-modules.js';
+import { retirerLecturesModule } from '../lectures-modules.js';
 import { createServer } from 'node:http';
 import { DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from '../securite.js';
 import { suspendreSources, attendreSources, annulerSources } from '../sources/commun.js';
