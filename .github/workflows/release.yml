@@ -122,6 +122,17 @@ jobs:
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
               --title "Iportail $GITHUB_REF_NAME" --generate-notes
+            # GitHub peut mettre quelques secondes à rendre le brouillon visible.
+            for essai in 1 2 3 4 5; do
+              if timeout --kill-after=1s 6s gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                break
+              fi
+              if [ "$essai" = 5 ]; then
+                echo "Le brouillon $GITHUB_REF_NAME reste introuvable après $essai essais." >&2
+                exit 1
+              fi
+              sleep 5
+            done
           fi
           test "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
           dossier="$RUNNER_TEMP/compose-release"
