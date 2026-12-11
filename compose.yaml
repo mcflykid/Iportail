@@ -19,7 +19,7 @@ services:
   # - tout ce que vous créez reste dans le volume « donnees-portail » : sauvegardez-le.
   portail:
     # Version précise, pour que la mise à jour reste votre décision.
-    image: ghcr.io/mcflykid/iportail:0.2.42
+    image: ghcr.io/mcflykid/iportail:0.2.43
     # Petit processus de démarrage qui relaie les arrêts et nettoie les processus terminés.
     init: true
 
