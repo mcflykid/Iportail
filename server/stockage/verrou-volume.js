@@ -31,24 +31,35 @@ function prendreVerrou(chemin, dev, montages, exclusif) {
   return db;
 }
 
-// Les écrivains compatibles détiennent une lecture SQLite. Le système relâche les verrous à leur mort.
-export function reserverVolume(volume, exclusif = false) {
-  const racine = resolve(volume);
-  if (!exclusif) mkdirSync(racine, { recursive: true, mode: 0o700 });
-  const support = lstatSync(racine);
-  if (!support.isDirectory()) throw new Error('Répertoire du volume invalide.');
-  const reel = realpathSync(racine);
+function espaceVerrous(volume) {
+  const support = lstatSync(volume);
+  if (!support.isDirectory()) throw Object.assign(new Error('Répertoire du volume invalide.'), { code: 'OUTIL_REFUSE' });
+  const reel = realpathSync(volume);
   const lien = join(reel, DOSSIER_MIGRATION);
   const montages = montagesSousVolume(reel);
   if (montages.has(lien)) throw new Error('Répertoire de verrouillage du volume invalide.');
   mkdirSync(lien, { recursive: true, mode: 0o700 });
   const rep = lstatSync(lien);
   if (!rep.isDirectory() || rep.dev !== support.dev || (rep.mode & 0o077)) throw new Error('Répertoire de verrouillage du volume invalide.');
+  return { lien, dev: support.dev, montages };
+}
+
+export function verrouQuotaModule(volume, id) {
+  if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Error('Identifiant de module invalide.');
+  const { lien, dev, montages } = espaceVerrous(volume);
+  return prendreVerrou(join(lien, 'quota-' + id + '.sqlite'), dev, montages, true);
+}
+
+// Les écrivains compatibles détiennent une lecture SQLite. Le système relâche les verrous à leur mort.
+export function reserverVolume(volume, exclusif = false) {
+  const racine = resolve(volume);
+  if (!exclusif) mkdirSync(racine, { recursive: true, mode: 0o700 });
+  const { lien, dev, montages } = espaceVerrous(racine);
   let admission, db;
   try {
     // Toute acquisition exclusive passe par ce verrou, tenu aussi pendant le passage en lecture.
-    if (exclusif) admission = prendreVerrou(join(lien, 'transition.sqlite'), support.dev, montages, true);
-    db = prendreVerrou(join(lien, 'verrou.sqlite'), support.dev, montages, exclusif);
+    if (exclusif) admission = prendreVerrou(join(lien, 'transition.sqlite'), dev, montages, true);
+    db = prendreVerrou(join(lien, 'verrou.sqlite'), dev, montages, exclusif);
   } catch (e) {
     admission?.close();
     throw e;

@@ -7,6 +7,7 @@
 // - MODULES_DESACTIVES reste prioritaire : le catalogue ne peut pas réactiver ce que le serveur a coupé ;
 // - aucun succès n’est annoncé avant la relecture de l’état effectif.
 import { retirerLecturesModule } from '../lectures-modules.js';
+import { demarrerModule, ecarterModule } from './demarrage-module.js';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -204,12 +205,19 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     try { return creerInstance(id, meta); } catch { return null; }
   }
 
-  async function publierModule(id, instance) {
-    manifestes.set(id, manifestes.get(id) ?? manifestesDistribues.get(id));
-    modules.set(id, instance);
-    inactifs.delete(id);
-    try { await instance.demarrer?.(); }
-    catch { journal('[catalogue] Démarrage indisponible pour ' + id + '.'); }
+  async function publierModule(id, instance, prochainEtat) {
+    if (instance) {
+      modules.set(id, instance);
+      inactifs.delete(id);
+      if (!await demarrerModule(modules, id, instance, journal)) return erreurCatalogue('echec-chargement');
+    }
+    try { if (prochainEtat) ecrire(prochainEtat); }
+    catch {
+      if (instance) await ecarterModule(modules, id, instance);
+      return erreurCatalogue('ecriture');
+    }
+    if (instance) manifestes.set(id, manifestes.get(id) ?? manifestesDistribues.get(id));
+    return null;
   }
 
   // Motif d’indisponibilité lisible : une app absente ou incompatible n’affiche aucune action.
@@ -316,9 +324,9 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
         journal('[catalogue] Chargement impossible pour ' + id + '.');
         return erreurCatalogue('echec-chargement');
       }
-      try { ecrire({ ...etat, installes: [...etat.installes, id], desactives: etat.desactives.filter((x) => x !== id) }); }
-      catch { return erreurCatalogue('ecriture'); }
-      await publierModule(id, instance);
+      const echec = await publierModule(id, instance, { ...etat, installes: [...etat.installes, id],
+        desactives: etat.desactives.filter(x => x !== id) });
+      if (echec) return echec;
       journal('[catalogue] ' + id + ' installé.');
       return confirmer(id);
     });
@@ -341,15 +349,12 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       const instance = effectif(id) || redemarrageRequis ? null : preparerModule(id);
       if (!effectif(id) && !redemarrageRequis && !instance) return erreurCatalogue('echec-chargement');
       const dejaVoulu = !etat.desactives.includes(id);
-      if (!dejaVoulu) {
-        try { ecrire({ ...etat, desactives: etat.desactives.filter((x) => x !== id) }); }
-        catch { return erreurCatalogue('ecriture'); }
-      }
+      const echec = await publierModule(id, instance, dejaVoulu ? null : { ...etat, desactives: etat.desactives.filter(x => x !== id) });
+      if (echec) return echec;
       if (redemarrageRequis) {
         if (!dejaVoulu) journal('[catalogue] ' + id + ' réactivé : redémarrage requis.');
         return confirmer(id, { redemarrageRequis: true, ...(dejaVoulu ? { inchange: true } : {}) });
       }
-      if (instance) await publierModule(id, instance);
       journal('[catalogue] ' + id + ' activé.');
       return confirmer(id);
     });

@@ -190,7 +190,13 @@ export function creerModule(id, meta, contexte) {
       return null;
     }
     let instance = {}, enregistree;
-    if (!publicSeulement && existsSync(join(dossier, 'module.mjs'))) {
+    const pilote = contexte.env?.IPORTAIL_ISOLER_FICHE_JEU === '1' && contexte.pilotesLecture?.get(id);
+    if (pilote && !publicSeulement) {
+      // La politique vient de l’hôte. Aucun autre point d’entrée du paquet ne doit ensuite être importé dans le cœur.
+      if (meta.portee !== 'privee' || existsSync(join(dossier, 'sources.mjs'))) throw new Error();
+      const { chargerPiloteLecture } = charger('./pilote-lecture.js');
+      instance = chargerPiloteLecture(id, join(dossier, 'module.mjs'), pilote);
+    } else if (!publicSeulement && existsSync(join(dossier, 'module.mjs'))) {
       const api = charger(join(dossier, 'module.mjs'));
       // Chargés seulement avec un module.mjs : le rôle public n’ouvre ni le transport ni le stockage.
       const { creerOutils } = charger('./outils-modules.js');

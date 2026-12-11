@@ -1,5 +1,4 @@
 import { diagnosticPanneWidget } from '../../journal-technique.js';
-import { cheminsDonnees } from '../../chemins-donnees.js';
 import { creerEnvironnementPrive } from '../acces.js';
 import { creerActualites, DEMO_ACTUALITES } from './actualites.js';
 import { APPAREILS_ACTIVITE } from './activite-tableaux.js';
@@ -16,7 +15,8 @@ import { creerCamera, nomsCameras } from './camera.js';
 import { creerAutorisationFreebox, creerLecteurFreeboxNatif } from './freebox-native.js';
 import { creerAppleTvNative } from './appletv-native.js';
 import { creerPlayStationNative } from './playstation-native.js';
-import { creerPlayStationPsnawp } from './playstation-psnawp.js';
+import { persistanceEncre } from '../outils-modules.js';
+import { creerLecteurPython, creerPlayStationPsnawp } from './playstation-psnawp.js';
 import { creerAutorisationXbox, creerXboxNatif, ErreurSessionXbox } from './xbox-native.js';
 import { creerImprimanteIPP } from './ipp.js';
 import { creerHue, appairerHue } from './hue.js';
@@ -204,6 +204,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     try { return env.AIDOT_ADRESSES?.length <= 16_384 ? JSON.parse(env.AIDOT_ADRESSES) : null; }
     catch { return null; }
   }
+  const lecteurPython = executerPlayStation ?? creerLecteurPython({ veille: env.PSNAWP_VEILLE !== '0' });
   const appareilsConnectes = {
     freebox: () => {
       const fbx = obtenirFreebox();
@@ -220,9 +221,9 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       };
     },
     imprimante: () => creerImprimanteIPP(env, appelerHttp, Date.now,
-      { fichier: dossierDonnees ? cheminsDonnees(dossierDonnees).imprimanteEncre : undefined }),
+      dossierDonnees ? persistanceEncre(dossierDonnees, { env, journal }) : undefined),
     playstation: () => creerPlayStationNative(env, coffre, appelerConsoles, Date.now, avatars.inscrire, journal)
-      ?? creerPlayStationPsnawp(env, executerPlayStation, avatars.inscrire),
+      ?? creerPlayStationPsnawp(env, lecteurPython, avatars.inscrire),
     xbox: () => creerXboxNatif(env, coffre, appelerConsoles, Date.now, avatars.inscrire),
     appletv: () => creerAppleTvNative(env),
   };
@@ -504,6 +505,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     },
     demarrerDocker: proxyDocker?.demarrer,
     arreterDocker: proxyDocker?.arreter,
+    fermerLecteurConsole: () => lecteurPython.fermer?.(),
     demarrerEnedis: () => planificateurEnedis.demarrer(),
     arreterEnedis: () => planificateurEnedis.arreter(),
     lireEtatNatif, lireServiceRiche, lireSorties, lireCalendrier,
@@ -538,7 +540,8 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
         return { demo: false, ...await conteneurs() };
       }
       if (nom === 'service' && Object.hasOwn(DEMO_SERVICES, arg)) {
-        const { charger } = obtenirService(arg);
+        const { charger, lecture } = obtenirService(arg);
+        lecture?.presence?.();
         if (!charger) return presenterService(arg, DEMO_SERVICES[arg], true, avatars.demo(arg));
         const mesures = await charger();
         if (['sonarr', 'radarr'].includes(arg) && mesures.every(([, valeur]) => valeur == null)) {

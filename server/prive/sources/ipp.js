@@ -163,7 +163,7 @@ export function lireHistoriqueEncre(fichier) {
   } catch { return []; }
 }
 
-export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichier } = {}) {
+export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichier, ecrire } = {}) {
   if (!env.IMPRIMANTE_URL) return null;
   const base = adresseNative(env.IMPRIMANTE_URL);
   if (!base.port) base.port = '631';
@@ -181,7 +181,7 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
   adresseHpMemeHote.protocol = 'http:';
   adresseHpMemeHote.port = '';
   adresseHpMemeHote.pathname = '/';
-  function memoriserEncre(noir, couleur) {
+  async function memoriserEncre(noir, couleur) {
     if (noir === null && couleur === null) return;
     const change = noir !== dernier?.noir || couleur !== dernier?.couleur;
     dernier = { noir: noir ?? dernier?.noir ?? null, couleur: couleur ?? dernier?.couleur ?? null, date: horloge() };
@@ -190,9 +190,11 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
     historique = [...historique.filter((p) => p.jour !== jour), { jour, noir: dernier.noir, couleur: dernier.couleur }].slice(-JOURS_GARDES);
     if (!fichier) return;
     try {
+      const contenu = JSON.stringify({ ...dernier, historique });
+      if (ecrire) { await ecrire(contenu); return; }
       // Écriture atomique : un arrêt en cours d'écriture ne laisse jamais un fichier tronqué.
       mkdirSync(dirname(fichier), { recursive: true, mode: 0o700 });
-      writeFileSync(fichier + '.tmp', JSON.stringify({ ...dernier, historique }), { mode: 0o600 });
+      writeFileSync(fichier + '.tmp', contenu, { mode: 0o600 });
       renameSync(fichier + '.tmp', fichier);
     } catch { /* Le relevé reste disponible en mémoire si le disque est indisponible. */ }
   }
@@ -203,12 +205,15 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
     try { return await lireHP(adresseHpMemeHote.href, { localeSeulement: true }); }
     catch { return null; }
   }
-  function mesuresHP(hp, enregistrer = true) {
-    if (enregistrer) memoriserEncre(hp.noir, hp.couleur);
+  function mesuresHP(hp) {
     return [['État', hp.etat ?? NON_COMMUNIQUE], niveauPourcent('Encre N.', hp.noir),
       niveauPourcent('Encre coul', hp.couleur), ['Connexion', 'En ligne'],
       ...(hp.motif ? [['Motif', hp.motif]] : []),
       ...(hp.pages !== null ? [['Impressions', hp.pages]] : [])];
+  }
+  async function enregistrerHP(hp) {
+    await memoriserEncre(hp.noir, hp.couleur);
+    return mesuresHP(hp);
   }
   return async (publierPartiel) => {
     // Une HP peut répondre au serveur web tout en laissant expirer toutes ses lectures IPP.
@@ -219,15 +224,15 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
       try { hp = await lireHP(env.HP_DESKJET_URL); }
       catch { /* Les autres firmwares HP peuvent encore répondre en IPP. */ }
       signal.throwIfAborted();
-      if (hp?.etat && (hp.noir !== null || hp.couleur !== null)) return mesuresHP(hp);
-      if (hp) publierPartiel?.(mesuresHP(hp, false));
+      if (hp?.etat && (hp.noir !== null || hp.couleur !== null)) return enregistrerHP(hp);
+      if (hp) publierPartiel?.(mesuresHP(hp));
     }
     let releve, premiereLecture, encreNoire, encreCouleur, derniere;
     function mesures(choisi, enregistrer = false) {
       const noir = hp?.noir ?? choisi.noir ?? encreNoire?.noir ?? null;
       const couleur = hp?.couleur ?? choisi.couleur ?? encreCouleur?.couleur ?? null;
-      if (enregistrer) memoriserEncre(noir, couleur);
-      return mesuresIPP(choisi, premiereLecture.donnees, hp, noir, couleur);
+      const valeurs = mesuresIPP(choisi, premiereLecture.donnees, hp, noir, couleur);
+      return enregistrer ? memoriserEncre(noir, couleur).then(() => valeurs) : valeurs;
     }
     const essais = new Set([candidatEtat, candidatNoir, candidatCouleur, ...candidats].filter(Boolean));
     for (const candidat of essais) {
@@ -263,7 +268,7 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
     if (!choisi) {
       if (derniere?.reseau) hp ??= await lireRepliHP();
       signal.throwIfAborted();
-      if (hp) return mesuresHP(hp);
+      if (hp) return enregistrerHP(hp);
       if (derniere?.reseau) return injoignable(dernier);
       throw derniere ?? new Error('Imprimante indisponible');
     }

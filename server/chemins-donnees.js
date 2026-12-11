@@ -67,6 +67,16 @@ export function emplacementVersionne(nom) {
   return undefined;
 }
 
+// Racines attribuées à l’app, sans compter deux fois les sous-dossiers déjà couverts.
+export function racinesDonneesModule(racine, id) {
+  const dossier = lireRangement(racine);
+  const prefixe = 'modules/' + id;
+  if (dossier) return [join(dossier, 'reglages', prefixe), join(dossier, prefixe)];
+  const historiques = Object.keys(CARTOGRAPHIE).filter(nom => !nom.includes('/') &&
+    (CARTOGRAPHIE[nom] === prefixe || CARTOGRAPHIE[nom].startsWith(prefixe + '/')));
+  return [join(racine, prefixe), ...historiques.map(nom => join(racine, nom))];
+}
+
 export function lireMarqueurStockage(racine) {
   let fd;
   try {

@@ -1,6 +1,7 @@
 // Écoutes HTTP, démarrage et arrêt des services avec elles, fermeture ordonnée (#811).
 import { retirerLecturesModule } from '../lectures-modules.js';
 import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
 import { DELAI_CORPS_REQUETE, DELAI_CORPS_TRANSFERT } from '../securite.js';
 import { suspendreSources, attendreSources, annulerSources } from '../sources/commun.js';
 import { prechaufferWidgets } from '../prechauffage-widgets.js';
@@ -49,12 +50,10 @@ export function creerCycleVie(app) {
     try { await (m.arreter ?? m.suspendre)?.call(m); } catch { journal('[modules] Arrêt indisponible.'); }
   }));
   if (admin) {
+    const { demarrerModule } = createRequire(import.meta.url)('../prive/demarrage-module.js');
     const suivreReseau = env.DEV !== '1' && privees.reseauConfigure;
     admin.once('listening', () => {
-      for (const m of modules.values()) {
-        try { Promise.resolve(m.demarrer?.()).catch(() => journal('[modules] Démarrage indisponible.')); }
-        catch { journal('[modules] Démarrage indisponible.'); }
-      }
+      for (const [id, m] of modules) void demarrerModule(modules, id, m, journal);
       if (env.NODE_ENV === 'production' && env.DEV !== '1') annoncesLan.demarrer();
       cameras.demarrer();
       if (modules.has('maison')) void homekit?.demarrer();
@@ -74,6 +73,7 @@ export function creerCycleVie(app) {
       if (suivreReseau) reseau.arreter();
       void suiviServices.arreter()?.catch(() => {});
       echeances.arreter();
+      void privees.fermerLecteurConsole?.();
       privees.arreterDocker?.();
       void privees.arreterEnedis?.();
       privees.energieMaison?.arreter();
@@ -100,6 +100,7 @@ export function creerCycleVie(app) {
     await Promise.allSettled([
       Promise.resolve().then(() => cameras?.arreter?.()).catch(() => journal('[camera] Arrêt du relais indisponible.')),
       Promise.resolve().then(() => homekit?.arreter()),
+      privees?.fermerLecteurConsole?.(),
       arreterModules(),
     ]);
     await Promise.allSettled(ecoutes.filter(Boolean).map((serveur) => new Promise((resoudre) => serveur.close(() => resoudre()))));

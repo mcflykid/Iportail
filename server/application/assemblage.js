@@ -149,12 +149,14 @@ export function assembler(opts = {}) {
   // Outils remis aux apps selon leurs permissions (server/prive/outils-modules.js). Les accès propres à une app que le socle
   // garde encore (étape 6 de l’étude) passent par `services`, chacun réservé à son app.
   const lireJeuConsole = (nom, cle) => privees?.lireJeuConsole?.(nom, cle) ?? null;
+  const ficheJeu = () => charger('../prive/consoles-route.js').creerRouteJeuConsole('xbox', lireJeuConsole);
   const secretMonte = cle => new Map([[cle, () => charger('../medias/secret.js').lireSecret(envSources[cle], env[cle + '_FILE'])]]);
   const contexteModules = { racine: racineModules, coffre, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
     instanceActive: (id, instance) => modules.get(id) === instance,
     notifier: ({ module, type, detail }) => supervision?.notifierModule(module, type, detail) ?? false,
     lireValeurPrivee: (cle) => envSources[cle],
     secretsMontes: new Map([['airvpn', secretMonte('GLUETUN_API_KEY')], ['musique', secretMonte('PLEX_TOKEN')]]),
+    pilotesLecture: new Map([['xbox', ficheJeu]]),
     lectures: { meteo: async () => (await ouvrirMeteo())?.lire(),
       ...(role !== 'public' && { serveur: () => suiviServices?.lire().services }) },
     services: {

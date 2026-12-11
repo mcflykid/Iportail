@@ -81,3 +81,17 @@ test('la route d’historique exige une vraie session et reste en lecture', asyn
   assert.equal((await fetch(route, { method: 'POST', headers: { cookie, origin: base, 'x-csrf': csrf } })).status, 405);
   assert.ok((await readFile(join(dossier, 'imprimante-encre.json'), 'utf8')).includes('2026-01-01'));
 });
+
+test('un quota HP plein conserve le fichier historique et sert le nouveau relevé en mémoire', async t => {
+  const dossier = await dossierTemporaire(t);
+  const fichier = join(dossier, 'imprimante-encre.json');
+  const ancien = JSON.stringify({ noir: 60, couleur: 40, date: depart, historique: [] });
+  await writeFile(fichier, ancien);
+  const { creerSourcesPrivees } = await import('../server/prive/sources/index.js');
+  const sources = creerSourcesPrivees({ dossierDonnees: dossier, journal() {},
+    env: { IMPRIMANTE_URL: 'http://127.0.0.1', MODULE_HP_PLAFOND_OCTETS: String(Buffer.byteLength(ancien)) },
+    appelerHttp: async () => new Response(trame(85, 50), { headers: { 'Content-Type': 'application/ipp' } }) });
+  const mesure = await sources.lire('service', 'imprimante');
+  assert.match(JSON.stringify(mesure), /85/);
+  assert.equal(await readFile(fichier, 'utf8'), ancien);
+});
