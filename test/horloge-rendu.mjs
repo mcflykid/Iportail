@@ -78,25 +78,26 @@ try {
     // Clavier : flèches entre les onglets.
     await d.getByRole('tab', { name: 'Horloges' }).focus();
     await page.keyboard.press('ArrowRight');
-    // L’onglet change après le traitement de la touche : attendre l’état plutôt que le lire aussitôt.
-    await d.locator('[role="tab"][aria-selected="true"]', { hasText: 'Chrono' }).waitFor({ timeout: 5000 }).catch(() => {});
-    assert.equal(await d.getByRole('tab', { name: 'Chrono' }).getAttribute('aria-selected'), 'true', cas);
+    assert.equal(await d.getByRole('tab', { name: 'Alarmes' }).getAttribute('aria-selected'), 'true', cas);
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await d.getByRole('tab', { name: 'Chronomètre' }).getAttribute('aria-selected'), 'true', cas);
     await d.getByRole('button', { name: 'Démarrer' }).click();
     await page.waitForTimeout(250);
     await d.getByRole('button', { name: 'Tour' }).click();
     await d.getByRole('button', { name: 'Arrêter' }).click();
-    assert.equal(await d.locator('.horloge-tours li').count(), 1, cas);
+    assert.equal(await d.locator('.horloge-tours tbody tr').count(), 1, cas);
     await tient('chrono');
     await d.getByRole('button', { name: 'Effacer' }).click();
 
-    await d.getByRole('tab', { name: 'Minuteur' }).click();
+    await d.getByRole('tab', { name: 'Minuteurs' }).click();
     await d.getByRole('button', { name: '3 min' }).click();
     await d.getByRole('button', { name: 'Démarrer' }).click();
     await page.waitForTimeout(1100);
     await d.getByRole('button', { name: 'Pause' }).click();
     assert.notEqual(await d.getByRole('timer').textContent(), '03:00', cas);
     await d.getByRole('button', { name: 'Annuler' }).click();
-    assert.equal(await d.getByRole('timer').textContent(), '03:00', cas);
+    assert.deepEqual(await Promise.all(['Heures', 'Minutes', 'Secondes'].map((nom) => d.getByLabel(nom, { exact: true }).inputValue())),
+      ['0', '3', '0'], cas);
     await tient('minuteur');
 
     await d.getByRole('button', { name: 'Fermer l’horloge' }).click();

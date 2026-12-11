@@ -111,7 +111,7 @@ const STYLE_EN_DUR = {
   'modules/freebox/portail/freebox.css (couleurs)': 20,
   'modules/freebox/portail/freebox.css (ombres)': 3,
   'modules/freebox/portail/freebox.css (rayons)': 23,
-  'modules/horloge/portail/horloge.css (couleurs)': 11,
+  'modules/horloge/portail/horloge.css (couleurs)': 9,
   'modules/horloge/portail/horloge.css (ombres)': 2,
   'modules/musique/portail/musique.css (couleurs)': 8,
   'modules/musique/portail/musique.css (rayons)': 3,

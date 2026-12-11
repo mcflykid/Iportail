@@ -6,13 +6,14 @@
   "portee": "publique",
   "libelle": "Horloge",
   "categorie": "Utilitaires",
-  "description": "Horloges du monde, chronomètre et minuteur.",
+  "description": "Horloges du monde, alarmes locales, chronomètre et minuteur.",
   "widgets": [
     { "id": "horloge", "nom": "Horloge" }
   ],
-  "sousTitre": "Villes du monde, chronomètre et minuteur",
+  "sousTitre": "Villes du monde, alarmes, chronomètre et minuteur",
   "donnees": [
-    "Villes choisies et préférences d’affichage"
+    "Villes choisies et préférences d’affichage",
+    "Alarmes locales et dernières occurrences"
   ],
   "emplacementDonnees": "Disposition et navigateur",
   "accesReseau": [
