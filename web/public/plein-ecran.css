@@ -7,7 +7,7 @@
 
 /* Les pages et les boutons du haut passent sous la barre système ; le fond d'écran, lui, la traverse. La grille de widgets se
    recalcule sur la hauteur restante. Le flou d'iPadOS déborde sous sa barre : 16 px de marge en plus, et aucune sans zone sûre. */
-#ecran { --haut-sur: calc((env(safe-area-inset-top, 0px) + min(env(safe-area-inset-top, 0px), 16px)) / var(--zoom-page, 1)); }
+:root { --haut-sur: calc((env(safe-area-inset-top, 0px) + min(env(safe-area-inset-top, 0px), 16px)) / var(--zoom-page, 1)); }
 #pages { top: calc(var(--haut-sur) + var(--marge-barre)); }
 #ecran > :is(#bouton-notifications, #cadenas, #ouvrir-recherche, #bouton-centre-controle) { margin-top: var(--haut-sur); }
 
@@ -17,7 +17,7 @@ html body.statut-voile:not(.edition) #ecran > #statut { top: var(--haut-sur); pa
 /* Ni heure ni date en double. Le bouton des notifications, qui les portait, devient une cloche assortie aux boutons de droite. */
 #st-heure, #st-date { display: none; }
 body #ecran > #bouton-notifications:not([hidden]) {
-  top: 12px; left: 26px; width: 30px; height: 30px; min-height: 0; padding: 0; justify-content: center;
+  top: 12px; left: var(--marge-accueil-gauche); width: 30px; height: 30px; min-height: 0; padding: 0; justify-content: center;
   color: var(--sur-accent-plein); background: color-mix(in srgb, var(--media-commande) 68%, transparent); text-shadow: none;
 }
 #bouton-notifications::before {

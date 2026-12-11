@@ -88,3 +88,14 @@ test('une poussée qui échoue sur la page suivante laisse toutes les pages inta
   assert.equal(pousser(pages, it('entrant', 0, 0, 4, 3), null, 0, 0, 0), null);
   assert.deepEqual(pages, avant);
 });
+
+test('la poussée atteint les bords de la grille 14 × 7 et refuse tout dépassement sans déplacer les voisins', () => {
+  const source = it('source', 12, 6);
+  const pages = [page([source, it('voisin', 13, 6)])];
+  const avant = structuredClone(pages);
+  const options = { cols: 14, lignes: 7 };
+  assert.deepEqual(positions(pousser(pages, source, 0, 0, 13, 6, options)), { voisin: [12, 6], source: [13, 6] });
+  assert.equal(pousser(pages, source, 0, 0, 14, 6, options), null);
+  assert.equal(pousser(pages, source, 0, 0, 13, 7, options), null);
+  assert.deepEqual(pages, avant);
+});

@@ -327,8 +327,8 @@ body:is(.transparence-reduite, .contraste) .retirer { background: #d0d0d7; }
   position: absolute; top: max(12px, env(safe-area-inset-top)); display: flex; gap: 8px; pointer-events: auto;
 }
 body.edition #ecran #statut { top: max(12px, env(safe-area-inset-top)); height: 44px; }
-.pastille-barre.gauche { left: max(16px, env(safe-area-inset-left)); }
-.pastille-barre.droite { right: max(16px, env(safe-area-inset-right)); }
+.pastille-barre.gauche { left: var(--marge-accueil-gauche); }
+.pastille-barre.droite { right: var(--marge-accueil-droite); }
 .pb-verre, .menu-personnaliser {
   color: #fff; background: rgb(35 35 44 / .70);
   backdrop-filter: var(--verre-surface); -webkit-backdrop-filter: var(--verre-surface);
@@ -431,8 +431,8 @@ body:is(.contraste, .transparence-reduite) .dialogue-pages::backdrop { backdrop-
 }
 .mini-fond { position: absolute; inset: 0; background: center / cover no-repeat; }
 .mini-contenu { overflow: hidden; color: white; }
-.mini-contenu > .app .tuile { width: min(calc(56px * var(--zoom-el, 1)), 100%); }
-body.grandes-icones .mini-contenu > .app .tuile { width: min(calc(68px * var(--zoom-el, 1)), 100%); }
+.mini-contenu:not([data-grille-placee]) > .app .tuile { width: min(calc(56px * var(--zoom-el, 1)), 100%); }
+body.grandes-icones .mini-contenu:not([data-grille-placee]) > .app .tuile { width: min(calc(68px * var(--zoom-el, 1)), 100%); }
 .mini-contenu > .element:is([data-type="widget"], [data-type="pile"]) { zoom: var(--zoom-el, 1); }
 body.edition .mini-contenu .element { animation-name: none; }
 .mini-dock {

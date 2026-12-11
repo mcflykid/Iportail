@@ -5,13 +5,13 @@ import { variantesDuWidget } from '/app/variantes-widgets.js';
 import { serviceSansDocker, FORMATS_MACHINES, FORMATS_SERVICES, SERVICES_PETIT_ET_MOYEN, conteneurPetitUniquement,
     formatsAppareil, SERVICES_RETIRES_DU_PORTAIL } from '/app/services-modele.js';
 import { placeDansCategorie as placePartagee } from './apps-modele.js';
-import { colonnesAffichees } from '/app/affichage.js';
+import { COLONNES_ACCUEIL, LIGNES_ACCUEIL } from '/app/accueil-modele.js';
 import { cleRecherche } from '/app/bibliotheque.js';
 import { ICONE_TV, choixIconesGenerees } from '/app/icones-apps.js';
 import { sortirAppDuDossier } from '/app/dossiers.js';
 
 // Les quatre places du Dock sont réservées aux apps ordinaires, avant les icônes fixes.
-const GRILLE = { cols: 12, lignes: 16, dockMax: 5 };      // maximum ; le nombre réellement affiché (10 ou 12) vient de colonnesAffichees()
+const GRILLE = { cols: COLONNES_ACCUEIL, lignes: LIGNES_ACCUEIL, dockMax: 5 };
 // Tailles autorisées par type de widget (largeur × hauteur en cases), comme les tailles Petit / Moyen / Grand / Énorme.
 export const TAILLES_AUTORISEES = {
   ...FORMATS_WIDGETS,
@@ -63,7 +63,7 @@ const slug = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().rep
 
 // Tailles proposées pour un widget : celles de sa famille qui tiennent dans la grille, plus sa taille actuelle.
 const taillesPour = (type, courante, formats = TAILLES_AUTORISEES[type] || [[2, 2], [4, 2], [4, 4]]) => {
-  const l = formats.filter(([w]) => w <= colonnesAffichees());
+  const l = formats.filter(([w, h]) => w <= GRILLE.cols && h <= GRILLE.lignes);
   if (courante && !l.some(([w, h]) => w === courante.w && h === courante.h)) l.push([courante.w, courante.h]);
   return l;
 };
@@ -96,7 +96,7 @@ const listeTailles = (w) => varianteWidget(w.type, w.config?.variante)?.tailles 
 const taillesPourElement = (modele, type, id, courante) => {
   if (type !== 'pile') return taillesWidget(modele.widgets[id], courante);
   const listes = (modele.piles[id]?.widgets || []).map((m) => (modele.widgets[m] ? listeTailles(modele.widgets[m]) : []));
-  const l = (listes.length ? listes[0].filter(([w, h]) => listes.every((x) => x.some(([a, b]) => a === w && b === h))) : []).filter(([w]) => w <= colonnesAffichees());
+  const l = (listes.length ? listes[0].filter(([w, h]) => listes.every((x) => x.some(([a, b]) => a === w && b === h))) : []).filter(([w, h]) => w <= GRILLE.cols && h <= GRILLE.lignes);
   if (courante && !l.some(([w, h]) => w === courante.w && h === courante.h)) l.push([courante.w, courante.h]);
   return l;
 };

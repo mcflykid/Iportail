@@ -4,6 +4,8 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpath
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { once } from 'node:events';
+import { Duplex } from 'node:stream';
 import test from 'node:test';
 import { cheminsDonnees, DOSSIER_V1, emplacementVersionne } from '../server/chemins-donnees.js';
 import { creerStockage, projectionPublique } from '../server/disposition.js';
@@ -94,6 +96,65 @@ test('la reprise retire le nom privé du disque partagé et de ses copies, sans 
   assert.equal(destination.lire().reglages.maison.tarifKwh, 0.18);
   assert.doesNotMatch(readFileSync(cible.chemins.disposition, 'utf8'), new RegExp(alias));
   assert.deepEqual((await portable.apercu(archive, phrase)).identiques, [nom]);
+});
+
+test('la migration de grille se sauvegarde par la route authentifiée et conserve la révision historique', { timeout: 5000 }, async t => {
+  const { dossier, chemins, ouvrir } = volume(t);
+  const widget = (id, col, lig, w = 1, h = 1) => ({ id, type: 'widget', col, lig, w, h });
+  const document = { version: 3, rev: 8, reglages: { grilleMoyenne: true }, apps: {}, dock: [],
+    widgets: Object.fromEntries(['coin', 'prive'].map(id => [id, { type: 'lecture', label: 'Lecture fictive', config: {} }])),
+    pages: [{ id: 'accueil', elements: [widget('coin', 11, 5)] },
+      { id: 'privee', prive: true, elements: [widget('prive', 2, 7, 10, 9)] }],
+  };
+  const ancienne = JSON.stringify(document);
+  writeFileSync(chemins.disposition, ancienne, { mode: 0o600 });
+  const app = creerApplication({ dossierDonnees: dossier, env: {}, journal() {} });
+  t.after(() => app.supervision.arreter());
+  const { jeton } = app.auth.creerSession();
+  const cookie = app.auth.nomCookie + '=' + jeton;
+  const { csrf } = app.auth.session({ headers: { cookie } });
+  const suivante = structuredClone(app.stockage.lire());
+  assert.deepEqual(suivante.pages[0].elements, [widget('coin', 11, 5)]);
+  assert.deepEqual(suivante.pages[1].elements, [widget('prive', 2, 0, 10, 7)]);
+  suivante.pages[0].elements[0] = widget('coin', 13, 6);
+  assert.equal(Buffer.from(ouvrir().lire(nom), 'base64').toString(), ancienne);
+
+  // Le routeur de production traite les requêtes sur un flux en mémoire, sans ouvrir de port.
+  async function ecrire(serveur, entetes = {}) {
+    const octets = [];
+    const transport = new Duplex({ read() {}, write(chunk, _encodage, suivant) { octets.push(chunk); suivant(); } });
+    Object.defineProperty(transport, 'remoteAddress', { value: '127.0.0.1' });
+    const fin = once(transport, 'finish');
+    serveur.emit('connection', transport);
+    const corps = JSON.stringify(suivante);
+    const lignes = ['PUT /admin/api/disposition HTTP/1.1', 'Host: localhost', 'Connection: close',
+      'Content-Type: application/json', 'Content-Length: ' + Buffer.byteLength(corps),
+      ...Object.entries(entetes).map(([nom, valeur]) => nom + ': ' + valeur)];
+    transport.push(Buffer.from(lignes.join('\r\n') + '\r\n\r\n' + corps));
+    await fin;
+    transport.destroy();
+    return Number(Buffer.concat(octets).toString('utf8').split(' ')[1]);
+  }
+
+  const entetes = { Cookie: cookie, 'X-CSRF': csrf, Origin: 'http://localhost' };
+  assert.equal(await ecrire(app.admin, { Origin: entetes.Origin }), 401);
+  assert.equal(await ecrire(app.admin, { ...entetes, Origin: 'https://exemple.test' }), 403);
+  assert.equal(await ecrire(app.admin, { Cookie: cookie, Origin: entetes.Origin }), 403);
+  assert.equal(await ecrire(app.publique, entetes), 405);
+  assert.equal(app.stockage.lire().rev, 8);
+  assert.equal(await ecrire(app.admin, entetes), 200);
+  assert.equal(await ecrire(app.admin, entetes), 409);
+
+  const coffre = ouvrir();
+  const revision = 'disposition-000008.json';
+  assert.equal(coffre.historiqueDisposition.dechiffrer(revision, readFileSync(join(chemins.sauvegardes, revision + '.enc'))).toString(), ancienne);
+  const options = { dossierDonnees: dossier, fichierDefaut: defaut, journal() {} };
+  const relue = creerStockage({ ...options, coffre }).lire();
+  assert.equal(relue.rev, 9);
+  assert.deepEqual(relue.pages, suivante.pages);
+  const publique = creerStockage({ ...options, lectureSeule: true }).lire();
+  assert.deepEqual(publique.pages, [suivante.pages[0]]);
+  assert.equal(publique.widgets.prive, undefined);
 });
 
 test('le coffre préserve le placement HP désactivé sur un volume neuf et après réactivation', async t => {

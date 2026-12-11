@@ -4,7 +4,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 
 /* Iportail : grille façon iOS. Aucune ressource externe (CSP stricte). */
 :root {
-  --cell: 72px; --cell-h: 72px; --gap: 20px;
+  --cell: 72px; --gap: 20px;
   --texte: #1c1c1e; --texte-2: #6c6c70; --carte: rgba(255, 255, 255, .94);
   --h: #3fbcf2; --m: #fe3a86; --croise: #633680;
   --tuile-fond: color-mix(in srgb, currentColor 7%, transparent); --tuile-rayon: 12px;
@@ -27,15 +27,6 @@ a { color: inherit; text-decoration: none; }
 body:not(.pret) #pages, body:not(.pret) #dock { opacity: 0; }
 #pages, #dock { transition: opacity .4s; }
 
-/* Pages : défilement horizontal avec accroche */
-#pages { position: absolute; inset: 0 0 calc(126px + env(safe-area-inset-bottom, 0px)) 0;   /* réserve du Dock, zone sûre comprise */ z-index: 1; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; outline: none; }
-#pages::-webkit-scrollbar { display: none; }
-.page { flex: 0 0 100%; scroll-snap-align: start; overflow-y: auto; scrollbar-width: none; padding: 46px 20px 18px;
-  display: grid; grid-template-columns: repeat(var(--cols), var(--cell)); grid-auto-rows: var(--cell-h); gap: var(--gap);
-  justify-content: center; align-content: start; grid-auto-flow: dense; }
-.page::-webkit-scrollbar { display: none; }
-.grille-portrait .page[data-p] { grid-template-rows: repeat(var(--lignes-portrait), var(--cell-h)); }
-
 /* Icônes */
 .app { position: relative; display: flex; flex-direction: column; align-items: center; background: none; border: 0; padding: 0; min-width: 0; -webkit-tap-highlight-color: transparent; }
 .tuile { display: grid; place-items: center; width: min(56px, 100%); aspect-ratio: 1; border-radius: 14px; background: rgba(255, 255, 255, .62); border: .5px solid rgba(255, 255, 255, .7); backdrop-filter: var(--verre-commande); -webkit-backdrop-filter: var(--verre-commande); transition: transform .12s; }
@@ -53,10 +44,10 @@ body.sans-etiquettes .etiquette { display: none; }
 /* Dock */
 #dock { position: absolute; z-index: 2; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; gap: 12px; padding: 10px 12px; max-width: calc(100% - 20px);
   border-radius: var(--rayon-dock); background: rgba(255, 255, 255, .34); border: .5px solid rgba(255, 255, 255, .55); backdrop-filter: var(--verre-surface); -webkit-backdrop-filter: var(--verre-surface); }
-#dock .tuile { width: calc(60px * var(--zoom-dock, 1)); }
+#dock .tuile { width: 60px; }
 
 /* Pastilles de pages */
-#points { position: absolute; z-index: 2; left: 50%; bottom: calc(94px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; gap: 8px; padding: 6px 10px; border-radius: 12px; background: rgba(0, 0, 0, .18); }
+#points { position: absolute; z-index: 2; left: 50%; bottom: var(--bas-points); transform: translateX(-50%); display: flex; gap: 8px; padding: 6px 10px; border-radius: 12px; background: rgba(0, 0, 0, .18); }
 .point { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .5); }
 .point.actif { background: #fff; }
 
@@ -288,7 +279,7 @@ body.contraste .etiquette { text-shadow: 0 0 3px #000, 0 1px 3px #000; font-weig
 
 
 /* Barre d'état (comme l'iPad) et séparateur du dock */
-#statut { position: absolute; z-index: 3; top: 8px; height: 32px; left: 26px; right: 26px; display: flex; gap: 10px; align-items: center; justify-content: flex-start; text-align: left; font-size: 14.5px; font-weight: 600; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .55); pointer-events: none; }
+#statut { position: absolute; z-index: 3; top: 8px; height: 32px; left: var(--marge-accueil-gauche); right: var(--marge-accueil-droite); display: flex; gap: 10px; align-items: center; justify-content: flex-start; text-align: left; font-size: 14.5px; font-weight: 600; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .55); pointer-events: none; }
 .sep-dock { flex: none; align-self: stretch; width: 1px; margin: 4px 2px; background: rgba(255, 255, 255, .38); }
 .conteneur .metrique b { font-size: 13px; letter-spacing: -.015em; }
 .conteneur .metriques { gap: 8px 6px; }
@@ -533,7 +524,7 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) :is(.carte, #dock
 body:has(.bibliotheque-active):not(.edition) #cadenas { opacity: 0; pointer-events: none; transform: scale(.6); }
 
 /* Options du dock (Réglages > Dock) */
-body[data-dock='petit'] #dock .tuile { width: calc(48px * var(--zoom-dock, 1)); } body[data-dock='grand'] #dock .tuile { width: calc(72px * var(--zoom-dock, 1)); }
+body[data-dock='petit'] #dock .tuile { width: 48px; } body[data-dock='grand'] #dock .tuile { width: 72px; }
 body.dock-sans-zoom #dock .app:hover .tuile { transform: none; }
 body.dock-masque:not(.edition) #dock { transform: translate(-50%, calc(100% + env(safe-area-inset-bottom, 0px) - 6px));   /* 14 px visibles, zone sûre comprise */ opacity: .55; transition: transform .35s var(--ressort), opacity .25s; }
 body.dock-masque:not(.edition) #dock:hover, body.dock-masque:not(.edition) #dock:focus-within { transform: translate(-50%, 0); opacity: 1; }
@@ -781,7 +772,7 @@ body:not(.sombre, [data-icones="sombre"]) .carte .etat { color: #55555c; }
 body:not(.sombre) #statut { color: #fff; text-shadow: 0 1px 4px rgb(0 0 0 / .45); }
 /* Une page qui défile passe sous un bandeau de verre, sans reflet ni lueur : l’heure garde son contraste (revue du 8/12/2026). */
 html body.statut-voile:not(.edition) #ecran > #statut {
-  inset: 0 0 auto; height: 32px; box-sizing: content-box; padding: calc(8px + env(safe-area-inset-top, 0px)) 26px 22px;
+  inset: 0 0 auto; height: 32px; box-sizing: content-box; padding: calc(8px + env(safe-area-inset-top, 0px)) var(--marge-accueil-droite) 22px var(--marge-accueil-gauche);
   color: var(--texte-principal); text-shadow: none; background: var(--commande-verre); border-bottom: var(--filet) solid var(--filet-couleur);
   -webkit-backdrop-filter: var(--verre-surface); backdrop-filter: var(--verre-surface);
 }
@@ -1174,7 +1165,7 @@ body[data-icones="sombre"] :is(.icone-app-widget > header, .icone-app-widget > .
 
 /* Cases plus grandes (10 colonnes) : les widgets et piles grossissent avec la case (même mise en page qu'à 72 px, sans vide) ; les icônes aussi. */
 #pages .page > .element[data-type='widget'], #pages .page > .element[data-type='pile'] { zoom: var(--zoom-el, 1); }
-#pages .page > .app .tuile { width: min(calc(56px * var(--zoom-el, 1)), 100%); }
+#pages .page:not(.page-grille) > .app .tuile { width: min(calc(56px * var(--zoom-el, 1)), 100%); }
 
 
 /* Point d'état dans le coin intérieur des widgets : couleurs et libellé ARIA portés par le badge existant. */
@@ -1371,14 +1362,14 @@ body:not(.edition) #points { background: transparent; gap: 0; padding: 0; }
 }
 @media (min-width: 721px) {
   body[data-dock='moyen'] #dock {
-    min-height: calc(76px * var(--zoom-dock, 1)); align-items: center; border-radius: var(--rayon-dock);
+    min-height: 76px; align-items: center; border-radius: var(--rayon-dock);
   }
   body[data-dock='moyen'] #dock .sep-dock { align-self: stretch; }
-  body[data-dock='moyen'] #dock .tuile { width: calc(56px * var(--zoom-dock, 1)); }
+  body[data-dock='moyen'] #dock .tuile { width: 56px; }
   body[data-dock='moyen'] #dock .dock-fenetre-reduite .tuile { width: 27px; }
-  body[data-dock='moyen'] #points { bottom: calc(76px * var(--zoom-dock, 1) + 11px + env(safe-area-inset-bottom, 0px)); }
-  body[data-dock='moyen'] #ecran:not(:has(.bibliotheque-active)) #pages {
-    bottom: calc(76px * var(--zoom-dock, 1) + 36px + env(safe-area-inset-bottom, 0px));
+  body[data-dock='moyen'] #ecran {
+    --bas-points: calc(87px + env(safe-area-inset-bottom, 0px));
+    --reserve-pages: calc(var(--bas-points) + 25px);
   }
 }
 /* Pages privées : points rouges (page courante : rouge vif, les autres : rouge atténué) ; pages publiques : blanc et gris comme sur iPadOS. */
@@ -2609,7 +2600,7 @@ body[data-icones="teinte"] :is(#pages, #dock) .tuile img,
 }
 [data-style-apercu="clair"] .tuile { background: #f5f5f8; }
 [data-style-apercu="sombre"] .tuile, body.sombre [data-style-apercu="automatique"] .tuile { background: #252530; }
-body.grandes-icones #pages .page > .app .tuile { width: min(calc(68px * var(--zoom-el, 1)), 100%); }
+body.grandes-icones #pages .page:not(.page-grille) > .app .tuile { width: min(calc(68px * var(--zoom-el, 1)), 100%); }
 body.grandes-icones #dock .tuile { scale: var(--dock-zoom, 1.06); }
 
 /* Les menus peuvent se trouver dans une autre feuille ouverte. */
@@ -3787,7 +3778,7 @@ body.reduire-animations .notification-devant { transition: none; }
 /* Capsule de pagination, dans les deux modes. Les commandes restent accessibles
    par défilement horizontal quand le nombre de pages dépasse la largeur disponible. */
 body #ecran #points {
-  min-height: 38px; max-width: calc(100% - 24px); gap: 0; padding: 0 5px;
+  min-height: var(--hauteur-points); max-width: calc(100% - 24px); gap: 0; padding: 0 5px;
   align-items: center; overflow-x: auto; scrollbar-width: none; border-radius: 999px;
   background: rgb(38 38 50 / .55); backdrop-filter: var(--verre-surface); -webkit-backdrop-filter: var(--verre-surface);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / .22), 0 2px 8px rgb(0 0 0 / .22);
@@ -4341,15 +4332,6 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multime
    rester côte à côte, où le texte sortait de la tuile (Imprimante HP, signalé le 25 novembre 2026). */
 .prive-carte.conteneur .metriques-service.metriques-service:has(.valeur-longue) { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
 
-/* Grille moyenne 12 × 6 (25 novembre 2026) : une icône par case de 76 px, centrée ; l'icône mesure environ 61 px (68 pt sur l'iPad Air 13"),
-   le nom tient dessous. */
-/* Pas sur téléphone (4 colonnes) : là, les icônes restent en 1 × 1, quatre par rangée. */
-body #ecran:not([data-cols='4']) #pages .page > .app { justify-content: center; }
-body #ecran:not([data-cols='4']) #pages .page > .app > .tuile { width: clamp(48px, calc(var(--cell) * .8), 64px); }
-/* « Grandes icônes » (sans noms) : la règle ci-dessus, plus spécifique que celles du réglage, figeait la taille ; cette variante
-   rend l'effet du réglage en 8 et 12 colonnes (l'icône occupe presque toute la case, comme sur l'iPad sans noms). */
-body.grandes-icones #ecran:not([data-cols='4']) #pages .page > .app > .tuile { width: clamp(56px, calc(var(--cell) * .95), 76px); }
-
 /* Consoles (PlayStation, Xbox) en format moyen : le contenu occupe toute la hauteur de la carte (titre en haut, trophées
    en bas) au lieu de rester tassé en haut avec du vide dessous (signalé le 25 novembre 2026). */
 .appareil-multimedia[data-marque][data-format='moyen'] .appareil-corps { flex: 1; align-content: space-between; gap: 4px; }
@@ -4407,10 +4389,10 @@ body.grandes-icones #ecran:not([data-cols='4']) #pages .page > .app > .tuile { w
 body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle) { width: 30px; height: 30px; }
 body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle) svg { width: 18px; height: 18px; }
 body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle)::after { content: ''; position: absolute; inset: -7px; }
-body #cadenas { top: 12px; right: 26px; }
-body #ouvrir-recherche { top: 12px; right: 26px; }
-body.session-ouverte #ouvrir-recherche { right: 64px; }
-body #bouton-centre-controle { inset: 12px 102px auto auto; }
+body #cadenas { top: 12px; right: var(--marge-accueil-droite); }
+body #ouvrir-recherche { top: 12px; right: var(--marge-accueil-droite); }
+body.session-ouverte #ouvrir-recherche { right: calc(var(--marge-accueil-droite) + 38px); }
+body #bouton-centre-controle { inset: 12px calc(var(--marge-accueil-droite) + 76px) auto auto; }
 
 /* Widgets serveur en grand : la place gagnée va aux courbes (elles s'étirent) au lieu de laisser du vide en bas (25 novembre 2026). */
 .serveur-variante[data-format="grand"] .serveur-corps { display: flex; flex-direction: column; }
@@ -4716,9 +4698,7 @@ body.verre-renforce:not(.sombre, [data-icones="sombre"]) .carte.lecture-ios:not(
 html body .carte.prive-carte.conteneur .metriques.mesures-conteneur.grille-indisponible { display: grid; grid-template-columns: 1fr; place-items: center; flex: 1 1 auto;
   grid-column: 1 / -1; align-self: stretch; width: 100%; }
 /* Portrait : une page plus longue que l'écran défile (26/11/2026) ; marge basse pour que le dernier widget ne reste pas sous le Dock. */
-@media (orientation: portrait) { #pages > .page { --marge-dock: 120px; padding-bottom: var(--marge-dock); } }
-/* Tablette debout (8 colonnes) : la case suit la hauteur et la page tient sans défiler (8/12/2026) ; la marge reste celle du paysage. */
-@media (orientation: portrait) { #ecran[data-cols="8"]:not(.grille-portrait) #pages > .page[data-p][data-tient] { padding-bottom: 18px; } }
+@media (orientation: portrait) { #pages > .page:not(.page-grille) { padding-bottom: 120px; } }
 
 /* Pendant la capture, la fenêtre garde son focus et la tuile donne le rectangle de départ. */
 html body .ouverture-en-attente, html body dialog.ouverture-en-attente::backdrop { opacity: 0; }

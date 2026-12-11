@@ -1,17 +1,18 @@
 import { redirigerElectriciteHistorique, redirigerReseauHistorique } from '/app/modules-apps.js';
 import { FOND_PRIVE } from '/app/fonds-livres.js';
 import { creerGroupeMinuteurs, el } from '/app/dom.js';
-import { projeterPage } from '/app/grille-accueil.js';
-import { $, dimensionsGrille, fabriquerElementPage, filtrerPagesMasquees, peindreApercuFond } from '/app/affichage.js';
+import { $, fabriquerElementPage, filtrerPagesMasquees, peindreApercuFond } from '/app/affichage.js';
+import { placementAffiche } from '/app/grille-accueil.js';
 import { nouvelIdentifiant } from '/app/accueil-modele.js';
 
 export function creerEditeurPages({ F, brouillonDisponible, dialoguePages, msg, marquer, estElementPrive, redessiner, avecBrouillon,
     demarrerEdition, etat }) {
   // ---------- Modifier les pages ----------
   function miniature(pg, fondForce = null) {
-    const accueil = $('ecran'), piste = $('pages');
-    const { cols, placee } = dimensionsGrille();
-    const source = [...piste.querySelectorAll('.page[data-p]')].find((n) => n.dataset.pageId === pg.id);
+    const piste = $('pages');
+    const pages = [...piste.querySelectorAll('.page[data-p]')];
+    const source = pages.find((n) => n.dataset.pageId === pg.id);
+    const repere = source ?? pages[0];
     const vignette = el('div', { classe: 'mini-cadre', 'aria-hidden': 'true', inert: true });
     const r = F().reglages;
     const toile = el('div', { classe: 'mini-toile' });
@@ -20,22 +21,35 @@ export function creerEditeurPages({ F, brouillonDisponible, dialoguePages, msg, 
     peindreApercuFond(couche, prive ? FOND_PRIVE : fondForce ?? r.fond, { sombre: document.body.classList.contains('sombre'), luminosite: prive ? 1 : r.luminosite });
     toile.append(couche);
     const contenu = el('div', { classe: 'page mini-contenu' });
-    contenu.style.setProperty('--cols', cols);
-    const dimensions = getComputedStyle(accueil);
-    for (const variable of ['--cell', '--cell-h', '--zoom-el', '--zoom-dock']) {
+    const dimensions = getComputedStyle(repere);
+    const placee = repere.classList.contains('page-grille');
+    contenu.toggleAttribute('data-grille-placee', placee);
+    for (const variable of ['--cols', '--cell', '--gap', '--ecart-colonnes', '--piste-courte', '--piste-hauteur', '--zoom-el']) {
       contenu.style.setProperty(variable, dimensions.getPropertyValue(variable));
     }
-    contenu.style.height = piste.clientHeight + 'px';
+    Object.assign(contenu.style, {
+      height: piste.clientHeight + 'px', marginTop: getComputedStyle(piste).top, padding: dimensions.padding,
+      gridTemplateColumns: dimensions.gridTemplateColumns, gap: dimensions.gap,
+      ...(placee ? { gridTemplateRows: dimensions.gridTemplateRows, justifyContent: 'start' } : {}),
+    });
+    if (placee && (repere.scrollWidth > repere.clientWidth || repere.scrollHeight > repere.clientHeight)) {
+      // Réduire la surface défilable pour afficher toutes les cases dans le cadre.
+      const echelle = Math.min(repere.clientWidth / repere.scrollWidth, repere.clientHeight / repere.scrollHeight);
+      Object.assign(contenu.style, {
+        width: repere.scrollWidth + 'px', height: repere.scrollHeight + 'px',
+        transform: `scale(${echelle})`, transformOrigin: 'top left',
+      });
+    }
+    const cols = Number(dimensions.getPropertyValue('--cols'));
     const groupe = creerGroupeMinuteurs();
     const pageVue = redirigerReseauHistorique(redirigerElectriciteHistorique(F())).pages.find((page) => page.id === pg.id) ?? pg;
-    for (const it of projeterPage(pageVue.elements, cols)) {
+    for (const it of pageVue.elements.toSorted((a, b) => a.lig - b.lig || a.col - b.col)) {
       const existant = [...(source?.children ?? [])].find((n) => n.dataset.type === it.type && n.dataset.id === (it.ancienId ?? it.id));
       const noeud = existant?.cloneNode(true) ?? groupe.construire(() => fabriquerElementPage(F(), it));
       if (!noeud) continue;
       noeud.classList.add('element');
       noeud.dataset.type = it.type;
-      noeud.style.gridColumn = placee ? `${it.col + 1} / span ${it.w}` : `span ${it.w}`;
-      noeud.style.gridRow = placee ? `${it.lig + 1} / span ${it.h}` : `span ${it.h}`;
+      Object.assign(noeud.style, placementAffiche(it, { placee, cols }));
       contenu.append(noeud);
     }
     groupe.arreter();

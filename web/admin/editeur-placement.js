@@ -1,6 +1,6 @@
 import { widgetReservePrive } from '/app/widgets-visibilite.js';
 import { formatsAppareil, adresseLocale } from '/app/services-modele.js';
-import { calculerPoussee, placementsValides } from './poussee.js';
+import { calculerPoussee } from './poussee.js';
 import { identifiantUnique as idUnique } from './apps-modele.js';
 import { el } from '/app/dom.js';
 import { pageReelle } from '/app/affichage.js';
@@ -8,7 +8,7 @@ import { dockFixe, nouvelIdentifiant } from '/app/accueil-modele.js';
 import { imageIconeApp } from '/app/icones-apps.js';
 import { ouvrirDialogueDossier, renommerDossier } from '/app/dossiers.js';
 import { horsRectangle } from './composants-ios.js';
-import { GRILLE, clone, slug, taillesConteneur, taillePourConteneur, APPAREILS_RICHES, taillesPourElement,
+import { clone, slug, taillesConteneur, taillePourConteneur, APPAREILS_RICHES, taillesPourElement,
     trouverPlaceDeSortie, sortirAppDepuisDossier } from './editeur-formats.js';
 
 export function creerPlacement({ F, cfg, panneau, msg, marquer, redessiner, sauver, etat }) {
@@ -50,26 +50,10 @@ export function creerPlacement({ F, cfg, panneau, msg, marquer, redessiner, sauv
   const appPlacee = (id) => dejaPlace('app', id) || F().dock.includes(id) || Object.values(F().dossiers).some((d) => d.enfants.includes(id));
 
   function planifier(it, origine, destination, col, lig) {
-    const prochain = calculerPoussee(F().pages, it, {
+    return calculerPoussee(F().pages, it, {
       ...cfg(), origine, destination, col, lig,
       estPrive: (e) => estElementPrive(e.type, e.id),
     });
-    if (!prochain) return null;
-    // Une largeur adaptée à l’écran doit aussi rester valide dans la disposition enregistrée.
-    if (etat.projectionPortrait) {
-      for (const [q, places] of prochain.entries()) {
-        if (places.every(({ element, col: c, lig: l }) =>
-          F().pages[q].elements.includes(element) && element.col === c && element.lig === l) &&
-          places.length === F().pages[q].elements.length) continue;
-        const canoniques = places.map((place) => {
-          const taille = etat.projectionPortrait.tailles.get(place.element);
-          return taille && taille.affichee === place.element.w && taille.h === place.element.h
-            ? { ...place, element: { ...place.element, w: taille.w } } : place;
-        });
-        if (!placementsValides(canoniques, GRILLE.cols, GRILLE.lignes)) return null;
-      }
-    }
-    return prochain;
   }
 
   function appliquerPoussee(plan, it, p, q) {
@@ -159,7 +143,6 @@ export function creerPlacement({ F, cfg, panneau, msg, marquer, redessiner, sauv
     const nom = label === null ? null : label.trim().slice(0, 60);
     if (nom === '') return 'Le nom affiché est requis.';
     const precedent = clone(F());
-    const projectionPrecedente = etat.projectionPortrait;
     const modifieAvant = etat.modifie;
     if (nom === null) {
       const erreur = retirerWidgetConteneurs(id);
@@ -170,7 +153,7 @@ export function creerPlacement({ F, cfg, panneau, msg, marquer, redessiner, sauv
     }
     const resultat = await sauver();
     if (resultat.ok || etat.quitte) return resultat.message;
-    etat.modele = precedent; etat.projectionPortrait = projectionPrecedente; etat.modifie = modifieAvant;
+    etat.modele = precedent; etat.modifie = modifieAvant;
     etat.boutonAnnuler.hidden = !etat.modifie;
     redessiner();
     return resultat.message;

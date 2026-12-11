@@ -22,7 +22,7 @@ test('Aujourd’hui conserve l’ordre et écarte les widgets placés seulement 
   const d = base();
   d.widgets['horloge-privee'] = { type: 'horloge', label: 'Horloge privée', config: {} };
   d.widgets['horloge-panneau'] = { type: 'horloge', label: 'Horloge du panneau', config: {} };
-  d.pages[2].elements.push({ type: 'widget', id: 'horloge-privee', col: 0, lig: 14, w: 2, h: 2 });
+  d.pages[2].elements.push({ type: 'widget', id: 'horloge-privee', col: 10, lig: 4, w: 2, h: 2 });
   d.reglages.aujourdhui = ['horloge-privee', 'ctr-plex', 'horloge-panneau', 'horloge'];
   const v = valider(d);
   assert.equal(v.ok, true, JSON.stringify(v.erreurs));

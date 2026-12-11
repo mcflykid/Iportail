@@ -12,12 +12,17 @@
 export const COLONNES = 12;
 export const LIGNES = 6;
 
-const entier = Number.isInteger;
+export const LIGNES_HISTORIQUES = 16;
 
-// Une page n'est convertie que si tous ses éléments sont lisibles ; sinon on la laisse telle quelle (la validation signalera l'erreur).
+// Contrôler les rectangles d’origine avant de déplacer ou de réduire les éléments.
 function lisible(elements, colonnes) {
-  return elements.every((e) => e && typeof e === 'object' && entier(e.col) && entier(e.lig) && entier(e.w) && entier(e.h)
-    && e.col >= 0 && e.lig >= 0 && e.w >= 1 && e.h >= 1 && e.col + e.w <= colonnes);
+  const plan = creerPlan(colonnes, LIGNES_HISTORIQUES);
+  return elements.every((e) => {
+    if (!e || ![e.col, e.lig, e.w, e.h].every(Number.isInteger) || e.w < 1 || e.h < 1 ||
+        !plan.libre(e.col, e.lig, e.w, e.h)) return false;
+    plan.poser(e.col, e.lig, e.w, e.h);
+    return true;
+  });
 }
 
 export function creerPlan(colonnes = COLONNES, lignes = LIGNES) {
@@ -53,15 +58,16 @@ function remplirPages(elements, colonnes, lignes) {
   return pages;
 }
 
+export function identifiantPageAjoutee(base, suffixe, existe) {
+  const racine = base.slice(0, 48 - suffixe.length - 4) + suffixe;
+  let id = racine, n = 2;
+  while (existe(id)) id = racine + '-' + n++;
+  return id;
+}
+
 export function grilleMoyenne(pages, { colonnes = COLONNES, lignes = LIGNES, suites } = {}) {
   if (!Array.isArray(pages)) return pages;
   const ids = new Set(pages.map((p) => p?.id));
-  const nouvelleId = (base) => {
-    let id = base + '-suite', n = 2;
-    while (ids.has(id)) id = base + '-suite-' + n++;
-    ids.add(id);
-    return id;
-  };
   const resultat = [];
   for (const page of pages) {
     if (!page || !Array.isArray(page.elements) || !lisible(page.elements, colonnes)) { resultat.push(page); continue; }
@@ -81,7 +87,8 @@ export function grilleMoyenne(pages, { colonnes = COLONNES, lignes = LIGNES, sui
     }
     resultat.push({ ...page, elements: gardes });
     for (const elementsSuite of remplirPages(reste, colonnes, lignes)) {
-      const id = nouvelleId(String(page.id ?? 'page'));
+      const id = identifiantPageAjoutee(String(page.id ?? 'page'), '-suite', (id) => ids.has(id));
+      ids.add(id);
       resultat.push({ id, elements: elementsSuite, ...(page.prive === true ? { prive: true } : {}) });
       if (suites && typeof page.id === 'string') suites.set(page.id, [...(suites.get(page.id) ?? []), id]);
     }

@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { calculerGrille, facteurContenuWidget, lignesEmpilees, plafonnerCelluleDebout } from '../web/public/grille-accueil.js';
+import { calculerGrille, facteurContenuWidget, lignesEmpilees } from '../web/public/grille-accueil.js';
 
 const RACINE = new URL('..', import.meta.url);
 const source = (chemin) => readFileSync(new URL(chemin, RACINE), 'utf8');
 
-test('une page de tablette debout tient en hauteur : la case suit le nombre de lignes réempilées', () => {
+test('la grille dense du format compact comble les trous et la tablette debout garde les placements', () => {
   // Trois widgets 4 × 6 sur la grille 12 × 6 deviennent 12 lignes sur 8 colonnes.
   const hautes = [0, 4, 8].map((col) => ({ col, lig: 0, w: 4, h: 6 }));
   assert.equal(lignesEmpilees(hautes, 8), 12);
@@ -17,27 +17,14 @@ test('une page de tablette debout tient en hauteur : la case suit le nombre de l
   assert.equal(lignesEmpilees([{ col: 0, lig: 0, w: 4, h: 2 }, { col: 4, lig: 0, w: 2, h: 2 }, { col: 6, lig: 0, w: 4, h: 2 },
     { col: 10, lig: 0, w: 2, h: 2 }], 8), 4);
   for (const [largeur, hauteur] of [[820, 1180], [1024, 1366]]) {
-    const hauteurPages = hauteur - 126;
-    const grille = calculerGrille(largeur, hauteur, hauteurPages);
-    assert.equal(grille.cols, 8, `${largeur} × ${hauteur}`);
-    const reduite = plafonnerCelluleDebout(grille, hauteurPages, 12);
-    const contenu = 46 + 18 + 12 * reduite.cell + 11 * reduite.gap;
-    assert.ok(contenu <= hauteurPages, `${largeur} × ${hauteur} : ${contenu} px pour ${hauteurPages} px disponibles`);
-    // Une page courte garde sa case, calculée sur la largeur.
-    assert.equal(plafonnerCelluleDebout(grille, hauteurPages, 4), grille);
+    assert.deepEqual(calculerGrille(largeur, hauteur), { compacte: false, placee: true, cols: 14, lignes: 7 });
   }
-  // Téléphone (4 colonnes) et grilles placées : inchangés.
-  const telephone = calculerGrille(390, 844, 718);
-  assert.equal(plafonnerCelluleDebout(telephone, 718, 30), telephone);
-  const paysage = calculerGrille(1280, 800, 674);
-  assert.equal(plafonnerCelluleDebout(paysage, 674, 30), paysage);
 });
 
-test('le contenu des widgets grandit avec la case sur tablette, comme sur la grille moyenne', () => {
-  assert.equal(facteurContenuWidget(calculerGrille(1280, 800, 674)), 1.23, 'grille moyenne de référence inchangée');
-  const tablette = calculerGrille(1024, 1366, 1240);
-  assert.ok(facteurContenuWidget(tablette) > 1.5, 'tablette debout : plus de grands vides autour d’un contenu minuscule');
-  assert.equal(facteurContenuWidget(calculerGrille(390, 844, 718)), 1, 'téléphone inchangé');
+test('le contenu des widgets suit la largeur et la hauteur d’une case rectangulaire', () => {
+  assert.equal(facteurContenuWidget({ largeur: 88, hauteur: 80, ecartX: 13, ecartY: 24 }), 1.31);
+  assert.equal(facteurContenuWidget({ largeur: 36, hauteur: 120, ecartX: 13, ecartY: 24 }), .61);
+  assert.equal(facteurContenuWidget({ largeur: 88, hauteur: 56, ecartX: 13, ecartY: 24 }), .97);
 });
 
 test('« Iportail » s’écrit partout ainsi', () => {

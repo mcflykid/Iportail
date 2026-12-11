@@ -19,7 +19,8 @@ const disposition = {
   pages: [{ id: 'publique', elements: [{ id: 'meteo', type: 'widget', col: 8, lig: 0, w: 2, h: 2 }] }],
 };
 const script = `
-  import { rendre } from '/app/affichage.js';
+  import { majPoints, rendre } from '/app/affichage.js';
+  import { appliquerZoomEcran } from '/app/accessibilite.js';
   import { lireOuvertureApps, choisirOuvertureApps } from '/app/fenetres.js';
   import { ouvrirReglagesVisiteur } from '/app/reglages-visiteur.js';
   import { lancerEditeur } from '/admin/app/editeur.js';
@@ -33,7 +34,7 @@ const script = `
   };
   document.body.classList.add('pret', 'reduire-animations');
   window.recette = {
-    rendre: () => rendre(disposition),
+    rendre: () => { appliquerZoomEcran(); rendre(disposition); majPoints(); },
     mode: lireOuvertureApps,
     choisir: choisirOuvertureApps,
     ouvrir: () => ouvrirReglagesVisiteur({ lireReglages: () => disposition.reglages }),
@@ -70,17 +71,30 @@ try {
     assert.fail(condition);
   }
   await attendre('Boolean(window.recette)');
-  const tailles = [[1920, 1080, 12], [2560, 1440, 12], [1366, 768, 12], [1280, 720, 12], [900, 1260, 8], [1080, 1920, 8]];
-  for (const [width, height, cols] of tailles) {
+  const tailles = [[1440, 900], [1180, 820], [820, 1180], [2560, 1440], [1366, 768], [1280, 720], [900, 1260], [1080, 1920]];
+  for (const [width, height] of tailles) {
     await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     const resultat = await evaluer(`(() => {
       recette.rendre();
       const page = document.querySelector('.page[data-p]'), item = page.querySelector('.element');
       const zone = page.getBoundingClientRect(), cadre = item.getBoundingClientRect();
-      return [getComputedStyle(page).gridTemplateColumns.split(' ').length,
-        cadre.left >= zone.left && cadre.right <= zone.right && cadre.top >= zone.top && cadre.bottom <= zone.bottom];
+      const style = getComputedStyle(page);
+      const zoom = Number(getComputedStyle(document.documentElement).zoom);
+      const gauche = zone.left + parseFloat(style.paddingLeft) * zoom;
+      const droite = zone.right - parseFloat(style.paddingRight) * zoom;
+      const bas = zone.bottom - parseFloat(style.paddingBottom) * zoom;
+      return {
+        cols: style.gridTemplateColumns.split(' ').length, lignes: style.gridTemplateRows.split(' ').length,
+        contenu: cadre.left >= gauche && cadre.right <= droite && cadre.top >= zone.top && cadre.bottom <= bas,
+        ecartX: parseFloat(style.columnGap) * zoom, ecartY: parseFloat(style.rowGap) * zoom,
+        retraitGauche: gauche, retraitDroit: innerWidth - droite,
+        retraitPoints: document.querySelector('#points').getBoundingClientRect().top - bas,
+      };
     })()`);
-    assert.deepEqual(resultat, [cols, true], width + '×' + height);
+    assert.deepEqual([resultat.cols, resultat.lignes, resultat.contenu], [14, 7, true], width + '×' + height);
+    for (const [nom, attendu] of Object.entries({ ecartX: 13, ecartY: 24, retraitGauche: 26, retraitDroit: 26, retraitPoints: 8 })) {
+      assert.ok(Math.abs(resultat[nom] - attendu) <= 1, `${width} × ${height} : ${nom}, ${resultat[nom]} px`);
+    }
   }
   assert.equal(await evaluer('recette.mode()'), 'plein-ecran');
   await evaluer('void recette.ouvrir()');
@@ -115,11 +129,11 @@ try {
     document.querySelector('[aria-label="Taille du widget"] button:nth-child(2)').click();
     [...document.querySelectorAll('#panneau button')].find(b => b.textContent === 'Appliquer').click()`);
   await attendre('!document.querySelector("#panneau[open]")');
-  await evaluer(`for (let i = 0; i < 12; i++) {
+  await evaluer(`for (let i = 0; i < 7; i++) {
     document.querySelector('.element[data-id=meteo]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, cancelable: true }));
   }
   [...document.querySelectorAll('#barre button')].find(b => b.textContent.trim() === 'Ajouter un widget').click()`);
-  assert.equal(await evaluer('document.querySelector(".element[data-id=meteo]").style.gridRowStart'), '13');
+  assert.equal(await evaluer('document.querySelector(".element[data-id=meteo]").style.gridRowStart'), '6');
   await evaluer(`document.querySelector('.galerie-ligne[aria-label^="Horloge"]').click();
     [...document.querySelectorAll('#panneau button')].find(b => b.textContent === 'Ajouter le widget').click();
     document.querySelector('#panneau button[aria-label=Fermer]').click()`);
@@ -129,7 +143,7 @@ try {
   const elements = await evaluer('window.enregistrement.pages[0].elements');
   assert.equal(elements.length, 2);
   const meteo = elements.find((it) => it.id === 'meteo');
-  assert.deepEqual([meteo.lig, meteo.w, meteo.h], [12, 4, 2]);
+  assert.deepEqual([meteo.lig, meteo.w, meteo.h], [5, 4, 2]);
   console.log('Recette Chromium 90 réussie.');
 } finally {
   await chrome?.fermer();

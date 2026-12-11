@@ -1,6 +1,7 @@
 // Génère une recette Safari autonome dans ce dossier, sans serveur réseau.
 import { readFile, writeFile } from 'node:fs/promises';
 import { posix } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const racine = new URL('../', import.meta.url);
 const lire = (chemin) => readFile(new URL(chemin, racine), 'utf8');
@@ -24,9 +25,10 @@ async function inclure(chemin) {
 
 const modules = ['/app/affichage.js', '/app/menu-contextuel.js', '/admin/app/editeur.js'];
 await Promise.all(modules.map(inclure));
-const [page, donnees, jetons, style, editeurCss] = await Promise.all(
-  ['web/public/index.html', 'data/disposition.defaut.json', 'web/public/jetons.css', 'web/public/style.css', 'web/admin/editeur.css'].map(lire));
-const css = jetons + '\n' + style;
+const [page, donnees, ...feuilles] = await Promise.all(
+  ['web/public/index.html', 'data/disposition.defaut.json', 'web/public/jetons.css', 'web/public/accueil-grille.css',
+    'web/public/style.css', 'web/admin/editeur.css'].map(lire));
+const css = feuilles.join('\n');
 const d = JSON.parse(donnees);
 const place = (type, id, col, w = 1, h = 1, lig = 0) => ({ type, id, col, lig, w, h });
 d.widgets = {
@@ -83,16 +85,18 @@ const theme = el('button', { type: 'button', texte: 'Clair / sombre', onclick() 
 document.body.append(el('div', { id: 'recette-commandes' }, editer, theme));
 `;
 const assets = new URL('assets/', racine).href;
-const html = page.replace('<title>Serveur</title>', '<title>Recette Accueil 98</title>')
+export const html = page.replace('<title>Serveur</title>', '<title>Recette Accueil 98</title>')
   .replace(/<link[^>]+href="\/app\/[^"]+\.css"[^>]*>/g, '')
   .replace(/<script[^>]+src="\/app\/main\.js"[^>]*><\/script>/, '')
-  .replace(/<\/head>/, () => `<style>${(css + editeurCss).replaceAll('/assets/', assets)}
+  .replace(/<\/head>/, () => `<style>${css.replaceAll('/assets/', assets)}
     #recette-commandes { position: fixed; z-index: 21; top: 8px; left: 50%; translate: -50% 0; display: flex; gap: 8px; }
     #recette-commandes button { padding: 4px 12px; }
     #fond { background: linear-gradient(132deg, #454d8c, #907b9d 60%, #677f97); }</style>
     <script type="importmap">${JSON.stringify({ imports })}</script></head>`)
   .replace('</body>', () => `<script type="module">${script}</script></body>`);
-const sortie = new URL('.recette-98.html', racine);
-await writeFile(sortie, html);
-console.log(sortie.href);
-console.log('Page générée pour une vérification manuelle dans Safari : rien n’a été vérifié automatiquement.');
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const sortie = new URL('.recette-98.html', racine);
+  await writeFile(sortie, html);
+  console.log(sortie.href);
+  console.log('Page générée pour une vérification manuelle dans Safari : rien n’a été vérifié automatiquement.');
+}

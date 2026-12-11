@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as modules from 'node:module';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 // Dans le navigateur, ces deux préfixes sont routés par le portail.
 function resoudre(specifier, contexte, suivant, web) {
@@ -22,6 +24,8 @@ if (!routes) {
 const { bordFeuille, groupe, interrupteur, piloterFeuille, rangee, segmente } = await import('../web/admin/composants-ios.js');
 const { choixIconesApps, trouverPlaceDeSortie, sortirAppDepuisDossier, empilagePossible, variantesContextuelles, empilableContextuel } = await import('../web/admin/editeur.js');
 const { filtrerPagesMasquees } = await import('../web/public/affichage.js');
+const { creerGlissement } = await import('../web/admin/editeur-glisser.js');
+const { creerEditeurPages } = await import('../web/admin/editeur-pages.js');
 
 test('masquer une page publique préserve ses données, les pages privées et une page publique visible', () => {
   const pages = ['a', 'b', 'c'].map((id, i) => ({ p: { id, prive: id === 'c' }, i }));
@@ -87,10 +91,46 @@ class Noeud extends EventTarget {
 
 function documentFactice(t, options = {}) {
   const avant = Object.getOwnPropertyDescriptor(globalThis, 'document');
-  const document = { createElement: (tag) => new Noeud(tag), body: { classList: { contains: () => options.reduite === true } } };
+  const document = Object.assign(new EventTarget(), {
+    createElement: (tag) => new Noeud(tag), body: { classList: { contains: () => options.reduite === true } },
+  });
   Object.defineProperty(globalThis, 'document', { configurable: true, value: document });
   t.after(() => avant ? Object.defineProperty(globalThis, 'document', avant) : Reflect.deleteProperty(globalThis, 'document'));
+  return document;
 }
+
+test('la miniature à 390 px affiche l’unique icône en colonne 14 de la grille placée', (t) => {
+  const document = documentFactice(t);
+  document.createElement = (tag) => Object.assign(new Noeud(tag), {
+    dataset: {}, style: { setProperty(nom, valeur) { this[nom] = valeur; } },
+    querySelectorAll: () => [], toggleAttribute() {},
+  });
+  const source = document.createElement('section');
+  source.classList.add('page-grille');
+  source.dataset.pageId = 'accueil';
+  const icone = document.createElement('a');
+  Object.assign(icone.dataset, { type: 'app', id: 'exemple' });
+  icone.cloneNode = () => document.createElement('a');
+  source.append(icone);
+  const largeur = 390, hauteur = 600;
+  const largeurGrille = 52 + 14 * 56 + 13 * 13;
+  Object.assign(source, { clientWidth: largeur, scrollWidth: largeurGrille, clientHeight: hauteur, scrollHeight: hauteur });
+  const piste = { clientWidth: largeur, clientHeight: hauteur, querySelectorAll: () => [source] };
+  document.getElementById = (id) => id === 'pages' ? piste : document.createElement('div');
+  const dimensions = { padding: '14px 26px 8px', gap: '24px 13px',
+    gridTemplateColumns: Array(14).fill('56px').join(' '), gridTemplateRows: Array(7).fill('62px').join(' '),
+    getPropertyValue: (nom) => nom === '--cols' ? '14' : '' };
+  Object.defineProperty(globalThis, 'getComputedStyle', { configurable: true, value: (n) => n === source ? dimensions : { top: '50px' } });
+  t.after(() => Reflect.deleteProperty(globalThis, 'getComputedStyle'));
+  const page = { id: 'accueil', elements: [{ type: 'app', id: 'exemple', col: 13, lig: 0, w: 1, h: 1 }] };
+  const modele = { pages: [page], dock: [], reglages: { fond: { mode: 'couleur', couleur: '#123456' } } };
+  const { miniature } = creerEditeurPages({ F: () => modele, dialoguePages: new Noeud('dialog') });
+  const [, contenu] = miniature(page).children[0].children;
+  assert.equal(contenu.children[0].style.gridColumn, '14 / span 1');
+  assert.equal(contenu.style.width, largeurGrille + 'px');
+  assert.equal(contenu.style.transform, `scale(${largeur / largeurGrille})`);
+  assert.equal(contenu.style.transformOrigin, 'top left');
+});
 
 test('rangées groupées et interrupteurs conservent leurs libellés et mettent à jour la valeur', (t) => {
   documentFactice(t);
@@ -240,5 +280,113 @@ test('la galerie et l’éditeur exposent les formats du registre commun', async
   const { FORMATS_WIDGETS } = await import('../web/public/formats-widgets.js');
   for (const [type, collections] of Object.entries(FORMATS_WIDGETS)) {
     assert.deepEqual(TAILLES_AUTORISEES[type], collections, type);
+  }
+});
+
+test('deux Alt+Flèche droite gardent l’icône focalisée et visible dans le cadre compact', () => {
+  // On exécute le gestionnaire de déplacement sans démarrer le reste de l’éditeur.
+  const source = readFileSync(new URL('../web/admin/editeur.js', import.meta.url), 'utf8');
+  const gestionnaire = source.match(/activerGlisser\(n, \{ kind: 'page'[^\n]+\n      n\.addEventListener\('keydown', ([\s\S]+?\n      \})\);/)?.[1];
+  assert.ok(gestionnaire);
+  const it = { type: 'app', id: 'atlas', col: 4, lig: 0 };
+  const modele = { pages: [{ elements: [it] }] };
+  let icone, focus, scrollLeft = 0;
+  const montrer = () => { scrollLeft = Math.max(scrollLeft, (it.col + 1) * 60 - 390); };
+  function redessiner() {
+    const avaitFocus = focus === icone;
+    icone = new EventTarget();
+    icone.focus = ({ preventScroll } = {}) => {
+      if (focus === icone) return;
+      focus = icone;
+      if (!preventScroll) montrer();
+    };
+    icone.scrollIntoView = ({ block, inline }) => {
+      assert.equal(block, 'nearest');
+      assert.equal(inline, 'nearest');
+      montrer();
+    };
+    icone.addEventListener('keydown', runInNewContext(gestionnaire, {
+      n: icone, p: 0, type: it.type, id: it.id, F: () => modele, redessiner,
+      planifier: (_it, _p, _q, col, lig) => ({ col, lig }),
+      appliquerPoussee: (plan) => Object.assign(it, plan), ancreElement: () => icone,
+    }));
+    if (avaitFocus) icone.focus({ preventScroll: true });
+  }
+  redessiner();
+  icone.focus({ preventScroll: true });
+  for (let i = 0; i < 2; i++) {
+    const ev = Object.assign(new Event('keydown', { cancelable: true }), { key: 'ArrowRight', altKey: true });
+    icone.dispatchEvent(ev);
+    assert.equal(ev.defaultPrevented, true);
+  }
+  assert.equal(it.col, 6);
+  assert.equal(focus, icone);
+  assert.equal(scrollLeft, 30);
+});
+
+test('un glisser tactile au bord change de page après avoir atteint la fin du défilement interne', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const document = documentFactice(t);
+  const cadre = { left: 0, right: 390, top: 0, bottom: 500, width: 390, height: 500 };
+  const source = new Noeud('a');
+  const pages = new Noeud('div');
+  const points = new Noeud('div');
+  const ecran = new Noeud('div');
+  const dock = new Noeud('div');
+  ecran.classList.add('grille-compacte');
+  dock.hidden = true;
+  dock.querySelector = () => null;
+  document.body = new Noeud('body');
+  document.body.classList.add('edition');
+  document.body.classList.add('reduire-animations');
+  const noeud = (tag) => Object.assign(new Noeud(tag), { style: {}, remove() {}, getBoundingClientRect: () => cadre });
+  document.createElement = noeud;
+  document.getElementById = (id) => ({ pages, points, ecran, dock })[id];
+  Object.assign(pages, {
+    clientWidth: 390, scrollLeft: 0, getBoundingClientRect: () => cadre,
+    querySelector: () => null, querySelectorAll: () => pages.children,
+    scrollTo: ({ left }) => { pages.scrollLeft = left; }, setPointerCapture() {}, hasPointerCapture: () => false,
+  });
+  for (const i of [0, 1]) {
+    const pg = noeud('section');
+    Object.assign(pg, {
+      dataset: { p: String(i) }, scrollLeft: 0, scrollTop: 0, clientWidth: 390, scrollWidth: 456,
+      clientHeight: 500, scrollHeight: 500, querySelectorAll: () => [], contains: () => false,
+      scrollBy: ({ left }) => { pg.scrollLeft = Math.min(66, Math.max(0, pg.scrollLeft + left)); },
+      getBoundingClientRect: () => ({ left: i * 390 - pages.scrollLeft, right: (i + 1) * 390 - pages.scrollLeft }),
+    });
+    pages.append(pg);
+  }
+  source.getBoundingClientRect = () => ({ left: 300, top: 80, width: 60, height: 60 });
+  source.cloneNode = () => Object.assign(noeud('a'), { removeAttribute() {}, querySelectorAll: () => [] });
+  const globaux = { addEventListener() {}, dispatchEvent() {}, getComputedStyle: () => ({
+    gridTemplateColumns: '60px', gridTemplateRows: '60px', columnGap: '0px', rowGap: '0px',
+  }) };
+  for (const [nom, valeur] of Object.entries(globaux)) {
+    Object.defineProperty(globalThis, nom, { configurable: true, value: valeur });
+    t.after(() => Reflect.deleteProperty(globalThis, nom));
+  }
+  const it = { type: 'app', id: 'atlas', col: 5, lig: 1, w: 1, h: 1 };
+  const modele = { pages: [{ elements: [it] }, { elements: [] }] }, etat = {};
+  const { commencerGlisser } = creerGlissement({
+    F: () => modele, cfg: () => ({ cols: 14, lignes: 7 }), msg: {}, etat,
+    pageEstPrivee: () => false, estElementPrive: () => false, planifier: () => null,
+  });
+  const pointeur = { pointerId: 1, pointerType: 'touch', clientX: 310, clientY: 100 };
+  commencerGlisser(source, { kind: 'page', p: 0, type: it.type, id: it.id }, pointeur);
+  try {
+    document.dispatchEvent(Object.assign(new Event('pointermove'), { ...pointeur, clientX: 380 }));
+    t.mock.timers.tick(60);
+    assert.equal(pages.children[0].scrollLeft, 22);
+    assert.equal(pages.scrollLeft, 0);
+    t.mock.timers.tick(60);
+    t.mock.timers.tick(60);
+    assert.equal(pages.children[0].scrollLeft, 66);
+    t.mock.timers.tick(499);
+    assert.equal(pages.scrollLeft, 0);
+    t.mock.timers.tick(1);
+    assert.equal(pages.scrollLeft, 390);
+  } finally {
+    etat.annulerGlisser?.();
   }
 });

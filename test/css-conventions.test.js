@@ -64,7 +64,7 @@ function classesSources(sources) {
   return classes;
 }
 
-const css = [lire('web/public/style.css'), lire('web/public/widget-lecture.css')].join('\n');
+const css = [lire('web/public/accueil-grille.css'), lire('web/public/style.css'), lire('web/public/widget-lecture.css')].join('\n');
 const interfacesModules = readdirSync(new URL('modules/', racine), { withFileTypes: true })
   .filter((entree) => entree.isDirectory())
   .map((entree) => new URL('modules/' + entree.name + '/portail/', racine))
@@ -102,8 +102,12 @@ test('chaque classe des sélecteurs publics existe dans les sources web', () => 
   assert.deepEqual(inconnues, [], `classes CSS sans usage dans le socle et les interfaces des modules : ${inconnues.join(', ')}`);
 });
 
-test('la grille paysage garde six lignes de cases moyennes, des marges pour les noms et des en-têtes alignés', () => {
-  assert.equal(calculerGrille(1920, 1080, 954).lignes, 6);   // grille moyenne 12 × 6 (25 novembre 2026)
+test('la grille placée utilise des pistes explicites par axe et conserve les en-têtes alignés', () => {
+  const { cols, lignes } = calculerGrille(1920, 1080);
+  assert.deepEqual([cols, lignes], [14, 7]);
+  assert.match(css, /grid-template-columns: repeat\(var\(--cols\), minmax\(var\(--piste-min\), 1fr\)\)/);
+  assert.match(css, /grid-template-rows: repeat\(var\(--lignes\), minmax\(var\(--piste-min\), 1fr\)\)/);
+  assert.match(lire('web/public/index.html'), /<link rel="stylesheet" href="\/app\/accueil-grille.css">/);
   assert.match(css, /--gap: 20px/);   // écart iPad par défaut, avant le calcul de la grille
   assert.match(css, /\.page \{[^}]*padding: 46px 20px 18px/);
   assert.match(css, /\.carte > header[^{}]*\{ height: 20px; min-height: 20px/);
