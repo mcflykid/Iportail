@@ -9,6 +9,29 @@ const css = readFileSync(new URL('../web/public/style.css', import.meta.url), 'u
 const regles = (motif) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selecteur]) => motif.test(selecteur));
 const lireAccueil = (fichier) => readFileSync(new URL(`../web/public/${fichier}`, import.meta.url), 'utf8');
 
+function verifierHauteurDesFonds(pleinEcran) {
+  const fonds = pleinEcran.match(/@supports\s*\(-webkit-touch-callout:\s*none\)\s*\{[\s\S]*?#fond, #fond-prive\s*\{([^}]+)\}/)?.[1] ?? '';
+  assert.match(fonds, /position:\s*fixed;/);
+  const hauteurs = [...fonds.matchAll(/min-height:\s*([^;]+);/g)].map(([, valeur]) =>
+    /^calc\((\d+)(\w+) \/ var\(--zoom-page, 1\) \+ 2 \* \(var\(--debord-fond-bibliotheque, 0px\) - var\(--bord-fond, 0px\)\)(?: ([+-]) (\d+)px)?\)$/.exec(valeur));
+  assert.ok(hauteurs.every(Boolean), 'chaque hauteur tient compte du zoom et des insets du fond');
+  assert.deepEqual(hauteurs.map(([, , unite]) => unite), ['vh', 'lvh']);
+  assert.doesNotMatch(fonds, /\b\d+(?:dvh|svh)\b/);
+
+  for (const [largeur, hauteur, dynamique, zoom] of [[820, 1180, 1148, 1], [1180, 820, 788, .922]]) {
+    const fenetre = { vh: hauteur, lvh: hauteur };
+    for (const [, proportion, unite, signe, ecart = 0] of hauteurs) {
+      // Insets symétriques du fond nu, flouté et des deux fonds dans la bibliothèque.
+      for (const inset of [0, -24, -48, -72]) {
+        const minimum = fenetre[unite] * proportion / 100 / zoom - 2 * inset + (signe === '-' ? -ecart : +ecart);
+        const bas = (inset + Math.max(dynamique / zoom - 2 * inset, minimum)) * zoom;
+        assert.equal(Math.round(bas), Math.round(hauteur - inset * zoom),
+          `${largeur} × ${hauteur}, 100${unite}, inset ${inset}px : le fond atteint le bas`);
+      }
+    }
+  }
+}
+
 test('en mode installé, le fond couvre les 32 px absents du viewport dynamique de l’iPad', () => {
   const html = lireAccueil('index.html');
   assert.match(html, /viewport-fit=cover/);
@@ -16,16 +39,33 @@ test('en mode installé, le fond couvre les 32 px absents du viewport dynamique 
   assert.equal(JSON.parse(lireAccueil('manifest.webmanifest')).display, 'standalone');
   assert.match(html, /href="\/app\/plein-ecran\.css" media="\(display-mode: standalone\)"/);
 
-  // Le fond absolu suit #ecran, dont les bords fixes suivent le viewport dynamique par défaut.
+  // En onglet, les deux fonds suivent le cadre. L’app installée les fixe à la fenêtre et compense le zoom.
   assert.match(css, /#ecran\s*\{[^}]*position: fixed; inset: 0/);
   assert.match(css, /#fond\s*\{[^}]*position: absolute; inset: 0/);
+  assert.match(css, /#fond-prive\s*\{[^}]*position: absolute; inset: 0/);
+  verifierHauteurDesFonds(lireAccueil('plein-ecran.css'));
+});
+
+test('la garde iPad rejette un retrait de 32 px du fond pour chaque unité de repli', () => {
   const pleinEcran = lireAccueil('plein-ecran.css');
-  const unite = /^#ecran\s*\{[^}]*min-height:\s*calc\(100(vh|dvh|svh) \/ var\(--zoom-page, 1\)\)/m.exec(pleinEcran)?.[1];
-  for (const [largeur, hauteur, dynamique, zoom] of [[820, 1180, 1148, 1], [1180, 820, 788, .922]]) {
-    const valeurs = { vh: hauteur, dvh: dynamique, svh: dynamique };
-    const hauteurFond = Math.max(dynamique / zoom, (valeurs[unite] ?? 0) / zoom) * zoom;
-    assert.equal(Math.round(hauteurFond), hauteur, `fond installé ${largeur} × ${hauteur}`);
+  for (const unite of ['vh', 'lvh']) {
+    const minoration = pleinEcran.replace(new RegExp(`(min-height: calc\\(100${unite}[^;]*)\\);`), '$1 - 32px);');
+    assert.notEqual(minoration, pleinEcran, `la simulation modifie bien 100${unite}`);
+    assert.throws(() => verifierHauteurDesFonds(minoration), /le fond atteint le bas/, `fond raccourci avec 100${unite}`);
   }
+});
+
+test('le document installé et le calque privé partagent une couleur de repli', () => {
+  const document = lireAccueil('plein-ecran.css').match(/html:has\(body\.page-privee\), body\.page-privee\s*\{([^}]+)\}/)?.[1] ?? '';
+  const jeton = document.match(/background-color:\s*var\((--[\w-]+)\)\s*;/)?.[1];
+  assert.ok(jeton, 'le document utilise un jeton de couleur');
+  const calque = regles(/^\s*#fond-prive\s*$/).map(([, , corps]) => corps).join(';');
+  assert.ok(calque.includes(`background: var(${jeton}) `), 'le calque suit la même couleur si le jeton change');
+});
+
+test('la feuille générale ne dépasse pas les 4 990 lignes de son exception', () => {
+  const lignes = lireAccueil('style.css').trimEnd().split('\n').length;
+  assert.ok(lignes <= 4990, `style.css : ${lignes} lignes, plafond de 4 990`);
 });
 
 test('en mode installé, le voile de défilement et les commandes laissent libre la zone sûre du haut', () => {

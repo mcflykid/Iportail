@@ -27,6 +27,11 @@ test('la feuille du plein écran n’est appliquée qu’au portail installé', 
   assert.ok(page.includes(PLEIN_ECRAN), 'un onglet et l’ordinateur ne doivent jamais l’appliquer');
 });
 
+test('la feuille du plein écran laisse les insets dimensionner le cadre', async () => {
+  const css = await readFile(new URL('../web/public/plein-ecran.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /#ecran\)?\s*\{[^}]*\b(?:height|block-size)\s*:/);
+});
+
 test('en plein écran, l’accueil passe sous la barre système sans doubler l’heure', { skip: !chromium }, async (t) => {
   const dossier = await mkdtemp(join(tmpdir(), 'plein-ecran-rendu-'));
   const app = creerApplication({ modulesActifs: ['horloge'], dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
@@ -62,28 +67,42 @@ test('en plein écran, l’accueil passe sous la barre système sans doubler l�
         .map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 5000))]);
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); })()`);
     return evaluer(`(async () => {
+      if (${pleinEcran && FORMATS_IPAD.includes(dimensions)}) {
+        // Chromium ne reconnaît pas la propriété d’iPadOS : appliquer les règles de ce bloc pendant la simulation.
+        const autonome = document.querySelector('link[href^="/app/plein-ecran.css"]').sheet;
+        const ipadOS = [...autonome.cssRules].find((regle) => regle.conditionText === '(-webkit-touch-callout: none)');
+        for (const regle of ipadOS?.cssRules ?? []) {
+          autonome.insertRule(regle.cssText, autonome.cssRules.length);
+        }
+      }
       const boite = (n) => { const r = n.getBoundingClientRect(); return r.width ? { haut: r.top, bas: r.bottom, hauteur: r.height } : null; };
       const un = (s) => boite(document.querySelector(s));
-      const basFond = () => Math.min(un('#fond').bas, un('#ecran').bas);
       const texte = document.createRange(); texte.selectNodeContents(document.querySelector('#st-date'));
       const barre = [texte.getBoundingClientRect(), ...['#ouvrir-recherche', '#cadenas'].map((s) => document.querySelector(s).getBoundingClientRect())];
       const rangee = [...document.querySelector('.page').querySelectorAll(':scope > .element')].map((n) => n.getBoundingClientRect().top);
       const accueil = { ecart: Math.min(...rangee) - Math.max(...barre.filter((r) => r.width).map((r) => r.bottom)), pages: un('#pages'), carte: un('.page .carte'), dock: un('#dock'),
         heure: un('#st-heure'), date: un('#st-date'), notifications: un('#bouton-notifications'), recherche: un('#ouvrir-recherche'),
-        racine: un('html'), ecran: innerHeight, fond: basFond(), defilement: document.documentElement.scrollHeight - innerHeight,
+        racine: un('html'), ecran: innerHeight, fond: Math.min(un('#fond').bas, un('#ecran').bas),
+        defilement: document.documentElement.scrollHeight - innerHeight,
         libelle: document.querySelector('#bouton-notifications').getAttribute('aria-label') };
       if (${FORMATS_IPAD.includes(dimensions)}) {
         const feuille = document.querySelector('link[href^="/app/style.css"]').sheet;
-        // Simuler le cadre fixe raccourci d’iPadOS en conservant la grande hauteur et le min-height de production.
+        // Simuler la zone raccourcie qu’iPadOS donne aux éléments positionnés par inset.
         feuille.insertRule('#ecran { bottom: calc(${BARRE}px / var(--zoom-page, 1)); }', feuille.cssRules.length);
-        const fond = basFond();
+        if (${pleinEcran}) {
+          feuille.insertRule('#ecran > :is(#fond, #fond-prive) { bottom: calc(${BARRE}px / var(--zoom-page, 1)); }', feuille.cssRules.length);
+        }
+        const calque = document.querySelector('#fond');
+        const cadre = un('#ecran').bas, fondPublic = un('#fond'), fondPrive = un('#fond-prive');
+        const atteintEnBas = [1, innerWidth / 2, innerWidth - 1].every((x) => document.elementsFromPoint(x, innerHeight - 1).includes(calque));
         // Faire déborder la page de démonstration pour activer le voile par son écouteur de défilement.
         feuille.insertRule("#pages > .page[data-p]::after { content: ''; grid-column: 1 / -1; min-height: 100vh; }", feuille.cssRules.length);
         const pages = document.querySelector('#pages');
         const page = pages.children[Math.round(pages.scrollLeft / pages.clientWidth)];
         page.scrollTo({ top: page.scrollHeight, behavior: 'instant' });
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        accueil.ipad = { fond, defilement: page.scrollTop, voile: document.body.classList.contains('statut-voile'), statut: un('#statut') };
+        accueil.ipad = { fond: fondPublic.bas, cadre, fondPublic, fondPrive, atteintEnBas,
+          defilement: page.scrollTop, voile: document.body.classList.contains('statut-voile'), statut: un('#statut') };
       }
       return accueil;
     })()`);
@@ -118,6 +137,13 @@ test('en plein écran, l’accueil passe sous la barre système sans doubler l�
     if (FORMATS_IPAD.includes(dimensions)) {
       assert.ok(Math.abs(onglet.ipad.fond - (onglet.ecran - BARRE)) <= 1, `${format}, onglet : le témoin garde le cadre raccourci (${onglet.ipad.fond} px)`);
       assert.ok(plein.ipad.fond >= plein.ecran - 1, `${format}, plein écran : le fond couvre aussi les ${BARRE} px manquants (${plein.ipad.fond} px sur ${plein.ecran})`);
+      assert.equal(plein.ecran, hauteur, `${format} : hauteur de référence de la fenêtre (100vh)`);
+      assert.ok(Math.abs(plein.ipad.cadre - (hauteur - BARRE)) <= 1, `${format} : le cadre seul perd la hauteur de la barre (${plein.ipad.cadre} px)`);
+      assert.equal(onglet.ipad.atteintEnBas, false, `${format}, onglet : le fond reste dans le cadre`);
+      for (const [nom, couche] of [['public', plein.ipad.fondPublic], ['privé', plein.ipad.fondPrive]]) {
+        assert.ok(couche.haut <= 1 && couche.bas >= hauteur - 1, `${format} : le fond ${nom} couvre la fenêtre (${couche.haut} à ${couche.bas} px)`);
+      }
+      assert.ok(plein.ipad.atteintEnBas, `${format} : le fond n’est pas rogné par le cadre au bas de la fenêtre`);
       for (const [nom, m] of [['onglet', onglet], ['plein écran', plein]]) {
         assert.ok(m.ipad.defilement > 2 && m.ipad.voile && m.ipad.statut, `${format}, ${nom} : le défilement rend le voile visible`);
         const hautAttendu = nom === 'onglet' ? 0 : HAUT_SUR;

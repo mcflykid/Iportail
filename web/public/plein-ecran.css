@@ -1,9 +1,18 @@
 /* Portail installé sur l'écran d'accueil. En mode autonome sur iPad et iPhone, la barre translucide laisse la page passer
    derrière la barre système, qui affiche déjà l'heure et la date. */
 
-/* Sur l’iPad mesuré, le viewport dynamique perd la hauteur de la barre système alors que le fond commence en haut.
-   L'écran fixe qui porte le fond prend au moins la grande hauteur du viewport, avec compensation du zoom du portail. */
-#ecran { min-height: calc(100vh / var(--zoom-page, 1)); }
+/* Cette propriété distingue le WebKit d’iOS et d’iPadOS, même avec un trackpad connecté. */
+@supports (-webkit-touch-callout: none) {
+  html, body, body.sombre { background-color: var(--couleur-fond-ecran, var(--fond-ecran-ardoise)); }
+  html:has(body.page-privee), body.page-privee { background-color: var(--fond-ecran-prive); }
+
+  /* Le cadre garde la hauteur disponible d’iPadOS. Les fonds seuls couvrent le grand viewport, avec le débord du flou. */
+  #fond, #fond-prive {
+    position: fixed;
+    min-height: calc(100vh / var(--zoom-page, 1) + 2 * (var(--debord-fond-bibliotheque, 0px) - var(--bord-fond, 0px)));
+    min-height: calc(100lvh / var(--zoom-page, 1) + 2 * (var(--debord-fond-bibliotheque, 0px) - var(--bord-fond, 0px)));
+  }
+}
 
 /* Les pages et les boutons du haut passent sous la barre système ; le fond d'écran, lui, la traverse. La grille de widgets se
    recalcule sur la hauteur restante. Le flou d'iPadOS déborde sous sa barre : 16 px de marge en plus, et aucune sans zone sûre. */
