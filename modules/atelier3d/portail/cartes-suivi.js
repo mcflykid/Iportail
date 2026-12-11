@@ -1,4 +1,4 @@
-import { el, svg } from '/app/socle.js';
+import { api, el, svg } from '/app/socle.js';
 import { RACINE, MACHINE, ACE, SOURCES, FR } from './libelles-atelier.js';
 
 export const HEURE = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
@@ -50,11 +50,11 @@ function ligne(nom, mesure, formater, graphique) {
       el('strong', {}, valeur), graphique, el('small', {}, qualite(mesure))));
 }
 
-export function carteMachine(mesures = {}, nom = 'Kobra S1', reglages = []) {
+export function carteMachine(mesures = {}, nom = 'Kobra S1', reglages = [], id = 'atelier3d-kobra') {
   // Une seule ligne de boutons : chaque réglage s’ouvre dans sa feuille pour garder le Résumé sur un écran.
   const actions = reglages.filter(Boolean);
-  return el('section', { classe: 'atelier3d-carte', 'aria-labelledby': 'atelier3d-kobra' },
-    el('h2', { id: 'atelier3d-kobra', texte: nom }),
+  return el('section', { classe: 'atelier3d-carte', 'aria-labelledby': id },
+    el('h2', { id, texte: nom }),
     el('dl', { classe: 'atelier3d-chaleur' }, ligne('Buse', mesures.buse_c, v => nombre(v, ' °C')),
       ligne('Plateau', mesures.plateau_c, v => nombre(v, ' °C')),
       mesures.consigne_buse_c && ligne('Consigne de buse', mesures.consigne_buse_c, v => nombre(v, ' °C')),
@@ -75,21 +75,35 @@ function finEstimee(valeur) {
   return el('time', { datetime: valeur, texte, title: FIN_DATE.format(date) });
 }
 
-export function miniatureImpression(reference) {
+export function miniatureImpression(reference, interrogerMachine = false) {
   if (typeof reference !== 'string' || !/^[a-f0-9]{32}$/.test(reference)) return null;
   const image = el('img', { classe: 'atelier3d-apercu-impression', alt: 'Aperçu du fichier d’impression', loading: 'lazy',
     width: 112, height: 112, src: RACINE + 'apercu-impression?' + new URLSearchParams({ ref: reference }) });
-  image.addEventListener('error', () => image.remove(), { once: true });
+  const retirer = () => {
+    image.dispatchEvent(new Event('atelier3d-apercu-indisponible'));
+    image.remove();
+  };
+  image.addEventListener('error', async () => {
+    if (interrogerMachine && image.isConnected) {
+      const r = await api('prive/atelier3d/apercu-impression/actualiser', { method: 'POST', corps: { ref: reference } });
+      if (r.ok && image.isConnected) {
+        image.addEventListener('error', retirer, { once: true });
+        image.src = RACINE + 'apercu-impression?' + new URLSearchParams({ ref: reference });
+        return;
+      }
+    }
+    retirer();
+  }, { once: true });
   return image;
 }
 
 // Bandeau d’impression du résumé : état, fichier, progression et durées, toujours au-dessus de la grille.
 // Les commandes d’impression, persistantes, sont rangées à côté par ouvrirApp().
-export function infosImpression(mesures = {}, apercu, archive) {
+export function infosImpression(mesures = {}, apercu, archive, interrogerMachine = false) {
   const progression = mesures.progression_pct;
   const fin = !archive && !['en_pause', 'pause_en_cours', 'arret_en_cours'].includes(mesures.statut?.valeur)
     ? mesures.fin_estimee : null;
-  const image = archive ? null : miniatureImpression(apercu);
+  const image = archive ? null : miniatureImpression(apercu, interrogerMachine);
   return el('div', { classe: 'atelier3d-infos-impression' },
     el('h2', { id: 'atelier3d-impression-active', classe: 'sr-only', texte: 'Impression suivie' }), image,
     el('dl', {},
@@ -113,7 +127,7 @@ export function carteChronologie(chronologie = []) {
       el('span', { texte: MACHINE[phase.valeur] }), horodatage(phase.horodatage, true)))));
 }
 
-export function carteVentilation(mesures = {}, action = null) {
+export function carteVentilation(mesures = {}, action = null, id = 'atelier3d-ventilation') {
   const champs = [
     ['ventilateur_piece_pct', 'Ventilateur de pièce', ' %'],
     ['ventilateur_auxiliaire_pct', 'Ventilateur auxiliaire', ' %'],
@@ -123,10 +137,12 @@ export function carteVentilation(mesures = {}, action = null) {
   ];
   const lignes = champs.filter(([champ]) => mesures[champ])
     .map(([champ, libelle, unite]) => ligne(libelle, mesures[champ], v => unite === null ? v : nombre(v, unite)));
+  if (mesures.eclairage) lignes.push(ligne('Éclairage', mesures.eclairage,
+    v => ({ allume: 'Allumé', eteint: 'Éteint' })[v] ?? 'Inconnu'));
   if (!lignes.length) return null;
   return el('section', { classe: 'atelier3d-carte atelier3d-ventilation' + (action ? ' atelier3d-ventilation-reglable' : ''),
-    'aria-labelledby': 'atelier3d-ventilation' },
-  el('h2', { id: 'atelier3d-ventilation', texte: 'Ventilation et vitesse' }), action, el('dl', {}, lignes));
+    'aria-labelledby': id },
+  el('h2', { id, texte: 'Ventilation, éclairage et vitesse' }), action, el('dl', {}, lignes));
 }
 
 export function carteStatistiques(mesures = {}, action) {
@@ -148,6 +164,8 @@ export function carteAce(ace = {}, catalogue, imprime = false) {
         el('h3', { texte: (modele ?? 'ACE · modèle non confirmé') + ' · Boîtier ' + numero }),
         el('dl', {}, ligne('Température', mesures.temperature_c, v => nombre(v, ' °C')),
           ligne('Humidité', mesures.humidite_pct, v => nombre(v, ' %')),
+          mesures.humidite_etat && ligne('Seuil humidité', mesures.humidite_etat,
+            v => ({ normale: 'Normal', attention: 'Attention', critique: 'Critique' })[v] ?? '—'),
           ligne('Séchage', mesures.sechage, v => v === 'en_cours' ? 'En cours' : 'Inactif'),
           ligne('Remplacement automatique', mesures.relais, v => v === true ? 'Activé' : v === false ? 'Désactivé' : '—'),
           ligne('Filament chargé', mesures.emplacement_charge,

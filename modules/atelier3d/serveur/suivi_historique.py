@@ -22,6 +22,7 @@ from tendances import lire_jours
 
 
 ATTENTE_RELEVE_NOTIFICATIONS = 3
+PAGES_HISTORIQUE_DATE_MAX = 20
 
 
 class SuiviHistorique:
@@ -41,7 +42,7 @@ class SuiviHistorique:
         fiche = self.fiche_historique_admise(reference)
         return fiche["image"] if fiche else None
 
-    async def lire_apercu_actif(self, reference):
+    async def lire_apercu_actif(self, reference, interroger_machine):
         url = self.releves.apercu_impression
         if url and (image := await telecharger_apercu(url)):
             return "png", image
@@ -70,18 +71,18 @@ class SuiviHistorique:
                         and (image_detail := url_apercu(detail)) and image_detail != url
                         and (image := await telecharger_apercu(image_detail))):
                     return "png", image
-            if source and chemin and contexte_valide() and (contexte := self.contexte_stockage_imprimante()):
+            if interroger_machine and source and chemin and contexte_valide() and (contexte := self.contexte_stockage_imprimante()):
                 rapport = await self.demander_stockage_imprimante(contexte, "apercu", source, chemin[:-1], chemin[-1])
                 return decoder_apercu(rapport)
         return None
 
-    async def lire_apercu(self, reference):
+    async def lire_apercu(self, reference, *, interroger_machine=True):
         actif = bool(reference) and reference == self.reference_apercu()
         url = None if actif else self.url_pour_apercu(reference)
         if not actif and not url:
             return None
         cle = reference, url
-        stockage_disponible = bool(actif and self.releves.source_apercu and self.releves.chemin_apercu
+        stockage_disponible = bool(interroger_machine and actif and self.releves.source_apercu and self.releves.chemin_apercu
                                    and self.contexte_stockage_imprimante())
         cache = self.cache_apercu
         if cache and cache[0] == cle and cache[1] > time.monotonic():
@@ -94,7 +95,7 @@ class SuiviHistorique:
         generation, client = self.generation_session, self.client
         try:
             if actif:
-                image = await self.lire_apercu_actif(reference)
+                image = await self.lire_apercu_actif(reference, interroger_machine)
             else:
                 contenu = await telecharger_apercu(url)
                 image = ("png", contenu) if contenu else None
@@ -163,6 +164,7 @@ class SuiviHistorique:
 
     async def refuser_session_historique(self):
         self.pages_impressions.clear()
+        self.cache_historique_dates.clear()
         self.fiches_impressions.clear()
         self.etat = "session_refusee"
         self.parc = ParcMachines()
@@ -172,7 +174,9 @@ class SuiviHistorique:
         self.prochaine = time.monotonic() + 300
         return {"etat": "session_refusee"}
 
-    async def lire_historique(self, ref, page):
+    async def lire_historique(self, ref, page, debut=None, fin=None):
+        if debut is not None or fin is not None:
+            return await self.lire_historique_dates(ref, page, debut, fin)
         async with self.lock:
             contexte = self.contexte_historique()
             if not contexte or ref != self.selection:
@@ -197,6 +201,42 @@ class SuiviHistorique:
                 self.pages_impressions.pop(next(iter(self.pages_impressions)))
             self.pages_impressions[self.contexte_historique()[1:], page] = (time.monotonic() + 60, resultat, self.client)
             return resultat
+
+    async def lire_historique_dates(self, ref, page, debut, fin):
+        contexte = self.contexte_historique()
+        if not contexte or ref != self.selection or not debut or not fin or debut > fin:
+            return {"etat": "selection_indisponible"}
+        cle = (*contexte, debut, fin)
+        cache = self.cache_historique_dates.get(cle)
+        if cache and cache[0] > time.monotonic():
+            impressions, suite = cache[1], cache[2]
+        else:
+            impressions = []
+            suite = False
+            try:
+                async with asyncio.timeout(45):
+                    for numero in range(1, PAGES_HISTORIQUE_DATE_MAX + 1):
+                        resultat = await self.lire_historique(ref, numero)
+                        if self.contexte_historique() != contexte:
+                            return {"etat": "selection_indisponible"}
+                        if resultat.get("etat") != "disponible":
+                            return resultat
+                        impressions.extend(impression for impression in resultat["impressions"]
+                                           if isinstance(impression.get("depart"), str)
+                                           and debut <= impression["depart"][:10] <= fin)
+                        if not resultat["suite"]:
+                            break
+                    else:
+                        suite = True
+            except TimeoutError:
+                return {"etat": "historique_indisponible"}
+            if len(self.cache_historique_dates) >= 4:
+                self.cache_historique_dates.pop(next(iter(self.cache_historique_dates)))
+            self.cache_historique_dates[cle] = (time.monotonic() + 60, impressions, suite)
+        commencement = (page - 1) * TAILLE_PAGE
+        return {"etat": "disponible", "impressions": impressions[commencement:commencement + TAILLE_PAGE],
+                "suite": commencement + TAILLE_PAGE < len(impressions),
+                "couverture_partielle": suite}
 
     def contexte_notifications_centre(self):
         return (self.client, self.generation_session) if self.client is not None else None
@@ -315,12 +355,38 @@ class SuiviHistorique:
             if complet:
                 fiche["image"] = url_apercu(detail) or fiche["image"]
             contenu = detail_historique(fiche["ligne"], detail if complet else {})
+            note = None
+            cle_note = self.cle_note_historique(fiche)
+            if cle_note and self.notes_historique is not None:
+                with suppress(OSError, ValueError):
+                    valeur_note = await asyncio.to_thread(self.notes_historique.lire, cle_note)
+                    note = valeur_note["note"] if valeur_note else None
             resultat = {"etat": "disponible", "fiche": {
                 **contenu, "apercu": fiche["image"] is not None, "complet": complet,
+                "note": note,
                 **({"reimprimable": True} if fiche.get("gcode") and contenu["etat"] in ("terminee", "arretee") else {}),
             }}
             fiche["cache"] = (time.monotonic() + (60 if complet else 10), resultat)
             return resultat
+
+    def cle_note_historique(self, fiche):
+        cible = self.cle_thermique()
+        if not cible or not fiche or type(fiche.get("tache")) not in (str, int):
+            return None
+        return hashlib.sha256(f"{cible}:{fiche['tache']}".encode()).hexdigest()
+
+    async def noter_historique(self, reference, note):
+        async with self.lock:
+            fiche = self.fiche_historique_admise(reference)
+            cle = self.cle_note_historique(fiche)
+            if not fiche or not cle or self.notes_historique is None:
+                return {"etat": "fiche_indisponible"}
+            try:
+                resultat = await asyncio.to_thread(self.notes_historique.noter, cle, note)
+            except (OSError, ValueError):
+                return {"etat": "note_indisponible"}
+            fiche["cache"] = None
+            return {"etat": "disponible", "note": resultat["note"]}
 
     async def lire_micrologiciel(self):
         """Notes de version de la machine suivie, en lecture seule : un seul détail Cloud, jamais d'ordre."""

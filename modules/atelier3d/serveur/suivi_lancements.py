@@ -25,7 +25,7 @@ class SuiviLancements:
     def lancement_disponible(self):
         travail = self.travail_mqtt
         occupe = travail and travail[0] == "busy" and time.monotonic() - travail[1] < 90
-        return (not occupe and self.etat == "disponible" and self.client and self.cible and self.selection
+        return (not self.axes.attente and not occupe and self.etat == "disponible" and self.client and self.cible and self.selection
                 and identifiant(self.cible[0]) and not self.filament_en_cours() and self.releves.tache is None
                 and self.releves.machine.get("statut", {}).get("valeur") == "au_repos")
 

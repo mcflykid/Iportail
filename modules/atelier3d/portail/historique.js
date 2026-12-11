@@ -11,7 +11,7 @@ export async function rechercherHistorique({ texte, etat, plage }, lirePage, sig
   const borne = PLAGES_HISTORIQUE.includes(plage) ? plage : PLAGE_PAR_DEFAUT;
   const terme = normaliser(texte);
   const impressions = [];
-  let suite = true;
+  let suite = true, couverturePartielle = false;
   for (let page = 1; page <= borne / TAILLE_PAGE && suite; page++) {
     signal?.throwIfAborted();
     const resultat = await lirePage(page);
@@ -20,10 +20,11 @@ export async function rechercherHistorique({ texte, etat, plage }, lirePage, sig
     if (!Array.isArray(resultat.impressions) || resultat.impressions.length > TAILLE_PAGE ||
         typeof resultat.suite !== 'boolean') return { etat: 'historique_indisponible' };
     suite = resultat.suite;
+    couverturePartielle ||= resultat.couverture_partielle === true;
     for (const impression of resultat.impressions) {
       if (typeof impression?.nom === 'string' && (!etat || etat === (impression.etat ?? 'inconnu')) &&
           normaliser(impression.nom).includes(terme)) impressions.push(impression);
     }
   }
-  return { etat: 'disponible', impressions, limiteAtteinte: suite };
+  return { etat: 'disponible', impressions, limiteAtteinte: suite, couverturePartielle };
 }

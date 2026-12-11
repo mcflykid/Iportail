@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import AsyncMock, call
 
 from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
-from fichiers_cloud import BibliothequeCloud, CatalogueCloud, quota
+from fichiers_cloud import BibliothequeCloud, CatalogueCloud, quota, fichiers_trier
 from pilotage import DOSSIERS_CLOUD, FICHIERS_DOSSIER_CLOUD
 
 
@@ -32,7 +32,7 @@ class CatalogueTest(unittest.TestCase):
         self.assertEqual(len(page["fichiers"]), 1)
         self.assertFalse(page["suite"])
         vue = page["fichiers"][0]
-        self.assertEqual(set(vue), {"reference", "nom", "octets", "ajoute_le", "gcode_associe", "apercu", "telechargeable"})
+        self.assertEqual(set(vue), {"reference", "nom", "octets", "ajoute_le", "duree_estimee", "gcode_associe", "apercu", "telechargeable"})
         self.assertEqual(vue["nom"], "<Étiquette>.gcode")
         self.assertEqual(vue["octets"], 0)
         self.assertTrue(vue["gcode_associe"])
@@ -49,6 +49,17 @@ class CatalogueTest(unittest.TestCase):
         self.assertIsNone(self.catalogue.fichier_interne(premiere))
         with self.assertRaises(ValueError):
             self.catalogue.fichiers([*lignes, lignes[0]], 0)
+
+    def test_recherche_et_tri_sont_effectues_avant_la_decoupe_de_page(self):
+        entrees = [
+            {"reference": "a" * 32, "nom": "Étagère.gcode", "octets": 8, "ajoute_le": "2026-01-02T00:00:00+00:00", "duree_estimee": 5},
+            {"reference": "b" * 32, "nom": "Cube.gcode", "octets": None, "ajoute_le": None, "duree_estimee": None},
+            {"reference": "c" * 32, "nom": "cube-fin.gcode", "octets": 2, "ajoute_le": "2026-01-01T00:00:00+00:00", "duree_estimee": 1},
+        ]
+        self.assertEqual([ligne["reference"] for ligne in fichiers_trier(entrees, "ÉTAG", "nom")], ["a" * 32])
+        self.assertEqual([ligne["reference"] for ligne in fichiers_trier(entrees, "cube", "taille")], ["c" * 32, "b" * 32])
+        self.assertEqual([ligne["reference"] for ligne in fichiers_trier(entrees, "", "date")], ["c" * 32, "a" * 32, "b" * 32])
+        self.assertEqual([ligne["reference"] for ligne in fichiers_trier(entrees, "", "duree")], ["c" * 32, "a" * 32, "b" * 32])
 
     def test_quotas_en_octets_preservent_zero(self):
         self.assertEqual(quota({"total_bytes": 100, "used_bytes": "0"}), {"total": 100, "utilise": 0})

@@ -90,6 +90,13 @@ class FichiersImprimante(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(catalogue.dossier("usb", ref))
         self.assertIsNone(catalogue.fichier("usb", vue[1]["reference"]))
 
+    def test_date_extreme_est_masquee_sans_modifier_le_timestamp_interne(self):
+        catalogue = CatalogueImprimante(b"cle-fictive")
+        entree = {"filename": "Cube.gcode", "is_dir": False, "timestamp": 2**53 - 1}
+        vue = catalogue.projeter("interne", (), [entree])[0]
+        self.assertIsNone(vue["ajoute_le"])
+        self.assertEqual(catalogue.fichier("interne", vue["reference"]).ajoute, 2**53 - 1)
+
     async def test_le_lecteur_demande_le_dossier_usb_sans_transmettre_sa_reference(self):
         suivi = Suivi(None)
         suivi.etat = "disponible"
@@ -116,6 +123,20 @@ class FichiersImprimante(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("path", vue["entrees"][0])
         self.assertEqual((await suivi.lire_stockage_imprimante("interne", vue["entrees"][0]["reference"]))["etat"],
                          "dossier_indisponible")
+
+    async def test_get_cache_ne_declenche_ni_liste_mqtt_ni_apercu_mqtt(self):
+        suivi = Suivi(None)
+        ligne = {"filename": "Cube.gcode", "is_dir": False, "size": 12, "timestamp": 1,
+                 "estimated_time_s": 120}
+        fichier = suivi.catalogue_imprimante.projeter("interne", (), [ligne])[0]
+        suivi.catalogue_imprimante.noter_apercu(fichier["reference"], ("png", b"PNG fictif"))
+        with patch("suivi_fichiers.transmettre_stockage_imprimante", new_callable=AsyncMock) as transport:
+            liste = await suivi.lire_cache_stockage_imprimante("interne", "racine", "cube", "duree")
+            apercu = await suivi.lire_cache_apercu_imprimante("interne", fichier["reference"])
+            self.assertEqual(liste["entrees"][0]["duree_estimee"], 2)
+            self.assertEqual(apercu, ("png", b"PNG fictif"))
+            self.assertIsNone(await suivi.lire_cache_apercu_imprimante("usb", fichier["reference"]))
+            transport.assert_not_awaited()
 
     async def test_connexion_perdue_pendant_la_cadence_bloque_le_depart(self):
         suivi = Suivi(None)

@@ -14,7 +14,7 @@ from anycubic_cloud_api.const.api_endpoints import API_ENDPOINT
 from apercu_impression import telecharger_apercu, url_apercu
 from consultation_fichiers import LIMITE_OCTETS, origine_stockage, ouvrir_telechargement, url_telechargement
 from envoi_fichier_cloud import MAX_OCTETS, deposer, envoyer_octets, fichier_prive, nom_gcode, recevoir
-from fichiers_cloud import BibliothequeCloud, entier
+from fichiers_cloud import BibliothequeCloud, entier, fichiers_trier
 from fichiers_imprimante import CatalogueImprimante, decoder_apercu, ordre_fichier
 from pilotage import (
     identifiant, lire_stockage, modifier_stockage, transmettre_renommage,
@@ -26,7 +26,7 @@ from renommage import nom_imprimante
 
 
 class SuiviFichiers:
-    async def lire_fichiers(self, reference, page):
+    async def lire_fichiers(self, reference, page, recherche="", tri=None):
         async with self.lock:
             if not self.client or self.etat in ("compte_absent", "session_refusee", "profil_invalide"):
                 self.bibliotheque_cloud = None
@@ -44,7 +44,7 @@ class SuiviFichiers:
 
             try:
                 async with asyncio.timeout(25):
-                    return await self.bibliotheque_cloud[1].lire(reference, page, appeler)
+                    return await self.bibliotheque_cloud[1].lire(reference, page, appeler, recherche, tri)
             except Exception:
                 return {"etat": "catalogue_indisponible"}
 
@@ -97,7 +97,7 @@ class SuiviFichiers:
             raise ValueError("Réponse liée à un autre dossier")
         return donnees.get("records")
 
-    async def lire_stockage_imprimante(self, source, reference):
+    async def lire_stockage_imprimante(self, source, reference, recherche="", tri="nom"):
         try:
             async with asyncio.timeout(25), self.lock:
                 contexte = self.contexte_stockage_imprimante()
@@ -109,11 +109,17 @@ class SuiviFichiers:
                     return {"etat": "dossier_indisponible"}
                 lignes = await self.relever_dossier_imprimante(contexte, source, dossier)
                 entrees = catalogue.projeter(source, dossier, lignes)
+                entrees = fichiers_trier(entrees, recherche, tri)
                 navigation = [{"reference": catalogue.reference(source, dossier[:n]), "nom": nom}
                               for n, nom in enumerate(dossier, 1)]
                 return {"etat": "disponible", "navigation": navigation, "entrees": entrees}
         except (ValueError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError):
             return {"etat": "dossier_indisponible"}
+
+    async def lire_cache_stockage_imprimante(self, source, reference, recherche="", tri="nom"):
+        async with self.lock:
+            resultat = self.catalogue_imprimante.vue_en_cache(source, reference, recherche, tri)
+            return resultat or {"etat": "cache_indisponible"}
 
     async def lire_apercu_imprimante(self, source, reference):
         try:
@@ -121,11 +127,18 @@ class SuiviFichiers:
                 contexte = self.contexte_stockage_imprimante()
                 fichier = contexte[-1].fichier(source, reference) if contexte else None
                 if fichier:
-                    return decoder_apercu(await self.demander_stockage_imprimante(
+                    apercu = decoder_apercu(await self.demander_stockage_imprimante(
                         contexte, "apercu", source, fichier.dossier, fichier.nom))
+                    if apercu:
+                        contexte[-1].noter_apercu(reference, apercu)
+                    return apercu
         except (ValueError, AnycubicRateLimited, aiohttp.ClientError, OSError, TimeoutError):
             pass
         return None
+
+    async def lire_cache_apercu_imprimante(self, source, reference):
+        async with self.lock:
+            return self.catalogue_imprimante.apercu_en_cache(source, reference)
 
     async def preparer_suppression_imprimante(self, session, source, reference):
         if self.lock.locked():

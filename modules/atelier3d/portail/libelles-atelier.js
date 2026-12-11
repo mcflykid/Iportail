@@ -32,8 +32,10 @@ export const ACTIONS_IMPRESSION = {
 // Séchage, remplacement automatique et configuration de bobine sont réversibles : envoi immédiat,
 // le même bouton propose ensuite l’action inverse (#895). Seul le filament, qui chauffe et bouge, demande un bouton.
 export const ACTIONS_SECHAGE = {
-  secher: { bouton: 'Démarrer le séchage', nom: 'Séchage ACE', resultat: 'séchage' },
-  'arreter-sechage': { bouton: 'Arrêter le séchage', nom: 'Arrêt du séchage ACE', resultat: 'fin du séchage' },
+  secher: { bouton: 'Démarrer le séchage', question: 'Démarrer le séchage du boîtier ACE ?',
+    confirmer: 'Démarrer le séchage', nom: 'Séchage ACE', resultat: 'séchage' },
+  'arreter-sechage': { bouton: 'Arrêter le séchage', question: 'Arrêter le séchage du boîtier ACE ?',
+    confirmer: 'Arrêter le séchage', nom: 'Arrêt du séchage ACE', resultat: 'fin du séchage' },
 };
 export const ACTIONS_FILAMENT = {
   charger: { bouton: 'Charger le filament', question: 'Charger le filament ?', nom: 'Chargement ACE', resultat: 'chargement' },

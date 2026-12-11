@@ -9,6 +9,15 @@ const ACTIONS = new Map([
   ['arreter', new Set(['en_cours', 'en_pause', 'prechauffage', 'nivellement'])],
 ]);
 export const ACTIONS_REGLAGE_ACE = new Set(['secher', 'arreter-sechage', 'activer-relais', 'desactiver-relais', 'modifier-bobine']);
+export const ACTIONS_AXES = new Set(['deplacer', 'origine', 'liberer-moteurs']);
+export function axesAdmis(action, choix) {
+  if (!choix || typeof choix !== 'object' || Array.isArray(choix)) return false;
+  const taille = Object.keys(choix).length;
+  if (action === 'liberer-moteurs') return taille === 0;
+  if (action === 'origine') return taille === 1 && ['xy', 'z', 'xyz'].includes(choix.axe);
+  return action === 'deplacer' && taille === 3 && ['x', 'y', 'z'].includes(choix.axe) &&
+    [-1, 1].includes(choix.sens) && [1, 15, 50].includes(choix.pas);
+}
 export const ACTIONS_FILAMENT = new Set(['charger', 'decharger']);
 // Consignes bornées : une cible par commande, la famille de la cible doit correspondre à l’action.
 const CIBLES_CONSIGNE = {
@@ -105,16 +114,24 @@ export class ControleCommandes {
     }
   }
 
-  async preparer(action, session, reference) {
+  async preparer(action, session, reference, imprimanteCible) {
     this.verifierAcces(session);
     const generation = this.#generation;
     const reglageAce = ACTIONS_REGLAGE_ACE.has(action);
     const filament = ACTIONS_FILAMENT.has(action);
+    const axes = ACTIONS_AXES.has(action);
     const chauffe = ACTIONS_CONSIGNE.has(action);
     const lancement = LANCEMENTS.has(action);
-    if (!ACTIONS.has(action) && !lancement && !reglageAce && !filament && !chauffe) refuser('action_inconnue');
+    if (!ACTIONS.has(action) && !lancement && !reglageAce && !filament && !chauffe && !axes) refuser('action_inconnue');
+    if ((reglageAce || filament) && (typeof imprimanteCible !== 'string' || !REFERENCE.test(imprimanteCible))) {
+      refuser('confirmation_invalide');
+    }
     let etat;
-    if (lancement || reglageAce || filament || chauffe) {
+    if (lancement || reglageAce || filament || chauffe || axes) {
+      if (axes) {
+        if (!axesAdmis(action, reference)) refuser('confirmation_invalide');
+        reference = { ...reference };
+      }
       if (lancement && (typeof reference !== 'string' || !REFERENCE.test(reference))) {
         refuser('confirmation_invalide');
       }
@@ -130,13 +147,14 @@ export class ControleCommandes {
       }
       if (this.#prevolEnCours) refuser('commande_en_cours');
       this.#prevolEnCours = true;
-      try { etat = await this.lireEtat(action, reference); }
+      try { etat = await this.lireEtat(action, reference, imprimanteCible); }
       finally { this.#prevolEnCours = false; }
       if (typeof etat?.preuve !== 'string' || !REFERENCE.test(etat.preuve)
           || typeof etat.imprimante !== 'string' || !REFERENCE.test(etat.imprimante)) {
         refuser('etat_incompatible');
       }
       if (chauffe && etat.etat !== 'valide') refuser('etat_incompatible');
+      if (imprimanteCible !== undefined && etat.imprimante !== imprimanteCible) refuser('etat_incompatible');
     } else {
       etat = await this.etatPour(action);
     }
@@ -182,9 +200,9 @@ export class ControleCommandes {
         const relu = await this.etatPour(action).catch(() => null);
         if (relu?.imprimante !== imprimante || relu.tache !== tache) return await terminer('rejetee');
       }
-      if (ACTIONS_CONSIGNE.has(action)) {
+      if (ACTIONS_CONSIGNE.has(action) || ACTIONS_AXES.has(action)) {
         const relu = await this.lireEtat(action, choix.reference).catch(() => null);
-        if (relu?.etat !== 'valide' || relu.preuve !== choix.preuve ||
+        if (!relu || (ACTIONS_CONSIGNE.has(action) && relu.etat !== 'valide') || relu.preuve !== choix.preuve ||
             relu.imprimante !== imprimante || relu.tache !== tache) return await terminer('rejetee');
       }
       if (generation !== this.#generation || this.horloge() >= expireA) return await terminer('rejetee');
@@ -200,7 +218,7 @@ export class ControleCommandes {
           ordre.valeur = choix.reference.valeur;
           ordre.tache = tache;
         }
-        if (ACTIONS_FILAMENT.has(action) || action === 'modifier-bobine') ordre.choix = choix.reference ?? null;
+        if (ACTIONS_FILAMENT.has(action) || ACTIONS_AXES.has(action) || action === 'modifier-bobine') ordre.choix = choix.reference ?? null;
         const reponse = await this.transmettre(ordre);
         if (reponse === 'acceptee' || reponse === 'rejetee') resultat = reponse;
       } catch {

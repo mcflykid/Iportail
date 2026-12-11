@@ -1,12 +1,13 @@
 import { el, jsonGet, api } from '/app/socle.js';
 import { lienTelecharger } from './consultation-fichiers.js';
 import { RACINE, SOURCES_LANCEMENT } from './libelles-atelier.js';
-import { horodatage, tailleFichier, nombre, pictogrammer } from './cartes-suivi.js';
+import { horodatage, tailleFichier, nombre, duree, pictogrammer } from './cartes-suivi.js';
 
 export function creerNavigationFichiers({ sessionAtelier, autorise, resumeLancement, confirmation,
   ouvrirConfirmation, historique, etatFiche, dialogueFiche, apercuFichier, titreFichiers, etatFichiers,
   retourLancement, retourGestion, resultatsGestion, gestionFichiers, fichiersImprimante, sourceFichiers,
   quotaFichiers, dossierCloud, filtreDossier, fichiersPrecedents, fichiersSuivants, relireFichiers,
+  rechercheFichiers, triFichiers,
   listeFichiers, choisirFichiers, gererSelection, nombreSelection, envoiFichier, panneauCloud,
   fichiers, nomImprimante, indiquerOperation }) {
   let suiteFichiers = false;
@@ -70,7 +71,8 @@ export function creerNavigationFichiers({ sessionAtelier, autorise, resumeLancem
     quotaFichiers.textContent = '';
     etatFichiers.textContent = 'Lecture des fichiers Cloud…';
     try {
-      const parametres = new URLSearchParams({ page, dossier: reference });
+      const parametres = new URLSearchParams({ page, dossier: reference,
+        q: rechercheFichiers.value.slice(0, 100), tri: triFichiers.value });
       const r = await jsonGet(RACINE + 'fichiers-cloud?' + parametres, { signal: controle.signal });
       if (controle.signal.aborted || !sessionAtelier.visible || fichiers.hidden || !autorise()) return;
       if (r.etat === 'dossier_indisponible' && reference !== 'racine') return void chargerFichiers('racine', 1);
@@ -90,7 +92,9 @@ export function creerNavigationFichiers({ sessionAtelier, autorise, resumeLancem
       sessionAtelier.dossierActif = reference;
       sessionAtelier.pageFichiers = page;
       suiteFichiers = r.suite && page < 1000;
-      etatFichiers.textContent = r.fichiers.length ? 'Page ' + page : 'Ce dossier ne contient aucun fichier sur cette page.';
+      etatFichiers.textContent = r.fichiers.length
+        ? 'Page ' + page + (r.couverture_partielle ? ' · Recherche limitée aux 400 premiers fichiers.' : '')
+        : 'Aucun fichier ne correspond à la recherche sur cette page.';
       quotaFichiers.textContent = r.quota
         ? tailleFichier(r.quota.utilise) + ' utilisés sur ' + tailleFichier(r.quota.total)
         : 'Quota indisponible.';
@@ -114,7 +118,8 @@ export function creerNavigationFichiers({ sessionAtelier, autorise, resumeLancem
         casesFichiers.push({ caseFichier, fichier, actions: groupeActions });
         return el('li', {},
           el('label', { classe: 'atelier3d-selection-fichier' }, caseFichier, el('strong', { texte: fichier.nom, title: fichier.nom })),
-          el('span', { texte: [tailleFichier(fichier.octets), fichier.gcode_associe && 'G-code associé'].filter(Boolean).join(' · ') }),
+          el('span', { texte: [tailleFichier(fichier.octets), Number.isFinite(fichier.duree_estimee) &&
+            'Environ ' + duree(fichier.duree_estimee), fichier.gcode_associe && 'G-code associé'].filter(Boolean).join(' · ') }),
           fichier.ajoute_le ? horodatage(fichier.ajoute_le) : null,
           groupeActions);
       }));

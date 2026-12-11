@@ -79,7 +79,7 @@ class FilamentAce(unittest.IsolatedAsyncioTestCase):
         with (patch("suivi_lancements.lire_stockage", new_callable=AsyncMock, return_value={"code": 1, "data": [CIBLE]}),
               patch("suivi_lancements.lire_details", details),
               patch("suivi_pilotage.transmettre_filament", new_callable=AsyncMock, return_value="incertaine") as envoyer):
-            fiche = await suivi.preparer_filament("charger", 2)
+            fiche = await suivi.preparer_filament("charger", 2, suivi.selection)
             ordre = {"action": "charger", "choix": 2, "imprimante": suivi.selection, "preuve": fiche["preuve"],
                      "expireA": round(time.time() * 1000) + 59_000}
             details.return_value = {"code": 1, "data": detail(slots=[{**ACE["slots"][0], "color": [0, 0, 0]}])}
@@ -94,7 +94,7 @@ class FilamentAce(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await suivi.executer_filament(ordre), "incertaine")
             envoyer.assert_awaited_once()
             self.assertEqual(await suivi.executer_filament(ordre), "rejetee")
-            self.assertEqual(await suivi.preparer_reglage_ace("secher"), {})
+            self.assertEqual(await suivi.preparer_reglage_ace("secher", imprimante=suivi.selection), {})
             self.assertEqual(suivi.operation_filament().phase, "attente")
             envoyer.assert_awaited_once()
 
@@ -122,11 +122,11 @@ class FilamentAce(unittest.IsolatedAsyncioTestCase):
         with (patch("suivi_lancements.lire_stockage", new_callable=AsyncMock, return_value={"code": 1, "data": [CIBLE]}),
               patch("suivi_lancements.lire_details", new_callable=AsyncMock, return_value={"code": 1, "data": DETAIL}),
               patch("suivi_pilotage.transmettre_filament", new_callable=AsyncMock, side_effect=AnycubicRateLimited(90)) as envoyer):
-            fiche = await suivi.preparer_filament("charger", 2)
+            fiche = await suivi.preparer_filament("charger", 2, suivi.selection)
             ordre = {"action": "charger", "choix": 2, "imprimante": suivi.selection, "preuve": fiche["preuve"],
                      "expireA": round(time.time() * 1000) + 59_000}
             self.assertEqual(await suivi.executer_filament(ordre), "rejetee")
             envoyer.assert_awaited_once()
             budget.defer.assert_called_once_with(90)
             self.assertIsNone(suivi.operation_filament())
-            self.assertIn("preuve", await suivi.preparer_filament("charger", 2))
+            self.assertIn("preuve", await suivi.preparer_filament("charger", 2, suivi.selection))

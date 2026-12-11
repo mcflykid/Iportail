@@ -1,4 +1,5 @@
 import { el, jsonGet, api } from '/app/socle.js';
+import { PRESETS_SECHAGE_ACE } from './profils-ace.js';
 
 const CHEMIN = 'prive/atelier3d/filaments';
 const RACINE = '/admin/api/' + CHEMIN;
@@ -22,16 +23,17 @@ async function apercuPhoto(fichier) {
   }
 }
 
-export function creerCatalogueFilaments(autorise, actualiser) {
+export function creerCatalogueFilaments(autorise, actualiser, imprimanteCourante = () => null) {
   const bouton = el('button', { type: 'button', texte: 'Catalogue de filaments', 'aria-haspopup': 'dialog' });
   const fermerBouton = el('button', { type: 'button', autofocus: true, texte: 'Fermer' });
   const titre = el('h2', { id: 'atelier3d-titre-filaments', texte: 'Catalogue de filaments' });
   const liste = el('select', {});
   const ajouter = el('button', { type: 'button', texte: 'Ajouter une fiche locale' });
+  const inventaire = el('button', { type: 'button', texte: 'Bobines et séchage ACE' });
   const statut = el('p', { role: 'status' });
   const contenu = el('div', {});
   const choix = el('div', { classe: 'atelier3d-choix-filament', hidden: true },
-    el('label', {}, 'Fiche', liste), ajouter);
+    el('label', {}, 'Fiche', liste), ajouter, inventaire);
   const dialogue = el('dialog', { classe: 'atelier3d-carte atelier3d-confirmation atelier3d-filaments',
     'aria-labelledby': titre.id }, el('header', {}, fermerBouton, titre), choix, statut, contenu);
   let generation = 0, ecriture = false, declencheur;
@@ -47,7 +49,8 @@ export function creerCatalogueFilaments(autorise, actualiser) {
     effacer();
     if (dialogue.open) dialogue.close();
   }
-  const courant = identifiant => generation === identifiant && dialogue.open && autorise();
+  const courant = (identifiant, imprimante) => generation === identifiant && dialogue.open && autorise() &&
+    (imprimante === undefined || imprimanteCourante() === imprimante);
   const champ = (libelle, attrs, valeur) => {
     const entree = el('input', attrs);
     if (valeur != null) entree.value = valeur;
@@ -176,6 +179,125 @@ export function creerCatalogueFilaments(autorise, actualiser) {
     }
   }
 
+  async function ouvrirInventaire() {
+    const imprimante = imprimanteCourante();
+    if (typeof imprimante !== 'string' || !/^[a-f0-9]{32}$/.test(imprimante)) {
+      statut.textContent = 'Sélectionnez une imprimante avant de gérer ses bobines et réglages ACE.';
+      return;
+    }
+    const identifiant = ++generation;
+    choix.hidden = true;
+    contenu.replaceChildren();
+    statut.textContent = 'Lecture des bobines et des réglages ACE…';
+    try {
+      const cible = new URLSearchParams({ imprimante });
+      const [catalogue, reglages] = await Promise.all([
+        jsonGet(RACINE + '?' + cible), jsonGet('/admin/api/prive/atelier3d/ace/reglages?' + cible),
+      ]);
+      if (!courant(identifiant, imprimante) || catalogue.imprimante !== imprimante || reglages.imprimante !== imprimante) return;
+      const nom = champ('Nom de la bobine', { required: true, maxlength: 64 });
+      const matiere = champ('Matière', { required: true, maxlength: 32 });
+      const stock = champ('Stock déclaré (g, facultatif)', { type: 'number', min: 0, max: 10000, step: 1 });
+      const ajouterBobine = el('button', { type: 'submit', texte: 'Ajouter à l’inventaire' });
+      const formulaireBobine = el('form', {}, el('h3', { texte: 'Nouvelle bobine' }), nom.etiquette,
+        matiere.etiquette, stock.etiquette, ajouterBobine);
+      formulaireBobine.addEventListener('submit', async evenement => {
+        evenement.preventDefault();
+        if (ecriture || !courant(identifiant, imprimante)) return;
+        const valeurs = { action: 'creer-bobine', nom: nom.entree.value, matiere: matiere.entree.value,
+          stock_g: stock.entree.value === '' ? null : stock.entree.valueAsNumber, imprimante };
+        ecriture = ajouterBobine.disabled = true;
+        try {
+          const resultat = await api(CHEMIN + '/modifier', { method: 'POST', corps: valeurs });
+          if (!courant(identifiant, imprimante)) return;
+          if (resultat.ok && resultat.donnees?.imprimante === imprimante) await ouvrirInventaire();
+          else statut.textContent = 'La bobine n’a pas été ajoutée. Vérifiez le nom, la matière et le stock.';
+        } catch { if (courant(identifiant, imprimante)) statut.textContent = 'Inventaire indisponible.'; }
+        finally { ecriture = ajouterBobine.disabled = false; }
+      });
+
+      const duree = champ('Durée de séchage (min)', { type: 'number', min: 1, max: 720, required: true },
+        reglages.sechage.duree);
+      const attention = champ('Seuil d’attention humidité (%)', { type: 'number', min: 1, max: 99, required: true },
+        reglages.seuils_humidite.attention);
+      const critique = champ('Seuil critique humidité (%)', { type: 'number', min: 2, max: 100, required: true },
+        reglages.seuils_humidite.critique);
+      const preset = el('select', {}, ...Object.entries(PRESETS_SECHAGE_ACE).map(([value, profil]) =>
+        el('option', { value, texte: profil.nom })));
+      const appliquerPreset = el('button', { type: 'button', texte: 'Appliquer le préréglage' });
+      appliquerPreset.addEventListener('click', () => {
+        const profil = PRESETS_SECHAGE_ACE[preset.value];
+        if (profil) duree.entree.value = profil.duree;
+      });
+      const enregistrerReglages = el('button', { type: 'submit', texte: 'Enregistrer les réglages ACE' });
+      const formulaireReglages = el('form', {}, el('h3', { texte: 'Séchage et humidité' }),
+        el('p', { texte: 'Température fixe : 45 °C' }), el('label', {}, 'Préréglage', preset),
+        appliquerPreset, duree.etiquette,
+        attention.etiquette, critique.etiquette, enregistrerReglages);
+      formulaireReglages.addEventListener('submit', async evenement => {
+        evenement.preventDefault();
+        if (ecriture || !courant(identifiant, imprimante)) return;
+        const valeurs = { sechage: { temperature: 45, duree: duree.entree.valueAsNumber },
+          seuils_humidite: { attention: attention.entree.valueAsNumber, critique: critique.entree.valueAsNumber }, imprimante };
+        ecriture = enregistrerReglages.disabled = true;
+        try {
+          const resultat = await api('prive/atelier3d/ace/reglages/modifier', { method: 'POST', corps: valeurs });
+          if (!courant(identifiant, imprimante)) return;
+          if (!resultat.ok) statut.textContent = 'Réglages refusés. Vérifiez les limites et l’ordre des seuils.';
+          else if (resultat.donnees?.imprimante === imprimante) {
+            statut.textContent = 'Réglages ACE enregistrés.';
+            void actualiser();
+          }
+        } catch { if (courant(identifiant, imprimante)) statut.textContent = 'Réglages ACE indisponibles.'; }
+        finally { ecriture = enregistrerReglages.disabled = false; }
+      });
+
+      const lignes = catalogue.bobines.map(bobine => {
+        const poids = champ('Stock déclaré (g)', { type: 'number', min: 0, max: 10000, step: 1 }, bobine.stock_g);
+        const boiteEntree = el('select', {}, ...[0, 1, 2, 3].map(valeur => el('option', {
+          value: valeur, texte: 'ACE ' + (valeur + 1), selected: valeur === (bobine.boitier ?? 0) })));
+        const boite = { entree: boiteEntree, etiquette: el('label', {}, 'Boîtier ACE', boiteEntree) };
+        const caseEntree = el('select', {}, ...[1, 2, 3, 4].map(valeur => el('option', {
+          value: valeur, texte: 'Case ' + valeur, selected: valeur === (bobine.case ?? 1) })));
+        const caseAce = { entree: caseEntree, etiquette: el('label', {}, 'Case', caseEntree) };
+        const stockBouton = el('button', { type: 'button', texte: 'Enregistrer le stock' });
+        const placeBouton = el('button', { type: 'button', texte: 'Affecter à cette case' });
+        stockBouton.addEventListener('click', async () => {
+          const valeur = { action: 'modifier-stock-bobine', id: bobine.id, imprimante,
+            stock_g: poids.entree.value === '' ? null : poids.entree.valueAsNumber };
+          await ecrireBobine(valeur, 'Stock enregistré.');
+        });
+        placeBouton.addEventListener('click', async () => {
+          await ecrireBobine({ action: 'deplacer-bobine', id: bobine.id, imprimante,
+            boitier: Number(boite.entree.value), case: Number(caseAce.entree.value) }, 'Affectation enregistrée.');
+        });
+        return el('li', {}, el('h4', { texte: bobine.nom + ' · ' + bobine.matiere }),
+          poids.etiquette, stockBouton, boite.etiquette, caseAce.etiquette, placeBouton,
+          bobine.affectee_le ? el('p', { texte: 'Affectée le ' + new Date(bobine.affectee_le).toLocaleString() })
+            : el('p', { texte: 'Aucune affectation.' }));
+      });
+      const listeBobines = lignes.length ? el('ul', {}, ...lignes)
+        : el('p', { texte: 'Aucune bobine enregistrée.' });
+      contenu.replaceChildren(formulaireBobine, el('section', {}, el('h3', { texte: 'Inventaire des bobines' }),
+        listeBobines), formulaireReglages);
+      statut.textContent = '';
+      async function ecrireBobine(valeurs, message) {
+        if (ecriture || !courant(identifiant, imprimante)) return;
+        ecriture = true;
+        try {
+          const resultat = await api(CHEMIN + '/modifier', { method: 'POST', corps: valeurs });
+          if (!courant(identifiant, imprimante)) return;
+          if (!resultat.ok) statut.textContent = 'Modification refusée. Vérifiez le stock ou la case choisie.';
+          else if (resultat.donnees?.imprimante === imprimante) {
+            statut.textContent = message;
+            await ouvrirInventaire();
+          }
+        } catch { if (courant(identifiant, imprimante)) statut.textContent = 'Inventaire indisponible.'; }
+        finally { ecriture = false; }
+      }
+    } catch { if (courant(identifiant)) statut.textContent = 'Réglages ou inventaire indisponibles.'; }
+  }
+
   function ouvrir(id, origine = bouton) {
     if (!autorise() || dialogue.open) return;
     declencheur = origine;
@@ -194,5 +316,6 @@ export function creerCatalogueFilaments(autorise, actualiser) {
   });
   liste.addEventListener('change', () => void charger(liste.value));
   ajouter.addEventListener('click', () => formulaire());
+  inventaire.addEventListener('click', () => void ouvrirInventaire());
   return { bouton, dialogue, ouvrir, fermer };
 }

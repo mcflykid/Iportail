@@ -11,7 +11,7 @@ import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, ControleCommandes, LANCEMENTS } from './commandes.mjs';
+import { ACTIONS_AXES, ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, ControleCommandes, LANCEMENTS } from './commandes.mjs';
 import { decrireReleve, FRAICHEUR_S } from './qualite.mjs';
 import { cheminsMateriel, DROITS_MATERIEL_HISTORIQUE, materialiserPourLecteur, migrerMateriel,
   telechargerMateriel } from './materiel-client.mjs';
@@ -438,12 +438,14 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
 
   const commandes = new ControleCommandes({
     actif: commandesActives,
-    lireEtat(action, reference) {
+    lireEtat(action, reference, imprimanteCible) {
+      if (ACTIONS_AXES.has(action)) return appelerCommande('/pilotage/prevol-axes', { action, choix: reference });
       if (action === 'lancer') return appelerCommande('/pilotage/prevol-cloud', { reference });
       if (LANCEMENTS.has(action)) return appelerCommande('/pilotage/prevol-source', { action, reference });
       if (ACTIONS_REGLAGE_ACE.has(action)) return appelerCommande('/pilotage/prevol-reglage-ace',
-        { action, ...(action === 'modifier-bobine' && { choix: reference }) });
-      if (ACTIONS_FILAMENT.has(action)) return appelerCommande('/pilotage/prevol-filament', { action, choix: reference ?? null });
+        { action, imprimante: imprimanteCible, ...(action === 'modifier-bobine' && { choix: reference }) });
+      if (ACTIONS_FILAMENT.has(action)) return appelerCommande('/pilotage/prevol-filament',
+        { action, imprimante: imprimanteCible, choix: reference ?? null });
       if (ACTIONS_CONSIGNE.has(action)) {
         return appelerCommande('/pilotage/prevol-consigne', { action, cible: reference.cible, valeur: reference.valeur });
       }
@@ -452,6 +454,7 @@ export function creerModule({ env, dossierDonnees, journal, journalAtelier, vers
     noter: entree => appelerCommande('/pilotage/journal', entree),
     async transmettre(ordre) {
       let chemin = '/pilotage/commande';
+      if (ACTIONS_AXES.has(ordre.action)) chemin = '/pilotage/axes';
       if (ordre.action === 'lancer') chemin = '/pilotage/lancement-cloud';
       else if (LANCEMENTS.has(ordre.action)) chemin = '/pilotage/lancement-source';
       if (ACTIONS_REGLAGE_ACE.has(ordre.action)) chemin = '/pilotage/reglage-ace';

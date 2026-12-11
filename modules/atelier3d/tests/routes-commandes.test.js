@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { route, demarrer } from './serveur-atelier-fictif.mjs';
+import { ECRITURES, LECTURES, PRE } from '../contrat-routes.mjs';
 
 test('les commandes sont privées, protégées et désactivées par défaut', async t => {
   const { publique, admin, headers, csrf } = await demarrer(t, { env: { AUTH_DESACTIVEE: '1' } });
@@ -338,4 +339,13 @@ test('le renommage de l’imprimante exige le mode commandes, une vraie session,
   for (const corps of [{}, { jeton: '/faux' }, { jeton: 'a'.repeat(32), saisie: 'RENOMMER' }]) {
     assert.equal((await renommage(active.admin, '', autorise, corps)).status, 400);
   }
+});
+
+test('GET des fichiers imprimante ne commande pas le matériel, POST est protégé', () => {
+  for (const action of ['fichiers-imprimante', 'fichiers-imprimante/apercu']) {
+    assert.equal(LECTURES.has(PRE + action), true);
+    assert.equal(ECRITURES.has(PRE + action), true);
+  }
+  assert.equal(LECTURES.has(PRE + 'historique/note'), false);
+  assert.equal(ECRITURES.has(PRE + 'historique/note'), true);
 });

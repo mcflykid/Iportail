@@ -15,6 +15,9 @@ from fichiers_imprimante import CatalogueImprimante
 from impressions import compteurs
 from parc import ParcMachines
 from pilotage import identifiant
+from commandes_appareil import Axes, ConsultationIA, modele_qualifie, qualifies
+from mise_a_jour import SuiviVersions
+from timelapses import CatalogueVideos
 from releves import MODELES_KOBRA, Releves, date, chiffre, objet
 
 
@@ -32,6 +35,16 @@ class SuiviCatalogue:
             return hashlib.sha256(f"{compte}:{self.cible[0]}".encode()).hexdigest()
         return None
 
+    def contexte_filaments(self, imprimante):
+        compte = self.compte_thermique(self.client)
+        entree = self.imprimantes.get(imprimante) if isinstance(imprimante, str) else None
+        machine = chiffre(entree.get("id")) if isinstance(entree, dict) else None
+        if (imprimante != self.selection or not identifiant(compte) or compte != self.compte_catalogue or
+                not identifiant(machine) or not self.cible or self.cible[0] != machine or
+                self.etat not in ("disponible", "detail_indisponible")):
+            raise ValueError("Cible de bobines obsolète")
+        return compte, machine
+
     async def archiver_temperatures(self):
         if self.archives_thermiques is None:
             return
@@ -44,6 +57,13 @@ class SuiviCatalogue:
                                         cle, datetime.fromisoformat(instant).date(), points)
 
     def changer_releves(self):
+        self.cache_historique_dates.clear()
+        self.axes = Axes()
+        self.ia = ConsultationIA()
+        self.videos = CatalogueVideos()
+        self.axes_qualifies = False
+        self.ia_qualifiee = False
+        self.versions = SuiviVersions()
         self.releves = Releves()
         self.cumuls_entretien = cumuls_entretien({})
         self.dernier_mqtt = self.dernier_mqtt_le = self.impression_depuis = self.ecart_horloge_mqtt = None
@@ -124,6 +144,8 @@ class SuiviCatalogue:
             self.pages_impressions.clear()
             self.fiches_impressions.clear()
         # Le catalogue reste disponible même lorsque le détail échoue.
+        self.axes_qualifies = False
+        self.ia_qualifiee = False
         self.releves.cloud(entree, {})
         self.cumuls_entretien = cumuls_entretien(compteurs(entree))
         self.etat = "detail_indisponible"
@@ -131,6 +153,9 @@ class SuiviCatalogue:
             details = await client.lire(API_ENDPOINT.printer_info, query={"id": str(cible[0])})
             self.capture.enregistrer(cible[0], "cloud", "printer_info", details)
             if isinstance(details, dict) and chiffre(details.get("id")) == cible[0]:
+                self.axes_qualifies = qualifies(entree, details)
+                self.ia_qualifiee = modele_qualifie(entree, details)
+                self.versions.actualiser(details, time.monotonic())
                 self.releves.cloud(entree, details)
                 base = objet(details.get("base"))
                 statistiques = compteurs(base)

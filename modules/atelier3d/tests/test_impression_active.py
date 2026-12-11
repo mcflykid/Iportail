@@ -62,7 +62,9 @@ class ImpressionActive(unittest.IsolatedAsyncioTestCase):
         suivi.demander_stockage_imprimante.assert_not_awaited()
 
         suivi.mqtt, suivi.mqtt_etat = object(), "mqtt_connecte"
-        self.assertEqual(await suivi.lire_apercu(ref), ("png", png))
+        self.assertIsNone(await suivi.lire_apercu(ref, interroger_machine=False))
+        suivi.demander_stockage_imprimante.assert_not_awaited()
+        self.assertEqual(await suivi.lire_apercu(ref, interroger_machine=True), ("png", png))
         contexte = suivi.contexte_stockage_imprimante()
         suivi.demander_stockage_imprimante.assert_awaited_once_with(contexte, "apercu", "usb", ("essais",), "cube.gcode")
         suivi.mqtt_etat = "mqtt_connexion"

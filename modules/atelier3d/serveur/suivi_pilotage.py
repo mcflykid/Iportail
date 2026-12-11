@@ -113,7 +113,7 @@ class SuiviPilotage:
     def consigne_disponible(self):
         """Renvoie (vrai, tâche) au repos ou en tâche ; rien si la machine n’est pas consignable."""
         phase = self.releves.machine.get("statut", {}).get("valeur")
-        if not self.cible_en_ligne():
+        if not self.cible_en_ligne() or self.axes.attente:
             return None
         if phase == "au_repos":
             return (True, None)
@@ -263,15 +263,22 @@ class SuiviPilotage:
             plan = prevol_emplacement(choix, cible, detail)
         else:
             calculer = prevol_relais if action in ETATS_AVANT_RELAIS else prevol_sechage
-            plan = calculer(action, cible, detail)
+            if action == "secher" and self.fiches_filament is not None:
+                compte, machine = self.contexte_filaments(self.selection)
+                reglages = await asyncio.to_thread(self.fiches_filament.lire_reglages_ace, compte, machine)
+                plan = calculer(action, cible, detail, reglages["sechage"])
+            else:
+                plan = calculer(action, cible, detail)
         if not self.lancement_disponible() or not self.reglage_ace_mqtt_compatible(action, depuis, choix, plan["contexte"]):
             raise ValueError("État modifié")
         contenu = json.dumps([action, choix, self.selection, self.client.revision, plan], sort_keys=True)
         preuve = hashlib.blake2s(contenu.encode(), key=self.cle_reglage_ace, digest_size=16).hexdigest()
         return {"imprimante": self.selection, "preuve": preuve, **plan}
 
-    async def preparer_reglage_ace(self, action, choix=None):
+    async def preparer_reglage_ace(self, action, choix=None, imprimante=None):
         async with self.lock:
+            if imprimante != self.selection:
+                return {}
             try:
                 plan = await self.lire_reglage_ace(action, date(), choix)
                 plan.pop("contexte")
@@ -314,6 +321,9 @@ class SuiviPilotage:
             try:
                 if action == "modifier-bobine":
                     return await transmettre_emplacement(self.entetes_pilotage(), imprimante, choix)
+                if action == "secher":
+                    return await transmettre_sechage(self.entetes_pilotage(), action, imprimante,
+                                                     plan["temperature"], plan["duree"])
                 transmettre = transmettre_relais if action in ETATS_AVANT_RELAIS else transmettre_sechage
                 return await transmettre(self.entetes_pilotage(), action, imprimante)
             except AnycubicRateLimited as erreur:
@@ -354,8 +364,10 @@ class SuiviPilotage:
         plan.pop("contexte")
         return {"imprimante": self.selection, "preuve": preuve, **plan}
 
-    async def preparer_filament(self, action, choix):
+    async def preparer_filament(self, action, choix, imprimante=None):
         async with self.lock:
+            if imprimante != self.selection:
+                return {}
             try:
                 return await self.lire_filament(action, choix)
             except Exception:

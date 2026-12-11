@@ -89,15 +89,17 @@ class BilanMqtt:
 
 
 async def sonder(envoyer, journal):
-    """Demande d’état unique après l’abonnement : la réponse ne peut arriver que par MQTT.
+    """Demande d’état explicite sur un abonnement actif : la réponse ne peut arriver que par MQTT.
 
     Elle départage une imprimante silencieuse (la réponse arrive) d’une réception coupée (rien n’arrive)."""
     try:
         reponse = await envoyer()
     except Exception:
         journal("mqtt_sonde_refusee")
-        return
+        return False
     if reponse is None:  # abonnement remplacé entre-temps : rien n’est parti
-        return
+        return False
     code = reponse.get("code") if isinstance(reponse, dict) else None
-    journal("mqtt_sonde_envoyee" if type(code) is int and code == 1 else "mqtt_sonde_refusee")
+    acceptee = type(code) is int and code == 1
+    journal("mqtt_sonde_envoyee" if acceptee else "mqtt_sonde_refusee")
+    return acceptee

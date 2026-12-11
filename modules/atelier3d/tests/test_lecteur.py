@@ -272,8 +272,8 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(suivi.mqtt_etat, "mqtt_refuse")
                     self.assertIn(("mqtt_broker_refuse",), [appel.args for appel in journal.call_args_list])
 
-    async def test_reception_qualifiee_et_demande_d_etat_apres_l_abonnement(self):
-        # #807 : l’abonnement accepté déclenche une demande d’état ; chaque message est compté selon son sort.
+    async def test_reception_qualifiee_et_demande_d_etat_explicite(self):
+        # La lecture ne commande rien. La sonde explicite conserve le diagnostic et sa temporisation.
         suivi = Suivi(AsyncMock())
         suivi.client = Mock()
         suivi.client.anycubic_auth.get_mqtt_login_info.return_value = ("fixture-compte", "fixture-jeton")
@@ -291,6 +291,9 @@ class Transport(unittest.IsolatedAsyncioTestCase):
             for _ in range(4):
                 await asyncio.sleep(0)
             self.assertEqual(suivi.mqtt_etat, "mqtt_connecte")
+            sonde.assert_not_awaited()
+            suivi.selection = "a" * 32
+            self.assertTrue(await suivi.sonder_appareil(suivi.selection))
             sonde.assert_awaited_once_with({"XX-Token": "fixture-jeton"}, 21)
             ancien = Mock(retain=True, payload=json.dumps({"type": "tempature", "timestamp": 946684800000,
                                                             "data": {"curr_nozzle_temp": 200}}).encode())
@@ -307,6 +310,7 @@ class Transport(unittest.IsolatedAsyncioTestCase):
             # Une seconde ouverture ne renvoie pas de demande d’état avant dix minutes.
             client.on_subscribe(client, None, 2, [ok], None)
             await asyncio.sleep(0)
+            self.assertTrue(await suivi.sonder_appareil(suivi.selection))
             sonde.assert_awaited_once()
         self.assertEqual([appel.args[0] for appel in journal.call_args_list if appel.args[0] != "mqtt_materiel_charge"], [
             "mqtt_connecte", "mqtt_abonnement_partiel", "mqtt_sonde_envoyee", "mqtt_premier_message",

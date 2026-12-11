@@ -447,7 +447,7 @@ class Releves:
             for i, ligne in (boitiers(lignes) or {}).items():
                 self.noter_ace(i, ligne, "cloud_mqtt", instant)
 
-    def public(self, fiches=()):
+    def public(self, fiches=(), seuils_humidite=None):
         def publier_bobine(mesures):
             vues = {champ: mesure for champ, mesure in mesures.items() if champ not in ("rfid", "sku")}
             if rfid := mesures.get("rfid"):
@@ -459,11 +459,18 @@ class Releves:
         mode = machine.get("mode_vitesse")
         if mode and (libelle := self.libelles_vitesse.get(mode["valeur"])):
             machine["mode_vitesse_libelle"] = {**mode, "valeur": libelle}
-        boitiers_ace = [
-            {**box, "emplacements": [{"numero": numero, "mesures": publier_bobine(mesures)}
-                                     for numero, mesures in sorted(box["emplacements"].items())]}
-            for _, box in sorted(self.ace.items())
-        ]
+        boitiers_ace = []
+        for numero, box in sorted(self.ace.items()):
+            mesures = dict(box["mesures"])
+            humidite = mesures.get("humidite_pct", {}).get("valeur")
+            if (isinstance(seuils_humidite, dict) and type(humidite) in (int, float) and
+                    type(humidite) is not bool):
+                mesures["humidite_etat"] = {**mesures["humidite_pct"], "valeur":
+                    "critique" if humidite >= seuils_humidite["critique"] else
+                    "attention" if humidite >= seuils_humidite["attention"] else "normale"}
+            boitiers_ace.append({**box, "mesures": mesures,
+                "emplacements": [{"numero": position, "mesures": publier_bobine(emplacement)}
+                                 for position, emplacement in sorted(box["emplacements"].items())]})
         return {
             "machine": machine,
             "limites_chauffe": self.limites_chauffe,

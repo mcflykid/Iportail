@@ -6,7 +6,7 @@ import { qualite, carteMachine, infosImpression, carteChronologie, carteVentilat
 export function creerRenduSuivi({ sessionAtelier, actualiserSuivi, retourSuivi, statut, infosBandeau,
   zoneChronologie, colonneMachine, zoneAce, zoneStatistiques, alerteMachine, provenanceAlerte,
   alertesThermiques, media, ouverturesConsigne, reglagesMachine, reglageVitesse, pilotageAce, zoneThermique,
-  commandesKobra, connexion, tendances, catalogueFilaments }) {
+  commandesKobra, appareil, connexion, tendances, catalogueFilaments }) {
   let alerteAffichee = null, alerteMasquee = null;
   function afficherAlerte(mesure) {
     const code = mesure?.valeur?.code;
@@ -43,19 +43,21 @@ export function creerRenduSuivi({ sessionAtelier, actualiserSuivi, retourSuivi, 
   const afficher = (machine, ace, nom, temperatures, archive, chronologie, apercu, alertes) => {
     const focusAce = pilotageAce.contains(document.activeElement) ? document.activeElement : null;
     const focusReglage = ouverturesConsigne.find(bouton => bouton === document.activeElement);
+    const focusAppareil = document.activeElement === appareil.ouvrir;
     const focusTendances = tendances.bouton === document.activeElement;
     const focusFilaments = document.activeElement === catalogueFilaments.bouton;
     const imprime = ['en_cours', 'en_pause', 'pause_en_cours', 'reprise_en_cours'].includes(machine?.statut?.valeur);
     const carteBoitiers = carteAce(ace, catalogueFilaments, imprime);
     carteBoitiers.append(pilotageAce);
-    infosBandeau.replaceChildren(...infosImpression(machine, apercu, archive).childNodes);
+    infosBandeau.replaceChildren(...infosImpression(machine, apercu, archive, sessionAtelier.dernier?.commandes_actives === true).childNodes);
     media.apercu(infosBandeau.querySelector('.atelier3d-apercu-impression'));
     zoneChronologie.replaceChildren(...[carteChronologie(chronologie)].filter(Boolean));
     zoneThermique.replaceChildren(...[carteThermique(temperatures, archive)].filter(Boolean));
     commandesKobra.remplir(machine, carteVentilation(machine, null), [...reglagesMachine, reglageVitesse]);
-    colonneMachine.replaceChildren(carteMachine(machine, nom, [commandesKobra.ouvrir]));
+    colonneMachine.replaceChildren(carteMachine(machine, nom, [appareil.ouvrir, commandesKobra.ouvrir]));
     zoneStatistiques.replaceChildren(...[carteStatistiques(machine, sessionAtelier.dernier?.imprimante ? tendances.bouton : null)].filter(Boolean));
     zoneAce.replaceChildren(carteBoitiers);
+    if (focusAppareil) appareil.ouvrir.focus({ preventScroll: true });
     if (focusAce) focusAce.focus({ preventScroll: true });
     focusReglage?.focus({ preventScroll: true });
     if (focusTendances) tendances.bouton.focus({ preventScroll: true });
