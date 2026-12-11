@@ -38,3 +38,37 @@ test('le balayage ouvre une seule ligne et ne déclenche aucune action', () => {
   geste(seconde, 200, 10);
   assert.equal(seconde.panneau.hidden, true);
 });
+
+test('un appui tactile prolongé sélectionne sans ouvrir l’article, seul et sans déplacement', () => {
+  const article = new EventTarget();
+  let selections = 0, ouvertures = 0;
+  const panneau = { hidden: true };
+  equiperBalayage({}, new EventTarget(), article, new EventTarget(), panneau, () => selections++);
+  article.addEventListener('click', () => ouvertures++);
+  function pointer(type, temps, clientX = 0, pointerType = 'touch') {
+    const evenement = Object.assign(new Event(type), { pointerType, isPrimary: true, pointerId: 1, clientX, clientY: 0 });
+    Object.defineProperty(evenement, 'timeStamp', { value: temps });
+    article.dispatchEvent(evenement);
+  }
+  pointer('pointerdown', 0);
+  pointer('pointerup', 100);
+  article.dispatchEvent(Object.assign(new Event('click', { cancelable: true }), { detail: 1 }));
+  pointer('pointerdown', 200);
+  pointer('pointermove', 300, 20);
+  pointer('pointerup', 800);
+  pointer('pointerdown', 900);
+  pointer('pointercancel', 950);
+  pointer('pointerup', 1500);
+  pointer('pointerdown', 1600, 0, 'mouse');
+  pointer('pointerup', 2200, 0, 'mouse');
+  assert.equal(selections, 0);
+
+  pointer('pointerdown', 2300);
+  pointer('pointerup', 2900);
+  const clic = Object.assign(new Event('click', { cancelable: true }), { detail: 1 });
+  article.dispatchEvent(clic);
+  assert.equal(selections, 1);
+  assert.equal(ouvertures, 1);
+  assert.equal(panneau.hidden, true);
+  assert.equal(clic.defaultPrevented, true);
+});

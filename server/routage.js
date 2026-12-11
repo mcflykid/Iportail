@@ -67,7 +67,7 @@ export function creerRoutage(app) {
             if (!['HEAD', 'GET'].includes(req.method)) { res.setHeader('Allow', 'GET, HEAD'); return repondreErreur(res, 405); }
             return await modulePublic.servirPublic(req, res, url, { adresse: cleAdresse(ipClient(req, { proxyFiable, autorises })) });
           }
-          const module = [...modules.values()].find(m => m.accepte?.(chemin) && dansRoutes(m.routes, chemin));
+          const module = [...modules.values()].find(m => m.accepte?.(chemin, req.method) && dansRoutes(m.routes, chemin));
           if (module) {
             enTetesSecurite(res);
             const session = auth.session(req, { passif: true });

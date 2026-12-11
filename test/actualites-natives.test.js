@@ -276,6 +276,47 @@ test('le dialogue HTTP protège la gestion et l’export et bascule le widget ap
   assert.equal((await http(application.admin, deplacer, { csrf: jeton, corps: { direction: '-1' } })).statut, 400);
   assert.equal((await http(application.admin, deplacer, { csrf: jeton, corps: { direction: -1 } })).statut, 200);
   assert.deepEqual(creerMoteur({ dossier, coffre: creerCoffre({ dossier, env: {} }) }).reglages().sources.map((s) => s.id), [second.id, premier.id]);
+
+  await t.test('le POST groupé passe par la porte des modules et le GET reste lisible en essai local', async () => {
+    const corps = { ids: [a.id], lu: false };
+    assert.equal((await http(application.admin, '/articles', { connecte: false, corps })).statut, 401);
+    assert.equal((await http(sansMotDePasse.admin, '/articles', { connecte: false })).statut, 200);
+  });
+
+  await t.test('le marquage groupé exige une vraie session et ne modifie que les articles choisis', async () => {
+    const articlesFictifs = ['b', 'c', 'd'].map((id) => article(id, 'https://journal.example/' + id)).join('');
+    const moteurLot = creerMoteur({ dossier, coffre: creerCoffre({ dossier, env: {} }),
+      telecharger: async (url) => ({ texte: rss(url.endsWith('/fil') ? articlesFictifs : ''), url }) });
+    await moteurLot.collecter();
+    const nonLus = async () => JSON.parse((await http(application.admin, '/articles?filtre=non-lus')).texte).articles.map(({ id }) => id);
+    const [b, c, d] = await nonLus();
+    assert.ok(b && c && d);
+    const corps = { ids: [b, c], lu: true };
+    const lot = (options = {}, serveur = application.admin) => http(serveur, '/articles', { ...valide, corps, ...options });
+
+    assert.equal((await lot({ connecte: false })).statut, 401);
+    assert.equal((await lot({ connecte: false, csrf: 'essai' }, sansMotDePasse.admin)).statut, 401);
+    for (const origine of [undefined, 'https://localhost', 'http://autre.example']) {
+      assert.equal((await lot({ origine })).statut, 403);
+    }
+    for (const csrf of [undefined, 'invalide']) assert.equal((await lot({ csrf })).statut, 403);
+    assert.equal((await lot({}, application.publique)).statut, 405);
+    for (const invalide of [{ ids: [], lu: true }, { ids: [b, b], lu: true }, { ids: [b, 42], lu: true },
+      { ids: [b], lu: 'true' }, { ...corps, favori: true },
+      { ids: Array.from({ length: 31 }, (_, i) => i.toString(16).padStart(32, '0')), lu: true }]) {
+      assert.equal((await lot({ corps: invalide })).statut, 400);
+    }
+    assert.equal((await lot({ corps: { ids: [b, '0'.repeat(32)], lu: true } })).statut, 404);
+    assert.deepEqual(await nonLus(), [b, c, d]);
+
+    const lu = await lot();
+    assert.equal(lu.statut, 200);
+    assert.deepEqual(JSON.parse(lu.texte), { nonLus: 1 });
+    assert.deepEqual(await nonLus(), [d]);
+    assert.equal((await lot()).statut, 200, 'la répétition du même lot conserve son effet');
+    assert.equal((await lot({ corps: { ...corps, lu: false } })).statut, 200);
+    assert.deepEqual(await nonLus(), [b, c, d]);
+  });
 });
 
 test('les vues enregistrent au plus vingt filtres et retrouvent les nouveaux articles', async (t) => {

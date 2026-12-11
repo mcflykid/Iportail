@@ -151,6 +151,7 @@ export function assembler(opts = {}) {
   const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
     lireValeurPrivee: (cle) => envSources[cle],
     services: {
+      actualites: { ouvrirActualites: () => ouvrirActualites() },
       airvpn: { accesAirvpn: {
         lireCle: () => coffre?.lire('AIRVPN_API_KEY'),
         etatCle: () => ({ presente: coffre?.existe('AIRVPN_API_KEY') === true, revision: coffre?.version('AIRVPN_API_KEY') ?? 0 }),

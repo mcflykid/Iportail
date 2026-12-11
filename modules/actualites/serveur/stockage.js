@@ -410,6 +410,15 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
       const { jointure, ou, params } = filtre(options, horloge(), 'a.lu = 0');
       avecBase((db) => db.prepare(`UPDATE articles SET lu = 1 WHERE id IN (SELECT a.id ${jointure} WHERE ${ou})`).run(...params));
     },
+    marquerSelection(ids, lu) {
+      const { jointure, ou, params } = filtre({}, horloge(), 'f.supprime IS NULL AND a.id IN (SELECT value FROM json_each(?))');
+      transaction((db) => {
+        const { changes } = db.prepare(`UPDATE articles SET lu = ? WHERE id IN (SELECT a.id ${jointure} WHERE ${ou})`)
+          .run(Number(lu), ...params, JSON.stringify(ids));
+        // Une chaîne retirée ou un article purgé entre-temps invalide tout le lot.
+        if (changes !== ids.length) throw erreur(404);
+      });
+    },
     aCollecter() {
       return transaction((db) => {
         purger(db);

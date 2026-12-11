@@ -183,13 +183,21 @@ export function creerMoteur({ dossier, coffre, horloge = Date.now, telecharger =
       categories: categories.filter((c) => c.visible).map(({ nom }) => nom), configure: sources.length > 0 };
   }
 
+  function marquerSelection(corps) {
+    const { ids, lu } = corps ?? {};
+    if (!Array.isArray(ids) || !ids.length || ids.length > PAGE || typeof lu !== 'boolean'
+      || Object.keys(corps).length !== 2 || new Set(ids).size !== ids.length
+      || ids.some((id) => typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id))) throw erreur(400);
+    base.marquerSelection(ids, lu);
+  }
+
   return {
     abonner: publierApres(base.abonner), configurer: publierApres(base.configurer), supprimer: publierApres(base.supprimer),
     previsualiser, validerApercu, verifierSource, apercuOpml, confirmerOpml, configurerCategorie: publierApres(base.configurerCategorie),
     publication, deplacer: publierApres(base.deplacer),
     reglages: base.reglages, lire: (id) => presenterArticle(base.lire(id)), lister,
     vues: base.vues, ajouterVue: base.ajouterVue, renommerVue: base.renommerVue, supprimerVue: base.supprimerVue,
-    marquer: base.marquer, marquerTout: base.marquerTout, compter: base.compter,
+    marquer: base.marquer, marquerTout: base.marquerTout, marquerSelection, compter: base.compter,
     exporter: () => exporterOpml(base.reglages().sources),
     widget() {
       const { sources } = base.reglages();
