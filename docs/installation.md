@@ -202,10 +202,13 @@ docker compose logs portail
 
 Repérez la ligne `installation_code` : elle indique le code, son heure d’expiration (fuseau du conteneur) et l’adresse `/admin/` à ouvrir. Avec le profil Caddy du dépôt, ajoutez `-f deploiement/https/compose.yaml` après `docker compose`.
 
-Le même code reste aussi dans un fichier protégé du volume, utile si le journal n’est pas disponible :
+Si le journal ne contient pas le code en cours de validité, lisez le fichier protégé dans l’emplacement actif du volume :
 
-- avec Docker Compose, `docker compose exec -u 1000 portail cat /donnees/code-installation` ;
-- avec `npm run dev`, le fichier `data/runtime/code-installation` ou le fichier `code-installation` du dossier défini par `DATA_DIR`.
+```sh
+docker compose exec -u 1000 portail node -p 'const { cheminsDonnees, dossierDonneesConfigure } = require("./server/chemins-donnees.js"); require("node:fs").readFileSync(cheminsDonnees(dossierDonneesConfigure(process.env)).codeInstallation, "utf8").trim()'
+```
+
+Avec `npm run dev`, exécutez la même commande à partir de `node`, depuis la racine du dépôt et avec le même `DATA_DIR` si vous l’avez défini.
 
 Un seul code est valide à la fois, pendant 15 minutes. Après expiration, la première tentative de saisie crée un nouveau code : relisez le journal ou le fichier. Le code n’est écrit dans le journal que tant qu’aucun compte n’existe. Dès l’enregistrement du mot de passe, un code renouvelé reste dans le seul fichier protégé. Un conteneur recréé ou un volume restauré qui contient déjà un compte n’affiche aucun code. La confirmation du second facteur invalide le code et retire son fichier. Le journal du conteneur garde la trace de l’ancien code : il ne sert plus à rien, mais ne partagez pas ce journal avant la fin de l’installation.
 

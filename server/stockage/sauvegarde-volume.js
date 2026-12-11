@@ -10,6 +10,7 @@ import * as sqlite from 'node:sqlite';
 import { cheminsDonnees, DOSSIER_MIGRATION, DOSSIER_V1 } from '../chemins-donnees.js';
 import { creerCoffre } from '../prive/coffre.js';
 import { chiffrer, erreur, lireArchive, MAX_ENTREES, MAX_MANIFESTE, MAX_OCTETS } from './archive-volume.js';
+import { montagesSousVolume } from './confinement-volume.js';
 
 export const IMAGE = /^sha256:[a-f0-9]{64}$/;
 const MAGIE_SQLITE = Buffer.from('SQLite format 3\0');
@@ -64,13 +65,12 @@ async function cleProtegee(chemin, min, max = min) {
   } finally { await fichier.close(); }
 }
 
-async function verifierCoffre(volume, cleCoffre, travail, entree) {
+async function verifierCoffre(volume, { cleCoffre, travail, entree, cleDirecte }) {
   const { coffre, coffreCle } = cheminsDonnees(volume);
   const info = travail ? entree?.info : await present(coffre);
   if (!info && !cleCoffre) return;
   try {
-    const materiel = await cleProtegee(cleCoffre ?? coffreCle, 64, 66);
-    const cle = materiel.toString('utf8').trim();
+    const cle = cleDirecte ?? (await cleProtegee(cleCoffre ?? coffreCle, 64, 66)).toString('utf8').trim();
     if (!/^[a-f0-9]{64}$/i.test(cle)) throw new Error();
     if (!info) return;
     if (!info.isFile() || info.size > LIMITE_COFFRE_SAUVEGARDE) throw new Error();
@@ -96,13 +96,16 @@ async function cheminsOperation({ volume, archive, cle, cleCoffre, image }) {
   return { volume, archive, cleCoffre, materiel, image };
 }
 
-async function espace(dossier, octets, statfs) {
+async function espace(dossier, octets, statfs, entrees = 0) {
   const { bavail, bsize } = await statfs(dossier);
-  if (Number(bavail) * Number(bsize) < octets + MARGE) throw erreur('ENOSPC', 'Espace insuffisant pour la copie.');
+  if (Number(bavail) * Number(bsize) < octets + entrees * Number(bsize) + MARGE) {
+    throw erreur('ENOSPC', 'Espace insuffisant pour la copie.');
+  }
 }
 
 async function inventaire(volume, migration = false) {
   const racine = await dossierReel(volume, true);
+  if (montagesSousVolume(volume).size) throw cheminInterdit();
   const entrees = new Map();
   let total = 0;
   async function visiter(dossier, prefixe = '') {
@@ -158,6 +161,12 @@ function verifierSqlite(fichier) {
   } finally { db.close(); }
 }
 
+async function empreinte(blocs) {
+  const hash = createHash('sha256');
+  for await (const bloc of blocs) hash.update(bloc);
+  return hash.digest();
+}
+
 async function ecrire(chemin, blocs) {
   await pipeline(Readable.from(blocs), createWriteStream(chemin, { flags: 'wx', mode: 0o600 }));
   await synchroniser(chemin);
@@ -206,6 +215,64 @@ async function preparerBases(volume, entrees, travail, statfs) {
   return { copies, auxiliaires: new Set([...bases].flatMap(nom => suffixes.map(suffixe => nom + suffixe))) };
 }
 
+function verifierInventaire(initial, actuel) {
+  if (actuel.size !== initial.size ||
+      [...initial].some(([nom, entree]) => !actuel.has(nom) || !identique(entree.info, actuel.get(nom).info))) throw volumeModifie();
+}
+
+// Copie locale du rangement historique, conservée avec les mêmes protections que le volume.
+// Les bases sont rendues autonomes avec le même traitement que pour les archives chiffrées.
+export async function copierRangementHistorique(volume, travail, sauvegarde, source, { env, statfs = lireStatfs }) {
+  const { entrees, total } = await inventaire(volume, true);
+  const cleDirecte = /^[0-9a-f]{64}$/i.test(env.COFFRE_CLE) ? env.COFFRE_CLE : undefined;
+  const cleCoffre = !cleDirecte && env.COFFRE_CLE_FICHIER ? resolve(env.COFFRE_CLE_FICHIER) : null;
+  await espace(travail, 2 * total, statfs, 2 * entrees.size);
+  const { copies, auxiliaires } = await preparerBases(volume, entrees, travail, statfs);
+  const selection = [...entrees.values()].filter(e => !auxiliaires.has(e.nom));
+  const octets = selection.reduce((somme, entree) =>
+    somme + (entree.info.isFile() ? (copies.get(entree.nom) ?? entree).info.size : 0), 0);
+  if (octets > MAX_OCTETS) throw erreur('LIMITE', 'Copie trop volumineuse.');
+  await espace(travail, 2 * octets, statfs, 2 * selection.length);
+  await mkdir(sauvegarde, { mode: 0o700 });
+  await mkdir(source, { mode: 0o700 });
+  for (const entree of selection) {
+    const copie = join(sauvegarde, entree.nom), candidat = join(source, entree.nom);
+    if (entree.info.isDirectory()) {
+      await mkdir(copie, { mode: 0o700 });
+      await mkdir(candidat, { mode: 0o700 });
+      continue;
+    }
+    const origine = copies.get(entree.nom) ?? entree;
+    const hash = createHash('sha256');
+    async function* copier() {
+      for await (const bloc of blocsFichier(origine)) {
+        hash.update(bloc);
+        yield bloc;
+      }
+    }
+    await ecrire(copie, copier());
+    const entreeCopie = { chemin: copie, info: await lstat(copie) };
+    const attendu = hash.digest();
+    if (!attendu.equals(await empreinte(blocsFichier(entreeCopie)))) throw erreur('COPIE', 'Sauvegarde locale illisible.');
+    await ecrire(candidat, blocsFichier(entreeCopie));
+    if (!attendu.equals(await empreinte(blocsFichier({ chemin: candidat, info: await lstat(candidat) })))) {
+      throw erreur('COPIE', 'Copie locale illisible.');
+    }
+    for (const chemin of [copie, candidat]) {
+      if (copies.has(entree.nom)) verifierSqlite(chemin);
+      await utimes(chemin, entree.info.mtime, entree.info.mtime);
+      await synchroniser(chemin);
+    }
+  }
+  for (const { nom, info } of selection.toReversed()) {
+    if (!info.isDirectory()) continue;
+    await utimes(join(sauvegarde, nom), info.mtime, info.mtime);
+    await utimes(join(source, nom), info.mtime, info.mtime);
+  }
+  await verifierCoffre(sauvegarde, { cleCoffre, cleDirecte });
+  verifierInventaire(entrees, (await inventaire(volume, true)).entrees);
+}
+
 export async function sauvegarderVolume(options) {
   if (typeof sqlite.backup !== 'function') throw erreur('SQLITE', 'Node.js 24 ou plus récent est requis.');
   const { volume, archive, cleCoffre, materiel, image } = await cheminsOperation(options);
@@ -219,7 +286,7 @@ export async function sauvegarderVolume(options) {
   let travail;
   try {
     travail = await mkdtemp(join(racineTemporaire, '.iportail-sqlite-'));
-    await verifierCoffre(volume, cleCoffre, travail, entrees.get(relative(volume, cheminsDonnees(volume).coffre)));
+    await verifierCoffre(volume, { cleCoffre, travail, entree: entrees.get(relative(volume, cheminsDonnees(volume).coffre)) });
     const { copies, auxiliaires } = await preparerBases(volume, entrees, travail, statfs);
     const selection = [...entrees.values()].filter(e => !auxiliaires.has(e.nom));
     const elements = selection.map(({ nom, info }) => ({
@@ -247,9 +314,7 @@ export async function sauvegarderVolume(options) {
     }
     const fichier = join(temporaire, 'chiffre');
     await ecrire(fichier, chiffrer(materiel, blocs()));
-    const actuel = (await inventaire(volume, options.migration)).entrees;
-    if (actuel.size !== entrees.size ||
-        [...entrees].some(([nom, entree]) => !actuel.has(nom) || !identique(entree.info, actuel.get(nom).info))) throw volumeModifie();
+    verifierInventaire(entrees, (await inventaire(volume, options.migration)).entrees);
     await link(fichier, archive); // Publication atomique, avec refus d’écraser une archive concurrente.
     await synchroniser(dirname(archive));
   } finally {
@@ -311,7 +376,7 @@ export async function restaurerVolume(options) {
     }
     // Les lecteurs SQLite et coffre n’ouvrent que des données authentifiées.
     await lecteur.verifier();
-    await verifierCoffre(temporaire, cleCoffre);
+    await verifierCoffre(temporaire, { cleCoffre });
     for (const { nom, date, sqlite: base } of manifeste.elements.toReversed()) {
       const cible = join(temporaire, nom);
       if (base) verifierSqlite(cible);

@@ -2,26 +2,25 @@ import { closeSync, constants, lstatSync, mkdirSync, openSync, realpathSync } fr
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DOSSIER_MIGRATION } from '../chemins-donnees.js';
+import { montagesSousVolume } from './confinement-volume.js';
 
-// Les écrivains compatibles détiennent une lecture SQLite. La migration exige un verrou exclusif.
-// Le système relâche le verrou à la mort du processus, y compris si le PID appartient à un conteneur.
-export function reserverVolume(volume, exclusif = false) {
-  const racine = resolve(volume);
-  if (!exclusif) mkdirSync(racine, { recursive: true, mode: 0o700 });
-  const lien = join(realpathSync(racine), DOSSIER_MIGRATION);
-  mkdirSync(lien, { recursive: true, mode: 0o700 });
-  const rep = lstatSync(lien);
-  if (!rep.isDirectory() || (rep.mode & 0o077)) throw new Error('Répertoire de verrouillage du volume invalide.');
-  const chemin = join(lien, 'verrou.sqlite');
+function prendreVerrou(chemin, dev, montages, exclusif) {
+  const chemins = [chemin, ...['-journal', '-wal', '-shm'].map(suffixe => chemin + suffixe)];
+  if (chemins.some(fichier => montages.has(fichier))) throw new Error('Verrou du volume invalide.');
   let info = lstatSync(chemin, { throwIfNoEntry: false });
   if (!info) {
     try { closeSync(openSync(chemin, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600)); }
     catch (e) { if (e.code !== 'EEXIST') throw e; }
     info = lstatSync(chemin);
   }
-  if (!info.isFile() || info.nlink !== 1 || (info.mode & 0o177)) throw new Error('Verrou du volume invalide.');
+  const fichierSur = fichier => fichier.isFile() && fichier.dev === dev && fichier.nlink === 1 && !(fichier.mode & 0o177);
+  const annexes = chemins.slice(1).map(fichier => lstatSync(fichier, { throwIfNoEntry: false }));
+  if (!fichierSur(info) || annexes.some(annexe => annexe && !fichierSur(annexe))) {
+    throw new Error('Verrou du volume invalide.');
+  }
   const db = new DatabaseSync(chemin);
   try {
+    if (db.prepare('PRAGMA journal_mode').get().journal_mode !== 'delete') throw new Error('Mode du verrou du volume invalide.');
     db.exec(exclusif ? 'BEGIN EXCLUSIVE' : 'BEGIN');
     if (!exclusif) db.prepare('PRAGMA schema_version').get();
   } catch (e) {
@@ -30,4 +29,40 @@ export function reserverVolume(volume, exclusif = false) {
     throw e;
   }
   return db;
+}
+
+// Les écrivains compatibles détiennent une lecture SQLite. Le système relâche les verrous à leur mort.
+export function reserverVolume(volume, exclusif = false) {
+  const racine = resolve(volume);
+  if (!exclusif) mkdirSync(racine, { recursive: true, mode: 0o700 });
+  const support = lstatSync(racine);
+  if (!support.isDirectory()) throw new Error('Répertoire du volume invalide.');
+  const reel = realpathSync(racine);
+  const lien = join(reel, DOSSIER_MIGRATION);
+  const montages = montagesSousVolume(reel);
+  if (montages.has(lien)) throw new Error('Répertoire de verrouillage du volume invalide.');
+  mkdirSync(lien, { recursive: true, mode: 0o700 });
+  const rep = lstatSync(lien);
+  if (!rep.isDirectory() || rep.dev !== support.dev || (rep.mode & 0o077)) throw new Error('Répertoire de verrouillage du volume invalide.');
+  let admission, db;
+  try {
+    // Toute acquisition exclusive passe par ce verrou, tenu aussi pendant le passage en lecture.
+    if (exclusif) admission = prendreVerrou(join(lien, 'transition.sqlite'), support.dev, montages, true);
+    db = prendreVerrou(join(lien, 'verrou.sqlite'), support.dev, montages, exclusif);
+  } catch (e) {
+    admission?.close();
+    throw e;
+  }
+  return {
+    passerEnPartage() {
+      if (!admission) return;
+      db.exec('COMMIT; BEGIN');
+      db.prepare('PRAGMA schema_version').get();
+      admission.close();
+      admission = undefined;
+    },
+    close() {
+      try { db.close(); } finally { admission?.close(); }
+    },
+  };
 }

@@ -59,7 +59,7 @@ export const MOTS_SOCLE = new Set(`accessibilite accueil activation activite aid
   homekit hp icones images importer imports incidents infobulles informations installation ipp jetons journal lanceurs
   libelle lumieres maj materiel medias memoire menu menus migration navigateur navigation netgear ouverture parite partages
   personnaliser placements plein police polices poussee prechauffage prive profil profils proxy radiogroup rafraichissement
-  rapport recettes recherche region reglages releve reprise requetes reseau revue sauvegarde scenes seerr segmentes selection
+  rangement rapport recettes recherche region reglages releve reprise requetes reseau revue sauvegarde scenes seerr segmentes selection
   separation services sessions seuil signaux smart sources stats superviseur supervision taille tailles telecommande
   transferts transition variantes verification verifier verre verrou vigilance visiteur visualisation vitrine volume widget
   widgets`.split(/\s+/));

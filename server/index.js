@@ -38,9 +38,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     diagnostic.inattendue(erreur);
     process.exit(1);
   });
-  try { demarrerDirectement(process.env, diagnostic, creerApplication); void surveillerMemoire(diagnostic); }
-  catch (erreur) {
-    diagnostic.echec(erreur);
-    process.exitCode = 1;
-  }
+  void demarrerDirectement(process.env, diagnostic, creerApplication)
+    .then(() => { void surveillerMemoire(diagnostic); })
+    .catch(erreur => {
+      diagnostic.echec(erreur);
+      process.exitCode = 1;
+    });
 }

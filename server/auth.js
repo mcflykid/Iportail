@@ -4,7 +4,7 @@
 import { cheminsDonnees } from './chemins-donnees.js';
 import { scrypt, randomBytes, randomInt, createHmac, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
-import { readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { egalSansFuite } from './securite.js';
 import { CLE_COMPTE_ADMIN, lireCompteAdmin, UTILISATEUR } from './prive/compte-coffre.js';
 
@@ -98,12 +98,20 @@ export function creerAuth({ dossierDonnees, coffre, journal = console.log, exige
   const empreinteJeton = (jeton) => createHash('sha256').update(String(jeton)).digest('hex');
   const nouvelId = () => randomBytes(12).toString('base64url');
   const sauverSessions = () => {
+    let temporaire, fd;
     try {
-      const tmp = fichierSessions + '.tmp';
-      writeFileSync(tmp, JSON.stringify(Object.fromEntries(sessions)), { mode: 0o600 });
-      renameSync(tmp, fichierSessions);
+      temporaire = fichierSessions + '.' + randomBytes(12).toString('hex') + '.tmp';
+      fd = openSync(temporaire, 'wx', 0o600);
+      try { writeFileSync(fd, JSON.stringify(Object.fromEntries(sessions))); }
+      finally { closeSync(fd); }
+      renameSync(temporaire, fichierSessions);
       return true;
-    } catch { return false; }
+    } catch {
+      if (fd !== undefined) {
+        try { unlinkSync(temporaire); } catch { /* Le nettoyage reste facultatif si le volume est inaccessible. */ }
+      }
+      return false;
+    }
   };
   try {
     const t0 = Date.now();

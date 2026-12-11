@@ -67,7 +67,7 @@ export function emplacementVersionne(nom) {
   return undefined;
 }
 
-export function lireRangement(racine) {
+export function lireMarqueurStockage(racine) {
   let fd;
   try {
     fd = openSync(join(racine, MARQUEUR_STOCKAGE), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -97,7 +97,11 @@ export function lireRangement(racine) {
       return info.isDirectory() && info.dev === dev && !(info.mode & 0o022);
     })) throw new Error();
   } catch { throw new Error('Dossier de stockage actif inaccessible.'); }
-  return dossier;
+  return { ...marqueur, dossier };
+}
+
+export function lireRangement(racine) {
+  return lireMarqueurStockage(racine)?.dossier ?? null;
 }
 
 export function cheminsDonnees(racine) {

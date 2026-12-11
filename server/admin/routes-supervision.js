@@ -13,6 +13,7 @@ import donneesDefaut from '../../data/disposition.defaut.json' with { type: 'jso
 import { PAS } from '../supervision/stockage.js';
 import { mesureDemo } from '../supervision/demo.js';
 import { NON_TRAITEE } from '../routes-commun.js';
+import { lireRangement } from '../chemins-donnees.js';
 
 // Extension de la réponse privée existante. Seuls des états bornés sortent de la base en lecture seule.
 function lireActivitesSupervision(fichier, regles, maintenant) {
@@ -137,7 +138,9 @@ export function creerRoutesSupervision(app) {
           pages: d.pages.length, apps: Object.keys(d.apps).length, widgets: Object.keys(d.widgets).length,
           etatConteneurs: docker?.demo ? 'non_configure' : docker ? 'disponible' : 'indisponible',
           conteneurs: docker && !docker.demo ? docker.elements.length : null,
-          stockage: stockageDonnees, credits: donneesDefaut.creditsReglages, licencePolices,
+          stockage: stockageDonnees,
+          rangementVolume: app.opts.rangementVolume ?? (lireRangement(dossierDonnees) ? 'v1' : 'historique'),
+          credits: donneesDefaut.creditsReglages, licencePolices,
         }, cache);
       } catch { return repondreJson(res, 503, { erreur: 'Indisponible' }, cache); }
     }
