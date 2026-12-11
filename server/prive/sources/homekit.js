@@ -5,11 +5,13 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
-import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile, chmod } from 'node:fs/promises';
+import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { networkInterfaces, tmpdir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
+import { cheminsDonnees } from '../../chemins-donnees.js';
 import { epinglerDestination } from './destinations.js';
 import { adresseRtsp, sourcesRtspCameras } from './go2rtc-embarque.js';
+import { lireFichierPrive, preparerStockageHomekit, verifierStockageHomekit } from './homekit-stockage.js';
 import { codeQr } from './qr-code.js';
 
 const NOM = /^[a-z][a-z0-9_]{0,23}$/;
@@ -134,24 +136,6 @@ const MESSAGES_RESEAU = {
   'route-homekit': '[homekit] La route par défaut passe par le réseau HomeKit : le conteneur risque de ne plus joindre le NAS.',
 };
 
-async function dossierPrive(chemin) {
-  await mkdir(chemin, { recursive: true, mode: 0o700 });
-  const info = await lstat(chemin);
-  if (!info.isDirectory() || info.isSymbolicLink()) throw refus(503);
-  await chmod(chemin, 0o700);
-}
-
-async function lireFichierPrive(chemin) {
-  try {
-    const info = await lstat(chemin);
-    if (!info.isFile() || info.isSymbolicLink() || info.size > 64 * 1024) throw refus(503);
-    return await readFile(chemin, 'utf8');
-  } catch (e) {
-    if (e?.code === 'ENOENT') return null;
-    throw e;
-  }
-}
-
 async function ecrireFichierPrive(chemin, contenu) {
   const temporaire = chemin + '.' + randomBytes(6).toString('hex');
   await writeFile(temporaire, contenu, { mode: 0o600, flag: 'wx' });
@@ -167,10 +151,12 @@ export function creerPontHomekit({ env = process.env, coffre, dossierDonnees, ca
   catch { journal('[homekit] Réglage HOMEKIT_ADRESSE ou ports invalides : Apple Maison désactivé.'); return null; }
   if (!reseau || !coffre || !dossierDonnees || !isAbsolute(binaire)) return null;
   if (!existe(binaire)) { journal('[homekit] Relais go2rtc absent de cette image : Apple Maison désactivé.'); return null; }
-  const dossier = join(dossierDonnees, 'modules', 'maison', 'homekit');
+  const racine = resolve(dossierDonnees);
+  const { homekit: dossier, homekitHistorique } = cheminsDonnees(racine);
   const fichierGo2rtc = join(dossier, 'go2rtc.yaml');
   const fichierEtat = join(dossier, 'etat.json');
   let etat = { actives: [], appairages: {} };
+  let charge = false;
   let enfant, temporaire, ferme = false, operation = Promise.resolve(), echecs = 0, relance;
   let fenetre = null; // { nom, expire, minuteur, surveillance, grace }
   let alerteReseau = null;
@@ -188,25 +174,33 @@ export function creerPontHomekit({ env = process.env, coffre, dossierDonnees, ca
     return valeur;
   }
 
-  async function synchroniser() {
-    const texte = await lireFichierPrive(fichierGo2rtc);
+  async function synchroniser({ recupererActives = false, proteger = false } = {}) {
+    await verifierStockageHomekit(racine, dossier);
+    const texte = await lireFichierPrive(fichierGo2rtc, proteger);
     if (texte === null) return;
     let lus;
     // go2rtc réécrit ce fichier sans écriture atomique : un arrêt forcé peut le laisser tronqué. Le dernier état
     // connu est alors conservé, et la réécriture qui suit répare le fichier au lieu de bloquer le pont.
-    try { lus = lireAppairages(texte); }
-    catch { noter('[homekit] Fichier des appairages illisible : dernier état connu conservé.'); return; }
+    try { lus = lireAppairages(texte.toString()); }
+    catch (e) {
+      if (recupererActives) throw e;
+      noter('[homekit] Fichier des appairages illisible : dernier état connu conservé.');
+      return;
+    }
+    if (recupererActives) etat.actives = Object.keys(lus).sort();
     for (const nom of etat.actives) if (Object.hasOwn(lus, nom)) etat.appairages[nom] = lus[nom];
   }
 
   async function enregistrer() {
+    await verifierStockageHomekit(racine, dossier);
     await ecrireFichierPrive(fichierEtat, JSON.stringify(etat));
     await ecrireFichierPrive(fichierGo2rtc, yamlHomekit(etat.actives, etat.appairages));
   }
 
   async function charger() {
-    await dossierPrive(dossier);
-    const texte = await lireFichierPrive(fichierEtat);
+    if (charge) return verifierStockageHomekit(racine, dossier);
+    await preparerStockageHomekit(racine, dossier, homekitHistorique);
+    const texte = await lireFichierPrive(fichierEtat, true);
     if (texte !== null) {
       const lu = JSON.parse(texte);
       const actives = Array.isArray(lu?.actives) ? lu.actives.filter((n) => typeof n === 'string' && NOM.test(n)) : [];
@@ -216,7 +210,8 @@ export function creerPontHomekit({ env = process.env, coffre, dossierDonnees, ca
       }
       etat = { actives: [...new Set(actives)].sort(), appairages };
     }
-    await synchroniser();
+    await synchroniser({ recupererActives: texte === null && Boolean(homekitHistorique), proteger: true });
+    charge = true;
   }
 
   async function arreterEnfant() {
@@ -233,7 +228,7 @@ export function creerPontHomekit({ env = process.env, coffre, dossierDonnees, ca
     if (temporaire) await rm(temporaire, { recursive: true, force: true });
     temporaire = undefined;
     // Les appairages éventuellement ajoutés ou retirés par l'iPhone sont repris avant toute réécriture.
-    await synchroniser();
+    if (charge) await synchroniser();
   }
 
   async function lancerEnfant() {
@@ -305,15 +300,16 @@ export function creerPontHomekit({ env = process.env, coffre, dossierDonnees, ca
 
   async function nombreAppairages(nom) {
     try {
+      await verifierStockageHomekit(racine, dossier);
       const texte = await lireFichierPrive(fichierGo2rtc);
-      if (texte !== null) return lireAppairages(texte)[nom]?.length ?? 0;
+      if (texte !== null) return lireAppairages(texte.toString())[nom]?.length ?? 0;
     } catch { /* fichier en cours d'écriture : valeur connue */ }
     return etat.appairages[nom]?.length ?? 0;
   }
 
   return {
     reseau,
-    demarrer: () => enchainer(async () => { await charger(); await lancerEnfant(); }).catch(() => noter('[homekit] Pont indisponible.')),
+    demarrer: () => enchainer(async () => { await charger(); if (!enfant) await lancerEnfant(); }).catch(() => noter('[homekit] Pont indisponible.')),
     arreter() {
       ferme = true;
       fermerFenetre();
@@ -333,6 +329,7 @@ export function creerPontHomekit({ env = process.env, coffre, dossierDonnees, ca
       if (!NOM.test(nom) || typeof actif !== 'boolean') return Promise.reject(refus(400));
       return enchainer(async () => {
         if (!sources()[nom]) throw refus(404);
+        await charger();
         if (actif) identite(nom, true);
         await arreterEnfant();
         if (!actif && fenetre?.nom === nom) fermerFenetre();
@@ -344,6 +341,7 @@ export function creerPontHomekit({ env = process.env, coffre, dossierDonnees, ca
     ouvrirAppairage(nom) {
       if (!NOM.test(nom)) return Promise.reject(refus(400));
       return enchainer(async () => {
+        await charger();
         if (!etat.actives.includes(nom) || !sources()[nom]) throw refus(409);
         const { code } = identite(nom, true);
         fermerFenetre();
@@ -374,6 +372,7 @@ export function creerPontHomekit({ env = process.env, coffre, dossierDonnees, ca
     revoquer(nom) {
       if (!NOM.test(nom)) return Promise.reject(refus(400));
       return enchainer(async () => {
+        await charger();
         if (!sources()[nom] && !etat.appairages[nom]) throw refus(404);
         if (fenetre?.nom === nom) fermerFenetre();
         await arreterEnfant();

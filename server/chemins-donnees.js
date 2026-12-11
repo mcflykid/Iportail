@@ -104,6 +104,8 @@ export function cheminsDonnees(racine) {
   const dossier = lireRangement(racine);
   const chemin = nom => join(dossier ?? racine, dossier ? emplacementVersionne(nom) : nom);
   const actualites = chemin('actualites');
+  const modules = chemin('modules');
+  const dossierHomekit = base => join(base, 'maison', 'homekit');
   const atelier = chemin('atelier3d');
   const atelierVendor = join(atelier, 'private', 'vendor');
   return {
@@ -120,7 +122,9 @@ export function cheminsDonnees(racine) {
     coffreIllisible: date => chemin(`coffre.illisible-${date.toISOString().replace(/[:.]/g, '-')}.json`),
     catalogueSources: chemin('catalogue'),
     catalogueModules: chemin('modules-catalogue.json'),
-    modules: chemin('modules'),
+    modules,
+    homekit: dossierHomekit(modules),
+    homekitHistorique: dossier ? dossierHomekit(join(racine, 'modules')) : null,
     mentions: chemin('mentions-legales.json'),
     fonds: chemin('fonds'),
     iconesBoutique: chemin('icones-boutique'),
