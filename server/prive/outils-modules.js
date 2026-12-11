@@ -109,9 +109,20 @@ export function creerStockageModule(dossierDonnees, id) {
 }
 
 // Coffre limité aux clés déclarées par l’app (champ « cles » du manifeste), lues à la demande par l’hôte.
-function creerCoffreModule(cles, lireValeurPrivee) {
+function creerCoffreModule(id, cles, { lireValeurPrivee, coffre }) {
   const permises = new Set(cles);
-  return Object.freeze({ lire: (cle) => { if (!permises.has(cle)) throw refus(); return lireValeurPrivee?.(cle); } });
+  // Une clé propre à l’app peut être saisie depuis son interface. Les clés des services restent en lecture seule.
+  const propre = 'MODULE_' + id.replaceAll('-', '_').toUpperCase() + '_API_KEY';
+  return Object.freeze({
+    lire(cle) {
+      if (!permises.has(cle) || (cle.startsWith('MODULE_') && cle.endsWith('_API_KEY') && cle !== propre)) throw refus();
+      return cle === propre ? coffre?.lire(cle) : lireValeurPrivee?.(cle);
+    },
+    ...(permises.has(propre) && { ecrire(cle, valeur) {
+      if (cle !== propre || !coffre || typeof valeur !== 'string' || valeur.length > 200) throw refus();
+      coffre.ecrire(cle, valeur);
+    } }),
+  });
 }
 
 // Transport épinglé (destinations.js) : sans « reseau-local », seules les adresses publiques ; sans « internet », seules les locales.
@@ -142,7 +153,7 @@ export function creerOutils(id, meta, contexte) {
   const permissions = new Set(meta.permissions ?? []);
   const outils = { journal: contexte.journal, versionPortail: contexte.versionPortail };
   if (permissions.has('stockage') && contexte.dossierDonnees) outils.stockage = creerStockageModule(contexte.dossierDonnees, id);
-  if (permissions.has('coffre')) outils.coffre = creerCoffreModule(meta.cles ?? [], contexte.lireValeurPrivee);
+  if (permissions.has('coffre')) outils.coffre = creerCoffreModule(id, meta.cles ?? [], contexte);
   if (permissions.has('internet') || permissions.has('reseau-local')) outils.transport = creerTransportModule(permissions);
   if (permissions.has('sous-processus')) outils.sousProcessus = spawn;
   if (meta.sources?.length) outils.source = creerSourcesModule(meta.sources, contexte.journal);

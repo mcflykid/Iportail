@@ -1,6 +1,5 @@
 import { el, api } from '/app/socle.js';
 
-const ROUTE = '/admin/api/prive/atelier3d/fichiers-imprimante';
 const LIBELLES = { interne: 'Stockage interne', usb: 'Clé USB' };
 
 export function creerFichiersImprimante(autorise, apercu, gestion, tailleFichier, duree, preparerLancement,
@@ -53,10 +52,10 @@ export function creerFichiersImprimante(autorise, apercu, gestion, tailleFichier
     etat.textContent = 'Lecture du stockage…';
     if (replacerFocus) etat.focus({ preventScroll: true });
     try {
-      const resultat = await api(ROUTE.replace('/admin/api/', '') + '?' + new URLSearchParams({ source, dossier,
-        q: recherche.value.slice(0, 100), tri: tri.value }), {
-        ...(actualiserMateriel ? { method: 'POST', corps: {} } : {}), signal: controle.signal,
-      });
+      const adresse = 'prive/atelier3d/fichiers-imprimante?' + new URLSearchParams({ source, dossier,
+        q: recherche.value.slice(0, 100), tri: tri.value });
+      const signal = controle.signal;
+      const resultat = await (actualiserMateriel ? api(adresse, { method: 'POST', corps: {}, signal }) : api(adresse, { signal }));
       if (controle.signal.aborted || element.hidden) return;
       const r = resultat.donnees;
       if (!resultat.ok || r?.etat !== 'disponible') {

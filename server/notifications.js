@@ -10,6 +10,7 @@ import { creerCollecteur, creerSupervision, creerWebhooks } from './supervision/
 import { nomRepliSalon, SALONS_GERES } from './supervision/webhooks.js';
 import { ID_CAPTEUR_HWMON, lireCapteursHwmon, MAX_CAPTEURS_HWMON } from './supervision/hwmon.js';
 import { MAX_CPU_CONTENEURS, NOM_CONTENEUR, PAS, mettreEnFileNotification } from './supervision/stockage.js';
+import { lireAnomalies, presenterAnomalies } from './supervision/anomalies.js';
 import { lireInfosDisques, MAX_DISQUES_SUPERVISION } from './sources/disques.js';
 import { lireCapacitesVolumes } from './supervision/collecte.js';
 import { temperatureFreebox } from './prive/sources/freebox-native.js';
@@ -278,7 +279,7 @@ function mesuresActiviteNas(carte) {
 
 export function creerCycleSupervision({
   env, envSources = env, cameras, dossierDonnees, lireReglages, lireConfiguration, destinations, journal, appeler, notifieur,
-  horloge = Date.now, mesurer, lireVpn, lireActiviteBilan, privees, releverActivite, lireConteneursAttendus = () => [], lireLectures, atelierDisponible = () => false,
+  horloge = Date.now, mesurer, lireVpn, lireActiviteBilan, complementBilan, privees, releverActivite, lireConteneursAttendus = () => [], lireLectures, atelierDisponible = () => false,
 }) {
   const actif = env.SUPERVISION_ACTIVE === '1';
   const racine = env.SUPERVISION_RACINE || '/lecture/supervision';
@@ -421,6 +422,7 @@ export function creerCycleSupervision({
       bilans: () => lireBilansReglages(configuration()),
       respecterSilenceBilans: () => lireBilansReglages(configuration()).respecterSilence,
       journalActif: () => configuration().alertesPortail?.journal?.actif !== false,
+      complementBilan,
       async preparerBilan(date) {
         const [disques, plex] = await Promise.all([
           lireInfosDisques(racineSys), lireActiviteBilan?.(date).catch(() => null),
@@ -590,6 +592,7 @@ export function creerCycleSupervision({
       return fermeture;
     },
     async lire(mesure, fenetre) {
+      if (mesure === 'anomalies') return presenterAnomalies(lireAnomalies(ouvrirLecture(), horloge()), await lireInfosDisques(racineSys));
       if (mesure === 'conteneurs-cpu') return lireCpuConteneurs(ouvrirLecture(), horloge());
       const disques = mesure === 'disques' || mesure === 'temperatures' ? await lireInfosDisques(racineSys) : [];
       const donnees = lireCourbe(ouvrirLecture(), mesure, fenetre, horloge(), disques);

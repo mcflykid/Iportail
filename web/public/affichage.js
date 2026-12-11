@@ -1,3 +1,4 @@
+import { interfaceModule, interfacesModules } from './extensions-modules.js';
 import { surveillerSource } from './rafraichissement.js';
 import { APPS_SOURCES } from './apps-sources-modele.js';
 import { SANS_ICONE, moduleDisponible, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
@@ -265,10 +266,12 @@ const SYSTEME = {
 // Nom sous une icône : la police se réduit (10 px au plus petit) avant de couper (« Profilarr Pars… », revue du 8/12/2026).
 const etiquetteIcone = (texte) => tenirSurUneLigne(el('span', { classe: 'etiquette', texte }), 10);
 let nomSynology = '';
-const libelleSysteme = (id) => (id === 'synology' ? nomSynology : '') || SYSTEME[id].label;
+const libelleSysteme = (id) => (id === 'synology' ? nomSynology : '') || (SYSTEME[id] ?? interfaceModule(id))?.label || id;
 export function appsNativesVisibles({ session = false, privees = false, apps = {} } = {}) {
-  const ids = session && privees ? Object.keys(SYSTEME) : ['reglages', 'actualites', 'calendrier', ...Object.keys(APPS_SOURCES).filter(id => APPS_SOURCES[id].publique)];
-  return ids.filter((id) => moduleDisponible(id) && !SANS_ICONE.has(id)).map((id) => ['systeme:' + id, { label: libelleSysteme(id), systeme: id }]);
+  const ids = session && privees ? [...Object.keys(SYSTEME), ...interfacesModules()] : ['reglages', 'actualites', 'calendrier', ...Object.keys(APPS_SOURCES).filter(id => APPS_SOURCES[id].publique)];
+  return ids.filter((id) => moduleDisponible(id) && !SANS_ICONE.has(id)).map((id) => ['systeme:' + id, {
+    label: libelleSysteme(id), systeme: id, ...(interfaceModule(id) && { categorie: interfaceModule(id).categorie }),
+  }]);
 }
 
 export function noterOuvertureApp(app) {
@@ -283,7 +286,7 @@ function rouePrincipale() {
     svg('circle', { cx: 30, cy: 30, r: 17, class: 'roue-corps' }), svg('circle', { cx: 30, cy: 30, r: 8.5, class: 'roue-trou' }), svg('circle', { cx: 30, cy: 30, r: 5, class: 'roue-centre' }));
 }
 
-function tuileSysteme(id, classe, dessin) {
+function tuileSysteme(id, classe, dessin, iconeNative = false) {
   const tuile = el('span', { classe: 'tuile' + (classe ? ' ' + classe : ''), 'aria-hidden': 'true' }, dessin);
   const iconeModule = SYSTEME[id]?.icone;
   if (iconeModule) {
@@ -291,17 +294,17 @@ function tuileSysteme(id, classe, dessin) {
       onload: () => tuile.classList.add('tuile-generee') }));
     return tuile;
   }
-  if (!Object.hasOwn(ICONES_SYSTEME, id)) return tuile;
+  if (!iconeNative && !Object.hasOwn(ICONES_SYSTEME, id)) return tuile;
   tuile.append(imageIconeSysteme(id, {
     classe: 'image-systeme',
     onload: () => tuile.classList.add('tuile-generee'),
     onerror: () => tuile.classList.remove('tuile-generee'),
-  }));
+  }, iconeNative ? 'apps' : undefined));
   return tuile;
 }
 
-export function iconeSysteme(id, { dansDock = false, action } = {}) {
-  const d = SYSTEME[id];
+export function iconeSysteme(id, { dansDock = false, action, iconeNative = interfaceModule(id)?.iconeNative } = {}) {
+  const d = SYSTEME[id] ?? interfaceModule(id) ?? { chemins: [] };
   const libelle = libelleSysteme(id);
   const attributs = { classe: 'app systeme', type: 'button', 'data-systeme': id, 'aria-label': libelle, title: libelle, onclick: action };
   if (id === 'calendrier') {
@@ -317,7 +320,7 @@ export function iconeSysteme(id, { dansDock = false, action } = {}) {
   }
   const dessin = id === 'reglages' ? rouePrincipale() : svg('svg', { viewBox: '0 0 24 24', class: 'ico-systeme', 'aria-hidden': 'true' }, d.chemins.map((c) => svg('path', { d: c })));
   return el('button', attributs,
-    tuileSysteme(id, id === 'actualites' ? 'actualites-icone' : d.couleur, dessin),
+    tuileSysteme(id, id === 'actualites' ? 'actualites-icone' : d.couleur, dessin, iconeNative),
     id === 'actualites' ? el('span', { classe: 'actualites-pastille', hidden: true, 'aria-hidden': 'true' }) : null, dansDock ? null : etiquetteIcone(libelle));
 }
 
@@ -588,7 +591,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     if (placee && compacte) page.tabIndex = 0;
     const elements = p.elements.toSorted((a, b) => a.lig - b.lig || a.col - b.col);
     for (const it of elements) {
-      if (it.type === 'systeme' && (!moduleDisponible(it.id) || SANS_ICONE.has(it.id) || (['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) || APPS_SOURCES[it.id]?.sessionReelle) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
+      if (it.type === 'systeme' && (!moduleDisponible(it.id) || SANS_ICONE.has(it.id) || (['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) || (APPS_SOURCES[it.id] ?? interfaceModule(it.id))?.sessionReelle) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
       const noeud = fabriquerElementPage(dispositionVue, { ...it, pagePrivee: Boolean(p.prive), sourcesPrivees });
       if (!noeud) continue;
       noeud.classList.add('element'); noeud.style.setProperty('--i', String(page.childElementCount));
@@ -661,7 +664,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   const ids = iconesDock(dispositionVue.dock.filter((id) => !SANS_ICONE.has(dispositionVue.apps[id]?.systeme)), { appStoreVisible: session && moduleDisponible('appstore') });
   const debutFixes = ids.findIndex(dockFixe);
   const voulus = ids.flatMap((id, i) => {
-    const systeme = Object.hasOwn(SYSTEME, id) && !['actualites', 'freebox', 'synology'].includes(id);
+    const systeme = (interfaceModule(id) || Object.hasOwn(SYSTEME, id)) && !['actualites', 'freebox', 'synology'].includes(id);
     const a = systeme ? iconeSysteme(id, { dansDock: true }) : iconeApp(dispositionVue.apps[id], { dansDock: true, id });
     if (id === 'maison' && dispositionVue.maisonEnergieDock) a.dataset.maisonEnergie = 'true';
     if (id === 'freebox' && dispositionVue.freeboxReseauDock) a.dataset.rubriqueFreebox = 'Réseau';

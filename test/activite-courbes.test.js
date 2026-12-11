@@ -52,7 +52,7 @@ function installerDocument(t) {
 // Les fenêtres et leur barre sont doublées. Les vues des apps, le rendu SVG et les lectures JSON sont réels.
 const web = new URL('../web/public/', import.meta.url);
 const socle = 'data:text/javascript,' + encodeURIComponent(`
-  ${['connexion', 'dom', 'durees', 'seuils', 'vues-machine'].map((f) => `export * from '${new URL(f + '.js', web)}';`).join('\n')}
+  ${['connexion', 'dom', 'durees', 'extensions-modules', 'seuils', 'vues-machine'].map((f) => `export * from '${new URL(f + '.js', web)}';`).join('\n')}
   import { el } from '${new URL('dom.js', web)}';
   export { etat as etatSession } from '${new URL('connexion.js', web)}';
   export function equiperFenetre() {}
@@ -88,7 +88,7 @@ const mesures = (base, dateReleve) => ({
 
 const machines = [
   ['Synology', ouvrirSynology, '/admin/api/prive/serveur/synology', 'Actualiser Synology'],
-  ['Serveur', ouvrirApp, '/admin/api/prive/serveur/nexus', 'Actualiser le serveur'],
+  ['Serveur', ouvrirApp, '/admin/api/prive/serveur/nexus?inhabituel=1', 'Actualiser le serveur'],
 ];
 const options = { autorise: () => true };
 const cliquer = (dialogue, libelle) => {

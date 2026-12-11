@@ -48,6 +48,34 @@ test('GET sert le cache et POST déclenche une actualisation protégée', async 
   assert.equal(methodeLecteur, 'POST');
 });
 
+test('le Cloud sert son PNG et le stockage de l’imprimante garde son aperçu JSON', async () => {
+  const ref = 'a'.repeat(32);
+  const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
+  for (const [action, donnees] of [
+    ['fichiers-cloud/apercu?ref=' + ref, { png: image }],
+    ['fichiers-imprimante/apercu?source=usb&ref=' + ref, { format: 'png', image }],
+  ]) {
+    const servir = routeur(async (_socket, chemin, corps, limite) => {
+      assert.equal(chemin, '/' + action);
+      assert.equal(corps, undefined);
+      assert.equal(limite, 720 * 1024);
+      return { statut: 200, donnees };
+    });
+    const res = reponse();
+    await servir({ method: 'GET', headers: {} }, res, new URL(PRE + action, 'http://local'));
+    assert.equal(res.statut, 200);
+    assert.equal(res.entetes['Cache-Control'], 'private, no-store');
+    if (donnees.png) {
+      assert.equal(res.entetes['Content-Type'], 'image/png');
+      assert.equal(res.entetes['X-Content-Type-Options'], 'nosniff');
+      assert.deepEqual(res.corps, Buffer.from(image, 'base64'));
+    } else {
+      assert.equal(res.entetes['Content-Type'], 'application/json; charset=utf-8');
+      assert.deepEqual(JSON.parse(res.corps), donnees);
+    }
+  }
+});
+
 test('sans activation du matériel, GET reste en cache et POST est refusé', async () => {
   const servir = routeur(async () => ({ statut: 200, donnees: { etat: 'disponible', entrees: [] } }), false);
   const url = new URL('http://local/admin/api/prive/atelier3d/fichiers-imprimante?source=usb&dossier=racine&q=&tri=nom');

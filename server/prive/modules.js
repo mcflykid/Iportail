@@ -61,6 +61,7 @@ function lireFiche(meta) {
   return {
     nom: texte(meta.libelle, 60) || texte(meta.nom, 60) || meta.id, description: texte(meta.description, 240), categorie: texte(meta.categorie, 30) || 'Autres',
     sousTitre: texte(meta.sousTitre, 90),
+    ...(meta.iconeNative === true && { iconeNative: true }),
     aLaUne: meta.aLaUne === true,
     nouveautes: textes(meta.nouveautes, 8),
     donnees: textes(meta.donnees, 10),
@@ -97,6 +98,18 @@ export function widgetsDesModules(manifestes, ids) {
   return resultat;
 }
 
+// Interface et actions contextuelles d’une app privée, découvertes sans charger son code dans les apps hôtes.
+function lireInterfacePrivee(meta, fiche) {
+  const ui = meta.interfacePrivee;
+  if (!ui || meta.portee !== 'privee' || meta.sessionReelle !== true) return null;
+  const actions = Object.fromEntries(Object.entries(ui.actions ?? {}).filter(([contexte, texte]) =>
+    identifiantModuleValide(contexte) && typeof texte === 'string' && texte.trim() && texte.length <= 60).slice(0, 12));
+  return { label: fiche.nom, categorie: fiche.categorie, iconeNative: fiche.iconeNative === true,
+    sessionReelle: true, chemins: textes(ui.chemins, 8), actions,
+    amorcesRecherche: textes(ui.amorcesRecherche, 24),
+    moduleRecherche: typeof ui.moduleRecherche === 'string' && identifiantModuleValide(ui.moduleRecherche) ? ui.moduleRecherche : null };
+}
+
 export function lireManifestesModules(racine, journal = () => {}) {
   const manifestes = new Map();
   if (!existsSync(racine)) return manifestes;
@@ -121,8 +134,9 @@ export function lireManifestesModules(racine, journal = () => {}) {
       if (meta.activationAChaud !== undefined && typeof meta.activationAChaud !== 'boolean') throw new Error();
       // Point d’extension de la recherche universelle : `"recherche": { "type": "Article" }`. Une déclaration invalide est ignorée.
       const typeRecherche = typeof meta.recherche?.type === 'string' ? meta.recherche.type.trim().slice(0, 30) : '';
+      const fiche = lireFiche(meta);
       manifestes.set(id, { portee: meta.portee, sessionReelle: meta.sessionReelle === true, recherche: typeRecherche ? { type: typeRecherche } : null,
-        activationAChaud: meta.activationAChaud === true, permissions, cles, routes, sources, fiche: lireFiche(meta), dossier: join(racine, id),
+        interfacePrivee: lireInterfacePrivee(meta, fiche), activationAChaud: meta.activationAChaud === true, permissions, cles, routes, sources, fiche, dossier: join(racine, id),
         widgets: widgetsDeclares(meta, join(racine, id)), feuille: existsSync(join(racine, id, 'portail', id + '.css')) });
     } catch {
       journal('[modules] Impossible de charger le module ' + id + '.');

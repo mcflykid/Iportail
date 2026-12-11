@@ -272,7 +272,7 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       try { if (fichierReglages(id)) actions.push('supprimer-donnees'); } catch { /* volume inaccessible */ }
     }
     return {
-      id, sousTitre: f.sousTitre ?? '', aLaUne: f.aLaUne === true, nouveautes: f.nouveautes ?? [],
+      id, ...(f.iconeNative && { iconeNative: true }), sousTitre: f.sousTitre ?? '', aLaUne: f.aLaUne === true, nouveautes: f.nouveautes ?? [],
       donnees: f.donnees ?? [], emplacementDonnees: f.emplacementDonnees ?? '', accesReseau: f.accesReseau ?? [],
       iportailMin: f.iportailMin ?? null, taille: integre ? taillesIntegrees.get(id) : verification?.octets ?? null,
       installee: estInstalle(id), versionImage: versionPortail, nom: f.nom ?? id, description: f.description ?? '', categorie: f.categorie ?? 'Autres', version: f.version ?? null,

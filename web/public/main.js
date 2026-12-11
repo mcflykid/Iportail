@@ -1,3 +1,4 @@
+import { actualiserActionsModules, definirExtensionsModules, interfaceModule } from './extensions-modules.js';
 import { surveillerSource, viderSourcesPrivees } from './rafraichissement.js';
 import { APPS_SOURCES } from './apps-sources-modele.js';
 import { fenetresDeLApp, fermerFenetreReduite, fermerFenetresPrivees, restaurerFenetre } from './fenetres.js';
@@ -263,6 +264,7 @@ async function reprendreSession(e, { restaurerPrivees = false, session = version
   disposition = r.donnees;
   definirModules(disposition.modulesActifs);
   definirWidgetsModules(disposition.widgetsModules);
+  definirExtensionsModules(disposition.extensionsModules);
   nomAdministrateur = e.nomAdministrateur;
   privees = !(restaurerPrivees && masquagePriveesRetenu());
   deverrouille = true;
@@ -306,6 +308,7 @@ function afficherVuePublique() {
   disposition = dernierePublique;
   definirModules(disposition?.modulesActifs);
   definirWidgetsModules(disposition?.widgetsModules);
+  definirExtensionsModules(null);
   if (!disposition) return;
   appliquerReglages();
   afficher();
@@ -471,7 +474,20 @@ function majStatut() {
 
 async function demarrer() {
   // Le catalogue d'apps a changé les modules actifs : l'accueil se redessine sans recharger la page.
-  addEventListener('modules-actifs', (e) => { if (Array.isArray(e.detail) && disposition) { disposition = { ...disposition, modulesActifs: e.detail }; definirModules(e.detail); afficher(); } });
+  addEventListener('modules-actifs', async (e) => {
+    if (!Array.isArray(e.detail) || !disposition) return;
+    const courante = disposition = { ...disposition, modulesActifs: e.detail };
+    definirModules(e.detail);
+    actualiserActionsModules();
+    afficher();
+    if (deverrouille) {
+      const r = await api('disposition');
+      if (r.ok && disposition === courante && deverrouille) {
+        definirExtensionsModules(r.donnees.extensionsModules);
+        afficher();
+      }
+    }
+  });
   addEventListener('session-verrouillee', () => {
     if (lireCsrf() && lireCsrf() !== 'essai' && !verrouServeur) {
       appliquerVerrou();
@@ -604,8 +620,8 @@ async function demarrer() {
     const bouton = e.target.closest('[data-systeme]');
     if (!bouton || commandeDansWidget(e, bouton) || enEdition || !moduleDisponible(bouton.dataset.systeme)) return;
     const idSource = bouton.dataset.systeme;
-    if (Object.hasOwn(APPS_SOURCES, idSource)) {
-      const application = APPS_SOURCES[idSource];
+    const application = interfaceModule(idSource) ?? (Object.hasOwn(APPS_SOURCES, idSource) && APPS_SOURCES[idSource]);
+    if (application) {
       const autorise = application.publique
         ? () => !enEdition && !verrouillageEnCours
         : application.sessionReelle ? autoriseFiche : idSource === 'appstore' ? autoriseAppStore : autoriseAppPrivee;

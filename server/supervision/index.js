@@ -142,7 +142,7 @@ function texteBilan(creneau, date, historique) {
 
 // Aucun minuteur autonome : l'intégrateur déclenche relever() puis attend sa fin avant de fermer.
 export function creerSupervision({
-  fichier, collecter, envoyer, horloge = Date.now, alertes = {}, bilan, preparerBilan,
+  fichier, collecter, envoyer, horloge = Date.now, alertes = {}, bilan, preparerBilan, complementBilan,
   acheminement, disquesAttendus, silence = () => false,
   bilans = () => BILANS_DEFAUT, respecterSilenceBilans = () => false, journalActif = () => true,
 }) {
@@ -155,9 +155,20 @@ export function creerSupervision({
   const heuresBilans = () => { try { return bilans() ?? BILANS_DEFAUT; } catch { return BILANS_DEFAUT; } };
   const optionsBilan = (extra = {}) => ({ ignorerSilence: !respecterSilenceBilans(), ...extra });
 
+  // Dernières 24 h, en nombres seuls : ces lignes partent hors du portail.
+  function avecComptes(texte, maintenant) {
+    try {
+      const depuis = maintenant - 24 * 60 * 60_000;
+      const demarrages = stockage.journal.compter('conteneur-demarre', depuis), ecarts = stockage.compterEcarts(depuis);
+      const complet = [texte, demarrages > 0 && 'Conteneurs redémarrés ou démarrés (24 h) · ' + demarrages,
+        ecarts > 0 && 'Écarts inhabituels (24 h) · ' + ecarts].filter(Boolean).join('\n');
+      return complet.length <= 1800 ? complet : texte;
+    } catch { return texte; }
+  }
+
   // Crée dans la file les bilans du serveur puis du NAS.
   // Appelée dans la transaction. `manuel` : bilan demandé à la main, identifiants uniques et aucune mémoire du jour.
-  function fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, contexte, nexus, idBilan, manuel = false }) {
+  function fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, contexte, complement, nexus, idBilan, manuel = false }) {
     if (!creneau) return;
     const historiqueBilan = () => {
       const debut = date - 287 * PAS;
@@ -199,8 +210,10 @@ export function creerSupervision({
       ...contexte, moment, alertes: stockage.compterSignauxActifs(date - 2 * PAS, date),
     }) : { texte };
     const image = resultat.image && resultat.image.length <= 262144 ? resultat.image : null;
+    const chiffres = avecComptes(resultat.texte, maintenant);
+    const avecComplement = complement ? chiffres + '\n' + complement : chiffres;
     stockage.ajouterEnvoi(manuel ? idBilan + suffixe : idBilan, acheminement ? aliasNexus + '-' + moment : aliasNexus,
-      resultat.texte, date, manuel ? null : creneau, image);
+      avecComplement.length <= 1800 ? avecComplement : chiffres, date, manuel ? null : creneau, image);
     if (!manuel) stockage.enregistrerEtat('bilan_' + moment, creneau);
   }
 
@@ -295,9 +308,16 @@ export function creerSupervision({
     if ((aCreer || equipementsDus) && preparerBilan) {
       try { contexte = await preparerBilan(date); } catch { /* Les relevés locaux alimentent encore le bilan. */ }
     }
+    // Lecture locale d’un complément déjà approuvé ; son absence ne bloque jamais le bilan.
+    let complement;
+    if (aCreer && complementBilan) {
+      try { complement = await complementBilan(); } catch { /* Le bilan chiffré reste disponible. */ }
+    }
     stockage.transaction(() => {
       stockage.purger(date);
       stockage.ajouter(date, mesures);
+      // Repères « inhabituel » : facultatifs, ils ne doivent jamais empêcher le relevé ni les alertes.
+      try { stockage.observerAnomalies(date, mesures, collecte?.dockerEtats); } catch { /* repère manqué pour ce relevé */ }
       // Processeur par conteneur : table à part (le JSON des mesures est plafonné), 24 h conservées.
       if (Array.isArray(collecte?.cpuConteneurs)) stockage.ajouterCpuConteneurs(date, collecte.cpuConteneurs);
       // `detail` : valeur validée (conteneur, baie, nombre…) que le centre revalide avant de l’enregistrer.
@@ -400,7 +420,7 @@ export function creerSupervision({
         notifier(typeBilan, 'information');
         stockage.enregistrerEtat('centre_bilan', creneau);
       }
-      fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, contexte, nexus: aCreer, idBilan });
+      fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, contexte, complement, nexus: aCreer, idBilan });
       suivreActivite(collecte?.journalSources, maintenant);
       if (journalActif()) {
         for (const groupe of GROUPES_JOURNAL) {

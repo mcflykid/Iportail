@@ -1,7 +1,10 @@
 import { lireAffichage, memoriserAffichage } from './actualites-affichage.js';
 import { equiperBalayage } from './actualites-balayage.js';
-import { chargerFeuille, equiperFenetre, restaurerFenetre, equiperBarreApp, el, jsonGet, lienSur, svg, imageSiDisponible, api, lireCsrf } from '/app/socle.js';
+import { actionsModule, chargerFeuille, equiperFenetre, restaurerFenetre, equiperBarreApp, el, jsonGet, lienSur, svg, imageSiDisponible, api, lireCsrf } from '/app/socle.js';
 import { creerTransitionArticle } from './transition-article.js';
+
+// Couper à une séparation évite de transmettre un fragment de nom ou de clé qui échapperait au masquage.
+const extrait = (texte, limite) => texte.length > limite ? texte.slice(0, limite).replace(/\S+$/u, '') : texte;
 
 const CHEMIN = 'prive/actualites/';
 const URL_API = '/admin/api/' + CHEMIN;
@@ -568,6 +571,8 @@ export async function ouvrirActualites({ prive = true, autorise, source: origine
     const enListe = lireAffichage() === 'liste';
     const enTete = el('div', { classe: 'actualites-actions actualites-titre-page' }, el('h2', { tabindex: '-1', texte: nom }),
       controleAffichage(enListe),
+      avecSession && articles.length ? actionsModule('titres', () => ({ articles: articles.slice(0, 20).map(a => ({
+        titre: extrait(a.titre, 240), source: a.source, auteur: a.auteur })) })) : null,
       selection ? bouton('Tout sélectionner', basculerTout, { 'data-selection-tout': '' }) : null,
       !selection && prive && nonLusSelection > 0 ? bouton('Tout marquer comme lu', (e) => confirmerToutLu(e.currentTarget, nonLusSelection),
         { 'aria-haspopup': 'dialog' }) : null,
@@ -652,6 +657,8 @@ export async function ouvrirActualites({ prive = true, autorise, source: origine
     const actions = el('div', { classe: 'actualites-actions actualites-verre' },
       bouton('‹ Retour', () => chargerListe({ focus: true, retour: true }), { 'aria-label': 'Retour aux articles' }),
       ...commandesArticle(a, modifierArticle),
+      avecSession ? actionsModule('article', () => ({ article: { titre: a.titre, auteur: a.auteur, source: a.source,
+        texte: extrait(a.blocs?.map(b => b.p ?? b.h ?? '').join('\n').trim() || a.texte || '', 8000) } })) : null,
       lien ? el('a', { href: lien, target: '_blank', rel: 'noopener noreferrer', texte: 'Ouvrir l’original ↗' }) : null,
       ...[[-1, '‹', 'Article précédent (K)'], [1, '›', 'Article suivant (J)']].map(([sens, signe, nom]) => bouton(signe,
         () => lireVoisin(sens), { classe: 'actualites-voisin', 'aria-label': nom.slice(0, -4), title: nom, 'data-voisin': sens })));

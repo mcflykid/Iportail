@@ -14,7 +14,7 @@ test('la recherche traverse les pages, ignore casse et accents et combine le fil
     return { etat: 'disponible', impressions: page === 1 ? lignes.slice(0, 1) : lignes.slice(1), suite: page === 1 };
   };
   assert.deepEqual(await rechercherHistorique({ texte: 'ELEPHANT', etat: 'arretee', plage: 100 }, lire), {
-    etat: 'disponible', impressions: [lignes[1]], limiteAtteinte: false,
+    etat: 'disponible', impressions: [lignes[1]], limiteAtteinte: false, couverturePartielle: false,
   });
   assert.deepEqual(pages, [1, 2]);
 });
@@ -23,11 +23,12 @@ test('la plage choisie borne les lectures, même si le fournisseur indique une s
   const pages = [];
   const resultat = await rechercherHistorique({ texte: '', etat: 'inconnu', plage: 100 }, async page => {
     pages.push(page);
-    return { etat: 'disponible', impressions: [{ nom: 'Inconnue.gcode', etat: null }], suite: true };
+    return { etat: 'disponible', impressions: [{ nom: 'Inconnue.gcode', etat: null }], suite: true, couverture_partielle: page === 2 };
   });
   assert.deepEqual(pages, [1, 2, 3, 4, 5]);
   assert.equal(resultat.impressions.length, 5);
   assert.equal(resultat.limiteAtteinte, true);
+  assert.equal(resultat.couverturePartielle, true);
 });
 
 test('un échec intermédiaire et une annulation ne livrent aucun résultat partiel', async () => {

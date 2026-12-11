@@ -19,6 +19,7 @@ if (!modules.registerHooks?.({ resolve: (...args) => resoudre(...args, racine) }
 }
 
 const { creerCatalogue } = await import('../web/admin/catalogue-apps.js');
+const { definirExtensionsModules } = await import('../web/public/extensions-modules.js');
 const { rendre } = await import('../web/public/affichage.js');
 const { definirModules, SANS_ICONE } = await import('../web/public/modules-apps.js');
 
@@ -98,6 +99,8 @@ test('les fiches, les placements Accueil et le Dock résolvent l’identité des
   t.after(() => { delete globalThis.dispatchEvent; delete globalThis.document; delete globalThis.MutationObserver; definirModules([]); });
 
   definirModules([...manifestes.keys()]);
+  definirExtensionsModules(Object.fromEntries([...manifestes].filter(([, m]) => m.interfacePrivee)
+    .map(([id, m]) => [id, m.interfacePrivee])));
   const catalogue = creerCatalogue({ ligne() {}, groupe() {}, modele: () => ({}) });
   assert.equal(await catalogue.charger(), 'ok');
   for (const { id } of index.paquets) assert.ok(manifestes.has(id), `manifeste distribué absent · ${id}`);

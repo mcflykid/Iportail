@@ -1,7 +1,6 @@
 import { el, api } from '/app/socle.js';
 
 const RACINE = '/admin/api/prive/atelier3d/fichiers-cloud/';
-const APERCU_IMPRIMANTE = '/admin/api/prive/atelier3d/fichiers-imprimante/apercu';
 
 function adresse(action, reference) {
   return RACINE + action + '?' + new URLSearchParams({ ref: reference });
@@ -60,10 +59,10 @@ export function creerApercuFichier() {
     }
     const controle = new AbortController();
     controleApercu = controle;
-    void api(APERCU_IMPRIMANTE.replace('/admin/api/', '') + '?' +
-      new URLSearchParams({ source, ref: fichier.reference }), {
-        ...(actualiserMateriel ? { method: 'POST', corps: {} } : {}), signal: controle.signal,
-      })
+    const chemin = 'prive/atelier3d/fichiers-imprimante/apercu?' + new URLSearchParams({ source, ref: fichier.reference });
+    const signal = controle.signal;
+    const requete = actualiserMateriel ? api(chemin, { method: 'POST', corps: {}, signal }) : api(chemin, { signal });
+    void requete
       .then(reponse => {
         const resultat = reponse.donnees;
         if (!reponse.ok || !resultat || !['png', 'jpeg'].includes(resultat.format) ||

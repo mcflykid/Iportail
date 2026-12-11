@@ -143,7 +143,7 @@ test('les réglages chargés gardent un seul bouton Enregistrer et un nom de pi�
 test('la recette IPv4 de Chevet peut atteindre et utiliser le bouton Enregistrer global', async (t) => {
   installerDomMaison(t);
   const prototype = Object.getPrototypeOf(document.createElement('div'));
-  prototype.addEventListener = function (type, action) { (this.actions ??= {})[type] = action; };
+  t.mock.method(prototype, 'addEventListener', function (type, action) { (this.actions ??= {})[type] = action; });
   const ecritures = [];
   const lampe = { id: '0', nom: 'Chevet', adresseRenseignee: false };
   t.mock.method(globalThis, 'fetch', async (chemin, { method, body }) => {

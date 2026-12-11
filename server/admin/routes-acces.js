@@ -155,6 +155,8 @@ export function creerRoutesAcces(app) {
       return repondreJson(res, 200, {
         ...avecAppsServices(sansAppStore(disposition, sessionReelle), etats, id => iconesPortail.get(id) ?? '/assets/icons/portail.png'),
         modulesActifs: modulesAccessibles(sessionReelle),
+        ...(sessionReelle && { extensionsModules: Object.fromEntries([...modules].filter(([, m]) => m.interfacePrivee)
+          .map(([id, m]) => [id, m.interfacePrivee])) }),
         // Toutes les apps installées : une app réactivée depuis Réglages retrouve ses widgets sans recharger la page.
         widgetsModules: widgetsDesModules(manifestes, [...manifestes.keys()]),
       }, { 'Cache-Control': 'no-store' });

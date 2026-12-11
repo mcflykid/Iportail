@@ -16,9 +16,9 @@ export const ICONES_SYSTEME = Object.freeze({
   notifications: 'apps', airvpn: 'apps', musique: 'apps',
 });
 
-export function cheminIconeSysteme(id, sombre) {
+export function cheminIconeSysteme(id, sombre, dossier) {
   const icone = id === 'electricite' ? 'maison' : id;   // l’énergie réutilise l’icône Maison
-  return urlIcone(`/assets/icons-v2/${ICONES_SYSTEME[icone] ?? 'systeme'}/${icone}${sombre ? '-sombre' : ''}-180.png`);
+  return urlIcone(`/assets/icons-v2/${dossier ?? ICONES_SYSTEME[icone] ?? 'systeme'}/${icone}${sombre ? '-sombre' : ''}-180.png`);
 }
 
 // Le premier fichier d’origine sert aussi de secours à une icône choisie dans l’éditeur.
@@ -154,12 +154,12 @@ const modeSombre = () => document.body.dataset.icones === 'sombre' ||
   (document.body.dataset.icones !== 'clair' && document.body.classList.contains('sombre'));
 let observateurIconesSysteme;
 
-export function imageIconeSysteme(id, attributs = {}) {
+export function imageIconeSysteme(id, attributs = {}, dossier) {
   const image = el('img', {
-    'data-icone-systeme': id, alt: '', width: 180, height: 180, draggable: 'false', decoding: 'async', ...attributs,
+    'data-icone-systeme': id, 'data-dossier-icone': dossier, alt: '', width: 180, height: 180, draggable: 'false', decoding: 'async', ...attributs,
   });
   const sombre = modeSombre();
-  image.src = cheminIconeSysteme(id, sombre);
+  image.src = cheminIconeSysteme(id, sombre, dossier);
   if (!observateurIconesSysteme) {
     // Le thème peut changer sans reconstruire les lanceurs ni les fenêtres ouvertes.
     let dernierTheme = sombre;
@@ -168,7 +168,7 @@ export function imageIconeSysteme(id, attributs = {}) {
       if (sombre === dernierTheme) return;
       dernierTheme = sombre;
       for (const img of document.querySelectorAll('img[data-icone-systeme]')) {
-        img.src = cheminIconeSysteme(img.dataset.iconeSysteme, sombre);
+        img.src = cheminIconeSysteme(img.dataset.iconeSysteme, sombre, img.dataset.dossierIcone);
       }
     });
     observateurIconesSysteme.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-icones'] });

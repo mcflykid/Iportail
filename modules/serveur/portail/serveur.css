@@ -81,3 +81,10 @@ body.sombre .serveur-fenetre {
 .srv-aide-smart a:focus-visible { outline: 2px solid var(--vm-accent); outline-offset: 2px; }
 .srv-aide-pourquoi strong { color: var(--vm-texte); }
 .srv-aide a { justify-self: start; display: inline-flex; align-items: center; min-block-size: 44px; color: var(--vm-accent); text-underline-offset: 3px; }
+
+/* Écarts inhabituels */
+.srv-liste { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.srv-ecart { display: grid; gap: 4px; padding: 10px 12px; border-radius: var(--rayon-commande); background: var(--vm-relief); font-variant-numeric: tabular-nums; }
+.srv-ecart div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.srv-ecart time, .srv-ecart small { color: var(--vm-secondaire); font-size: 13px; }
+.srv-ecart[data-ton="attention"] strong { color: var(--vm-attention); }

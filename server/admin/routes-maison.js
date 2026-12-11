@@ -108,11 +108,13 @@ export function creerRoutesMaison(app) {
     const carteEnedis = chemin === '/admin/api/prive/enedis';
     if ((carteServeur || carteEnedis) && req.method === 'GET') {
       try {
-        const [donnees, complements] = await Promise.all([
+        const [donnees, complements, inhabituel] = await Promise.all([
           lireWidgetJournalise(carteServeur ?? 'enedis', () => privees.lire(carteServeur ? 'serveur' : 'enedis', carteServeur)),
           carteServeur === 'freebox' ? privees.lireFreeboxNative?.('resume') : null,
+          carteServeur === 'nexus' && sessionReelle && parametres.get('inhabituel') === '1'
+            ? app.supervision.lire('anomalies').catch(() => null) : null,
         ]);
-        return repondreJson(res, 200, complements ? { ...donnees, complements } : donnees, { 'Cache-Control': 'no-store' });
+        return repondreJson(res, 200, inhabituel ? { ...donnees, inhabituel } : complements ? { ...donnees, complements } : donnees, { 'Cache-Control': 'no-store' });
       } catch (e) {
         if (signalerPreparationWidget(res, e)) return;
         // Électricité : la raison (clés refusées ou consentement Enedis) sert au bouton « Tester la connexion » (26/11/2026).

@@ -1,0 +1,8 @@
+.assistant-contenu { display: grid; align-content: start; gap: 12px; }
+.assistant-contenu p, .assistant-feuille h2 { margin: 0; }
+.assistant-contenu label { display: grid; gap: 6px; }
+.assistant-texte { margin: 0; padding: 12px; border: 1px solid var(--ios-filet); border-radius: var(--ios-rayon-groupe); background: var(--ios-groupe); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.assistant-contenu button, .assistant-contenu input { min-block-size: var(--cible-tactile); padding-inline: 12px; border: 1px solid var(--ios-filet); border-radius: var(--ios-rayon-controle); background: var(--ios-carte); color: var(--ios-texte); font: inherit; }
+.assistant-contenu button { color: var(--ios-accent); cursor: pointer; }
+.assistant-feuille { inline-size: min(34rem, 92vw); max-block-size: 88dvh; overflow: auto; padding: 16px; border: 1px solid var(--ios-filet); border-radius: var(--ios-rayon-groupe); background: var(--ios-fond); color: var(--ios-texte); }
+.assistant-feuille h2 { margin-block-end: 12px; }

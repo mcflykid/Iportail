@@ -1,4 +1,4 @@
-import { el, svg, formatDate, formaterHeure, jourCivil, consommationParHeure, messageCourbeAbsente } from '/app/socle.js';
+import { actionsModule, el, svg, formatDate, formaterHeure, jourCivil, consommationParHeure, messageCourbeAbsente } from '/app/socle.js';
 import { bilanCompteur, ecartPeriode, periodeCompteur } from './maison-bilan-electricite.js';
 import { bilanEnergie, formatDuree, joursEnergie, PERIODES_ENERGIE } from '/app/maison-energie.js';
 import { bilansTempo, comparaisonAnnuelle, courbesTempo, moisElectricite } from '/app/electricite-modele.js';
@@ -632,6 +632,8 @@ export function vueEnergie(donnees, periode, choisirPeriode, choix, choisirAppar
     if (etat.vue === 'puissance' && (d || Number.isFinite(maison?.watts))) panneau.append(puissanceLinky(d, maison?.watts));
     if (etat.vue === 'bilan') panneau.append(...bilanLinky(d, enedis, date, donnees?.tarifKwh, etat, modifier, actions.ouvrirTarif));
     if (d?.jours?.length || (d && etat.vue === 'facture')) {
+      if (etat.vue === 'bilan' && !enedis.demo && !d.demo && d.jours?.length) panneau.append(actionsModule('energie', () => ({
+        jours: d.jours.slice(-7).map(({ date, wh }) => ({ date, wh })) })));
       if (etat.vue === 'conso') panneau.append(...consoLinky(d, date, etat, modifier));
       if (etat.vue === 'facture') panneau.append(factureLinky(d, etat, modifier, donnees?.tarifKwh, actions.ouvrirTarif));
     }

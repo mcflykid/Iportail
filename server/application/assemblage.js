@@ -148,7 +148,7 @@ export function assembler(opts = {}) {
   // Outils remis aux apps selon leurs permissions (server/prive/outils-modules.js). Les accès propres à une app que le socle
   // garde encore (étape 6 de l’étude) passent par `services`, chacun réservé à son app.
   const lireJeuConsole = (nom, cle) => privees?.lireJeuConsole?.(nom, cle) ?? null;
-  const contexteModules = { racine: racineModules, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
+  const contexteModules = { racine: racineModules, coffre, env, dossierDonnees, journal, versionWeb, versionPortail: paquet.version,
     lireValeurPrivee: (cle) => envSources[cle],
     services: {
       actualites: { ouvrirActualites: () => ouvrirActualites() },
@@ -360,6 +360,7 @@ export function assembler(opts = {}) {
   const supervision = role === 'public' ? null : creerCycleSupervision({
     env, envSources, cameras, dossierDonnees, destinations, journal, appeler: opts.appelerSupervision,
     horloge: opts.horlogeSupervision,
+    complementBilan: () => [...modules.values()].find(m => typeof m.complementBilan === 'function')?.complementBilan(),
     atelierDisponible: () => modules.has('atelier3d'),
     mesurer: mesurerAvecFreebox({ env, envSources, dossierDonnees, mesurer: opts.mesurerSupervision,
       lire: () => privees.lireFreeboxNative?.('alertes') }),

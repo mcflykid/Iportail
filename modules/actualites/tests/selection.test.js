@@ -55,6 +55,7 @@ class Element extends EventTarget {
 
 const porte = 'data:text/javascript,' + encodeURIComponent(`
   export * from '/app/dom.js';
+  export { actionsModule } from '/app/extensions-modules.js';
   export { imageSiDisponible } from '/app/images.js';
   export { api, lireCsrf } from '/app/connexion.js';
   export const chargerFeuille = async () => {};

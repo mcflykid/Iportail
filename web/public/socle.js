@@ -32,3 +32,4 @@ export { vivant } from '/app/widgets-sources.js';
 export { montrerBulleDisque, masquerBulleDisque } from '/app/infobulles-disques.js';
 export { monterAppareilMultimedia } from '/app/widgets-appareils.js';
 export { consommationParHeure, messageCourbeAbsente } from '/app/enedis-heures-modele.js';
+export { actionsModule } from '/app/extensions-modules.js';

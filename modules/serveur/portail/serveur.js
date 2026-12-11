@@ -1,4 +1,5 @@
-import { equiperFenetre, restaurerFenetre, equiperBarreApp, api, lireCsrf, el, svg, duree, bandeau, carte, creerHistoriqueMachine, creerOnglets, disques, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/socle.js';
+import { lireAnomalies, pageAnomalies } from './serveur-anomalies.js';
+import { actionsModule, equiperFenetre, restaurerFenetre, equiperBarreApp, api, lireCsrf, el, svg, duree, bandeau, carte, creerHistoriqueMachine, creerOnglets, disques, feuilleMachine, ligne, lignes, ouvrirFiche, point, tuileCourbe, vide, volume } from '/app/socle.js';
 import { creerVueCapteurs } from './serveur-capteurs.js';
 import { ficheSmart } from './serveur-smart.js';
 import { ETAT_SMART, TON_SMART, age, causesSmart, lireSmart, phraseSmart, resume } from './smart-modele.js';
@@ -14,6 +15,7 @@ const ICONES = {
   apercu: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01M12 7h4M12 17h4',
   activite: 'M3 12h4l2-5 4 10 2-5h6',
   stockage: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
+  inhabituel: 'M12 3l10 18H2zM12 10v5M12 18h.01',
   materiel: 'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
   actualiser: 'M20 11a8 8 0 1 0-2.3 6.1M20 4v7h-7',
 };
@@ -44,13 +46,14 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
   const annonce = el('p', { classe: 'vm-invisible', role: 'status', 'aria-live': 'polite' });
   const dialogue = el('dialog', { classe: 'vm-fenetre serveur-fenetre', 'aria-label': 'Serveur', 'data-vue': 'chargement' }, barre, onglets.noeud, corps, annonce);
 
-  let smart = lireSmart(null);
+  let smart = lireSmart(null), ecarts = null;
   let vue = 'chargement', donnees = null, rubrique = 'apercu', lu = null, generation = 0, minuterie, amorce = false;
   const historique = creerHistoriqueMachine('serveur');
   let series = historique.courant();
   const capteurs = creerVueCapteurs(dialogue);
 
-  const listeRubriques = (s) => rubriques(s, smart.disponible);
+  const listeRubriques = (s) => [...rubriques(s, smart.disponible),
+    ...(ecarts && !s.demo ? [{ id: 'inhabituel', libelle: 'Inhabituel' }] : [])];
   // Les disques à surveiller selon SMART s’ajoutent aux causes de l’aperçu.
   function etatGlobal(s) {
     const etat = sante(s), causes = [...etat.causes, ...causesSmart(smart)];
@@ -106,6 +109,9 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     const aller = (id) => choisir(id, true);
     return [
       bandeau({ ...etat, texte: etat.ton === 'inconnu' ? 'Le serveur ne remonte aucune mesure exploitable pour le moment.' : 'Aucune anomalie signalée par les relevés disponibles.' }, aller),
+      !s.demo && (s.cpu !== null || s.ram !== null) ? actionsModule('bilan-serveur', () => ({ cpu: s.cpu, ram: s.ram })) : null,
+      !s.demo && ecarts?.episodes.some(e => e.enCours) ? el('button', { type: 'button', classe: 'vm-carte', texte: 'Voir les écarts inhabituels',
+        onclick: () => choisir('inhabituel', true) }) : null,
       ...activite(s).map((t) => tuile(t, true)),
       carte('vm-moitie', 'Stockage', volumes(s)),
       carte('vm-moitie', 'Santé', lignes(
@@ -144,7 +150,7 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     ];
   }
 
-  const PAGES = { apercu: pageApercu, activite: pageActivite, stockage: pageStockage, materiel: pageMateriel };
+  const PAGES = { apercu: pageApercu, activite: pageActivite, stockage: pageStockage, materiel: pageMateriel, inhabituel: () => pageAnomalies(ecarts) };
 
   // ----- États sans données -----
   function pageErreur() {
@@ -220,12 +226,13 @@ export async function ouvrirApp({ autorise = () => document.body.classList.conta
     const revision = ++generation;
     if (!silencieux) { actualiser.disabled = true; annonce.textContent = 'Actualisation…'; }
     // La santé SMART est lue à part : son absence ou son échec ne bloque jamais le relevé du serveur.
-    const [r, rs] = await Promise.all([api('prive/serveur/nexus'), api('prive/smart')]);
+    const [r, rs] = await Promise.all([api('prive/serveur/nexus?inhabituel=1'), api('prive/smart')]);
     if (revision !== generation || !dialogue.isConnected || !autorise()) return;
     if (rs.ok) smart = lireSmart(rs.donnees);
     if (r.statut === 401) dispatchEvent(new CustomEvent('session-expiree'));
     actualiser.disabled = false;
     if (r.ok && r.donnees && typeof r.donnees === 'object') {
+      ecarts = lireAnomalies(r.donnees.inhabituel);
       donnees = r.donnees; lu = new Date(); vue = 'ok'; annonce.textContent = silencieux ? '' : 'Serveur actualisé.';
       const releve = lireServeur(donnees);
       series = historique.relever(donnees, releve, ['cpu', 'ram', 'reception', 'emission']);

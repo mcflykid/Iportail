@@ -5,6 +5,7 @@
 export const ROUTES_RESERVEES = Object.freeze({
   actualites: ['/admin/api/prive/actualites/'],
   airvpn: ['/admin/api/prive/airvpn/'],
+  assistant: ['/admin/api/prive/assistant/'],
   atelier3d: ['/admin/api/prive/atelier3d/'],
   fichiers: ['/admin/api/prive/fichiers', '/api/partage', '/partage'],
   freebox: ['/admin/api/prive/freebox/interface', '/admin/api/prive/freebox/switch', '/admin/api/prive/freebox/wifi'],

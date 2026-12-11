@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { request } from 'node:http';
 import { isAbsolute, normalize } from 'node:path';
-import { ENTETE_CONSTRUCTION_PROXY, ENTETE_PROXY_DOCKER, construction, projeterLectureDocker } from '../../docker-proxy.js';
+import { ENTETE_CONSTRUCTION_PROXY, ENTETE_PROXY_DOCKER, codeSortieConteneur, construction, projeterLectureDocker } from '../../docker-proxy.js';
 import { LIMITE_JSON, lireCorps } from './http.js';
 import { creerVerificateurImages } from './maj-images.js';
 
@@ -418,6 +418,7 @@ function imageLisible(reference) {
 
 function projectionDetail(nom, brut, images, date) {
   const hote = brut.HostConfig ?? {};
+  const codeSortie = codeSortieConteneur(brut.State);
   const nano = entierPositif(hote.NanoCpus);
   const quota = entierPositif(hote.CpuQuota), periode = entierPositif(hote.CpuPeriod);
   const ports = [...new Set([...Object.keys(brut.Config?.ExposedPorts ?? {}), ...Object.keys(brut.NetworkSettings?.Ports ?? {})])].flatMap((cle) => {
@@ -434,6 +435,7 @@ function projectionDetail(nom, brut, images, date) {
   return {
     demo: false, nom, etat: ETATS.has(brut.State?.Status) ? brut.State.Status : 'inconnu',
     sante: santeInspectee(brut.State?.Health), demarre: secondesDepuis(brut.State?.StartedAt, date),
+    ...(codeSortie !== undefined && { codeSortie }),
     redemarrages: compteurEntier(brut.RestartCount), image: imageLisible(brut.Config?.Image),
     imageAge: secondesDepuis(metaImage?.Created, date), ports,
     limites: { memoire: entierPositif(hote.Memory), cpu: nano !== null ? nano / 1e9 : quota && periode ? quota / periode : null },

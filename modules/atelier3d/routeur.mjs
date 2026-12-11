@@ -310,21 +310,18 @@ export function creerRouteur({ operations, actions, env, dossierDonnees, version
           : ecriture && stockageImprimante ? {} : undefined,
         APERCUS.has(action) || action === APERCU_IMPRIMANTE ? 720 * 1024
           : action === FICHIERS_IMPRIMANTE ? 1024 * 1024 : action === 'fichiers-cloud' ? 512 * 1024 : undefined);
-      if (action === APERCU_IMPRIMANTE || action === 'apercu-impression') {
-        if (statut !== 200 || typeof donnees.image !== 'string') return repondreErreur(res, 404);
-        const image = Buffer.from(donnees.image, 'base64');
-        const png = donnees.format === 'png' && image.subarray(0, 8).toString('hex') === '89504e470d0a1a0a';
-        const jpeg = donnees.format === 'jpeg' && image.subarray(0, 2).toString('hex') === 'ffd8' &&
+      if (APERCUS.has(action) || action === APERCU_IMPRIMANTE) {
+        const cloud = action === 'fichiers-cloud/apercu';
+        const format = cloud ? 'png' : donnees?.format;
+        const contenu = cloud ? donnees?.png : donnees?.image;
+        if (statut !== 200 || typeof contenu !== 'string') return repondreErreur(res, 404);
+        const image = Buffer.from(contenu, 'base64');
+        const png = format === 'png' && image.subarray(0, 8).toString('hex') === '89504e470d0a1a0a';
+        const jpeg = format === 'jpeg' && image.subarray(0, 2).toString('hex') === 'ffd8' &&
           image.subarray(-2).toString('hex') === 'ffd9';
         if (image.length < 33 || image.length > 512 * 1024 || (!png && !jpeg)) return repondreErreur(res, 404);
-        return repondreJson(res, 200, { format: donnees.format, image: donnees.image }, cache);
-      }
-      if (APERCUS.has(action)) {
-        if (statut !== 200 || typeof donnees.png !== 'string') return repondreErreur(res, 404);
-        const image = Buffer.from(donnees.png, 'base64');
-        if (image.length < 33 || image.length > 512 * 1024 ||
-            image.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') return repondreErreur(res, 404);
-        res.writeHead(200, { ...cache, 'Content-Type': 'image/png', 'Content-Length': image.length,
+        if (action === APERCU_IMPRIMANTE) return repondreJson(res, 200, { format, image: contenu }, cache);
+        res.writeHead(200, { ...cache, 'Content-Type': 'image/' + format, 'Content-Length': image.length,
           'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
         return res.end(image);
       }

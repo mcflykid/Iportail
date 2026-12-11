@@ -1,3 +1,4 @@
+import { actionsModule } from './extensions-modules.js';
 import { raccourciRecherche } from './navigation-clavier.js';
 import { appsNativesVisibles, iconeSysteme, noterOuvertureApp } from './affichage.js';
 import { el, lienSur, svg } from './dom.js';
@@ -147,7 +148,7 @@ export function installerRecherche({ lire, autorisee }) {
     instance.addEventListener('close', () => { clearTimeout(minuterieContenus); annulerContenus?.(); if (dialogue === instance) fermer(); });
     instance.addEventListener('keydown', (e) => {
       // Un champ de recherche natif peut consommer Échap pour effacer le texte.
-      if (e.key !== 'Escape' || e.isComposing) return;
+      if (e.key !== 'Escape' || e.isComposing || e.target.closest('dialog') !== instance) return;
       e.preventDefault();
       fermer();
     });
@@ -220,13 +221,15 @@ export function installerRecherche({ lire, autorisee }) {
     const rendre = ({ conserverDefilement = false } = {}) => {
       const precedent = actif;
       const defilement = zone.scrollTop;
-      const { disposition, session, privees } = lire();
+      const { disposition, session, privees, contenusPrives } = lire();
       const options = { session, privees };
       const saisie = champ.value.trim();
       const { meilleurs, apps, sites, destinations, reglages, suggestions } = sectionsRecherche(disposition, saisie, options);
       const recentes = !saisie && disposition.reglages?.recherche?.recentes ? lireRecentes(session && privees) : [];
-      statut.textContent = saisie && !meilleurs.length && !articles.length ? 'Aucun résultat.' : '';
+      const commande = saisie && contenusPrives ? actionsModule('recherche', () => ({ saisie }), saisie) : null;
+      statut.textContent = saisie && !meilleurs.length && !articles.length && (!commande || commande.hidden) ? 'Aucun résultat.' : '';
       const contenus = [
+        commande,
         bloc('Meilleur résultat', meilleurs, { tuiles: true }),
         bloc('Suggestions', saisie ? [...suggestions, ...(tout ? destinations : destinations.slice(0, APERCU_DESTINATIONS))]
           : suggestionsRecherche(disposition, options)),
