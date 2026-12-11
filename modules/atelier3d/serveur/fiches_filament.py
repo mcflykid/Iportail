@@ -8,13 +8,17 @@ import os
 import re
 import secrets
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
 
 from atelier.dossiers import lire_fichier_prive, ouvrir_dossier_prive, remplacer_fichier_prive
 
 FICHIER = "fiches-filament.json"
+PREFIXE_BOBINES = "bobines-filament-"
+PREFIXE_REGLAGES_ACE = "reglages-ace-"
 FICHES_MAX = 24
+BOBINES_MAX = 80
 TAILLE_PHOTO = 104 * 1024
 TAILLE_REQUETE = 144 * 1024
 TAILLE_FICHIER = FICHES_MAX * TAILLE_REQUETE + 1024
@@ -34,6 +38,73 @@ FABRICANT = [
      "source": CONSEILS.get(nom, (None, None))[1], "locale": False}
     for nom, skus in json.loads(Path(__file__).with_name("sku-filaments.json").read_text()).items()
 ]
+REGLAGES_ACE_DEFAUT = {"sechage": {"temperature": 45, "duree": 60},
+                       "seuils_humidite": {"attention": 35, "critique": 50}}
+
+
+def fichier_ace(prefixe, compte, imprimante):
+    if (type(compte) is not int or not 1 <= compte < 2**53 or
+            type(imprimante) is not int or not 1 <= imprimante < 2**53):
+        raise ValueError("Cible ACE invalide")
+    empreinte = hashlib.sha256(f"iportail:atelier3d:ace:{compte}:{imprimante}".encode()).hexdigest()
+    return prefixe + empreinte + ".json"
+
+
+def _bobine_validee(valeurs):
+    if not isinstance(valeurs, dict) or set(valeurs) != {"nom", "matiere", "stock_g"}:
+        raise ValueError("Bobine invalide")
+    stock = valeurs["stock_g"]
+    if stock is not None and (type(stock) is not int or not 0 <= stock <= 10_000):
+        raise ValueError("Stock invalide")
+    return {"nom": texte(valeurs["nom"], 64), "matiere": texte(valeurs["matiere"], 32), "stock_g": stock}
+
+
+def _bobines_valides(document):
+    if (not isinstance(document, dict) or set(document) != {"v", "bobines"} or document["v"] != 1 or
+            not isinstance(document["bobines"], list)):
+        raise ValueError("Inventaire invalide")
+    bobines, places = [], set()
+    for valeur in document["bobines"]:
+        if not isinstance(valeur, dict) or set(valeur) != {"id", "nom", "matiere", "stock_g", "boitier", "case", "affectee_le"}:
+            raise ValueError("Bobine invalide")
+        if not isinstance(valeur["id"], str) or not re.fullmatch(r"[a-f0-9]{32}", valeur["id"]):
+            raise ValueError("Identifiant de bobine invalide")
+        ligne = {"id": valeur["id"], **_bobine_validee({k: valeur[k] for k in ("nom", "matiere", "stock_g")}),
+                 "boitier": valeur["boitier"], "case": valeur["case"], "affectee_le": valeur["affectee_le"]}
+        if (ligne["boitier"], ligne["case"]) == (None, None):
+            if ligne["affectee_le"] is not None:
+                raise ValueError("Affectation invalide")
+        else:
+            if (type(ligne["boitier"]) is not int or not 0 <= ligne["boitier"] <= 3 or
+                    type(ligne["case"]) is not int or not 1 <= ligne["case"] <= 4 or
+                    not isinstance(ligne["affectee_le"], str)):
+                raise ValueError("Affectation invalide")
+            try:
+                datetime.fromisoformat(ligne["affectee_le"].replace("Z", "+00:00"))
+            except ValueError:
+                raise ValueError("Affectation invalide") from None
+            place = (ligne["boitier"], ligne["case"])
+            if place in places:
+                raise ValueError("Case affectée en double")
+            places.add(place)
+        bobines.append(ligne)
+    if len(bobines) > BOBINES_MAX or len({ligne["id"] for ligne in bobines}) != len(bobines):
+        raise ValueError("Inventaire invalide")
+    return bobines
+
+
+def _reglages_ace_valides(document):
+    if not isinstance(document, dict) or set(document) != {"v", "sechage", "seuils_humidite"} or document["v"] != 1:
+        raise ValueError("Réglages ACE invalides")
+    sechage, humidite = document["sechage"], document["seuils_humidite"]
+    if (not isinstance(sechage, dict) or set(sechage) != {"temperature", "duree"} or
+            type(sechage["temperature"]) is not int or sechage["temperature"] != 45 or
+            type(sechage["duree"]) is not int or not 1 <= sechage["duree"] <= 720 or
+            not isinstance(humidite, dict) or set(humidite) != {"attention", "critique"} or
+            type(humidite["attention"]) is not int or type(humidite["critique"]) is not int or
+            not 1 <= humidite["attention"] < humidite["critique"] <= 100):
+        raise ValueError("Réglages ACE hors limites")
+    return {"sechage": dict(sechage), "seuils_humidite": dict(humidite)}
 
 
 def rapprochement(rfid, sku, locales):
@@ -157,6 +228,85 @@ class FichesFilament:
         self.empreinte_memoire = None
         self.etat_photos = {}
         self.coffre = coffre
+
+    def _lire_document_prive(self, dossier, nom, octets_max, defaut):
+        contenu = lire_fichier_prive(dossier, nom, octets_max)
+        return defaut if contenu is None else json.loads(contenu)
+
+    def _ecrire_document_prive(self, dossier, nom, document):
+        contenu = json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode()
+        remplacer_fichier_prive(dossier, nom, contenu)
+
+    def lire_bobines(self, compte, imprimante):
+        fichier = fichier_ace(PREFIXE_BOBINES, compte, imprimante)
+        with self.verrou, ouvrir_dossier_prive(self.dossier) as dossier:
+            document = self._lire_document_prive(dossier, fichier, 64 * 1024, {"v": 1, "bobines": []})
+            return _bobines_valides(document)
+
+    def creer_bobine(self, compte, imprimante, valeurs):
+        bobine = _bobine_validee(valeurs)
+        fichier = fichier_ace(PREFIXE_BOBINES, compte, imprimante)
+        with self.verrou, ouvrir_dossier_prive(self.dossier) as dossier:
+            document = self._lire_document_prive(dossier, fichier, 64 * 1024, {"v": 1, "bobines": []})
+            bobines = _bobines_valides(document)
+            if len(bobines) >= BOBINES_MAX:
+                raise ValueError("Inventaire plein")
+            identifiant = secrets.token_hex(16)
+            bobines.append({"id": identifiant, **bobine, "boitier": None, "case": None, "affectee_le": None})
+            self._ecrire_document_prive(dossier, fichier, {"v": 1, "bobines": bobines})
+            return identifiant
+
+    def deplacer_bobine(self, compte, imprimante, identifiant, boitier, case):
+        if (not isinstance(identifiant, str) or not re.fullmatch(r"[a-f0-9]{32}", identifiant) or
+                type(boitier) is not int or not 0 <= boitier <= 3 or type(case) is not int or not 1 <= case <= 4):
+            raise ValueError("Emplacement invalide")
+        fichier = fichier_ace(PREFIXE_BOBINES, compte, imprimante)
+        with self.verrou, ouvrir_dossier_prive(self.dossier) as dossier:
+            document = self._lire_document_prive(dossier, fichier, 64 * 1024, {"v": 1, "bobines": []})
+            bobines = _bobines_valides(document)
+            bobine = next((ligne for ligne in bobines if ligne["id"] == identifiant), None)
+            if bobine is None:
+                raise ValueError("Bobine introuvable")
+            if any(ligne["id"] != identifiant and (ligne["boitier"], ligne["case"]) == (boitier, case)
+                   for ligne in bobines):
+                raise ValueError("Case déjà affectée")
+            bobine.update(boitier=boitier, case=case,
+                          affectee_le=datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"))
+            self._ecrire_document_prive(dossier, fichier, {"v": 1, "bobines": bobines})
+
+    def modifier_stock_bobine(self, compte, imprimante, identifiant, stock_g):
+        if not isinstance(identifiant, str) or not re.fullmatch(r"[a-f0-9]{32}", identifiant):
+            raise ValueError("Identifiant de bobine invalide")
+        if stock_g is not None and (type(stock_g) is not int or not 0 <= stock_g <= 10_000):
+            raise ValueError("Stock invalide")
+        fichier = fichier_ace(PREFIXE_BOBINES, compte, imprimante)
+        with self.verrou, ouvrir_dossier_prive(self.dossier) as dossier:
+            document = self._lire_document_prive(dossier, fichier, 64 * 1024, {"v": 1, "bobines": []})
+            bobines = _bobines_valides(document)
+            bobine = next((ligne for ligne in bobines if ligne["id"] == identifiant), None)
+            if bobine is None:
+                raise ValueError("Bobine introuvable")
+            bobine["stock_g"] = stock_g
+            self._ecrire_document_prive(dossier, fichier, {"v": 1, "bobines": bobines})
+
+    def lire_reglages_ace(self, compte, imprimante):
+        fichier = fichier_ace(PREFIXE_REGLAGES_ACE, compte, imprimante)
+        with self.verrou, ouvrir_dossier_prive(self.dossier) as dossier:
+            document = self._lire_document_prive(dossier, fichier, 4096,
+                                                {"v": 1, **REGLAGES_ACE_DEFAUT})
+            return _reglages_ace_valides(document)
+
+    def modifier_reglages_ace(self, compte, imprimante, valeurs):
+        if not isinstance(valeurs, dict):
+            raise ValueError("Réglages ACE invalides")
+        reglages = _reglages_ace_valides({"v": 1, **valeurs})
+        fichier = fichier_ace(PREFIXE_REGLAGES_ACE, compte, imprimante)
+        with self.verrou, ouvrir_dossier_prive(self.dossier) as dossier:
+            document = self._lire_document_prive(dossier, fichier, 4096,
+                                                {"v": 1, **REGLAGES_ACE_DEFAUT})
+            _reglages_ace_valides(document)
+            self._ecrire_document_prive(dossier, fichier, {"v": 1, **reglages})
+            return reglages
 
     def _lire(self, dossier):
         if self.memoire is None:

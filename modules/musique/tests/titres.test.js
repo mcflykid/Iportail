@@ -11,14 +11,14 @@ const PUB = '/api/musique/';
 const OPAQUE = /^[A-Za-z0-9_-]{22}$/;
 const noms = (r) => r.json.titres.map((t) => t.titre);
 
-function fictif(titres, { autres = [], artistesPrincipaux, pistesDisponibles = () => true, vide = () => false, requetes = [] } = {}) {
+function fictif(titres, { autres = [], artistesPrincipaux, pistesDisponibles = () => true, vide = () => false, requetes = [], repondre } = {}) {
   const artistes = [[101, 'Les Lucioles Fictives'], [102, 'Ensemble Témoin'], [103, 'Soliste Fictif'], [104, 'Artiste Vide']]
     .map(([ratingKey, title]) => ({ ratingKey, type: 'artist', title }));
   const album = { ratingKey: 201, type: 'album', title: 'Lumière d’essai' };
   const pistes = titres.map((titre, i) => ({ ratingKey: 300 + i, type: 'track', ...titre }));
   const sections = [{ key: '3', type: 'artist', artistes: artistesPrincipaux ?? artistes, pistes,
     enfants: { 101: [album], 102: [], 103: [], 104: [], 201: pistes.filter(t => t.parentRatingKey === 201) } }, ...autres];
-  const module = creerModule({ lireAccesPlex: () => ({ url: 'http://plex.test', jeton: JETON }), transport: () => async (adresse, { headers }) => {
+  const module = creerModule({ lireAccesPlex: () => ({ url: 'http://plex.test', jeton: JETON }), transport: () => async (adresse, { headers, signal }) => {
     assert.equal(headers['X-Plex-Token'], JETON);
     const url = new URL(adresse);
     assert.equal(url.origin, 'http://plex.test');
@@ -28,6 +28,8 @@ function fictif(titres, { autres = [], artistesPrincipaux, pistesDisponibles = (
     const section = sections.find(s => s.key === sectionListe || (parent && Object.hasOwn(s.enfants, parent)));
     if (!section) return new Response(null, { status: 404 });
     requetes.push(url);
+    const reponse = await repondre?.(url, signal);
+    if (reponse) return reponse;
     let conteneur;
     if (sectionListe) {
       const type = url.searchParams.get('type');
@@ -202,6 +204,116 @@ test('artistes : compilation par le crédit du titre, titres isolés et albums p
   }
 });
 
+test('artistes : un parent Plex de titres crédités ailleurs doit avoir un album pour rester listé', async () => {
+  const requetes = [];
+  const lire = fictif([
+    { title: 'Piste fictive de compilation', originalTitle: 'Ensemble Témoin',
+      grandparentRatingKey: 101, grandparentTitle: 'Les Lucioles Fictives', parentRatingKey: 201, parentTitle: 'Lumière d’essai' },
+    { title: 'Piste fictive orpheline', originalTitle: 'Ensemble Témoin',
+      grandparentRatingKey: 104, grandparentTitle: 'Artiste Vide', parentRatingKey: 209, parentTitle: 'Album fictif orphelin' },
+  ], { requetes });
+
+  const liste = await lire(API + 'bibliotheque');
+  assert.equal(liste.statut, 200);
+  assert.deepEqual(liste.json.artistes.map(a => a.id), ['102', '101']);
+  assert.deepEqual(requetes.filter(u => u.pathname.endsWith('/children')).map(u => u.pathname), [
+    '/library/metadata/101/children', '/library/metadata/104/children',
+  ]);
+  const compilationPropre = await lire(API + 'artistes/101');
+  assert.deepEqual(compilationPropre.json.albums.map(a => a.id), ['201']);
+  assert.deepEqual(noms(compilationPropre), []);
+  const interprete = await lire(API + 'artistes/102');
+  assert.deepEqual(noms(interprete), ['Piste fictive de compilation', 'Piste fictive orpheline']);
+  const ficheVide = await lire(API + 'artistes/104');
+  assert.equal(ficheVide.statut, 200);
+  assert.deepEqual([ficheVide.json.albums, ficheVide.json.apparitions, ficheVide.json.titres], [[], [], []]);
+
+  requetes.length = 0;
+  for (const base of [API, PUB]) {
+    const bibliotheque = await lire(base + 'bibliotheque');
+    assert.deepEqual(bibliotheque.json.artistes.map(a => a.nom), liste.json.artistes.map(a => a.nom));
+  }
+  assert.deepEqual(requetes, []);
+});
+
+test('artistes : les vérifications d’albums laissent une réponse avant les 15 s du navigateur', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  t.mock.method(AbortSignal, 'timeout', (ms) => {
+    const controle = new AbortController();
+    setTimeout(() => controle.abort(), ms);
+    return controle.signal;
+  });
+  const attendre = (ms, signal) => new Promise((resoudre, rejeter) => {
+    const minuteur = setTimeout(resoudre, ms);
+    signal.addEventListener('abort', () => { clearTimeout(minuteur); rejeter(signal.reason); }, { once: true });
+  });
+  const pistes = [101, 102, 103, 104].map(grandparentRatingKey => ({ title: 'Piste fictive',
+    grandparentRatingKey, grandparentTitle: 'Collectif fictif', originalTitle: 'Autre interprète fictif' }));
+  const lire = fictif(pistes, { async repondre(url, signal) {
+    if (url.searchParams.get('type') === '10') await attendre(3000, signal);
+    if (url.pathname.endsWith('/children')) {
+      await attendre(4000, signal);
+      return Response.json({ MediaContainer: { Metadata: [] } });
+    }
+  } });
+  let reponse;
+  const lecture = lire(API + 'bibliotheque').then(resultat => { reponse = resultat; });
+  for (const ms of [3000, 4000, 4000, 3999]) {
+    await new Promise(setImmediate);
+    t.mock.timers.tick(ms);
+  }
+  await new Promise(setImmediate);
+  const avantAbandon = reponse;
+  for (const ms of [1, 4000, 4000]) {
+    t.mock.timers.tick(ms);
+    await new Promise(setImmediate);
+  }
+  await lecture;
+  assert.equal(avantAbandon?.statut, 200);
+  assert.deepEqual(avantAbandon.json.artistes.map(a => a.id), ['104', '103']);
+});
+
+const pisteOrpheline = { title: 'Piste fictive orpheline', originalTitle: 'Ensemble Témoin',
+  grandparentRatingKey: 104, grandparentTitle: 'Artiste Vide' };
+
+test('artistes : une actualisation remplace la fiche vide par les albums trouvés', async () => {
+  let albumDisponible = false;
+  const lire = fictif([pisteOrpheline], { repondre(url) {
+    if (albumDisponible && url.pathname === '/library/metadata/104/children') {
+      return Response.json({ MediaContainer: { librarySectionID: 3,
+        Metadata: [{ ratingKey: 209, type: 'album', title: 'Album fictif retrouvé' }] } });
+    }
+  } });
+  assert.equal((await lire(API + 'titres')).statut, 200);
+  const chemin = API + 'artistes/104';
+  assert.deepEqual((await lire(chemin)).json.albums, []);
+
+  albumDisponible = true;
+  const liste = await lire(PUB + 'bibliotheque', { 'cache-control': 'no-cache' });
+  assert.ok(liste.json.artistes.some(a => a.nom === 'Artiste Vide'));
+  assert.deepEqual((await lire(chemin)).json.albums.map(a => a.id), ['209']);
+});
+
+test('artistes : une vérification d’albums en échec est retentée avant l’expiration du catalogue', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  let enPanne = true;
+  const requetes = [];
+  const lire = fictif([pisteOrpheline], { requetes, repondre(url) {
+    if (enPanne && url.pathname === '/library/metadata/104/children') return new Response(null, { status: 503 });
+  } });
+  const chemin = API + 'bibliotheque';
+  assert.deepEqual((await lire(chemin)).json.artistes.map(a => a.id), ['104', '102']);
+  enPanne = false;
+  requetes.length = 0;
+  assert.deepEqual((await lire(chemin)).json.artistes.map(a => a.id), ['104', '102']);
+  assert.deepEqual(requetes, []);
+  assert.deepEqual((await lire(API + 'artistes/104')).json.albums, []);
+
+  t.mock.timers.tick(10_000);
+  assert.deepEqual((await lire(chemin)).json.artistes.map(a => a.id), ['102']);
+  assert.equal(requetes.filter(u => u.searchParams.get('type') === '10').length, 0);
+});
+
 test('artistes : titres paginés, artiste vide exclu, position invalide refusée', async () => {
   const lire = fictif(Array.from({ length: 106 }, (_, i) => ({
     title: 'Piste fictive ' + (i + 1), grandparentRatingKey: 101, grandparentTitle: 'Les Lucioles Fictives',
@@ -335,4 +447,24 @@ test('Plex non configuré : le privé le dit, le public ne contacte rien', async
   const { appeler } = await montage(t, {});
   assert.deepEqual(await (await appeler(API + 'recents')).json(), { etat: 'non-configure' });
   assert.equal((await appeler(PUB + 'recents', { avecSession: false })).status, 404);
+});
+
+test('grande bibliothèque publique : deux actualisations conservent artistes, pagination et tirage bornés', async () => {
+  const nombreux = Array.from({ length: 30_001 }, (_, i) => ({ ratingKey: 10_000 + i,
+    title: 'Piste fictive ' + i, grandparentRatingKey: 101, parentRatingKey: 201 }));
+  const lire = fictif(nombreux);
+  const artistes = async () => (await lire(PUB + 'bibliotheque', { 'cache-control': 'no-cache' })).json.artistes;
+  const premiere = await artistes();
+  assert.ok(premiere.some(a => a.nom === 'Les Lucioles Fictives'));
+  assert.ok(premiere.every(a => OPAQUE.test(a.id)));
+  assert.deepEqual(await artistes(), premiere);
+  const page = (await lire(PUB + 'titres?debut=29900')).json;
+  assert.equal(page.total, 30_000);
+  assert.equal(page.tronque, true);
+  assert.equal(page.titres.length, 100);
+  assert.equal((await lire(PUB + 'titres?debut=30000')).json.titres.length, 0);
+  const tirage = (await lire(PUB + 'aleatoire')).json.titres;
+  assert.equal(tirage.length, 500);
+  assert.equal(new Set(tirage.map(t => t.id)).size, 500);
+  assert.ok(tirage.every(t => OPAQUE.test(t.id)));
 });

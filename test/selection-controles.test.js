@@ -42,6 +42,10 @@ test('chaque fichier de test appartient à une zone de la carte', () => {
   assert.equal(zoneDuTest('test/contrat-modules.test.js'), 'contrat');
 });
 
+test('le rangement automatique est classé dans le socle', () => {
+  assert.equal(zoneDuTest('test/rangement-automatique.test.js'), 'socle');
+});
+
 test('la carte cible une app seule, lance tout pour le socle et rien de lourd pour la documentation', () => {
   assert.equal(planVerification([]).mode, 'rien');
   assert.equal(planVerification(['docs/etude/architecture-modules.md', 'README.md']).mode, 'docs');

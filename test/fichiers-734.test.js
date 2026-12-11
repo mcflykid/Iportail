@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile, readFile, readdir, symlink, rm, realpath, ut
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { creerFichiers } from '../modules/fichiers/serveur/fichiers.js';
+import { creerFichiers } from './fichiers-fixture.mjs';
 
 async function prepare(t, options = {}) {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'iportail-fichiers-734-')));

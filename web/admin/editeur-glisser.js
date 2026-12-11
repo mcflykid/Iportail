@@ -1,5 +1,6 @@
 import { identifiantUnique as idUnique } from './apps-modele.js';
 import { el } from '/app/dom.js';
+import { empreinteGrille, mesuresPistes } from '/app/grille-accueil.js';
 import { $, allerPage, pageCourante } from '/app/affichage.js';
 import { dockFixe, nouvelIdentifiant } from '/app/accueil-modele.js';
 import { ajouterAppAuDossier } from '/app/dossiers.js';
@@ -25,15 +26,11 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
   }
   const effacerRepere = () => $('dock').querySelector('.repere-dock')?.remove();
 
-  function pasGrille(page) {
-    const style = getComputedStyle(page);
-    // La page peut être réduite (zoom de la racine : format de référence 1280 × 800) : les mesures de la grille sont en pixels de la
-    // page, les gestes du pointeur en pixels de l'écran ; on convertit.
-    const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-    return {
-      x: (parseFloat(style.gridTemplateColumns) + parseFloat(style.columnGap)) * zoom,
-      y: (parseFloat(style.gridAutoRows) + parseFloat(style.rowGap)) * zoom,
-    };
+  const zoomRacine = () => parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+
+  function pasGrille(page, zoom = zoomRacine()) {
+    const pistes = mesuresPistes(getComputedStyle(page), zoom);
+    return { ...pistes, x: pistes.largeur + pistes.ecartX, y: pistes.hauteur + pistes.ecartY };
   }
 
   function poigneeWidget(noeud, p, it, tailles) {
@@ -151,7 +148,7 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
         const apres = n.getBoundingClientRect();
         const x = avant[i].left - apres.left, y = avant[i].top - apres.top;
         if ((x || y) && Math.abs(x) < zone.clientWidth) {
-          animations.set(n, n.animate([{ translate: x + 'px ' + y + 'px' }, { translate: '0px 0px' }],
+          animations.set(n, n.animate([{ translate: x / zoomRacine() + 'px ' + y / zoomRacine() + 'px' }, { translate: '0px 0px' }],
             { duration: 220, easing: 'cubic-bezier(.2,.75,.25,1)' }));
         }
       });
@@ -177,30 +174,41 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
       }
     }
 
-    function defilerSiNecessaire(pg, y) {
-      const sens = pg && y > 46 && y < zone.clientHeight
-        ? y < 76 ? -1 : y > zone.clientHeight - 42 ? 1 : 0 : 0;
-      if (defilement && defilement.pg === pg && defilement.sens === sens) return;
+    const seuilDefilement = 32;
+    const procheBord = (position, debut, fin, marge = seuilDefilement) => position < debut + marge ? -1 : position > fin - marge ? 1 : 0;
+
+    function defilerSiNecessaire(pg, x, y, cadre) {
+      const dedans = pg && y >= cadre.top && y <= cadre.bottom;
+      const sensX = dedans ? procheBord(x, cadre.left, cadre.right) : 0;
+      // Les dimensions sont arrondies au pixel, contrairement à scrollLeft.
+      const peutDefilerX = sensX < 0 && pg.scrollLeft > 1 || sensX > 0 && pg.scrollLeft < pg.scrollWidth - pg.clientWidth - 1;
+      const dx = peutDefilerX ? sensX : 0;
+      const dy = dedans && pg.scrollHeight > pg.clientHeight ? procheBord(y, cadre.top, cadre.bottom) : 0;
+      if (defilement && defilement.pg === pg && defilement.dx === dx && defilement.dy === dy) return;
       clearInterval(defilement?.minuteur); defilement = null;
-      if (!sens || pg.scrollHeight <= pg.clientHeight) return;
+      if (!dx && !dy) return;
       const minuteur = setInterval(() => {
-        const avant = pg.scrollTop;
-        pg.scrollTop += sens * 22;
-        if (pg.scrollTop !== avant) actualiser(dernier);
+        const { scrollLeft, scrollTop } = pg;
+        pg.scrollBy({ left: dx * 22, top: dy * 22, behavior: 'instant' });
+        if (pg.scrollTop !== scrollTop || pg.scrollLeft !== scrollLeft) actualiser(dernier);
       }, 60);
-      defilement = { pg, sens, minuteur };
+      defilement = { pg, dx, dy, minuteur };
     }
 
     function actualiser(ev) {
       dernier = ev;
-      fantome.style.left = ev.clientX - decX + 'px';
-      fantome.style.top = ev.clientY - decY + 'px';
+      const zoom = zoomRacine();
+      fantome.style.left = (ev.clientX - decX) / zoom + 'px';
+      fantome.style.top = (ev.clientY - decY) / zoom + 'px';
       const cp = pageSous(ev.clientX), pg = vues.get(cp);
       const versPage = barrePages.sous(ev.clientX, ev.clientY);
-      defilerSiNecessaire(versPage === null ? pg : null, ev.clientY);
-      const limite = Math.min(38, zone.clientWidth / 10);
-      const nav = versPage !== null || ev.clientY < 45 || ev.clientY > zone.clientHeight ? 0
-        : ev.clientX < limite ? -1 : ev.clientX > zone.clientWidth - limite ? 1 : 0;
+      const cadre = zone.getBoundingClientRect();
+      defilerSiNecessaire(versPage === null ? pg : null, ev.clientX, ev.clientY, cadre);
+      const compacte = $('ecran').classList.contains('grille-compacte');
+      const limite = Math.min(compacte ? seuilDefilement : 38, cadre.width / 10);
+      const sens = procheBord(ev.clientX, cadre.left, cadre.right, limite);
+      const nav = versPage !== null || ev.clientY < cadre.top || ev.clientY > cadre.bottom
+        || compacte && defilement?.dx === sens ? 0 : sens;
       if (nav !== bord) {
         clearTimeout(attenteBord);
         bord = nav;
@@ -230,7 +238,7 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
         repereDock(idx, id, ok); return;
       }
       effacerRepere();
-      if (!pg || ev.clientY < 44 || ev.clientY > zone.clientHeight) {
+      if (!pg || ev.clientY < cadre.top || ev.clientY > cadre.bottom) {
         courant = null; changerFusion(null); apercu(null, null); return;
       }
       const o = origineGrille(pg), { x: px, y: py } = pasGrille(pg);
@@ -273,12 +281,12 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
       fantome.querySelectorAll('.retirer, .redim-widget').forEach((b) => b.remove());
       const grille = pages[Math.min(pageCourante(), pages.length - 1)];
       if (!grille) { fantome = null; return; }
-      const { x, y } = pasGrille(grille), style = getComputedStyle(grille);
-      const largeur = origine.kind === 'page' ? depart.width : it.w * x - parseFloat(style.columnGap);
-      const hauteur = origine.kind === 'page' ? depart.height : it.h * y - parseFloat(style.rowGap);
+      const zoom = zoomRacine();
+      const { largeur, hauteur } = origine.kind === 'page' ? { largeur: depart.width, hauteur: depart.height }
+        : empreinteGrille(it.w, it.h, pasGrille(grille, zoom));
       if (origine.deposer || kind === 'bibliotheque') { decX = largeur / 2; decY = hauteur / 2; }
-      Object.assign(fantome.style, { position: 'fixed', left: depart.left + 'px', top: depart.top + 'px',
-        width: largeur + 'px', height: hauteur + 'px', gridColumn: 'auto', gridRow: 'auto' });
+      Object.assign(fantome.style, { position: 'fixed', left: depart.left / zoom + 'px', top: depart.top / zoom + 'px',
+        width: largeur / zoom + 'px', height: hauteur / zoom + 'px', gridColumn: 'auto', gridRow: 'auto' });
       document.body.append(fantome);
       noeud.classList.add('glisse');
       document.body.classList.add('glisser-en-cours');
@@ -348,7 +356,7 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
         if (pageCourante() !== pageDepart) allerPage(pageDepart, 'instant');
         const retour = noeud.getBoundingClientRect(), r = flottant.getBoundingClientRect();
         if (mouvementReduit() || !noeud.isConnected) flottant.remove();
-        else flottant.animate([{ translate: '0px 0px' }, { translate: (retour.left - r.left) + 'px ' + (retour.top - r.top) + 'px', opacity: 0 }],
+        else flottant.animate([{ translate: '0px 0px' }, { translate: (retour.left - r.left) / zoomRacine() + 'px ' + (retour.top - r.top) / zoomRacine() + 'px', opacity: 0 }],
           { duration: 220, easing: 'cubic-bezier(.2,.75,.25,1)' }).finished.then(() => flottant.remove(), () => flottant.remove());
       }
     }

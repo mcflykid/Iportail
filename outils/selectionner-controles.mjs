@@ -45,21 +45,23 @@ export function profilsModifies(fichiers) {
 export const TESTS_SECURITE = ['acces-messages-adresse', 'acces-origine-coffre', 'apercu-visiteur', 'auth2fa',
   'carte-routes', 'codes-secours-renouveler', 'confirmation-15-minutes', 'corrections-acces', 'csp-cloudflare', 'csp-sans-script-en-ligne',
   'demarrage-roles', 'destinations-privees', 'entetes-http', 'frontieres', 'mdp-requis', 'prive', 'requete-invalide', 'roles', 'routes-reservees',
-  'securite', 'session-401-transitoire', 'sessions-actives', 'verrou-session', 'verrou-session-balayage', 'verrouillage-echecs',
+  'routes-privees-modules', 'securite', 'session-401-transitoire', 'sessions-actives', 'verrou-session', 'verrou-session-balayage', 'verrouillage-echecs',
   'vitrine-http'];
 // Contrat de module : manifestes, registre et catalogue, lancés avec toute modification d’une app.
-export const TESTS_CONTRAT = ['contrat-modules', 'modules-natifs', 'registre', 'catalogue-apps', 'outils-modules', 'navigateur-routes'];
+export const TESTS_CONTRAT = ['contrat-modules', 'modules-natifs', 'registre', 'catalogue-apps', 'outils-modules', 'navigateur-routes',
+  'actions-modules', 'branchement-modules', 'contributions-interfaces', 'contributions-modules', 'cycle-lectures-modules',
+  'espace-documents-modules', 'persistance-module-actualites'];
 // Socle : premier mot du nom du test. Une modification du socle lance toujours tout.
 export const MOTS_SOCLE = new Set(`accessibilite accueil activation activite aide aidot alerte annonces appareils apps atelier
   avatars banc barre bibliotheque bilan bilans boutique budget brouillon cache camera cameras canaux cartes catalogue centre centres
   chemins chromium classement cloudflare coffre competence competences compose compression consoles conteneurs contexte
   corrections corriger css deconnexion decouverte defauts defilement dependances diagnostic disposition disques dissociation
   dock docker dockhand dom durabilite echeances echelle ecran editeur edition electricite enedis energie entrees exercice
-  fenetres fiche finitions fonctions fond fonds gabarit galerie generateurs gestes gluetun go2rtc graduations grille home
+  fenetres fiche finitions fonctions fond fonds gabarit isolation galerie generateurs gestes gluetun go2rtc graduations grille home
   homekit hp icones images importer imports incidents infobulles informations installation ipp jetons journal lanceurs
   libelle lumieres maj materiel medias memoire menu menus migration navigateur navigation netgear ouverture parite partages
   personnaliser placements plein police polices poussee prechauffage prive profil profils proxy radiogroup rafraichissement
-  rapport recettes recherche region reglages releve reprise requetes reseau revue sauvegarde scenes seerr segmentes selection
+  rangement rapport recettes recherche region reglages releve reprise requetes reseau revue sauvegarde scenes seerr segmentes selection
   separation services sessions seuil signaux smart sources stats superviseur supervision taille tailles telecommande
   transferts transition variantes verification verifier verre verrou vigilance visiteur visualisation vitrine volume widget
   widgets`.split(/\s+/));

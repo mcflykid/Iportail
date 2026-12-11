@@ -137,6 +137,7 @@ test('le démarrage privé normal migre les alias avant d’ouvrir l’écoute',
   const { spawn } = await import('node:child_process');
   const { once } = await import('node:events');
   const { creerCoffre } = await import('../server/prive/coffre.js');
+  const { cheminsDonnees } = await import('../server/chemins-donnees.js');
   const dossier = await mkdtemp(join(tmpdir(), 'iportail-alias-demarrage-'));
   const fichier = join(dossier, 'maison', 'alias-lumieres.json');
   await mkdir(join(dossier, 'maison'), { mode: 0o700 });
@@ -158,7 +159,9 @@ test('le démarrage privé normal migre les alias avant d’ouvrir l’écoute',
   }
   assert.ok(sortie.includes('Portail + administration'));
   assert.ok(!sortie.includes('ampoule-fictive'));
-  await assert.rejects(readFile(fichier), { code: 'ENOENT' });
+  const aliasActif = cheminsDonnees(dossier).maisonAlias;
+  assert.notEqual(aliasActif, fichier, 'le démarrage a activé le rangement v1');
+  await assert.rejects(readFile(aliasActif), { code: 'ENOENT' });
   assert.deepEqual(await lireAliasLumieres(dossier, creerCoffre({ dossier, env: {} })),
     { 'light.fictive': 'aidot:ampoule-fictive' });
 });

@@ -67,7 +67,17 @@ export function emplacementVersionne(nom) {
   return undefined;
 }
 
-export function lireRangement(racine) {
+// Racines attribuées à l’app, sans compter deux fois les sous-dossiers déjà couverts.
+export function racinesDonneesModule(racine, id) {
+  const dossier = lireRangement(racine);
+  const prefixe = 'modules/' + id;
+  if (dossier) return [join(dossier, 'reglages', prefixe), join(dossier, prefixe)];
+  const historiques = Object.keys(CARTOGRAPHIE).filter(nom => !nom.includes('/') &&
+    (CARTOGRAPHIE[nom] === prefixe || CARTOGRAPHIE[nom].startsWith(prefixe + '/')));
+  return [join(racine, prefixe), ...historiques.map(nom => join(racine, nom))];
+}
+
+export function lireMarqueurStockage(racine) {
   let fd;
   try {
     fd = openSync(join(racine, MARQUEUR_STOCKAGE), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -97,13 +107,19 @@ export function lireRangement(racine) {
       return info.isDirectory() && info.dev === dev && !(info.mode & 0o022);
     })) throw new Error();
   } catch { throw new Error('Dossier de stockage actif inaccessible.'); }
-  return dossier;
+  return { ...marqueur, dossier };
+}
+
+export function lireRangement(racine) {
+  return lireMarqueurStockage(racine)?.dossier ?? null;
 }
 
 export function cheminsDonnees(racine) {
   const dossier = lireRangement(racine);
   const chemin = nom => join(dossier ?? racine, dossier ? emplacementVersionne(nom) : nom);
   const actualites = chemin('actualites');
+  const modules = chemin('modules');
+  const dossierHomekit = base => join(base, 'maison', 'homekit');
   const atelier = chemin('atelier3d');
   const atelierVendor = join(atelier, 'private', 'vendor');
   return {
@@ -120,7 +136,9 @@ export function cheminsDonnees(racine) {
     coffreIllisible: date => chemin(`coffre.illisible-${date.toISOString().replace(/[:.]/g, '-')}.json`),
     catalogueSources: chemin('catalogue'),
     catalogueModules: chemin('modules-catalogue.json'),
-    modules: chemin('modules'),
+    modules,
+    homekit: dossierHomekit(modules),
+    homekitHistorique: dossier ? dossierHomekit(join(racine, 'modules')) : null,
     mentions: chemin('mentions-legales.json'),
     fonds: chemin('fonds'),
     iconesBoutique: chemin('icones-boutique'),

@@ -70,7 +70,7 @@ const relevesWidgets = new WeakMap();
 const widgetsAvecReleve = new Set();
 let minuteurReleves;
 let numeroDescription = 0;
-const observerMargeReleve = typeof ResizeObserver === 'function' ? new ResizeObserver((entrees) => {
+function ajusterMargesReleves(entrees) {
   for (const { target } of entrees) {
     if (!target.isConnected) { observerMargeReleve?.unobserve(target); continue; }
     const pied = target.querySelector(':scope > .widget-releve');
@@ -80,7 +80,10 @@ const observerMargeReleve = typeof ResizeObserver === 'function' ? new ResizeObs
     const reprise = Math.min(6, Math.max(0, bas - 2));
     pied.style.setProperty('--reprise-pied-widget', reprise + 'px');
   }
-}) : null;
+}
+// Le pied reprend une partie de la marge de la carte, ce qui redimensionne aussi les listes qu’elle contient.
+const observerMargeReleve = typeof ResizeObserver === 'function'
+  ? new ResizeObserver(entrees => requestAnimationFrame(() => ajusterMargesReleves(entrees))) : null;
 
 function ajouterDescription(carte, releve, maintenant, date) {
   if (!carte.matches?.('#pages .carte')) return;

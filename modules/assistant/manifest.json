@@ -1,0 +1,32 @@
+{
+  "id": "assistant",
+  "contrat": 1,
+  "nom": "Assistant",
+  "portee": "privee",
+  "sessionReelle": true,
+  "activationAChaud": true,
+  "version": "1.0.0",
+  "categorie": "Utilitaires",
+  "description": "Expliquer une mesure, résumer les actualités ou examiner la consommation électrique avec DeepSeek.",
+  "prerequis": ["Clé DeepSeek dans le coffre"],
+  "donnees": ["Fiches masquées et réponses consultables pendant 30 jours", "Compteur quotidien"],
+  "emplacementDonnees": "Volume privé du portail",
+  "accesReseau": ["HTTPS vers api.deepseek.com après confirmation"],
+  "permissions": ["coffre", "stockage", "internet"],
+  "cles": ["MODULE_ASSISTANT_API_KEY"],
+  "routes": ["/admin/api/prive/assistant/"],
+  "iconeNative": true,
+  "interfacePrivee": {
+    "chemins": ["M10 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z", "m19 2 1 3 3 1-3 1-1 3-1-3-3-1 3-1z"],
+    "amorcesRecherche": ["allume", "allumer", "éteins", "éteindre", "tout", "active", "activer", "lance", "lancer", "scène", "quelles"],
+    "moduleRecherche": "maison",
+    "actions": {
+      "recherche": "Examiner la commande Maison",
+      "mesure-serveur": "Pourquoi ?",
+      "article": "Résumer",
+      "titres": "Résumer les titres",
+      "energie": "Comment réduire ?",
+      "bilan-serveur": "Résumer le bilan"
+    }
+  }
+}

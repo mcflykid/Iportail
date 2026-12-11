@@ -1,6 +1,7 @@
 {
   "id": "calendrier",
   "contrat": 1,
+  "interface": {},
   "nom": "Calendrier",
   "portee": "publique",
   "libelle": "Calendrier",

@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { definitions } from '../server/catalogue/definitions.js';
 import { creerBoutique } from '../server/prive/boutique.js';
 import { creerAcces } from '../server/prive/acces.js';
+import { TYPES_WIDGET } from '../server/widgets-modules.js';
 import { MESURES_SUPERVISION, SERVICES_PRIVES } from '../server/disposition.js';
 import { FAMILLES, NATURES, SERVICES_DOCKER_SEUL, familleDe, natureDe } from '../web/public/services-modele.js';
 import { ICONES_SYSTEME, cheminIconeApp, cheminIconeSysteme } from '../web/public/icones-apps.js';
@@ -86,7 +87,6 @@ export function resoudreIconeRegistre(reference, id, iconographie = indexerIcone
 export async function obtenirRegistre() {
   const modele = fichier('web/public/services-modele.js');
   const materiels = listeLitterale(modele, /const MATERIEL = new Set\(\[([^\]]+)\]\);/);
-  const types = listeLitterale(fichier('server/disposition.js'), /const TYPES_WIDGET = \[([^\]]+)\];/);
   const categorieModele = /const PAR_CATEGORIE = Object\.freeze\(\{([^}]+)\}\);/.exec(modele)?.[1];
   if (!categorieModele) throw new Error('La table des catégories du registre est introuvable.');
   const categories = new Set([...categorieModele.matchAll(/([\p{L}]+):/gu)].map((m) => m[1]));
@@ -104,7 +104,7 @@ export async function obtenirRegistre() {
     const sourceAcces = acces.etat();
     const complement = [
       ...materiels.filter((id) => !servicesVitrine.has(id)).map((id) => ({ id, nature: natureDe(id) })),
-      ...[...types, 'prive-service', ...MESURES_SUPERVISION.map((m) => 'prive-stats-' + m)]
+      ...[...TYPES_WIDGET, 'prive-service', ...MESURES_SUPERVISION.map((m) => 'prive-stats-' + m)]
         .filter((id) => !typesVitrine.has(id)).map((id) => ({ id, typeWidget: id })),
     ];
     const lignes = [];
@@ -134,7 +134,7 @@ export async function obtenirRegistre() {
       lignes,
       declarations: [
         ['les définitions du catalogue', definitions.map(({ id }) => id)],
-        ['les services privés', SERVICES_PRIVES], ['les types persistés', types],
+        ['les services privés', SERVICES_PRIVES], ['les types persistés', TYPES_WIDGET],
         ['les identifiants de matériel', materiels],
       ],
     };

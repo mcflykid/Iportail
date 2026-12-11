@@ -16,7 +16,7 @@ export function empreinteDossiers(dossiers) {
   const h = createHash('sha1');
   const parcourir = (d) => { for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const chemin = join(d, e.name);
-    if (e.isDirectory()) parcourir(chemin); else h.update(e.name).update(readFileSync(chemin));
+    if (e.isDirectory()) parcourir(chemin); else if (e.isFile()) h.update(e.name).update(readFileSync(chemin));
   } };
   for (const d of dossiers) parcourir(d);
   return h.digest('hex').slice(0, 10);

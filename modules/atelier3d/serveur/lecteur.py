@@ -42,13 +42,18 @@ from tls_mqtt import contexte_tls
 from capture_rapports import CaptureRapports, etiquette
 from constats_diagnostic import ecart_horloge
 from entretien import cumuls_entretien
+from fiches_filament import REGLAGES_ACE_DEFAUT
 from etat_impression import PHASES_ACTIVES, TERMINAUX
 from fichiers_imprimante import TAILLE_RAPPORT_APERCU, CatalogueImprimante, RapportsFichiers
 from gestion_fichiers_cloud import GestionFichiers
 from boite_notifications import BoiteNotifications
 from notes_micrologiciel import NotesMicrologiciel
+from notes_historique import NotesHistorique
 from parc import ParcMachines
 from pilotage import identifiant, transmettre_sonde
+from commandes_appareil import Axes, ConsultationIA, SuiviAppareil, route_rapport
+from mise_a_jour import SuiviVersions
+from timelapses import CatalogueVideos
 from releves import Releves, date, chiffre, objet
 from routes_lecteur import creer_application
 from suivi_catalogue import SuiviCatalogue
@@ -129,7 +134,7 @@ class ClientMqtt(mqtt.Client):
             raise
 
 
-class Suivi(SuiviCatalogue, SuiviHistorique, SuiviPilotage, SuiviFichiers, SuiviLancements):
+class Suivi(SuiviAppareil, SuiviCatalogue, SuiviHistorique, SuiviPilotage, SuiviFichiers, SuiviLancements):
     def __init__(self, session, archives_thermiques=None, fiches_filament=None, *,
                  coffre_compte=None, dossier_selection=None):
         self.session = session
@@ -165,8 +170,10 @@ class Suivi(SuiviCatalogue, SuiviHistorique, SuiviPilotage, SuiviFichiers, Suivi
         self.compte_catalogue = None
         self.sel_catalogue = secrets.token_bytes(32)
         self.prochaine_mqtt = self.prochaine_sonde = 0
+        self.sonde_acceptee = False
         self.bilan_mqtt = BilanMqtt(lambda code: journal_mqtt(code))
         self.pages_impressions = {}
+        self.cache_historique_dates = {}
         self.fiches_impressions = {}
         self.bibliotheque_cloud = None
         self.derniers_lancements = {}
@@ -177,10 +184,17 @@ class Suivi(SuiviCatalogue, SuiviHistorique, SuiviPilotage, SuiviFichiers, Suivi
         self.etat_pilotage = None
         self.travail_mqtt = None
         self.operations_filament = {}
+        self.axes = Axes()
+        self.ia = ConsultationIA()
+        self.axes_qualifies = False
+        self.ia_qualifiee = False
+        self.videos = CatalogueVideos()
+        self.versions = SuiviVersions()
         self.cle_apercu = secrets.token_bytes(32)
         self.cache_apercu = None
         self.apercu_en_cours = False
         self.notes_micrologiciel = NotesMicrologiciel()
+        self.notes_historique = NotesHistorique(dossier_selection) if dossier_selection is not None else None
         self.telechargement_en_cours = False
         self.camera = None
         self.envoi_cloud_en_cours = False
@@ -265,6 +279,11 @@ class Suivi(SuiviCatalogue, SuiviHistorique, SuiviPilotage, SuiviFichiers, Suivi
                 "dernier_rapport_mqtt": self.dernier_mqtt_le}
 
     async def arreter_mqtt(self, etat="non_tente"):
+        self.axes.deconnecter()
+        self.ia = ConsultationIA()
+        self.versions.rapports.clear()
+        self.sonde_acceptee = False
+        self.prochaine_sonde = 0
         client, self.mqtt = self.mqtt, None
         self.mqtt_etat = etat
         self.abonnement_mqtt = None
@@ -293,11 +312,13 @@ class Suivi(SuiviCatalogue, SuiviHistorique, SuiviPilotage, SuiviFichiers, Suivi
                 self.abonnement_mqtt = time.monotonic() if valeur == "mqtt_connecte" else None
                 if valeur == "mqtt_connecte":
                     journal_mqtt("mqtt_connecte")
-                    # Abonnement accepté : bilan de réception après le délai, et demande d’état qui doit répondre par MQTT.
+                    # L’abonnement observe seulement les messages entrants.
                     self.bilan_mqtt.abonne(self.abonnement_mqtt, refuses)
                     boucle.call_later(DELAI_BILAN_S + 1, lambda: client is self.mqtt and self.etat_flux_mqtt(time.monotonic()))
-                    self.lancer_sonde(client)
                 else:
+                    self.axes.deconnecter()
+                    self.ia = ConsultationIA()
+                    self.versions.rapports.clear()
                     journal_mqtt("mqtt_connexion_indisponible")
                     self.bilan_mqtt.arrete()
                     self.reinitialiser_stockage_imprimante()
@@ -308,10 +329,24 @@ class Suivi(SuiviCatalogue, SuiviHistorique, SuiviPilotage, SuiviFichiers, Suivi
                 self.prochaine_mqtt = time.monotonic() + 300
                 asyncio.create_task(self.arreter_mqtt("mqtt_refuse"))
 
-        def arrivee(client, sort, rapport):
+        def arrivee(client, sort, rapport, sujet):
             if client is self.mqtt:
                 self.bilan_mqtt.compter(sort)
                 if rapport is not None:
+                    if sort == "accepte":
+                        instant = time.monotonic()
+                        ecart = ecart_horloge(rapport.get("timestamp"), time.time())
+                        route = route_rapport(sujet, type_machine, cle)
+                        if route:
+                            canal, chemin = route
+                            if ecart is not None and -10 <= ecart <= 1:
+                                if canal == "app" and chemin in ("axis/report", "status/report"):
+                                    self.axes.observer(rapport, instant)
+                                self.versions.observer(chemin, rapport, instant)
+                            if chemin == "aiSettings/report":
+                                self.ia.observer(rapport, instant)
+                            if chemin == "file/report":
+                                self.videos.observer(rapport)
                     self.recevoir_mqtt(rapport, time.monotonic())
 
         def connecte(client, _, flags, raison, properties):
@@ -336,7 +371,7 @@ class Suivi(SuiviCatalogue, SuiviHistorique, SuiviPilotage, SuiviFichiers, Suivi
             attente = self.rapports_fichiers.attente
             apercu = attente is not None and attente.connexion is client and attente.action == "fileDetails"
             sort, contenu = trier(rapport.retain, rapport.payload, apercu, TAILLE_RAPPORT_APERCU, time.time())
-            boucle.call_soon_threadsafe(arrivee, client, sort, contenu)
+            boucle.call_soon_threadsafe(arrivee, client, sort, contenu, rapport.topic)
 
         try:
             tls = contexte_tls()
@@ -372,20 +407,28 @@ class Suivi(SuiviCatalogue, SuiviHistorique, SuiviPilotage, SuiviFichiers, Suivi
             journal_mqtt("mqtt_connexion_indisponible")
             self.mqtt_etat = "mqtt_indisponible"
 
-    def lancer_sonde(self, client):
+    async def sonder_appareil(self, reference):
         """Une demande d’état (lecture de l’éclairage) au plus toutes les dix minutes, imprimante en ligne."""
         imprimante, cloud = self.cible_en_ligne(), self.client
-        if imprimante is None or time.monotonic() < self.prochaine_sonde:
-            return
+        client = self.mqtt
+        if reference != self.selection or not client or self.mqtt_etat != "mqtt_connecte" or imprimante is None:
+            return False
+        if time.monotonic() < self.prochaine_sonde:
+            return self.sonde_acceptee
         self.prochaine_sonde = time.monotonic() + 600
 
         async def envoyer():
             await cloud._cloud_request_budget.acquire()
-            if client is not self.mqtt or cloud is not self.client:
+            if (client is not self.mqtt or cloud is not self.client or reference != self.selection
+                    or imprimante != self.cible_en_ligne()):
                 return None
             return await transmettre_sonde(self.entetes_pilotage(), imprimante)
 
-        asyncio.create_task(sonder(envoyer, journal_mqtt))
+        acceptee = await sonder(envoyer, journal_mqtt)
+        if client is not self.mqtt or reference != self.selection:
+            return False
+        self.sonde_acceptee = acceptee
+        return acceptee
 
     async def token(self):
         try:
@@ -455,9 +498,14 @@ class Suivi(SuiviCatalogue, SuiviHistorique, SuiviPilotage, SuiviFichiers, Suivi
                 finally:
                     self.prochaine = time.monotonic() + pause
             fiches = ()
+            seuils_humidite = REGLAGES_ACE_DEFAUT["seuils_humidite"]
             if self.fiches_filament is not None:
                 with suppress(OSError, ValueError):
                     fiches = await asyncio.to_thread(self.fiches_filament.lire)
+                with suppress(OSError, ValueError):
+                    compte, machine = self.contexte_filaments(self.selection)
+                    reglages_ace = await asyncio.to_thread(self.fiches_filament.lire_reglages_ace, compte, machine)
+                    seuils_humidite = reglages_ace["seuils_humidite"]
             operation = self.operation_filament()
             catalogue_actif = self.etat in ("disponible", "detail_indisponible", "kobra_ambigue")
             parc = self.parc.public(time.monotonic(), self.catalogue_parc_dispo)
@@ -469,12 +517,18 @@ class Suivi(SuiviCatalogue, SuiviHistorique, SuiviPilotage, SuiviFichiers, Suivi
                     "imprimantes": [{"id": ref, "nom": self.nom_affiche(ref, i)}
                                     for i, ref in enumerate(self.imprimantes, 1)] if catalogue_actif else [],
                     "imprimante": self.selection if catalogue_actif else None,
+                    "appareil": {"axes": bool(self.axes_qualifies and self.axes_disponibles()),
+                                 "lecture_ia": bool(self.ia_qualifiee and self.axes_disponibles()),
+                                 "ia": self.ia.lire(time.monotonic()),
+                                 "references": sorted(self.axes.references),
+                                 "position": self.axes.coordonnees(time.monotonic()),
+                                 "resultat": self.axes.resultat},
                     "camera_disponible": self.cible_en_ligne() is not None,
                     "parc": parc,
                     "relecture_s": max(0, round(self.prochaine - time.monotonic())),
                     "filament_ace": operation.public(time.monotonic()) if operation and catalogue_actif else None,
                     "apercu_impression": self.reference_apercu(),
-                    **self.releves.public(fiches)}
+                    **self.releves.public(fiches, seuils_humidite)}
 
     async def associer(self, email, password):
         async with self.lock:

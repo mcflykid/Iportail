@@ -18,6 +18,18 @@ def enregistrer_routes_pilotage(app, suivi, journal, reference_admise):
         ordre = objet(await req.json())
         return web.json_response({"resultat": await suivi.executer_commande(ordre)})
 
+    async def prevol_axes(req):
+        corps = objet(await req.json())
+        if set(corps) != {"action", "choix"}:
+            raise web.HTTPBadRequest()
+        return web.json_response(await suivi.preparer_axes(corps["action"], corps["choix"]))
+
+    async def executer_axes(req):
+        return web.json_response({"resultat": await suivi.executer_axes(objet(await req.json()))})
+
+    app.router.add_post("/pilotage/prevol-axes", prevol_axes)
+    app.router.add_post("/pilotage/axes", executer_axes)
+
     async def prevol_fichier(req):
         corps = objet(await req.json())
         if set(corps) != {"reference"} or not reference_admise(corps["reference"]):
@@ -41,10 +53,10 @@ def enregistrer_routes_pilotage(app, suivi, journal, reference_admise):
 
     async def prevol_reglage_ace(req):
         corps = objet(await req.json())
-        champs = {"action", "choix"} if corps.get("action") == "modifier-bobine" else {"action"}
-        if set(corps) != champs:
+        champs = {"action", "imprimante", "choix"} if corps.get("action") == "modifier-bobine" else {"action", "imprimante"}
+        if set(corps) != champs or not reference_admise(corps["imprimante"]):
             raise web.HTTPBadRequest()
-        return web.json_response(await suivi.preparer_reglage_ace(corps["action"], corps.get("choix")))
+        return web.json_response(await suivi.preparer_reglage_ace(corps["action"], corps.get("choix"), corps["imprimante"]))
 
     async def executer_reglage_ace(req):
         ordre = objet(await req.json())
@@ -54,9 +66,9 @@ def enregistrer_routes_pilotage(app, suivi, journal, reference_admise):
 
     async def prevol_filament(req):
         corps = objet(await req.json())
-        if set(corps) != {"action", "choix"}:
+        if set(corps) != {"action", "imprimante", "choix"} or not reference_admise(corps["imprimante"]):
             raise web.HTTPBadRequest()
-        return web.json_response(await suivi.preparer_filament(corps["action"], corps["choix"]))
+        return web.json_response(await suivi.preparer_filament(corps["action"], corps["choix"], corps["imprimante"]))
 
     async def executer_filament(req):
         ordre = objet(await req.json())

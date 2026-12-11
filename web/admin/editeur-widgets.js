@@ -3,10 +3,10 @@ import { FUSEAU_DEFAUT, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/ap
 import { configPourVariante, tailleAdaptee, variantesDuWidget } from '/app/variantes-widgets.js';
 import { serviceSansDocker, MESURES_WIDGET, MESURES_WIDGET_DEFAUT, SERVICES_DOCKER_SEUL, modeReseauWidget } from '/app/services-modele.js';
 import { el, svg } from '/app/dom.js';
-import { $, colonnesAffichees } from '/app/affichage.js';
+import { $ } from '/app/affichage.js';
 import { imageIconeApp } from '/app/icones-apps.js';
 import { interrupteur, segmente } from './composants-ios.js';
-import { TAILLES_AUTORISEES, NOMS_TYPES, SERVICES, choixIconesApps, clone, optionsTailles, taillesWidget,
+import { GRILLE, TAILLES_AUTORISEES, NOMS_TYPES, SERVICES, choixIconesApps, clone, optionsTailles, taillesWidget,
     APPAREILS_RICHES, empilagePossible } from './editeur-formats.js';
 
 export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPlein, insererDansDock, setDock, widgetExigePrive, estElementPrive,
@@ -322,7 +322,7 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPl
     let taille = [cadre.w, cadre.h];
     if (pile) {
       if (!choix.tailles.some(([w, h]) => w === pile.w && h === pile.h)) return 'Cette variante n’existe pas dans la taille de la pile.';
-    } else taille = tailleAdaptee(choix.tailles, it, colonnesAffichees());
+    } else taille = tailleAdaptee(choix.tailles, it, GRILLE.cols);
     if (!taille) return 'Aucune taille de cette variante ne tient sur cet écran.';
     let pos = null;
     if (!pile && (taille[0] !== it.w || taille[1] !== it.h)) {
@@ -454,7 +454,7 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPl
       actualiserTailles = () => {
         // Seuls l'horloge et la météo portent leur choix dans choixVariante ; les autres gardent la variante enregistrée.
         const v = varianteWidget(objet.type, choixVariante ? choixVariante.value : objet.config.variante);
-        const formats = v ? v.tailles.filter(([w]) => w <= colonnesAffichees())
+        const formats = v ? v.tailles.filter(([w, h]) => w <= GRILLE.cols && h <= GRILLE.lignes)
           : taillesWidget({ ...objet, config: { ...objet.config, variante: undefined } }, it);
         const options = optionsTailles(formats);
         // Sans taille valide, on prend la taille par défaut de la famille (la première de sa liste), pas la plus petite.

@@ -14,7 +14,7 @@ function chargerStyleMaintenant() {
 // Image de la grande carte : l’aperçu de la pièce par défaut, la caméra en direct sur demande.
 // « Caméra » est le bouton existant de la visionneuse : il ouvre le flux par sa propre fonction, inchangée.
 // Pendant le direct la bascule s’efface (rien sur la vidéo) : « Fermer », dans la barre du lecteur, ramène à l’aperçu.
-export function creerMedia({ tuileCamera, boutonCamera, camera }) {
+export function creerMedia({ tuileCamera, boutonCamera, camera, videos }) {
   chargerStyleMaintenant();
   const voirApercu = el('button', { type: 'button', texte: 'Aperçu', 'aria-pressed': 'true' });
   boutonCamera.textContent = 'Caméra';
@@ -25,7 +25,7 @@ export function creerMedia({ tuileCamera, boutonCamera, camera }) {
   boutonCamera.removeAttribute('aria-haspopup');
   const cadre = el('div', { classe: 'atelier3d-media-apercu' });
   const bascule = el('div', { classe: 'atelier3d-media-bascule', role: 'group', 'aria-label': 'Image affichée' },
-    voirApercu, boutonCamera);
+    voirApercu, boutonCamera, videos.ouvrir);
   const element = el('div', { classe: 'atelier3d-media' }, cadre, tuileCamera, bascule);
   const synchroniser = () => {
     const directe = camera.ouverte();
@@ -38,8 +38,8 @@ export function creerMedia({ tuileCamera, boutonCamera, camera }) {
     apercu(image) {
       const vide = () => el('p', { texte: 'Aucun aperçu à afficher.' });
       if (image && cadre.firstElementChild?.getAttribute('src') === image.getAttribute('src')) return;
-      image?.addEventListener('error', () => {
-        if (!cadre.firstElementChild) cadre.append(vide());
+      image?.addEventListener('atelier3d-apercu-indisponible', () => {
+        if (image.parentElement === cadre) cadre.replaceChildren(vide());
       }, { once: true });
       cadre.replaceChildren(image ?? vide());
     },

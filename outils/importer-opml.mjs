@@ -1,7 +1,7 @@
 import { reserverVolume } from '../server/stockage/verrou-volume.js';
 import { dossierDonneesConfigure } from '../server/chemins-donnees.js';
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs';
-import { creerMoteur, importerOpml } from '../modules/actualites/serveur/index.js';
+import { creerMoteur, importerOpml } from './actualites-volume.mjs';
 import { creerCoffre } from '../server/prive/coffre.js';
 import { TAILLE_XML } from '../modules/actualites/serveur/xml.js';
 

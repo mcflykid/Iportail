@@ -14,6 +14,7 @@ La couverture indiquée repose sur des simulations ou des tests de logique. Pour
 | `app/airvpn` | Consultation privée du tunnel Gluetun et du compte AirVPN | `test/modules-natifs.test.js` |
 | `app/appstore` | App Store privé : catalogue, Obtenir, Ouvrir, fiches et placement unique à la migration | `modules/appstore/tests/appstore.test.js`, `test/appstore-disposition.test.js`, `test/appstore-visiteur.test.js`, `test/catalogue-apps.test.js` |
 | `app/appletv` | Découverte, média en cours, télécommande et saisie | `test/appletv-decouverte.test.js`, `test/appletv-companion.test.js`, `test/appletv-http.test.js`, `test/telecommande.test.js` |
+| `app/assistant` | Aperçu des données masquées, envoi confirmé, commandes Maison et bilan privé | `modules/assistant/tests/envoi.test.js`, `modules/assistant/tests/demandes.test.js`, `modules/assistant/tests/module.test.js` |
 | `app/atelier3d` | Cloud, diagnostic, Kobra, ACE, impression, ventilation, températures et commandes | `modules/atelier3d/tests/module.test.js`, `modules/atelier3d/tests/diagnostic.test.js`, `modules/atelier3d/tests/commandes.test.js` |
 | `app/calendrier` | Vues de dates, sorties et échéances privées | `test/calendrier.test.js`, `test/calendrier-vues-111.test.js`, `test/echeances.test.js` |
 | `app/fichiers` | Navigation, favoris, aperçu, édition, envoi, ZIP, transferts, corbeille et partages | `test/fichiers.test.js`, `test/fichiers-interface.test.js`, `test/fichiers-securite.test.js`, `test/durabilite-fichiers.test.js`, `test/partages.test.js`, `test/transferts-partages.test.js` |

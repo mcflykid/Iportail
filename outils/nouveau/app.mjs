@@ -22,6 +22,7 @@ function manifeste({ id, privee, serveur }) {
     description: 'Nouvelle app Iportail, à décrire.',
     sousTitre: 'Résumé court de l’usage',
     widgets: [],
+    interface: {},
     donnees: [],
     emplacementDonnees: 'Aucune donnée enregistrée',
     accesReseau: ['Aucun accès réseau requis par l’app'],
@@ -141,7 +142,7 @@ export function creerModule(outils) {
 }
 `,
     'sources.mjs': `// Lectures de données de l'app ${id}. Données fictives : à remplacer par la lecture réelle, projetée champ par champ
-// (jamais un objet brut du service). Une requête sortante passe par le transport épinglé (node outils/nouveau/source.mjs <nom>).
+// (jamais un objet brut du service). Une requête sortante passe par le transport épinglé (node outils/nouveau/source.mjs ${id} <nom>).
 export async function lireExemple() {
   return [{ libelle: 'Exemple', valeur: '1' }];
 }
@@ -287,7 +288,7 @@ export function genererApp(argv) {
   const chemins = ecrireFichiers(options.racine ?? RACINE_DEPOT, fichiers, { plan: options.plan });
   return { chemins, plan: Boolean(options.plan), suite: [
     'Décrire l’app dans manifest.json (description, données, accès réseau) ; un champ facultatif invalide est ignoré.',
-    'Ajouter son entrée dans APPS_SOURCES (web/public/apps-sources-modele.js) et son icône (docs/direction-artistique.md) pour qu’elle apparaisse dans la bibliothèque.',
+    'Ajouter son icône et ses métadonnées d’interface selon docs/direction-artistique.md.',
     'Si l’app est distribuée comme module optionnel : node outils/empreintes-distribution.mjs --ecrire.',
     'Lancer le test : node --test modules/' + id + '/tests/module.test.js',
   ] };

@@ -12,6 +12,8 @@ import { creerCommandes, creerMedia } from './maintenant.js';
 import { creerOriginaux } from './originaux.js';
 import { creerGestionFichiers } from './gestion-fichiers.js';
 import { creerFichiersImprimante } from './fichiers-imprimante.js';
+import { creerAppareil } from './appareil.js';
+import { creerTimelapses } from './videos-camera.js';
 import { creerVisionneuseCamera } from './visionneuse-camera.js';
 import { creerCatalogueFilaments } from './filaments.js';
 import { FAMILLES_CONSIGNE, valeurChauffe, valeurOption } from './consignes.js';
@@ -27,6 +29,15 @@ import { creerPilotageMachine } from './pilotage-machine.js';
 import { creerNavigationHistorique } from './navigation-historique.js';
 import { creerActualisationAtelier } from './actualisation-atelier.js';
 import { ouvrirFenetreAtelier } from './fenetre-atelier.js';
+
+// Action intermodule explicitement déclarée dans le manifeste : seul le lecteur Atelier connaît ses routes vidéo.
+export const actions = Object.freeze({
+  cameraMaison({ autorise, surFermeture }) {
+    if (typeof autorise !== 'function' || (surFermeture !== undefined && typeof surFermeture !== 'function')) return null;
+    return creerVisionneuseCamera({ fenetre: true, surFermeture,
+      autorise: id => /^[a-f0-9]{32}$/.test(id ?? '') && autorise() });
+  },
+});
 
 export function ouvrirApp({ source, autorise }) {
   if (!autorise()) return null;
@@ -107,6 +118,7 @@ export function ouvrirApp({ source, autorise }) {
   const journal = el('details', {}, el('summary', { texte: 'Journal des commandes' }), etatJournal, listeCommandes);
   const commandes = el('section', { classe: 'atelier3d-commandes', 'aria-label': 'Commandes', hidden: true },
     el('div', { classe: 'atelier3d-actions atelier3d-pilotage' }, ...Object.values(boutonsCommande), retourCommande));
+  const videos = creerTimelapses(() => sessionAtelier.visible && autorise() && sessionAtelier.dernier?.imprimante);
   const boutonCamera = el('button', { type: 'button', texte: 'Afficher la caméra',
     hidden: true, 'aria-haspopup': 'dialog' });
   const camera = creerVisionneuseCamera({ integree: true,
@@ -119,7 +131,7 @@ export function ouvrirApp({ source, autorise }) {
   const tuileCamera = el('section', { classe: 'atelier3d-tuile-camera', 'aria-label': 'Caméra' },
     consigneCamera, camera.zone);
   // Grande carte : l’image (aperçu ou caméra), la progression, puis Pause et Arrêter.
-  const media = creerMedia({ tuileCamera, boutonCamera, camera });
+  const media = creerMedia({ tuileCamera, boutonCamera, camera, videos });
   const bandeau = el('section', { classe: 'atelier3d-bandeau', 'aria-labelledby': 'atelier3d-impression-active' },
     media.element, infosBandeau, commandes);
   const boutonSechage = el('button', { type: 'button', hidden: true });
@@ -187,6 +199,13 @@ export function ouvrirApp({ source, autorise }) {
   // Maintenant : la grande carte à gauche ; la Kobra, le filament et la file à droite. Le message d’état
   // n’apparaît qu’en cas de lecture ou de problème ; courbes, chronologie et statistiques vont dans l’Historique.
   const commandesKobra = creerCommandes();
+  const appareil = creerAppareil({ sessionAtelier, autorise, charger, nomImprimante, consignes, boutonsCommande,
+    indiquerOperation, ouvrirConfirmation, preparerImpression: (...args) => pilotage.preparerImpression(...args),
+    ouvrirConsigne: (...args) => pilotage.ouvrirConsigne(...args) });
+  const fermerAppareil = () => {
+    if (appareil.dialogue.open) appareil.dialogue.close();
+    if (videos.dialogue.open) videos.dialogue.close();
+  };
   const grille = el('div', { classe: 'atelier3d-grille', 'aria-busy': 'true' }, bandeau,
     el('div', { classe: 'atelier3d-colonne atelier3d-colonne-droite' }, colonneMachine, colonneAce));
   // Les alertes s’affichent en tête de la grande carte : l’image y rétrécit pour leur faire place, sans faire défiler l’écran.
@@ -262,12 +281,19 @@ export function ouvrirApp({ source, autorise }) {
   const plage = el('select', { id: 'atelier3d-plage-historique' },
     ...PLAGES_HISTORIQUE.map(value => el('option', { value, texte: value + ' dernières fiches' })));
   plage.value = String(PLAGE_PAR_DEFAUT);
+  const dateDebut = el('input', { id: 'atelier3d-date-debut-historique', type: 'date' });
+  const dateFin = el('input', { id: 'atelier3d-date-fin-historique', type: 'date' });
+  const plage7 = el('button', { type: 'button', texte: '7 jours' });
+  const plage30 = el('button', { type: 'button', texte: '30 jours' });
+  const raccourcisDates = el('div', { classe: 'atelier3d-actions', 'aria-label': 'Raccourcis de dates' }, plage7, plage30);
   const lancerRecherche = el('button', { type: 'submit', texte: 'Rechercher' });
   const effacerRecherche = el('button', { type: 'button', texte: 'Effacer les filtres', hidden: true });
   const filtres = el('form', { classe: 'atelier3d-filtres', 'aria-label': 'Recherche dans l’historique' },
     el('label', {}, 'Nom du fichier', recherche),
     el('div', {}, el('label', { for: filtre.id, texte: 'État' }), filtre),
     el('div', {}, el('label', { for: plage.id, texte: 'Plage de recherche' }), plage),
+    el('div', {}, el('label', { for: dateDebut.id, texte: 'Du' }), dateDebut),
+    el('div', {}, el('label', { for: dateFin.id, texte: 'Au' }), dateFin), raccourcisDates,
     el('div', { classe: 'atelier3d-actions atelier3d-actions-recherche' }, lancerRecherche, effacerRecherche));
   const zoneRecherche = el('search', { hidden: true }, filtres);
   const precedent = el('button', { type: 'button', texte: 'Précédente' });
@@ -323,14 +349,22 @@ export function ouvrirApp({ source, autorise }) {
       void pilotage.chargerJournal();
     });
   const fichiersImprimante = creerFichiersImprimante(
-    () => sessionAtelier.visible && autorise() && navigationFichiers.lancementPossible(sessionAtelier.dernier), apercuFichier, gestionFichiers, tailleFichier,
-    (fichier, bouton, source) => void preparerLancement(fichier, bouton, undefined, 'lancer-' + source));
+    () => sessionAtelier.visible && autorise() && navigationFichiers.lancementPossible(sessionAtelier.dernier), apercuFichier, gestionFichiers, tailleFichier, duree,
+    (fichier, bouton, source) => void preparerLancement(fichier, bouton, undefined, 'lancer-' + source),
+    () => sessionAtelier.dernier?.commandes_actives === true);
   const sourceFichiers = el('select', { id: 'atelier3d-source-fichiers' },
     el('option', { value: 'cloud', texte: 'Cloud' }),
     el('option', { value: 'interne', texte: 'Stockage interne' }),
     el('option', { value: 'usb', texte: 'Clé USB' }));
   const quotaFichiers = el('p', {});
   const dossierCloud = el('select', { id: 'atelier3d-dossier-cloud', name: 'dossier' });
+  const rechercheFichiers = el('input', { id: 'atelier3d-recherche-fichiers', type: 'search', name: 'q', maxlength: 100,
+    'aria-label': 'Rechercher dans ce dossier', placeholder: 'Rechercher dans ce dossier' });
+  const triFichiers = el('select', { name: 'tri', 'aria-label': 'Trier les fichiers' },
+    el('option', { value: 'nom', texte: 'Nom' }), el('option', { value: 'taille', texte: 'Taille' }),
+    el('option', { value: 'date', texte: 'Date' }), el('option', { value: 'duree', texte: 'Durée estimée' }));
+  const rechercheCloud = el('form', { classe: 'atelier3d-recherche-cloud', 'aria-label': 'Recherche dans les fichiers Cloud' },
+    rechercheFichiers, triFichiers, el('button', { type: 'submit', texte: 'Rechercher' }));
   const filtreDossier = el('form', { classe: 'atelier3d-filtres atelier3d-actions', hidden: true, 'aria-label': 'Dossier Cloud' },
     el('div', {}, el('label', { for: dossierCloud.id, texte: 'Dossier' }), dossierCloud),
     el('button', { type: 'submit', texte: 'Ouvrir le dossier' }));
@@ -350,7 +384,7 @@ export function ouvrirApp({ source, autorise }) {
     outilsSelection, listeFichiers);
   const fichiers = el('section', { id: 'atelier3d-fichiers', 'aria-labelledby': titreFichiers.id, hidden: true },
     titreFichiers, el('div', { classe: 'atelier3d-source-fichiers' },
-      el('label', { for: sourceFichiers.id, texte: 'Source des fichiers' }), sourceFichiers),
+      el('label', { for: sourceFichiers.id, texte: 'Source des fichiers' }), sourceFichiers), rechercheCloud,
     retourLancement, panneauCloud, fichiersImprimante.element);
   const titreReglages = el('h2', { id: 'atelier3d-titre-reglages', tabindex: '-1', texte: 'Réglages' });
   const connexion = el('p', { role: 'status', texte: statut.textContent });
@@ -391,9 +425,10 @@ export function ouvrirApp({ source, autorise }) {
         renommage.bouton),
       compte, avance));
   const corps = el('div', { classe: 'atelier3d-contenu' }, suivi, parc.element, historique, fichiers, entretien.section, reglages);
-  dialogue.append(barre, corps);
+  dialogue.append(barre, corps, appareil.dialogue, videos.dialogue);
   const tendances = creerTendances(RACINE, () => sessionAtelier.visible && autorise() && sessionAtelier.dernier?.imprimante, nombre, duree);
-  const catalogueFilaments = creerCatalogueFilaments(() => sessionAtelier.visible && autorise(), () => charger());
+  const catalogueFilaments = creerCatalogueFilaments(() => sessionAtelier.visible && autorise(), () => charger(),
+    () => sessionAtelier.dernier?.imprimante);
   document.body.append(dialogue, confirmation, dialogueFiche, tendances.dialogue, catalogueFilaments.dialogue,
     apercuFichier.dialogue, gestionFichiers.dialogue, camera.dialogue, diagnostic.dialogue, micrologiciel.dialogue, renommage.dialogue, commandesKobra.feuille, ...Object.values(consignes).map(({ feuille }) => feuille));
 
@@ -414,6 +449,7 @@ export function ouvrirApp({ source, autorise }) {
     entretien.section.hidden = vue !== entretien.section;
     suivi.hidden = vue !== suivi;
     if (suivi.hidden) {
+      fermerAppareil();
       camera.fermer();
       tendances.fermer();
       catalogueFilaments.fermer();
@@ -488,14 +524,14 @@ export function ouvrirApp({ source, autorise }) {
   const rendu = creerRenduSuivi({ sessionAtelier, actualiserSuivi, retourSuivi, statut, infosBandeau,
     zoneChronologie, colonneMachine, zoneAce, zoneStatistiques, alerteMachine, provenanceAlerte,
     alertesThermiques, media, ouverturesConsigne, reglagesMachine, reglageVitesse, pilotageAce, zoneThermique,
-    commandesKobra, connexion, tendances, catalogueFilaments });
+    commandesKobra, appareil, connexion, tendances, catalogueFilaments });
   const navigationFichiers = creerNavigationFichiers({ sessionAtelier, autorise, resumeLancement, confirmation,
     ouvrirConfirmation, historique, etatFiche, dialogueFiche, apercuFichier, titreFichiers, etatFichiers,
     retourLancement, retourGestion, resultatsGestion, gestionFichiers, fichiersImprimante, sourceFichiers,
-    quotaFichiers, dossierCloud, filtreDossier, fichiersPrecedents, fichiersSuivants, relireFichiers,
+    quotaFichiers, dossierCloud, rechercheCloud, rechercheFichiers, triFichiers, filtreDossier, fichiersPrecedents, fichiersSuivants, relireFichiers,
     listeFichiers, choisirFichiers, gererSelection, nombreSelection, envoiFichier, panneauCloud,
     fichiers, nomImprimante, indiquerOperation });
-  const pilotage = creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande, retourCommande,
+  const pilotage = creerPilotageMachine({ appareil, videos, sessionAtelier, autorise, boutonsCommande, retourCommande,
     listeCommandes, etatJournal, journal, commandes, boutonCamera, camera, consigneCamera, boutonSechage,
     boutonRelais, retourSechage, choixBobine, boutonCharger, boutonDecharger, choixChargement,
     emplacementConfiguration, profilConfiguration, boutonConfiguration, configurationAce, etatFilament,
@@ -506,7 +542,7 @@ export function ouvrirApp({ source, autorise }) {
     lancementPossible: navigationFichiers.lancementPossible, nomImprimante, charger });
   const navigationHistorique = creerNavigationHistorique({ sessionAtelier, autorise, titreHistorique,
     statutHistorique, liste, recherche, filtre, plage, lancerRecherche, effacerRecherche, filtres,
-    zoneRecherche, precedent, suivant, relireHistorique, historique, titreFiche, etatFiche, contenuFiche,
+    zoneRecherche, dateDebut, dateFin, plage7, plage30, precedent, suivant, relireHistorique, historique, titreFiche, etatFiche, contenuFiche,
     originaux, fermerFiche, dialogueFiche, preparerLancement: navigationFichiers.preparerLancement });
   const actualisationAtelier = creerActualisationAtelier({ sessionAtelier, autorise, parc, boutonsActualiser,
     boutonParc, retourSuivi, pastilleDemo, statut, infosBandeau, zoneChronologie, colonneMachine, zoneAce,
@@ -521,7 +557,7 @@ export function ouvrirApp({ source, autorise }) {
     fermerDetail: navigationHistorique.fermerDetail,
     reinitialiserRecherche: navigationHistorique.reinitialiserRecherche,
     chargerHistorique: navigationHistorique.chargerHistorique });
-  return ouvrirFenetreAtelier({ sessionAtelier, source, autorise, dialogue, boutonsActualiser, retourSuivi,
+  return ouvrirFenetreAtelier({ fermerAppareil, sessionAtelier, source, autorise, dialogue, boutonsActualiser, retourSuivi,
     barre, retour, email, password, enregistrer,
     reconnecter, dissocier, saisieDissociation, confirmerDissociation, confirmationCompte, formulaire, camera,
     consignes, confirmation, boiteNotifications, vueNotifications, historique, dialogueFiche, apercuFichier,

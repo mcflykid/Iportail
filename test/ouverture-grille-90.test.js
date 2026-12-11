@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { valider } from '../server/disposition.js';
 import test from 'node:test';
-import { calculerGrille, projeterPage, preparerEditionPortrait, restituerEditionPortrait } from '../web/public/grille-accueil.js';
+import { calculerGrille, empreinteGrille, mesuresPistes, placementAffiche } from '../web/public/grille-accueil.js';
 import { lireOuvertureApps, choisirOuvertureApps } from '../web/public/fenetres.js';
 
 const disposition = JSON.parse(readFileSync(new URL('./exemples/catalogue.json', import.meta.url)));
@@ -19,78 +19,65 @@ test('le mode est local au navigateur, validé et plein écran par défaut', asy
   assert.equal(await choisirOuvertureApps('plein-ecran'), true);
 });
 
-test('les fenêtres de référence donnent des cases carrées dans la zone d’accueil', () => {
-  const tailles = [
-    [1080, 1920, 8, 14, 112], [900, 1260, 8, 14, 65],
-    [1920, 1080, 12, 6, 76], [2560, 1440, 12, 6, 76],   // la grille ne grossit pas : du vide sur les côtés
-    [1366, 768, 12, 6, 76], [1280, 720, 12, 6, 71],
-    // Format de référence du propriétaire (25 novembre 2026) : 12 colonnes sur 6 lignes de cases moyennes en 1280 × 800.
-    [1280, 800, 12, 6, 76],
-  ];
-  for (const [largeur, hauteur, cols, lignes, cell] of tailles) {
-    const grille = calculerGrille(largeur, hauteur, hauteur - 126);
-    assert.deepEqual([grille.cols, grille.lignes, grille.cell], [cols, lignes, cell], largeur + '×' + hauteur);
-    assert.ok(cols * cell + (cols - 1) * grille.gap <= largeur - 40);
-    assert.ok(lignes * cell + (lignes - 1) * grille.gap <= hauteur - 126 - 64);
+test('les fenêtres de référence et les deux orientations de l’iPad utilisent 14 × 7', () => {
+  for (const [largeur, hauteur] of [[1440, 900], [1180, 820], [820, 1180], [744, 1133], [2560, 1440], [1366, 768], [744, 600]]) {
+    assert.deepEqual(calculerGrille(largeur, hauteur), { compacte: false, placee: true, cols: 14, lignes: 7 }, `${largeur} × ${hauteur}`);
   }
-  assert.equal(calculerGrille(900, 1259, 1133).portrait, false);
-  assert.equal(calculerGrille(899, 1920, 1794).portrait, false);
-  assert.equal(calculerGrille(3840, 2160, 2034).cols, 12, 'quelle que soit la taille, 12 colonnes en paysage');
+  for (const [largeur, hauteur] of [[743, 600], [744, 599], [390, 844], [1180, 599]]) {
+    assert.equal(calculerGrille(largeur, hauteur, { largeur: 1000 }).placee, false, 'le seuil suit le viewport avant le zoom');
+    assert.deepEqual(calculerGrille(largeur, hauteur, { edition: true }), { compacte: true, placee: true, cols: 14, lignes: 7 });
+  }
 });
 
-const original = [{ id: 'reseau', type: 'widget', col: 2, lig: 0, w: 10, h: 6 },
-  { id: 'horloge', type: 'widget', col: 10, lig: 6, w: 2, h: 2 },
-  { id: 'app', type: 'app', col: 7, lig: 13, w: 1, h: 1 }];
-
-test('projection et édition portrait préservent les données de la disposition', () => {
-  const modele = { pages: [{ id: 'page', elements: structuredClone(original) }] };
-  const projetes = projeterPage(original, 8);
-  assert.deepEqual(projetes.map(({ col, lig, w }) => [col, lig, w]), [[0, 0, 8], [0, 6, 2], [7, 13, 1]]);
-  const edition = preparerEditionPortrait(modele, 8);
-  assert.deepEqual(modele.pages[0].elements, projetes);
-  assert.deepEqual(restituerEditionPortrait(modele, edition).pages[0].elements, original);
-  modele.pages[0].elements[1].lig = 12;
-  const modifiee = restituerEditionPortrait(modele, edition).pages[0].elements;
-  assert.equal(modifiee[0].w, 10);
-  assert.equal(modifiee[1].lig, 12);
-  assert.deepEqual(projeterPage(modifiee, 8), modele.pages[0].elements);
-  assert.equal(modele.pages[0].elements[0].w, 8);
+test('la consultation compacte réempile une copie visuelle sans muter le placement sauvegardé', () => {
+  const element = Object.freeze({ id: 'lecture', type: 'widget', col: 4, lig: 5, w: 10, h: 2 });
+  const dispositionAvant = { ...element };
+  assert.deepEqual(placementAffiche(element, calculerGrille(390, 844)), { gridColumn: 'span 4', gridRow: 'span 2' });
+  assert.deepEqual(placementAffiche(element, calculerGrille(390, 844, { edition: true })),
+    { gridColumn: '5 / span 10', gridRow: '6 / span 2' });
+  assert.deepEqual(placementAffiche(element, calculerGrille(820, 1180)),
+    { gridColumn: '5 / span 10', gridRow: '6 / span 2' });
+  assert.deepEqual(element, dispositionAvant);
 });
 
-test('les pages de la disposition livrée se projettent sans chevauchement ni perte', () => {
-  for (const [largeur, hauteur] of [[1080, 1920], [900, 1260], [1920, 1080], [2560, 1440], [1366, 768], [1280, 720]]) {
-    const { cols, portrait } = calculerGrille(largeur, hauteur, hauteur - 126);
-    for (const page of disposition.pages) {
-      const places = projeterPage(page.elements, cols);
-      assert.equal(places.length, page.elements.length);
+test('le catalogue fictif garde tous ses rectangles et leur ordre dans les formats placés', () => {
+  const identifiants = (pages) => pages.map(({ id, elements }) =>
+    [id, elements.map(({ type, id }) => [type, id])]);
+  const attendus = identifiants(disposition.pages);
+  for (const [largeur, hauteur] of [[1440, 900], [1180, 820], [820, 1180], [390, 844]]) {
+    const grille = calculerGrille(largeur, hauteur, { edition: true });
+    const modele = valider(disposition, { lectureHistorique: true });
+    assert.equal(modele.ok, true, modele.erreurs?.join(' '));
+    assert.deepEqual(identifiants(modele.disposition.pages), attendus);
+    for (const page of modele.disposition.pages) {
       const cases = new Set();
-      for (const { col, lig, w, h } of places) {
-        assert.ok(col >= 0 && lig >= 0 && col + w <= cols);
-        if (portrait) assert.ok(lig + h <= 14);
+      for (const element of page.elements) {
+        const { col, lig, w, h } = element;
+        assert.ok(col >= 0 && lig >= 0 && col + w <= grille.cols && lig + h <= grille.lignes);
+        assert.deepEqual(placementAffiche(element, grille), { gridColumn: `${col + 1} / span ${w}`, gridRow: `${lig + 1} / span ${h}` });
         for (let x = col; x < col + w; x++) for (let y = lig; y < lig + h; y++) {
           const cle = x + ':' + y;
-          assert.equal(cases.has(cle), false, largeur + '×' + hauteur + ' ' + page.id);
+          assert.equal(cases.has(cle), false, page.id);
           cases.add(cle);
         }
       }
     }
+    assert.deepEqual(valider(modele.disposition).disposition.pages, modele.disposition.pages);
   }
 });
 
-test('les déplacements et redimensionnements portrait s’enregistrent au format v3', () => {
-  const brouillon = structuredClone(disposition);
-  const page = { id: 'large-essai', prive: true, elements: [] };
-  brouillon.pages.push(page);
-  brouillon.widgets['large-essai'] = { type: 'lecture', label: 'Lecture fictive', config: {} };
-  page.elements = [{ type: 'widget', id: 'large-essai', col: 2, lig: 0, w: 10, h: 6 }];
-  const avant = structuredClone(brouillon);
-  const edition = preparerEditionPortrait(brouillon, 8);
-  assert.deepEqual(restituerEditionPortrait(brouillon, edition), avant);
-  Object.assign(page.elements[0], { lig: 8 });
-  const enregistrement = valider(restituerEditionPortrait(brouillon, edition));
-  assert.equal(enregistrement.ok, true, enregistrement.erreurs?.join(' '));
-  assert.deepEqual(enregistrement.disposition.pages.find(({ id }) => id === page.id).elements[0],
-    { type: 'widget', id: 'large-essai', col: 0, lig: 8, w: 10, h: 6 });
-  Object.assign(page.elements[0], { w: 4, col: 4 });
-  assert.equal(valider(restituerEditionPortrait(brouillon, edition)).ok, true);
+test('le document Safari autonome intègre la feuille de grille dans son style', async () => {
+  const { html } = await import('./accueil-98-navigateur.mjs');
+  const css = readFileSync(new URL('../web/public/accueil-grille.css', import.meta.url), 'utf8');
+  const style = html.match(/<style>([\s\S]*?)<\/style>/)?.[1];
+  assert.ok(style?.includes(css), 'la feuille de grille doit être présente dans le style intégré');
+  assert.doesNotMatch(html, /<link[^>]+href="\/app\/accueil-grille\.css"/);
+});
+
+test('le pas et l’emprise du fantôme utilisent les pistes explicites dans le même repère sous zoom', () => {
+  const style = { gridTemplateColumns: '80px 80px', gridTemplateRows: '60px 60px', gridAutoRows: '90px', columnGap: '16.25px', rowGap: '30px' };
+  const pistes = mesuresPistes(style, .8);
+  assert.deepEqual(pistes, { largeur: 64, hauteur: 48, ecartX: 13, ecartY: 24 });
+  assert.deepEqual(empreinteGrille(4, 2, pistes), { largeur: 295, hauteur: 120 });
+  assert.deepEqual(empreinteGrille(1, 1, pistes), { largeur: 64, hauteur: 48 });
 });

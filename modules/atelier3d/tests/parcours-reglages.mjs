@@ -125,6 +125,7 @@ export async function verifierReglages({ page, origine, versionWeb, theme, csrf,
 
   await activer(reglages.getByRole('button', { name: 'Notes du micrologiciel' }));
   const micrologiciel = page.getByRole('dialog', { name: 'Notes du micrologiciel', exact: true });
+  await micrologiciel.getByText('Kobra · Installée 1.2.0.0 · Disponible 1.2.3.4 · Téléchargement · 35 %', { exact: true }).waitFor();
   await micrologiciel.getByText('Optimisation fictive de la reprise.', { exact: true }).waitFor();
   await micrologiciel.getByText('Source : wiki public Anycubic', { exact: true }).waitFor();
   await micrologiciel.getByText(/^<img src=x onerror=/).waitFor();
@@ -265,7 +266,7 @@ export async function verifierReglages({ page, origine, versionWeb, theme, csrf,
   await suivi.getByText('Consigne du plateau', { exact: true }).locator('..')
     .getByText('0 °C', { exact: true }).waitFor();
   await activer(suivi.getByRole('button', { name: /^Commandes/ })); const feuilleCommandes = page.getByRole('dialog', { name: 'Commandes de l’imprimante' });
-  const ventilation = feuilleCommandes.getByRole('region', { name: 'Ventilation et vitesse' });
+  const ventilation = feuilleCommandes.getByRole('region', { name: 'Ventilation, éclairage et vitesse', exact: true });
   for (const [libelle, valeur, source] of [
     ['Ventilateur de pièce', '0 %', /MQTT/],
     ['Ventilateur de caisson', '3 %', /MQTT/],

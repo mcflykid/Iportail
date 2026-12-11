@@ -29,8 +29,7 @@ export const ACTIONS_IMPRESSION = {
   arreter: { phases: ['en_cours', 'en_pause', 'prechauffage', 'nivellement'], bouton: 'Arrêter', nom: 'Arrêt',
     question: 'Arrêter l’impression ?', confirmer: 'Arrêter l’impression', avertissement: 'Cette impression ne pourra pas reprendre.' },
 };
-// Séchage, remplacement automatique et configuration de bobine sont réversibles : envoi immédiat,
-// le même bouton propose ensuite l’action inverse (#895). Seul le filament, qui chauffe et bouge, demande un bouton.
+// Les réglages de séchage et de relais sont réversibles : le bouton propose ensuite l’inverse (#895).
 export const ACTIONS_SECHAGE = {
   secher: { bouton: 'Démarrer le séchage', nom: 'Séchage ACE', resultat: 'séchage' },
   'arreter-sechage': { bouton: 'Arrêter le séchage', nom: 'Arrêt du séchage ACE', resultat: 'fin du séchage' },

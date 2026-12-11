@@ -28,10 +28,30 @@ function modeleFreebox(version) {
 
 function api(adresse, appeler) {
   const base = adresseNative(adresse);
-  return async (chemin, corps, session) => {
+  let version, reessai = 0;
+  function lireVersion() {
+    if (Date.now() < reessai) return Promise.resolve(null);
+    version ??= lireJsonNatif(new URL('/api_version', base), {}, { appeler }).catch(() => {
+      reessai = Date.now() + 60_000;
+      version = null;
+      return null;
+    });
+    return version;
+  }
+  async function preparer() {
+    const annonce = await lireVersion();
+    const majeure = typeof annonce?.api_version === 'string' && /^([1-9]\d{0,2})\.\d{1,3}$/.exec(annonce.api_version)?.[1];
+    // L’annonce peut changer le chemin, mais jamais l’origine configurée ni le transport.
+    const racine = typeof annonce?.api_base_url === 'string' && /^\/(?:[A-Za-z0-9_-]{1,32}\/){1,4}$/.test(annonce.api_base_url)
+      ? annonce.api_base_url : '/api/';
+    // Garder le chemin historique si la box ne fournit pas de version exploitable.
+    const prefixe = majeure ? `${racine}v${majeure}/` : '/api/v8/';
+    return (chemin, corps, session) => requete(prefixe, chemin, corps, session);
+  }
+  async function requete(prefixe, chemin, corps, session) {
     const headers = { Accept: 'application/json', ...(session ? { 'X-Fbx-App-Auth': session } : {}) };
     if (corps) headers['Content-Type'] = 'application/json';
-    const json = await lireJsonNatif(new URL('/api/v8/' + chemin, base), {
+    const json = await lireJsonNatif(new URL(prefixe + chemin, base), {
       method: corps ? 'POST' : 'GET', headers, ...(corps ? { body: JSON.stringify(corps) } : {}),
     }, { appeler, statutsAvecCorps: [401, 403] });
     if (json?.success === true && json.result == null && chemin === 'storage/disk/') return [];
@@ -47,25 +67,27 @@ function api(adresse, appeler) {
       });
     }
     return json.result;
-  };
+  }
+  return { lireVersion, preparer };
 }
 
 export function creerAutorisationFreebox(env, coffre, appeler, horloge = Date.now) {
   let attente, enCours;
   const avancer = async () => {
     if (!coffre || !env.FREEBOX_URL) throw Object.assign(new Error('Adresse Freebox absente'), { statut: 400 });
-    const requete = api(env.FREEBOX_URL, appeler ?? creerTransportPrive(env.FREEBOX_URL));
     if (attente && (attente.fin < horloge() || attente.adresse !== env.FREEBOX_URL)) attente = null;
     if (!attente) {
       const adresse = env.FREEBOX_URL;
+      const requete = await api(adresse, appeler ?? creerTransportPrive(adresse)).preparer();
+      if (adresse !== env.FREEBOX_URL) return { etat: 'refuse' };
       const r = await requete('login/authorize/', {
         app_id: identifiantApp(env), app_name: 'Iportail', app_version: '1.0', device_name: 'Portail',
       });
       if (!Number.isSafeInteger(r.track_id) || r.track_id < 0 || !jetonValide(r.app_token)) throw new Error('Autorisation invalide');
-      attente = { id: r.track_id, jeton: r.app_token, adresse, fin: horloge() + 120_000 };
+      attente = { id: r.track_id, jeton: r.app_token, adresse, requete, fin: horloge() + 120_000 };
       return { etat: 'attente' };
     }
-    const r = await requete('login/authorize/' + attente.id);
+    const r = await attente.requete('login/authorize/' + attente.id);
     if (r.status === 'pending') return { etat: 'attente' };
     const accord = attente;
     attente = null;
@@ -95,9 +117,9 @@ export function creerLecteurFreeboxNatif(env, appeler) {
   if (!env.FREEBOX_URL || !jetonValide(env.FREEBOX_APP_TOKEN)) return null;
   const base = adresseNative(env.FREEBOX_URL);
   const transport = appeler ?? creerTransportPrive(base);
-  const requete = api(base, transport);
+  const { lireVersion, preparer } = api(base, transport);
   const appToken = env.FREEBOX_APP_TOKEN;
-  let session, permissions, datePermissions, version;
+  let session, permissions, datePermissions;
   const refus = new Map(), lectures = new Map(), occupations = new Map();
   const droitDe = (chemin) => chemin.startsWith('home/') ? 'home'
     : (chemin === 'player' || chemin.startsWith('player/')) ? 'player' : chemin === 'call/log/' ? 'calls' : 'settings';
@@ -107,6 +129,7 @@ export function creerLecteurFreeboxNatif(env, appeler) {
       && (!masquer || !/\d(?:[ .()-]*\d){5}/.test(nom)) ? nom : null;
   };
   const ouvrir = () => (session ??= (async () => {
+    const requete = await preparer();
     const { challenge } = await requete('login/');
     if (!jetonValide(challenge)) throw new Error('Session Freebox indisponible');
     const password = createHmac('sha1', appToken).update(challenge).digest('hex');
@@ -114,11 +137,11 @@ export function creerLecteurFreeboxNatif(env, appeler) {
     if (!jetonValide(r.session_token)) throw new Error('Session Freebox indisponible');
     permissions = r.permissions;
     datePermissions = Date.now();
-    return r.session_token;
+    return { jeton: r.session_token, requete };
   })().catch((e) => { session = null; throw e; }));
   async function lireChemin(chemin, projeter = (resultat) => resultat) {
     const enCours = ouvrir();
-    const charger = async (jeton) => projeter(await requete(chemin, undefined, jeton), jeton);
+    const charger = async ({ jeton, requete }) => projeter(await requete(chemin, undefined, jeton), jeton);
     try { return await charger(await enCours); }
     catch (e) {
       if (!e.expire) throw e;
@@ -179,14 +202,6 @@ export function creerLecteurFreeboxNatif(env, appeler) {
     });
     if (stockage.size < 64) stockage.set(chemin, entree);
     return entree.promesse;
-  }
-
-  function lireVersion() {
-    version ??= lireJsonNatif(new URL('/api_version', base), {}, { appeler: transport }).catch(() => {
-      version = null;
-      return null;
-    });
-    return version;
   }
 
   async function lireCartesWifi() {
@@ -341,7 +356,7 @@ export function creerLecteurFreeboxNatif(env, appeler) {
       lireVersion(), lireOuOmettre('lan/config/'),
     ]);
     const modele = modeleFreebox(versionBox);
-    const [portsBox, stations, jeton] = await Promise.all([
+    const [portsBox, stations, connexionSession] = await Promise.all([
       Promise.all(relevesPortsFreebox(ports, modele.dernierPort).map(async (p) => {
         if (p.link !== 'up' && p.link !== true) return p;
         const stats = await lireOuOmettre('switch/port/' + p.id + '/stats');
@@ -351,7 +366,7 @@ export function creerLecteurFreeboxNatif(env, appeler) {
       radios.map(({ r, bande }) => listeFreebox(r, 40).map((s) => ({ ...s, bande }))),
       session?.catch(() => null),
     ]);
-    return { hotes, connexion, portsBox, bandesWifi: radios.map(({ bande }) => bandeFreebox(bande)).filter(Boolean), stations: stations.flat(), sensibles: [appToken, jeton, connexion?.ipv4, connexion?.ipv6],
+    return { hotes, connexion, portsBox, bandesWifi: radios.map(({ bande }) => bandeFreebox(bande)).filter(Boolean), stations: stations.flat(), sensibles: [appToken, connexionSession?.jeton, connexion?.ipv4, connexion?.ipv6],
       box: { nom: modele.nom, ip: lan?.ip ?? base.hostname.replace(/^\[|\]$/g, ''), url: base.origin } };
   }
 
@@ -403,7 +418,7 @@ export function creerLecteurFreeboxNatif(env, appeler) {
       const temperatures = [...(systeme?.sensors ?? []).filter((s) => /hdd|disk|disque/i.test(s.id + ' ' + s.name)).map((s) => s.value),
         ...disques.map((d) => nombre(d?.temperature))].filter((v) => Number.isFinite(v) && v <= 150);
       const actifs = Array.isArray(hotes) ? hotes.filter((h) => h?.active === true) : null;
-      const jeton = await session?.catch(() => null);
+      const jeton = (await session?.catch(() => null))?.jeton;
       const appareils = actifs?.slice(0, 160).flatMap((h) => {
         const nom = texteAppareil(h.primary_name, [jeton, appToken, h.id]);
         if (!nom || /(?:[\da-f]{2}[:-]){5}[\da-f]{2}/i.test(nom)) return [];

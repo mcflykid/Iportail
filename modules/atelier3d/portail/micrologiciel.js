@@ -12,11 +12,13 @@ export function creerMicrologiciel(lireCible, autorise) {
   const terminer = el('button', { type: 'button', autofocus: true, texte: 'Terminé' });
   const statut = el('p', { role: 'status' });
   const versions = el('p', { classe: 'atelier3d-lecture' });
+  const phases = el('ul', { 'aria-label': 'Progression du micrologiciel' });
+  const actualiser = el('button', { type: 'button', texte: 'Relire la progression' });
   const notes = el('div', { classe: 'atelier3d-micrologiciel-notes' });
   const dialogue = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-entretien',
     'aria-labelledby': titre.id }, el('header', {}, titre, terminer),
   el('p', { texte: 'Lecture seule : cette fenêtre n’installe rien et n’envoie aucun ordre à l’imprimante.' }),
-  statut, versions, notes);
+  statut, versions, phases, actualiser, notes);
   let generation = 0;
 
   const actif = () => dialogue.open && autorise() && lireCible() !== null;
@@ -25,6 +27,7 @@ export function creerMicrologiciel(lireCible, autorise) {
     generation++;
     statut.textContent = versions.textContent = '';
     notes.replaceChildren();
+    phases.replaceChildren();
   }
 
   function carte(note) {
@@ -50,9 +53,24 @@ export function creerMicrologiciel(lireCible, autorise) {
     if (donnees.wiki_indisponible) statut.textContent = (statut.textContent + ' Le wiki public n’a pas pu être lu.').trim();
   }
 
+  let lectureProgression = 0;
+  async function progression() {
+    const cible = lireCible(), id = ++lectureProgression, ouverture = generation;
+    if (!actif()) return;
+    const r = await api(CHEMIN + '/progression?' + new URLSearchParams({ imprimante: cible })).catch(() => null);
+    if (id !== lectureProgression || generation !== ouverture || !actif() || cible !== lireCible()) return;
+    const lignes = r?.ok && r.donnees.etat === 'disponible' ? r.donnees.appareils : [];
+    phases.replaceChildren(...(lignes.length ? lignes.map(a => el('li', { texte: [a.appareil,
+      'Installée ' + (a.actuelle ?? 'inconnue'), a.disponible && 'Disponible ' + a.disponible,
+      { demarrage: 'Démarrage', installation: 'Installation', telechargement: 'Téléchargement', terminee: 'Terminée' }[a.phase] ?? 'Phase inconnue',
+      Number.isInteger(a.pourcentage) && a.pourcentage + ' %'].filter(Boolean).join(' · ') }))
+      : [el('li', { texte: 'Suivi de la mise à jour indisponible.' })]));
+  }
+  actualiser.addEventListener('click', () => void progression());
   async function charger() {
     const id = ++generation;
     if (!actif()) return;
+    void progression();
     statut.textContent = 'Lecture des notes…';
     const r = await api(CHEMIN);
     if (id !== generation || !actif()) return;

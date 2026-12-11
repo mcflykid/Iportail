@@ -1,5 +1,6 @@
+import { creerContributionsModules } from '../contributions-modules.js';
 // Routes privées du catalogue des apps, des accès aux services, du coffre et de la disposition (#811).
-import { widgetsDesModules } from '../prive/modules.js';
+import { interfacesDesModules, widgetsDesModules } from '../prive/modules.js';
 import { reductionsAlertesSecurite } from '../prive/alertes-securite.js';
 import { texteReductions } from '../supervision/centre-notifications.js';
 import { fileURLToPath } from 'node:url';
@@ -152,11 +153,16 @@ export function creerRoutesAcces(app) {
         try { etats[id] = (await boutique.fiche(id)).acces ?? []; }
         catch { /* Un service retiré du catalogue ne bloque pas la bibliothèque. */ }
       }
+      const actifs = modulesAccessibles(sessionReelle);
       return repondreJson(res, 200, {
         ...avecAppsServices(sansAppStore(disposition, sessionReelle), etats, id => iconesPortail.get(id) ?? '/assets/icons/portail.png'),
-        modulesActifs: modulesAccessibles(sessionReelle),
-        // Toutes les apps installées : une app réactivée depuis Réglages retrouve ses widgets sans recharger la page.
-        widgetsModules: widgetsDesModules(manifestes, [...manifestes.keys()]),
+        modulesActifs: actifs,
+        contributionsModules: creerContributionsModules(manifestes, actifs, { role: sessionReelle ? 'prive' : 'public' }),
+        interfacesModules: interfacesDesModules(manifestes, actifs),
+        // La session administrateur peut réactiver une app installée depuis Réglages.
+        widgetsModules: widgetsDesModules(manifestes, sessionReelle ? [...manifestes.keys()] : actifs),
+        ...(sessionReelle && { extensionsModules: Object.fromEntries([...modules].filter(([, m]) => m.interfacePrivee)
+          .map(([id, m]) => [id, m.interfacePrivee])) }),
       }, { 'Cache-Control': 'no-store' });
     }
     if (chemin === '/admin/api/disposition' && req.method === 'PUT') {

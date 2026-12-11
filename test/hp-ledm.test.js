@@ -36,6 +36,30 @@ test('la HP en veille répond en LEDM sans requête IPP et partage les mesures d
   assert.equal(urls.length, 3);
 });
 
+for (const [categories, etat, motif] of [
+  [['ready'], 'Au repos'],
+  [['idle'], 'Au repos'],
+  [['genuineHP', 'inPowerSave'], 'En veille'],
+  [['ready', 'inPowerSave'], 'En veille'],
+  [['processing'], 'Impression'],
+  [['printing'], 'Impression'],
+  [['ready', 'closeDoorOrCover'], 'Arrêtée', 'Porte ou capot ouvert'],
+]) {
+  test(`HP LEDM interprète les catégories ${categories.join(', ')}`, async () => {
+    const statut = '<p:ProductStatusDyn xmlns:p="urn:hp">' + categories.map(categorie =>
+      `<p:Status><p:StatusCategory>${categorie}</p:StatusCategory></p:Status>`).join('') + '</p:ProductStatusDyn>';
+    const lire = creerImprimanteIPP({ IMPRIMANTE_URL: 'http://hp.test:631/', HP_DESKJET_URL: 'http://hp.test/' }, async (url, options) => {
+      assert.notEqual(options.method, 'POST');
+      return new Response(url.pathname.includes('Consumable') ? document() : statut, { headers: { 'content-type': 'text/xml' } });
+    });
+    const mesures = new Map(await lire());
+    assert.equal(mesures.get('État'), etat);
+    assert.equal(mesures.get('Motif'), motif);
+    assert.equal(mesures.get('Encre N.'), 50);
+    assert.equal(mesures.get('Connexion'), 'En ligne');
+  });
+}
+
 test('HP : si IPP ne répond pas, LEDM est essayé en HTTP sur le même hôte configuré', async () => {
   const urls = [];
   const lire = creerImprimanteIPP({ IMPRIMANTE_URL: 'http://hp.test:631/ipp/print' }, async (url, options) => {
@@ -58,8 +82,19 @@ test('HP : si IPP ne répond pas, LEDM est essayé en HTTP sur le même hôte co
   ]);
 });
 
+test('HP LEDM ignore les fausses catégories dans les commentaires et les sections CDATA', async () => {
+  const faux = '<p:StatusCategory>closeDoorOrCover</p:StatusCategory>';
+  const statut = '<p:ProductStatusDyn xmlns:p="urn:hp"><p:StatusCategory>ready</p:StatusCategory>' +
+    `<!-- ${faux} --><p:Message><![CDATA[${faux}]]></p:Message></p:ProductStatusDyn>`;
+  const lire = creerImprimanteIPP({ IMPRIMANTE_URL: 'http://hp.test:631/', HP_DESKJET_URL: 'http://hp.test/' }, async (url) =>
+    new Response(url.pathname.includes('Consumable') ? document() : statut, { headers: { 'content-type': 'text/xml' } }));
+  const mesures = new Map(await lire());
+  assert.equal(mesures.get('État'), 'Au repos');
+  assert.equal(mesures.get('Motif'), undefined);
+});
+
 test('le tableau de bord HP utilise uniquement la configuration et retire le port IPP', async () => {
-  const m = creerModule({ env: { IMPRIMANTE_URL: 'http://hp.test:631/ipp/print' } });
+  const m = creerModule({ adresseImprimante: () => 'http://hp.test:631/ipp/print' });
   const headers = {};
   const res = { setHeader(k,v) { headers[k] = v; }, writeHead(code, h) { this.status = code; Object.assign(headers, h); }, end() {} };
   assert.equal(m.accepte('/admin/api/prive/hp/dashboard'), true);

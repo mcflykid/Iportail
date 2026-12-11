@@ -95,7 +95,7 @@ test('PlayStation 2 × 2 : agrandie en 4 × 2 sur place, ailleurs dans la page, 
   const plein = base();
   plein.widgets.ps = { type: 'prive-appareil', label: 'PS5', config: { appareil: 'playstation' } };
   plein.widgets.mur = { type: 'prive-conteneur', label: 'Mur', config: { conteneur: 'mur' } };
-  plein.pages[1].elements = [widget('mur', 0, 0, 12, 4), widget('voisin', 0, 4, 10, 2), widget('ps', 10, 4, 2, 2)];
+  plein.pages[1].elements = [widget('mur', 0, 0, 12, 5), widget('voisin', 0, 5, 12, 2), widget('ps', 12, 5, 2, 2)];
   plein.profils = [profil('soir', ['privee', 'publique'])];
   const c = lire(plein);
   intacts(plein, c.disposition, ['ps']);
@@ -189,13 +189,12 @@ test('grille moyenne : la page « suite » suit sa page d’origine dans chaque 
   brut.pages.push({ id: 'p1', prive: true, elements: [widget('mur', 0, 0, 12, 6), widget('voisin', 0, 6, 4, 2)] });
   brut.pages[1].elements = [];
   brut.profils = [profil('maison', ['p1']), profil('travail', ['publique'])];
-  for (const lectureHistorique of [true, false]) {
-    const v = valider(structuredClone(brut), { lectureHistorique });
-    assert.equal(v.ok, true, JSON.stringify(v.erreurs));
-    assert.deepEqual(v.disposition.profils.find((p) => p.id === 'maison').pages, ['p1', 'p1-suite']);
-    assert.deepEqual(v.disposition.profils.find((p) => p.id === 'travail').pages, ['publique']);
-    assert.equal(trouver(v.disposition, 'voisin').page.id, 'p1-suite');
-  }
+  const v = valider(brut, { lectureHistorique: true });
+  assert.equal(v.ok, true, JSON.stringify(v.erreurs));
+  assert.deepEqual(v.disposition.profils.find((p) => p.id === 'maison').pages, ['p1', 'p1-suite']);
+  assert.deepEqual(v.disposition.profils.find((p) => p.id === 'travail').pages, ['publique']);
+  assert.equal(trouver(v.disposition, 'voisin').page.id, 'p1-suite');
+  assert.match(valider(brut).erreurs.join(' '), /voisin hors grille/);
 });
 
 test('Boutique retirée : une page qui ne contenait qu’elle disparaît des profils sans rendre la disposition invalide', () => {

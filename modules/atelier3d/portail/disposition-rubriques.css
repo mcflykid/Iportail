@@ -98,7 +98,7 @@
 #atelier3d-fichiers > .atelier3d-source-fichiers label { margin: 0; white-space: nowrap; }
 #atelier3d-fichiers > :is([role="status"], .atelier3d-panneau-cloud, :not(h2, .atelier3d-source-fichiers)) { flex-basis: 100%; }
 #atelier3d-fichiers > [role="status"]:empty { display: none; }
-.atelier3d-panneau-cloud:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
+.atelier3d-panneau-cloud:not([hidden]) { min-inline-size: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
 .atelier3d-panneau-cloud > * { margin: 0; }
 .atelier3d-panneau-cloud > p { font-size: .85rem; }
 .atelier3d-panneau-cloud > p:empty, .atelier3d-panneau-cloud > [role="status"]:empty { display: none; }
@@ -106,9 +106,22 @@
 #atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-envoi-cloud { margin: 0; }
 #atelier3d-fichiers .atelier3d-panneau-cloud > details[open] { flex-basis: 100%; }
 #atelier3d-fichiers .atelier3d-panneau-cloud > details > summary { min-block-size: var(--cible-tactile, 44px); padding-block: 0; align-content: center; }
-#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres:not([hidden]) { display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; }
-#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres > div { display: flex; align-items: center; gap: .4rem; }
-#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres select { inline-size: auto; max-inline-size: 16rem; }
+/* Le dossier reste dans la barre des fichiers. Recherche et tri partagent la rangée du titre. */
+#atelier3d-fichiers > .atelier3d-recherche-cloud:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  flex: 0 1 28rem;
+  gap: .5rem;
+  margin-inline-start: auto;
+  padding-block-end: 0;
+  max-inline-size: 100%;
+}
+#atelier3d-fichiers > .atelier3d-recherche-cloud[hidden] { display: none; }
+#atelier3d-fichiers .atelier3d-recherche-cloud input { min-inline-size: 0; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres:not([hidden]) { display: flex; flex-wrap: wrap; max-inline-size: 100%; align-items: center; gap: .5rem; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres > div { min-inline-size: 0; max-inline-size: 100%; display: flex; align-items: center; gap: .4rem; }
+#atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-filtres select { inline-size: auto; max-inline-size: min(16rem, 100%); }
 #atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-pagination { margin: 0; margin-inline-start: auto; flex-wrap: nowrap; }
 #atelier3d-fichiers .atelier3d-panneau-cloud > :is(ul, .atelier3d-noms-selection) { flex-basis: 100%; }
 #atelier3d-fichiers .atelier3d-liste-fichiers > li {
@@ -145,6 +158,8 @@
   white-space: nowrap;
 }
 @container atelier3d-fichiers (max-width: 640px) {
+  #atelier3d-fichiers > .atelier3d-recherche-cloud:not([hidden]) { flex-basis: 100%; grid-template-columns: minmax(0, 1fr) auto; }
+  #atelier3d-fichiers .atelier3d-recherche-cloud input { grid-column: 1 / -1; }
   #atelier3d-fichiers .atelier3d-liste-fichiers { grid-template-columns: minmax(0, 1fr); }
   #atelier3d-fichiers .atelier3d-panneau-cloud > .atelier3d-pagination { margin-inline-start: 0; }
 }

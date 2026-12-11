@@ -7,8 +7,11 @@ ARG AVEC_ATELIER3D=1
 ARG AVEC_PLAYSTATION=1
 COPY modules /selection/modules
 COPY outils/selectionner-modules-image.sh /selection/selectionner-modules-image.sh
+COPY outils/generer-routes-reservees.mjs /selection/outils/generer-routes-reservees.mjs
+COPY server/prive/index-routes-modules.js /selection/server/prive/index-routes-modules.js
 WORKDIR /selection/modules
-RUN sh /selection/selectionner-modules-image.sh "$AVEC_APPLETV" "$AVEC_ATELIER3D" "$AVEC_PLAYSTATION"
+RUN node /selection/outils/generer-routes-reservees.mjs /selection/modules > /selection/routes-reservees.js \
+    && sh /selection/selectionner-modules-image.sh "$AVEC_APPLETV" "$AVEC_ATELIER3D" "$AVEC_PLAYSTATION"
 
 # La cible sans relais doit précéder les étapes Go, y compris pour le constructeur Docker classique.
 FROM ${NODE_BASE_IMAGE} AS sans-go2rtc
@@ -45,6 +48,7 @@ RUN mkdir -p /usr/share/iportail/inventaires \
       fi; \
     done
 COPY server ./server
+COPY --from=selection-modules /selection/routes-reservees.js ./server/prive/routes-reservees.js
 COPY web ./web
 COPY assets ./assets
 COPY data/disposition.defaut.json ./data/disposition.defaut.json

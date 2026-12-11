@@ -71,7 +71,8 @@
   backdrop-filter: var(--verre-commande, none);
   box-shadow: var(--ombre-carte);
 }
-.atelier3d-media-bascule:has(> [hidden]) { display: none; }
+.atelier3d-media-bascule:has(> [aria-pressed][hidden]) > [aria-pressed] { display: none; }
+.atelier3d-media-bascule:has(> [aria-pressed][hidden]):has(> button:disabled:last-child) { display: none; }
 /* En direct, rien ne recouvre la vidéo : « Fermer », dans la barre du lecteur, ramène à l’aperçu. */
 .atelier3d-media:has(.atelier3d-camera-integree:not([hidden])) .atelier3d-media-bascule { display: none; }
 #atelier3d-suivi .atelier3d-media-bascule button {

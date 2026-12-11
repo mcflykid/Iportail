@@ -2,7 +2,9 @@
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { adresseNative, lireJsonNatif } from './natif-http.js';
+import { adresseSondeAppareil } from './appareils.js';
 import { texteAppareil } from './appareils-riches.js';
+import { creerTransportPrive } from './destinations.js';
 import { lirePortsAgregation, relevesPortsFreebox } from './freebox-complements.js';
 
 const MAC_LIBELLE = /(?:[a-f0-9]{2}[:-]){5}[a-f0-9]{2}|\b[a-f0-9]{12}\b|\b(?:[a-f0-9]{4}\.){2}[a-f0-9]{4}\b/i;
@@ -46,9 +48,24 @@ function adresseFixe(v) {
   } catch { return {}; }
 }
 
-export function profilsReseau(env, cameras, adressesLampes) {
+function profilNetgear(env, appareilSuivi, releve, sensibles) {
+  const adresse = env.NETGEAR_URL;
+  const sonde = typeof adresse === 'string' && adresseSondeAppareil(adresse.includes('://') ? adresse : 'http://' + adresse);
+  const lienSonde = adresseFixe(sonde?.href);
+  const lienSuivi = adresseFixe(appareilSuivi?.href);
+  const cible = sonde ? lienSonde : lienSuivi.url ? lienSuivi : {};
+  const ip = cible.ip ?? releve?.ip ?? null;
+  const macSuivie = mac(env.NETGEAR_MAC) ?? releve?.mac ?? null;
+  const nom = [env.NETGEAR_NOM, appareilSuivi?.label, releve?.nom].map(v => nomReseau(v, sensibles))
+    .find(v => v && v.toLowerCase() !== 'commutateur');
+  const modele = nomReseau(env.NETGEAR_MODELE, sensibles) ?? nomReseau(releve?.modele, sensibles);
+  if (!sonde && !appareilSuivi && !releve?.ports?.length && !ip && !macSuivie && !nom && !modele) return null;
+  return { id: 'netgear', type: 'switch', nom, modele, hote: cible.hote, ip, mac: macSuivie, url: cible.url ?? null,
+    ipApplication: sonde && lienSuivi.url ? lienSuivi.ip : null, urlApplication: sonde ? lienSuivi.url ?? null : null };
+}
+
+export function profilsReseau(env, cameras, adressesLampes, { appareilSuivi, releveSwitch, sensibles } = {}) {
   const profils = [
-    ['netgear', texteAppareil(env.NETGEAR_NOM) ?? 'Commutateur', 'switch', env.NETGEAR_URL, true],
     ['synology', 'Synology', 'nas', env.SYNOLOGY_URL, true],
     ['hue', 'Pont Philips Hue', 'domotique', env.HUE_URL, false],
     ['appletv', 'Apple TV', 'appletv', env.APPLETV_ADRESSE || env.APPLETV_HOTE, false],
@@ -57,10 +74,12 @@ export function profilsReseau(env, cameras, adressesLampes) {
     ...cameras.map((n) => ['camera-' + n, 'Caméra ' + n, 'camera', env['CAMERA_' + n.toUpperCase() + '_URL'] || env['CAMERA_' + n.toUpperCase() + '_RTSP'], false]),
     ...Object.values(adressesLampes ?? {}).slice(0, 32).map((ip) => ['lampe-' + ip, 'Lampe AiDot', 'lampe', ip, false]),
   ];
-  return profils.flatMap(([id, nom, type, adresse, web]) => {
+  const autres = profils.flatMap(([id, nom, type, adresse, web]) => {
     const { hote, ip, url } = adresseFixe(adresse);
     return ip || url ? [{ id, nom, type, hote, ip, url: web ? url : null }] : [];
   });
+  const commutateur = profilNetgear(env, appareilSuivi, releveSwitch, sensibles);
+  return commutateur ? [commutateur, ...autres] : autres;
 }
 
 function typeAppareil(nom, constructeur) {
@@ -208,15 +227,29 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
     .filter((e) => IDENTITE_NETGEAR.test(e.nom ?? '')));
   const macsSignalees = new Set(signales.map((e) => e.mac).filter(Boolean));
   const normaliserHote = (v) => typeof v === 'string' ? v.toLowerCase().replace(/\.local$/, '') : null;
-  const hoteConfigure = normaliserHote(profilSwitch?.hote);
-  const trouveSwitch = profilSwitch
-    ? lan.find((h) => h && (profilSwitch.ip ? adressesHote(h).includes(profilSwitch.ip)
-      : hoteConfigure && [h.primary_name, h.name].some((v) => normaliserHote(v) === hoteConfigure)))
-    : (macsSignalees.size === 1 ? lan.find((h) => h && identifiants(h).some((m) => macsSignalees.has(m))) : null)
-      ?? (hotesSwitch.length === 1 ? hotesSwitch[0] : null);
+  const correspondNomHote = (h, nom) => nom && [h.primary_name, h.name].some(v => normaliserHote(v) === nom);
+  const hoteDeclare = profilSwitch?.hote;
+  const hoteConfigure = normaliserHote(hoteDeclare);
+  const macConfiguree = mac(profilSwitch?.mac);
+  const ipApplication = profilSwitch?.ipApplication;
+  const compatibleMac = h => h && (!macConfiguree || !identifiants(h).length);
+  // Une MAC connue prime sur une IP réattribuée.
+  const trouveConfigure = profilSwitch
+    ? (macConfiguree ? lan.find(h => h && identifiants(h).includes(macConfiguree)) : null)
+      ?? lan.find(h => compatibleMac(h)
+        && (profilSwitch.ip && adressesHote(h).includes(profilSwitch.ip)
+          || correspondNomHote(h, hoteConfigure)))
+      ?? (ipApplication ? lan.find(h => compatibleMac(h) && adressesHote(h).includes(ipApplication)) : null)
+    : null;
+  const detectionAuto = !trouveConfigure && !macConfiguree && !profilSwitch?.ip && !ipApplication
+    && (!hoteDeclare || /^[a-z0-9-]+$/i.test(hoteDeclare));
+  const trouveSwitch = detectionAuto
+    ? (macsSignalees.size === 1 ? lan.find((h) => h && identifiants(h).some((m) => macsSignalees.has(m))) : null)
+      ?? (hotesSwitch.length === 1 ? hotesSwitch[0] : null)
+    : trouveConfigure;
   const macsSwitch = trouveSwitch ? identifiants(trouveSwitch) : [];
-  const signalements = profilSwitch || trouveSwitch
-    ? signales.filter((e) => macsSwitch.includes(e.mac) || (!profilSwitch && !e.mac)) : signales;
+  const signalements = !detectionAuto || trouveSwitch
+    ? signales.filter((e) => macsSwitch.includes(e.mac) || (detectionAuto && !e.mac)) : signales;
   const amontDetecte = portUnique(numerosParMac(macsSwitch, macBox))
     ?? portReleve(port(trouveSwitch?.switch_port?.id ?? trouveSwitch?.switch_port))
     ?? portUnique([...new Set(signalements.map((e) => e.port))]);
@@ -230,7 +263,8 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
     : nomSurPort ?? (hotesSwitch.includes(trouveSwitch) ? nomHoteSwitch ?? constructeurSwitch : null);
   const nomSwitch = (nomSwitchDeclare !== 'Commutateur' ? nomSwitchDeclare : null) ?? nomSwitchObserve
       ?? (profilSwitch || trouveSwitch || donneesSwitch.length ? 'Netgear' : 'Commutateur');
-  const modeleSwitch = /\bgs308e\b/i.exec([nomSwitch, nomPrincipalSwitch, autreNomSwitch, nomSurPort, constructeurSwitch].join(' '))?.[0].toUpperCase();
+  const modeleSwitch = nomReseau(profilSwitch?.modele, sensibles)
+    ?? /\bgs308e\b/i.exec([nomSwitch, nomPrincipalSwitch, autreNomSwitch, nomSurPort, constructeurSwitch].join(' '))?.[0].toUpperCase();
   const modele = modeleSwitch ? { modele: modeleSwitch } : {};
   const amontSaisi = String(portAmontNetgear ?? '').trim();
   const amontDeclare = port(amontSaisi) > 0 && (!ports.length || portsReseau.has(Number(amontSaisi)))
@@ -246,7 +280,7 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
   const branchesSwitch = new Map();
   function switchLocal(porte) {
     if (!commutateur) {
-      commutateur = noeud('netgear', nomSwitch, 'switch', { ip: profilSwitch?.ip ?? null, url: profilSwitch?.url ?? null,
+      commutateur = noeud('netgear', nomSwitch, 'switch', { ip: profilSwitch?.ip ?? null, url: trouveSwitch ? null : profilSwitch?.url ?? null,
         etat: trouveSwitch?.active === true ? 'en-ligne' : 'indisponible', portsDisponibles: donneesSwitch.length > 0,
         ...modele });
       for (const releve of donneesSwitch) {
@@ -286,7 +320,7 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
     if (!h || typeof h !== 'object' || secondaires.has(h)) continue;
     const macs = identifiants(h);
     const adresses = adressesHote(h);
-    const ip = adresses.find((a) => isIP(a) === 4) ?? adresses[0] ?? null;
+    const ip = adresses.find((a) => isIP(a) === 4) ?? adresses[0] ?? (h === trouveSwitch ? profilSwitch?.ip : null) ?? null;
     if (ip && ip === boxIp) {
       if (routeur.appareil) appareils[0].mac = macs[0] ?? null;
       continue;
@@ -327,6 +361,11 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
     const actif = h.active === true || Boolean(station);
     const etat = actif ? 'en-ligne' : h.unavailable === true ? 'indisponible'
       : h.active === false && (h.last_activity || h.last_time_reachable || h.persistent !== false) ? 'hors-ligne' : 'decouvert';
+    const url = h === trouveSwitch ? [profilSwitch?.url, profilSwitch?.urlApplication].find(lien => {
+      if (!lien) return false;
+      const cible = adresseFixe(lien);
+      return cible.url && (cible.ip ? adresses.includes(cible.ip) : correspondNomHote(h, normaliserHote(cible.hote)));
+    }) : profil?.url;
     const appareil = { id: idAppareil(identite), type, nom, constructeur, ip, ...(h === trouveSwitch ? modele : {}),
       mac: macs[0] ?? null, etat, lien: categorie, bande, portBox: wifi ? null : local, portSwitch: wifi ? null : aval,
       ...(agregation ? { portsBox: agregation.numeros, portBox: null, portSwitch: null } : {}),
@@ -337,10 +376,10 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
       derniereActivite: date(h.last_activity),
       interfaceNas: estBond(nas) ? 'Bond ' + (Number(nas.identifiant.split(/bond/i)[1]) + 1)
         : nomReseau(nas?.identifiant, sensibles),
-      url: profil?.url ?? null };
+      url: url ?? null };
     if (h === trouveSwitch) {
       const branche = switchLocal(amont);
-      Object.assign(branche, { ip, etat, vitesse: appareil.vitesse ?? (amont !== null ? portBox(amont).vitesse : null) });
+      Object.assign(branche, { ip, url: appareil.url, etat, vitesse: appareil.vitesse ?? (amont !== null ? portBox(amont).vitesse : null) });
       // Le switch possède une fiche, tout en gardant ses ports comme branche.
       branche.appareil = appareil.id;
     }
@@ -385,13 +424,14 @@ export function construireReseau({ hotes, box = {}, connexion, portsBox, portsSw
 }
 
 // Un export déjà disponible sur le LAN peut donner la télémétrie des ports. Pas d’authentification ni de commande.
-export async function lirePortsNetgear(adresse, appeler) {
+export async function lireCommutateurNetgear(adresse, appeler) {
   if (!adresse) return null;
   try {
     const url = adresseNative(adresse);
     if (!ipLocale(url.hostname.replace(/^\[|\]$/g, ''))) return null;
-    const r = await lireJsonNatif(url, { method: 'GET' }, { appeler, limite: 65_536 });
-    return liste(r?.ports, LIMITE_PORTS_SWITCH);
+    const r = await lireJsonNatif(url, { method: 'GET' }, { appeler: appeler ?? creerTransportPrive(url, { localeSeulement: true }), limite: 65_536 });
+    return { nom: nomReseau(r?.nom ?? r?.name), modele: nomReseau(r?.modele ?? r?.model), mac: mac(r?.mac), ip: ipLocale(r?.ip),
+      ports: liste(r?.ports, LIMITE_PORTS_SWITCH) };
   } catch { return null; }
 }
 

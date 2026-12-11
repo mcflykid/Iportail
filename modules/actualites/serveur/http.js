@@ -3,6 +3,7 @@ import { erreur } from './stockage.js';
 
 const limiteurApercu = creerLimiteur({ max: 20, fenetreMs: 60_000 });
 const LIMITE_OPML = 512 * 1024;
+const CACHE_PRIVE = { 'Cache-Control': 'private, no-store' };
 let lecturesOpml = 0;
 
 async function lireOpml(req) {
@@ -49,9 +50,23 @@ export function servirImageActualites(req, res, image) {
   return res.end(req.method === 'HEAD' ? undefined : image.octets);
 }
 
+function repondreErreurActualites(res, e) {
+  if ([400, 408, 409, 422].includes(e?.statut) && e.message !== 'Actualités indisponibles.')
+    return repondreJson(res, e.statut, { erreur: e.message }, CACHE_PRIVE);
+  return repondreErreur(res, [400, 404, 413, 429].includes(e?.statut) ? e.statut : 503);
+}
+
+export async function servirSelectionActualites(moteur, req, res) {
+  try {
+    const corps = await lireJson(req, 8192);
+    if (!corps || typeof corps !== 'object' || Array.isArray(corps)) return repondreErreur(res, 400);
+    moteur.marquerSelection(corps);
+    return repondreJson(res, 200, { nonLus: moteur.compter() }, CACHE_PRIVE);
+  } catch (e) { return repondreErreurActualites(res, e); }
+}
+
 export async function servirActualites(moteur, req, res, chemin, parametres, session) {
-  const cache = { 'Cache-Control': 'private, no-store' };
-  const repondre = (d) => repondreJson(res, 200, d, cache);
+  const repondre = (d) => repondreJson(res, 200, d, CACHE_PRIVE);
   const id = /^article\/([a-f0-9]{32})$/.exec(chemin)?.[1];
   const source = /^sources\/([1-9]\d{0,8})$/.exec(chemin)?.[1];
   const retirer = /^sources\/([1-9]\d{0,8})\/supprimer$/.exec(chemin)?.[1];
@@ -76,7 +91,7 @@ export async function servirActualites(moteur, req, res, chemin, parametres, ses
       if (chemin === 'reglages') return repondre(moteur.reglages());
       if (chemin === 'abonnements.opml') {
         const document = moteur.exporter();
-        res.writeHead(200, { ...cache, 'Content-Type': 'text/x-opml; charset=utf-8',
+        res.writeHead(200, { ...CACHE_PRIVE, 'Content-Type': 'text/x-opml; charset=utf-8',
           'Content-Disposition': 'attachment; filename="abonnements.opml"' });
         return res.end(document);
       }
@@ -122,8 +137,6 @@ export async function servirActualites(moteur, req, res, chemin, parametres, ses
     return repondreErreur(res, 404);
   } catch (e) {
     if (chemin === 'import-opml/apercu' && [408, 413, 429].includes(e?.statut)) res.setHeader('Connection', 'close');
-    if ([400, 408, 409, 422].includes(e?.statut) && e.message !== 'Actualités indisponibles.')
-      return repondreJson(res, e.statut, { erreur: e.message }, cache);
-    return repondreErreur(res, [400, 404, 413, 429].includes(e?.statut) ? e.statut : 503);
+    return repondreErreurActualites(res, e);
   }
 }

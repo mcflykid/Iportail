@@ -6,6 +6,8 @@
 // - « installer » enregistre un paquet distribué et vérifié, puis le charge ; « désactiver » masque sans rien effacer ;
 // - MODULES_DESACTIVES reste prioritaire : le catalogue ne peut pas réactiver ce que le serveur a coupé ;
 // - aucun succès n’est annoncé avant la relecture de l’état effectif.
+import { retirerLecturesModule } from '../lectures-modules.js';
+import { demarrerModule, ecarterModule } from './demarrage-module.js';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -13,17 +15,11 @@ import { join } from 'node:path';
 import { identifiantModuleValide, lireManifestesModules } from './modules.js';
 import { CLE_CATALOGUE, ecrireCatalogueCoffre, INITIALISATION_APPS, lireCatalogueEncode, MIGRATION_HP } from './catalogue-coffre.js';
 
+import { versionAuMoins } from './version-modules.js';
+export { versionAuMoins };
+
 const LIMITE_FICHIERS = 2000;
 const LIMITE_OCTETS = 20 * 1024 * 1024;
-
-// Compare deux versions « 1.2.3 » ; une version illisible est traitée comme incompatible.
-export function versionAuMoins(version, minimum) {
-  const lire = (v) => /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v ?? ''))?.slice(1).map(Number);
-  const a = lire(version), b = lire(minimum);
-  if (!a || !b) return false;
-  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
-  return true;
-}
 
 // Empreinte d’un dossier de paquet : chemins triés et contenu. Liens symboliques et fichiers spéciaux sont refusés.
 function inspecterDossier(dossier, calculerEmpreinte = true) {
@@ -209,18 +205,29 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     try { return creerInstance(id, meta); } catch { return null; }
   }
 
-  async function publierModule(id, instance) {
-    manifestes.set(id, manifestes.get(id) ?? manifestesDistribues.get(id));
-    modules.set(id, instance);
-    inactifs.delete(id);
-    try { await instance.demarrer?.(); }
-    catch { journal('[catalogue] Démarrage indisponible pour ' + id + '.'); }
+  async function publierModule(id, instance, prochainEtat) {
+    if (instance) {
+      modules.set(id, instance);
+      inactifs.delete(id);
+      if (!await demarrerModule(modules, id, instance, journal)) return erreurCatalogue('echec-chargement');
+    }
+    try { if (prochainEtat) ecrire(prochainEtat); }
+    catch {
+      if (instance) await ecarterModule(modules, id, instance);
+      return erreurCatalogue('ecriture');
+    }
+    if (instance) manifestes.set(id, manifestes.get(id) ?? manifestesDistribues.get(id));
+    return null;
   }
 
   // Motif d’indisponibilité lisible : une app absente ou incompatible n’affiche aucune action.
   function motif(id, verification) {
     if (desactivesServeur.has(id)) return { code: 'serveur', texte: 'Désactivée par la configuration du serveur (MODULES_DESACTIVES).' };
-    if (estIntegre(id)) return null;
+    if (estIntegre(id)) {
+      const minimum = integres.get(id).fiche.iportailMin;
+      return minimum && !versionAuMoins(versionPortail, minimum)
+        ? { code: 'incompatible', texte: `Demande Iportail ${minimum} ou plus récent.` } : null;
+    }
     if (verification.ok) return null;
     return { code: verification.code, texte: ({
       'paquet-absent': 'Le paquet n’est pas présent dans cette image Iportail.',
@@ -272,7 +279,7 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       try { if (fichierReglages(id)) actions.push('supprimer-donnees'); } catch { /* volume inaccessible */ }
     }
     return {
-      id, sousTitre: f.sousTitre ?? '', aLaUne: f.aLaUne === true, nouveautes: f.nouveautes ?? [],
+      id, ...(f.iconeNative && { iconeNative: true }), sousTitre: f.sousTitre ?? '', aLaUne: f.aLaUne === true, nouveautes: f.nouveautes ?? [],
       donnees: f.donnees ?? [], emplacementDonnees: f.emplacementDonnees ?? '', accesReseau: f.accesReseau ?? [],
       iportailMin: f.iportailMin ?? null, taille: integre ? taillesIntegrees.get(id) : verification?.octets ?? null,
       installee: estInstalle(id), versionImage: versionPortail, nom: f.nom ?? id, description: f.description ?? '', categorie: f.categorie ?? 'Autres', version: f.version ?? null,
@@ -317,9 +324,9 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
         journal('[catalogue] Chargement impossible pour ' + id + '.');
         return erreurCatalogue('echec-chargement');
       }
-      try { ecrire({ ...etat, installes: [...etat.installes, id], desactives: etat.desactives.filter((x) => x !== id) }); }
-      catch { return erreurCatalogue('ecriture'); }
-      await publierModule(id, instance);
+      const echec = await publierModule(id, instance, { ...etat, installes: [...etat.installes, id],
+        desactives: etat.desactives.filter(x => x !== id) });
+      if (echec) return echec;
       journal('[catalogue] ' + id + ' installé.');
       return confirmer(id);
     });
@@ -329,6 +336,8 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
     return executer(id, 'activation', async () => {
       if (!estInstalle(id)) return erreurCatalogue('non-installee');
       if (desactivesServeur.has(id)) return erreurCatalogue('serveur');
+      const minimum = integres.get(id)?.fiche.iportailMin;
+      if (minimum && !versionAuMoins(versionPortail, minimum)) return erreurCatalogue('incompatible', { minimum });
       if (voulu(id) && effectif(id)) return confirmer(id, { inchange: true });
       if (!estIntegre(id)) {
         const verification = await verifierPaquet(id);
@@ -340,15 +349,12 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       const instance = effectif(id) || redemarrageRequis ? null : preparerModule(id);
       if (!effectif(id) && !redemarrageRequis && !instance) return erreurCatalogue('echec-chargement');
       const dejaVoulu = !etat.desactives.includes(id);
-      if (!dejaVoulu) {
-        try { ecrire({ ...etat, desactives: etat.desactives.filter((x) => x !== id) }); }
-        catch { return erreurCatalogue('ecriture'); }
-      }
+      const echec = await publierModule(id, instance, dejaVoulu ? null : { ...etat, desactives: etat.desactives.filter(x => x !== id) });
+      if (echec) return echec;
       if (redemarrageRequis) {
         if (!dejaVoulu) journal('[catalogue] ' + id + ' réactivé : redémarrage requis.');
         return confirmer(id, { redemarrageRequis: true, ...(dejaVoulu ? { inchange: true } : {}) });
       }
-      if (instance) await publierModule(id, instance);
       journal('[catalogue] ' + id + ' activé.');
       return confirmer(id);
     });
@@ -366,7 +372,8 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       if (instance) {
         inactifs.set(id, instance);
         modules.delete(id);
-        try { await instance.suspendre?.(); }
+        retirerLecturesModule(instance);
+        try { await (instance.suspendre ?? instance.arreter)?.call(instance); }
         catch { journal('[catalogue] Arrêt indisponible pour ' + id + '.'); }
       }
       journal('[catalogue] ' + id + ' désactivé.');
@@ -384,7 +391,13 @@ export function creerCatalogueApps({ dossierDonnees, racineModules, racineDistri
       try {
         ecrire({ ...etat, installes: etat.installes.filter((x) => x !== id), desactives: etat.desactives.filter((x) => x !== id) });
       } catch { return erreurCatalogue('ecriture'); }
+      const instance = modules.get(id) ?? inactifs.get(id);
       modules.delete(id);
+      if (instance) {
+        retirerLecturesModule(instance);
+        try { await (instance.arreter ?? instance.suspendre)?.call(instance); }
+        catch { journal('[catalogue] Arrêt indisponible pour ' + id + '.'); }
+      }
       manifestes.delete(id);
       inactifs.delete(id);
       journal('[catalogue] ' + id + ' désinstallé.');

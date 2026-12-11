@@ -92,21 +92,24 @@ test('les widgets de consultation peuvent apparaître en public et les commandes
   const base = defaut();
   assert.equal(valider(base).ok, true);
   const essai = (f) => { const d = structuredClone(base); f(d); return valider(d); };
-  assert.equal(essai((d) => { d.pages[0].elements.push({ type: 'widget', id: 'conteneurs', col: 0, lig: 8, w: 4, h: 2 }); }).ok, true, 'un état de consultation peut être public');
-  assert.equal(essai((d) => { d.pages[1].elements.push({ type: 'widget', id: 'ctr-plex', col: 0, lig: 8, w: 2, h: 2 }); }).ok, true, 'un widget de service peut être public');
+  assert.equal(essai((d) => { d.pages[0].elements.push({ type: 'widget', id: 'conteneurs', col: 10, lig: 4, w: 4, h: 2 }); }).ok, true, 'un état de consultation peut être public');
+  assert.equal(essai((d) => { d.pages[1].elements.push({ type: 'widget', id: 'ctr-plex', col: 10, lig: 4, w: 2, h: 2 }); }).ok, true, 'un widget de service peut être public');
   const camera = structuredClone(base);
-  camera.widgets.cameraEssai = { type: 'prive-camera', label: 'Caméra', config: {} };
-  camera.pages[0].elements.push({ type: 'widget', id: 'cameraEssai', col: 0, lig: 8, w: 4, h: 2 });
+  camera.widgets['camera-essai'] = { type: 'prive-camera', label: 'Caméra', config: {} };
+  camera.pages[0].elements.push({ type: 'widget', id: 'camera-essai', col: 10, lig: 4, w: 4, h: 2 });
   assert.equal(valider(camera).ok, false, 'la caméra reste réservée au privé');
   assert.equal(essai((d) => { d.pages.forEach((p) => { p.prive = true; }); }).ok, false, 'il faut au moins une page publique');
   assert.equal(essai((d) => { d.pages.push({ elements: [] }); }).ok, true, 'une page publique peut suivre une page privée');
   assert.equal(essai((d) => { d.pages[1].prive = true; d.pages[1].elements = []; }).ok, true, 'on peut rendre une page privée (il en reste une publique)');
   const pageSensible = structuredClone(base);
-  pageSensible.widgets.cameraEssai = { type: 'prive-camera', label: 'Caméra', config: {} };
-  pageSensible.pages[2].elements.push({ type: 'widget', id: 'cameraEssai', col: 0, lig: 8, w: 4, h: 2 });
+  pageSensible.widgets['camera-essai'] = camera.widgets['camera-essai'];
+  pageSensible.pages[2].elements.push({ type: 'widget', id: 'camera-essai', col: 10, lig: 4, w: 4, h: 2 });
+  assert.equal(valider(pageSensible).ok, true, 'la caméra est admise sur une page privée');
   pageSensible.pages[2].prive = false;
-  assert.equal(valider(pageSensible).ok, false, 'rendre publique une page contenant la caméra est refusé');
-  assert.equal(essai((d) => { d.pages[0].elements.push({ type: 'systeme', id: 'inconnu', col: 5, lig: 7, w: 1, h: 1 }); }).ok, false, 'icône système inconnue');
+  const publication = valider(pageSensible);
+  assert.equal(publication.ok, false, 'rendre publique une page contenant la caméra est refusé');
+  assert.match(publication.erreurs.join('\n'), /le widget « camera-essai » n'est autorisé que sur une page privée/);
+  assert.equal(essai((d) => { d.pages[0].elements.push({ type: 'systeme', id: 'inconnu', col: 5, lig: 6, w: 1, h: 1 }); }).ok, false, 'icône système inconnue');
   assert.equal(essai((d) => { d.widgets['ctr-plex'].config.service = 'nimporte-quoi'; }).ok, false, 'service privé inconnu');
   assert.equal(essai((d) => { d.widgets['ctr-plex'].config.conteneur = '../etc/passwd'; }).ok, false, 'nom de conteneur invalide');
   assert.equal(essai((d) => { d.widgets['ctr-plex'].config.conteneur = 'x'.repeat(80); }).ok, false, 'nom de conteneur trop long');
@@ -116,8 +119,8 @@ test('les widgets de consultation peuvent apparaître en public et les commandes
     assert.equal(modeReseau.disposition.widgets['ctr-plex'].config.reseau, mode);
   }
   assert.equal(essai((d) => { d.widgets['ctr-plex'].config.reseau = 'inconnu'; }).ok, false);
-  assert.equal(essai((d) => { d.pages[2].elements.push({ type: 'widget', id: 'horloge', col: 0, lig: 12, w: 2, h: 2 }); }).ok, true, 'un widget public peut figurer sur une page privée');
-  const ancien = essai((d) => { d.widgets.ancien = { type: 'prive-service', label: 'Ancien', config: { service: 'sonarr' } }; d.pages[2].elements.push({ type: 'widget', id: 'ancien', col: 0, lig: 12, w: 2, h: 2 }); });
+  assert.equal(essai((d) => { d.pages[2].elements.push({ type: 'widget', id: 'horloge', col: 10, lig: 4, w: 2, h: 2 }); }).ok, true, 'un widget public peut figurer sur une page privée');
+  const ancien = essai((d) => { d.widgets.ancien = { type: 'prive-service', label: 'Ancien', config: { service: 'sonarr' } }; d.pages[2].elements.push({ type: 'widget', id: 'ancien', col: 10, lig: 4, w: 2, h: 2 }); });
   assert.equal(ancien.ok, true, 'l’ancien widget « service » est converti');
   assert.deepEqual(ancien.disposition.widgets.ancien, { type: 'prive-conteneur', label: 'Ancien', config: { conteneur: 'sonarr', service: 'sonarr' } });
 });
@@ -125,7 +128,7 @@ test('les widgets de consultation peuvent apparaître en public et les commandes
 test('projection publique : rien de ce qui n’apparaît que sur les pages privées', () => {
   const d = defaut();
   d.apps['secret-interne'] = { label: 'Interne', href: 'https://interne.example/', icone: '/assets/icons/plex.png' };
-  d.pages[2].elements.push({ type: 'app', id: 'secret-interne', col: 9, lig: 12, w: 1, h: 1 });
+  d.pages[2].elements.push({ type: 'app', id: 'secret-interne', col: 9, lig: 5, w: 1, h: 1 });
   const v = valider(d); assert.equal(v.ok, true, JSON.stringify(v.erreurs));
   const pub = projectionPublique(v.disposition);
   assert.ok(!('secret-interne' in pub.apps), 'application visible seulement sur une page privée : non publiée');

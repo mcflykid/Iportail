@@ -4,9 +4,18 @@ import os
 import sys
 
 try:
-    from psnawp_api.core.psnawp_exceptions import PSNAWPForbiddenError
+    from psnawp_api.core.psnawp_exceptions import PSNAWPAuthenticationError, PSNAWPForbiddenError, PSNAWPUnauthorizedError
 except ImportError:
-    PSNAWPForbiddenError = ()
+    PSNAWPAuthenticationError = PSNAWPForbiddenError = PSNAWPUnauthorizedError = ()
+
+
+def acces_revoque(erreur):
+    if isinstance(erreur, PSNAWPUnauthorizedError):
+        return True
+    # PSNAWP 3.1.0 utilise aussi cette classe pour les erreurs d’authentification sans cause précise.
+    return isinstance(erreur, PSNAWPAuthenticationError) and str(erreur) == (
+        "Your npsso code has expired or is incorrect. Please generate a new code!"
+    )
 
 
 def lire(psnawp_factory=None):
@@ -30,6 +39,8 @@ def lire_client(psnawp, utilisateur, client):
     try:
         presence = utilisateur.get_presence()
     except Exception as erreur:
+        if acces_revoque(erreur):
+            raise
         presence = {}
         acces_presence = "refused" if isinstance(erreur, PSNAWPForbiddenError) else "inaccessible"
     presence_simple = presence.get("basicPresence", {}) if isinstance(presence, dict) else {}
@@ -81,17 +92,22 @@ def main():
         npsso = os.environ.get("PSN_NPSSO", "")
         if len(npsso) != 64 or not all(caractere.isalnum() or caractere in "_-" for caractere in npsso):
             raise ValueError("configuration indisponible")
-        psnawp = PSNAWP(npsso)
-        utilisateur = psnawp.user(online_id="me")
-        client = psnawp.me()
+        contexte = None
         for commande in sys.stdin:
             if commande.strip() != "lire":
                 continue
             try:
-                donnees = lire_client(psnawp, utilisateur, client)
+                if contexte is None:
+                    psnawp = PSNAWP(npsso)
+                    contexte = psnawp, psnawp.user(online_id="me"), psnawp.me()
+                donnees = lire_client(*contexte)
                 sys.stdout.write(json.dumps(donnees, ensure_ascii=False, separators=(",", ":")) + "\n")
-            except Exception:
-                sys.stdout.write('{"erreur":true}\n')
+            except Exception as erreur:
+                if acces_revoque(erreur):
+                    contexte = None
+                    sys.stdout.write('{"erreur":"acces_revoque"}\n')
+                else:
+                    sys.stdout.write('{"erreur":true}\n')
             sys.stdout.flush()
     except Exception:
         # Le texte d’une exception tierce pourrait contenir des détails de session.

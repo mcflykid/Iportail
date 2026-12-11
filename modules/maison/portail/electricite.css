@@ -4,8 +4,8 @@
 }
 .maison-panneau:has(> .maison-energie) { height: 100%; min-height: 0; }
 .maison-energie {
-  --energie-accent: #2565ad;
-  --energie-filet: var(--bordure, #8e8e9338);
+  --energie-accent: var(--maison-palette-2565ad);
+  --energie-filet: var(--bordure, var(--maison-palette-8e8e9338));
   display: grid;
   container: maison-energie / inline-size;
   grid-template-rows: auto minmax(0, 1fr);
@@ -14,13 +14,13 @@
   height: 100%;
   min-height: 0;
 }
-body.sombre .maison-energie { --energie-accent: #83b9ff; }
+body.sombre .maison-energie { --energie-accent: var(--maison-palette-83b9ff); }
 .energie-onglets, .energie-periodes {
   display: grid;
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--energie-filet);
-  border-radius: 14px;
+  border-radius: var(--maison-rayon-14px);
   background: var(--fond-carte, Canvas);
 }
 .energie-onglets { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 2px; }
@@ -37,7 +37,7 @@ body.sombre .maison-energie { --energie-accent: #83b9ff; }
   padding: 5px 4px;
   border: 0;
   min-height: 34px;
-  border-radius: 10px;
+  border-radius: var(--maison-rayon-10px);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -69,7 +69,7 @@ body.sombre .maison-energie { --energie-accent: #83b9ff; }
   padding: clamp(10px, 2vw, 18px);
   background: var(--fond-carte, Canvas);
   border: 1px solid var(--energie-filet);
-  border-radius: 16px;
+  border-radius: var(--maison-rayon-16px);
 }
 .energie-section h2, .electricite-contrat h2 { margin: 0 0 7px; font-size: calc(1rem * var(--echelle-titres, .92)); }
 .energie-note { margin: 0 0 8px; color: var(--texte-secondaire, var(--texte-2, currentColor)); font-size: .875rem; }
@@ -95,10 +95,10 @@ body.sombre .maison-energie { --energie-accent: #83b9ff; }
   inline-size: .65em;
   block-size: .65em;
   margin-inline-end: .5em;
-  border-radius: 50%;
+  border-radius: var(--maison-rayon-50);
   background: var(--energie-accent);
 }
-.energie-repartition > :last-child dt::before { background: #bd6b29; }
+.energie-repartition > :last-child dt::before { background: var(--maison-palette-bd6b29); }
 .energie-figure {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -134,14 +134,14 @@ body.sombre .maison-energie { --energie-accent: #83b9ff; }
   font-size: .68rem;
   font-variant-numeric: tabular-nums;
   text-align: end;
-  white-space: nowrap;
+  var(--maison-palette-blanc)-space: nowrap;
 }
 .energie-grille { fill: none; stroke: currentColor; stroke-width: 1.25px; opacity: .2; vector-effect: non-scaling-stroke; }
 .energie-figure .energie-resume { margin: 5px 0 0; font-size: .78rem; font-variant-numeric: tabular-nums; }
 .energie-figure rect { fill: color-mix(in srgb, var(--energie-accent) 59%, transparent); }
 .energie-figure rect.dernier { fill: var(--energie-accent); }
 .energie-figure rect.energie-hc { fill: var(--energie-accent); }
-.energie-figure rect.energie-hp { fill: #bd6b29; }
+.energie-figure rect.energie-hp { fill: var(--maison-palette-bd6b29); }
 .energie-trace {
   fill: none;
   stroke-width: 1.25px;
@@ -182,7 +182,7 @@ body.sombre .maison-energie { --energie-accent: #83b9ff; }
   color: inherit;
   background: var(--fond-carte, Canvas);
   border: 1px solid var(--energie-filet);
-  border-radius: 7px;
+  border-radius: var(--maison-rayon-7px);
 }
 @media (pointer: coarse) {
   .energie-panneau select { min-block-size: 44px; }
@@ -210,39 +210,39 @@ body.sombre .maison-energie { --energie-accent: #83b9ff; }
 .energie-panneau .maison-mesure { padding: clamp(8px, 2vw, 14px); }
 .energie-panneau .maison-mesure h2 { margin-bottom: 4px; }
 .energie-panneau .maison-mesure details ul { max-block-size: 8rem; overflow: auto; }
-.electricite-table-defilement { max-width: 100%; overflow: auto; border-radius: 8px; container-type: inline-size; }
+.electricite-table-defilement { max-width: 100%; overflow: auto; border-radius: var(--maison-rayon-8px); container-type: inline-size; }
 .electricite-comparaison { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .electricite-comparaison :is(th, td) {
   padding: 6px clamp(4px, 1.5cqi, 12px);
   text-align: right;
   border-bottom: 1px solid var(--energie-filet);
-  white-space: nowrap;
+  var(--maison-palette-blanc)-space: nowrap;
   font-size: clamp(.77rem, 2.5vw, .92rem);
 }
 .electricite-comparaison th:first-child { text-align: left; }
 .electricite-comparaison :is(.precedent, .courant) { width: 22%; }
 .electricite-comparaison svg { display: block; width: 100%; height: 3px; margin-top: 3px; fill: var(--energie-accent); }
-.electricite-comparaison .precedent svg { fill: #8e8e93; }
-.electricite-comparaison .hausse { color: #a52132; font-weight: 650; }
-.electricite-comparaison .baisse { color: #1b6745; font-weight: 650; }
-body.sombre .electricite-comparaison .hausse { color: #ff9a9e; }
-body.sombre .electricite-comparaison .baisse { color: #86dda8; }
+.electricite-comparaison .precedent svg { fill: var(--maison-palette-8e8e93); }
+.electricite-comparaison .hausse { color: var(--maison-palette-a52132); font-weight: 650; }
+.electricite-comparaison .baisse { color: var(--maison-palette-1b6745); font-weight: 650; }
+body.sombre .electricite-comparaison .hausse { color: var(--maison-palette-ff9a9e); }
+body.sombre .electricite-comparaison .baisse { color: var(--maison-palette-86dda8); }
 
 /* Maison · ambre pour l’énergie, bleu pour la part en heures creuses. */
 .maison-energie,
 body.sombre .maison-energie {
-  --energie-accent: light-dark(#8b4f1a, #ffc48c);
-  --energie-barre: light-dark(#b96d19, #d59a4c);
-  --energie-creuses: light-dark(#28618b, #8ac6ed);
+  --energie-accent: light-dark(var(--maison-palette-8b4f1a), var(--maison-palette-ffc48c));
+  --energie-barre: light-dark(var(--maison-palette-b96d19), var(--maison-palette-d59a4c));
+  --energie-creuses: light-dark(var(--maison-palette-28618b), var(--maison-palette-8ac6ed));
   --energie-filet: var(--ios-filet, var(--bordure));
   font-variant-numeric: tabular-nums;
 }
 .maison-energie :is(.energie-onglets, .energie-periodes, .energie-section, .electricite-contrat, .maison-mesure) {
   background: var(--ios-groupe, var(--fond-carte));
-  border-radius: var(--ios-rayon-groupe, 14px);
+  border-radius: var(--maison-rayon-var-ios-rayon-groupe-14px);
 }
 .maison-energie :is(button, select, summary) { min-block-size: var(--cible-tactile, 44px); min-inline-size: var(--cible-tactile, 44px); }
-.maison-energie :is(button, select, summary) { border-radius: var(--ios-rayon-controle, 10px); }
+.maison-energie :is(button, select, summary) { border-radius: var(--maison-rayon-var-ios-rayon-controle-10px); }
 .maison-energie .energie-periodes button:focus-visible {
   outline: var(--ios-focus-largeur, 3px) solid var(--ios-accent-action, Highlight);
   outline-offset: -3px;
@@ -297,7 +297,7 @@ body.sombre .maison-energie {
 }
 .energie-cle { flex-wrap: wrap; margin-block: 8px 0; }
 .energie-cle li > span { inline-size: .9rem; flex: none; }
-.energie-cle-mesure, .energie-cle-creuses, .energie-cle-absent { block-size: .55rem; border-radius: 2px; }
+.energie-cle-mesure, .energie-cle-creuses, .energie-cle-absent { block-size: .55rem; border-radius: var(--maison-rayon-2px); }
 .energie-cle-mesure { background: var(--energie-barre); }
 .energie-cle-creuses { background: var(--energie-creuses); }
 .energie-cle-absent { border: 1px dashed currentColor; }
@@ -385,7 +385,7 @@ body.sombre .maison-energie {
 .energie-barre .energie-onglets { flex: 1; }
 .maison-energie .energie-retour {
   flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: .5px solid var(--ios-filet);
-  border-radius: 50%; background: var(--commande-verre); backdrop-filter: var(--verre-commande); color: inherit; cursor: pointer;
+  border-radius: var(--maison-rayon-50); background: var(--commande-verre); backdrop-filter: var(--verre-commande); color: inherit; cursor: pointer;
 }
 .energie-retour svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -396,3 +396,17 @@ body.sombre .maison-energie {
   .energie-courbe .energie-figure .energie-graphique > svg { block-size: clamp(90px, 13dvh, 280px); }
   .maison-energie .energie-avance { padding-block: 6px; }
 }
+
+.energie-figure rect.energie-barre-partielle {
+  fill-opacity: .55;
+  stroke: currentColor;
+  stroke-dasharray: 2 2;
+  vector-effect: non-scaling-stroke;
+}
+.energie-axe-horaire { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 0; white-space: nowrap; }
+.energie-axe-horaire span { justify-self: center; }
+.energie-axe-horaire span:first-child { grid-column: 1; justify-self: start; }
+.energie-axe-horaire span:nth-child(2) { grid-column: 7; }
+.energie-axe-horaire span:nth-child(3) { grid-column: 13; }
+.energie-axe-horaire span:nth-child(4) { grid-column: 19; }
+.energie-axe-horaire span:last-child { grid-column: 24; justify-self: end; }

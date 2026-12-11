@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """États d'impression connus dans les rapports Anycubic."""
+import re
 from datetime import datetime
 
 PHASES_HTTP = {
@@ -35,6 +36,12 @@ PHASES_MQTT = {
 }
 TERMINAUX = {"terminee", "arretee"}
 PHASES_ACTIVES = (set(PHASES_HTTP.values()) | set(PHASES_MQTT.values())) - TERMINAUX - {"en_pause"}
+
+
+def identifiant_tache(valeur):
+    if isinstance(valeur, str) and re.fullmatch(r"[1-9][0-9]{0,15}", valeur):
+        valeur = int(valeur)
+    return valeur if type(valeur) is int and 0 < valeur < 2**53 else None
 
 
 class EtatImpression:

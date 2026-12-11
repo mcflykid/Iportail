@@ -22,6 +22,7 @@
   "accesReseau": [
     "Appareils locaux et services configurés"
   ],
-  "permissions": ["reseau-local"],
+  "permissions": ["reseau-local", "actions-modules"],
+  "interface": {},
   "routes": ["/admin/api/prive/maison/activite"]
 }

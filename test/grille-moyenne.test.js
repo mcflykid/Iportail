@@ -44,11 +44,14 @@ test('une page illisible ou hors de la grille reste intacte (la validation la re
 test('la validation convertit une seule fois : le marqueur reglages.grilleMoyenne est posé puis respecté', () => {
   const brut = { version: 3, rev: 1, apps: { a: { label: 'A', href: 'https://exemple.test/', icone: '/assets/icons/plex.png' } }, widgets: {}, dock: [],
     pages: [{ id: 'publique', elements: [{ type: 'app', id: 'a', col: 0, lig: 7, w: 1, h: 1 }] }] };
-  const une = valider(brut);
+  const une = valider(brut, { lectureHistorique: true });
   assert.equal(une.ok, true, JSON.stringify(une.erreurs));
   assert.equal(une.disposition.reglages.grilleMoyenne, true);
-  assert.ok(une.disposition.pages[0].elements[0].lig + 1 <= 6, 'l’icône est remontée dans la grille de 6 lignes');
-  // Déjà converti : une position sous la 6e ligne n'est plus déplacée.
-  const deux = valider({ ...brut, reglages: { grilleMoyenne: true } });
-  assert.equal(deux.disposition.pages[0].elements[0].lig, 7);
+  assert.equal(une.disposition.pages[0].elements[0].lig, 0, 'la conversion historique a eu lieu avant la nouvelle grille');
+  assert.deepEqual(valider(une.disposition, { lectureHistorique: true }).disposition, une.disposition);
+
+  // Un fichier déjà converti garde une position sur la septième rangée.
+  const dejaConverti = { ...brut, reglages: { grilleMoyenne: true }, pages: [{ id: 'publique', elements: [app('a', 0, 6)] }] };
+  assert.deepEqual(valider(dejaConverti, { lectureHistorique: true }).disposition.pages, dejaConverti.pages);
+  assert.match(valider(brut).erreurs.join(' '), /hors grille/);
 });

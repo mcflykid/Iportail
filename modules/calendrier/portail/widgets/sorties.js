@@ -11,7 +11,7 @@ export function monter(noeud, w, it) {
     el('h3', {}, iconeMono('sorties'), el('span', { texte: w.label || 'Sorties', title: w.label || 'Sorties' })), demo), liste);
   if (petit) noeud.classList.add('sorties-petit');
   if (grand) noeud.classList.add('sorties-semaine');
-  noeud.append(el('button', { type: 'button', classe: 'sorties-ouvrir', 'data-ouvrir-calendrier': '',
+  noeud.append(el('button', { type: 'button', classe: 'sorties-ouvrir', 'data-ouvrir-module': 'calendrier',
     'aria-label': (w.label || 'Sorties') + ' · Ouvrir Calendrier' }));
   vivant(noeud, it.sourcesPrivees ? '/admin/api/prive/widget/sorties' : '/api/widget/sorties', (d) => {
     const aujourdHui = jourCivil(new Date(), 'Europe/Paris');

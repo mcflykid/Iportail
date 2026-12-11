@@ -28,10 +28,15 @@ const textes = (v, max) => tableau(v, max).filter(x => typeof x === 'string' && 
 const cles = (v, motif, max) => Object.keys(v ?? {}).filter(x => motif.test(x)).slice(0, max);
 const sansValeurs = (v, motif, max) => Object.fromEntries(cles(v, motif, max).map(nom => [nom, {}]));
 
+export function codeSortieConteneur(etat) {
+  const code = etat?.ExitCode;
+  return ['dead', 'exited', 'restarting'].includes(etat?.Status) && Number.isInteger(code) && code >= 0 && code <= 255 ? code : undefined;
+}
+
 function inspection(v) {
   return {
     ...champs(v, ['Id', 'Name', 'Image', 'RestartCount']),
-    State: { ...champs(v?.State, ['Status', 'StartedAt']), Health: v?.State?.Health && champs(v.State.Health, ['Status']) },
+    State: { ...champs(v?.State, ['Status', 'StartedAt']), ExitCode: codeSortieConteneur(v?.State), Health: v?.State?.Health && champs(v.State.Health, ['Status']) },
     Config: { ...champs(v?.Config, ['Image']), ExposedPorts: sansValeurs(v?.Config?.ExposedPorts, PORT, 64) },
     HostConfig: { ...champs(v?.HostConfig, ['Memory', 'NanoCpus', 'CpuQuota', 'CpuPeriod']),
       RestartPolicy: champs(v?.HostConfig?.RestartPolicy, ['Name']) },

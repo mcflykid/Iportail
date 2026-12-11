@@ -1,3 +1,4 @@
+import { creerStockageAnomalies, compterEpisodes } from './anomalies.js';
 import { creerCentreNotifications } from './centre-notifications.js';
 import { closeSync, openSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -37,7 +38,7 @@ export function mettreEnFileNotification(db, type, date, contenu, gravite) {
 export function ouvrirStockage(fichier) {
   if (fichier !== ':memory:') closeSync(openSync(fichier, 'a', 0o600));
   const db = new DatabaseSync(fichier);
-  let lampes, centre;
+  let lampes, centre, observerAnomalies;
   try {
     db.exec(`
       PRAGMA page_size=4096;
@@ -74,6 +75,7 @@ export function ouvrirStockage(fichier) {
     db.exec('COMMIT');
     centre = creerCentreNotifications(db);
     lampes = creerStockageLampes(db, transaction);
+    observerAnomalies = creerStockageAnomalies(db);
   } catch (e) {
     db.close();
     throw e;
@@ -132,7 +134,7 @@ export function ouvrirStockage(fichier) {
   }
 
   return {
-    transaction, lampes, centre,
+    transaction, lampes, centre, observerAnomalies,
     fermer: () => db.close(),
     dernier: () => dernier.get().date,
     ajouter: (date, mesures) => ajouter.run(date, JSON.stringify(mesures)),
@@ -150,6 +152,7 @@ export function ouvrirStockage(fichier) {
       return lire.all(debut, fin).reverse().map(({ date, valeurs }) => ({ date, ...JSON.parse(valeurs) }));
     },
     signal: (nom) => signal.get(nom),
+    compterEcarts: depuis => compterEpisodes(db, depuis),
     compterSignauxActifs: (debut, fin) => signauxActifs.get(debut, fin).nombre,
     enregistrerSignal: (nom, actif, consecutifs, date) => enregistrerSignal.run(nom, Number(actif), consecutifs, date),
     lireEtat(nom) { return lireEtat.get(nom)?.valeur ?? null; },

@@ -85,12 +85,12 @@ curl -fsSLO https://github.com/mcflykid/Iportail/releases/latest/download/compos
 Vous pouvez aussi créer le dossier `iportail`, y enregistrer le fichier et ouvrir un terminal dans ce dossier. [Télécharger compose.yaml](https://github.com/mcflykid/Iportail/releases/latest/download/compose.yaml)
 
 <details>
-<summary>Voir le contenu de compose.yaml pour la version 0.2.42</summary>
+<summary>Voir le contenu de compose.yaml pour la version 0.2.43</summary>
 
 ```yaml
 services:
   portail:
-    image: ghcr.io/mcflykid/iportail:0.2.42
+    image: ghcr.io/mcflykid/iportail:0.2.43
     init: true
 
     mem_limit: ${PORTAIL_MEM_LIMIT:-512m}

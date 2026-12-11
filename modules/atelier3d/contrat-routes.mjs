@@ -1,4 +1,4 @@
-import { ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, LANCEMENTS } from './commandes.mjs';
+import { ACTIONS_AXES, ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE, LANCEMENTS } from './commandes.mjs';
 import { SDK_AGORA, VISIONNEUSE_AGORA } from './camera-agora.mjs';
 
 export const PRE = '/admin/api/prive/atelier3d/';
@@ -55,20 +55,24 @@ export function clesNotificationsAdmises(cles) {
 export const LIMITE_ENVOI = 100 * 1024 * 1024;
 export const RESULTATS_ENVOI = new Set(['indexe', 'refuse', 'incertain', 'quota_indisponible']);
 export const LIMITE_TELECHARGEMENT = 128 * 1024 * 1024;
-export const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'filaments', 'fichiers-cloud',
-  FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, ...APERCUS, TELECHARGER, VISIONNEUSE_AGORA, SDK_AGORA,
-  ENTRETIEN, ORIGINAUX, LIRE_ORIGINAL, 'commandes/journal', NOTIFICATIONS, DIAGNOSTIC, MICROLOGICIEL].map(action => PRE + action));
+export const LECTURES = new Set(['etat', 'historique', 'historique/detail', 'tendances', 'tendances/export.csv', 'filaments', 'fichiers-cloud',
+  'ace/reglages', FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, ...APERCUS, TELECHARGER, VISIONNEUSE_AGORA, SDK_AGORA,
+  ENTRETIEN, ORIGINAUX, LIRE_ORIGINAL, 'micrologiciel/progression', 'camera/timelapses', 'commandes/journal', NOTIFICATIONS, DIAGNOSTIC, MICROLOGICIEL].map(action => PRE + action));
 export const PREPARATIONS = new Map([
   ['commandes/pause/preparer', 'pause'],
   ['commandes/reprise/preparer', 'reprise'],
   ['commandes/arreter/preparer', 'arreter'],
   ...[...LANCEMENTS].map(action => ['commandes/' + action + '/preparer', action]),
-  ...[...ACTIONS_REGLAGE_ACE, ...ACTIONS_FILAMENT, ...ACTIONS_CONSIGNE].map(action => ['commandes/' + action + '/preparer', action]),
+  ...[...ACTIONS_AXES, ...ACTIONS_REGLAGE_ACE, ...ACTIONS_FILAMENT, ...ACTIONS_CONSIGNE].map(action => ['commandes/' + action + '/preparer', action]),
 ]);
-export const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', ENVOYER,
+export const ECRITURES = new Set(['compte', 'reconnexion', 'imprimante', 'certificats', 'filaments/modifier', 'ace/reglages/modifier', ENVOYER,
   PREPARER_SUPPRESSION_IMPRIMANTE, CONFIRMER_SUPPRESSION_IMPRIMANTE, PREPARER_RENOMMAGE, CONFIRMER_RENOMMAGE, ...ACTIONS_CAMERA, ...GESTION_FICHIERS.keys(), 'commandes/confirmer',
-  MODIFIER_ENTRETIEN, DEPOSER_ORIGINAL, RETIRER_ORIGINAL, CAPTURE_DIAGNOSTIC, ...PREPARATIONS.keys(),
+  MODIFIER_ENTRETIEN, DEPOSER_ORIGINAL, RETIRER_ORIGINAL, CAPTURE_DIAGNOSTIC,
+  FICHIERS_IMPRIMANTE, APERCU_IMPRIMANTE, 'historique/note', ...PREPARATIONS.keys(),
   ...ECRITURES_NOTIFICATIONS].map(action => PRE + action));
 export const cache = { 'Cache-Control': 'private, no-store' };
 export const ACTIONS_COMPTE = new Set(['compte', 'reconnexion', 'dissociation']);
 ECRITURES.add(PRE + 'dissociation');
+ECRITURES.add(PRE + 'appareil/actualiser');
+ECRITURES.add(PRE + 'appareil/lire-ia');
+ECRITURES.add(PRE + 'apercu-impression/actualiser');

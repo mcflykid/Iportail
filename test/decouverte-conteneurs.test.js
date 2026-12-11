@@ -67,7 +67,7 @@ test('un conteneur déjà présent sur l’accueil n’est pas proposé', async 
   const d = structuredClone(app.stockage.lire());
   d.rev = (await (await fetch(admin + '/admin/api/disposition', { headers: { cookie } })).json()).rev;
   d.widgets['ctr-exemple-web'] = { type: 'prive-conteneur', label: 'Web', config: { conteneur: 'exemple-web' } };
-  d.pages[2].elements.push({ type: 'widget', id: 'ctr-exemple-web', col: 0, lig: 14, w: 2, h: 2 });
+  d.pages[2].elements.push({ type: 'widget', id: 'ctr-exemple-web', col: 12, lig: 0, w: 2, h: 2 });
   const put = await fetch(admin + '/admin/api/disposition', { method: 'PUT', headers: entetes, body: JSON.stringify(d) });
   assert.equal(put.status, 200, await put.clone().text());
   assert.deepEqual((await lire()).propositions, [{ nom: 'exemple-media', service: '' }]);

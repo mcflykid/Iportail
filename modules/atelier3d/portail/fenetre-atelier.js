@@ -1,6 +1,6 @@
 import { equiperFenetre } from '/app/socle.js';
 
-export function ouvrirFenetreAtelier({ sessionAtelier, source, autorise, dialogue, boutonsActualiser,
+export function ouvrirFenetreAtelier({ fermerAppareil, sessionAtelier, source, autorise, dialogue, boutonsActualiser,
   retourSuivi, barre, retour, email, password,
   enregistrer, reconnecter, dissocier, saisieDissociation, confirmerDissociation, confirmationCompte,
   formulaire, camera, consignes, confirmation, boiteNotifications, vueNotifications, historique,
@@ -50,6 +50,7 @@ export function ouvrirFenetreAtelier({ sessionAtelier, source, autorise, dialogu
     surVisibilite(affichee) {
       sessionAtelier.visible = affichee;
       if (!sessionAtelier.visible) {
+        fermerAppareil();
         camera.fermer();
         envoiFichier.annulerPreparation();
         if (confirmation.open) confirmation.close('annuler');

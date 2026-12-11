@@ -23,12 +23,8 @@ function validerCible(valeur) {
   return cible.href;
 }
 
-function cibleDsm(env) {
-  return validerCible(env.SYNOLOGY_DSM_URL) ?? validerCible(env.SYNOLOGY_URL);
-}
-
-export function creerModule({ env = {} } = {}) {
-  const destination = cibleDsm(env);
+export function creerModule({ adresseDsm, adresseNas } = {}) {
+  const destination = validerCible(adresseDsm) ?? validerCible(adresseNas);
   return {
     accepte: (chemin) => chemin === ROUTE_DSM,
     async servir(req, res) {

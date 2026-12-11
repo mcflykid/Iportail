@@ -108,6 +108,10 @@ function fiche(e, ouvrir) {
     pastille(e.type), el('span', {}, texte({ titre: 'strong' }, 'span'))));
 }
 
+export function ouvrirApp({ source, autorise, prive, autoriseContenusPrives }) {
+  return ouvrirCalendrier({ source, prive, autorise: prive ? () => autorise() && autoriseContenusPrives() : autorise });
+}
+
 export function ouvrirCalendrier({ prive = false, autorise = () => true, lire = jsonGet, source, maintenant = new Date() } = {}) {
   if (!autorise() || document.body.classList.contains('edition') || document.querySelector('dialog[open]')) return null;
   const id = prive ? 'calendrier-prive' : 'calendrier';

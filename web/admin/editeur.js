@@ -1,9 +1,8 @@
 import { definirModules } from '/app/modules-apps.js';
 import { retirerAppDeLaDisposition } from './apps-modele.js';
 import { el, svg } from '/app/dom.js';
-import { preparerEditionPortrait, restituerEditionPortrait } from '/app/grille-accueil.js';
-import { $, dimensionsGrille, grillePleine, appliquerFond, rendre, majPoints, prendreMaintienAccueil, lirePagesMasquees,
-    memoriserPagesMasquees, pageCourante, pageReelle, colonnesAffichees, lignesGrille } from '/app/affichage.js';
+import { $, appliquerFond, rendre, majPoints, prendreMaintienAccueil, lirePagesMasquees,
+    memoriserPagesMasquees, pageCourante, pageReelle } from '/app/affichage.js';
 import { dockFixe, iconesDock as dockAffiche, nouvelIdentifiant } from '/app/accueil-modele.js';
 import { reinitialiserAccueil } from '/app/reinitialiser.js';
 import { installerRecherche } from '/app/recherche.js';
@@ -31,30 +30,14 @@ let conteneursConnus = [];                                       // noms des con
 export function lancerEditeur({ disposition, brouillon, privees: priveesDepart = false, nomAdministrateur, surFin, verrouiller, ouvrirCentreNotifications, surVue = () => {}, surMenu = () => {}, actionInitiale, demarrerEnEdition = false, pageReglages, surChoixPrivees = () => {}, surVerrou = () => {}, surRepriseBrouillon = () => {} }) {
   let modele = clone(disposition); modele.piles ??= {};
   let enregistree = clone(disposition);
-  let projectionPortrait, colonnesProjection, annulerGlisser, pousseeModifiee = false;
-  const cfg = () => ({ ...GRILLE, cols: colonnesAffichees(),
-    lignes: enEdition && !grillePleine() ? GRILLE.lignes : lignesGrille() }), F = () => modele;
-
-  function adapterModele() {
-    const { portrait, cols } = dimensionsGrille();
-    const projeter = portrait || enEdition && cols < GRILLE.cols;
-    if (projectionPortrait && (!projeter || colonnesProjection !== cols)) {
-      modele = restituerEditionPortrait(modele, projectionPortrait);
-      projectionPortrait = null;
-    }
-    if (projeter && !projectionPortrait) {
-      projectionPortrait = preparerEditionPortrait(modele, cols);
-      colonnesProjection = cols;
-    }
-    // Le passage portrait <-> paysage change la forme du modèle : les anciens pas ne seraient plus compatibles.
-    if ((projectionPortrait ? colonnesProjection : 0) !== projectionHistorique) reinitialiserHistorique();
-  }
+  let annulerGlisser, pousseeModifiee = false;
+  const cfg = () => GRILLE, F = () => modele;
 
   // ---------- Historique pas à pas (annuler ↶ / rétablir ↷) ----------
   // On garde une copie du modèle après chaque changement ; annuler/rétablir se déplace dans cette liste.
   // Le plus simple et le plus sûr : redessiner() compare le modèle à la dernière copie et ajoute un pas seulement s'il a changé,
   // donc aucune des dizaines de fonctions qui modifient le modèle n'a besoin de connaître l'historique.
-  let historique = [{ copie: JSON.stringify(modele), modifie: false }], rangHistorique = 0, projectionHistorique = 0;
+  let historique = [{ copie: JSON.stringify(modele), modifie: false }], rangHistorique = 0;
   const HISTORIQUE_MAX = 100;
   function majHistorique() {
     if (!boutonAnnuler) return;
@@ -63,7 +46,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     boutonRetablir.disabled = rangHistorique >= historique.length - 1;
   }
   function reinitialiserHistorique() {
-    historique = [{ copie: JSON.stringify(modele), modifie }]; rangHistorique = 0; projectionHistorique = projectionPortrait ? colonnesProjection : 0;
+    historique = [{ copie: JSON.stringify(modele), modifie }]; rangHistorique = 0;
     majHistorique();
   }
   function noterChangement() {
@@ -132,8 +115,6 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     set pousseeModifiee(valeur) { pousseeModifiee = valeur; },
     get privees() { return privees; },
     set privees(valeur) { privees = valeur; },
-    get projectionPortrait() { return projectionPortrait; },
-    set projectionPortrait(valeur) { projectionPortrait = valeur; },
     get quitte() { return quitte; },
     get rafraichirPages() { return rafraichirPages; },
     set rafraichirPages(valeur) { rafraichirPages = valeur; },
@@ -153,15 +134,20 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     if (quitte) return;
     annulerGlisser?.();
     const pageVue = pageCourante();
+    const defilements = new Map([...$('pages').querySelectorAll('.page-grille')]
+      .map(page => [page.dataset.pageId, { left: page.scrollLeft, top: page.scrollTop }]));
     // Le redessin remplace les éléments : on retient celui qui a le focus clavier pour le lui rendre.
     const vise = document.activeElement?.matches?.('#pages .element') ? { ...document.activeElement.dataset,
       p: document.activeElement.closest('.page').dataset.p } : null;
-    adapterModele();
     appliquerFond(modele.reglages, modele);
     const placerApp = enEdition ? (id) => (id.startsWith('systeme:') ? (dejaPlace('systeme', id.slice(8)) || F().dock.includes(id.slice(8)) || placer('systeme', id.slice(8), 1, 1, Number([...$('pages').querySelectorAll('.page[data-p]')].at(-1)?.dataset.p ?? 0)))
       : placer('app', id, 1, 1, Number([...$('pages').querySelectorAll('.page[data-p]')].at(-1)?.dataset.p ?? 0))) : null;
     rendre(modele, { privees, session: true, placerApp, edition: enEdition, masquees: enEdition ? new Set() : masquees });
     const sections = [...$('pages').querySelectorAll('.page[data-p]')];
+    if (enEdition) for (const page of sections) {
+      const position = defilements.get(page.dataset.pageId);
+      if (position) page.scrollTo({ ...position, behavior: 'instant' });
+    }
     const rang = sections.findIndex((page) => page.dataset.pageId === pageId);
     $('pages').scrollTo({ left: (rang >= 0 ? rang : Math.min(pageVue, Math.max(0, sections.length - 1))) * $('pages').clientWidth, behavior: 'instant' });
     majPoints(); surVue(modele, privees);
@@ -178,7 +164,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     $('pages').querySelectorAll('.element').forEach((n) => {
       const p = Number(n.closest('.page').dataset.p), type = n.dataset.type, id = n.dataset.id;
       if (type !== 'dossier' && (type !== 'systeme' || ['maison', 'fichiers', 'actualites', 'calendrier', 'electricite', 'freebox', 'reseau', 'synology'].includes(id))) n.append(el('button', { type: 'button', classe: 'retirer', 'aria-label': 'Retirer de la page', onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); retirerPlacement({ p, type, id }); } }, '−'));
-      if (grillePleine() && (type === 'widget' || type === 'pile')) {
+      if (type === 'widget' || type === 'pile') {
         const it = F().pages[p].elements.find((x) => x.type === type && x.id === id);
         const tailles = taillesDe(type, id, it);
         if (tailles.length > 1) n.append(poigneeWidget(n, p, it, tailles));
@@ -187,14 +173,16 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       n.addEventListener('keydown', (e) => {
         if (e.target !== n || e.defaultPrevented) return;
         const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-        if (delta && e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && grillePleine()) {
+        if (delta && e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
           const it = F().pages[p].elements.find((x) => x.type === type && x.id === id);
           const [dx, dy] = delta, col = it.col + dx, lig = it.lig + dy;
           const plan = planifier(it, p, p, col, lig);
           if (!plan) { msg.textContent = 'Case indisponible.'; return; }
           appliquerPoussee(plan, it, p, p); redessiner();
-          ancreElement(p, type, id)?.focus({ preventScroll: true });
+          const cible = ancreElement(p, type, id);
+          cible?.focus({ preventScroll: true });
+          cible?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         } else if (!e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
           if (type === 'dossier') dossierEnEdition(p, id, n);
@@ -254,7 +242,6 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       fini();
       return;
     }
-    adapterModele();
     const { type, id, dock, pageId } = cible;
     const p = pageId ? F().pages.findIndex((page) => page.id === pageId) : cible.p;
     const it = F().pages[p]?.elements.find((x) => x.type === type && x.id === id);
@@ -354,7 +341,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   function refuserEnregistrement(message) {
     if (pousseeModifiee) {
       modele = clone(enregistree); modele.piles ??= {};
-      projectionPortrait = null; pousseeModifiee = false; modifie = false;
+      pousseeModifiee = false; modifie = false;
       boutonAnnuler.hidden = !visibiliteModifiee;
       redessiner();
       message += ' La disposition enregistrée a été rétablie.';
@@ -364,13 +351,9 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
 
   async function sauver() {
     if (!modifie) { enregistrerVisibilite(); return { ok: true }; }
-    const corps = restituerEditionPortrait(modele, projectionPortrait);
-    if (corps.pages.some((page) => page.elements.some((it) => it.lig + it.h > GRILLE.lignes))) {
-      return refuserEnregistrement('Cette page dépasse 16 rangées en portrait.');
-    }
-    const rep = await api('disposition', { method: 'PUT', corps });
+    const rep = await api('disposition', { method: 'PUT', corps: modele });
     if (quitte) return { ok: false, message: 'Édition fermée.' };
-    if (rep.ok) { pousseeModifiee = false; modele = clone(rep.donnees); projectionPortrait = null; enregistree = clone(rep.donnees); modifie = false; enregistrerVisibilite(); boutonAnnuler.hidden = true; msg.textContent = `Enregistré (révision ${modele.rev}).`; redessiner(); reinitialiserHistorique(); return { ok: true }; }
+    if (rep.ok) { pousseeModifiee = false; modele = clone(rep.donnees); enregistree = clone(rep.donnees); modifie = false; enregistrerVisibilite(); boutonAnnuler.hidden = true; msg.textContent = `Enregistré (révision ${modele.rev}).`; redessiner(); reinitialiserHistorique(); return { ok: true }; }
     if (pousseeModifiee && rep.statut === 409) {
       const recente = await api('disposition');
       if (recente.ok) {
@@ -382,7 +365,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   }
   async function annuler() {
     if (changements() && !confirm('Abandonner les modifications non enregistrées ?')) return;
-    const rep = await api('disposition'); if (rep.ok) { pousseeModifiee = false; modele = clone(rep.donnees); projectionPortrait = null; enregistree = clone(rep.donnees); modifie = false; visibiliteModifiee = false; masquees = lirePagesMasquees(); boutonAnnuler.hidden = true; msg.textContent = 'Modifications abandonnées.'; fermerPanneau(); redessiner(); reinitialiserHistorique(); }
+    const rep = await api('disposition'); if (rep.ok) { pousseeModifiee = false; modele = clone(rep.donnees); enregistree = clone(rep.donnees); modifie = false; visibiliteModifiee = false; masquees = lirePagesMasquees(); boutonAnnuler.hidden = true; msg.textContent = 'Modifications abandonnées.'; fermerPanneau(); redessiner(); reinitialiserHistorique(); }
   }
   // Commandes flottantes de la modification.
   const TRACES = {
@@ -506,9 +489,9 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   // ---------- Fenêtre Réglages (façon iPadOS) ----------
   const fenetre = creerFenetre({
     reinitialiser() {
-      const suivant = reinitialiserAccueil(restituerEditionPortrait(modele, projectionPortrait));
+      const suivant = reinitialiserAccueil(modele);
       if (!suivant) return 'La réorganisation ne tient pas dans les pages disponibles.';
-      modele = suivant; projectionPortrait = null; marquer(); redessiner();
+      modele = suivant; marquer(); redessiner();
       return null;
     },
     modele: () => modele, ressources: () => ressources,
@@ -559,7 +542,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   function capturerBrouillon() {
     return {
       base: clone(enregistree),
-      modele: clone(restituerEditionPortrait(modele, projectionPortrait)),
+      modele: clone(modele),
       modifie,
       masquees: visibiliteModifiee ? new Set(masquees) : null,
     };
@@ -579,7 +562,6 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     const fusion = fusionnerAvecBrouillon(capturerBrouillon(), priorite);
     if (!fusion) return false;
     modele = fusion.modele;
-    projectionPortrait = null;
     modifie = fusion.modifie;
     visibiliteModifiee = Boolean(fusion.masquees);
     if (fusion.masquees) masquees = new Set(fusion.masquees);
@@ -731,7 +713,6 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     });
     for (const css of ['/admin/app/fenetre-reglages.css', '/admin/app/reglages-conteneurs-apps.css', '/admin/app/reglages-ipados.css']) if (!document.querySelector(`link[href="${css}"]`)) document.head.append(el('link', { rel: 'stylesheet', href: css }));
     addEventListener('beforeunload', avantFermeture);
-    adapterModele();
     if (!brouillon) {
       normaliserConteneurs();
       // Les tailles héritées sont corrigées à l’ouverture. Un brouillon attend une action explicite.

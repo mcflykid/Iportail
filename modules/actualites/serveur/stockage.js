@@ -1,8 +1,4 @@
-import { cheminsDonnees } from '../../../server/chemins-donnees.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, constants, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, realpathSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
-import { isAbsolute, relative } from 'node:path';
 import { abonnement, MAX_ARTICLES, MAX_FLUX } from './formats.js';
 import { LONGUEUR_RESUME, motifRecherche, normaliserRecherche, termeRecherche } from './recherche.js';
 import { creerCoffreActualites } from './coffre.js';
@@ -106,21 +102,9 @@ function nomVue(nom) {
   return nom.trim();
 }
 
-export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
-  const { actualites: rep, actualitesBase: fichier } = cheminsDonnees(dossier);
-  mkdirSync(rep, { recursive: true, mode: 0o700 });
-  const protege = coffre && creerCoffreActualites(coffre, dossier, horloge);
+export function ouvrirStockage(persistance, horloge) {
+  const protege = persistance.coffre && creerCoffreActualites(persistance.coffre, horloge);
   let initialise = false;
-  if (protege) {
-    const local = relative(realpathSync(dossier), realpathSync(rep));
-    if (!local || isAbsolute(local) || local.split('/').includes('..') || !lstatSync(rep).isDirectory()) throw erreur(503);
-    const fd = openSync(fichier, constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
-    try {
-      const info = fstatSync(fd);
-      if (!info.isFile() || info.nlink !== 1) throw erreur(503);
-      if ((info.mode & 0o777) !== 0o600) fchmodSync(fd, 0o600);
-    } finally { closeSync(fd); }
-  }
   function verifierMode(db) {
     if (!protege && db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'configuration_coffre'").get() &&
         db.prepare('SELECT 1 FROM configuration_coffre WHERE id = 1').get()) {
@@ -129,18 +113,15 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
   }
   // Connexions courtes : le portail et l'outil OPML partagent les mêmes transactions.
   function avecBase(action) {
-    const db = new DatabaseSync(fichier);
-    try {
-      db.exec('PRAGMA busy_timeout = 4000; PRAGMA temp_store = MEMORY');
-      db.function('sans_accents', { deterministic: true }, normaliserRecherche);
+    return persistance.avecBase(db => {
+      db.indexer(normaliserRecherche);
       verifierMode(db);
       if (protege) {
         db.exec('PRAGMA secure_delete = ON');
         if (initialise) protege.synchroniser(db);
       }
       return action(db);
-    }
-    finally { db.close(); }
+    });
   }
   function transaction(action) {
     return avecBase((db) => {
@@ -409,6 +390,15 @@ export function ouvrirStockage(dossier, horloge, { coffre } = {}) {
     marquerTout(options) {
       const { jointure, ou, params } = filtre(options, horloge(), 'a.lu = 0');
       avecBase((db) => db.prepare(`UPDATE articles SET lu = 1 WHERE id IN (SELECT a.id ${jointure} WHERE ${ou})`).run(...params));
+    },
+    marquerSelection(ids, lu) {
+      const { jointure, ou, params } = filtre({}, horloge(), 'f.supprime IS NULL AND a.id IN (SELECT value FROM json_each(?))');
+      transaction((db) => {
+        const { changes } = db.prepare(`UPDATE articles SET lu = ? WHERE id IN (SELECT a.id ${jointure} WHERE ${ou})`)
+          .run(Number(lu), ...params, JSON.stringify(ids));
+        // Une chaîne retirée ou un article purgé entre-temps invalide tout le lot.
+        if (changes !== ids.length) throw erreur(404);
+      });
     },
     aCollecter() {
       return transaction((db) => {

@@ -1,0 +1,40 @@
+dialog.atelier3d-appareil {
+  inline-size: min(58rem, calc(100vw - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow: auto;
+  background: var(--ios-fond, Canvas);
+}
+.atelier3d-appareil > header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--ios-verre, Canvas);
+  backdrop-filter: var(--verre-commande);
+  align-items: center;
+  gap: .5rem;
+}
+.atelier3d-appareil > header button:first-child { justify-self: start; border-radius: var(--rayon-pilule); }
+.atelier3d-appareil > header button:last-child { justify-self: end; }
+.atelier3d-appareil button, .atelier3d-appareil select, .atelier3d-camera-outils button {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  font: inherit;
+}
+.atelier3d-appareil-grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.atelier3d-pave {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(44px, 1fr));
+  grid-template-areas: ". haut ." "gauche . droite" ". bas .";
+  gap: .25rem;
+  margin-block: .6rem;
+}
+.atelier3d-pave button:nth-child(1) { grid-area: haut; }
+.atelier3d-pave button:nth-child(2) { grid-area: gauche; }
+.atelier3d-pave button:nth-child(3) { grid-area: droite; }
+.atelier3d-pave button:nth-child(4) { grid-area: bas; }
+.atelier3d-camera-outils[hidden] { display: none; }
+@media (max-width: 760px) {
+  .atelier3d-appareil-grille { grid-template-columns: minmax(0, 1fr); }
+}

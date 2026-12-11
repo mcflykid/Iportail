@@ -7,69 +7,95 @@ const liste = (v) => Array.isArray(v) ? v : [];
 const entier = (v) => Number.isSafeInteger(v) && v >= 0 ? v : null;
 const texte = (v, max = 120) => typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : null;
 const ACCES_PRESENCE = { accessible: 'Accessible', inaccessible: 'Inaccessible', refused: 'Refusé' };
-let worker = null;
+const indisponible = () => new Error('Lecture PlayStation indisponible');
 
-function demarrerWorker(npsso, python) {
-  const processus = spawn(python, [script], { env: { PATH: '/usr/bin:/bin', PSN_NPSSO: npsso },
-    stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
-  const courant = { processus, attente: [], tampon: '' };
-  worker = courant;
-  const arreter = () => processus.kill('SIGTERM');
-  const rejeter = () => {
-    process.removeListener('exit', arreter);
-    if (worker === courant) worker = null;
-    for (const demande of courant.attente.splice(0)) { clearTimeout(demande.minuterie); demande.reject(new Error('Lecture PlayStation indisponible')); }
-  };
-  processus.stdout.on('data', (bloc) => {
-    courant.tampon += bloc;
-    if (courant.tampon.length > 64 * 1024) return processus.kill('SIGKILL');
-    while (courant.tampon.includes('\n')) {
-      const fin = courant.tampon.indexOf('\n');
-      const ligne = courant.tampon.slice(0, fin);
-      courant.tampon = courant.tampon.slice(fin + 1);
-      const demande = courant.attente.shift();
-      if (!demande) { processus.kill('SIGKILL'); return; }
-      clearTimeout(demande.minuterie);
-      try {
-        const valeur = JSON.parse(ligne);
-        if (valeur?.erreur) demande.reject(new Error('Lecture PlayStation indisponible'));
-        else demande.resolve(valeur);
-      } catch { demande.reject(new Error('Lecture PlayStation indisponible')); }
+// Une seule demande « lire » à la fois. Le cache de la source reste dans le cœur pendant la veille.
+export function creerLecteurPython({ lancer = spawn, veille = true } = {}) {
+  let courant, ferme = false;
+  function demarrer(npsso, python) {
+    const enfant = lancer(python, [script], { env: { PATH: '/usr/bin:/bin', PSN_NPSSO: npsso },
+      stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    const sortie = Promise.withResolvers();
+    const etat = { enfant, npsso, sortie: sortie.promise, tampon: '', attente: null, arret: false };
+    const tuer = () => enfant.kill('SIGKILL');
+    function terminer(erreur, valeur) {
+      if (!etat.attente) return;
+      clearTimeout(etat.delai);
+      if (erreur) etat.attente.reject(erreur);
+      else etat.attente.resolve(valeur);
+      etat.attente = null;
     }
+    function arreter(signal = 'SIGTERM') {
+      if (!etat.arret) {
+        etat.arret = true;
+        clearTimeout(etat.veille);
+        terminer(indisponible());
+        enfant.kill(signal);
+        if (signal !== 'SIGKILL') etat.forcer = setTimeout(tuer, 1000).unref();
+      }
+      return etat.sortie;
+    }
+    etat.arreter = arreter;
+    etat.presence = () => {
+      if (!veille || etat.attente || etat.arret) return;
+      clearTimeout(etat.veille);
+      etat.veille = setTimeout(() => arreter(), 300_000).unref();
+    };
+    etat.lire = () => {
+      clearTimeout(etat.veille);
+      if (etat.attente) return etat.attente.promise;
+      const attente = Promise.withResolvers();
+      etat.attente = attente;
+      etat.delai = setTimeout(() => arreter('SIGKILL'), 20_000);
+      enfant.stdin.write('lire\n', erreur => { if (erreur) arreter('SIGKILL'); });
+      return attente.promise;
+    };
+    enfant.stdout.setEncoding('utf8');
+    enfant.stdout.on('data', bloc => {
+      if (etat.arret) return;
+      etat.tampon += bloc;
+      if (!etat.attente || etat.tampon.length > 64 * 1024) { arreter('SIGKILL'); return; }
+      if (!etat.tampon.includes('\n')) return;
+      try { terminer(null, JSON.parse(etat.tampon)); }
+      catch { arreter('SIGKILL'); return; }
+      etat.tampon = '';
+      etat.presence();
+    });
+    enfant.stdin.on('error', () => arreter('SIGKILL'));
+    enfant.once('error', () => arreter('SIGKILL'));
+    enfant.once('close', () => {
+      clearTimeout(etat.veille);
+      clearTimeout(etat.forcer);
+      terminer(indisponible());
+      process.off('exit', tuer);
+      if (courant === etat) courant = null;
+      sortie.resolve();
+    });
+    process.once('exit', tuer);
+    return etat;
+  }
+  async function lire(npsso, python = process.env.PSNAWP_PYTHON || '/opt/playstation/bin/python') {
+    while (!ferme && courant && (courant.arret || courant.npsso !== npsso)) await courant.arreter();
+    if (ferme) throw indisponible();
+    courant ??= demarrer(npsso, python);
+    return courant.lire();
+  }
+  return Object.assign(lire, {
+    presence: () => courant?.presence(),
+    fermer() { ferme = true; return courant?.arreter(); },
   });
-  processus.stdin.on('error', () => { processus.kill('SIGKILL'); rejeter(); });
-  processus.stdout.setEncoding('utf8');
-  processus.once('error', rejeter);
-  processus.once('close', rejeter);
-  process.once('exit', arreter);
-  return courant;
 }
 
-function executerPython(npsso, python = process.env.PSNAWP_PYTHON || '/opt/playstation/bin/python') {
-  if (worker && worker.npsso !== npsso) { worker.processus.kill('SIGTERM'); worker = null; }
-  const courant = worker ?? demarrerWorker(npsso, python);
-  courant.npsso = npsso;
-  return new Promise((resolve, reject) => {
-    const demande = { resolve, reject, minuterie: setTimeout(() => {
-      if (worker === courant) worker = null;
-      courant.processus.kill('SIGKILL');
-      reject(new Error('Lecture PlayStation indisponible'));
-    }, 20_000) };
-    courant.attente.push(demande);
-    courant.processus.stdin.write('lire\n', (erreur) => {
-      if (!erreur) return;
-      const index = courant.attente.indexOf(demande);
-      if (index >= 0) courant.attente.splice(index, 1);
-      clearTimeout(demande.minuterie);
-      reject(new Error('Lecture PlayStation indisponible'));
-    });
-  });
-}
+const executerPython = creerLecteurPython();
 
 export function creerPlayStationPsnawp(env, executer = executerPython, inscrireAvatar = () => null) {
   if (!/^[A-Za-z0-9_-]{64}$/.test(env.PSN_NPSSO ?? '')) return null;
-  return async function lire() {
+  async function lire() {
     const brut = await executer(env.PSN_NPSSO);
+    if (brut?.erreur === 'acces_revoque') {
+      return [['Statut', 'Accès à renouveler'], ['Accès présence', 'Révoqué']];
+    }
+    if (brut?.erreur) throw new Error('Lecture PlayStation indisponible');
     const resume = brut?.earned_trophies ?? {};
     const compteurs = [['Platine', resume.platinum], ['Or', resume.gold], ['Argent', resume.silver], ['Bronze', resume.bronze]]
       .map(([nom, valeur]) => [nom, entier(valeur)]);
@@ -98,7 +124,8 @@ export function creerPlayStationPsnawp(env, executer = executerPython, inscrireA
       ['En cours', titre], ['Pseudo', texte(brut?.online_id)],
       ['Avatar', urlAvatar ? inscrireAvatar('playstation', urlAvatar) : null]].filter(([, valeur]) => valeur !== null);
     return lignes;
-  };
+  }
+  return Object.assign(lire, { presence: executer.presence });
 }
 
 export { executerPython as executerPlayStationPsnawp };

@@ -1,4 +1,4 @@
-import { equiperFenetre, fermerFenetreReduite, lireOuvertureApps, restaurerFenetre, equiperBarreApp, chargerFeuilleModule, contexteApp, el, iconeMono, boutonTelecommande, etatTelecommande, messageFreebox, svg, jsonGet, api, lireCsrf, moduleDisponible } from '/app/socle.js';
+import { equiperFenetre, fermerFenetreReduite, lireOuvertureApps, restaurerFenetre, equiperBarreApp, chargerFeuilleModule, contexteApp, el, iconeMono, boutonTelecommande, etatTelecommande, messageFreebox, svg, jsonGet, api, lireCsrf, moduleDisponible, executerActionModule } from '/app/socle.js';
 // Fenêtre Maison : lumières, aperçu protégé de la caméra et appareils du foyer.
 import { FILTRES_ACTIVITE, jourActiviteMaison, ouvrirHistoriqueMaison, rendreActiviteMaison } from './maison-activite.js';
 import { creerFeuilleLampe } from '/app/maison-lampe.js';
@@ -14,6 +14,7 @@ import { dispositionCamerasAjustee, hauteurDisponibleCameras, iconePiece, ordonn
 import { grouperLumieresParPiece, SCENES, planScene } from '/app/maison-modele.js';
 
 import { creerCommandesLampe, envoyerCommandeLampe } from '/app/maison-commandes.js';
+import { etatInitialCameraAtelier } from './etat-camera-atelier.js';
 
 const ICONES_PIECES = {
   lit: ['M3 12V6h18v12', 'M3 10h18v8', 'M7 10V7h4v3', 'M13 10V7h4v3'],
@@ -468,7 +469,8 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
   const cameras = new Map();
   const cleImprimante = Symbol('caméra de l’imprimante');
   // biome-ignore lint/correctness/noUnusedVariables: chargementCameraImprimante sert de verrou (`??=`), que Biome ne compte pas comme une lecture.
-  let filtreCamera = null, cameraImprimante, chargementCameraImprimante, imprimanteCamera, chargerEtatImprimante, listeCameras = [], signatureGrilleCameras;
+  let filtreCamera = null, cameraImprimante, chargementCameraImprimante, actionAtelierIndisponible = false,
+    imprimanteCamera, chargerEtatImprimante, listeCameras = [], signatureGrilleCameras;
   const atelierAccessible = () => !exemple && autorise() && moduleDisponible('atelier3d') &&
     Boolean(lireCsrf() && lireCsrf() !== 'essai');
 
@@ -514,41 +516,45 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
 
   function actualiserCameraImprimante() {
     if (!atelierAccessible()) {
-      if (!cameraImprimante) return;
-      cameraImprimante.detruire();
+      const tuile = cameras.get(cleImprimante)?.tuile;
+      if (!cameraImprimante && !tuile) return;
+      cameraImprimante?.detruire();
       cameraImprimante = null;
       imprimanteCamera = null;
       chargerEtatImprimante = null;
+      actionAtelierIndisponible = false;
       lectures.delete('camera-imprimante');
-      cameras.get(cleImprimante).tuile.remove();
+      tuile?.remove();
       cameras.delete(cleImprimante);
       rafraichirFiltresCameras();
       return;
     }
     if (actif !== 'Caméras') return;
     if (!cameraImprimante) {
-      chargementCameraImprimante ??= import('/app/modules/atelier3d/visionneuse-camera.js').then(({ creerVisionneuseCamera }) => {
+      if (actionAtelierIndisponible) return;
+      chargementCameraImprimante ??= executerActionModule('atelier3d', 'cameraMaison', { appelant: 'maison', source: dialogue,
+        autorise: atelierAccessible, surFermeture: reafficherTrait }).then((camera) => {
         if (controle.signal.aborted || !atelierAccessible()) return;
         const nom = 'Imprimante 3D';
-        const etat = el('strong', { texte: 'Vérification de l’état…' });
+        actionAtelierIndisponible = !camera;
+        const presentation = etatInitialCameraAtelier(Boolean(camera));
+        const etat = el('strong', { texte: presentation.texte });
         const aide = el('small', { texte: 'Ouvrir le direct' });
+        aide.hidden = !presentation.aideVisible;
         // Pas d'aperçu : la caméra de l'imprimante ne démarre que sur geste. La tuile montre un état clair à la place.
         const bouton = el('button', { type: 'button', classe: 'camera-voile', disabled: true,
           'aria-label': nom + ' : ouvrir le direct', 'aria-haspopup': 'dialog',
-          onclick: () => cameraImprimante.ouvrir(imprimanteCamera, bouton) },
+          onclick: () => cameraImprimante?.ouvrir(imprimanteCamera, bouton) },
         el('span', { classe: 'maison-camera-pictogramme', 'aria-hidden': 'true' }, iconeMono('camera')), etat, aide);
         const tuile = el('article', { classe: 'carte prive-carte camera maison-camera-imprimante' },
           el('header', {}, el('h3', {}, iconeMono('camera'), el('span', { texte: nom }))),
           el('div', { classe: 'camera-cadre' }, bouton));
         // Même lecteur plein écran que les autres caméras ; seules les commandes utiles à l'imprimante y figurent (#875).
-        const camera = cameraImprimante = creerVisionneuseCamera({ fenetre: true, surFermeture: reafficherTrait,
-          autorise: (id) => Boolean(id && id === imprimanteCamera && actif === 'Caméras' && dialogue.open &&
-            !controle.signal.aborted && atelierAccessible()),
-        });
+        if (camera) cameraImprimante = camera;
         cameras.set(cleImprimante, { nom, tuile });
         rafraichirFiltresCameras();
         function afficherEtat(d) {
-          if (cameraImprimante !== camera) return;
+          if (!camera || cameraImprimante !== camera) return;
           imprimanteCamera = d?.camera_disponible === true && typeof d.imprimante === 'string' &&
             /^[a-f0-9]{32}$/.test(d.imprimante) ? d.imprimante : null;
           etat.textContent = imprimanteCamera ? 'Caméra disponible' : 'Caméra indisponible';
@@ -564,7 +570,10 @@ function fabriquerFenetre({ onglet, pieceInitiale, exemple, autorise, surDisposi
     chargerEtatImprimante?.();
   }
 
-  addEventListener('modules-actifs', actualiserCameraImprimante, { signal: controle.signal });
+  addEventListener('modules-actifs', () => {
+    actionAtelierIndisponible = false;
+    actualiserCameraImprimante();
+  }, { signal: controle.signal });
   controle.signal.addEventListener('abort', () => cameraImprimante?.detruire(), { once: true });
 
   // Apple Maison (HomeKit) : le bouton n'apparaît que si l'installation a réservé une adresse LAN au pont.

@@ -10,7 +10,9 @@ import { creerCoffre } from '../server/prive/coffre.js';
 import { CERTIFICATS_MQTT, CLE_MATERIEL_ATELIER3D } from '../server/prive/coffre-materiel-atelier3d.js';
 import { creerPortabiliteCoffre } from '../server/prive/coffre-portable.js';
 import { connecterCompteLecteur } from '../modules/atelier3d/serveur/canal-compte.mjs';
-import { cheminsMateriel, materialiserPourLecteur } from '../modules/atelier3d/materiel-client.mjs';
+import { creerInstallationModule } from '../server/prive/installation-modules.js';
+import { cheminsMateriel } from '../server/prive/reprise-materiel-atelier.js';
+import { materialiserPourLecteur } from '../modules/atelier3d/materiel-client.mjs';
 import { qualifierEtat } from '../modules/atelier3d/module.mjs';
 import { materielMqttFictif as materiel, secretProfilFictif as secretProfil } from './exemples/coffre-portable/materiel-mqtt.mjs';
 
@@ -94,7 +96,9 @@ test('restauration fictive du compte Atelier puis du compte avec matériel MQTT'
     const relu = ouvrir(volume);
     assert.equal(relu.compteAtelier3d.lire(), compte);
     assert.equal(relu.materielAtelier3d.relire(), null);
-    const envLecteur = await materialiserPourLecteur(racine, relu.materielAtelier3d.relire(), cheminsMateriel(volume, {}));
+    const espace = await creerInstallationModule(volume).creerTemporaire();
+    t.after(() => espace.fermer());
+    const envLecteur = await materialiserPourLecteur(espace, relu.materielAtelier3d.relire(), cheminsMateriel(volume, {}));
     await assert.rejects(lstat(envLecteur.ANYCUBIC_CLIENT_FILE), { code: 'ENOENT' });
     await assert.rejects(lstat(envLecteur.ANYCUBIC_MQTT_DIR), { code: 'ENOENT' });
 
@@ -135,9 +139,9 @@ test('restauration fictive du compte Atelier puis du compte avec matériel MQTT'
   assert.equal(apresImport.compteAtelier3d.lire(), compte);
   assert.deepEqual(apresImport.materielAtelier3d.relire(), materiel);
   const chemins = cheminsMateriel(dossierCible, {});
-  const dossierLecteur = join(racine, 'lecteur');
-  await mkdir(dossierLecteur, { mode: 0o700 });
-  const envLecteur = await materialiserPourLecteur(dossierLecteur, apresImport.materielAtelier3d.relire(), chemins);
+  const espace = await creerInstallationModule(dossierCible).creerTemporaire();
+  t.after(() => espace.fermer());
+  const envLecteur = await materialiserPourLecteur(espace, apresImport.materielAtelier3d.relire(), chemins);
   assert.equal(JSON.parse(await readFile(envLecteur.ANYCUBIC_CLIENT_FILE, 'utf8')).app_secret,
     JSON.parse(Buffer.from(materiel.profil.base64, 'base64').toString('utf8')).app_secret);
   for (const [cle, nom] of Object.entries(CERTIFICATS_MQTT)) {

@@ -7,6 +7,7 @@ import { Duplex } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
+import { demoEnedis } from '../server/prive/sources/enedis.js';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { exigerNavigateur } from '../outils/navigateur.mjs';
 import { lireEntetes } from './entetes-http.mjs';
@@ -76,6 +77,7 @@ d.pages = [
   { id: 'public-106', elements: [] },
   { id: 'prive-106', prive: true, elements: [] },
   { id: 'prive-107', prive: true, elements: [] },
+  { id: 'prive-electricite', prive: true, elements: [] },
 ];
 function placer(p, id, type, config, col, lig, w, h, label = id) {
   d.widgets[id] = { label, type, config };
@@ -90,11 +92,13 @@ placer(1, 'tv', 'prive-appareil', { appareil: 'appletv' }, 4, 4, 4, 2, 'Apple TV
 placer(2, 'freebox-petit', 'prive-appareil', { appareil: 'freebox' }, 0, 0, 2, 2, 'Freebox');
 placer(2, 'freebox-moyen', 'prive-appareil', { appareil: 'freebox' }, 2, 0, 4, 2, 'Freebox');
 placer(2, 'freebox-grand', 'prive-appareil', { appareil: 'freebox' }, 0, 2, 4, 4, 'Freebox');
-placer(2, 'xbox-vertical', 'prive-appareil', { appareil: 'xbox' }, 4, 2, 4, 6, 'Xbox');
+placer(2, 'xbox-vertical', 'prive-appareil', { appareil: 'xbox' }, 6, 1, 4, 6, 'Xbox');
+placer(3, 'puissance', 'prive-appareil', { appareil: 'enedis', variante: 'enedis-courbe' }, 0, 0, 4, 2, 'Électricité');
 await writeFile(join(dossier, 'disposition.json'), JSON.stringify(d));
 const sources = creerSourcesPrivees({ env: {} });
 const lire = sources.lire;
 sources.lire = async (type, id) => {
+  if (type === 'enedis') return { ...demoEnedis(Date.parse('2026-03-20T12:00:00Z')), demo: false };
   if (type === 'serveur' && id === 'freebox') {
     return { demo: false, nom: 'Freebox témoin', mesures: [
       { libelle: 'Débit ↓', valeur: 3_750_000, unite: 'o/s' },
@@ -223,8 +227,13 @@ try {
         await expect(grandFree.locator('.freebox-infos')).toContainText('Appels manqués');
         await expect(page.locator('[data-id="xbox-vertical"][data-format="vertical"]')).toBeVisible();
         for (const carte of [petitFree, moyenFree, grandFree]) {
-          assert.ok(await carte.evaluate((e) => [...e.querySelectorAll('header, .freebox-debits, .freebox-infos, .freebox-courbe, .freebox-hotes')].every(
-            (n) => n.getBoundingClientRect().bottom <= e.getBoundingClientRect().bottom + 1)));
+          const debordements = await carte.evaluate((e) => {
+            const bas = e.getBoundingClientRect().bottom;
+            return [...e.querySelectorAll('header, .freebox-debits, .freebox-infos, .freebox-courbe, .freebox-hotes')]
+              .filter(n => n.getBoundingClientRect().bottom > bas + 1)
+              .map(n => [n.className || n.tagName, n.getBoundingClientRect().bottom - bas]);
+          });
+          assert.deepEqual(debordements, [], nom + ' · ' + await carte.getAttribute('data-id'));
           assert.ok(await carte.locator('.freebox-debits :is(b, span)').evaluateAll((valeurs) =>
             valeurs.every((e) => e.scrollWidth <= e.clientWidth + 1)));
         }
@@ -303,6 +312,25 @@ try {
         await expect(page.locator('[data-id="ville"] h3')).toHaveText('Toronto');
         await page.locator('#barre').getByRole('button', { name: 'Terminer' }).click();
         await expect(page.locator('#barre')).toHaveCount(0);
+        await page.locator('#points button').nth(3).click();
+        await page.locator('#cadenas').click();
+        await page.locator('#barre').getByRole('button', { name: 'Modifier l’écran d’accueil', exact: true }).click();
+        await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
+        await galerie.getByRole('button', { name: /^Électricité :/ }).click();
+        for (const [titre, unite] of [['Puissance', /en kW\b/], ['Heure par heure', /en kWh/]]) {
+          await galerie.getByRole('button', { name: 'Widget suivant' }).click();
+          await expect(actif.locator('.galerie-nom')).toHaveText(titre);
+          await expect(actif.locator('.galerie-description')).toHaveText(unite);
+        }
+        await galerie.getByRole('button', { name: 'Grand', exact: true }).click();
+        await expect(actif.locator('.enedis-heures-jour rect')).toHaveCount(24);
+        await galerie.getByRole('button', { name: 'Ajouter le widget' }).click();
+        await galerie.getByRole('button', { name: 'Fermer', exact: true }).click();
+        await page.locator('#barre').getByRole('button', { name: 'Terminer' }).click();
+        await page.reload();
+        await page.locator('#points button').nth(3).click();
+        await expect(page.locator('.widget-enedis[data-variante="enedis-heures"][data-format="grand"] .enedis-heures-jour rect')).toHaveCount(24);
+        await expect(page.locator('[data-id="puissance"] .enedis-mesures')).toContainText('kW');
         const enregistree = await page.evaluate(async () => (await fetch('/admin/api/disposition')).json());
         const monde = Object.entries(enregistree.widgets).find(([id, w]) => id !== 'monde' && w.config.variante === 'mondiale');
         assert.deepEqual(monde?.[1].config.fuseaux, ['Europe/Paris', 'America/New_York', 'Asia/Tokyo']);

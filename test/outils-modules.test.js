@@ -1,12 +1,13 @@
 // Outils remis aux apps par creerModule(outils) (server/prive/outils-modules.js ; fiche #883) : refus attendus.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { creerOutils, creerStockageModule } from '../server/prive/outils-modules.js';
 import { creerProprietaireRoute, dansRoutes, PERMISSIONS } from '../server/prive/modules.js';
+import { creerInstallationModule } from '../server/prive/installation-modules.js';
 
 const contexte = (dossierDonnees) => ({ journal() {}, versionPortail: '0.0.0', env: { FICTIF: '1' }, dossierDonnees,
   lireValeurPrivee: (cle) => `valeur-fictive-${cle}` });
@@ -22,12 +23,38 @@ test('une permission absente : l’outil correspondant est absent', async (t) =>
   const aucun = creerOutils('alpha', { permissions: [] }, contexte(d));
   assert.deepEqual(Object.keys(aucun).sort(), ['journal', 'versionPortail']);
   const attendus = { stockage: 'stockage', coffre: 'coffre', internet: 'transport', 'reseau-local': 'transport',
-    'sous-processus': 'sousProcessus', environnement: 'env', 'donnees-portail': 'dossierDonnees' };
+    'sous-processus': 'sousProcessus', 'actions-modules': null, 'installation-locale': null };
+  for (const permission of ['environnement', 'donnees-portail']) {
+    assert.deepEqual(Object.keys(creerOutils('alpha', { permissions: [permission] }, contexte(d))).sort(), ['journal', 'versionPortail']);
+  }
   assert.deepEqual(Object.keys(attendus).sort(), [...PERMISSIONS].sort());
   for (const [permission, outil] of Object.entries(attendus)) {
     const outils = creerOutils('alpha', { permissions: [permission] }, contexte(d));
-    assert.deepEqual(Object.keys(outils).sort(), ['journal', outil, 'versionPortail'].sort(), permission);
+    assert.deepEqual(Object.keys(outils).sort(), ['journal', ...(outil ? [outil] : []), 'versionPortail'].sort(), permission);
   }
+  assert.equal(creerOutils('atelier3d', { permissions: ['installation-locale'] }, contexte(d)).installationLocale, undefined,
+    'la permission seule ne crée aucune capacité locale; l’hôte fournit le service dédié au module concerné');
+});
+
+test('l’installation locale ne fournit qu’un espace temporaire confiné et nettoyable', async (t) => {
+  const d = await dossier(t);
+  const installationLocale = creerInstallationModule(d);
+  const espace = await installationLocale.creerTemporaire();
+  t.after(() => espace.fermer());
+  assert.equal((await espace.stat()).mode & 0o777, 0o700);
+  await espace.creerDossier('mqtt');
+  await espace.ecrire('mqtt/certificat.crt', 'certificat-fictif');
+  assert.equal(await readFile(await espace.chemin('mqtt/certificat.crt'), 'utf8'), 'certificat-fictif');
+  await assert.rejects(espace.ecrire('../hors/certificat.crt', 'secret'), { code: 'OUTIL_REFUSE' });
+  const dehors = join(d, 'dehors');
+  await mkdir(dehors);
+  await symlink(dehors, join(await espace.chemin('mqtt'), 'lien'));
+  await assert.rejects(espace.ecrire('mqtt/lien/secret.crt', 'secret'), { code: 'OUTIL_REFUSE' });
+  await link(await espace.chemin('mqtt/certificat.crt'), join(dehors, 'lien-dur.crt'));
+  await assert.rejects(espace.chemin('mqtt/certificat.crt'), { code: 'OUTIL_REFUSE' });
+  const racine = await espace.chemin();
+  await espace.fermer();
+  await assert.rejects(readFile(racine), { code: 'ENOENT' });
 });
 
 test('le coffre ne lit que les clés déclarées par l’app', async (t) => {
@@ -79,6 +106,8 @@ test('le stockage refuse tout chemin hors de son dossier, liens compris', async 
   }
   // Lien vers l’extérieur : sur le fichier final, sur un dossier intermédiaire, et sur le dossier de l’app lui-même.
   await stockage.ecrire('vrai.json', 'ok');
+  await link(join(d, 'modules', 'alpha', 'vrai.json'), join(d, 'lien-dur.json'));
+  await assert.rejects(stockage.lire('vrai.json'), { code: 'OUTIL_REFUSE' });
   await symlink(join(d, 'auth.json'), join(d, 'modules', 'alpha', 'lien.json'));
   await assert.rejects(stockage.lire('lien.json'), { code: 'OUTIL_REFUSE' });
   await symlink(join(d, 'modules', 'beta'), join(d, 'modules', 'alpha', 'dossier-lien'));
@@ -95,6 +124,26 @@ test('le stockage refuse tout chemin hors de son dossier, liens compris', async 
   assert.equal(await readFile(join(d, 'modules', 'beta', 'secret.json'), 'utf8'), 'secret-fictif');
 });
 
+test('le stockage refuse un identifiant de module qui sort de modules/', async (t) => {
+  const d = await dossier(t);
+  for (const id of ['../ailleurs', 'alpha/../beta', '/beta', 'alpha\\beta', '..']) {
+    assert.throws(() => creerStockageModule(d, id), { code: 'OUTIL_REFUSE' }, id);
+  }
+  const stockage = creerStockageModule(d, 'alpha');
+  await stockage.ecrire('preuve.json', 'dans-alpha');
+  assert.equal(await readFile(join(d, 'modules', 'alpha', 'preuve.json'), 'utf8'), 'dans-alpha');
+  await assert.rejects(readFile(join(d, 'ailleurs', 'preuve.json'), 'utf8'), { code: 'ENOENT' });
+});
+
+test('le stockage refuse une racine DATA_DIR symbolique', async (t) => {
+  const d = await dossier(t);
+  const alias = join(d, 'alias');
+  await symlink(d, alias);
+  const stockage = creerStockageModule(alias, 'alpha');
+  await assert.rejects(stockage.ecrire('preuve.json', 'hors-racine'), { code: 'OUTIL_REFUSE' });
+  await assert.rejects(readFile(join(d, 'modules', 'alpha', 'preuve.json'), 'utf8'), { code: 'ENOENT' });
+});
+
 test('les routes réservées : préfixe avec ou sans barre finale, le plus long l’emporte, rien hors préfixe', () => {
   assert.equal(dansRoutes(['/admin/api/prive/alpha/'], '/admin/api/prive/alpha/etat'), true);
   assert.equal(dansRoutes(['/admin/api/prive/alpha/'], '/admin/api/prive/alpha'), false);
@@ -108,4 +157,17 @@ test('les routes réservées : préfixe avec ou sans barre finale, le plus long 
   assert.equal(proprietaire('/admin/api/prive/commun/x'), 'alpha');
   assert.equal(proprietaire('/admin/api/prive/commun/beta/x'), 'beta');
   assert.equal(proprietaire('/admin/api/prive/autre'), null);
+});
+
+test('le coffre ne résout un secret monté que pour une clé déclarée du module', async () => {
+  const appels = [];
+  const coffre = creerOutils('alpha', { permissions: ['coffre'], cles: ['CLE_TEST'] }, {
+    secretsMontes: new Map([['alpha', new Map([
+      ['CLE_TEST', () => { appels.push('alpha'); return 'valeur-fictive'; }],
+      ['AUTRE_CLE', () => { throw new Error('Résolution non autorisée'); }],
+    ])]]),
+  }).coffre;
+  assert.throws(() => coffre.lireSecret('AUTRE_CLE'), { code: 'OUTIL_REFUSE' });
+  assert.equal(await coffre.lireSecret('CLE_TEST'), 'valeur-fictive');
+  assert.deepEqual(appels, ['alpha']);
 });

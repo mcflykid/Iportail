@@ -55,7 +55,7 @@ test('IPP refuse un excès de données', async () => {
   await assert.rejects(lire, /trop volumineuse/);
 });
 
-// ---------- Trames d'une HP simulée (DeskJet 2700) ----------
+// ---------- Trames d'une imprimante fictive ----------
 const groupe = (tag, ...attributs) => Buffer.concat([Buffer.from([tag]), ...attributs]);
 function trameHP({ statut = 0x0001, niveaux = [87, 52], etat = 3, raisons = ['none'], modele } = {}) {
   const entete = Buffer.from([2, 0, statut >> 8, statut & 255, 0, 0, 0, 1]);
@@ -64,9 +64,9 @@ function trameHP({ statut = 0x0001, niveaux = [87, 52], etat = 3, raisons = ['no
       attribut(0x41, 'status-message', 'successful-ok-ignored-or-substituted-attributes')),
     // L'attribut demandé qu'elle ne connaît pas revient en groupe 5 avec la valeur « non pris en charge » (0x10).
     groupe(5, attribut(0x10, 'printer-impressions-completed', '')),
-    groupe(4, ...(etat === null ? [] : [attribut(0x23, 'printer-state', etat)]), attribut(0x44, 'printer-state-reasons', raisons[0]),
+    groupe(4, ...(etat === null ? [] : [attribut(0x23, 'printer-state', etat)]),
       ...(modele ? [attribut(0x41, 'printer-make-and-model', modele)] : []),
-      ...raisons.slice(1).map((r) => attribut(0x44, '', r)),
+      ...raisons.map((r, i) => attribut(0x44, i === 0 ? 'printer-state-reasons' : '', r)),
       attribut(0x42, 'marker-names', 'black ink'), attribut(0x42, '', 'tri-color ink'),
       attribut(0x42, 'marker-colors', '#000000'), attribut(0x42, '', '#00FFFF#FF00FF#FFFF00'),
       attribut(0x21, 'marker-levels', niveaux[0]), attribut(0x21, '', niveaux[1]),
@@ -75,20 +75,109 @@ function trameHP({ statut = 0x0001, niveaux = [87, 52], etat = 3, raisons = ['no
 }
 const ipp = (octets) => new Response(octets, { headers: { 'Content-Type': 'application/ipp' } });
 const CONFIG = { IMPRIMANTE_URL: 'http://imprimante.invalid' };
+const LEDM_NOIR = '<ConsumableConfigDyn><ConsumableInfo>' +
+  '<ConsumableTypeEnum>inkCartridge</ConsumableTypeEnum><ConsumableLabelCode>K</ConsumableLabelCode>' +
+  '<ConsumablePercentageLevelRemaining>39</ConsumablePercentageLevelRemaining></ConsumableInfo></ConsumableConfigDyn>';
 
 test('HP : IPP complète l’état LEDM absent en conservant les niveaux LEDM', async () => {
   const appels = [];
   const lire = creerImprimanteIPP({ ...CONFIG, HP_DESKJET_URL: CONFIG.IMPRIMANTE_URL }, async (url, options) => {
     appels.push(options.method ?? 'GET');
     if (options.method === 'POST') return ipp(trameHP({ etat: 4 }));
-    const xml = url.pathname.includes('Consumable') ? '<ConsumableConfigDyn><ConsumableInfo>' +
-      '<ConsumableTypeEnum>inkCartridge</ConsumableTypeEnum><ConsumableLabelCode>K</ConsumableLabelCode>' +
-      '<ConsumablePercentageLevelRemaining>39</ConsumablePercentageLevelRemaining></ConsumableInfo></ConsumableConfigDyn>'
-      : '<ProductStatusDyn />';
+    const xml = url.pathname.includes('Consumable') ? LEDM_NOIR : '<ProductStatusDyn />';
     return new Response(xml, { headers: { 'Content-Type': 'text/xml' } });
   });
   assert.deepEqual(await lire(), [['État', 'Impression'], ['Encre N.', 39, '%'], ['Encre coul', 52, '%'], ['Connexion', 'En ligne']]);
   assert.deepEqual(appels, ['GET', 'GET', 'GET', 'POST']);
+});
+
+test('HP : une réponse IPP sans état ne masque pas celui du chemin suivant quand LEDM n’en donne pas', async () => {
+  const chemins = [];
+  const lire = creerImprimanteIPP({ ...CONFIG, HP_DESKJET_URL: CONFIG.IMPRIMANTE_URL }, async (url, options) => {
+    if (options.method === 'POST') {
+      chemins.push(url.pathname);
+      if (url.pathname === '/ipp/print') return ipp(trameHP({ etat: 3, niveaux: [-2, -2] }));
+      return ipp(trameHP({ etat: null, raisons: [] }));
+    }
+    const xml = url.pathname.includes('Consumable') ? LEDM_NOIR
+      : '<ProductStatusDyn><Status><StatusCategory>genuineHP</StatusCategory></Status></ProductStatusDyn>';
+    return new Response(xml, { headers: { 'Content-Type': 'text/xml' } });
+  });
+  assert.deepEqual(await lire(), [['État', 'Au repos'], ['Encre N.', 39, '%'], ['Encre coul', 52, '%'], ['Connexion', 'En ligne']]);
+  assert.deepEqual(chemins, ['/', '/', '/ipp/print']);
+  chemins.length = 0;
+  assert.deepEqual(await lire(), [['État', 'Au repos'], ['Encre N.', 39, '%'], ['Encre coul', 52, '%'], ['Connexion', 'En ligne']]);
+  assert.deepEqual(chemins, ['/ipp/print', '/']);
+});
+
+test('HP : une coupure après un relevé IPP partiel laisse essayer le dernier chemin', async () => {
+  let appels = 0;
+  const lire = creerImprimanteIPP(CONFIG, async (url, options) => {
+    if (options.method !== 'POST') return new Response(null, { status: 404 });
+    appels++;
+    if (url.pathname === '/ipp/print') return ipp(trameHP({ etat: 3, niveaux: [-2, -2] }));
+    if (appels === 2) throw new TypeError('fetch failed');
+    return ipp(trameHP({ etat: null, raisons: [] }));
+  });
+  assert.deepEqual(await lire(), [['État', 'Au repos'], ['Encre N.', 87, '%'], ['Encre coul', 52, '%'], ['Connexion', 'En ligne']]);
+  assert.equal(appels, 3);
+});
+
+test('HP : le premier affichage sert l’encre pendant la collecte de l’état IPP', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
+  const chemins = [];
+  const sources = creerSourcesPrivees({ env: CONFIG, appelerHttp: async (url, options) => {
+    if (options.method !== 'POST') return new Response(null, { status: 404 });
+    chemins.push(url.pathname);
+    await new Promise(resoudre => setTimeout(resoudre, 5_200));
+    return ipp(chemins.length === 1 ? trameHP({ etat: null, raisons: [] }) : trameHP({ etat: 3, niveaux: [-2, -2] }));
+  } });
+  let premier;
+  const lecture = sources.lire('service', 'imprimante').then(
+    resultat => { premier = resultat; }, erreur => { premier = erreur; });
+  await new Promise(resoudre => setImmediate(resoudre));
+  assert.deepEqual(chemins, ['/']);
+  t.mock.timers.tick(5_200);
+  await new Promise(resoudre => setImmediate(resoudre));
+  assert.deepEqual(chemins, ['/', '/']);
+  t.mock.timers.tick(4_700);
+  await new Promise(resoudre => setImmediate(resoudre));
+  const avantLimite = premier !== undefined;
+  t.mock.timers.tick(100);
+  await lecture;
+  const valeurs = etat => [{ libelle: 'État', valeur: etat }, { libelle: 'Encre N.', valeur: 87, unite: '%' },
+    { libelle: 'Encre coul', valeur: 52, unite: '%' }, { libelle: 'Connexion', valeur: 'En ligne' }];
+  assert.deepEqual(premier.valeurs, valeurs('État non communiqué'), `Premier affichage : ${premier.statut ?? premier.etat}`);
+  assert.ok(avantLimite);
+
+  t.mock.timers.tick(400);
+  await sources.dernierEtat('service', 'imprimante').attendre();
+  assert.deepEqual((await sources.lire('service', 'imprimante')).valeurs, valeurs('Au repos'));
+  assert.deepEqual(chemins, ['/', '/']);
+});
+
+test('HP : lorsque IPP ne fournit pas d’état, LEDM peut compléter le relevé sur le même hôte', async () => {
+  const lire = creerImprimanteIPP({ IMPRIMANTE_URL: CONFIG.IMPRIMANTE_URL + ':631/ipp/print' }, async (url, options) => {
+    if (options.method === 'POST') return ipp(trameHP({ etat: null, raisons: [] }));
+    assert.equal(url.origin, CONFIG.IMPRIMANTE_URL);
+    const xml = url.pathname.includes('Consumable') ? '<ConsumableConfigDyn />'
+      : '<ProductStatusDyn><Status><StatusCategory>inPowerSave</StatusCategory></Status></ProductStatusDyn>';
+    return new Response(xml, { headers: { 'Content-Type': 'text/xml' } });
+  });
+  assert.deepEqual(await lire(), [['État', 'En veille'], ['Encre N.', 87, '%'], ['Encre coul', 52, '%'], ['Connexion', 'En ligne']]);
+});
+
+test('HP : LEDM fournit l’état et IPP l’encre quand les consommables LEDM sont indisponibles', async () => {
+  const adresse = CONFIG.IMPRIMANTE_URL + ':631/ipp/print';
+  for (const configurationHP of [{}, { HP_DESKJET_URL: CONFIG.IMPRIMANTE_URL }]) {
+    const lire = creerImprimanteIPP({ IMPRIMANTE_URL: adresse, ...configurationHP }, async (url, options) => {
+      if (options.method === 'POST') return ipp(trameHP({ etat: null, raisons: [] }));
+      if (!url.pathname.includes('Status')) return new Response(null, { status: 404 });
+      return new Response('<ProductStatusDyn><StatusCategory>inPowerSave</StatusCategory></ProductStatusDyn>',
+        { headers: { 'Content-Type': 'text/xml' } });
+    });
+    assert.deepEqual(await lire(), [['État', 'En veille'], ['Encre N.', 87, '%'], ['Encre coul', 52, '%'], ['Connexion', 'En ligne']]);
+  }
 });
 
 test('IPP distingue un avertissement papier de la porte ouverte qui bloque l’impression', async () => {
@@ -106,7 +195,12 @@ test('HP : le statut IPP et ses raisons distinguent repos, veille, impression et
     [3, ['power-save-report'], 'En veille', undefined],
     [4, ['none'], 'Impression', undefined],
     [5, ['door-open-error'], 'Arrêtée', 'Porte ouverte'],
+    [5, ['power-save-report', 'paused'], 'Arrêtée', 'Imprimante en pause'],
+    [5, ['power-save-report'], 'Arrêtée', undefined],
+    [5, ['shutdown'], 'Arrêtée', 'Imprimante arrêtée'],
     [3, ['media-jam-warning'], 'Au repos', undefined],
+    [4, ['marker-supply-low'], 'Impression', undefined],
+    [null, ['cover-open-error'], 'Arrêtée', 'Capot ouvert'],
     [null, ['none'], 'État non communiqué', undefined],
     [0, ['none'], 'État non communiqué', undefined],
   ]) {

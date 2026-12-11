@@ -118,7 +118,7 @@ test('les anciennes références aux services de la tâche 114 gardent des widge
   widgets.agent = { type: 'prive-service', label: 'Agent', config: { service: 'beszelagent' } };
   widgets.comptes = { type: 'prive-catalogue', label: 'Comptes', config: { service: 'immich' } };
   const elements = services.map((id, i) => ({ type: 'widget', id, col: 4 * (i % 3), lig: 4 * Math.floor(i / 3), w: 4, h: 4 }));
-  // Disposition déjà convertie à la grille moyenne (marqueur) : ces widgets de 4 × 4 posés sur 12 lignes restent où ils sont.
+  // Disposition déjà convertie à la grille moyenne (marqueur) : les widgets hors gabarit suivent la migration avant la validation d’une écriture.
   // appStorePropose : l’App Store a déjà été proposé ; ce test ne porte que sur les références de la tâche 114.
   const brut = { version: 3, rev: 1, reglages: { grilleMoyenne: true, widgetsCloudPlaces: true, appStorePropose: true }, apps, widgets, dock: ['lidarr'],
     piles: { medias: { widgets: ['comptes', 'torrent'] } },
@@ -126,10 +126,13 @@ test('les anciennes références aux services de la tâche 114 gardent des widge
       ...elements, { type: 'pile', id: 'medias', col: 8, lig: 8, w: 4, h: 2 },
     ] }],
   };
-  const resultat = valider(brut);
+  const resultat = valider(brut, { lectureHistorique: true });
   assert.equal(resultat.ok, true, JSON.stringify(resultat));
-  assert.deepEqual(resultat.disposition.pages[1].elements, [
-    ...elements, { type: 'widget', id: 'torrent', col: 8, lig: 8, w: 4, h: 2 },
+  assert.deepEqual(resultat.disposition.pages.slice(1).map(({ id, prive, elements }) => ({ id, prive, elements })), [
+    { id: 'privee', prive: true, elements: [...elements.slice(0, 3),
+      { type: 'widget', id: 'torrent', col: 8, lig: 5, w: 4, h: 2 }] },
+    { id: 'privee-suite', prive: true, elements: elements.slice(3, 6).map(e => ({ ...e, lig: 0 })) },
+    { id: 'privee-suite-2', prive: true, elements: elements.slice(6).map(e => ({ ...e, lig: 0 })) },
   ]);
   assert.equal(resultat.disposition.widgets.comptes, undefined);
   assert.ok(!conteneursAttendus(resultat.disposition).includes('immich'));

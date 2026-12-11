@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { calculerCout, creerEnedis } from '../server/prive/sources/enedis.js';
+import { calculerCout, creerEnedis, fusionnerCourbesEnedis, presenterEnedis } from '../server/prive/sources/enedis.js';
 
+import { consommationParHeure } from '../web/public/enedis-heures-modele.js';
 import { casCollecteEnedis, creerLecteurEnedisFictif } from './exemples/enedis-detail.mjs';
 
 const PDL = '12345678901234';
@@ -149,4 +150,80 @@ test('barèmes de taxes datés : accise, TVA abonnement et limite documentée', 
   assert.equal(taxes.get('2026-07').tauxAcciseMwh, 30.85);
   assert.equal(taxes.get('2026-08').tauxAcciseMwh, 30.62);
   assert.equal(taxes.get('2025-07').partiel, true, 'mois incomplet signalé');
+});
+
+for (const [date, debut, duree] of [
+  ['2026-03-29', '2026-03-28T23:00:00Z', 23], ['2026-10-25', '2026-10-24T22:00:00Z', 25],
+]) for (const local of [false, true]) {
+  test(`Lot Électricité · fusion et projection du ${date}, horodatage ${local ? 'civil' : 'UTC'}`, () => {
+    const paris = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Europe/Paris' });
+    const lectures = Array.from({ length: duree * 2 }, (_, i) => {
+      const fin = new Date(Date.parse(debut) + (i + 1) * 1_800_000);
+      return mesure(local ? paris.format(fin) : fin.toISOString(), 1000 + i * 2);
+    });
+    const source = { reading_type: { unit: 'W', interval_length: 'PT30M' }, interval_reading: lectures };
+    const uneFois = fusionnerCourbesEnedis(null, source);
+    const fusion = fusionnerCourbesEnedis(uneFois, source);
+    assert.deepEqual(fusion, uneFois);
+    const { courbe } = presenterEnedis({ courbe: fusion });
+    assert.equal(courbe.date, date);
+    assert.equal(courbe.points.length, duree * 2);
+    const jour = consommationParHeure(courbe.points, courbe.intervalleMinutes, { date });
+    assert.equal(jour.heures.length, 24);
+    assert.equal(jour.heures[1].wh, 1005);
+    assert.equal(jour.heures[2].wh, duree === 25 ? 2022 : null);
+    assert.equal(jour.totalWh, lectures.reduce((s, p) => s + Number(p.value) / 2, 0));
+    assert.equal(jour.jourComplet, true);
+  });
+}
+
+test('Lot Électricité · un trou en collecte ne prolonge pas le pas, une mesure vide reste absente', () => {
+  const date = '2026-03-20';
+  const source = { reading_type: { unit: 'W' }, interval_reading: [
+    mesure(date + ' 00:30', 1000), mesure(date + ' 01:00', 1000),
+    { date: date + ' 01:30', value: null }, { date: date + ' 02:00', value: ' ' },
+    mesure(date + ' 02:30', 0), mesure(date + ' 03:00', 1000),
+  ] };
+  const { courbe } = presenterEnedis({ courbe: fusionnerCourbesEnedis(null, source) });
+  const jour = consommationParHeure(courbe.points, courbe.intervalleMinutes, { date });
+  assert.equal(jour.heures[1].wh, null);
+  assert.equal(jour.heures[0].wh, 1000);
+  assert.equal(jour.heures[2].wh, 500);
+  assert.equal(jour.heures[2].complete, true);
+});
+
+test('Lot Électricité · une collecte partielle de la seconde occurrence ne remplace pas la première', () => {
+  const local = '2026-10-25 02:30:00';
+  const source = (...lectures) => ({ reading_type: { unit: 'W', interval_length: 'PT30M' }, interval_reading: lectures });
+  const premier = mesure(local, 1000), second = mesure(local, 3000);
+  const ancien = fusionnerCourbesEnedis(null, source(premier, second));
+  const revoir = fusionnerCourbesEnedis(ancien, source(second));
+  assert.deepEqual(revoir, ancien);
+  const corrige = fusionnerCourbesEnedis(revoir, source(mesure(local.replace(' ', 'T') + '+01:00', 2000)));
+  const { courbe } = presenterEnedis({ courbe: corrige });
+  assert.equal(courbe.points.length, 2);
+  assert.equal(consommationParHeure(courbe.points, 30, { date: courbe.date }).heures[2].wh, 1500);
+});
+
+test('Lot Électricité · un intervalle qui chevauche le changement d’heure garde toute son énergie', () => {
+  for (const [fin, heure1, heure2, heure3] of [
+    ['2026-03-29T01:15:00Z', 250, null, 250],
+    ['2026-10-25T01:15:00Z', null, 500, null],
+  ]) {
+    const source = { reading_type: { unit: 'W', interval_length: 'PT30M' }, interval_reading: [mesure(fin, 1000)] };
+    const { courbe } = presenterEnedis({ courbe: fusionnerCourbesEnedis(null, source) });
+    const jour = consommationParHeure(courbe.points, 30, { date: courbe.date });
+    assert.equal(jour.totalWh, 500);
+    assert.deepEqual(jour.heures.slice(1, 4).map((h) => h.wh), [heure1, heure2, heure3]);
+  }
+});
+
+test('Lot Électricité · un horaire civil inexistant ne crée pas de mesure dans l’heure suivante', () => {
+  const courbe = { reading_type: { unit: 'W', interval_length: 'PT30M' }, interval_reading: [
+    mesure('2026-03-29 02:30:00', 6000), mesure('2026-03-29 03:30:00', 1000),
+  ] };
+  const d = presenterEnedis({ courbe });
+  const jour = consommationParHeure(d.courbe.points, 30, { date: d.courbe.date });
+  assert.equal(jour.heures[2].wh, null);
+  assert.equal(jour.heures[3].wh, 500);
 });

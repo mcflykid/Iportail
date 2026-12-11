@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { lstatSync, readdirSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DOSSIER_V1, emplacementVersionne, GENERATION } from '../chemins-donnees.js';
+import { DOSSIER_V1, emplacementVersionne, GENERATION, lireMarqueurStockage } from '../chemins-donnees.js';
+import { estPreparationAutomatique } from '../stockage/preparation-volume.js';
 import { lireSourcePrivee, preparerSourcePrivee, synchroniserDossier } from '../stockage/reprise-coffre.js';
 
 export const CLE_DISPOSITION = 'PORTAIL_DISPOSITION';
@@ -32,13 +33,16 @@ export function repriseDispositionNecessaire(dossier, fichier, sauvegardes) {
 }
 
 function copiesInactives(dossier, fichierActif) {
+  const selection = lireMarqueurStockage(dossier);
   const copies = [];
   const racine = join(dossier, 'disposition.json');
-  if (fichierActif !== racine) copies.push({ fichier: racine, sauvegardes: join(dossier, 'sauvegardes'), origine: 'origine' });
+  if (fichierActif !== racine && selection?.automatique !== true) {
+    copies.push({ fichier: racine, sauvegardes: join(dossier, 'sauvegardes'), origine: 'origine' });
+  }
   const versions = join(dossier, DOSSIER_V1);
   if (!lstatSync(versions, { throwIfNoEntry: false })?.isDirectory()) return copies;
   for (const entree of readdirSync(versions, { withFileTypes: true })) {
-    if (!entree.isDirectory() || !GENERATION.test(entree.name)) continue;
+    if (!entree.isDirectory() || !GENERATION.test(entree.name) || estPreparationAutomatique(dossier, entree.name)) continue;
     const generation = join(versions, entree.name);
     const fichier = join(generation, emplacementVersionne('disposition.json'));
     if (fichier !== fichierActif) copies.push({ fichier, sauvegardes: join(generation, emplacementVersionne('sauvegardes')),

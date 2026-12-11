@@ -13,6 +13,7 @@ import donneesDefaut from '../../data/disposition.defaut.json' with { type: 'jso
 import { PAS } from '../supervision/stockage.js';
 import { mesureDemo } from '../supervision/demo.js';
 import { NON_TRAITEE } from '../routes-commun.js';
+import { lireRangement } from '../chemins-donnees.js';
 
 // Extension de la réponse privée existante. Seuls des états bornés sortent de la base en lecture seule.
 function lireActivitesSupervision(fichier, regles, maintenant) {
@@ -137,14 +138,16 @@ export function creerRoutesSupervision(app) {
           pages: d.pages.length, apps: Object.keys(d.apps).length, widgets: Object.keys(d.widgets).length,
           etatConteneurs: docker?.demo ? 'non_configure' : docker ? 'disponible' : 'indisponible',
           conteneurs: docker && !docker.demo ? docker.elements.length : null,
-          stockage: stockageDonnees, credits: donneesDefaut.creditsReglages, licencePolices,
+          stockage: stockageDonnees,
+          rangementVolume: app.opts.rangementVolume ?? (lireRangement(dossierDonnees) ? 'v1' : 'historique'),
+          credits: donneesDefaut.creditsReglages, licencePolices,
         }, cache);
       } catch { return repondreJson(res, 503, { erreur: 'Indisponible' }, cache); }
     }
     return NON_TRAITEE;
   }
 
-  async function apresBarriere({ req, res, chemin, parametres, ouvert }) {
+  async function apresBarriere({ req, res, chemin, parametres, ouvert, sessionReelle }) {
     const { auth, echeances, reseau, sessionDeverrouillee, salonsDiscord, supervision, suiviServices, smart, modules,
       TYPE_NOTIFICATION_RESEAU, opts, chemins, texteAppareil, env, essaiLocal, sansAuth } = app;
     if (chemin === '/admin/api/prive/diagnostic') {
@@ -270,11 +273,13 @@ export function creerRoutesSupervision(app) {
     }
     const mesure = /^\/admin\/api\/prive\/supervision\/([a-z-]+)$/.exec(chemin)?.[1];
     if (mesure && req.method === 'GET') {
-      if (!['notifications', 'capteurs', 'conteneurs-cpu'].includes(mesure) && !MESURES_SUPERVISION.includes(mesure)) return repondreErreur(res, 404);
+      const historiqueDedie = ['capteurs', 'conteneurs-cpu', 'nas'].includes(mesure);
+      if (mesure !== 'notifications' && !historiqueDedie && !MESURES_SUPERVISION.includes(mesure)) return repondreErreur(res, 404);
+      if (mesure === 'nas' && !sessionReelle) return repondreErreur(res, 401);
       const fenetre = parametres.get('fenetre') ?? '24h';
-      if (['capteurs', 'conteneurs-cpu'].includes(mesure) && [...parametres.keys()].some((cle) => cle !== 'fenetre')) return repondreErreur(res, 400);
-      // Processeur par conteneur : seules les 24 dernières heures sont conservées.
-      if (mesure === 'conteneurs-cpu' && fenetre !== '24h') return repondreErreur(res, 400);
+      if (historiqueDedie && [...parametres.keys()].some((cle) => cle !== 'fenetre')) return repondreErreur(res, 400);
+      // Courbes au pas de collecte, avec la date individuelle du relevé DSM pour le NAS.
+      if (['conteneurs-cpu', 'nas'].includes(mesure) && fenetre !== '24h') return repondreErreur(res, 400);
       if (mesure !== 'notifications' && (!FENETRES_SUPERVISION.includes(fenetre) || parametres.getAll('fenetre').length > 1)) {
         return repondreErreur(res, 400);
       }
@@ -288,10 +293,10 @@ export function creerRoutesSupervision(app) {
           Object.assign(donnees, lireActivitesSupervision(chemins.supervision,
             stockage.lire().reglages.supervision, horloge()));
         }
-        const nomServeur = mesure === 'notifications' ? null : texteAppareil(env.SERVEUR_NOM);
+        const nomServeur = mesure === 'notifications' || mesure === 'nas' ? null : texteAppareil(env.SERVEUR_NOM);
         return repondreJson(res, 200, nomServeur ? { ...donnees, nomServeur } : donnees, { 'Cache-Control': 'no-store' });
       } catch {
-        const demo = essaiLocal(req) && (!ouvert || sansAuth) && !['notifications', 'capteurs', 'conteneurs-cpu'].includes(mesure) ? mesureDemo(mesure, fenetre) : null;
+        const demo = mesure !== 'notifications' && !historiqueDedie && essaiLocal(req) && (!ouvert || sansAuth) ? mesureDemo(mesure, fenetre) : null;
         if (demo) {
           const nomServeur = texteAppareil(env.SERVEUR_NOM);
           return repondreJson(res, 200, nomServeur ? { ...demo, nomServeur } : demo, { 'Cache-Control': 'no-store' });

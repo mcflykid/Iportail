@@ -1,4 +1,6 @@
 // Modèle partagé par la projection serveur et le navigateur.
+export const COLONNES_ACCUEIL = 14;
+export const LIGNES_ACCUEIL = 7;
 export function widgetsAujourdHui(disposition, privees = false) {
   const ids = disposition.reglages.aujourdhui ?? [];
   if (privees) return ids.filter((id) => Object.hasOwn(disposition.widgets, id));

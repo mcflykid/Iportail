@@ -1,3 +1,4 @@
+import { variantesDeclarees } from './modules-apps.js';
 // Variantes d'un widget : liste des choix rapides et configuration correspondante (tâche 137).
 // Module pur (sans DOM) : l'éditeur, le menu contextuel et les tests partagent les mêmes règles.
 // Le serveur revalide tout : ces règles ne font que proposer des choix qu'il acceptera.
@@ -31,7 +32,8 @@ export function variantesDuWidget(widget) {
       { id: '', nom: 'Carte classique', tailles: formatsAppareil(config.appareil) },
       ...dediees((v) => v.appareil === config.appareil)] };
   }
-  return null;
+  const options = variantesDeclarees(type);
+  return options ? { actuelle: config.variante ?? '', options } : null;
 }
 
 // Même taille si la variante l'accepte ; sinon la plus proche (même largeur d'abord, hauteur la plus voisine), sinon la première.
@@ -63,7 +65,7 @@ export function configPourVariante(widget, id) {
     const fuseau = id === 'ville' && (!fuseauAvant || fuseauAvant === 'UTC') ? FUSEAU_DEFAUT : fuseauAvant;
     return { type, config: { ...reste, variante: id, ...(fuseau ? { fuseau } : {}) } };
   }
-  if (type === 'meteo') return { type, config: id ? { ...reste, variante: id } : reste };
+  if (type === 'meteo' || variantesDeclarees(type)) return { type, config: id ? { ...reste, variante: id } : reste };
   if (type === 'disques') return { type, config: { ...reste, source: id || config.source || 'nexus', ...(id ? { variante: id } : {}) } };
   if (type === 'prive-appareil') return { type, config: id ? { ...reste, variante: id } : reste };
   return null;

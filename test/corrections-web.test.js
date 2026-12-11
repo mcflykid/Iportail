@@ -116,7 +116,7 @@ test('éditeur JSON avancé : la variable disposition est déclarée', () => {
   assert.match(lire('web/admin/admin.js'), /let disposition = r\.donnees;/);
 });
 
-test('grandes icônes : une règle plus spécifique que celle de la grille moyenne', () => {
-  assert.match(lire('web/public/style.css'),
-    /body\.grandes-icones #ecran:not\(\[data-cols='4'\]\) #pages \.page > \.app > \.tuile \{ width:/);
+test('grandes icônes : la grille placée agrandit la tuile carrée dans la piste la plus courte', () => {
+  const css = lire('web/public/accueil-grille.css');
+  assert.match(css, /body\.grandes-icones :is\(#ecran \.page-grille, \.mini-contenu\[data-grille-placee\]\) > \.app > \.tuile \{[^}]*width: min\(76px, calc\(var\(--piste-courte\) \* \.95\)\)/);
 });

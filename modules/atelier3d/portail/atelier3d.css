@@ -1,4 +1,5 @@
 @import "./disposition-atelier.css";
+@import "./appareil.css";
 @import "./disposition-resume.css";
 @import "./disposition-rubriques.css";
 
@@ -149,6 +150,8 @@ body .atelier3d-fenetre :is(#atelier3d-suivi, #atelier3d-reglages)
   stroke-linejoin: round;
 }
 .atelier3d-trace-thermique[data-consigne] { stroke-dasharray: 4 5; }
+.atelier3d-point-thermique { fill: var(--atelier3d-accent); }
+.atelier3d-point-thermique[data-consigne] { fill: var(--ios-groupe); stroke: var(--atelier3d-accent); }
 .atelier3d-tendances select {
   border: 1px solid var(--ios-filet, GrayText);
   border-radius: .55rem;

@@ -36,6 +36,25 @@ async function produireLot(t) {
   return dossier;
 }
 
+test('compose-release attend au plus 60 secondes que le brouillon créé soit visible', async () => {
+  const workflow = await readFile(new URL('.github/workflows/release.yml', racine), 'utf8');
+  const preparation = workflow.match(/^  compose-release:\n[\s\S]*?(?=^  \S)/m)?.[0] ?? '';
+  const creation = preparation.match(/^ {12}gh release create .* --draft\b/m);
+  const controle = preparation.match(/^ {10}test .* --json isDraft --jq \.isDraft\)" = true$/m);
+  assert.ok(creation && controle && creation.index < controle.index, 'création puis contrôle du brouillon');
+  const attente = preparation.slice(creation.index, controle.index)
+    .match(/^ {12}for essai in ((?:[1-9] )+[1-9]); do\n([\s\S]*?)^ {12}done$/m);
+  assert.ok(attente, 'essais bornés après la création et avant le contrôle du brouillon');
+  const [, listeEssais, boucle] = attente;
+  const lecture = boucle.match(/^ {14}if timeout --kill-after=([1-9]\d*)s ([1-9]\d*)s gh release view "\$GITHUB_REF_NAME" --repo "\$GITHUB_REPOSITORY" >\/dev\/null 2>&1; then\n {16}break\n {14}fi$/m);
+  const echec = boucle.match(/^ {14}if \[ "\$essai" = ([1-9]) \]; then\n(?: {16}.*\n)*? {16}exit 1\n {14}fi\n {14}sleep ([1-9]\d*)$/m);
+  assert.ok(lecture && echec, 'lecture du tag bornée, pause entre les essais et arrêt au dernier échec');
+  const essais = listeEssais.split(' ');
+  assert.equal(essais.indexOf(echec[1]), essais.length - 1);
+  const dureeMax = essais.length * (Number(lecture[1]) + Number(lecture[2])) + (essais.length - 1) * Number(echec[2]);
+  assert.ok(dureeMax <= 60, `budget maximal de ${dureeMax} secondes`);
+});
+
 test('la release fournit le Compose standard et un fichier complémentaire par option', async t => {
   const dossier = await produireLot(t);
   assert.deepEqual((await readdir(dossier)).sort(), FICHIERS_RELEASE);

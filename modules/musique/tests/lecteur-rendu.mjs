@@ -109,7 +109,9 @@ async function widget({ navigateur, ecran, theme, origine, etiquette }) {
     // « Lecture aléatoire » : la musique démarre sans ouvrir l’app, les trois tailles montrent le titre en cours.
     const hasard = grand.getByRole('button', { name: 'Lecture aléatoire' });
     if (ecran.toucher) await activer(hasard); else await hasard.press('Enter');
-    await expect.poll(() => audio.evaluate((a) => !a.paused && a.currentTime > 0.3), { timeout: 15_000 }).toBe(true);
+    await expect.poll(() => audio.evaluate((a) => !a.paused && a.currentTime > 0.3), {
+      timeout: 15_000, message: `${etiquette} : le flux public du widget doit avancer`,
+    }).toBe(true);
     await expect(fenetre).toHaveCount(0);
     for (const c of [grand, moyen, petit]) await expect(c.locator('.mus-w-lecture')).toBeVisible();
     const enCours = await grand.locator('.mus-w-titre').textContent();
@@ -133,8 +135,22 @@ async function widget({ navigateur, ecran, theme, origine, etiquette }) {
     // Aléatoire désactivé depuis le widget (après « Suivant » : dans l’ordre d’origine, le titre en cours peut être le dernier).
     await activer(melange);
     await expect(grand.getByRole('button', { name: 'Aléatoire', exact: true })).toHaveAttribute('aria-pressed', 'false');
-    // Verrouillage du portail : l’écoute connectée s’arrête et le widget revient aux albums.
+    // Cette page publique lance un flux visiteur, même en session. Le verrou ne coupe que les flux privés.
     await page.evaluate(() => dispatchEvent(new Event('fermer-editeur-verrou')));
+    await expect(grand.locator('.mus-w-lecture')).toBeVisible();
+    await expect.poll(() => audio.evaluate(a => new URL(a.currentSrc).pathname)).toMatch(/^\/api\/musique\/titres\//);
+    // Une écoute ouverte depuis l’app en session reste invisible dans ces mêmes widgets, puis s’arrête au verrou.
+    await ouvrirMusique(page);
+    await activer(fenetre.getByRole('button', { name: 'Les Lucioles Fictives' }));
+    await activer(fenetre.locator('.mus-titres [data-titre="301"]'));
+    await expect.poll(() => audio.evaluate(a => !a.paused && a.currentSrc.includes('/admin/api/prive/musique/'))).toBe(true);
+    await page.keyboard.press('Escape');
+    for (const carte of [petit, moyen, grand]) {
+      await expect(carte.locator('.mus-w-lecture')).toBeHidden();
+      await expect(carte.locator('.mus-w-titre')).toBeEmpty();
+    }
+    await page.evaluate(() => dispatchEvent(new Event('fermer-editeur-verrou')));
+    await expect.poll(() => audio.evaluate(a => a.paused && !a.getAttribute('src'))).toBe(true);
     await expect(grand.locator('.mus-w-lecture')).toBeHidden();
     await expect(grand.locator('.piste figure').first()).toBeVisible();
     assert.deepEqual(erreurs, [], `${etiquette} : erreurs de page (widget)`);
@@ -148,7 +164,7 @@ const env = { EXIGER_2FA: '0', SUPERVISION_ACTIVE: '0', PLEX_URL: plex.url, PLEX
 let code;
 // Disposition d’une nouvelle installation (l’icône Musique doit figurer sur l’accueil visiteur), plus le widget en trois tailles.
 const disposition = JSON.parse(await readFile(fileURLToPath(new URL('../../../data/disposition.defaut.json', import.meta.url)), 'utf8'));
-const WIDGETS = [['grand', 4, 4, 0, 4], ['moyen', 4, 2, 4, 4], ['petit', 2, 2, 8, 4]];
+const WIDGETS = [['grand', 4, 4, 0, 2], ['moyen', 4, 2, 4, 2], ['petit', 2, 2, 8, 2]];
 for (const [taille, w, h, col, lig] of WIDGETS) {
   disposition.widgets['musique-' + taille] = { type: 'musique', label: 'Musique', config: {} };
   disposition.pages[0].elements.push({ type: 'widget', id: 'musique-' + taille, col, lig, w, h });
@@ -157,6 +173,13 @@ const fichierDefaut = join(dossier, 'disposition-recette.json');
 await writeFile(fichierDefaut, JSON.stringify(disposition));
 const application = creerApplication({ dossierDonnees: dossier, env, modulesActifs: ['musique'], fichierDefaut,
   journal(texte) { code ??= /15 minutes\) : (\S+)/.exec(texte)?.[1]; } });
+// WebKit/GStreamer sous Linux omet Range au démarrage et identifie ses requêtes audio par Icy-MetaData.
+// Le banc fournit cette première plage au vrai relais public, qui continue de refuser les GET sans plage en production.
+if (process.platform === 'linux') application.admin.prependListener('request', (req) => {
+  if (req.method === 'GET' && req.headers['icy-metadata'] === '1' && /^\/api\/musique\/titres\/[A-Za-z0-9_-]{22}\/flux$/.test(req.url)) {
+    req.headers.range ??= 'bytes=0-';
+  }
+});
 const resultats = [];
 try {
   assert.ok((await application.auth.installer(code, randomBytes(24).toString('hex'), 'recette')).ok);
@@ -284,7 +307,7 @@ try {
 
             // 5. Compact : retour nommé vers les artistes, focus rendu à l’artiste choisi.
             if (ecran.nom === 'telephone') {
-              await activer(fenetre.locator('.mus-retour').and(fenetre.getByRole('button', { name: 'Artistes', exact: true })));
+              await activer(fenetre.locator('.mus-retour').and(fenetre.getByRole('button', { name: 'Retour aux artistes', exact: true })));
               await expect(artiste).toBeVisible();
               await expect(fenetre.locator('.mus-lecteur')).toBeVisible();
             }
@@ -309,7 +332,7 @@ try {
             await activer(fenetre.getByRole('button', { name: 'Lire l’album', exact: true }));
             await expect(melange).toHaveAttribute('aria-pressed', 'false');
             await expect(premier).toHaveAttribute('aria-current', 'true');
-            if (ecran.nom === 'telephone') await activer(fenetre.locator('.mus-retour').and(fenetre.getByRole('button', { name: 'Artistes', exact: true })));
+            if (ecran.nom === 'telephone') await activer(fenetre.locator('.mus-retour').and(fenetre.getByRole('button', { name: 'Retour aux artistes', exact: true })));
 
             // 5 ter. Vue Titres : toute la bibliothèque, recherche, tri, « Tout lire », « Aléatoire ».
             const segmentTitres = fenetre.getByRole('button', { name: 'Titres', exact: true });
@@ -386,13 +409,8 @@ try {
               await expect(vue.locator('.mus-titres button')).toHaveCount(3);
               await activer(vue.locator('.mus-titres button').first());
               const audioVisiteur = pageVisiteur.locator('audio.mus-audio');
-              // WebKit sous Linux (GStreamer) ouvre le flux sans plage d’octets ; le flux public l’exige et répond 416.
-              // Safari (iPhone, iPad, Mac), Chrome et Firefox envoient toujours une plage. Écart suivi dans une issue.
-              const lectureVisiteur = !(moteur === webkit && process.platform === 'linux');
-              if (lectureVisiteur) {
-                await expect.poll(() => audioVisiteur.evaluate((a) => !a.paused && a.currentTime > 0.4), { timeout: 15_000 }).toBe(true);
-                sonore ||= await audioVisiteur.evaluate((a) => !a.muted || a.volume > 0);
-              }
+              await expect.poll(() => audioVisiteur.evaluate((a) => !a.paused && a.currentTime > 0.4), { timeout: 15_000 }).toBe(true);
+              sonore ||= await audioVisiteur.evaluate((a) => !a.muted || a.volume > 0);
               assert.match(await audioVisiteur.evaluate((a) => a.currentSrc), /\/api\/musique\/titres\/[A-Za-z0-9_-]{22}\/flux$/);
               await expect(vue.locator('.mus-lecteur-titre')).toHaveText('Premier signal');
               await photoDe(pageVisiteur, 'visiteur-1-lecture');
@@ -405,7 +423,7 @@ try {
               // App fermée : la musique continue, et un événement de session du portail ne coupe pas l’écoute du visiteur.
               const avantVisiteur = await audioVisiteur.evaluate((a) => a.currentTime);
               await pageVisiteur.evaluate(() => { dispatchEvent(new Event('session-expiree')); dispatchEvent(new Event('fermer-editeur-verrou')); });
-              if (lectureVisiteur) await expect.poll(() => audioVisiteur.evaluate((a) => !a.paused && a.currentTime), { timeout: 10_000 }).toBeGreaterThan(avantVisiteur + 0.3);
+              await expect.poll(() => audioVisiteur.evaluate((a) => !a.paused && a.currentTime), { timeout: 10_000 }).toBeGreaterThan(avantVisiteur + 0.3);
               assert.ok(!(await pageVisiteur.content()).includes(JETON), `${etiquette} : jeton dans la page du visiteur`);
             } finally { await visiteur.close(); }
 

@@ -1,4 +1,5 @@
 import { CADENCES, noterReleve, reunirSignaux } from '../../server/socle.js';
+import { PARAMETRES_PREVISIONS, lirePrevisions } from './previsions.mjs';
 // Météo Open-Meteo : adresse FIXE (aucune valeur venant du visiteur), cache, délai court, pas de redirection.
 const BASE = 'https://api.open-meteo.com/v1/meteofrance';
 const TTL_OK_MS = CADENCES.meteo;
@@ -7,24 +8,6 @@ const MAX_OCTETS = 96 * 1024;
 // Âge maximal d'un relevé resservi pendant une panne d'Open-Meteo : au-delà, on ne renvoie plus rien (la route répond 503)
 // plutôt qu'une météo ancienne présentée comme actuelle (même règle que les instantanés : jamais de données périmées).
 const AGE_MAX_MS = 60 * 60 * 1000;
-
-function fuseauPrevisions(valeur) {
-  if (valeur === undefined) return undefined;  // anciennes réponses et fixtures
-  if (typeof valeur !== 'string') return null;
-  try {
-    return new Intl.DateTimeFormat('fr-FR', { timeZone: valeur }).resolvedOptions().timeZone;
-  } catch {
-    return null;
-  }
-}
-
-function dateMesure(heure, decalage) {
-  if (typeof heure !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(heure)
-    || !Number.isInteger(decalage) || Math.abs(decalage) > 14 * 3600) return null;
-  const civile = Date.parse(heure + 'Z');
-  if (!Number.isFinite(civile) || new Date(civile).toISOString().slice(0, 16) !== heure) return null;
-  return civile - decalage * 1000;
-}
 
 export function creerMeteo({ lireDisposition, appeler, journal = console.log, horloge = Date.now }) {
   // `releve` = date du dernier succès : elle seule dit si la valeur gardée est encore assez récente.
@@ -41,8 +24,7 @@ export function creerMeteo({ lireDisposition, appeler, journal = console.log, ho
   }
 
   async function chercher(p) {
-    // Open-Meteo choisit le fuseau des coordonnées et fournit des heures et dates civiles locales.
-    const url = `${BASE}?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,surface_pressure&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,uv_index_max,sunrise,sunset&hourly=temperature_2m,weather_code,precipitation_probability&forecast_days=7&timezone=auto`;
+    const url = `${BASE}?latitude=${p.lat}&longitude=${p.lon}&${PARAMETRES_PREVISIONS}`;
     const rep = await appeler(url, { redirect: 'error', signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json' } });
     if (!rep.ok) throw new Error('statut ' + rep.status);
     // Lecture par fragments : on s'arrête dès que la taille maximale est dépassée (sans tout charger en mémoire).
@@ -63,38 +45,7 @@ export function creerMeteo({ lireDisposition, appeler, journal = console.log, ho
       texte = await rep.text();
       if (texte.length > MAX_OCTETS) throw new Error('réponse trop grosse');
     }
-    const j = JSON.parse(texte), c = j.current;
-    const nombre = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-    const t = nombre(c?.temperature_2m), code = nombre(c?.weather_code);
-    if (t === null || code === null) throw new Error('réponse inattendue');
-    const arrondi = (v) => (nombre(v) === null ? null : Math.round(v));
-    // Prochaines heures (24 au plus) : on repart de l'heure courante donnée par le service. `heures` = les 6 premières (widget).
-    const prochaines = [];
-    const ts = j.hourly?.time, te = j.hourly?.temperature_2m, co = j.hourly?.weather_code, pl = j.hourly?.precipitation_probability;
-    if (Array.isArray(ts) && Array.isArray(te) && Array.isArray(co) && typeof c.time === 'string') {
-      const maintenant = c.time.slice(0, 13);
-      const debut = ts.findIndex((x) => typeof x === 'string' && x.slice(0, 13) >= maintenant);
-      for (let k = 0; debut >= 0 && k < 24 && debut + k < ts.length; k++) {
-        const i = debut + k, h = Number(String(ts[i]).slice(11, 13)), tt = nombre(te[i]), cc = nombre(co[i]);
-        if (Number.isInteger(h) && tt !== null && cc !== null) prochaines.push({ h, temperature: Math.round(tt), code: cc, pluie: arrondi(pl?.[i]) });
-      }
-    }
-    // Sept jours : date AAAA-MM-JJ, extrêmes, ciel, probabilité de pluie.
-    const jours = [];
-    const dj = j.daily, dd = dj?.time;
-    if (Array.isArray(dd)) for (let i = 0; i < Math.min(7, dd.length); i++) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dd[i]))) continue;
-      const mx = arrondi(dj.temperature_2m_max?.[i]), mn = arrondi(dj.temperature_2m_min?.[i]), cc = nombre(dj.weather_code?.[i]);
-      if (mx === null || mn === null || cc === null) continue;
-      jours.push({ date: dd[i], max: mx, min: mn, code: cc, pluie: arrondi(dj.precipitation_probability_max?.[i]) });
-    }
-    const hhmm = (v) => (typeof v === 'string' && /T\d{2}:\d{2}/.test(v) ? v.slice(11, 16) : null);
-    const details = { humidite: arrondi(c.relative_humidity_2m), vent: arrondi(c.wind_speed_10m), rafales: arrondi(c.wind_gusts_10m), pression: arrondi(c.surface_pressure),
-      uv: arrondi(dj?.uv_index_max?.[0]), lever: hhmm(dj?.sunrise?.[0]), coucher: hhmm(dj?.sunset?.[0]) };
-    const valeur = { ville: p.ville, fuseau: fuseauPrevisions(j.timezone),
-      temperature: Math.round(t * 10) / 10, ressenti: arrondi(c.apparent_temperature), code, jour: c.is_day === 1,
-      max: arrondi(dj?.temperature_2m_max?.[0]), min: arrondi(dj?.temperature_2m_min?.[0]), heures: prochaines.slice(0, 6), prochaines, jours, details };
-    return { valeur, mesure: dateMesure(c.time, j.utc_offset_seconds) };
+    return lirePrevisions(JSON.parse(texte), p.ville);
   }
 
   return {
@@ -128,7 +79,9 @@ export function creerMeteo({ lireDisposition, appeler, journal = console.log, ho
         if (!servable) await enCours;
       }
       if (cache.cle !== cle) return null;
-      noterReleve({ mesure: cache.mesure, cycle: TTL_OK_MS, echec: cache.echec, actualisation: enCours != null }, horloge());
+      const maintenant = horloge();
+      if (cache.valeur !== null && maintenant - cache.releve > AGE_MAX_MS) return null;
+      noterReleve({ mesure: cache.mesure, cycle: TTL_OK_MS, echec: cache.echec, actualisation: enCours != null }, maintenant);
       return cache.valeur;
     },
   };
@@ -378,4 +331,11 @@ export function creerSources({ lireDisposition, appeler, journal, vigilance }) {
         vigilanceLieu: lireVigilance.lieu, vigilanceDepartement: lireVigilance.departement } : meteo;
     },
   };
+}
+
+export async function lirePublique({ chemin, ouvrir }) {
+  if (chemin !== '/') return null;
+  const mesures = await ouvrir?.();
+  if (!mesures) throw Object.assign(new Error('Prévisions indisponibles.'), { statut: 503 });
+  return mesures;
 }

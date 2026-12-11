@@ -28,3 +28,9 @@ p {
   padding: .5rem;
   text-align: center;
 }
+
+body { overflow: hidden; }
+video[data-zoom="125"] { transform: scale(1.25); }
+video[data-zoom="150"] { transform: scale(1.5); }
+video[data-zoom="175"] { transform: scale(1.75); }
+video[data-zoom="200"] { transform: scale(2); }

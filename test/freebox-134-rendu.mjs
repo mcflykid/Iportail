@@ -94,23 +94,31 @@ try {
           reducedMotion: 'reduce', hasTouch: width === 430 });
         const page = await contexte.newPage();
         page.setDefaultTimeout(7000);
-        const erreurs = [], echecs = [];
+        const erreurs = [], echecs = [], iconesAnnulees = new Set();
+        const serveurPour = url => url.origin === publicOrigine ? app.publique : app.admin;
         page.on('pageerror', (e) => erreurs.push(e.message));
         page.on('console', (m) => {
           if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) erreurs.push(m.text());
         });
         page.on('requestfailed', (r) => {
-          const chemin = new URL(r.url()).pathname;
+          const url = new URL(r.url()), chemin = url.pathname;
           const erreur = r.failure()?.errorText;
           // Un changement de page peut annuler une lecture répétée. Les mêmes routes sont contrôlées
           // explicitement plus bas sur l’écran qui les utilise.
           if (erreur === 'net::ERR_ABORTED' && /^\/admin\/api\/prive\/(?:freebox\/(?:details|droits)|serveur\/freebox)$/.test(chemin)) return;
+          // La navigation ou le remplacement de l’accueil public peut annuler le chargement d’une icône.
+          // Vérifier ces mêmes ressources hors de la navigation, sur le port où elles ont été demandées.
+          if (erreur === 'net::ERR_ABORTED' && r.resourceType() === 'image' && [origine, publicOrigine].includes(url.origin)
+              && /^\/assets\/icons-v2\/(?:apps|systeme)\/[a-z0-9-]+-180\.png$/.test(chemin)) {
+            iconesAnnulees.add(url.href);
+            return;
+          }
           echecs.push(chemin + ' ' + erreur);
         });
         await page.route('**/*', async (route) => {
           const req = route.request(), url = new URL(req.url());
           if (![origine, publicOrigine].includes(url.origin)) return route.abort();
-          const rep = await viaMemoire(url.port === '8080' ? app.publique : app.admin, url.pathname + url.search, {
+          const rep = await viaMemoire(serveurPour(url), url.pathname + url.search, {
             method: req.method(), headers: { ...await req.allHeaders(), host: url.host }, body: req.postData(),
           });
           const headers = Object.entries(rep.entetes).filter(([n]) => !['connection', 'transfer-encoding', 'content-length'].includes(n))
@@ -265,6 +273,13 @@ try {
           await debits.getByText('↓ Descendant', { exact: true }).waitFor();
           assert.equal(await debits.getByText('Fibre', { exact: true }).count(), 0);
           complement = true;
+        }
+        for (const adresse of iconesAnnulees) {
+          const url = new URL(adresse);
+          const rep = await viaMemoire(serveurPour(url), url.pathname + url.search, { headers: { host: url.host } });
+          assert.equal(rep.statut, 200, nom + ' · ' + url.pathname);
+          assert.equal(rep.entetes['content-type'], 'image/png', url.pathname);
+          assert.equal(rep.corps.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', url.pathname);
         }
         assert.deepEqual(erreurs, []);
         assert.deepEqual(echecs, []);

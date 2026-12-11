@@ -79,8 +79,8 @@ body.sombre .musique-fenetre { --accent: #b9a3ff; --accent-plein: #7150d6; --foc
 .mus-artiste { display: flex; align-items: center; gap: var(--espace-4); }
 .mus-artiste h2 { margin: 0; font-size: var(--texte-titre, 22px); line-height: 1.2; text-wrap: balance; }
 .mus-artiste p { margin: 2px 0 0; }
-.mus-retour { display: none; align-items: center; gap: 2px; min-height: var(--mus-cible); padding: 0 var(--espace-2) 0 0; border: 0;
-  color: var(--accent); background: transparent; font: inherit; font-size: 16px; cursor: pointer; }
+.mus-retour { display: none; flex: none; align-items: center; justify-content: center; width: var(--mus-cible); height: var(--mus-cible); padding: 0; border: 0; border-radius: 50%;
+  color: var(--accent); background: var(--remplissage); cursor: pointer; }
 .mus-section { margin: var(--espace-6) 0 var(--espace-2); color: var(--texte-secondaire); font-size: 13px; font-weight: 400;
   letter-spacing: .02em; text-transform: uppercase; }
 .mus-albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--espace-4); }
@@ -141,6 +141,7 @@ body.sombre .musique-fenetre { --accent: #b9a3ff; --accent-plein: #7150d6; --foc
 .musique-fenetre .mus-rangee:focus-visible { outline-offset: -3px; }
 .mus-rangee:active { background: var(--remplissage); }
 .mus-rangee[aria-current="true"] { background: var(--selection); font-weight: 600; }
+.mus-album-compact { display: none; }
 .mus-vignette-cadre { position: relative; display: block; width: 40px; height: 40px; }
 .mus-vignette { display: block; width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: var(--remplissage); }
 .mus-vignette.mus-repli { display: grid; }
@@ -198,8 +199,9 @@ body.sombre .musique-fenetre { --accent: #b9a3ff; --accent-plein: #7150d6; --foc
   .mus-corps { grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
     grid-template-areas: "laterale contenu" "lecteur lecteur"; }
   .mus-lecteur { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; grid-template-areas: "pochette textes commandes" "progression progression progression" "alerte alerte alerte";
-    align-items: center; gap: 4px var(--espace-3); padding: var(--espace-2) var(--espace-4) max(var(--espace-2), env(safe-area-inset-bottom));
-    border-left: 0; border-top: var(--filet) solid var(--filet-couleur); background: var(--commande-verre);
+    align-items: center; gap: 4px var(--espace-3); padding: var(--espace-2) var(--espace-4);
+    margin: 0 var(--espace-2) max(var(--espace-2), env(safe-area-inset-bottom)); border: var(--filet) solid var(--filet-couleur);
+    border-radius: 28px; box-shadow: var(--ombre-flottante); background: var(--commande-verre);
     -webkit-backdrop-filter: var(--verre-commande); backdrop-filter: var(--verre-commande); }
   .mus-corps:not([data-lecture]) .mus-lecteur { display: none; }
   .mus-lecteur-pochette { grid-area: pochette; width: 52px; }
@@ -207,7 +209,6 @@ body.sombre .musique-fenetre { --accent: #b9a3ff; --accent-plein: #7150d6; --foc
   .mus-lecteur-textes { grid-area: textes; text-align: left; }
   .mus-lecteur-titre { font-size: 16px; }
   .mus-progression { grid-area: progression; }
-  .mus-progression .mus-curseur { height: 28px; }
   .mus-commandes { grid-area: commandes; }
   .mus-modes { display: none; }
   .mus-commande-principale { width: var(--mus-cible); height: var(--mus-cible); }
@@ -215,7 +216,7 @@ body.sombre .musique-fenetre { --accent: #b9a3ff; --accent-plein: #7150d6; --foc
   .mus-contenu { padding-inline: var(--espace-4); }
 }
 
-/* Compact : un volet à la fois, retour nommé « Artistes ». */
+/* Compact : un volet à la fois, retour aux artistes. */
 @container musique (max-width: 760px) {
   .mus-corps { grid-template-columns: minmax(0, 1fr); grid-template-areas: "volet" "lecteur"; }
   .mus-laterale, .mus-contenu { grid-area: volet; }
@@ -223,13 +224,11 @@ body.sombre .musique-fenetre { --accent: #b9a3ff; --accent-plein: #7150d6; --foc
   .mus-corps[data-vue="artistes"] .mus-contenu, .mus-corps:is([data-vue="albums"], [data-vue="reglages"]) .mus-laterale { display: none; }
   .mus-retour { display: inline-flex; }
   .mus-artiste { flex-wrap: wrap; gap: var(--espace-2) var(--espace-3); }
-  .mus-artiste .mus-retour { flex-basis: 100%; }
   .mus-avatar-grand { width: 56px; height: 56px; }
   .mus-albums { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--espace-2); }
   /* Capsule flottante : titre et transport en haut, aléatoire, position et répétition dessous. */
   .mus-lecteur { grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "pochette textes transport" "modes modes modes" "alerte alerte alerte";
-    margin: 0 var(--espace-2) max(var(--espace-2), env(safe-area-inset-bottom)); padding: var(--espace-2) var(--espace-3);
-    border: var(--filet) solid var(--filet-couleur); border-radius: 28px; box-shadow: var(--ombre-flottante); }
+    padding: var(--espace-2) var(--espace-3); }
   .mus-lecteur-pochette { width: 44px; }
   .mus-commandes { display: contents; }
   .mus-transport { grid-area: transport; gap: 0; }
@@ -242,6 +241,7 @@ body.sombre .musique-fenetre { --accent: #b9a3ff; --accent-plein: #7150d6; --foc
   .mus-outils-lecture > * { flex: 1; }
   .mus-rangee { grid-template-columns: 40px minmax(0, 1fr) auto; }
   .mus-rangee-album { display: none; }
+  .mus-album-compact { display: inline; }
   .mus-segment { min-width: 80px; }
 }
 

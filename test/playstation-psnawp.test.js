@@ -1,10 +1,79 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
 import { creerPlayStationPsnawp } from '../server/prive/sources/playstation-psnawp.js';
 import { modelePlayStation } from '../modules/playstation/portail/playstation-modele.js';
 
 const NPSSO = 'A'.repeat(64);
+const python = process.env.PYTHON_TESTS || 'python3';
+const lecteur = fileURLToPath(new URL('../modules/playstation/lecteur.py', import.meta.url));
+const pythonDisponible = spawnSync(python, ['-c', 'pass']).status === 0;
+const psnSimule = `
+import os, runpy, sys
+from types import ModuleType, SimpleNamespace
+
+fausses_exceptions = ModuleType("psnawp_api.core.psnawp_exceptions")
+for nom in ("Authentication", "Unauthorized", "Forbidden", "Server"):
+    classe = "PSNAWP" + nom + "Error"
+    setattr(fausses_exceptions, classe, type(classe, (Exception,), {}))
+sys.modules[fausses_exceptions.__name__] = fausses_exceptions
+
+def echouer(classe, message):
+    raise getattr(fausses_exceptions, "PSNAWP" + classe + "Error")(message)
+
+def fabriquer(_code):
+    cas = sys.argv[2]
+    if cas == "expire":
+        echouer("Authentication", "Your npsso code has expired or is incorrect. Please generate a new code!")
+    if cas == "panne-auth":
+        echouer("Authentication", "Something went wrong while authenticating")
+    def presence():
+        echouer("Server" if cas == "panne-presence" else "Unauthorized", os.environ["PSN_NPSSO"])
+    utilisateur = SimpleNamespace(online_id="Profil fictif", profile=lambda: {},
+        get_presence=presence)
+    def trophees():
+        if cas == "panne-lecture":
+            echouer("Server", os.environ["PSN_NPSSO"])
+        return SimpleNamespace(trophy_level=1, progress=0,
+            earned_trophies=SimpleNamespace(platinum=0, gold=0, silver=0, bronze=0))
+    return SimpleNamespace(user=lambda **_kwargs: utilisateur, me=lambda: SimpleNamespace(trophy_summary=trophees))
+
+faux_psn = ModuleType("psnawp_api")
+faux_psn.PSNAWP = fabriquer
+sys.modules[faux_psn.__name__] = faux_psn
+runpy.run_path(sys.argv[1], run_name="__main__")
+`;
+
+test('PSNAWP invite à renouveler seulement un accès révoqué ou expiré', { skip: !pythonDisponible && 'Python absent' }, async () => {
+  for (const cas of ['expire', 'revoque', 'panne-auth', 'panne-lecture', 'panne-presence']) {
+    const { status, stdout, stderr } = spawnSync(python, ['-B', '-I', '-c', psnSimule, lecteur, cas], {
+      input: 'lire\n', encoding: 'utf8', env: { PSN_NPSSO: NPSSO, TMPDIR: '/private/tmp' }, timeout: 5000,
+    });
+    assert.equal(status, 0, cas);
+    assert.equal(stderr, '', cas);
+    assert.doesNotMatch(stdout, /A{64}/, cas);
+    const reponse = JSON.parse(stdout);
+    const sources = creerSourcesPrivees({ env: { PSN_NPSSO: NPSSO }, journal: () => {}, executerPlayStation: async () => reponse });
+    const lire = () => sources.lire('service', 'playstation');
+    if (cas === 'panne-auth' || cas === 'panne-lecture') {
+      await assert.rejects(lire, { message: 'Source privée indisponible', statut: 503 }, cas);
+      continue;
+    }
+    const modele = modelePlayStation(await lire());
+    if (cas === 'panne-presence') {
+      assert.equal(modele.statut, 'Présence indisponible');
+      assert.equal(modele.pseudo, 'Profil fictif');
+      assert.equal(modele.renouveler, false);
+      continue;
+    }
+    assert.match(modele.alerte ?? '', /Renouvelez l’accès.*Réglages/, cas);
+    assert.equal(modele.renouveler, true, cas);
+    assert.equal(modele.pseudo, null, cas);
+  }
+});
+
 const releve = { online_id: 'Profil simulé', avatars: [{ size: 'm', url: 'https://static-resource.np.community.playstation.net/avatar.png' },
   { size: 'l', url: 'https://static-resource.np.community.playstation.net/avatar.png' }], trophy_level: 120, progress: 0,
 earned_trophies: { platinum: 0, gold: 3, silver: 4, bronze: 5 }, availability: 'online',

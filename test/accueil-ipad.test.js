@@ -37,25 +37,42 @@ test('en mode installé, le voile de défilement et les commandes laissent libre
   assert.match(pleinEcran, /#st-heure, #st-date\s*\{\s*display: none/);
 });
 
-test('les widgets de l’accueil sont espacés comme sur un iPad, sans toucher au portrait à hauteur fixe', () => {
-  // Sur l’accueil iPad, l’écart vaut environ 17 à 22 % d’un petit widget (Apple : 120 + 20 + 120 = 260 pt sur iPad mini).
-  const cas = [
-    ['téléphone', calculerGrille(390, 844, 718), 4],
-    ['iPad mini debout', calculerGrille(744, 1133, 1007), 4],
-    ['tablette debout réduite', calculerGrille(1093, 1573, 1447, 0, 0.75), 8],
-    ['paysage de référence', calculerGrille(1280, 800, 674), 12],
-  ];
-  for (const [nom, grille, cols] of cas) {
-    assert.equal(grille.cols, cols, nom);
-    assert.equal(grille.gap, 20, `${nom} : écart`);
-    assert.ok(grille.gap / grille.cell >= .15, `${nom} : écart ${grille.gap} pour une case de ${grille.cell}`);
-  }
-  // Portrait à 14 lignes (grand écran vertical) : la hauteur décide, l’écart reste serré pour garder des cases lisibles.
-  const portrait = calculerGrille(1080, 1920, 1794);
-  assert.equal(portrait.portrait, true);
-  assert.equal(portrait.gap, 12);
-  assert.equal(portrait.cell, 112);
-  assert.equal(calculerGrille(1280, 800, 674).cell, 76, 'paysage de référence inchangé');
+test('les pistes de l’iPad gardent deux écarts distincts en pixels visibles, même sous zoom', () => {
+  const grille = readFileSync(new URL('../web/public/accueil-grille.css', import.meta.url), 'utf8');
+  assert.match(grille, /--ecart-colonnes: calc\(13px \/ var\(--zoom-page, 1\)\)/);
+  assert.match(grille, /column-gap: var\(--ecart-colonnes\)/);
+  assert.match(grille, /row-gap: calc\(24px \/ var\(--zoom-page, 1\)\)/);
+  assert.match(grille, /--retrait-grille: calc\(8px \/ var\(--zoom-page, 1\)\)/);
+  assert.match(grille, /bottom: calc\(var\(--bas-points\) \+ var\(--hauteur-points\)\)/);
+  assert.match(grille, /padding: calc\(14px \/ var\(--zoom-page, 1\)\) var\(--marge-accueil-droite\) var\(--retrait-grille\) var\(--marge-accueil-gauche\)/);
+  assert.match(css, /#points \{[^}]*bottom: var\(--bas-points\)/);
+  assert.match(css, /min-height: var\(--hauteur-points\)/);
+  assert.match(css, /#statut \{[^}]*left: var\(--marge-accueil-gauche\)/);
+  assert.match(css, /body #cadenas \{[^}]*right: var\(--marge-accueil-droite\)/);
+  assert.match(readFileSync(new URL('../web/public/centre-controle.css', import.meta.url), 'utf8'),
+    /left: calc\(var\(--marge-accueil-gauche\) - var\(--espace-3\)\)/);
+
+  const telephone = calculerGrille(390, 844);
+  assert.equal(telephone.cols, 4);
+  assert.equal(telephone.gap, 20);
+  assert.ok(telephone.gap / telephone.cell >= .15);
+});
+
+test('les noms d’apps en grille compacte suivent la taille du texte et restent compensés sous zoom', () => {
+  const grille = readFileSync(new URL('../web/public/accueil-grille.css', import.meta.url), 'utf8');
+  const libelles = grille.match(/#ecran\.grille-compacte \.page-grille > \.app > \.etiquette\s*\{([^}]*)\}/)?.[1];
+  assert.match(libelles, /font-size: calc\(max\(11\.5px, 11\.5px \/ var\(--zoom-page, 1\)\) \* var\(--echelle-texte, 1\)\);/);
+});
+
+test('les tuiles des apps réservent la place du libellé sur la hauteur de la rangée', () => {
+  const grille = readFileSync(new URL('../web/public/accueil-grille.css', import.meta.url), 'utf8');
+  const tuile = grille.match(/:is\(#pages \.page-grille, \.mini-contenu\[data-grille-placee\]\) > \.app > \.tuile\s*\{([^}]*)\}/)?.[1];
+  assert.match(tuile, /calc\(var\(--piste-hauteur\) - 1\.4em\)/);
+  assert.doesNotMatch(tuile, /var\(--piste-courte\)\s*-/);
+  const affichage = readFileSync(new URL('../web/public/affichage.js', import.meta.url), 'utf8');
+  assert.match(affichage, /setProperty\('--piste-hauteur', pistes\.hauteur \+ 'px'\)/);
+  const miniatures = readFileSync(new URL('../web/admin/editeur-pages.js', import.meta.url), 'utf8');
+  assert.match(miniatures, /for \(const variable of \[[^\]]*'--piste-hauteur'/);
 });
 
 test('le Dock suit le rayon de Dock et respecte la zone sûre', () => {

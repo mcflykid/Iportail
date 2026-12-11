@@ -1280,10 +1280,15 @@ function listePaginee(creerLigne, texteVide) {
   suivant.addEventListener('click', () => { page += 1; dessiner(); });
   dessiner();
   // Nombre de lignes par page = ce qui tient dans la hauteur disponible (34 px par ligne), au plus 10.
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => {
-    const h = liste.clientHeight, n = h > 0 ? Math.max(1, Math.min(PAR_PAGE, Math.floor(h / 34))) : PAR_PAGE;
-    if (n !== parPage) { parPage = n; dessiner(); }
-  }).observe(liste);
+  if (typeof ResizeObserver === 'function') {
+    // Afficher le pied change la hauteur de la liste. Redessiner après la livraison des mesures.
+    const ajuster = () => {
+      if (!liste.isConnected || !liste.clientHeight) return;
+      const n = Math.max(1, Math.min(PAR_PAGE, Math.floor(liste.clientHeight / 34)));
+      if (n !== parPage) { parPage = n; dessiner(); }
+    };
+    new ResizeObserver(() => requestAnimationFrame(ajuster)).observe(liste);
+  }
   return { element: el('div', { classe: 'liste-paginee' }, liste, pied), mettre(nouveaux) { items = Array.isArray(nouveaux) ? nouveaux : []; dessiner(); } };
 }
 function ligneTelechargement(t) {

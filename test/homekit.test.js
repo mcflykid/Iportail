@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter, once } from 'node:events';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
@@ -22,6 +22,36 @@ async function dossierTemporaire(t) {
   const dossier = await mkdtemp(join(tmpdir(), 'portail-homekit-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));
   return dossier;
+}
+
+async function volumeHomekitV1(t) {
+  const dossierDonnees = await dossierTemporaire(t);
+  const generation = '00000000-0000-4000-8000-000000000001';
+  const actif = join(dossierDonnees, 'v1', generation);
+  await mkdir(actif, { recursive: true, mode: 0o700 });
+  await writeFile(join(dossierDonnees, 'stockage.json'), JSON.stringify({ version: 1, generation }));
+  const { lancer, dernier } = fauxLanceur();
+  const coffre = coffreMemoire({ [cleCoffreHomekit('chambre')]: JSON.stringify(nouvelleIdentite()) });
+  return {
+    dossierDonnees, actif, dernier,
+    ancien: join(dossierDonnees, 'modules', 'maison', 'homekit'),
+    range: join(actif, 'reglages', 'modules', 'maison', 'homekit'),
+    ouvrir() {
+      const pont = creerPontHomekit({ env: { ...RESEAU, CAMERA_CHAMBRE_RTSP: RTSP }, coffre,
+        dossierDonnees, cameras: () => ['chambre'], lancer, existe: () => true, diagnostiquer: () => null });
+      t.after(() => pont.arreter());
+      return pont;
+    },
+  };
+}
+
+async function ecrireEtatHomekit(dossier, appairagesEtat, appairagesYaml = appairagesEtat) {
+  const etat = JSON.stringify({ actives: ['chambre'], appairages: { chambre: appairagesEtat } });
+  const yaml = yamlHomekit(['chambre'], { chambre: appairagesYaml });
+  await mkdir(dossier, { recursive: true, mode: 0o755 });
+  await writeFile(join(dossier, 'etat.json'), etat, { mode: 0o644 });
+  await writeFile(join(dossier, 'go2rtc.yaml'), yaml, { mode: 0o644 });
+  return { 'etat.json': etat, 'go2rtc.yaml': yaml };
 }
 
 function coffreMemoire(valeurs = {}) {
@@ -264,6 +294,99 @@ test('pont HomeKit : absent sans adresse, sans binaire ou avec un réglage inval
   assert.equal(creerPontHomekit({ ...base, env: { HOMEKIT_ADRESSE: '8.8.8.8' }, journal: (m) => messages.push(m) }), null);
   assert.equal(creerPontHomekit({ ...base, env: RESEAU, existe: () => false, journal: (m) => messages.push(m) }), null);
   assert.equal(messages.length, 2);
+});
+
+test('pont HomeKit v1 : une première activation écrit uniquement dans la génération active', async (t) => {
+  const { dossierDonnees, range, ouvrir, dernier } = await volumeHomekitV1(t);
+  const pont = ouvrir();
+  await pont.demarrer();
+  await pont.activer('chambre', true);
+  assert.equal(dernier().args[1], join(range, 'go2rtc.yaml'));
+  assert.equal((await stat(range)).mode & 0o777, 0o700);
+  for (const nom of ['go2rtc.yaml', 'etat.json']) assert.equal((await stat(join(range, nom))).mode & 0o777, 0o600);
+  await assert.rejects(stat(join(dossierDonnees, 'modules')), { code: 'ENOENT' });
+});
+
+test('pont HomeKit v1 : reprend l’état de la racine et conserve la copie rangée antérieure', async (t) => {
+  const { ancien, range, ouvrir, dernier } = await volumeHomekitV1(t);
+  const source = await ecrireEtatHomekit(ancien, [APPAIRAGE_A], [APPAIRAGE_A, APPAIRAGE_B]);
+  const avant = await ecrireEtatHomekit(range, []);
+  const pont = ouvrir();
+  await pont.demarrer();
+  assert.equal(dernier().args[1], join(range, 'go2rtc.yaml'));
+  assert.equal((await pont.etat()).cameras[0].appareils, 2);
+  assert.deepEqual(JSON.parse(await readFile(join(range, 'etat.json'), 'utf8')).appairages.chambre, [APPAIRAGE_A, APPAIRAGE_B]);
+  const sauvegarde = join(range, '..', '.homekit-avant-reprise');
+  for (const [nom, contenu] of Object.entries(source)) {
+    assert.equal(await readFile(join(ancien, nom), 'utf8'), contenu);
+    assert.equal(await readFile(join(sauvegarde, nom), 'utf8'), avant[nom]);
+    assert.equal((await stat(join(sauvegarde, nom))).mode & 0o777, 0o600);
+  }
+  assert.equal((await stat(sauvegarde)).mode & 0o777, 0o700);
+
+  await pont.revoquer('chambre');
+  await pont.arreter();
+  const redemarre = ouvrir();
+  await redemarre.demarrer();
+  assert.equal((await redemarre.etat()).cameras[0].appareils, 0);
+});
+
+test('pont HomeKit v1 : reprend après une interruption entre la sauvegarde et la bascule', async (t) => {
+  const { ancien, range, ouvrir } = await volumeHomekitV1(t);
+  await ecrireEtatHomekit(ancien, [APPAIRAGE_A]);
+  const sauvegarde = join(range, '..', '.homekit-avant-reprise');
+  const avant = await ecrireEtatHomekit(sauvegarde, []);
+  const pont = ouvrir();
+  await pont.demarrer();
+  assert.equal((await pont.etat()).cameras[0].appareils, 1);
+  assert.deepEqual(lireAppairages(await readFile(join(range, 'go2rtc.yaml'), 'utf8')), { chambre: [APPAIRAGE_A] });
+  assert.equal(await readFile(join(sauvegarde, 'etat.json'), 'utf8'), avant['etat.json']);
+});
+
+test('pont HomeKit v1 : récupère les jumelages du YAML si le fichier d’état manque', async (t) => {
+  const { ancien, range, ouvrir } = await volumeHomekitV1(t);
+  await mkdir(ancien, { recursive: true, mode: 0o700 });
+  await writeFile(join(ancien, 'go2rtc.yaml'), yamlHomekit(['chambre'], { chambre: [APPAIRAGE_A] }));
+  const pont = ouvrir();
+  await pont.demarrer();
+  assert.equal((await pont.etat()).cameras[0].appareils, 1);
+  assert.deepEqual(JSON.parse(await readFile(join(range, 'etat.json'), 'utf8')).appairages.chambre, [APPAIRAGE_A]);
+});
+
+test('pont HomeKit v1 : refuse les liens dans les chemins de reprise et bloque les écritures', async (t) => {
+  for (const cote of ['origine', 'destination', 'fichier source']) {
+    await t.test(cote, async (t) => {
+      const { dossierDonnees, ancien, actif, range, ouvrir, dernier } = await volumeHomekitV1(t);
+      const externe = await dossierTemporaire(t);
+      const cible = join(externe, 'modules', 'maison', 'homekit');
+      const avant = await ecrireEtatHomekit(cible, [APPAIRAGE_A]);
+      if (cote === 'origine') await symlink(join(externe, 'modules'), join(dossierDonnees, 'modules'));
+      else if (cote === 'destination') await symlink(externe, join(actif, 'reglages'));
+      else {
+        await mkdir(ancien, { recursive: true, mode: 0o700 });
+        await link(join(cible, 'etat.json'), join(ancien, 'etat.json'));
+      }
+      const pont = ouvrir();
+      await pont.demarrer();
+      assert.equal(Boolean(dernier()), false);
+      await assert.rejects(pont.activer('chambre', true));
+      assert.equal(await readFile(join(cible, 'go2rtc.yaml'), 'utf8'), avant['go2rtc.yaml']);
+      if (cote === 'destination') await assert.rejects(stat(ancien), { code: 'ENOENT' });
+      else await assert.rejects(stat(range), { code: 'ENOENT' });
+    });
+  }
+});
+
+test('pont HomeKit v1 : une écriture refuse aussi un lien apparu après le démarrage', async (t) => {
+  const { range, ouvrir } = await volumeHomekitV1(t);
+  const pont = ouvrir();
+  await pont.demarrer();
+  const externe = await dossierTemporaire(t);
+  const avant = await ecrireEtatHomekit(externe, [APPAIRAGE_A]);
+  await rename(range, range + '-original');
+  await symlink(externe, range);
+  await assert.rejects(pont.activer('chambre', true), { statut: 503 });
+  for (const [nom, contenu] of Object.entries(avant)) assert.equal(await readFile(join(externe, nom), 'utf8'), contenu);
 });
 
 const HOMEKIT = '/admin/api/prive/maison/homekit';

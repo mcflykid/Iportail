@@ -1,6 +1,7 @@
 // Contenus privés (#811) : widgets, recherche et médias avant la barrière ; lecture, actualités et activité après.
 import { createHash } from 'node:crypto';
 import { enTetesSecurite, repondreJson, repondreErreur } from '../securite.js';
+import { dansRoutes } from '../prive/modules.js';
 import { NON_TRAITEE } from '../routes-commun.js';
 
 export function creerRoutesContenus(app) {
@@ -61,11 +62,13 @@ export function creerRoutesContenus(app) {
       } catch { return repondreErreur(res, 503); }
     }
     // Les états de lecture et les réglages restent derrière la session et le contrôle CSRF commun.
-    const sousRouteActualites = chemin.startsWith('/admin/api/prive/actualites/') && chemin.slice('/admin/api/prive/actualites/'.length);
-    if (sousRouteActualites) {
-      const service = await ouvrirActualites();
-      const cleSession = createHash('sha256').update(s.jeton).digest('hex');
-      return service ? service.servir(service.moteur, req, res, sousRouteActualites, parametres, cleSession) : repondreErreur(res, 503);
+    const module = app.modules.get(app.proprietaireRoute(chemin));
+    if (module?.servirApresBarriere && dansRoutes(module.routes, chemin)) {
+      const lecture = req.method === 'GET' || req.method === 'HEAD';
+      if (!sessionReelle && !(lecture && app.essaiLocal(req) && module.accepteLectureEssai?.(chemin))) return repondreErreur(res, 401);
+      if (!lecture && req.headers.origin !== app.origineAdmin(req)) return repondreErreur(res, 403);
+      const sessionId = createHash('sha256').update(s.jeton).digest('hex');
+      return module.servirApresBarriere(req, res, { chemin, parametres, sessionId });
     }
     if (chemin === '/admin/api/prive/actualites' && req.method === 'GET') {
       try {

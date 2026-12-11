@@ -28,11 +28,21 @@ export const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 
 const REPETITIONS = Object.freeze(['non', 'tout', 'un']);
 
+// Le décalage d’une page compte toutes ses lignes, mais un identifiant ne doit être affiché et joué qu’une fois.
+export function titresInedits(liste, connus) {
+  return liste.filter(t => {
+    if (connus.has(t.id)) return false;
+    connus.add(t.id);
+    return true;
+  });
+}
+
 // File de lecture : les titres de l’album ou de la liste choisie. Précédent revient au début du titre s’il est joué depuis
 // plus de 3 secondes, ou s’il est le premier de la file (rien avant lui), comme sur les lecteurs habituels ; sinon il passe
 // au titre d’avant. L’aléatoire et la répétition restent choisis d’une file à l’autre.
 export function creerFile({ hasard = Math.random } = {}) {
   let base = [], titres = [], index = -1, aleatoire = false, repeter = 'non';
+  const connus = new Set();
   const melanger = (liste) => {
     const r = liste.slice();
     for (let i = r.length - 1; i > 0; i--) {
@@ -59,10 +69,15 @@ export function creerFile({ hasard = Math.random } = {}) {
     return repeter;
   };
   return {
-    remplir(liste, depart) { base = liste.slice(); ordonner(base.find((t) => t.id === depart)); return courant(); },
+    remplir(liste, depart) {
+      connus.clear();
+      base = titresInedits(liste, connus);
+      ordonner(base.find((t) => t.id === depart));
+      return courant();
+    },
     // Suite d’une liste paginée : ajoutée après ce qui est déjà en file.
     ajouter(liste) {
-      const neufs = liste.filter((t) => !base.some((b) => b.id === t.id));
+      const neufs = titresInedits(liste, connus);
       base.push(...neufs);
       titres.push(...(aleatoire ? melanger(neufs) : neufs));
     },

@@ -3,6 +3,8 @@ import { baieSynologyValide, MAX_BAIES_SYNOLOGY } from '../sources/disques.js';
 import { incidentsFreebox } from './freebox.js';
 import { entreeAuCentre, graviteNotification, sortDiscord, texteNotification } from './centre-notifications.js';
 import { ouvrirStockage, PAS } from './stockage.js';
+import { creerReceptionNotificationsModules } from './contributions-modules.js';
+import { projectionContributionsModulesNormalisee, projectionContributionsVide } from '../contributions-modules.js';
 import { completerBilan, imageBilanEquipement } from './bilan.js';
 import { GROUPES_JOURNAL } from './journal.js';
 import { issuesDepuisMesures, changementsMaintenance, comparerInventairesMaintenance, normaliserInventaireMaintenance, changementMisesAJour } from './familles.js';
@@ -31,6 +33,8 @@ const BORNES = {
   dockerActifs: [0, 200], dockerEnDefaut: [0, 200], systemdEchecs: [0, 1000], misesAJour: [0, 100000],
   fbx_descendant: [0, Number.MAX_SAFE_INTEGER], fbx_montant: [0, Number.MAX_SAFE_INTEGER],
   t_nexus: [-40, 150], t_synology: [-40, 150], t_freebox: [-40, 150],
+  nas_cpu: [0, 100], nas_ram: [0, 100], nas_reception: [0, Number.MAX_SAFE_INTEGER], nas_emission: [0, Number.MAX_SAFE_INTEGER],
+  nas_date: [0, Number.MAX_SAFE_INTEGER],
   nas_count: [0, MAX_BAIES_SYNOLOGY], nas_indisponible: [0, 1], nas_raid: [0, 1], nas_scrub: [0, 1], nas_maj: [0, 1], nas_volume: [0, 100], nas_smb: [0, 1],
   volume_systeme: [0, 100], volume_data: [0, 100], volume_home: [0, 100],
 };
@@ -140,9 +144,9 @@ function texteBilan(creneau, date, historique) {
 
 // Aucun minuteur autonome : l'intégrateur déclenche relever() puis attend sa fin avant de fermer.
 export function creerSupervision({
-  fichier, collecter, envoyer, horloge = Date.now, alertes = {}, bilan, preparerBilan,
+  fichier, collecter, envoyer, horloge = Date.now, alertes = {}, bilan, preparerBilan, complementBilan,
   acheminement, disquesAttendus, silence = () => false,
-  bilans = () => BILANS_DEFAUT, respecterSilenceBilans = () => false, journalActif = () => true,
+  bilans = () => BILANS_DEFAUT, respecterSilenceBilans = () => false, journalActif = () => true, contributionsModules,
 }) {
   const routes = new Map(Object.entries(alertes).filter(([nom, alias]) =>
     (FAMILLES.has(nom) || nom === 'volume') && typeof alias === 'string' && ALIAS.test(alias))
@@ -152,10 +156,46 @@ export function creerSupervision({
   let enCours;
   const heuresBilans = () => { try { return bilans() ?? BILANS_DEFAUT; } catch { return BILANS_DEFAUT; } };
   const optionsBilan = (extra = {}) => ({ ignorerSilence: !respecterSilenceBilans(), ...extra });
+  const lireContributions = () => {
+    try {
+      const valeur = typeof contributionsModules === 'function' ? contributionsModules() : contributionsModules;
+      return projectionContributionsModulesNormalisee(valeur) ? valeur : projectionContributionsVide();
+    } catch { return projectionContributionsVide(); }
+  };
+  const notifierCentre = (type, variante, critique = false, detail = null, date = horloge()) => {
+    const gravite = graviteNotification(type, variante, critique);
+    const choix = acheminement?.(type, gravite, date);
+    if (choix) stockage.centre.ajouter({ type, variante, gravite, date, banniere: choix.banniere, detail,
+      masquee: !entreeAuCentre(choix), discord: sortDiscord(choix) });
+    return { discord: !acheminement || Boolean(choix?.alias), gravite };
+  };
+  const recevoirModule = (id, declarations) => creerReceptionNotificationsModules({ id, declarations, notifier: (notification) => {
+    const date = horloge();
+    if (stockage.centre.dejaRecente({ type: notification.type, variante: 'incident', detail: notification.detail, date })) return false;
+    let resultat;
+    stockage.transaction(() => { resultat = notifierCentre(notification.type, 'incident', false, notification.detail, date); });
+    if (!resultat || !stockage.centre.dejaRecente({ type: notification.type, variante: 'incident', detail: notification.detail, date, fenetre: 0 })) return false;
+    if (resultat.discord && routes.has(notification.type)) {
+      stockage.ajouterEnvoi('module/' + id + '/' + notification.type + '/' + date, routes.get(notification.type),
+        texteNotification(notification.type, 'incident', resultat.gravite, notification.detail), date, null, null, resultat.gravite);
+    }
+    return true;
+  } });
+
+  // Dernières 24 h, en nombres seuls : ces lignes partent hors du portail.
+  function avecComptes(texte, maintenant) {
+    try {
+      const depuis = maintenant - 24 * 60 * 60_000;
+      const demarrages = stockage.journal.compter('conteneur-demarre', depuis), ecarts = stockage.compterEcarts(depuis);
+      const complet = [texte, demarrages > 0 && 'Conteneurs redémarrés ou démarrés (24 h) · ' + demarrages,
+        ecarts > 0 && 'Écarts inhabituels (24 h) · ' + ecarts].filter(Boolean).join('\n');
+      return complet.length <= 1800 ? complet : texte;
+    } catch { return texte; }
+  }
 
   // Crée dans la file les bilans du serveur puis du NAS.
   // Appelée dans la transaction. `manuel` : bilan demandé à la main, identifiants uniques et aucune mémoire du jour.
-  function fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, contexte, nexus, idBilan, manuel = false }) {
+  function fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, contexte, complement, nexus, idBilan, manuel = false }) {
     if (!creneau) return;
     const historiqueBilan = () => {
       const debut = date - 287 * PAS;
@@ -197,8 +237,10 @@ export function creerSupervision({
       ...contexte, moment, alertes: stockage.compterSignauxActifs(date - 2 * PAS, date),
     }) : { texte };
     const image = resultat.image && resultat.image.length <= 262144 ? resultat.image : null;
+    const chiffres = avecComptes(resultat.texte, maintenant);
+    const avecComplement = complement ? chiffres + '\n' + complement : chiffres;
     stockage.ajouterEnvoi(manuel ? idBilan + suffixe : idBilan, acheminement ? aliasNexus + '-' + moment : aliasNexus,
-      resultat.texte, date, manuel ? null : creneau, image);
+      avecComplement.length <= 1800 ? avecComplement : chiffres, date, manuel ? null : creneau, image);
     if (!manuel) stockage.enregistrerEtat('bilan_' + moment, creneau);
   }
 
@@ -293,19 +335,20 @@ export function creerSupervision({
     if ((aCreer || equipementsDus) && preparerBilan) {
       try { contexte = await preparerBilan(date); } catch { /* Les relevés locaux alimentent encore le bilan. */ }
     }
+    // Lecture locale d’un complément déjà approuvé ; son absence ne bloque jamais le bilan.
+    let complement;
+    if (aCreer && complementBilan) {
+      try { complement = await complementBilan(); } catch { /* Le bilan chiffré reste disponible. */ }
+    }
     stockage.transaction(() => {
       stockage.purger(date);
       stockage.ajouter(date, mesures);
+      // Repères « inhabituel » : facultatifs, ils ne doivent jamais empêcher le relevé ni les alertes.
+      try { stockage.observerAnomalies(date, mesures, collecte?.dockerEtats); } catch { /* repère manqué pour ce relevé */ }
       // Processeur par conteneur : table à part (le JSON des mesures est plafonné), 24 h conservées.
       if (Array.isArray(collecte?.cpuConteneurs)) stockage.ajouterCpuConteneurs(date, collecte.cpuConteneurs);
       // `detail` : valeur validée (conteneur, baie, nombre…) que le centre revalide avant de l’enregistrer.
-      const notifier = (type, variante, critique = false, detail = null) => {
-        const gravite = graviteNotification(type, variante, critique);
-        const choix = acheminement?.(type, gravite, maintenant);
-        // Une notification coupée dans Réglages reste dans l’historique, masquée du volet, des bannières et des pastilles.
-        if (choix) stockage.centre.ajouter({ type, variante, gravite, date: maintenant, banniere: choix.banniere, detail, masquee: !entreeAuCentre(choix), discord: sortDiscord(choix) });
-        return { discord: !acheminement || Boolean(choix.alias), gravite };
-      };
+      const notifier = (type, variante, critique = false, detail = null) => notifierCentre(type, variante, critique, detail, maintenant);
       const signalVpn = routes.has('vpn') && traiterSignal(stockage, 'vpn', date, mesures);
       if (signalVpn) {
         const { discord, gravite } = notifier('vpn', signalVpn.variante);
@@ -398,7 +441,7 @@ export function creerSupervision({
         notifier(typeBilan, 'information');
         stockage.enregistrerEtat('centre_bilan', creneau);
       }
-      fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, contexte, nexus: aCreer, idBilan });
+      fabriquerBilans({ creneau, moment, typeBilan, date, maintenant, mesures, contexte, complement, nexus: aCreer, idBilan });
       suivreActivite(collecte?.journalSources, maintenant);
       if (journalActif()) {
         for (const groupe of GROUPES_JOURNAL) {
@@ -424,6 +467,13 @@ export function creerSupervision({
     },
     bilanMaintenant,
     historique: stockage.historique,
+    notifierModule(id, type, detail) {
+      const notifications = lireContributions().notifications;
+      if (!Object.hasOwn(notifications, id)) return false;
+      const declarations = notifications[id];
+      try { return recevoirModule(id, declarations)(type, detail); } catch { return false; }
+    },
+    lireNotificationsCentre: () => stockage.centre.lire(horloge()),
     dernierBilan: stockage.dernierBilan,
     fermer() {
       if (enCours) throw new Error('Un relevé de supervision est encore en cours');

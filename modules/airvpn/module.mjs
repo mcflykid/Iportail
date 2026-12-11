@@ -5,13 +5,16 @@ const ETAT = '/admin/api/prive/airvpn/etat';
 const ESPACE_CLIENT = '/admin/api/prive/airvpn/client';
 const ENTETES = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' };
 
-// Adresse et clé Gluetun lues par le coffre limité aux clés de l’app ; sans coffre, la source garde ses valeurs par défaut.
-export function creerModule({ transport, env, coffre, lireAdresseGluetun = coffre && (() => coffre.lire('GLUETUN_URL')),
-  lireCleGluetun = coffre && (() => coffre.lire('GLUETUN_API_KEY')), accesAirvpn, journal } = {}) {
-  const lire = creerSourcesAirvpn({ transport, env, lireAdresseGluetun, lireCleGluetun, ...accesAirvpn, journal });
-  const arreterCollecte = lire.demarrer();
+export function creerModule({ transport, coffre, accesAirvpn, journal } = {}) {
+  const lire = creerSourcesAirvpn({ transport, lireAdresseGluetun: () => coffre?.lire('GLUETUN_URL'),
+    lireCleGluetun: () => coffre?.lireSecret('GLUETUN_API_KEY'), ...accesAirvpn, journal });
+  let arreterCollecte;
+  function suspendre() {
+    arreterCollecte?.();
+    arreterCollecte = null;
+  }
   return {
-    arreter: arreterCollecte,
+    demarrer() { arreterCollecte ??= lire.demarrer(); }, suspendre, arreter: suspendre,
     accepte: chemin => chemin === ETAT || chemin === ESPACE_CLIENT,
     async servir(req, res, url) {
       if (!['GET', 'HEAD'].includes(req.method)) {

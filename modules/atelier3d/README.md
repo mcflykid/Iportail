@@ -38,15 +38,19 @@ La rubrique **Maintenant** montre les mesures et les consignes thermiques lorsqu
 
 Pour désactiver l’application, ajouter `atelier3d` à `MODULES_DESACTIVES`. Pour une construction sans Atelier 3D, omettre son dossier avant la construction de l’image. L’application devient indisponible dans la Bibliothèque et ses routes privées sont retirées. Une icône native placée précédemment reste masquée tant que le module est absent.
 
-## Pause, reprise et arrêt d’une impression
+## Appareil et commandes d’impression
 
 L’Atelier est en lecture seule par défaut pour les actions sur l’imprimante. Pour activer les commandes, configurer `ATELIER3D_COMMANDES=1` dans l’environnement de l’instance privée puis redémarrer cette instance. Avec le Compose fourni, définir la valeur dans l’environnement transmis à Compose. Une valeur différente de `1` retire les commandes. Une session administrateur réelle est requise.
+
+**Résumé → Appareil** regroupe les températures et leurs consignes, la ventilation, l’éclairage, la vitesse et les actions d’impression. Sur une Kobra S1 au micrologiciel 2.7.2.7 qui annonce le pilotage des axes, le retour à l’origine et la libération des moteurs demandent confirmation. Un déplacement exige aussi un axe référencé et sa position récente (moins de 15 secondes). Certaines machines ne renvoient aucune coordonnée. Après une perte de suivi, le résultat reste incertain et aucun ordre ne repart automatiquement.
+
+La consultation des réglages IA demande une lecture explicite à la machine au repos. Les calibrations, les modifications IA et l’installation de micrologiciel attendent une qualification matérielle. Dans **Caméra**, le zoom et la capture PNG utilisent l’image du direct. **Timelapses** affiche les métadonnées si la machine a transmis une liste. **Notes du micrologiciel** indique la phase et le pourcentage lorsqu’ils sont disponibles pour la Kobra ou l’ACE.
 
 L’Atelier propose **Mettre en pause** pendant l’impression et **Reprendre** pendant une pause confirmée. **Arrêter** est disponible pendant ces deux phases, ainsi qu’au préchauffage et au nivellement. Ces actions exigent un relevé récent. La confirmation indique la Kobra sélectionnée. Pour arrêter définitivement l’impression, choisissez le bouton rouge **Arrêter l’impression**. L’autorisation est liée à la tâche et expire après une minute. Le lecteur vérifie de nouveau le détail Cloud avant d’envoyer l’ordre. Le **Journal des commandes** (Réglages → Avancé) indique si la demande a été reçue par Anycubic, a été écartée, ou a un résultat incertain. Le suivi indique l’état constaté de la machine. En cas de réponse ambiguë, l’Atelier laisse le résultat incertain et ne renvoie pas l’ordre automatiquement.
 
 ## Séchage manuel de l’ACE
 
-Dans **ACE et filaments**, le bouton apparaît lorsque la Kobra S1 sélectionnée est au repos et qu’un relevé récent identifie un ACE Pro ou ACE 2 Pro unique et son état de séchage. Le profil de démarrage est fixé à **45 °C pendant une heure** côté serveur. La demande part dès l’appui, sans dialogue : le même bouton propose ensuite l’action inverse. Avant l’envoi, le lecteur relit les états Cloud de l’imprimante et du boîtier. Le journal indique la réponse à la demande. Seul le relevé de séchage confirme l’état du boîtier.
+Dans **ACE et filaments**, le bouton apparaît lorsque la Kobra S1 sélectionnée est au repos et qu’un relevé récent identifie un ACE Pro ou ACE 2 Pro unique et son état de séchage. La température est fixée à **45 °C**. Choisissez le préréglage court (30 minutes), le préréglage standard (60 minutes) ou la durée dans les réglages ACE. Un clic sur **Démarrer le séchage** ou **Arrêter le séchage** envoie immédiatement la demande. Le bouton propose l’action inverse dès que le relevé indique le nouvel état. Avant l’envoi, le lecteur relit les états Cloud de l’imprimante et du boîtier. Le journal indique la réponse à la demande. Seul le relevé de séchage confirme l’état du boîtier.
 
 ## Charger ou décharger le filament ACE
 
@@ -73,9 +77,9 @@ Sur une Kobra au repos avec un ACE unique, **Configurer un emplacement** propose
 | Association du compte | Dans l’Atelier privé, avec réutilisation du compte historique et renouvellement côté serveur. |
 | Parc et mur | Sélection d’une Kobra S1 parmi les modèles compatibles du catalogue, dans les Réglages. |
 | Profils, RFID détaillé, photos et fiches filament | Indisponibles dans le suivi. |
-| Historique des impressions | Consultation paginée des tâches remontées par Anycubic pour la Kobra sélectionnée, avec statut, date et durée lorsque ces champs sont disponibles. Recherche par nom et état sur une plage de 20, 100 ou 200 fiches récentes. Le texte cherché reste dans le navigateur. La fiche privée indique le résultat, les durées, la masse totale et le code d’erreur lorsque ces valeurs sont qualifiées. Elle peut montrer un aperçu PNG du stockage documenté. Chaque page peut être réutilisée pendant une minute. |
+| Historique des impressions | Consultation paginée des tâches remontées par Anycubic pour la Kobra sélectionnée, avec statut, date et durée lorsque ces champs sont disponibles. Recherche par nom et état sur une plage de 20, 100 ou 200 fiches récentes. Le texte cherché reste dans le navigateur. Les bornes de dates et les raccourcis 7 ou 30 jours filtrent les tâches. La galerie montre les aperçus disponibles. Une note de 1 à 5 est conservée pour le compte, la machine et la tâche. La fiche privée indique le résultat, les durées, la masse totale et le code d’erreur lorsque ces valeurs sont qualifiées. Elle peut montrer un aperçu PNG du stockage documenté. Chaque page peut être réutilisée pendant une minute. |
 | Statistiques | Nombre d’impressions, temps cumulé et filament utilisé, selon les compteurs transmis par le détail Cloud. |
-| Tendances | Sur 7 ou 30 jours UTC, nombre et durée connue des impressions terminées ou arrêtées, par date de début. La lecture inspecte au plus 200 fiches Cloud et s’arrête si les dates décroissantes couvrent déjà la période. Une période partielle est signalée. La buse et le plateau ont chacun un minimum et un maximum par jour, issus des températures échantillonnées par le lecteur. Ces agrégats sont conservés dans le volume privé pendant 30 jours, pour 16 couples compte/imprimante au maximum, même après redémarrage du lecteur. |
+| Tendances | Sur 7 ou 30 jours UTC, nombre et durée connue des impressions terminées ou arrêtées, par date de début. La lecture inspecte au plus 200 fiches Cloud et s’arrête si les dates décroissantes couvrent déjà la période. Une période partielle est signalée. La buse et le plateau ont chacun un minimum et un maximum par jour, issus des températures échantillonnées par le lecteur. L’export CSV reprend la période, les agrégats et leur couverture. Les extrêmes de température sont conservés dans le volume privé pendant 30 jours, pour 16 couples compte/imprimante au maximum, même après redémarrage du lecteur. |
 | Vidéo directe | Agora sur la Kobra S1 sélectionnée, dans la visionneuse privée, une seule à la fois. Un flux de type Kinesis est reconnu et annoncé comme non pris en charge, sans nouvelle tentative. Les autres échecs d’ouverture (accès vidéo absents, refus ou réponse inattendue) ont chacun leur message. Après une session ouverte sans image, la visionneuse liste les étapes de démarrage annoncées par l’imprimante (demande acquittée, vidéo initialisée, canal rejoint, envoi démarré ou échec). Seuls des identifiants d’étapes fixes quittent le lecteur, jamais un jeton, un canal ni un identifiant de demande. |
 | Timelapses | Indisponibles dans le suivi. |
 | Bibliothèque Cloud | Consultation des dossiers, des fichiers paginés et du quota du compte. |
@@ -121,7 +125,7 @@ Le lecteur relit le catalogue avant l’écriture et refuse un fichier ou un dos
 
 ## Stockage interne et clé USB
 
-Dans **Fichiers**, utilisez **Source des fichiers** pour sélectionner le stockage interne ou la clé USB de la Kobra S1. La liste et les aperçus exigent une imprimante en ligne et une connexion MQTT active. Le lecteur envoie la demande via Anycubic et attend le rapport MQTT correspondant. Les réponses et les fichiers restent dans l’Atelier privé.
+Dans **Fichiers**, utilisez **Source des fichiers** pour sélectionner le stockage interne ou la clé USB de la Kobra S1. Le mode lecture consulte le cache disponible. Pour actualiser la liste ou les aperçus, activez les commandes avec une imprimante en ligne et une connexion MQTT active. Le lecteur envoie la demande via Anycubic et attend le rapport MQTT correspondant. Les réponses et les fichiers restent dans l’Atelier privé.
 
 Avec `ATELIER3D_COMMANDES=1`, la suppression d’un fichier se confirme par le bouton rouge **Supprimer le fichier**. Le serveur relit le dossier et vérifie que l’imprimante est au repos avant d’envoyer l’ordre. Le journal conserve l’issue, sans nom de fichier. Vérifiez le dossier après un résultat incertain.
 
@@ -172,6 +176,8 @@ L’Atelier compare mesure et consigne d’un même rapport de la buse ou du pla
 Une mesure partielle, un silence de plus de 90 secondes ou une imprimante hors ligne interrompt le suivi. L’écart doit de nouveau être observé pour ouvrir un nouvel épisode. Une consigne modifiée ou coupée ferme l’épisode concerné. Le masquage s’applique dans la fenêtre courante. Ces observations restent consultatives et les commandes de l’Atelier sont indépendantes.
 
 ## Catalogue de filaments
+
+L’inventaire conserve le stock déclaré et la dernière affectation de chaque bobine à un boîtier et une case. Les bobines et les seuils d’humidité sont propres au compte et à l’imprimante sélectionnés.
 
 Dans **Suivi → ACE et filaments**, le catalogue s’ouvre à partir de la carte ACE ou de la fiche associée à un emplacement. La référence est rapprochée par égalité exacte et uniquement lorsque le relevé indique une identification RFID. Une référence absente, inconnue ou liée à plusieurs fiches ne déclenche aucun choix. Les réglages manuels, les bobines retirées et les anciennes mesures conservent leurs indications propres.
 

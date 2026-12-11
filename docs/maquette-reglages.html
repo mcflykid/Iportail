@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maquette des réglages · Iportail</title>
+  <link rel="stylesheet" href="../web/public/jetons.css">
+  <link rel="stylesheet" href="../web/public/style.css">
+  <link rel="stylesheet" href="../web/admin/fenetre-reglages.css">
+  <link rel="stylesheet" href="../web/admin/reglages-ipados.css">
+  <link rel="stylesheet" href="../web/admin/reglages-conteneurs-apps.css">
+  <link rel="stylesheet" href="maquette-reglages.css">
+  <script defer src="maquette-reglages-classique.js"></script>
+</head>
+<body>
+  <header class="maquette-entete">
+    <div><h1>Réglages</h1><p>Maquette sur données fictives</p></div>
+    <button type="button" class="maquette-commande" id="theme" aria-pressed="false">Thème sombre</button>
+  </header>
+
+  <div class="maquette-cadre ios-surface">
+    <div class="ios-fenetre maquette-fenetre">
+      <nav class="ios-liste-col maquette-navigation" aria-label="Rubriques des réglages">
+        <label class="ios-recherche-cadre"><input class="ios-recherche" id="recherche-rubriques" type="search" placeholder="Rechercher une rubrique" aria-label="Rechercher une rubrique"></label>
+        <div class="ios-groupe">
+          <div class="ios-liste">
+            <button type="button" class="ios-ligne choisie" data-rubrique data-vers="general" aria-current="page"><span class="ios-pict" aria-hidden="true">⚙</span> Général</button>
+          </div>
+        </div>
+        <div class="ios-groupe">
+          <div class="ios-liste">
+            <button type="button" class="ios-ligne" data-rubrique data-vers="compte"><span class="ios-pict" data-c="ardoise" aria-hidden="true">●</span> Compte et sécurité</button>
+            <button type="button" class="ios-ligne" data-rubrique data-vers="confidentialite"><span class="ios-pict" data-c="indigo" aria-hidden="true">◆</span> Confidentialité</button>
+          </div>
+        </div>
+        <div class="ios-groupe">
+          <div class="ios-liste">
+            <button type="button" class="ios-ligne" data-rubrique data-vers="apps"><span class="ios-pict" data-c="bleu" aria-hidden="true">▦</span> Apps</button>
+          </div>
+        </div>
+      </nav>
+
+      <main class="maquette-contenu">
+        <article id="general" data-panneau="general">
+          <header class="maquette-titre"><h2 tabindex="-1">Général</h2><p>Consultez les réglages de vos apps et les accès qu’elles utilisent.</p></header>
+          <div class="ios-liste">
+            <button type="button" class="ios-ligne" data-vers="apps"><span class="ios-titre">Apps</span><span class="ios-chevron" aria-hidden="true"></span></button>
+            <button type="button" class="ios-ligne" data-vers="confidentialite"><span class="ios-titre">Confidentialité</span><span class="ios-chevron" aria-hidden="true"></span></button>
+          </div>
+        </article>
+
+        <article id="apps" data-panneau="apps" hidden>
+          <header class="maquette-titre"><h2 tabindex="-1">Apps</h2><p>Ouvrez une app installée pour retrouver ses réglages.</p></header>
+          <div class="maquette-outils">
+            <label class="ios-recherche-cadre"><input class="ios-recherche" id="recherche-apps" type="search" placeholder="Rechercher dans les apps" aria-label="Rechercher dans les apps"></label>
+            <a class="maquette-commande" href="catalogue-apps.md" aria-label="App Store, documentation">App Store</a>
+          </div>
+          <div class="maquette-index" role="group" aria-label="Index alphabétique des apps">
+            <button type="button" class="maquette-commande" data-lettre="" aria-pressed="true">Toutes</button>
+            <button type="button" class="maquette-commande" data-lettre="#" aria-label="Chiffres" aria-pressed="false">0–9</button>
+            <button type="button" class="maquette-commande" data-lettre="E" aria-pressed="false">E</button>
+          </div>
+          <section class="ios-groupe">
+            <h3 class="ios-titre-groupe">Apps installées</h3>
+            <div class="ios-liste">
+              <div class="ios-ligne reg-app" data-ligne-app>
+                <button type="button" class="reg-app-ouvrir" data-app="2 Horizons" data-vers="fiche-dense">
+                  <span class="ios-pict" data-c="indigo" aria-hidden="true">◈</span><span class="ios-texte"><span class="ios-titre">2 Horizons</span><span class="ios-sous">Activée</span></span><span class="ios-chevron" aria-hidden="true"></span>
+                </button>
+                <button type="button" class="maquette-commande" data-confirmer="confirmation-app" aria-label="Désactiver 2 Horizons">Désactiver</button>
+              </div>
+              <div class="ios-ligne reg-app" data-ligne-app>
+                <button type="button" class="reg-app-ouvrir" data-app="Échos de papier" data-vers="fiche-minimale">
+                  <span class="ios-pict" data-c="cyan" aria-hidden="true">▤</span><span class="ios-texte"><span class="ios-titre">Échos de papier</span><span class="ios-sous">Désactivée</span></span><span class="ios-chevron" aria-hidden="true"></span>
+                </button>
+                <button type="button" class="maquette-commande" data-confirmer="confirmation-activation" aria-label="Activer Échos de papier">Activer</button>
+              </div>
+            </div>
+            <p class="ios-pied" id="resultats-apps" role="status"></p>
+          </section>
+          <section class="ios-groupe" id="groupe-raccourcis">
+            <h3 class="ios-titre-groupe">Raccourcis vers des sites</h3>
+            <div class="ios-liste">
+              <button type="button" class="ios-ligne" data-raccourci data-vers="raccourci"><span class="ios-titre">Carnet d’essai</span><span class="ios-chevron" aria-hidden="true"></span></button>
+            </div>
+          </section>
+          <p class="ios-pied" id="retour-simulation-apps" role="status"></p>
+        </article>
+
+        <article id="fiche-minimale" data-panneau="apps" hidden>
+          <button type="button" class="maquette-retour" data-retour="apps" aria-label="Retour à Apps">‹</button>
+          <header class="maquette-titre maquette-fiche">
+            <span class="ios-pict" data-c="cyan" aria-hidden="true">▤</span>
+            <div><h2 tabindex="-1">Échos de papier</h2><p>Version 1.0 · Désactivée</p></div>
+          </header>
+          <section class="ios-groupe">
+            <h3 class="ios-titre-groupe">Recherche</h3>
+            <div class="ios-liste">
+              <label class="ios-ligne"><span class="ios-titre">Afficher dans ⌘K</span><input type="checkbox" class="ios-switch" role="switch" checked></label>
+            </div>
+          </section>
+        </article>
+
+        <article id="fiche-dense" data-panneau="apps" hidden>
+          <button type="button" class="maquette-retour" data-retour="apps" aria-label="Retour à Apps">‹</button>
+          <header class="maquette-titre maquette-fiche">
+            <span class="ios-pict" data-c="indigo" aria-hidden="true">◈</span>
+            <div><h2 tabindex="-1">2 Horizons</h2><p>Version 2.0 · Activée</p></div>
+          </header>
+          <div class="maquette-groupes">
+            <section class="ios-groupe">
+              <h3 class="ios-titre-groupe">Autorisations</h3>
+              <div class="ios-liste">
+                <button type="button" class="ios-ligne" data-vers="confidentialite"><span class="ios-titre">Internet</span><span class="ios-valeur">Modifiable</span><span class="ios-chevron" aria-hidden="true"></span></button>
+                <div class="ios-ligne"><span class="ios-titre">Coffre</span><span class="ios-valeur">Géré par le serveur</span></div>
+              </div>
+            </section>
+            <section class="ios-groupe">
+              <h3 class="ios-titre-groupe">Notifications</h3>
+              <div class="ios-liste">
+                <label class="ios-ligne"><span class="ios-titre">Autoriser les notifications</span><input type="checkbox" class="ios-switch" role="switch" checked></label>
+                <label class="ios-ligne"><span class="ios-titre">Afficher la pastille</span><input type="checkbox" class="ios-switch" role="switch"></label>
+              </div>
+            </section>
+            <section class="ios-groupe">
+              <h3 class="ios-titre-groupe">Recherche</h3>
+              <div class="ios-liste">
+                <label class="ios-ligne"><span class="ios-titre">Afficher dans ⌘K</span><input type="checkbox" class="ios-switch" role="switch" checked></label>
+              </div>
+            </section>
+            <section class="ios-groupe">
+              <h3 class="ios-titre-groupe">Actualisation</h3>
+              <div class="ios-liste">
+                <label class="ios-ligne"><span class="ios-titre">Actualiser en arrière-plan</span><input type="checkbox" class="ios-switch" role="switch" checked></label>
+              </div>
+            </section>
+            <section class="ios-groupe">
+              <h3 class="ios-titre-groupe">Stockage</h3>
+              <div class="ios-liste">
+                <div class="ios-ligne"><span class="ios-titre">Espace occupé</span><span class="ios-valeur">768 ko</span></div>
+              </div>
+            </section>
+            <section class="ios-groupe">
+              <h3 class="ios-titre-groupe">Réglages propres à l’app</h3>
+              <div class="ios-liste">
+                <label class="ios-ligne"><span class="ios-titre">Afficher les repères</span><input type="checkbox" class="ios-switch" role="switch" checked></label>
+                <details class="cat-technique maquette-avance">
+                  <summary class="ios-ligne">Réglages avancés</summary>
+                  <label class="ios-ligne"><span class="ios-titre">Historique détaillé</span><input type="checkbox" class="ios-switch" role="switch"></label>
+                </details>
+              </div>
+            </section>
+          </div>
+          <section class="ios-groupe maquette-actions">
+            <h3 class="ios-titre-groupe">Actions sensibles</h3>
+            <div class="ios-liste">
+              <button type="button" class="ios-ligne" data-confirmer="confirmation-verrou"><span class="ios-titre">Verrouillage de l’app</span><span class="ios-valeur">Désactivé</span><span class="ios-chevron" aria-hidden="true"></span></button>
+              <button type="button" class="ios-ligne rouge" data-confirmer="confirmation-cache">Vider le cache</button>
+            </div>
+          </section>
+          <p class="ios-pied" id="retour-simulation-fiche" role="status"></p>
+        </article>
+
+        <article id="raccourci" data-panneau="apps" hidden>
+          <button type="button" class="maquette-retour" data-retour="apps" aria-label="Retour à Apps">‹</button>
+          <header class="maquette-titre"><h2 tabindex="-1">Carnet d’essai</h2><p>Raccourci web</p></header>
+          <div class="ios-liste"><div class="ios-ligne"><span class="ios-titre">Emplacement</span><span class="ios-valeur" data-emplacement>Accueil</span></div></div>
+        </article>
+
+        <article id="confidentialite" data-panneau="confidentialite" hidden>
+          <header class="maquette-titre"><h2 tabindex="-1">Confidentialité</h2><p>Consultez les accès déclarés par les apps et ceux que vous pouvez modifier.</p></header>
+          <section class="ios-groupe">
+            <h3 class="ios-titre-groupe">Accès par type</h3>
+            <div class="ios-liste maquette-permissions">
+              <details><summary class="ios-ligne"><span class="ios-titre">Internet</span><span class="ios-valeur">1 app</span><span class="ios-chevron" aria-hidden="true"></span></summary>
+                <button type="button" class="ios-ligne" data-vers="fiche-dense"><span class="ios-titre">2 Horizons</span><span class="ios-valeur">Modifiable</span><span class="ios-chevron" aria-hidden="true"></span></button>
+              </details>
+              <div class="ios-ligne"><span class="ios-titre">Réseau local</span><span class="ios-valeur">Aucune</span></div>
+              <details><summary class="ios-ligne"><span class="ios-titre">Coffre</span><span class="ios-valeur">1 app</span><span class="ios-chevron" aria-hidden="true"></span></summary>
+                <button type="button" class="ios-ligne" data-vers="fiche-dense"><span class="ios-titre">2 Horizons</span><span class="ios-valeur">Géré par le serveur</span><span class="ios-chevron" aria-hidden="true"></span></button>
+              </details>
+              <div class="ios-ligne"><span class="ios-titre">Stockage</span><span class="ios-valeur">Aucune</span></div>
+              <div class="ios-ligne"><span class="ios-titre">Sous-processus</span><span class="ios-valeur">Aucune</span></div>
+            </div>
+          </section>
+        </article>
+
+        <article id="compte" data-panneau="compte" hidden>
+          <header class="maquette-titre"><h2 tabindex="-1">Compte et sécurité</h2><p>Gérez votre session sur cet appareil.</p></header>
+          <section class="ios-groupe maquette-actions">
+            <h3 class="ios-titre-groupe">Session</h3>
+            <div class="ios-liste"><button type="button" class="ios-ligne rouge" data-confirmer="confirmation-session">Se déconnecter</button></div>
+          </section>
+          <p class="ios-pied" id="retour-simulation-compte" role="status"></p>
+        </article>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="confirmation-cache" class="ios-feuille-actions" aria-labelledby="titre-cache" aria-describedby="description-cache" data-resultat="retour-simulation-fiche">
+    <h1 id="titre-cache">Vider le cache de 2 Horizons ?</h1>
+    <p id="description-cache">Le cache est effacé. Les réglages, les historiques et les bases sont conservés.</p>
+    <form method="dialog"><button class="rouge" value="confirmer">Vider le cache</button><button value="annuler" autofocus>Annuler</button></form>
+  </dialog>
+  <dialog id="confirmation-verrou" class="ios-feuille-actions" aria-labelledby="titre-verrou" aria-describedby="description-verrou" data-resultat="retour-simulation-fiche">
+    <h1 id="titre-verrou">Verrouiller 2 Horizons ?</h1>
+    <p id="description-verrou">L’ouverture demandera une confirmation par mot de passe. Une confirmation récente reste valable 15 minutes.</p>
+    <form method="dialog"><button value="confirmer">Verrouiller l’app</button><button value="annuler" autofocus>Annuler</button></form>
+  </dialog>
+  <dialog id="confirmation-app" class="ios-feuille-actions" aria-labelledby="titre-app" aria-describedby="description-app" data-resultat="retour-simulation-apps">
+    <h1 id="titre-app">Désactiver 2 Horizons ?</h1>
+    <p id="description-app">L’app quitte l’accueil. Ses réglages et ses données sont conservés.</p>
+    <form method="dialog"><button class="rouge" value="confirmer">Désactiver</button><button value="annuler" autofocus>Annuler</button></form>
+  </dialog>
+  <dialog id="confirmation-activation" class="ios-feuille-actions" aria-labelledby="titre-activation" aria-describedby="description-activation" data-resultat="retour-simulation-apps">
+    <h1 id="titre-activation">Activer Échos de papier ?</h1>
+    <p id="description-activation">L’app retrouve ses réglages et ses données.</p>
+    <form method="dialog"><button value="confirmer">Activer</button><button value="annuler" autofocus>Annuler</button></form>
+  </dialog>
+  <dialog id="confirmation-session" class="ios-feuille-actions" aria-labelledby="titre-session" aria-describedby="description-session" data-resultat="retour-simulation-compte">
+    <h1 id="titre-session">Se déconnecter ?</h1>
+    <p id="description-session">Cette session se termine. Vous devrez vous reconnecter pour accéder aux pages privées.</p>
+    <form method="dialog"><button class="rouge" value="confirmer">Se déconnecter</button><button value="annuler" autofocus>Annuler</button></form>
+  </dialog>
+</body>
+</html>

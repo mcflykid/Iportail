@@ -40,7 +40,7 @@ const donnees = {
     modele: index === 0 ? 'Disque de démonstration' : `Disque ${index + 1}`, temperature: 35 + index,
     smart: { etat: 'ok', heures: 1200 + index, secteursRealloues: index, vieRestante: 98 - index } })),
 };
-const routeDsm = creerModule({ env: { SYNOLOGY_DSM_URL: 'https://nas.example.test:5001/' } });
+const routeDsm = creerModule({ adresseDsm: 'https://nas.example.test:5001/' });
 let indisponible = false;
 let lecturesSynology = 0;
 let nombreDisques = 8;

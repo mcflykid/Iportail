@@ -2,8 +2,7 @@
 // Toute la logique du catalogue (lecture, opérations, confirmations, fiche) vient de /admin/app/catalogue-apps.js, partagé avec
 // Réglages > Apps. Ce module n’ajoute que la présentation : onglets de verre flottants, cartes et pastilles Obtenir / Ouvrir.
 // Le serveur reste seul juge : session réelle, origine, jeton anti-CSRF et empreintes sont contrôlés par ses routes.
-import { chargerFeuille, chargerFeuilleModule, el, svg, equiperFenetre, restaurerFenetre, equiperBarreApp } from '/app/socle.js';
-import { groupe, rangee } from '/admin/app/composants-ios.js';
+import { groupe, rangee, chargerFeuille, chargerFeuilleModule, el, svg, equiperFenetre, restaurerFenetre, equiperBarreApp } from '/app/socle.js';
 import { creerCatalogue, filtrerCatalogue, libelleEtat, PREFIXE_FICHE } from '/admin/app/catalogue-apps.js';
 
 const RUBRIQUES = [

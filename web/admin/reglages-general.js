@@ -17,6 +17,12 @@ export function creerReglagesGeneraux({ ctx, ligne, champLigne, lireInformations
       return new Intl.NumberFormat('fr-FR', { style: 'unit', unit: unite, maximumFractionDigits: 2 }).format(n / diviseur);
     };
     if (!d) return [groupe('Portail', [ligne({ titre: rep.erreur ? 'Informations indisponibles' : 'Chargement…' })])];
+    const rangement = {
+      v1: 'Par app (v1)',
+      historique: 'Historique',
+      'espace-insuffisant': 'Espace insuffisant pour le rangement par app. Le rangement historique reste actif.',
+      repli: 'Rangement par app interrompu. Le rangement historique reste actif.',
+    }[d.rangementVolume];
     const nombre = (n) => n ?? '?';
     const conteneurs = d.etatConteneurs === 'non_configure' ? 'Docker non relié'
       : d.etatConteneurs === 'indisponible' ? 'Liste indisponible'
@@ -29,7 +35,8 @@ export function creerReglagesGeneraux({ ctx, ligne, champLigne, lireInformations
       // La version garde son canal (#680) : une image de développement ne se confond pas avec une version publiée.
       groupe('Votre portail', [champ('Nom', d.nom), champ('Version', `${d.version ?? 'Indisponible'} · ${d.canalVersion ?? 'Canal inconnu'}`), champ('Dernier enregistrement', date), ligne({ titre: 'Contenu', sousTitre: contenu }),
         champ('Conteneurs', conteneurs)]),
-      groupe('Place', [champ('Utilisée par Iportail', octets(d.stockage?.utilise)), champ('Libre sur le disque', octets(d.stockage?.disponible))]),
+      groupe('Place', [champ('Utilisée par Iportail', octets(d.stockage?.utilise)), champ('Libre sur le disque', octets(d.stockage?.disponible)),
+        rangement && ligne({ titre: 'Rangement des données', sousTitre: rangement })].filter(Boolean)),
       technique,
     ];
   }

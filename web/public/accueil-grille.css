@@ -1,0 +1,67 @@
+/* Marges communes à la grille, aux commandes du haut et à la pagination. */
+:root {
+  --marge-accueil-gauche: calc(max(26px, env(safe-area-inset-left, 0px)) / var(--zoom-page, 1));
+  --marge-accueil-droite: calc(max(26px, env(safe-area-inset-right, 0px)) / var(--zoom-page, 1));
+}
+#ecran {
+  --bas-points: calc(94px + env(safe-area-inset-bottom, 0px));
+  --hauteur-points: 38px;
+  --reserve-pages: calc(126px + env(safe-area-inset-bottom, 0px));
+  --retrait-grille: calc(8px / var(--zoom-page, 1));
+  --ecart-colonnes: calc(13px / var(--zoom-page, 1));
+}
+
+/* Pages : défilement horizontal avec accroche */
+#pages { position: absolute; inset: 0 0 var(--reserve-pages) 0;   /* réserve du Dock, zone sûre comprise */ z-index: 1; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; outline: none; }
+#pages::-webkit-scrollbar { display: none; }
+.page { flex: 0 0 100%; scroll-snap-align: start; overflow-y: auto; scrollbar-width: none; padding: 46px 20px 18px;
+  display: grid; grid-template-columns: repeat(var(--cols), var(--cell)); grid-auto-rows: var(--cell); gap: var(--gap);
+  justify-content: center; align-content: start; grid-auto-flow: dense; }
+.page::-webkit-scrollbar { display: none; }
+
+/* La piste des pages garde toute sa largeur. Seul le contenu des pages d’accueil est en retrait. */
+#ecran.grille-placee:not(:has(.bibliotheque-active)) #pages {
+  top: calc(50px / var(--zoom-page, 1) + var(--haut-sur, 0px));
+  bottom: calc(var(--bas-points) + var(--hauteur-points));
+}
+
+#ecran #pages > .page-grille {
+  --piste-min: 0px;
+  padding: calc(14px / var(--zoom-page, 1)) var(--marge-accueil-droite) var(--retrait-grille) var(--marge-accueil-gauche);
+  grid-template-columns: repeat(var(--cols), minmax(var(--piste-min), 1fr));
+  grid-template-rows: repeat(var(--lignes), minmax(var(--piste-min), 1fr));
+  column-gap: var(--ecart-colonnes);
+  row-gap: calc(24px / var(--zoom-page, 1));
+  grid-auto-flow: row;
+  min-width: 0;
+  justify-content: start;
+  overflow: hidden auto;
+}
+#ecran.grille-compacte #pages > .page-grille {
+  --piste-min: calc(56px / var(--zoom-page, 1));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: var(--retrait-grille);
+}
+#ecran.grille-compacte .page-grille > .app > .etiquette {
+  font-size: calc(max(11.5px, 11.5px / var(--zoom-page, 1)) * var(--echelle-texte, 1));
+}
+
+:is(.page-grille, .mini-contenu[data-grille-placee]) > .app { justify-content: center; }
+:is(#pages .page-grille, .mini-contenu[data-grille-placee]) > .app > .tuile {
+  width: min(64px, calc(var(--piste-courte) * .8), calc(var(--piste-hauteur) - 1.4em));
+}
+body.grandes-icones :is(#ecran .page-grille, .mini-contenu[data-grille-placee]) > .app > .tuile {
+  width: min(76px, calc(var(--piste-courte) * .95));
+}
+/* Le libellé et la cible peuvent utiliser une partie de l’écart sans rejoindre la case voisine. */
+:is(.page-grille, .mini-contenu[data-grille-placee]) > .app > .etiquette {
+  max-width: calc(100% + var(--ecart-colonnes) - 2px);
+}
+@media (pointer: coarse) {
+  #pages .page-grille > .app::after {
+    content: '';
+    position: absolute;
+    inset: calc(-4px / var(--zoom-page, 1));
+  }
+}

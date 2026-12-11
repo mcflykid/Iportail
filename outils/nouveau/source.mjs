@@ -1,14 +1,16 @@
 #!/usr/bin/env node
-// Crée une source réseau sortante sûre : server/sources/<nom>.js et test/source-<nom>.test.js.
-//   node outils/nouveau/source.mjs <nom> [--publique|--locale|--boucle-locale] [--plan] [--racine <dossier>]
+// Crée une source réseau sortante sûre dans modules/<app>/sources/ et son test dans l’app.
+//   node outils/nouveau/source.mjs <app> <nom> [--publique|--locale|--boucle-locale] [--plan] [--racine <dossier>]
 // La source réutilise le transport épinglé du dépôt (server/prive/sources/destinations.js) : adresse résolue puis vérifiée, connexion
 // sur l'adresse vérifiée, redirections refusées, délai global. Elle ajoute le contrôle du protocole, du type de contenu et de la taille.
 //   --publique (défaut) : https seulement, adresses publiques seulement ;
 //   --locale            : réseau privé seulement (LAN), http ou https, ni boucle locale ni adresse publique ;
 //   --boucle-locale     : service voisin sur 127.0.0.1 ou [::1] littéral seulement.
 import { ErreurUsage, RACINE_DEPOT, ecrireFichiers, identifiantValide, lancer, lireArguments, libelleDepuis, pascal } from './commun.mjs';
+import { join } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
-const USAGE = 'Usage : node outils/nouveau/source.mjs <nom> [--publique|--locale|--boucle-locale] [--plan] [--racine <dossier>]';
+const USAGE = 'Usage : node outils/nouveau/source.mjs <app> <nom> [--publique|--locale|--boucle-locale] [--plan] [--racine <dossier>]';
 
 const PORTEES = {
   publique: {
@@ -35,9 +37,7 @@ const BOUCLES = new Set(['127.0.0.1', '[::1]']);` : '';
   return `// Source « ${nom} » : lecture JSON seule d'un ${resume}.
 // Bornes : 4 s pour l'ensemble de l'échange, 256 Kio de réponse, une seule origine, aucune redirection.
 // Le contenu reçu est une donnée non fiable : seuls des champs nommés et validés sont projetés vers le widget.
-import { reunirSignaux } from './annulation.js';
-import { cacheSource, nombre, textePublic } from './commun.js';
-import { creerTransportPrive, origineService } from '../prive/sources/destinations.js';
+import { reunirSignaux, nombre, textePublic, origineService } from '../../../server/socle.js';
 
 export const DELAI_MS = 4_000;
 export const LIMITE_OCTETS = 256 * 1024;
@@ -58,16 +58,16 @@ export function projeter(donnees, secret) {
   return { libelle: textePublic(donnees?.libelle, secret) || null, valeur: nombre(donnees?.valeur) };
 }
 
-// \`transport\` n'est fourni que par les tests ; en service, le transport épinglé du dépôt est utilisé.
+// Le transport vient du module et reste fourni par le socle ; seul le test injecte son faux transport.
 export function creerLecteur${P}({ adresse, transport, delai = DELAI_MS, limite = LIMITE_OCTETS, secret } = {}) {
   const origine = origineDeBase(adresse);
-  const appeler = transport ?? creerTransportPrive(origine, { ${transport}, delai });
   return async function lire(chemin = '/', { signal } = {}) {
     // Un chemin relatif à l'origine, rien d'autre : pas d'URL complète, pas de « // », pas de contrôle ni d'antislash.
     if (typeof chemin !== 'string' || !chemin.startsWith('/') || chemin.startsWith('//') || /[\\u0000-\\u001f\\u007f\\\\]/.test(chemin)) throw refus();
     const url = new URL(chemin, origine);
     if (url.origin !== origine) throw refus();
-    const reponse = await appeler(url.href, {
+    if (typeof transport !== 'function') throw new Error('Transport de service indisponible');
+    const reponse = await transport(url.href, {
       method: 'GET', headers: { accept: 'application/json' },
       signal: reunirSignaux([AbortSignal.timeout(delai), signal]),
     });
@@ -87,10 +87,11 @@ export function creerLecteur${P}({ adresse, transport, delai = DELAI_MS, limite 
   };
 }
 
-// Collecte partagée par les widgets (cache, dernière valeur connue, une seule requête en vol). À brancher dans server/sources/index.js.
-export function creerSource${P}({ adresse, journal = () => {}, duree = 60_000, ...options } = {}) {
-  const lire = creerLecteur${P}({ adresse, ...options });
-  return cacheSource(() => lire('/etat'), () => journal('Source ${nom} indisponible'), { duree });
+// Une lecture partagée pour toutes les vues du module, bornée par le budget de son manifeste.
+export function creerSource${P}({ outils, adresse, ...options } = {}) {
+  const origine = origineDeBase(adresse);
+  const lire = creerLecteur${P}({ ...options, adresse, transport: outils.transport(origine, { ${transport} }) });
+  return outils.source('${nom}', () => lire('/etat'));
 }
 `;
 }
@@ -139,8 +140,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
-import { creerTransportPrive } from '../server/prive/sources/destinations.js';
-import { LIMITE_OCTETS, creerLecteur${P}, projeter } from '../server/sources/${nom}.js';
+import { creerTransportPrive } from '../../../server/prive/sources/destinations.js';
+import { LIMITE_OCTETS, creerLecteur${P}, projeter } from '../sources/${nom}.mjs';
 
 const ADRESSE = '${adresse}';
 const PUBLIQUE = '93.184.216.34';
@@ -268,21 +269,39 @@ test('le signal de l’appelant interrompt la lecture', async () => {
 
 export function genererSource(argv) {
   const { positionnels, options } = lireArguments(argv, { booleens: ['publique', 'locale', 'boucle-locale', 'plan'], valeurs: ['racine'] });
-  if (positionnels.length !== 1) throw new ErreurUsage(USAGE);
+  if (positionnels.length !== 2) throw new ErreurUsage(USAGE);
+  const app = identifiantValide(positionnels[0], 'Identifiant d’app');
   const choisies = ['publique', 'locale', 'boucle-locale'].filter((nom) => options[nom]);
   if (choisies.length > 1) throw new ErreurUsage('Choisir une seule portée : --publique, --locale ou --boucle-locale.');
-  const nom = identifiantValide(positionnels[0], 'Nom de source');
+  const nom = identifiantValide(positionnels[1], 'Nom de source');
   const portee = choisies[0] ?? 'publique';
+  const racine = options.racine ?? RACINE_DEPOT;
+  const dossierApp = join(racine, 'modules', app);
+  if (!existsSync(join(dossierApp, 'manifest.json'))) {
+    throw new ErreurUsage('L’app « ' + app + ' » n’existe pas (modules/' + app + '/manifest.json absent). La créer d’abord : node outils/nouveau/app.mjs ' + app);
+  }
+  const cheminManifeste = join(dossierApp, 'manifest.json');
+  const manifeste = JSON.parse(readFileSync(cheminManifeste, 'utf8'));
+  const sources = manifeste.sources ?? [];
+  if (!Array.isArray(sources) || sources.length >= 16 || sources.some(s => s.id === nom)) {
+    throw new ErreurUsage('Source déjà déclarée ou limite du manifeste atteinte.');
+  }
+  const internet = portee === 'publique';
+  manifeste.permissions = [...new Set([...(manifeste.permissions ?? []), internet ? 'internet' : 'reseau-local'])];
+  manifeste.sources = [...sources, { id: nom, cible: internet ? 'internet' : portee === 'locale' ? 'maison' : 'local',
+    cadence: internet ? 'supervisionCollecte' : 'sonde' }];
   const fichiers = {
-    ['server/sources/' + nom + '.js']: source({ nom, portee }),
-    ['test/source-' + nom + '.test.js']: test({ nom, portee }),
+    ['modules/' + app + '/sources/' + nom + '.mjs']: source({ nom, portee }),
+    ['modules/' + app + '/tests/source-' + nom + '.test.js']: test({ nom, portee }),
   };
-  const chemins = ecrireFichiers(options.racine ?? RACINE_DEPOT, fichiers, { plan: options.plan });
+  const chemins = ecrireFichiers(racine, fichiers, { plan: options.plan });
+  if (!options.plan) writeFileSync(cheminManifeste, JSON.stringify(manifeste, null, 2) + '\n');
+  chemins.push('modules/' + app + '/manifest.json');
   return { chemins, plan: Boolean(options.plan), suite: [
     'Adapter projeter() aux champs réels de « ' + libelleDepuis(nom) + ' », en gardant une projection champ par champ.',
-    'Brancher la source dans server/sources/index.js avec une adresse venue de la configuration (jamais écrite dans le code) ; un secret passe par le coffre.',
+    'Importer la source depuis le module serveur et la brancher avec une adresse venue de la configuration ; un secret passe par le coffre.',
     'Garder le test de refus : il couvre protocole, destination, redirection, délai et taille.',
-    'Lancer le test : node --test test/source-' + nom + '.test.js',
+    'Lancer le test : node --test modules/' + app + '/tests/source-' + nom + '.test.js',
   ] };
 }
 

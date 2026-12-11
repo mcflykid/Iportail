@@ -1,5 +1,4 @@
 import { diagnosticPanneWidget } from '../../journal-technique.js';
-import { cheminsDonnees } from '../../chemins-donnees.js';
 import { creerEnvironnementPrive } from '../acces.js';
 import { creerActualites, DEMO_ACTUALITES } from './actualites.js';
 import { APPAREILS_ACTIVITE } from './activite-tableaux.js';
@@ -8,7 +7,7 @@ import { creerTransportConsoles } from './consoles-transport.js';
 import { creerScenes } from './scenes.js';
 import { APPAREILS_RICHES, presenterAppareil, texteAppareil } from './appareils-riches.js';
 import { creerEnedis, creerPlanificateurEnedis, demoEnedis } from './enedis.js';
-import { construireReseau, lirePortsNetgear, profilsReseau } from './reseau-topologie.js';
+import { construireReseau, lireCommutateurNetgear, profilsReseau } from './reseau-topologie.js';
 import { creerLecteurDsm, creerLecteurInterfacesDsm } from './synology-native.js';
 import { presenterReseau, DEMO_RESEAU } from './reseau-natif.js';
 import { creerCarteNexus, lireCarteSynology, lireCarteFreebox, demoServeur } from './serveurs.js';
@@ -16,7 +15,8 @@ import { creerCamera, nomsCameras } from './camera.js';
 import { creerAutorisationFreebox, creerLecteurFreeboxNatif } from './freebox-native.js';
 import { creerAppleTvNative } from './appletv-native.js';
 import { creerPlayStationNative } from './playstation-native.js';
-import { creerPlayStationPsnawp } from './playstation-psnawp.js';
+import { persistanceEncre } from '../outils-modules.js';
+import { creerLecteurPython, creerPlayStationPsnawp } from './playstation-psnawp.js';
 import { creerAutorisationXbox, creerXboxNatif, ErreurSessionXbox } from './xbox-native.js';
 import { creerImprimanteIPP } from './ipp.js';
 import { creerHue, appairerHue } from './hue.js';
@@ -114,17 +114,17 @@ function presenterService(nom, mesures, demo, avatarDemo = null) {
     ...(nom === 'tautulli' ? { sessions: demo ? DEMO_LECTURES : (sessions || []) } : {}) };
 }
 
-function memoriser(charger, duree, journaliser, { ageMax, observer,
+function memoriser(charger, duree, journaliser, { ageMax, observer, delaiPartiel,
   projeterErreur = (erreur) => erreur instanceof ErreurSessionXbox ? erreur : null } = {}) {
   return charger && cacheSource(charger, journaliser, {
-    duree, ageMax, observer,
+    duree, ageMax, observer, delaiPartiel,
     erreurPublique: (erreur) => projeterErreur(erreur) ?? Object.assign(new Error('Source privée indisponible'), { statut: 503 }),
   });
 }
 
 export function creerSourcesPrivees({ env: envBrut = process.env, journal = console.log, observerIntegration,
   diagnosticDemarrage, appelerHttp, appelerDocker, coffre = null, releverLampes, lireFriseLampes, dossierDonnees,
-  executerPlayStation, horlogeDsm = Date.now } = {}) {
+  executerPlayStation, horlogeDsm = Date.now, lireDisposition } = {}) {
   reprendreSources();
   const observer = nom => (etat, cause) => observerIntegration?.(nom, etat, cause);
   // Les valeurs du coffre (saisies dans l'interface) passent avant le .env ; elles sont relues à chaque changement, sans redémarrage.
@@ -164,12 +164,16 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
   }
   let topologieNatif;
   async function releverTopologie(freebox, lireInterfaces) {
-    const [donnees, interfacesNas, portsSwitch] = await Promise.all([
-      freebox.lireTopologie(), lireInterfaces?.().catch(() => null), lirePortsNetgear(env.NETGEAR_PORTS_URL, appelerNatif),
+    const [donnees, interfacesNas, releveSwitch] = await Promise.all([
+      freebox.lireTopologie(), lireInterfaces?.().catch(() => null), lireCommutateurNetgear(env.NETGEAR_PORTS_URL, appelerHttp),
     ]);
-    return { ...donnees, interfacesNas, portsSwitch, portAmontNetgear: env.NETGEAR_PORT_AMONT_FREEBOX, alias: env.RESEAU_ALIAS,
+    const disposition = lireDisposition?.();
+    const idSuivi = disposition?.reglages?.pastillesAppareils?.netgear;
+    const appareilSuivi = idSuivi && Object.hasOwn(disposition.apps ?? {}, idSuivi) ? disposition.apps[idSuivi] : null;
+    return { ...donnees, interfacesNas, portsSwitch: releveSwitch?.ports, portAmontNetgear: env.NETGEAR_PORT_AMONT_FREEBOX, alias: env.RESEAU_ALIAS,
       filairesViaNetgear: env.RESEAU_FILAIRES_VIA_NETGEAR === '1', portsAgregationNas: env.RESEAU_PORTS_AGREGATION_NAS,
-      profils: profilsReseau(env, nomsCameras(env), configurationAiDot(coffre)?.adresses ?? adressesAiDot()) };
+      profils: profilsReseau(env, nomsCameras(env), configurationAiDot(coffre)?.adresses ?? adressesAiDot(),
+        { appareilSuivi, releveSwitch, sensibles: donnees.sensibles }) };
   }
   async function lireTopologieNatif() {
     const freebox = obtenirFreebox();
@@ -200,6 +204,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     try { return env.AIDOT_ADRESSES?.length <= 16_384 ? JSON.parse(env.AIDOT_ADRESSES) : null; }
     catch { return null; }
   }
+  const lecteurPython = executerPlayStation ?? creerLecteurPython({ veille: env.PSNAWP_VEILLE !== '0' });
   const appareilsConnectes = {
     freebox: () => {
       const fbx = obtenirFreebox();
@@ -216,9 +221,9 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       };
     },
     imprimante: () => creerImprimanteIPP(env, appelerHttp, Date.now,
-      { fichier: dossierDonnees ? cheminsDonnees(dossierDonnees).imprimanteEncre : undefined }),
+      dossierDonnees ? persistanceEncre(dossierDonnees, { env, journal }) : undefined),
     playstation: () => creerPlayStationNative(env, coffre, appelerConsoles, Date.now, avatars.inscrire, journal)
-      ?? creerPlayStationPsnawp(env, executerPlayStation, avatars.inscrire),
+      ?? creerPlayStationPsnawp(env, lecteurPython, avatars.inscrire),
     xbox: () => creerXboxNatif(env, coffre, appelerConsoles, Date.now, avatars.inscrire),
     appletv: () => creerAppleTvNative(env),
   };
@@ -243,7 +248,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     }
     const courant = { version, natif, lecture,
       charger: memoriser(lecture, cadenceService(nom), () => journal('Source privée ' + nom + ' indisponible'),
-        { observer: observer(nom) }) };
+        { observer: observer(nom), delaiPartiel: nom === 'imprimante' && natif ? 9_000 : undefined }) };
     lecteurs.set(nom, courant);
     return courant;
   }
@@ -500,6 +505,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
     },
     demarrerDocker: proxyDocker?.demarrer,
     arreterDocker: proxyDocker?.arreter,
+    fermerLecteurConsole: () => lecteurPython.fermer?.(),
     demarrerEnedis: () => planificateurEnedis.demarrer(),
     arreterEnedis: () => planificateurEnedis.arreter(),
     lireEtatNatif, lireServiceRiche, lireSorties, lireCalendrier,
@@ -534,7 +540,8 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
         return { demo: false, ...await conteneurs() };
       }
       if (nom === 'service' && Object.hasOwn(DEMO_SERVICES, arg)) {
-        const { charger } = obtenirService(arg);
+        const { charger, lecture } = obtenirService(arg);
+        lecture?.presence?.();
         if (!charger) return presenterService(arg, DEMO_SERVICES[arg], true, avatars.demo(arg));
         const mesures = await charger();
         if (['sonarr', 'radarr'].includes(arg) && mesures.every(([, valeur]) => valeur == null)) {

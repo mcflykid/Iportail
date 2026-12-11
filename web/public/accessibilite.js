@@ -84,15 +84,15 @@ export function zoomEcran() {
   const choix = choixLocaux().zoomEcran;
   return PALIERS_ZOOM.some(([id]) => id === choix) ? choix : 'standard';
 }
-// Format de référence 1280 × 800 (décision du propriétaire, 25 novembre 2026) : en paysage, sous cette taille la page entière est
-// réduite d'un même facteur (la grille reste 12 × 6), jusqu'au passage en portrait. Au-dessus, rien ne grossit (du vide sur les côtés).
+// Format de référence 1280 × 800 : sous cette taille, les commandes de la page entière sont réduites en paysage.
+// La grille d’accueil adapte ses pistes au cadre disponible et compense cette réduction pour ses écarts.
 export const REFERENCE = Object.freeze({ largeur: 1280, hauteur: 800 });
 export function echelleReference(largeur, hauteur) {
-  if (hauteur > largeur) return 1;   // portrait : mise en page propre (8 ou 4 colonnes), pas de réduction
+  if (hauteur > largeur) return 1;   // portrait : pas de réduction de référence
   return Math.round(Math.min(1, largeur / REFERENCE.largeur, hauteur / REFERENCE.hauteur) * 1000) / 1000;
 }
 let zoomApplique = 'standard', echelleAppliquee = 1;
-// Portrait étroit (téléphone, tablette debout) : toute la page est réduite d'un même facteur pour que la grille tienne dans la hauteur,
+// Consultation en portrait compact (téléphone ou fenêtre étroite) : toute la page est réduite d'un même facteur pour que la grille tienne dans la hauteur,
 // sans défilement vertical (décision du propriétaire, 25 novembre 2026). Plancher à 0,5 pour rester lisible.
 // Plancher relevé de 0,5 à 0,75 (choix du propriétaire, 26/11/2026) : en dessous, le texte devenait illisible ; une page plus
 // longue défile verticalement, comme sur un iPhone, au lieu de tout réduire.

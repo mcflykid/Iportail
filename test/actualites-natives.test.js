@@ -7,7 +7,7 @@ import test from 'node:test';
 import { avecReleves, entetesReleve } from '../server/releve.js';
 import { creerCoffre } from '../server/prive/coffre.js';
 
-const modules = import('../modules/actualites/serveur/index.js').then((module) => ({ module }), (erreur) => ({ erreur }));
+const modules = import('../outils/actualites-volume.mjs').then((module) => ({ module }), (erreur) => ({ erreur }));
 async function chargerMoteur() {
   const { module, erreur } = await modules;
   assert.ok(module, erreur?.message);
@@ -197,14 +197,15 @@ test('le dialogue HTTP protège la gestion et l’export et bascule le widget ap
   assert.equal((await http(application.admin, '/abonnements.opml', { connecte: false })).statut, 401);
   assert.equal((await http(application.admin, '', { connecte: false })).statut, 401);
   assert.equal(JSON.parse((await http(application.admin)).texte).demo, true);
+  const valide = { csrf: jeton, origine: 'http://localhost' };
   const url = 'https://journal.example/fil';
-  assert.equal((await http(application.admin, '/apercu', { csrf: 'incorrect', corps: { url } })).statut, 403);
-  assert.equal((await http(application.admin, '/sources', { csrf: jeton, corps: { url } })).statut, 400);
-  const avant = await http(application.admin, '/apercu', { csrf: jeton, corps: { url } });
+  assert.equal((await http(application.admin, '/apercu', { ...valide, csrf: 'incorrect', corps: { url } })).statut, 403);
+  assert.equal((await http(application.admin, '/sources', { ...valide, corps: { url } })).statut, 400);
+  const avant = await http(application.admin, '/apercu', { ...valide, corps: { url } });
   assert.equal(avant.statut, 200);
   const corps = { apercu: JSON.parse(avant.texte).id, titre: 'Journal', categorie: 'Nature' };
-  assert.equal((await http(application.admin, '/sources', { csrf: jeton, corps })).statut, 200);
-  assert.equal((await http(application.admin, '/sources', { csrf: jeton, corps })).statut, 400);
+  assert.equal((await http(application.admin, '/sources', { ...valide, corps })).statut, 200);
+  assert.equal((await http(application.admin, '/sources', { ...valide, corps })).statut, 400);
   assert.equal(JSON.parse((await http(application.admin)).texte).demo, false);
   assert.equal((await http(application.admin, '/articles?page=-1')).statut, 400);
   const moteur = creerMoteur({ dossier, coffre: creerCoffre({ dossier, env: {} }), telecharger: async (url) => ({ texte: rss(article('a')), url }) });
@@ -224,7 +225,6 @@ test('le dialogue HTTP protège la gestion et l’export et bascule le widget ap
   assert.deepEqual(JSON.parse(connecte.texte), JSON.parse(visiteur.texte));
   assert.equal(JSON.parse(visiteur.texte).total, 1);
   const vue = { nom: 'Veille fictive', filtres: { recherche: 'café', categorie: 'Nature', source: a.sourceId, filtre: 'non-lus' } };
-  const valide = { csrf: jeton, origine: 'http://localhost' };
   const vues = (suffixe = '', options) => http(application.admin, '/vues' + suffixe, options);
   assert.equal((await vues('', { connecte: false })).statut, 401);
   assert.equal((await vues('', { ...valide, connecte: false, corps: vue })).statut, 401);
@@ -259,23 +259,64 @@ test('le dialogue HTTP protège la gestion et l’export et bascule le widget ap
   const widget = JSON.parse((await http(application.admin)).texte);
   assert.equal(widget.demo, false);
   assert.equal(widget.sections.find(({ id }) => id === 'non-lus').elements[0].titre, a.titre);
-  assert.equal((await http(application.admin, '/article/' + a.id, { csrf: jeton, corps: { lu: true } })).statut, 200);
+  assert.equal((await http(application.admin, '/article/' + a.id, { ...valide, corps: { lu: true } })).statut, 200);
   assert.equal(JSON.parse((await http(application.admin, '/compteur')).texte).nonLus, 0);
   const exporte = await http(application.admin, '/abonnements.opml');
   assert.equal(exporte.statut, 200);
   assert.match(exporte.entetes, /content-disposition: attachment/i);
   assert.match(exporte.texte, /xmlUrl="https:\/\/journal\.example\/fil"/);
-  const apercuSecond = await http(application.admin, '/apercu', { csrf: jeton, corps: { url: 'https://journal.example/second' } });
+  const apercuSecond = await http(application.admin, '/apercu', { ...valide, corps: { url: 'https://journal.example/second' } });
   assert.equal(apercuSecond.statut, 200);
-  const ajouteSecond = await http(application.admin, '/sources', { csrf: jeton,
+  const ajouteSecond = await http(application.admin, '/sources', { ...valide,
     corps: { apercu: JSON.parse(apercuSecond.texte).id, titre: 'Second', categorie: 'Nature' } });
   assert.equal(ajouteSecond.statut, 200);
   const [premier, second] = creerMoteur({ dossier, coffre: creerCoffre({ dossier, env: {} }) }).reglages().sources;
   const deplacer = '/sources/' + second.id + '/deplacer';
-  assert.equal((await http(application.admin, deplacer, { corps: { direction: -1 } })).statut, 403);
-  assert.equal((await http(application.admin, deplacer, { csrf: jeton, corps: { direction: '-1' } })).statut, 400);
-  assert.equal((await http(application.admin, deplacer, { csrf: jeton, corps: { direction: -1 } })).statut, 200);
+  assert.equal((await http(application.admin, deplacer, { origine: valide.origine, corps: { direction: -1 } })).statut, 403);
+  assert.equal((await http(application.admin, deplacer, { ...valide, corps: { direction: '-1' } })).statut, 400);
+  assert.equal((await http(application.admin, deplacer, { ...valide, corps: { direction: -1 } })).statut, 200);
   assert.deepEqual(creerMoteur({ dossier, coffre: creerCoffre({ dossier, env: {} }) }).reglages().sources.map((s) => s.id), [second.id, premier.id]);
+
+  await t.test('le POST groupé passe par la porte des modules et le GET reste lisible en essai local', async () => {
+    const corps = { ids: [a.id], lu: false };
+    assert.equal((await http(application.admin, '/articles', { connecte: false, corps })).statut, 401);
+    assert.equal((await http(sansMotDePasse.admin, '/articles', { connecte: false })).statut, 200);
+  });
+
+  await t.test('le marquage groupé exige une vraie session et ne modifie que les articles choisis', async () => {
+    const articlesFictifs = ['b', 'c', 'd'].map((id) => article(id, 'https://journal.example/' + id)).join('');
+    const moteurLot = creerMoteur({ dossier, coffre: creerCoffre({ dossier, env: {} }),
+      telecharger: async (url) => ({ texte: rss(url.endsWith('/fil') ? articlesFictifs : ''), url }) });
+    await moteurLot.collecter();
+    const nonLus = async () => JSON.parse((await http(application.admin, '/articles?filtre=non-lus')).texte).articles.map(({ id }) => id);
+    const [b, c, d] = await nonLus();
+    assert.ok(b && c && d);
+    const corps = { ids: [b, c], lu: true };
+    const lot = (options = {}, serveur = application.admin) => http(serveur, '/articles', { ...valide, corps, ...options });
+
+    assert.equal((await lot({ connecte: false })).statut, 401);
+    assert.equal((await lot({ connecte: false, csrf: 'essai' }, sansMotDePasse.admin)).statut, 401);
+    for (const origine of [undefined, 'https://localhost', 'http://autre.example']) {
+      assert.equal((await lot({ origine })).statut, 403);
+    }
+    for (const csrf of [undefined, 'invalide']) assert.equal((await lot({ csrf })).statut, 403);
+    assert.equal((await lot({}, application.publique)).statut, 405);
+    for (const invalide of [{ ids: [], lu: true }, { ids: [b, b], lu: true }, { ids: [b, 42], lu: true },
+      { ids: [b], lu: 'true' }, { ...corps, favori: true },
+      { ids: Array.from({ length: 31 }, (_, i) => i.toString(16).padStart(32, '0')), lu: true }]) {
+      assert.equal((await lot({ corps: invalide })).statut, 400);
+    }
+    assert.equal((await lot({ corps: { ids: [b, '0'.repeat(32)], lu: true } })).statut, 404);
+    assert.deepEqual(await nonLus(), [b, c, d]);
+
+    const lu = await lot();
+    assert.equal(lu.statut, 200);
+    assert.deepEqual(JSON.parse(lu.texte), { nonLus: 1 });
+    assert.deepEqual(await nonLus(), [d]);
+    assert.equal((await lot()).statut, 200, 'la répétition du même lot conserve son effet');
+    assert.equal((await lot({ corps: { ...corps, lu: false } })).statut, 200);
+    assert.deepEqual(await nonLus(), [b, c, d]);
+  });
 });
 
 test('les vues enregistrent au plus vingt filtres et retrouvent les nouveaux articles', async (t) => {

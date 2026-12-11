@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { creerEnvironnementPrive } from '../../../server/prive/acces.js';
 import { creerCoffre } from '../../../server/prive/coffre.js';
+import { origineAutorisee } from '../../../server/socle.js';
 import { creerSourcesAirvpn } from '../sources.mjs';
 
 const origineAirvpn = 'https://airvpn.org';
@@ -18,6 +19,7 @@ const session = {
 };
 
 function sources(options = {}) {
+  const env = options.env ?? { GLUETUN_URL: origineGluetun, GLUETUN_API_KEY: 'cle-fictive-gluetun' };
   let cle = cleFictive, revision = 0, maintenant = 1_800_001_000_000;
   const appels = [];
   const reponses = {
@@ -35,7 +37,8 @@ function sources(options = {}) {
   return {
     appels, reponses, changerCle: valeur => { cle = valeur; revision++; }, avancer: ms => { maintenant += ms; },
     lire: creerSourcesAirvpn({
-      env: { GLUETUN_URL: origineGluetun, GLUETUN_API_KEY: 'cle-fictive-gluetun' },
+      lireAdresseGluetun: () => env.GLUETUN_URL, lireCleGluetun: () => env.GLUETUN_API_KEY,
+      autoriserOrigineGluetun: origine => origineAutorisee(env, 'GLUETUN_URL', origine, undefined, options.lireOrigineGluetun?.()),
       lireCle: () => cle, etatCle: () => ({ presente: Boolean(cle), revision }),
       appelerAirvpn: appeler, appelerGluetun: appeler, horloge: () => maintenant,
       ...options,
@@ -43,6 +46,13 @@ function sources(options = {}) {
     }),
   };
 }
+
+test('Gluetun attend la clé du fournisseur limité avant la lecture', async () => {
+  const { lire, appels } = sources({ lireCleGluetun: async () => 'cle-de-test' });
+  assert.equal((await lire()).gluetun.etat, 'actif');
+  const consultation = appels.find(([url]) => url.pathname === '/v1/vpn/status');
+  assert.equal(new Headers(consultation[1].headers).get('X-API-Key'), 'cle-de-test');
+});
 
 test('la collecte projette les données de lecture et applique un cache commun', async () => {
   const { lire, appels } = sources();

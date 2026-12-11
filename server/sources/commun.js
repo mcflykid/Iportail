@@ -178,10 +178,11 @@ export function cacheSource(charger, signaler, {
   enFond = true, duree = 30_000,
   // Les sources lentes conservent leur fenêtre de secours après expiration.
   ageMax = duree > AGE_MAX_RELEVE ? duree + AGE_MAX_RELEVE : AGE_MAX_RELEVE, reessai = duree, horloge = Date.now,
-  delaiMax = DELAI_MAX_PREMIER_RENDU, observer, garde, limite,
+  delaiMax = DELAI_MAX_PREMIER_RENDU, delaiPartiel, observer, garde, limite,
   erreurPublique = () => Object.assign(new Error('Source de widget indisponible'), { statut: 503 }),
 } = {}) {
   let cache, enCours, erreur, expiration = -Infinity, mesure = -Infinity, prochainJournal = -Infinity, echecs = 0, forcage = -Infinity;
+  let lecturePartielle;
 
   function notifier(etat, cause) {
     try { observer?.(etat, cause); } catch { /* Le journal ne change pas le résultat. */ }
@@ -204,11 +205,37 @@ export function cacheSource(charger, signaler, {
       surAnnulation = () => rejeter(signal.reason);
       signal.addEventListener('abort', surAnnulation, { once: true });
     });
+    let publierPartiel, minuteurPartiel;
+    if (enFond && delaiPartiel > 0) {
+      lecturePartielle = new Promise((resoudre) => {
+        let valeurPartielle, delaiEcoule = false;
+        function servirPartiel() {
+          if (!delaiEcoule || valeurPartielle == null || signal.aborted) return;
+          const t = horloge();
+          if (cache != null && t - mesure < ageMax) return;
+          cache = valeurPartielle;
+          mesure = t;
+          erreur = undefined;
+          resoudre();
+        }
+        publierPartiel = (valeur) => {
+          valeurPartielle = valeur;
+          servirPartiel();
+        };
+        // Laisser une chance au relevé complet. Au-delà, le partiel débloque la première lecture
+        // sans libérer la collecte en vol ni remplacer un relevé encore servable.
+        minuteurPartiel = setTimeout(() => {
+          delaiEcoule = true;
+          servirPartiel();
+        }, delaiPartiel);
+        minuteurPartiel?.unref?.();
+      });
+    }
     const collecte = contexteCollecte.run(signal, async () => {
       const sortir = await garde?.entrer();
       try {
         if (signal.aborted) throw signal.reason;
-        return await charger();
+        return await (publierPartiel ? charger(publierPartiel) : charger());
       } finally { sortir?.(); }
     });
     const promesse = Promise.race([collecte, annulee]).then((valeur) => {
@@ -232,8 +259,10 @@ export function cacheSource(charger, signaler, {
         try { signaler?.(cause); } catch { /* Le journal ne change pas le résultat. */ }
       }
     }).finally(() => {
+      clearTimeout(minuteurPartiel);
       signal.removeEventListener('abort', surAnnulation);
       enCours = null;
+      lecturePartielle = null;
       collectesEnVol.delete(promesse);
     });
     enCours = promesse;
@@ -266,7 +295,7 @@ export function cacheSource(charger, signaler, {
       const lecture = relire();
       if (servablePerime()) return servir();
       if (lecture) {
-        await attendreAuPlus(lecture);
+        await attendreAuPlus(lecturePartielle ? Promise.race([lecture, lecturePartielle]) : lecture);
         if (cache != null && !erreur) return servir();
       }
     }

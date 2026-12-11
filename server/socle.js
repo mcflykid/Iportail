@@ -11,3 +11,6 @@ export { creerRouteJeuConsole } from './prive/consoles-route.js';
 export { fluxZip, LIMITE_ARCHIVE_ZIP, LIMITE_ENTREES_ZIP, LIMITE_FICHIER_ZIP } from './prive/zip.js';
 export { CADENCES } from '../web/public/cadences-sources.js';
 export { isIP, isIPv4, isIPv6 } from 'node:net';
+export { segments as segmentsDocument, nomValide as nomDocumentValide, CORBEILLE as CORBEILLE_DOCUMENTS } from './stockage/noms-documents.js';
+export { lireJsonTransport } from './medias/http.js';
+export { lireCorps } from './prive/sources/http.js';

@@ -6,6 +6,11 @@
       "flous": 0,
       "rayons": 6
     },
+    "admin/aide-adresse-service.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
     "admin/atelier.css": {
       "couleurs": 11,
       "flous": 0,
@@ -14,29 +19,49 @@
     "admin/editeur.css": {
       "couleurs": 207,
       "flous": 0,
-      "rayons": 54
+      "rayons": 53
     },
     "admin/fenetre-reglages.css": {
       "couleurs": 43,
       "flous": 0,
       "rayons": 18
     },
-    "admin/reglages-navigation.css": {
-      "couleurs": 129,
+    "admin/nouveautes-connexion.css": {
+      "couleurs": 0,
       "flous": 0,
-      "rayons": 22
+      "rayons": 0
     },
     "admin/reglages-apparence.css": {
       "couleurs": 21,
       "flous": 1,
       "rayons": 21
     },
+    "admin/reglages-conteneurs-apps.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
+    "admin/reglages-ipados.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
+    "admin/reglages-navigation.css": {
+      "couleurs": 129,
+      "flous": 0,
+      "rayons": 22
+    },
     "admin/reglages-notifications-services.css": {
       "couleurs": 32,
       "flous": 0,
       "rayons": 9
     },
-    "admin/nouveautes-connexion.css": {
+    "public/accueil-grille.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
+    "public/app-console.css": {
       "couleurs": 0,
       "flous": 0,
       "rayons": 0
@@ -56,15 +81,20 @@
       "flous": 0,
       "rayons": 0
     },
+    "public/controles.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
     "public/ecran-verrouille.css": {
       "couleurs": 0,
       "flous": 0,
       "rayons": 0
     },
-    "public/electricite.css": {
-      "couleurs": 16,
+    "public/fiche-service.css": {
+      "couleurs": 0,
       "flous": 0,
-      "rayons": 8
+      "rayons": 0
     },
     "public/infobulles-disques.css": {
       "couleurs": 0,
@@ -72,19 +102,49 @@
       "rayons": 0
     },
     "public/maison.css": {
-      "couleurs": 140,
-      "flous": 1,
-      "rayons": 27
+      "couleurs": 60,
+      "flous": 0,
+      "rayons": 8
     },
     "public/partage.css": {
       "couleurs": 18,
       "flous": 0,
       "rayons": 5
     },
+    "public/plein-ecran.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
     "public/style.css": {
       "couleurs": 760,
       "flous": 6,
       "rayons": 150
+    },
+    "public/verre-accueil.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
+    "public/verre-reflets.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
+    "public/verrou-prive.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
+    "public/vues-machine.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
+    },
+    "public/widget-enedis-heures.css": {
+      "couleurs": 0,
+      "flous": 0,
+      "rayons": 0
     },
     "public/widget-lecture.css": {
       "couleurs": 19,

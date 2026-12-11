@@ -44,7 +44,7 @@ Variables facultatives dans `.env` : `IPORTAIL_HOMEKIT_PORT` (port HomeKit TCP, 
 - Sur l’adresse macvlan, le pont n’expose que l’appairage HomeKit (`/pair-verify`, et `/pair-setup` pendant la fenêtre de 10 minutes). Il n’expose ni l’API go2rtc, ni le RTSP, ni le WebRTC. L’API du relais vidéo reste sur `127.0.0.1`.
 - Le portail coupe toute connexion web reçue sur l’adresse HomeKit. Le proxy public ne connaît pas cette adresse.
 - Le code d’ajout, l’identifiant et la clé de l’accessoire sont aléatoires et rangés dans le coffre (`HOMEKIT_<NOM>_KEY`). Ils passent à go2rtc par l’environnement de son processus, jamais par un fichier ou un argument, et ne sont jamais journalisés. Le code n’est montré qu’après le mot de passe.
-- Les appairages des appareils Apple sont dans `DATA_DIR/modules/maison/homekit/` : dossier en 0700, fichiers en 0600.
+- Les appairages des appareils Apple sont dans `DATA_DIR/modules/maison/homekit/` ou, avec le rangement v1, dans `DATA_DIR/v1/<génération>/reglages/modules/maison/homekit/`. Le dossier est en `0700` et les fichiers en `0600`. Au premier démarrage du pont sous v1, Iportail reprend l’état laissé à la racine après vérification de sa copie. Il conserve les fichiers d’origine et place l’éventuel état rangé antérieur dans `.homekit-avant-reprise`, à côté du dossier actif.
 - Hors fenêtre d’ajout, `/pair-setup` n’existe pas. Cela compense l’absence de limite d’essais de go2rtc.
 - Interrupteur, ajout et retrait exigent une vraie session, l’origine exacte et le jeton CSRF.
 

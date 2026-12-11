@@ -114,10 +114,10 @@ test('un ancien volume garde ses données et projections sous les trois rôles a
     } finally { await fermer(app); }
   }
   assert.deepEqual(inventaire(), [
-    '.migration', '.migration/verrou.sqlite', 'actualites', 'actualites/actualites.sqlite', 'coffre.cle', 'coffre.json', 'disposition.json', 'fonds',
+    '.migration', '.migration/transition.sqlite', '.migration/verrou.sqlite', 'actualites', 'actualites/actualites.sqlite', 'coffre.cle', 'coffre.json', 'disposition.json', 'fonds',
     'mentions-legales.json', 'meteo-public.cle', 'sauvegardes', 'sessions.json',
   ]);
-  for (const nom of ['coffre.cle', 'coffre.json', 'disposition.json', 'mentions-legales.json', 'meteo-public.cle', 'sessions.json']) {
+  for (const nom of ['.migration/transition.sqlite', 'coffre.cle', 'coffre.json', 'disposition.json', 'mentions-legales.json', 'meteo-public.cle', 'sessions.json']) {
     assert.equal(droits(join(volume, nom)), 0o600, nom);
   }
   assert.equal(droits(join(volume, '.migration')), 0o700);

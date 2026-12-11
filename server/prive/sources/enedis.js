@@ -1,4 +1,5 @@
 import { cheminsDonnees } from '../../chemins-donnees.js';
+import { dureeDuJour, minuteCivile } from '../../../web/public/enedis-heures-modele.js';
 import { CADENCES } from '../../../web/public/cadences-sources.js';
 // Consommation électrique du compteur Linky, lue chez MyElectricalData (passerelle gratuite vers l'API Enedis Data-Connect),
 // comme le fait Home Assistant. Demande du propriétaire, 26 novembre 2026.
@@ -158,16 +159,16 @@ function puissanceSouscrite(v) {
 export function repartirCourbe(courbeBrute, plages) {
   const jours = {};
   if (!plages.length) return jours;
-  for (const { date, valeur, intervalleMinutes = 30 } of lectures(courbeBrute)) {
+  for (const p of lecturesCourbe(courbeBrute)) {
+    const intervalleMinutes = p.intervalleMinutes ?? 30, valeur = p.valeur;
     if (intervalleMinutes > 1440) continue;
-    const heure = /^[ T]([01]\d|2[0-3]):([0-5]\d)/.exec(date.slice(10));
-    if (!heure) continue;
-    let debut = Number(heure[1]) * 60 + Number(heure[2]) - intervalleMinutes, jourDebut = date.slice(0, 10);
-    while (debut < 0) { debut += 1440; jourDebut = decaler(jourDebut, -1); }
+    const [h, m] = p.heure.split(':').map(Number);
+    const debut = (p.finEcoulee ?? h * 60 + m) - intervalleMinutes;
     const parJour = new Map();
     for (let n = 0; n < intervalleMinutes; n++) {
-      const absolu = debut + n, dateMesure = decaler(jourDebut, Math.floor(absolu / 1440));
-      const minute = absolu % 1440, d = parJour.get(dateMesure) ?? { hc: 0, hp: 0 };
+      const absolu = p.finEcoulee == null ? debut + n : minuteCivile(debut + n, p.duree);
+      const dateMesure = absolu < 0 ? decaler(p.jour, -1) : p.jour;
+      const minute = (absolu + 1440) % 1440, d = parJour.get(dateMesure) ?? { hc: 0, hp: 0 };
       d[plages.some((p) => dansPlage(minute, p)) ? 'hc' : 'hp'] += valeur / 60;
       parJour.set(dateMesure, d);
     }
@@ -289,47 +290,99 @@ export function lectures(json) {
   const unite = uniteBrute === 'KVA' ? 'VA' : uniteBrute;
   const facteur = ['KWH', 'KW', 'KVA'].includes(uniteBrute) ? 1000 : 1;
   const liste = Array.isArray(m?.interval_reading) ? m.interval_reading.slice(0, 20_000) : [];
-  const valeurs = liste.map(({ value, date, interval_length } = {}) => ({ date: String(date ?? ''), valeur: Number(value) * facteur,
-    unite, intervalleMinutes: minutesIntervalle(interval_length ?? m?.reading_type?.interval_length) }))
+  const valeurs = liste.filter((p) => typeof p?.value === 'number' || (typeof p?.value === 'string' && p.value.trim() !== ''))
+    .map(({ value, date, interval_length }) => ({ date: String(date ?? ''), valeur: Number(value) * facteur,
+      unite, intervalleMinutes: minutesIntervalle(interval_length ?? m?.reading_type?.interval_length) }))
     .filter((x) => Number.isFinite(x.valeur) && x.valeur >= 0 && x.valeur < 1e9 && jourReleveValide(x.date));
-  const instant = (date) => Date.parse(date.includes('T') ? date : date.replace(' ', 'T') + 'Z');
-  return valeurs.map((x, i) => {
-    if (x.intervalleMinutes) return x;
-    const suivant = valeurs[i + 1] && (instant(valeurs[i + 1].date) - instant(x.date)) / 60_000;
-    const precedent = valeurs[i - 1] && (instant(x.date) - instant(valeurs[i - 1].date)) / 60_000;
-    const intervalle = [suivant, precedent].find((n) => Number.isInteger(n) && n > 0 && n <= 1440);
-    return intervalle ? { ...x, intervalleMinutes: intervalle } : x;
-  });
+  if (valeurs.every((x) => x.intervalleMinutes || x.date.length === 10)) return valeurs;
+  // Sans pas annoncé, un trou entre deux lectures ne doit pas allonger la mesure précédente.
+  let precedent, pas = Infinity;
+  for (const { date } of valeurs) {
+    const iso = date.replace(' ', 'T');
+    const instant = Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : iso + 'Z');
+    const ecart = (instant - precedent) / 60_000;
+    if (Number.isInteger(ecart) && ecart > 0 && ecart <= 60) pas = Math.min(pas, ecart);
+    precedent = instant;
+  }
+  return Number.isFinite(pas) ? valeurs.map((p) => p.intervalleMinutes ? p : { ...p, intervalleMinutes: pas }) : valeurs;
 }
 
-// Les nouvelles mesures remplacent celles de même date sans effacer les anciennes journées.
+// Fin du pas en heure de Paris. À la bascule, garder l’heure affichée par le compteur
+// et la borne qui termine réellement le créneau (01:30–02:00 au printemps, par exemple).
+const horodatageParis = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+function* lecturesCourbe(brute) {
+  const heuresVues = new Set();
+  for (const p of lectures(brute)) {
+    const zone = /(?:Z|[+-]\d\d:?\d\d)$/i.test(p.date);
+    const instant = zone ? Date.parse(p.date.replace(' ', 'T')) : null;
+    if (zone && !Number.isFinite(instant)) continue;
+    const civil = zone ? horodatageParis.format(instant) : p.date;
+    const jour = civil.slice(0, 10), heure = civil.slice(11, 16);
+    if (!/^[ T]$/.test(civil[10]) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(heure)) continue;
+    const cle = jour + ' ' + heure;
+    const duree = dureeDuJour(jour);
+    if (duree === 23 && heure > '02:00' && heure < '03:00') continue;
+    const ambigue = duree === 25 && (heure.startsWith('02:') || (!zone && heure === '03:00'));
+    // À Paris, les deux passages de 02 h en octobre correspondent à 00 h puis 01 h UTC.
+    const seconde = ambigue && (zone ? new Date(instant).getUTCHours() === 1 : heuresVues.has(cle));
+    if (ambigue) heuresVues.add(cle);
+    const [h, m] = heure.split(':').map(Number);
+    const minute = h * 60 + m;
+    // Minuit reste la borne finale du jour précédent. Une mesure de printemps à 03:15
+    // peut commencer avant le saut et doit alors être ventilée sur 1 h et 3 h.
+    const finEcoulee = duree === 24 || minute === 0 ? null
+      : minute + (minute >= 180 || seconde ? (duree - 24) * 60 : 0);
+    yield { ...p, jour, heure, cle, duree, seconde, ambigueSansZone: ambigue && !zone, finEcoulee };
+  }
+}
+
+// Un numéro d’occurrence distingue les deux passages d’octobre à travers les relectures du cache.
 export function fusionnerCourbesEnedis(historique, recente) {
-  const points = new Map();
-  for (const valeur of [...lectures(historique), ...lectures(recente)]) points.set(valeur.date, valeur);
-  return { meter_reading: { reading_type: { unit: 'W' }, interval_reading: [...points.values()]
-    .sort((a, b) => a.date.localeCompare(b.date)).slice(-20_000)
-    .map(p => ({ date: p.date, value: String(p.valeur),
-      ...(p.intervalleMinutes ? { interval_length: 'PT' + p.intervalleMinutes + 'M' } : {}) })) } };
+  const acquis = new Map();
+  for (const source of [historique, recente]) {
+    const groupes = new Map();
+    for (const p of lecturesCourbe(source)) {
+      if (!groupes.has(p.cle)) groupes.set(p.cle, []);
+      groupes.get(p.cle)[Number(p.seconde)] = p;
+    }
+    for (const [cle, passages] of groupes) {
+      const anciens = acquis.get(cle) ?? [];
+      // Une seule occurrence sans fuseau ne permet pas de corriger une paire déjà connue.
+      if (anciens[1] && passages[0]?.ambigueSansZone && !passages[1]) continue;
+      passages.forEach((p, i) => { anciens[i] = p; });
+      acquis.set(cle, anciens);
+    }
+  }
+  const points = [...acquis.keys()].sort().flatMap((cle) => acquis.get(cle)).slice(-20_000);
+  return { meter_reading: { reading_type: { unit: 'W' }, interval_reading: points.map((p) => ({
+    date: p.date, value: String(p.valeur), ...(p.intervalleMinutes ? { interval_length: 'PT' + p.intervalleMinutes + 'M' } : {}),
+  })) } };
 }
 
 // Ce que voit le navigateur : des jours et des points, sans PDL ni jeton.
 export function presenterEnedis({ quotidien, courbe, courbeEtat = null, maj, alerte = null, repartition = {}, tarif = null, contrat = null, puissanceMax = null }, demo = false) {
   const jours = lectures(quotidien).map(({ date, valeur }) => ({ date: date.slice(0, 10), wh: Math.round(valeur) }))
     .sort((a, b) => a.date.localeCompare(b.date)).slice(-HISTORIQUE);
-  const points = lectures(courbe).map(({ date, valeur, intervalleMinutes }) => ({ date: date.slice(0, 10), heure: date.slice(11, 16), w: Math.round(valeur), ...(intervalleMinutes ? { intervalleMinutes } : {}) }))
-    .filter((p) => /^\d\d:\d\d$/.test(p.heure));
-  // Courbe affichée : le dernier jour complet (les 48 demi-heures se terminent le lendemain à 00:00).
   const parJour = new Map();
-  for (const p of points) {
-    const jour = p.heure === '00:00' ? decaler(p.date, -1) : p.date;
+  for (const { jour: date, heure, finEcoulee, valeur, intervalleMinutes } of lecturesCourbe(courbe)) {
+    const jour = heure === '00:00' ? decaler(date, -1) : date;
     if (!parJour.has(jour)) parJour.set(jour, []);
-    parJour.get(jour).push({ heure: p.heure, w: p.w, ...(p.intervalleMinutes ? { intervalleMinutes: p.intervalleMinutes } : {}) });
+    parJour.get(jour).push({ heure, w: Math.round(valeur), ...(intervalleMinutes ? { intervalleMinutes } : {}),
+      ...(finEcoulee !== null ? { finEcoulee } : {}) });
   }
   const dernierJour = [...parJour.keys()].sort().at(-1);
   // Les 7 derniers jours de courbe (carte de chaleur heure × jour, décision du propriétaire du 1er décembre 2026) : la courbe
-  // est déjà conservée dans le relevé du volume ; ici, 7 jours au plus, 144 points au plus par jour, heure et puissance seulement.
-  const semaine = [...parJour.keys()].sort().slice(-7)
-    .map((date) => ({ date, points: parJour.get(date).slice(0, 144).map(({ heure, w }) => ({ heure, w })) }));
+  // est déjà conservée dans le relevé du volume ; ici, 7 jours au plus, 144 points au plus par jour. Le pas est partagé quand il est uniforme.
+  const pasCommun = (points) => {
+    const pas = new Set(points.map((p) => p.intervalleMinutes));
+    return pas.size === 1 ? points[0].intervalleMinutes ?? null : null;
+  };
+  const semaine = [...parJour.keys()].sort().slice(-7).map((date) => {
+    const points = parJour.get(date).slice(0, 144), intervalleMinutes = pasCommun(points);
+    return { date, intervalleMinutes, points: intervalleMinutes ? points.map(({ intervalleMinutes: _, ...p }) => p) : points };
+  });
   const repartitionPublique = Object.fromEntries(Object.entries(repartition)
     .filter(([date, valeurs]) => /^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(valeurs?.hc) && Number.isFinite(valeurs?.hp))
     .sort(([a], [b]) => a.localeCompare(b)).slice(-HISTORIQUE)
@@ -341,8 +394,7 @@ export function presenterEnedis({ quotidien, courbe, courbeEtat = null, maj, ale
     } } : {}),
     puissanceMax: puissanceMax && (Number.isFinite(puissanceMax.va) || Number.isFinite(puissanceMax.w)) ? puissanceMax : null,
     courbe: dernierJour ? { date: dernierJour, points: parJour.get(dernierJour),
-      intervalleMinutes: [...new Set(parJour.get(dernierJour).map((p) => p.intervalleMinutes).filter(Number.isFinite))].length === 1
-        ? parJour.get(dernierJour).find((p) => Number.isFinite(p.intervalleMinutes)).intervalleMinutes : null } : null,
+      intervalleMinutes: pasCommun(parJour.get(dernierJour)) } : null,
     cout: calculerCout(jours, repartition, tarif) };
 }
 

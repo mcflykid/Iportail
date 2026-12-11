@@ -1,5 +1,6 @@
 import { repondreJson, repondreErreur, lireJson } from '../../server/socle.js';
-import { ACTIONS_CONSIGNE, choixBobineAdmis, consigneAdmise, emplacementAdmis, LANCEMENTS, SAISIE_LANCEMENT } from './commandes.mjs';
+import { ACTIONS_AXES, axesAdmis, ACTIONS_CONSIGNE, ACTIONS_FILAMENT, ACTIONS_REGLAGE_ACE,
+  choixBobineAdmis, consigneAdmise, emplacementAdmis, LANCEMENTS, SAISIE_LANCEMENT } from './commandes.mjs';
 import { projeterEtapesCamera, projeterEchec } from './camera-agora.mjs';
 import { projeterDiagnostic } from './diagnostic-rapports.mjs';
 import { projeterMicrologiciel } from './micrologiciel.mjs';
@@ -234,23 +235,41 @@ export function creerRoutesCommandes({ operations, commandesActives, diagnostic,
     try {
       if (PREPARATIONS.has(action)) {
         const preparation = PREPARATIONS.get(action);
+        if (ACTIONS_AXES.has(preparation)) {
+          const choix = await lireJson(req, 128);
+          if (!axesAdmis(preparation, choix)) return repondreErreur(res, 400);
+          return repondreJson(res, 200, await commandes.preparer(preparation, sessionId, choix), cache);
+        }
         if (LANCEMENTS.has(preparation)) {
           const corps = await lireJson(req, 128);
           if (!corps || Object.keys(corps).length !== 1 || typeof corps.reference !== 'string'
               || !/^[a-f0-9]{32}$/.test(corps.reference)) return repondreErreur(res, 400);
           return repondreJson(res, 200, await commandes.preparer(preparation, sessionId, corps.reference), cache);
         }
-        if (action === 'commandes/modifier-bobine/preparer') {
+        if (ACTIONS_REGLAGE_ACE.has(preparation)) {
           const corps = await lireJson(req, 128);
-          if (!choixBobineAdmis(corps)) return repondreErreur(res, 400);
-          return repondreJson(res, 200, await commandes.preparer('modifier-bobine', sessionId, corps), cache);
+          if (!referenceFichier(corps?.imprimante)) return repondreErreur(res, 400);
+          if (preparation === 'modifier-bobine') {
+            const choix = { emplacement: corps.emplacement, profil: corps.profil };
+            if (Object.keys(corps).length !== 3 || !choixBobineAdmis(choix)) return repondreErreur(res, 400);
+            return repondreJson(res, 200,
+              await commandes.preparer(preparation, sessionId, choix, corps.imprimante), cache);
+          }
+          if (Object.keys(corps).length !== 1) return repondreErreur(res, 400);
+          return repondreJson(res, 200,
+            await commandes.preparer(preparation, sessionId, undefined, corps.imprimante), cache);
         }
-        if (action === 'commandes/charger/preparer') {
+        if (ACTIONS_FILAMENT.has(preparation)) {
           const corps = await lireJson(req, 128);
-          if (!corps || Object.keys(corps).length !== 1 || !emplacementAdmis(corps.emplacement)) {
+          if (!referenceFichier(corps?.imprimante)) return repondreErreur(res, 400);
+          if (preparation === 'charger' &&
+              (Object.keys(corps).length !== 2 || !emplacementAdmis(corps.emplacement))) {
             return repondreErreur(res, 400);
           }
-          return repondreJson(res, 200, await commandes.preparer('charger', sessionId, corps.emplacement), cache);
+          if (preparation === 'decharger' && Object.keys(corps).length !== 1) return repondreErreur(res, 400);
+          return repondreJson(res, 200,
+            await commandes.preparer(preparation, sessionId, preparation === 'charger' ? corps.emplacement : undefined,
+              corps.imprimante), cache);
         }
         if (ACTIONS_CONSIGNE.has(PREPARATIONS.get(action))) {
           const consigne = PREPARATIONS.get(action);

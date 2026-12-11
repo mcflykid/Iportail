@@ -13,7 +13,7 @@ from emplacement_ace import profil_admis
 from filament_ace import ORDRES_FILAMENT, emplacement_admis
 from relais_ace import ETATS_AVANT_RELAIS
 from renommage import nom_imprimante
-from sechage_ace import DUREE_MIN, ETATS_AVANT_SECHAGE, TEMPERATURE_C
+from sechage_ace import DUREE_MAX, DUREE_MIN, DUREE_MIN_AUTORISEE, ETATS_AVANT_SECHAGE, TEMPERATURE_C
 
 HOTE = "cloud-universe.anycubic.com"
 RACINE = f"https://{HOTE}/p/p/workbench/api"
@@ -168,18 +168,21 @@ async def envoyer_lancement_stockage(transmettre, imprimante, source, fichier, c
     })
 
 
-async def transmettre_sechage(en_tetes, action, imprimante):
+async def transmettre_sechage(en_tetes, action, imprimante, temperature=TEMPERATURE_C, duree=DUREE_MIN):
     async def transport(corps):
         return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes, corps=corps)
-    return await envoyer_sechage(transport, action, imprimante)
+    return await envoyer_sechage(transport, action, imprimante, temperature, duree)
 
 
-async def envoyer_sechage(transmettre, action, imprimante):
+async def envoyer_sechage(transmettre, action, imprimante, temperature=TEMPERATURE_C, duree=DUREE_MIN):
     if not isinstance(action, str) or action not in ETATS_AVANT_SECHAGE or not identifiant(imprimante):
         raise ValueError("Ordre de séchage invalide")
     demarrer = action == "secher"
+    if (type(temperature) is not int or temperature != TEMPERATURE_C or
+            type(duree) is not int or not DUREE_MIN_AUTORISEE <= duree <= DUREE_MAX):
+        raise ValueError("Réglages de séchage hors limites")
     sechage = {"status": int(demarrer), "remain_time": None,
-               "target_temp": TEMPERATURE_C if demarrer else 40, "duration": DUREE_MIN if demarrer else 0}
+               "target_temp": temperature if demarrer else 40, "duration": duree if demarrer else 0}
     return await envoyer_valider(transmettre, {
         "order_id": 1207, "printer_id": imprimante, "project_id": 0, "ams_info": None, "settings": None,
         "data": {"multi_color_box": [{"id": 0, "drying_status": sechage}]},
@@ -270,6 +273,13 @@ async def transmettre_camera(en_tetes, action, imprimante):
     return await envoyer_camera(transport, action, imprimante)
 
 
+async def transmettre_lecture_ia(en_tetes, imprimante):
+    if not identifiant(imprimante):
+        raise ValueError("Imprimante invalide")
+    return await _requete_cloud("POST", API_ENDPOINT.send_order, en_tetes,
+                                corps={"order_id": 1242, "printer_id": imprimante, "project_id": 0})
+
+
 async def transmettre_sonde(en_tetes, imprimante):
     """Lecture de l’éclairage (ordre 1232, sans effet sur la machine) : la réponse ne revient que par MQTT (#807)."""
     if not identifiant(imprimante):
@@ -309,3 +319,9 @@ async def envoyer_valider(transmettre, corps):
     if type(code) is int and code == 1 and isinstance(msg, str) and 0 < len(msg) <= 128:
         return "acceptee"
     return "incertaine"
+
+
+async def transmettre_axes(entetes, ordre):
+    if ordre.get("order_id") not in (201, 1213) or not identifiant(ordre.get("printer_id")):
+        raise ValueError("Ordre d’axe hors contrat")
+    return await _requete_cloud("POST", API_ENDPOINT.send_order, entetes, corps=ordre)

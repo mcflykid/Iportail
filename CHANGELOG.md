@@ -1,5 +1,41 @@
 # Notes de version
 
+## 0.2.43
+
+### Les nouveautés en bref
+
+- **Accueil.** L’ordinateur et l’iPad partagent la même grille, même quand on tourne la tablette. (#902)
+- **Apps.** Vous pouvez marquer plusieurs articles comme lus en une fois, programmer une alarme et retrouver un morceau dans la liste des titres. Un Assistant facultatif peut résumer un article avec votre accord. (#916, #929, #704, #886)
+- **Mise à jour.** Au premier démarrage, le portail range automatiquement les données des anciennes installations par app. Prévoyez de la place pour deux copies et faites une sauvegarde sur un autre disque avant la mise à jour. (#911)
+
+### Accueil
+
+- **Grille.** L’accueil utilise 14 colonnes et 7 rangées sur ordinateur et sur iPad, en portrait comme en paysage. Lors de la mise à jour, les éléments d’une ancienne page qui ne trouvent plus de place passent sur une page à la suite. (#902)
+- **Centre de contrôle.** Les tuiles se remplissent à mesure que leurs données arrivent. Vous pouvez laisser le Centre ouvert pendant le chargement. (#937)
+
+### Réglages
+
+- **Fiches des apps.** Une maquette interactive permet d’essayer la recherche d’une app ou d’un raccourci et de voir comment ses réglages et ses autorisations sont présentés. Elle s’ouvre depuis la documentation. (#903, #931) [Ouvrir la maquette](docs/maquette-reglages.html)
+- **Catalogue.** Installer, activer, désactiver ou retirer une app exige une session d’administration ouverte. Le portail vérifie aussi que la demande vient de sa propre page d’administration. (#904)
+
+### Apps
+
+- **Actualités.** Cochez plusieurs articles, puis marquez toute la sélection comme lue ou non lue en une seule fois. (#916)
+- **Assistant.** Avec votre clé DeepSeek, cette app privée peut résumer un article ou expliquer une mesure du serveur ou de consommation électrique. Vous voyez le texte après masquage des informations personnelles et vous confirmez son envoi. (#886)
+- **Atelier 3D.** La vue Appareil rassemble les températures, la ventilation, l’éclairage et la vitesse. Sur une imprimante compatible, les mouvements des axes demandent une confirmation. Le séchage du filament se démarre ou s’arrête en un clic si le boîtier le permet. Le direct propose un zoom et une capture d’image. L’historique permet de filtrer les impressions par date et de les noter. (#895, #915, #923)
+- **Horloge.** Programmez une alarme ponctuelle ou choisissez les jours où elle doit sonner. Ouvrez l’onglet des alarmes pour autoriser le son et gardez la page ouverte. En arrière-plan, la sonnerie peut être retardée. (#929)
+- **Maison.** Dans Électricité, la vue « Jour » détaille la consommation heure par heure et le coût si le tarif est renseigné. Le widget distingue les heures creuses et les heures pleines quand elles sont connues. En grand format, il compare les heures mesurées avec la veille. Les jumelages Apple Maison suivent aussi le nouveau rangement du portail. (#881, #917, #939)
+- **Météo.** La fiche met la vigilance en avant et présente les prévisions par heure et par jour. Des cartes détaillent notamment le vent, la température ressentie et l’indice UV quand ces mesures sont disponibles. (#930)
+- **Musique.** La vue Titres permet de chercher un morceau et de trier par nom, artiste ou date d’ajout. La lecture aléatoire pioche dans toute la bibliothèque et le lecteur peut répéter un titre ou toute la liste. Le widget ouvre les derniers albums ajoutés. Les artistes sans morceau ni album à écouter quittent la liste. Une écoute privée s’arrête au verrouillage ou à la déconnexion. (#704, #887, #922)
+- **Freebox et consoles.** Le plan du réseau affiche le nom du commutateur suivi. La Freebox détecte la version de son interface de connexion. Xbox espace ses vérifications quand le service le demande et PlayStation indique quand renouveler un accès expiré ou révoqué. (#921, #933)
+- **Imprimante HP et Synology.** Le portail reconnaît mieux une imprimante au repos. Les courbes du serveur de stockage affichent l’historique disponible dès l’ouverture, puis se complètent avec les nouvelles mesures. (#918, #919, #925)
+
+### Sécurité et fiabilité
+
+- **Apps indépendantes.** Si une app échoue au démarrage, les autres restent disponibles. Les apps qui enregistrent leurs fichiers par le portail ont une limite de place. Le lecteur PlayStation se met en veille après cinq minutes sans demande et redémarre à la prochaine consultation. (#883, #906)
+- **Données après la mise à jour.** Le portail vérifie les fichiers copiés et conserve une copie locale de l’ancien rangement. Si le portail reprend avec l’ancien rangement, la raison figure dans Réglages → Général → Informations. Le guide explique comment revenir à la copie d’avant la mise à jour. (#911) [Guide de migration](docs/migration-volume.md)
+- **Publication.** La préparation d’une version attend que son brouillon soit visible sur GitHub avant de le vérifier. Un bref délai d’affichage pouvait interrompre la publication. (#936)
+
 ## 0.2.42
 
 ### Les nouveautés en bref

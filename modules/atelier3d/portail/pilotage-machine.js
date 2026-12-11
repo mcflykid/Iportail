@@ -1,4 +1,5 @@
 import { el, api } from '/app/socle.js';
+import { NOMS_AXES } from './regles-appareil.js';
 import { consignePossible, libelleValeur, limiteConsigne, modeChauffe } from './consignes.js';
 import { PROFILS_ACE } from './profils-ace.js';
 import { ACTIONS_CAMERA, GESTIONS_FICHIER, RESULTATS_COMMANDES, SOURCES_LANCEMENT, NOMS_LANCEMENT,
@@ -6,7 +7,7 @@ import { ACTIONS_CAMERA, GESTIONS_FICHIER, RESULTATS_COMMANDES, SOURCES_LANCEMEN
   ACTIONS_ACE, SAISIE_PLATEAU, PHASES_FILAMENT, emplacementAdmis } from './libelles-atelier.js';
 import { horodatage, nombre } from './cartes-suivi.js';
 
-export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande, retourCommande,
+export function creerPilotageMachine({ appareil, videos, sessionAtelier, autorise, boutonsCommande, retourCommande,
   listeCommandes, etatJournal, journal, commandes, boutonCamera, camera, consigneCamera, boutonSechage,
   boutonRelais, retourSechage, choixBobine, boutonCharger, boutonDecharger, choixChargement,
   emplacementConfiguration, profilConfiguration, boutonConfiguration, configurationAce, etatFilament,
@@ -102,18 +103,20 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
       });
       for (const { bouton, valeur } of boutons) bouton.addEventListener('click', () => void preparerConsigne(consigne, cible, valeur()));
     }
-    consigne.ouvrir.addEventListener('click', () => {
-      if (consigne.ouvrir.hidden || consigne.feuille.open || confirmation.open || !sessionAtelier.visible || !autorise()) return;
-      consigne.retour.textContent = '';
-      actualiserConsigne(consigne, sessionAtelier.dernier);
-      // Safari ne donne pas le focus au bouton cliqué : sans cela, « Terminé » le rendrait au document.
-      consigne.ouvrir.focus({ preventScroll: true });
-      consigne.feuille.showModal();
-    });
+    consigne.ouvrir.addEventListener('click', () => ouvrirConsigne(consigne, consigne.ouvrir));
+  }
+
+  function ouvrirConsigne(consigne, origine) {
+    if (consigne.ouvrir.hidden || consigne.feuille.open || confirmation.open || !sessionAtelier.visible || !autorise()) return;
+    consigne.retour.textContent = '';
+    actualiserConsigne(consigne, sessionAtelier.dernier);
+    consigne.declencheur = origine;
+    origine.focus({ preventScroll: true });
+    consigne.feuille.showModal();
   }
 
   async function preparerConsigne(consigne, cible, valeur) {
-    const { action, famille, retour, ouvrir, feuille } = consigne;
+    const { action, famille, retour, feuille } = consigne;
     const spec = famille.cibles[cible];
     if (!spec || !feuille.open || sessionAtelier.operationEnCours || confirmation.open || !sessionAtelier.visible || !autorise() || suivi.hidden ||
         !consignePossible(sessionAtelier.dernier, cible, valeur, action)) return;
@@ -146,7 +149,7 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
     feuille.close();
     ouvrirConfirmation(ticket, { question: famille.question, bouton: famille.valider,
       cible: nomImprimante(imprimante) + ' · ' + spec.libelle + ' · ' + libelleValeur(famille, valeur, nombre, sessionAtelier.dernier) +
-        (mode === 'impression' ? ' pendant l’impression' : ' au repos') }, ouvrir);
+        (mode === 'impression' ? ' pendant l’impression' : ' au repos') }, consigne.declencheur);
   }
 
   async function preparerReglageAce(actionActuelle) {
@@ -157,7 +160,8 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
     indiquerOperation(true);
     retourSechage.hidden = false;
     retourSechage.textContent = 'Vérification du boîtier ACE…';
-    const r = await api('prive/atelier3d/commandes/' + action + '/preparer', { method: 'POST' });
+    const r = await api('prive/atelier3d/commandes/' + action + '/preparer',
+      { method: 'POST', corps: { imprimante } });
     indiquerOperation(false);
     if (!sessionAtelier.visible || !autorise() || suivi.hidden) return;
     const plan = r.donnees;
@@ -167,7 +171,7 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
       retourSechage.textContent = 'Réglage indisponible. Actualisez le suivi du boîtier.';
       return;
     }
-    void envoyerCommande({ jeton: plan.jeton, imprimante, action });
+    return envoyerCommande({ jeton: plan.jeton, imprimante, action });
   }
 
   function trajetFilament(resultat) {
@@ -219,7 +223,7 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
     retourSechage.hidden = false;
     retourSechage.textContent = 'Vérification de la bobine et du trajet du filament…';
     const r = await api('prive/atelier3d/commandes/' + action + '/preparer',
-      { method: 'POST', ...(action === 'charger' && { corps: { emplacement } }) });
+      { method: 'POST', corps: { imprimante, ...(action === 'charger' && { emplacement }) } });
     indiquerOperation(false);
     if (!sessionAtelier.visible || !autorise() || suivi.hidden) return;
     const plan = r.donnees;
@@ -282,7 +286,7 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
     retourSechage.hidden = false;
     retourSechage.textContent = 'Vérification de l’emplacement ACE…';
     const r = await api('prive/atelier3d/commandes/modifier-bobine/preparer',
-      { method: 'POST', corps: { emplacement, profil } });
+      { method: 'POST', corps: { emplacement, profil, imprimante } });
     indiquerOperation(false);
     if (!sessionAtelier.visible || !autorise() || suivi.hidden) return;
     const plan = r.donnees;
@@ -324,6 +328,9 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
     actualiserFilament(resultat);
     actualiserConfiguration(resultat);
     actualiserConsignes(resultat);
+    appareil.ouvrir.disabled = videos.ouvrir.disabled = !resultat?.imprimante;
+    videos.verifier(resultat?.imprimante);
+    appareil.afficher(resultat);
     if (commandes.hidden) retourSechage.hidden = true;
     if (!confirmation.open || !sessionAtelier.ticketCommande) return;
     const { action, imprimante } = sessionAtelier.ticketCommande;
@@ -334,6 +341,7 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
       : Object.hasOwn(ACTIONS_FILAMENT, action) ? bobinePilotable(resultat, action, sessionAtelier.ticketCommande.emplacement)
       : Object.hasOwn(consignes, action) ? modeChauffe(resultat) === sessionAtelier.ticketCommande.mode &&
         consignePossible(resultat, sessionAtelier.ticketCommande.cible, sessionAtelier.ticketCommande.valeur, action)
+      : Object.hasOwn(NOMS_AXES, action) ? sessionAtelier.ticketCommande.contexteActif()
       : !boutonsCommande[action].hidden;
     if (commandes.hidden || !disponible || imprimante !== resultat?.imprimante) confirmation.close('annuler');
   }
@@ -345,13 +353,13 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
     const lignes = r.ok && Array.isArray(r.donnees?.journal) ? r.donnees.journal.filter(ligne =>
       (Object.hasOwn(NOMS_LANCEMENT, ligne.action) || Object.hasOwn(ACTIONS_IMPRESSION, ligne.action) || Object.hasOwn(ACTIONS_ACE, ligne.action) ||
         Object.hasOwn(GESTIONS_FICHIER, ligne.action) || Object.hasOwn(ACTIONS_CAMERA, ligne.action) ||
-        Object.hasOwn(NOMS_CONSIGNE, ligne.action)) &&
+        Object.hasOwn(NOMS_CONSIGNE, ligne.action) || Object.hasOwn(NOMS_AXES, ligne.action)) &&
       Object.hasOwn(RESULTATS_COMMANDES, ligne.resultat) &&
       Number.isSafeInteger(ligne.date) && ligne.date >= 0 && ligne.date <= 9_999_999_999_999) : [];
     etatJournal.textContent = !r.ok ? 'Journal indisponible.' : lignes.length ? '' : 'Aucune commande enregistrée.';
     listeCommandes.replaceChildren(...lignes.map(ligne => el('li', {},
       el('span', { texte: (NOMS_LANCEMENT[ligne.action] ?? (ACTIONS_IMPRESSION[ligne.action] ?? ACTIONS_ACE[ligne.action])?.nom ??
-        GESTIONS_FICHIER[ligne.action] ?? NOMS_CONSIGNE[ligne.action] ?? ACTIONS_CAMERA[ligne.action]) +
+        NOMS_AXES[ligne.action] ?? GESTIONS_FICHIER[ligne.action] ?? NOMS_CONSIGNE[ligne.action] ?? ACTIONS_CAMERA[ligne.action]) +
         ' · ' + RESULTATS_COMMANDES[ligne.resultat] }), horodatage(new Date(ligne.date).toISOString()))));
   }
   journal.addEventListener('toggle', () => void chargerJournal());
@@ -365,25 +373,26 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
     }
   }
 
+  async function preparerImpression(action, bouton, retour, contexteActif) {
+    if (sessionAtelier.operationEnCours || confirmation.open || !sessionAtelier.visible || !autorise() || boutonsCommande[action].hidden || !contexteActif()) return;
+    const imprimante = sessionAtelier.dernier.imprimante;
+    indiquerOperation(true);
+    retour.textContent = 'Vérification de l’impression…';
+    const r = await api('prive/atelier3d/commandes/' + action + '/preparer', { method: 'POST' });
+    indiquerOperation(false);
+    if (!sessionAtelier.visible || !autorise() || suivi.hidden || !contexteActif()) return;
+    retour.textContent = '';
+    if (!r.ok || !/^[a-f0-9]{32}$/.test(r.donnees?.jeton ?? '') ||
+        r.donnees?.imprimante !== imprimante || sessionAtelier.dernier.imprimante !== imprimante || boutonsCommande[action].hidden || !contexteActif()) {
+      retour.textContent = 'Commande indisponible. Actualisez le suivi de l’impression.';
+      return;
+    }
+    const spec = ACTIONS_IMPRESSION[action];
+    ouvrirConfirmation({ jeton: r.donnees.jeton, imprimante, action, retour, contexteActif }, { question: spec.question, bouton: spec.confirmer,
+      avertissement: spec.avertissement, destructif: action === 'arreter', cible: nomImprimante(imprimante) }, bouton);
+  }
   for (const [action, bouton] of Object.entries(boutonsCommande)) {
-    bouton.addEventListener('click', async () => {
-      if (sessionAtelier.operationEnCours || confirmation.open || !sessionAtelier.visible || !autorise() || bouton.hidden) return;
-      const imprimante = sessionAtelier.dernier.imprimante;
-      indiquerOperation(true);
-      retourCommande.textContent = 'Vérification de l’impression…';
-      const r = await api('prive/atelier3d/commandes/' + action + '/preparer', { method: 'POST' });
-      indiquerOperation(false);
-      if (!sessionAtelier.visible || !autorise() || suivi.hidden) return;
-      retourCommande.textContent = '';
-      if (!r.ok || !/^[a-f0-9]{32}$/.test(r.donnees?.jeton ?? '') ||
-          r.donnees?.imprimante !== imprimante || sessionAtelier.dernier.imprimante !== imprimante || bouton.hidden) {
-        retourCommande.textContent = 'Commande indisponible. Actualisez le suivi de l’impression.';
-        return;
-      }
-      const spec = ACTIONS_IMPRESSION[action];
-      ouvrirConfirmation({ jeton: r.donnees.jeton, imprimante, action }, { question: spec.question, bouton: spec.confirmer,
-        avertissement: spec.avertissement, destructif: action === 'arreter', cible: nomImprimante(imprimante) }, bouton);
-    });
+    bouton.addEventListener('click', () => void preparerImpression(action, bouton, retourCommande, () => !suivi.hidden));
   }
   confirmation.addEventListener('close', () => {
     const ticket = sessionAtelier.ticketCommande;
@@ -400,6 +409,7 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
     if (!ticket || !sessionAtelier.visible || !autorise() || ticket.imprimante !== sessionAtelier.dernier?.imprimante) return;
     const ace = Object.hasOwn(ACTIONS_ACE, ticket.action) ? ACTIONS_ACE[ticket.action] : null;
     const consigne = Object.hasOwn(consignes, ticket.action) ? consignes[ticket.action] : null;
+    if (ticket.contexteActif && !ticket.contexteActif()) return;
     if (ace && suivi.hidden) return;
     if (consigne && (suivi.hidden || modeChauffe(sessionAtelier.dernier) !== ticket.mode ||
         !consignePossible(sessionAtelier.dernier, ticket.cible, ticket.valeur, ticket.action))) return;
@@ -411,7 +421,7 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
     if (lancement && (!plateauDegage.checked || !ticket.contexteActif() || !lancementPossible(sessionAtelier.dernier) ||
         (ticket.saisieRequise && saisie !== SAISIE_PLATEAU))) return;
     const retour = ticket.action === 'reimprimer' ? etatFiche : lancement ? retourLancement : ace ? retourSechage
-      : consigne ? consigne.retour : retourCommande;
+      : consigne ? consigne.retour : ticket.retour ?? retourCommande;
     // Le résultat d’une consigne s’affiche dans sa feuille : la carte Kobra garde une seule ligne de boutons.
     if (consigne && !consigne.feuille.open && !consigne.ouvrir.hidden) consigne.feuille.showModal();
     indiquerOperation(true);
@@ -422,7 +432,7 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
     indiquerOperation(false);
     if (!sessionAtelier.visible || !autorise()) return;
     if (r.donnees?.resultat === 'acceptee') {
-      const objet = ace?.resultat ?? (consigne ? consigne.famille.resultat : {
+      const objet = NOMS_AXES[ticket.action]?.toLowerCase() ?? ace?.resultat ?? (consigne ? consigne.famille.resultat : {
         pause: 'pause', reprise: 'reprise', arreter: 'fin d’impression', reimprimer: 'réimpression',
       }[ticket.action]) ?? 'lancement';
       // Élision devant une voyelle : « Demande d’éclairage », « Demande de chauffe ».
@@ -436,5 +446,5 @@ export function creerPilotageMachine({ sessionAtelier, autorise, boutonsCommande
     void charger();
   }
 
-  return { fermerConsignes, actualiserCommandes, chargerJournal, indiquerOperation };
+  return { ouvrirConsigne, preparerImpression, fermerConsignes, actualiserCommandes, chargerJournal, indiquerOperation };
 }

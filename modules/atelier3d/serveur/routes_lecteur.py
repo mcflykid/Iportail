@@ -28,6 +28,59 @@ from tendances import PERIODES
 from routes_pilotage import enregistrer_routes_pilotage
 
 
+class CibleAceObsoletee(ValueError):
+    pass
+
+
+def lire_bobines_cible(suivi, fiches, imprimante):
+    try:
+        compte, machine = suivi.contexte_filaments(imprimante)
+    except ValueError:
+        raise CibleAceObsoletee("Cible de bobines obsolète") from None
+    return fiches.lire_bobines(compte, machine)
+
+
+def modifier_bobine_cible(suivi, fiches, corps):
+    if not isinstance(corps, dict) or not isinstance(corps.get("imprimante"), str):
+        raise ValueError("Cible de bobines requise")
+    try:
+        compte, machine = suivi.contexte_filaments(corps["imprimante"])
+    except ValueError:
+        raise CibleAceObsoletee("Cible de bobines obsolète") from None
+    action = corps.get("action")
+    if action == "creer-bobine" and set(corps) == {"action", "imprimante", "nom", "matiere", "stock_g"}:
+        identifiant = fiches.creer_bobine(compte, machine,
+                                          {k: corps[k] for k in ("nom", "matiere", "stock_g")})
+    elif action == "deplacer-bobine" and set(corps) == {"action", "imprimante", "id", "boitier", "case"}:
+        fiches.deplacer_bobine(compte, machine, corps["id"], corps["boitier"], corps["case"])
+        identifiant = corps["id"]
+    elif action == "modifier-stock-bobine" and set(corps) == {"action", "imprimante", "id", "stock_g"}:
+        fiches.modifier_stock_bobine(compte, machine, corps["id"], corps["stock_g"])
+        identifiant = corps["id"]
+    else:
+        raise ValueError("Action bobine invalide")
+    return {"id": identifiant, "imprimante": corps["imprimante"]}
+
+
+def lire_reglages_cible(suivi, fiches, imprimante):
+    try:
+        compte, machine = suivi.contexte_filaments(imprimante)
+    except ValueError:
+        raise CibleAceObsoletee("Cible ACE obsolète") from None
+    return {"imprimante": imprimante, **fiches.lire_reglages_ace(compte, machine)}
+
+
+def modifier_reglages_cible(suivi, fiches, corps):
+    if not isinstance(corps, dict) or not isinstance(corps.get("imprimante"), str):
+        raise ValueError("Cible ACE requise")
+    try:
+        compte, machine = suivi.contexte_filaments(corps["imprimante"])
+    except ValueError:
+        raise CibleAceObsoletee("Cible ACE obsolète") from None
+    reglages = {k: v for k, v in corps.items() if k != "imprimante"}
+    return {"imprimante": corps["imprimante"], **fiches.modifier_reglages_ace(compte, machine, reglages)}
+
+
 async def creer_application(creer_suivi, journal_mqtt):
     coffre_compte = IdentifiantsCoffre.ouvrir() if os.environ.get("ATELIER3D_COMPTE_COFFRE") == "1" else None
     session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10),
@@ -95,18 +148,30 @@ async def creer_application(creer_suivi, journal_mqtt):
 
     async def lire_filaments(req):
         reference = req.query.get("ref")
-        if reference is not None and (len(req.query) != 1 or not ID_FICHE_FILAMENT.fullmatch(reference)):
+        imprimante = req.query.get("imprimante")
+        if (set(req.query) - {"ref", "imprimante"} or
+                reference is not None and not ID_FICHE_FILAMENT.fullmatch(reference) or
+                imprimante is not None and not re.fullmatch(r"[a-f0-9]{32}", imprimante)):
             raise web.HTTPBadRequest()
-        if reference is None and req.query:
+        if reference is None and imprimante is None and req.query:
             raise web.HTTPBadRequest()
         try:
-            locales = await asyncio.to_thread(fiches.lire)
+            if imprimante is None:
+                locales = await asyncio.to_thread(fiches.lire)
+                bobines = None
+            else:
+                async with suivi.lock:
+                    bobines = await asyncio.to_thread(lire_bobines_cible, suivi, fiches, imprimante)
+                    locales = await asyncio.to_thread(fiches.lire)
+        except CibleAceObsoletee:
+            raise web.HTTPConflict() from None
         except (OSError, ValueError):
             raise web.HTTPServiceUnavailable() from None
         fabricants = [{k: v for k, v in fiche.items() if k != "skus"} for fiche in FABRICANT]
         if reference is None:
             return web.json_response({"fiches": [{"id": f["id"], "nom": f["nom"], "locale": True} for f in locales] +
-                                               [{"id": f["id"], "nom": f["nom"], "locale": False} for f in fabricants]})
+                                               [{"id": f["id"], "nom": f["nom"], "locale": False} for f in fabricants],
+                                     **({"bobines": bobines, "imprimante": imprimante} if bobines is not None else {})})
         for fiche in fabricants:
             if fiche["id"] == reference:
                 return web.json_response(fiche)
@@ -119,7 +184,15 @@ async def creer_application(creer_suivi, journal_mqtt):
         if req.query:
             raise web.HTTPBadRequest()
         try:
-            identifiant = await asyncio.to_thread(fiches.modifier, await req.json())
+            corps = await req.json()
+            action = corps.get("action") if isinstance(corps, dict) else None
+            if action in ("creer-bobine", "deplacer-bobine", "modifier-stock-bobine"):
+                async with suivi.lock:
+                    return web.json_response(await asyncio.to_thread(modifier_bobine_cible, suivi, fiches, corps))
+            else:
+                identifiant = await asyncio.to_thread(fiches.modifier, corps)
+        except CibleAceObsoletee:
+            raise web.HTTPConflict() from None
         except ValueError:
             raise web.HTTPBadRequest() from None
         except OSError:
@@ -128,6 +201,37 @@ async def creer_application(creer_suivi, journal_mqtt):
 
     app.router.add_get("/filaments", lire_filaments, allow_head=False)
     app.router.add_post("/filaments/modifier", modifier_filaments)
+
+    async def lire_reglages_ace(req):
+        imprimante = req.query.get("imprimante")
+        if len(req.query) != 1 or not re.fullmatch(r"[a-f0-9]{32}", imprimante or ""):
+            raise web.HTTPBadRequest()
+        try:
+            async with suivi.lock:
+                reglages = await asyncio.to_thread(lire_reglages_cible, suivi, fiches, imprimante)
+            return web.json_response(reglages)
+        except CibleAceObsoletee:
+            raise web.HTTPConflict() from None
+        except (OSError, ValueError):
+            raise web.HTTPServiceUnavailable() from None
+
+    async def modifier_reglages_ace(req):
+        if req.query:
+            raise web.HTTPBadRequest()
+        try:
+            corps = await req.json()
+            async with suivi.lock:
+                reglages = await asyncio.to_thread(modifier_reglages_cible, suivi, fiches, corps)
+            return web.json_response(reglages)
+        except CibleAceObsoletee:
+            raise web.HTTPConflict() from None
+        except ValueError:
+            raise web.HTTPBadRequest() from None
+        except OSError:
+            raise web.HTTPServiceUnavailable() from None
+
+    app.router.add_get("/ace/reglages", lire_reglages_ace, allow_head=False)
+    app.router.add_post("/ace/reglages/modifier", modifier_reglages_ace)
     if commandes_actives:
         enregistrer_routes_pilotage(app, suivi, journal, reference_admise)
 
@@ -144,6 +248,47 @@ async def creer_application(creer_suivi, journal_mqtt):
             raise web.HTTPBadRequest()
         return web.json_response(await suivi.lire_micrologiciel())
 
+    async def actualiser_appareil(req):
+        corps = objet(await req.json())
+        if set(corps) != {"imprimante"} or not reference_admise(corps["imprimante"]):
+            raise web.HTTPBadRequest()
+        action = suivi.consulter_ia if req.path == "/appareil/lire-ia" else suivi.sonder_appareil
+        if not await action(corps["imprimante"]):
+            raise web.HTTPConflict()
+        return web.json_response({"ok": True})
+
+    async def actualiser_apercu(req):
+        corps = objet(await req.json())
+        if set(corps) != {"ref"} or not reference_admise(corps["ref"]):
+            raise web.HTTPBadRequest()
+        if corps["ref"] != suivi.reference_apercu() or not await suivi.lire_apercu(corps["ref"]):
+            raise web.HTTPConflict()
+        return web.json_response({"ok": True})
+
+    if commandes_actives:
+        app.router.add_post("/appareil/actualiser", actualiser_appareil)
+        app.router.add_post("/appareil/lire-ia", actualiser_appareil)
+        app.router.add_post("/apercu-impression/actualiser", actualiser_apercu)
+
+    async def progression_micrologiciel(req):
+        if set(req.query) != {"imprimante"} or req.query["imprimante"] != suivi.selection:
+            raise web.HTTPConflict()
+        lignes = suivi.versions.lire(time.monotonic())
+        disponible = suivi.etat == "disponible" and bool(lignes)
+        return web.json_response({"etat": "disponible" if disponible else "indisponible",
+                                  "appareils": lignes if disponible else []})
+
+    async def timelapses(req):
+        if (set(req.query) != {"imprimante", "page", "recherche"}
+                or not re.fullmatch(r"[1-9][0-9]{0,2}", req.query["page"]) or len(req.query["recherche"]) > 80):
+            raise web.HTTPBadRequest()
+        if req.query["imprimante"] != suivi.selection or suivi.etat != "disponible":
+            raise web.HTTPConflict()
+        return web.json_response(suivi.videos.page(int(req.query["page"]), req.query["recherche"]))
+
+    app.router.add_get("/micrologiciel/progression", progression_micrologiciel, allow_head=False)
+    app.router.add_get("/camera/timelapses", timelapses, allow_head=False)
+
     async def lancer_capture(req):
         if req.query or objet(await req.json()):
             return web.json_response({"etat": "invalide"}, status=400)
@@ -156,7 +301,7 @@ async def creer_application(creer_suivi, journal_mqtt):
         reference = req.query.get("ref", "")
         if len(req.query) != 1 or not re.fullmatch(r"[a-f0-9]{32}", reference):
             return web.json_response({}, status=400)
-        apercu = await suivi.lire_apercu(reference)
+        apercu = await suivi.lire_apercu(reference, interroger_machine=False)
         if not apercu:
             return web.json_response({}, status=404)
         format_image, image = apercu
@@ -165,9 +310,29 @@ async def creer_application(creer_suivi, journal_mqtt):
     async def impressions(req):
         ref = req.query.get("imprimante", "")
         page = chiffre(req.query.get("page"))
-        if not re.fullmatch(r"[a-f0-9]{32}", ref) or page is None or not 1 <= page <= 1000:
+        debut, fin = req.query.get("du"), req.query.get("au")
+        avec_dates = debut is not None or fin is not None
+        if (len(req.query) != (4 if avec_dates else 2) or not re.fullmatch(r"[a-f0-9]{32}", ref)
+                or page is None or not 1 <= page <= 1000):
             raise web.HTTPBadRequest()
-        return web.json_response(await suivi.lire_historique(ref, page))
+        if avec_dates:
+            try:
+                if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", debut or "") or not re.fullmatch(
+                        r"[0-9]{4}-[0-9]{2}-[0-9]{2}", fin or "") or datetime.fromisoformat(debut).date().isoformat() != debut or datetime.fromisoformat(fin).date().isoformat() != fin or debut > fin:
+                    raise ValueError()
+            except ValueError:
+                raise web.HTTPBadRequest() from None
+        return web.json_response(await suivi.lire_historique(ref, page, debut, fin))
+
+    async def noter_historique(req):
+        if req.query:
+            raise web.HTTPBadRequest()
+        demande = objet(await req.json())
+        if (set(demande) != {"reference", "note"} or not re.fullmatch(r"[a-f0-9]{32}", demande.get("reference", ""))
+                or type(demande.get("note")) is not int or not 1 <= demande["note"] <= 5):
+            raise web.HTTPBadRequest()
+        resultat = await suivi.noter_historique(demande["reference"], demande["note"])
+        return web.json_response(resultat, status=200 if resultat["etat"] == "disponible" else 409)
 
     async def notifications(req):
         ref = req.query.get("imprimante", "")
@@ -322,25 +487,43 @@ async def creer_application(creer_suivi, journal_mqtt):
     async def fichiers_cloud(req):
         ref = req.query.get("dossier", "")
         page = chiffre(req.query.get("page"))
-        if (len(req.query) != 2 or not re.fullmatch(r"(?:racine|[a-f0-9]{32})", ref)
+        recherche, tri = req.query.get("q"), req.query.get("tri")
+        filtres = len(req.query) == 4 and recherche is not None and len(recherche) <= 100 and not re.search(r"[\x00-\x1f\x7f]", recherche) and tri in ("nom", "taille", "date", "duree")
+        if (len(req.query) not in (2, 4) or (len(req.query) == 4 and not filtres)
+                or not re.fullmatch(r"(?:racine|[a-f0-9]{32})", ref)
                 or page is None or not 1 <= page <= 1000):
             raise web.HTTPBadRequest()
-        return web.json_response(await suivi.lire_fichiers(ref, page))
+        return web.json_response(await suivi.lire_fichiers(ref, page, recherche or "", tri))
 
-    def reference_stockage_imprimante(req, champ, racine=False):
+    def reference_stockage_imprimante(req, champ, racine=False, avec_filtres=False):
         source, ref = req.query.get("source"), req.query.get(champ, "")
-        if (len(req.query) != 2 or source not in SOURCES_IMPRIMANTE
+        filtres = (avec_filtres and len(req.query) == 4 and req.query.get("q") is not None
+                   and len(req.query["q"]) <= 100 and not re.search(r"[\x00-\x1f\x7f]", req.query["q"])
+                   and req.query.get("tri") in ("nom", "taille", "date", "duree"))
+        if (len(req.query) not in ((2, 4) if avec_filtres else (2,))
+                or len(req.query) == 4 and not filtres or source not in SOURCES_IMPRIMANTE
                 or not (racine and ref == "racine") and not re.fullmatch(r"[a-f0-9]{32}", ref)):
             raise web.HTTPBadRequest()
         return source, ref
 
     async def fichiers_imprimante(req):
-        source, ref = reference_stockage_imprimante(req, "dossier", racine=True)
-        return web.json_response(await suivi.lire_stockage_imprimante(source, ref))
+        source, ref = reference_stockage_imprimante(req, "dossier", racine=True, avec_filtres=True)
+        if req.method == "GET":
+            return web.json_response(await suivi.lire_cache_stockage_imprimante(
+                source, ref, req.query.get("q", ""), req.query.get("tri", "nom")))
+        if not commandes_actives:
+            raise web.HTTPForbidden()
+        return web.json_response(await suivi.lire_stockage_imprimante(
+            source, ref, req.query.get("q", ""), req.query.get("tri", "nom")))
 
     async def apercu_imprimante(req):
         source, ref = reference_stockage_imprimante(req, "ref")
-        apercu = await suivi.lire_apercu_imprimante(source, ref)
+        if req.method == "GET":
+            apercu = await suivi.lire_cache_apercu_imprimante(source, ref)
+        else:
+            if not commandes_actives:
+                raise web.HTTPForbidden()
+            apercu = await suivi.lire_apercu_imprimante(source, ref)
         if not apercu:
             raise web.HTTPNotFound()
         format_image, image = apercu
@@ -431,6 +614,7 @@ async def creer_application(creer_suivi, journal_mqtt):
     app.router.add_post("/diagnostic/capture", lancer_capture)
     app.router.add_get("/apercu-impression", apercu, allow_head=False)
     app.router.add_get("/historique", impressions, allow_head=False)
+    app.router.add_post("/historique/note", noter_historique)
     app.router.add_get("/tendances", tendances, allow_head=False)
     app.router.add_get("/notifications", notifications, allow_head=False)
     app.router.add_get("/notifications-centre", notifications_centre, allow_head=False)
@@ -442,7 +626,9 @@ async def creer_application(creer_suivi, journal_mqtt):
     app.router.add_post(r"/historique/originaux/{action:depot|retirer}", servir_originaux)
     app.router.add_get("/fichiers-cloud", fichiers_cloud, allow_head=False)
     app.router.add_get("/fichiers-imprimante", fichiers_imprimante, allow_head=False)
+    app.router.add_post("/fichiers-imprimante", fichiers_imprimante)
     app.router.add_get("/fichiers-imprimante/apercu", apercu_imprimante, allow_head=False)
+    app.router.add_post("/fichiers-imprimante/apercu", apercu_imprimante)
     app.router.add_post("/fichiers-imprimante/supprimer/preparer", preparer_suppression_imprimante)
     app.router.add_post("/fichiers-imprimante/supprimer/confirmer", confirmer_suppression_imprimante)
     app.router.add_get("/fichiers-cloud/apercu", apercu_fichier, allow_head=False)

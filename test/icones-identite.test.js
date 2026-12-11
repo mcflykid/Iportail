@@ -19,6 +19,7 @@ if (!modules.registerHooks?.({ resolve: (...args) => resoudre(...args, racine) }
 }
 
 const { creerCatalogue } = await import('../web/admin/catalogue-apps.js');
+const { definirExtensionsModules } = await import('../web/public/extensions-modules.js');
 const { rendre } = await import('../web/public/affichage.js');
 const { definirModules, SANS_ICONE } = await import('../web/public/modules-apps.js');
 
@@ -48,6 +49,7 @@ class Noeud extends EventTarget {
   append(...enfants) { this.enfants.push(...enfants); }
   replaceChildren(...enfants) { this.enfants = enfants; }
   get children() { return this.enfants; }
+  get firstElementChild() { return this.enfants[0] ?? null; }
   get childElementCount() { return this.enfants.length; }
   lister() { return [this, ...this.enfants.flatMap((n) => n.lister?.() ?? [])]; }
   contains(noeud) { return this.lister().includes(noeud); }
@@ -86,12 +88,19 @@ test('les fiches, les placements Accueil et le Dock résolvent l’identité des
     assert.equal(url, '/admin/api/prive/catalogue-apps');
     return Response.json({ apps: Array.from(manifestes, ([id, meta]) => ({ ...meta.fiche, id, statut: 'active', actions: [], dependants: [] })) });
   });
+  const fenetre = { innerWidth: 1280, innerHeight: 800, getComputedStyle: () => ({
+    gridTemplateColumns: '76px', gridTemplateRows: '66px', columnGap: '13px', rowGap: '24px',
+  }) };
+  Object.assign(globalThis, fenetre);
+  t.after(() => { for (const nom of Object.keys(fenetre)) delete globalThis[nom]; });
   globalThis.document = document;
   globalThis.dispatchEvent = document.dispatchEvent.bind(document);
   globalThis.MutationObserver = class { constructor(rappel) { observateurs.push(rappel); } observe() {} };
   t.after(() => { delete globalThis.dispatchEvent; delete globalThis.document; delete globalThis.MutationObserver; definirModules([]); });
 
   definirModules([...manifestes.keys()]);
+  definirExtensionsModules(Object.fromEntries([...manifestes].filter(([, m]) => m.interfacePrivee)
+    .map(([id, m]) => [id, m.interfacePrivee])));
   const catalogue = creerCatalogue({ ligne() {}, groupe() {}, modele: () => ({}) });
   assert.equal(await catalogue.charger(), 'ok');
   for (const { id } of index.paquets) assert.ok(manifestes.has(id), `manifeste distribué absent · ${id}`);

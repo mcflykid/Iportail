@@ -1,8 +1,18 @@
-# Migrer hors ligne vers le rangement v1
+# Migrer vers le rangement v1
 
-L’activation est explicite et se fait avant tout démarrage d’un écrivain, avec la commande ci-dessous. Le serveur lit l’ancien rangement tant que `stockage.json` est absent. Une fois le marqueur publié, il lit la génération désignée sous `v1/`. Un marqueur illisible, une version future ou une génération manquante bloque le démarrage.
+## Migration automatique au démarrage
 
-## Préparer puis publier
+Lors d’une mise à jour, le serveur privé ou unique range automatiquement un volume historique avant d’ouvrir les écoutes. Le rôle public reste en lecture seule. La migration détient le verrou exclusif du volume. Arrêter les anciens outils et les instances qui ignorent ce verrou avant la mise à jour.
+
+La migration vérifie la place disponible pour deux copies locales et les temporaires SQLite. Elle vérifie les empreintes des fichiers, l’intégrité des bases avec leur WAL et l’ouverture du coffre. Si le coffre utilise `COFFRE_CLE_FICHIER`, laisser son montage d’origine en place. Les liens symboliques, les liens physiques et les sous-montages sont refusés dans les données à copier.
+
+La sauvegarde locale est conservée dans `.migration/avant-v1-<génération>/`, en dossiers `0700` et fichiers `0600`. Elle garde les chemins historiques et les mêmes protections que le volume. Elle est stockée sur le même disque. Conserver un [point de restauration chiffré sur un stockage séparé](sauvegarde-volume.md) pour la mise en production.
+
+Le serveur lit l’ancien rangement tant que `stockage.json` est absent. Une fois le marqueur publié, il lit la génération désignée sous `v1/` et y reprend la disposition et ses révisions vers le coffre. Un marqueur illisible, une version future ou une génération manquante bloque le démarrage. En cas d’échec avant publication, le serveur vérifie le confinement des chemins historiques utilisés avant de reprendre sur l’ancien rangement. La cause du repli est signalée dans le journal et dans **Réglages → Général → Informations**. Une migration exige un verrou exclusif. Le serveur passe au verrou partagé après les reprises de démarrage.
+
+Une relance après coupure reprend depuis l’ancien rangement si le marqueur est absent. En cas de manque de place, la migration libère les préparations automatiques abandonnées et les copies qui leur sont rattachées, puis recalcule la place disponible. Les démarrages qui trouvent un marqueur valide réutilisent sa génération. Un volume entièrement vide suit le parcours habituel de première installation.
+
+## Préparer puis publier hors ligne
 
 Arrêter le serveur privé ou unique et tous les outils d’écriture, notamment ceux de l’image d’origine qui ne connaissent pas le verrou. Les écritures compatibles prennent un verrou SQLite partagé. La migration exige le verrou exclusif et son fonctionnement doit être vérifié sur le système de fichiers de l’installation. Le rôle public reste en lecture seule et suit le changement de génération. Vérifier la marge disque pour l’archive, l’ancien et le nouveau rangement ainsi que les copies SQLite temporaires. Voir le [guide de sauvegarde](sauvegarde-volume.md) pour les clés séparées, les montages et les permissions.
 
@@ -17,7 +27,7 @@ Le renommage de `stockage.json` publie le rangement après synchronisation. Une 
 
 ## Activation commandée au démarrage
 
-Le démarrage habituel laisse un volume historique en place. Pour un essai isolé, le fichier facultatif `deploiement/maintenance/rangement-v1.yaml` ajoute le service ponctuel `preparer-rangement` au profil local ou HTTPS. Avec `IPORTAIL_RANGEMENT=v1`, ce service crée une archive chiffrée, vérifie la copie et publie le marqueur. Compose attend sa réussite avant de lancer le serveur privé ou unique. Le serveur vérifie aussi la présence d’une génération valide, y compris au démarrage direct. Un rôle public reste en lecture seule et suit le marqueur. [Ordre de démarrage dans Compose](https://docs.docker.com/compose/how-tos/startup-order/)
+Pour un essai isolé avec une archive chiffrée, le fichier facultatif `deploiement/maintenance/rangement-v1.yaml` ajoute le service ponctuel `preparer-rangement` au profil local ou HTTPS. Avec `IPORTAIL_RANGEMENT=v1`, ce service crée l’archive, vérifie la copie et publie le marqueur. Compose attend sa réussite avant de lancer le serveur privé ou unique. Le serveur vérifie aussi la présence d’une génération valide, y compris au démarrage direct. Un rôle public reste en lecture seule et suit le marqueur. [Ordre de démarrage dans Compose](https://docs.docker.com/compose/how-tos/startup-order/)
 
 Avant un essai, arrêter chaque écrivain de l’ancien volume. Conserver l’image d’origine et son ID local `sha256:…`. Construire l’image candidate sous un tag local propre à la révision testée. Les deux services utilisent ce tag, sans téléchargement ni reconstruction par Compose. Le service de préparation reçoit seul les montages de l’archive et de sa clé. Vérifier leurs chemins physiques sur l’hôte, y compris les alias de montage. Ils doivent être disjoints du volume Iportail et l’un de l’autre. Appliquer les permissions et conditions du [guide de sauvegarde](sauvegarde-volume.md). Prévoir en plus le stockage SQLite temporaire. Le profil de préparation borne son `/tmp` à 256 Mio. Si nécessaire, remplacer ce montage par un espace temporaire privé et dimensionné.
 
@@ -33,6 +43,8 @@ IPORTAIL_RANGEMENT=v1 docker compose -p recette-rangement \
 Utiliser le même nom de projet et le même volume fictif avant et après l’essai. En cas d’échec, lire le diagnostic du service ponctuel. Une fois la cause corrigée, relancer le profil. Le nom de l’archive est généré pour chaque tentative. Quand la préparation au démarrage publie le marqueur, le champ `archive` de `stockage.json` désigne exactement le fichier chiffré à conserver, dans le dossier d’archives. Les démarrages suivants reconnaissent la génération publiée et réutilisent le marqueur, sans créer de nouvelle archive.
 
 ## Retour à l’image d’origine
+
+Après une migration automatique, copier le contenu de `.migration/avant-v1-<génération>/` vers un volume neuf et privé. Reprendre la génération indiquée dans `stockage.json`. Relancer sur cette copie l’image d’origine avec ses montages, dont la clé du coffre si elle est externe. Cette copie revient à l’état précédant la bascule. Conserver le volume migré avec les écritures ultérieures.
 
 Arrêter les écrivains du candidat. Si des écritures ont eu lieu depuis la bascule, sauvegarder également le volume migré avec l’outil de l’étape 3 et le garder à part. Restaurer l’archive d’origine vers un volume neuf, puis relancer l’image binaire d’origine avec les points de montage habituels. La restauration revient à la date de l’archive. Les écritures ultérieures restent dans le volume migré et son archive.
 

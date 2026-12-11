@@ -3,6 +3,9 @@ import { capaciteVolumes, disquesDuChassis, etatBaie, formaterDebit, resumeBaies
 
 const nombreFrancais = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const HEURE = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Paris' });
+const JOUR = 24 * 60 * 60_000;
+const PAS_HISTORIQUE = 5 * 60_000;
+const SERIES_ACTIVITE = ['cpu', 'ram', 'reception', 'emission', 'temperature'];
 const nomMesure = (mesure) => typeof mesure?.libelle === 'string' ? mesure.libelle : '';
 const texte = (valeur, repli = '—') => typeof valeur === 'string' && valeur.trim() ? valeur : repli;
 const nombre = (valeur, unite = '') => Number.isFinite(valeur)
@@ -126,10 +129,10 @@ const carteVolumes = (dialogue, nas) => carte('vm-moitie', 'Volumes', nas.volume
       detail: alerte?.texte ?? `${formaterOctets(v.utilise)} utilisé · ${formaterOctets(v.libre)} disponible`, action: () => ficheVolume(dialogue, v, nas.stockage) });
   })) : vide('Aucun détail de volume disponible.'));
 
-function tuilesActivite(nas, historique, aller) {
+function tuilesActivite(nas, historique, aller, messageVide) {
   const tuile = (nom, cle, formater, max) => {
     const mesure = nas[cle];
-    return tuileCourbe({ nom, valeur: mesure == null ? null : formater(mesure), max, points: historique.lire(cle),
+    return tuileCourbe({ nom, valeur: mesure == null ? null : formater(mesure), max, points: historique.lire(cle), pas: PAS_HISTORIQUE, messageVide,
       action: aller && mesure != null ? () => aller('activite') : null, classe: aller ? '' : 'vm-grande vm-moitie' });
   };
   const pourcent = (v) => nombre(v, ' %');
@@ -141,25 +144,25 @@ function tuilesActivite(nas, historique, aller) {
   ];
 }
 
-function tuileTemperature(temperature, historique, aller) {
+function tuileTemperature(temperature, historique, aller, messageVide) {
   return tuileCourbe({ nom: 'Température', valeur: temperature == null ? null : nombre(temperature, ' °C'),
-    points: historique.lire('temperature'), action: aller && temperature != null ? () => aller('systeme') : null });
+    points: historique.lire('temperature'), pas: PAS_HISTORIQUE, messageVide, action: aller && temperature != null ? () => aller('systeme') : null });
 }
 
-function pages(dialogue, donnees, historique, aller) {
+function pages(dialogue, donnees, historique, aller, messageVide) {
   const nas = lireNas(donnees);
   return {
     apercu: () => [
       bandeau(etatGlobal(donnees, nas), aller),
-      ...tuilesActivite(nas, historique, aller),
-      tuileTemperature(nas.temperature, historique, aller),
+      ...tuilesActivite(nas, historique, aller, messageVide),
+      tuileTemperature(nas.temperature, historique, aller, messageVide),
       carteVolumes(dialogue, nas),
       carte('vm-moitie', 'Services', nas.services.length
         ? lignes(...nas.services.flatMap((s) => (s.mesures ?? []).map((m) => ligne(nomMesure(m) === 'État' ? s.titre : nomMesure(m), valeurTeintee(valeurMesure(m))))).slice(0, 6))
         : vide('Aucun service remonté par le NAS.')),
     ],
     activite: () => [
-      ...tuilesActivite(nas, historique),
+      ...tuilesActivite(nas, historique, null, messageVide),
       carte('', 'Interfaces réseau', nas.reseau.length ? lignes(...nas.reseau.map((s) => ligne(s.titre.replace(/^Réseau\s+/i, ''),
         (s.mesures ?? []).map((m) => `${nomMesure(m)} ${valeurMesure(m)}`).join(' · ')))) : vide('Aucune interface remontée.')),
     ],
@@ -214,13 +217,14 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
     fin: [lienDsm, boutonActualiser] });
 
   let donnees = null, rubrique = 'apercu', revision = 0, lu = null;
-  const historique = creerHistoriqueMachine('synology');
+  const historique = creerHistoriqueMachine('synology', JOUR, PAS_HISTORIQUE);
   let series = historique.courant();
+  let lectureHistorique, messageVide = 'Lecture de l’historique…';
   const derniers = series.derniers();
   if (Object.keys(derniers).length) {
     if (historique.estDemo()) lecture.textContent = 'Données de démonstration';
-    zone.replaceChildren(vide('Actualisation des derniers relevés…'), ...tuilesActivite(derniers, series),
-      ...(derniers.temperature == null ? [] : [tuileTemperature(derniers.temperature, series)]));
+    zone.replaceChildren(vide('Actualisation des derniers relevés…'), ...tuilesActivite(derniers, series, null, messageVide),
+      ...(derniers.temperature == null ? [] : [tuileTemperature(derniers.temperature, series, null, messageVide)]));
   }
   const onglets = creerOnglets('Sections Synology', (id) => choisir(id));
   onglets.noeud.hidden = true;
@@ -233,7 +237,7 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
     onglets.noeud.hidden = false;
     onglets.suivre(RUBRIQUES.map(([id, libelle_, trace]) => ({ id, libelle: libelle_, icone: picto(trace) })), rubrique);
     zone.dataset.rubrique = rubrique;
-    zone.replaceChildren(...pages(dialogue, donnees, series, (id) => { choisir(id); onglets.noeud.querySelector('[aria-selected="true"]').focus(); })[rubrique]());
+    zone.replaceChildren(...pages(dialogue, donnees, series, (id) => { choisir(id); onglets.noeud.querySelector('[aria-selected="true"]').focus(); }, messageVide)[rubrique]());
     lecture.textContent = [lu ? 'Lu à ' + HEURE.format(lu) : null, donnees.demo === true ? 'Données de démonstration' : null].filter(Boolean).join(' · ');
     contenu.setAttribute('aria-busy', 'false');
     // WebKit remonte en haut quand le contenu est remplacé : une relecture ne doit pas déplacer la lecture.
@@ -247,16 +251,31 @@ export async function ouvrirSynology({ source, nom, autorise = () => document.bo
     contenu.scrollTop = 0;
   }
 
+  async function amorcer() {
+    const archives = await jsonGet('/admin/api/prive/supervision/nas?fenetre=24h', { signal: AbortSignal.timeout(5000) });
+    if (!dialogue.isConnected || !autorise() || archives?.demo || !Array.isArray(archives?.points)) return false;
+    SERIES_ACTIVITE.forEach((cle, i) => historique.reel.amorcer(cle, archives.points.map((p) => ({
+      date: p?.date, valeur: p?.valeurs?.[i],
+      ...(Number.isFinite(p?.dateReleve) && p.dateReleve !== p.date ? { dateReleve: p.dateReleve } : {}),
+    }))));
+    return true;
+  }
+
   async function actualiser(annonce = false) {
     const generation = ++revision;
     contenu.setAttribute('aria-busy', 'true');
     try {
-      const reponse = await jsonGet('/admin/api/prive/serveur/synology');
+      lectureHistorique ??= amorcer().catch(() => false).then((disponible) => {
+        if (!disponible) lectureHistorique = undefined;
+        return disponible;
+      });
+      const [reponse, historiqueDisponible] = await Promise.all([jsonGet('/admin/api/prive/serveur/synology'), lectureHistorique]);
       if (!dialogue.isConnected || generation !== revision || !autorise()) return;
       // Reprise réussie depuis « Réessayer » : ce bouton disparaît, le focus passe à l'onglet actif (contrôle stable).
       const depuisErreur = document.activeElement?.closest?.('.synology-erreur') != null;
       donnees = reponse; lu = new Date();
-      series = historique.relever(donnees, lireNas(donnees), ['cpu', 'ram', 'reception', 'emission', 'temperature']);
+      series = historique.relever(donnees, lireNas(donnees), SERIES_ACTIVITE);
+      messageVide = historique.estDemo() || historiqueDisponible ? undefined : 'Historique indisponible';
       rendre();
       if (depuisErreur) onglets.noeud.querySelector('[aria-selected="true"]').focus();
       statut.textContent = annonce ? 'Informations actualisées.' : '';

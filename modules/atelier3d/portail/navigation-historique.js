@@ -1,10 +1,11 @@
-import { el, jsonGet } from '/app/socle.js';
+import { el, api, jsonGet } from '/app/socle.js';
 import { PLAGE_PAR_DEFAUT, rechercherHistorique, TAILLE_PAGE, titreImpression } from './historique.js';
 import { RACINE, IMPRESSIONS, ERREURS_HISTORIQUE } from './libelles-atelier.js';
 import { HEURE, horodatage, nombre, duree, miniatureImpression } from './cartes-suivi.js';
 
 export function creerNavigationHistorique({ sessionAtelier, autorise, titreHistorique, statutHistorique,
   liste, recherche, filtre, plage, lancerRecherche, effacerRecherche, filtres, zoneRecherche, precedent,
+  dateDebut, dateFin, plage7, plage30,
   suivant, relireHistorique, historique, titreFiche, etatFiche, contenuFiche, originaux, fermerFiche,
   dialogueFiche, preparerLancement }) {
   let suiteHistorique = false, criteresRecherche = null, resultatRecherche = null, requeteFiche;
@@ -46,9 +47,30 @@ export function creerNavigationHistorique({ sessionAtelier, autorise, titreHisto
       Number.isSafeInteger(fiche.code_erreur) && ligneFiche('Erreur Anycubic',
         String(fiche.code_erreur) + (fiche.code_erreur === 10107 ? ' · Problème de filament' : '')),
     ];
+    const note = el('select', { required: true, 'aria-label': 'Note sur 5' },
+      el('option', { value: '', texte: 'Choisir une note' }),
+      ...[1, 2, 3, 4, 5].map(valeur => el('option', { value: String(valeur), texte: valeur + ' sur 5' })));
+    note.value = Number.isInteger(fiche.note) && fiche.note >= 1 && fiche.note <= 5 ? String(fiche.note) : '';
+    const retourNote = el('p', { role: 'status' });
+    const enregistrerNote = el('button', { type: 'submit', texte: 'Enregistrer la note' });
+    const formulaireNote = el('form', { classe: 'atelier3d-actions atelier3d-note-historique' },
+      el('label', {}, 'Note personnelle', note), enregistrerNote, retourNote);
+    formulaireNote.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!/^[a-f0-9]{32}$/.test(reference) || !note.value || !autorise()) return;
+      enregistrerNote.disabled = true;
+      retourNote.textContent = 'Enregistrement de la note…';
+      const resultat = await api(RACINE + 'historique/note', {
+        method: 'POST', corps: { reference, note: Number(note.value) },
+      });
+      if (resultat.ok && dialogueFiche.open && autorise()) retourNote.textContent = 'Note enregistrée.';
+      else if (dialogueFiche.open) retourNote.textContent = 'La note n’a pas pu être enregistrée.';
+      enregistrerNote.disabled = false;
+    });
     contenuFiche.replaceChildren(...[
       fiche.apercu ? miniatureImpression(reference) : null,
       el('dl', {}, lignes),
+      formulaireNote,
       fiche.reimprimable === true && sessionAtelier.dernier?.commandes_actives === true
         ? el('div', { classe: 'atelier3d-actions' }, el('button', { type: 'button', texte: 'Préparer la réimpression',
           'aria-haspopup': 'dialog',
@@ -109,7 +131,7 @@ export function creerNavigationHistorique({ sessionAtelier, autorise, titreHisto
   }
 
   function afficherResultatsRecherche(page) {
-    const { impressions, limiteAtteinte } = resultatRecherche;
+    const { impressions, limiteAtteinte, couverturePartielle } = resultatRecherche;
     const pages = Math.ceil(impressions.length / TAILLE_PAGE);
     sessionAtelier.pageHistorique = Math.max(1, Math.min(page, pages));
     suiteHistorique = sessionAtelier.pageHistorique < pages;
@@ -117,8 +139,9 @@ export function creerNavigationHistorique({ sessionAtelier, autorise, titreHisto
     const message = nombreResultats
       ? nombreResultats + (nombreResultats === 1 ? ' résultat' : ' résultats') + ' · Page ' + sessionAtelier.pageHistorique + ' sur ' + pages + '.'
       : 'Aucune impression ne correspond aux filtres.';
-    statutHistorique.textContent = message + (limiteAtteinte
-      ? ' Recherche limitée aux ' + criteresRecherche.plage + ' dernières fiches.' : '');
+    statutHistorique.textContent = message + (couverturePartielle
+      ? ' Historique partiel. Des impressions plus anciennes peuvent manquer.' : limiteAtteinte
+        ? ' Recherche limitée aux ' + criteresRecherche.plage + ' dernières fiches.' : '');
     const debut = (sessionAtelier.pageHistorique - 1) * TAILLE_PAGE;
     afficherImpressions(impressions.slice(debut, debut + TAILLE_PAGE));
     pagination(false);
@@ -126,18 +149,34 @@ export function creerNavigationHistorique({ sessionAtelier, autorise, titreHisto
 
   function reinitialiserRecherche() {
     criteresRecherche = resultatRecherche = null;
-    recherche.value = filtre.value = '';
+    recherche.value = filtre.value = dateDebut.value = dateFin.value = '';
     plage.value = String(PLAGE_PAR_DEFAUT);
     effacerRecherche.hidden = true;
   }
 
-  filtres.addEventListener('submit', event => {
-    event.preventDefault();
+  function lancerFiltres() {
     if (lancerRecherche.getAttribute('aria-disabled') === 'true') return;
-    criteresRecherche = { texte: recherche.value.slice(0, 120), etat: filtre.value, plage: Number(plage.value) };
+    if (Boolean(dateDebut.value) !== Boolean(dateFin.value) || dateDebut.value > dateFin.value) {
+      statutHistorique.textContent = 'Saisissez une date de début et une date de fin dans le bon ordre.';
+      return;
+    }
+    criteresRecherche = { texte: recherche.value.slice(0, 120), etat: filtre.value, plage: Number(plage.value),
+      du: dateDebut.value, au: dateFin.value };
     effacerRecherche.hidden = false;
     void chargerHistorique(1);
-  });
+  }
+  filtres.addEventListener('submit', event => { event.preventDefault(); lancerFiltres(); });
+  function raccourciDates(jours) {
+    const fin = new Date(), debut = new Date(fin);
+    debut.setDate(fin.getDate() - jours + 1);
+    const format = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
+      String(date.getDate()).padStart(2, '0')].join('-');
+    dateDebut.value = format(debut);
+    dateFin.value = format(fin);
+    lancerFiltres();
+  }
+  plage7.addEventListener('click', () => raccourciDates(7));
+  plage30.addEventListener('click', () => raccourciDates(30));
   effacerRecherche.addEventListener('click', () => {
     reinitialiserRecherche();
     recherche.focus({ preventScroll: true });
@@ -165,8 +204,8 @@ export function creerNavigationHistorique({ sessionAtelier, autorise, titreHisto
     sessionAtelier.requeteHistorique = controle;
     liste.setAttribute('aria-busy', 'true');
     statutHistorique.textContent = criteres ? 'Recherche dans l’historique…' : 'Lecture de l’historique…';
-    const lirePage = numero => jsonGet(RACINE + 'historique?' + new URLSearchParams({ page: numero, imprimante }),
-      { signal: controle.signal });
+    const lirePage = numero => jsonGet(RACINE + 'historique?' + new URLSearchParams({ page: numero, imprimante,
+      ...(criteres?.du && { du: criteres.du, au: criteres.au }) }), { signal: controle.signal });
     try {
       const resultat = criteres ? await rechercherHistorique(criteres, lirePage, controle.signal) : await lirePage(page);
       if (controle.signal.aborted || !autorise() || sessionAtelier.dernier?.imprimante !== imprimante) return;

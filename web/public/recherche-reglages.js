@@ -31,7 +31,6 @@ const CHEMINS = [
   // Sécurité et données : rubriques de premier niveau depuis la refonte du 8/12/2026.
   [['Coffre et transfert'], 'coffre', null, 'export import sauvegarde phrase archive restaurer secrets'],
   [['Accès et échéances'], 'echeances', null, 'renouvellement certificat jeton domaine expire'],
-  [['AirVPN'], 'airvpn', null, 'vpn tunnel clé téléchargements'],
   [['Apps'], 'apps', null, 'applications placer retirer'],
   [['Conteneurs'], 'conteneurs', null, 'docker services'],
   [['Appareils et services'], 'appareils', null, 'apple tv freebox synology xbox playstation imprimante netgear accès'],
@@ -44,15 +43,45 @@ export const REGLAGES_RECHERCHABLES = CHEMINS.map(([chemin, section, sous, mots]
   cle: nettoyer(chemin.join(' ') + ' ' + mots),
 }));
 
+let reglagesModules = [];
+
+// Reçoit exclusivement les contributions projetées par le serveur pour les modules actifs de la session.
+export function definirContributionsReglages(contributions) {
+  reglagesModules = Array.isArray(contributions) ? contributions.filter((entree) =>
+    entree && Object.getPrototypeOf(entree) === Object.prototype
+    && Reflect.ownKeys(entree).every((cle) => typeof cle === 'string' && Object.hasOwn(Object.getOwnPropertyDescriptor(entree, cle) ?? {}, 'value'))
+    && /^[a-z][a-z0-9-]{0,39}$/.test(entree.module ?? '')
+    && /^[a-z][a-z0-9-]{0,39}$/.test(entree.id ?? '')
+    && typeof entree.titre === 'string' && entree.titre.trim().length <= 60
+    && Array.isArray(entree.motsCles) && entree.motsCles.length <= 12
+    && entree.motsCles.every((mot) => typeof mot === 'string' && mot.length <= 40)
+    && ['publique', 'privee'].includes(entree.portee)
+    && entree.entree === entree.module && (entree.cible === undefined || entree.cible === 'reglages')).map((entree) => ({
+      type: 'Réglage', id: 'module/' + entree.module + '/' + entree.id, label: entree.titre,
+      chemin: [entree.titre], section: entree.entree, sous: null, module: entree.module, cible: entree.cible,
+      cle: nettoyer(entree.titre + ' ' + entree.motsCles.join(' ')), portee: entree.portee,
+    })) : [];
+}
+
+export function cibleReglage(entree) {
+  if (!entree || entree.type !== 'Réglage') return null;
+  if (entree.module && entree.cible === 'reglages') return { type: 'reglages', section: entree.section, sous: entree.sous ?? null };
+  if (entree.module) return { type: 'app', id: entree.module };
+  return { type: 'reglages', section: entree.section, sous: entree.sous ?? null };
+}
+
 // Entrées dont tous les mots de la requête figurent dans le chemin ou les mots-clés ; le titre exact passe en premier.
 // L’entrée « Freebox › Réseau » exige la session privée ET l’app Freebox : sinon elle fermerait la recherche sans rien ouvrir.
-// AirVPN, de même, exige la session privée et son module actif (sinon sa page serait vide).
+// Les pages de réglages des apps sont ajoutées depuis les contributions des modules actifs.
 export function reglagesCorrespondants(requete, { session = false, privees = true } = {}) {
   if (!session) return [];
   const mots = nettoyer(requete).split(/\s+/).filter(Boolean);
   if (!mots.length) return [];
   const cle = nettoyer(requete);
   const rang = (r) => { const t = nettoyer(r.label); return t === cle ? 0 : t.startsWith(cle) ? 1 : r.chemin.length; };
-  const offerte = (r) => !['reseau', 'airvpn'].includes(r.section) || (privees && moduleDisponible(r.section === 'reseau' ? 'freebox' : 'airvpn'));
-  return REGLAGES_RECHERCHABLES.filter((r) => offerte(r) && mots.every((mot) => r.cle.includes(mot))).sort((a, b) => rang(a) - rang(b));
+  const offerte = (r) => r.module !== undefined || r.section !== 'reseau'
+    || (privees && moduleDisponible('freebox'));
+  return [...REGLAGES_RECHERCHABLES, ...reglagesModules].filter((r) => offerte(r)
+    && (r.module === undefined || r.portee !== 'privee' || privees)
+    && mots.every((mot) => r.cle.includes(mot))).sort((a, b) => rang(a) - rang(b));
 }

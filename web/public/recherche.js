@@ -1,9 +1,10 @@
+import { actionsModule } from './extensions-modules.js';
 import { raccourciRecherche } from './navigation-clavier.js';
 import { appsNativesVisibles, iconeSysteme, noterOuvertureApp } from './affichage.js';
 import { el, lienSur, svg } from './dom.js';
 import { appsVisibles, cleRecherche, suggestions } from './bibliotheque.js';
 import { imageIconeApp } from './icones-apps.js';
-import { reglagesCorrespondants } from './recherche-reglages.js';
+import { cibleReglage, reglagesCorrespondants } from './recherche-reglages.js';
 
 const APERCU_APPS = 3, APERCU_SITES = 3, APERCU_DESTINATIONS = 2, APERCU_REGLAGES = 3;
 const ordre = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
@@ -147,7 +148,7 @@ export function installerRecherche({ lire, autorisee }) {
     instance.addEventListener('close', () => { clearTimeout(minuterieContenus); annulerContenus?.(); if (dialogue === instance) fermer(); });
     instance.addEventListener('keydown', (e) => {
       // Un champ de recherche natif peut consommer Échap pour effacer le texte.
-      if (e.key !== 'Escape' || e.isComposing) return;
+      if (e.key !== 'Escape' || e.isComposing || e.target.closest('dialog') !== instance) return;
       e.preventDefault();
       fermer();
     });
@@ -170,7 +171,12 @@ export function installerRecherche({ lire, autorisee }) {
       if (disposition.reglages?.recherche?.recentes) memoriser(champ.value, session && privees);
       fermer();
       if (autorisee.type === 'Service') { lire().ouvrirService?.(autorisee.id, document.getElementById('ouvrir-recherche')); return; }
-      if (autorisee.type === 'Réglage') { lire().ouvrirReglages?.(autorisee.section, autorisee.sous); return; }
+      if (autorisee.type === 'Réglage') {
+        const cible = cibleReglage(autorisee);
+        if (cible?.type === 'app') window.dispatchEvent(new CustomEvent('ouvrir-app-systeme', { detail: { id: cible.id } }));
+        else if (cible) lire().ouvrirReglages?.(cible.section, cible.sous);
+        return;
+      }
       if (autorisee.lien) {
         if (autorisee.app) noterOuvertureApp(autorisee.app);
         window.open(autorisee.lien, '_blank', 'noopener,noreferrer');
@@ -220,13 +226,15 @@ export function installerRecherche({ lire, autorisee }) {
     const rendre = ({ conserverDefilement = false } = {}) => {
       const precedent = actif;
       const defilement = zone.scrollTop;
-      const { disposition, session, privees } = lire();
+      const { disposition, session, privees, contenusPrives } = lire();
       const options = { session, privees };
       const saisie = champ.value.trim();
       const { meilleurs, apps, sites, destinations, reglages, suggestions } = sectionsRecherche(disposition, saisie, options);
       const recentes = !saisie && disposition.reglages?.recherche?.recentes ? lireRecentes(session && privees) : [];
-      statut.textContent = saisie && !meilleurs.length && !articles.length ? 'Aucun résultat.' : '';
+      const commande = saisie && contenusPrives ? actionsModule('recherche', () => ({ saisie }), saisie) : null;
+      statut.textContent = saisie && !meilleurs.length && !articles.length && (!commande || commande.hidden) ? 'Aucun résultat.' : '';
       const contenus = [
+        commande,
         bloc('Meilleur résultat', meilleurs, { tuiles: true }),
         bloc('Suggestions', saisie ? [...suggestions, ...(tout ? destinations : destinations.slice(0, APERCU_DESTINATIONS))]
           : suggestionsRecherche(disposition, options)),

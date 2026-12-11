@@ -24,5 +24,8 @@
   ],
   "permissions": ["reseau-local", "coffre"],
   "cles": ["FREEBOX_URL"],
+  "notifications": [
+    { "type": "freebox", "libelle": "Freebox", "destination": "freebox", "detail": null }
+  ],
   "routes": ["/admin/api/prive/freebox/interface", "/admin/api/prive/freebox/switch", "/admin/api/prive/freebox/wifi"]
 }

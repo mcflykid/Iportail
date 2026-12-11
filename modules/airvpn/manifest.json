@@ -1,6 +1,7 @@
 {
   "id": "airvpn",
   "contrat": 1,
+  "interface": {},
   "nom": "AirVPN",
   "portee": "privee",
   "sessionReelle": true,
@@ -11,7 +12,12 @@
   "donnees": ["Adresse publique du tunnel", "Sessions actives et expiration de l’abonnement"],
   "emplacementDonnees": "Gluetun, AirVPN et coffre chiffré Iportail",
   "accesReseau": ["API de contrôle Gluetun sur le réseau local", "API officielle AirVPN en HTTPS"],
-  "permissions": ["internet", "reseau-local", "coffre", "environnement"],
+  "permissions": ["internet", "reseau-local", "coffre"],
   "cles": ["GLUETUN_URL", "GLUETUN_API_KEY"],
+  "ressources": ["airvpn-logo.png"],
+  "cacheInterface": "no-store",
+  "reglages": [
+    { "id": "compte", "titre": "AirVPN", "motsCles": ["vpn", "tunnel", "clé", "téléchargements"], "portee": "privee", "entree": "airvpn", "cible": "reglages" }
+  ],
   "routes": ["/admin/api/prive/airvpn/"]
 }

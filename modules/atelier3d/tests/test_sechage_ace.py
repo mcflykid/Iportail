@@ -56,7 +56,7 @@ class SechageAce(unittest.IsolatedAsyncioTestCase):
         with (patch("suivi_lancements.lire_stockage", new_callable=AsyncMock, return_value={"code": 1, "data": [CIBLE]}),
               patch("suivi_lancements.lire_details", details),
               patch("suivi_pilotage.transmettre_sechage", new_callable=AsyncMock, return_value="incertaine") as envoyer):
-            fiche = await suivi.preparer_reglage_ace("secher")
+            fiche = await suivi.preparer_reglage_ace("secher", imprimante=suivi.selection)
             ordre = {"action": "secher", "imprimante": suivi.selection, "preuve": fiche["preuve"],
                      "expireA": round(time.time() * 1000) + 59_000}
             suivi.client.revision = 1
@@ -88,7 +88,7 @@ class SechageAce(unittest.IsolatedAsyncioTestCase):
         with (patch("suivi_lancements.lire_stockage", new_callable=AsyncMock, return_value={"code": 1, "data": [CIBLE]}),
               patch("suivi_lancements.lire_details", details),
               patch("suivi_pilotage.transmettre_sechage", new_callable=AsyncMock) as envoyer):
-            fiche = await suivi.preparer_reglage_ace("secher")
+            fiche = await suivi.preparer_reglage_ace("secher", imprimante=suivi.selection)
             ordre = {"action": "secher", "imprimante": suivi.selection, "preuve": fiche["preuve"],
                      "expireA": round(time.time() * 1000) + 59_000}
             details.side_effect = cloud_en_retard

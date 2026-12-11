@@ -1,3 +1,31 @@
+/* Actualités, lecteur : article précédent et suivant. */
+.actualites-fenetre .actualites-verre .actualites-voisin { min-width: 44px; font-size: 1.35em; line-height: 1; }
+.actualites-fenetre .actualites-verre .actualites-voisin:disabled { opacity: .35; }
+
+/* Actualités, barre de lecture : sur une seule ligne ; en étroit les noms restent lus, seuls les signes se voient. */
+.actualites-fenetre .actualites-navigation[hidden] { display: none; }
+.actualites-fenetre .actualites-signe { display: none; }
+@container actualites (max-width: 760px) {
+  .actualites-fenetre .actualites-verre { flex-wrap: nowrap; gap: 4px; max-inline-size: 100%; }
+  .actualites-fenetre .actualites-verre :is(button, a) { min-width: 44px; padding-inline: .5em; }
+  .actualites-fenetre .actualites-signe { display: inline; font-size: 1.25em; }
+  .actualites-fenetre .actualites-texte { position: absolute; overflow: hidden; clip-path: inset(50%); inline-size: 1px; block-size: 1px; white-space: nowrap; }
+}
+
+/* Actualités : feuille d’action de confirmation, en bas de l’écran. */
+.actualites-feuille {
+  position: fixed; inset: auto 0 max(12px, env(safe-area-inset-bottom)); box-sizing: border-box; width: min(390px, calc(100% - 24px));
+  margin: 0 auto; padding: 10px; border: 1px solid var(--actu-bord); border-radius: var(--rayon-feuille); text-align: center;
+  color: var(--actu-texte); background: var(--commande-verre); backdrop-filter: var(--verre-commande);
+}
+.actualites-feuille[open] { display: grid; gap: 6px; }
+.actualites-feuille::backdrop { background: var(--voile); }
+.actualites-feuille h2 { margin: 6px 8px; color: var(--actu-discret); font-size: .85rem; font-weight: 600; }
+.actualites-fenetre .actualites-feuille button { min-height: 50px; border: 0; border-radius: var(--rayon-pilule); color: var(--actu-accent); background: var(--actu-volet); font-weight: 600; }
+
+/* Actualités : le titre à la une se lit en entier dans les cas courants. */
+.actualites-fenetre .actualites-une strong { -webkit-line-clamp: 6; }
+
 /* Actualités : fenêtre de l’app et widget d’aperçu : la feuille de l’app, chargée avec elle, jamais dans style.css (fiche 889).
    Valeurs propres à l’identité d’Actualités : jetons --actualites-* de web/public/jetons.css. */
 .actu-onglets { display: flex; gap: 4px; }
@@ -51,7 +79,12 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: var(--actualites
 .actualites-fenetre :is(button, a, input, select):focus-visible {
   outline: 2px solid var(--actu-accent); outline-offset: 2px;
 }
-.actualites-corps { display: grid; grid-template-columns: clamp(210px, 21cqi, 270px) minmax(0, 1fr); min-height: 0; }
+.actualites-corps {
+  display: grid; grid-template: 'rubriques contenu' minmax(0, 1fr) 'rubriques actions' auto / clamp(210px, 21cqi, 270px) minmax(0, 1fr);
+  min-height: 0;
+}
+.actualites-filtres { grid-area: rubriques; }
+.actualites-contenu { grid-area: contenu; }
 .actualites-filtres, .actualites-contenu { overflow: auto; overscroll-behavior: contain; min-height: 0; }
 .actualites-fenetre .actualites-navigation { display: none; color: var(--actu-accent); }
 .actualites-filtres { padding: 20px 14px 36px; border-inline-end: 1px solid var(--actu-bord); background: var(--actu-volet); }
@@ -131,6 +164,7 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: var(--actualites
 .actualites-grille .actualites-article:hover { background: var(--actu-selection); }
 .actualites-ligne { position: relative; }
 .actualites-ligne > .actualites-article { touch-action: pan-y; touch-action: pan-y pinch-zoom; }
+.actualites-article[data-appui-selection] { -webkit-touch-callout: none; }
 .actualites-ligne .actualites-panneau-ligne {
   position: absolute;
   inset-inline-end: .4rem;
@@ -237,17 +271,19 @@ body:is(.transparence-reduite, .contraste) .actualites-verre { background: var(-
 .actualites-ordre { display: flex; gap: 4px; margin: 0 10px 4px auto; }
 @container actualites (max-width: 760px) {
   .actualites-fenetre .actualites-navigation { display: inline-flex; align-items: center; }
-  .actualites-corps { grid-template-columns: minmax(0, 1fr); }
+  .actualites-corps { grid-template: 'contenu' minmax(0, 1fr) 'actions' auto / minmax(0, 1fr); }
   .actualites-corps:not([data-navigation="true"]) .actualites-filtres,
-  .actualites-corps[data-navigation="true"] .actualites-contenu { display: none; }
-  .actualites-filtres { border: 0; }
+  .actualites-corps[data-navigation="true"] :is(.actualites-contenu, .actualites-selection-pied),
+  .actualites-entete[data-navigation="true"] .actualites-selection-mode { display: none; }
+  .actualites-filtres { grid-area: contenu; border: 0; }
 }
 @media (orientation: portrait) {
   .actualites-fenetre .actualites-navigation { display: inline-flex; align-items: center; }
-  .actualites-corps { grid-template-columns: minmax(0, 1fr); }
+  .actualites-corps { grid-template: 'contenu' minmax(0, 1fr) 'actions' auto / minmax(0, 1fr); }
   .actualites-corps:not([data-navigation="true"]) .actualites-filtres,
-  .actualites-corps[data-navigation="true"] .actualites-contenu { display: none; }
-  .actualites-filtres { border: 0; }
+  .actualites-corps[data-navigation="true"] :is(.actualites-contenu, .actualites-selection-pied),
+  .actualites-entete[data-navigation="true"] .actualites-selection-mode { display: none; }
+  .actualites-filtres { grid-area: contenu; border: 0; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .actualites-verre { background: var(--actu-fond); backdrop-filter: none; }
@@ -345,3 +381,33 @@ body:is(.transparence-reduite, .contraste) .actualites-verre { background: var(-
   color: var(--actu-accent); background: transparent; backdrop-filter: none;
 }
 .actualites-grille-liste .actualites-panneau-ligne:not([hidden]) { inset-block-start: calc(50% + 14px + .35rem); inset-inline-end: .7em; }
+
+html body .barre-app button.actualites-selection-mode { inline-size: auto; padding-inline: .5em; font-size: .88em; }
+html body .barre-app .actualites-selection-mode[hidden] { display: none; }
+.actualites-selection-ligne {
+  display: grid; position: relative; grid-template-columns: auto minmax(0, 1fr); gap: .4em; cursor: pointer;
+  min-block-size: var(--cible-tactile, var(--cible));
+}
+.actualites-selection-ligne input { inset-block-start: 50%; inset-inline-start: .8em; }
+.actualites-selection-ligne:has(input:disabled) { cursor: default; }
+.actualites-selection-coche {
+  display: grid; place-items: center; align-self: center; box-sizing: border-box;
+  inline-size: 1.4em; block-size: 1.4em; margin-inline: .4em;
+  border: 2px solid currentColor; border-radius: 50%; color: var(--actu-accent);
+}
+.actualites-selection-coche::after {
+  content: ''; inline-size: .66em; block-size: .36em; border: solid currentColor; border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg); visibility: hidden;
+}
+.actualites-selection-ligne input:checked + .actualites-selection-coche::after { visibility: visible; }
+.actualites-selection-ligne input:focus-visible + .actualites-selection-coche { outline: 2px solid currentColor; outline-offset: 3px; }
+.actualites-selection-ligne input:disabled + .actualites-selection-coche { color: var(--actu-discret); opacity: .48; }
+.actualites-grille .actualites-selection-ligne input:checked ~ .actualites-article { background: var(--actu-selection); }
+.actualites-grille.actualites-grille-liste .actualites-selection-ligne .actualites-article { padding-inline-end: .7em; }
+.actualites-selection-pied {
+  grid-area: actions; margin: 0; padding: 8px clamp(16px, 4cqi, 72px) max(8px, env(safe-area-inset-bottom));
+  background: var(--actu-fond); border-block-start: 1px solid var(--actu-bord);
+}
+.actualites-selection-pied p { margin: 0; }
+.actualites-selection-pied p[role="status"] { margin-inline-end: auto; font-variant-numeric: tabular-nums; }
+.actualites-selection-pied p[role="alert"] { flex-basis: 100%; }

@@ -41,10 +41,14 @@ const SERVICES = {
 export const CATEGORIES = ['Appareils', 'Information', 'Jeux et médias', 'Maison', 'Utilitaires', 'Automatisation', 'Serveur']
   .map((nom) => [nom, [...(SERVICES[nom] ?? []), ...(CATEGORIES_NATIVES[nom] ?? []).map((id) => 'systeme:' + id)]]);
 export function categoriser(liste) {   // liste : [[id, app]] → [{ nom, apps }]
-  const connues = new Set(CATEGORIES.flatMap(([, ids]) => ids));
-  const groupes = CATEGORIES.map(([nom, ids]) => ({ nom, apps: liste.filter(([id]) => ids.includes(id)) }));
-  groupes.push({ nom: 'Autres', apps: liste.filter(([id]) => !connues.has(id)) });
-  return groupes.filter((g) => g.apps.length);
+  const groupes = new Map([...CATEGORIES.map(([nom]) => [nom, []]), ['Autres', []]]);
+  for (const entree of liste) {
+    const [id, app] = entree;
+    const categorie = id.startsWith('systeme:') && groupes.has(app.categorie) ? app.categorie
+      : CATEGORIES.find(([, ids]) => ids.includes(id))?.[0] ?? 'Autres';
+    groupes.get(categorie).push(entree);
+  }
+  return [...groupes].filter(([, apps]) => apps.length).map(([nom, apps]) => ({ nom, apps }));
 }
 
 // « Suggestions » : les apps ouvertes le plus souvent sur cet appareil (compteur local, rien n'est envoyé au serveur).

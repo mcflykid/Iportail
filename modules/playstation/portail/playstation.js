@@ -54,8 +54,7 @@ function lire(donnees) {
     avecFaits: m.vues.includes('trophees'),
     resume: () => resume(m),
     collection: () => collection(m),
-    // Présence inconnue : le plus souvent un accès à renouveler (#843).
-    renouveler: m.compte.etat === 'inconnu',
+    renouveler: m.renouveler,
     // Compte et console restent deux états distincts (#35) : l’un ne remplace jamais l’autre.
     avance: [['Compte', m.compte.libelle], ['Console', m.console.libelle], ['Plateforme', m.console.plateforme],
       ['Progression du niveau', m.progression === null ? null : m.progression + ' %'], ['Dernière connexion', quand(m.derniereConnexion, date)],

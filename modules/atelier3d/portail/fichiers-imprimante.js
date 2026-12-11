@@ -1,16 +1,24 @@
-import { el, jsonGet } from '/app/socle.js';
+import { el, api } from '/app/socle.js';
 
-const ROUTE = '/admin/api/prive/atelier3d/fichiers-imprimante';
 const LIBELLES = { interne: 'Stockage interne', usb: 'Clé USB' };
 
-export function creerFichiersImprimante(autorise, apercu, gestion, tailleFichier, preparerLancement) {
+export function creerFichiersImprimante(autorise, apercu, gestion, tailleFichier, duree, preparerLancement,
+  commandesActives = () => true) {
   const etat = el('p', { role: 'status', tabindex: '-1' });
   const retour = el('p', { role: 'status' });
   const chemin = el('ol', { classe: 'atelier3d-actions atelier3d-fil-dossiers' });
   const navigation = el('nav', { 'aria-label': 'Dossiers de l’imprimante', hidden: true }, chemin);
+  const recherche = el('input', { id: 'atelier3d-recherche-stockage', type: 'search', maxlength: 100,
+    placeholder: 'Rechercher dans ce dossier' });
+  const tri = el('select', { id: 'atelier3d-tri-stockage' },
+    el('option', { value: 'nom', texte: 'Nom' }), el('option', { value: 'taille', texte: 'Taille' }),
+    el('option', { value: 'date', texte: 'Date' }), el('option', { value: 'duree', texte: 'Durée estimée' }));
+  const filtres = el('form', { classe: 'atelier3d-filtres atelier3d-actions', 'aria-label': 'Recherche dans le stockage' },
+    el('label', {}, 'Rechercher', recherche), el('label', {}, 'Trier', tri),
+    el('button', { type: 'submit', texte: 'Rechercher' }));
   const relire = el('button', { type: 'button', texte: 'Actualiser' });
   const liste = el('ul', { classe: 'atelier3d-impressions' });
-  const element = el('div', { hidden: true }, navigation, etat, retour,
+  const element = el('div', { hidden: true }, navigation, filtres, etat, retour,
     el('div', { classe: 'atelier3d-actions atelier3d-pagination' }, relire), liste);
   let requete, sourceActive, dossierActif = 'racine';
   let actionsMachine = [];
@@ -34,6 +42,8 @@ export function creerFichiersImprimante(autorise, apercu, gestion, tailleFichier
     gestion.fermer();
     const controle = new AbortController();
     requete = controle;
+    const actualiserMateriel = commandesActives();
+    relire.textContent = actualiserMateriel ? 'Actualiser' : 'Lire le cache';
     navigation.hidden = true;
     relire.setAttribute('aria-disabled', 'true');
     liste.setAttribute('aria-busy', 'true');
@@ -42,10 +52,15 @@ export function creerFichiersImprimante(autorise, apercu, gestion, tailleFichier
     etat.textContent = 'Lecture du stockage…';
     if (replacerFocus) etat.focus({ preventScroll: true });
     try {
-      const r = await jsonGet(ROUTE + '?' + new URLSearchParams({ source, dossier }), { signal: controle.signal });
+      const adresse = 'prive/atelier3d/fichiers-imprimante?' + new URLSearchParams({ source, dossier,
+        q: recherche.value.slice(0, 100), tri: tri.value });
+      const signal = controle.signal;
+      const resultat = await (actualiserMateriel ? api(adresse, { method: 'POST', corps: {}, signal }) : api(adresse, { signal }));
       if (controle.signal.aborted || element.hidden) return;
-      if (r.etat !== 'disponible') {
-        etat.textContent = r.etat === 'imprimante_indisponible' ? 'L’imprimante doit être connectée pour afficher ses fichiers.'
+      const r = resultat.donnees;
+      if (!resultat.ok || r?.etat !== 'disponible') {
+        etat.textContent = r?.etat === 'imprimante_indisponible' ? 'L’imprimante doit être connectée pour afficher ses fichiers.'
+          : r?.etat === 'cache_indisponible' ? 'Aucun relevé récent en cache. Activez les commandes pour actualiser le stockage.'
           : source === 'usb' ? 'Clé USB ou dossier indisponible.' : 'Dossier indisponible.';
         if (dossier !== 'racine') afficherChemin(source, []);
         return;
@@ -67,10 +82,11 @@ export function creerFichiersImprimante(autorise, apercu, gestion, tailleFichier
         if (lancer) actionsMachine.push(lancer);
         return el('li', {},
           el('strong', { texte: fichier.nom }),
-          el('span', { texte: tailleFichier(fichier.octets) }),
+          el('span', { texte: [tailleFichier(fichier.octets), Number.isFinite(fichier.duree_estimee) &&
+            'Environ ' + duree(fichier.duree_estimee)].filter(Boolean).join(' · ') }),
           el('div', { classe: 'atelier3d-actions' },
             el('button', { type: 'button', texte: 'Afficher l’aperçu', 'aria-label': 'Aperçu de ' + fichier.nom,
-              'aria-haspopup': 'dialog', onclick: event => apercu.ouvrir(fichier, event.currentTarget, source) }),
+              'aria-haspopup': 'dialog', onclick: event => apercu.ouvrir(fichier, event.currentTarget, source, commandesActives()) }),
             lancer, fichier.octets !== null ? supprimer : null));
       }));
       actualiserCommandes();
@@ -98,6 +114,10 @@ export function creerFichiersImprimante(autorise, apercu, gestion, tailleFichier
   }
 
   relire.addEventListener('click', actualiser);
+  filtres.addEventListener('submit', event => {
+    event.preventDefault();
+    void charger(sourceActive, dossierActif, true);
+  });
   return { element, fermer, charger, actualiser, actualiserCommandes,
     afficherResultat(message) { retour.textContent = message; actualiser(); } };
 }

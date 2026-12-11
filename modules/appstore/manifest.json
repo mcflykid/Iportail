@@ -1,6 +1,7 @@
 {
   "id": "appstore",
   "contrat": 1,
+  "interface": {},
   "nom": "App Store",
   "portee": "privee",
   "sessionReelle": true,

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Duplex } from 'node:stream';
 import { creerApplication } from './serveur-fixture.mjs';
+import { cheminsDonnees } from '../server/chemins-donnees.js';
 
 const ETAT = '/admin/api/etat';
 const VERROU = '/admin/api/prive/securite/verrouiller';
@@ -216,15 +217,26 @@ test('le verrou survit au redémarrage sans renouveler la session et expire à l
 test('une écriture de verrou impossible est signalée et laisse l’état précédent cohérent', async t => {
   const { dossier, origine, envoyer, session } = await montage(t);
   const admin = session();
-  const blocage = join(dossier, 'sessions.json.tmp');
-  await mkdir(blocage);
+  // Le temporaire porte un suffixe aléatoire : bloquer la destination force rename à échouer.
+  const destination = cheminsDonnees(dossier).sessions;
+  const sauvegarde = destination + '.sauvegarde';
+  const bloquerDestination = async () => {
+    await rename(destination, sauvegarde);
+    await mkdir(destination);
+  };
+  const restaurerDestination = async () => {
+    await rmdir(destination);
+    await rename(sauvegarde, destination);
+  };
+  await bloquerDestination();
   assert.equal((await envoyer(VERROU, { ...admin, method: 'POST', origin: origine })).status, 503);
   assert.equal((await (await envoyer(ETAT, admin)).json()).verrouillee, false);
-  await rmdir(blocage);
+  await restaurerDestination();
   assert.equal((await envoyer(VERROU, { ...admin, method: 'POST', origin: origine })).status, 200);
-  await mkdir(blocage);
+  await bloquerDestination();
   assert.equal((await envoyer(OUVRIR, { ...admin, method: 'POST', origin: origine })).status, 503);
   assert.equal((await (await envoyer(ETAT, admin)).json()).verrouillee, true);
+  await restaurerDestination();
 });
 
 test('le verrou ferme un flux privé ouvert sans attendre de nouveaux octets', { timeout: 5000 }, async t => {

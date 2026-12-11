@@ -1,4 +1,5 @@
 import { el, api, lireCsrf, ouvrirLecteurCamera } from '/app/socle.js';
+import { capturerImage, reglerZoom } from './image-camera.js';
 import { expliquerEtapes } from './etapes-camera.js';
 
 const SOURCE = '/admin/api/prive/atelier3d/camera/visionneuse';
@@ -63,14 +64,40 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
   const statut = el('p', { role: 'status' });
   const diagnostic = el('ul', { classe: 'atelier3d-camera-diagnostic', 'aria-label': 'Étapes de démarrage de la caméra', hidden: true });
   const ecran = el('div', { classe: 'atelier3d-camera-ecran' });
+  const moins = el('button', { type: 'button', texte: '−', 'aria-label': 'Réduire le zoom' });
+  const zoom = el('button', { type: 'button', texte: '100 %', title: 'Rétablir le zoom à 100 %' });
+  const plus = el('button', { type: 'button', texte: '+', 'aria-label': 'Agrandir le zoom' });
+  const capture = el('button', { type: 'button', texte: 'Capturer en PNG' });
+  const outils = el('div', { classe: 'atelier3d-camera-outils atelier3d-actions', hidden: true }, moins, zoom, plus, capture);
+  let niveau = 100;
+  const video = () => courante?.cadre.contentDocument?.querySelector('video');
+  for (const [b, sens] of [[moins, -1], [zoom, 0], [plus, 1]]) b.addEventListener('click', () => {
+    const image = video();
+    if (!image || outils.hidden) return;
+    niveau = reglerZoom(niveau, sens);
+    image.dataset.zoom = String(niveau);
+    zoom.textContent = niveau + ' %';
+    moins.disabled = niveau <= 100; plus.disabled = niveau >= 200;
+  });
+  capture.addEventListener('click', async () => {
+    const lecture = courante;
+    if (!lecture || outils.hidden || !autorise(lecture.imprimante)) return;
+    const blob = await capturerImage(video());
+    if (lecture !== courante || outils.hidden || !autorise(lecture.imprimante)) return;
+    if (!blob) { statut.textContent = 'Aucune image disponible pour la capture.'; return; }
+    const url = URL.createObjectURL(blob);
+    const lien = el('a', { href: url, download: 'capture-atelier.png' });
+    lien.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
   const dialogue = integree ? el('dialog', { classe: 'atelier3d-camera', 'aria-label': titre })
     : el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-camera',
-      'aria-label': titre }, el('h1', { texte: titre }), statut, ecran, diagnostic,
+      'aria-label': titre }, el('h1', { texte: titre }), statut, ecran, outils, diagnostic,
     actions);
   const zone = el('div', { classe: 'atelier3d-camera-integree', role: 'group', 'aria-label': titre, hidden: true },
-    integree ? [el('div', { classe: 'atelier3d-camera-barre' }, statut, actions), ecran, diagnostic] : []);
+    integree ? [el('div', { classe: 'atelier3d-camera-barre' }, statut, actions), ecran, outils, diagnostic] : []);
   // En fenêtre commune, l’état et la reprise flottent sur la scène noire ; Fermer et Plein écran sont ceux du lecteur.
-  const panneau = fenetre ? el('div', { classe: 'atelier3d-camera-panneau' }, statut, diagnostic, reessayer) : null;
+  const panneau = fenetre ? el('div', { classe: 'atelier3d-camera-panneau' }, statut, diagnostic, reessayer, outils) : null;
   let lecteurCommun = null;
   const ouverte = () => integree ? !zone.hidden : fenetre ? Boolean(lecteurCommun?.dialogue.open) : dialogue.open;
   let origineFocus = null;
@@ -128,6 +155,7 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
   }
 
   function couper(lecture) {
+    outils.hidden = true;
     clearTimeout(lecture.attente);
     clearInterval(lecture.presence);
     // Le document de même origine doit détacher la vidéo avant le retrait de l’iframe.
@@ -229,6 +257,9 @@ export function creerVisionneuseCamera({ autorise, surCommande = () => {}, integ
     const etat = evenement.data?.etat;
     if (evenement.data?.type === 'atelier3d-camera-etat' && Object.hasOwn(TEXTES, etat)) {
       if (etat === 'direct') {
+        outils.hidden = false;
+        niveau = 100;
+        zoom.textContent = '100 %'; moins.disabled = true; plus.disabled = false;
         statut.textContent = TEXTES.direct;
         clearTimeout(lecture.attente);
       } else signalerEchec(lecture, etat);

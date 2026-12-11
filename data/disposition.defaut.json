@@ -3,6 +3,7 @@
   "rev": 0,
   "reglages": {
     "grilleMoyenne": true,
+    "grilleAccueil": "14x7",
     "langue": "fr",
     "region": { "fuseau": "auto", "locale": "auto" },
     "fond": "/assets/fond/ardoise.webp",

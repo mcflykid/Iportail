@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { creerApplication } from './serveur-fixture.mjs';
-import { creerMoteur } from '../modules/actualites/serveur/index.js';
+import { creerMoteur } from '../outils/actualites-volume.mjs';
 import { ouvrirChromium } from '../outils/banc/chromium.mjs';
 import { chromiumPourTests } from '../outils/navigateur.mjs';
 

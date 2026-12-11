@@ -22,6 +22,6 @@
   "accesReseau": [
     "Interface DSM sur le réseau configuré"
   ],
-  "permissions": ["reseau-local", "environnement"],
+  "permissions": ["reseau-local"],
   "routes": ["/admin/api/prive/synology/dsm"]
 }

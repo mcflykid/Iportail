@@ -1,11 +1,12 @@
+import { interfaceModule as extensionPrivee, interfacesModules } from './extensions-modules.js';
 import { surveillerSource } from './rafraichissement.js';
 import { APPS_SOURCES } from './apps-sources-modele.js';
-import { SANS_ICONE, moduleDisponible, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
+import { SANS_ICONE, moduleDisponible, interfaceModule, idsInterfacesModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
 import { appliquerAccessibilite, definirEchellePortrait, lireEchellePortrait, PLANCHER_PORTRAIT } from './accessibilite.js';
 import { actualiserFenetresReduites } from './fenetres.js';
 import { ouvrirDialogueDossier } from './dossiers.js';
 // Affichage du portail, partagé par la page publique et l'éditeur d'administration.
-import { calculerGrille, facteurContenuWidget, lignesEmpilees, plafonnerCelluleDebout, projeterPage } from './grille-accueil.js';
+import { calculerGrille, facteurContenuWidget, mesuresPistes, placementAffiche } from './grille-accueil.js';
 import { dockFixe, iconesDock, pagesSelonProfil } from './accueil-modele.js';
 import { el, svg, lienSur, arreterMinuteurs, tenirSurUneLigne } from './dom.js';
 import { lireCsrf } from './connexion.js';
@@ -17,30 +18,22 @@ import { fabriquerWidget, fabriquerPile, definirApps } from './widgets.js';
 import { fuseauReglages, localeReglages } from './region.js';
 
 export const $ = (id) => document.getElementById(id);
-let grille = { placee: false, portrait: false, cols: 10, lignes: 6 };
-export const lignesGrille = () => grille.lignes;
-export const grillePleine = () => grille.placee;
-export const colonnesAffichees = () => grille.cols;
-export function dimensionsGrille() {
-  return calculerGrille($('ecran').clientWidth || innerWidth, $('ecran').clientHeight || innerHeight, $('pages').clientHeight || innerHeight, 0, lireEchellePortrait());
-}
-function ajusterGrille(dimensions, maximum, edition) {
+function ajusterGrille(edition) {
   const ecran = $('ecran');
-  grille = dimensions.portrait
-    ? calculerGrille(ecran.clientWidth || innerWidth, ecran.clientHeight || innerHeight, $('pages').clientHeight || innerHeight, maximum, lireEchellePortrait())
-    : edition ? { ...dimensions, placee: true,
-      lignes: Math.min(16, Math.max(dimensions.placee ? dimensions.lignes : 16, maximum)) } : dimensions;
-  const { cell, cols, placee, gap = 12 } = grille;
-  ecran.style.setProperty('--zoom-dock', String(cols === 12 ? Math.min(1.8, Math.max(1, Math.round(cell / 96 * 100) / 100)) : 1));
-  ecran.dataset.cols = String(cols);
-  ecran.classList.toggle('grille-portrait', grille.portrait);
-  if (grille.portrait) ecran.style.setProperty('--lignes-portrait', String(grille.lignes));
-  ecran.style.setProperty('--gap', gap + 'px');
-  ecran.style.setProperty('--cell', cell + 'px');
-  ecran.style.setProperty('--cell-h', cell + 'px');
-  // Contenu des widgets : il est dessiné pour un widget de 2 × 2 cases de 140 px (petit) ; le facteur le fait remplir toute la place d'un widget
-  // de la grille moyenne 12 × 6 (2 cases + 1 espacement = 172 px en 1280 × 800, soit 1,23). Les autres grilles gardent l'ancienne règle.
-  ecran.style.setProperty('--zoom-el', String(facteurContenuWidget({ cell, cols, placee, gap })));
+  const grille = calculerGrille(innerWidth, innerHeight, { edition, largeur: ecran.clientWidth || innerWidth });
+  const { cell, cols, lignes, placee, compacte, gap } = grille;
+  ecran.classList.toggle('grille-placee', placee);
+  ecran.classList.toggle('grille-compacte', compacte);
+  ecran.style.setProperty('--cols', String(cols));
+  ecran.style.setProperty('--lignes', String(lignes ?? 0));
+  ecran.style.setProperty('--gap', (gap ?? 20) + 'px');
+  if (!placee) {
+    ecran.style.setProperty('--cell', cell + 'px');
+    ecran.style.setProperty('--zoom-el', String(cols === 8 ? Math.max(1, facteurContenuWidget({
+      largeur: cell, hauteur: cell, ecartX: gap, ecartY: gap,
+    })) : 1));
+  }
+  return grille;
 }
 
 // Apparence : clair, sombre ou automatique (suit le réglage de l'appareil), comme « Luminosité et affichage » d'iOS.
@@ -273,10 +266,11 @@ const SYSTEME = {
 // Nom sous une icône : la police se réduit (10 px au plus petit) avant de couper (« Profilarr Pars… », revue du 8/12/2026).
 const etiquetteIcone = (texte) => tenirSurUneLigne(el('span', { classe: 'etiquette', texte }), 10);
 let nomSynology = '';
-const libelleSysteme = (id) => (id === 'synology' ? nomSynology : '') || SYSTEME[id].label;
+const libelleSysteme = (id) => (id === 'synology' ? nomSynology : '') || (interfaceModule(id) ?? extensionPrivee(id) ?? SYSTEME[id])?.label || id;
 export function appsNativesVisibles({ session = false, privees = false, apps = {} } = {}) {
-  const ids = session && privees ? Object.keys(SYSTEME) : ['reglages', 'actualites', 'calendrier', ...Object.keys(APPS_SOURCES).filter(id => APPS_SOURCES[id].publique)];
-  return ids.filter((id) => moduleDisponible(id) && !SANS_ICONE.has(id)).map((id) => ['systeme:' + id, { label: libelleSysteme(id), systeme: id }]);
+  const ids = session && privees ? [...Object.keys(SYSTEME), ...interfacesModules()] : ['reglages', 'actualites', 'calendrier', ...Object.keys(APPS_SOURCES).filter(id => APPS_SOURCES[id].publique)];
+  const declarees = idsInterfacesModules().filter(id => session && privees || interfaceModule(id).publique);
+  return [...new Set([...ids, ...declarees])].filter((id) => moduleDisponible(id) && !SANS_ICONE.has(id)).map((id) => ['systeme:' + id, { label: libelleSysteme(id), systeme: id, ...(extensionPrivee(id) && { categorie: extensionPrivee(id).categorie }) }]);
 }
 
 export function noterOuvertureApp(app) {
@@ -291,25 +285,25 @@ function rouePrincipale() {
     svg('circle', { cx: 30, cy: 30, r: 17, class: 'roue-corps' }), svg('circle', { cx: 30, cy: 30, r: 8.5, class: 'roue-trou' }), svg('circle', { cx: 30, cy: 30, r: 5, class: 'roue-centre' }));
 }
 
-function tuileSysteme(id, classe, dessin) {
+function tuileSysteme(id, classe, dessin, iconeNative = false) {
   const tuile = el('span', { classe: 'tuile' + (classe ? ' ' + classe : ''), 'aria-hidden': 'true' }, dessin);
-  const iconeModule = SYSTEME[id]?.icone;
+  const iconeModule = interfaceModule(id)?.icone ?? SYSTEME[id]?.icone;
   if (iconeModule) {
     tuile.append(el('img', { classe: 'image-systeme', src: iconeModule, alt: '', decoding: 'async',
       onload: () => tuile.classList.add('tuile-generee') }));
     return tuile;
   }
-  if (!Object.hasOwn(ICONES_SYSTEME, id)) return tuile;
+  if (!iconeNative && !Object.hasOwn(ICONES_SYSTEME, id)) return tuile;
   tuile.append(imageIconeSysteme(id, {
     classe: 'image-systeme',
     onload: () => tuile.classList.add('tuile-generee'),
     onerror: () => tuile.classList.remove('tuile-generee'),
-  }));
+  }, iconeNative ? 'apps' : undefined));
   return tuile;
 }
 
-export function iconeSysteme(id, { dansDock = false, action } = {}) {
-  const d = SYSTEME[id];
+export function iconeSysteme(id, { dansDock = false, action, iconeNative = extensionPrivee(id)?.iconeNative } = {}) {
+  const d = SYSTEME[id] ?? extensionPrivee(id) ?? interfaceModule(id) ?? { chemins: [] };
   const libelle = libelleSysteme(id);
   const attributs = { classe: 'app systeme', type: 'button', 'data-systeme': id, 'aria-label': libelle, title: libelle, onclick: action };
   if (id === 'calendrier') {
@@ -323,10 +317,10 @@ export function iconeSysteme(id, { dansDock = false, action } = {}) {
     const tuile = el('span', { classe: 'tuile cal-icone', 'aria-hidden': 'true' }, date);
     return el('button', attributs, tuile, dansDock ? null : etiquetteIcone(libelle));
   }
-  const dessin = id === 'reglages' ? rouePrincipale() : svg('svg', { viewBox: '0 0 24 24', class: 'ico-systeme', 'aria-hidden': 'true' }, d.chemins.map((c) => svg('path', { d: c })));
+  const dessin = id === 'reglages' ? rouePrincipale() : svg('svg', { viewBox: '0 0 24 24', class: 'ico-systeme', 'aria-hidden': 'true' }, (d.chemins ?? ['M4 4h16v16H4z']).map((c) => svg('path', { d: c })));
   return el('button', attributs,
-    tuileSysteme(id, id === 'actualites' ? 'actualites-icone' : d.couleur, dessin),
-    id === 'actualites' ? el('span', { classe: 'actualites-pastille', hidden: true, 'aria-hidden': 'true' }) : null, dansDock ? null : etiquetteIcone(libelle));
+    tuileSysteme(id, id === 'actualites' ? 'actualites-icone' : d.couleur, dessin, iconeNative),
+    interfaceModule(id)?.pastille ? el('span', { classe: 'pastille-module', hidden: true, 'aria-hidden': 'true' }) : null, dansDock ? null : etiquetteIcone(libelle));
 }
 
 function iconeDossier(dossier, apps) {
@@ -554,10 +548,7 @@ function mesurerContenuPage(page) {
   let bas = 0;
   for (const it of page.querySelectorAll(':scope > .element')) bas = Math.max(bas, it.getBoundingClientRect().bottom);
   if (!bas) return null;
-  // Une page qui tient (data-tient) n'affiche qu'une petite marge, mais l'échelle se calcule toujours avec la marge du Dock :
-  // sinon l'échelle remonte à 1 et toute l'interface grossit, fenêtres d'app comprises (l'Atelier débordait en iPad debout).
-  const style = getComputedStyle(page);
-  const margeBasse = (parseFloat(style.getPropertyValue('--marge-dock')) || parseFloat(style.paddingBottom) || 0) * k;
+  const margeBasse = parseFloat(getComputedStyle(page).paddingBottom) * k;
   return { contenu: bas - cadre.top + page.scrollTop * k + margeBasse, dispo: cadre.height };
 }
 
@@ -590,51 +581,39 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   const pages = $('pages');
   // La grille d’accueil se calcule avec la réserve du dock, même si la bibliothèque était ouverte.
   pages.querySelector('.bibliotheque-active')?.classList.remove('bibliotheque-active');
-  const dimensions = dimensionsGrille();
-  const { cols, portrait } = dimensions;
-  const visibles = filtrerPagesMasquees(pagesSelonProfil(dispositionVue, { session, privees, profil }), masquees).map(({ p, i }) =>
-    ({ p, i, elements: portrait ? projeterPage(p.elements, cols) : p.elements }));
-  const debout = !portrait && $('ecran').clientHeight > $('ecran').clientWidth;   // téléphone ou tablette debout : la page entière doit tenir en hauteur
-  const maximum = portrait || edition || debout ? Math.max(0, ...visibles.flatMap(({ elements }) => elements.map((it) => it.lig + it.h))) : 0;
-  ajusterGrille(dimensions, maximum, edition);
-  const hauteurPages = pages.clientHeight || innerHeight;
-  pages.style.setProperty('--cols', cols);
+  const { cols, placee, compacte } = ajusterGrille(edition);
+  const visibles = filtrerPagesMasquees(pagesSelonProfil(dispositionVue, { session, privees, profil }), masquees);
   pages.replaceChildren();
-  visibles.forEach(({ p, i, elements: places }, rang) => {
+  visibles.forEach(({ p, i }, rang) => {
     const page = el('section', { classe: p.prive ? 'page privee' : 'page', 'aria-label': `Page ${rang + 1}` + (p.prive ? ' (privée)' : ''), 'data-p': i, 'data-page-id': p.id });
-    const elements = places.toSorted((a, b) => a.lig - b.lig || a.col - b.col);
-    const placee = grillePleine() && elements.every((it) => it.col + it.w <= cols);
+    page.classList.toggle('page-grille', placee);
+    if (placee && compacte) page.tabIndex = 0;
+    const elements = p.elements.toSorted((a, b) => a.lig - b.lig || a.col - b.col);
     for (const it of elements) {
-      if (it.type === 'systeme' && (!moduleDisponible(it.id) || SANS_ICONE.has(it.id) || (['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) || APPS_SOURCES[it.id]?.sessionReelle) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
+      if (it.type === 'systeme' && (!moduleDisponible(it.id) || SANS_ICONE.has(it.id) || (['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) || (extensionPrivee(it.id) ?? APPS_SOURCES[it.id] ?? interfaceModule(it.id))?.sessionReelle) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
       const noeud = fabriquerElementPage(dispositionVue, { ...it, pagePrivee: Boolean(p.prive), sourcesPrivees });
       if (!noeud) continue;
       noeud.classList.add('element'); noeud.style.setProperty('--i', String(page.childElementCount));
       if ((it.type === 'widget' || it.type === 'pile') && noeud.tabIndex < 0 && !noeud.querySelector('.sorties-ouvrir')) noeud.tabIndex = 0;
       noeud.setAttribute('data-type', it.type); noeud.setAttribute('data-id', it.ancienId ?? it.id);
-      if (placee) { noeud.style.gridColumn = `${it.col + 1} / span ${it.w}`; noeud.style.gridRow = `${it.lig + 1} / span ${it.h}`; }
-      else { noeud.style.gridColumn = `span ${Math.min(it.w, cols)}`; noeud.style.gridRow = `span ${it.h}`; }      // fenêtre étroite : les éléments se réempilent
+      Object.assign(noeud.style, placementAffiche(it, { placee, cols }));
       page.append(noeud);
-    }
-    // Tablette debout : une page trop haute pour l’écran reçoit des cases plus petites ; les autres gardent leur taille.
-    if (debout && !edition) {
-      const lignes = lignesEmpilees(elements, cols);
-      const reduite = plafonnerCelluleDebout(grille, hauteurPages, lignes);
-      // Seule une page qui tient perd la marge réservée au Dock ; une page trop chargée, même réduite, la garde pour défiler.
-      page.toggleAttribute('data-tient', 64 + lignes * reduite.cell + (lignes - 1) * reduite.gap <= hauteurPages * .95);
-      if (reduite !== grille) {
-        page.style.setProperty('--cell', reduite.cell + 'px');
-        page.style.setProperty('--cell-h', reduite.cell + 'px');
-        page.style.setProperty('--zoom-el', String(facteurContenuWidget(reduite)));
-      }
     }
     pages.append(page);
   });
-  // Portrait étroit (téléphone, tablette debout) : on mesure la page la plus haute et on réduit toute la page d'un même facteur pour qu'elle
+  const premiere = pages.firstElementChild;
+  if (placee && premiere) {
+    const pistes = mesuresPistes(getComputedStyle(premiere));
+    pages.style.setProperty('--piste-courte', Math.min(pistes.largeur, pistes.hauteur) + 'px');
+    pages.style.setProperty('--piste-hauteur', pistes.hauteur + 'px');
+    $('ecran').style.setProperty('--zoom-el', String(facteurContenuWidget(pistes)));
+  }
+  // Consultation en portrait compact : on mesure la page la plus haute et on réduit toute la page d'un même facteur pour qu'elle
   // tienne sans défilement vertical (décision du propriétaire, 25 novembre 2026). Les éléments s'y réempilent librement, d'où la mesure.
   // Correction du 26/11/2026 : on mesurait `scrollHeight` de la `.page`, boîte étirée à toute la hauteur de `#pages` ; le rapport ne
   // dépassait donc jamais 0,96 et chaque rendu réduisait encore de 4 % jusqu'au plancher 0,5 (boucle rendu → resize → rendu).
   // On mesure maintenant le bas réel du dernier élément, et l'échelle peut remonter jusqu'à 1 quand le contenu tient.
-  if (debout && !edition) {
+  if (compacte && !edition && innerHeight > innerWidth) {
     let contenu = 0, dispo = 0;
     for (const pg of pages.querySelectorAll('.page')) {
       const m = mesurerContenuPage(pg);
@@ -684,7 +663,7 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   const ids = iconesDock(dispositionVue.dock.filter((id) => !SANS_ICONE.has(dispositionVue.apps[id]?.systeme)), { appStoreVisible: session && moduleDisponible('appstore') });
   const debutFixes = ids.findIndex(dockFixe);
   const voulus = ids.flatMap((id, i) => {
-    const systeme = Object.hasOwn(SYSTEME, id) && !['actualites', 'freebox', 'synology'].includes(id);
+    const systeme = (interfaceModule(id) || extensionPrivee(id) || Object.hasOwn(SYSTEME, id)) && !['actualites', 'freebox', 'synology'].includes(id);
     const a = systeme ? iconeSysteme(id, { dansDock: true }) : iconeApp(dispositionVue.apps[id], { dansDock: true, id });
     if (id === 'maison' && dispositionVue.maisonEnergieDock) a.dataset.maisonEnergie = 'true';
     if (id === 'freebox' && dispositionVue.freeboxReseauDock) a.dataset.rubriqueFreebox = 'Réseau';

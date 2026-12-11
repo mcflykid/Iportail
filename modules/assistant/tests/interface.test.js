@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { installerDom } from '../../../test/dom-minimal.mjs';
+import { lireManifestesModules } from '../../../server/prive/modules.js';
+import { definirModules } from '../../../web/public/modules-apps.js';
+import { actionsModule, actualiserActionsModules, definirExtensionsModules } from '../../../web/public/extensions-modules.js';
+import { appsNativesVisibles } from '../../../web/public/affichage.js';
+
+test('bibliothèque et boutons du contrat suivent l’activation et le retour à la vue publique dans le DOM', () => {
+  installerDom();
+  let zones = [];
+  document.querySelectorAll = () => zones;
+  const meta = lireManifestesModules(join(import.meta.dirname, '../../..', 'modules')).get('assistant');
+  definirModules(['assistant']);
+  definirExtensionsModules({ assistant: meta.interfacePrivee });
+  const prives = () => appsNativesVisibles({ session: true, privees: true }).map(([id]) => id);
+  assert.ok(prives().includes('systeme:assistant'));
+  assert.ok(!appsNativesVisibles().some(([id]) => id === 'systeme:assistant'));
+  zones = ['mesure-serveur', 'article', 'titres', 'energie'].map(k => actionsModule(k, () => assert.fail('aucune lecture au rendu')));
+  assert.deepEqual(zones.map(z => z.tous('button')[0].textContent), ['Pourquoi ?', 'Résumer', 'Résumer les titres', 'Comment réduire ?']);
+  const commande = () => actionsModule('recherche', () => ({}), 'allume la lampe');
+  assert.equal(commande().hidden, true);
+  definirModules(['assistant', 'maison']);
+  assert.equal(commande().tous('button')[0].textContent, 'Examiner la commande Maison');
+  assert.equal(actionsModule('recherche', () => ({}), 'texte sans commande').hidden, true);
+  definirModules([]);
+  actualiserActionsModules();
+  assert.ok(zones.every(z => z.hidden && z.children.length === 0));
+  assert.ok(!prives().includes('systeme:assistant'));
+  definirModules(['assistant']);
+  actualiserActionsModules();
+  assert.ok(zones.every(z => !z.hidden && z.children.length === 1));
+  definirExtensionsModules(null);
+  assert.ok(zones.every(z => z.hidden && z.children.length === 0));
+});

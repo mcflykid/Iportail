@@ -17,11 +17,12 @@ export function creerTendances(racine, selection, nombre, duree) {
   const titre = el('h2', { id: 'atelier3d-titre-tendances', texte: 'Tendances' });
   const periode = el('select', {},
     el('option', { value: '7', texte: '7 jours' }), el('option', { value: '30', texte: '30 jours' }));
+  const exporter = el('a', { texte: 'Exporter en CSV', download: 'atelier3d-tendances.csv', hidden: true });
   const statut = el('p', { role: 'status' });
   const contenu = el('div', {});
   const dialogue = el('dialog', { classe: 'atelier3d-confirmation atelier3d-carte atelier3d-tendances',
     'aria-labelledby': titre.id },
-    el('header', {}, fermerBouton, titre, el('label', {}, 'Période', periode)), statut, contenu);
+    el('header', {}, fermerBouton, titre, el('label', {}, 'Période', periode), exporter), statut, contenu);
   const lectures = new Map();
   let requete;
 
@@ -29,6 +30,8 @@ export function creerTendances(racine, selection, nombre, duree) {
     requete?.abort();
     requete = null;
     lectures.clear();
+    exporter.hidden = true;
+    exporter.removeAttribute('href');
     contenu.replaceChildren();
     statut.textContent = '';
   }
@@ -60,12 +63,22 @@ export function creerTendances(racine, selection, nombre, duree) {
           ? 'Aucune température conservée sur cette période.' : 'Archives de température indisponibles.' }));
   }
 
+  function activerExport(jours, imprimante) {
+    exporter.href = racine + 'tendances/export.csv?' + new URLSearchParams({ jours, imprimante });
+    exporter.hidden = false;
+  }
+
   async function chargerPeriode() {
     const imprimante = selection();
-    if (!imprimante || !dialogue.open) return;
+    if (!imprimante || !dialogue.open) {
+      exporter.hidden = true;
+      return;
+    }
     const jours = periode.value;
+    exporter.hidden = true;
     if (lectures.has(jours)) {
       afficher(lectures.get(jours));
+      activerExport(jours, imprimante);
       return;
     }
     contenu.replaceChildren();
@@ -80,7 +93,10 @@ export function creerTendances(racine, selection, nombre, duree) {
       if (!courante()) return;
       if (lecture.etat === 'disponible') lectures.set(jours, lecture);
       if (periode.value !== jours) return;
-      if (lecture.etat === 'disponible') afficher(lecture);
+      if (lecture.etat === 'disponible') {
+        afficher(lecture);
+        activerExport(jours, imprimante);
+      }
       else statut.textContent = lecture.etat === 'lecture_en_cours'
         ? 'Une lecture est déjà en cours. Réessayez dans quelques instants.' : 'Tendances indisponibles.';
     } catch {

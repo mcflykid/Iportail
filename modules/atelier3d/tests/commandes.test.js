@@ -183,9 +183,11 @@ test('un lancement exige le plateau dégagé et réutilise le journal avec une p
 
 test('le séchage exige un ticket de la même session et garde la preuve du boîtier côté serveur', async () => {
   const preuve = 'd'.repeat(32);
-  const contexte = fixture({ lireEtat: async () => ({ imprimante, preuve, modele: 'ACE 2 Pro', temperature: 45, duree: 60 }) });
+  const contexte = fixture({ lireEtat: async () => {
+    return { imprimante, preuve, modele: 'ACE 2 Pro', temperature: 45, duree: 60 };
+  } });
   const { controle, transmissions, journal } = contexte;
-  const premier = await controle.preparer('secher', session);
+  const premier = await controle.preparer('secher', session, undefined, imprimante);
   assert.deepEqual(premier, { jeton: premier.jeton, imprimante, modele: 'ACE 2 Pro', temperature: 45, duree: 60 });
   await assert.rejects(() => controle.executer(premier.jeton, autreSession), { code: 'confirmation_invalide' });
   assert.deepEqual(journal, []);
@@ -194,6 +196,15 @@ test('le séchage exige un ticket de la même session et garde la preuve du boî
   await assert.rejects(() => controle.executer(premier.jeton, session), { code: 'confirmation_invalide' });
   assert.deepEqual(transmissions, [{ action: 'secher', imprimante, preuve, expireA: 160_000 }]);
   assert.doesNotMatch(JSON.stringify(journal), /dddddddd/);
+});
+
+test('les prévols ACE exigent la cible explicite avant toute lecture', async () => {
+  let lectures = 0;
+  const { controle } = fixture({ lireEtat: async () => { lectures += 1; return {}; } });
+  for (const action of ['secher', 'charger', 'decharger', 'modifier-bobine']) {
+    await assert.rejects(() => controle.preparer(action, session), { code: 'confirmation_invalide' });
+  }
+  assert.equal(lectures, 0);
 });
 
 test('la chauffe n’admet que des consignes fermées et borne chaque cible', async () => {
@@ -300,30 +311,34 @@ test('la vitesse vise le seul mode, exige la même session et transmet la tâche
 
 test('le chargement confirme un emplacement fermé et le déchargement ne permet pas de choisir le trajet', async () => {
   const preuve = 'd'.repeat(32);
-  const contexte = fixture({ lireEtat: async (_action, choix) => ({
-    imprimante, preuve, modele: 'ACE 2 Pro', emplacement: choix ?? 2, matiere: 'PLA', couleurs: ['#0C2D62'],
-  }) });
+  const contexte = fixture({ lireEtat: async (_action, choix, cible) => {
+    assert.equal(cible, imprimante);
+    return { imprimante, preuve, modele: 'ACE 2 Pro', emplacement: choix ?? 2, matiere: 'PLA', couleurs: ['#0C2D62'] };
+  } });
   const { controle, transmissions } = contexte;
   for (const choix of ['2', 0, 5, true]) {
-    await assert.rejects(() => controle.preparer('charger', session, choix), { code: 'confirmation_invalide' });
+    await assert.rejects(() => controle.preparer('charger', session, choix, imprimante), { code: 'confirmation_invalide' });
   }
-  await assert.rejects(() => controle.preparer('decharger', session, 2), { code: 'confirmation_invalide' });
-  const ticket = await controle.preparer('charger', session, 2);
+  await assert.rejects(() => controle.preparer('decharger', session, 2, imprimante), { code: 'confirmation_invalide' });
+  const ticket = await controle.preparer('charger', session, 2, imprimante);
   assert.equal(ticket.emplacement, 2);
   assert.equal(Object.hasOwn(ticket, 'preuve'), false);
   await assert.rejects(() => controle.executer(ticket.jeton, autreSession), { code: 'confirmation_invalide' });
   assert.deepEqual(transmissions, []);
-  const second = await controle.preparer('decharger', session);
+  const second = await controle.preparer('decharger', session, undefined, imprimante);
   assert.equal(await controle.executer(second.jeton, session), 'acceptee');
   assert.deepEqual(transmissions, [{ action: 'decharger', imprimante, expireA: 160_000, preuve, choix: null }]);
 });
 
 test('le remplacement automatique exige un ticket neuf et journalise une action sans paramètre libre', async () => {
   const preuve = 'd'.repeat(32);
-  const contexte = fixture({ lireEtat: async () => ({ imprimante, preuve, modele: 'ACE 2 Pro' }) });
+  const contexte = fixture({ lireEtat: async (_action, _reference, cible) => {
+    assert.equal(cible, imprimante);
+    return { imprimante, preuve, modele: 'ACE 2 Pro' };
+  } });
   const { controle, transmissions, journal } = contexte;
   for (const action of ['activer-relais', 'desactiver-relais']) {
-    const { jeton } = await controle.preparer(action, session);
+  const { jeton } = await controle.preparer(action, session, undefined, imprimante);
     await assert.rejects(() => controle.executer(jeton, autreSession), { code: 'confirmation_invalide' });
     assert.equal(await controle.executer(jeton, session), 'acceptee');
     await assert.rejects(() => controle.executer(jeton, session), { code: 'confirmation_invalide' });
@@ -337,15 +352,16 @@ test('le remplacement automatique exige un ticket neuf et journalise une action 
 test('la configuration ACE lie le profil et l’emplacement au jeton de confirmation', async () => {
   const preuve = 'd'.repeat(32);
   const choix = { emplacement: 2, profil: 'pla-blanc' };
-  const { controle, transmissions } = fixture({ lireEtat: async (action, reference) => {
+  const { controle, transmissions } = fixture({ lireEtat: async (action, reference, cible) => {
+    assert.equal(cible, imprimante);
     assert.equal(action, 'modifier-bobine');
     assert.deepEqual(reference, choix);
     return { imprimante, preuve, modele: 'ACE 2 Pro', emplacement: 2, matiere: 'PLA', couleurs: ['#FFFFFF'] };
   } });
   for (const reference of [{ ...choix, profil: 'inconnu' }, { ...choix, emplacement: 9 }, { ...choix, couleur: '#FFFFFF' }]) {
-    await assert.rejects(() => controle.preparer('modifier-bobine', session, reference), { code: 'confirmation_invalide' });
+    await assert.rejects(() => controle.preparer('modifier-bobine', session, reference, imprimante), { code: 'confirmation_invalide' });
   }
-  const plan = await controle.preparer('modifier-bobine', session, choix);
+  const plan = await controle.preparer('modifier-bobine', session, choix, imprimante);
   assert.deepEqual([plan.emplacement, plan.matiere, plan.couleurs], [2, 'PLA', ['#FFFFFF']]);
   await assert.rejects(() => controle.executer(plan.jeton, autreSession), { code: 'confirmation_invalide' });
   assert.equal(transmissions.length, 0);

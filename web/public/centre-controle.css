@@ -299,7 +299,7 @@ body.reduire-animations :is(button.cc-tuile, .cc-tuile.cc-appui) { transition: n
 /* Bouton date et heure (session) : les textes de la barre d'état deviennent un vrai bouton qui ouvre le Centre de notifications,
    comme le geste depuis le bord supérieur gauche d'iPadOS. Même apparence que la barre d'état ; 44 points réels au toucher. */
 #bouton-notifications {
-  position: absolute; z-index: 4; top: max(2px, calc(24px - var(--cible-tactile, var(--cible)) / 2)); left: 14px;
+  position: absolute; z-index: 4; top: max(2px, calc(24px - var(--cible-tactile, var(--cible)) / 2)); left: calc(var(--marge-accueil-gauche) - var(--espace-3));
   min-height: var(--cible-tactile, var(--cible)); max-width: calc(100% - 200px); padding: 0 var(--espace-3); margin: 0;
   display: inline-flex; align-items: center; gap: 10px; border: 0; border-radius: var(--rayon-pilule);
   font: inherit; font-size: 14.5px; font-weight: 600; white-space: nowrap;

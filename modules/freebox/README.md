@@ -16,6 +16,8 @@ Depuis la fusion de l’app Réseau, Freebox porte aussi la topologie (Ethernet,
 
 `ouvrirFreebox({ rubrique: 'Réseau' })` ouvre directement la rubrique. Les anciens placements « Réseau » (Dock, page, dossier), le widget réseau, le long appui Freebox, la recherche et les liens vers Réglages › Réseau y mènent ; voir `redirigerReseauHistorique` dans `web/public/modules-apps.js`. La disposition enregistrée n’est jamais réécrite.
 
+La carte reprend le libellé de l’application associée à la pastille Netgear et rapproche le commutateur des relevés Freebox par MAC, IP ou nom d’hôte configuré. `NETGEAR_NOM`, `NETGEAR_MODELE` et `NETGEAR_MAC` permettent de préciser son identité. Si un export JSON local est configuré via `NETGEAR_PORTS_URL`, la carte utilise ses `ports` et leurs `mac_list` pour afficher les branchements. L’export peut également fournir `name`, `model`, `mac` et `ip`.
+
 Les trois réglages de câblage sont facultatifs. Ils se trouvent dans **Réglages → Conteneurs → Freebox → Accès à l’API** et sont enregistrés dans le coffre du volume de données (`/donnees` dans le conteneur). Les variables d’environnement ci-dessous servent de repli.
 
 - **Port Freebox du switch Netgear** (`NETGEAR_PORT_AMONT_FREEBOX`) désigne le port sur la Freebox. Le réglage accepte un entier de 1 à 8, présent dans les ports remontés par la Freebox si cette liste est disponible. Une valeur invalide est ignorée. Si la détection indique un port différent, le port déclaré détermine la branche. Les conflits sont signalés dans le journal du serveur.

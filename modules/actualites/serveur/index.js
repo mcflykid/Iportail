@@ -15,11 +15,11 @@ export { decouvrirFlux } from './decouverte.js';
 const INTERVALLE = CADENCES.fluxActualites;
 const PAGE = 30;
 
-export function creerMoteur({ dossier, coffre, horloge = Date.now, telecharger = telechargerFlux, decouvrir = decouvrirFlux, resoudre, telechargerImage = telechargerMiniature, telechargerLogo = telechargerLogoParDefaut, telechargerPage = telechargerPageArticle,
+export function creerMoteur({ persistance, horloge = Date.now, telecharger = telechargerFlux, decouvrir = decouvrirFlux, resoudre, telechargerImage = telechargerMiniature, telechargerLogo = telechargerLogoParDefaut, telechargerPage = telechargerPageArticle,
   // Des flux simulés (tests, recettes) ne déclenchent jamais de lecture réelle des pages d’articles :
   // l’extraction n’utilise le réseau que si la collecte l’utilise aussi, ou si on lui fournit son propre transport.
   telechargerArticle = telecharger === telechargerFlux ? telechargerArticleComplet : async () => null, journal = () => {} }) {
-  const base = ouvrirStockage(dossier, horloge, { coffre });
+  const base = ouvrirStockage(persistance, horloge);
   const publication = creerPublication({ base, horloge, resoudre, telechargerImage, telechargerLogo, telechargerPage });
   const completude = creerCompletude({ base, telechargerArticle, resoudre, horloge });
   // L’article complet part en blocs : texte en clair, images remplacées par un identifiant du relais du module.
@@ -183,13 +183,21 @@ export function creerMoteur({ dossier, coffre, horloge = Date.now, telecharger =
       categories: categories.filter((c) => c.visible).map(({ nom }) => nom), configure: sources.length > 0 };
   }
 
+  function marquerSelection(corps) {
+    const { ids, lu } = corps ?? {};
+    if (!Array.isArray(ids) || !ids.length || ids.length > PAGE || typeof lu !== 'boolean'
+      || Object.keys(corps).length !== 2 || new Set(ids).size !== ids.length
+      || ids.some((id) => typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id))) throw erreur(400);
+    base.marquerSelection(ids, lu);
+  }
+
   return {
     abonner: publierApres(base.abonner), configurer: publierApres(base.configurer), supprimer: publierApres(base.supprimer),
     previsualiser, validerApercu, verifierSource, apercuOpml, confirmerOpml, configurerCategorie: publierApres(base.configurerCategorie),
     publication, deplacer: publierApres(base.deplacer),
     reglages: base.reglages, lire: (id) => presenterArticle(base.lire(id)), lister,
     vues: base.vues, ajouterVue: base.ajouterVue, renommerVue: base.renommerVue, supprimerVue: base.supprimerVue,
-    marquer: base.marquer, marquerTout: base.marquerTout, compter: base.compter,
+    marquer: base.marquer, marquerTout: base.marquerTout, marquerSelection, compter: base.compter,
     exporter: () => exporterOpml(base.reglages().sources),
     widget() {
       const { sources } = base.reglages();

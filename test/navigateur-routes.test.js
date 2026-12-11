@@ -21,6 +21,7 @@ const reglageVitrine = { page: 'page-essai', widget: 'electricite-essai' };
 // Exemples issus des valeurs que le client sélectionne. Un chemin dynamique est sondé avec une valeur
 // admise par sa famille, jamais avec un joker qui pourrait correspondre à une autre route.
 const exemples = {
+  ['GET ' + P + 'conteneur/{segment}']: ['bibliotheque-demo'],
   ['GET ' + P + 'appareil/{segment}']: ['freebox'],
   ['GET ' + P + 'boutique/service/{segment}']: ['freebox'],
   ['GET ' + P + 'camera/{segment}']: ['chambre'],
@@ -41,6 +42,8 @@ const exemples = {
 const reponsesAttendues = {
   'POST /admin/api/connexion': [401, 'Identifiants incorrects.'],
   'POST /admin/api/reprendre-local': [403, 'Refusé'],
+  ['POST ' + P + 'assistant/envoyer']: [404, 'Confirmation introuvable ou expirée.'],
+  ['POST ' + P + 'assistant/bilan']: [404, 'Confirmation introuvable ou expirée.'],
   ['POST ' + P + 'fichiers/revoquer']: [404, 'Partage introuvable.'],
   ['POST ' + P + 'lumieres/commande']: [404, 'refus'],
   ['POST ' + P + 'scenes/activer']: [404, 'refus'],
@@ -55,12 +58,13 @@ const exceptions = {
     'GET /admin/api/prive/actualites/article/{segment}',
     'GET /admin/api/prive/actualites/image/{segment}',
     'GET /api/actualites/image/{segment}',
-    'POST /admin/api/prive/actualites/article/{segment}',
     'POST /admin/api/prive/actualites/vues/{segment}',
     'api(CHEMIN + chemin)',
   ],
   // L’article public de démonstration est sondé. La fixture ne contient aucune image d’article.
   'modules/actualites/portail/widgets/actualites.js': ['GET /api/actualites/image/{segment}'],
+  // Le relais vérifie encore l’activation de Maison avant chaque appel, y compris lors de l’annulation.
+  'modules/assistant/portail/commande.js': ['api(chemin)'],
   // L’adresse d’aperçu passe par une fonction, le préfixe global est résolu aux points d’import.
   'modules/atelier3d/portail/consultation-fichiers.js': ['préfixe /admin/api/prive/atelier3d/fichiers-cloud/'],
   'modules/atelier3d/portail/libelles-atelier.js': ['préfixe /admin/api/prive/atelier3d/'],
@@ -445,6 +449,11 @@ test('les adresses appelées par le navigateur sont servies dans leur rôle (#92
     }
   }
   assert.ok(routes.has('GET ' + temoin), 'Le client doit fournir le cas témoin de Fichiers > Récents.');
+  for (const methode of ['GET', 'POST']) {
+    for (const chemin of ['atelier3d/fichiers-imprimante', 'atelier3d/fichiers-imprimante/apercu']) {
+      assert.ok(routes.has(methode + ' ' + P + chemin), methode + ' ' + chemin);
+    }
+  }
   const sondages = new Set();
   for (const [cle, appel] of routes) {
     const admin = appel.chemin.startsWith('/admin/');

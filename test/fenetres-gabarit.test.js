@@ -30,7 +30,7 @@ test('les fenêtres du socle basculent en un volet au même seuil', () => {
       assert.equal(Number(valeur), borne === 'max' ? 760 : 761, `${fichier} : ${requete}`);
     }
   }
-  for (const fichier of ['web/admin/fenetre-reglages.js', 'web/admin/composants-ios.js']) {
+  for (const fichier of ['web/admin/fenetre-reglages.js', 'web/public/composants-ios.js']) {
     const source = lire(fichier);
     assert.match(source, /from '\/app\/seuils\.js'/, `${fichier} importe le seuil commun`);
     assert.doesNotMatch(source, /<=\s*(?:720|760)\b/, `${fichier} : seuil écrit en dur`);

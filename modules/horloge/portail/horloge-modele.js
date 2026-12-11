@@ -65,34 +65,41 @@ export function formaterDuree(ms, centiemes = false) {
 }
 
 // Chronomètre et minuteur : calculés à partir d'instants, ils restent justes même si l'onglet a été ralenti.
-export function creerChrono(horloge = Date.now) {
-  let debut = null, cumul = 0, marque = 0, tours = [];
+export function creerChrono(horloge = () => Date.now()) {
+  let debut = null, cumul = 0, marque = 0, resultats = [], numero = 0;
   const ecoule = () => cumul + (debut === null ? 0 : horloge() - debut);
   return {
-    ecoule, tours: () => tours, enMarche: () => debut !== null,
+    ecoule, tours: () => resultats.map((tour) => tour.duree), releves: () => resultats, enMarche: () => debut !== null,
     basculer() { if (debut === null) debut = horloge(); else { cumul = ecoule(); debut = null; } },
     tour() {
-      if (debut === null) { cumul = marque = 0; tours = []; return; }
+      if (debut === null) { cumul = marque = numero = 0; resultats = []; return; }
       const instant = ecoule();
-      tours = [...tours, instant - marque].slice(-99);
+      resultats = [...resultats, { numero: ++numero, duree: instant - marque, cumul: instant }].slice(-99);
       marque = instant;
     },
   };
 }
 
-export function creerMinuteur(horloge = Date.now) {
-  let total = 300_000, reste = total, fin = null;
+export function creerMinuteur(horloge = () => Date.now()) {
+  let total = 300_000, reste = total, fin = null, etat = 'pret';
   const restant = () => Math.max(0, fin === null ? reste : fin - horloge());
   return {
-    restant, total: () => total, enMarche: () => fin !== null,
-    choisir(ms) { total = reste = ms; fin = null; },
-    annuler() { reste = total; fin = null; },
+    restant, total: () => total, etat: () => etat, enMarche: () => fin !== null,
+    choisir(ms) { total = reste = ms; fin = null; etat = 'pret'; },
+    annuler() { reste = total; fin = null; etat = 'pret'; },
     basculer() {
-      if (fin === null) { if (!reste) reste = total; fin = horloge() + reste; }
-      else { reste = restant(); fin = null; }
+      if (fin === null) {
+        if (total <= 0) return;
+        fin = horloge() + (reste || total);
+        etat = 'marche';
+      } else {
+        reste = restant();
+        fin = null;
+        etat = 'pause';
+      }
     },
     // Rend true une seule fois, à l'échéance.
-    expirer() { if (fin === null || restant()) return false; fin = null; reste = 0; return true; },
+    expirer() { if (fin === null || restant()) return false; fin = null; reste = 0; etat = 'fini'; return true; },
   };
 }
 

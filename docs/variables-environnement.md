@@ -10,7 +10,7 @@ Gardez dans la configuration du conteneur le choix de l’image, du rôle, des �
 | --- | --- |
 | `ROLE` | `unique` dans l’image et Compose. Le lancement Node choisit `tout` quand la variable manque. `prive` ouvre l’écoute administrateur. `public` ouvre seulement l’écoute visiteur. |
 | `DATA_DIR` | Dossier persistant. `/donnees` dans l’image et `data/runtime` en lancement Node. |
-| `IPORTAIL_RANGEMENT` | Vide par défaut. `v1` commande la [préparation du rangement via le profil facultatif](migration-volume.md#activation-commandée-au-démarrage) et exige un marqueur valide avant le démarrage privé. |
+| `IPORTAIL_RANGEMENT` | Vide par défaut, le volume historique est [rangé automatiquement au démarrage privé](migration-volume.md#migration-automatique-au-démarrage). `v1` exige une [préparation explicite avec archive chiffrée](migration-volume.md#activation-commandée-au-démarrage) avant le démarrage privé. |
 | `NODE_ENV` | `production` dans l’image. Ce mode refuse l’accès sans mot de passe. |
 | `IPORTAIL_LOG_DETAIL` | Désactivé par défaut. `1` ajoute au [journal du conteneur](installation.md#consulter-les-journaux-du-conteneur) les étapes de niveau `DETAIL`, ainsi que les messages expurgés et les lignes de code d’une erreur inattendue. À retirer après le diagnostic. |
 | `IPORTAIL_LOG_FORMAT` | Texte lisible par défaut, une ligne par événement. `json` écrit un objet JSON par ligne pour les outils de collecte. La rotation se règle dans la section `logging` du service, voir le [guide d’installation](installation.md#consulter-les-journaux-du-conteneur). |

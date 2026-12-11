@@ -6,8 +6,10 @@ import hashlib
 import re
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime, timezone
+import time
 
-from fichiers_cloud import entier, nom_sur
+from fichiers_cloud import entier, nom_sur, fichiers_trier
 from apercu_impression import TAILLE_PNG_MAX
 
 SOURCES = ("interne", "usb")
@@ -23,6 +25,8 @@ ACTIONS = {rapport for _, rapport in ORDRES.values()}
 PROFONDEUR = 12
 TAILLE_DOSSIER = 500
 TAILLE_RAPPORT_APERCU = 720 * 1024
+CACHE_S = 60
+APERCUS_MAX = 16
 
 
 def dimensions_jpeg(contenu):
@@ -176,6 +180,7 @@ class FichierImprimante:
     nom: str
     octets: int | None
     ajoute: int | None
+    duree_estimee: float | None = None
 
 
 class CatalogueImprimante:
@@ -183,6 +188,8 @@ class CatalogueImprimante:
         self.cle = cle
         self.dossiers = {}
         self.fichiers = {}
+        self.vues = {}
+        self.apercus = {}
 
     def reference(self, source, chemin):
         valeur = (source + "/" + "/".join(chemin)).encode()
@@ -197,6 +204,12 @@ class CatalogueImprimante:
 
     def fichier(self, source, reference):
         return self.fichiers.get(source, {}).get(reference)
+
+    def vider(self):
+        self.dossiers.clear()
+        self.fichiers.clear()
+        self.vues.clear()
+        self.apercus.clear()
 
     def projeter(self, source, chemin, enregistrements):
         if source not in SOURCES or not isinstance(enregistrements, list) or len(enregistrements) > TAILLE_DOSSIER:
@@ -226,8 +239,45 @@ class CatalogueImprimante:
             else:
                 octets = entier(entree.get("size"), 2**53 - 1)
                 ajoute = entier(entree.get("timestamp"), 2**53 - 1)
-                fichiers[reference] = FichierImprimante(chemin, nom, octets, ajoute)
-                lignes.append({"reference": reference, "nom": nom, "dossier": False, "octets": octets})
+                estimee = entier(entree.get("estimated_time_s"), 31_536_000)
+                duree = estimee / 60 if estimee is not None else None
+                fichiers[reference] = FichierImprimante(chemin, nom, octets, ajoute, duree)
+                ajoute_affiche = ajoute if ajoute is not None and ajoute <= 253_402_300_799 else None
+                lignes.append({"reference": reference, "nom": nom, "dossier": False, "octets": octets,
+                               "ajoute_le": datetime.fromtimestamp(ajoute_affiche, timezone.utc).isoformat()
+                               if ajoute_affiche else None,
+                               "duree_estimee": duree})
         self.dossiers[source] = dossiers
         self.fichiers[source] = fichiers
+        cle_vue = source, chemin
+        if len(self.vues) >= 16 and cle_vue not in self.vues:
+            self.vues.pop(next(iter(self.vues)))
+        self.vues[cle_vue] = (time.monotonic() + CACHE_S, lignes)
+        for reference in tuple(self.apercus):
+            if reference not in fichiers:
+                self.apercus.pop(reference, None)
         return lignes
+
+    def vue_en_cache(self, source, reference, recherche="", tri="nom"):
+        chemin = self.dossier(source, reference)
+        cache = self.vues.get((source, chemin)) if chemin is not None else None
+        if cache is None or cache[0] <= time.monotonic():
+            return None
+        lignes = fichiers_trier(cache[1], recherche, tri)
+        navigation = [{"reference": self.reference(source, chemin[:niveau]), "nom": nom}
+                      for niveau, nom in enumerate(chemin, 1)]
+        return {"etat": "disponible", "navigation": navigation, "entrees": lignes}
+
+    def noter_apercu(self, reference, apercu):
+        if not reference or not apercu:
+            return
+        if len(self.apercus) >= APERCUS_MAX and reference not in self.apercus:
+            self.apercus.pop(next(iter(self.apercus)))
+        self.apercus[reference] = (time.monotonic() + CACHE_S, apercu)
+
+    def apercu_en_cache(self, source, reference):
+        cache = self.apercus.get(reference)
+        if not cache or cache[0] <= time.monotonic() or self.fichier(source, reference) is None:
+            self.apercus.pop(reference, None)
+            return None
+        return cache[1]
