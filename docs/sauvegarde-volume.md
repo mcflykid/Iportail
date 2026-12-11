@@ -53,13 +53,17 @@ TMPDIR="$ESPACE_PRIVE_D_EXERCICE" node outils/repeter-restauration.mjs "$ARCHIVE
 
 Le contrôle restaure une copie privée, compare l’identifiant fourni à celui de l’archive, vérifie les fichiers, SQLite et le coffre, puis efface la copie. Si une racine Fichiers est déclarée, il contrôle qu’elle est accessible en lecture. Vérifiez séparément que chaque montage d’exercice correspond au contenu attendu. La commande ne démarre pas le portail et n’utilise pas `DATA_DIR` comme destination. Après un arrêt forcé de l’outil ou de la machine, inspectez l’espace privé pour repérer les dossiers `iportail-exercice-*` avant de réessayer.
 
-Pour vérifier la reconnexion avec un second facteur, jouez le scénario local sur un compte généré pour l’essai. Ce test ouvre uniquement une écoute de boucle locale, exige un nouveau code à six chiffres, puis ferme l’écoute et retire la copie.
+### Rejouer l’essai sur des données fictives
+
+Avec Node.js 24 ou plus récent, lancez la même recette sur Mac et dans la suite Node de la CI.
 
 ```sh
-node --test --test-name-pattern='second facteur' test/exercice-restauration.test.js
+node --test test/exercice-restauration.test.js
 ```
 
-Cette recette vérifie le parcours d’un compte fictif. Pour refaire un essai manuel, utilisez une nouvelle archive d’un compte de démonstration et la procédure « Restaurer et reprendre avec l’image d’origine » dans un environnement isolé. Ouvrez l’administration sur la boucle locale, sans réutiliser de cookie, puis vérifiez que le mot de passe seul est refusé et qu’un code à six chiffres valide ouvre une session.
+Le test prépare un portail fictif, crée une archive chiffrée, retire le volume de départ et démarre un nouveau processus avec la copie restaurée. Il vérifie la connexion avec le second facteur, puis compare les apps actives, les réglages, un accès du coffre et la disposition. L’écoute est limitée à la boucle locale et les fichiers temporaires sont supprimés après l’essai.
+
+Le Journal propose de refaire cet essai tous les trois mois. Si vous souhaitez recevoir un rappel, ajoutez-le à votre calendrier. Pour contrôler vos propres sauvegardes, gardez le portail en service et vérifiez séparément une copie isolée avec son image et ses montages, avant toute remise en service.
 
 ## Espace et fichiers temporaires
 

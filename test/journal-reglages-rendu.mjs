@@ -92,6 +92,7 @@ try {
             const zone = page.getByRole('region', { name: 'Journal des connexions' });
             await zone.getByText('Connexion réussie', { exact: true }).last().waitFor();
             if (!avant) {
+              await zone.getByText('Pensez à tester une sauvegarde tous les trois mois.', { exact: true }).waitFor();
               await zone.getByText(/Session courante ouverte le/).waitFor();
               for (const texte of ['Droits du dossier trop ouverts', 'Matériel MQTT historique non repris.']) {
                 const ligne = zone.getByText(texte, { exact: true });
