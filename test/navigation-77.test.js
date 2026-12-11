@@ -59,6 +59,16 @@ test('les pastilles, le trait et les flèches possèdent une cible tactile suffi
   assert.match(css, /\.page-fleche\s*\{[^}]*min-width: 36px;[^}]*min-height: 36px/);
 });
 
+test('les flèches de page centrent un chevron dessiné dans la grille, sans glyphe texte', () => {
+  const accueil = lire('web/public/index.html');
+  assert.match(accueil, /<button id="page-precedente" class="page-fleche"[^>]*>\s*<\/button>/);
+  assert.match(accueil, /<button id="page-suivante" class="page-fleche"[^>]*>\s*<\/button>/);
+  const css = lire('web/public/style.css');
+  assert.match(css, /\.page-fleche\s*\{[^}]*place-items:\s*center\s*;/);
+  assert.match(css, /\.page-fleche:not\(\[hidden\]\)\s*\{[^}]*display:\s*grid\s*;/);
+  assert.match(css, /\.page-fleche::before\s*\{[^}]*content:\s*""\s*;[^}]*mask:\s*url\("data:image\/svg\+xml,[^"]+"\)\s+center\s*\//);
+});
+
 test('la géométrie reste utilisable sous les dimensions minimales et après restauration', () => {
   const petit = { largeur: 290, hauteur: 200 };
   assert.deepEqual(bornerFenetre(cadre, petit), { x: 0, y: 0, w: 290, h: 200 });
