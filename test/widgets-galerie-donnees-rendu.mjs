@@ -336,7 +336,7 @@ try {
       'la lecture partagée des quatre formats santé ne démarre qu’une fois');
 
     const choisirTaille = async (taille, attente, texte = false) => {
-      await panneau.getByRole('button', { name: taille, exact: true }).click();
+      await panneau.getByRole('button', { name: 'Taille ' + taille, exact: true }).click();
       // Le défilement du carrousel est animé : on attend la carte du format demandé, pas celle qui s’efface.
       await panneau.locator(`.galerie-slide[aria-hidden="false"][aria-label*="· ${taille} ·"]`).waitFor();
       const slide = panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-widget-apercu');
@@ -353,7 +353,7 @@ try {
     const balayer = async (pause = 0) => {
       const avant = datesSante.length;
       for (const taille of ['Petit', 'Moyen', 'Grand', 'Énorme', 'Grand', 'Moyen', 'Petit']) {
-        await panneau.getByRole('button', { name: taille, exact: true }).click();
+        await panneau.getByRole('button', { name: 'Taille ' + taille, exact: true }).click();
         if (pause) await page.waitForTimeout(pause);
       }
       await panneau.locator('.galerie-slide[aria-hidden="false"][aria-label*="· Petit ·"] .galerie-widget-apercu')
