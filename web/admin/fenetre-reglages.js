@@ -419,7 +419,7 @@ export function creerFenetre(ctx) {
         });
       }
       return reglagesNotifications({
-        ctx, info: infosSupervision, page: notificationCourante, ligne,
+        ctx, info: infosSupervision, page: notificationCourante, ligne, confirmerAction,
         ouvrirHistorique: () => ouvrirHistoriqueDepuisReglages(() => fermer(false), () => ctx.ouvrirCentreNotifications?.()),
         actualiserSalons(salons) {
           if (!infosSupervision) return;
