@@ -1128,9 +1128,7 @@ function imprimanteWidget(w, it) {
   const encres = el('div', { classe: 'hp-widget-encres' });
   const details = el('div', { classe: 'hp-widget-details' });
   const noeud = carte('prive-carte widget-imprimante',
-    el('header', {}, el('h3', {}, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
-      svg('path', { d: 'M7 8V3h10v5M7 17H3V8h18v9h-4M7 14h10v7H7z' })),
-      el('span', { texte: w.label || 'Imprimante' }))), etat, encres, details);
+    el('header', {}, el('h3', {}, el('span', { texte: w.label || 'Imprimante' }))), etat, encres, details);
   noeud.dataset.format = petit ? 'petit' : 'moyen';
   const montrer = (valeurs = []) => {
     const lire = cle => valeurs.find(v => v.libelle === cle)?.valeur;

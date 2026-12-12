@@ -4778,7 +4778,6 @@ button.cal-evenement span span { color: var(--cal-secondaire); font-size: .83rem
 .carte.widget-imprimante { display: flex; flex-direction: column; gap: 8px; padding: var(--widget-marge-bloc) var(--widget-marge-laterale); box-sizing: border-box; min-height: 0; }
 .widget-imprimante > header { flex: none; }
 .widget-imprimante > header h3 { min-width: 0; display: flex; gap: 6px; align-items: center; }
-.widget-imprimante > header h3 svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
 .widget-imprimante > header h3 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hp-widget-etat { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .8; }
 .hp-widget-encres { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; min-width: 0; flex: 1; align-content: center; }
