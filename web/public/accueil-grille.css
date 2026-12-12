@@ -107,11 +107,14 @@ body:not(.sans-etiquettes, .grandes-icones) #ecran:not(.grille-compacte) .page-g
 
 /* En Grand, l'affiche remplit la piste après la légende. Sur une colonne étroite,
    l’image entière reste visible sans déformer ses proportions. */
-.media[data-format="grand"] .piste figure { container-type: normal; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; }
+.media[data-format="grand"] .piste figure { container-type: normal; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; justify-items: center; }
 .media[data-format="grand"] .piste .affiche { width: auto; height: 100%; }
 
 /* Conserver la date accessible sans réserver une ligne aux relevés frais. */
 #pages .carte > .widget-releve[data-releve="frais"] {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; padding: 0;
 }
-.carte.media .piste img.affiche { object-fit: contain; background: transparent; }
+.carte.media .piste img.affiche {
+  object-fit: contain; background: transparent; box-shadow: none;
+  filter: drop-shadow(var(--ombre-carte));
+}

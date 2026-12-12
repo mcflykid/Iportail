@@ -45,3 +45,26 @@ test('Grand répartit huit affiches sur deux rangées et agrandit la dernière p
 test('les images des ajouts récents restent entières quel que soit leur rapport de forme', () => {
   assert.match(publicWeb('accueil-grille.css'), /\.carte\.media \.piste img\.affiche \{[^}]*object-fit: contain;/);
 });
+
+test('Plex Grand garde deux affiches par page même avec huit films disponibles', async () => {
+  const { dispositionAffiches } = await import('../web/public/widget-medias.js');
+  const films = Array.from({ length: 8 }, (_, i) => i + 1);
+  const { capacite, colonnes } = dispositionAffiches('grand', films.length, 'recents');
+  assert.equal(capacite, 2);
+  assert.equal(colonnes, 2);
+  assert.deepEqual(Array.from({ length: 4 }, (_, page) => films.slice(page * capacite, (page + 1) * capacite)),
+    [[1, 2], [3, 4], [5, 6], [7, 8]]);
+  assert.deepEqual(dispositionAffiches('grand', 1, 'recents'), { capacite: 2, colonnes: 1 });
+  assert.deepEqual(dispositionAffiches('grand', 2, 'livres'), { capacite: 8, colonnes: 2 });
+});
+
+test('l’ombre épouse l’affiche et laisse les zones transparentes sans cadre', () => {
+  const style = publicWeb('accueil-grille.css').match(/\.carte\.media \.piste img\.affiche \{([^}]+)\}/)?.[1];
+  assert.match(style, /box-shadow: none/);
+  assert.match(style, /filter: drop-shadow\(/);
+});
+
+test('Grand réserve la largeur de la colonne, même avec une légende courte', () => {
+  const style = publicWeb('accueil-grille.css').match(/\.media\[data-format="grand"\] \.piste figure \{([^}]+)\}/)?.[1];
+  assert.match(style, /grid-template-columns: minmax\(0, 1fr\)/);
+});

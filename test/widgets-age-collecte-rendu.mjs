@@ -121,7 +121,13 @@ try {
                       });
                       assert.ok(limites.length === 2 && limites.every(limite => limite.contenue && limite.largeur === 22), contexte + ' · flèches dans la carte ' + JSON.stringify(limites));
                     }
+                    const deuxAffiches = type === 'media-recents' && w === 4 && h === 4;
+                    if (deuxAffiches) assert.equal(await carte.locator('figure').count(), 2, contexte);
                     await carte.getByRole('button', { name: 'Suivant' }).click();
+                    if (deuxAffiches) {
+                      assert.equal(await carte.locator('figure').count(), 2, contexte);
+                      assert.equal(await contenu.locator('strong').textContent(), medias[2].titre, contexte);
+                    }
                     assert.notEqual(await contenu.locator('strong').textContent(), medias[0].titre, contexte);
                     assert.equal(await pied.count(), 1, contexte);
                   } else if (!apercu && prive && h >= 4) {
