@@ -1,7 +1,7 @@
 import { definirModules } from '../web/public/modules-apps.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { appsRecentes, appsVisibles, categoriser, classerApps, groupesAlphabetiques } from '../web/public/bibliotheque.js';
+import { appsRecentes, appsVisibles, categoriser, classerApps, compterOuverture, groupesAlphabetiques, noterAppRecente, suggestions } from '../web/public/bibliotheque.js';
 import { raccourciRecherche } from '../web/public/navigation-clavier.js';
 import { definirSessionMemoire, viderMemoirePrivee } from '../web/public/memoire-widgets.js';
 import { lireRecentes, memoriser } from '../web/public/historique-recherche.js';
@@ -112,9 +112,7 @@ test('un masquage s’applique aux apps natives et à leurs entrées de recherch
   assert.ok(sectionsRecherche(d, 'réglages', options).apps.every(a => a.app.systeme !== id));
 });
 
-test('les recherches privées disparaissent au verrouillage et au changement de session', (t) => {
-  const cle = 'nexus-recherches-recentes';
-  const donnees = new Map([[cle + '-privees', '["ancienne"]']]);
+function stockageFictif(t, donnees) {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: nom => donnees.get(nom), setItem: (nom, valeur) => donnees.set(nom, valeur), removeItem: nom => donnees.delete(nom),
@@ -124,6 +122,12 @@ test('les recherches privées disparaissent au verrouillage et au changement de 
     if (original) Object.defineProperty(globalThis, 'localStorage', original);
     else delete globalThis.localStorage;
   });
+}
+
+test('les recherches privées disparaissent au verrouillage et au changement de session', (t) => {
+  const cle = 'nexus-recherches-recentes';
+  const donnees = new Map([[cle + '-privees', '["ancienne"]']]);
+  stockageFictif(t, donnees);
   memoriser('publique', false);
   definirSessionMemoire(true);
   assert.deepEqual(lireRecentes(true), []);
@@ -156,4 +160,47 @@ test('la recherche privée reste bornée même si le navigateur refuse le stocka
   assert.deepEqual(lireRecentes(false), []);
   for (let i = 0; i < 10; i++) memoriser(String(i).repeat(110), true);
   assert.deepEqual(lireRecentes(true), Array.from('98765432', chiffre => chiffre.repeat(100)));
+});
+
+test('Dock et suggestions séparent le visiteur, deux sessions et les anciennes ouvertures communes', (t) => {
+  const donnees = new Map([['nexus-apps-recentes', '["ancienne"]'], ['nexus-usage-apps', '{"/ancienne":3}']]);
+  stockageFictif(t, donnees);
+  const ids = new Set(['ancienne', 'publique', 'alpha', 'beta']);
+  const liste = [...ids].map(id => [id, { href: '/' + id }]);
+  const ouvrir = id => { noterAppRecente(id); compterOuverture('/' + id); };
+  const verifier = attendues => {
+    assert.deepEqual(appsRecentes(ids, []), attendues);
+    assert.deepEqual(suggestions(liste).map(([id]) => id), attendues);
+  };
+  viderMemoirePrivee();
+  verifier([]);
+  assert.equal(donnees.size, 0);
+  ouvrir('publique');
+  verifier(['publique']);
+  const visiteur = [...donnees];
+  definirSessionMemoire(true);
+  verifier([]);
+  ouvrir('alpha');
+  verifier(['alpha']);
+  viderMemoirePrivee();
+  verifier([]);
+  ouvrir('alpha');
+  definirSessionMemoire(true, true);
+  verifier([]);
+  ouvrir('beta');
+  verifier(['beta']);
+  assert.deepEqual([...donnees], visiteur);
+  definirSessionMemoire(false);
+  verifier(['publique']);
+});
+
+test('la mémoire privée limite les récentes à douze et le classement à quarante', (t) => {
+  stockageFictif(t, new Map());
+  definirSessionMemoire(true);
+  const liste = Array.from({ length: 45 }, (_, i) => [String(i), { href: '/' + i }]);
+  for (const [id, app] of liste) { noterAppRecente(id); compterOuverture(app.href); }
+  const ids = new Set(liste.map(([id]) => id));
+  assert.deepEqual(appsRecentes(ids, []), ['44', '43', '42']);
+  assert.deepEqual(appsRecentes(ids, [...ids].slice(-12)), []);
+  assert.equal(suggestions(liste, undefined, 45).length, 40);
 });
