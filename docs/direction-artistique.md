@@ -3,6 +3,7 @@
 Base : `ddd9955` (= `main`). Pilote réalisé : **Synology**. Les autres apps convergent par lots (section 4).
 Audit établi par lecture du code et des recettes ; captures locales sur données fictives (Chromium, WebKit, Safari du simulateur iPad Pro 11″ iOS 27.2).
 
+Pour chaque tâche d’interface, suivre la [liste de contrôle et les règles iPadOS 26](reference-ipados.md).
 Le [canevas interactif des apps et widgets](canevas-apps-widgets.html) compare deux applications, les états de leurs données et les six formats de widget avec les jetons du portail. Ouvrir le fichier depuis une copie du dépôt.
 
 Pour chaque application ou widget harmonisé, relever avant la modification ses actions, réglages, vues, mesures, unités, formats et interactions au clavier ou au toucher. Après la modification, rejouer les mêmes parcours sur la même disposition fictive. Conserver les préférences et placements après rechargement. Le calendrier garde sa grille, Fichiers ses vues et ses menus, et chaque widget ses mesures. Le pied commun affiche uniquement une durée relative (« 5 min ») sur tous les formats; « Indisponible » est le seul texte quand aucun horodatage exploitable n’existe. Les états périmés et en échec restent distincts par une icône et un nom accessible relatif, sans heure ni date absolue.
