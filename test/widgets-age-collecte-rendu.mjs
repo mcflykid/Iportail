@@ -27,6 +27,9 @@ try {
   app.publique.listen(0, '127.0.0.1');
   await once(app.publique, 'listening');
   const origine = 'http://127.0.0.1:' + app.publique.address().port;
+  // Les imports du serveur sont versionnés. Charger la même instance du registre que les widgets.
+  const source = await (await fetch(origine + '/app/widgets.js')).text();
+  const version = /modules-apps\.js(\?v=[0-9a-f]+)/.exec(source)?.[1] ?? '';
   navigateur = await playwright[moteur].launch(moteur === 'chromium' ? { args: argumentsChromium() } : {});
   for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
     for (const colorScheme of ['light', 'dark']) {
@@ -39,7 +42,7 @@ try {
             if (url.origin !== origine) return route.abort();
             if (url.pathname === '/recette-age') return route.fulfill({
               contentType: 'text/html',
-              body: '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app/accueil-grille.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/editeur.css"><div id="pages"></div>',
+              body: '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/accueil-grille.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/editeur.css"><div id="pages"></div>',
             });
             if (url.pathname === '/admin/app/editeur.css') return route.fulfill({ contentType: 'text/css', body: cssEditeur });
             if (/^(?:\/admin\/api\/prive|\/api)\/(?:actualites|medias\/(?:recents|livres))$/.test(url.pathname)) {
@@ -60,9 +63,9 @@ try {
                   await page.goto(origine + '/recette-age');
                   const attendue = page.waitForRequest(r => new URL(r.url()).pathname ===
                     (prive ? '/admin/api/prive/' : '/api/') + chemin);
-                  await page.evaluate(async ({ type, w, h, prive, apercu, colorScheme }) => {
-                    const { fabriquerWidget } = await import('/app/widgets.js');
-                    const { definirModules, definirWidgetsModules } = await import('/app/modules-apps.js');
+                  await Promise.all([attendue, page.evaluate(async ({ type, w, h, prive, apercu, colorScheme, version }) => {
+                    const { fabriquerWidget } = await import('/app/widgets.js' + version);
+                    const { definirModules, definirWidgetsModules } = await import('/app/modules-apps.js' + version);
                     definirModules(['actualites']);
                     definirWidgetsModules({ actualites: { module: 'actualites', script: '/app/modules/actualites/widgets/actualites.js', feuille: '/app/modules/actualites/actualites.css' } });
                     document.body.classList.toggle('session-ouverte', prive);
@@ -81,8 +84,7 @@ try {
                     });
                     Object.assign(carte.style, { position: 'relative', width: (w * 84 - 12) + 'px', height: (h * 84 - 12) + 'px' });
                     cadre.append(carte);
-                  }, { type, w, h, prive, apercu, colorScheme });
-                  await attendue;
+                  }, { type, w, h, prive, apercu, colorScheme, version })]);
                   const carte = page.locator('#pages .carte');
                   const contenu = carte.locator(type === 'actualites' ? '.actu-lien' : 'figure').first();
                   await contenu.waitFor();
