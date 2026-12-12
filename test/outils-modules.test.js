@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { creerOutils, creerStockageModule } from '../server/prive/outils-modules.js';
-import { creerProprietaireRoute, dansRoutes, PERMISSIONS } from '../server/prive/modules.js';
+import { creerModule, creerProprietaireRoute, dansRoutes, PERMISSIONS } from '../server/prive/modules.js';
 import { creerInstallationModule } from '../server/prive/installation-modules.js';
 
 const contexte = (dossierDonnees) => ({ journal() {}, versionPortail: '0.0.0', env: { FICTIF: '1' }, dossierDonnees,
@@ -34,6 +34,37 @@ test('une permission absente : l’outil correspondant est absent', async (t) =>
   }
   assert.equal(creerOutils('atelier3d', { permissions: ['installation-locale'] }, contexte(d)).installationLocale, undefined,
     'la permission seule ne crée aucune capacité locale; l’hôte fournit le service dédié au module concerné');
+});
+
+test('les accords du socle ne valent que pour leur app et les outils déclarés', async (t) => {
+  const d = await dossier(t);
+  const accordsModules = new Map([['alpha', new Set(['stockage', 'coffre'])], ['beta', new Set(['sous-processus'])]]);
+  const hote = { ...contexte(d), accordsModules };
+  const meta = { permissions: ['stockage', 'sous-processus', 'internet', 'reseau-local'] };
+  const noms = (id, ctx = hote) => Object.keys(creerOutils(id, meta, ctx)).sort();
+  const base = ['journal', 'versionPortail'];
+  assert.deepEqual(noms('alpha'), ['journal', 'stockage', 'versionPortail']);
+  assert.deepEqual(noms('beta'), ['journal', 'sousProcessus', 'versionPortail']);
+  assert.deepEqual(noms('gamma'), base);
+  accordsModules.delete('alpha');
+  assert.deepEqual(noms('alpha'), base);
+  for (const invalide of [undefined, null, {}, new Map([['alpha', 'stockage']])]) {
+    assert.deepEqual(noms('alpha', { ...hote, accordsModules: invalide }), base);
+  }
+});
+
+test('le registre filtre aussi l’installation locale et réserve les noms des outils', async (t) => {
+  const d = await dossier(t);
+  await writeFile(join(d, 'module.mjs'), 'export function creerModule(outils) { return { noms: Object.keys(outils).sort() }; }');
+  const services = { alpha: { installationLocale: {}, coffre: {}, transport: {}, propre: true } };
+  const droits = new Set();
+  const hote = { ...contexte(d), services, accordsModules: new Map([['alpha', droits]]) };
+  const charger = permissions => creerModule('alpha', { dossier: d, permissions }, hote).noms;
+  const base = ['journal', 'propre', 'versionPortail'];
+  assert.deepEqual(charger(['installation-locale']), base);
+  droits.add('installation-locale');
+  assert.deepEqual(charger([]), base);
+  assert.deepEqual(charger(['installation-locale']), ['installationLocale', ...base]);
 });
 
 test('l’installation locale ne fournit qu’un espace temporaire confiné et nettoyable', async (t) => {
@@ -70,6 +101,9 @@ test('le transport respecte internet et réseau local', async (t) => {
   t.after(() => new Promise((ok) => serveur.close(ok)));
   const local = `http://127.0.0.1:${serveur.address().port}`;
   const appel = (permissions, options = {}) => creerOutils('alpha', { permissions }, contexte(d)).transport(local, { delai: 2000, ...options })(local + '/');
+  const accordsModules = new Map([['alpha', new Set(['internet'])]]);
+  const limite = creerOutils('alpha', { permissions: ['internet', 'reseau-local'] }, { ...contexte(d), accordsModules });
+  await assert.rejects(limite.transport(local, { boucleLocale: true })(local + '/'), /Destination de service refusée/);
   // Avec les deux permissions, le transport garde les choix de l’app : la boucle locale répond.
   assert.equal((await appel(['internet', 'reseau-local'])).status, 200);
   assert.equal((await appel(['reseau-local'], { boucleLocale: true })).status, 200);

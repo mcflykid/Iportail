@@ -117,10 +117,7 @@
           ['ImageMaid', 'imagemaid'], ['FlareSolverr', 'flaresolverr']]) {
           const carte = ajouter(2, 2, 'debit', conteneur);
           const icone = carte.querySelector('header img.ctr-icone');
-          const variante = sombre ? '-sombre-180.png' : '-180.png';
-          verifier(icone?.getAttribute('src') === '/assets/icons-v2/apps/' + id + variante, id + ' : icône dédiée attendue');
-          await icone.decode();
-          verifier(icone.naturalWidth === 180, id + ' : miniature décodée');
+          verifier(!icone, id + ' : titre sans icône');
           carte.remove();
         }
         const formats = [[2, 2], [4, 2], [4, 4]].map(([w, h]) => ({
@@ -175,7 +172,7 @@
               verifier(filtre === (reference.backdropFilter ?? reference.webkitBackdropFilter),
                 contexte + ' : filtre commun, obtenu ' + filtre);
               if (reduite || systemeReduit) verifier(!filtre || filtre === 'none', contexte + ' : aucun flou en réduction');
-              verifier(Boolean(carte.querySelector('.ctr-icone')), contexte + ' : icône du conteneur conservée');
+              verifier(!carte.querySelector('header .ctr-icone'), contexte + ' : titre sans icône');
             }
           }
         }

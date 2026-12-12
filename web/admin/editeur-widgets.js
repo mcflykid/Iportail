@@ -1,15 +1,15 @@
 import { libelleTaille } from '/app/formats-widgets.js';
-import { FUSEAU_DEFAUT, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/app/widgets-variantes.js';
+import { sujetsActualites, FUSEAU_DEFAUT, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/app/widgets-variantes.js';
 import { configPourVariante, tailleAdaptee, variantesDuWidget } from '/app/variantes-widgets.js';
 import { serviceSansDocker, MESURES_WIDGET, MESURES_WIDGET_DEFAUT, SERVICES_DOCKER_SEUL, modeReseauWidget } from '/app/services-modele.js';
-import { el, svg } from '/app/dom.js';
+import { el, svg, jsonGet } from '/app/dom.js';
 import { $ } from '/app/affichage.js';
 import { imageIconeApp } from '/app/icones-apps.js';
 import { interrupteur, segmente } from './composants-ios.js';
 import { GRILLE, TAILLES_AUTORISEES, NOMS_TYPES, SERVICES, choixIconesApps, clone, optionsTailles, taillesWidget,
     APPAREILS_RICHES, empilagePossible } from './editeur-formats.js';
 
-export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPlein, insererDansDock, setDock, widgetExigePrive, estElementPrive,
+export function creerPanneauxWidgets({ F, panneau, feuille, msg, annonce, marquer, dockPlein, insererDansDock, setDock, widgetExigePrive, estElementPrive,
     taillesDe, premierLibre, placeDansCategorie, placeRedim, planifier, appliquerPoussee, placementAutomatique,
     redessiner, deplacerVersPage, supprimerPageSiVide, empilerSur, retirerPlacement, champ, optionsChoix,
     champChoix, ancreElement, ouvrirPour, fermerPanneau, section, bascule, retourPanneau, bouton, etat }) {
@@ -140,7 +140,7 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPl
     const liste = el('div', { classe: 'vignettes-empile', role: 'group', 'aria-label': 'Widgets compatibles' }, dispo.map((e) =>
       el('button', { type: 'button', classe: 'vignette-bouton', 'aria-label': 'Ajouter ' + F().widgets[e.id].label, onclick: () => {
         empilerSur({ t: 'pile', id: pileEl.id }, p, p, 'widget', e.id, false, e);
-        msg.textContent = 'Widget ajouté à la pile.';
+        annonce.textContent = 'Widget ajouté à la pile.';
         redessiner(); panneauPile(p, pileEl.id);
       } }, vignetteWidget(F().widgets[e.id], e))));
     ouvrirPour('Ajouter un widget', ancreElement(p, 'pile', pileEl.id), section(null,
@@ -171,7 +171,7 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPl
       appliquerPoussee(plan, nouveau, p, p);
     }
     delete F().piles[id];
-    marquer(); msg.textContent = 'Pile défaite : les widgets sont revenus sur la page.';
+    marquer(); annonce.textContent = 'Pile défaite : les widgets sont revenus sur la page.';
     return true;
   }
 
@@ -207,7 +207,7 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPl
         const reste = pile.widgets[0];
         F().pages[p].elements = F().pages[p].elements.filter((x) => x !== it);
         F().pages[p].elements.push({ type: 'widget', id: reste, col: it.col, lig: it.lig, w: it.w, h: it.h });
-        delete F().piles[id]; marquer(); redessiner(); msg.textContent = texte + ' La pile est défaite.'; fermerPanneau(); return;
+        delete F().piles[id]; marquer(); redessiner(); annonce.textContent = texte + ' La pile est défaite.'; fermerPanneau(); return;
       }
       zone.textContent = ''; apres(texte);
     }
@@ -294,7 +294,7 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPl
       el('div', { classe: 'vignettes-empile', role: 'group', 'aria-label': 'Widgets suggérés pour la pile' }, suggestions.map((e) =>
         el('button', { type: 'button', classe: 'vignette-bouton', 'aria-label': 'Ajouter ' + F().widgets[e.id].label + ' à la pile', onclick: () => {
           empilerSur({ t: 'pile', id }, p, p, 'widget', e.id, false, e);
-          msg.textContent = 'Widget ajouté à la pile.';
+          annonce.textContent = 'Widget ajouté à la pile.';
           redessiner(); panneauPile(p, id);
         } }, vignetteWidget(F().widgets[e.id], e)))),
       el('p', { classe: 'panneau-aide', texte: 'Widgets de cette page qui ont déjà la taille de la pile.' })) : null;
@@ -348,7 +348,7 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPl
         onclick: () => {
           const erreur = changerVariante(p, it, wid, o.id, dansPile);
           if (erreur) { msg.textContent = erreur; return; }
-          msg.textContent = 'Variante : ' + o.nom + '.';
+          annonce.textContent = 'Variante : ' + o.nom + '.';
           redessiner();
           panneauElement(p, type, wid, dansPile);
           panneau.querySelector('.variantes-rapides [aria-checked="true"]')?.focus({ preventScroll: true });
@@ -359,14 +359,28 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPl
 
   function panneauElement(p, type, id, dansPile = null) {
     if (type === 'app') return panneauApp(p, id);
-    const it = dansPile || F().pages[p].elements.find((x) => x.type === type && x.id === id);
     if (type === 'systeme') { if (id === 'reglages') etat.fenetre.ouvrir(); return; }
+    const it = dansPile || F().pages[p].elements.find((x) => x.type === type && x.id === id);
     if (type === 'pile') return panneauPile(p, id);
     const objet = type === 'widget' ? F().widgets[id] : F().dossiers[id];
     const nom = el('input', { type: 'text', maxlength: 60, value: objet.label });
     const contenu = [champ('Nom', nom)];
     let extra = () => {};
     let choixVariante = null, validerConfiguration = () => '';
+    if (type === 'widget' && objet.type === 'actualites' && objet.config.variante === 'sujet') {
+      const choix = el('select', { disabled: true }, el('option', { texte: 'Chargement…' }));
+      contenu.push(champ('Sujet ou chaîne', choix));
+      void jsonGet('/admin/api/prive/actualites/articles').then(data => {
+        const liste = sujetsActualites(data);
+        choix.replaceChildren(...liste.map(([value, texte]) => el('option', { value, texte })));
+        if (!liste.length) choix.append(el('option', { texte: 'Aucun sujet' }));
+        else {
+          choix.disabled = false;
+          if (liste.some(([id]) => id === objet.config.sujet)) choix.value = objet.config.sujet;
+        }
+      }).catch(() => choix.replaceChildren(el('option', { texte: 'Sujets indisponibles' })));
+      extra = () => { if (!choix.disabled) objet.config = { ...objet.config, sujet: choix.value }; };
+    }
     if (type === 'widget' && objet.type === 'meteo') {
       const ville = el('input', { type: 'text', value: objet.config.ville }), lat = el('input', { type: 'number', step: 'any', value: objet.config.lat }), lon = el('input', { type: 'number', step: 'any', value: objet.config.lon });
       contenu.push(champ('Ville', ville), champ('Latitude', lat), champ('Longitude', lon));
@@ -417,14 +431,17 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPl
     if (type === 'widget' && ['horloge', 'meteo'].includes(objet.type)) {
       choixVariante = { value: objet.config.variante ?? '' };   // la variante se change par la rangée « Variante » (application immédiate)
       const rangeesFuseaux = el('div');
+      const styles = { analogique: 'Cadran', numerique: 'Numérique', ville: 'Heure d’une ville' };
+      const choixStyle = optionsChoix(Object.keys(styles), objet.config.style ?? 'analogique', (style) => styles[style]);
       let selectionFuseaux = [];
       function afficherFuseaux() {
         if (objet.type !== 'horloge') return;
         const v = choixVariante.value;
-        const mondiale = v === 'mondiale', simple = !mondiale && v !== 'ville';
+        const mondiale = v === 'mondiale', simple = !mondiale && choixStyle.value !== 'ville';
         const iana = Intl.supportedValuesOf('timeZone');
         const fuseaux = simple ? ['', 'UTC', ...iana] : iana;
-        const valeurs = mondiale ? [...(objet.config.fuseaux ?? VILLES_DEFAUT)] : [objet.config.fuseau ?? (simple ? '' : FUSEAU_DEFAUT)];
+        const valeurs = mondiale ? [...(objet.config.fuseaux ?? VILLES_DEFAUT)]
+          : [selectionFuseaux[0]?.value ?? objet.config.fuseau ?? (simple ? '' : FUSEAU_DEFAUT)];
         if (mondiale && valeurs.length === 3) valeurs.push('');
         selectionFuseaux = valeurs.map((f, i) => optionsChoix(i === 3 ? ['', ...fuseaux] : fuseaux,
           fuseaux.includes(f) ? f : i === 3 ? '' : FUSEAU_DEFAUT,
@@ -433,6 +450,7 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPl
           champChoix(mondiale ? (i === 3 ? 'Ville 4 (facultatif)' : 'Ville ' + (i + 1)) : 'Fuseau horaire', c, { recherche: true })));
       }
       if (objet.type === 'horloge') {
+        if (choixVariante.value !== 'mondiale') contenu.push(champChoix('Style', choixStyle, { recherche: false }, afficherFuseaux));
         contenu.push(rangeesFuseaux);
         afficherFuseaux();
         validerConfiguration = () => {
@@ -444,7 +462,7 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPl
           const villes = selectionFuseaux.map((c) => c.value).filter(Boolean);
           const { fuseau, fuseaux, ...reste } = objet.config;
           objet.config = variante === 'mondiale' ? { ...reste, fuseaux: villes }
-            : { ...reste, ...(villes.length ? { fuseau: villes[0] } : {}) };
+            : { ...reste, style: choixStyle.value, ...(villes.length ? { fuseau: villes[0] } : {}) };
         };
       }
     }
@@ -480,7 +498,7 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPl
     const zone = retourPanneau();
     const champs = contenu.filter((n) => n.matches('label.champ, .panneau-choix'));
     const groupes = contenu.filter((n) => !n.matches('label.champ, .panneau-choix'));
-    ouvrirPour(type === 'widget' ? 'Widget' : 'Dossier', ancreElement(p, dansPile ? 'pile' : type, dansPile?.id || id), rangeeVariantes(p, it, type, id, dansPile), section('Réglages', ...champs), ...groupes, zone,
+    ouvrirPour(type === 'widget' ? 'Modifier le widget' : 'Dossier', ancreElement(p, dansPile ? 'pile' : type, dansPile?.id || id), rangeeVariantes(p, it, type, id, dansPile), section('Réglages', ...champs), ...groupes, zone,
       bouton('Appliquer', () => {
         const erreur = validerConfiguration();
         if (erreur) { zone.textContent = erreur; return; }
@@ -492,7 +510,7 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, marquer, dockPl
         if (type === 'dossier' && objet.enfants.length === 0) {                         // comme sur iPad : un dossier vidé disparaît tout seul
           delete F().dossiers[id];
           for (const pg of F().pages) pg.elements = pg.elements.filter((x) => !(x.type === 'dossier' && x.id === id));
-          marquer(); redessiner(); msg.textContent = 'Dossier vide supprimé.'; fermerPanneau(); return;
+          marquer(); redessiner(); annonce.textContent = 'Dossier vide supprimé.'; fermerPanneau(); return;
         }
         if (selApp) { if (selApp.value) objet.config = { ...objet.config, app: selApp.value }; else { objet.config = { ...objet.config }; delete objet.config.app; } }
         if (dansPile) { marquer(); redessiner(); fermerPanneau(); return; }

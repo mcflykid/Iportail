@@ -9,7 +9,7 @@ import { calculerGrille, facteurContenuWidget, lignesEmpilees } from '../web/pub
 const RACINE = new URL('..', import.meta.url);
 const source = (chemin) => readFileSync(new URL(chemin, RACINE), 'utf8');
 
-test('la grille dense du format compact comble les trous et la tablette debout garde les placements', () => {
+test('la grille dense du format compact comble les trous et la tablette debout adapte ses pistes', () => {
   // Trois widgets 4 × 6 sur la grille 12 × 6 deviennent 12 lignes sur 8 colonnes.
   const hautes = [0, 4, 8].map((col) => ({ col, lig: 0, w: 4, h: 6 }));
   assert.equal(lignesEmpilees(hautes, 8), 12);
@@ -17,7 +17,7 @@ test('la grille dense du format compact comble les trous et la tablette debout g
   assert.equal(lignesEmpilees([{ col: 0, lig: 0, w: 4, h: 2 }, { col: 4, lig: 0, w: 2, h: 2 }, { col: 6, lig: 0, w: 4, h: 2 },
     { col: 10, lig: 0, w: 2, h: 2 }], 8), 4);
   for (const [largeur, hauteur] of [[820, 1180], [1024, 1366]]) {
-    assert.deepEqual(calculerGrille(largeur, hauteur), { compacte: false, placee: true, cols: 14, lignes: 8 });
+    assert.deepEqual(calculerGrille(largeur, hauteur), { compacte: false, placee: true, cols: 8, lignes: 12 });
   }
 });
 
@@ -34,11 +34,12 @@ test('« Iportail » s’écrit partout ainsi', () => {
   assert.deepEqual(fautifs, []);
 });
 
-test('mêmes mots dans l’app et le widget : imprimante « Couleur », titre « Docker »', () => {
+test('imprimante « Couleur » et titre des conteneurs avec le nom de la machine', async () => {
   const widgets = source('web/public/widgets.js');
   assert.match(widgets, /\['Encre coul', 'Couleur', 'couleur'\]/);
   assert.match(source('distribution/hp/portail/hp.js'), /cartouche\('Couleur'/);
-  assert.match(widgets, /docker: 'Docker',/);
+  const { titreWidget } = await import('../web/public/widgets-variantes.js');
+  assert.equal(titreWidget({ type: 'prive-conteneurs-sante', label: 'Docker' }, 'Atlas').texte, 'Atlas - Conteneurs');
 });
 
 test('l’infobulle d’une semaine Plex écrit l’année et garde sa majuscule de phrase', async () => {

@@ -1,4 +1,4 @@
-import { el, svg, tenirSurUneLigne, valeurEquipement as valeur, etat as etatVisuel, montrerBulleDisque, masquerBulleDisque, surveillerSource } from '/app/socle.js';
+import { el, tenirSurUneLigne, valeurEquipement as valeur, etat as etatVisuel, montrerBulleDisque, masquerBulleDisque, surveillerSource } from '/app/socle.js';
 
 const ETATS = { ok: 'Normal', attention: 'À surveiller', erreur: 'Anomalie', inconnu: 'Inconnu' };
 
@@ -27,11 +27,9 @@ function remplirCadre(noeud, label, chemin, afficher, {
   const etat = el('p', { classe: 'equipement-message', role: 'status', texte: 'Chargement…' });
   const interieur = el('div', { classe: 'equipement-interieur', role: 'region', 'aria-label': label, tabindex: '0' });
   const titre = tenirSurUneLigne(el('span', { texte: label, title: label }), 9);
-  const icone = svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut', 'aria-hidden': 'true' },
-    svg('path', { d: 'M5 4h14v6H5zM5 14h14v6H5zM8 7h1M8 17h1' }));
   noeud.classList.add('prive-carte', 'conteneur');
   noeud.append(
-    el('header', {}, el('h3', {}, icone, titre)), interieur, etat);
+    el('header', {}, el('h3', {}, titre)), interieur, etat);
   function positionnerEtatVide() {
     if (!centrerEtatVide) return;
     const vide = !interieur.childElementCount;

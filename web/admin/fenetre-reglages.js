@@ -248,7 +248,7 @@ export function creerFenetre(ctx) {
   }
 
   const modifier = () => { ctx.marquer(); (ctx.redessinerDiffere || ctx.redessiner)(); majListe(); };   // curseurs : on redessine après une courte pause, pas à chaque cran
-  const { groupesPortail, groupeLangue, groupeReinitialiser } = creerReglagesGeneraux({ ctx, ligne, champLigne, lireInformations, afficher, modifier });
+  const { groupesPortail, groupeLangue, groupeReinitialiser } = creerReglagesGeneraux({ ctx, confirmerAction, ligne, champLigne, lireInformations, afficher, modifier });
   const choixRechercheApp = (id) => groupe('Recherche', [champLigne('Afficher dans la recherche ⌘K',
     interrupteur(appDansRecherche(ctx.modele(), id), (afficherApp) => {
       const r = ctx.modele().reglages.recherche ??= {};
@@ -419,7 +419,7 @@ export function creerFenetre(ctx) {
         });
       }
       return reglagesNotifications({
-        ctx, info: infosSupervision, page: notificationCourante, ligne,
+        ctx, info: infosSupervision, page: notificationCourante, ligne, confirmerAction,
         ouvrirHistorique: () => ouvrirHistoriqueDepuisReglages(() => fermer(false), () => ctx.ouvrirCentreNotifications?.()),
         actualiserSalons(salons) {
           if (!infosSupervision) return;
@@ -756,7 +756,7 @@ export function creerFenetre(ctx) {
       e.preventDefault(); racine.querySelector('.ios-liste-col button.compte-portail, #ios-groupes button')?.focus();
     });
     const colonneListe = el('nav', { classe: 'ios-liste-col verre-reflet', 'aria-label': 'Catégories des réglages' },
-      el('div', { classe: 'ios-navigation-haut' }, el('div', { classe: 'ios-statut' }, el('b', { texte: 'Réglages Iportail' })),
+      el('div', { classe: 'ios-navigation-haut' },
         el('label', { classe: 'ios-recherche-cadre' }, pictogramme('loupe', 'rien'), champ)),
       carteAdministrateur(),
       el('div', { classe: 'ios-liste-groupes', id: 'ios-groupes' }, liste()));

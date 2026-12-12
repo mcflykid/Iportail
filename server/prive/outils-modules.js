@@ -191,10 +191,26 @@ function creerSourcesModule(declarees, journal) {
   };
 }
 
+// En présence d’une politique du socle, seuls les accords explicites de cette app comptent.
+// Les installations sans politique conservent le contrat du manifeste.
+function permissionsAccordees(id, meta, contexte) {
+  const declarees = meta.permissions ?? [];
+  if (!Object.hasOwn(contexte, 'accordsModules')) return new Set(declarees);
+  const accords = contexte.accordsModules;
+  const droits = accords instanceof Map && accords.get(id);
+  return new Set(declarees.filter(droit => droits instanceof Set && droits.has(droit)));
+}
+
+const reserves = new Set(['stockage', 'coffre', 'transport', 'sousProcessus', 'source', 'installationLocale']);
+
 // Outils d’une app. `contexte` vient de l’hôte : journal, versionPortail, env, dossierDonnees, lireValeurPrivee.
 export function creerOutils(id, meta, contexte) {
-  const permissions = new Set(meta.permissions ?? []);
-  const outils = { journal: contexte.journal, versionPortail: contexte.versionPortail };
+  const permissions = permissionsAccordees(id, meta, contexte);
+  const services = contexte.services ?? {};
+  const propres = Object.hasOwn(services, id) ? services[id] : {};
+  const complements = Object.fromEntries(Object.entries(propres).filter(([nom]) => !reserves.has(nom)));
+  const outils = { ...complements, journal: contexte.journal, versionPortail: contexte.versionPortail };
+  if (permissions.has('installation-locale') && Object.hasOwn(propres, 'installationLocale')) outils.installationLocale = propres.installationLocale;
   if (permissions.has('stockage') && contexte.dossierDonnees) outils.stockage = creerStockageModule(contexte.dossierDonnees, id, contexte);
   if (permissions.has('coffre')) outils.coffre = creerCoffreModule(id, meta.cles ?? [], contexte);
   if (permissions.has('internet') || permissions.has('reseau-local')) outils.transport = creerTransportModule(permissions);

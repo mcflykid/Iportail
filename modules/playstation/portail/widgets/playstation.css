@@ -1,9 +1,5 @@
-[data-marque='playstation'] .console-logo { width: 39px; }
-.appareil-multimedia[data-marque='playstation'][data-format='petit'] .console-logo { width: 23px; }
 .appareil-multimedia[data-marque='playstation'][data-format='moyen'] .appareil-entete-contenu { align-items: center; }
 .appareil-multimedia[data-marque='playstation'][data-format='grand'] .appareil-corps { align-content: space-between; flex: 1; }
-body .carte.appareil-multimedia[data-marque='playstation'] .console-logo { width: 35px; }
-body .carte.appareil-multimedia[data-marque='playstation'][data-format='petit'] .console-logo { width: 35px; }
 .appareil-multimedia[data-marque='playstation'][data-format='moyen'] .console-compteur { padding-block: 7px; }
 .appareil-multimedia[data-marque='playstation'][data-format='moyen'] .console-score b { font-size: clamp(22px, 9cqi, 34px); }
 .appareil-multimedia[data-marque='playstation'][data-format='moyen'] .appareil-corps { overflow-y: auto; }

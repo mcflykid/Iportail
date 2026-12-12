@@ -81,22 +81,23 @@ export function creerSources({ env = process.env, ...options } = {}) {
     return lecteurs;
   }
   return {
-    lire: (nom, arg) => courants().lire(nom, arg),
+    lire: (nom, arg, options) => courants().lire(nom, arg, options),
     lireLecturePrivee: () => courants().lireLecturePrivee(),
     cacheWidget: (nom, arg) => courants().cacheWidget(nom, arg),
     prechauffer: (choix) => courants().prechauffer(choix),
-    image: (id) => courants().image(id),
+    image: (id, options) => courants().image(id, options),
   };
 }
 
 // « appelerDsm », « delaisDsm », « delaisTautulli » et « horloge » ne servent qu'aux tests
 // (transport simulé, délais courts, temps maîtrisé).
 function creerLecteursSources({ env, journal = console.log, appelerDsm, delaisDsm, delaisTautulli, observerIntegration,
-  horloge = () => Date.now(), lireFuseau = () => FUSEAU_DEFAUT } = {}) {
+  fichierImagesClassement, horloge = () => Date.now(), lireFuseau = () => FUSEAU_DEFAUT } = {}) {
   const plex = creerPlex(env);
-  const images = creerImages(plex);
+  const images = creerImages(plex, { fichier: fichierImagesClassement,
+    configuration: Object.entries(env).filter(([nom]) => /^(?:PLEX|TAUTULLI)_/.test(nom)) });
   const disques = creerDisques(env, appelerDsm, delaisDsm);
-  const tautulli = creerTautulli(env, images.referencer, delaisTautulli);
+  const tautulli = creerTautulli(env, delaisTautulli);
   const cacher = (nom, charger, options = {}) => charger && cacheSource(charger,
     cause => journal(`[AVERTISSEMENT] [sources] ${nom} · ${diagnosticPanneWidget(cause)}`), {
       // Même contrat que les sources privées : dernier relevé servi pendant le renouvellement en arrière-plan.
@@ -150,7 +151,7 @@ function creerLecteursSources({ env, journal = console.log, appelerDsm, delaisDs
   };
 
   return {
-    async lire(nom, arg) {
+    async lire(nom, arg, { prive = false } = {}) {
       if (nom === 'lecture') return versPublic(await lireLecturePrivee());
       if (nom === 'disques' && arg === undefined) arg = 'nexus';
       if (!Object.hasOwn(DEMO, nom) || (nom === 'disques' && !Object.hasOwn(sourcesDisques, arg))) {
@@ -163,7 +164,9 @@ function creerLecteursSources({ env, journal = console.log, appelerDsm, delaisDs
         // Le classement de la veille reste juste tant que le mois et le fuseau régionaux n'ont pas changé.
         const collecte = await lireTautulli(instant, fuseau, jourPortail,
           (precedent) => precedent.fuseau === fuseau && precedent.jourPortail.slice(0, 7) === jourPortail.slice(0, 7));
-        return { demo: false, ...periode, elements: collecte.classement(periode.numero) };
+        const elements = collecte.classement(periode.numero, prive ? images.referencerClassement : images.referencer);
+        if (prive) await images.sauvegarderClassement();
+        return { demo: false, ...periode, elements };
       }
       if (nom === 'historique' && tautulli) {
         // L'activité passée change peu : l'agrégat de la veille est servi pendant la collecte du jour.

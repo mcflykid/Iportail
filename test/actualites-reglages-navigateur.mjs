@@ -165,19 +165,27 @@ try {
       await rubriques();
       await app.getByRole('navigation').getByRole('button', { name: 'Nature' }).click();
       await expect(app.getByRole('heading', { name: 'Nature', exact: true })).toBeVisible();
+      const ouvrirRecherche = async () => {
+        await rubriques();
+        await app.getByRole('button', { name: 'Rechercher', exact: true }).click();
+      };
+      await ouvrirRecherche();
       const recherche = app.getByRole('searchbox', { name: 'Rechercher dans les articles' });
       await recherche.fill('DECOUVRE AU FIL');
-      await expect(app.getByRole('status')).toHaveText('5 résultats');
+      await expect(app.locator('.actualites-contenu [role=status]').first()).toHaveText('5 résultats');
       await expect(recherche).toBeFocused();
       const effacer = app.getByRole('button', { name: 'Effacer la recherche' });
       assert.ok(await effacer.evaluate((e) => e.offsetWidth >= 44 && e.offsetHeight >= 44));
       await recherche.fill('Sans résultat');
+      await recherche.press('Enter');
       await expect(app.getByText('Aucun résultat dans cette sélection.')).toBeVisible();
+      await ouvrirRecherche();
       await page.screenshot({ animations: 'disabled', path: join(images, taille + '-recherche.png') });
       if (largeur < 600) await effacer.tap();
       else await page.keyboard.press('Escape');
       await expect(recherche).toBeFocused();
       await expect(recherche).toHaveValue('');
+      await recherche.press('Enter');
       await expect(article).toBeVisible();
       const lecteur = app.locator('.actualites-lecteur');
       if (largeur >= 600) {
@@ -333,9 +341,12 @@ try {
       await app.getByRole('navigation').getByRole('button', { name: 'Littoral' }).click();
       await rubriques();
       await app.getByRole('navigation').getByRole('button', { name: 'Non lus' }).click();
+      await ouvrirRecherche();
       await recherche.fill('OISEAUX');
+      await recherche.press('Enter');
       await expect(app.locator('.actualites-article').filter({ hasText: 'Les oiseaux de la rade' })).toBeVisible();
       await expect(article).toHaveCount(0);
+      await app.locator('.actualites-plus').click();
       const enregistrerVue = app.getByRole('button', { name: 'Enregistrer cette vue' });
       if (largeur < 600) await enregistrerVue.tap();
       else { await enregistrerVue.focus(); await page.keyboard.press('Enter'); }
@@ -358,7 +369,8 @@ try {
       await rubriques();
       const groupeVues = app.getByRole('group', { name: 'Vues enregistrées' });
       await groupeVues.getByRole('button', { name: 'Veille littoral' }).click();
-      await expect(recherche).toHaveValue('OISEAUX');
+      await expect(app.locator('.actualites-recherche input')).toHaveValue('OISEAUX');
+      await app.locator('.actualites-plus').click();
       await expect(app.locator('.actualites-article').filter({ hasText: 'Les oiseaux de la rade' })).toBeVisible();
       await expect(article).toHaveCount(0);
       await app.getByRole('button', { name: 'Renommer la vue' }).click();
@@ -551,7 +563,7 @@ try {
       await expect(gestionApp.getByRole('link', { name: /OPML/ })).toBeVisible();
       const exporte = await page.evaluate(async (url) => (await fetch(url)).text(), urlAPI + 'abonnements.opml');
       assert.match(exporte, /Journal de recette/);
-      await app.getByRole('button', { name: 'Modifier', exact: true }).click();
+      await app.locator('.actualites-suivi').getByRole('button', { name: 'Modifier', exact: true }).click();
       const index = relire().reglages().sources.findIndex((s) => s.id === littoral.id);
       const deplacer = gestionApp.getByRole('button', { name: index === 0 ? 'Descendre « Littoral »' : 'Monter « Littoral »' });
       await deplacer.click();

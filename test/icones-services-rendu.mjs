@@ -118,7 +118,7 @@ try {
               await chargement(page, `.galerie-ligne[aria-label^="${libelle} :"] img`, `/apps/${service}${suffixe}`);
             }
             await page.locator('#panneau').getByRole('button', { name: 'Fermer', exact: true }).click();
-            await page.locator('#barre').getByRole('button', { name: 'Terminer', exact: true }).click();
+            await page.locator('#barre').getByRole('button', { name: 'Terminé', exact: true }).click();
             await page.locator('#dock [data-systeme="reglages"]').click();
             await page.locator('#reglages [data-destination="apps"]').first().click();
             await page.locator('#reglages .cat-ligne').first().waitFor();

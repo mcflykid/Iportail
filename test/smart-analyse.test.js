@@ -131,3 +131,27 @@ test('résumé : compte par état et retient le plus grave', () => {
   assert.equal(resumerDisques([]).pire, 'inconnu');
   assert.equal(resumerDisques([analyserSortie(exemple('nvme'), 'nvme0')]).pire, 'ok');
 });
+
+test('sans statut global, une structure SMART vide ou invalide ne vaut pas un bon état', () => {
+  for (const journal of [{}, { media_errors: '0' }, { unsafe_shutdowns: 3 }, { available_spare_threshold: 10 }]) {
+    const d = analyserSortie(JSON.stringify({ nvme_smart_health_information_log: journal }), 'nvme0');
+    assert.equal(d.etat, 'inconnu');
+    assert.equal(d.motif, 'sans-smart');
+  }
+  for (const a of [{ id: 5 }, { id: 5, raw: { value: -1 } }, { id: 5, thresh: 10 }, { id: 9, raw: { value: 7 } }]) {
+    const d = analyserSortie(JSON.stringify({ ata_smart_attributes: { table: [a] } }), 'sda');
+    assert.equal(d.etat, 'inconnu');
+    assert.equal(d.motif, 'sans-smart');
+  }
+});
+
+test('sans statut global, les mesures à zéro et les alertes restent interprétées', () => {
+  const ata = a => analyserSortie(JSON.stringify({ ata_smart_attributes: { table: [a] } }), 'sda').etat;
+  const nvme = n => analyserSortie(JSON.stringify({ nvme_smart_health_information_log: n }), 'nvme0').etat;
+  assert.equal(ata({ id: 5, raw: { value: 0 } }), 'ok');
+  assert.equal(ata({ id: 5, when_failed: 'now' }), 'critique');
+  assert.equal(ata({ id: 197, raw: { value: 1 } }), 'critique');
+  assert.equal(nvme({ critical_warning: 0 }), 'ok');
+  assert.equal(nvme({ percentage_used: 95 }), 'attention');
+  assert.equal(nvme({ media_errors: 1 }), 'critique');
+});

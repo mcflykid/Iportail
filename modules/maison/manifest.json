@@ -3,6 +3,7 @@
   "contrat": 1,
   "nom": "Maison",
   "portee": "privee",
+  "sessionReelle": true,
   "libelle": "Maison",
   "categorie": "Maison",
   "description": "Lumières, scènes, énergie et consommation du foyer.",

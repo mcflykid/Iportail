@@ -38,9 +38,9 @@ test('la route de supervision restitue les mesures du NAS et lâ€™heure du relevÃ
   try {
     await supervision.relever();
     const { apresBarriere } = creerRoutesSupervision({ supervision, env: {}, texteAppareil: () => null });
-    async function lire(requete = 'fenetre=24h', sessionReelle = { csrf: 'session-fictive' }) {
+    async function lire(requete = 'fenetre=24h', sessionReelle = { csrf: 'session-fictive' }, mesure = 'nas') {
       let statut, entetes, donnees;
-      await apresBarriere({ req: { method: 'GET' }, chemin: '/admin/api/prive/supervision/nas', sessionReelle,
+      await apresBarriere({ req: { method: 'GET' }, chemin: '/admin/api/prive/supervision/' + mesure, sessionReelle,
         parametres: new URLSearchParams(requete), res: {
           writeHead(code, extras) { statut = code; entetes = extras; },
           end(corps) { donnees = JSON.parse(corps); },
@@ -52,6 +52,22 @@ test('la route de supervision restitue les mesures du NAS et lâ€™heure du relevÃ
     assert.equal((await lire('fenetre=30j')).statut, 400);
     assert.equal((await lire('fenetre=7j&fenetre=24h')).statut, 400);
     assert.equal((await lire('fenetre=7j&supplÃ©ment=1')).statut, 400);
+    for (const mesure of ['nas', 'cpu', 'memoire', 'reseau']) {
+      const periode = (valeur) => lire('fenetre=' + valeur, undefined, mesure);
+      assert.equal((await lire('fenetre=1h', null, mesure)).statut, 401);
+      assert.equal((await periode('2h')).statut, 400);
+      assert.equal((await periode('1h&fenetre=1h')).statut, 400);
+      for (const [choix, nombre, pas] of [['1h', 12, PAS], ['24h', 288, PAS], ['7j', 168, 3_600_000]]) {
+        const { statut, donnees } = await periode(choix);
+        assert.equal(statut, 200, mesure + ' ' + choix);
+        assert.equal(donnees.fenetre, choix);
+        const fin = Math.floor(horloge / pas) * pas;
+        assert.deepEqual(donnees.points.map((p) => p.date),
+          Array.from({ length: nombre }, (_, i) => fin - (nombre - 1 - i) * pas));
+      }
+    }
+    assert.equal((await lire('fenetre=1h', undefined, 'capteurs')).statut, 400);
+    assert.equal((await lire('fenetre=1h')).donnees.points.at(-1).dateReleve, horloge - 1000);
     const semaine = await lire('fenetre=7j');
     assert.equal(semaine.statut, 200);
     assert.equal(semaine.entetes['Cache-Control'], 'no-store');

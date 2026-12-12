@@ -41,6 +41,7 @@ const enVeille = (j) => liste(objet(j.smartctl)?.messages).some((m) => /\b(?:STA
 function attributsAta(j, raisons) {
   const table = liste(objet(j.ata_smart_attributes)?.table);
   const vus = new Set(), attributs = [];
+  let mesureAta = false;
   for (const brut of table.slice(0, 256)) {
     const a = objet(brut);
     const id = entier(a?.id, 255);
@@ -55,13 +56,14 @@ function attributsAta(j, raisons) {
     if (a.when_failed === 'now') { niveau = 'critique'; raisons.push({ code: 'attribut-echec', niveau, id }); }
     else if (a.when_failed === 'past') { niveau = 'attention'; raisons.push({ code: 'attribut-echec-passe', niveau, id }); }
     if (regle && lu !== null) {
+      mesureAta = true;
       const n = niveauSeuil(lu, regle);
       if (n !== 'ok') raisons.push({ code: regle.cle, niveau: n, valeur: lu });
       niveau = pireNiveau(niveau, n);
     }
     if (attributs.length < MAX_ATTRIBUTS) attributs.push({ id, nom: texte(a.name, 40) ?? 'Attribut ' + id, valeur, pire, seuil, brut: lu, niveau });
   }
-  return attributs;
+  return { attributs, mesureAta };
 }
 
 function journalNvme(j, raisons) {
@@ -97,7 +99,7 @@ export function analyserSortie(sortie, nom) {
   const statut = objet(j.smart_status);
   const raisons = [];
   if (statut?.passed === false) raisons.push({ code: 'smart-echec', niveau: 'critique' });
-  const attributs = attributsAta(j, raisons);
+  const { attributs, mesureAta } = attributsAta(j, raisons);
   const nvme = journalNvme(j, raisons);
   const autoTest = dernierAutoTest(j);
   if (autoTest?.reussi === false) raisons.push({ code: 'auto-test-echec', niveau: 'attention' });
@@ -106,7 +108,10 @@ export function analyserSortie(sortie, nom) {
     const n = niveauSeuil(degres, TEMPERATURES[type === 'nvme' ? 'nvme' : 'disque']);
     if (n !== 'ok') raisons.push({ code: 'temperature', niveau: n, valeur: degres });
   }
-  const lisible = typeof statut?.passed === 'boolean' || attributs.length > 0 || nvme !== null;
+  // Un identifiant ou un seuil seul ne donne aucun avis de santé. Un compteur à zéro est une mesure.
+  const mesureNvme = nvme && (nvme.alerteCritique !== null || nvme.usure !== null || nvme.erreursMedia !== null
+    || (nvme.reserve !== null && nvme.seuilReserve !== null));
+  const lisible = typeof statut?.passed === 'boolean' || mesureAta || mesureNvme;
   raisons.sort((a, b) => rangNiveau(b.niveau) - rangNiveau(a.niveau));
   const etat = raisons.reduce((pire, r) => pireNiveau(pire, r.niveau), 'ok');
   return {

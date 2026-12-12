@@ -32,14 +32,14 @@ export function descriptionWidget(type) {
 
 // Couleur du bouton, assez sombre pour que le texte blanc reste lisible. Une famille inconnue reçoit une teinte stable déduite de son nom.
 const COULEURS = {
-  Plex: '#a86a00', Kavita: '#1f7a5a', Calendrier: '#d92d20', Horloge: '#48484f', Météo: '#2f6fd0', Disques: '#566a85',
-  Maison: '#d1620a', Musique: '#6240c8', Appareils: '#5b66c2', Conteneurs: '#2a62c9', Serveur: '#3d55a5',
+  Plex: '#a36900', Kavita: '#1f7a5a', Calendrier: '#d92d20', Horloge: '#48484f', Météo: '#2f6fd0', Disques: '#566a85',
+  Maison: '#b45108', Musique: '#6240c8', Appareils: '#5b66c2', Conteneurs: '#2a62c9', Serveur: '#3d55a5',
 };
 export function couleurDuGroupe(groupe) {
-  if (COULEURS[groupe]) return COULEURS[groupe];
+  if (Object.hasOwn(COULEURS, groupe)) return COULEURS[groupe];
   let h = 0;
   for (const c of String(groupe)) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return `hsl(${h} 55% 38%)`;
+  return `hsl(${h} 55% 29%)`;
 }
 
 // Libellé d'une entrée de la galerie : un nom connu garde sa graphie (qBittorrent…), les autres prennent une majuscule

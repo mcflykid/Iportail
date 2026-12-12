@@ -14,7 +14,7 @@ const dateAvecJour = formatDate('fr-FR', { timeZone: 'UTC', weekday: 'short', da
 function graphique(jours, cle, titre, formater) {
   const section = el('section', { classe: 'maison-mesure' }, el('h2', { texte: titre }));
   section.append(barresLinky(jours.map((j) => ({ nom: depuisIso(j.date), valeur: j[cle],
-    detail: cle === 'wh' && j[cle] !== null ? (j.estimee ? 'Estimation incluse' : 'Mesurée') : '' })),
+    detail: cle === 'wh' && j[cle] !== null ? 'Mesurée' : '' })),
   { formater, graduation: cle === 'wh' ? graduationKwh : formater, legende: cle === 'wh' ? 'Énergie par jour' : 'Temps de fonctionnement par jour', cle }));
   return section;
 }
@@ -588,17 +588,13 @@ function vueAppareils(donnees, periode, choisirPeriode, choix, choisirAppareil, 
       ...appareils.map((l) => el('option', { value: l.id, texte: l.nom, selected: l.id === choix })))) : null;
   const selection = appareils.filter((l) => choix ? l.id === choix : !l.prise);
   const jours = joursEnergie(donnees, periode, selection);
-  const bilan = bilanEnergie(jours);
   const energie = graphique(jours, 'wh', 'Consommation des appareils sélectionnés', kwh);
   const repartition = appareils.map((appareil) => {
     const mesure = bilanEnergie(joursEnergie(donnees, periode, [appareil]));
-    return paire(appareil.nom, valeurKwh(mesure.wh), mesure.wh === null ? 'Aucun relevé'
-      : mesure.estimee ? 'Estimation incluse' : 'Mesurée');
+    return paire(appareil.nom, valeurKwh(mesure.wh), mesure.wh === null ? 'Aucun relevé' : 'Mesurée');
   });
-  if (bilan.wh !== null && Number.isFinite(donnees.tarifKwh)) energie.append(el('p', { texte: 'Coût estimé · ' + eur(bilan.wh / 1000 * donnees.tarifKwh) }));
   return [el('div', { classe: 'energie-commandes' }, filtres, options),
     el('section', { classe: 'energie-section' }, el('h2', { texte: 'Consommation par appareil' }),
-      el('p', { classe: 'energie-note', texte: 'Les prises peuvent mesurer leur consommation. Pour les lampes sans mesure, l’énergie est estimée à partir de leur fonctionnement.' }),
       el('dl', { classe: 'energie-lignes' }, ...repartition)),
     el('div', { classe: 'maison-mesures' }, graphique(jours, 'minutes', 'Durée de fonctionnement', formatDuree), energie)];
 }

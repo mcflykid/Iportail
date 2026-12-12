@@ -1,3 +1,4 @@
+import { lireRecentes, memoriser } from './historique-recherche.js';
 import { actionsModule } from './extensions-modules.js';
 import { raccourciRecherche } from './navigation-clavier.js';
 import { appsNativesVisibles, iconeSysteme, noterOuvertureApp } from './affichage.js';
@@ -84,21 +85,6 @@ export function resultatsRecherche(d, requete, options = {}) {
   return [...apps, ...destinations, ...sites.filter(({ id }) => !ids.has(id))].slice(0, 40);
 }
 
-const CLE_RECENTES = 'nexus-recherches-recentes';
-const NB_RECENTES = 8;
-function lireRecentes(sessionPrivee) {
-  const cle = CLE_RECENTES + (sessionPrivee ? '-privees' : '');
-  try {
-    const liste = JSON.parse(localStorage.getItem(cle) ?? '[]');
-    return Array.isArray(liste) ? liste.filter((v) => typeof v === 'string' && v.length <= 100).slice(0, NB_RECENTES) : [];
-  } catch { return []; }
-}
-function memoriser(requete, sessionPrivee) {
-  const texte = requete.trim().slice(0, 100);
-  if (!texte) return;
-  const liste = [texte, ...lireRecentes(sessionPrivee).filter((v) => cleRecherche(v) !== cleRecherche(texte))].slice(0, NB_RECENTES);
-  try { localStorage.setItem(CLE_RECENTES + (sessionPrivee ? '-privees' : ''), JSON.stringify(liste)); } catch { /* Stockage facultatif. */ }
-}
 export function suggestionsRecherche(disposition, options = {}, apps = catalogue(disposition, options)) {
   const nombre = disposition.reglages?.recherche?.suggestions;
   if (![3, 5, 8].includes(nombre)) return [];
@@ -173,7 +159,7 @@ export function installerRecherche({ lire, autorisee }) {
         : suggestionsRecherche(disposition, { session, privees });
       const autorisee = courants.find((r) => r.type === entree.type && r.id === entree.id && r.lien === entree.lien && r.page === entree.page);
       if (!autorisee) { rendre(); return; }
-      if (disposition.reglages?.recherche?.recentes) memoriser(champ.value, session && privees);
+      if (disposition.reglages?.recherche?.recentes) memoriser(champ.value, session);
       fermer();
       if (autorisee.type === 'Service') { lire().ouvrirService?.(autorisee.id, document.getElementById('ouvrir-recherche')); return; }
       if (autorisee.type === 'Réglage') {
@@ -235,7 +221,7 @@ export function installerRecherche({ lire, autorisee }) {
       const options = { session, privees };
       const saisie = champ.value.trim();
       const { meilleurs, apps, sites, destinations, reglages, suggestions } = sectionsRecherche(disposition, saisie, options);
-      const recentes = !saisie && disposition.reglages?.recherche?.recentes ? lireRecentes(session && privees) : [];
+      const recentes = !saisie && disposition.reglages?.recherche?.recentes ? lireRecentes(session) : [];
       const visible = id => appDansRecherche(lire().disposition, id);
       const commande = saisie && contenusPrives ? actionsModule('recherche', () => ({ saisie }), saisie, visible) : null;
       const contenusVisibles = articles.filter(a => visible(a.module));

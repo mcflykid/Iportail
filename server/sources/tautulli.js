@@ -76,7 +76,7 @@ function integrer(ligne, secret, jours, groupesParMois, debutAnnee, jourPortail,
   groupes.set(identifiant, groupe);
 }
 
-export function creerTautulli(env, referencerImage, delais = DELAIS_TAUTULLI) {
+export function creerTautulli(env, delais = DELAIS_TAUTULLI) {
   const ouvrir = clientConfigure(env.TAUTULLI_URL, env.TAUTULLI_API_KEY_FILE, env.TAUTULLI_API_KEY);
   if (!ouvrir) return null;
   let cheminApi = '/api/v2/';
@@ -135,7 +135,7 @@ export function creerTautulli(env, referencerImage, delais = DELAIS_TAUTULLI) {
       .sort((a, b) => b.secondes - a.secondes || a.titre.localeCompare(b.titre, 'fr'))
       .slice(0, 6));   // classement : les 6 plus vus du mois
     return {
-      classement(numero) {
+      classement(numero, referencerImage) {
         return premiersParMois[numero - 1].map(({ titre, genre, secondes, chemin }, index) => ({
           rang: index + 1, titre, detail: genre + ' · ' + dureeAffichee(secondes), imageId: referencerImage(chemin),
         }));

@@ -1,0 +1,14 @@
+.carte.consommation[hidden], .pile.element:has(.consommation[hidden]):not(:has(.pile-element:not([hidden]))) { display: none; }
+.consommation-mesures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr)); align-content: center; gap: 4px; flex: 1; min-height: 0; font-size: 12px; }
+
+.enedis-barres .enedis-bornes { display: flex; justify-content: space-between; font-size: 10px; color: var(--texte-2); }
+.enedis-barres .enedis-barres-titre { display: block; text-align: start; font-weight: 600; }
+.enedis-jours-zone { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 18px; flex: 1; min-height: 0; padding: 14px 18px 6px 0; }
+.enedis-jours-zone.pic-decale { padding-top: 26px; }
+.enedis-jours-trace, .enedis-moyenne-colonne { position: relative; }
+.enedis-jours-trace svg, .enedis-valeurs-jours { position: absolute; inset: 0; height: 100%; }
+.enedis-moyenne { stroke: var(--texte-2); stroke-opacity: .55; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.enedis-moyenne-texte, .enedis-valeur { position: absolute; font-size: 10px; line-height: 12px; white-space: nowrap; color: var(--texte-2); }
+.enedis-moyenne-texte { position: relative; display: block; transform: translateY(-50%); }
+.enedis-valeurs-jours, .enedis-moyenne { pointer-events: none; }
+.enedis-valeur { transform: translate(-50%, -50%); font-variant-numeric: tabular-nums; }

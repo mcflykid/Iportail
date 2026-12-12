@@ -139,7 +139,7 @@ svg.md-ico { display: block; width: min(100%, 1.85rem); height: 1.85rem; }
 .md-source { text-align: center; font-size: .82em; margin: 6px 0 0; }
 
 /* Météo Petit (2×2) : la grille à 9 lignes réduit les cases ; le contenu se resserre pour tout tenir. */
-.meteo:not(.large) { padding: 10px 14px 8px; }
+.meteo:not(.large) { padding: 10px 14px var(--widget-marge-bloc); }
 .meteo .m-gauche { min-height: 0; }
 .meteo .m-ville-nom { display: block; min-width: 0; }
 .meteo .m-bas { min-height: 0; }

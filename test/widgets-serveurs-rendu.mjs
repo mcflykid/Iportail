@@ -214,9 +214,10 @@ try {
               const apercu = actif.locator(`[data-variante="${id}"]`);
               await apercu.locator('.serveur-corps > :first-child').first().waitFor();
               assert.equal(await apercu.getByText('Chargement…', { exact: true }).count(), 0);
-              const tailles = panneau.locator('.galerie-tailles button');
+              const tailles = panneau.locator('.galerie-points button');
               for (const [index, [w, h]] of v.tailles.entries()) {
-                await tailles.nth(index).click();
+                if (v.tailles.length > 1) await tailles.nth(index).click();
+                else assert.equal(await tailles.count(), 0);
                 const format = w === 2 ? 'petit' : w === 6 ? 'large' : h >= 4 ? 'grand' : 'moyen';
                 await page.waitForFunction(({ id, format }) =>
                   document.querySelector(`#panneau .galerie-slide[aria-hidden="false"] [data-variante="${id}"]`)?.getAttribute('data-format') === format,
@@ -237,7 +238,7 @@ try {
           await page.locator(`[data-id="${id}"][data-variante="synology-sante"]`).waitFor();
           await page.keyboard.press('Escape');
           await panneau.waitFor({ state: 'hidden' });
-          await barre.getByRole('button', { name: 'Terminer', exact: true }).click();
+          await barre.getByRole('button', { name: 'Terminé', exact: true }).click();
           await page.waitForFunction(async (id) => {
             const r = await fetch('/admin/api/disposition');
             if (!r.ok) return false;

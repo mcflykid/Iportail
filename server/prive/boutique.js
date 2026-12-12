@@ -1,3 +1,5 @@
+import { FORMATS_WIDGETS } from '../../web/public/formats-widgets.js';
+import { widgetPropose } from '../../web/public/widgets-variantes.js';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { cadenceService } from '../../web/public/cadences-sources.js';
 import { cacheSource } from '../sources/commun.js';
@@ -11,7 +13,7 @@ import { DEMO_CONTENEURS } from './sources/index.js';
 import { DEMO_FREEBOX } from './sources/freebox.js';
 import { mesureDemo } from '../supervision/demo.js';
 import { demoMachines } from '../supervision/machines.js';
-import { familleDe, natureDe, FORMATS_MACHINES, FORMATS_SERVICES, SERVICES_RICHES, formatsAppareil } from '../../web/public/services-modele.js';
+import { familleDe, natureDe, FORMATS_MACHINES, FORMATS_SERVICES, SERVICES_RICHES, conteneurSansApi, formatsAppareil } from '../../web/public/services-modele.js';
 
 export { NOM_ICONE_BOUTIQUE } from '../catalogue/validation.js';
 
@@ -28,21 +30,21 @@ const CONNUS = {
 const WIDGETS = [
   ['horloge', 'Horloge', 'Utilitaires', [[2, 2]], { style: 'numerique' }],
   ['meteo', 'Météo', 'Utilitaires', [[2, 2], [4, 2], [4, 4]], { ville: 'Paris', lat: 48.86, lon: 2.35 }],
-  ['sorties', 'Sorties', 'Médias', [[4, 2]]],
+  ['sorties', 'Sorties', 'Médias', FORMATS_WIDGETS.sorties],
   ['disques', 'Baies de disques', 'Infrastructure', [[4, 2]], { source: 'nexus' }],
   ['lecture', 'En cours sur Plex', 'Médias', [[2, 2], [4, 2], [4, 4], [4, 6]]],
   ['media-recents', 'Ajouts récents Plex', 'Médias', [[4, 4], [4, 6]]],
   ['media-livres', 'Livres Kavita', 'Médias', [[4, 4], [4, 6]]],
-  ['media-classement', 'Classement Plex', 'Médias', [[4, 6]]],
+  ['media-classement', 'Classement Plex', 'Médias', FORMATS_WIDGETS['media-classement']],
   ['media-historique', 'Activité Plex', 'Médias', [[4, 2]]],
-  ['musique', 'Musique', 'Médias', [[4, 4], [2, 2], [4, 2]]],
+  ['musique', 'Ajouts récents Musique', 'Médias', FORMATS_WIDGETS.musique],
   ['prive-lumieres', 'Lumières', 'Domotique', [[4, 2], [4, 4], [4, 6]]],
-  ['prive-consommation', 'Consommation', 'Domotique', [[2, 2], [4, 2]], {}, 'maison'],
+  ['prive-consommation', 'Consommation', 'Domotique', FORMATS_WIDGETS['prive-consommation'], {}, 'maison'],
   ['prive-camera', 'Caméra', 'Domotique', [[4, 2]]],
   ['prive-conteneurs', 'Liste des conteneurs', 'Infrastructure', [[4, 4], [6, 4], [8, 4], [8, 6], [10, 6]]],
   ['prive-conteneurs-sante', 'Santé des conteneurs', 'Infrastructure', [[2, 2], [4, 2], [4, 4], [4, 6]], {}, 'portail'],
   ['prive-machines', 'Machines', 'Infrastructure', FORMATS_MACHINES, {}, 'portail'],
-  ['prive-actualites', 'Actualités', 'Médias', [[2, 2], [4, 2], [4, 4], [4, 6]]],
+  ['prive-actualites', 'Actualités', 'Médias', FORMATS_WIDGETS.actualites],
   ['prive-activite', 'Activité des appareils', 'Appareils', [[4, 2], [4, 4], [4, 6]]],
   ...[['cpu', 'CPU Serveur'], ['memoire', 'Mémoire Serveur'], ['reseau', 'Réseau du serveur'],
     ['disques', 'Disques du serveur'], ['temperatures', 'Températures du serveur'], ['freebox', 'Débits Freebox']].map(([id, nom]) =>
@@ -129,20 +131,21 @@ export function creerBoutique({ dossier, coffre, acces, privees, journal = () =>
   function ancien(id) {
     const [nom, categorie] = CONNUS[id] ?? [id, 'Infrastructure'];
     return { id, nom, categorie: familleDe(id, categorie), nature: natureDe(id), icone: iconeLocale(id), description: id === 'conteneur' ? 'Mesures de fonctionnement du conteneur.' : 'Intégration du portail.',
-      tailles: id === 'freebox' ? formatsAppareil(id) : FORMATS_SERVICES[id] ?? (['conteneur', 'crossseed'].includes(id) ? [[2, 2]] : [[4, 2]]),
+      tailles: id === 'freebox' ? formatsAppareil(id) : FORMATS_SERVICES[id] ?? (id === 'conteneur' || conteneurSansApi({ service: id }) ? [[2, 2]] : [[4, 2]]),
       historique: true, ajout: SERVICES_PRIVES.includes(id) || id === 'conteneur',
       ...apercuRiche(id), exemple: id === 'conteneur' ? [['CPU', 12, '%'], ['RAM', 256_000_000, 'o']] : [['État', 'En ligne'], ['Mesure', 24]] };
   }
   const widget = ([id, nom, categorie, tailles, config, icone = id]) => ({
     id, nom, categorie: familleDe(id, categorie), tailles, config, icone: iconeLocale(icone), typeWidget: id,
     ...(id === 'prive-machines' ? { nature: natureDe(id), ...apercuRiche(id) } : {}),
-    ...(GROUPES[id] ? { groupe: GROUPES[id] } : {}), prive: id.startsWith('prive-'), exemple: id === 'prive-consommation' ? [['Lampes estimées', 6.75, 'Wh'], ['Maison mesurée', 845, 'Wh']] : [['Mesure', 24], ['État', 'En ligne']],
+    ...(GROUPES[id] ? { groupe: GROUPES[id] } : {}), prive: id.startsWith('prive-'), exemple: id === 'prive-consommation' ? [['Prises', 36, 'Wh'], ['Maison', 845, 'Wh']] : [['Mesure', 24], ['État', 'En ligne']],
   });
   async function lister() {
     const defs = await catalogue.lister({ complet: true });
     const declaratifs = new Set(defs.map(({ id }) => id));
+    const energie = privees?.energieMaison?.lire();
     return [...defs.map(sommaire), ...[...new Set([...SERVICES_PRIVES, ...Object.keys(ACCES), 'conteneur'])]
-      .filter((id) => !declaratifs.has(id)).map(ancien), ...WIDGETS.map(widget)];
+      .filter((id) => !declaratifs.has(id)).map(ancien), ...WIDGETS.filter(([id]) => widgetPropose(id, energie)).map(widget)];
   }
   function configEnregistree(id) {
     try { return JSON.parse(coffre.lire(cleCoffreBoutique(id)) ?? '{}'); } catch { return {}; }

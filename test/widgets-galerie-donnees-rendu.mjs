@@ -408,7 +408,7 @@ try {
 
     // Depuis #712, la variante « Disques Synology » n’est plus proposée ici : le groupe Synology a son propre widget Disques.
     // Depuis #753, le groupe propose les disques du serveur puis la santé SMART, et rien d’autre.
-    assert.deepEqual([...new Set(await panneau.locator('.galerie-slide .galerie-nom').allTextContents())], ['Disques du serveur', 'Santé des disques'],
+    assert.deepEqual([...new Set(await panneau.locator('.galerie-slide .galerie-nom').allTextContents())], ['Serveur - État des disques', 'Santé des disques'],
       'le groupe Disques ne propose que les disques du serveur et leur santé SMART');
     assert.equal(await panneau.locator('.galerie-slide').filter({ hasText: 'Disques Synology' }).count(), 0);
 
@@ -540,7 +540,7 @@ try {
     const releverSante = async carte => {
       await carte.waitFor({ state: 'attached' });
       await carte.evaluate(n => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      await carte.getByText('Docker · Hôte de santé fictif', { exact: true }).waitFor();
+      await carte.getByText('Hôte de santé fictif - Conteneurs', { exact: true }).waitFor();
       const lignes = carte.locator('.sante-liste li');
       await lignes.first().getByText('fixture-conteneur-1 · Sain', { exact: true }).waitFor();
       await lignes.first().getByText('Âge : 1 h', { exact: true }).waitFor();
@@ -577,7 +577,7 @@ try {
 
     const sauvegarde = page.waitForResponse(r =>
       r.url() === origine + '/admin/api/disposition' && r.request().method() === 'PUT');
-    await page.locator('#barre').getByRole('button', { name: 'Terminer', exact: true }).click();
+    await page.locator('#barre').getByRole('button', { name: 'Terminé', exact: true }).click();
     const reponse = await sauvegarde;
     assert.equal(reponse.status(), 200, 'la disposition est enregistrée par le parcours ordinaire');
     const enregistree = await reponse.json();

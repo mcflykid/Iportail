@@ -1,3 +1,4 @@
+import { imageSiDisponible } from './images.js';
 // Socle de visualisation des widgets (choix du propriétaire, 1er décembre 2026 : planche d’idées 1 à 9).
 // Petits composants en SVG et CSS, sans bibliothèque. Règles communes :
 // - une seule teinte pour les grandeurs (l’accent), du gris pour le contexte, les couleurs d’état réservées aux états ;
@@ -125,14 +126,10 @@ export function etat(niveau, mot) {
 
 // Cadre : la carte de verre commune à tous les widgets. L’app y ajoute sa classe, puis son en-tête et son contenu.
 export const cadreWidget = (classe, ...contenu) => el('article', { classe: 'carte verre-reflet ' + classe }, ...contenu);
-// Icône monochrome du titre, à partir de tracés 24 × 24.
-export const iconeWidget = (traces) => svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut', 'aria-hidden': 'true' },
-  traces.map((d) => svg('path', { d })));
-// Titre : icône puis libellé, et à la suite ce que l’en-tête porte en plus (onglets, boutons).
-export const enteteWidget = (icone, libelle, ...suite) => el('header', {}, el('h3', {}, icone, ...[libelle].flat()), ...suite);
+export const enteteWidget = (libelle, ...suite) => el('header', {}, el('h3', {}, ...[libelle].flat()), ...suite);
 
 // États : chargement, sans données, erreur (avec « Réessayer » si l’app sait relancer la lecture) ; « ok » n’affiche
-// que le texte donné. L’état verrouillé (réservé au privé) est verrouPrive, réexporté lui aussi par la porte du socle.
+// que le texte donné.
 export const TEXTES_ETATS = Object.freeze({ chargement: 'Chargement…', vide: 'Aucune donnée', erreur: 'Indisponible pour le moment' });
 export function montrerEtat(noeud, cas, { texte, reessayer } = {}) {
   const message = texte ?? TEXTES_ETATS[cas] ?? '';
@@ -165,6 +162,12 @@ export function affiche(e, cheminImage = '/api/image/') {
   const p = el('div', { classe: 'affiche vide', 'aria-hidden': 'true' }, el('span', { texte: [...e.titre][0] || '?' }));
   p.style.setProperty('--t', teinte(e.titre));
   return p;
+}
+export function afficheClassement({ imageId }, cheminImage) {
+  const repli = () => el('span', { classe: 'affiche', 'aria-hidden': 'true' });
+  return (imageId && imageSiDisponible(cheminImage + imageId, { classe: 'affiche', loading: 'lazy' }, {
+    auEchec: image => image.replaceWith(repli()), memoriserEchec: false,
+  })) || repli();
 }
 export const figureAffiche = (e, { cheminImage, sousTitre = true } = {}) => el('figure', {}, affiche(e, cheminImage),
   el('figcaption', {}, el('strong', { texte: e.titre, title: e.titre }),

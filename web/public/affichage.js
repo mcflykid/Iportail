@@ -1,12 +1,12 @@
 import { interfaceModule as extensionPrivee, interfacesModules } from './extensions-modules.js';
 import { surveillerSource } from './rafraichissement.js';
 import { APPS_SOURCES } from './apps-sources-modele.js';
-import { SANS_ICONE, moduleDisponible, interfaceModule, idsInterfacesModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
+import { SANS_ICONE, variantesDeclarees, moduleDisponible, idSystemeDock, interfaceModule, idsInterfacesModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
 import { appliquerAccessibilite, definirEchellePortrait, lireEchellePortrait, PLANCHER_PORTRAIT } from './accessibilite.js';
 import { actualiserFenetresReduites } from './fenetres.js';
 import { ouvrirDialogueDossier } from './dossiers.js';
 // Affichage du portail, partagé par la page publique et l'éditeur d'administration.
-import { calculerGrille, facteurContenuWidget, mesuresPistes, placementAffiche } from './grille-accueil.js';
+import { calculerGrille, facteurContenuWidget, mesuresPistes, pagesAffichees, placementAffiche } from './grille-accueil.js';
 import { dockFixe, iconesDock, pagesSelonProfil } from './accueil-modele.js';
 import { el, svg, lienSur, arreterMinuteurs, tenirSurUneLigne } from './dom.js';
 import { lireCsrf } from './connexion.js';
@@ -271,6 +271,9 @@ const SYSTEME = {
 const etiquetteIcone = (texte) => tenirSurUneLigne(el('span', { classe: 'etiquette', texte }), 10);
 let nomSynology = '';
 const libelleSysteme = (id) => (id === 'synology' ? nomSynology : '') || (interfaceModule(id) ?? extensionPrivee(id) ?? SYSTEME[id])?.label || id;
+export function appSystemePublique(id) {
+  return appsNativesVisibles().some(([cle]) => cle === 'systeme:' + id);
+}
 export function appsNativesVisibles({ session = false, privees = false, apps = {} } = {}) {
   const ids = session && privees ? [...Object.keys(SYSTEME), ...interfacesModules()] : ['reglages', 'actualites', 'calendrier', ...Object.keys(APPS_SOURCES).filter(id => APPS_SOURCES[id].publique)];
   const declarees = idsInterfacesModules().filter(id => session && privees || interfaceModule(id).publique);
@@ -585,8 +588,20 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   const pages = $('pages');
   // La grille d’accueil se calcule avec la réserve du dock, même si la bibliothèque était ouverte.
   pages.querySelector('.bibliotheque-active')?.classList.remove('bibliotheque-active');
-  const { cols, placee, compacte } = ajusterGrille(edition);
-  const visibles = filtrerPagesMasquees(pagesSelonProfil(dispositionVue, { session, privees, profil }), masquees);
+  const grille = ajusterGrille(edition);
+  const { cols, placee, compacte } = grille;
+  const selection = filtrerPagesMasquees(pagesSelonProfil(dispositionVue, { session, privees, profil }), masquees);
+  // Un module retiré ne doit pas engendrer une page de débordement vide.
+  const accessible = (it) => !(it.type === 'systeme' && (!moduleDisponible(it.id) || SANS_ICONE.has(it.id) || (['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) || (extensionPrivee(it.id) ?? APPS_SOURCES[it.id] ?? interfaceModule(it.id))?.sessionReelle) && !(session && privees)));
+  const autorisees = selection.map(({ i, p }) => ({ i, p: { ...p, elements: p.elements.filter(accessible) } }));
+  const visibles = pagesAffichees(autorisees, grille, (it) => {
+    const ids = it.type === 'pile' ? dispositionVue.piles[it.id].widgets : [it.id];
+    const tailles = ids.map((id) => {
+      const widget = dispositionVue.widgets[id];
+      return variantesDeclarees(widget.type)?.find(v => v.id === (widget.config?.variante ?? ''))?.tailles;
+    }).filter(Boolean);
+    return tailles[0]?.filter(([w, h]) => tailles.every(liste => liste.some(([a, b]) => w === a && h === b))) ?? [];
+  });
   pages.replaceChildren();
   visibles.forEach(({ p, i }, rang) => {
     const page = el('section', { classe: p.prive ? 'page privee' : 'page', 'aria-label': `Page ${rang + 1}` + (p.prive ? ' (privée)' : ''), 'data-p': i, 'data-page-id': p.id });
@@ -594,7 +609,6 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     if (placee && compacte) page.tabIndex = 0;
     const elements = p.elements.toSorted((a, b) => a.lig - b.lig || a.col - b.col);
     for (const it of elements) {
-      if (it.type === 'systeme' && (!moduleDisponible(it.id) || SANS_ICONE.has(it.id) || (['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) || (extensionPrivee(it.id) ?? APPS_SOURCES[it.id] ?? interfaceModule(it.id))?.sessionReelle) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
       const noeud = fabriquerElementPage(dispositionVue, { ...it, pagePrivee: Boolean(p.prive), sourcesPrivees });
       if (!noeud) continue;
       noeud.classList.add('element'); noeud.style.setProperty('--i', String(page.childElementCount));
@@ -607,10 +621,19 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   });
   const premiere = pages.firstElementChild;
   if (placee && premiere) {
-    const pistes = mesuresPistes(getComputedStyle(premiere));
-    pages.style.setProperty('--piste-courte', Math.min(pistes.largeur, pistes.hauteur) + 'px');
-    pages.style.setProperty('--piste-hauteur', pistes.hauteur + 'px');
-    $('ecran').style.setProperty('--zoom-el', String(facteurContenuWidget(pistes)));
+    function mesurer() {
+      if (pages.firstElementChild !== premiere) return;
+      const pistes = mesuresPistes(getComputedStyle(premiere));
+      const zoom = facteurContenuWidget(pistes);
+      if (!Number.isFinite(zoom) || zoom <= 0) return false;
+      pages.style.setProperty('--piste-courte', Math.min(pistes.largeur, pistes.hauteur) + 'px');
+      pages.style.setProperty('--piste-hauteur', pistes.hauteur + 'px');
+      $('ecran').style.setProperty('--zoom-el', String(zoom));
+      return true;
+    }
+    // Safari peut encore renvoyer repeat() à la première lecture. Un zoom invalide
+    // annulerait la réserve du Dock et augmenterait la hauteur disponible à tort.
+    if (mesurer() === false) requestAnimationFrame(mesurer);
   }
   // Consultation en portrait compact : on mesure la page la plus haute et on réduit toute la page d'un même facteur pour qu'elle
   // tienne sans défilement vertical (décision du propriétaire, 25 novembre 2026). Les éléments s'y réempilent librement, d'où la mesure.
@@ -664,11 +687,16 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     ouvrirBibliotheque(e);
   };
   const dock = $('dock');
-  const ids = iconesDock(dispositionVue.dock.filter((id) => !SANS_ICONE.has(dispositionVue.apps[id]?.systeme)), { appStoreVisible: session && moduleDisponible('appstore') });
+  const ids = iconesDock(dispositionVue.dock.filter((id) => {
+    const natif = idSystemeDock(id);
+    return natif ? appSystemePublique(natif) : !SANS_ICONE.has(dispositionVue.apps[id]?.systeme);
+  }), { appStoreVisible: session && moduleDisponible('appstore') });
   const debutFixes = ids.findIndex(dockFixe);
   const voulus = ids.flatMap((id, i) => {
     const systeme = (interfaceModule(id) || extensionPrivee(id) || Object.hasOwn(SYSTEME, id)) && !['actualites', 'freebox', 'synology'].includes(id);
-    const a = systeme ? iconeSysteme(id, { dansDock: true }) : iconeApp(dispositionVue.apps[id], { dansDock: true, id });
+    const natif = idSystemeDock(id);
+    const a = natif || systeme ? iconeSysteme(natif || id, { dansDock: true }) : iconeApp(dispositionVue.apps[id], { dansDock: true, id });
+    if (natif) { a.dataset.type = 'systeme'; a.dataset.id = natif; }
     if (id === 'maison' && dispositionVue.maisonEnergieDock) a.dataset.maisonEnergie = 'true';
     if (id === 'freebox' && dispositionVue.freeboxReseauDock) a.dataset.rubriqueFreebox = 'Réseau';
     a.setAttribute('data-dock', id);

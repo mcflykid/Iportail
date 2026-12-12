@@ -36,6 +36,28 @@
   justify-content: start;
   overflow: hidden auto;
 }
+/* La piste horizontale coupe aussi ses débordements verticaux. Le retrait supplémentaire
+   agrandit les deux zones de découpe et laisse les pistes de la grille à leur place. */
+#ecran.grille-placee:not(.grille-compacte, :has(.bibliotheque-active)) #pages {
+  container-type: size;
+  --reserve-ombre: calc(32px * var(--zoom-el, 1));
+  bottom: calc(var(--bas-points) + var(--hauteur-points) - var(--reserve-ombre));
+}
+#ecran.grille-placee:not(.grille-compacte, :has(.bibliotheque-active)) #pages > .page-grille {
+  /* Une seule échelle pour les deux axes. La grille de référence mesure
+     14 × 76 + 13 × 20 par 8 × 76 + 7 × 20. Ne jamais la surdimensionner. */
+  --unite-accueil: min(1px,
+    (100cqw - var(--marge-accueil-gauche) - var(--marge-accueil-droite)) / (96 * var(--cols) - 20),
+    (100cqh - 14px / var(--zoom-page, 1) - var(--retrait-grille) - var(--reserve-ombre)) / (96 * var(--lignes) - 20));
+  --titre-accueil: max(var(--titre-taille), calc(var(--titre-taille) / var(--zoom-el, 1) / var(--zoom-page, 1)));
+  --case-accueil: calc(76 * var(--unite-accueil));
+  --ecart-accueil: calc(20 * var(--unite-accueil));
+  grid-template-columns: repeat(var(--cols), var(--case-accueil));
+  grid-template-rows: repeat(var(--lignes), var(--case-accueil));
+  gap: var(--ecart-accueil);
+  justify-content: center;
+  padding-bottom: calc(var(--retrait-grille) + var(--reserve-ombre));
+}
 #ecran.grille-compacte #pages > .page-grille {
   --piste-min: calc(56px / var(--zoom-page, 1));
   overflow: auto;
@@ -55,9 +77,9 @@ body.grandes-icones :is(#ecran .page-grille, .mini-contenu[data-grille-placee]) 
 }
 /* Le libellé et la cible peuvent utiliser une partie de l’écart sans rejoindre la case voisine. */
 :is(.page-grille, .mini-contenu[data-grille-placee]) > .app > .etiquette {
-  max-width: calc(100% + var(--ecart-colonnes) - 2px);
+  max-width: calc(100% + var(--ecart-accueil, var(--ecart-colonnes)) - 2px);
 }
-/* Le nom prend sa hauteur dans la case. La tuile carrée peut rétrécir si le nom revient à la ligne. */
+/* Réserver une ligne au nom, sans couper les mots entre deux lignes. */
 body:not(.sans-etiquettes, .grandes-icones) #ecran:not(.grille-compacte) .page-grille > .app:has(> .etiquette) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -73,8 +95,9 @@ body:not(.sans-etiquettes, .grandes-icones) #ecran:not(.grille-compacte) .page-g
 }
 #ecran:not(.grille-compacte) .page-grille > .app > .etiquette {
   width: max-content;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 @media (pointer: coarse) {
   #pages .page-grille > .app::after {
@@ -82,4 +105,18 @@ body:not(.sans-etiquettes, .grandes-icones) #ecran:not(.grille-compacte) .page-g
     position: absolute;
     inset: calc(-4px / var(--zoom-page, 1));
   }
+}
+
+/* En Grand, l'affiche remplit la piste après la légende. Sur une colonne étroite,
+   l’image entière reste visible sans déformer ses proportions. */
+.media[data-format="grand"] .piste figure { container-type: normal; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; justify-items: center; }
+.media[data-format="grand"] .piste .affiche { width: auto; height: 100%; }
+
+/* Conserver la date accessible sans réserver une ligne aux relevés frais. */
+#pages .carte > .widget-releve[data-releve="frais"] {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; padding: 0;
+}
+.carte.media .piste img.affiche {
+  object-fit: contain; background: transparent; box-shadow: none;
+  filter: drop-shadow(var(--ombre-carte));
 }

@@ -11,7 +11,7 @@ const { chromium, webkit } = PLAYWRIGHT;
 const [captures] = process.argv.slice(2);
 const dossier = await mkdtemp(join(tmpdir(), 'maison-activite-rendu-'));
 const app = creerApplication({ modulesActifs: ['maison'], dossierDonnees: dossier, role: 'prive',
-  env: { AUTH_DESACTIVEE: '1' }, journal() {}, sourcesPrivees: { lire: async () => ({ elements: [] }) } });
+  env: {}, journal() {}, sourcesPrivees: { lire: async () => ({ elements: [] }) } });
 const date = Date.now();
 const evenements = Array.from({ length: 10 }, (_, i) => ({
   categorie: i === 1 || i === 7 ? 'cameras' : 'lumieres',
@@ -26,6 +26,7 @@ try {
     app.admin.listen(0, '127.0.0.1', ok);
   });
   const origine = 'http://127.0.0.1:' + app.admin.address().port;
+  const session = app.auth.creerSession();
   for (const [moteur, navigateur] of Object.entries({ chromium, webkit })) {
     const instance = await navigateur.launch();
     try {
@@ -39,6 +40,7 @@ try {
             '<body class="session-ouverte"><main id="ecran"></main></body></html>' }));
           await page.route('**/admin/api/prive/maison/activite', route => route.fulfill({ json: { evenements } }));
           await page.route('**/admin/api/prive/service/appletv', route => route.fulfill({ json: { demo: true } }));
+          await page.context().addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true }]);
           await page.goto(origine + '/recette-activite');
           await page.evaluate(async (sombre) => {
             document.body.classList.toggle('sombre', sombre);

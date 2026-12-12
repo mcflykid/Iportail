@@ -146,8 +146,7 @@ for (const theme of ['clair', 'sombre']) {
     const contexte = [theme, service, w + '×' + h, cellule].join(' · ');
     if (service === 'prowlarr') {
       const icone = n.querySelector('header h3 > img.ctr-icone');
-      verifie(icone && getComputedStyle(icone).width === '18px' && getComputedStyle(icone).height === '18px',
-        contexte + ' · logo Prowlarr');
+      verifie(!icone, contexte + ' · titre sans logo');
     }
     verifie(bloc(n)?.children.length === (service === 'cloudflared' ? 2 : 4), contexte + ' · mesures Docker');
     const arr = ['sonarr', 'radarr'].includes(service);
@@ -219,7 +218,7 @@ pannes.service = true;
 const sansService = cas('sonarr', {});
 verifie(await attendre(() => sansService.querySelector('.badge-etat')?.getAttribute('aria-label') === 'Sain'
   && valeurs(sansService).slice(0, 2).join('|') === '1,1 %|410 Mo'
-  && [...sansService.querySelectorAll('.riche-mesures b')].map((n) => n.textContent).join('|') === '—|—|—|—'), 'Panne du service isolée');
+  && !sansService.querySelector('.riche-mesures b') && sansService.querySelector('.riche-message')?.textContent === 'Service indisponible'), 'Panne du service isolée');
 arreterMinuteurs();
 viderSourcesPrivees();
 
@@ -246,7 +245,7 @@ if (choix) {
   verifie(boutons.length === 3, 'Trois choix dans les réglages du widget');
   boutons.find((b) => b.textContent === 'Conteneur seulement')?.click();
   [...document.querySelectorAll('#panneau button')].find((b) => b.textContent === 'Appliquer')?.click();
-  document.querySelector('#barre button[aria-label="Terminer"]')?.click();
+  document.querySelector('#barre button[aria-label="Terminé"]')?.click();
   await pause(80);
   verifie(enregistrement?.widgets.sonarr.config.mesures === 'conteneur', 'Enregistrement du choix par l’éditeur');
   verifie(enregistrement?.widgets.sonarr.config.reseau === 'debit', 'Le réglage RX/TX est conservé par l’éditeur');

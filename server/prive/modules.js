@@ -182,7 +182,7 @@ export function creerModules({ manifestes, desactives = new Set(), ...contexte }
 // Instancie un seul module. Le dossier vient du manifeste : intégré (modules/) ou distribué avec l’image.
 // L’app reçoit ses outils selon ses permissions, et les accès propres que l’hôte lui réserve (`services[id]`).
 export function creerModule(id, meta, contexte) {
-  const { racine, journal, versionWeb, services = {}, publicSeulement = false } = contexte;
+  const { racine, journal, versionWeb, publicSeulement = false } = contexte;
   const dossier = meta.dossier ?? join(racine, id);
   try {
     if (meta.fiche?.iportailMin && !versionAuMoins(contexte.versionPortail ?? paquet.version, meta.fiche.iportailMin)) {
@@ -206,11 +206,8 @@ export function creerModule(id, meta, contexte) {
       const emission = declarations && Object.keys(declarations).length ? {
         notifier: (type, detail) => !!enregistree && contexte.instanceActive?.(id, enregistree) === true && recevoir(type, detail),
       } : {};
-      const propres = Object.hasOwn(services, id) ? services[id] : {};
-      const servicesAutorises = meta.permissions?.includes('installation-locale') ? propres
-        : Object.fromEntries(Object.entries(propres).filter(([nom]) => nom !== 'installationLocale'));
       instance = api.creerModule
-        ? api.creerModule({ ...servicesAutorises, ...creerOutils(id, meta, contexte), ...emission }) : api;
+        ? api.creerModule({ ...creerOutils(id, meta, contexte), ...emission }) : api;
       if (!instance) return null;
     }
     // Point de branchement « sources » : sources.mjs, lectures sans écriture appelées par le socle. Chargé à la première

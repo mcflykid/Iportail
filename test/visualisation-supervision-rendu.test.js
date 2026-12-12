@@ -16,9 +16,11 @@ const chromium = await chromiumPourTests();
 
 // Réponses fictives : 288 relevés de 5 minutes, valeur actuelle connue.
 const FICTIF = `(() => {
-  const fin = Date.now() - 60000, PAS = 300000;
+  const fin = Date.now() - 300000, PAS = 300000;
   const serie = (n, f) => Array.from({ length: n }, (_, i) => ({ date: fin - (n - 1 - i) * PAS, valeurs: f(i) }));
   const reponses = {
+    '/admin/api/prive/supervision/direct': { date: fin + PAS, cpu: 47, memoire: 68, temperature: 76,
+      disques: [{ id: 'sda', temperature: 43, lecture: 0, ecriture: 0 }] },
     '/admin/api/prive/supervision/cpu?fenetre=24h': { pasMs: PAS, dateDernierReleve: fin, series: [{ nom: 'CPU', unite: '%' }], points: serie(288, (i) => [i === 287 ? 23 : 10 + (i % 30)]) },
     '/admin/api/prive/supervision/memoire?fenetre=24h': { pasMs: PAS, dateDernierReleve: fin, series: [{ nom: 'Mémoire', unite: '%' }], points: serie(288, (i) => [i === 287 ? 61 : 55 + (i % 7)]) },
     '/admin/api/prive/supervision/memoire?fenetre=7j': { pasMs: PAS, series: [{ nom: 'Mémoire', unite: '%' }], points: serie(12, (i) => [i === 11 ? 61 : 55 + (i % 7)]) },
@@ -27,7 +29,7 @@ const FICTIF = `(() => {
     '/admin/api/prive/supervision/cpu?fenetre=7j': { pasMs: 60 * 60 * 1000, series: [{ nom: 'CPU', unite: '%' }], points: serie(168, () => [null]) },
     '/admin/api/prive/supervision/reseau?fenetre=24h': { interface: 'eno1', series: [{ nom: 'Réception', unite: 'o/s' }, { nom: 'Émission', unite: 'o/s' }],
       pasMs: PAS, dateDernierReleve: fin, points: serie(288, (i) => [i === 287 ? 2800000 : 1000000 + (i % 40) * 50000, i === 287 ? 82000 : 50000 + (i % 20) * 2000]) },
-    '/admin/api/prive/supervision/temperatures?fenetre=24h': { series: [{ nom: 'Disque témoin', unite: '°C' }, { nom: 'Processeur', unite: '°C' }],
+    '/admin/api/prive/supervision/temperatures?fenetre=24h': { series: [{ id: 'sda', nom: 'Disque témoin', unite: '°C' }, { nom: 'Processeur', unite: '°C' }],
       dateDernierReleve: fin, points: serie(288, () => [38, 64]) },
     '/admin/api/prive/supervision/freebox?fenetre=24h': { series: [{ nom: 'Descendant', unite: 'kB/s' }, { nom: 'Montant', unite: 'kB/s' }],
       pasMs: PAS, dateDernierReleve: fin, points: serie(288, (i) => [i === 287 ? 2800 : 1500 + (i % 50) * 20, i === 287 ? 80 : 40 + (i % 9)]) },
@@ -100,6 +102,10 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
         const visibles = (sel) => [...n.querySelectorAll(sel)].filter((x) => x.getClientRects().length);
         return [n.dataset.test, {
           titre: n.querySelector('h3')?.textContent,
+          decalage: n.querySelector('.titre-serveur') ? Math.abs(n.querySelector('.titre-serveur').getBoundingClientRect().left
+            - n.getBoundingClientRect().left - n.clientLeft - parseFloat(getComputedStyle(n).paddingLeft)) : null,
+          etiquette: Boolean(n.querySelector('.stats-machine')),
+          iconeTitre: Boolean(n.querySelector('header h3 > img, header h3 > svg')),
           legende: n.querySelector('.stats-legende')?.textContent,
           heros: visibles('.viz-heros-valeur').map((x) => x.textContent.trim()),
           tronques: visibles('.viz-heros-valeur, .viz-heros-libelle, .viz-resume').filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent.trim()),
@@ -116,16 +122,21 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
             && (x.getBoundingClientRect().bottom > n.getBoundingClientRect().bottom + 1 || x.getBoundingClientRect().right > n.getBoundingClientRect().right + 1)).map((x) => x.className?.baseVal ?? x.className).slice(0, 3),
         }];
       })))()`);
-      assert.equal(m['temperature-cpu'].titre, 'Température CPU');
-      assert.deepEqual(m['temperature-cpu'].heros, ['64 °C']);
-      assert.equal(m['temperature-disques'].titre, 'Disque température');
+      for (const [id, carte] of Object.entries(m)) {
+        if (carte.decalage !== null) assert.ok(carte.decalage <= 1, id + ' à la marge gauche');
+        assert.equal(carte.etiquette, false, id);
+        assert.equal(carte.iconeTitre, false, id);
+      }
+      assert.equal(m['temperature-cpu'].titre, 'Serveur - Température CPU');
+      assert.deepEqual(m['temperature-cpu'].heros, ['76 °C']);
+      assert.equal(m['temperature-disques'].titre, 'Serveur - Température des disques');
       assert.match(m['temperature-disques'].legende, /Disque témoin/);
       assert.doesNotMatch(m['temperature-disques'].legende, /Processeur|64/);
       const ou = (id) => `${id} (${theme})`;
       for (const id of ['cpu-petit', 'cpu-moyen']) {
-        assert.deepEqual(m[id].heros, ['23 %'], `${ou(id)} : valeur actuelle en grand ${JSON.stringify(m[id])}`);
+        assert.deepEqual(m[id].heros, ['47 %'], `${ou(id)} : valeur actuelle en grand ${JSON.stringify(m[id])}`);
         assert.equal(m[id].courbes.length, 1, `${ou(id)} : mini-courbe du socle`);
-        assert.match(m[id].courbes[0].nom, /23 %/);
+        assert.match(m[id].courbes[0].nom, /47 %/);
         assert.equal(m[id].ancienGraphique, 0, `${ou(id)} : plus de graphique à axes au petit et moyen format`);
       }
       for (const id of ['cpu-petit', 'memoire-petit', 'reseau-petit']) {
@@ -141,8 +152,8 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
       assert.match(m['memoire-perimee'].mentionsReleveAria[0], /^Relevé périmé · Dernier relevé il y a /);
       assert.deepEqual(m['cpu-sans-donnees'].mentionsReleve, [], `${ou('cpu-sans-donnees')} : aucun pied ne double le message sans données`);
       assert.match(m['cpu-moyen'].resume.join(' '), /Moyenne .+ · pic .+/, `${ou('cpu-moyen')} : moyenne et pic sur 24 h`);
-      assert.deepEqual(m['memoire-moyen'].heros, ['61 %']);
-      assert.deepEqual(m['memoire-petit'].heros, ['61 %'], `${ou('memoire-petit')} : valeur actuelle en grand`);
+      assert.deepEqual(m['memoire-moyen'].heros, ['68 %']);
+      assert.deepEqual(m['memoire-petit'].heros, ['68 %'], `${ou('memoire-petit')} : valeur actuelle en grand`);
       assert.equal(m['memoire-petit'].courbes.length, 1);
       assert.ok(m['cpu-grand'].ancienGraphique >= 1, `${ou('cpu-grand')} : le grand format garde son graphique détaillé`);
       for (const id of ['reseau-petit', 'reseau-moyen', 'freebox-petit', 'freebox-moyen', 'debits-petit', 'debits-moyen']) {

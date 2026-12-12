@@ -77,7 +77,7 @@ test('en mode installé, le voile de défilement et les commandes laissent libre
   assert.match(pleinEcran, /#st-heure, #st-date\s*\{\s*display: none/);
 });
 
-test('les pistes de l’iPad partagent le même écart de 13 px visibles, même sous zoom', () => {
+test('les espacements sont identiques sur les deux axes et les marges protègent la zone sûre', () => {
   const grille = readFileSync(new URL('../web/public/accueil-grille.css', import.meta.url), 'utf8');
   assert.match(grille, /--ecart-colonnes: calc\(13px \/ var\(--zoom-page, 1\)\)/);
   const pistes = grille.match(/#ecran #pages > \.page-grille\s*\{([^}]*)\}/)?.[1];
@@ -116,11 +116,13 @@ test('les tuiles des apps réservent la place du libellé sur la hauteur de la r
   assert.match(miniatures, /for \(const variable of \[[^\]]*'--piste-hauteur'/);
 });
 
-test('les noms longs de l’accueil placé se replient dans une piste réservée', () => {
+test('les noms longs de l’accueil placé ont une ellipse sans mot coupé sur deux lignes', () => {
   const grille = lireAccueil('accueil-grille.css');
   assert.match(grille, /grid-template-rows: minmax\(0, max-content\) auto;/);
   assert.match(grille, /max-height: 100%;/);
-  assert.match(grille, /white-space: normal;\s*overflow-wrap: anywhere;/);
+  assert.match(grille, /white-space: nowrap;\s*overflow: hidden;\s*text-overflow: ellipsis;/);
+  assert.doesNotMatch(grille, /overflow-wrap: anywhere/);
+  assert.match(grille, /--titre-accueil: max\(var\(--titre-taille\), calc\(var\(--titre-taille\) \/ var\(--zoom-el/);
 });
 
 test('le Dock suit le rayon de Dock et respecte la zone sûre', () => {

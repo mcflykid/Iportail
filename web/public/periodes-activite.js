@@ -3,13 +3,20 @@ import { el } from './dom.js';
 import { creerHistorique } from './historique-courbes.js';
 
 const HEURE = 3_600_000;
+const PERIODES = [['1h', '1 h'], ['24h', '24 h'], ['7j', '7 j']];
 
 export function creerPeriodesActivite(source, lireSemaine, afficher) {
   const semaine = creerHistorique(source + '-activite-7j', 7 * 24 * HEURE);
-  let periode = '24h', lecture, disponible = false;
+  const cleChoix = 'iportail.activite.' + source;
+  let periode = '1h', lecture, disponible = false;
+  try {
+    const choix = localStorage.getItem(cleChoix);
+    if (PERIODES.some(([id]) => id === choix)) periode = choix;
+  } catch { /* La vue fonctionne aussi sans stockage local. */ }
   const message = el('p', { classe: 'vm-periode-message vm-lecture', role: 'status' });
-  const choix = segmente('Période', [['1h', '1 h'], ['24h', '24 h'], ['7j', '7 j']], periode, (id) => {
+  const choix = segmente('Période', PERIODES, periode, (id) => {
     periode = id;
+    try { localStorage.setItem(cleChoix, id); } catch { /* Choix limité à la fenêtre. */ }
     afficher();
     actualiser();
   }, { classe: 'vm-periodes', radios: true });

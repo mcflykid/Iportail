@@ -66,6 +66,66 @@ async function repondreSansPort(route) {
   delete headers.connection;
   await route.fulfill({ status: Number(ligne.split(' ')[1]), headers, body });
 }
+async function verifierRedimensionnement(page) {
+  await page.locator('#points button').first().click();
+  await page.locator('#cadenas').click();
+  const barre = page.locator('#barre');
+  await barre.getByRole('button', { name: 'Modifier l’écran d’accueil', exact: true }).click();
+  const annuler = barre.getByRole('button', { name: 'Annuler la dernière modification' });
+  const retablir = barre.getByRole('button', { name: 'Rétablir la modification annulée' });
+  await expect(annuler).toBeDisabled();
+  await expect(retablir).toBeDisabled();
+  const monde = page.locator('#pages [data-id="monde"]');
+  const carte = monde.locator('.horloge-villes');
+  const format = (taille) => expect(carte).toHaveAttribute('data-format', taille);
+  await format('compact');
+  await monde.click({ button: 'right' });
+  const menu = page.locator('.menu-contextuel:not([hidden])');
+  const moyen = menu.getByRole('button', { name: 'Taille Moyen' });
+  const grand = menu.getByRole('button', { name: 'Taille Grand' });
+  await expect(moyen).toHaveAttribute('aria-pressed', 'true');
+  await moyen.press('ArrowRight');
+  await expect(grand).toBeFocused();
+  await grand.press('Enter');
+  await format('grand');
+  await page.keyboard.press('Meta+z');
+  await format('compact');
+  await page.keyboard.press('Meta+Shift+z');
+  await format('grand');
+  const coin = await monde.locator('.redim-widget').boundingBox();
+  const boite = await monde.boundingBox();
+  assert.ok(coin && boite);
+  const x = coin.x + coin.width / 2, y = coin.y + coin.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - boite.height / 2, { steps: 4 });
+  await expect(page.locator('.redim-apercu .horloge-villes')).toHaveAttribute('data-format', 'compact');
+  await page.mouse.up();
+  await format('compact');
+  await annuler.click();
+  await format('grand');
+  const tactile = await page.context().newCDPSession(page);
+  try {
+    await tactile.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    const toucher = (type, touchPoints) => tactile.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await toucher('touchStart', [{ x, y }]);
+    await toucher('touchMove', [{ x, y: y - boite.height / 2 }]);
+    await toucher('touchEnd', []);
+    await format('compact');
+  } finally { await tactile.detach(); }
+  for (const bouton of [annuler, retablir, barre.getByRole('button', { name: 'Terminé' })]) {
+    const ecarts = await bouton.evaluate((n) => {
+      const b = n.getBoundingClientRect(), i = n.querySelector('svg').getBoundingClientRect();
+      return [Math.abs(b.left + b.width / 2 - i.left - i.width / 2),
+        Math.abs(b.top + b.height / 2 - i.top - i.height / 2)];
+    });
+    assert.ok(ecarts.every((ecart) => ecart <= 1), JSON.stringify(ecarts));
+  }
+  await barre.getByRole('button', { name: 'Terminé' }).click();
+  await expect(barre).toHaveCount(0);
+  return page.evaluate(async () => (await (await fetch('/admin/api/disposition')).json()).rev);
+}
+
 const d = JSON.parse(await readFile(new URL('./exemples/catalogue.json', import.meta.url), 'utf8'));
 d.reglages.apparence = 'automatique';
 d.reglages.apparenceAuto = { mode: 'systeme' };
@@ -248,12 +308,12 @@ try {
         await galeriePrivee.getByRole('button', { name: 'Widget suivant' }).click();
         await expect(apercuActif.locator('.galerie-nom')).toHaveText('Débits');
         await expect(apercuActif.locator('.galerie-widget-apercu > *')).toHaveCount(1);
-        await galeriePrivee.getByRole('button', { name: 'Moyen' }).click();
+        await galeriePrivee.getByRole('button', { name: 'Taille Moyen' }).click();
         const miniDebits = apercuActif.locator('.galerie-widget-apercu .viz-duo .viz-courbe');
         await expect(miniDebits).toHaveCount(2);
         assert.match(await miniDebits.nth(0).getAttribute('aria-label'), /Descendant/);
         assert.match(await miniDebits.nth(1).getAttribute('aria-label'), /Montant/);
-        await galeriePrivee.getByRole('button', { name: 'Grand' }).click();
+        await galeriePrivee.getByRole('button', { name: 'Taille Grand' }).click();
         await expect(apercuActif.locator('.serveur-courbe h4')).toHaveText('Trafic · 1 h');
         for (const [groupe, titre, taille] of [['Synology', 'Résumé'], ['Imprimante', 'Imprimante'],
           ['PlayStation', 'PlayStation'], ['Xbox', 'Xbox', 'Énorme']]) {
@@ -262,15 +322,15 @@ try {
           await expect(apercuActif.locator('.galerie-nom')).toHaveText(titre);
           if (groupe === 'PlayStation') await expect(apercuActif.locator('.appareil-multimedia')).toHaveAttribute('data-format', 'moyen');
           if (taille) {
-            await galeriePrivee.getByRole('button', { name: 'Moyen', exact: true }).click();
+            await galeriePrivee.getByRole('button', { name: 'Taille Moyen', exact: true }).click();
             await expect(apercuActif.locator('.appareil-multimedia')).toHaveAttribute('data-format', 'moyen');
-            await galeriePrivee.getByRole('button', { name: taille, exact: true }).click();
+            await galeriePrivee.getByRole('button', { name: 'Taille ' + taille, exact: true }).click();
             await expect(apercuActif.locator('.appareil-multimedia')).toHaveAttribute('data-format', 'vertical');
             await page.screenshot({ animations: 'disabled', path: join(images, nom + '-' + groupe + '.png') });
           }
         }
         await galeriePrivee.getByRole('button', { name: 'Fermer', exact: true }).click();
-        await page.locator('#barre').getByRole('button', { name: 'Terminer' }).click();
+        await page.locator('#barre').getByRole('button', { name: 'Terminé' }).click();
         await page.locator('#points button').first().click();
         await page.locator('#cadenas').click();
         await page.locator('#barre').getByRole('button', { name: 'Modifier l’écran d’accueil', exact: true }).click();
@@ -291,11 +351,11 @@ try {
         await galerie.getByRole('button', { name: 'Widget suivant' }).click();   // variante SMART (#753)
         await expect(actif.locator('.galerie-nom')).toHaveText('Santé des disques');
         await galerie.getByRole('button', { name: /Horloge :/ }).click();
-        for (const variante of ['Cadran clair', 'Cadran sombre', 'Heure d’une ville', 'Horloge mondiale']) {
+        for (const variante of ['Horloge', 'Horloge mondiale']) {
           await expect(actif.locator('.galerie-nom')).toHaveText(variante);
           if (variante !== 'Horloge mondiale') await galerie.getByRole('button', { name: 'Widget suivant' }).click();
         }
-        await galerie.getByRole('button', { name: 'Grand' }).click();
+        await galerie.getByRole('button', { name: 'Taille Grand' }).click();
         await expect(actif.locator('.horloge-villes')).toHaveAttribute('data-format', 'grand');
         await page.screenshot({ animations: 'disabled', path: join(images, nom + '-galerie.png') });
         await galerie.getByRole('button', { name: 'Ajouter le widget' }).click();
@@ -303,14 +363,14 @@ try {
         await galerie.getByRole('button', { name: 'Fermer', exact: true }).click();
         await expect(galerie).not.toBeVisible();
         await page.locator('[data-id="ville"]').press('Enter');
-        await expect(galerie.getByRole('heading', { name: 'Widget', exact: true })).toBeVisible();
+        await expect(galerie.getByRole('heading', { name: 'Modifier le widget', exact: true })).toBeVisible();
         await galerie.getByRole('button', { name: /Fuseau horaire/ }).click();
         const fuseaux = page.getByRole('dialog', { name: 'Fuseau horaire' });
         await fuseaux.getByRole('searchbox').fill('Toronto');
         await fuseaux.getByRole('button', { name: /America\/Toronto/ }).click();
         await galerie.getByRole('button', { name: 'Appliquer' }).click();
         await expect(page.locator('[data-id="ville"] h3')).toHaveText('Toronto');
-        await page.locator('#barre').getByRole('button', { name: 'Terminer' }).click();
+        await page.locator('#barre').getByRole('button', { name: 'Terminé' }).click();
         await expect(page.locator('#barre')).toHaveCount(0);
         await page.locator('#points button').nth(3).click();
         await page.locator('#cadenas').click();
@@ -322,11 +382,11 @@ try {
           await expect(actif.locator('.galerie-nom')).toHaveText(titre);
           await expect(actif.locator('.galerie-description')).toHaveText(unite);
         }
-        await galerie.getByRole('button', { name: 'Grand', exact: true }).click();
+        await galerie.getByRole('button', { name: 'Taille Grand', exact: true }).click();
         await expect(actif.locator('.enedis-heures-jour rect')).toHaveCount(24);
         await galerie.getByRole('button', { name: 'Ajouter le widget' }).click();
         await galerie.getByRole('button', { name: 'Fermer', exact: true }).click();
-        await page.locator('#barre').getByRole('button', { name: 'Terminer' }).click();
+        await page.locator('#barre').getByRole('button', { name: 'Terminé' }).click();
         await page.reload();
         await page.locator('#points button').nth(3).click();
         await expect(page.locator('.widget-enedis[data-variante="enedis-heures"][data-format="grand"] .enedis-heures-jour rect')).toHaveCount(24);
@@ -335,13 +395,14 @@ try {
         const monde = Object.entries(enregistree.widgets).find(([id, w]) => id !== 'monde' && w.config.variante === 'mondiale');
         assert.deepEqual(monde?.[1].config.fuseaux, ['Europe/Paris', 'America/New_York', 'Asia/Tokyo']);
         assert.equal(enregistree.widgets.ville.config.fuseau, 'America/Toronto');
+        const revision = width === 1920 && colorScheme === 'light' ? await verifierRedimensionnement(page) : enregistree.rev;
         assert.deepEqual(erreurs, []);
         console.log(nom + ' OK');
         // La prochaine session repart de la disposition initiale via les mêmes routes d’administration.
         const remis = await page.evaluate(async (data) => {
           const session = await (await fetch('/admin/api/etat')).json();
           return (await fetch('/admin/api/disposition', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-csrf': session.csrf }, body: JSON.stringify(data) })).status;
-        }, { ...d, rev: enregistree.rev });
+        }, { ...d, rev: revision });
         assert.equal(remis, 200);
       } catch (erreur) {
         if (erreurs.length) console.error(erreurs);

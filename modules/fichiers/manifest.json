@@ -3,6 +3,7 @@
   "contrat": 1,
   "nom": "Fichiers",
   "portee": "privee",
+  "sessionReelle": true,
   "libelle": "Fichiers",
   "categorie": "Utilitaires",
   "description": "Explorateur de fichiers du serveur avec partage par lien.",

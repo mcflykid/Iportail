@@ -69,3 +69,12 @@ test('les pastilles et le groupe Discord ne dimensionnent pas la colonne du pict
     assert.match(regle ?? '', /grid-column: 1 \/ -1;/, classe);
   }
 });
+
+test('le retrait d’un salon attend la feuille commune et ignore une carte devenue obsolète', () => {
+  const retrait = js.slice(js.indexOf("texte: 'Retirer le salon'"), js.indexOf("const carte = el('div', { classe: 'ios-notif-salon'"));
+  assert.doesNotMatch(retrait, /window\.confirm/);
+  assert.match(retrait, /confirmerAction\(\{/);
+  assert.match(retrait, /salon\.nom/);
+  assert.doesNotMatch(retrait, /nom\.value|adresse\.value|salon\.suffixe/);
+  assert.match(retrait, /action\(\)\s*\{\s*if \(carte\.isConnected\) void action\('', \{ supprimer: true \}/);
+});

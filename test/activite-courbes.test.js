@@ -72,6 +72,7 @@ const crochet = registerHooks({ resolve(specifier, contexte, suivant) {
 const { ouvrirSynology } = await import('../modules/synology/portail/synology.js');
 const { ouvrirApp } = await import('../modules/serveur/portail/serveur.js');
 const { ouvrirFreebox } = await import('../modules/freebox/portail/freebox.js');
+const { creerPeriodesActivite } = await import('../web/public/periodes-activite.js');
 crochet.deregister();
 
 const traits = (noeud) => noeud.lister().filter((n) => n.balise === 'path' && n.attributs.class === 'viz-trait');
@@ -194,6 +195,8 @@ for (const [nom, ouvrir, route, actualiser] of machines) {
     const [court, jour, long] = groupe.children;
     const points = () => dialogue.lister().find((n) => n.className === 'vm-nom' && n.textContent === 'Processeur').parent;
     const traces = () => traits(points()).map((n) => n.attributs.d);
+    assert.equal(court.attributs['aria-checked'], 'true');
+    jour.dispatchEvent(new Event('click'));
     assert.equal(jour.attributs['aria-checked'], 'true');
     const tracesJour = traces();
     court.focus();
@@ -319,6 +322,9 @@ test('Synology trace l’historique de supervision dès l’ouverture puis le co
   assert.equal(traits(dialogue).length, 4, 'courbes et température visibles dès le premier Aperçu');
   versActivite(dialogue);
   assert.equal(traits(dialogue).length, 4, 'courbes visibles dès le premier onglet Activité');
+  assert.ok(traits(dialogue).every((trait) => !trait.parent.children.some((n) => n.attributs?.['data-isole'] === 'true')),
+    'la valeur vieille de deux heures est hors de la première heure');
+  dialogue.lister().find((n) => n.attributs['aria-label'] === 'Période').children[1].dispatchEvent(new Event('click'));
   for (const trait of traits(dialogue)) {
     assert.equal(trait.attributs.d.split(' L').length, 2);
     assert.ok(trait.parent.children.some((n) => n.balise === 'circle' && n.attributs['data-isole'] === 'true' && Number(n.attributs.cx) === 0));
@@ -365,6 +371,7 @@ test('Synology espace les points selon leur date et coupe le tracé aux créneau
   const dialogue = await ouvrirSynology(options);
   await setImmediate();
   versActivite(dialogue);
+  dialogue.lister().find((n) => n.attributs['aria-label'] === 'Période').children[1].dispatchEvent(new Event('click'));
   const abscisses = traits(dialogue).map((n) => [...n.attributs.d.matchAll(/[ML]([\d.]+) /g)].map(([, x]) => Number(x)));
   assert.deepEqual(abscisses, [[0, 2.3], [299.5, 300]]);
 });
@@ -570,4 +577,32 @@ test('la tuile explique l’attente pour zéro ou un point de mesure', (t) => {
     assert.equal(tuile.lister().some((n) => n.balise === 'circle'), false);
     assert.ok(tuile.lister().some((n) => n.textContent?.includes('Courbe disponible dans quelques minutes')));
   }
+});
+
+test('Activité mémorise uniquement la période par app et tolère un stockage refusé', (t) => {
+  installerDocument(t);
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  });
+  const choix = new Map();
+  const stockage = { getItem: (cle) => choix.get(cle), setItem: (cle, valeur) => choix.set(cle, valeur) };
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: stockage });
+  const boutons = (app) => creerPeriodesActivite(app, async () => true, () => {}).noeud.children[0].children;
+  const actif = (app) => boutons(app).find((b) => b.attributs['aria-checked'] === 'true').enfants[0];
+  assert.equal(actif('serveur'), '1 h');
+  boutons('serveur')[1].dispatchEvent(new Event('click'));
+  assert.equal(actif('synology'), '1 h');
+  boutons('synology')[2].dispatchEvent(new Event('click'));
+  assert.equal(actif('serveur'), '24 h');
+  assert.equal(actif('synology'), '7 j');
+  assert.deepEqual([...choix.values()], ['24h', '7j']);
+  stockage.getItem = () => '30j';
+  assert.equal(actif('serveur'), '1 h');
+  stockage.getItem = stockage.setItem = () => { throw new Error('refus'); };
+  const radios = boutons('serveur');
+  assert.equal(radios[0].attributs['aria-checked'], 'true');
+  radios[1].dispatchEvent(new Event('click'));
+  assert.equal(radios[1].attributs['aria-checked'], 'true');
 });

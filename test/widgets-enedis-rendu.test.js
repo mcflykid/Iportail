@@ -19,6 +19,7 @@ const types = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg
 const aujourdhui = '2026-11-27';
 const jours = Array.from({ length: 35 }, (_, index) => {
   const date = new Date(Date.parse(aujourdhui + 'T12:00:00Z') - (34 - index) * 86_400_000).toISOString().slice(0, 10);
+  if (index === 32) return { date, wh: 12_500 };
   return { date, wh: index % 9 === 0 ? 0 : 4200 + (index * 137) % 8300 };
 });
 const mois = Array.from({ length: 12 }, (_, index) => {
@@ -49,6 +50,7 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
         const formats = [
           ['resume-petit','enedis-resume',2,2],['resume-moyen','enedis-resume',4,2],['resume-grand','enedis-resume',4,4],
           ['puissance-moyen','enedis-courbe',4,2],['puissance-grand','enedis-courbe',4,4],
+          ['historique-moyen','enedis-historique',4,2],
           ['cout-petit','enedis-cout',2,2],['cout-moyen','enedis-cout',4,2],['cout-grand','enedis-cout',4,4],
         ];
         document.querySelector('#grille').className = 'enedis-temoin';
@@ -77,7 +79,7 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
   const origine = `http://127.0.0.1:${serveur.address().port}`;
   navigateur = await ouvrirChromium(chrome, join(dossier, 'chrome'), origine);
   await navigateur.appeler('Page.navigate', { url: origine + '/temoin' });
-  for (let i = 0; i < 100 && !(await navigateur.evaluer('document.querySelectorAll(".widget-enedis").length === 8')); i++) await new Promise((r) => setTimeout(r, 30));
+  for (let i = 0; i < 100 && !(await navigateur.evaluer('document.querySelectorAll(".widget-enedis").length === 9')); i++) await new Promise((r) => setTimeout(r, 30));
   await t.test('la sortie du lecteur conserve le Résumé quand la courbe détaillée manque', async (t) => {
     for (const cas of casCollecteEnedis) await t.test(`HTTP ${cas.statut} · ${cas.nom}`, async () => {
       const donneesLues = await creerLecteurEnedisFictif(cas)();
@@ -103,7 +105,7 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
   });
   for (const [largeur, hauteur] of [[1280, 800], [1920, 1080], [834, 1194], [430, 932], [390, 844]]) {
     await navigateur.appeler('Emulation.setDeviceMetricsOverride', { width: largeur, height: hauteur, deviceScaleFactor: 1, mobile: largeur < 600 });
-    for (let i = 0; i < 100 && !(await navigateur.evaluer('document.querySelectorAll(".widget-enedis").length === 8')); i++) await new Promise((r) => setTimeout(r, 30));
+    for (let i = 0; i < 100 && !(await navigateur.evaluer('document.querySelectorAll(".widget-enedis").length === 9')); i++) await new Promise((r) => setTimeout(r, 30));
     for (const sombre of [false, true]) {
       await navigateur.evaluer(`document.body.classList.toggle('sombre', ${sombre})`);
       const controles = await navigateur.evaluer(`(() => [...document.querySelectorAll('.widget-enedis')].map((carte) => {
@@ -118,12 +120,51 @@ test('Résumé, Puissance et Coût restent lisibles aux trois formats, en clair 
           chiffres: [...carte.querySelectorAll('.enedis-mesure > b')].map((n) => n.scrollWidth > n.clientWidth + 1), mesures,
           texte: carte.textContent };
       }))()`);
-      assert.equal(controles.length, 8);
+      assert.equal(controles.length, 9);
       for (const carte of controles) {
         assert.equal(carte.contenuDepasse, false, `${largeur}×${hauteur} ${carte.id} déborde en ${sombre ? 'sombre' : 'clair'}`);
         assert.ok(carte.chiffres.every((depasse) => !depasse), `${largeur}×${hauteur} ${carte.id} contient un chiffre rogné`);
         assert.ok(carte.mesures.every(({ horsCarte, chevauchement }) => !horsCarte && !chevauchement),
           `${largeur}×${hauteur} ${carte.id} contient un libellé ou montant hors carte ou chevauché`);
+      }
+      for (const id of ['historique-moyen', 'resume-grand']) {
+        const graphique = await navigateur.evaluer(`(() => {
+          const figure = document.querySelector('#${id} .enedis-barres');
+          const cadre = figure.getBoundingClientRect();
+          const titre = figure.querySelector('.enedis-barres-titre');
+          const ligne = figure.querySelector('.enedis-moyenne');
+          const moyenne = figure.querySelector('.enedis-moyenne-texte');
+          const centres = (n) => { const r = n.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+          const barres = [...figure.querySelectorAll('rect')];
+          const pic = barres.reduce((a, b) => Number(b.getAttribute('height')) >= Number(a.getAttribute('height')) ? b : a);
+          const valeur = [...figure.querySelectorAll('.enedis-valeur')];
+          const [x0, y0] = centres(moyenne);
+          const margeMoyenne = figure.querySelector('.enedis-moyenne-colonne').getBoundingClientRect();
+          const ecarts = [[Math.abs(x0 - (margeMoyenne.x + margeMoyenne.width / 2)), Math.abs(y0 - centres(ligne)[1])]];
+          return {
+            titre: titre.textContent, moyenne: moyenne.textContent, pointilles: getComputedStyle(ligne).strokeDasharray !== 'none',
+            valeurs: valeur.map((n, i) => {
+              const barre = i === 0 ? pic : barres.at(-1);
+              const [x, y] = centres(n);
+              const distance = i === 0 && figure.querySelector('.pic-decale') ? 20 : 8;
+              ecarts.push([Math.abs(x - centres(barre)[0]), Math.abs(y - barre.getBoundingClientRect().top + distance)]);
+              return n.textContent;
+            }),
+            ecarts,
+            deborde: [titre, moyenne, ...valeur].some((n) => {
+              const r = n.getBoundingClientRect();
+              return r.left < cadre.left - 1 || r.right > cadre.right + 1 || r.top < cadre.top - 1 || r.bottom > cadre.bottom + 1;
+            }) || cadre.bottom > figure.closest('.enedis-corps').getBoundingClientRect().bottom + 1,
+          };
+        })()`);
+        const periode = jours.slice(-30);
+        const format = (wh) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(wh / 1000);
+        assert.equal(graphique.titre, 'kWh par jour');
+        assert.equal(graphique.pointilles, true);
+        assert.equal(graphique.moyenne, 'moy. ' + format(periode.reduce((total, j) => total + j.wh, 0) / periode.length));
+        assert.deepEqual(graphique.valeurs, [format(Math.max(...periode.map((j) => j.wh))), format(periode.at(-1).wh)]);
+        assert.ok(graphique.ecarts.every(([x, y]) => x <= 1 && y <= 1), `${id} · écarts ${JSON.stringify(graphique.ecarts)}`);
+        assert.equal(graphique.deborde, false, `${id} · ${largeur}×${hauteur}`);
       }
       const ecartDesAxes = await navigateur.evaluer(`(() => {
         const figure = document.querySelector('#puissance-grand .enedis-courbe');

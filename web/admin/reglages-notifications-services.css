@@ -50,19 +50,19 @@ body #reglages.fenetre-placee:not(.fenetre-plein-ecran)[open] {
 @container reglages (max-width: 760px) {
   #reglages.fenetre-plein-ecran .ios-surface .ios-fenetre { grid-template-columns: minmax(0, 1fr); }
 }
-#reglages:not(.fenetre-plein-ecran) .ios-statut { padding-inline-start: 54px; }
+/* Le champ de recherche et les commandes de fenêtre partagent la première rangée. */
+#reglages:not(.fenetre-plein-ecran) .ios-navigation-haut { padding-inline-start: 44px; }
 /* En un volet, la barre du bouton Retour occupe toute la largeur : elle commence après la capsule de fenêtre. */
 @container reglages (max-width: 760px) {
   #reglages:not(.fenetre-plein-ecran) .ios-surface .ios-fenetre .ios-barre { padding-inline-start: 62px; }
 }
-/* Fenêtre agrandie sans survol (iPad) : la capsule reste visible, Réglages lui garde la même place. */
+/* Fenêtre agrandie au tactile : laisser la place à la capsule et au bouton Retour. */
 @media (hover: none) {
-  #reglages.fenetre-plein-ecran:not(.app-plein-ecran) .ios-statut { padding-inline-start: 54px; }
+  #reglages.fenetre-plein-ecran:not(.app-plein-ecran) .ios-navigation-haut { padding-inline-start: 44px; }
   @container reglages (max-width: 760px) {
     #reglages.fenetre-plein-ecran:not(.app-plein-ecran) .ios-surface .ios-fenetre .ios-barre { padding-inline-start: 62px; }
   }
 }
-
 
 .ios-icones-styles {
   grid-auto-flow: row;
@@ -235,6 +235,7 @@ body.sombre .ios-feuille-actions {
 .ios-feuille-actions::backdrop { background: rgb(10 12 20 / .52); overflow: hidden; overscroll-behavior: contain; }
 .ios-feuille-actions h1 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
 .ios-feuille-actions p { color: var(--action-note); font-size: .875rem; }
+.ios-feuille-actions > h1 + p:has(+ form[method="dialog"]) { margin-block: 8px 16px; }
 .ios-feuille-actions form { display: grid; gap: 8px; }
 .ios-feuille-actions button {
   min-height: 44px; padding: 8px 12px; border: 0; border-radius: 14px;

@@ -24,5 +24,5 @@ test('le lecteur livre ses styles de navigation et de confirmation avec son modu
   const css = readFileSync(new URL('../modules/actualites/portail/actualites.css', import.meta.url), 'utf8');
   assert.match(css, /\.actualites-fenetre \.actualites-navigation\[hidden\] \{ display: none; \}/);
   assert.match(css, /\.actualites-feuille::backdrop \{ background: var\(--voile\); \}/);
-  assert.match(css, /\.actualites-fenetre \.actualites-une strong \{ -webkit-line-clamp: 6; \}/);
+  assert.match(css, /\.actualites-fenetre \.actualites-une strong \{ -webkit-line-clamp: 2; line-clamp: 2; \}/);
 });

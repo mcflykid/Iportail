@@ -205,6 +205,8 @@ try {
           const filtre = app.getByRole('button', { name: 'Nature', exact: true });
           await filtre.click();
           await expect(app.getByRole('heading', { name: 'Nature', exact: true })).toBeVisible();
+          if (await ouvrirRubriques.isVisible()) await ouvrirRubriques.click();
+          await app.getByRole('button', { name: 'Rechercher', exact: true }).click();
           const recherche = app.getByRole('searchbox');
           await Promise.all([
             page.waitForRequest((r) => {
@@ -213,6 +215,7 @@ try {
             }),
             recherche.fill('Rivage'),
           ]);
+          await recherche.press('Enter');
           await app.getByRole('button', { name: 'Suivante' }).click();
           const contenu = app.locator('.actualites-contenu');
           for (const [id, touche] of [[44, 'Escape'], [45, null], [44, 'Escape']]) {

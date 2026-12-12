@@ -1,13 +1,14 @@
 import { identifiantUnique as idUnique } from './apps-modele.js';
-import { el } from '/app/dom.js';
+import { creerGroupeMinuteurs, el } from '/app/dom.js';
 import { empreinteGrille, mesuresPistes } from '/app/grille-accueil.js';
-import { $, allerPage, pageCourante } from '/app/affichage.js';
+import { $, allerPage, fabriquerElementPage, pageCourante } from '/app/affichage.js';
 import { dockFixe, nouvelIdentifiant } from '/app/accueil-modele.js';
+import { cleAppDock } from '/app/modules-apps.js';
 import { ajouterAppAuDossier } from '/app/dossiers.js';
-import { empilagePossible } from './editeur-formats.js';
+import { empilagePossible, planTailleWidget } from './editeur-formats.js';
 
-export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein, setDock, pageEstPrivee, estElementPrive, libre, planifier,
-    appliquerPoussee, placementAutomatique, dossierEnEdition, redessiner, ancreElement, etat }) {
+export function creerGlissement({ F, cfg, msg, annonce, marquer, dockOrdinaire, dockPlein, setDock, pageEstPrivee, estElementPrive, libre, planifier,
+    appliquerPoussee, placementAutomatique, dossierEnEdition, redessiner, ancreElement, appliquerTaille, etat }) {
   // Glisser-déposer comme sur iOS : d'une case à l'autre, et d'une page à l'autre en amenant l'élément au bord de l'écran.
   const pageSous = (x) => { const pg = [...$('pages').querySelectorAll('.page[data-p]')].find((q) => { const r = q.getBoundingClientRect(); return x >= r.left && x < r.right; }); return pg ? Number(pg.dataset.p) : null; };
   function origineGrille(pg) {                         // coin de la case (colonne 0, ligne 0) de cette page, à l'écran
@@ -43,41 +44,67 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
       onpointerdown: (e) => {
         e.stopPropagation();
         if (e.button !== 0 || !e.isPrimary) return;
+        etat.annulerGlisser?.();
         bouton.setPointerCapture(e.pointerId);
         glisse = false;
         const page = noeud.closest('.page'), pas = pasGrille(page);
-        const cible = el('div', { classe: 'cible', 'aria-hidden': 'true' });
+        const cible = el('div', { classe: 'cible', 'aria-hidden': 'true', inert: true });
         const ecoute = new AbortController();
         const options = { signal: ecoute.signal };
-        let taille;
+        let taille, plan, minuteurs, controleApercu;
+        const voisins = new Map();
+        function restaurer() {
+          controleApercu?.abort(); minuteurs?.arreter(); cible.replaceChildren(); cible.remove();
+          for (const [n, [col, lig]] of voisins) { n.style.gridColumn = col; n.style.gridRow = lig; }
+          voisins.clear();
+          noeud.classList.remove('redim-source');
+        }
+        const annuler = () => { ecoute.abort(); restaurer(); etat.annulerGlisser = null; };
+        etat.annulerGlisser = annuler;
         const bouger = (ev) => {
           if (ev.pointerId !== e.pointerId) return;
           const dx = ev.clientX - e.clientX, dy = ev.clientY - e.clientY;
           if (!glisse && Math.hypot(dx, dy) < 8) return;
-          if (!glisse) {
-            glisse = true;
-            dispatchEvent(new Event('glisser-accueil'));
-            page.append(cible);
-          }
-          // Le coin s'aimante au format autorisé le plus proche du pointeur.
+          if (!glisse) { glisse = true; dispatchEvent(new Event('glisser-accueil')); }
           const distance = ([w, h]) => Math.hypot((w - it.w) * pas.x - dx, (h - it.h) * pas.y - dy);
-          const [w, h] = tailles.reduce((a, b) => distance(b) < distance(a) ? b : a);
-          const ok = libre(p, it.col, it.lig, w, h, it);
-          taille = ok ? { w, h } : null;
-          cible.className = 'cible ' + (ok ? 'ok' : 'non');
-          cible.style.gridColumn = `${Math.min(it.col, cfg().cols - w) + 1} / span ${w}`;
-          cible.style.gridRow = `${Math.min(it.lig, cfg().lignes - h) + 1} / span ${h}`;
+          const choix = tailles.reduce((a, b) => distance(b) < distance(a) ? b : a);
+          if (taille === choix) return;
+          restaurer();
+          taille = choix;
+          const [w, h] = choix;
+          plan = planTailleWidget(F().pages[p], it, w, h, cfg());
+          const position = plan?.find(({ element }) => element === it)
+            ?? { col: Math.min(it.col, cfg().cols - w), lig: Math.min(it.lig, cfg().lignes - h) };
+          cible.className = 'cible ' + (plan ? 'ok' : 'non');
+          placerDansGrille(cible, { ...position, w, h });
+          if (plan && (w !== it.w || h !== it.h)) {
+            for (const { element, col, lig } of plan) {
+              if (element === it || (element.col === col && element.lig === lig)) continue;
+              const n = ancreElement(p, element.type, element.id);
+              if (!n) continue;
+              voisins.set(n, [n.style.gridColumn, n.style.gridRow]);
+              placerDansGrille(n, { ...element, col, lig });
+            }
+            controleApercu = new AbortController();
+            const format = { ...it, w, h, signal: controleApercu.signal, pagePrivee: pageEstPrivee(p) };
+            minuteurs = creerGroupeMinuteurs();
+            const contenu = minuteurs.construire(() => fabriquerElementPage(F(), format));
+            if (contenu) {
+              cible.append(contenu); cible.classList.add('redim-apercu'); noeud.classList.add('redim-source');
+            }
+          }
+          page.append(cible);
         };
         const fin = (ev) => {
           if (ev.pointerId !== e.pointerId) return;
           if (ev.type === 'pointerup') bouger(ev);
-          ecoute.abort(); cible.remove();
-          if (ev.type !== 'pointerup' || !taille || (taille.w === it.w && taille.h === it.h)) return;
-          Object.assign(it, taille); marquer(); redessiner();
+          annuler();
+          if (ev.type !== 'pointerup' || !taille || !appliquerTaille(p, it, ...taille, plan)) return;
           ancreElement(p, it.type, it.id)?.querySelector('.redim-widget')?.focus({ preventScroll: true });
         };
         bouton.addEventListener('pointermove', bouger, options);
         bouton.addEventListener('pointerup', fin, options);
+        bouton.addEventListener('pointercancel', fin, options);
         bouton.addEventListener('lostpointercapture', fin, options);
       } });
     return bouton;
@@ -103,7 +130,8 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
     etat.annulerGlisser?.();
     const { p, id, kind } = origine;
     const duDock = kind === 'dock', depuisAccueil = kind === 'page' || duDock;
-    const type = duDock ? 'app' : origine.type;
+    const type = origine.type ?? 'app';
+    const cleDock = cleAppDock(type, id);
     const it = kind === 'page' ? F().pages[p]?.elements.find((x) => x.type === type && x.id === id)
       : { type, id, w: origine.w ?? 1, h: origine.h ?? 1 };
     if (!it) return;
@@ -230,12 +258,12 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
         apercu(cle, plan);
         return;
       }
-      if (type === 'app' && dansDock(ev.clientX, ev.clientY)) {
+      if ((type === 'app' || type === 'systeme' && !dockFixe(id)) && dansDock(ev.clientX, ev.clientY)) {
         changerFusion(null); apercu('dock', null);
-        const idx = indexDock(ev.clientX, id);
+        const idx = indexDock(ev.clientX, cleDock);
         const ok = !estElementPrive(type, id) && (duDock || !dockPlein());
         courant = { dock: true, idx, ok };
-        repereDock(idx, id, ok); return;
+        repereDock(idx, cleDock, ok); return;
       }
       effacerRepere();
       if (!pg || ev.clientY < cadre.top || ev.clientY > cadre.bottom) {
@@ -303,7 +331,7 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
       if (zone.hasPointerCapture(e.pointerId)) zone.releasePointerCapture(e.pointerId);
       if (!fantome) {
         if (!annule && depuisAccueil && (e.pointerType !== 'touch' || performance.now() - tempsDebut < 500)) {
-          if (duDock) etat.panneauApp(undefined, id);
+          if (duDock && type === 'app') etat.panneauApp(undefined, id);
           else if (type === 'dossier') dossierEnEdition(p, id, noeud);
           else etat.panneauElement(p, type, id);
         }
@@ -324,22 +352,22 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
       let change = false, dossier, arrivee;
       if (cible?.dock && cible.ok) {
         if (kind === 'page') F().pages[p].elements = F().pages[p].elements.filter((x) => x !== it);
-        const reste = dockOrdinaire().filter((x) => x !== id);
-        reste.splice(cible.idx, 0, id);
+        const reste = dockOrdinaire().filter((x) => x !== cleDock);
+        reste.splice(cible.idx, 0, cleDock);
         setDock([...reste, ...F().dock.filter(dockFixe)]); marquer();
-        msg.textContent = 'App placée dans le dock.';
+        annonce.textContent = 'App placée dans le dock.';
         change = true;
       } else if (cible?.empiler) {
         arrivee = F().pages[cible.page];
         dossier = empilerSur(cible.empiler, cible.page, p, type, id, duDock, it);
-        change = Boolean(dossier) || !duDock && !F().pages[p].elements.includes(it) || duDock && !F().dock.includes(id);
+        change = Boolean(dossier) || !duDock && !F().pages[p].elements.includes(it) || duDock && !F().dock.includes(cleDock);
       } else if (cible?.plan && origine.deposer && cible.page !== undefined) {
         change = origine.deposer(cible);
       } else if (cible?.plan) {
         const q = cible.page ?? cible.versPage;
         arrivee = F().pages[q];
         change = appliquerPoussee(cible.plan, it, p, q);
-        if (duDock && change) setDock(F().dock.filter((x) => x !== id));
+        if (duDock && change) setDock(F().dock.filter((x) => x !== cleDock));
       } else if (cible?.versPage === 'nouvelle' && !origine.deposer) {
         change = deplacerVersPage('nouvelle', p, type, id, duDock, it);
         if (change) arrivee = F().pages.at(-1);
@@ -398,7 +426,7 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
   function surNouvellePage() {
     if (!document.body.classList.contains('edition')) return;
     F().pages.push({ id: nouvelIdentifiant('page', F().pages), elements: [], ...(etat.privees ? { prive: true } : {}) });
-    msg.textContent = 'Nouvelle page ajoutée.'; marquer(); redessiner();
+    marquer(); annonce.textContent = 'Nouvelle page ajoutée.'; redessiner();
   }
   addEventListener('nouvelle-page', surNouvellePage);
 
@@ -416,7 +444,7 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
       return false;
     }
     appliquerPoussee(plan, it, p, q);
-    if (duDock) setDock(F().dock.filter((x) => x !== id));
+    if (duDock) setDock(F().dock.filter((x) => x !== cleAppDock(type, id)));
     if (nouvelle && prive) etat.privees = true;
     return true;
   }
@@ -438,7 +466,7 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
       const did = ajouterAppAuDossier(F(), { page: duDock ? undefined : p, id }, cel, idUnique('dossier', F().dossiers));
       if (!did) return;
       marquer();
-      msg.textContent = nouveau ? 'Dossier créé. Ouvrez-le pour modifier son nom.' : 'App ajoutée au dossier.';
+      annonce.textContent = nouveau ? 'Dossier créé. Ouvrez-le pour modifier son nom.' : 'App ajoutée au dossier.';
       return nouveau ? did : undefined;
     }
     if (!empilagePossible(F(), it, cel, cp)) return;
@@ -450,12 +478,12 @@ export function creerGlissement({ F, cfg, msg, marquer, dockOrdinaire, dockPlein
     }
     F().pages[p].elements = F().pages[p].elements.filter((x) => x !== it);
     marquer();
-    msg.textContent = cel.type === 'pile' ? 'Pile créée.' : 'Pile mise à jour.';
+    annonce.textContent = cel.type === 'pile' ? 'Pile créée.' : 'Pile mise à jour.';
   }
 
   function retirerPlacement({ p, type, id, dock }) {
     if (dock && dockFixe(id)) return;
-    if (dock) setDock(F().dock.filter((x) => x !== id));
+    if (dock) setDock(F().dock.filter((x) => x !== cleAppDock(type, id)));
     else {
       F().pages[p].elements = F().pages[p].elements.filter((x) => x.type !== type || x.id !== id);
       if (type === 'pile') delete F().piles[id];

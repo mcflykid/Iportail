@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { titreWidget } from '../web/public/widgets-variantes.js';
 
 const DELAI = 7_000;
 const SELECTEUR_CARTE = '.galerie-widget-apercu > .carte';
@@ -8,19 +9,19 @@ const CONTENEURS_TEMOINS = '.conteneurs li:nth-child(13)';
 
 const EDITORIAUX = {
   actualites: {
-    groupe: 'Actualités', nom: 'Actualités', selecteur: '.actu-titre', texte: 'Éclairage des quais',
+    groupe: 'Actualités', nom: 'Actualités - À la une', selecteur: '.actu-titre', texte: 'Éclairage des quais',
     routes: ['/api/actualites', '/admin/api/prive/actualites'], erreur: 'Actualités indisponibles',
   },
   'media-livres': {
-    groupe: 'Kavita', nom: 'Ajouts récents Kavita', selecteur: '.piste figcaption strong', texte: 'À l’orée des forêts',
+    groupe: 'Kavita', nom: 'Kavita - Ajouts récents', selecteur: '.piste figcaption strong', texte: 'À l’orée des forêts',
     routes: ['/admin/api/prive/medias/livres'], erreur: 'Indisponible pour le moment',
   },
   'media-recents': {
-    groupe: 'Plex', nom: 'Ajouts récents Plex', selecteur: '.piste figcaption strong', texte: 'Échos du littoral',
+    groupe: 'Plex', nom: 'Plex - Ajouts récents', selecteur: '.piste figcaption strong', texte: 'Échos du littoral',
     routes: ['/admin/api/prive/medias/recents'], erreur: 'Indisponible pour le moment',
   },
   'media-classement': {
-    groupe: 'Plex', nom: 'Classement annuel', selecteur: '.rangs strong', texte: 'L’Équipée des grandes marées',
+    groupe: 'Plex', nom: 'Plex - Classement annuel', selecteur: '.rangs strong', texte: 'L’Équipée des grandes marées',
     routes: ['/admin/api/prive/widget/classement'], erreur: '.widget-indisponible',
   },
 };
@@ -257,13 +258,13 @@ export async function verifierGeometrieWidgets({ page, viewport, colorScheme, no
   function identifier(groupe, nom) {
     for (const [type, variantes] of Object.entries(registre.VARIANTES_WIDGETS)) {
       for (const [variante, entree] of Object.entries(variantes)) {
-        if (entree.nom === nom && (!entree.appareil || entree.appareil === appareils[groupe])) {
+        if (titreWidget({ type, label: entree.nom, config: { variante } }).texte === nom && (!entree.appareil || entree.appareil === appareils[groupe])) {
           return { type, variante };
         }
       }
     }
     if (nom === groupe && appareils[groupe]) return { type: 'prive-appareil', variante: appareils[groupe] };
-    const type = Object.keys(registre.NOMS_TYPES).find(type => registre.NOMS_TYPES[type] === nom);
+    const type = Object.keys(registre.NOMS_TYPES).find(type => titreWidget({ type, label: registre.NOMS_TYPES[type] }).texte === nom);
     if (type) return { type };
     const configure = Object.values(disposition.widgets).find(widget => widget.label === nom);
     if (configure) return { type: configure.type, variante: configure.config?.variante ?? configure.config?.service ?? nom };
@@ -396,7 +397,7 @@ export async function verifierGeometrieWidgets({ page, viewport, colorScheme, no
   assert.ok(total >= variantes && variantes >= groupes.length, 'chaque groupe, variante et format est comptabilisé');
   assert.deepEqual(anomalies, [], 'anomalies du parcours géométrique');
   if (!editoriauxSeuls && !filtrePlacement && (!filtreGroupe || filtreGroupe === 'Serveur')) {
-    for (const [type, nom] of [['prive-stats-cpu', 'CPU'], ['prive-stats-disques', 'Disque E/S']]) {
+    for (const [type, nom] of [['prive-stats-cpu', 'Serveur - Utilisation CPU'], ['prive-stats-disques', 'Serveur - E/S des disques']]) {
       for (const taille of registre.TAILLES_AUTORISEES[type]) {
         assert.ok([...inventaireApercus].some(cle => {
           const [groupe, , widget, format] = JSON.parse(cle);

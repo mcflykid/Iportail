@@ -88,6 +88,20 @@ test('Imprimante : niveaux, alerte, panne sans faux zéro et retour de focus dep
   await actualiser();
   assert.equal(etat(), 'Imprimante joignable');
 
+  valeurs = [{ libelle: 'Encre N.', valeur: 0 }, { libelle: 'Encre coul', valeur: 41 }];
+  await actualiser();
+  assert.equal(etat(), 'Imprimante joignable');
+  assert.deepEqual(niveaux(), ['0', '41']);
+  valeurs.push({ libelle: 'Dernier relevé', valeur: '10:12' });
+  await actualiser();
+  assert.equal(etat(), 'État inconnu', 'un niveau en cache ne prouve pas une réponse');
+  valeurs.push({ libelle: 'Connexion', valeur: 'Hors ligne' });
+  await actualiser();
+  assert.equal(etat(), 'En veille ou éteinte');
+  valeurs = [];
+  await actualiser();
+  assert.equal(etat(), 'État inconnu');
+
   enPanne = true;
   await actualiser();
   assert.deepEqual(niveaux(), [undefined, undefined], 'une panne ne fabrique pas un niveau nul');

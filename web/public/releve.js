@@ -124,6 +124,7 @@ function afficherAgeCollecte(carte, info, maintenant) {
     pied = suivant;
   }
   if (dateConnue) {
+    pied.dataset.releve = info.etat || etatReleve(info);
     const age = dureeDepuis(info.age + Math.max(0, maintenant - info.recu));
     pied.textContent = age;
     pied.setAttribute('datetime', date.toISOString());

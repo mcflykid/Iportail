@@ -1,17 +1,17 @@
+import { SOURCE_ENERGIE_MAISON } from '/app/maison-energie.js';
 import { libelleTaille, trierTailles } from '/app/formats-widgets.js';
 import { moduleDisponible, widgetsDeGalerie, variantesDeclarees } from '/app/modules-apps.js';
-import { construireAvecSourcesReelles } from '/app/rafraichissement.js';
+import { construireAvecSourcesReelles, surveillerSource } from '/app/rafraichissement.js';
 import { lireCsrf } from '/app/connexion.js';
 import { fabriquerWidget } from '/app/widgets.js';
-import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT } from '/app/widgets-variantes.js';
+import { titreWidget, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, widgetPropose } from '/app/widgets-variantes.js';
 import { FORMATS_SERVICES, formatsAppareil } from '/app/services-modele.js';
 import { couleurDuGroupe, descriptionWidget, iconeGalerie, nomGroupe } from './galerie-widgets.js';
 import { identifiantUnique as idUnique } from './apps-modele.js';
-import { creerGroupeMinuteurs, el } from '/app/dom.js';
+import { creerGroupeMinuteurs, el, svg } from '/app/dom.js';
 import { pageReelle } from '/app/affichage.js';
 import { ICONES_APPS, ICONES_SYSTEME, imageIconeApp } from '/app/icones-apps.js';
-import { segmente } from './composants-ios.js';
-import { TAILLES_AUTORISEES, NOMS_TYPES, TAILLES, estInfoServeur, ETATS_SOURCE_GALERIE, slug, optionsTailles,
+import { TAILLES_AUTORISEES, NOMS_TYPES, TAILLES, estInfoServeur, ETATS_SOURCE_GALERIE, slug,
     serviceDuConteneur, taillesConteneur, APPAREILS_RICHES, listeTailles } from './editeur-formats.js';
 
 export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetExigePrive, dejaPlace, placer, commencerGlisser, ouvrir, bouton,
@@ -19,7 +19,7 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
   // ---------- Ajouter : la galerie de widgets avec recherche, comme celle d'iPadOS ----------
   // Plus d'onglet « Apps » ni de barre de catégories (Tout, Serveur, Médias…) depuis le 25 novembre 2026, à la demande du
   // propriétaire : une app s'ajoute depuis la bibliothèque d'apps (glisser sur une page), comme sur iPadOS.
-  let rechercheAjout = '', groupeAjout = '';
+  let rechercheAjout = '', groupeAjout = '', arreterEnergie;
   // Chaque service, appareil ou conteneur a sa propre entrée dans la galerie (demande du propriétaire, 25 novembre 2026 : « tout séparer »).
   const iconeGroupe = (groupe, id) => iconeGalerie(groupe, id, slug(groupe), { fichiers: etat.ressources.icones, systeme: ICONES_SYSTEME, apps: ICONES_APPS });
   const configParDefaut = (t) => t === 'meteo' ? { ville: 'Paris', lat: 48.8566, lon: 2.3522 }
@@ -28,10 +28,15 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
   const configurationVariante = (type, variante) => ({
     ...configParDefaut(type), variante,
     ...(type === 'horloge' && variante === 'mondiale' ? { fuseaux: [...VILLES_DEFAUT] } : {}),
-    ...(type === 'horloge' && variante === 'ville' ? { fuseau: FUSEAU_DEFAUT } : {}),
     ...(type === 'disques' ? { source: variante } : {}),
   });
   function panneauAjouter() {
+    if (arreterEnergie) {
+      panneau.removeEventListener('close', arreterEnergie);
+      arreterEnergie();
+    }
+    let consommationDisponible = false;
+    const propose = (type) => type !== 'prive-consommation' || consommationDisponible;
     let arreterApercuActif = () => {};
     // Chaque galerie reçoit un numéro ; nettoyer ou rouvrir en invalide les précédents. Un défilement animé encore en cours
     // dans une galerie quittée ne doit plus toucher à l'aperçu de la suivante (#685).
@@ -95,26 +100,22 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
       const generation = generationGalerie, vivante = () => generation === generationGalerie;
       const lateral = hote !== zone;
       const vues = liste.flatMap((e, i) => trierTailles(e.tailles).map((t) => ({ e, i, t })));
-      const choix = liste.map((e) => e.tailles[0]);
-      const rang = (i, t) => Math.max(0, vues.findIndex((v) => v.i === i && v.t[0] === t[0] && v.t[1] === t[1]));
-      let index = rang(0, choix[0]);
-      const piste = el('div', { classe: 'galerie-piste', role: 'group', 'aria-roledescription': 'carrousel', 'aria-label': 'Widgets ' + groupe });
-      const slides = vues.map(({ e, i }, k) => {
+      let index = vues.findIndex(({ t }) => t === liste[0].tailles[0]);
+      const piste = el('div', { classe: 'galerie-piste', tabindex: '0', role: 'group', 'aria-roledescription': 'carrousel', 'aria-label': 'Widgets ' + groupe });
+      const slides = vues.map(({ e }, k) => {
         const apercu = el('div', { classe: 'galerie-widget-apercu', 'aria-hidden': 'true', inert: true });
-        // « Variante 1, 2, 3… » au-dessus de l'aperçu (demande du propriétaire, 25 novembre 2026) : le numéro suit l'ordre des widgets
-        // de l'app dans la galerie, le même pour toutes ses tailles. Seulement dans la galerie, jamais sur un widget posé.
-        const variante = liste.length > 1 ? el('span', { classe: 'galerie-variante', texte: 'Variante ' + (i + 1) }) : null;
         const indisponible = el('p', { classe: 'galerie-etat-source', role: 'status', hidden: true });
         const slide = el('div', { classe: 'galerie-slide', role: 'group', 'aria-roledescription': 'aperçu',
-          'aria-label': `${variante ? 'Variante ' + (i + 1) + ' · ' : ''}${e.nom} · ${libelleTaille(...vues[k].t)} · ${k + 1} sur ${vues.length}`, 'aria-hidden': String(k !== index) },
-        variante, el('div', { classe: 'galerie-scene' }, apercu, indisponible), el('b', { classe: 'galerie-nom', texte: e.nom }),
+          'aria-label': `${e.nom} · ${libelleTaille(...vues[k].t)} · ${k + 1} sur ${vues.length}`, 'aria-hidden': String(k !== index) },
+        el('h3', { classe: 'galerie-nom', texte: e.nom }),
         el('p', { classe: 'galerie-description', texte: e.config?.appareil === 'enedis' ? (VARIANTES_WIDGETS['prive-appareil'][e.config.variante]?.description ?? 'Votre consommation électrique (compteur Linky) : hier, le mois, en kWh et en euros.') : descriptionWidget(e.type) }),
+        el('div', { classe: 'galerie-scene' }, apercu), indisponible,
         // Le cadenas posé sur ces widgets en modification n'est pas évident : la galerie dit la règle en toutes lettres (#876).
         widgetExigePrive(e) ? el('p', { classe: 'galerie-prive', texte: 'Visible seulement une fois connecté' }) : null);
         piste.append(slide);
         return { slide, apercu, indisponible };
       });
-      const zoneTailles = el('div', { classe: 'galerie-tailles' }), points = el('div', { classe: 'galerie-points', 'aria-hidden': 'true' }), legende = el('p', { classe: 'muet galerie-legende', role: 'status' });
+      const points = el('div', { classe: 'galerie-points', role: 'group', 'aria-label': 'Aperçus de ce widget' }), legende = el('p', { classe: 'muet galerie-legende', role: 'status' });
       let apercuActif;
       function rendreApercu(k) {
         if (!vivante()) return;
@@ -155,31 +156,78 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
           () => fabriquerWidget({ type: e.type, label: e.nom, config: e.config }, format), signaler));
         cadre.replaceChildren(...(contenu ? [contenu] : []));
       }
-      const aller = (k) => piste.scrollTo({ left: k * piste.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      let prochain = null;
+      const aller = (k) => {
+        k = Math.max(0, Math.min(vues.length - 1, k));
+        if (k === (prochain ?? index)) return;
+        prochain = k;
+        piste.scrollTo({ left: slides[k].slide.offsetLeft - slides[0].slide.offsetLeft,
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      };
+      const voisins = (delta) => aller((prochain ?? index) + delta);
+      const fleches = vues.length > 1 ? [-1, 1].map((delta) => {
+        const changer = () => {
+          if (liste.length === 1) { voisins(delta); return; }
+          const suivant = liste[vues[prochain ?? index].i + delta];
+          if (suivant) aller(vues.findIndex(({ e, t }) => e === suivant && t === suivant.tailles[0]));
+        };
+        const f = bouton('', changer, delta < 0 ? 'galerie-fleche-g' : 'galerie-fleche-d');
+        f.append(svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: delta < 0 ? 'm14 7-5 5 5 5' : 'm10 7 5 5-5 5' })));
+        f.setAttribute('aria-label', (liste.length > 1 ? 'Widget' : 'Aperçu') + (delta < 0 ? ' précédent' : ' suivant'));
+        return f;
+      }) : [];
+      const ajouter = bouton('Ajouter le widget', () => { const { e, t } = vues[index]; e.action(...t); }, 'principal');
+      ajouter.classList.add('galerie-deposer');
+      let groupePoints;
       function majVue() {
         if (!vivante()) return;
         const { e, i, t } = vues[index];
-        choix[i] = t;
+        ajouter.style.setProperty('--couleur-ajout', couleurDuGroupe(e.groupe));
         rendreApercu(index);
         slides.forEach(({ slide }, k) => slide.setAttribute('aria-hidden', String(k !== index)));
-        legende.textContent = `${e.nom} · ${libelleTaille(t[0], t[1])} · ${t[0]} × ${t[1]} cases`;
-        const tailles = trierTailles(e.tailles);
-        zoneTailles.replaceChildren(...(tailles.length > 1 ? [segmente('Taille du widget', optionsTailles(tailles), t.join('×'),
-          (v) => aller(rang(i, v.split('×').map(Number))))] : []));
-        // Points = les tailles du widget affiché (comme sur iPadOS), pas la liste de tous les widgets de l'app.
-        points.replaceChildren(...(tailles.length > 1 ? tailles.map(([w, h]) => el('i', { classe: w === t[0] && h === t[1] ? 'actif' : '' })) : []));
+        legende.textContent = `${e.nom} · ${libelleTaille(...t)} · ${t[0]} × ${t[1]} cases`;
+        if (groupePoints !== i) {
+          groupePoints = i;
+          const tailles = vues.flatMap(({ i: j, t }, k) => j === i ? [{ t, k }] : []);
+          points.replaceChildren(...(tailles.length < 2 ? [] : tailles.map(({ t, k }) =>
+            el('button', { type: 'button', 'data-rang': k, 'aria-label': 'Taille ' + libelleTaille(...t), onclick: () => aller(k) }))));
+        }
+        for (const point of points.children) point.setAttribute('aria-current', String(Number(point.dataset.rang) === index));
+        const active = document.activeElement;
+        const tailleSeule = liste.length === 1;
+        fleches.forEach((f, rang) => {
+          f.disabled = tailleSeule ? index === (rang ? vues.length - 1 : 0) : i === (rang ? liste.length - 1 : 0);
+        });
+        if (fleches.includes(active) && active.disabled) fleches.find((f) => !f.disabled)?.focus();
       }
       let attente = 0;
-      piste.addEventListener('scroll', () => { cancelAnimationFrame(attente); attente = requestAnimationFrame(() => { const n = Math.round(piste.scrollLeft / Math.max(1, piste.clientWidth)); if (n !== index && n >= 0 && n < vues.length) { index = n; majVue(); } }); });
-      // Les flèches changent de widget (la taille déjà choisie pour le widget voisin) ; le balayage parcourt les tailles puis les widgets.
-      const voisin = (delta) => { const i = vues[index].i + delta; if (i >= 0 && i < liste.length) aller(rang(i, choix[i])); };
-      const fleches = liste.length > 1 ? [bouton('‹', () => voisin(-1), 'galerie-fleche-g'), bouton('›', () => voisin(1), 'galerie-fleche-d')] : [];
-      fleches.forEach((f, i) => f.setAttribute('aria-label', i ? 'Widget suivant' : 'Widget précédent'));
-      const titre = el('h3', { classe: 'ajout-titre galerie-titre', tabindex: '-1', texte: groupe });
+      piste.addEventListener('scroll', () => {
+        cancelAnimationFrame(attente);
+        attente = requestAnimationFrame(() => {
+          const n = Math.round(piste.scrollLeft / Math.max(1, piste.clientWidth));
+          if (n === prochain) prochain = null;
+          if (n !== index && n >= 0 && n < vues.length) { index = n; majVue(); }
+        });
+      });
+      piste.addEventListener('keydown', (ev) => {
+        if (ev.target !== piste || !['ArrowLeft', 'ArrowRight'].includes(ev.key)) return;
+        ev.preventDefault(); voisins(ev.key === 'ArrowLeft' ? -1 : 1);
+      });
+      let glissement;
+      piste.addEventListener('pointerdown', (ev) => {
+        prochain = null;
+        if (ev.pointerType !== 'mouse' || !ev.isPrimary || ev.button !== 0) return;
+        glissement = { id: ev.pointerId, x: ev.clientX };
+        piste.setPointerCapture(ev.pointerId);
+      });
+      piste.addEventListener('pointerup', (ev) => {
+        if (glissement?.id !== ev.pointerId) return;
+        const delta = ev.clientX - glissement.x;
+        glissement = null;
+        if (Math.abs(delta) >= 24) voisins(delta < 0 ? 1 : -1);
+      });
+      piste.addEventListener('lostpointercapture', () => { glissement = null; });
       majVue();
-      const ajouter = bouton('Ajouter le widget', () => { const { e, i } = vues[index]; e.action(...choix[i]); }, 'principal');
-      ajouter.classList.add('galerie-deposer');
-      ajouter.style.setProperty('--couleur-ajout', couleurDuGroupe(groupe));
       ajouter.addEventListener('pointerdown', (ev) => {
         if (ev.button !== 0 || !ev.isPrimary) return;
         const { e } = vues[index], [w, h] = vues[index].t;
@@ -195,11 +243,11 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
         const lignes = [...zone.querySelectorAll('.galerie-ligne')];
         (lignes.find((l) => l.getAttribute('aria-label')?.startsWith(groupe + ' : ')) ?? zone.querySelector('button'))?.focus();
       }, 'ajout-retour'), { title: 'Retour aux widgets', ariaLabel: 'Retour aux widgets' });
-      hote.replaceChildren(...(lateral ? [] : [retourBtn, titre]),
-        el('div', { classe: 'galerie-carrousel' }, piste, ...fleches), points, zoneTailles, legende,
+      hote.replaceChildren(...(lateral ? [] : [retourBtn]),
+        el('div', { classe: 'galerie-carrousel' }, piste, ...fleches), points, legende,
         ajouter);
       piste.scrollLeft = index * piste.clientWidth;
-      if (!lateral) titre.focus({ preventScroll: true });
+      if (!lateral) piste.focus({ preventScroll: true });
     }
     const widgetsOnglet = () => {
       // Les widgets déjà configurés restent plaçables sous leur propre ID; Conteneurs et Machines se clonent depuis leur type ci-dessous.
@@ -210,7 +258,7 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
       // « Activité des appareils » (Maison, variante 4) n'est pas proposée (décision propriétaire, 26/11/2026).
       const types = Object.keys(TAILLES).filter((t) => !['prive-appareil', 'prive-catalogue', 'prive-conteneur', 'prive-activite'].includes(t) && (t !== 'musique' || moduleDisponible(t)));
       // Horloge numérique retirée de la galerie : elle faisait double emploi avec l'horloge par défaut (26/11/2026).
-      const VARIANTES_MASQUEES = new Set(['horloge:numerique', 'disques:synology']);
+      const VARIANTES_MASQUEES = new Set(['horloge:analogique', 'horloge:analogique-sombre', 'horloge:numerique', 'horloge:ville', 'disques:synology']);
       // Home Assistant n'a plus de widget (demande du propriétaire, 25 novembre 2026) ; son conteneur reste dans le widget Conteneurs.
       const sansWidget = etat.conteneursConnus.filter((n) => !/^home-?assistant\d*$/i.test(n) && filtre(n));
       // Toutes les possibilités, rangées par « app » (service) comme dans la galerie de widgets d'iPadOS : liste d'apps, puis carrousel de ses widgets.
@@ -219,8 +267,9 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
       // identique (Disques, signalé le 8 décembre 2026). Le premier venu, celui de l'utilisateur, l'emporte.
       const vus = new Set();
       const ajoutE = (groupe, nom, type, tailles, action, config = configParDefaut(type)) => {
+        nom = titreWidget({ type, label: nom, config }).texte;
         const formats = tailles.filter(([w]) => w <= cfg().cols);
-        if (!formats.length || !(filtre(nom) || filtre(groupe))) return;
+        if (!propose(type) || !formats.length || !(filtre(nom) || filtre(groupe))) return;
         // « app » ne change pas l'aperçu ; pour Disques, seule la baie compte (la variante la répète).
         const { app, ...reglages } = type === 'disques' ? { source: config.variante ?? config.source ?? 'nexus' } : config;
         const cle = JSON.stringify([type, Object.entries(reglages).sort()]);
@@ -234,6 +283,8 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
           config: v.id ? { variante: v.id } : {} })) : VARIANTES_WIDGETS[t] ? Object.entries(VARIANTES_WIDGETS[t]).filter(([v]) => !VARIANTES_MASQUEES.has(t + ':' + v)).map(([v, modele]) =>
           { return { ...modele, config: configurationVariante(t, v) }; })
           : [];
+        if (t === 'actualites') variantes.unshift({ nom: NOMS_TYPES.actualites, tailles: TAILLES_AUTORISEES.actualites, config: {} });
+        if (t === 'horloge') variantes.unshift({ nom: NOMS_TYPES.horloge, tailles: TAILLES_AUTORISEES.horloge, config: { style: 'analogique' } });
         if (!variantes.length) variantes.push({ nom: NOMS_TYPES[t], tailles: TAILLES_AUTORISEES[t], config: configParDefaut(t) });
         for (const { nom: n, tailles, config } of variantes) {
           ajoutE(declare?.nom ?? groupeWidget(t, NOMS_TYPES[t], config), n, t, tailles, (w, h, cible) => {
@@ -277,6 +328,10 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
       const parGroupe = new Map();
       for (const e of entrees) { if (!parGroupe.has(e.groupe)) parGroupe.set(e.groupe, []); parGroupe.get(e.groupe).push(e); }
       const groupes = [...parGroupe].sort(([a], [b]) => a.localeCompare(b, 'fr'));
+      if (!q()) {
+        const suggestions = entrees.filter((e) => ['meteo', 'horloge', 'actualites'].includes(e.type) && !e.config.variante);
+        if (suggestions.length) groupes.unshift(['Suggestions', suggestions]);
+      }
       // Grande feuille : liste d'apps à gauche, détail du widget à droite (comme la galerie d'iPadOS sur grand écran).
       const lateral = matchMedia('(min-width: 761px)').matches && groupes.length > 0;
       const detail = el('div', { classe: 'galerie-detail' });
@@ -317,6 +372,13 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
     etat.feuilleGrande = true;
     ouvrir('Ajouter', recherche, info, zone);
     dessiner();
+    arreterEnergie = surveillerSource(zone, SOURCE_ENERGIE_MAISON, async (lire) => {
+      const disponible = widgetPropose('prive-consommation', await lire().catch(() => null));
+      if (!zone.isConnected || consommationDisponible === disponible) return;
+      consommationDisponible = disponible;
+      dessiner();
+    }, { global: true });
+    panneau.addEventListener('close', arreterEnergie, { once: true });
   }
 
   return { panneauAjouter };

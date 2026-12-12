@@ -44,3 +44,10 @@ test('clavier : la rangée des tailles est une seule ligne, et le focus revient 
 test('le panneau « Modifier » propose les tailles de la variante enregistrée', () => {
   assert.match(sourceEditeur(), /choixVariante \? choixVariante\.value : objet\.config\.variante/);
 });
+
+test('#942 : Grand par défaut pour le Classement, Moyen pour les Sorties et les Actualités, Petit seul pour la Consommation', () => {
+  assert.deepEqual(FORMATS_WIDGETS['media-classement'], [[4, 4], [4, 2]]);
+  assert.deepEqual(FORMATS_WIDGETS.sorties, [[4, 2], [4, 4]]);
+  assert.deepEqual(FORMATS_WIDGETS.actualites, [[4, 2], [4, 4]]);
+  assert.deepEqual(FORMATS_WIDGETS['prive-consommation'], [[2, 2]]);
+});

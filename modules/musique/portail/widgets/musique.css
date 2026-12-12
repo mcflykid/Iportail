@@ -1,16 +1,5 @@
-/* Widget « Musique » (#887) : la carte, l’en-tête, les flèches et la piste sont ceux des ajouts récents de Plex
-   (style.css) ; seuls diffèrent la pochette carrée et les commandes de lecture. Accent violet de l’app. */
-.media[data-format] .mus-w-action, .media[data-format] .mus-w-commande, .media[data-format] .mus-w-hasard { --mus-accent: var(--musique-violet); }
-body.sombre .media[data-format] :is(.mus-w-action, .mus-w-commande, .mus-w-hasard),
-body[data-icones="sombre"] :where(#pages) .media[data-format] :is(.mus-w-action, .mus-w-commande, .mus-w-hasard) { --mus-accent: var(--musique-violet-sombre); }
+/* Le widget reprend la carte des ajouts récents de Plex et affiche des pochettes carrées. */
 .mus-picto { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.media .mus-w-hasard { position: relative; display: inline-grid; flex: none; place-items: center; width: 22px; height: 22px; margin-block: -4px; padding: 0; border: 0;
-  border-radius: 50%; color: var(--mus-accent); background: var(--musique-fond-hasard); cursor: pointer; }
-.mus-w-hasard::after { content: ''; position: absolute; inset: -11px; }
-:is(.mus-w-hasard, .mus-w-action):disabled { opacity: .4; cursor: default; }
-.mus-w-hasard:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.media .mus-w-hasard[hidden] { display: none; }
-.mus-w-hasard .mus-picto { width: 13px; height: 13px; }
 
 /* Pochettes carrées, taillées sur la place laissée par la légende. */
 .media .piste figure:has(.mus-w-ouvrir) { position: relative; }
@@ -22,43 +11,4 @@ body[data-icones="sombre"] :where(#pages) .media[data-format] :is(.mus-w-action,
 .media[data-format="grand"] { --media-colonnes: 3; }
 .media[data-format="grand"] .piste { grid-template-rows: repeat(2, minmax(0, 1fr)); }
 
-/* La feuille commune affiche les flèches du petit format même masquées : pendant une écoute, elles disparaissent. */
 .media[data-format="petit"] > header .nav[hidden] { display: none; }
-
-.mus-w-action { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; align-self: center; min-height: 34px; margin-top: 6px;
-  padding: 0 16px; border: 0; border-radius: var(--musique-rayon-action); color: var(--mus-accent); background: var(--musique-fond-action); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
-.mus-w-action[hidden] { display: none; }
-.mus-w-action .mus-picto { width: 15px; height: 15px; }
-.mus-w-action[aria-pressed="true"] { color: var(--musique-sur-violet); background: var(--musique-violet); }
-
-/* En lecture. Petit : titre et lecture/pause. Moyen : pochette à gauche. Grand : de même, puis les ajouts récents. */
-.mus-w-lecture { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 0; margin-top: 4px; text-align: center; }
-.mus-w-lecture[hidden] { display: none; }
-.mus-w-haut { display: grid; flex: 1 1 0; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 2px 14px; width: 100%; min-height: 0; text-align: left; container-type: size; }
-.mus-w-pochette { flex: 1 1 0; min-height: 0; aspect-ratio: 1; display: grid; grid-template-rows: minmax(0, 1fr); justify-content: center; }
-/* Pochette carrée, bornée par la hauteur et la largeur du bloc : une hauteur en pourcentage débordait sous Safari. */
-.mus-w-haut .mus-w-pochette { grid-row: 1 / 3; width: min(42cqw, 100cqh); height: min(42cqw, 100cqh); align-self: center; }
-.mus-w-haut .mus-w-pochette .affiche { width: 100%; height: 100%; }
-.mus-w-haut .mus-w-textes { align-self: end; }
-.mus-w-haut .mus-w-commandes { justify-self: start; }
-.mus-w-pochette .affiche { width: auto; height: 100%; min-height: 0; aspect-ratio: 1; }
-.mus-w-pochette .affiche.mus-repli { display: grid; place-items: center; color: var(--texte-2); background: var(--remplissage); }
-.media[data-format="petit"] .mus-w-titre { max-width: 100%; }
-.media[data-format="petit"] .mus-w-principale { width: 44px; height: 44px; }
-.media[data-format="petit"] .mus-w-principale::after { inset: 0; }
-.mus-w-textes { display: flex; flex: none; flex-direction: column; min-width: 0; max-width: 100%; }
-.mus-w-titre, .mus-w-artiste { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mus-w-titre { font-size: 13px; }
-.mus-w-artiste { color: var(--texte-2); font-size: 11px; }
-.mus-w-commandes { display: flex; flex: none; align-items: center; gap: 12px; }
-.mus-w-commande { position: relative; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; color: inherit; background: transparent; cursor: pointer; }
-.mus-w-commande::after { content: ''; position: absolute; inset: -6px; }
-.mus-w-commande .mus-picto { fill: currentColor; }
-.mus-w-principale { color: var(--musique-sur-violet); background: var(--musique-violet); }
-.mus-w-commande:disabled { opacity: .4; cursor: default; }
-:is(.mus-w-action, .mus-w-commande):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.mus-w-section { flex: none; align-self: stretch; margin: 6px 0 0; color: var(--texte-2); font-size: 11px; text-align: left; }
-.mus-w-recents { display: grid; flex: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; }
-.mus-w-recents figure { position: relative; margin: 0; min-width: 0; }
-.mus-w-recents .affiche { width: 100%; height: auto; aspect-ratio: 1; }
-.mus-w-recents figcaption { display: none; }

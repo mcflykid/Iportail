@@ -104,8 +104,6 @@ body.sombre .ios-bloc input:not([type='checkbox']), body.sombre .ios-bloc select
    ========================================================================== */
 .ios-fenetre { grid-template-columns: minmax(300px, 27%) 1fr; }
 .ios-liste-col { padding: 0 16px 28px; background: #ecedf2; }
-.ios-statut { display: flex; align-items: baseline; gap: 10px; padding: 14px 6px 22px; font-size: calc(15px * var(--echelle-texte, 1)); }
-.ios-statut b { font-weight: 700; }
 .ios-recherche-cadre { border-radius: 999px; padding: 11px 16px; margin: 0 0 14px; background: rgba(118, 118, 128, .14); }
 .ios-recherche-cadre .ios-pict { width: 20px; height: 20px; } .ios-recherche { font-size: calc(17px * var(--echelle-texte, 1)); }
 /* Liste latérale : pas de cartes, pas de traits ; la ligne choisie est un rectangle arrondi */
@@ -186,7 +184,6 @@ body.reduire-animations .activite-graphique g { scroll-behavior: auto; }
 
 
 /* Colonne de gauche compacte : tout tient sans défilement sur un écran de 800 px de haut (le défilement reste possible si la fenêtre est plus basse). */
-.ios-liste-col .ios-statut { padding: 8px 6px 10px; font-size: calc(14px * var(--echelle-texte, 1)); }
 .ios-liste-col .ios-recherche-cadre { margin: 0 0 10px; padding: 5px 10px; }
 .ios-liste-col .ios-recherche { font-size: calc(15px * var(--echelle-texte, 1)); }
 .ios-liste-col .ios-groupe { margin-bottom: 10px; }

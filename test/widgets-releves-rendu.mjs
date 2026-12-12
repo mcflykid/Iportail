@@ -44,7 +44,7 @@ function creerSources(age) {
     try {
       if (i === 4 || i === 3 && panne) throw new Error('Panne fictive');
       if (version > 1 || i === 2) await pause(delai);
-      return { lignes: [{ nom: 'Mesure fictive', valeur: `Mesure ${i}.${version}` }] };
+      return { points: i === 1 ? [1, 3, 2] : [], lignes: [{ nom: 'Mesure fictive', valeur: `Mesure ${i}.${version}` }] };
     } finally { dureesCollecte.push([i, version, Math.round(performance.now() - debut)]); }
   }, null, { duree: 15_000, horloge: () => Date.now() + avance }));
   return {
@@ -169,6 +169,13 @@ try {
         assert.ok(pied.bordures.every((largeur) => parseFloat(largeur) === 0), 'le pied est sans cadre');
         assert.ok(pied.centre <= 1, 'le pied est centré sur la carte');
         assert.ok(pied.margeBasse >= -1 && pied.margeBasse <= 12, 'le pied reste en bas de la carte');
+        const marges = await carte(1).evaluate(n => {
+          const style = getComputedStyle(n);
+          const gauche = selecteur => n.querySelector(selecteur).getBoundingClientRect().left;
+          return [style.paddingTop, style.paddingLeft, style.paddingRight,
+            ...['svg', 'dl'].map(selecteur => Math.abs(gauche(selecteur) - gauche('header')) <= 1)];
+        });
+        assert.deepEqual(marges, ['8px', '12px', '12px', true, true], 'titre, courbe et valeurs alignés dans la petite carte');
         assert.ok(pied.contenus > 0 && pied.contenuBas <= pied.piedHaut + 1, 'les données de la vitrine précèdent le pied');
         assert.ok(pied.contraste >= 4.5, `le texte garde un contraste lisible en ${colorScheme} (${pied.contraste.toFixed(2)}:1)`);
         const qualification = age > 45_000 ? 'inconnu' : 'perime';
@@ -211,6 +218,9 @@ try {
           assert.match(await piedEchec.textContent(), /^\d+ (?:s|min|h|j)$/, 'l’échec garde l’âge connu seul dans le pied');
           const sansMesure = carte(4).locator(':scope > .widget-indisponible');
           await sansMesure.waitFor();
+          assert.equal(await sansMesure.getAttribute('role'), 'status');
+          assert.doesNotMatch(await carte(4).evaluate(n => getComputedStyle(n, '::after').content), /indisponible/i,
+            'aucun second message superposé au titre');
           assert.equal(await sansMesure.textContent(), 'Indisponible', 'sans mesure connue, seul le message Indisponible reste');
           assert.equal(await carte(4).locator(':scope > .widget-releve').count(), 0, 'le message sans mesure reste seul');
           const description = await carte(3).evaluate((n) => n.getAttribute('aria-describedby').split(' ')

@@ -35,7 +35,7 @@ test('le site public ne révèle rien des pages privées', async () => {
     assert.ok(d.dock.includes('reglages'), 'l’icône Réglages est dans le dock, donc sur chaque page');
     const cheminsPrives = ['/admin/api/prive/conteneurs', '/admin/api/prive/service/plex', '/admin/api/prive/service/gluetun',
       '/admin/api/prive/service/cloudflared', '/admin/api/prive/appareil/freebox',
-      '/admin/api/prive/serveur/nexus', '/admin/api/prive/serveur/synology/baies', '/admin/api/prive/reseau',
+      '/admin/api/prive/supervision/direct', '/admin/api/prive/serveur/nexus', '/admin/api/prive/serveur/synology/baies', '/admin/api/prive/reseau',
       '/admin/api/prive/kobra', '/admin/api/prive/activite', '/admin/api/prive/boutique/liste', '/admin/api/disposition'];
     for (const chemin of cheminsPrives) assert.equal((await fetch(pub + chemin)).status, 404, chemin + ' absent du site public');
     const vpn = await fetch(pub + '/api/widget/vpn');
@@ -113,7 +113,10 @@ test('les widgets de consultation peuvent apparaître en public et les commandes
   assert.equal(essai((d) => { d.widgets['ctr-plex'].config.service = 'nimporte-quoi'; }).ok, false, 'service privé inconnu');
   assert.equal(essai((d) => { d.widgets['ctr-plex'].config.conteneur = '../etc/passwd'; }).ok, false, 'nom de conteneur invalide');
   assert.equal(essai((d) => { d.widgets['ctr-plex'].config.conteneur = 'x'.repeat(80); }).ok, false, 'nom de conteneur trop long');
-  assert.equal(essai((d) => { delete d.widgets['ctr-plex'].config.service; }).ok, true, 'un widget conteneur peut n’avoir aucune API (CPU, RAM, RX, TX seulement)');
+  assert.equal(essai((d) => {
+    delete d.widgets['ctr-plex'].config.service;
+    d.pages[2].elements.find(it => it.id === 'ctr-plex').w = 2;
+  }).ok, true, 'un widget conteneur peut n’avoir aucune API (CPU, RAM, RX, TX seulement)');
   for (const mode of ['cumul', 'debit']) {
     const modeReseau = essai((d) => { d.widgets['ctr-plex'].config.reseau = mode; });
     assert.equal(modeReseau.disposition.widgets['ctr-plex'].config.reseau, mode);

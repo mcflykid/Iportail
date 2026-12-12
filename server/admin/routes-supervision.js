@@ -272,16 +272,27 @@ export function creerRoutesSupervision(app) {
       } catch { return repondreErreur(res, 503); }
     }
     const mesure = /^\/admin\/api\/prive\/supervision\/([a-z-]+)$/.exec(chemin)?.[1];
+    if (mesure === 'direct') {
+      if (!sessionReelle) return repondreErreur(res, 401);
+      if (req.method !== 'GET') return repondreErreur(res, 405);
+      if (parametres.size) return repondreErreur(res, 400);
+      if (!privees?.lireStatistiquesDirectes) return repondreErreur(res, 503);
+      try {
+        const direct = await privees.lireStatistiquesDirectes();
+        return repondreJson(res, 200, direct, { 'Cache-Control': 'no-store, private' });
+      } catch { return repondreErreur(res, 503); }
+    }
     if (mesure && req.method === 'GET') {
       const historiqueDedie = ['capteurs', 'conteneurs-cpu', 'nas'].includes(mesure);
       if (mesure !== 'notifications' && !historiqueDedie && !MESURES_SUPERVISION.includes(mesure)) return repondreErreur(res, 404);
-      if (mesure === 'nas' && !sessionReelle) return repondreErreur(res, 401);
       const fenetre = parametres.get('fenetre') ?? '24h';
       if (historiqueDedie && [...parametres.keys()].some((cle) => cle !== 'fenetre')) return repondreErreur(res, 400);
-      // Le NAS propose aussi les moyennes horaires déjà employées pour les autres courbes sur 7 jours.
+      // La vue Activité partage les routes des widgets, qui conservent leur fenêtre de 30 jours.
+      const heure = fenetre === '1h' && ['nas', 'cpu', 'memoire', 'reseau'].includes(mesure);
+      if ((mesure === 'nas' || heure) && !sessionReelle) return repondreErreur(res, 401);
       if (mesure === 'conteneurs-cpu' && fenetre !== '24h'
-        || mesure === 'nas' && !['24h', '7j'].includes(fenetre)) return repondreErreur(res, 400);
-      if (mesure !== 'notifications' && (!FENETRES_SUPERVISION.includes(fenetre) || parametres.getAll('fenetre').length > 1)) {
+        || mesure === 'nas' && !heure && !['24h', '7j'].includes(fenetre)) return repondreErreur(res, 400);
+      if (mesure !== 'notifications' && ((!heure && !FENETRES_SUPERVISION.includes(fenetre)) || parametres.getAll('fenetre').length > 1)) {
         return repondreErreur(res, 400);
       }
       try {

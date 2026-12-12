@@ -15,7 +15,7 @@ const [captures, mode] = process.argv.slice(2);
 const dossier = await mkdtemp(join(tmpdir(), 'maison-energie-playwright-'));
 const linky = demoEnedis(Date.parse('2026-11-24T10:00:00Z'));
 const app = creerApplication({ modulesActifs: ['maison'], dossierDonnees: dossier, role: 'prive',
-  env: { AUTH_DESACTIVEE: '1' }, sourcesPrivees: {
+  env: {}, sourcesPrivees: {
     energieMaison: { lire: () => DEMO_ENERGIE, demarrer() {}, arreter() {} },
     lire: async (nom) => nom === 'enedis' ? linky : { elements: [] },
   }, journal() {} });
@@ -103,6 +103,7 @@ try {
     app.admin.listen(0, '127.0.0.1', ok);
   });
   const origine = 'http://127.0.0.1:' + app.admin.address().port;
+  const session = app.auth.creerSession();
   for (const [moteur, navigateur] of Object.entries({ chromium, webkit })) {
     if (mode === 'avant' && moteur !== 'chromium') continue;
     const instance = await navigateur.launch();
@@ -132,6 +133,7 @@ try {
                 json: { ...DEMO_ENERGIE, tarifKwh: automne ? 0.2 : null },
               }));
             }
+            await page.context().addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true }]);
             await page.goto(origine + '/recette');
             // Mode diagnostic : police plus large (Linux, Android) pour reproduire les libellés qui passent sur deux lignes.
             if (process.env.ENERGIE_POLICE_LARGE) await page.addStyleTag({ content: `body, body * { font-family: Verdana, 'DejaVu Sans', sans-serif !important; letter-spacing: .04em !important; }` });
@@ -259,7 +261,9 @@ try {
               assert.ok(await panneau.locator('.energie-valeurs li').first().isVisible());
               assert.ok(await panneau.getByRole('heading', { name: 'Détail d’un mois' }).isVisible());
               await page.getByRole('tab', { name: 'Appareils', exact: true }).first().click();
-              assert.match(await panneau.innerText(), /Estimation incluse/);
+              assert.match(await panneau.innerText(), /Prise du bureau\s*0,036 kWh\s*Mesurée/);
+              assert.match(await panneau.innerText(), /Lampe de la chambre\s*—\s*Aucun relevé/);
+              assert.doesNotMatch(await panneau.innerText(), /Estimation incluse|Coût estimé/);
               await verifierHauteur('Appareils');
               const moisAppareils = panneau.getByRole('group', { name: 'Période', exact: true })
                 .getByRole('button', { name: 'Mois', exact: true });

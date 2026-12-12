@@ -30,7 +30,7 @@ class Element extends EventTarget {
   }
   remove() { this.parentElement.enfants = this.parentElement.enfants.filter((e) => e !== this); }
   replaceChildren(...enfants) { this.enfants = []; this.append(...enfants); }
-  focus() { document.activeElement = this; }
+  focus() { document.activeElement = this; this.dispatchEvent(new Event('focus')); }
   contains(element) { return this === element || this.descendants().includes(element); }
   getClientRects() { return []; }
   descendants() { return this.enfants.filter((e) => e instanceof Element).flatMap((e) => [e, ...e.descendants()]); }
@@ -535,4 +535,55 @@ test('Terminé rend la liste interactive après le délai et conserve l’ordre 
   await setImmediate();
   assert.equal(etat().lu, false);
   assert.equal(liste.inert, false);
+});
+
+test('Actualités réunit les actions et mémorise les rubriques sans enregistrer les contenus', async (t) => {
+  const body = installer(t, 'jeton-fictif');
+  const memoire = new Map();
+  globalThis.localStorage = { getItem: k => memoire.get(k), setItem: (k, v) => memoire.set(k, v) };
+  t.after(() => { delete globalThis.localStorage; });
+  t.mock.method(globalThis, 'fetch', async adresse => Response.json(adresse.endsWith('/vues') ? { vues: [] }
+    : { articles, sources: [{ id: 'a', titre: 'Journal fictif' }], categories: ['Culture'], configure: true, nonLusSelection: 2 }));
+  await ouvrirActualites({ autorise: () => true });
+  await setImmediate();
+  const menu = body.querySelector('.actualites-options');
+  assert.ok(menu?.hidden);
+  body.querySelector('.actualites-plus').click();
+  assert.equal(menu.hidden, false);
+  for (const nom of ['Cartes', 'Liste', 'Tout marquer comme lu', 'Enregistrer cette vue', 'Sélectionner']) assert.ok(menu.textContent.includes(nom), nom);
+  assert.equal(body.querySelectorAll('.actualites-une').length, 2);
+  assert.equal(body.querySelector('h3').textContent, 'À la une');
+  assert.ok(body.querySelector('.actualites-titre-page').textContent.includes('Aujourd’hui'));
+  const nav = body.querySelector('nav');
+  const focus = Promise.withResolvers();
+  nav.querySelector('input').addEventListener('focus', focus.resolve, { once: true });
+  bouton(nav, 'Rechercher').click();
+  await focus.promise;
+  assert.equal(document.activeElement, nav.querySelector('input'));
+  const groupes = () => nav.querySelectorAll('summary').map(s => s.textContent);
+  assert.deepEqual(groupes(), ['Bibliothèque', 'Sujets', 'Chaînes']);
+  bouton(nav, 'Modifier').click();
+  nav.querySelectorAll('button').find(b => b.getAttribute('aria-label') === 'Monter Sujets').click();
+  nav.querySelectorAll('button').find(b => b.getAttribute('aria-label') === 'Masquer Chaînes').click();
+  bouton(nav, 'Terminé').click();
+  assert.deepEqual(groupes(), ['Sujets', 'Bibliothèque']);
+  assert.ok([...memoire.values()].some(v => v.includes('Chaînes') && !v.includes('Journal fictif')));
+});
+
+test('Mis à jour exige une lecture suivie d’une modification de la carte', async t => {
+  const body = installer(t, 'jeton-fictif');
+  const article = { ...articles[0], id: 'd'.repeat(32), lu: true, extrait: 'Version initiale' };
+  t.mock.method(globalThis, 'fetch', async adresse => Response.json(adresse.endsWith('/vues') ? { vues: [] }
+    : adresse.includes('/article/') ? { ...article, texte: article.extrait } : donnees([article])));
+  await ouvrirActualites({ autorise: () => true });
+  await setImmediate();
+  assert.equal(body.querySelectorAll('.actualites-maj').length, 0);
+  for (const attendu of [1, 0]) {
+    body.querySelector('[data-article]').click();
+    await setImmediate();
+    article.extrait = 'Version révisée';
+    body.querySelectorAll('button').find(b => b.getAttribute('aria-label') === 'Retour aux articles').click();
+    await setImmediate();
+    assert.equal(body.querySelectorAll('.actualites-maj').length, attendu);
+  }
 });

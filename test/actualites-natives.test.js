@@ -223,6 +223,9 @@ test('le dialogue HTTP protège la gestion et l’export et bascule le widget ap
   assert.doesNotMatch(liste.texte, /journal\.example\/fil/);
   const [a] = JSON.parse(liste.texte).articles;
   assert.equal(a.titre, 'Marché & café');
+  for (const filtre of ['categorie=Inconnue', 'source=999999']) {
+    assert.deepEqual(JSON.parse((await http(application.admin, '/articles?' + filtre)).texte).articles, []);
+  }
   const recherche = '/articles?recherche=CAFE&categorie=Nature&filtre=non-lus';
   assert.equal((await http(application.admin, recherche, { connecte: false })).statut, 401);
   assert.equal(JSON.parse((await http(application.admin, recherche)).texte).articles[0].id, a.id);
@@ -267,6 +270,7 @@ test('le dialogue HTTP protège la gestion et l’export et bascule le widget ap
   const widget = JSON.parse((await http(application.admin)).texte);
   assert.equal(widget.demo, false);
   assert.equal(widget.sections.find(({ id }) => id === 'non-lus').elements[0].titre, a.titre);
+  assert.equal(widget.sections.find(({ id }) => id === 'recents').elements[0].imageId, a.imageId);
   assert.equal((await http(application.admin, '/article/' + a.id, { ...valide, corps: { lu: true } })).statut, 200);
   assert.equal(JSON.parse((await http(application.admin, '/compteur')).texte).nonLus, 0);
   const exporte = await http(application.admin, '/abonnements.opml');

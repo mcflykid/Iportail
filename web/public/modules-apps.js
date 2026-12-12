@@ -1,3 +1,4 @@
+import { dockFixe } from './accueil-modele.js';
 import { chargerScriptModule } from './chargement-modules.js';
 
 // L’administration peut masquer une app sans effacer sa place dans la disposition enregistrée.
@@ -24,6 +25,10 @@ export function definirInterfacesModules(liste) {
   }));
 }
 export const interfaceModule = id => interfaces.get(id);
+// Même identifiant que dans la bibliothèque, distinct d’un raccourci personnalisé de même nom.
+export const cleAppDock = (type, id) => type === 'systeme' && !dockFixe(id) ? 'systeme:' + id : id;
+export const idSystemeDock = (cle) => typeof cle === 'string' && cle.startsWith('systeme:') ? cle.slice(8) : null;
+
 export const idsInterfacesModules = () => [...interfaces.keys()];
 
 // Appel étroit d’une action d’un module actif, publiée pour l’appelant par son manifeste.

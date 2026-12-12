@@ -1,13 +1,14 @@
 import { cheminsDonnees } from './chemins-donnees.js';
 import { FOND_ARDOISE } from '../web/public/fonds-livres.js';
 import { FORMATS_WIDGETS } from '../web/public/formats-widgets.js';
-import { FUSEAU_DEFAUT, varianteWidget } from '../web/public/widgets-variantes.js';
+import { FUSEAU_DEFAUT, varianteWidget, configurationVarianteValide } from '../web/public/widgets-variantes.js';
 import { fuseauIanaValide, fuseauValide, LOCALES_FORMAT } from '../web/public/region.js';
 // Disposition du portail : validation stricte, enregistrement atomique, sauvegardes.
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, readdirSync, unlinkSync, copyFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { validerAlertesPortail } from './supervision/centre-notifications.js';
-import { serviceSansDocker, FORMATS_MACHINES, FORMATS_SERVICES, conteneurPetitUniquement, formatsAppareil, MESURES_WIDGET, SERVICES_RETIRES_DU_PORTAIL, SOURCES_PASTILLES, adresseLocale } from '../web/public/services-modele.js';
+import { serviceSansDocker, FORMATS_MACHINES, FORMATS_SERVICES, conteneurPetitUniquement, conteneurSansApi, formatsAppareil, MESURES_WIDGET, SERVICES_RETIRES_DU_PORTAIL, SOURCES_PASTILLES, adresseLocale } from '../web/public/services-modele.js';
+import { idSystemeDock } from '../web/public/modules-apps.js';
 import { COLONNES_ACCUEIL, LIGNES_ACCUEIL, dockFixe, ICONES_PROFILS, PROFIL_TOUT, widgetsAujourdHui } from '../web/public/accueil-modele.js';
 import { grilleMoyenne, creerPlan, identifiantPageAjoutee, LIGNES_HISTORIQUES } from './grille-moyenne.js';
 import { rangerAccueil, bornerHauteurHistorique } from './grille-accueil.js';
@@ -53,16 +54,17 @@ const FORMATS_SPECIFIQUES = {
   'prive-conteneurs-sante': [[2, 2], [4, 2], [4, 4], [4, 6]],
   'prive-catalogue': [[2, 2], [4, 2], [4, 4], [4, 6]],
   ...Object.fromEntries(Object.entries(FORMATS_WIDGETS).filter(([type]) => type.startsWith('prive-'))),
-  'prive-consommation': [[2, 2], [4, 2]],
+  'media-classement': FORMATS_WIDGETS['media-classement'],
   sorties: FORMATS_WIDGETS.sorties,
   musique: FORMATS_WIDGETS.musique,
-  actualites: [[2, 2], [4, 2], [4, 4], [4, 6]], 'prive-activite': [[4, 2], [4, 4], [4, 6]],
+  actualites: FORMATS_WIDGETS.actualites, 'prive-activite': [[4, 2], [4, 4], [4, 6]],
 };
 const estWidgetSonarr = (w) => ['prive-conteneur', 'prive-catalogue'].includes(w.type) && w.config.service === 'sonarr';
 // Formats permis d'un widget (undefined : pas de liste imposée côté serveur).
 const formatsDuWidget = (widget) => varianteWidget(widget.type, widget.config.variante)?.tailles ??
   (widget.type === 'prive-appareil' ? formatsAppareil(widget.config.appareil)
-    : ['prive-conteneur', 'prive-catalogue'].includes(widget.type) && conteneurPetitUniquement(widget.config)
+    : widget.type === 'horloge' && widget.config.style === 'ville' ? [[2, 2]]
+      : ['prive-conteneur', 'prive-catalogue'].includes(widget.type) && conteneurPetitUniquement(widget.config)
       ? [[2, 2]] : estWidgetSonarr(widget) ? FORMATS_SERVICES.sonarr : FORMATS_SPECIFIQUES[widget.type]);
 const NOM_CONTENEUR = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 // Identifiant conservé uniquement pour migrer les dispositions enregistrées avant le retrait.
@@ -232,7 +234,7 @@ function validerProfils(brut, pages, pagesMigreesRetirees, signaler, suites = ne
 }
 
 export function valider(brut, { aliasSupervision, lectureHistorique = false, manifestes = manifestesLivres,
-  placementsModulesAbsents = new Set(), widgetsAnciens = {}, projectionStockee = false,
+  placementsModulesAbsents = new Set(), dockModulesAbsents = new Set(), widgetsAnciens = {}, projectionStockee = false,
   appStoreActif = porteeSysteme(APP_STORE, manifestes) === 'privee' } = {}) {
   const declarations = new Map(Object.entries(widgetsDesModules(manifestes, manifestes.keys())));
   const formatsPlacement = w => {
@@ -449,9 +451,8 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
     const cfg = {};
     const c = w.config && typeof w.config === 'object' && !Array.isArray(w.config) ? w.config : {};
     if (Object.hasOwn(c, 'variante')) {
-      if (typeof c.variante !== 'string' || !varianteWidget(w.type, c.variante)) {
-        e(`widget ${id} : variante invalide.`); continue;
-      }
+      if (!configurationVarianteValide(w.type, c)) { e(`widget ${id} : variante invalide.`); continue; }
+      if (w.type === 'actualites' && c.variante === 'sujet' && c.sujet !== undefined) cfg.sujet = c.sujet;
       cfg.variante = c.variante;
     }
     if (TYPES_STATS.has(w.type)) {
@@ -482,25 +483,23 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
       else if (lat === null || lon === null || !ville) e(`widget ${id} : ville, lat et lon requis.`);
       else Object.assign(cfg, { lat, lon, ville });
     }
-    if (w.type === 'horloge') {
-      if (!cfg.variante) {
-        if (c.fuseau !== undefined) cfg.fuseau = fuseauValide(c.fuseau) ? c.fuseau : FUSEAU_DEFAUT;
-        cfg.style = ['analogique', 'numerique'].includes(c.style) ? c.style : 'analogique';
-      } else if (cfg.variante === 'mondiale') {
-        const villes = c.fuseaux;
-        if (c.fuseau !== undefined || !Array.isArray(villes) || ![3, 4].includes(villes.length) ||
-            new Set(villes).size !== villes.length || !villes.every(fuseauIanaValide)) {
-          e(`widget ${id} : trois ou quatre fuseaux IANA distincts sont requis.`); continue;
-        }
-        cfg.fuseaux = [...villes];
-      } else {
-        const valide = cfg.variante === 'ville' ? fuseauIanaValide(c.fuseau)
-          : c.fuseau === undefined || fuseauValide(c.fuseau);
-        if (c.fuseaux !== undefined || !valide) {
-          e(`widget ${id} : fuseau IANA invalide.`); continue;
-        }
-        if (c.fuseau !== undefined) cfg.fuseau = c.fuseau;
+    if (w.type === 'horloge' && cfg.variante === 'mondiale') {
+      const villes = c.fuseaux;
+      if (c.fuseau !== undefined || !Array.isArray(villes) || ![3, 4].includes(villes.length) ||
+          new Set(villes).size !== villes.length || !villes.every(fuseauIanaValide)) {
+        e(`widget ${id} : trois ou quatre fuseaux IANA distincts sont requis.`); continue;
       }
+      cfg.fuseaux = [...villes];
+    } else if (w.type === 'horloge') {
+      const ancien = cfg.variante;
+      cfg.style = ancien === 'ville' || !ancien && c.style === 'ville' ? 'ville'
+        : ancien === 'numerique' || !ancien && c.style === 'numerique' ? 'numerique' : 'analogique';
+      const valide = cfg.style === 'ville' ? fuseauIanaValide(c.fuseau) : c.fuseau === undefined || fuseauValide(c.fuseau);
+      if ((cfg.style === 'ville' || ancien) && (c.fuseaux !== undefined || !valide)) {
+        e(`widget ${id} : fuseau IANA invalide.`); continue;
+      }
+      delete cfg.variante;
+      if (c.fuseau !== undefined) cfg.fuseau = valide ? c.fuseau : FUSEAU_DEFAUT;
     }
     if (w.type === 'disques') cfg.source = cfg.variante ?? (['nexus', 'synology', 'smart'].includes(c.source) ? c.source : 'nexus');
     let type = w.type === 'prive-actualites' ? 'actualites' : w.type;
@@ -582,8 +581,13 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
   // Les quatre places des apps ordinaires précèdent le groupe des icônes fixes.
   const dockApps = [], dockVersPrive = [];
   for (const id of Array.isArray(source.dock) ? source.dock : []) {
-    if (dockFixe(id) || ['boutique', 'atelier3d'].includes(id) || appsRetirees.has(id) || dockApps.includes(id)) continue;
-    if (Object.hasOwn(sortie.apps, id)) {
+    const natif = idSystemeDock(id);
+    if (dockFixe(natif ?? id) || ['boutique', 'atelier3d'].includes(id) || appsRetirees.has(id) || dockApps.includes(id)) continue;
+    if (natif !== null) {
+      const portee = porteeSysteme(natif, manifestes);
+      if (portee === 'publique' || (!portee && identifiantModuleValide(natif) && (lectureHistorique || dockModulesAbsents.has(id)))) dockApps.push(id);
+      else e(portee === 'privee' ? `dock : l’app « ${natif} » exige une page privée.` : `dock : app inconnue « ${id} ».`);
+    } else if (Object.hasOwn(sortie.apps, id)) {
       if (!adresseLocale(sortie.apps[id].href)) dockApps.push(id);
       // Ancien fichier : l'app locale quitte le dock pour une page privée ajoutée à la fin (rien n'est perdu).
       else if (lectureHistorique) { dockVersPrive.push(id); avertir(`dock : l'app « ${sortie.apps[id].label} » pointe vers le réseau local : déplacée sur une page privée.`); }
@@ -701,15 +705,15 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
       }
       const widgets = type === 'widget' ? [sortie.widgets[id]]
         : type === 'pile' ? sortie.piles[id].widgets.map((m) => sortie.widgets[m]) : [];
+      const formats = (widget) => w === 4 && h === 2 && widget?.type === 'prive-conteneur' && conteneurSansApi(widget.config)
+        ? [[2, 2]] : formatsPlacement(widget);
       const formatInvalide = widgets.find((widget) => {
-        if (!widget) return false;
-        const formats = formatsPlacement(widget);
-        return formats && !formats.some(([x, y]) => w === x && h === y);
+        const permis = widget && formats(widget);
+        return permis && !permis.some(([x, y]) => w === x && h === y);
       });
       let aAgrandir = false;
       if (formatInvalide) {
-        // Ancien fichier : une taille retirée le 25 novembre 2026 est ramenée à la taille permise la plus proche.
-        const remplacement = lectureHistorique ? tailleDeRemplacement(widgets, w, h, formatsPlacement) : null;
+        const remplacement = lectureHistorique ? tailleDeRemplacement(widgets, w, h, formats) : null;
         if (!remplacement) {
           const libelle = formatInvalide.type.startsWith('prive-') ? 'widget privé' : 'widget';
           e(`Page ${i + 1} : taille de ${libelle} invalide.`); continue;
@@ -750,7 +754,7 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
   else sortie.reglages.aujourdhui = [...aujourd];
   // Comme sur iPadOS : une app n'existe qu'une seule fois (dock, page ou dossier). Priorité au dock, puis aux pages dans l'ordre, puis aux dossiers.
   const cleApp = (id) => `app:${id}`;
-  const dejaPlacee = new Set(sortie.dock.filter((id) => !dockFixe(id)).map(cleApp));
+  const dejaPlacee = new Set(sortie.dock.filter((id) => !dockFixe(id)).map((id) => idSystemeDock(id) ? id : cleApp(id)));
   for (const p of sortie.pages) p.elements = p.elements.filter((it) => {
     if (it.type !== 'app' && it.type !== 'systeme') return true;
     const cle = it.type === 'systeme' ? `systeme:${it.id}` : cleApp(it.id);
@@ -866,7 +870,8 @@ export function creerStockage({ dossierDonnees, fichierDefaut, lectureSeule = fa
       const placementsModulesAbsents = new Set(courante.pages.flatMap(page => page.elements
         .filter(it => it.type === 'systeme' && !porteeSysteme(it.id, manifestes))
         .map(it => `${Boolean(page.prive)}:${it.id}`)));
-      const v = valider(brut, { aliasSupervision, manifestes, placementsModulesAbsents, widgetsAnciens: courante.widgets, appStoreActif: appStoreActif() });
+      const dockModulesAbsents = new Set(courante.dock.filter((cle) => idSystemeDock(cle) && !porteeSysteme(idSystemeDock(cle), manifestes)));
+      const v = valider(brut, { aliasSupervision, manifestes, placementsModulesAbsents, dockModulesAbsents, widgetsAnciens: courante.widgets, appStoreActif: appStoreActif() });
       if (!v.ok) return { ok: false, erreurs: v.erreurs };
       if (brut.rev !== courante.rev) return { ok: false, conflit: true, erreurs: ['La disposition a changé entre-temps. Rechargez avant d’enregistrer.'] };
       const suivante = { ...v.disposition, rev: courante.rev + 1 };
@@ -900,7 +905,7 @@ export function projectionPublique(d, modulesPublics = modulesPublicsLivres, man
       : widgetPriveSeulement(w);
   };
   const appPublique = (id) => Object.hasOwn(d.apps, id) && !adresseLocale(d.apps[id].href);
-  const dock = d.dock.filter((id) => id === 'reglages' || !dockFixe(id) && appPublique(id));
+  const dock = d.dock.filter((id) => id === 'reglages' || !dockFixe(id) && (appPublique(id) || modulesPublics.has(idSystemeDock(id))));
   const dossierPublic = (id) => d.dossiers[id].enfants.some(appPublique);
   const pages = d.pages.filter((p) => !p.prive).map((p) => ({
     ...p,
@@ -915,7 +920,7 @@ export function projectionPublique(d, modulesPublics = modulesPublicsLivres, man
   }));
   const pagesVisibles = pages.filter((p) => p.elements.length > 0);   // pas de page vide à l'affichage public non plus
   if (pagesVisibles.length) pages.splice(0, pages.length, ...pagesVisibles);
-  for (const id of dock) if (id !== 'reglages') apps.add(id);
+  for (const id of dock) if (id !== 'reglages' && !idSystemeDock(id)) apps.add(id);
   for (const pg of pages) for (const it of pg.elements) {
     if (it.type === 'app') apps.add(it.id);
     else if (it.type === 'dossier') dossiers.add(it.id);
