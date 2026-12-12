@@ -562,9 +562,11 @@ function mesurerContenuPage(page) {
 // Le navigateur n’émet aucun clic si l’icône pressée quitte la page avant le relâchement (#761) : l’accueil garde donc
 // en place les icônes du Dock inchangées. L’éditeur, qui les décore, ne le demande pas : tout y est reconstruit.
 const originesDock = new WeakMap();
-function poserDock(dock, voulus) {
+export function poserDock(dock, voulus) {
   const libres = [...dock.children];
   const places = voulus.map(({ noeud, app }) => {
+    // Les ouvertures mettent à jour le groupe créé par le rendu courant, même si son HTML est identique.
+    if (noeud.classList.contains('dock-apps-recentes')) return noeud;
     const html = noeud.outerHTML;   // relevé avant le chargement des images, qui ajoute des classes
     const rang = libres.findIndex((n) => originesDock.get(n)?.html === html && originesDock.get(n).app === app);
     if (rang < 0) { originesDock.set(noeud, { html, app }); return noeud; }

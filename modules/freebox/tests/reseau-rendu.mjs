@@ -139,7 +139,8 @@ try {
           await capturer(edition ? 'bibliotheque-ajouter' : 'bibliotheque');
           if (!edition) await raccourciPerso.evaluate(n => {
             n.addEventListener('click', e => e.preventDefault(), { once: true });
-            n.click();
+            // Garder l’ouverture dans cette page fictive sans lancer l’animation d’un nouvel onglet.
+            n.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
           });
           await page.keyboard.press('Escape');
           await page.locator('.bibliotheque-active').waitFor({ state: 'detached' });
