@@ -24,7 +24,7 @@ const FICTIF = `(() => {
     '/admin/api/prive/supervision/cpu?fenetre=24h': { pasMs: PAS, dateDernierReleve: fin, series: [{ nom: 'CPU', unite: '%' }], points: serie(288, (i) => [i === 287 ? 23 : 10 + (i % 30)]) },
     '/admin/api/prive/supervision/memoire?fenetre=24h': { pasMs: PAS, dateDernierReleve: fin, series: [{ nom: 'Mémoire', unite: '%' }], points: serie(288, (i) => [i === 287 ? 61 : 55 + (i % 7)]) },
     '/admin/api/prive/supervision/memoire?fenetre=7j': { pasMs: PAS, series: [{ nom: 'Mémoire', unite: '%' }], points: serie(12, (i) => [i === 11 ? 61 : 55 + (i % 7)]) },
-    '/admin/api/prive/supervision/memoire?fenetre=30j': { pasMs: 180 * 60 * 1000, dateDernierReleve: fin - 11 * 60 * 1000,
+    '/admin/api/prive/supervision/memoire?fenetre=30j': { pasMs: 180 * 60 * 1000, dateDernierReleve: Date.now() - 11 * 60 * 1000,
       series: [{ nom: 'Mémoire', unite: '%' }], points: serie(24, (i) => [i === 23 ? 61 : 55 + (i % 7)]) },
     '/admin/api/prive/supervision/cpu?fenetre=7j': { pasMs: 60 * 60 * 1000, series: [{ nom: 'CPU', unite: '%' }], points: serie(168, () => [null]) },
     '/admin/api/prive/supervision/reseau?fenetre=24h': { interface: 'eno1', series: [{ nom: 'Réception', unite: 'o/s' }, { nom: 'Émission', unite: 'o/s' }],
