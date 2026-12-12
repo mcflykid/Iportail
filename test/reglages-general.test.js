@@ -1,4 +1,5 @@
 // Général (refonte, étape 3b, puis variante iPadOS du 8/12/2026) : Informations en sous-page, Langue et région et Réinitialiser sur le panneau.
+import './porte-socle-node.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import paquet from '../package.json' with { type: 'json' };
@@ -8,6 +9,28 @@ const TITRE = 'document.querySelector("#reglages .ios-titre-barre")?.textContent
 const DEBORDE = `(() => { const c = document.querySelector('#reglages .ios-detail-contenu'); return c.scrollHeight - c.clientHeight; })()`;
 const LIGNES = `[...document.querySelectorAll('#reglages .ios-detail-contenu .ios-titre, #reglages .ios-detail-contenu label > span:first-child')].map((n) => n.textContent)`;
 const VERS = `[...document.querySelectorAll('#reglages .ios-detail-contenu [data-destination]')].map((n) => n.dataset.destination)`;
+
+test('Général attend la confirmation explicite avant de réinitialiser la disposition publique', async (t) => {
+  const { creerReglagesGeneraux } = await import('../web/admin/reglages-general.js');
+  const original = globalThis.document;
+  globalThis.document = { createElement: () => ({ setAttribute() {}, append() {} }) };
+  t.after(() => { if (original) globalThis.document = original; else delete globalThis.document; });
+  let ligne, demande, appels = 0;
+  const general = creerReglagesGeneraux({
+    ctx: { reinitialiser() { appels++; } },
+    ligne(options) { ligne = options; return options; },
+    confirmerAction(options) { demande = options; },
+  });
+  general.groupeReinitialiser();
+  ligne.onclick({ currentTarget: ligne });
+  assert.equal(appels, 0);
+  assert.equal(demande.source, ligne);
+  assert.equal(demande.rouge, true);
+  assert.equal(demande.libelle, 'Réinitialiser');
+  assert.match(demande.description, /pages privées/);
+  demande.action();
+  assert.equal(appels, 1);
+});
 
 test('Général : Informations en sous-page, langue et région, à propos et réinitialisation', { skip: !chromium }, async () => {
   const temoin = await temoinReglages();
@@ -26,6 +49,15 @@ test('Général : Informations en sous-page, langue et région, à propos et ré
     assert.deepEqual(vers.filter((d) => ['langue', 'reinitialisation'].includes(d)), [], 'plus de sous-page Langue et région ni Réinitialiser');
     assert.match(await evaluer(`[...document.querySelectorAll('#reglages .ios-pied')].map((p) => p.textContent).find((t) => t.startsWith('Exemple')) ?? ''`),
       /^Exemple : /, 'l’exemple de format tient en une phrase');
+
+    const remise = `[...document.querySelectorAll('#reglages .ios-detail-contenu button')].find(b => b.textContent.includes('Réinitialiser la disposition publique'))`;
+    const feuille = `document.querySelector('#reglages dialog.ios-feuille-actions[open]')`;
+    await evaluer(`${remise}.click()`);
+    await attendre(`!!${feuille}`);
+    assert.equal(await evaluer(`${feuille}.querySelector('button.rouge').textContent`), 'Réinitialiser');
+    assert.equal(await evaluer('document.activeElement.textContent'), 'Annuler');
+    await evaluer('document.activeElement.click()');
+    await attendre(`!${feuille} && document.activeElement === ${remise}`);
 
     // Informations : valeurs en lecture seule arrivées après coup, détails techniques repliés ; Retour rend le focus au lien.
     await evaluer(`document.querySelector('#reglages .ios-detail-contenu [data-destination="informations"]').click()`);

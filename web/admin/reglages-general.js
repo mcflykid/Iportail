@@ -2,7 +2,7 @@ import { definirRegion, exemple as exempleRegion, LOCALES_FORMAT } from '/app/re
 import { el } from '/app/dom.js';
 import { groupe, interrupteur, menuChoix } from './composants-ios.js';
 
-export function creerReglagesGeneraux({ ctx, ligne, champLigne, lireInformations, afficher, modifier }) {
+export function creerReglagesGeneraux({ ctx, confirmerAction, ligne, champLigne, lireInformations, afficher, modifier }) {
   // Général › Informations, en lecture seule (comme sur iPad). Les valeurs arrivent après coup : lireInformations redessine la page.
   function groupesPortail() {
     const rep = lireInformations(), d = rep.donnees;
@@ -63,10 +63,14 @@ export function creerReglagesGeneraux({ ctx, ligne, champLigne, lireInformations
   }
   function groupeReinitialiser() {
     const alerte = el('p', { role: 'status', classe: 'ios-pied' });
-    const reinitialiser = () => {
-      if (!confirm('Réinitialiser les pages publiques ? Les dossiers et piles en seront retirés. Les pages privées et la sécurité sont conservées.')) return;
-      alerte.textContent = ctx.reinitialiser() || 'Pages publiques réorganisées. Enregistrez pour confirmer les changements.';
-    };
+    const reinitialiser = (e) => confirmerAction({
+      titre: 'Réinitialiser les pages publiques ?',
+      description: 'Les dossiers et les piles seront retirés de ces pages. Les pages privées et les réglages de sécurité seront conservés.',
+      libelle: 'Réinitialiser', rouge: true, source: e.currentTarget,
+      action() {
+        alerte.textContent = ctx.reinitialiser() || 'Pages publiques réorganisées. Enregistrez pour confirmer les changements.';
+      },
+    });
     return groupe('Réinitialiser', [ligne({ titre: 'Réinitialiser la disposition publique', rouge: true, onclick: reinitialiser })], alerte);
   }
 

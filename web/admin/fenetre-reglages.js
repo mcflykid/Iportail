@@ -248,7 +248,7 @@ export function creerFenetre(ctx) {
   }
 
   const modifier = () => { ctx.marquer(); (ctx.redessinerDiffere || ctx.redessiner)(); majListe(); };   // curseurs : on redessine après une courte pause, pas à chaque cran
-  const { groupesPortail, groupeLangue, groupeReinitialiser } = creerReglagesGeneraux({ ctx, ligne, champLigne, lireInformations, afficher, modifier });
+  const { groupesPortail, groupeLangue, groupeReinitialiser } = creerReglagesGeneraux({ ctx, confirmerAction, ligne, champLigne, lireInformations, afficher, modifier });
   const choixRechercheApp = (id) => groupe('Recherche', [champLigne('Afficher dans la recherche ⌘K',
     interrupteur(appDansRecherche(ctx.modele(), id), (afficherApp) => {
       const r = ctx.modele().reglages.recherche ??= {};
