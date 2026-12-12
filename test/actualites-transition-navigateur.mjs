@@ -238,7 +238,8 @@ try {
             if (touche) await page.keyboard.press(touche);
             else await lecteur.getByRole('button', { name: 'Retour aux articles' }).click();
             await expect(carte).toBeFocused();
-            await expect(recherche).toHaveValue('Rivage');
+            // En portrait, le champ reste dans le volet fermé pendant la lecture de la liste.
+            await expect(app.locator('.actualites-recherche input')).toHaveValue('Rivage');
             await expect(app.locator('[data-choix="cat:Nature"]')).toHaveAttribute('aria-pressed', 'true');
             await expect(app.getByRole('heading', { name: 'Nature', exact: true })).toBeVisible();
             await expect(app.getByRole('button', { name: 'Précédente' })).toBeEnabled();
