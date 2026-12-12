@@ -19,9 +19,9 @@ test('le mode est local au navigateur, validé et plein écran par défaut', asy
   assert.equal(await choisirOuvertureApps('plein-ecran'), true);
 });
 
-test('les fenêtres de référence et les deux orientations de l’iPad utilisent 14 × 8', () => {
+test('la grille 14 × 8 reste la référence en paysage et dans l’éditeur', () => {
   for (const [largeur, hauteur] of [[1440, 900], [1180, 820], [820, 1180], [744, 1133], [2560, 1440], [1366, 768], [744, 600]]) {
-    assert.deepEqual(calculerGrille(largeur, hauteur), { compacte: false, placee: true, cols: 14, lignes: 8 }, `${largeur} × ${hauteur}`);
+    assert.deepEqual(calculerGrille(largeur, hauteur, { edition: hauteur > largeur }), { compacte: false, placee: true, cols: 14, lignes: 8 }, `${largeur} × ${hauteur}`);
   }
   for (const [largeur, hauteur] of [[743, 600], [744, 599], [390, 844], [1180, 599]]) {
     assert.equal(calculerGrille(largeur, hauteur, { largeur: 1000 }).placee, false, 'le seuil suit le viewport avant le zoom');
@@ -35,7 +35,7 @@ test('la consultation compacte réempile une copie visuelle sans muter le placem
   assert.deepEqual(placementAffiche(element, calculerGrille(390, 844)), { gridColumn: 'span 4', gridRow: 'span 2' });
   assert.deepEqual(placementAffiche(element, calculerGrille(390, 844, { edition: true })),
     { gridColumn: '5 / span 10', gridRow: '6 / span 2' });
-  assert.deepEqual(placementAffiche(element, calculerGrille(820, 1180)),
+  assert.deepEqual(placementAffiche(element, calculerGrille(820, 1180, { edition: true })),
     { gridColumn: '5 / span 10', gridRow: '6 / span 2' });
   assert.deepEqual(element, dispositionAvant);
 });
@@ -99,5 +99,77 @@ test('les hauteurs Petit, Moyen et Grand restent celles de la version 0.2.42 sur
       assert.equal(taille.hauteur, attendu, nom);
       assert.equal(taille.largeur, largeur, nom);
     }
+  }
+});
+
+for (const [largeur, hauteur] of [[768, 1024], [820, 1180], [834, 1194], [1024, 1366]]) {
+  test(`rotation ${largeur} × ${hauteur} : carrés, ordre, séparation privée et pages sans perte`, async () => {
+    const { pagesAffichees } = await import('../web/public/grille-accueil.js');
+    const portrait = calculerGrille(largeur, hauteur);
+    const paysage = calculerGrille(hauteur, largeur);
+    assert.deepEqual([portrait.cols, portrait.lignes], [8, 12]);
+    assert.deepEqual([paysage.cols, paysage.lignes], [14, 8]);
+    function cote(l, h, grille, zoom) {
+      const facteur = Math.min(zoom, (l - 52) / (96 * grille.cols - 20), (h - 72 - 132 * zoom) / (96 * grille.lignes - 20));
+      return 76 * facteur;
+    }
+    const ratio = cote(largeur, hauteur, portrait, 1) / cote(hauteur, largeur, paysage, Math.min(1, hauteur / 1280, largeur / 800));
+    assert.ok(Math.abs(1 - ratio) <= .1, String(ratio));
+    const elements = Array.from({ length: 28 }, (_, i) => ({
+      type: 'widget', id: String(i), col: (i % 7) * 2, lig: Math.floor(i / 7) * 2, w: 2, h: 2,
+    }));
+    const pages = [{ i: 0, p: { id: 'public', elements: elements.toReversed() } },
+      { i: 3, p: { id: 'prive', prive: true, elements: [{ ...elements[0], id: 'secret' }] } }];
+    const avant = structuredClone(pages);
+    const resultat = pagesAffichees(pages, portrait);
+    assert.deepEqual(resultat.map(({ i, p }) => [i, p.id, Boolean(p.prive), p.elements.length]),
+      [[0, 'public', false, 24], [0, 'public', false, 4], [3, 'prive', true, 1]]);
+    assert.deepEqual(resultat.flatMap(({ p }) => p.elements.map(e => e.id)), [...elements.map(e => e.id), 'secret']);
+    for (const { p } of resultat) {
+      const cases = new Set();
+      let dernier = -1;
+      for (const { col, lig, w, h } of p.elements) {
+        assert.ok(col >= 0 && lig >= 0 && col + w <= portrait.cols && lig + h <= portrait.lignes);
+        assert.ok(lig * portrait.cols + col > dernier);
+        dernier = lig * portrait.cols + col;
+        for (let y = lig; y < lig + h; y++) for (let x = col; x < col + w; x++) {
+          const cle = y * portrait.cols + x;
+          assert.equal(cases.has(cle), false);
+          cases.add(cle);
+        }
+      }
+    }
+    assert.deepEqual(pagesAffichees(pages, paysage), avant);
+    assert.deepEqual(pages, avant);
+  });
+}
+
+test('le portrait garde l’ordre même quand une petite icône pourrait remonter dans un trou', async () => {
+  const { pagesAffichees } = await import('../web/public/grille-accueil.js');
+  const elements = [[6, 4], [4, 2], [1, 1], [4, 4]].map(([w, h], i) => ({ w, h, col: [0, 6, 10, 6][i], lig: i === 3 ? 2 : 0 }));
+  const [{ p }] = pagesAffichees([{ p: { elements }, i: 0 }], calculerGrille(820, 1180));
+  assert.deepEqual(p.elements.map(e => [e.col, e.lig, e.w, e.h]), [[0, 0, 6, 4], [0, 4, 4, 2], [4, 4, 1, 1], [4, 5, 4, 4]]);
+});
+
+test('un widget large prend son plus large format autorisé sans modifier la source', async () => {
+  const { pagesAffichees } = await import('../web/public/grille-accueil.js');
+  const source = Object.freeze({ col: 0, lig: 0, w: 10, h: 2, id: 'large' });
+  const [{ p }] = pagesAffichees([{ p: { elements: [source] }, i: 0 }], calculerGrille(768, 1024),
+    () => [[4, 2], [10, 2], [6, 4]]);
+  assert.deepEqual(p.elements, [{ ...source, w: 6, h: 4 }]);
+  assert.equal(source.w, 10);
+});
+
+test('une modification en portrait reste dans la grille source et change l’ordre sur les deux vues', async () => {
+  const { pagesAffichees } = await import('../web/public/grille-accueil.js');
+  const pages = [{ i: 0, p: { id: 'source', elements: [
+    { id: 'a', col: 4, lig: 0, w: 2, h: 2 }, { id: 'b', col: 8, lig: 0, w: 2, h: 2 },
+  ] } }];
+  const edition = pagesAffichees(pages, calculerGrille(820, 1180, { edition: true }));
+  assert.equal(edition, pages);
+  Object.assign(edition[0].p.elements[1], { col: 0, w: 4 });
+  for (const grille of [calculerGrille(820, 1180), calculerGrille(1180, 820)]) {
+    const [{ p }] = pagesAffichees(pages, grille);
+    assert.deepEqual(p.elements.toSorted((a, b) => a.col - b.col).map(e => [e.id, e.w]), [['b', 4], ['a', 2]]);
   }
 });

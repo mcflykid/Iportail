@@ -595,7 +595,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
   min-width: 0;
   margin-right: auto;
   gap: 5px;
-  font-size: calc(var(--titre-taille) * var(--echelle-texte, 1));
+  font-size: calc(var(--titre-accueil, var(--titre-taille)) * var(--echelle-texte, 1));
   font-weight: var(--titre-poids);
   line-height: 1.2;
   letter-spacing: 0;
@@ -672,7 +672,7 @@ body.sombre .menu-contextuel .menu-danger { color: #ff858a; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(var(--titre-taille) * var(--echelle-texte, 1));
+  font-size: calc(var(--titre-accueil, var(--titre-taille)) * var(--echelle-texte, 1));
   font-weight: var(--titre-poids);
   line-height: 1.2;
   letter-spacing: 0;

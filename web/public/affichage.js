@@ -1,12 +1,12 @@
 import { interfaceModule as extensionPrivee, interfacesModules } from './extensions-modules.js';
 import { surveillerSource } from './rafraichissement.js';
 import { APPS_SOURCES } from './apps-sources-modele.js';
-import { SANS_ICONE, moduleDisponible, idSystemeDock, interfaceModule, idsInterfacesModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
+import { SANS_ICONE, variantesDeclarees, moduleDisponible, idSystemeDock, interfaceModule, idsInterfacesModules, redirigerElectriciteHistorique, redirigerReseauHistorique } from './modules-apps.js';
 import { appliquerAccessibilite, definirEchellePortrait, lireEchellePortrait, PLANCHER_PORTRAIT } from './accessibilite.js';
 import { actualiserFenetresReduites } from './fenetres.js';
 import { ouvrirDialogueDossier } from './dossiers.js';
 // Affichage du portail, partagé par la page publique et l'éditeur d'administration.
-import { calculerGrille, facteurContenuWidget, mesuresPistes, placementAffiche } from './grille-accueil.js';
+import { calculerGrille, facteurContenuWidget, mesuresPistes, pagesAffichees, placementAffiche } from './grille-accueil.js';
 import { dockFixe, iconesDock, pagesSelonProfil } from './accueil-modele.js';
 import { el, svg, lienSur, arreterMinuteurs, tenirSurUneLigne } from './dom.js';
 import { lireCsrf } from './connexion.js';
@@ -588,8 +588,20 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   const pages = $('pages');
   // La grille d’accueil se calcule avec la réserve du dock, même si la bibliothèque était ouverte.
   pages.querySelector('.bibliotheque-active')?.classList.remove('bibliotheque-active');
-  const { cols, placee, compacte } = ajusterGrille(edition);
-  const visibles = filtrerPagesMasquees(pagesSelonProfil(dispositionVue, { session, privees, profil }), masquees);
+  const grille = ajusterGrille(edition);
+  const { cols, placee, compacte } = grille;
+  const selection = filtrerPagesMasquees(pagesSelonProfil(dispositionVue, { session, privees, profil }), masquees);
+  // Un module retiré ne doit pas engendrer une page de débordement vide.
+  const accessible = (it) => !(it.type === 'systeme' && (!moduleDisponible(it.id) || SANS_ICONE.has(it.id) || (['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) || (extensionPrivee(it.id) ?? APPS_SOURCES[it.id] ?? interfaceModule(it.id))?.sessionReelle) && !(session && privees)));
+  const autorisees = selection.map(({ i, p }) => ({ i, p: { ...p, elements: p.elements.filter(accessible) } }));
+  const visibles = pagesAffichees(autorisees, grille, (it) => {
+    const ids = it.type === 'pile' ? dispositionVue.piles[it.id].widgets : [it.id];
+    const tailles = ids.map((id) => {
+      const widget = dispositionVue.widgets[id];
+      return variantesDeclarees(widget.type)?.find(v => v.id === (widget.config?.variante ?? ''))?.tailles;
+    }).filter(Boolean);
+    return tailles[0]?.filter(([w, h]) => tailles.every(liste => liste.some(([a, b]) => w === a && h === b))) ?? [];
+  });
   pages.replaceChildren();
   visibles.forEach(({ p, i }, rang) => {
     const page = el('section', { classe: p.prive ? 'page privee' : 'page', 'aria-label': `Page ${rang + 1}` + (p.prive ? ' (privée)' : ''), 'data-p': i, 'data-page-id': p.id });
@@ -597,7 +609,6 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
     if (placee && compacte) page.tabIndex = 0;
     const elements = p.elements.toSorted((a, b) => a.lig - b.lig || a.col - b.col);
     for (const it of elements) {
-      if (it.type === 'systeme' && (!moduleDisponible(it.id) || SANS_ICONE.has(it.id) || (['maison', 'fichiers', 'electricite', 'freebox', 'synology', 'atelier3d'].includes(it.id) || (extensionPrivee(it.id) ?? APPS_SOURCES[it.id] ?? interfaceModule(it.id))?.sessionReelle) && !(session && privees))) continue;   // Calendrier et Actualités restent visibles (consultation publique)
       const noeud = fabriquerElementPage(dispositionVue, { ...it, pagePrivee: Boolean(p.prive), sourcesPrivees });
       if (!noeud) continue;
       noeud.classList.add('element'); noeud.style.setProperty('--i', String(page.childElementCount));

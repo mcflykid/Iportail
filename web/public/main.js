@@ -737,9 +737,17 @@ async function demarrer() {
     lirePage: pageCourante,
     restaurerPage(i) {
       if (enEdition) return;
+      const origine = pages.children[i];
+      const id = origine?.dataset.pageId;
+      const ancre = origine?.querySelector('.element');
       afficher();
-      // Attendre la mise en page de la nouvelle grille avant d'annuler le défilement natif restant.
-      requestAnimationFrame(() => allerPage(i, 'instant'));
+      // Une page en portrait peut être la suite d’une page de paysage.
+      const sections = [...pages.children];
+      const memePage = (page) => page.dataset.pageId === id;
+      const cible = ancre && sections.find(page => memePage(page) && [...page.children].some(n =>
+        n.dataset.id === ancre.dataset.id && n.dataset.type === ancre.dataset.type));
+      const rang = sections.indexOf(cible || sections.find(memePage));
+      requestAnimationFrame(() => allerPage(rang < 0 ? Math.min(i, sections.length - 1) : rang, 'instant'));
     },
   });
   suivreDefilement(pages, () => { if (finDefilement()) majPoints(); });

@@ -116,11 +116,13 @@ test('les tuiles des apps réservent la place du libellé sur la hauteur de la r
   assert.match(miniatures, /for \(const variable of \[[^\]]*'--piste-hauteur'/);
 });
 
-test('les noms longs de l’accueil placé se replient dans une piste réservée', () => {
+test('les noms longs de l’accueil placé ont une ellipse sans mot coupé sur deux lignes', () => {
   const grille = lireAccueil('accueil-grille.css');
   assert.match(grille, /grid-template-rows: minmax\(0, max-content\) auto;/);
   assert.match(grille, /max-height: 100%;/);
-  assert.match(grille, /white-space: normal;\s*overflow-wrap: anywhere;/);
+  assert.match(grille, /white-space: nowrap;\s*overflow: hidden;\s*text-overflow: ellipsis;/);
+  assert.doesNotMatch(grille, /overflow-wrap: anywhere/);
+  assert.match(grille, /--titre-accueil: max\(var\(--titre-taille\), calc\(var\(--titre-taille\) \/ var\(--zoom-el/);
 });
 
 test('le Dock suit le rayon de Dock et respecte la zone sûre', () => {

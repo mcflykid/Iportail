@@ -113,7 +113,7 @@ try {
     assert.fail(condition);
   }
   await attendre('Boolean(window.recette)');
-  const tailles = [[1440, 900], [1180, 820], [820, 1180], [2560, 1440], [1366, 768], [1280, 720], [900, 1260], [1080, 1920]];
+  const tailles = [[768, 1024], [1024, 768], [834, 1194], [1194, 834], [1024, 1366], [1366, 1024], [1440, 900], [1180, 820], [820, 1180], [2560, 1440], [1366, 768], [1280, 720], [900, 1260], [1080, 1920]];
   for (const [width, height] of tailles) {
     await appeler('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     const resultat = await evaluer(`(() => {
@@ -137,7 +137,7 @@ try {
       const droite = zone.right - parseFloat(style.paddingRight) * zoom;
       const bas = zone.bottom - parseFloat(style.paddingBottom) * zoom;
       const noms = [...page.querySelectorAll('.app > .etiquette')];
-      const [nomHaut, nomBas, nomVoisin] = noms.map(e => e.getBoundingClientRect());
+      const cadres = noms.map(e => e.getBoundingClientRect());
       return {
         cols: style.gridTemplateColumns.split(' ').length, lignes: style.gridTemplateRows.split(' ').length,
         contenu: cadre.left >= gauche && cadre.right <= droite && cadre.top >= zone.top && cadre.bottom <= bas,
@@ -151,15 +151,29 @@ try {
         horizontal: b.left - a.right, verticaux: [c.top - a.bottom, d.top - c.bottom],
         nomsEntiers: noms.every(nom => {
           const cadre = nom.getBoundingClientRect(), caseApp = nom.parentElement.getBoundingClientRect();
-          return cadre.height > 0 && nom.scrollWidth <= nom.clientWidth + 1 && nom.scrollHeight <= nom.clientHeight + 1 &&
+          const texte = getComputedStyle(nom);
+          return cadre.height > 0 && texte.whiteSpace === 'nowrap' && texte.textOverflow === 'ellipsis' &&
+            texte.overflow === 'hidden' && nom.scrollHeight <= nom.clientHeight + 1 &&
             cadre.bottom <= caseApp.bottom + 1 && cadre.top >= nom.previousElementSibling.getBoundingClientRect().bottom - 1;
         }),
-        nomsDistincts: nomHaut.bottom < nomBas.top && nomBas.right < nomVoisin.left,
+        centres: noms.every((nom, i) => {
+          const icone = nom.previousElementSibling.getBoundingClientRect();
+          const caseApp = nom.parentElement.getBoundingClientRect();
+          const dx = Math.abs(icone.left + icone.right - cadres[i].left - cadres[i].right) / 2;
+          const dy = Math.abs(icone.top + cadres[i].bottom - caseApp.top - caseApp.bottom) / 2;
+          return dx <= 1 && dy <= 1;
+        }),
+        nomsDistincts: cadres.length === 3 && cadres.every((a, i) => cadres.slice(i + 1).every(b =>
+          a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top)),
+        titres: [...page.querySelectorAll('header h3')].map(t => parseFloat(getComputedStyle(t).fontSize) *
+          Number(getComputedStyle(t.closest('.element')).zoom) * zoom),
         retraitGauche: gauche, retraitDroit: innerWidth - droite,
         retraitPoints: document.querySelector('#points').getBoundingClientRect().top - bas,
       };
     })()`);
-    assert.deepEqual([resultat.cols, resultat.lignes, resultat.contenu], [14, 8, true], width + '×' + height);
+    const [cols, lignes] = height > width ? [8, height / width > 1.5 ? 14 : 12] : [14, 8];
+    assert.ok(resultat.titres.length && resultat.titres.every(t => t >= 11.99), 'titres lisibles ' + resultat.titres);
+    assert.deepEqual([resultat.cols, resultat.lignes, resultat.contenu], [cols, lignes, true], width + '×' + height);
     assert.ok(resultat.defilementVertical <= 1, `Défilement vertical à ${width} × ${height}`);
     assert.ok(resultat.ombreEntiere, `Ombre de la dernière ligne coupée à ${width} × ${height}`);
     for (const id of ['recents', 'livres']) {
@@ -176,7 +190,7 @@ try {
         `${id} en Grand à ${width} × ${height} : les affiches occupent au moins 80 % de la hauteur utile (${JSON.stringify(proportions)})`);
     }
     assert.ok(resultat.empilementContenu, `Empilement hors grille à ${width} × ${height}`);
-    const facteur = Math.min(1, resultat.disponible / 748, resultat.largeurDisponible / 1324) * resultat.zoom;
+    const facteur = Math.min(1, resultat.disponible / (96 * lignes - 20), resultat.largeurDisponible / (96 * cols - 20)) * resultat.zoom;
     const ecart = 20 * facteur;
     for (const [nom, attendu] of Object.entries({ ecartX: ecart, ecartY: ecart, horizontal: ecart, retraitGauche: 26, retraitDroit: 26, retraitPoints: 8 })) {
       assert.ok(Math.abs(resultat[nom] - attendu) <= 1, `${width} × ${height} : ${nom}, ${resultat[nom]} px`);
@@ -190,6 +204,7 @@ try {
       assert.ok(Math.abs(resultat.largeurs[i] - (i === 0 ? 172 : 364) * facteur) <= 1, taille + ' largeur à ' + width);
       assert.ok(Math.abs(resultat.hauteurs[i] - attendu) <= 1, taille + ' à ' + width + ' × ' + height);
     }
+    assert.ok(resultat.centres, `Centrage des icônes et des noms à ${width} × ${height}`);
     assert.ok(resultat.nomsEntiers && resultat.nomsDistincts, `Noms coupés ou chevauchés à ${width} × ${height}`);
   }
   await evaluer(`document.body.classList.remove('verre-renforce'); recette.rendre();`);
