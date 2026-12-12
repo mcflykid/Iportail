@@ -18,7 +18,7 @@ const sections = ['non-lus', 'favoris', 'recents'].map((id, i) => ({
     titre: 'Article fictif ' + id, source: 'Journal fictif', date: '2021-01-01T00:00:00Z', lien: 'https://journal.example/article',
   }],
 }));
-const medias = Array.from({ length: 5 }, (_, i) => ({
+const medias = Array.from({ length: 10 }, (_, i) => ({
   titre: 'Média fictif ' + i, sousTitre: 'Détail fictif', date: '2020-01-01T00:00:00Z', imageId: null,
 }));
 
@@ -39,7 +39,7 @@ try {
             if (url.origin !== origine) return route.abort();
             if (url.pathname === '/recette-age') return route.fulfill({
               contentType: 'text/html',
-              body: '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/editeur.css"><div id="pages"></div>',
+              body: '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app/accueil-grille.css"><link rel="stylesheet" href="/app/style.css"><link rel="stylesheet" href="/admin/app/editeur.css"><div id="pages"></div>',
             });
             if (url.pathname === '/admin/app/editeur.css') return route.fulfill({ contentType: 'text/css', body: cssEditeur });
             if (/^(?:\/admin\/api\/prive|\/api)\/(?:actualites|medias\/(?:recents|livres))$/.test(url.pathname)) {
@@ -101,7 +101,10 @@ try {
                     return { visible: rect.top + 1 >= Math.max(haut, corps) && rect.bottom <= carte.getBoundingClientRect().bottom,
                       ligne: p.scrollWidth <= p.clientWidth + 1 && p.scrollHeight <= Math.ceil(parseFloat(getComputedStyle(p).lineHeight)) + 1 };
                   });
-                  assert.deepEqual(mesures, { visible: true, ligne: true }, contexte);
+                  if (dateConnue) {
+                    assert.equal(await pied.getAttribute('data-releve'), 'frais', contexte);
+                    assert.equal(await pied.evaluate(p => getComputedStyle(p).clipPath), 'inset(50%)', contexte);
+                  } else assert.deepEqual(mesures, { visible: true, ligne: true }, contexte);
                   if (!apercu && type !== 'actualites') {
                     if (w >= 4) {
                       const limites = await carte.evaluate(c => {

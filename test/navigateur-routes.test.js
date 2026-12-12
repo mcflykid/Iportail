@@ -92,10 +92,10 @@ const exceptions = {
   'web/public/centre-controle.js': ['GET /admin/api/prive/widget-image/{segment}'],
   'web/public/visualisation.js': ['préfixe /api/image/'],
   'web/public/widget-lecture.js': ['préfixe /admin/api/prive/widget-image/', 'préfixe /api/image/'],
+  'web/public/widget-medias.js': ['préfixe /admin/api/prive/medias/image/', 'préfixe /api/image/'],
   'web/public/widgets-appareils.js': ['GET /admin/api/prive/avatar/{segment}'],
   'web/public/widgets.js': [
     'GET /admin/api/prive/camera/{segment}/hls/stream.m3u8', // Relais vidéo absent de la fixture.
-    'préfixe /admin/api/prive/medias/image/',
     'préfixe /admin/api/prive/widget-image/',
     'préfixe /api/image/',
     'préfixe /admin/api/prive/widget/', // Le helper reçoit le nom de la source en argument.

@@ -18,7 +18,7 @@ import { formatMesure, mesurePresente, nombreMetrique, valeurEquipement } from '
 import { carteEnedis } from './widget-enedis.js';
 import { fermerLecteurCamera, lecteurCameraOuvert, ouvrirLecteurCamera } from './lecteur-camera.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
-import { afficheClassement, barreCapacite, cadreWidget as carte, chiffreHeros, etat, figureAffiche, miniCourbe, niveauRatio } from './visualisation.js';
+import { afficheClassement, barreCapacite, cadreWidget as carte, chiffreHeros, etat, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
 import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, RELEVE } from './dom.js';
 import { lectureIOS } from './widget-lecture.js';
@@ -29,54 +29,8 @@ import { ageConteneur, aSurveiller, libelleMaj, niveauConteneur, nombreMaj, rais
 
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
 
-// ---------- Carrousels Plex / Kavita ----------
-function media(sorte, titre) {
-  return (w, it) => {
-    const cheminListe = (it.sourcesPrivees ? '/admin/api/prive/medias/' : '/api/medias/') + sorte;
-    const cheminImage = it.sourcesPrivees ? '/admin/api/prive/medias/image/' : '/api/image/';
-    const piste = el('div', { classe: 'piste', hidden: true });
-    const prec = el('button', { type: 'button', classe: 'nav', 'aria-label': 'Précédent', texte: '‹' });
-    const suiv = el('button', { type: 'button', classe: 'nav', 'aria-label': 'Suivant', texte: '›' });
-    const etat = el('p', { classe: 'media-message', role: 'status', texte: 'Chargement…' });
-    const demo = el('span', { classe: 'media-demo', hidden: true, texte: 'Démonstration' });
-    const format = it.w === 2 ? 'petit' : it.h <= 2 ? 'moyen' : it.h >= 6 ? 'enorme' : 'grand';
-    const parVue = { petit: 1, moyen: 3, grand: 2, enorme: 4 }[format];
-    const noeud = carte('media', el('header', {},
-      el('h3', {}, iconeMono(sorte === 'livres' ? 'livre' : 'plex'), el('span', { texte: w.label || titre, title: w.label || titre })),
-      el('span', { classe: 'espace' }), demo, prec, suiv), piste, etat);
-    noeud.classList.add('avec-age-collecte');
-    noeud.dataset.format = format;
-    let elements = [], page = 0;
-    function dessiner() {
-      page = Math.min(page, Math.max(0, Math.ceil(elements.length / parVue) - 1));
-      piste.replaceChildren(...elements.slice(page * parVue, (page + 1) * parVue)
-        .map((e) => figureAffiche(e, { cheminImage, sousTitre: format !== 'petit' })));
-      prec.hidden = suiv.hidden = elements.length <= parVue;
-      prec.disabled = page === 0; suiv.disabled = (page + 1) * parVue >= elements.length;
-    }
-    prec.addEventListener('click', () => { if (page > 0) page--; dessiner(); });
-    suiv.addEventListener('click', () => { page++; dessiner(); });
-    async function maj(lire) {
-      try {
-        const r = await lire();
-        if (it.rafraichir === false) marquerReleve(noeud, r?.[RELEVE]);
-        elements = r.elements;
-        demo.hidden = !r.demo;
-        etat.textContent = elements.length ? '' : 'Aucun ajout récent';
-        etat.hidden = elements.length > 0;
-        piste.hidden = !elements.length;
-        dessiner();
-      } catch {
-        if (it.rafraichir === false) marquerReleve(noeud);
-        etat.hidden = false;
-        etat.textContent = 'Indisponible pour le moment';
-      }
-    }
-    if (it.rafraichir === false) void maj(() => lireSource(cheminListe));
-    else surveillerSource(noeud, cheminListe, maj);
-    return noeud;
-  };
-}
+import { media } from './widget-medias.js';
+
 function vitrine(w, it) {
   const valeurs = el('dl', { classe: 'vitrine-valeurs' });
   const graphe = el('div', { classe: 'vitrine-graphe', hidden: true });
@@ -1963,7 +1917,7 @@ function attacherLien(noeud, w) {
   if (!href) return noeud;
   const ouvrir = () => { if (!document.body.classList.contains('edition')) window.open(href, '_blank', 'noopener,noreferrer'); };
   noeud.dataset.lienWidget = href;
-  noeud.classList.add('cliquable'); noeud.setAttribute('title', 'Ouvrir ' + app.label);
+  noeud.classList.add('cliquable'); noeud.setAttribute('aria-label', 'Ouvrir ' + app.label);
   noeud.setAttribute('tabindex', '0'); noeud.setAttribute('role', 'link');
   noeud.addEventListener('click', (e) => {
     if (!e.target.closest('button, a, input, select, .synology-baies, .equipement-synology:not(.synology-compact) .equipement-interieur')) ouvrir();
