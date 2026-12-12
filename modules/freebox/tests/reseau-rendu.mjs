@@ -137,6 +137,10 @@ try {
           assert.equal(await raccourciPerso.count(), 1, 'l’app personnalisée homonyme est conservée');
           if (edition) assert.equal(await raccourciPerso.getAttribute('aria-label'), 'Placer Réseau');
           await capturer(edition ? 'bibliotheque-ajouter' : 'bibliotheque');
+          if (!edition) await raccourciPerso.evaluate(n => {
+            n.addEventListener('click', e => e.preventDefault(), { once: true });
+            n.click();
+          });
           await page.keyboard.press('Escape');
           await page.locator('.bibliotheque-active').waitFor({ state: 'detached' });
           assert.equal(await ouvrirBibliotheque.evaluate(n => n === document.activeElement), true, 'le focus revient au bouton du Dock');
@@ -166,6 +170,9 @@ try {
         assert.equal(await page.locator('#pages [data-systeme="reseau"]').count(), 0, 'aucune icône Réseau (accueil et Bibliothèque)');
         assert.equal(await page.locator('#pages [data-systeme="synology"]').count(), 1, 'les autres emplacements restent');
         await capturer('accueil');
+        // Les anciennes ouvertures sont effacées à la connexion. Seul un usage de la session peut alimenter le Dock.
+        assert.equal(await page.evaluate(() => localStorage.getItem('nexus-apps-recentes')), null);
+        assert.equal(await page.locator('.dock-apps-recentes [aria-label="Réseau"]').count(), 0);
         // Recherche.
         await page.evaluate(() => document.activeElement?.blur?.());
         await page.keyboard.press('/');
@@ -180,8 +187,8 @@ try {
         await page.locator('.fbr-branche[data-segment="wifi"] .fbr-appareil').first().waitFor();
         assert.equal(await page.locator('#freebox-tab-1').getAttribute('aria-selected'), 'true', 'la rubrique Réseau est sélectionnée');
         await page.evaluate(() => document.querySelector('.freebox-fenetre[open]').close());
-        assert.equal(await page.locator('.dock-apps-recentes [aria-label="Réseau"]').count(), 1, 'seul le raccourci personnalisé reste dans les récentes');
         await verifierBibliotheque();
+        assert.equal(await page.locator('.dock-apps-recentes [aria-label="Réseau"]').count(), 1, 'seul le raccourci personnalisé reste dans les récentes');
         const fichier = join(dossier, 'disposition.json');
         const avantEdition = await readFile(fichier, 'utf8');
         await page.locator('#cadenas').click();
