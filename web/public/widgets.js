@@ -2000,7 +2000,8 @@ function poserIconeApp(noeud, w) {
 }
 export function fabriquerWidget(w, it) {
   const f = w && (Object.hasOwn(REGISTRE, w.type) ? REGISTRE[w.type] : widgetDeclare(w.type));
-  const noeud = f ? f(w, it) : null;
+  const vue = w?.type === 'horloge' && w.config.style === 'ville' ? { ...w, config: { ...w.config, variante: 'ville' } } : w;
+  const noeud = f ? f(vue, it) : null;
   if (noeud) poserIconeApp(noeud, w);
   if (noeud && ['prive-conteneur', 'prive-catalogue'].includes(w.type)
       && w.config.conteneur && !serviceSansDocker(w.config.service)) {

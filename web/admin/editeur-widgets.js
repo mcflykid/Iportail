@@ -417,14 +417,17 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, annonce, marque
     if (type === 'widget' && ['horloge', 'meteo'].includes(objet.type)) {
       choixVariante = { value: objet.config.variante ?? '' };   // la variante se change par la rangée « Variante » (application immédiate)
       const rangeesFuseaux = el('div');
+      const styles = { analogique: 'Cadran', numerique: 'Numérique', ville: 'Heure d’une ville' };
+      const choixStyle = optionsChoix(Object.keys(styles), objet.config.style ?? 'analogique', (style) => styles[style]);
       let selectionFuseaux = [];
       function afficherFuseaux() {
         if (objet.type !== 'horloge') return;
         const v = choixVariante.value;
-        const mondiale = v === 'mondiale', simple = !mondiale && v !== 'ville';
+        const mondiale = v === 'mondiale', simple = !mondiale && choixStyle.value !== 'ville';
         const iana = Intl.supportedValuesOf('timeZone');
         const fuseaux = simple ? ['', 'UTC', ...iana] : iana;
-        const valeurs = mondiale ? [...(objet.config.fuseaux ?? VILLES_DEFAUT)] : [objet.config.fuseau ?? (simple ? '' : FUSEAU_DEFAUT)];
+        const valeurs = mondiale ? [...(objet.config.fuseaux ?? VILLES_DEFAUT)]
+          : [selectionFuseaux[0]?.value ?? objet.config.fuseau ?? (simple ? '' : FUSEAU_DEFAUT)];
         if (mondiale && valeurs.length === 3) valeurs.push('');
         selectionFuseaux = valeurs.map((f, i) => optionsChoix(i === 3 ? ['', ...fuseaux] : fuseaux,
           fuseaux.includes(f) ? f : i === 3 ? '' : FUSEAU_DEFAUT,
@@ -433,6 +436,7 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, annonce, marque
           champChoix(mondiale ? (i === 3 ? 'Ville 4 (facultatif)' : 'Ville ' + (i + 1)) : 'Fuseau horaire', c, { recherche: true })));
       }
       if (objet.type === 'horloge') {
+        if (choixVariante.value !== 'mondiale') contenu.push(champChoix('Style', choixStyle, { recherche: false }, afficherFuseaux));
         contenu.push(rangeesFuseaux);
         afficherFuseaux();
         validerConfiguration = () => {
@@ -444,7 +448,7 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, annonce, marque
           const villes = selectionFuseaux.map((c) => c.value).filter(Boolean);
           const { fuseau, fuseaux, ...reste } = objet.config;
           objet.config = variante === 'mondiale' ? { ...reste, fuseaux: villes }
-            : { ...reste, ...(villes.length ? { fuseau: villes[0] } : {}) };
+            : { ...reste, style: choixStyle.value, ...(villes.length ? { fuseau: villes[0] } : {}) };
         };
       }
     }
@@ -480,7 +484,7 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, annonce, marque
     const zone = retourPanneau();
     const champs = contenu.filter((n) => n.matches('label.champ, .panneau-choix'));
     const groupes = contenu.filter((n) => !n.matches('label.champ, .panneau-choix'));
-    ouvrirPour(type === 'widget' ? 'Widget' : 'Dossier', ancreElement(p, dansPile ? 'pile' : type, dansPile?.id || id), rangeeVariantes(p, it, type, id, dansPile), section('Réglages', ...champs), ...groupes, zone,
+    ouvrirPour(type === 'widget' ? 'Modifier le widget' : 'Dossier', ancreElement(p, dansPile ? 'pile' : type, dansPile?.id || id), rangeeVariantes(p, it, type, id, dansPile), section('Réglages', ...champs), ...groupes, zone,
       bouton('Appliquer', () => {
         const erreur = validerConfiguration();
         if (erreur) { zone.textContent = erreur; return; }

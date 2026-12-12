@@ -16,7 +16,7 @@ const TAILLES_RETIREES = [
   // Disques du serveur et Synology : plus de Grand (4 × 4).
   { vise: (w) => w.type === 'disques' && ['nexus', 'synology'].includes(w.config.variante), tailles: [[4, 4]] },
   // Horloges à cadran, numérique et « Heure d'une ville » : plus de Moyen (4 × 2).
-  { vise: (w) => w.type === 'horloge' && ['analogique', 'analogique-sombre', 'numerique', 'ville'].includes(w.config.variante), tailles: [[4, 2]] },
+  { vise: (w) => w.type === 'horloge' && (w.config.style === 'ville' || ['analogique', 'analogique-sombre', 'numerique', 'ville'].includes(w.config.variante)), tailles: [[4, 2]] },
   // PlayStation : seulement Moyen (4 × 2).
   { vise: (w) => w.type === 'prive-appareil' && w.config.appareil === 'playstation', tailles: [[2, 2], [4, 4], [6, 4]] },
   // Baies du Synology : plus de Petit (2 × 2), demande du propriétaire du 26/11/2026 ; le widget passe en Moyen (4 × 2).

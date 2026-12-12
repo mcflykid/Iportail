@@ -275,7 +275,7 @@ test('tâche 137 : variantes et empilage proposés au menu contextuel seulement 
     widgets: { h: { type: 'horloge', config: { fuseau: 'Europe/Paris', style: 'analogique' } }, m: { type: 'meteo', config: {} }, g: { type: 'sorties', config: {} } }, piles: {} };
   const cible = { p: 0, type: 'widget', id: 'h' };
   const choix = variantesContextuelles(modele, cible);
-  assert.equal(choix.length, 6);
+  assert.deepEqual(choix.map(({ id }) => id), ['', 'mondiale']);
   assert.deepEqual(choix.filter((c) => c.coche).map((c) => c.id), ['']);
   assert.equal(empilableContextuel(modele, cible), true);
   assert.equal(empilableContextuel(modele, { p: 0, type: 'widget', id: 'g' }), false);
@@ -526,4 +526,23 @@ test('les apps intégrées de la Bibliothèque partagent le glisser vers le Dock
       assert.ok(catalogue().has(cle));
     });
   }
+});
+
+test('#948 : la nouvelle taille repousse les voisins dans la page sans modifier la disposition', async () => {
+  const { planTailleWidget, taillesContextuelles } = await import('../web/admin/editeur-formats.js');
+  const horloge = { type: 'widget', id: 'meteo', col: 0, lig: 0, w: 2, h: 2 };
+  const voisin = { type: 'app', id: 'voisin', col: 2, lig: 0, w: 1, h: 1 };
+  const page = { elements: [horloge, voisin] };
+  const plan = planTailleWidget(page, horloge, 4, 2, { cols: 6, lignes: 2 });
+  assert.equal(plan[0].element, horloge);
+  assert.notEqual(plan.find(({ element }) => element === voisin).col, voisin.col);
+  assert.deepEqual(page.elements.map(({ col, w }) => [col, w]), [[0, 2], [2, 1]]);
+  assert.equal(planTailleWidget(page, horloge, 4, 2, { cols: 4, lignes: 2 }), null);
+  const elements = [horloge, ...Array.from({ length: 108 }, (_, i) => {
+    const n = [0, 1, 14, 15].reduce((x, reserve) => x >= reserve ? x + 1 : x, i);
+    return { type: 'app', id: 'app-' + i, col: n % 14, lig: Math.floor(n / 14), w: 1, h: 1 };
+  })];
+  const modele = { pages: [{ elements }], widgets: { meteo: { type: 'meteo', config: {} } } };
+  const tailles = taillesContextuelles(modele, { p: 0, type: 'widget', id: 'meteo' });
+  assert.deepEqual(tailles.map(({ coche, indisponible }) => [coche, indisponible]), [[true, false], [false, true], [false, true]]);
 });

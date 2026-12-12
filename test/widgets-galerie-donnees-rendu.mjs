@@ -577,7 +577,7 @@ try {
 
     const sauvegarde = page.waitForResponse(r =>
       r.url() === origine + '/admin/api/disposition' && r.request().method() === 'PUT');
-    await page.locator('#barre').getByRole('button', { name: 'Terminer', exact: true }).click();
+    await page.locator('#barre').getByRole('button', { name: 'Terminé', exact: true }).click();
     const reponse = await sauvegarde;
     assert.equal(reponse.status(), 200, 'la disposition est enregistrée par le parcours ordinaire');
     const enregistree = await reponse.json();

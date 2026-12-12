@@ -23,7 +23,12 @@ test('chaque variante de référence reste disponible aux formats déjà enregis
       d.pages.push({ id: 'essai', prive: true, elements: [position('essai', w, h)] });
       const r = valider(d);
       assert.ok(r.ok, variante + ' ' + w + '×' + h + ' : ' + r.erreurs?.join(', '));
-      assert.equal(r.disposition.widgets.essai.config.variante, variante);
+      const config = r.disposition.widgets.essai.config;
+      if (type === 'horloge' && variante !== 'mondiale') {
+        assert.equal(config.variante, undefined);
+        assert.equal(config.style, variante === 'analogique-sombre' ? 'analogique' : variante);
+        assert.equal(config.fuseau, valeur.fuseau);
+      } else assert.equal(config.variante, variante);
       assert.deepEqual(r.disposition.pages.at(-1).elements, [position('essai', w, h)]);
     }
   }

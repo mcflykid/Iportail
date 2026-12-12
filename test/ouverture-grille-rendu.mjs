@@ -226,7 +226,7 @@ try {
     [...document.querySelectorAll('#panneau button')].find(b => b.textContent === 'Ajouter le widget').click();
     document.querySelector('#panneau button[aria-label=Fermer]').click()`);
   await attendre('!document.querySelector("#panneau[open]")');
-  await evaluer(`document.querySelector('#barre button[aria-label="Terminer"]').click()`);
+  await evaluer(`document.querySelector('#barre button[aria-label="Terminé"]').click()`);
   await attendre('Boolean(window.enregistrement)');
   const elements = await evaluer('window.enregistrement.pages[0].elements');
   assert.equal(elements.length, 2);

@@ -1,3 +1,4 @@
+import { calculerPoussee } from './poussee.js';
 import { variantesDeclarees } from '/app/modules-apps.js';
 import { FORMATS_WIDGETS, iconeTaille, libelleTaille, trierTailles } from '/app/formats-widgets.js';
 import { varianteWidget } from '/app/widgets-variantes.js';
@@ -105,13 +106,24 @@ const taillesPourElement = (modele, type, id, courante) => {
   return l;
 };
 
+export function planTailleWidget(page, courant, w, h, grille = GRILLE) {
+  const cible = { ...courant, w, h };
+  const pageAjustee = { ...page, elements: page.elements.map((it) => it === courant ? cible : it) };
+  const col = Math.min(courant.col, grille.cols - w), lig = Math.min(courant.lig, grille.lignes - h);
+  const plan = calculerPoussee([pageAjustee], cible, { ...grille, origine: 0, destination: 0, col, lig });
+  return plan?.[0].map((place) => place.element === cible ? { ...place, element: courant } : place) ?? null;
+}
+
 export function taillesContextuelles(modele, { p, pageId, type, id }) {
   if (type !== 'widget' && type !== 'pile') return [];
   if (pageId) p = modele.pages.findIndex((page) => page.id === pageId);
   const courant = modele.pages[p]?.elements.find((it) => it.type === type && it.id === id);
   if (!courant) return [];
   // La rangée de pictogrammes est dessinée par le menu public (web/public/menu-contextuel.js) à partir de cette liste.
-  return taillesPourElement(modele, type, id, courant).map(([w, h]) => ({ w, h, coche: w === courant.w && h === courant.h }));
+  return taillesPourElement(modele, type, id, courant).map(([w, h]) => {
+    const coche = w === courant.w && h === courant.h;
+    return { w, h, coche, indisponible: !coche && !planTailleWidget(modele.pages[p], courant, w, h) };
+  });
 }
 
 // Choix de variante du menu contextuel : une entrée par variante, la variante actuelle cochée (widget seul).

@@ -32,24 +32,40 @@ async function verifierBoutonAnnuler(page, contexte) {
   assert.ok(mesure.droite <= mesure.gaucheOk, `${contexte} : Annuler chevauche le bouton ✓`);
 }
 
-// Ouvre « Ajouter un widget » depuis le menu du pinceau, déjà ouvert (sur téléphone, la liste d'apps s'affiche d'abord : on entre dans la première).
+// Ouvre la galerie depuis le pinceau et choisit Actualités, y compris sur téléphone.
 async function ouvrirGalerie(page) {
   await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
   const lignes = page.locator('#panneau .galerie-ligne');
   await lignes.first().waitFor();
-  if (!await page.locator('#panneau .galerie-detail').count()) await lignes.first().click();
+  await page.locator('#panneau').getByRole('button', { name: /^Actualités :/ }).click();
   await page.locator('#panneau .galerie-piste').waitFor();
 }
 
 // 4. La légende de taille suit la taille choisie, dès l'ouverture de la galerie (sans avoir changé d'app avant).
 async function verifierLegende(page, contexte) {
   const legende = page.locator('#panneau .galerie-legende');
-  for (const [nom, cases] of [['Moyen', '4 × 2 cases'], ['Grand', '4 × 4 cases'], ['Petit', '2 × 2 cases']]) {
-    await page.locator('#panneau .ios-segmente button', { hasText: nom }).click();
+  for (const [nom, cases] of [['Moyen', '4 × 2 cases'], ['Grand', '4 × 4 cases']]) {
+    await page.locator('#panneau .galerie-points').getByRole('button', { name: 'Taille ' + nom }).click();
     await page.waitForFunction(([n, c]) => document.querySelector('#panneau .galerie-legende')?.textContent.includes(n)
       && document.querySelector('#panneau .galerie-legende').textContent.includes(c), [nom, cases], { timeout: 4000 })
       .catch(async () => assert.fail(`${contexte} : après « ${nom} », la légende affiche « ${await legende.textContent()} »`));
+    assert.equal(await page.locator('#panneau .galerie-points').getByRole('button', { name: 'Taille ' + nom }).getAttribute('aria-current'), 'true');
   }
+  assert.equal(await page.locator('#panneau .galerie-tailles').count(), 0);
+  const piste = page.locator('#panneau .galerie-piste');
+  await piste.press('ArrowLeft');
+  await page.locator('#panneau .galerie-points button[aria-current="true"][aria-label="Taille Moyen"]').waitFor();
+  const cadre = await piste.boundingBox();
+  assert.ok(cadre);
+  const y = cadre.y + cadre.height / 2;
+  await page.mouse.move(cadre.x + cadre.width * .7, y);
+  await page.mouse.down();
+  await page.mouse.move(cadre.x + cadre.width * .25, y, { steps: 4 });
+  await page.mouse.up();
+  await page.locator('#panneau .galerie-points button[aria-current="true"][aria-label="Taille Grand"]').waitFor();
+  const titreAvantImage = await piste.locator('.galerie-slide[aria-hidden="false"]').evaluate((n) =>
+    n.querySelector('h3').getBoundingClientRect().bottom <= n.querySelector('.galerie-scene').getBoundingClientRect().top);
+  assert.equal(titreAvantImage, true);
 }
 
 // 3. L'aperçu d'Actualités montre des articles (de démonstration tant qu'aucun flux n'est suivi), pas un fond vide.
@@ -61,15 +77,15 @@ async function verifierApercuActualites(page, contexte) {
   assert.equal(await page.locator('#panneau .galerie-slide[aria-hidden="false"] .galerie-etat-source').isVisible(), false, `${contexte} : « source non configurée » affiché`);
 }
 
-// 7. La légende est centrée sous le sélecteur de taille.
+// 7. La légende est centrée sous les points qui commandent les aperçus.
 async function verifierLegendeCentree(page, contexte) {
   const ecart = await page.evaluate(() => {
     const plage = document.createRange();
     plage.selectNodeContents(document.querySelector('#panneau .galerie-legende'));
-    const t = plage.getBoundingClientRect(), c = document.querySelector('#panneau .ios-segmente').getBoundingClientRect();
+    const t = plage.getBoundingClientRect(), c = document.querySelector('#panneau .galerie-points').getBoundingClientRect();
     return Math.abs((t.left + t.right) / 2 - (c.left + c.right) / 2);
   });
-  assert.ok(ecart <= 3, `${contexte} : la légende est décalée de ${Math.round(ecart)} px par rapport au sélecteur de taille`);
+  assert.ok(ecart <= 1, `${contexte} : la légende est décalée de ${Math.round(ecart)} px par rapport aux points de pagination`);
 }
 
 // 2 et 6. En grande feuille, la liste de gauche et la colonne de droite occupent toute la hauteur : pas de vide mort sous

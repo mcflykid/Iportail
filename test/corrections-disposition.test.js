@@ -347,3 +347,24 @@ for (const [type, config, avant, apres] of [
     assert.ok(valider(resultat.disposition).ok);
   });
 }
+
+test('#948 : les styles d’horloge se migrent sans changer le placement ni le fuseau', () => {
+  const d = base();
+  const variantes = [
+    ['analogique', 'analogique', 'Europe/Paris'],
+    ['analogique-sombre', 'analogique', 'Asia/Tokyo'],
+    ['numerique', 'numerique', 'UTC'],
+    ['ville', 'ville', 'America/New_York'],
+  ];
+  variantes.forEach(([variante, , fuseau], i) => {
+    const id = 'heure-' + i;
+    d.widgets[id] = { type: 'horloge', label: id, config: { variante, fuseau } };
+    d.pages[0].elements.push(widget(id, 4 + 2 * i, 0, 2, 2));
+  });
+  const lu = lire(d).disposition;
+  intacts(d, lu);
+  variantes.forEach(([, style, fuseau], i) => {
+    assert.deepEqual(lu.widgets['heure-' + i].config, { style, fuseau });
+  });
+  assert.deepEqual(valider(lu).disposition.widgets, lu.widgets);
+});

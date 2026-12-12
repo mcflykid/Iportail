@@ -246,7 +246,7 @@ if (choix) {
   verifie(boutons.length === 3, 'Trois choix dans les réglages du widget');
   boutons.find((b) => b.textContent === 'Conteneur seulement')?.click();
   [...document.querySelectorAll('#panneau button')].find((b) => b.textContent === 'Appliquer')?.click();
-  document.querySelector('#barre button[aria-label="Terminer"]')?.click();
+  document.querySelector('#barre button[aria-label="Terminé"]')?.click();
   await pause(80);
   verifie(enregistrement?.widgets.sonarr.config.mesures === 'conteneur', 'Enregistrement du choix par l’éditeur');
   verifie(enregistrement?.widgets.sonarr.config.reseau === 'debit', 'Le réglage RX/TX est conservé par l’éditeur');

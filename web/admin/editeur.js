@@ -11,7 +11,7 @@ import { creerFenetre } from '/admin/app/fenetre-reglages.js';
 import { creerPersonnaliser } from './personnaliser.js';
 import { fusionnerBrouillon } from './brouillon-disposition.js';
 import { bordFeuille, groupe, menuChoix, piloterFeuille, rangee } from './composants-ios.js';
-import { GRILLE, SERVICES, clone, serviceDuConteneur, taillePourConteneur } from './editeur-formats.js';
+import { GRILLE, SERVICES, clone, serviceDuConteneur, taillePourConteneur, planTailleWidget } from './editeur-formats.js';
 import { creerPlacement } from './editeur-placement.js';
 import { creerGlissement } from './editeur-glisser.js';
 import { creerPanneauxWidgets } from './editeur-widgets.js';
@@ -41,8 +41,8 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   const HISTORIQUE_MAX = 100;
   function majHistorique() {
     if (!boutonAnnuler) return;
-    boutonAnnuler.hidden = !(changements() || rangHistorique < historique.length - 1);
-    boutonPas.disabled = rangHistorique === 0 && !changements();
+    boutonAnnuler.hidden = !enEdition;
+    boutonPas.disabled = rangHistorique === 0;
     boutonRetablir.disabled = rangHistorique >= historique.length - 1;
   }
   function reinitialiserHistorique() {
@@ -210,7 +210,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
   const { poigneeWidget, activerGlisser, commencerGlisser, surNouvellePage, deplacerVersPage, supprimerPageSiVide,
     empilerSur, retirerPlacement } = creerGlissement({
     F, cfg, msg, annonce, marquer, dockOrdinaire, dockPlein, setDock, pageEstPrivee, estElementPrive, libre, planifier,
-    appliquerPoussee, placementAutomatique, dossierEnEdition, redessiner, ancreElement, etat,
+    appliquerPoussee, placementAutomatique, dossierEnEdition, redessiner, ancreElement, appliquerTaille, etat,
   });
   // Page où ranger une app venue de la bibliothèque : la dernière page qui a de la place (privée pour une app privée) ; sinon une nouvelle page, comme sur l'iPad.
   function pageBibliotheque(type, id) {
@@ -219,6 +219,17 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     pages.push({ id: nouvelIdentifiant('page', pages), elements: [], ...(prive ? { prive: true } : {}) });
     if (prive) privees = true;
     return pages.length - 1;
+  }
+
+  function appliquerTaille(p, it, w, h, plan = planTailleWidget(F().pages[p], it, w, h)) {
+    if (!plan) { msg.textContent = 'Pas assez de place sur cette page pour cette taille.'; return false; }
+    if (it.w === w && it.h === h) return false;
+    for (const { element, col, lig } of plan) Object.assign(element, { col, lig });
+    Object.assign(it, { w, h });
+    pousseeModifiee = true;
+    marquer(); redessiner();
+    annonce.textContent = 'Taille du widget modifiée.';
+    return true;
   }
 
   function actionContextuelle(cible, action, taille) {
@@ -268,9 +279,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
       const [w, h] = taille;
       if (!taillesDe(type, id, it).some(([x, y]) => x === w && y === h)) return;
       if (it.w === w && it.h === h) return;
-      const pos = placeRedim(p, it, w, h);
-      if (!pos) { msg.textContent = 'Pas assez de place sur cette page pour cette taille.'; return; }
-      Object.assign(it, { w, h }, pos); marquer(); redessiner();
+      if (appliquerTaille(p, it, w, h) && horsEdition) void terminer();
     }
   }
 
@@ -466,7 +475,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     menuPersonnaliser, msg, annonce,
     el('div', { classe: 'pastille-barre droite' },
       el('button', { type: 'button', classe: 'pb pb-verre texte', texte: 'Annuler', title: 'Quitter sans enregistrer', onclick: abandonner }),
-      pastilleBouton('Terminer', 'coche', terminer, 'pb-verre ok')));
+      pastilleBouton('Terminé', 'coche', terminer, 'pb-verre ok')));
 
   const bloquerLiens = (e) => {
     if (document.body.classList.contains('edition') && e.target.closest('a')) e.preventDefault();
@@ -607,7 +616,7 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
 
   function demarrerEdition(pageId) {
     if (enEdition) return;
-    enEdition = true; document.body.classList.add('edition'); document.body.append(barre, panneau, dialoguePages);
+    enEdition = true; reinitialiserHistorique(); document.body.classList.add('edition'); document.body.append(barre, panneau, dialoguePages);
     addEventListener('click', bloquerLiens, true); addEventListener('resize', surRedim);
     const reprise = prendreMaintienAccueil();
     redessiner(reprise?.pageId ?? pageId);
@@ -628,6 +637,12 @@ export function lancerEditeur({ disposition, brouillon, privees: priveesDepart =
     verrouiller(retourReglages, true);
   };
   const sortirAuClavier = (e) => {
+    if (enEdition && !e.defaultPrevented && (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z'
+        && !e.target?.closest?.('input, textarea, select, [contenteditable], [role="textbox"]') && !document.querySelector('dialog[open]')) {
+      e.preventDefault();
+      pasHistorique(e.shiftKey ? 1 : -1);
+      return;
+    }
     if (e.key === 'Escape' && annulerGlisser) { e.preventDefault(); annulerGlisser(); return; }
     if (e.key !== 'Escape' || e.defaultPrevented || !enEdition || document.querySelector('dialog[open], .menu-personnaliser:popover-open, .menu-contextuel:not([hidden])') || document.body.classList.contains('perso')) return;
     e.preventDefault();

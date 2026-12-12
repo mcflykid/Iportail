@@ -63,7 +63,8 @@ const estWidgetSonarr = (w) => ['prive-conteneur', 'prive-catalogue'].includes(w
 // Formats permis d'un widget (undefined : pas de liste imposée côté serveur).
 const formatsDuWidget = (widget) => varianteWidget(widget.type, widget.config.variante)?.tailles ??
   (widget.type === 'prive-appareil' ? formatsAppareil(widget.config.appareil)
-    : ['prive-conteneur', 'prive-catalogue'].includes(widget.type) && conteneurPetitUniquement(widget.config)
+    : widget.type === 'horloge' && widget.config.style === 'ville' ? [[2, 2]]
+      : ['prive-conteneur', 'prive-catalogue'].includes(widget.type) && conteneurPetitUniquement(widget.config)
       ? [[2, 2]] : estWidgetSonarr(widget) ? FORMATS_SERVICES.sonarr : FORMATS_SPECIFIQUES[widget.type]);
 const NOM_CONTENEUR = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 // Identifiant conservé uniquement pour migrer les dispositions enregistrées avant le retrait.
@@ -483,25 +484,23 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
       else if (lat === null || lon === null || !ville) e(`widget ${id} : ville, lat et lon requis.`);
       else Object.assign(cfg, { lat, lon, ville });
     }
-    if (w.type === 'horloge') {
-      if (!cfg.variante) {
-        if (c.fuseau !== undefined) cfg.fuseau = fuseauValide(c.fuseau) ? c.fuseau : FUSEAU_DEFAUT;
-        cfg.style = ['analogique', 'numerique'].includes(c.style) ? c.style : 'analogique';
-      } else if (cfg.variante === 'mondiale') {
-        const villes = c.fuseaux;
-        if (c.fuseau !== undefined || !Array.isArray(villes) || ![3, 4].includes(villes.length) ||
-            new Set(villes).size !== villes.length || !villes.every(fuseauIanaValide)) {
-          e(`widget ${id} : trois ou quatre fuseaux IANA distincts sont requis.`); continue;
-        }
-        cfg.fuseaux = [...villes];
-      } else {
-        const valide = cfg.variante === 'ville' ? fuseauIanaValide(c.fuseau)
-          : c.fuseau === undefined || fuseauValide(c.fuseau);
-        if (c.fuseaux !== undefined || !valide) {
-          e(`widget ${id} : fuseau IANA invalide.`); continue;
-        }
-        if (c.fuseau !== undefined) cfg.fuseau = c.fuseau;
+    if (w.type === 'horloge' && cfg.variante === 'mondiale') {
+      const villes = c.fuseaux;
+      if (c.fuseau !== undefined || !Array.isArray(villes) || ![3, 4].includes(villes.length) ||
+          new Set(villes).size !== villes.length || !villes.every(fuseauIanaValide)) {
+        e(`widget ${id} : trois ou quatre fuseaux IANA distincts sont requis.`); continue;
       }
+      cfg.fuseaux = [...villes];
+    } else if (w.type === 'horloge') {
+      const ancien = cfg.variante;
+      cfg.style = ancien === 'ville' || !ancien && c.style === 'ville' ? 'ville'
+        : ancien === 'numerique' || !ancien && c.style === 'numerique' ? 'numerique' : 'analogique';
+      const valide = cfg.style === 'ville' ? fuseauIanaValide(c.fuseau) : c.fuseau === undefined || fuseauValide(c.fuseau);
+      if ((cfg.style === 'ville' || ancien) && (c.fuseaux !== undefined || !valide)) {
+        e(`widget ${id} : fuseau IANA invalide.`); continue;
+      }
+      delete cfg.variante;
+      if (c.fuseau !== undefined) cfg.fuseau = valide ? c.fuseau : FUSEAU_DEFAUT;
     }
     if (w.type === 'disques') cfg.source = cfg.variante ?? (['nexus', 'synology', 'smart'].includes(c.source) ? c.source : 'nexus');
     let type = w.type === 'prive-actualites' ? 'actualites' : w.type;
