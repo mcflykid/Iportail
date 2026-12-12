@@ -70,3 +70,11 @@ test('les anciennes périodes ne se répètent pas et la réponse précise le no
   assert.equal(titreWidget({ type: 'disques', label: 'Disques · Serveur' }, 'Orion').texte, 'Orion - État des disques');
   assert.equal(titreWidget({ type: 'prive-appareil', label: 'Électricité · Coût', config: { variante: 'enedis-cout' } }).texte, 'Enedis - Coût');
 });
+
+test('Enedis conserve le titre personnel et indique une seule fois la mesure', () => {
+  const titre = (label, variante = 'enedis-cout') => titreWidget({ type: 'prive-appareil', label, config: { variante } }).texte;
+  assert.equal(titre('Logement'), 'Logement · Coût');
+  assert.equal(titre('Logement · Coût'), 'Logement · Coût');
+  assert.equal(titre('Enedis - Coût'), 'Enedis - Coût');
+  assert.equal(titre('Logement', 'enedis-resume'), 'Logement');
+});

@@ -119,6 +119,8 @@ export function titreWidget({ type, label, config = {} }, nomServeur) {
     const source = modele.appareil === 'enedis' ? 'Enedis' : NOMS_SERVEURS[modele.appareil];
     if (source && (!nom || [modele.nom, source, 'Électricité', source + ' · ' + modele.nom, 'Électricité · ' + modele.nom].includes(nom))) {
       texte = source + ' - ' + (v === 'enedis-resume' ? 'Électricité' : modele.nom);
+    } else if (modele.appareil === 'enedis' && v !== 'enedis-resume' && nom !== source + ' - ' + modele.nom && !nom.endsWith(' · ' + modele.nom)) {
+      texte = nom + ' · ' + modele.nom;
     }
   }
   return { texte, title: texte };
