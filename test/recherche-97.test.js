@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { appsRecentes, appsVisibles, categoriser, classerApps, groupesAlphabetiques } from '../web/public/bibliotheque.js';
 import { raccourciRecherche } from '../web/public/navigation-clavier.js';
+import { definirSessionMemoire, viderMemoirePrivee } from '../web/public/memoire-widgets.js';
+import { lireRecentes, memoriser } from '../web/public/historique-recherche.js';
 import { resultatsRecherche, sectionsRecherche } from '../web/public/recherche.js';
 
 const app = (label, hote = 'exemple.test') => ({ label, href: 'https://' + hote + '/' });
@@ -108,4 +110,50 @@ test('un masquage s’applique aux apps natives et à leurs entrées de recherch
   assert.ok(sectionsRecherche(disposition, 'réglages', options).apps.some(a => a.app.systeme === id));
   const d = { ...disposition, reglages: { recherche: { appsMasquees: [id] } } };
   assert.ok(sectionsRecherche(d, 'réglages', options).apps.every(a => a.app.systeme !== id));
+});
+
+test('les recherches privées disparaissent au verrouillage et au changement de session', (t) => {
+  const cle = 'nexus-recherches-recentes';
+  const donnees = new Map([[cle + '-privees', '["ancienne"]']]);
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: nom => donnees.get(nom), setItem: (nom, valeur) => donnees.set(nom, valeur), removeItem: nom => donnees.delete(nom),
+  } });
+  t.after(() => {
+    definirSessionMemoire(false);
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  });
+  memoriser('publique', false);
+  definirSessionMemoire(true);
+  assert.deepEqual(lireRecentes(true), []);
+  assert.equal(donnees.has(cle + '-privees'), false);
+  memoriser('Écran', true);
+  memoriser(' ecran ', true);
+  assert.deepEqual(lireRecentes(true), ['ecran']);
+  assert.deepEqual([...donnees], [[cle, '["publique"]']]);
+  viderMemoirePrivee();
+  assert.deepEqual(lireRecentes(true), []);
+  memoriser('première session', true);
+  definirSessionMemoire(true, true);
+  assert.deepEqual(lireRecentes(true), []);
+  memoriser('seconde session', true);
+  definirSessionMemoire(false);
+  assert.deepEqual(lireRecentes(true), []);
+  assert.deepEqual(lireRecentes(false), ['publique']);
+});
+
+test('la recherche privée reste bornée même si le navigateur refuse le stockage', (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('refus'); } });
+  definirSessionMemoire(true);
+  t.after(() => {
+    definirSessionMemoire(false);
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  });
+  memoriser('publique', false);
+  assert.deepEqual(lireRecentes(false), []);
+  for (let i = 0; i < 10; i++) memoriser(String(i).repeat(110), true);
+  assert.deepEqual(lireRecentes(true), Array.from('98765432', chiffre => chiffre.repeat(100)));
 });
