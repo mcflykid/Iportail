@@ -93,6 +93,21 @@ async function widget({ navigateur, ecran, theme, origine, etiquette }) {
     const premierAlbum = await petit.locator('.piste figcaption strong').textContent();
     await activer(petit.getByRole('button', { name: 'Albums suivants' }));
     await expect(petit.locator('.piste figcaption strong')).not.toHaveText(premierAlbum);
+    for (const nom of ['Albums précédents', 'Albums suivants']) {
+      const bouton = petit.getByRole('button', { name: nom });
+      await expect(bouton).toBeVisible();
+      const { x, y } = await bouton.evaluate((element) => {
+        const cadre = element.getBoundingClientRect();
+        const contenu = document.createRange();
+        contenu.selectNodeContents(element);
+        const glyphe = contenu.getBoundingClientRect();
+        return {
+          x: Math.abs(glyphe.left + glyphe.width / 2 - cadre.left - cadre.width / 2),
+          y: Math.abs(glyphe.top + glyphe.height / 2 - cadre.top - cadre.height / 2),
+        };
+      });
+      assert.ok(x <= 1 && y <= 1, `${etiquette} : ${nom}, écarts de centrage horizontal ${x} px et vertical ${y} px`);
+    }
     await expect(petit.locator('.piste img')).toHaveJSProperty('naturalWidth', 64);
     await expect(fenetre).toHaveCount(0);
     await photo('7-widget-repos');
@@ -106,52 +121,22 @@ async function widget({ navigateur, ecran, theme, origine, etiquette }) {
     await page.keyboard.press('Escape');
     await expect(fenetre).toHaveCount(0);
 
-    // « Lecture aléatoire » : la musique démarre sans ouvrir l’app, les trois tailles montrent le titre en cours.
-    const hasard = grand.getByRole('button', { name: 'Lecture aléatoire' });
-    if (ecran.toucher) await activer(hasard); else await hasard.press('Enter');
-    await expect.poll(() => audio.evaluate((a) => !a.paused && a.currentTime > 0.3), {
-      timeout: 15_000, message: `${etiquette} : le flux public du widget doit avancer`,
-    }).toBe(true);
-    await expect(fenetre).toHaveCount(0);
-    for (const c of [grand, moyen, petit]) await expect(c.locator('.mus-w-lecture')).toBeVisible();
-    const enCours = await grand.locator('.mus-w-titre').textContent();
-    await expect(moyen.locator('.mus-w-titre')).toHaveText(enCours);
-    const melange = grand.getByRole('button', { name: 'Aléatoire activé' });
-    await expect(melange).toHaveAttribute('aria-pressed', 'true');
-    await expect(petit.locator('.mus-w-precedent, .mus-w-suivant').locator('visible=true')).toHaveCount(0);
-    await photo('8-widget-lecture');
-    assert.deepEqual(await debordements(), [], `${etiquette} : le widget en lecture déborde`);
-    const pause = moyen.getByRole('button', { name: 'Pause' });
-    if (ecran.toucher) await activer(pause); else await pause.press('Enter');
-    await expect.poll(() => audio.evaluate((a) => a.paused)).toBe(true);
-    await expect(petit.getByRole('button', { name: 'Lecture' })).toBeVisible();
-    await activer(petit.getByRole('button', { name: 'Lecture' }));
-    await expect.poll(() => audio.evaluate((a) => !a.paused)).toBe(true);
-    const avant = await audio.evaluate((a) => a.currentSrc);
-    // En aléatoire, le titre tiré en premier a toujours un suivant.
-    await activer(moyen.getByRole('button', { name: 'Titre suivant' }));
-    await expect.poll(() => audio.evaluate((a) => a.currentSrc)).not.toBe(avant);
-    await expect(fenetre).toHaveCount(0);
-    // Aléatoire désactivé depuis le widget (après « Suivant » : dans l’ordre d’origine, le titre en cours peut être le dernier).
-    await activer(melange);
-    await expect(grand.getByRole('button', { name: 'Aléatoire', exact: true })).toHaveAttribute('aria-pressed', 'false');
-    // Cette page publique lance un flux visiteur, même en session. Le verrou ne coupe que les flux privés.
-    await page.evaluate(() => dispatchEvent(new Event('fermer-editeur-verrou')));
-    await expect(grand.locator('.mus-w-lecture')).toBeVisible();
-    await expect.poll(() => audio.evaluate(a => new URL(a.currentSrc).pathname)).toMatch(/^\/api\/musique\/titres\//);
-    // Une écoute ouverte depuis l’app en session reste invisible dans ces mêmes widgets, puis s’arrête au verrou.
+    for (const carte of [petit, moyen, grand]) {
+      await expect(carte.locator('h3')).toHaveText('Ajouts récents Musique');
+      await expect(carte.getByRole('button', { name: 'Lecture aléatoire' })).toHaveCount(0);
+    }
+    // La lecture privée se lance depuis l’app et les widgets gardent leurs albums.
     await ouvrirMusique(page);
     await activer(fenetre.getByRole('button', { name: 'Les Lucioles Fictives' }));
     await activer(fenetre.locator('.mus-titres [data-titre="301"]'));
     await expect.poll(() => audio.evaluate(a => !a.paused && a.currentSrc.includes('/admin/api/prive/musique/'))).toBe(true);
     await page.keyboard.press('Escape');
     for (const carte of [petit, moyen, grand]) {
-      await expect(carte.locator('.mus-w-lecture')).toBeHidden();
-      await expect(carte.locator('.mus-w-titre')).toBeEmpty();
+      await expect(carte.locator('.mus-w-lecture')).toHaveCount(0);
+      await expect(carte.locator('.piste figure').first()).toBeVisible();
     }
     await page.evaluate(() => dispatchEvent(new Event('fermer-editeur-verrou')));
     await expect.poll(() => audio.evaluate(a => a.paused && !a.getAttribute('src'))).toBe(true);
-    await expect(grand.locator('.mus-w-lecture')).toBeHidden();
     await expect(grand.locator('.piste figure').first()).toBeVisible();
     assert.deepEqual(erreurs, [], `${etiquette} : erreurs de page (widget)`);
     assert.deepEqual(fuites, [], `${etiquette} : jeton reçu par le navigateur (widget)`);

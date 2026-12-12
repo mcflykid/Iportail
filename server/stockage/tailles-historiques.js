@@ -1,4 +1,4 @@
-import { conteneurPetitUniquement } from '../../web/public/services-modele.js';
+import { conteneurPetitUniquement, conteneurSansApi } from '../../web/public/services-modele.js';
 
 // Tailles retirées du catalogue : elles étaient permises, un fichier enregistré avant peut donc
 // les contenir. Au chargement seulement (lectureHistorique), elles sont ramenées à la taille permise la plus proche ; à l'écriture,
@@ -6,9 +6,13 @@ import { conteneurPetitUniquement } from '../../web/public/services-modele.js';
 const TAILLES_RETIREES = [
   { vise: (w) => ['prive-conteneur', 'prive-catalogue'].includes(w.type) && w.config.service === 'sonarr', tailles: [[4, 4], [4, 6]] },
   { vise: (w) => w.type === 'prive-camera', tailles: [[4, 4]] },
-  { vise: (w) => w.type === 'sorties', tailles: [[4, 6]] },
+  { vise: (w) => w.type === 'sorties', tailles: [[2, 2], [4, 6]] },
+  { vise: (w) => w.type === 'media-classement', tailles: [[4, 6]] },
+  { vise: (w) => w.type === 'actualites', tailles: [[2, 2], [4, 6]] },
+  { vise: (w) => w.type === 'prive-consommation', tailles: [[4, 2], [4, 4], [4, 6]] },
   { vise: (w) => w.type === 'prive-appareil' && w.config.appareil === 'appletv', tailles: [[4, 4]] },
-  { vise: (w) => ['prive-conteneur', 'prive-catalogue'].includes(w.type) && conteneurPetitUniquement(w.config), tailles: [[4, 2]] },
+  { vise: (w) => w.type === 'prive-conteneur' ? conteneurSansApi(w.config) || conteneurPetitUniquement(w.config)
+    : w.type === 'prive-catalogue' && conteneurPetitUniquement(w.config), tailles: [[4, 2]] },
   // Disques du serveur et Synology : plus de Grand (4 × 4).
   { vise: (w) => w.type === 'disques' && ['nexus', 'synology'].includes(w.config.variante), tailles: [[4, 4]] },
   // Horloges à cadran, numérique et « Heure d'une ville » : plus de Moyen (4 × 2).

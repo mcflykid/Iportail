@@ -17,6 +17,12 @@ function presenter(torrent, progression, secret) {
     ...(Number.isSafeInteger(torrent.eta) ? { restant: torrent.eta >= 0 && torrent.eta < 8640000 ? torrent.eta : null } : {}) };
 }
 
+function ratioGlobal(donnees) {
+  const brut = donnees?.server_state?.global_ratio;
+  const ratio = typeof brut === 'string' && /^\d+(?:[.,]\d+)?$/.test(brut) ? Number(brut.replace(',', '.')) : brut;
+  return Number.isFinite(ratio) && ratio >= 0 && ratio <= 1e9 ? ratio : null;
+}
+
 export function creerQbittorrent(adresse, env, appeler) {
   let cookie;
   let expiration = 0;
@@ -67,8 +73,9 @@ export function creerQbittorrent(adresse, env, appeler) {
     }
     enCours.sort((a, b) => b.debit - a.debit || b.progression - a.progression);
     const actif = enCours.find(({ debit }) => debit > 0);
-    const transfert = actif && (Object.hasOwn(actif, 'ratio') || Object.hasOwn(actif, 'restant'))
-      ? { ratio: actif.ratio ?? null, restant: actif.restant ?? null } : undefined;
+    const ratio = ratioGlobal(await client.lire('/api/v2/sync/maindata?rid=0', options).catch(() => null));
+    const restant = actif?.restant ?? null;
+    const transfert = ratio !== null || restant !== null ? { ratio, restant } : undefined;
     return { transfert, reception: compteur(reception), envoi: compteur(envoi), telechargements: torrents.length - partage, partage, telechargementsActifs, liste: enCours.slice(0, 100) };
   }
 

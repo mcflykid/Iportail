@@ -1,5 +1,6 @@
 import { surveillerSource } from './rafraichissement.js';
 import { el, iconeMono } from './dom.js';
+import { mesurePresente } from './mesures-widget.js';
 
 const ETATS = {
   ok: ['vert', 'En service'], attention: ['orange', 'À surveiller'],
@@ -71,7 +72,7 @@ function liste(titre, elements, parPage, vide, creer, pages = true) {
 }
 
 const tuiles = (mesures, outils, grille) => el('div', { classe: 'metriques metriques-service riche-mesures', 'data-grille': grille },
-  mesures.map(([libelle, valeur, unite]) => outils.cellule(libelle, outils.formater(valeur, unite), outils.docker ? 12 : undefined)));
+  mesures.filter(([, valeur]) => grille === 'machine' || mesurePresente(valeur)).map(([libelle, valeur, unite]) => outils.cellule(libelle, outils.formater(valeur, unite), outils.docker ? 12 : undefined)));
 
 function contenuArr(donnees, nom, h, petit, outils, afficherCompteurs) {
   const { sante, file, sorties, compteurs } = donnees;
@@ -81,7 +82,7 @@ function contenuArr(donnees, nom, h, petit, outils, afficherCompteurs) {
     const valeurs = compteurs ?? [['Captures', null], ['Requêtes', null], ['Captures échouées', null], ['Demandes échouées', null]];
     mesures.push(...(petit ? valeurs.slice(2) : valeurs));
   }
-  const disponible = mesures.some(([, v]) => v != null);
+  const disponible = mesures.some(([, valeur]) => mesurePresente(valeur));
   const grand = h >= 4 && !prowlarr;
   const grille = prowlarr && !petit ? 'six' : '';
   const resume = afficherCompteurs ? (disponible ? tuiles(mesures, outils, grille) : message(INDISPONIBLE)) : null;
@@ -137,7 +138,8 @@ export function carteServiceRiche(w, it, outils, exemple) {
   const afficher = (donnees) => {
     if (compteursSonarr) {
       const mesures = new Map(donnees.compteurs ?? []);
-      carte.remplir(donnees, tuiles(COMPTEURS_SONARR.map((libelle) => [libelle, mesures.get(libelle) ?? '—']), outils));
+      carte.remplir(donnees, mesures.size ? tuiles(COMPTEURS_SONARR.map((libelle) => [libelle, mesures.get(libelle)]), outils)
+        : message(INDISPONIBLE));
     } else {
       carte.remplir(donnees, nom === 'seerr' ? contenuSeerr(donnees, it.h, petit, outils)
         : contenuArr(donnees, nom, it.h, petit, outils, afficherCompteurs));
@@ -194,7 +196,7 @@ export function carteServiceMoyen(w, it, outils, exemple) {
       .map(({ libelle, valeur, unite }) => [libelle, libelle === 'Statut' ? statutEnFrancais(valeur) : valeur, unite]);
     if (service === 'qbittorrent') {
       const { ratio, restant } = donnees.transfert ?? {};
-      valeurs.push(['Ratio', ratio == null ? null : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(ratio)],
+      valeurs.push(['Ratio', !mesurePresente(ratio) ? null : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(ratio)],
         ['Temps restant', dureeCourte(restant)]);
     }
     grille = tuiles(valeurs, outils, service === 'qbittorrent' ? 'six' : 'vpn');

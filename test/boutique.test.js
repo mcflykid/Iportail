@@ -84,7 +84,7 @@ test('une disposition déjà enregistrée conserve son widget et son app liés �
   const catalogue = await boutique.lister();
   assert.equal(catalogue.filter(({ declaratif }) => declaratif).length, 6);
   assert.ok(catalogue.every(({ id }) => !services.includes(id) && id !== 'freshrss'));
-  assert.ok(catalogue.some(({ id }) => id === 'prive-actualites'));
+  assert.deepEqual(catalogue.find(({ id }) => id === 'prive-actualites')?.tailles, [[4, 2], [4, 4]]);
   await assert.rejects(boutique.fiche('freshrss'), { statut: 404 });
   for (const id of services) {
     assert.deepEqual(await boutique.lire(id), {
@@ -129,9 +129,9 @@ test('les anciennes références aux services de la tâche 114 gardent des widge
   const resultat = valider(brut, { lectureHistorique: true });
   assert.equal(resultat.ok, true, JSON.stringify(resultat));
   assert.deepEqual(resultat.disposition.pages.slice(1).map(({ id, prive, elements }) => ({ id, prive, elements })), [
-    { id: 'privee', prive: true, elements: elements.slice(0, 6) },
-    { id: 'privee-suite', prive: true, elements: [...elements.slice(6).map(e => ({ ...e, lig: 0 })),
-      { type: 'widget', id: 'torrent', col: 8, lig: 0, w: 4, h: 2 }] },
+    { id: 'privee', prive: true, elements: [...elements.slice(0, 6),
+      { type: 'widget', id: 'torrent', col: 12, lig: 6, w: 2, h: 2 }] },
+    { id: 'privee-suite', prive: true, elements: elements.slice(6).map(e => ({ ...e, lig: 0 })) },
   ]);
   assert.equal(resultat.disposition.widgets.comptes, undefined);
   assert.ok(!conteneursAttendus(resultat.disposition).includes('immich'));
@@ -146,7 +146,8 @@ test('les anciennes références aux services de la tâche 114 gardent des widge
   assert.deepEqual(resultat.disposition.widgets.agent, { type: 'prive-conteneur', label: 'Agent',
     config: { conteneur: 'beszelagent' } });
   assert.deepEqual(resultat.disposition.apps.lidarr, raccourci);
-  assert.deepEqual(valider(resultat.disposition), resultat);
+  assert.deepEqual(resultat.avertissements, ['Page 2 : torrent passe de 4 × 2 (format retiré) à 2 × 2.']);
+  assert.deepEqual(valider(resultat.disposition), { ok: true, disposition: resultat.disposition });
 
   const dossier = await mkdtemp(join(tmpdir(), 'nexus-retrait-114-'));
   t.after(() => rm(dossier, { recursive: true, force: true }));

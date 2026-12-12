@@ -36,7 +36,7 @@ const WIDGETS = [
   ['w-electricite', 'prive-appareil', { appareil: 'enedis' }, 4, 2, 'maison'],
   ['w-lumieres', 'prive-lumieres', {}, 4, 2, 'maison'],
   ['w-camera', 'prive-camera', {}, 4, 2, 'maison'],
-  ['w-consommation', 'prive-consommation', {}, 4, 2, 'maison'],
+  ['w-consommation', 'prive-consommation', {}, 2, 2, 'maison'],
   ['w-services', 'prive-services', {}, 4, 2, null],
   ['w-sante', 'prive-conteneurs-sante', {}, 4, 2, null],
   ['w-plex', 'prive-conteneur', { conteneur: 'plex' }, 4, 2, 'plex'],

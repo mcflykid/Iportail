@@ -14,7 +14,7 @@ import { ATELIER_MAISON, DEMO_ENERGIE, SOURCE_ENERGIE_MAISON, formatWh, mesuresC
 import { serviceSansDocker, SERVICES_RICHES, SERVICES_DOCKER_SEUL, APPAREILS_MULTIMEDIAS, modeReseauWidget } from './services-modele.js';
 import { afficheMesuresService, afficheService, estMoyenArr, estPetitConteneur } from './services-cartes.js';
 import { widgetSupervisionServices } from './widgets-supervision-services.js';
-import { formatMesure, nombreMetrique, valeurEquipement } from './mesures-widget.js';
+import { formatMesure, mesurePresente, nombreMetrique, valeurEquipement } from './mesures-widget.js';
 import { carteEnedis } from './widget-enedis.js';
 import { fermerLecteurCamera, lecteurCameraOuvert, ouvrirLecteurCamera } from './lecteur-camera.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
@@ -848,9 +848,8 @@ function celluleMetrique(libelle, valeur, minimumValeur = 8, infobulle = `${libe
 }
 
 function tuilesCatalogue(valeurs, limite, minimumValeur) {
-  return valeurs.slice(0, limite).map((mesure) => {
-    const [libelle, valeur, unite] = Array.isArray(mesure)
-      ? mesure : [mesure.libelle, mesure.valeur, mesure.unite];
+  return valeurs.map((mesure) => Array.isArray(mesure) ? mesure : [mesure.libelle, mesure.valeur, mesure.unite])
+    .filter(([, valeur]) => mesurePresente(valeur)).slice(0, limite).map(([libelle, valeur, unite]) => {
     const texte = formatMesure(valeur, unite);
     const cellule = celluleMetrique(libelle, texte, minimumValeur);
     if (/[A-Za-zÀ-ÿ]{4,}/.test(String(texte)) && libelle !== 'IP publique') cellule.classList.add('valeur-longue');

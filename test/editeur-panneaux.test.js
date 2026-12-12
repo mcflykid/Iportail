@@ -291,6 +291,13 @@ test('la galerie et l’éditeur exposent les formats du registre commun', async
   }
 });
 
+test('seuls les conteneurs avec API proposent le format Moyen', async () => {
+  const { taillesConteneur } = await import('../web/admin/editeur-formats.js');
+  assert.deepEqual(taillesConteneur('', 'essai'), [[2, 2]]);
+  assert.deepEqual(taillesConteneur('filebrowser', 'essai'), [[2, 2]]);
+  assert.deepEqual(taillesConteneur('sonarr', 'essai'), [[2, 2], [4, 2]]);
+});
+
 test('deux Alt+Flèche droite gardent l’icône focalisée et visible dans le cadre compact', () => {
   // On exécute le gestionnaire de déplacement sans démarrer le reste de l’éditeur.
   const source = readFileSync(new URL('../web/admin/editeur.js', import.meta.url), 'utf8');

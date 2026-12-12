@@ -219,7 +219,7 @@ pannes.service = true;
 const sansService = cas('sonarr', {});
 verifie(await attendre(() => sansService.querySelector('.badge-etat')?.getAttribute('aria-label') === 'Sain'
   && valeurs(sansService).slice(0, 2).join('|') === '1,1 %|410 Mo'
-  && [...sansService.querySelectorAll('.riche-mesures b')].map((n) => n.textContent).join('|') === '—|—|—|—'), 'Panne du service isolée');
+  && !sansService.querySelector('.riche-mesures b') && sansService.querySelector('.riche-message')?.textContent === 'Service indisponible'), 'Panne du service isolée');
 arreterMinuteurs();
 viderSourcesPrivees();
 

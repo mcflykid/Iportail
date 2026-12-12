@@ -116,7 +116,7 @@ export async function tirage(prive) {
   return rep.ok && Array.isArray(rep.donnees?.titres) ? rep.donnees.titres : [];
 }
 
-// Lecture aléatoire du widget ou de la vue Titres. Faux si le tirage est vide, null si la demande n’est plus d’actualité.
+// Lecture aléatoire de la vue Titres. Faux si le tirage est vide, null si la demande n’est plus d’actualité.
 export async function lireAuHasard(prive, choisir = () => tirage(prive), accessible = () => true) {
   const demande = ++demandeLecture, session = generationSession;
   const valide = () => demande === demandeLecture && accessible() && (!prive || (session === generationSession && sessionPrivee()));

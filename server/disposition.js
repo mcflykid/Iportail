@@ -7,7 +7,7 @@ import { fuseauIanaValide, fuseauValide, LOCALES_FORMAT } from '../web/public/re
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, readdirSync, unlinkSync, copyFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { validerAlertesPortail } from './supervision/centre-notifications.js';
-import { serviceSansDocker, FORMATS_MACHINES, FORMATS_SERVICES, conteneurPetitUniquement, formatsAppareil, MESURES_WIDGET, SERVICES_RETIRES_DU_PORTAIL, SOURCES_PASTILLES, adresseLocale } from '../web/public/services-modele.js';
+import { serviceSansDocker, FORMATS_MACHINES, FORMATS_SERVICES, conteneurPetitUniquement, conteneurSansApi, formatsAppareil, MESURES_WIDGET, SERVICES_RETIRES_DU_PORTAIL, SOURCES_PASTILLES, adresseLocale } from '../web/public/services-modele.js';
 import { idSystemeDock } from '../web/public/modules-apps.js';
 import { COLONNES_ACCUEIL, LIGNES_ACCUEIL, dockFixe, ICONES_PROFILS, PROFIL_TOUT, widgetsAujourdHui } from '../web/public/accueil-modele.js';
 import { grilleMoyenne, creerPlan, identifiantPageAjoutee, LIGNES_HISTORIQUES } from './grille-moyenne.js';
@@ -54,10 +54,10 @@ const FORMATS_SPECIFIQUES = {
   'prive-conteneurs-sante': [[2, 2], [4, 2], [4, 4], [4, 6]],
   'prive-catalogue': [[2, 2], [4, 2], [4, 4], [4, 6]],
   ...Object.fromEntries(Object.entries(FORMATS_WIDGETS).filter(([type]) => type.startsWith('prive-'))),
-  'prive-consommation': [[2, 2], [4, 2]],
+  'media-classement': FORMATS_WIDGETS['media-classement'],
   sorties: FORMATS_WIDGETS.sorties,
   musique: FORMATS_WIDGETS.musique,
-  actualites: [[2, 2], [4, 2], [4, 4], [4, 6]], 'prive-activite': [[4, 2], [4, 4], [4, 6]],
+  actualites: FORMATS_WIDGETS.actualites, 'prive-activite': [[4, 2], [4, 4], [4, 6]],
 };
 const estWidgetSonarr = (w) => ['prive-conteneur', 'prive-catalogue'].includes(w.type) && w.config.service === 'sonarr';
 // Formats permis d'un widget (undefined : pas de liste imposée côté serveur).
@@ -707,15 +707,15 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
       }
       const widgets = type === 'widget' ? [sortie.widgets[id]]
         : type === 'pile' ? sortie.piles[id].widgets.map((m) => sortie.widgets[m]) : [];
+      const formats = (widget) => w === 4 && h === 2 && widget?.type === 'prive-conteneur' && conteneurSansApi(widget.config)
+        ? [[2, 2]] : formatsPlacement(widget);
       const formatInvalide = widgets.find((widget) => {
-        if (!widget) return false;
-        const formats = formatsPlacement(widget);
-        return formats && !formats.some(([x, y]) => w === x && h === y);
+        const permis = widget && formats(widget);
+        return permis && !permis.some(([x, y]) => w === x && h === y);
       });
       let aAgrandir = false;
       if (formatInvalide) {
-        // Ancien fichier : une taille retirée le 25 novembre 2026 est ramenée à la taille permise la plus proche.
-        const remplacement = lectureHistorique ? tailleDeRemplacement(widgets, w, h, formatsPlacement) : null;
+        const remplacement = lectureHistorique ? tailleDeRemplacement(widgets, w, h, formats) : null;
         if (!remplacement) {
           const libelle = formatInvalide.type.startsWith('prive-') ? 'widget privé' : 'widget';
           e(`Page ${i + 1} : taille de ${libelle} invalide.`); continue;

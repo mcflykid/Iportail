@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerSourcesPrivees } from '../server/prive/sources/index.js';
+import { installerDom } from './dom-minimal.mjs';
+import { carteServiceMoyen } from '../web/public/widgets-services.js';
+import { formatMesure } from '../web/public/mesures-widget.js';
 import { jourParis, decalerJour } from '../server/sources/commun.js';
 
 const CLE = 'cle-fictive-atelier-84';
@@ -295,13 +298,14 @@ test('Gluetun relève le port transféré et sait lire la route historique', asy
   ]);
 });
 
-test('qBittorrent présente le ratio et l’ETA du transfert le plus rapide', async () => {
+test('qBittorrent présente le ratio global et le temps restant du transfert le plus rapide', async () => {
   const privees = creerSourcesPrivees({
     env: { QBITTORRENT_URL: URL, QBITTORRENT_API_KEY: CLE }, journal() {},
     async appelerHttp(adresse, options) {
-      assert.equal(adresse, URL + '/api/v2/torrents/info');
       assert.equal(options.method, 'GET');
       assert.equal(options.headers.authorization, 'Bearer ' + CLE);
+      if (adresse === URL + '/api/v2/sync/maindata?rid=0') return Response.json({ server_state: { global_ratio: '2.35' } });
+      assert.equal(adresse, URL + '/api/v2/torrents/info');
       return Response.json([
         { name: 'Sans estimation', progress: 0.5, dlspeed: 20, upspeed: 1, ratio: 0.5, eta: 8640000 },
         { name: 'Actif', progress: 0.8, dlspeed: 200, upspeed: 12, ratio: 1.25, eta: 120 },
@@ -309,8 +313,26 @@ test('qBittorrent présente le ratio et l’ETA du transfert le plus rapide', as
     },
   });
   const { transfert, torrents } = await privees.lire('service', 'qbittorrent');
-  assert.deepEqual(transfert, { ratio: 1.25, restant: 120 });
+  assert.deepEqual(transfert, { ratio: 2.35, restant: 120 });
   assert.equal(torrents[1].restant, null);
+});
+
+test('le rendu des services masque les mesures sans valeur et conserve zéro', t => {
+  installerDom();
+  globalThis.requestAnimationFrame = () => {};
+  t.after(() => { delete globalThis.document; delete globalThis.requestAnimationFrame; });
+  const outils = { formater: formatMesure, cellule: (libelle, texte) => {
+    const cellule = document.createElement('span');
+    cellule.textContent = libelle + ' ' + texte;
+    return cellule;
+  } };
+  const afficher = transfert => carteServiceMoyen({ label: 'qBittorrent', config: { service: 'qbittorrent' } },
+    { w: 4, h: 2 }, outils, {
+      valeurs: [{ libelle: 'En partage', valeur: 0 }, { libelle: 'Réception', valeur: null }, { libelle: 'Envoi', valeur: '—' }],
+      transfert,
+    }).textContent;
+  assert.equal(afficher(), 'qBittorrentEn partage 0');
+  assert.equal(afficher({ ratio: 0, restant: 120 }), 'qBittorrentEn partage 0Ratio 0Temps restant 2 min');
 });
 
 test('Machines combine les lecteurs de supervision et les points historiques avec leurs trous', async () => {
