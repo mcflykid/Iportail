@@ -610,10 +610,19 @@ export function rendre(d, { privees = false, session = privees, profil = 'tout',
   });
   const premiere = pages.firstElementChild;
   if (placee && premiere) {
-    const pistes = mesuresPistes(getComputedStyle(premiere));
-    pages.style.setProperty('--piste-courte', Math.min(pistes.largeur, pistes.hauteur) + 'px');
-    pages.style.setProperty('--piste-hauteur', pistes.hauteur + 'px');
-    $('ecran').style.setProperty('--zoom-el', String(facteurContenuWidget(pistes)));
+    function mesurer() {
+      if (pages.firstElementChild !== premiere) return;
+      const pistes = mesuresPistes(getComputedStyle(premiere));
+      const zoom = facteurContenuWidget(pistes);
+      if (!Number.isFinite(zoom) || zoom <= 0) return false;
+      pages.style.setProperty('--piste-courte', Math.min(pistes.largeur, pistes.hauteur) + 'px');
+      pages.style.setProperty('--piste-hauteur', pistes.hauteur + 'px');
+      $('ecran').style.setProperty('--zoom-el', String(zoom));
+      return true;
+    }
+    // Safari peut encore renvoyer repeat() à la première lecture. Un zoom invalide
+    // annulerait la réserve du Dock et augmenterait la hauteur disponible à tort.
+    if (mesurer() === false) requestAnimationFrame(mesurer);
   }
   // Consultation en portrait compact : on mesure la page la plus haute et on réduit toute la page d'un même facteur pour qu'elle
   // tienne sans défilement vertical (décision du propriétaire, 25 novembre 2026). Les éléments s'y réempilent librement, d'où la mesure.

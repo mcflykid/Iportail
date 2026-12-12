@@ -81,3 +81,18 @@ test('le pas et l’emprise du fantôme utilisent les pistes explicites dans le 
   assert.deepEqual(empreinteGrille(4, 2, pistes), { largeur: 295, hauteur: 120 });
   assert.deepEqual(empreinteGrille(1, 1, pistes), { largeur: 64, hauteur: 48 });
 });
+
+test('les hauteurs Petit, Moyen et Grand restent celles de la version 0.2.42 sur les écrans hauts', () => {
+  const css = readFileSync(new URL('../web/public/accueil-grille.css', import.meta.url), 'utf8');
+  const regle = css.match(/#ecran\.grille-placee:not\(\.grille-compacte, :has\(\.bibliotheque-active\)\) #pages > \.page-grille \{([^}]+)\}/)?.[1];
+  const plafond = Number(regle.match(/grid-template-rows: repeat\(var\(--lignes\), minmax\(0, (\d+)px\)\)/)?.[1]);
+  const ecartY = Number(regle.match(/row-gap: (\d+)px/)?.[1]);
+  assert.equal(plafond, 76);
+  assert.equal(ecartY, 20);
+  for (const disponible of [748, 900, 1200]) {
+    const hauteur = Math.min(plafond, (disponible - 7 * ecartY) / 8);
+    for (const [nom, w, h, attendu] of [['Petit', 2, 2, 172], ['Moyen', 4, 2, 172], ['Grand', 4, 4, 364]]) {
+      assert.equal(empreinteGrille(w, h, { hauteur, largeur: 100, ecartX: 13, ecartY }).hauteur, attendu, nom);
+    }
+  }
+});

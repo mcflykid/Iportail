@@ -77,7 +77,7 @@ test('en mode installé, le voile de défilement et les commandes laissent libre
   assert.match(pleinEcran, /#st-heure, #st-date\s*\{\s*display: none/);
 });
 
-test('les pistes de l’iPad partagent le même écart de 13 px visibles, même sous zoom', () => {
+test('la grille garde 13 px entre colonnes et les hauteurs historiques hors mode compact', () => {
   const grille = readFileSync(new URL('../web/public/accueil-grille.css', import.meta.url), 'utf8');
   assert.match(grille, /--ecart-colonnes: calc\(13px \/ var\(--zoom-page, 1\)\)/);
   const pistes = grille.match(/#ecran #pages > \.page-grille\s*\{([^}]*)\}/)?.[1];
