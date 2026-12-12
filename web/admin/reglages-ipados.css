@@ -26,11 +26,6 @@
   .ios-surface .ios-fenetre .ios-liste-col .compte-bloc { margin-block: 4px 8px; }
   .ios-surface .ios-fenetre .ios-liste-col button.compte-portail { min-block-size: 0; padding-block: 6px; }
   .ios-surface .ios-fenetre .ios-liste-col .compte-bloc > .compte-portail .compte-avatar { inline-size: 48px; block-size: 48px; }
-  /* Le pseudo rejoint « Compte et sécurité » sur la même ligne, comme le sous-titre du compte sur iPad. */
-  .ios-surface .ios-fenetre .ios-liste-col .compte-portail .compte-identite { grid-template-columns: auto minmax(0, 1fr); column-gap: 4px; }
-  .ios-surface .ios-fenetre .ios-liste-col .compte-portail .compte-identite > strong { grid-column: 1 / -1; }
-  .ios-surface .ios-fenetre .ios-liste-col .compte-portail .compte-pseudo { align-self: baseline; }
-  .ios-surface .ios-fenetre .ios-liste-col .compte-portail .compte-pseudo::before { content: "· "; }
   .ios-surface .ios-fenetre .ios-liste-groupes .ios-groupe { margin-block-end: 6px; }
 }
 /* Le reflet de verre ne vaut que pour la barre flottante : sur téléphone, la liste occupe tout l’écran. */

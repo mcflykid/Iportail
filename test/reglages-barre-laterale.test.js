@@ -77,6 +77,13 @@ test('la barre latérale de Réglages suit la grammaire validée', { skip: !chro
       })()`);
       assert.ok(recherche.cible, '44 px de hauteur active autour de la loupe');
       assert.ok(recherche.dx <= 1 && recherche.dy <= 1, 'loupe centrée dans son emplacement');
+      const compte = await evaluer(`(() => {
+        const carte = document.querySelector('.ios-liste-col button.compte-portail');
+        const textes = [...carte.querySelectorAll('.compte-identite > *')];
+        return { nom: carte.getAttribute('aria-label'), visibles: textes.filter(e => e.clientWidth > 0 && e.scrollWidth <= e.clientWidth).map(e => e.textContent) };
+      })()`);
+      assert.deepEqual(compte.visibles, ['Administrateur', 'Compte et sécurité', 'administrateur-fictif']);
+      assert.ok(compte.nom.includes('administrateur-fictif'), 'le nom accessible conserve le pseudonyme');
       // Reflet de verre commun sur la barre et sur les groupes du contenu.
       assert.ok(await evaluer('document.querySelector(".ios-liste-col").classList.contains("verre-reflet") && !!document.querySelector(".ios-detail-col .ios-liste.verre-reflet")'), 'reflet de verre');
       // Les cartes du contenu sont en « reflet-seul » : opaques, sans flou d’arrière-plan (WebKit les peignait mal).
