@@ -18,6 +18,14 @@
   background: rgb(46 46 53 / .68);
   cursor: pointer;
 }
+/* Les disques restent compacts. Les zones de toucher gardent leur taille malgré le zoom
+   et les boutons sont assez espacés pour que chacun reçoive les appuis sur ses bords. */
+#ecran {
+  --haut-commande: max(12px, var(--cible-tactile) / 2 - 15px);
+  --pas-commande: max(38px, var(--cible-tactile));
+  --bord-commande: calc(15px - var(--cible-tactile) / 2);
+}
+
 #bouton-centre-controle:hover { background: #45454e; }
 #bouton-centre-controle[hidden] { display: none; }
 #bouton-centre-controle svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }

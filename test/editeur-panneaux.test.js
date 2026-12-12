@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { creerStockage, projectionPublique } from '../server/disposition.js';
+import { interfacesDesModules, lireManifestesModules } from '../server/prive/modules.js';
 import * as modules from 'node:module';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
@@ -23,7 +28,10 @@ if (!routes) {
 }
 const { bordFeuille, groupe, interrupteur, piloterFeuille, rangee, segmente } = await import('../web/admin/composants-ios.js');
 const { choixIconesApps, trouverPlaceDeSortie, sortirAppDepuisDossier, empilagePossible, variantesContextuelles, empilableContextuel } = await import('../web/admin/editeur.js');
-const { filtrerPagesMasquees } = await import('../web/public/affichage.js');
+const { appsNativesVisibles, filtrerPagesMasquees } = await import('../web/public/affichage.js');
+const { definirInterfacesModules, definirModules } = await import('../web/public/modules-apps.js');
+const { definirExtensionsModules } = await import('../web/public/extensions-modules.js');
+const { creerPlacement } = await import('../web/admin/editeur-placement.js');
 const { creerGlissement } = await import('../web/admin/editeur-glisser.js');
 const { creerEditeurPages } = await import('../web/admin/editeur-pages.js');
 
@@ -267,7 +275,7 @@ test('tâche 137 : variantes et empilage proposés au menu contextuel seulement 
     widgets: { h: { type: 'horloge', config: { fuseau: 'Europe/Paris', style: 'analogique' } }, m: { type: 'meteo', config: {} }, g: { type: 'sorties', config: {} } }, piles: {} };
   const cible = { p: 0, type: 'widget', id: 'h' };
   const choix = variantesContextuelles(modele, cible);
-  assert.equal(choix.length, 6);
+  assert.deepEqual(choix.map(({ id }) => id), ['', 'mondiale']);
   assert.deepEqual(choix.filter((c) => c.coche).map((c) => c.id), ['']);
   assert.equal(empilableContextuel(modele, cible), true);
   assert.equal(empilableContextuel(modele, { p: 0, type: 'widget', id: 'g' }), false);
@@ -283,13 +291,24 @@ test('la galerie et l’éditeur exposent les formats du registre commun', async
   }
 });
 
+test('seuls les conteneurs avec API proposent le format Moyen', async () => {
+  const { taillesConteneur } = await import('../web/admin/editeur-formats.js');
+  assert.deepEqual(taillesConteneur('', 'essai'), [[2, 2]]);
+  assert.deepEqual(taillesConteneur('filebrowser', 'essai'), [[2, 2]]);
+  assert.deepEqual(taillesConteneur('sonarr', 'essai'), [[2, 2], [4, 2]]);
+});
+
 test('deux Alt+Flèche droite gardent l’icône focalisée et visible dans le cadre compact', () => {
   // On exécute le gestionnaire de déplacement sans démarrer le reste de l’éditeur.
   const source = readFileSync(new URL('../web/admin/editeur.js', import.meta.url), 'utf8');
   const gestionnaire = source.match(/activerGlisser\(n, \{ kind: 'page'[^\n]+\n      n\.addEventListener\('keydown', ([\s\S]+?\n      \})\);/)?.[1];
   assert.ok(gestionnaire);
-  const it = { type: 'app', id: 'atlas', col: 4, lig: 0 };
-  const modele = { pages: [{ elements: [it] }] };
+  const it = { type: 'app', id: 'atlas', col: 4, lig: 0, w: 1, h: 1 };
+  const modele = { apps: {}, pages: [{ elements: [it] }] };
+  const msg = { textContent: '' }, annonce = { textContent: '' };
+  const F = () => modele;
+  const placement = creerPlacement({ F, cfg: () => ({ cols: 14, lignes: 7 }), msg, annonce, etat: {},
+    marquer() { msg.textContent = ''; annonce.textContent = ''; } });
   let icone, focus, scrollLeft = 0;
   const montrer = () => { scrollLeft = Math.max(scrollLeft, (it.col + 1) * 60 - 390); };
   function redessiner() {
@@ -306,9 +325,8 @@ test('deux Alt+Flèche droite gardent l’icône focalisée et visible dans le c
       montrer();
     };
     icone.addEventListener('keydown', runInNewContext(gestionnaire, {
-      n: icone, p: 0, type: it.type, id: it.id, F: () => modele, redessiner,
-      planifier: (_it, _p, _q, col, lig) => ({ col, lig }),
-      appliquerPoussee: (plan) => Object.assign(it, plan), ancreElement: () => icone,
+      n: icone, p: 0, type: it.type, id: it.id, F, redessiner, msg,
+      planifier: placement.planifier, appliquerPoussee: placement.appliquerPoussee, ancreElement: () => icone,
     }));
     if (avaitFocus) icone.focus({ preventScroll: true });
   }
@@ -322,10 +340,14 @@ test('deux Alt+Flèche droite gardent l’icône focalisée et visible dans le c
   assert.equal(it.col, 6);
   assert.equal(focus, icone);
   assert.equal(scrollLeft, 30);
+  assert.equal(annonce.textContent, 'Déplacé en colonne 7, ligne 1.');
+  assert.equal(msg.textContent, '');
+  icone.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'ArrowUp', altKey: true }));
+  assert.equal(it.lig, 0);
+  assert.equal(msg.textContent, 'Case indisponible.');
 });
 
-test('un glisser tactile au bord change de page après avoir atteint la fin du défilement interne', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+function domGlissement(t) {
   const document = documentFactice(t);
   const cadre = { left: 0, right: 390, top: 0, bottom: 500, width: 390, height: 500 };
   const source = new Noeud('a');
@@ -336,6 +358,8 @@ test('un glisser tactile au bord change de page après avoir atteint la fin du d
   ecran.classList.add('grille-compacte');
   dock.hidden = true;
   dock.querySelector = () => null;
+  dock.querySelectorAll = () => [];
+  dock.getBoundingClientRect = () => ({ left: 80, right: 310, top: 560, bottom: 610 });
   document.body = new Noeud('body');
   document.body.classList.add('edition');
   document.body.classList.add('reduire-animations');
@@ -366,6 +390,12 @@ test('un glisser tactile au bord change de page après avoir atteint la fin du d
     Object.defineProperty(globalThis, nom, { configurable: true, value: valeur });
     t.after(() => Reflect.deleteProperty(globalThis, nom));
   }
+  return { document, source, pages, dock };
+}
+
+test('un glisser tactile au bord change de page après avoir atteint la fin du défilement interne', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { document, source, pages } = domGlissement(t);
   const it = { type: 'app', id: 'atlas', col: 5, lig: 1, w: 1, h: 1 };
   const modele = { pages: [{ elements: [it] }, { elements: [] }] }, etat = {};
   const { commencerGlisser } = creerGlissement({
@@ -389,4 +419,130 @@ test('un glisser tactile au bord change de page après avoir atteint la fin du d
   } finally {
     etat.annulerGlisser?.();
   }
+});
+
+
+const manifestes = new Map(['modules', 'distribution'].flatMap((dossier) =>
+  [...lireManifestesModules(fileURLToPath(new URL(`../${dossier}/`, import.meta.url)))]));
+test('les apps intégrées de la Bibliothèque partagent le glisser vers le Dock et le retrait des apps ordinaires', async (t) => {
+  const document = documentFactice(t);
+  document.querySelectorAll = () => [];
+  definirModules([...manifestes.keys()]);
+  definirInterfacesModules(interfacesDesModules(manifestes, manifestes.keys()));
+  definirExtensionsModules(Object.fromEntries([...manifestes].filter(([, m]) => m.interfacePrivee)
+    .map(([id, m]) => [id, m.interfacePrivee])));
+  t.after(() => {
+    definirModules([]); definirInterfacesModules(null);
+    const avant = globalThis.document;
+    globalThis.document = document; definirExtensionsModules(null);
+    if (avant) globalThis.document = avant; else delete globalThis.document;
+  });
+  const catalogue = () => new Map(appsNativesVisibles({ session: true, privees: true }));
+  assert.ok(catalogue().has('systeme:musique') && catalogue().has('systeme:actualites'));
+  const editeur = readFileSync(new URL('../web/admin/editeur.js', import.meta.url), 'utf8');
+  const bouton = editeur.match(/^      if \(type !== 'dossier'.*Retirer de la page.*$/m)?.[0];
+  assert.ok(bouton);
+  for (const [cle] of catalogue()) {
+    const id = cle.slice(8);
+    if (['reglages', 'appstore'].includes(id)) continue;
+    await t.test(id, (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const { document, source, dock } = domGlissement(t);
+      dock.hidden = false;
+      const dossierDonnees = mkdtempSync(join(tmpdir(), 'iportail-dock-'));
+      t.after(() => rmSync(dossierDonnees, { recursive: true, force: true }));
+      const options = { dossierDonnees, manifestes, fichierDefaut: new URL('../data/disposition.defaut.json', import.meta.url), journal() {} };
+      const stockage = creerStockage(options);
+      const modele = structuredClone(stockage.lire());
+      const prive = manifestes.get(id).portee === 'privee';
+      const it = { type: 'systeme', id, col: 0, lig: 0, w: 1, h: 1 };
+      modele.pages = [{ id: 'accueil', elements: prive ? [] : [it] }, { id: 'privee', prive: true, elements: prive ? [it] : [] }];
+      modele.profils = [];
+      modele.dock = ['reglages'];
+      source.dataset = { type: it.type, id: it.id };
+      const p = Number(prive), msg = {}, annonce = {}, etat = {};
+      const optionsEditeur = { F: () => modele, cfg: () => ({ cols: 14, lignes: 7, dockMax: 5 }), msg, annonce, etat,
+        marquer() { msg.textContent = ''; annonce.textContent = ''; }, redessiner() {} };
+      const placement = creerPlacement(optionsEditeur);
+      const { activerGlisser, commencerGlisser, retirerPlacement } = creerGlissement({ ...optionsEditeur, ...placement });
+      source.closest = () => null;
+      activerGlisser(source, { kind: 'page', p, ...source.dataset });
+      const base = { pointerId: 1, pointerType: id === 'actualites' ? 'mouse' : 'touch', isPrimary: true, button: 0 };
+      const deposer = (y) => {
+        for (const type of ['pointermove', 'pointerup']) document.dispatchEvent(Object.assign(new Event(type), base, { clientX: 200, clientY: y }));
+        t.mock.timers.tick(0);
+      };
+      const glisserVersDock = () => {
+        source.dispatchEvent(Object.assign(new Event('pointerdown'), base, { clientX: 310, clientY: 100 }));
+        deposer(580);
+      };
+      if (id === 'musique') {
+        const plein = ['exemple-a', 'exemple-b', 'exemple-c', 'exemple-d', 'reglages'];
+        modele.dock = plein;
+        glisserVersDock();
+        assert.match(msg.textContent, /quatre apps/);
+        assert.equal(modele.dock, plein);
+        assert.equal(modele.pages[p].elements[0], it);
+        modele.dock = ['reglages'];
+      }
+      glisserVersDock();
+      if (prive) {
+        assert.match(msg.textContent, /apps publiques/);
+        assert.equal(modele.pages[p].elements[0], it);
+        const refus = stockage.ecrire({ ...modele, dock: [cle, 'reglages'] });
+        assert.equal(refus.ok, false);
+        assert.match(refus.erreurs.join(' '), /exige une page privée/);
+      } else {
+        assert.deepEqual(modele.dock, [cle, 'reglages']);
+        assert.equal(modele.pages[p].elements.length, 0);
+        const ecriture = stockage.ecrire(modele);
+        assert.equal(ecriture.ok, true, ecriture.erreurs?.join(' | '));
+        const relue = creerStockage(options).lire();
+        assert.ok(relue.dock.includes(cle));
+        assert.ok(projectionPublique(relue).dock.includes(cle));
+        modele.rev = relue.rev;
+        commencerGlisser(source, { kind: 'dock', ...source.dataset }, { ...base, clientX: 200, clientY: 580 });
+        deposer(100);
+        assert.ok(!modele.dock.includes(cle));
+        assert.deepEqual(modele.pages[p].elements.map(({ type, id }) => [type, id]), [['systeme', id]]);
+        assert.match(annonce.textContent, /Placé sur la page 1/);
+        assert.equal(msg.textContent, '');
+        const retour = stockage.ecrire(modele);
+        assert.equal(retour.ok, true, retour.erreurs?.join(' | '));
+        assert.ok(creerStockage(options).lire().pages[p].elements.some((e) => e.type === 'systeme' && e.id === id));
+        modele.rev = retour.disposition.rev;
+      }
+      runInNewContext(bouton, { n: source, p, type: it.type, id, retirerPlacement, el: (_tag, attrs) => {
+        const bouton = document.createElement('button');
+        bouton.setAttribute('aria-label', attrs['aria-label']);
+        bouton.addEventListener('click', attrs.onclick);
+        return bouton;
+      } });
+      assert.equal(source.children[0]?.getAttribute('aria-label'), 'Retirer de la page');
+      source.children[0].dispatchEvent(new Event('click'));
+      const retrait = stockage.ecrire(modele);
+      assert.equal(retrait.ok, true, retrait.erreurs?.join(' | '));
+      assert.ok(!creerStockage(options).lire().pages.some((page) => page.elements.some((e) => e.id === id)));
+      assert.ok(catalogue().has(cle));
+    });
+  }
+});
+
+test('#948 : la nouvelle taille repousse les voisins dans la page sans modifier la disposition', async () => {
+  const { planTailleWidget, taillesContextuelles } = await import('../web/admin/editeur-formats.js');
+  const horloge = { type: 'widget', id: 'meteo', col: 0, lig: 0, w: 2, h: 2 };
+  const voisin = { type: 'app', id: 'voisin', col: 2, lig: 0, w: 1, h: 1 };
+  const page = { elements: [horloge, voisin] };
+  const plan = planTailleWidget(page, horloge, 4, 2, { cols: 6, lignes: 2 });
+  assert.equal(plan[0].element, horloge);
+  assert.notEqual(plan.find(({ element }) => element === voisin).col, voisin.col);
+  assert.deepEqual(page.elements.map(({ col, w }) => [col, w]), [[0, 2], [2, 1]]);
+  assert.equal(planTailleWidget(page, horloge, 4, 2, { cols: 4, lignes: 2 }), null);
+  const elements = [horloge, ...Array.from({ length: 108 }, (_, i) => {
+    const n = [0, 1, 14, 15].reduce((x, reserve) => x >= reserve ? x + 1 : x, i);
+    return { type: 'app', id: 'app-' + i, col: n % 14, lig: Math.floor(n / 14), w: 1, h: 1 };
+  })];
+  const modele = { pages: [{ elements }], widgets: { meteo: { type: 'meteo', config: {} } } };
+  const tailles = taillesContextuelles(modele, { p: 0, type: 'widget', id: 'meteo' });
+  assert.deepEqual(tailles.map(({ coche, indisponible }) => [coche, indisponible]), [[true, false], [false, true], [false, true]]);
 });

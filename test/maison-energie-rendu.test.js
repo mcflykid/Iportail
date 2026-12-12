@@ -12,7 +12,7 @@ const chromium = await chromiumPourTests();
 
 test('Maison → Énergie garde la navigation fixe et des graphiques lisibles', { skip: !chromium }, async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'maison-energie-rendu-'));
-  const app = creerApplication({ modulesActifs: ['maison'], dossierDonnees: dossier, role: 'prive', env: { AUTH_DESACTIVEE: '1' }, journal() {} });
+  const app = creerApplication({ modulesActifs: ['maison'], dossierDonnees: dossier, role: 'prive', env: {}, journal() {} });
   const gerer = app.admin.listeners('request')[0];
   app.admin.removeListener('request', gerer);
   app.admin.on('request', (req, res) => {
@@ -31,6 +31,8 @@ test('Maison → Énergie garde la navigation fixe et des graphiques lisibles', 
     await mkdir(profil);
     navigateur = await ouvrirChromium(chromium, profil, origine);
     const { appeler, evaluer, erreurs, echecs } = navigateur;
+    const session = app.auth.creerSession();
+    await appeler('Network.setCookie', { name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true });
     await appeler('Page.navigate', { url: origine + '/temoin-maison-energie' });
     for (let i = 0; i < 100 && !(await evaluer('document.readyState === "complete"')); i++) await pause(30);
     await evaluer(`(async () => {
@@ -323,8 +325,10 @@ test('Maison → Énergie garde la navigation fixe et des graphiques lisibles', 
     assert.equal(await evaluer('Boolean(document.querySelector(".energie-courbe"))'), true,
       'une panne des relevés de lampes ne masque pas les données Linky');
     await evaluer(`navigationEnergie.vue = 'appareils'; dessinerEnergie({alerte: 'indisponible'});`);
-    assert.equal(await evaluer('document.querySelector(".maison-energie").textContent.includes("Estimation incluse")'), true,
-      'une panne Linky ne masque pas les mesures de lampes étiquetées estimées');
+    const appareilsSansLinky = await evaluer('document.querySelector(".maison-energie").textContent');
+    assert.match(appareilsSansLinky, /Prise du bureau0,036 kWhMesurée/, 'une panne Linky laisse visible la consommation mesurée');
+    assert.match(appareilsSansLinky, /Lampe de la chambre—Aucun relevé/);
+    assert.doesNotMatch(appareilsSansLinky, /Estimation incluse|Coût estimé/);
     await evaluer(`navigationEnergie.vue = 'puissance'; dessinerEnergie({...energieDonneesLinky, courbe: null});`);
     assert.equal(await evaluer('document.querySelector(".maison-energie").textContent.includes("La courbe de charge n’est pas disponible.")'), true,
       'une courbe absente est signalée comme indisponible');

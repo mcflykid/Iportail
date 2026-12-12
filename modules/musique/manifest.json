@@ -6,7 +6,7 @@
   "categorie": "Jeux et médias",
   "sousTitre": "La bibliothèque musicale Plex dans le navigateur",
   "description": "Parcourir artistes, albums et titres de la bibliothèque musicale Plex et les écouter dans le navigateur, avec ou sans connexion.",
-  "widgets": [{ "id": "musique", "nom": "Musique" }],
+  "widgets": [{ "id": "musique", "nom": "Ajouts récents Musique" }],
   "prerequis": ["Adresse et jeton Plex enregistrés dans Réglages"],
   "donnees": ["Artistes, albums, titres et jaquettes de la bibliothèque musicale", "Flux audio relayé à la demande, sans copie"],
   "emplacementDonnees": "Serveur Plex ; Iportail ne conserve aucune donnée musicale",

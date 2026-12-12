@@ -51,24 +51,37 @@ export function categoriser(liste) {   // liste : [[id, app]] → [{ nom, apps }
   return [...groupes].filter(([, apps]) => apps.length).map(([nom, apps]) => ({ nom, apps }));
 }
 
-// « Suggestions » : les apps ouvertes le plus souvent sur cet appareil (compteur local, rien n'est envoyé au serveur).
-const CLE_USAGE = 'nexus-usage-apps';
-function lireUsage() { try { return JSON.parse(localStorage.getItem(CLE_USAGE) || '{}') || {}; } catch { return {}; } }
+// Seule l’activité du visiteur persiste. Les anciennes clés mélangeaient tous les comptes.
+const CLE_USAGE = 'nexus-usage-apps-visiteur', CLE_RECENTES = 'nexus-apps-recentes-visiteur';
+let prive = null;
+export function reinitialiserHistoriqueApps(session) {
+  prive = session ? { usage: {}, recentes: [] } : null;
+  try {
+    localStorage.removeItem('nexus-usage-apps');
+    localStorage.removeItem('nexus-apps-recentes');
+  } catch { /* Stockage facultatif. */ }
+}
+
+function lireUsage() {
+  if (prive) return prive.usage;
+  try { return JSON.parse(localStorage.getItem(CLE_USAGE) || '{}') || {}; } catch { return {}; }
+}
 export function compterOuverture(href) {
   if (typeof href !== 'string' || !href) return;
   const usage = lireUsage();
   usage[href] = (Number(usage[href]) || 0) + 1;
   const gardes = Object.entries(usage).sort(([, a], [, b]) => b - a).slice(0, 40);   // borne : 40 apps suivies
-  try { localStorage.setItem(CLE_USAGE, JSON.stringify(Object.fromEntries(gardes))); } catch { /* stockage indisponible : pas de suggestions */ }
+  const compteurs = Object.fromEntries(gardes);
+  if (prive) { prive.usage = compteurs; return; }
+  try { localStorage.setItem(CLE_USAGE, JSON.stringify(compteurs)); } catch { /* stockage indisponible : pas de suggestions */ }
 }
 export function suggestions(toutes, usage = lireUsage(), nombre = 4) {
   return toutes.filter(([, app]) => usage[app.href] > 0)
     .sort(([, a], [, b]) => usage[b.href] - usage[a.href]).slice(0, nombre);
 }
 
-// Seuls des identifiants de la disposition sont conservés, sur cet appareil.
-const CLE_RECENTES = 'nexus-apps-recentes';
 function lireRecentes() {
+  if (prive) return prive.recentes;
   try {
     const ids = JSON.parse(localStorage.getItem(CLE_RECENTES) || '[]');
     return Array.isArray(ids) ? ids.slice(0, 12).filter((id) => typeof id === 'string') : [];
@@ -76,6 +89,7 @@ function lireRecentes() {
 }
 export function noterAppRecente(id) {
   const ids = [id, ...lireRecentes().filter((autre) => autre !== id)].slice(0, 12);
+  if (prive) { prive.recentes = ids; return; }
   try { localStorage.setItem(CLE_RECENTES, JSON.stringify(ids)); } catch { /* stockage indisponible */ }
 }
 export function appsRecentes(autorisees, epinglees, ids = lireRecentes()) {

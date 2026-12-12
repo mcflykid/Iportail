@@ -336,7 +336,7 @@ try {
       'la lecture partagée des quatre formats santé ne démarre qu’une fois');
 
     const choisirTaille = async (taille, attente, texte = false) => {
-      await panneau.getByRole('button', { name: taille, exact: true }).click();
+      await panneau.getByRole('button', { name: 'Taille ' + taille, exact: true }).click();
       // Le défilement du carrousel est animé : on attend la carte du format demandé, pas celle qui s’efface.
       await panneau.locator(`.galerie-slide[aria-hidden="false"][aria-label*="· ${taille} ·"]`).waitFor();
       const slide = panneau.locator('.galerie-slide[aria-hidden="false"] .galerie-widget-apercu');
@@ -353,7 +353,7 @@ try {
     const balayer = async (pause = 0) => {
       const avant = datesSante.length;
       for (const taille of ['Petit', 'Moyen', 'Grand', 'Énorme', 'Grand', 'Moyen', 'Petit']) {
-        await panneau.getByRole('button', { name: taille, exact: true }).click();
+        await panneau.getByRole('button', { name: 'Taille ' + taille, exact: true }).click();
         if (pause) await page.waitForTimeout(pause);
       }
       await panneau.locator('.galerie-slide[aria-hidden="false"][aria-label*="· Petit ·"] .galerie-widget-apercu')
@@ -408,7 +408,7 @@ try {
 
     // Depuis #712, la variante « Disques Synology » n’est plus proposée ici : le groupe Synology a son propre widget Disques.
     // Depuis #753, le groupe propose les disques du serveur puis la santé SMART, et rien d’autre.
-    assert.deepEqual([...new Set(await panneau.locator('.galerie-slide .galerie-nom').allTextContents())], ['Disques du serveur', 'Santé des disques'],
+    assert.deepEqual([...new Set(await panneau.locator('.galerie-slide .galerie-nom').allTextContents())], ['Serveur - État des disques', 'Santé des disques'],
       'le groupe Disques ne propose que les disques du serveur et leur santé SMART');
     assert.equal(await panneau.locator('.galerie-slide').filter({ hasText: 'Disques Synology' }).count(), 0);
 
@@ -540,7 +540,7 @@ try {
     const releverSante = async carte => {
       await carte.waitFor({ state: 'attached' });
       await carte.evaluate(n => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      await carte.getByText('Docker · Hôte de santé fictif', { exact: true }).waitFor();
+      await carte.getByText('Hôte de santé fictif - Conteneurs', { exact: true }).waitFor();
       const lignes = carte.locator('.sante-liste li');
       await lignes.first().getByText('fixture-conteneur-1 · Sain', { exact: true }).waitFor();
       await lignes.first().getByText('Âge : 1 h', { exact: true }).waitFor();
@@ -577,7 +577,7 @@ try {
 
     const sauvegarde = page.waitForResponse(r =>
       r.url() === origine + '/admin/api/disposition' && r.request().method() === 'PUT');
-    await page.locator('#barre').getByRole('button', { name: 'Terminer', exact: true }).click();
+    await page.locator('#barre').getByRole('button', { name: 'Terminé', exact: true }).click();
     const reponse = await sauvegarde;
     assert.equal(reponse.status(), 200, 'la disposition est enregistrée par le parcours ordinaire');
     const enregistree = await reponse.json();

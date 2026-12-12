@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -13,6 +13,16 @@ const { chromium, webkit } = PLAYWRIGHT;
 const root = process.cwd();
 const travail = await mkdtemp(join(tmpdir(), 'iportail-recette-icones-'));
 const { creerApplication } = await import(pathToFileURL(join(root, 'test/serveur-fixture.mjs')));
+// Une installation neuve ne contient aucun lien vers un service externe.
+const disposition = JSON.parse(await readFile(join(root, 'data/disposition.defaut.json'), 'utf8'));
+const catalogue = JSON.parse(await readFile(join(root, 'test/exemples/catalogue.json'), 'utf8'));
+for (const id of ['plex', 'seerr', 'qbittorrent']) disposition.apps[id] = catalogue.apps[id];
+disposition.widgets['ctr-gluetun'] = catalogue.widgets['ctr-gluetun'];
+disposition.pages[1].elements.push({ type: 'widget', id: 'ctr-gluetun', col: 0, lig: 1, w: 2, h: 2 });
+disposition.dock.unshift('plex');
+disposition.pages[0].elements.push({ type: 'app', id: 'qbittorrent', col: 2, lig: 0, w: 1, h: 1 });
+disposition.pages[1].elements.push({ type: 'app', id: 'seerr', col: 3, lig: 0, w: 1, h: 1 });
+await writeFile(join(travail, 'disposition.json'), JSON.stringify(disposition));
 const journaux = [];
 const app = creerApplication({ dossierDonnees: travail, role: 'prive', env: { EXIGER_2FA: '0' }, journal: (msg) => journaux.push(msg) });
 await new Promise(ok => app.admin.listen(0, '127.0.0.1', ok));
@@ -87,8 +97,12 @@ try {
             await page.route('**/admin/api/prive/conteneurs', route => route.fulfill({
               json: { elements: ['filebrowser', 'cloudflared', 'gluetun'].map(nom => ({ nom, etat: 'running' })) }
             }));
+            await page.route('**/admin/api/prive/conteneurs-resume', route => route.fulfill({
+              json: { elements: [{ nom: 'gluetun', etat: 'running' }] }
+            }));
             await page.clock.setFixedTime(new Date('2026-12-01T04:30:00Z'));
             await page.goto(origine);
+            await page.locator('body.session-ouverte').waitFor();
             await page.locator('#pages [data-systeme="calendrier"]').first().waitFor({ state: 'attached' });
             await chargement(page, '#pages .tuile img[data-icone-app]', 'qbittorrent' + suffixe);
             await chargement(page, '#dock .tuile img[data-icone-app]', 'plex' + suffixe);
@@ -118,7 +132,7 @@ try {
               await chargement(page, `.galerie-ligne[aria-label^="${libelle} :"] img`, `/apps/${service}${suffixe}`);
             }
             await page.locator('#panneau').getByRole('button', { name: 'Fermer', exact: true }).click();
-            await page.locator('#barre').getByRole('button', { name: 'Terminer', exact: true }).click();
+            await page.locator('#barre').getByRole('button', { name: 'Terminé', exact: true }).click();
             await page.locator('#dock [data-systeme="reglages"]').click();
             await page.locator('#reglages [data-destination="apps"]').first().click();
             await page.locator('#reglages .cat-ligne').first().waitFor();

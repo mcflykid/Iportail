@@ -1,4 +1,4 @@
-import { el, formaterHeure, fuseauReglages, iconeMono, localeReglages, partiesHeure, planifier, svg, villeDuFuseau, VILLES_DEFAUT } from '/app/socle.js';
+import { el, formaterHeure, fuseauReglages, localeReglages, partiesHeure, planifier, svg, villeDuFuseau, VILLES_DEFAUT } from '/app/socle.js';
 
 import { cadran } from '../horloge-cadran.js';
 import { anglesAiguilles, estNuit } from '../horloge-modele.js';
@@ -22,7 +22,7 @@ function horlogeVilles(noeud, w, it) {
   const liste = el('ul', { classe: 'horloge-villes-liste' });
   const titre = mondiale ? 'Horloge mondiale' : villeDuFuseau(fuseaux[0]);
   noeud.classList.add('horloge-villes');
-  noeud.append(el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: titre }))), liste);
+  noeud.append(el('header', {}, el('h3', {}, el('span', { texte: titre }))), liste);
   noeud.dataset.variante = w.config.variante;
   const grand = mondiale && it.h >= 4;
   noeud.dataset.format = grand ? 'grand' : 'compact';

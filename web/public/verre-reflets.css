@@ -29,7 +29,6 @@
   opacity: 0; transform: translateX(-100%);
 }
 .reflet-fort { --reflet-force: 1; }
-.reflet-discret { --reflet-force: .5; }
 @media (prefers-reduced-motion: no-preference) {
   @media (hover: hover) and (pointer: fine) {
     .verre-reflet:hover::after { animation: verre-eclat var(--reflet-duree) cubic-bezier(.3, .7, .2, 1) both; }

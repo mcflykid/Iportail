@@ -244,7 +244,8 @@ try {
       await attendreFinCommande();
       await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', windowsVirtualKeyCode: 27 });
       await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', windowsVirtualKeyCode: 27 });
-      await attendre('!' + feuille);
+      // La fermeture rend le focus à la lampe d’origine avant le prochain appui.
+      await attendre('!document.querySelector(".maison-detail-lampe")');
       const lampeSimple = bouton('.maison-tuile', 'Lampadaire');
       await evaluer(lampeSimple + '.focus()');
       await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', windowsVirtualKeyCode: 13 });

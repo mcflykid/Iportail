@@ -1,4 +1,4 @@
-import { el, equiperFenetre, restaurerFenetre, jsonGet, tenirSurUneLigne, iconeWidget, ageEvenement, surveillerSource } from '/app/socle.js';
+import { el, equiperFenetre, restaurerFenetre, jsonGet, tenirSurUneLigne, ageEvenement, surveillerSource } from '/app/socle.js';
 
 // ---------- Activité des appareils : état et dernier changement (comme la vue « Activité » de Home Assistant) ----------
 // Moyen 4×2 : les quatre changements les plus récents ; grand 4×4 : un tableau par groupe ; énorme 4×6 : tous les appareils + « Journal complet ».
@@ -6,7 +6,7 @@ export function monter(noeud, w, it) {
   const grand = it.h >= 4, enorme = it.h >= 6;
   const corps = el('div', { classe: 'act-corps' }), etat = el('p', { classe: 'act-etat', role: 'status', texte: 'Chargement…' });
   noeud.classList.add('act');
-  noeud.append( el('header', {}, el('h3', {}, iconeWidget(['M4 12h4l2-6 4 12 2-6h4']), tenirSurUneLigne(
+  noeud.append( el('header', {}, el('h3', {}, tenirSurUneLigne(
     el('button', { type: 'button', classe: 'raccourci-maison', texte: w.label || 'Activité', 'data-onglet-maison': 'Activité' }), 9))), corps, etat);
   if (!grand) noeud.classList.add('act-moyen');
   const quand = (iso) => (iso ? ageEvenement(iso) : 'inconnu');

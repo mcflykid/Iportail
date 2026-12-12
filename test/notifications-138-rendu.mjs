@@ -107,8 +107,20 @@ try {
       await contenu.getByRole('button', { name: 'Enregistrer', exact: true }).last().click();
       await contenu.getByText('Journal Serveur', { exact: true }).waitFor();
       await modifier.click();
-      page.once('dialog', (dialogue) => dialogue.accept());
-      await contenu.getByRole('button',{name:'Retirer le salon'}).click();
+      await contenu.getByRole('textbox', { name: 'Nom affiché' }).fill('Nom non enregistré');
+      const retirer = contenu.getByRole('button', { name: 'Retirer le salon' });
+      await retirer.click();
+      const confirmation = page.getByRole('dialog', { name: 'Retirer « Journal Serveur » ?', exact: true });
+      await confirmation.waitFor();
+      assert.match(await confirmation.innerText(), /Serveur.*#logs/);
+      assert.doesNotMatch(await confirmation.innerText(), /Nom non enregistré|https:|webhook/);
+      const annuler = confirmation.getByRole('button', { name: 'Annuler' });
+      assert.ok(await annuler.evaluate(b => b === document.activeElement));
+      await annuler.click();
+      await confirmation.waitFor({ state: 'detached' });
+      assert.ok(await retirer.evaluate(b => b === document.activeElement));
+      await retirer.click();
+      await confirmation.getByRole('button', { name: 'Retirer', exact: true }).click();
       await contenu.getByText('Salon retiré.',{exact:true}).waitFor();
       await ajouter.click();
     }

@@ -185,19 +185,15 @@ test('Musique : widgets publics et privés en session, trois tailles et ouvertur
   const privee = carte(4, 2, true);
   await setImmediate();
   assert.deepEqual(chemins, [...Array(3).fill('/api/musique/recents'), '/admin/api/prive/musique/recents']);
-  for (const [i, noeud] of publiques.entries()) {
-    assert.ok(noeud.querySelector('.mus-w-lecture').hidden);
-    assert.ok(!noeud.querySelector('.mus-w-titre').textContent);
-    assert.equal(noeud.querySelector('.piste').querySelectorAll('figure').length, [1, 3, 6][i]);
-    noeud.querySelector('.mus-w-principale').clic();
-    assert.equal(lecteur.audio.paused, false);
-    const hasard = i === 2 ? noeud.children.find(n => n.classList.contains('mus-w-action')) : noeud.querySelector('.mus-w-hasard');
-    assert.equal(hasard.disabled, true);
-    hasard.clic();
+  for (const [i, noeud] of [...publiques, privee].entries()) {
+    assert.equal(noeud.querySelector('h3').querySelector('span').textContent, 'Musique - Ajouts récents');
+    assert.equal(noeud.querySelector('[aria-label="Lecture aléatoire"]'), null);
+    assert.ok(noeud.querySelectorAll('button').every(bouton => !bouton.children.includes('Lecture aléatoire')));
+    assert.equal(noeud.querySelector('.mus-w-lecture'), null);
+    assert.equal(noeud.querySelector('.piste').querySelectorAll('figure').length, [1, 3, 6, 3][i]);
   }
-  await setImmediate();
   assert.equal(chemins.length, 4);
-  assert.equal(privee.querySelector('.mus-w-titre').textContent, 'Piste confidentielle');
+  assert.equal(lecteur.audio.paused, false);
   publiques[1].querySelector('[data-album="public-2"]').clic();
   const fenetre = ouvrirApp();
   await setImmediate();
@@ -205,8 +201,7 @@ test('Musique : widgets publics et privés en session, trois tailles et ouvertur
   assert.equal(fenetre.querySelector('.mus-lecteur-titre').textContent, 'Aucune lecture');
   dispatchEvent(new Event('fermer-editeur-verrou'));
   assert.equal(lecteur.lecture, null);
-  assert.ok(privee.querySelector('.mus-w-lecture').hidden);
-  assert.ok(!privee.querySelector('.mus-w-titre').textContent);
+  assert.equal(privee.querySelector('.piste').querySelectorAll('figure').length, 3);
 });
 
 test('Musique : le diagnostic de l’ancien flux laisse jouer la nouvelle file privée', async t => {
@@ -266,7 +261,7 @@ test('Musique : une nouvelle file reste intacte quand l’ancienne pagination se
   assert.equal(lecteur.file.suivant(), null);
 });
 
-test('Musique : les trois formats suivent une écoute publique et reviennent aux états de repos', async t => {
+test('Musique : les albums restent affichés pendant une écoute publique, avec leurs états de disponibilité', async t => {
   const { lecteur, monter } = await portail(t, 'essai');
   const albums = Array.from({ length: 6 }, (_, i) => ({ id: 'album-' + i, titre: 'Album fictif ' + i, image: false }));
   let disponibles = albums;
@@ -284,21 +279,13 @@ test('Musique : les trois formats suivent une écoute publique et reviennent aux
   const cartes = [[2, 2], [4, 2], [4, 4]].map(([w, h]) => monterCarte(w, h));
   await setImmediate();
   lecteur.jouer({ prive: false, titres: morceaux('premiere', 'seconde') });
-  for (const carte of cartes) {
-    assert.equal(carte.querySelector('.mus-w-lecture').hidden, false);
-    assert.equal(carte.querySelector('.mus-w-titre').textContent, 'Piste premiere');
-    if (carte.dataset.format === 'petit') {
-      assert.ok(!carte.querySelector('.mus-w-pochette'));
-      assert.ok(!carte.querySelector('.mus-w-artiste'));
-    } else assert.ok(carte.querySelector('.mus-w-pochette').querySelector('.mus-repli'));
+  for (const [i, carte] of cartes.entries()) {
+    assert.equal(carte.querySelector('.mus-w-lecture'), null);
+    assert.equal(carte.querySelector('.piste').hidden, false);
+    assert.equal(carte.querySelector('.piste').querySelectorAll('figure').length, [1, 3, 6][i]);
   }
-  assert.equal(cartes[2].querySelector('.mus-w-recents').querySelectorAll('figure').length, 4);
-  cartes[0].querySelector('.mus-w-principale').clic();
-  assert.equal(lecteur.audio.paused, true);
-  cartes[1].querySelector('[aria-label="Titre suivant"]').clic();
-  assert.equal(lecteur.lecture.id, 'seconde');
   dispatchEvent(new Event('fin-session-privee'));
-  assert.equal(lecteur.lecture.id, 'seconde');
+  assert.equal(lecteur.lecture.id, 'premiere');
   lecteur.arreter();
   disponibles = [];
   const vide = monterCarte(2, 2);

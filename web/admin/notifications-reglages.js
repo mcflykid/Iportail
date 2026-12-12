@@ -257,7 +257,7 @@ function ligneSalon(salon) {
   return ligne;
 }
 
-function carteSalon(salon, groupeNom, actualiser) {
+function carteSalon(salon, groupeNom, actualiser, confirmerAction) {
   const adresse = el('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', maxlength: 200,
     'aria-label': 'Coller l’adresse du webhook Discord' });
   const nom = el('input', { type: 'text', autocomplete: 'off', maxlength: 48, value: salon.nom });
@@ -299,10 +299,15 @@ function carteSalon(salon, groupeNom, actualiser) {
     el('label', {}, el('span', { texte: 'Nom affiché' }), nom),
     el('label', {}, el('span', { texte: 'Coller l’adresse du webhook Discord' }), adresse),
     el('button', { type: 'submit', classe: 'ios-notif-action', texte: 'Enregistrer' }),
-    manquant ? null : el('button', { type: 'button', classe: 'ios-notif-action ios-notif-supprimer', texte: 'Retirer le salon', onclick: () => {
-      if (window.confirm('Retirer ' + groupeNom + ' #' + salon.canal + ' du portail ?')) {
-        void action('', { supprimer: true }, 'Salon retiré.', true);
-      }
+    manquant ? null : el('button', { type: 'button', classe: 'ios-notif-action ios-notif-supprimer', texte: 'Retirer le salon', onclick: (e) => {
+      if (occupe) return;
+      const canal = '#' + salon.canal;
+      confirmerAction({
+        titre: `Retirer « ${salon.nom} » ?`,
+        description: `Le portail n’enverra plus les notifications du groupe ${groupeNom} dans ${canal}. Le salon restera sur Discord.`,
+        libelle: 'Retirer', rouge: true, source: e.currentTarget,
+        action() { if (carte.isConnected) void action('', { supprimer: true }, 'Salon retiré.', true); },
+      });
     } })));
   const carte = el('div', { classe: 'ios-notif-salon' },
     ligneSalon(salon),
@@ -314,7 +319,7 @@ function carteSalon(salon, groupeNom, actualiser) {
   return carte;
 }
 
-function pageDiscord(actualiserSalons) {
+function pageDiscord(actualiserSalons, confirmerAction) {
   const retour = statut('Vérification des salons…');
   const cartes = el('div', { classe: 'ios-notif-cartes' });
   const h = entete({ icone: pict('discord', 'indigo'), titre: 'Salons Discord', texte: 'Vérification des salons…' });
@@ -339,7 +344,7 @@ function pageDiscord(actualiserSalons) {
     h.maj(nature, phrase);
     cartes.replaceChildren(...rep.donnees.groupes.map(({ nom, detail, salons }) => {
       const [, couleur, trace] = GROUPES[groupeDeNom(nom)];
-      const section = bloc(nom, salons.map((salon) => carteSalon(salon, nom, charger)), detail);
+      const section = bloc(nom, salons.map((salon) => carteSalon(salon, nom, charger, confirmerAction)), detail);
       section.dataset.groupe = couleur;
       section.querySelector('.ios-titre-groupe').prepend(pict(trace, couleur));
       return section;
@@ -409,7 +414,7 @@ export function titreNotification(id, info) {
   return id === 'discord' ? 'Salons Discord' : id === 'aide' ? AIDE : info?.themes?.find((theme) => theme.id === id)?.nom;
 }
 
-export function reglagesNotifications({ ctx, info, page, ouvrir, ouvrirHistorique, rafraichir, ligne, actualiserSalons }) {
+export function reglagesNotifications({ ctx, info, page, ouvrir, ouvrirHistorique, rafraichir, ligne, actualiserSalons, confirmerAction }) {
   const modele = ctx.modele(), r = modele.reglages, pref = r.alertesPortail;
   const modifier = (objet, cle, valeur) => { objet[cle] = valeur; ctx.marquer(); };
   const bascule = (titre, valeur, changer, focus, sousTitre, icone) => {
@@ -442,7 +447,7 @@ export function reglagesNotifications({ ctx, info, page, ouvrir, ouvrirHistoriqu
     const [trace, couleur] = ICONES_THEMES[id] ?? ['liste', 'indigo'];
     return pict(trace, couleur);
   };
-  if (page === 'discord') return [pageDiscord(actualiserSalons)];
+  if (page === 'discord') return [pageDiscord(actualiserSalons, confirmerAction)];
   if (page === 'aide') return [pageAide()];
   if (application) {
     const { id, nom, source } = application;

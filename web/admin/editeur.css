@@ -58,7 +58,12 @@ body.edition #pages .element > .redim-widget {
   border-bottom-right-radius: 16px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .85));
 }
 
-/* Dock : on glisse les icônes vers une page et inversement ; « Réglages » reste fixe */
+/* Pendant le tirage, le vrai rendu cible remplace visuellement la carte d’origine. */
+body.edition .redim-source > :not(.redim-widget) { visibility: hidden; }
+body.edition .cible.redim-apercu { z-index: 8; display: grid; pointer-events: none; }
+body.edition .cible.redim-apercu > * { min-width: 0; min-height: 0; height: 100%; }
+
+ /* Dock : on glisse les icônes vers une page et inversement ; « Réglages » reste fixe */
 body.edition #dock [data-dock]:not([data-dock-fixe]) { cursor: grab; touch-action: none; }
 .repere-dock { position: absolute; top: 10px; bottom: 10px; width: 4px; margin-left: -2px; border-radius: 2px; background: #30d158; box-shadow: 0 0 8px rgba(48, 209, 88, .8); pointer-events: none; z-index: 6; }
 .repere-dock.non { background: #ff453a; box-shadow: 0 0 8px rgba(255, 69, 58, .8); }
@@ -265,21 +270,23 @@ body.edition .page.privee::before { content: none; display: none; }
 .galerie-fleche { font-size: 22px; color: var(--feuille-muet, #8e8e93); }
 #panneau .galerie-titre { text-align: center; margin: 4px 0; }
 .galerie-carrousel { position: relative; }
-.galerie-piste { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: 18px; background: rgb(120 120 128 / .14); }
+.galerie-piste { position: relative; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: 18px; background: rgb(120 120 128 / .14); }
 .galerie-piste::-webkit-scrollbar { display: none; }
 .galerie-slide { flex: 0 0 100%; scroll-snap-align: center; display: grid; justify-items: center; gap: 4px; padding: 16px 8px 12px; box-sizing: border-box; }
 .galerie-scene { display: grid; place-items: center; min-height: 140px; width: 100%; }
-.galerie-nom { font-size: 14px; font-weight: 600; text-align: center; }
+.galerie-nom { margin: 0; font-size: 23px; font-weight: 650; text-align: center; }
 /* Mention des widgets réservés à une session ouverte, sous la description. */
 .galerie-prive { margin: 0; font-size: 12px; font-weight: 600; text-align: center; color: var(--feuille-muet, #515159); }
-/* « Variante 1, 2, 3… » au-dessus de l'aperçu (25 novembre 2026) : petit libellé discret, comme une légende. */
-.galerie-variante { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--feuille-muet); text-transform: none; }
 #panneau .galerie-fleche-g, #panneau .galerie-fleche-d { position: absolute; top: 50%; translate: 0 -50%; width: 30px; height: 30px; margin: 0; padding: 0; border-radius: 50%; border: 0; font-size: 20px; line-height: 1; background: rgb(60 60 67 / .55); color: #fff; }
 #panneau .galerie-fleche-g { left: 6px; } #panneau .galerie-fleche-d { right: 6px; }
 .galerie-points { display: flex; justify-content: center; gap: 6px; margin: 8px 0 2px; font-size: 12px; color: var(--feuille-muet, #8e8e93); }
-.galerie-points i { width: 7px; height: 7px; border-radius: 50%; background: rgb(128 128 128 / .45); } .galerie-points i.actif { background: currentColor; }
-.galerie-tailles { margin: 6px 0; }
-/* La légende de taille se centre sous le sélecteur (#876). */
+.galerie-points button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: inherit; }
+.galerie-points button::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .44; }
+.galerie-points button[aria-current="true"]::before { width: 11px; opacity: 1; }
+#panneau :is(.galerie-fleche-g, .galerie-fleche-d) { display: grid; place-items: center; }
+#panneau :is(.galerie-fleche-g, .galerie-fleche-d):disabled { opacity: .45; }
+#panneau :is(.galerie-fleche-g, .galerie-fleche-d) svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* La légende de taille reste centrée sous les points (#876). */
 .galerie-legende { margin: 4px 0; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .galerie-piste { scroll-behavior: auto; } }
 
@@ -292,8 +299,7 @@ body.edition .page.privee::before { content: none; display: none; }
   zoom: var(--zoom-apercu, .66); pointer-events: none;
 }
 /* La carte garde sa surface pour recevoir la prochaine lecture quand la source revient. */
-.galerie-widget-apercu, .galerie-etat-source { grid-area: 1 / 1; }
-.galerie-widget-apercu.galerie-source-absente { visibility: hidden; }
+.galerie-widget-apercu { grid-area: 1 / 1; }
 .galerie-etat-source { color: var(--feuille-muet); }
 .galerie-widget-apercu > .carte { width: 100%; height: 100%; box-sizing: border-box; overflow: hidden; }
 @media (max-width: 399px) {

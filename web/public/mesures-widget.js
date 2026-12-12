@@ -1,3 +1,6 @@
+export const mesurePresente = (valeur) => typeof valeur === 'number' ? Number.isFinite(valeur)
+  : typeof valeur === 'string' && !/^(?:[-–—])?$/.test(valeur.trim());
+
 export const nombreMetrique = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1, useGrouping: 'always' });
 const unitesOctets = ['o', 'Ko', 'Mo', 'Go', 'To', 'Po'];
 function formatOctets(o, suffixe = '') {

@@ -3,7 +3,8 @@ import { formatsAppareil, adresseLocale } from '/app/services-modele.js';
 import { calculerPoussee } from './poussee.js';
 import { identifiantUnique as idUnique } from './apps-modele.js';
 import { el } from '/app/dom.js';
-import { pageReelle } from '/app/affichage.js';
+import { cleAppDock } from '/app/modules-apps.js';
+import { appSystemePublique, pageReelle } from '/app/affichage.js';
 import { dockFixe, nouvelIdentifiant } from '/app/accueil-modele.js';
 import { imageIconeApp } from '/app/icones-apps.js';
 import { ouvrirDialogueDossier, renommerDossier } from '/app/dossiers.js';
@@ -11,7 +12,7 @@ import { horsRectangle } from './composants-ios.js';
 import { clone, slug, taillesConteneur, taillePourConteneur, APPAREILS_RICHES, taillesPourElement,
     trouverPlaceDeSortie, sortirAppDepuisDossier } from './editeur-formats.js';
 
-export function creerPlacement({ F, cfg, panneau, msg, marquer, redessiner, sauver, etat }) {
+export function creerPlacement({ F, cfg, panneau, msg, annonce, marquer, redessiner, sauver, etat }) {
   // Le dock est commun aux deux formats : on écrit toujours les deux.
   const dockOrdinaire = () => F().dock.filter((id) => !dockFixe(id));
   const dockPlein = () => dockOrdinaire().length >= cfg().dockMax - 1;
@@ -20,7 +21,7 @@ export function creerPlacement({ F, cfg, panneau, msg, marquer, redessiner, sauv
   const pageEstPrivee = (p) => F().pages[p]?.prive === true;
   const widgetExigePrive = (widget) => widgetReservePrive(widget);
   const appPrivee = (id) => adresseLocale(F().apps[id]?.href);
-  const estElementPrive = (type, id) => (type === 'systeme' && ['maison', 'fichiers'].includes(id))
+  const estElementPrive = (type, id) => (type === 'systeme' && !appSystemePublique(id))
     || (type === 'app' && appPrivee(id))
     || (type === 'dossier' && F().dossiers[id]?.enfants.some(appPrivee))
     || (type === 'widget' && widgetExigePrive(F().widgets[id]))
@@ -72,7 +73,7 @@ export function creerPlacement({ F, cfg, panneau, msg, marquer, redessiner, sauv
     const caseFinale = `colonne ${position.col + 1}, ligne ${position.lig + 1}.`;
     const autres = nombrePousses > 1 ? ` ${nombrePousses} autres éléments déplacés.`
       : nombrePousses === 1 ? ' Un autre élément déplacé.' : '';
-    msg.textContent = (q === p ? 'Déplacé en ' : `Placé sur la page ${q + 1}, `) + caseFinale + autres;
+    annonce.textContent = (q === p ? 'Déplacé en ' : `Placé sur la page ${q + 1}, `) + caseFinale + autres;
     return true;
   }
 
@@ -92,7 +93,7 @@ export function creerPlacement({ F, cfg, panneau, msg, marquer, redessiner, sauv
   }
 
   function placer(type, id, w = 1, h = 1, p = Math.min(pageReelle(), F().pages.length - 1), pos) {
-    if (type === 'app' ? appPlacee(id) : dejaPlace(type, id) || type === 'systeme' && F().dock.includes(id)) return false;
+    if (type === 'app' ? appPlacee(id) : dejaPlace(type, id) || type === 'systeme' && F().dock.includes(cleAppDock(type, id))) return false;
     if (estElementPrive(type, id) && !pageEstPrivee(p)) { msg.textContent = 'Cet élément exige une page privée.'; return false; }
     const it = { type, id, w, h };
     const plan = pos ? planifier(it, null, p, pos.col, pos.lig) : placementAutomatique(it, null, p);
@@ -213,7 +214,7 @@ export function creerPlacement({ F, cfg, panneau, msg, marquer, redessiner, sauv
         message.textContent = 'Aucune place disponible sur cette page.'; return;
       }
       dialog.close(); marquer(); redessiner();
-      msg.textContent = 'App sortie sur cette page.';
+      annonce.textContent = 'App sortie sur cette page.';
     };
     const grille = el('div', { classe: 'dossier-grille' }, dossier.enfants.map((idApp) => {
       const app = F().apps[idApp];

@@ -118,15 +118,17 @@ function injoignable(dernier) {
 
 function mesuresIPP({ donnees, statut }, secours, hp, noir, couleur) {
   const { brutes, raisons, incidents } = statut;
+  // Un repos générique ne doit pas masquer une indication plus précise de la même imprimante.
+  const etat = !statut.etat || statut.etat === 'Au repos' ? hp?.etat ?? statut.etat : statut.etat;
   const traduit = incidents.find(r => Object.hasOwn(MOTIFS, r));
   const motif = traduit ? MOTIFS[traduit]
-    : incidents.find(r => !Object.hasOwn(AVERTISSEMENTS_PAPIER, r)) ?? (!statut.etat ? hp?.motif : undefined);
+    : incidents.find(r => !Object.hasOwn(AVERTISSEMENTS_PAPIER, r)) ?? (etat === hp?.etat ? hp?.motif : undefined);
   const annoncesPapier = Object.entries(AVERTISSEMENTS_PAPIER)
     .filter(([raison]) => (brutes.includes(raison + '-warning') || brutes.includes(raison)) && !incidents.includes(raison))
     .map(([, message]) => message).join(' ');
   const pages = hp?.pages ?? donnees['printer-impressions-completed']?.[0] ?? secours['printer-impressions-completed']?.[0];
   const modele = texteAppareil(donnees['printer-make-and-model']?.[0] ?? secours['printer-make-and-model']?.[0]);
-  return [['État', statut.etat ?? hp?.etat ?? NON_COMMUNIQUE],
+  return [['État', etat ?? NON_COMMUNIQUE],
     niveauPourcent('Encre N.', noir), niveauPourcent('Encre coul', couleur),
     ['Connexion', 'En ligne'],
     ...(modele ? [['Modèle', modele]] : []),
@@ -235,12 +237,14 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
       return enregistrer ? memoriserEncre(noir, couleur).then(() => valeurs) : valeurs;
     }
     const essais = new Set([candidatEtat, candidatNoir, candidatCouleur, ...candidats].filter(Boolean));
+    const cheminsInterrompus = new Set();
     for (const candidat of essais) {
       signal.throwIfAborted();
       // Une fois l’état connu, seuls les chemins qui complétaient l’encre peuvent encore servir.
       if (releve && !(candidat === candidatNoir && hp?.noir == null && !encreNoire)
         && !(candidat === candidatCouleur && hp?.couleur == null && !encreCouleur)) continue;
       const [chemin, cheminUri] = candidat;
+      if (cheminsInterrompus.has(chemin)) continue;
       const url = new URL(base.href); url.pathname = chemin;
       try {
         const essai = await lireOctetsNatifs(url, {
@@ -258,7 +262,11 @@ export function creerImprimanteIPP(env, appelerBrut, horloge = Date.now, { fichi
         if (lecture.couleur !== null) encreCouleur ??= lecture;
       } catch (e) {
         derniere = e;
-        if (e.reseau && !premiereLecture) break;
+        if (e.reseau) {
+          if (!premiereLecture && !hp) break;
+          // Si l’imprimante a déjà répondu, essayer l’autre chemin sans répéter la même URL.
+          cheminsInterrompus.add(chemin);
+        }
         continue;
       }
       publierPartiel?.(mesures(releve ?? premiereLecture));

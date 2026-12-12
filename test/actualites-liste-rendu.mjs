@@ -66,6 +66,23 @@ try {
 
         let app = await ouvrir();
         // Sélection : clavier sur tous les formats, appui long tactile sur téléphone et tablette.
+        const plus = app.locator('.actualites-plus');
+        const groupes = app.locator('summary');
+        const ouvrirNav = app.locator('.actualites-navigation');
+        if (await ouvrirNav.isVisible()) await ouvrirNav.click();
+        const groupe = groupes.first();
+        await groupe.click();
+        await expect(groupe.locator('..')).not.toHaveAttribute('open', '');
+        await groupe.press('Enter');
+        await expect(groupe.locator('..')).toHaveAttribute('open', '');
+        if (format !== 'bureau') {
+          await groupe.tap();
+          await expect(groupe.locator('..')).not.toHaveAttribute('open', '');
+          await groupe.tap();
+          await expect(groupe.locator('..')).toHaveAttribute('open', '');
+        }
+        if (await ouvrirNav.isVisible()) await ouvrirNav.click();
+        await plus.click();
         const selectionner = app.getByRole('button', { name: 'Sélectionner' });
         await selectionner.focus();
         await page.keyboard.press('Enter');
@@ -80,6 +97,7 @@ try {
         await expect(selectionner).toBeFocused();
         await expect(cases).toHaveCount(0);
         if (format !== 'bureau') {
+          await plus.click();
           const article = app.locator('[data-article="article-0"]');
           const position = await article.boundingBox();
           const point = { pointerId: 7, pointerType: 'touch', isPrimary: true,
@@ -109,6 +127,7 @@ try {
         // Liste : plus d’image ni de requête vers les images après rechargement.
         images.length = 0;
         app = await ouvrir();
+        await plus.click();
         await expect(app.getByRole('radio', { name: 'Liste' })).toBeChecked();
         await page.waitForTimeout(300);
         assert.equal(await app.locator('.actualites-liste img').count(), 0, `${format} : aucune <img> dans la liste`);
@@ -126,6 +145,7 @@ try {
         await expect(app.locator('[data-article="article-2"] .actualites-point')).toHaveCount(0);
         await expect(app.locator('[data-article="article-2"] .sr-only')).toHaveText('Déjà lu');
 
+        await plus.click();
         // L’article ouvert garde sa photo.
         await app.locator('[data-article="article-0"]').click();
         await expect(app.locator('.actualites-lecteur h2')).toHaveText(titres[0]);
@@ -135,11 +155,13 @@ try {
         await expect(app.locator('[data-article="article-0"]')).toBeFocused();
         assert.equal(await app.locator('.actualites-liste img').count(), 0, `${format} : toujours aucune <img> au retour`);
 
+        await plus.click();
         // Retour aux cartes puis rechargement : le choix est conservé.
         await app.getByRole('radio', { name: 'Cartes' }).click();
         await expect(app.getByRole('radio', { name: 'Cartes' })).toBeFocused();
         await expect(app.locator('.actualites-grille-liste')).toHaveCount(0);
         app = await ouvrir();
+        await plus.click();
         await expect(app.getByRole('radio', { name: 'Cartes' })).toBeChecked();
         assert.deepEqual(erreurs, []);
         if (theme === 'light' || format === 'tablette') {

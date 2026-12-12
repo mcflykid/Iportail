@@ -1,9 +1,10 @@
+import { calculerPoussee } from './poussee.js';
 import { variantesDeclarees } from '/app/modules-apps.js';
 import { FORMATS_WIDGETS, iconeTaille, libelleTaille, trierTailles } from '/app/formats-widgets.js';
 import { varianteWidget } from '/app/widgets-variantes.js';
 import { widgetReservePrive } from '/app/widgets-visibilite.js';
 import { variantesDuWidget } from '/app/variantes-widgets.js';
-import { serviceSansDocker, FORMATS_MACHINES, FORMATS_SERVICES, SERVICES_PETIT_ET_MOYEN, conteneurPetitUniquement,
+import { serviceSansDocker, FORMATS_MACHINES, FORMATS_SERVICES, SERVICES_PETIT_ET_MOYEN, conteneurPetitUniquement, conteneurSansApi,
     formatsAppareil, SERVICES_RETIRES_DU_PORTAIL } from '/app/services-modele.js';
 import { placeDansCategorie as placePartagee } from './apps-modele.js';
 import { COLONNES_ACCUEIL, LIGNES_ACCUEIL } from '/app/accueil-modele.js';
@@ -17,14 +18,14 @@ const GRILLE = { cols: COLONNES_ACCUEIL, lignes: LIGNES_ACCUEIL, dockMax: 5 };
 export const TAILLES_AUTORISEES = {
   ...FORMATS_WIDGETS,
   horloge: [[2, 2]], meteo: [[2, 2], [4, 2], [4, 4]], lecture: [[2, 2], [4, 2], [4, 4], [4, 6]],
-  'prive-appareil': [[2, 2], [4, 2]], 'prive-consommation': [[2, 2], [4, 2]], 'prive-lumieres': [[4, 2], [4, 4]], 'prive-conteneurs': [[4, 4]], 'prive-conteneur': [[2, 2], [4, 2], [4, 4]],   // affichage Moyen de base (CPU, RAM, RX, TX sur une ligne)
+  'prive-appareil': [[2, 2], [4, 2]], 'prive-lumieres': [[4, 2], [4, 4]], 'prive-conteneurs': [[4, 4]], 'prive-conteneur': [[2, 2]],
   'prive-conteneurs-sante': [[2, 2], [4, 2], [4, 4], [4, 6]],
   'prive-machines': FORMATS_MACHINES,
   'prive-stats-cpu': [[2, 2], [4, 2], [4, 4]], 'prive-stats-memoire': [[2, 2], [4, 2], [4, 4]],
   'prive-stats-reseau': [[2, 2], [4, 2], [4, 4]], 'prive-stats-disques': [[4, 4], [4, 6]],
   'prive-catalogue': [[2, 2], [4, 2], [4, 4], [4, 6]],
   'prive-stats-temperatures': [[4, 4], [4, 6]], 'prive-stats-temperature-cpu': [[2, 2], [4, 2]],
-  actualites: [[2, 2], [4, 2], [4, 4], [4, 6]], 'prive-activite': [[4, 2], [4, 4], [4, 6]],
+  'prive-activite': [[4, 2], [4, 4], [4, 6]],
   'prive-stats-freebox': [[4, 2], [4, 4]],
 };
 // Noms affichés des types de widget (liste « Nouveau widget »).
@@ -36,7 +37,7 @@ export const NOMS_TYPES = { horloge: 'Horloge', meteo: 'Météo', lecture: 'En c
   'prive-stats-reseau': 'LAN', 'prive-stats-disques': 'Disque E/S',
   'prive-stats-temperatures': 'Disque température', 'prive-stats-temperature-cpu': 'Température CPU',
   actualites: 'Actualités', 'prive-activite': 'Activité des appareils',
-  'prive-stats-freebox': 'Débits Freebox', musique: 'Musique',
+  'prive-stats-freebox': 'Débits Freebox', musique: 'Ajouts récents Musique',
 };
 // Taille par défaut d'un nouveau widget : la première taille autorisée de son type.
 const TAILLES = Object.fromEntries(Object.entries(TAILLES_AUTORISEES).map(([type, liste]) => [type, liste[0]]));
@@ -72,11 +73,10 @@ const taillesPour = (type, courante, formats = TAILLES_AUTORISEES[type] || [[2, 
 // Choix d'un contrôle de taille : [clé, nom, pictogramme], du plus petit au plus grand.
 const optionsTailles = (formats) => trierTailles(formats).map(([w, h]) => [`${w}×${h}`, libelleTaille(w, h), iconeTaille(w, h)]);
 // Les services enrichis ont leurs propres formats. Les autres servent de synthèse Docker ou API.
-const SANS_API = new Set(['beszel', 'crossseed', 'filebrowser', 'homeassistant']);
 const serviceDuConteneur = (nom) => nom === 'cloudflare' ? 'cloudflared' : SERVICES.includes(nom) ? nom : '';
-const taillesConteneur = (service, conteneur) => conteneurPetitUniquement({ service, conteneur }) ? [[2, 2]]
+const taillesConteneur = (service, conteneur) => conteneurSansApi({ service, conteneur }) ? [[2, 2]]
   : Object.hasOwn(FORMATS_SERVICES, service) ? FORMATS_SERVICES[service]
-  : !service || SANS_API.has(service) || serviceSansDocker(service) || SERVICES_PETIT_ET_MOYEN.includes(service) ? [[2, 2], [4, 2]] : [[4, 2]];
+  : !service || serviceSansDocker(service) || SERVICES_PETIT_ET_MOYEN.includes(service) ? [[2, 2], [4, 2]] : [[4, 2]];
 const taillePourConteneur = (service, courante, conteneur) => taillesConteneur(service, conteneur).find(([w, h]) => courante && w === courante.w && h === courante.h) || taillesConteneur(service, conteneur)[0];
 const taillesDeclarees = w => variantesDeclarees(w.type)?.find(v => v.id === (w.config?.variante ?? ''))?.tailles;
 const taillesWidget = (w, courante) => {
@@ -87,7 +87,8 @@ const taillesWidget = (w, courante) => {
   if (w.type === 'prive-appareil') return taillesPour(w.type, courante, formatsAppareil(w.config.appareil));
   if (w.type === 'prive-conteneur' || w.type === 'prive-catalogue'
     && (Object.hasOwn(FORMATS_SERVICES, w.config.service) || conteneurPetitUniquement(w.config))) {
-    const liste = taillesConteneur(w.config.service, w.config.conteneur);
+    const liste = w.type === 'prive-catalogue' && conteneurPetitUniquement(w.config) ? [[2, 2]]
+      : taillesConteneur(w.config.service, w.config.conteneur);
     // Un ancien widget qui n'a pas une taille permise garde sa taille actuelle en plus, pour pouvoir le ramener à une taille permise.
     return courante && !liste.some(([a, b]) => a === courante.w && b === courante.h) ? [...liste, [courante.w, courante.h]] : liste;
   }
@@ -105,13 +106,24 @@ const taillesPourElement = (modele, type, id, courante) => {
   return l;
 };
 
+export function planTailleWidget(page, courant, w, h, grille = GRILLE) {
+  const cible = { ...courant, w, h };
+  const pageAjustee = { ...page, elements: page.elements.map((it) => it === courant ? cible : it) };
+  const col = Math.min(courant.col, grille.cols - w), lig = Math.min(courant.lig, grille.lignes - h);
+  const plan = calculerPoussee([pageAjustee], cible, { ...grille, origine: 0, destination: 0, col, lig });
+  return plan?.[0].map((place) => place.element === cible ? { ...place, element: courant } : place) ?? null;
+}
+
 export function taillesContextuelles(modele, { p, pageId, type, id }) {
   if (type !== 'widget' && type !== 'pile') return [];
   if (pageId) p = modele.pages.findIndex((page) => page.id === pageId);
   const courant = modele.pages[p]?.elements.find((it) => it.type === type && it.id === id);
   if (!courant) return [];
   // La rangée de pictogrammes est dessinée par le menu public (web/public/menu-contextuel.js) à partir de cette liste.
-  return taillesPourElement(modele, type, id, courant).map(([w, h]) => ({ w, h, coche: w === courant.w && h === courant.h }));
+  return taillesPourElement(modele, type, id, courant).map(([w, h]) => {
+    const coche = w === courant.w && h === courant.h;
+    return { w, h, coche, indisponible: !coche && !planTailleWidget(modele.pages[p], courant, w, h) };
+  });
 }
 
 // Choix de variante du menu contextuel : une entrée par variante, la variante actuelle cochée (widget seul).

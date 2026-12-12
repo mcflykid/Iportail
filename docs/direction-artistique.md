@@ -3,6 +3,7 @@
 Base : `ddd9955` (= `main`). Pilote réalisé : **Synology**. Les autres apps convergent par lots (section 4).
 Audit établi par lecture du code et des recettes ; captures locales sur données fictives (Chromium, WebKit, Safari du simulateur iPad Pro 11″ iOS 27.2).
 
+Pour chaque tâche d’interface, suivre la [liste de contrôle et les règles iPadOS 26](reference-ipados.md).
 Le [canevas interactif des apps et widgets](canevas-apps-widgets.html) compare deux applications, les états de leurs données et les six formats de widget avec les jetons du portail. Ouvrir le fichier depuis une copie du dépôt.
 
 Pour chaque application ou widget harmonisé, relever avant la modification ses actions, réglages, vues, mesures, unités, formats et interactions au clavier ou au toucher. Après la modification, rejouer les mêmes parcours sur la même disposition fictive. Conserver les préférences et placements après rechargement. Le calendrier garde sa grille, Fichiers ses vues et ses menus, et chaque widget ses mesures. Le pied commun affiche uniquement une durée relative (« 5 min ») sur tous les formats; « Indisponible » est le seul texte quand aucun horodatage exploitable n’existe. Les états périmés et en échec restent distincts par une icône et un nom accessible relatif, sans heure ni date absolue.
@@ -10,6 +11,8 @@ Pour chaque application ou widget harmonisé, relever avant la modification ses 
 Iportail est un portail web de gestion. L’inspiration iOS guide l’espacement, la hiérarchie des titres et le confort tactile. Les liens, les formulaires, la sélection de texte, le zoom et la navigation clavier suivent les usages du Web. Une commande importante reste identifiable sans survol.
 
 Les titres du socle suivent quatre tailles de référence. Un grand titre fait 32 px, un titre de section 20 px, une barre d’application environ 16 px et un titre de widget 12 px. Utiliser les jetons `--texte-grand-titre`, `--texte-titre` et `--echelle-titres`. Les titres suivent le réglage de taille de texte du portail.
+
+Les titres des widgets suivent « Source - Contenu », alignés à gauche sans icône. Les conteneurs et appareils déjà nommés et les widgets à plusieurs sources gardent leur nom seul.
 
 Pour les compteurs d’un widget, mettre le libellé en gras et la valeur en graisse normale avec des chiffres tabulaires. En moyen, préserver les quatre mesures du conteneur et les compteurs du service au-dessus du pied. Dans « Ajouter un widget », utiliser les sources du portail et afficher « Indisponible » lorsqu’aucune donnée réelle ne peut être présentée. Rejouer ces cas en local avec `npm run recettes:widgets`. La commande utilise des fixtures et exige Chromium et WebKit.
 

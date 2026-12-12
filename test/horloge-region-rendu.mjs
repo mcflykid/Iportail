@@ -59,7 +59,7 @@ try {
         await ouvrir(page.locator('#cadenas'));
         await ouvrir(page.getByRole('button', { name: 'Modifier l’écran d’accueil', exact: true }));
         await widget('regionale').press('Enter');
-        const panneau = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Widget', exact: true }) });
+        const panneau = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Modifier le widget', exact: true }) });
         const bouton = panneau.getByRole('button', { name: /^Fuseau horaire/ });
         await expect(bouton).toHaveAccessibleName(/Fuseau du portail/);
         await ouvrir(bouton);

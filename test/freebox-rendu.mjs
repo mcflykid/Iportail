@@ -1,6 +1,6 @@
 // Recette autonome sans serveur local. CHROMIUM_BIN désigne un Chromium déjà installé.
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { creerBoutique } from '../server/prive/boutique.js';
@@ -16,13 +16,16 @@ try {
   const catalogue = await creerBoutique({ dossier, env: {} }).lister();
   const fiche = catalogue.find(({ id }) => id === 'freebox');
   const page = join(dossier, 'index.html');
+  // L’import CSS absolu n’utilise pas la table des imports JavaScript sous file:.
+  const style = await readFile(new URL('../web/public/style.css', import.meta.url), 'utf8');
+  await writeFile(join(dossier, 'style.css'), style.replace('"/app/widgets-energie.css"', JSON.stringify(url('web/public/widgets-energie.css'))));
   await writeFile(page, `<!doctype html><html lang="fr"><meta charset="utf-8"><title>Recette Freebox</title>
 <link rel="stylesheet" href="${url('web/public/jetons.css')}">
-<link rel="stylesheet" href="${url('web/public/style.css')}">
+<link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="${url('web/admin/atelier.css')}">
 <link rel="stylesheet" href="${url('modules/freebox/portail/widgets/freebox.css')}">
 <body><output id="resultat"></output>
-<script>window.addEventListener("error", (e) => document.querySelector("#resultat").textContent = String(e.message || e.target.src), true)</script>
+<script>window.addEventListener("error", (e) => document.querySelector("#resultat").textContent = String(e.message || e.target.src || e.target.href || e.target.tagName), true)</script>
   <script type="importmap">${JSON.stringify({ imports: {
     "/app/modules/freebox/widgets/": url("modules/freebox/portail/widgets/"),
     "/app/": url("web/public/"),

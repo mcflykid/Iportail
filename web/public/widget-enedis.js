@@ -1,8 +1,9 @@
+import { titreWidget } from './widgets-variantes.js';
 import { surveillerSource } from './rafraichissement.js';
 // Widget « Électricité » : consommation du compteur Linky, lue chez MyElectricalData par le serveur
 // (route privée /admin/api/prive/enedis ; ni PDL ni jeton n'arrivent ici). Demande du propriétaire, 26 novembre 2026.
 // Le résumé donne le dernier total, la courbe montre la puissance et la tendance rassemble les 30 jours.
-import { el, svg, iconeMono, tenirSurUneLigne } from './dom.js';
+import { el, svg, tenirSurUneLigne } from './dom.js';
 import { bilansTempo, comparaisonMois, courbesTempo, moisElectricite } from './electricite-modele.js';
 import { messageCourbeAbsente } from './enedis-heures-modele.js';
 import { heuresDuJour } from './widget-enedis-heures.js';
@@ -41,19 +42,42 @@ export function bilanEnedis(jours, aujourdhui) {
   };
 }
 
-function barres(jours, { etiquettes = false, bornes = false } = {}) {
+function barres(jours, { etiquettes = false, bornes = false, reperes = false } = {}) {
   if (!jours.length) return null;
-  const max = Math.max(1, ...jours.map((j) => j.wh)), n = jours.length, largeur = 100 / n;
+  const n = jours.length, largeur = 100 / n;
+  const pic = jours.reduce((a, b) => b.wh >= a.wh ? b : a);
+  const max = Math.max(1, pic.wh);
+  const hauteur = (wh) => Math.max(wh > 0 ? 1.5 : 0, (38 * wh) / max);
+  const moyenne = jours.reduce((total, j) => total + j.wh, 0) / n;
+  const yMoyen = 40 - 38 * moyenne / max;
+  const texteMoyenne = 'moy. ' + unDecimal.format(moyenne / 1000);
   const description = jours.map((j) => jourLong.format(dateUtc(j.date)) + ' · ' + kwh(j.wh)).join(', ');
-  return el('figure', { classe: 'enedis-barres' + (etiquettes ? ' avec-jours' : '') },
-    svg('svg', { viewBox: '0 0 100 40', preserveAspectRatio: 'none', role: 'img', 'aria-label': 'Consommation par jour : ' + description },
-      ...jours.map((j, i) => {
-        const h = Math.max(j.wh > 0 ? 1.5 : 0, (38 * j.wh) / max);
-        return svg('rect', { x: i * largeur + largeur * 0.15, y: 40 - h, width: largeur * 0.7, height: h, rx: Math.min(1.2, largeur * 0.2),
-          class: i === n - 1 ? 'dernier' : '' }, svg('title', { texte: jourLong.format(dateUtc(j.date)) + ' · ' + kwh(j.wh) }));
-      })),
+  const trace = svg('svg', { viewBox: '0 0 100 40', preserveAspectRatio: 'none', role: 'img',
+    'aria-label': (reperes ? texteMoyenne + ' kWh. ' : '') + 'Consommation par jour : ' + description },
+    ...jours.map((j, i) => svg('rect', { x: i * largeur + largeur * 0.15, y: 40 - hauteur(j.wh),
+      width: largeur * 0.7, height: hauteur(j.wh), rx: Math.min(1.2, largeur * 0.2),
+      class: i === n - 1 ? 'dernier' : '' }, svg('title', { texte: jourLong.format(dateUtc(j.date)) + ' · ' + kwh(j.wh) }))),
+    reperes ? svg('line', { class: 'enedis-moyenne', x1: 0, x2: 100, y1: yMoyen, y2: yMoyen }) : null);
+  const indicePic = jours.lastIndexOf(pic);
+  const decalerPic = indicePic !== n - 1 && (n - 1 - indicePic) * largeur < 20;
+  const valeur = (i, decalage) => {
+    const j = jours[i], x = (i + 0.5) * largeur, y = (40 - hauteur(j.wh)) * 2.5;
+    const repere = el('span', { classe: 'enedis-valeur', 'data-barre': i, texte: unDecimal.format(j.wh / 1000) });
+    repere.style.left = x + '%';
+    repere.style.top = `calc(${y}% - ${decalage}px)`;
+    return repere;
+  };
+  const legende = reperes ? el('span', { classe: 'enedis-moyenne-texte', texte: texteMoyenne, 'aria-hidden': 'true' }) : null;
+  if (legende) legende.style.top = yMoyen * 2.5 + '%';
+  return el('figure', { classe: 'enedis-barres' + (etiquettes ? ' avec-jours' : '') + (reperes ? ' enedis-barres-reperes' : '') },
+    reperes ? el('figcaption', { classe: 'enedis-barres-titre', texte: 'kWh par jour' }) : null,
+    reperes ? el('div', { classe: 'enedis-jours-zone' + (decalerPic ? ' pic-decale' : '') },
+      el('div', { classe: 'enedis-moyenne-colonne' }, legende),
+      el('div', { classe: 'enedis-jours-trace' }, trace,
+        el('div', { classe: 'enedis-valeurs-jours', 'aria-hidden': 'true' },
+          indicePic === n - 1 ? null : valeur(indicePic, decalerPic ? 20 : 8), valeur(n - 1, 8)))) : trace,
     etiquettes ? el('figcaption', { 'aria-hidden': 'true' }, jours.map((j) => el('span', { texte: jourSemaine.format(dateUtc(j.date)) }))) : null,
-    bornes ? el('figcaption', { classe: 'enedis-bornes', 'aria-hidden': 'true' },
+    bornes ? el('div', { classe: 'enedis-bornes', 'aria-hidden': 'true' },
       el('span', { texte: jourCourt.format(dateUtc(jours[0].date)) }),
       jours.length > 1 ? el('span', { texte: jourCourt.format(dateUtc(jours.at(-1).date)) }) : null) : null);
 }
@@ -175,11 +199,6 @@ function barreTaxes(taxes) {
       'aria-label': 'Répartition estimée hors taxes, accise, abonnement hors taxes et TVA' }, barres));
 }
 
-const NOMS_VARIANTES = {
-  'enedis-courbe': 'Puissance', 'enedis-heures': 'Heure par heure', 'enedis-historique': 'Tendance', 'enedis-cout': 'Coût',
-  'enedis-hchp': 'Heures creuses / pleines', 'enedis-comparaison-12m': '12 mois glissants',
-  'enedis-comparaison-mois': 'Ce mois / l’an dernier', 'enedis-taxes': 'Taxes estimées',
-};
 
 function puissanceDuJour(d, grand) {
   // La courbe garde son contexte de relevé et la limite du contrat à côté des mesures calculées.
@@ -196,13 +215,13 @@ function puissanceDuJour(d, grand) {
 }
 
 export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.now(), variante = 'enedis-resume' } = {}) {
-  const titre = NOMS_VARIANTES[variante] && titreBase !== NOMS_VARIANTES[variante] ? `${titreBase} · ${NOMS_VARIANTES[variante]}` : titreBase;
+  const titre = titreWidget({ type: 'prive-appareil', label: titreBase, config: { variante } }).texte;
   const petit = format.w < 4, grand = format.h >= 4;
   const badge = el('small', { classe: 'enedis-demo', texte: 'Démo', hidden: true });
   const etat = el('small', { classe: 'enedis-alerte', role: 'status' });
   const corps = el('div', { classe: 'enedis-corps', role: 'status', texte: 'Chargement…' });
   const carte = el('article', { classe: 'carte verre-reflet widget-enedis', 'data-variante': variante, 'data-format': petit ? 'petit' : grand ? 'grand' : 'moyen' },
-    el('header', {}, el('h3', {}, iconeMono('activite'), tenirSurUneLigne(el('span', { classe: 'enedis-titre', texte: titre, title: titre }))), badge, etat), corps);
+    el('header', {}, el('h3', {}, tenirSurUneLigne(el('span', { classe: 'enedis-titre', texte: titre, title: titre }))), badge, etat), corps);
 
   function afficher(d) {
     badge.hidden = !d.demo;
@@ -246,7 +265,7 @@ export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.n
             ? 'comparaison indisponible' : `${variation > 0 ? '+' : ''}${variation} % sur ${saison.joursCommuns} j commun${saison.joursCommuns > 1 ? 's' : ''}`}`) : null),
           barresMensuelles(douzeMois)]
         : [el('div', { classe: 'enedis-mesures' }, mesure('30 jours', kwh(total30), null, 'principale'),
-          mesure('Moyenne / jour', kwh(total30 / b.trente.length))), barres(b.trente)];
+          mesure('Moyenne / jour', kwh(total30 / b.trente.length))), barres(b.trente, { reperes: true })];
     } else if (variante === 'enedis-cout') {
       if (!d.cout) contenu = [el('p', { classe: 'enedis-vide', texte: 'Saisissez vos prix dans Réglages pour voir le coût.' })];
       else {
@@ -341,7 +360,7 @@ export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.n
             b.totalMois !== null ? mesure(b.mois === aujourdhui.slice(0, 7) ? 'Mois en cours' : moisTexte, kwh(b.totalMois), `${b.joursMois} j`) : null,
             mesure('30 jours', kwh(totalTrente)),
             mesure('Moyenne / jour', b.trente.length ? kwh(totalTrente / b.trente.length) : '—')),
-          barres(b.trente, { bornes: true })]
+          barres(b.trente, { bornes: true, reperes: true })]
           : [el('div', { classe: 'enedis-mesures' }, principal,
             b.totalMois !== null ? mesure(b.mois === aujourdhui.slice(0, 7) ? 'Mois en cours' : moisTexte, kwh(b.totalMois), `${b.joursMois} j`) : mesure('7 jours', kwh(totalSemaine))),
           barres(b.sept)];

@@ -23,7 +23,7 @@ export const APPAREILS_MULTIMEDIAS = Object.freeze(['playstation', 'xbox', 'appl
 export const formatsAppareil = (id) => Object.hasOwn(FORMATS_APPAREILS_SIGNEES, id) ? FORMATS_APPAREILS_SIGNEES[id]
   : FORMATS_APPAREIL;
 export const conteneurPetitUniquement = ({ service, conteneur }) => service === 'crossseed'
-  || /^(?:cross-?seed|deunhealth|flare-?solverr?|image-?maid|iportail|profilarr(?:-parser)?|proxy-(?:portail|serveur))$/i.test(conteneur ?? '');
+  || (!service && /^(?:cross-?seed|deunhealth|flare-?solverr?|image-?maid|iportail|profilarr(?:-parser)?|proxy-(?:portail|serveur))$/i.test(conteneur ?? ''));
 export const FORMATS_SERVICES = Object.freeze({
   sonarr: [[2, 2], [4, 2]], radarr: [[2, 2], [4, 2], [4, 4]], prowlarr: [[2, 2], [4, 2]],
   seerr: [[2, 2], [4, 2], [4, 4]], qbittorrent: [[4, 2], [4, 4], [4, 6]],
@@ -39,6 +39,8 @@ export const SERVICES_RETIRES_DU_PORTAIL = Object.freeze([
   'transmission', 'beszelagent', 'scrutiny', 'lidarr', 'immich', 'jellyfin', 'komga', 'grafana', 'freshrss',
 ]);
 export const SERVICES_DOCKER_SEUL = Object.freeze(['beszel', 'crossseed', 'filebrowser', 'homeassistant']);
+export const conteneurSansApi = ({ service, conteneur }) => Boolean(conteneur || service)
+  && (!service || SERVICES_DOCKER_SEUL.includes(service));
 export const MESURES_WIDGET = Object.freeze({
   toutes: 'Service et conteneur',
   service: 'Service seulement',

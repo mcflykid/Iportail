@@ -2,7 +2,7 @@ import { variantesDeclarees } from './modules-apps.js';
 // Variantes d'un widget : liste des choix rapides et configuration correspondante (tâche 137).
 // Module pur (sans DOM) : l'éditeur, le menu contextuel et les tests partagent les mêmes règles.
 // Le serveur revalide tout : ces règles ne font que proposer des choix qu'il acceptera.
-import { FUSEAU_DEFAUT, VARIANTES_WIDGETS, VILLES_DEFAUT } from './widgets-variantes.js';
+import { VARIANTES_WIDGETS, VILLES_DEFAUT } from './widgets-variantes.js';
 import { FORMATS_WIDGETS } from './formats-widgets.js';
 import { formatsAppareil } from './services-modele.js';
 
@@ -14,10 +14,9 @@ export function variantesDuWidget(widget) {
   const dediees = (filtre) => Object.entries(VARIANTES_WIDGETS[type] ?? {}).filter(([, v]) => filtre(v))
     .map(([id, v]) => ({ id, nom: v.nom, tailles: v.tailles }));
   if (type === 'horloge') {
-    return { actuelle: config.variante ?? '', options: [
-      { id: '', nom: config.style === 'numerique' ? 'Numérique (historique)' : 'Cadran selon le thème',
-        tailles: [[2, 2]] },   // seul le cadran a un format moyen : l'horloge numérique (style historique ou par défaut) reste petite
-      ...dediees(() => true)] };
+    return { actuelle: config.variante === 'mondiale' ? 'mondiale' : '', options: [
+      { id: '', nom: 'Horloge', tailles: [[2, 2]] }, { id: 'mondiale', ...VARIANTES_WIDGETS.horloge.mondiale },
+    ] };
   }
   if (type === 'meteo') {
     return { actuelle: config.variante ?? '', options: [
@@ -59,11 +58,8 @@ export function configPourVariante(widget, id) {
   if (type === 'horloge') {
     delete reste.fuseau; delete reste.fuseaux; delete reste.style;
     const fuseauAvant = config.fuseau ?? config.fuseaux?.[0];
-    if (!id) return { type, config: { ...reste, ...(fuseauAvant ? { fuseau: fuseauAvant } : {}),
-      style: config.variante === 'numerique' ? 'numerique' : 'analogique' } };
     if (id === 'mondiale') return { type, config: { ...reste, variante: id, fuseaux: config.fuseaux?.length >= 3 ? [...config.fuseaux] : [...VILLES_DEFAUT] } };
-    const fuseau = id === 'ville' && (!fuseauAvant || fuseauAvant === 'UTC') ? FUSEAU_DEFAUT : fuseauAvant;
-    return { type, config: { ...reste, variante: id, ...(fuseau ? { fuseau } : {}) } };
+    return { type, config: { ...reste, ...(fuseauAvant ? { fuseau: fuseauAvant } : {}), style: config.style ?? 'analogique' } };
   }
   if (type === 'meteo' || variantesDeclarees(type)) return { type, config: id ? { ...reste, variante: id } : reste };
   if (type === 'disques') return { type, config: { ...reste, source: id || config.source || 'nexus', ...(id ? { variante: id } : {}) } };

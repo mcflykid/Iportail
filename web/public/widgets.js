@@ -2,7 +2,7 @@ import { vivant, signalerDockerNonConfigure, retablirLienDocker } from './widget
 import { graduations } from './graduations.js';
 import { carteVarianteServeur } from './widgets-serveurs.js';
 import { lireSource, surveillerSource } from './rafraichissement.js';
-import { CADENCES } from './cadences-sources.js';
+import { CADENCES, STATS_DIRECT } from './cadences-sources.js';
 import { infoReleveDepuisDate, marquerReleve } from './releve.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
 import { infobulleReseau, texteSemainePlex } from './textes-infobulles.js';
@@ -10,79 +10,31 @@ import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
 import { widgetDeclare } from './widgets-modules.js';
 import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from './maison-lampe.js';
-import { ATELIER_MAISON, DEMO_ENERGIE, bilanEnergie, formatWh, joursEnergie } from './maison-energie.js';
+import { ATELIER_MAISON, DEMO_ENERGIE, SOURCE_ENERGIE_MAISON, formatWh, mesuresConsommation } from './maison-energie.js';
 import { serviceSansDocker, SERVICES_RICHES, SERVICES_DOCKER_SEUL, APPAREILS_MULTIMEDIAS, modeReseauWidget } from './services-modele.js';
 import { afficheMesuresService, afficheService, estMoyenArr, estPetitConteneur } from './services-cartes.js';
 import { widgetSupervisionServices } from './widgets-supervision-services.js';
-import { formatMesure, nombreMetrique, valeurEquipement } from './mesures-widget.js';
+import { formatMesure, mesurePresente, nombreMetrique, valeurEquipement } from './mesures-widget.js';
 import { carteEnedis } from './widget-enedis.js';
 import { fermerLecteurCamera, lecteurCameraOuvert, ouvrirLecteurCamera } from './lecteur-camera.js';
-import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
-import { affiche, barreCapacite, cadreWidget as carte, chiffreHeros, etat, figureAffiche, miniCourbe, niveauRatio } from './visualisation.js';
+import { titreWidget } from './widgets-variantes.js';
+import { afficheClassement, barreCapacite, cadreWidget as carte, chiffreHeros, etat, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
-import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, RELEVE } from './dom.js';
+import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, sansDonnees, RELEVE } from './dom.js';
 import { lectureIOS } from './widget-lecture.js';
 import { fuseauReglages } from './region.js';
 import { api } from './connexion.js';
 import { moisAnneePortail, actualiserSelectionAnnuelle } from './classement-interface.js';
 import { ageConteneur, aSurveiller, libelleMaj, niveauConteneur, nombreMaj, raisonMaj, resumeMaj, statutSante } from './widgets-sante.js';
-import { widgetReservePrive } from './widgets-visibilite.js';
-import { verrouPrive } from './verrou-prive.js';
 
 import { carteServiceRiche, carteServiceMoyen, carteMachines } from './widgets-services.js';
 
-// ---------- Carrousels Plex / Kavita ----------
-function media(sorte, titre) {
-  return (w, it) => {
-    const cheminListe = (it.sourcesPrivees ? '/admin/api/prive/medias/' : '/api/medias/') + sorte;
-    const cheminImage = it.sourcesPrivees ? '/admin/api/prive/medias/image/' : '/api/image/';
-    const piste = el('div', { classe: 'piste', hidden: true });
-    const prec = el('button', { type: 'button', classe: 'nav', 'aria-label': 'Précédent', texte: '‹' });
-    const suiv = el('button', { type: 'button', classe: 'nav', 'aria-label': 'Suivant', texte: '›' });
-    const etat = el('p', { classe: 'media-message', role: 'status', texte: 'Chargement…' });
-    const demo = el('span', { classe: 'media-demo', hidden: true, texte: 'Démonstration' });
-    const format = it.w === 2 ? 'petit' : it.h <= 2 ? 'moyen' : it.h >= 6 ? 'enorme' : 'grand';
-    const parVue = { petit: 1, moyen: 3, grand: 2, enorme: 4 }[format];
-    const noeud = carte('media', el('header', {},
-      el('h3', {}, iconeMono(sorte === 'livres' ? 'livre' : 'plex'), el('span', { texte: w.label || titre, title: w.label || titre })),
-      el('span', { classe: 'espace' }), demo, prec, suiv), piste, etat);
-    noeud.classList.add('avec-age-collecte');
-    noeud.dataset.format = format;
-    let elements = [], page = 0;
-    function dessiner() {
-      page = Math.min(page, Math.max(0, Math.ceil(elements.length / parVue) - 1));
-      piste.replaceChildren(...elements.slice(page * parVue, (page + 1) * parVue)
-        .map((e) => figureAffiche(e, { cheminImage, sousTitre: format !== 'petit' })));
-      prec.hidden = suiv.hidden = elements.length <= parVue;
-      prec.disabled = page === 0; suiv.disabled = (page + 1) * parVue >= elements.length;
-    }
-    prec.addEventListener('click', () => { if (page > 0) page--; dessiner(); });
-    suiv.addEventListener('click', () => { page++; dessiner(); });
-    async function maj(lire) {
-      try {
-        const r = await lire();
-        if (it.rafraichir === false) marquerReleve(noeud, r?.[RELEVE]);
-        elements = r.elements;
-        demo.hidden = !r.demo;
-        etat.textContent = elements.length ? '' : 'Aucun ajout récent';
-        etat.hidden = elements.length > 0;
-        piste.hidden = !elements.length;
-        dessiner();
-      } catch {
-        if (it.rafraichir === false) marquerReleve(noeud);
-        etat.hidden = false;
-        etat.textContent = 'Indisponible pour le moment';
-      }
-    }
-    if (it.rafraichir === false) void maj(() => lireSource(cheminListe));
-    else surveillerSource(noeud, cheminListe, maj);
-    return noeud;
-  };
-}
+import { media } from './widget-medias.js';
+
 function vitrine(w, it) {
   const valeurs = el('dl', { classe: 'vitrine-valeurs' });
   const graphe = el('div', { classe: 'vitrine-graphe', hidden: true });
-  const noeud = carte('vitrine', el('header', {}, el('h3', {}, iconeMono('appareil'), el('span', { texte: w.label }))), graphe, valeurs);
+  const noeud = carte('vitrine', el('header', {}, el('h3', {}, el('span', { texte: w.label }))), graphe, valeurs);
   vivant(noeud, '/api/vitrine/' + encodeURIComponent(w.config.id), (donnees) => {
     const lignes = Array.isArray(donnees?.lignes) ? donnees.lignes.slice(0, 6) : [];
     valeurs.replaceChildren(...lignes.map(({ nom, valeur }) => el('div', {}, el('dt', { texte: nom || w.label }), el('dd', { texte: String(valeur) }))));
@@ -111,9 +63,9 @@ const cheminImageWidget = it => it.sourcesPrivees ? '/admin/api/prive/widget-ima
 function disques(w, it) {
   if (w.config.source === 'smart') return widgetDeclare('sante-disques')?.(w, it) ?? null;
   const synology = w.config.source === 'synology';
-  if (synology && (sessionWidgets || it.apercu)) return widgetDeclare('synology')?.(w, it) ?? null;
+  if (synology && (sessionWidgets || it.apercu)) return widgetDeclare('synology')?.({ ...w, label: titreWidget(w).texte }, it) ?? null;
   const petit = it.w === 2;   // le format grand (4 × 4) n'existe plus (25 novembre 2026)
-  const titreTexte = el('span', { texte: w.label || 'Disques' }), titre = el('header', {}, el('h3', {}, iconeMono('disques'), titreTexte)), baies = el('div', { classe: 'baies' });
+  const titreTexte = el('span', titreWidget(w)), titre = el('header', {}, el('h3', {}, titreTexte)), baies = el('div', { classe: 'baies' });
   const bulle = el('div', { classe: 'chaleur-bulle dessous', role: 'tooltip', hidden: true });
   const noeud = carte('disques', titre, baies, bulle);
   if (petit) noeud.classList.add('disques-petit');
@@ -136,6 +88,7 @@ function disques(w, it) {
     if (e.pointerType === 'touch' && baie) { baie.focus({ preventScroll: true }); montrer(baie); }
   });
   const afficher = (d) => {
+    titreTexte.textContent = titreTexte.title = titreWidget(w, d.nomServeur || d.nom).texte;
     if (petit) {
       baies.replaceChildren(el('strong', { texte: `${d.baies.filter((b) => b.etat === 'ok').length} / ${d.baies.length}` }),
         el('span', { texte: 'en bon état' }));
@@ -152,7 +105,7 @@ function disques(w, it) {
     }));
   };
   if (it.apercu) {
-    afficher({ nom: 'Disques du serveur',
+    afficher({ nom: synology ? 'Synology' : 'Serveur',
       baies: Array.from({ length: 6 }, (_, i) => ({
         numero: i + 1, etat: 'ok', temperature: 32 + i,
       })) });
@@ -170,7 +123,7 @@ function classement(w, it) {
   const prec = el('button', { type: 'button', classe: 'nav', 'aria-label': 'Mois précédent', texte: '‹' });
   const suiv = el('button', { type: 'button', classe: 'nav', 'aria-label': 'Mois suivant', texte: '›' });
   const nav = el('div', { classe: 'mois-nav' }, prec, suiv);
-  const noeud = carte('classement', el('header', {}, el('h3', {}, iconeMono('classement'), el('span', { texte: w.label })), nav), mois, liste);
+  const noeud = carte('classement', el('header', {}, el('h3', {}, el('span', titreWidget(w))), nav), mois, liste);
   if (it.h <= 2) noeud.classList.add('classement-podium');
   if (it.h === 4) noeud.classList.add('classement-cinq');
   noeud.classList.add('en-chargement');
@@ -193,7 +146,7 @@ function classement(w, it) {
       if (requete !== derniereRequete) return;
       nav.hidden = !Number.isInteger(d.numero);          // les flèches n'apparaissent que si la source sait servir un mois précis (champ `numero`)
       mois.textContent = d.mois + (d.demo ? ' · données de démonstration' : '');
-      liste.replaceChildren(...d.elements.slice(0, it.h <= 2 ? 3 : it.h === 4 ? 5 : 6).map((e) => el('li', {}, affiche({ titre: e.titre, imageId: e.imageId }, cheminImageWidget(it)),
+      liste.replaceChildren(...d.elements.slice(0, it.h <= 2 ? 3 : it.h === 4 ? 5 : 6).map((e) => el('li', {}, afficheClassement(e, cheminImageWidget(it)),
         el('div', {}, el('strong', { texte: e.titre, title: e.titre }), el('span', { texte: e.detail, title: e.detail })))));
       noeud.classList.remove('hors-ligne', 'en-chargement'); sansDonnees(noeud, false);
     } catch (e) {
@@ -227,7 +180,7 @@ function historique(w, it) {
     const corps = el('div', {}, el('p', { classe: 'etat', role: 'status', texte: 'Chargement…' }));
     if (petit) corps.classList.add('plex-jour');
     else corps.classList.add('plex-semaine');
-    const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), corps);
+    const noeud = carte('historique', el('header', {}, el('h3', {}, el('span', titreWidget(w)))), corps);
     vivant(noeud, cheminWidget(it, 'historique'), (d) => {
       const date = jourParis();
       const jours = d.jours.filter((j) => j.date <= date).slice(-7);
@@ -256,7 +209,7 @@ function historique(w, it) {
   const legende = el('div', { classe: 'chaleur-legende', 'aria-hidden': 'true', hidden: true }, el('span', { texte: 'Moins' }),
     ...['0', '1', '2', '3', '4'].map((n) => { const c = el('i'); c.dataset.n = n; return c; }), el('span', { texte: 'Plus de lecture' }));
   const bulle = el('div', { classe: 'chaleur-bulle', role: 'tooltip', hidden: true });
-  const noeud = carte('historique', el('header', {}, el('h3', {}, iconeMono('activite'), el('span', { texte: w.label }))), legende, grille, total);
+  const noeud = carte('historique', el('header', {}, el('h3', {}, el('span', titreWidget(w)))), legende, grille, total);
   let courant = null;
   // Infobulle immédiate : le jour et le nombre de lectures (rien d'autre).
   function remplir(c) {
@@ -331,7 +284,7 @@ export function trierConteneursParCpu(elements) {
 }
 
 function conteneurs(w) {
-  const liste = el('ul', { classe: 'conteneurs' }), titre = el('h3', {}, iconeMono('liste'), el('span', { texte: w.label, title: w.label })), resume = el('span', { classe: 'resume' });
+  const liste = el('ul', { classe: 'conteneurs' }), titre = el('h3', {}, el('span', { texte: w.label, title: w.label })), resume = el('span', { classe: 'resume' });
   const noeud = carte('prive-carte', el('header', {}, titre, resume), liste);
   vivant(noeud, '/admin/api/prive/conteneurs', (d) => {
     const ok = d.elements.filter((c) => c.etat === 'running' && c.sante !== 'unhealthy').length;
@@ -359,32 +312,6 @@ const STATS = {
   'prive-stats-temperatures': { suffixe: 'temperatures', titre: 'Disque température', unite: '°C' },
   'prive-stats-temperature-cpu': { suffixe: 'temperature-cpu', titre: 'Température CPU', unite: '°C' },
 };
-const TITRES_SERVEUR = {
-  cpu: 'CPU', memoire: 'RAM', reseau: 'LAN', disques: 'Disque E/S', temperatures: 'Disque température', 'temperature-cpu': 'Température CPU', docker: 'Docker',   // nom propre, pas un sigle (revue du 8 décembre 2026)
-};
-
-const LIBELLES_SERVEUR_DEFAUT = {
-  cpu: ['CPU', 'CPU du serveur'], memoire: ['RAM', 'Mémoire du serveur'],
-  reseau: ['LAN', 'Réseau du serveur', 'Statistiques réseau'],
-  disques: ['Disque', 'Disques', 'Statistiques disques'],
-  temperatures: ['Température', 'Températures', 'Températures du serveur', 'Statistiques températures'],
-  docker: ['DOCKER', 'Docker', 'Santé des conteneurs'],
-};
-
-function libelleServeur(ressource, nomServeur, enregistre) {
-  const titre = TITRES_SERVEUR[ressource];
-  const libelle = typeof enregistre === 'string' ? enregistre.trim() : '';
-  const ancien = new RegExp(`^${titre}\\s+-\\s+Serveur\\s+(.+)$`, 'iu').exec(libelle);
-  if (ancien) return `${titre} · ${ancien[1]}`;
-  if (libelle && !LIBELLES_SERVEUR_DEFAUT[ressource]?.includes(libelle)) return libelle;
-  const hote = typeof nomServeur === 'string' ? nomServeur.trim() : '';
-  return hote && hote !== 'Serveur' ? `${titre} · ${hote}` : titre;
-}
-
-function titreServeur(texte) {
-  return el('span', { classe: 'titre-serveur', texte });
-}
-
 const fenetresStats = { '24h': '24 h', '7j': '7 jours', '30j': '30 jours' };
 const dateStats = new Intl.DateTimeFormat('fr-FR', {
   timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short',
@@ -420,7 +347,7 @@ export function lignesBulleStats(point, series) {
 // Moyenne centrée sur trois mesures, sans franchir une interruption de collecte.
 export function valeurLissee(points, i, serie) {
   const v = points[i].valeurs[serie];
-  if (!Number.isFinite(v)) return v;
+  if (points[i].direct || !Number.isFinite(v)) return v;
   const voisins = [points[i - 1]?.valeurs[serie], v, points[i + 1]?.valeurs[serie]].filter(Number.isFinite);
   return voisins.reduce((total, valeur) => total + valeur, 0) / voisins.length;
 }
@@ -675,6 +602,27 @@ function ajusterCourbe(courbe, valeurs, options) {
   if (largeur >= 8 && hauteur >= 8 && courbe.getAttribute('viewBox') !== `0 0 ${largeur} ${hauteur}`) courbe.replaceWith(miniCourbe(valeurs, { ...options, largeur, hauteur }));
 }
 
+// L’historique en cache reste immuable. Seule la vue sur 24 h reçoit un point en plus.
+export function dernierPointDirect(courbe, source, direct) {
+  const { series, points } = courbe;
+  if (!Number.isFinite(direct?.date) || !series?.length || !Array.isArray(points) || courbe.demo
+    || direct.date <= (points.at(-1)?.date ?? 0)) return courbe;
+  const details = [];
+  const valeurs = series.map(({ nom, id }, i) => {
+    if (source === 'cpu' || source === 'memoire') return direct[source];
+    if (source === 'temperatures' && nom === 'Processeur') return direct.temperature;
+    const disque = id && direct.disques?.find(d => d.id === id);
+    if (source === 'temperatures') return disque?.temperature ?? null;
+    if (source !== 'disques' || !Number.isFinite(disque?.lecture) || !Number.isFinite(disque?.ecriture)) return null;
+    details[i] = { lecture: disque.lecture, ecriture: disque.ecriture };
+    return disque.lecture + disque.ecriture;
+  });
+  if (!valeurs.some(Number.isFinite)) return courbe;
+  const fin = { date: direct.date, valeurs, direct: true };
+  if (source === 'disques') fin.details = valeurs.map((_, i) => details[i] ?? null);
+  return { ...courbe, points: [...points, fin] };
+}
+
 function statsPrivees(w, it) {
   const metadonnees = STATS[w.type];
   const historiqueAppareils = metadonnees.suffixe === 'freebox';
@@ -685,9 +633,7 @@ function statsPrivees(w, it) {
   const vueChiffre = !grand && ['cpu', 'memoire', 'reseau', 'freebox', 'temperature-cpu'].includes(metadonnees.suffixe);
   const enorme = it?.w >= 4 && it?.h >= 6 && ['disques', 'temperatures'].includes(STATS[w.type].suffixe);   // Énorme : une carte par disque sous le graphique
   const compactSansNoms = !grand && ['disques', 'temperatures'].includes(metadonnees.suffixe);
-  const ressourceServeur = Object.hasOwn(TITRES_SERVEUR, metadonnees.suffixe);
-  const titreTexte = ressourceServeur ? libelleServeur(metadonnees.suffixe, null, w.label) : w.label || metadonnees.titre;
-  const texteTitre = ressourceServeur ? titreServeur(titreTexte) : tenirSurUneLigne(el('span', { texte: titreTexte }));
+  const texteTitre = el('span', { classe: 'titre-serveur', ...titreWidget(w) });
   const titre = el('h3', {}, texteTitre);
   const etat = el('p', { classe: 'stats-etat', role: 'status', texte: 'Chargement…' });
   const graphique = el('div', { classe: 'stats-zone' });
@@ -709,26 +655,30 @@ function statsPrivees(w, it) {
     afficherValeur ? el('b', { texte: valeurStats(valeur, s.unite) }) : null);
   const resume = el('p', { classe: 'stats-resume' });
   const tableau = el('table', { classe: 'sr-only' });
-  const machine = ['disques', 'temperatures'].includes(metadonnees.suffixe) ? null : tenirSurUneLigne(el('span', { classe: 'stats-machine', hidden: historiqueAppareils, texte: 'Serveur' }), 8);
   const cartes = el('div', { classe: 'stats-cartes' });
   const noeud = carte('prive-stats ' + (grand ? 'stats-grand' : 'stats-moyen') + (compactSansNoms ? ' stats-sans-noms' : '') + (enorme ? ' stats-enorme' : ''),
-    el('header', {}, titre, machine, el('span', { classe: 'stats-periode', texte: fenetresStats[periode] })),
+    el('header', {}, titre, el('span', { classe: 'stats-periode', texte: fenetresStats[periode] })),
     graphique, cartes, el('div', { classe: 'stats-recapitulatif' }, legende, autres, resume), tableau, etat);
   if (historiqueAppareils) noeud.classList.add('stats-historique');
   if (petit) noeud.classList.add('stats-petit');
   // Petit 2 × 2 des mesures du serveur : la valeur en grand, la courbe dans toute la place restante, qui suit la taille de la tuile.
   const compacte = petit && metadonnees.suffixe !== 'freebox';
   if (compacte) noeud.classList.add('supervision-compacte');
-  if (compacte && ressourceServeur) tenirSurUneLigne(texteTitre, 9);
+  tenirSurUneLigne(texteTitre, 9);
   let ajusterCourbes = null;
   if (compacte && typeof ResizeObserver === 'function') new ResizeObserver(() => ajusterCourbes?.()).observe(graphique);
+  let courbe, direct;
   let historique;
   // Un seul nettoyage par widget : l’historique est recréé à chaque actualisation.
   auNettoyage(() => historique?.cacher());
-  async function maj(lire) {
+  async function maj(lire, instantane = false) {
     try {
-      const d = await lire();
-      if (ressourceServeur) texteTitre.textContent = libelleServeur(metadonnees.suffixe, d.nomServeur, w.label);
+      if (instantane) {
+        try { direct = await lire(); } catch { direct = null; }
+        if (!courbe) return;
+      } else courbe = await lire();
+      const d = dernierPointDirect(courbe, source, direct);
+      texteTitre.textContent = texteTitre.title = titreWidget(w, d.nomServeur).texte;
       const seriesBrutes = Array.isArray(d.series) ? d.series : [];
       const pointsBruts = Array.isArray(d.points) ? d.points : [];
       const type = metadonnees.suffixe;
@@ -745,7 +695,6 @@ function statsPrivees(w, it) {
       const dernier = points.findLast((point) => point.valeurs.some(Number.isFinite));
       const mesuresDisponibles = Boolean(dernier);
       noeud.classList.toggle('sans-donnees', !mesuresDisponibles);
-      if (metadonnees.suffixe === 'reseau') machine.textContent = 'interface ' + (d.interface || 'inconnue');
       if (enorme && mesuresDisponibles) graphique.replaceChildren();
       else if (!vueChiffre) graphique.replaceChildren(mesuresDisponibles && series.length ? graphiqueStats({ points, series, lisser: metadonnees.suffixe === 'temperatures', escalier: metadonnees.suffixe === 'buse', historique: historiqueAppareils && periode === '24h', palette: historiqueAppareils, ratio: graphique.clientHeight > 40 ? graphique.clientWidth / graphique.clientHeight : 0 }, metadonnees.titre) :
         el('p', { classe: 'stats-vide', texte: ['disques', 'temperatures'].includes(metadonnees.suffixe)
@@ -783,7 +732,7 @@ function statsPrivees(w, it) {
       remplirTableauStats(tableau, dernier, series);
       resume.replaceChildren();   // plus de ligne « min · moy · max » sous la courbe (retirée à la demande du propriétaire) ; les valeurs restent dans l'infobulle
       if (vueChiffre) {
-        // La valeur actuelle en grand, puis la courbe de la période (mêmes relevés, aucune donnée ajoutée) ; deux sens côte à côte.
+        // Valeur et courbe partagent le dernier point. Les deux sens sont côte à côte.
         legende.replaceChildren();
         const unite = (i) => series[i]?.unite || metadonnees.unite;
         const valeursDe = (i) => points.map((pt) => pt.valeurs?.[i]);
@@ -791,7 +740,7 @@ function statsPrivees(w, it) {
           graphique.replaceChildren(el('p', { classe: 'stats-vide', texte: 'Aucune mesure disponible pour cette période.' }));
         } else if (series.length === 1) {
           const vals = valeursDe(0), reels = vals.filter(Number.isFinite);
-          const options = { libelle: titreTexte, unite: unite(0), formater: valeurStats, hauteur: petit ? 34 : 40 };
+          const options = { libelle: texteTitre.textContent, unite: unite(0), formater: valeurStats, hauteur: petit ? 34 : 40 };
           const enfants = [chiffreHeros(valeurStats(dernier.valeurs[0], unite(0))), miniCourbe(vals, options)];
           if (!petit && reels.length) {
             const iPic = vals.indexOf(Math.max(...reels)), moyenne = reels.reduce((t, v) => t + v, 0) / reels.length;
@@ -817,6 +766,7 @@ function statsPrivees(w, it) {
       etat.textContent = '';   // l’âge est porté une seule fois par le pied commun des widgets
       noeud.classList.remove('hors-ligne');
     } catch {
+      courbe = null;
       etat.textContent = 'Supervision indisponible.';
       if (autres) autres.hidden = true;
       graphique.replaceChildren(); legende.replaceChildren(); resume.replaceChildren(); tableau.replaceChildren(); cartes.replaceChildren();
@@ -826,6 +776,11 @@ function statsPrivees(w, it) {
     }
   }
   const source = metadonnees.suffixe === 'temperature-cpu' ? 'temperatures' : metadonnees.suffixe;
+  if (periode === '24h' && ['cpu', 'memoire', 'temperatures', 'disques'].includes(source)) {
+    surveillerSource(noeud, STATS_DIRECT, lire => maj(lire, true), {
+      lireReleve: d => infoReleveDepuisDate(d.date, CADENCES.serveur, Date.now(), d[RELEVE]),
+    });
+  }
   surveillerSource(noeud, `/admin/api/prive/supervision/${source}?fenetre=${encodeURIComponent(periode)}`, maj, {
     lireReleve: (donnees) => {
       return infoReleveDepuisDate(donnees?.dateDernierReleve, CADENCES.supervisionCollecte, Date.now(), donnees?.[RELEVE]);
@@ -850,9 +805,8 @@ function celluleMetrique(libelle, valeur, minimumValeur = 8, infobulle = `${libe
 }
 
 function tuilesCatalogue(valeurs, limite, minimumValeur) {
-  return valeurs.slice(0, limite).map((mesure) => {
-    const [libelle, valeur, unite] = Array.isArray(mesure)
-      ? mesure : [mesure.libelle, mesure.valeur, mesure.unite];
+  return valeurs.map((mesure) => Array.isArray(mesure) ? mesure : [mesure.libelle, mesure.valeur, mesure.unite])
+    .filter(([, valeur]) => mesurePresente(valeur)).slice(0, limite).map(([libelle, valeur, unite]) => {
     const texte = formatMesure(valeur, unite);
     const cellule = celluleMetrique(libelle, texte, minimumValeur);
     if (/[A-Za-zÀ-ÿ]{4,}/.test(String(texte)) && libelle !== 'IP publique') cellule.classList.add('valeur-longue');
@@ -862,8 +816,8 @@ function tuilesCatalogue(valeurs, limite, minimumValeur) {
 
 function conteneursSante(w, it) {
   const petit = it.w === 2, moyen = it.h === 2 && !petit, detaille = it.h >= 6;
-  const texteTitre = titreServeur(libelleServeur('docker', null, w.label));
-  const titre = el('h3', {}, texteTitre);
+  const texteTitre = el('span', { classe: 'titre-serveur', ...titreWidget(w) });
+  const titre = el('h3', {}, tenirSurUneLigne(texteTitre, 9));
   const contenu = el('div', { classe: 'sante-contenu' });
   const noeud = carte('prive-carte conteneur sante-conteneurs',
     el('header', {}, titre), contenu);
@@ -875,7 +829,7 @@ function conteneursSante(w, it) {
     try {
       const d = await lire();
       retablirLienDocker(noeud);
-      texteTitre.textContent = libelleServeur('docker', d.nomServeur, w.label);
+      texteTitre.textContent = texteTitre.title = titreWidget(w, d.nomServeur).texte;
       if (contenu.matches(':focus-within')) return;
       // Idée 7 (choix du propriétaire, 1er décembre 2026) : chaque état en forme + mot ; si tout va bien, un seul résumé,
       // sinon seulement les conteneurs en défaut (le grand format garde la liste complète, chacun avec sa forme).
@@ -924,13 +878,12 @@ function conteneursSante(w, it) {
   return noeud;
 }
 
-function carteCatalogue(nom, icone, [w, h]) {
+function carteCatalogue(nom, [w, h]) {
   const grille = el('div', { classe: 'metriques metriques-service' });
   const etat = el('p', { classe: 'resume', role: 'status' });
   const detail = h >= 4 ? el('div', { classe: 'catalogue-liste', hidden: true }) : null;
-  const image = icone ? el('img', { classe: 'ctr-icone', src: icone, alt: '', draggable: 'false' }) : iconeConteneur('', '');
   const noeud = carte('prive-carte conteneur' + (w >= 4 ? ' large' : '') + (h >= 4 ? ' haut' : ''),
-    el('header', {}, el('h3', {}, image, tenirSurUneLigne(el('span', { texte: nom, title: nom }), 9))), grille, etat, detail);
+    el('header', {}, el('h3', {}, tenirSurUneLigne(el('span', { texte: nom, title: nom }), 9))), grille, etat, detail);
   function remplirListe(liste) {
     if (!detail) return;
     detail.hidden = !liste;
@@ -958,7 +911,7 @@ function widgetCatalogue(w, it) {
   const avecDocker = Boolean(w.config.conteneur) && !serviceSansDocker(w.config.service);
   if (SERVICES_RICHES.includes(w.config.service) || SERVICES_CARTES.includes(w.config.service) ||
       avecDocker && (estPetitConteneur(it) || !afficheService(w, it, avecDocker))) return conteneurWidget(w, it);
-  const c = carteCatalogue(w.label, w.config.icone, [it.w, it.h]);
+  const c = carteCatalogue(w.label, [it.w, it.h]);
   if (w.config.mesures === 'service') c.noeud.classList.add('service-seul');
   if (avecDocker && w.config.mesures !== 'service') {
     const docker = blocDocker(w, it);
@@ -992,27 +945,9 @@ function celluleCpu(cpu, indisponible) {
   return cellule;
 }
 
-// Icône devant le titre d'un widget de conteneur : l'icône de l'app du même nom si elle existe, sinon un petit cube générique.
-const ALIAS_ICONES = { 'proxy-portail': 'socket-proxy', 'proxy-serveur': 'socket-proxy' };
 const normaliser = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const ICONES_CONTENEURS = new Map(Object.keys(ICONES_APPS).map(id => [normaliser(id), id]));
-
-function iconeConteneur(nom, service) {
-  const cles = [ALIAS_ICONES[nom], nom, service].filter(Boolean).map(normaliser);
-  const trouvee = Object.entries(appsConnues).find(([id]) => cles.includes(normaliser(id)));
-  const attributs = { classe: 'ctr-icone' };
-  if (nom === 'portail') return imageIconeApp('/assets/icons/portail.png', attributs);
-  if (trouvee?.[1]?.icone) return imageIconeApp(trouvee[1].icone, attributs, { id: trouvee[0] });
-  const id = cles.map(cle => ICONES_CONTENEURS.get(cle)).find(Boolean);
-  if (id) return imageIconeApp(null, attributs, { id, catalogue: true });
-  // Conteneur sans icône connue : l’icône de Serveur, l’app native des conteneurs (suit le thème comme les tuiles du Dock).
-  const serveur = cheminsIconeApp('serveur');
-  const sombre = document.body.classList.contains('sombre') && document.body.dataset.icones !== 'clair' || document.body.dataset.icones === 'sombre';
-  return el('img', { ...attributs, src: sombre ? serveur.sombre : serveur.clair, alt: '', draggable: 'false', decoding: 'async', 'data-icone-systeme': 'serveur' });
-}
-
-function outilsServices(icone) {
-  return { lire: (chemin) => lireSource(chemin), cellule: celluleMetrique, formater: formatMesure, graphe: graphiqueStats, couleur: couleurStats, icone };
+function outilsServices() {
+  return { lire: (chemin) => lireSource(chemin), cellule: celluleMetrique, formater: formatMesure, graphe: graphiqueStats, couleur: couleurStats };
 }
 function widgetMachines(w, it) {
   return carteMachines(w, it, outilsServices());
@@ -1127,9 +1062,8 @@ function conteneurWidget(w, it) {
   const avecService = afficheMesuresService(w, it, avecDocker);
   const docker = avecDocker && (petitDocker || moyenArr || w.config.mesures !== 'service' || !service || SERVICES_DOCKER_SEUL.includes(service))
     ? blocDocker(w, it) : null;
-  const icone = iconeConteneur(nomC, service);
   if (avecService) {
-    const outils = { ...outilsServices(icone), docker };
+    const outils = { ...outilsServices(), docker };
     if (SERVICES_RICHES.includes(service)) return carteServiceRiche(w, it, outils);
     if (SERVICES_CARTES.includes(service) && !(service === 'qbittorrent' && it.h >= 4)) return carteServiceMoyen(w, it, outils);
   }
@@ -1145,7 +1079,7 @@ function conteneurWidget(w, it) {
     : avecService && service && !SERVICES_DOCKER_SEUL.includes(service) ? el('div', { classe: 'metriques metriques-service' }) : null;
   const etat = docker?.etat ?? el('span', { classe: 'resume' });
   const titre = w.label || nomC;
-  const titreConteneur = [icone, el('span', { texte: titre, title: titre })];
+  const titreConteneur = el('span', { texte: titre, title: titre });
   const noeud = carte('prive-carte conteneur' + (it.w >= 4 ? ' large' : '') + (it.h >= 4 ? ' haut' : '')
     + (extra ? (docker ? ' avec-mesures-conteneur' : ' service-seul') : ' sans-extra') + (sansDocker ? ' synology' : '')
     + (sansApiMaison ? ' conteneur-maison' : ''),
@@ -1194,9 +1128,7 @@ function imprimanteWidget(w, it) {
   const encres = el('div', { classe: 'hp-widget-encres' });
   const details = el('div', { classe: 'hp-widget-details' });
   const noeud = carte('prive-carte widget-imprimante',
-    el('header', {}, el('h3', {}, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
-      svg('path', { d: 'M7 8V3h10v5M7 17H3V8h18v9h-4M7 14h10v7H7z' })),
-      el('span', { texte: w.label || 'Imprimante' }))), etat, encres, details);
+    el('header', {}, el('h3', {}, el('span', { texte: w.label || 'Imprimante' }))), etat, encres, details);
   noeud.dataset.format = petit ? 'petit' : 'moyen';
   const montrer = (valeurs = []) => {
     const lire = cle => valeurs.find(v => v.libelle === cle)?.valeur;
@@ -1236,7 +1168,7 @@ function appareilWidget(w, it) {
   const pastille = el('i', { classe: 'badge-etat gris', role: 'img', 'aria-label': 'État inconnu' });
   // L'état s'écrit aussi en toutes lettres : une simple pastille n'était pas reconnaissable (audit du 25/11/2026).
   const libelleEtat = el('p', { classe: 'appareil-simple-etat', role: 'status', texte: 'Chargement…' });
-  const noeud = carte('prive-carte appareil-simple', el('header', {}, el('h3', {}, iconeMono('appareil'), tenirSurUneLigne(el('span', { texte: w.label || APPAREILS[id], title: w.label || APPAREILS[id] }), 9)), pastille), libelleEtat);
+  const noeud = carte('prive-carte appareil-simple', el('header', {}, el('h3', {}, tenirSurUneLigne(el('span', { texte: w.label || APPAREILS[id], title: w.label || APPAREILS[id] }), 9)), pastille), libelleEtat);
   function afficher(etat, ms) {
     const etatValide = Object.hasOwn(ETATS_APPAREILS, etat) ? etat : 'inconnu';
     const [couleur, texte] = ETATS_APPAREILS[etatValide];
@@ -1306,27 +1238,29 @@ function consommationWidget(w) {
   bouton.addEventListener('click', () => {
     if (atelierMaison()) void import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet: 'Énergie', exemple: true, source: bouton, autorise: atelierMaison })).catch(() => {});
   });
-  const corps = el('div', { classe: 'consommation-mesures', role: 'status', texte: 'Chargement…' });
-  const noeud = carte('prive-carte consommation', el('header', {}, el('h3', {}, iconeMono('activite'), bouton)), corps);
+  const corps = el('div', { classe: 'consommation-mesures', role: 'status' });
+  const noeud = carte('prive-carte consommation', el('header', {}, el('h3', {}, bouton)), corps);
+  noeud.hidden = true;
+  const exemple = atelierMaison();
   async function actualiser(lire) {
-    try {
-      const d = await lire();
-      const lampes = bilanEnergie(joursEnergie(d, 'jour', d.lampes.filter((l) => !l.prise)));
-      const maison = d.maison ? bilanEnergie(joursEnergie(d, 'jour', [d.maison])) : null;
-      const lignes = [
-        Number.isFinite(lampes.wh) ? celluleMetrique(lampes.estimee ? 'Lampes · estimée' : 'Lampes · mesurée', formatWh(lampes.wh)) : null,
-        Number.isFinite(maison?.wh) ? celluleMetrique('Maison · mesurée', formatWh(maison.wh)) : null,
-      ].filter(Boolean);
-      noeud.classList.toggle('sans-donnees', lignes.length === 0);
-      corps.replaceChildren(...(lignes.length ? lignes : [el('small', { texte: 'Aucun relevé aujourd’hui' })]));
-    } catch { corps.textContent = 'Consommation indisponible'; }
+    const d = await lire().catch((e) => {
+      if (!e?.preparation && !noeud.hidden && noeud.matches('#pages .carte')) marquerReleve(noeud, { etat: 'echec' });
+      return null;
+    });
+    if (!d || (!exemple && !noeud.isConnected)) return;
+    const lignes = mesuresConsommation(d, exemple);
+    noeud.hidden = !lignes.length;
+    corps.replaceChildren(...lignes.map(([nom, { date, wh }]) =>
+      celluleMetrique(date === d.aujourdhui ? nom : nom + ' · ' + date.slice(8) + '/' + date.slice(5, 7), formatWh(wh))));
+    if (noeud.matches('#pages .carte')) marquerReleve(noeud, lignes.length ? infoReleveDepuisDate(d.dateDernierReleve,
+      CADENCES.energieMaison, Date.now(), d[RELEVE]) : null);
   }
-  if (atelierMaison()) void actualiser(() => DEMO_ENERGIE);
-  else surveillerSource(noeud, '/admin/api/prive/maison/energie', actualiser, {
-    lireReleve: (donnees) => {
-      return infoReleveDepuisDate(donnees?.dateDernierReleve, CADENCES.energieMaison, Date.now(), donnees?.[RELEVE]);
-    },
-  });
+  if (exemple) void actualiser(async () => DEMO_ENERGIE);
+  else {
+    // Une carte masquée ne peut pas être détectée par l’observateur de visibilité.
+    const arreter = surveillerSource(noeud, SOURCE_ENERGIE_MAISON, actualiser, { global: true });
+    auNettoyage(() => { arreter(); marquerReleve(noeud, null); });
+  }
   return noeud;
 }
 
@@ -1349,7 +1283,7 @@ function lumieresWidget(w, it) {
   const suiv = el('button', { type: 'button', classe: 'nav', 'aria-label': 'Lumières suivantes', texte: '›' });
   const nav = el('div', { classe: 'mois-nav lumieres-nav', hidden: true }, prec, suiv);
   const titre = el('button', { type: 'button', classe: 'raccourci-maison', texte: w.label || 'Lumières', 'data-onglet-maison': 'Lumières' });
-  const noeud = carte('prive-carte lumieres', el('header', {}, el('h3', {}, iconeMono('lampe'), titre), nav), grille, message);
+  const noeud = carte('prive-carte lumieres', el('header', {}, el('h3', {}, titre), nav), grille, message);
   if (moyen) noeud.classList.add('lumieres-moyen');
   const dire = (t) => { message.textContent = t; message.hidden = !t; };
   // Emplacements fixes : les tuiles sont créées une seule fois par lampe et seulement mises à jour sur place (jamais reconstruites), dans un ordre stable.
@@ -1762,7 +1696,7 @@ export function cameraWidget(w, { rafraichir = true, w: largeur, h: hauteur, ape
   const voile = texteVoile ?? 'Aperçu flouté · ouvrir le direct';
   const texte = el('small', { texte: voile });
   const noeud = carte('prive-carte camera' + (largeur === 2 ? ' camera-petit' : etat ? ' camera-grand' : ''),
-    el('header', {}, el('h3', {}, iconeMono('camera'), el('span', { texte: titre, title: titre }))),
+    el('header', {}, el('h3', {}, el('span', { texte: titre, title: titre }))),
     el('div', { classe: 'camera-cadre' }, image, el('div', { classe: 'camera-voile' }, texte)), etat);
   noeud.setAttribute('role', 'button'); noeud.setAttribute('tabindex', '0'); noeud.setAttribute('aria-label', (w.label || 'Caméra') + ' : ouvrir le direct');
   let derniereImage = null;   // dernière image reçue (adresse objet) : la fenêtre du direct s'ouvre tout de suite avec elle
@@ -1911,8 +1845,8 @@ const REGISTRE = {
   'prive-machines': widgetMachines,
   'prive-appareil': appareilWidget, 'prive-consommation': consommationWidget, 'prive-lumieres': lumieresWidget, 'prive-camera': cameraWidget,
   ...Object.fromEntries(Object.keys(STATS).map((type) => [type, statsPrivees])),
-  'media-recents': media('recents', 'Ajouts récents Plex'),
-  'media-livres': media('livres', 'Ajouts récents Kavita'),
+  'media-recents': media('recents'),
+  'media-livres': media('livres'),
   lecture: lectureIOS, disques, 'media-classement': classement, 'media-historique': historique,
 };
 
@@ -1964,7 +1898,7 @@ function attacherLien(noeud, w) {
   if (!href) return noeud;
   const ouvrir = () => { if (!document.body.classList.contains('edition')) window.open(href, '_blank', 'noopener,noreferrer'); };
   noeud.dataset.lienWidget = href;
-  noeud.classList.add('cliquable'); noeud.setAttribute('title', 'Ouvrir ' + app.label);
+  noeud.classList.add('cliquable'); noeud.setAttribute('aria-label', 'Ouvrir ' + app.label);
   noeud.setAttribute('tabindex', '0'); noeud.setAttribute('role', 'link');
   noeud.addEventListener('click', (e) => {
     if (!e.target.closest('button, a, input, select, .synology-baies, .equipement-synology:not(.synology-compact) .equipement-interieur')) ouvrir();
@@ -1972,44 +1906,13 @@ function attacherLien(noeud, w) {
   noeud.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === noeud) ouvrir(); });
   return noeud;
 }
-// Mini-icône de l’app en couleur devant le titre (choix du propriétaire, 1er décembre 2026, proposition A) : l’app native ou tierce
-// qui correspond au widget ; sans app propre, l’app native associée (Serveur pour la supervision et la vitrine). Les conteneurs
-// gardent leur logo du catalogue (iconeConteneur). Rendu par style.css à partir de deux variables : il survit aux en-têtes redessinés.
-const ICONES_NATIVES = {
-  horloge: 'horloge', meteo: 'meteo', sorties: 'calendrier', actualites: 'actualites', 'prive-actualites': 'actualites',
-  'prive-lumieres': 'maison', 'prive-camera': 'maison', 'prive-consommation': 'maison', 'prive-activite': 'maison',
-  'prive-machines': 'serveur', 'prive-conteneurs': 'serveur',
-  lecture: 'plex', 'media-recents': 'plex', 'media-classement': 'plex', 'media-historique': 'plex', 'media-livres': 'kavita', vitrine: 'serveur', musique: 'musique',
-};
-export function appIconeWidget(w) {
-  if (!w?.type || ['prive-conteneur', 'prive-catalogue'].includes(w.type)) return null;
-  if (w.type === 'disques') return w.config?.source === 'synology' ? 'synology' : 'serveur';
-  if (w.type === 'prive-serveur' || w.type === 'prive-stats-freebox') return /freebox/.test(`${w.type} ${w.config?.variante ?? ''} ${w.config?.machine ?? ''}`) ? 'freebox' : 'serveur';
-  if (w.type.startsWith('prive-stats-') || ['prive-services', 'prive-conteneurs-sante'].includes(w.type)) return null;
-  if (w.type === 'prive-appareil') {
-    const id = ({ imprimante: 'hp', enedis: 'maison' })[w.config?.appareil] ?? w.config?.appareil;
-    return cheminsIconeApp(id) ? id : 'serveur';
-  }
-  return ICONES_NATIVES[w.type] ?? 'serveur';
-}
-function poserIconeApp(noeud, w) {
-  const chemins = cheminsIconeApp(appIconeWidget(w));
-  if (!chemins) return;
-  noeud.classList.add('icone-app-widget');
-  noeud.style.setProperty('--icone-app-clair', `url("${chemins.clair}")`);
-  noeud.style.setProperty('--icone-app-sombre', `url("${chemins.sombre}")`);
-}
 export function fabriquerWidget(w, it) {
   const f = w && (Object.hasOwn(REGISTRE, w.type) ? REGISTRE[w.type] : widgetDeclare(w.type));
-  const noeud = f ? f(w, it) : null;
-  if (noeud) poserIconeApp(noeud, w);
+  const vue = w?.type === 'horloge' && w.config.style === 'ville' ? { ...w, config: { ...w.config, variante: 'ville' } } : w;
+  const noeud = f ? f(vue, it) : null;
   if (noeud && ['prive-conteneur', 'prive-catalogue'].includes(w.type)
       && w.config.conteneur && !serviceSansDocker(w.config.service)) {
     noeud.classList.add('carte-docker');
-  }
-  if (noeud && document.body.classList.contains('edition') && widgetReservePrive(w)) {
-    noeud.classList.add('widget-prive-verrouille');
-    noeud.append(...verrouPrive());
   }
   return noeud ? attacherLien(noeud, w) : null;
 }

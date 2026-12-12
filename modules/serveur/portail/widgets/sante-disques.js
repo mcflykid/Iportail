@@ -1,7 +1,7 @@
 // Widget « Santé des disques » (#753), variante « smart » du widget Disques. Il résume : l'état le plus grave d'abord,
 // puis, en format moyen, une ligne par disque. Le détail (raisons, attributs) reste dans l'app Serveur, rubrique Santé.
 // Rendu par nœuds texte uniquement ; la réponse de /admin/api/prive/smart est relue par lireSmart.
-import { el, iconeMono, vivant } from '/app/socle.js';
+import { el, vivant } from '/app/socle.js';
 import { ETAT_SMART, lireSmart, phraseSmart, resume } from '../smart-modele.js';
 
 const TONS = { ok: 'ok', attention: 'attention', critique: 'erreur', inconnu: 'inconnu', veille: 'inconnu' };
@@ -42,7 +42,7 @@ export function monter(noeud, w, it) {
   const petit = it.w === 2;
   noeud.classList.add('sante-disques');
   if (petit) noeud.classList.add('petit');
-  noeud.append(el('header', {}, el('h3', {}, iconeMono('disques'), el('span', { texte: w.label }))));
+  noeud.append(el('header', {}, el('h3', {}, el('span', { texte: w.label }))));
   if (it.apercu) dessinerSanteDisques(noeud, APERCU_SANTE_DISQUES, { petit });
   else vivant(noeud, '/admin/api/prive/smart', (d) => dessinerSanteDisques(noeud, d, { petit }));
 }

@@ -31,6 +31,9 @@ test('le pied des listes se met à jour avec la collecte et affiche Indisponible
   assert.equal(elements[0].localName, 'time');
   assert.equal(elements[0].attributs.datetime, '1970-01-01T00:01:00.000Z');
   assert.equal(elements[0].textContent, '2 min');
+  assert.equal(elements[0].dataset.releve, 'frais');
+  marquerReleve(carte, { ...info, age: 241_000 }, 150_000);
+  assert.equal(elements[0].dataset.releve, 'perime');
   marquerReleve(carte, undefined, 150_000);
   assert.equal(elements.length, 1);
   assert.equal(elements[0].localName, 'span');

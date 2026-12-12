@@ -2,7 +2,7 @@ import { surveillerSource } from './rafraichissement.js';
 // Widget « En cours de lecture » (Plex) : grande image de fond, pastilles (définition, lecture directe ou transcodage, débit),
 // titre, année, barre de progression avec temps restant, utilisateur et appareil. Tous les champs sont facultatifs :
 // un champ absent n'est simplement pas affiché (la vue publique ne reçoit ni utilisateur ni appareil).
-import { el, iconeMono } from './dom.js';
+import { el } from './dom.js';
 
 const teinte = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.codePointAt(0)) % 360; return h; };
 const dureeRestante = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}` : `${min} min`) + ' restantes';
@@ -41,7 +41,7 @@ export function rendreLecture(d, taille, index = 0, changer = null, cheminImage)
     el('button', { type: 'button', 'aria-label': 'Flux précédent', texte: '‹', disabled: i === 0, onclick: (e) => { e.stopPropagation(); changer(i - 1); } }),
     el('span', { classe: 'lec-compteur', role: 'status', 'aria-label': `Flux ${i + 1} sur ${lectures.length}`, texte: `${i + 1} / ${lectures.length}` }),
     el('button', { type: 'button', 'aria-label': 'Flux suivant', texte: '›', disabled: i >= lectures.length - 1, onclick: (e) => { e.stopPropagation(); changer(i + 1); } })) : null;
-  const tete = el('header', { classe: 'lec-tete' }, el('h3', {}, iconeMono('plex'), el('span', { texte: 'Plex', title: 'Plex' })), total ? el('span', { classe: 'lec-total', texte: total }) : null, nav);
+  const tete = el('header', { classe: 'lec-tete' }, el('h3', {}, el('span', { texte: 'Plex - Diffusion', title: 'Plex - Diffusion' })), total ? el('span', { classe: 'lec-total', texte: total }) : null, nav);
   if (!lectures.length) return [tete, el('div', { classe: 'lec-repos' }, el('p', { texte: 'Aucune lecture en cours' }), d.demo ? el('small', { texte: 'Données de démonstration' }) : null)];
   return [tete, blocFlux(lectures[i], taille, cheminImage), lectures.length > 1 && taille === 'petit' && !nav ? el('span', { classe: 'lec-autres', texte: `+ ${lectures.length - 1}` }) : null].filter(Boolean);
 }

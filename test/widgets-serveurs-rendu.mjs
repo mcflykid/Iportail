@@ -162,7 +162,12 @@ try {
             if (fondWidgetCommun === undefined) fondWidgetCommun = fondWidget;
             else assert.equal(fondWidget, fondWidgetCommun, 'les identités des machines ne doivent pas réintroduire des fonds colorés');
             assert.ok(await widget.locator('.serveur-corps').evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
-            const tailleTitre = await widget.locator('h3').evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+            // Mesurer la taille affichée après compensation du zoom de la grille.
+            const tailleTitre = await widget.locator('h3').evaluate((e) => {
+              const style = getComputedStyle(e);
+              const zoom = (parseFloat(style.getPropertyValue('--zoom-page')) || 1) * (parseFloat(style.getPropertyValue('--zoom-el')) || 1);
+              return parseFloat(style.fontSize) * Math.min(1, zoom);
+            });
             assert.ok(Math.abs(tailleTitre - 12) < 0.05, 'titre du widget à 12 px, lu ' + tailleTitre);
             if (machine === 'freebox' && variante === 'freebox-thermique') {
               const dernier = widget.locator('.serveur-mesures dd').nth(5);
@@ -201,22 +206,23 @@ try {
           for (const [machine, titre] of Object.entries(NOMS_SERVEURS).filter(([id]) => id !== 'nexus')) {
             const nomEchappe = titre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             await panneau.getByRole('button', { name: new RegExp('^' + nomEchappe + ' : \\d+ widgets$') }).click();
-            const titres = [...new Set(await panneau.locator('.galerie-slide .galerie-nom').allTextContents())];
-            let rang = 0;
+            // Le débit historique et le débit de la box ont le même titre. Les flèches changent de widget.
+            if (machine === 'freebox') {
+              assert.equal(await actif.locator('.galerie-nom').textContent(), 'Freebox - Débits');
+              await panneau.getByRole('button', { name: 'Widget suivant' }).click();
+            }
+            let premier = true;
             for (const [id, v] of Object.entries(variantes).filter(([, fiche]) => fiche.appareil === machine)) {
-              const cible = titres.indexOf(v.nom);
-              assert.ok(cible >= rang, v.nom);
-              while (rang < cible) {
-                await panneau.getByRole('button', { name: 'Widget suivant' }).click();
-                rang++;
-              }
-              await actif.locator('.galerie-nom').getByText(v.nom, { exact: true }).waitFor();
+              if (!premier) await panneau.getByRole('button', { name: 'Widget suivant' }).click();
+              premier = false;
               const apercu = actif.locator(`[data-variante="${id}"]`);
               await apercu.locator('.serveur-corps > :first-child').first().waitFor();
+              assert.equal(await actif.locator('.galerie-nom').textContent(), titre + ' - ' + v.nom);
               assert.equal(await apercu.getByText('Chargement…', { exact: true }).count(), 0);
-              const tailles = panneau.locator('.galerie-tailles button');
+              const tailles = panneau.locator('.galerie-points button');
               for (const [index, [w, h]] of v.tailles.entries()) {
-                await tailles.nth(index).click();
+                if (v.tailles.length > 1) await tailles.nth(index).click();
+                else assert.equal(await tailles.count(), 0);
                 const format = w === 2 ? 'petit' : w === 6 ? 'large' : h >= 4 ? 'grand' : 'moyen';
                 await page.waitForFunction(({ id, format }) =>
                   document.querySelector(`#panneau .galerie-slide[aria-hidden="false"] [data-variante="${id}"]`)?.getAttribute('data-format') === format,
@@ -237,7 +243,7 @@ try {
           await page.locator(`[data-id="${id}"][data-variante="synology-sante"]`).waitFor();
           await page.keyboard.press('Escape');
           await panneau.waitFor({ state: 'hidden' });
-          await barre.getByRole('button', { name: 'Terminer', exact: true }).click();
+          await barre.getByRole('button', { name: 'Terminé', exact: true }).click();
           await page.waitForFunction(async (id) => {
             const r = await fetch('/admin/api/disposition');
             if (!r.ok) return false;

@@ -288,6 +288,7 @@ test('séries physiques : limite, relevés historiques inchangés et détail des
     const journalier = lireCourbe(db, 'disques', '24h', date, disques);
     assert.equal(journalier.series.length, 12);
     assert.equal(journalier.series[0].nom, 'Disque 0');
+    assert.equal(journalier.series[0].id, disques[0].dev);
     assert.ok(journalier.points.at(-4).valeurs.every((v) => v === null));
     assert.deepEqual(journalier.points.at(-2).details[0], { lecture: 1000, ecriture: 2000 });
     assert.equal(journalier.points.at(-1).valeurs[0], null);

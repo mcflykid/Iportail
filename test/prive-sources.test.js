@@ -297,8 +297,13 @@ test('qBittorrent identifie le portail et conserve la session sans publier le co
       return;
     }
     // Le second relevé simule une session expirée, une seule réidentification suffit.
-    if (req.headers.cookie !== 'SID=test-cookie-' + identifications || (identifications === 1 && serveur.appels.length > 2)) {
+    if (req.headers.cookie !== 'SID=test-cookie-' + identifications || (identifications === 1 && req.url === '/api/v2/torrents/info' &&
+        serveur.appels.filter(({ url }) => url === req.url).length > 1)) {
       res.writeHead(403).end();
+      return;
+    }
+    if (req.url === '/api/v2/sync/maindata?rid=0') {
+      envoyerJson(res, { server_state: { global_ratio: '-' } });
       return;
     }
     assert.equal(req.url, '/api/v2/torrents/info');
@@ -364,6 +369,7 @@ test('qBittorrent renvoie le cookie WebUI personnalisé uniquement au service co
   assert.deepEqual(appels, [
     [origine + '/api/v2/auth/login', 'POST', undefined, 'error'],
     [origine + '/api/v2/torrents/info', 'GET', cookie, 'error'],
+    [origine + '/api/v2/sync/maindata?rid=0', 'GET', cookie, 'error'],
     [origine + '/api/v2/torrents/info', 'GET', cookie, 'error'],
   ]);
 });
@@ -404,6 +410,7 @@ test('qBittorrent choisit le cookie WebUI configuré parmi deux cookies valides'
   assert.deepEqual(appels, [
     [origine + '/api/v2/auth/login', 'POST', undefined],
     [origine + '/api/v2/torrents/info', 'GET', cookie],
+    [origine + '/api/v2/sync/maindata?rid=0', 'GET', cookie],
   ]);
 });
 

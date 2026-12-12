@@ -65,7 +65,7 @@ try {
     assert.equal(await lignes.count(), 9, cas);
     await d.getByRole('button', { name: 'Modifier' }).click();
     await d.getByRole('button', { name: 'Retirer Tokyo' }).click();
-    await d.getByRole('button', { name: 'Terminer' }).click();
+    await d.getByRole('button', { name: 'Terminer', exact: true }).click();
     assert.equal(await lignes.count(), 8, cas);
     await d.getByRole('button', { name: 'Ajouter une ville' }).click();
     await d.getByRole('searchbox').fill('toronto');

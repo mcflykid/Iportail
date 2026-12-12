@@ -76,6 +76,7 @@ const MESURES = {
 };
 const MINUTE = 60_000;
 const FENETRES = {
+  '1h': { pasMs: PAS, nombre: 12 },
   '24h': { pasMs: PAS, nombre: 288 },
   '7j': { pasMs: 60 * MINUTE, nombre: 168 },
   '30j': { pasMs: 180 * MINUTE, nombre: 240 },
@@ -162,7 +163,7 @@ export function cpuConteneursDepuis(reponse) {
 export function lireCourbe(db, mesure, fenetre, date, disques = []) {
   const detailles = mesure === 'disques' && disques.length > 0;
   const capteurs = mesure === 'capteurs';
-  const dateDsm = mesure === 'nas' && fenetre === '24h';
+  const dateDsm = mesure === 'nas' && (fenetre === '1h' || fenetre === '24h');
   const champs = capteurs ? db.prepare(`
     SELECT capteur.key AS id, json_extract(capteur.value, '$[0]') AS nom, MAX(date) AS dernier
     FROM mesures, json_each(mesures.valeurs, '$.hwmon') AS capteur
@@ -172,9 +173,9 @@ export function lireCourbe(db, mesure, fenetre, date, disques = []) {
     .filter(({ id, nom }) => ID_CAPTEUR_HWMON.test(id) && typeof nom === 'string')
     .sort((a, b) => a.nom.localeCompare(b.nom, 'fr') || a.id.localeCompare(b.id))
     .map(({ id, nom }) => ['hwmon.' + id + '[1]', nom, '°C', null, id])
-    : detailles ? disques.slice(0, MAX_DISQUES_SUPERVISION).map(({ dev, nom }) => ['dl_' + dev, nom, 'o/s', 'de_' + dev])
+    : detailles ? disques.slice(0, MAX_DISQUES_SUPERVISION).map(({ dev, nom }) => ['dl_' + dev, nom, 'o/s', 'de_' + dev, dev])
     : mesure === 'temperatures' ? [...disques.slice(0, MAX_DISQUES_SUPERVISION - 1)
-      .map(({ dev, nom }) => ['t_' + dev, nom, '°C']), ...MESURES.temperatures]   // mêmes positions que le widget Disques pour comparer ; le processeur en dernier
+      .map(({ dev, nom }) => ['t_' + dev, nom, '°C', null, dev]), ...MESURES.temperatures]   // mêmes positions que le widget Disques pour comparer ; le processeur en dernier
       : MESURES[mesure];
   const { pasMs, nombre } = FENETRES[fenetre];
   const fin = Math.floor(date / pasMs) * pasMs;

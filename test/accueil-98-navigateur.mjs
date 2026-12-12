@@ -85,7 +85,7 @@ const theme = el('button', { type: 'button', texte: 'Clair / sombre', onclick() 
 document.body.append(el('div', { id: 'recette-commandes' }, editer, theme));
 `;
 const assets = new URL('assets/', racine).href;
-export const html = page.replace('<title>Serveur</title>', '<title>Recette Accueil 98</title>')
+export const html = page.replace('<title>Iportail</title>', '<title>Recette Accueil 98</title>')
   .replace(/<link[^>]+href="\/app\/[^"]+\.css"[^>]*>/g, '')
   .replace(/<script[^>]+src="\/app\/main\.js"[^>]*><\/script>/, '')
   .replace(/<\/head>/, () => `<style>${css.replaceAll('/assets/', assets)}

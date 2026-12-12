@@ -24,7 +24,7 @@ function base() {
       kavita: { label: 'Kavita', href: 'https://kavita.exemple.test/', icone: '/assets/icons/plex.png' },
     },
     widgets: {
-      voisin: { type: 'prive-conteneur', label: 'Voisin', config: { conteneur: 'plex' } },
+      voisin: { type: 'prive-conteneur', label: 'Voisin', config: { conteneur: 'plex', service: 'plex' } },
       cadran: { type: 'horloge', label: 'Cadran', config: { variante: 'analogique', fuseau: 'Europe/Paris' } },
     },
     pages: [
@@ -317,4 +317,54 @@ test('la migration retire Kobra et ACE des pages et piles, garde les voisins, HP
   assert.deepEqual(v.disposition.reglages.aujourdhui, ['horloge2']);
   assert.deepEqual(v.disposition.profils.find((p) => p.id === 'maison').pages, ['publique', 'privee', 'page-pile']);
   assert.equal(valider(structuredClone(v.disposition), { lectureHistorique: true }).ok, true, 'migration idempotente');
+});
+
+for (const [type, config, avant, apres] of [
+  ['media-classement', {}, [4, 6], [4, 4]],
+  ['sorties', {}, [2, 2], [4, 2]],
+  ['actualites', {}, [2, 2], [4, 2]],
+  ['prive-actualites', {}, [2, 2], [4, 2]],
+  ['actualites', {}, [4, 6], [4, 4]],
+  ['prive-actualites', {}, [4, 6], [4, 4]],
+  ['prive-conteneur', { conteneur: 'exemple' }, [4, 2], [2, 2]],
+  ['prive-consommation', {}, [4, 2], [2, 2]],
+  ['prive-consommation', {}, [4, 4], [2, 2]],
+  ['prive-consommation', {}, [4, 6], [2, 2]],
+]) {
+  test(`#942 : ${type} en ${avant.join(' × ')} passe en ${apres.join(' × ')} sans perte`, () => {
+    const brut = base();
+    const page = type.startsWith('prive-') ? brut.pages[1] : brut.pages[0];
+    brut.widgets.essai = { type, label: 'Essai', config };
+    page.elements.push(widget('essai', 14 - avant[0], 0, ...avant));
+    assert.equal(valider(brut).ok, false);
+    const resultat = valider(brut, { lectureHistorique: true });
+    assert.ok(resultat.ok, JSON.stringify(resultat.erreurs));
+    const { element } = trouver(resultat.disposition, 'essai');
+    assert.deepEqual([element.w, element.h], apres);
+    assert.equal(resultat.disposition.widgets.essai.label, 'Essai');
+    intacts(brut, resultat.disposition, ['essai']);
+    assert.ok(resultat.disposition.pages.every(p => sain(p.elements)));
+    assert.ok(valider(resultat.disposition).ok);
+  });
+}
+
+test('#948 : les styles d’horloge se migrent sans changer le placement ni le fuseau', () => {
+  const d = base();
+  const variantes = [
+    ['analogique', 'analogique', 'Europe/Paris'],
+    ['analogique-sombre', 'analogique', 'Asia/Tokyo'],
+    ['numerique', 'numerique', 'UTC'],
+    ['ville', 'ville', 'America/New_York'],
+  ];
+  variantes.forEach(([variante, , fuseau], i) => {
+    const id = 'heure-' + i;
+    d.widgets[id] = { type: 'horloge', label: id, config: { variante, fuseau } };
+    d.pages[0].elements.push(widget(id, 4 + 2 * i, 0, 2, 2));
+  });
+  const lu = lire(d).disposition;
+  intacts(d, lu);
+  variantes.forEach(([, style, fuseau], i) => {
+    assert.deepEqual(lu.widgets['heure-' + i].config, { style, fuseau });
+  });
+  assert.deepEqual(valider(lu).disposition.widgets, lu.widgets);
 });

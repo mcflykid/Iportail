@@ -13,7 +13,7 @@ const dossier = await mkdtemp(join(tmpdir(), 'maison-affichage-'));
 const linky = demoEnedis(Date.parse('2026-11-24T10:00:00Z'));
 const lampes = ['Salle de séjour et coin repas', 'Chambre parentale avec dressing', 'Cuisine', 'Bureau'].flatMap((piece, i) =>
   [1, 2].map((n) => ({ id: `aidot:l${i}${n}`, nom: `Lampe ${n} très longue de ${piece}`, piece, etat: n % 2 ? 'on' : 'off', observeLe: Date.now(), capacites: {} })));
-const app = creerApplication({ modulesActifs: ['maison'], dossierDonnees: dossier, role: 'prive', env: { AUTH_DESACTIVEE: '1' },
+const app = creerApplication({ modulesActifs: ['maison'], dossierDonnees: dossier, role: 'prive', env: {},
   sourcesPrivees: { energieMaison: { lire: () => DEMO_ENERGIE, demarrer() {}, arreter() {} },
     lire: async (nom) => nom === 'enedis' ? linky : nom === 'lumieres' ? { elements: lampes } : { elements: [] } }, journal() {} });
 const gerer = app.admin.listeners('request')[0];
@@ -24,6 +24,7 @@ app.admin.on('request', (req, res) => {
 });
 await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
 const origine = 'http://127.0.0.1:' + app.admin.address().port;
+const session = app.auth.creerSession();
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="gray"/></svg>';
 const cams = ['chambre', 'bureau', 'salle_a_manger_et_cuisine', 'garage'];
 const JOUR = /\b(lun|mar|mer|jeu|ven|sam|dim)\./;
@@ -43,6 +44,7 @@ for (const [moteur, nav] of Object.entries({ chromium: P.chromium, webkit: P.web
             { id: 'a1', nom: 'Lampe de la salle de séjour et du coin repas', piece: 'Salle de séjour et coin repas', pieceFournisseur: 'Séjour', piecePersonnalisee: true, adresseRenseignee: true },
             { id: 'a2', nom: 'Lampe 2', piece: 'Cuisine', adresseRenseignee: false }],
           groupes: [{ slug: 'g', nom: 'Groupe de la salle de séjour', piece: 'Séjour', membres: ['a1', 'a2'] }] } }));
+          await page.context().addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true }]);
           await page.goto(origine + '/recette');
           await page.evaluate(async (cs) => {
             document.body.classList.toggle('sombre', cs === 'dark');

@@ -1,16 +1,12 @@
 import { lireSource, surveillerSource } from './rafraichissement.js';
 import { el, svg } from './dom.js';
 import { chiffreHeros, etat, listeBarres, miniCourbe } from './visualisation.js';
-import { NOMS_SERVEURS, varianteWidget } from './widgets-variantes.js';
+import { titreWidget } from './widgets-variantes.js';
 import { SEUILS_VOLUME } from './seuils.js';
 import { chargerFeuille } from './feuilles.js';
 import { widgetDuModule } from './modules-apps.js';
 
 const ETATS = { ok: 'Normal', attention: 'À surveiller', erreur: 'En défaut', vide: 'Vide' };
-const PICTOS = {
-  synology: 'M3 5h18v14H3z M7 8v8m3-8v8m4-8v8m3-8v8',
-  freebox: 'M4 17 12 5l8 12H4z M10 14h4',
-};
 const mesure = (libelle, valeur, unite) => ({ libelle, valeur, unite });
 const connue = ({ valeur }) => typeof valeur === 'number' ? Number.isFinite(valeur)
   : typeof valeur === 'string' && valeur !== '' && valeur !== '—';
@@ -226,17 +222,13 @@ export function stockageFreebox(d) {
 
 export function carteVarianteServeur(w, it, formater) {
   const { machine, variante } = w.config;
-  const modele = varianteWidget(w.type, variante);
   const compact = it.w === 2, grand = it.h >= 4;
   if (compact && variante === 'freebox-appareils') {
     const feuille = widgetDuModule(machine)?.feuille;
     if (feuille) void chargerFeuille(feuille).catch(() => {});
   }
   const format = compact ? 'petit' : it.w >= 6 ? 'large' : grand ? 'grand' : 'moyen';
-  const libelle = w.label === modele.nom
-    // En 2×2 seul le nom de la variante s’affiche ; l’infobulle et le nom accessible gardent la machine.
-    ? (compact ? [w.label, NOMS_SERVEURS[machine]] : [NOMS_SERVEURS[machine], w.label]).join(' · ')
-    : w.label;
+  const libelle = titreWidget(w).texte;
   const message = el('p', { classe: 'serveur-message', role: 'status', texte: 'Chargement…' });
   const corps = el('div', { classe: 'serveur-corps', tabindex: 0, role: 'region', 'aria-label': libelle,
     onclick: (e) => e.stopPropagation() });
@@ -244,9 +236,7 @@ export function carteVarianteServeur(w, it, formater) {
   const carte = el('article', { classe: 'carte verre-reflet prive-carte conteneur serveur-variante', 'data-machine': machine,
     'data-variante': variante, 'data-format': format },
   el('header', {}, el('h3', {},
-    svg('svg', { class: 'ctr-icone', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'aria-hidden': 'true' },
-      svg('path', { d: PICTOS[machine], 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })),
-    el('span', { texte: compact && libelle !== w.label ? w.label : libelle, title: libelle }))), corps, message);
+    el('span', { texte: libelle, title: libelle }))), corps, message);
   const selection = {};
   let precedent;
 

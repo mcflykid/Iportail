@@ -4,12 +4,12 @@
     {
       "id": "guide",
       "version": "1.1.0",
-      "sha256": "e0529942a0134316b65e4ff2adeb7bac8fcafd19d130edfa8da9980069074627"
+      "sha256": "42bd39f52e97321ea976f6415030120f0cf0e8f3236ad06df687fc809a2f047e"
     },
     {
       "id": "hp",
       "version": "1.1.0",
-      "sha256": "ed03938f539a4af3726a50d1686369a69f6035fd2f8572bd7e14a9603d9b63a1"
+      "sha256": "c27e3b16df629648b7a5a2dc00235923e68f921d0107f5bc23e476d1a94ed767"
     }
   ]
 }

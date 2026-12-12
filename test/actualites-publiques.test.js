@@ -29,12 +29,12 @@ async function http(serveur, chemin, methode = 'GET', { cookie, csrf, corps } = 
   return { statut: Number(entetes.split(' ')[1]), entetes, corps: brut.subarray(separateur + 4) };
 }
 
-test('la disposition publique accepte les quatre formats et projette une configuration vide', () => {
+test('la disposition publique accepte les deux formats et projette une configuration vide', () => {
   const d = JSON.parse(readFileSync(new URL('./exemples/catalogue.json', import.meta.url)));
   d.widgets.journal = { type: 'prive-actualites', label: 'Actualités', config: { abonnement: 'https://journal.example/rss', lecture: true } };
   const element = { type: 'widget', id: 'journal', col: 0, lig: 0 };
   d.pages.push({ id: 'titres-publics', prive: false, elements: [element] });
-  for (const [w, h] of [[2, 2], [4, 2], [4, 4], [4, 6]]) {
+  for (const [w, h] of [[4, 2], [4, 4]]) {
     Object.assign(element, { w, h });
     const v = valider(d);
     assert.equal(v.ok, true, JSON.stringify(v.erreurs));
@@ -46,6 +46,8 @@ test('la disposition publique accepte les quatre formats et projette une configu
   assert.deepEqual(p.widgets.journal, { type: 'actualites', label: 'Actualités', config: {} });
   assert.doesNotMatch(JSON.stringify(p), /journal\.example|abonnement/);
   element.h = 3;
+  assert.equal(valider(d).ok, false);
+  Object.assign(element, { w: 2, h: 2 });
   assert.equal(valider(d).ok, false);
 });
 

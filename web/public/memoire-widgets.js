@@ -9,6 +9,8 @@
 //   ce qu’une session a reçu, même une route publique.
 // Bornes : 48 entrées, 16 Kio par entrée, 24 h d’âge, au plus une écriture par minute et par route si la
 // donnée ne change pas.
+import { reinitialiserHistoriqueApps } from './bibliotheque.js';
+import { viderRecherchesPrivees } from './historique-recherche.js';
 import { viderHistoriques } from './historique-courbes.js';
 
 const PREFIXE = 'iportail-memoire-widgets:';
@@ -47,8 +49,13 @@ function effacer(magasin) {
 // jeton précédent existait (déconnexion ou autre session). Quitter une session efface sa mémoire ; reprendre
 // la session de l’onglet après un rechargement (aucun jeton connu avant) la conserve.
 export function definirSessionMemoire(active, quitte = false) {
-  if (session && (!active || quitte)) viderMemoirePrivee();
+  const precedente = session;
   session = Boolean(active);
+  if (precedente && (!session || quitte)) viderMemoirePrivee();
+  else if (!precedente && session) {
+    reinitialiserHistoriqueApps(true);
+    viderRecherchesPrivees();
+  }
 }
 
 // Verrouillage, déconnexion ou vue publique au démarrage : la mémoire de session disparaît, et les lectures
@@ -57,6 +64,8 @@ export function viderMemoirePrivee() {
   generation++;
   dernieres.clear();
   viderHistoriques();
+  reinitialiserHistoriqueApps(session);
+  viderRecherchesPrivees();
   effacer(stockage(true));
 }
 

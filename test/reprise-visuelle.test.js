@@ -96,19 +96,6 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         window.nResize=0; addEventListener('resize',e=>{if(e.isTrusted) nResize++});
       })()`);
       await attendre('!!document.querySelector(".stats-mini path") && !!document.querySelector(".badge-etat.rouge") && !!document.querySelector(".badge-etat.vert")');
-      assert.deepEqual(await evaluer(`(() => {
-        const logo = document.createElement('article');
-        logo.className = 'carte';
-        logo.innerHTML = '<header><h3><img class="ctr-icone" alt=""></h3></header>';
-        document.body.append(logo);
-        const tailles = {
-          logoImage: getComputedStyle(logo.querySelector('img')).width,
-          iconeApp: getComputedStyle(document.querySelector('.vitrine h3'), '::before').width,
-        };
-        logo.remove();
-        return tailles;
-      })()`), { logoImage: '18px', iconeApp: '18px' },
-      'les logos d’en-tête qui restent gardent leur taille');
       assert.deepEqual(await evaluer(`(async () => {
         const { fabriquerWidget } = await import('/app/widgets.js');
         return ['disques', 'temperatures', 'cpu', 'memoire', 'conteneurs-sante', 'reseau'].map((suffixe, i) => {
@@ -123,17 +110,17 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
           texte.selectNodeContents(titre);
           const tient = Array.from(texte.getClientRects()).every(r => r.right <= cadre.right + 1 && r.bottom <= cadre.bottom + 1);
           const periode = carte.querySelector('.stats-periode');
-          const resultat = [titre.textContent, tient, i < 2 ? periode?.textContent : null, i < 2 && !!carte.querySelector('.stats-machine')];
+          const resultat = [titre.textContent, tient, i < 2 ? periode?.textContent : null, !!carte.querySelector('.stats-machine')];
           carte.remove();
           return resultat;
         });
       })()`), [
-        ['Disque E/S', true, '24 h', false],
-        ['Disque température', true, '24 h', false],
-        ['CPU', true, null, false],
-        ['RAM', true, null, false],
-        ['Docker', true, null, false],
-        ['LAN', true, null, false],
+        ['Serveur - E/S des disques', true, '24 h', false],
+        ['Serveur - Température des disques', true, '24 h', false],
+        ['Serveur - Utilisation CPU', true, null, false],
+        ['Serveur - Utilisation RAM', true, null, false],
+        ['Serveur - Conteneurs', true, null, false],
+        ['Serveur - Utilisation LAN', true, null, false],
       ]);
       await evaluer(`(async () => {
         const { fabriquerWidget } = await import('/app/widgets.js');
@@ -143,7 +130,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         carte.style.cssText = 'width:132px;height:172px;position:fixed;left:0;top:0';
         document.querySelector('#temoin').append(carte);
       })()`);
-      await attendre(`document.querySelector('#titre-hote-configure h3 > span')?.textContent === 'RAM · Orion'`);
+      await attendre(`document.querySelector('#titre-hote-configure h3 > span')?.textContent === 'Orion - Utilisation RAM'`);
       await evaluer(`document.querySelector('#titre-hote-configure')?.remove()`);
       await evaluer(`(async () => {
         const { fabriquerWidget } = await import('/app/widgets.js');
@@ -153,7 +140,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         carte.style.cssText = 'width:132px;height:172px;position:fixed;left:0;top:0';
         document.querySelector('#temoin').append(carte);
       })()`);
-      await attendre(`document.querySelector('#titre-docker-hote h3 > span')?.textContent === 'Docker · Orion'`);
+      await attendre(`document.querySelector('#titre-docker-hote h3 > span')?.textContent === 'Orion - Conteneurs'`);
       await evaluer(`document.querySelector('#titre-docker-hote')?.remove()`);
       assert.equal(await evaluer(`(async () => {
         const { fabriquerWidget } = await import('/app/widgets.js');
@@ -162,7 +149,7 @@ test('Disques, pastilles et recherche alphabétique dans les deux thèmes', { sk
         const resultat = titre.textContent;
         carte.remove();
         return resultat;
-      })()`), 'RAM · Atlas', 'un ancien titre avec nom enregistré conserve ce nom et adopte le séparateur compact');
+      })()`), 'Atlas - Utilisation RAM', 'un ancien titre avec nom enregistré conserve ce nom et adopte le nouveau format');
       assert.equal(await evaluer(`(async () => {
         const { fabriquerWidget } = await import('/app/widgets.js');
         const carte = fabriquerWidget({ type: 'prive-stats-cpu', label: 'Supervision locale', config: { fenetre: '24h' } }, {w:2,h:2});

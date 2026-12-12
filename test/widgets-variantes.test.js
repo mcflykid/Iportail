@@ -47,7 +47,7 @@ test('horloge : variantes et fuseaux stricts, et conservation des anciennes horl
   const ancienne = avecWidget('horloge', { fuseau: 'UTC', style: 'numerique' });   // ancien style conservé tel quel
   assert.deepEqual(ancienne.disposition.widgets.essai.config, { fuseau: 'UTC', style: 'numerique' });
   const ville = { variante: 'ville', fuseau: 'Asia/Tokyo' };
-  assert.deepEqual(avecWidget('horloge', ville, 2, 2).disposition.widgets.essai.config, ville);
+  assert.deepEqual(avecWidget('horloge', ville, 2, 2).disposition.widgets.essai.config, { style: 'ville', fuseau: ville.fuseau });
   assert.equal(avecWidget('horloge', ville).ok, false);   // pas de format moyen pour « Heure d'une ville » ni pour l'horloge numérique
   for (const config of [{ ...ville, fuseau: 'UTC' }, { ...ville, fuseau: '+01:00' }, { ...ville, variante: 'inconnue' }, { ...ville, fuseau: null }]) {
     assert.equal(avecWidget('horloge', config).ok, false);
@@ -176,7 +176,8 @@ test('une horloge simple hérite de la région sans fuseau explicite et accepte 
     { variante: 'analogique' }]) {
     const resultat = avecWidget('horloge', config, 2, 2);
     assert.equal(resultat.ok, true);
-    assert.deepEqual(resultat.disposition.widgets.essai.config, config);
+    const { variante, ...options } = config;
+    assert.deepEqual(resultat.disposition.widgets.essai.config, { ...options, style: variante ?? options.style });
   }
   assert.equal(avecWidget('horloge', { variante: 'analogique', fuseau: 'Fictif/Invalide' }, 2, 2).ok, false);
 });
