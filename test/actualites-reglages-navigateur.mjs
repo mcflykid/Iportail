@@ -388,7 +388,11 @@ try {
       await confirmation.getByRole('button', { name: 'Supprimer', exact: true }).click();
       await expect(enregistrerVue).toBeFocused();
       await expect(groupeVues).toHaveCount(0);
+      await rubriques();
+      await expect(recherche).toHaveValue('OISEAUX');
       await effacer.click();
+      await expect(recherche).toHaveValue('');
+      await recherche.press('Enter');
       await expect(article).toBeVisible();
       await rubriques();
       await app.getByRole('navigation').getByRole('button', { name: 'Suivi' }).click();
