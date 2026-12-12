@@ -145,7 +145,8 @@ try {
         defilementVertical: Math.max(page.scrollHeight - page.clientHeight, pistePages.scrollHeight - pistePages.clientHeight),
         ombreEntiere: ombre.length > 0 && zoneOmbre + 1 >= Math.max(...ombre) * styleCarte.zoom * zoom,
         ecartX: parseFloat(style.columnGap) * zoom, ecartY: parseFloat(style.rowGap) * zoom, zoom,
-        hauteurs: [cadre.height, a.height, d.height],
+        hauteurs: [cadre.height, a.height, d.height], largeurs: [cadre.width, a.width, d.width],
+        largeurDisponible: (droite - gauche) / zoom,
         disponible: (zone.height / zoom - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)),
         horizontal: b.left - a.right, verticaux: [c.top - a.bottom, d.top - c.bottom],
         nomsEntiers: noms.every(nom => {
@@ -175,16 +176,18 @@ try {
         `${id} en Grand à ${width} × ${height} : les affiches occupent au moins 80 % de la hauteur utile (${JSON.stringify(proportions)})`);
     }
     assert.ok(resultat.empilementContenu, `Empilement hors grille à ${width} × ${height}`);
-    for (const [nom, attendu] of Object.entries({ ecartX: 13, ecartY: 20 * resultat.zoom, horizontal: 13, retraitGauche: 26, retraitDroit: 26, retraitPoints: 8 })) {
+    const facteur = Math.min(1, resultat.disponible / 748, resultat.largeurDisponible / 1324) * resultat.zoom;
+    const ecart = 20 * facteur;
+    for (const [nom, attendu] of Object.entries({ ecartX: ecart, ecartY: ecart, horizontal: ecart, retraitGauche: 26, retraitDroit: 26, retraitPoints: 8 })) {
       assert.ok(Math.abs(resultat[nom] - attendu) <= 1, `${width} × ${height} : ${nom}, ${resultat[nom]} px`);
     }
     for (const vertical of resultat.verticaux) {
       assert.ok(Math.abs(vertical - resultat.ecartY) <= 1, `${width} × ${height} : écarts verticaux ${resultat.ecartY} et ${vertical} px`);
     }
-    const piste = Math.min(76, (resultat.disponible - 7 * 20) / 8);
     for (const [i, taille] of ['Petit', 'Moyen', 'Grand'].entries()) {
       const lignes = i === 2 ? 4 : 2;
-      const attendu = (lignes * piste + (lignes - 1) * 20) * resultat.zoom;
+      const attendu = (lignes === 2 ? 172 : 364) * facteur;
+      assert.ok(Math.abs(resultat.largeurs[i] - (i === 0 ? 172 : 364) * facteur) <= 1, taille + ' largeur à ' + width);
       assert.ok(Math.abs(resultat.hauteurs[i] - attendu) <= 1, taille + ' à ' + width + ' × ' + height);
     }
     assert.ok(resultat.nomsEntiers && resultat.nomsDistincts, `Noms coupés ou chevauchés à ${width} × ${height}`);

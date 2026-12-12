@@ -85,14 +85,19 @@ test('le pas et l’emprise du fantôme utilisent les pistes explicites dans le 
 test('les hauteurs Petit, Moyen et Grand restent celles de la version 0.2.42 sur les écrans hauts', () => {
   const css = readFileSync(new URL('../web/public/accueil-grille.css', import.meta.url), 'utf8');
   const regle = css.match(/#ecran\.grille-placee:not\(\.grille-compacte, :has\(\.bibliotheque-active\)\) #pages > \.page-grille \{([^}]+)\}/)?.[1];
-  const plafond = Number(regle.match(/grid-template-rows: repeat\(var\(--lignes\), minmax\(0, (\d+)px\)\)/)?.[1]);
-  const ecartY = Number(regle.match(/row-gap: (\d+)px/)?.[1]);
+  assert.match(regle, /grid-template-columns: repeat\(var\(--cols\), var\(--case-accueil\)\)/);
+  assert.match(regle, /grid-template-rows: repeat\(var\(--lignes\), var\(--case-accueil\)\)/);
+  assert.match(regle, /gap: var\(--ecart-accueil\)/);
+  const plafond = Number(regle.match(/--case-accueil: calc\((\d+) \* var/)?.[1]);
+  const ecart = Number(regle.match(/--ecart-accueil: calc\((\d+) \* var/)?.[1]);
   assert.equal(plafond, 76);
-  assert.equal(ecartY, 20);
+  assert.equal(ecart, 20);
   for (const disponible of [748, 900, 1200]) {
-    const hauteur = Math.min(plafond, (disponible - 7 * ecartY) / 8);
-    for (const [nom, w, h, attendu] of [['Petit', 2, 2, 172], ['Moyen', 4, 2, 172], ['Grand', 4, 4, 364]]) {
-      assert.equal(empreinteGrille(w, h, { hauteur, largeur: 100, ecartX: 13, ecartY }).hauteur, attendu, nom);
+    const hauteur = Math.min(plafond, (disponible - 7 * ecart) / 8);
+    for (const [nom, w, h, largeur, attendu] of [['Petit', 2, 2, 172, 172], ['Moyen', 4, 2, 364, 172], ['Grand', 4, 4, 364, 364]]) {
+      const taille = empreinteGrille(w, h, { hauteur, largeur: hauteur, ecartX: ecart, ecartY: ecart });
+      assert.equal(taille.hauteur, attendu, nom);
+      assert.equal(taille.largeur, largeur, nom);
     }
   }
 });

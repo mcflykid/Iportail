@@ -39,14 +39,22 @@
 /* La piste horizontale coupe aussi ses débordements verticaux. Le retrait supplémentaire
    agrandit les deux zones de découpe et laisse les pistes de la grille à leur place. */
 #ecran.grille-placee:not(.grille-compacte, :has(.bibliotheque-active)) #pages {
+  container-type: size;
   --reserve-ombre: calc(32px * var(--zoom-el, 1));
   bottom: calc(var(--bas-points) + var(--hauteur-points) - var(--reserve-ombre));
 }
 #ecran.grille-placee:not(.grille-compacte, :has(.bibliotheque-active)) #pages > .page-grille {
-  /* Hauteurs de référence : 2 rangées font 172 px, 4 font 364 px.
-     Les pistes peuvent rétrécir sur une fenêtre basse, jamais grandir au-delà. */
-  grid-template-rows: repeat(var(--lignes), minmax(0, 76px));
-  row-gap: 20px;
+  /* Une seule échelle pour les deux axes. La grille de référence mesure
+     14 × 76 + 13 × 20 par 8 × 76 + 7 × 20. Ne jamais la surdimensionner. */
+  --unite-accueil: min(1px,
+    (100cqw - var(--marge-accueil-gauche) - var(--marge-accueil-droite)) / 1324,
+    (100cqh - 14px / var(--zoom-page, 1) - var(--retrait-grille) - var(--reserve-ombre)) / 748);
+  --case-accueil: calc(76 * var(--unite-accueil));
+  --ecart-accueil: calc(20 * var(--unite-accueil));
+  grid-template-columns: repeat(var(--cols), var(--case-accueil));
+  grid-template-rows: repeat(var(--lignes), var(--case-accueil));
+  gap: var(--ecart-accueil);
+  justify-content: center;
   padding-bottom: calc(var(--retrait-grille) + var(--reserve-ombre));
 }
 #ecran.grille-compacte #pages > .page-grille {

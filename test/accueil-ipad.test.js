@@ -77,7 +77,7 @@ test('en mode installé, le voile de défilement et les commandes laissent libre
   assert.match(pleinEcran, /#st-heure, #st-date\s*\{\s*display: none/);
 });
 
-test('la grille garde 13 px entre colonnes et les hauteurs historiques hors mode compact', () => {
+test('les espacements sont identiques sur les deux axes et les marges protègent la zone sûre', () => {
   const grille = readFileSync(new URL('../web/public/accueil-grille.css', import.meta.url), 'utf8');
   assert.match(grille, /--ecart-colonnes: calc\(13px \/ var\(--zoom-page, 1\)\)/);
   const pistes = grille.match(/#ecran #pages > \.page-grille\s*\{([^}]*)\}/)?.[1];
