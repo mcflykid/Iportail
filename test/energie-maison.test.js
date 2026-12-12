@@ -272,3 +272,53 @@ test('allumage.json écarte un relevé AiDot devenu périmé pendant la collecte
   await source.relever();
   assert.equal(source.lire().lampes[0].jours[0].minutes, 1);
 });
+
+test('Consommation revient au catalogue avec une prise mesurée, y compris à zéro', async (t) => {
+  const { creerBoutique } = await import('../server/prive/boutique.js');
+  const { joursEnergie, mesuresConsommation } = await import('../web/public/maison-energie.js');
+  const { installerDom } = await import('./dom-minimal.mjs');
+  const { fabriquerWidget } = await import('../web/public/widgets.js');
+  const { relireSource } = await import('../web/public/rafraichissement.js');
+  const { creerGroupeMinuteurs } = await import('../web/public/dom.js');
+  const fetchInitial = globalThis.fetch;
+  installerDom();
+  const creer = document.createElement;
+  document.createElement = (balise) => Object.assign(creer(balise), {
+    isConnected: true, classList: { add() {}, contains() { return false; } }, style: { setProperty() {} }, matches: () => false,
+  });
+  document.body = document.createElement('body');
+  const minuteurs = creerGroupeMinuteurs();
+  t.after(() => { minuteurs.arreter(); globalThis.fetch = fetchInitial; delete globalThis.document; });
+  const dossier = await mkdtemp(join(tmpdir(), 'maison-consommation-catalogue-'));
+  t.after(() => rm(dossier, { recursive: true, force: true }));
+  const date = '2026-11-24';
+  const donnees = { aujourdhui: date, lampes: [{ prise: false, jours: [{ date, minutes: 45, wh: 20, estimee: true }] }] };
+  const boutique = creerBoutique({ dossier, privees: { energieMaison: { lire: () => donnees } } });
+  const propose = async () => (await boutique.lister()).some(({ id }) => id === 'prive-consommation');
+  let lectures = 0;
+  globalThis.fetch = async (chemin) => {
+    assert.equal(chemin, '/admin/api/prive/maison/energie');
+    lectures++;
+    return Response.json(donnees);
+  };
+  const carte = minuteurs.construire(() => fabriquerWidget({ type: 'prive-consommation', label: 'Consommation', config: {} }, { w: 4, h: 2 }));
+  const attendre = async (condition) => {
+    for (let i = 0; i < 100 && !condition(); i++) await new Promise((ok) => setTimeout(ok, 10));
+    assert.ok(condition());
+  };
+  await attendre(() => lectures === 1);
+  assert.equal(carte.hidden, true);
+  assert.equal(await propose(), false);
+  assert.deepEqual(mesuresConsommation(donnees), []);
+  assert.deepEqual(joursEnergie(donnees, 'jour', donnees.lampes), [{ date, minutes: 45, wh: null }]);
+  donnees.lampes.push({ prise: true, jours: [{ date, wh: 0 }] });
+  assert.equal(await propose(), true);
+  assert.deepEqual(mesuresConsommation(donnees), [['Prises', { date, wh: 0 }]]);
+  assert.equal(relireSource('/admin/api/prive/maison/energie'), true);
+  await attendre(() => carte.hidden === false);
+  assert.match(carte.textContent, /Prises0 Wh/);
+  donnees.lampes.pop();
+  donnees.maison = { jours: [{ date: '2026-11-23', wh: 24_800 }] };
+  assert.equal(await propose(), true);
+  assert.deepEqual(mesuresConsommation(donnees), [['Maison', { date: '2026-11-23', wh: 24_800 }]]);
+});

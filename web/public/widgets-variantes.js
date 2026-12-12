@@ -1,3 +1,4 @@
+import { mesuresConsommation } from './maison-energie.js';
 import { FORMATS_WIDGETS } from './formats-widgets.js';
 
 const petit = [2, 2], moyen = [4, 2], grand = [4, 4];
@@ -61,3 +62,7 @@ export function varianteWidget(type, variante) {
 export const FUSEAU_DEFAUT = 'Europe/Paris';
 export const VILLES_DEFAUT = Object.freeze([FUSEAU_DEFAUT, 'America/New_York', 'Asia/Tokyo']);
 export const villeDuFuseau = (fuseau) => fuseau.split('/').at(-1).replaceAll('_', ' ');
+
+export function widgetPropose(type, energieMaison) {
+  return type !== 'prive-consommation' || mesuresConsommation(energieMaison).length > 0;
+}

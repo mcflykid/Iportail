@@ -1,3 +1,4 @@
+import { widgetPropose } from '../../web/public/widgets-variantes.js';
 import { cheminsDonnees } from '../chemins-donnees.js';
 import { cadenceService } from '../../web/public/cadences-sources.js';
 import { cacheSource } from '../sources/commun.js';
@@ -136,13 +137,14 @@ export function creerBoutique({ dossier, coffre, acces, privees, journal = () =>
   const widget = ([id, nom, categorie, tailles, config, icone = id]) => ({
     id, nom, categorie: familleDe(id, categorie), tailles, config, icone: iconeLocale(icone), typeWidget: id,
     ...(id === 'prive-machines' ? { nature: natureDe(id), ...apercuRiche(id) } : {}),
-    ...(GROUPES[id] ? { groupe: GROUPES[id] } : {}), prive: id.startsWith('prive-'), exemple: id === 'prive-consommation' ? [['Lampes estimées', 6.75, 'Wh'], ['Maison mesurée', 845, 'Wh']] : [['Mesure', 24], ['État', 'En ligne']],
+    ...(GROUPES[id] ? { groupe: GROUPES[id] } : {}), prive: id.startsWith('prive-'), exemple: id === 'prive-consommation' ? [['Prises', 36, 'Wh'], ['Maison', 845, 'Wh']] : [['Mesure', 24], ['État', 'En ligne']],
   });
   async function lister() {
     const defs = await catalogue.lister({ complet: true });
     const declaratifs = new Set(defs.map(({ id }) => id));
+    const energie = privees?.energieMaison?.lire();
     return [...defs.map(sommaire), ...[...new Set([...SERVICES_PRIVES, ...Object.keys(ACCES), 'conteneur'])]
-      .filter((id) => !declaratifs.has(id)).map(ancien), ...WIDGETS.map(widget)];
+      .filter((id) => !declaratifs.has(id)).map(ancien), ...WIDGETS.filter(([id]) => widgetPropose(id, energie)).map(widget)];
   }
   function configEnregistree(id) {
     try { return JSON.parse(coffre.lire(cleCoffreBoutique(id)) ?? '{}'); } catch { return {}; }

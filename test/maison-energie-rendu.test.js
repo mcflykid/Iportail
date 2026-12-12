@@ -323,8 +323,10 @@ test('Maison → Énergie garde la navigation fixe et des graphiques lisibles', 
     assert.equal(await evaluer('Boolean(document.querySelector(".energie-courbe"))'), true,
       'une panne des relevés de lampes ne masque pas les données Linky');
     await evaluer(`navigationEnergie.vue = 'appareils'; dessinerEnergie({alerte: 'indisponible'});`);
-    assert.equal(await evaluer('document.querySelector(".maison-energie").textContent.includes("Estimation incluse")'), true,
-      'une panne Linky ne masque pas les mesures de lampes étiquetées estimées');
+    const appareilsSansLinky = await evaluer('document.querySelector(".maison-energie").textContent');
+    assert.match(appareilsSansLinky, /Prise du bureau0,036 kWhMesurée/, 'une panne Linky laisse visible la consommation mesurée');
+    assert.match(appareilsSansLinky, /Lampe de la chambre—Aucun relevé/);
+    assert.doesNotMatch(appareilsSansLinky, /Estimation incluse|Coût estimé/);
     await evaluer(`navigationEnergie.vue = 'puissance'; dessinerEnergie({...energieDonneesLinky, courbe: null});`);
     assert.equal(await evaluer('document.querySelector(".maison-energie").textContent.includes("La courbe de charge n’est pas disponible.")'), true,
       'une courbe absente est signalée comme indisponible');

@@ -65,6 +65,15 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
   const dossier = await mkdtemp(join(tmpdir(), 'icones-widgets-'));
   await writeFile(join(dossier, 'disposition.json'), JSON.stringify(await disposition()));
   const app = creerApplication({ dossierDonnees: dossier, role: 'prive', env: { SUPERVISION_ACTIVE: '0' }, journal() {} });
+  const gerer = app.admin.listeners('request')[0];
+  const date = '2026-11-24';
+  let releve = { aujourdhui: date, lampes: [{ prise: false, jours: [{ date, wh: 20, estimee: true }] }] };
+  app.admin.removeListener('request', gerer);
+  app.admin.on('request', (req, res) => {
+    if (req.url === '/admin/api/prive/maison/energie') {
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(releve));
+    } else gerer(req, res);
+  });
   let navigateur;
   await new Promise((ok) => app.admin.listen(0, '127.0.0.1', ok));
   t.after(async () => {
@@ -81,6 +90,20 @@ test('chaque widget porte la mini-icône de son app en couleur', { skip: !chromi
   await appeler('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 1, mobile: false });
   await appeler('Page.navigate', { url: origine + '/' });
   for (let i = 0; i < 150 && !(await evaluer("document.body?.classList.contains('pret') && document.body.classList.contains('session-ouverte')")); i++) await pause(40);
+  const consommation = '#pages [data-id="w-consommation"]';
+  assert.equal(await evaluer(`document.querySelector('${consommation}').getBoundingClientRect().width`), 0);
+  releve = { aujourdhui: date, lampes: [{ prise: true, jours: [{ date, wh: 0 }] }] };
+  assert.equal(await evaluer(`(async () => {
+    const entree = performance.getEntriesByType('resource').find((r) => r.name.includes('/app/rafraichissement.js'));
+    const { relireSource } = await import(entree?.name ?? '/app/rafraichissement.js');
+    for (let i = 0; i < 50; i++) {
+      if (relireSource('/admin/api/prive/maison/energie')) return true;
+      await new Promise((ok) => setTimeout(ok, 40));
+    }
+    return false;
+  })()`), true);
+  for (let i = 0; i < 100 && !(await evaluer(`document.querySelector('${consommation}').offsetWidth > 0`)); i++) await pause(40);
+  assert.match(await evaluer(`document.querySelector('${consommation}').innerText`), /Prises\s*0 Wh/);
   await pause(800);
   // Le widget de lecture n’a d’en-tête qu’une fois ses données reçues : rendu avec des données fictives (aucune lecture en cours).
   assert.equal(await evaluer(`(async () => { const { rendreLecture } = await import('/app/widget-lecture.js');

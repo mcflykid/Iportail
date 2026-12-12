@@ -10,7 +10,7 @@ import { moduleDisponible } from './modules-apps.js';
 import { creerCommandesLampe, envoyerCommandeLampe } from './maison-commandes.js';
 import { widgetDeclare } from './widgets-modules.js';
 import { chargerFeuilleMaison, creerFeuilleLampe, installerAppuiLong } from './maison-lampe.js';
-import { ATELIER_MAISON, DEMO_ENERGIE, bilanEnergie, formatWh, joursEnergie } from './maison-energie.js';
+import { ATELIER_MAISON, DEMO_ENERGIE, SOURCE_ENERGIE_MAISON, formatWh, mesuresConsommation } from './maison-energie.js';
 import { serviceSansDocker, SERVICES_RICHES, SERVICES_DOCKER_SEUL, APPAREILS_MULTIMEDIAS, modeReseauWidget } from './services-modele.js';
 import { afficheMesuresService, afficheService, estMoyenArr, estPetitConteneur } from './services-cartes.js';
 import { widgetSupervisionServices } from './widgets-supervision-services.js';
@@ -1304,27 +1304,29 @@ function consommationWidget(w) {
   bouton.addEventListener('click', () => {
     if (atelierMaison()) void import('/app/modules/maison/maison.js').then(({ ouvrirMaison }) => ouvrirMaison({ onglet: 'Énergie', exemple: true, source: bouton, autorise: atelierMaison })).catch(() => {});
   });
-  const corps = el('div', { classe: 'consommation-mesures', role: 'status', texte: 'Chargement…' });
+  const corps = el('div', { classe: 'consommation-mesures', role: 'status' });
   const noeud = carte('prive-carte consommation', el('header', {}, el('h3', {}, iconeMono('activite'), bouton)), corps);
+  noeud.hidden = true;
+  const exemple = atelierMaison();
   async function actualiser(lire) {
-    try {
-      const d = await lire();
-      const lampes = bilanEnergie(joursEnergie(d, 'jour', d.lampes.filter((l) => !l.prise)));
-      const maison = d.maison ? bilanEnergie(joursEnergie(d, 'jour', [d.maison])) : null;
-      const lignes = [
-        Number.isFinite(lampes.wh) ? celluleMetrique(lampes.estimee ? 'Lampes · estimée' : 'Lampes · mesurée', formatWh(lampes.wh)) : null,
-        Number.isFinite(maison?.wh) ? celluleMetrique('Maison · mesurée', formatWh(maison.wh)) : null,
-      ].filter(Boolean);
-      noeud.classList.toggle('sans-donnees', lignes.length === 0);
-      corps.replaceChildren(...(lignes.length ? lignes : [el('small', { texte: 'Aucun relevé aujourd’hui' })]));
-    } catch { corps.textContent = 'Consommation indisponible'; }
+    const d = await lire().catch((e) => {
+      if (!e?.preparation && !noeud.hidden && noeud.matches('#pages .carte')) marquerReleve(noeud, { etat: 'echec' });
+      return null;
+    });
+    if (!d || (!exemple && !noeud.isConnected)) return;
+    const lignes = mesuresConsommation(d, exemple);
+    noeud.hidden = !lignes.length;
+    corps.replaceChildren(...lignes.map(([nom, { date, wh }]) =>
+      celluleMetrique(date === d.aujourdhui ? nom : nom + ' · ' + date.slice(8) + '/' + date.slice(5, 7), formatWh(wh))));
+    if (noeud.matches('#pages .carte')) marquerReleve(noeud, lignes.length ? infoReleveDepuisDate(d.dateDernierReleve,
+      CADENCES.energieMaison, Date.now(), d[RELEVE]) : null);
   }
-  if (atelierMaison()) void actualiser(() => DEMO_ENERGIE);
-  else surveillerSource(noeud, '/admin/api/prive/maison/energie', actualiser, {
-    lireReleve: (donnees) => {
-      return infoReleveDepuisDate(donnees?.dateDernierReleve, CADENCES.energieMaison, Date.now(), donnees?.[RELEVE]);
-    },
-  });
+  if (exemple) void actualiser(async () => DEMO_ENERGIE);
+  else {
+    // Une carte masquée ne peut pas être détectée par l’observateur de visibilité.
+    const arreter = surveillerSource(noeud, SOURCE_ENERGIE_MAISON, actualiser, { global: true });
+    auNettoyage(() => { arreter(); marquerReleve(noeud, null); });
+  }
   return noeud;
 }
 

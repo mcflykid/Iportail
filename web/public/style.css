@@ -1,3 +1,5 @@
+@import url("/app/widgets-energie.css");
+
 /* Matières, couleurs, rayons et durées : web/public/jetons.css, chargé avant cette feuille. */
 dialog:modal { overscroll-behavior: contain; }
 dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
@@ -1927,7 +1929,6 @@ button.notification-annonce { align-items: start; }
 .raccourci-maison { border: 0; padding: 0; background: none; color: inherit; font: inherit; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .raccourci-maison:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .consommation h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 650; }
-.consommation-mesures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr)); align-content: center; gap: 4px; flex: 1; min-height: 0; font-size: 12px; }
 .consommation-mesures .metrique { min-width: 0; padding-block: 3px; }
 
 /* Réglages visiteurs et carte de compte commune. */
@@ -4564,7 +4565,6 @@ body.sombre .carte.widget-enedis, body[data-icones="sombre"] :where(#pages) .car
 .enedis-taxes-barre svg { display: block; width: 100%; height: 10px; }
 .enedis-barres rect { fill: color-mix(in srgb, var(--enedis) 45%, transparent); }
 .enedis-barres rect.dernier { fill: var(--enedis); }
-.enedis-barres figcaption.enedis-bornes { display: flex; flex-direction: row; justify-content: space-between; }
 .enedis-barres figcaption { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); font-size: 10px; color: var(--texte-2); text-align: center; }
 .enedis-courbe { display: flex; flex-direction: column; gap: 2px; min-height: 0; flex: 1; }
 .enedis-courbe h4 { display: flex; justify-content: space-between; gap: 8px; margin: 0; font-size: 11.5px; font-weight: 600; white-space: nowrap; }

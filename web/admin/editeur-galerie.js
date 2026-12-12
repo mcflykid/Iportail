@@ -1,9 +1,10 @@
+import { SOURCE_ENERGIE_MAISON } from '/app/maison-energie.js';
 import { libelleTaille, trierTailles } from '/app/formats-widgets.js';
 import { moduleDisponible, widgetsDeGalerie, variantesDeclarees } from '/app/modules-apps.js';
-import { construireAvecSourcesReelles } from '/app/rafraichissement.js';
+import { construireAvecSourcesReelles, surveillerSource } from '/app/rafraichissement.js';
 import { lireCsrf } from '/app/connexion.js';
 import { fabriquerWidget } from '/app/widgets.js';
-import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT } from '/app/widgets-variantes.js';
+import { FUSEAU_DEFAUT, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, widgetPropose } from '/app/widgets-variantes.js';
 import { FORMATS_SERVICES, formatsAppareil } from '/app/services-modele.js';
 import { couleurDuGroupe, descriptionWidget, iconeGalerie, nomGroupe } from './galerie-widgets.js';
 import { identifiantUnique as idUnique } from './apps-modele.js';
@@ -19,7 +20,7 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
   // ---------- Ajouter : la galerie de widgets avec recherche, comme celle d'iPadOS ----------
   // Plus d'onglet « Apps » ni de barre de catégories (Tout, Serveur, Médias…) depuis le 25 novembre 2026, à la demande du
   // propriétaire : une app s'ajoute depuis la bibliothèque d'apps (glisser sur une page), comme sur iPadOS.
-  let rechercheAjout = '', groupeAjout = '';
+  let rechercheAjout = '', groupeAjout = '', arreterEnergie;
   // Chaque service, appareil ou conteneur a sa propre entrée dans la galerie (demande du propriétaire, 25 novembre 2026 : « tout séparer »).
   const iconeGroupe = (groupe, id) => iconeGalerie(groupe, id, slug(groupe), { fichiers: etat.ressources.icones, systeme: ICONES_SYSTEME, apps: ICONES_APPS });
   const configParDefaut = (t) => t === 'meteo' ? { ville: 'Paris', lat: 48.8566, lon: 2.3522 }
@@ -32,6 +33,12 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
     ...(type === 'disques' ? { source: variante } : {}),
   });
   function panneauAjouter() {
+    if (arreterEnergie) {
+      panneau.removeEventListener('close', arreterEnergie);
+      arreterEnergie();
+    }
+    let consommationDisponible = false;
+    const propose = (type) => type !== 'prive-consommation' || consommationDisponible;
     let arreterApercuActif = () => {};
     // Chaque galerie reçoit un numéro ; nettoyer ou rouvrir en invalide les précédents. Un défilement animé encore en cours
     // dans une galerie quittée ne doit plus toucher à l'aperçu de la suivante (#685).
@@ -220,7 +227,7 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
       const vus = new Set();
       const ajoutE = (groupe, nom, type, tailles, action, config = configParDefaut(type)) => {
         const formats = tailles.filter(([w]) => w <= cfg().cols);
-        if (!formats.length || !(filtre(nom) || filtre(groupe))) return;
+        if (!propose(type) || !formats.length || !(filtre(nom) || filtre(groupe))) return;
         // « app » ne change pas l'aperçu ; pour Disques, seule la baie compte (la variante la répète).
         const { app, ...reglages } = type === 'disques' ? { source: config.variante ?? config.source ?? 'nexus' } : config;
         const cle = JSON.stringify([type, Object.entries(reglages).sort()]);
@@ -317,6 +324,13 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
     etat.feuilleGrande = true;
     ouvrir('Ajouter', recherche, info, zone);
     dessiner();
+    arreterEnergie = surveillerSource(zone, SOURCE_ENERGIE_MAISON, async (lire) => {
+      const disponible = widgetPropose('prive-consommation', await lire().catch(() => null));
+      if (!zone.isConnected || consommationDisponible === disponible) return;
+      consommationDisponible = disponible;
+      dessiner();
+    }, { global: true });
+    panneau.addEventListener('close', arreterEnergie, { once: true });
   }
 
   return { panneauAjouter };

@@ -259,7 +259,9 @@ try {
               assert.ok(await panneau.locator('.energie-valeurs li').first().isVisible());
               assert.ok(await panneau.getByRole('heading', { name: 'Détail d’un mois' }).isVisible());
               await page.getByRole('tab', { name: 'Appareils', exact: true }).first().click();
-              assert.match(await panneau.innerText(), /Estimation incluse/);
+              assert.match(await panneau.innerText(), /Prise du bureau\s*0,036 kWh\s*Mesurée/);
+              assert.match(await panneau.innerText(), /Lampe de la chambre\s*—\s*Aucun relevé/);
+              assert.doesNotMatch(await panneau.innerText(), /Estimation incluse|Coût estimé/);
               await verifierHauteur('Appareils');
               const moisAppareils = panneau.getByRole('group', { name: 'Période', exact: true })
                 .getByRole('button', { name: 'Mois', exact: true });
