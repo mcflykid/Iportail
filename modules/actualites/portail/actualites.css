@@ -6,8 +6,8 @@
 .actualites-fenetre .actualites-navigation[hidden] { display: none; }
 .actualites-fenetre .actualites-signe { display: none; }
 @container actualites (max-width: 760px) {
-  .actualites-fenetre .actualites-verre { flex-wrap: nowrap; gap: 4px; max-inline-size: 100%; }
-  .actualites-fenetre .actualites-verre :is(button, a) { min-width: 44px; padding-inline: .5em; }
+  .actualites-fenetre .actualites-verre { flex-wrap: nowrap; gap: 4px; max-inline-size: 100%; overflow-x: auto; }
+  .actualites-fenetre .actualites-verre :is(button, a) { box-sizing: border-box; flex: 0 0 44px; block-size: 44px; padding: 0; }
   .actualites-fenetre .actualites-signe { display: inline; font-size: 1.25em; }
   .actualites-fenetre .actualites-texte { position: absolute; overflow: hidden; clip-path: inset(50%); inline-size: 1px; block-size: 1px; white-space: nowrap; }
 }
