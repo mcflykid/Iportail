@@ -62,6 +62,9 @@ try {
                     (prive ? '/admin/api/prive/' : '/api/') + chemin);
                   await page.evaluate(async ({ type, w, h, prive, apercu, colorScheme }) => {
                     const { fabriquerWidget } = await import('/app/widgets.js');
+                    const { definirModules, definirWidgetsModules } = await import('/app/modules-apps.js');
+                    definirModules(['actualites']);
+                    definirWidgetsModules({ actualites: { module: 'actualites', script: '/app/modules/actualites/widgets/actualites.js', feuille: '/app/modules/actualites/actualites.css' } });
                     document.body.classList.toggle('session-ouverte', prive);
                     document.body.classList.toggle('sombre', colorScheme === 'dark');
                     const cadre = document.createElement('section');
