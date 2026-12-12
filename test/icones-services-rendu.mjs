@@ -17,6 +17,8 @@ const { creerApplication } = await import(pathToFileURL(join(root, 'test/serveur
 const disposition = JSON.parse(await readFile(join(root, 'data/disposition.defaut.json'), 'utf8'));
 const catalogue = JSON.parse(await readFile(join(root, 'test/exemples/catalogue.json'), 'utf8'));
 for (const id of ['plex', 'seerr', 'qbittorrent']) disposition.apps[id] = catalogue.apps[id];
+disposition.widgets['ctr-gluetun'] = catalogue.widgets['ctr-gluetun'];
+disposition.pages[1].elements.push({ type: 'widget', id: 'ctr-gluetun', col: 0, lig: 1, w: 2, h: 2 });
 disposition.dock.unshift('plex');
 disposition.pages[0].elements.push({ type: 'app', id: 'qbittorrent', col: 2, lig: 0, w: 1, h: 1 });
 disposition.pages[1].elements.push({ type: 'app', id: 'seerr', col: 3, lig: 0, w: 1, h: 1 });
@@ -94,6 +96,9 @@ try {
               feuille => feuille.getByRole('button', { name: 'J’ai vu' }).click());
             await page.route('**/admin/api/prive/conteneurs', route => route.fulfill({
               json: { elements: ['filebrowser', 'cloudflared', 'gluetun'].map(nom => ({ nom, etat: 'running' })) }
+            }));
+            await page.route('**/admin/api/prive/conteneurs-resume', route => route.fulfill({
+              json: { elements: [{ nom: 'gluetun', etat: 'running' }] }
             }));
             await page.clock.setFixedTime(new Date('2026-12-01T04:30:00Z'));
             await page.goto(origine);
