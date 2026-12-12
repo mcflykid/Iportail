@@ -249,5 +249,5 @@ export function sansDonnees(noeud, panne, texte = 'Indisponible') {
   }
   if ('donneesRecues' in noeud.dataset) return;
   noeud.classList.add('sans-donnees');
-  if (!noeud.querySelector(':scope > .widget-indisponible')) noeud.append(el('p', { classe: 'widget-indisponible', texte }));
+  if (!noeud.querySelector(':scope > .widget-indisponible')) noeud.append(el('p', { classe: 'widget-indisponible', role: 'status', texte }));
 }

@@ -211,6 +211,9 @@ try {
           assert.match(await piedEchec.textContent(), /^\d+ (?:s|min|h|j)$/, 'l’échec garde l’âge connu seul dans le pied');
           const sansMesure = carte(4).locator(':scope > .widget-indisponible');
           await sansMesure.waitFor();
+          assert.equal(await sansMesure.getAttribute('role'), 'status');
+          assert.doesNotMatch(await carte(4).evaluate(n => getComputedStyle(n, '::after').content), /indisponible/i,
+            'aucun second message superposé au titre');
           assert.equal(await sansMesure.textContent(), 'Indisponible', 'sans mesure connue, seul le message Indisponible reste');
           assert.equal(await carte(4).locator(':scope > .widget-releve').count(), 0, 'le message sans mesure reste seul');
           const description = await carte(3).evaluate((n) => n.getAttribute('aria-describedby').split(' ')

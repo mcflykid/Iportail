@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { cacheSource } from '../server/sources/commun.js';
 import { avecReleves, entetesReleve } from '../server/releve.js';
-import { RELEVE, lireEnteteReleve } from '../web/public/dom.js';
+import { installerDom } from './dom-minimal.mjs';
+import { RELEVE, lireEnteteReleve, sansDonnees } from '../web/public/dom.js';
 import { dureeDepuis, etatReleve, infoReleveDepuisDate, qualifierReleve, texteReleve } from '../web/public/releve.js';
 import { creerOrdonnanceur } from '../web/public/rafraichissement.js';
 
@@ -182,4 +183,27 @@ test('l’ordonnanceur qualifie le relevé selon le rythme des widgets abonnés'
   t = 1_000_000;
   await o.verifier();
   assert.equal(recus.at(-1)[RELEVE].etat, 'perime', 'cycle de 60 s : 130 s dépasse 2 cycles, pas 3');
+});
+
+test('première panne du widget : un statut unique, retiré dès la première lecture réussie', (t) => {
+  const original = globalThis.document;
+  installerDom();
+  t.after(() => { if (original) globalThis.document = original; else delete globalThis.document; });
+  const messages = [], classes = new Set();
+  const carte = {
+    dataset: {}, classList: { add: c => classes.add(c), remove: c => classes.delete(c) },
+    querySelector: () => messages[0],
+    append(message) { messages.push(message); message.remove = () => messages.shift(); },
+  };
+  sansDonnees(carte, true);
+  sansDonnees(carte, true);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].getAttribute('role'), 'status');
+  assert.equal(messages[0].textContent, 'Indisponible');
+  assert.ok(classes.has('sans-donnees'));
+  sansDonnees(carte, false);
+  assert.equal(messages.length, 0);
+  sansDonnees(carte, true);
+  assert.equal(messages.length, 0, 'la dernière mesure reste visible');
+  assert.equal(classes.has('sans-donnees'), false);
 });
