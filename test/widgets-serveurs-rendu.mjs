@@ -162,7 +162,12 @@ try {
             if (fondWidgetCommun === undefined) fondWidgetCommun = fondWidget;
             else assert.equal(fondWidget, fondWidgetCommun, 'les identités des machines ne doivent pas réintroduire des fonds colorés');
             assert.ok(await widget.locator('.serveur-corps').evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
-            const tailleTitre = await widget.locator('h3').evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+            // Mesurer la taille affichée après compensation du zoom de la grille.
+            const tailleTitre = await widget.locator('h3').evaluate((e) => {
+              const style = getComputedStyle(e);
+              const zoom = (parseFloat(style.getPropertyValue('--zoom-page')) || 1) * (parseFloat(style.getPropertyValue('--zoom-el')) || 1);
+              return parseFloat(style.fontSize) * Math.min(1, zoom);
+            });
             assert.ok(Math.abs(tailleTitre - 12) < 0.05, 'titre du widget à 12 px, lu ' + tailleTitre);
             if (machine === 'freebox' && variante === 'freebox-thermique') {
               const dernier = widget.locator('.serveur-mesures dd').nth(5);
