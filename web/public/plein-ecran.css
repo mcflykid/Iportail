@@ -15,8 +15,8 @@
 }
 
 /* Les pages et les boutons du haut passent sous la barre système ; le fond d'écran, lui, la traverse. La grille de widgets se
-   recalcule sur la hauteur restante. La zone sûre est comptée une seule fois. */
-:root { --haut-sur: calc(env(safe-area-inset-top, 0px) / var(--zoom-page, 1)); }
+   recalcule sur la hauteur restante. La marge sous le flou disparaît avec la barre système. */
+:root { --haut-sur: calc(env(safe-area-inset-top, 0px) / var(--zoom-page, 1) + min(env(safe-area-inset-top, 0px), 16px) / var(--zoom-page, 1)); }
 #pages { top: calc(var(--haut-sur) + var(--marge-barre)); }
 #ecran > :is(#bouton-notifications, #cadenas, #ouvrir-recherche, #bouton-centre-controle) { margin-top: var(--haut-sur); }
 
@@ -38,8 +38,7 @@ body #ecran > #bouton-notifications:not([hidden]) {
 /* Modification de l'accueil : les boutons du haut sortent eux aussi du flou. */
 body #barre .pastille-barre { margin-top: calc(min(env(safe-area-inset-top, 0px), 16px) / var(--zoom-page, 1)); }
 
-/* Réserver seulement la rangée de commandes et sa marge. */
-#ecran.grille-placee:not(:has(.bibliotheque-active)) #pages { top: calc(var(--haut-sur) + 42px / var(--zoom-page, 1)); }
+/* Le haut de la grille est commun aux deux modes dans accueil-grille.css. */
 #ecran.grille-placee #pages > .page-grille { padding-top: 8px; }
 html, body { min-height: 100dvh; }
 #fond, #fond-prive { bottom: min(0px, var(--bord-fond, 0px)); }
