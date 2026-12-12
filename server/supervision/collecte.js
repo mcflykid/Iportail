@@ -3,6 +3,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lireInfosDisques, NOM_DISQUE_PHYSIQUE, MAX_DISQUES_SUPERVISION } from '../sources/disques.js';
 import { lireTemperatureCpuHwmon } from './hwmon.js';
+import { creerLecteurStatistiquesReseau } from './reseau-sys.js';
 
 const LIMITE = 65_536;
 const VOLUMES = new Set(['systeme', 'data', 'home']);
@@ -226,10 +227,22 @@ function ecrireEtat(fichier, c) {
 export function creerCollecteur({ racine, racineSys, interfaceReseau, disque, volume, mesurerVolume = statfs, fichierEtat = null }) {
   let precedent = fichierEtat ? lireEtat(fichierEtat) : undefined;
   const lire = (chemin) => lireTexte(join(racine, chemin));
+  const statistiquesReseau = creerLecteurStatistiquesReseau(racineSys, interfaceReseau);
+
+  // Compteurs de /sys d'abord ; /proc/net/dev reste lu en repli pour les anciennes installations.
+  async function lireCompteursReseau() {
+    const dossier = await statistiquesReseau();
+    if (dossier) {
+      const [rx, tx] = await Promise.all(['rx_bytes', 'tx_bytes'].map((f) => lireTexte(join(dossier, f))));
+      const compteurs = { reception: compteur(rx.trim()), emission: compteur(tx.trim()) };
+      if (compteurs.reception !== null && compteurs.emission !== null) return compteurs;
+    }
+    return lireReseau(await lire('proc/net/dev'), interfaceReseau);
+  }
 
   return async function collecter(maintenant) {
     const [stat, meminfo, reseau, diskstats, uptime, mdstat, degrades, temperature, utilise, infosDisques] = await Promise.all([
-      lire('proc/stat'), lire('proc/meminfo'), lire('proc/net/dev'), lire('proc/diskstats'), lire('proc/uptime'),
+      lire('proc/stat'), lire('proc/meminfo'), lireCompteursReseau(), lire('proc/diskstats'), lire('proc/uptime'),
       lire('proc/mdstat'), lire('sys/raid/degraded'), lire('sys/temperature'),
       VOLUMES.has(volume) ? occupation(join(racine, 'volumes', volume), mesurerVolume) : null,
       lireInfosDisques(racineSys, { seuils: true }),
@@ -237,7 +250,7 @@ export function creerCollecteur({ racine, racineSys, interfaceReseau, disque, vo
     const compteurs = lireCompteursDisques(diskstats, new Set([disque, ...infosDisques.map(({ dev }) => dev)]));
     const courant = {
       maintenant, duree: decimal(uptime.trim().split(/\s+/, 1)[0]), cpu: lireCpu(stat),
-      reseau: lireReseau(reseau, interfaceReseau), disque: compteurs.get(disque) ?? disqueAbsent,
+      reseau, disque: compteurs.get(disque) ?? disqueAbsent,
       disques: Object.fromEntries(infosDisques.flatMap(({ dev }) => compteurs.has(dev) ? [[dev, compteurs.get(dev)]] : [])),
     };
     const secondes = precedent && maintenant > precedent.maintenant &&

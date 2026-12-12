@@ -14,14 +14,14 @@ services:
   # - chaque source est montée seule et en lecture seule (« :ro ») : rien n’est modifiable.
   portail:
     volumes:
-      # Processeur, mémoire, réseau, activité des disques, durée de fonctionnement et charge.
+      # Processeur, mémoire, activité des disques, durée de fonctionnement et charge.
       - /proc/stat:/lecture/supervision/proc/stat:ro
       - /proc/meminfo:/lecture/supervision/proc/meminfo:ro
-      - /proc/1/net/dev:/lecture/supervision/proc/net/dev:ro
       - /proc/diskstats:/lecture/supervision/proc/diskstats:ro
       - /proc/uptime:/lecture/supervision/proc/uptime:ro
       - /proc/loadavg:/lecture/supervision/proc/loadavg:ro
-      # Liste des disques et capteurs de température.
+      # Liste des disques, capteurs de température et compteurs réseau (devices/…/net/<interface>/statistics).
+      # Les noyaux récents refusent le montage de /proc/1/net/dev : le réseau est lu ici.
       - /sys/block:/lecture/sys/block:ro
       - /sys/class/hwmon:/lecture/sys/class/hwmon:ro
       - /sys/devices:/lecture/sys/devices:ro
