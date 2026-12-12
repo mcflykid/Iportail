@@ -515,6 +515,7 @@ export function creerSourcesPrivees({ env: envBrut = process.env, journal = cons
       if (nom !== 'playstation' && nom !== 'xbox') return null;
       return await obtenirService(nom).lecture?.lireJeu?.(cle) ?? null;
     },
+    lireStatistiquesDirectes: nexus?.direct,
     lireCarteSynology: () => cartesServeurs.get('synology')(),
     verifierAccesNatif(nom) {
       if (nom === 'freebox') return obtenirFreebox()?.verifierAcces();

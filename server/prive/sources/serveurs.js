@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { cacheSource } from '../../sources/commun.js';
 import { join } from 'node:path';
 import { creerCollecteur, lireCapacitesVolumes, lireRaidSysfs } from '../../supervision/collecte.js';
 import { texteAppareil } from './appareils-riches.js';
@@ -58,10 +59,14 @@ export function creerCarteNexus(env, horloge = Date.now) {
   const racine = env.SUPERVISION_RACINE || '/lecture/supervision';
   if (!env.SUPERVISION_RACINE && !env.DISQUES_SYS && env.SUPERVISION_ACTIVE !== '1') return null;
   const collecter = creerCollecteur({ racine, racineSys: env.DISQUES_SYS, interfaceReseau: env.SUPERVISION_INTERFACE });
-  return async () => {
+  // La carte Machines et les courbes partagent la même paire de compteurs.
+  const relever = cacheSource(async () => {
     const date = horloge();
-    const [mesures, charge, uptime, disques, volumes, ventilation] = await Promise.all([
-      collecter(date), lire(racine, 'proc/loadavg'), lire(racine, 'proc/uptime'),
+    return { date, mesures: await collecter(date) };
+  }, null, { duree: CADENCES.serveur, horloge, enFond: false });
+  async function carte() {
+    const [{ date, mesures }, charge, uptime, disques, volumes, ventilation] = await Promise.all([
+      relever(), lire(racine, 'proc/loadavg'), lire(racine, 'proc/uptime'),
       lireInfosDisques(env.DISQUES_SYS, { seuils: true }), lireCapacitesVolumes(racine), lireVentilationNexus(env.DISQUES_SYS),
     ]);
     const configuration = volumes.find((v) => v.id === 'systeme');
@@ -83,7 +88,18 @@ export function creerCarteNexus(env, horloge = Date.now) {
     volumes: volumes.map(({ id, utilise, libre }, i) => ({ position: i + 1, nom: NOMS_VOLUMES_NEXUS[id], utilise, libre, total: utilise + libre })),
     disques: disques.map((d, i) => ({ position: i + 1, appareil: d.dev, modele: d.nom === d.dev ? '' : texteAppareil(d.nom)?.slice(0, 60) ?? '',
       etat: statutThermique(d.temperature, d.seuil ?? undefined), temperature: d.temperature })) };
+  }
+  carte.direct = async () => {
+    const { date, mesures } = await relever();
+    const { cpu, memoire, temperature } = mesures;
+    // Même ordre physique que lireInfosDisques dans la courbe privée.
+    const disques = Object.keys(mesures).filter(cle => cle.startsWith('t_')).map(cle => {
+      const dev = cle.slice(2);
+      return { id: dev, temperature: mesures[cle], lecture: mesures['dl_' + dev], ecriture: mesures['de_' + dev] };
+    });
+    return { date, cpu, memoire, temperature, disques };
   };
+  return carte;
 }
 
 // D’après home-assistant/core, intégration synology_dsm (Apache-2.0).

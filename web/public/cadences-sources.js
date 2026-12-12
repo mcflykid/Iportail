@@ -58,7 +58,10 @@ export function reculer(base, echecs) {
 }
 
 // Décalage stable tiré de la clé : la même source garde la même place d’un chargement à l’autre.
+export const STATS_DIRECT = '/admin/api/prive/supervision/direct';
+
 export function decalageSource(cle) {
+  if (cle === STATS_DIRECT) return 0;
   let h = 0;
   for (const c of String(cle)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return h % (DECALAGE_MAX + 1);
@@ -69,6 +72,7 @@ export function cadenceService(nom) {
 }
 
 export function minimumSource(chemin) {
+  if (chemin === STATS_DIRECT) return CADENCES.serveur;
   const segments = chemin.split('?')[0].split('/').filter(Boolean);
   if (segments[0] === 'api') {
     const [, famille, nom] = segments;

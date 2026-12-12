@@ -272,6 +272,16 @@ export function creerRoutesSupervision(app) {
       } catch { return repondreErreur(res, 503); }
     }
     const mesure = /^\/admin\/api\/prive\/supervision\/([a-z-]+)$/.exec(chemin)?.[1];
+    if (mesure === 'direct') {
+      if (!sessionReelle) return repondreErreur(res, 401);
+      if (req.method !== 'GET') return repondreErreur(res, 405);
+      if (parametres.size) return repondreErreur(res, 400);
+      if (!privees?.lireStatistiquesDirectes) return repondreErreur(res, 503);
+      try {
+        const direct = await privees.lireStatistiquesDirectes();
+        return repondreJson(res, 200, direct, { 'Cache-Control': 'no-store, private' });
+      } catch { return repondreErreur(res, 503); }
+    }
     if (mesure && req.method === 'GET') {
       const historiqueDedie = ['capteurs', 'conteneurs-cpu', 'nas'].includes(mesure);
       if (mesure !== 'notifications' && !historiqueDedie && !MESURES_SUPERVISION.includes(mesure)) return repondreErreur(res, 404);

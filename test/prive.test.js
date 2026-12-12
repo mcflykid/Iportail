@@ -35,7 +35,7 @@ test('le site public ne révèle rien des pages privées', async () => {
     assert.ok(d.dock.includes('reglages'), 'l’icône Réglages est dans le dock, donc sur chaque page');
     const cheminsPrives = ['/admin/api/prive/conteneurs', '/admin/api/prive/service/plex', '/admin/api/prive/service/gluetun',
       '/admin/api/prive/service/cloudflared', '/admin/api/prive/appareil/freebox',
-      '/admin/api/prive/serveur/nexus', '/admin/api/prive/serveur/synology/baies', '/admin/api/prive/reseau',
+      '/admin/api/prive/supervision/direct', '/admin/api/prive/serveur/nexus', '/admin/api/prive/serveur/synology/baies', '/admin/api/prive/reseau',
       '/admin/api/prive/kobra', '/admin/api/prive/activite', '/admin/api/prive/boutique/liste', '/admin/api/disposition'];
     for (const chemin of cheminsPrives) assert.equal((await fetch(pub + chemin)).status, 404, chemin + ' absent du site public');
     const vpn = await fetch(pub + '/api/widget/vpn');

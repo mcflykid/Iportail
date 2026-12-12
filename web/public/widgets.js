@@ -2,7 +2,7 @@ import { vivant, signalerDockerNonConfigure, retablirLienDocker } from './widget
 import { graduations } from './graduations.js';
 import { carteVarianteServeur } from './widgets-serveurs.js';
 import { lireSource, surveillerSource } from './rafraichissement.js';
-import { CADENCES } from './cadences-sources.js';
+import { CADENCES, STATS_DIRECT } from './cadences-sources.js';
 import { infoReleveDepuisDate, marquerReleve } from './releve.js';
 import { montrerBulleDisque, masquerBulleDisque } from './infobulles-disques.js';
 import { infobulleReseau, texteSemainePlex } from './textes-infobulles.js';
@@ -347,7 +347,7 @@ export function lignesBulleStats(point, series) {
 // Moyenne centrée sur trois mesures, sans franchir une interruption de collecte.
 export function valeurLissee(points, i, serie) {
   const v = points[i].valeurs[serie];
-  if (!Number.isFinite(v)) return v;
+  if (points[i].direct || !Number.isFinite(v)) return v;
   const voisins = [points[i - 1]?.valeurs[serie], v, points[i + 1]?.valeurs[serie]].filter(Number.isFinite);
   return voisins.reduce((total, valeur) => total + valeur, 0) / voisins.length;
 }
@@ -602,6 +602,27 @@ function ajusterCourbe(courbe, valeurs, options) {
   if (largeur >= 8 && hauteur >= 8 && courbe.getAttribute('viewBox') !== `0 0 ${largeur} ${hauteur}`) courbe.replaceWith(miniCourbe(valeurs, { ...options, largeur, hauteur }));
 }
 
+// L’historique en cache reste immuable. Seule la vue sur 24 h reçoit un point en plus.
+export function dernierPointDirect(courbe, source, direct) {
+  const { series, points } = courbe;
+  if (!Number.isFinite(direct?.date) || !series?.length || !Array.isArray(points) || courbe.demo
+    || direct.date <= (points.at(-1)?.date ?? 0)) return courbe;
+  const details = [];
+  const valeurs = series.map(({ nom, id }, i) => {
+    if (source === 'cpu' || source === 'memoire') return direct[source];
+    if (source === 'temperatures' && nom === 'Processeur') return direct.temperature;
+    const disque = id && direct.disques?.find(d => d.id === id);
+    if (source === 'temperatures') return disque?.temperature ?? null;
+    if (source !== 'disques' || !Number.isFinite(disque?.lecture) || !Number.isFinite(disque?.ecriture)) return null;
+    details[i] = { lecture: disque.lecture, ecriture: disque.ecriture };
+    return disque.lecture + disque.ecriture;
+  });
+  if (!valeurs.some(Number.isFinite)) return courbe;
+  const fin = { date: direct.date, valeurs, direct: true };
+  if (source === 'disques') fin.details = valeurs.map((_, i) => details[i] ?? null);
+  return { ...courbe, points: [...points, fin] };
+}
+
 function statsPrivees(w, it) {
   const metadonnees = STATS[w.type];
   const historiqueAppareils = metadonnees.suffixe === 'freebox';
@@ -646,12 +667,17 @@ function statsPrivees(w, it) {
   tenirSurUneLigne(texteTitre, 9);
   let ajusterCourbes = null;
   if (compacte && typeof ResizeObserver === 'function') new ResizeObserver(() => ajusterCourbes?.()).observe(graphique);
+  let courbe, direct;
   let historique;
   // Un seul nettoyage par widget : l’historique est recréé à chaque actualisation.
   auNettoyage(() => historique?.cacher());
-  async function maj(lire) {
+  async function maj(lire, instantane = false) {
     try {
-      const d = await lire();
+      if (instantane) {
+        try { direct = await lire(); } catch { direct = null; }
+        if (!courbe) return;
+      } else courbe = await lire();
+      const d = dernierPointDirect(courbe, source, direct);
       texteTitre.textContent = texteTitre.title = titreWidget(w, d.nomServeur).texte;
       const seriesBrutes = Array.isArray(d.series) ? d.series : [];
       const pointsBruts = Array.isArray(d.points) ? d.points : [];
@@ -706,7 +732,7 @@ function statsPrivees(w, it) {
       remplirTableauStats(tableau, dernier, series);
       resume.replaceChildren();   // plus de ligne « min · moy · max » sous la courbe (retirée à la demande du propriétaire) ; les valeurs restent dans l'infobulle
       if (vueChiffre) {
-        // La valeur actuelle en grand, puis la courbe de la période (mêmes relevés, aucune donnée ajoutée) ; deux sens côte à côte.
+        // Valeur et courbe partagent le dernier point. Les deux sens sont côte à côte.
         legende.replaceChildren();
         const unite = (i) => series[i]?.unite || metadonnees.unite;
         const valeursDe = (i) => points.map((pt) => pt.valeurs?.[i]);
@@ -740,6 +766,7 @@ function statsPrivees(w, it) {
       etat.textContent = '';   // l’âge est porté une seule fois par le pied commun des widgets
       noeud.classList.remove('hors-ligne');
     } catch {
+      courbe = null;
       etat.textContent = 'Supervision indisponible.';
       if (autres) autres.hidden = true;
       graphique.replaceChildren(); legende.replaceChildren(); resume.replaceChildren(); tableau.replaceChildren(); cartes.replaceChildren();
@@ -749,6 +776,11 @@ function statsPrivees(w, it) {
     }
   }
   const source = metadonnees.suffixe === 'temperature-cpu' ? 'temperatures' : metadonnees.suffixe;
+  if (periode === '24h' && ['cpu', 'memoire', 'temperatures', 'disques'].includes(source)) {
+    surveillerSource(noeud, STATS_DIRECT, lire => maj(lire, true), {
+      lireReleve: d => infoReleveDepuisDate(d.date, CADENCES.serveur, Date.now(), d[RELEVE]),
+    });
+  }
   surveillerSource(noeud, `/admin/api/prive/supervision/${source}?fenetre=${encodeURIComponent(periode)}`, maj, {
     lireReleve: (donnees) => {
       return infoReleveDepuisDate(donnees?.dateDernierReleve, CADENCES.supervisionCollecte, Date.now(), donnees?.[RELEVE]);
