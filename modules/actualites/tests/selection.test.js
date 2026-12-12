@@ -30,7 +30,7 @@ class Element extends EventTarget {
   }
   remove() { this.parentElement.enfants = this.parentElement.enfants.filter((e) => e !== this); }
   replaceChildren(...enfants) { this.enfants = []; this.append(...enfants); }
-  focus() { document.activeElement = this; }
+  focus() { document.activeElement = this; this.dispatchEvent(new Event('focus')); }
   contains(element) { return this === element || this.descendants().includes(element); }
   getClientRects() { return []; }
   descendants() { return this.enfants.filter((e) => e instanceof Element).flatMap((e) => [e, ...e.descendants()]); }
@@ -555,7 +555,10 @@ test('Actualités réunit les actions et mémorise les rubriques sans enregistre
   assert.equal(body.querySelector('h3').textContent, 'À la une');
   assert.ok(body.querySelector('.actualites-titre-page').textContent.includes('Aujourd’hui'));
   const nav = body.querySelector('nav');
+  const focus = Promise.withResolvers();
+  nav.querySelector('input').addEventListener('focus', focus.resolve, { once: true });
   bouton(nav, 'Rechercher').click();
+  await focus.promise;
   assert.equal(document.activeElement, nav.querySelector('input'));
   const groupes = () => nav.querySelectorAll('summary').map(s => s.textContent);
   assert.deepEqual(groupes(), ['Bibliothèque', 'Sujets', 'Chaînes']);
