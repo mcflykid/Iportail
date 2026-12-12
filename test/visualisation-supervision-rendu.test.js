@@ -100,6 +100,10 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
         const visibles = (sel) => [...n.querySelectorAll(sel)].filter((x) => x.getClientRects().length);
         return [n.dataset.test, {
           titre: n.querySelector('h3')?.textContent,
+          decalage: n.querySelector('.titre-serveur') ? Math.abs(n.querySelector('.titre-serveur').getBoundingClientRect().left
+            - n.getBoundingClientRect().left - n.clientLeft - parseFloat(getComputedStyle(n).paddingLeft)) : null,
+          etiquette: Boolean(n.querySelector('.stats-machine')),
+          iconeTitre: Boolean(n.querySelector('header h3 > img, header h3 > svg')),
           legende: n.querySelector('.stats-legende')?.textContent,
           heros: visibles('.viz-heros-valeur').map((x) => x.textContent.trim()),
           tronques: visibles('.viz-heros-valeur, .viz-heros-libelle, .viz-resume').filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent.trim()),
@@ -116,9 +120,14 @@ test('famille 1 : le chiffre d’abord, avec la mini-courbe du socle, sans défi
             && (x.getBoundingClientRect().bottom > n.getBoundingClientRect().bottom + 1 || x.getBoundingClientRect().right > n.getBoundingClientRect().right + 1)).map((x) => x.className?.baseVal ?? x.className).slice(0, 3),
         }];
       })))()`);
-      assert.equal(m['temperature-cpu'].titre, 'Température CPU');
+      for (const [id, carte] of Object.entries(m)) {
+        if (carte.decalage !== null) assert.ok(carte.decalage <= 1, id + ' à la marge gauche');
+        assert.equal(carte.etiquette, false, id);
+        assert.equal(carte.iconeTitre, false, id);
+      }
+      assert.equal(m['temperature-cpu'].titre, 'Serveur - Température CPU');
       assert.deepEqual(m['temperature-cpu'].heros, ['64 °C']);
-      assert.equal(m['temperature-disques'].titre, 'Disque température');
+      assert.equal(m['temperature-disques'].titre, 'Serveur - Température des disques');
       assert.match(m['temperature-disques'].legende, /Disque témoin/);
       assert.doesNotMatch(m['temperature-disques'].legende, /Processeur|64/);
       const ou = (id) => `${id} (${theme})`;

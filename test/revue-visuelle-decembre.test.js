@@ -34,11 +34,12 @@ test('« Iportail » s’écrit partout ainsi', () => {
   assert.deepEqual(fautifs, []);
 });
 
-test('mêmes mots dans l’app et le widget : imprimante « Couleur », titre « Docker »', () => {
+test('imprimante « Couleur » et titre des conteneurs avec le nom de la machine', async () => {
   const widgets = source('web/public/widgets.js');
   assert.match(widgets, /\['Encre coul', 'Couleur', 'couleur'\]/);
   assert.match(source('distribution/hp/portail/hp.js'), /cartouche\('Couleur'/);
-  assert.match(widgets, /docker: 'Docker',/);
+  const { titreWidget } = await import('../web/public/widgets-variantes.js');
+  assert.equal(titreWidget({ type: 'prive-conteneurs-sante', label: 'Docker' }, 'Atlas').texte, 'Atlas - Conteneurs');
 });
 
 test('l’infobulle d’une semaine Plex écrit l’année et garde sa majuscule de phrase', async () => {

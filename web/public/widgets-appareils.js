@@ -118,13 +118,13 @@ function histogramme(semaine) {
       })));
 }
 
-export function monterAppareilMultimedia(noeud, format, { nom, logo, chemin, profilConsole, creerTelecommande }) {
+export function monterAppareilMultimedia(noeud, format, { nom, chemin, profilConsole, creerTelecommande }) {
   const petit = format.w < 4, grand = format.h >= 4;
   const pastille = el('i', { classe: 'appareil-etat', role: 'img' });
   const badge = el('small', { classe: 'appareil-demo', texte: 'Démo', hidden: true });
   const corps = el('div', { classe: 'appareil-corps' });
   let telecommande;
-  const entete = el('header', {}, el('h3', {}, logo, el('span', { texte: nom, title: nom })), badge, pastille);
+  const entete = el('header', {}, el('h3', {}, el('span', { texte: nom, title: nom })), badge, pastille);
   noeud.classList.add('appareil-multimedia');
   noeud.append(entete, corps);
   noeud.dataset.format = petit ? 'petit' : format.w === 6 ? 'panoramique' : format.h === 6 ? 'vertical' : grand ? 'grand' : 'moyen';

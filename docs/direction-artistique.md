@@ -11,6 +11,8 @@ Iportail est un portail web de gestion. L’inspiration iOS guide l’espacement
 
 Les titres du socle suivent quatre tailles de référence. Un grand titre fait 32 px, un titre de section 20 px, une barre d’application environ 16 px et un titre de widget 12 px. Utiliser les jetons `--texte-grand-titre`, `--texte-titre` et `--echelle-titres`. Les titres suivent le réglage de taille de texte du portail.
 
+Les titres des widgets suivent « Source - Contenu », alignés à gauche sans icône. Les conteneurs et appareils déjà nommés et les widgets à plusieurs sources gardent leur nom seul.
+
 Pour les compteurs d’un widget, mettre le libellé en gras et la valeur en graisse normale avec des chiffres tabulaires. En moyen, préserver les quatre mesures du conteneur et les compteurs du service au-dessus du pied. Dans « Ajouter un widget », utiliser les sources du portail et afficher « Indisponible » lorsqu’aucune donnée réelle ne peut être présentée. Rejouer ces cas en local avec `npm run recettes:widgets`. La commande utilise des fixtures et exige Chromium et WebKit.
 
 L’accueil et « Ajouter un widget » utilisent les mêmes espacements. Dans une carte à contenu, réserver 8 px en haut et en bas et 12 px sur les côtés. Répartir la hauteur restante entre les rangées de compteurs, les baies, la liste ou le graphique selon la famille. Garder les libellés proches de leur valeur et le pied sur sa propre ligne. Les images bord à bord, les cadrans et les zones tactiles conservent leur géométrie. Vérifier la répartition à taille réelle dans le format le plus contraint et dans un format plus haut, à typographie identique.

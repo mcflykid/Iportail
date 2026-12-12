@@ -4,7 +4,7 @@ import { moduleDisponible, widgetsDeGalerie, variantesDeclarees } from '/app/mod
 import { construireAvecSourcesReelles, surveillerSource } from '/app/rafraichissement.js';
 import { lireCsrf } from '/app/connexion.js';
 import { fabriquerWidget } from '/app/widgets.js';
-import { NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, widgetPropose } from '/app/widgets-variantes.js';
+import { titreWidget, NOMS_SERVEURS, VARIANTES_WIDGETS, VILLES_DEFAUT, widgetPropose } from '/app/widgets-variantes.js';
 import { FORMATS_SERVICES, formatsAppareil } from '/app/services-modele.js';
 import { couleurDuGroupe, descriptionWidget, iconeGalerie, nomGroupe } from './galerie-widgets.js';
 import { identifiantUnique as idUnique } from './apps-modele.js';
@@ -267,6 +267,7 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
       // identique (Disques, signalé le 8 décembre 2026). Le premier venu, celui de l'utilisateur, l'emporte.
       const vus = new Set();
       const ajoutE = (groupe, nom, type, tailles, action, config = configParDefaut(type)) => {
+        nom = titreWidget({ type, label: nom, config }).texte;
         const formats = tailles.filter(([w]) => w <= cfg().cols);
         if (!propose(type) || !formats.length || !(filtre(nom) || filtre(groupe))) return;
         // « app » ne change pas l'aperçu ; pour Disques, seule la baie compte (la variante la répète).

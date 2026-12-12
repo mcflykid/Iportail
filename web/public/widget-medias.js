@@ -1,7 +1,8 @@
+import { titreWidget } from './widgets-variantes.js';
 import { lireSource, surveillerSource } from './rafraichissement.js';
 import { marquerReleve } from './releve.js';
 import { cadreWidget as carte, figureAffiche } from './visualisation.js';
-import { el, iconeMono, RELEVE } from './dom.js';
+import { el, RELEVE } from './dom.js';
 
 export function dispositionAffiches(format, nombre, sorte) {
   if (sorte === 'recents' && format === 'grand') return { capacite: 2, colonnes: nombre === 1 ? 1 : 2 };
@@ -12,7 +13,7 @@ export function dispositionAffiches(format, nombre, sorte) {
 }
 
 // ---------- Carrousels Plex / Kavita ----------
-export function media(sorte, titre) {
+export function media(sorte) {
   return (w, it) => {
     const cheminListe = (it.sourcesPrivees ? '/admin/api/prive/medias/' : '/api/medias/') + sorte;
     const cheminImage = it.sourcesPrivees ? '/admin/api/prive/medias/image/' : '/api/image/';
@@ -24,7 +25,7 @@ export function media(sorte, titre) {
     const format = it.w === 2 ? 'petit' : it.h <= 2 ? 'moyen' : it.h >= 6 ? 'enorme' : 'grand';
     const { capacite: parVue } = dispositionAffiches(format, 0, sorte);
     const noeud = carte('media', el('header', {},
-      el('h3', {}, iconeMono(sorte === 'livres' ? 'livre' : 'plex'), el('span', { texte: w.label || titre, title: w.label || titre })),
+      el('h3', {}, el('span', titreWidget(w))),
       el('span', { classe: 'espace' }), demo, prec, suiv), piste, etat);
     noeud.classList.add('avec-age-collecte');
     noeud.dataset.format = format;

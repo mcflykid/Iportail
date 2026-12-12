@@ -1,4 +1,4 @@
-import { el, iconeMono, jourCivil, vivant } from '/app/socle.js';
+import { titreWidget, el, jourCivil, vivant } from '/app/socle.js';
 
 const MOIS_COURT = new Intl.DateTimeFormat('fr-FR', { weekday: 'short' });
 
@@ -8,7 +8,7 @@ export function monter(noeud, w, it) {
   const demo = el('span', { classe: 'media-demo', hidden: true, texte: 'Démonstration' });
   noeud.classList.add('sorties');
   noeud.append(el('header', {},
-    el('h3', {}, iconeMono('sorties'), el('span', { texte: w.label || 'Sorties', title: w.label || 'Sorties' })), demo), liste);
+    el('h3', {}, el('span', titreWidget({ ...w, type: 'sorties' }))), demo), liste);
   if (petit) noeud.classList.add('sorties-petit');
   if (grand) noeud.classList.add('sorties-semaine');
   noeud.append(el('button', { type: 'button', classe: 'sorties-ouvrir', 'data-ouvrir-module': 'calendrier',

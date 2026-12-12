@@ -857,12 +857,11 @@ body[data-icones="sombre"] :where(#pages) .chaleur-legende i[data-n='4'] { backg
 
 /* Statistiques : machine (Serveur) dans l'en-tête, minimum / moyenne / maximum sous la courbe. */
 .prive-stats header { align-items: center; gap: 8px; }
-.stats-machine { margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: rgb(255 255 255 / .12); font-size: 11px; color: var(--verre-texte-2); white-space: nowrap; }
 .stats-periode { margin-left: auto; }
 .stats-resume { margin: 2px 0 0; display: flex; flex-direction: column; gap: 1px; font-size: 11px; color: var(--texte-2, #aeaeb2); font-variant-numeric: tabular-nums; }
 .stats-resume span { white-space: nowrap; }
 
-.carte header img.ctr-icone-defaut, svg.ctr-icone { filter: none; }
+
 
 .prive-stats header h3 > span { min-width: 0; white-space: nowrap; }
 .prive-stats, .stats-bulle { color-scheme: light; }
@@ -1073,55 +1072,21 @@ body.reduire-animations .lumiere { transition: none; }
 .carte > header .nav, .mois-nav .nav { margin-block: -4px; }
 :is(.carte.media:not([data-format="petit"]), .carte.classement) > header {
   min-block-size: 26px;
-  padding-inline: 4px;
+  padding-inline-end: 4px;
 }
 :is(.carte.media, .carte.classement) > header .nav { margin-block: 0; }
 .carte.sorties, .carte.lecture-ios { padding-block-start: var(--widget-marge-bloc); padding-inline: var(--widget-marge-laterale); }
 
-/* Convention de titre, identique pour tous les widgets : mini-icône de l’app en couleur (20 px, gabarit d’icône d’Iportail) puis le titre,
-   même taille et même graisse (choix du propriétaire, 1er décembre 2026). Plus de pictogramme gris ni de logo désaturé. */
 .carte header h3, .prive-carte header h3 { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .carte header h3 > span, .prive-carte header h3 > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Les colonnes latérales de même largeur gardent le titre au centre, même sans badge à gauche. */
-.carte:is(.prive-stats:not(.stats-historique), .sante-conteneurs, .suivi-services-widget) > header > h3 {
-  flex: 1;
-  justify-content: center;
-  text-align: center;
+.carte:is(.prive-stats, .sante-conteneurs, .suivi-services-widget) > header > h3 {
+  flex: 1; justify-content: flex-start; text-align: left;
 }
-.carte.prive-stats:not(.stats-petit, .stats-historique) > header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
-}
-.carte.prive-stats:not(.stats-petit, .stats-historique) > header > * { grid-row: 1; }
-.carte.prive-stats:not(.stats-petit, .stats-historique) > header > h3 { grid-column: 2; }
-.carte.prive-stats:not(.stats-petit, .stats-historique) > header > .stats-machine {
-  grid-column: 1;
-  margin-inline: 0;
-  justify-self: start;
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.carte.prive-stats:not(.stats-petit, .stats-historique) > header > .stats-periode { grid-column: 3; }
-
+.carte.prive-stats > header > .stats-periode { flex: none; margin-inline-start: auto; }
 :is(.carte.prive-stats, .carte.sante-conteneurs) header h3 > .titre-serveur {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-
-.carte header h3 > .ctr-icone, .prive-carte header h3 > .ctr-icone, .lec-tete h3 > .ctr-icone { flex: none; width: 16px; height: 16px; padding: 0; border-radius: 0; }
-.carte header svg.ctr-icone, .prive-carte header svg.ctr-icone, .lec-tete svg.ctr-icone { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .72; }
-.carte header h3 > img.ctr-icone, .prive-carte header h3 > img.ctr-icone { width: 18px; height: 18px; border-radius: var(--rayon-icone-app); object-fit: cover; }
-/* L’icône vient de deux variables posées sur la carte (widgets.js, poserIconeApp) : elle survit aux en-têtes redessinés et suit le thème. */
-:is(.icone-app-widget > header, .icone-app-widget > .lec-corps > .lec-tete) > h3::before {
-  content: ''; flex: none; width: 18px; height: 18px; border-radius: var(--rayon-icone-app);
-  background: var(--icone-app-clair) center / cover no-repeat;
-}
-body.sombre:not([data-icones="clair"]) :is(.icone-app-widget > header, .icone-app-widget > .lec-corps > .lec-tete) > h3::before,
-body[data-icones="sombre"] :is(.icone-app-widget > header, .icone-app-widget > .lec-corps > .lec-tete) > h3::before {
-  background-image: var(--icone-app-sombre);
-}
-:is(.icone-app-widget > header, .icone-app-widget > .lec-corps > .lec-tete) > h3 > :is(svg, img.ctr-icone):first-child { display: none; }
 
 /* Fenêtre caméra : commandes audio regroupées sous le plein écran. */
 .camera-direct-video { display: block; width: 100%; height: auto; max-height: calc(100vh - 40px); object-fit: contain; background: #000; }
@@ -1215,7 +1180,7 @@ body.edition #statut { justify-content: center; text-align: center; }
 
 /* Petit format (2×2) des mesures du serveur : la valeur actuelle en grand et une mini-courbe */
 .carte.prive-stats.stats-petit { gap: 4px; padding: 10px 12px; }
-.stats-petit .stats-machine, .stats-petit .stats-periode, .stats-petit .stats-recapitulatif, .stats-petit .stats-cartes { display: none; }
+.stats-petit .stats-periode, .stats-petit .stats-recapitulatif, .stats-petit .stats-cartes { display: none; }
 .stats-petit .stats-etat { display: block; flex: 0 0 auto; margin: 0; overflow: hidden; font-size: 11px; line-height: 1.2; text-align: center; text-wrap: balance; }
 /* En échec, le petit format affiche aussi son message d’état au lieu d’une carte vide. */
 .stats-petit.hors-ligne .stats-etat { display: block; }
@@ -2609,7 +2574,6 @@ body.grandes-icones #dock .tuile { scale: var(--dock-zoom, 1.06); }
 .disques .baie { color: #f4f4f8; background: #45454c; }
 .disques .baie.vide { color: #d3d3dc; background: #34343b; }
 .rangs .affiche.vide > span { color: #15151a; }
-.stats-grand .stats-machine { color: inherit; background: rgb(127 127 140 / .12); }
 body.sombre .classement .rangs li > div:not(.affiche) > span,
 body[data-icones="sombre"] :where(#pages) .classement .rangs li > div:not(.affiche) > span { color: #dedee8; }
 
@@ -3562,9 +3526,7 @@ body[data-icones="sombre"] :where(#pages) .appareil-multimedia[data-marque='xbox
 body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multimedia[data-marque] {
   background-image: var(--console-reflet);
 }
-.console-logo { width: 21px; height: 21px; flex: none; color: var(--console-accent); }
 .appareil-multimedia[data-marque][data-format='petit'] h3 { font-size: clamp(11px, 11cqi, 15px); }
-.appareil-multimedia[data-marque][data-format='petit'] .console-logo { width: 15px; height: 15px; }
 .appareil-multimedia[data-marque] .appareil-titre { font-size: clamp(13px, 6cqi, 22px); }
 .appareil-multimedia[data-marque] .appareil-corps, .appareil-multimedia[data-marque] .appareil-entete-contenu { gap: 5px 10px; }
 .appareil-multimedia[data-marque] .appareil-avatar { width: clamp(26px, 10cqi, 52px); height: auto; aspect-ratio: 1; }
@@ -3640,7 +3602,6 @@ dialog.suivi-services-detail {
 /* Profil et progression des consoles, dans les cartes de marque existantes. */
 body .appareil-multimedia[data-marque] { gap: 5px; }
 .appareil-multimedia[data-marque] > header h3 { font-size: calc(12px * var(--echelle-titres, .92)); font-weight: 650; }
-.appareil-multimedia[data-marque] .console-logo { height: 16px; }
 .appareil-multimedia[data-marque] .appareil-corps {
   align-content: start;
   flex: 1;
@@ -4227,7 +4188,6 @@ body.verre-renforce[data-icones="teinte"] #pages .carte.carte {
 .prive-carte.lumieres.lumieres-moyen { padding-block: var(--widget-marge-bloc); }
 .carte.widget-freebox, body .carte.appareil-multimedia[data-marque] { padding: var(--widget-marge-bloc) var(--widget-marge-laterale); }
 .carte.widget-freebox > header h3, body .carte.appareil-multimedia[data-marque] > header h3 { font-size: 12px; font-weight: 650; }
-body .carte.appareil-multimedia[data-marque][data-format='petit'] .console-logo { height: 16px; }
 /* Xbox 4×6 : le pseudo garde sa place, l'activité passe en dessous au lieu de le réduire à « Joueur… ». */
 .appareil-multimedia[data-format='vertical'] .console-entete { flex-wrap: wrap; }
 .appareil-multimedia[data-format='vertical'] .console-entete .console-profil { flex: none; max-width: 100%; }
@@ -4437,7 +4397,6 @@ body #points .point.prive.actif:not(.point-bibliotheque, .nouvelle)::before { ba
 
 
 /* Icône Plex des en-têtes : le chevron plein du logo (et non plus un simple trait fin), demande du propriétaire du 25 novembre 2026. */
-.carte header svg.ctr-icone.icone-plex, .prive-carte header svg.ctr-icone.icone-plex { fill: currentColor; stroke-width: 1; }
 
 
 /* Cloudflare (sans « Connexions » : seulement Statut et IP publique) : les deux tuiles se partagent une même rangée. */
@@ -4890,7 +4849,7 @@ button.cal-evenement span span { color: var(--cal-secondaire); font-size: .83rem
 .supervision-compacte .viz-duo .viz-heros-libelle { flex: none; font-size: min(1rem, 11cqi); line-height: 1; overflow: visible; }
 .supervision-compacte .viz-heros-unite { font-size: .7em; white-space: nowrap; }
 /* Titre réduit jusqu’à tenir sur une ligne (widgets.js) ; le pixel de marge garde la dernière lettre entière malgré l’arrondi de la mesure. */
-.carte.supervision-compacte header h3 > .titre-serveur { min-width: 0; padding-inline: 1px; white-space: nowrap; }
+.carte.supervision-compacte header h3 > .titre-serveur { min-width: 0; padding-inline-end: 1px; white-space: nowrap; }
 /* Le rem suit déjà le réglage de taille de texte appliqué à la racine. */
 .carte:is(.supervision-compacte, .sante-petit) > .widget-releve { font-size: .625rem; }
 .viz-resume { margin: 0; color: var(--texte-2, var(--texte-secondaire)); font-size: calc(12px * var(--echelle-texte, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -1,8 +1,9 @@
+import { titreWidget } from './widgets-variantes.js';
 import { surveillerSource } from './rafraichissement.js';
 // Widget « Électricité » : consommation du compteur Linky, lue chez MyElectricalData par le serveur
 // (route privée /admin/api/prive/enedis ; ni PDL ni jeton n'arrivent ici). Demande du propriétaire, 26 novembre 2026.
 // Le résumé donne le dernier total, la courbe montre la puissance et la tendance rassemble les 30 jours.
-import { el, svg, iconeMono, tenirSurUneLigne } from './dom.js';
+import { el, svg, tenirSurUneLigne } from './dom.js';
 import { bilansTempo, comparaisonMois, courbesTempo, moisElectricite } from './electricite-modele.js';
 import { messageCourbeAbsente } from './enedis-heures-modele.js';
 import { heuresDuJour } from './widget-enedis-heures.js';
@@ -198,11 +199,6 @@ function barreTaxes(taxes) {
       'aria-label': 'Répartition estimée hors taxes, accise, abonnement hors taxes et TVA' }, barres));
 }
 
-const NOMS_VARIANTES = {
-  'enedis-courbe': 'Puissance', 'enedis-heures': 'Heure par heure', 'enedis-historique': 'Tendance', 'enedis-cout': 'Coût',
-  'enedis-hchp': 'Heures creuses / pleines', 'enedis-comparaison-12m': '12 mois glissants',
-  'enedis-comparaison-mois': 'Ce mois / l’an dernier', 'enedis-taxes': 'Taxes estimées',
-};
 
 function puissanceDuJour(d, grand) {
   // La courbe garde son contexte de relevé et la limite du contrat à côté des mesures calculées.
@@ -219,13 +215,13 @@ function puissanceDuJour(d, grand) {
 }
 
 export function carteEnedis(titreBase, format, { lire, maintenant = () => Date.now(), variante = 'enedis-resume' } = {}) {
-  const titre = NOMS_VARIANTES[variante] && titreBase !== NOMS_VARIANTES[variante] ? `${titreBase} · ${NOMS_VARIANTES[variante]}` : titreBase;
+  const titre = titreWidget({ type: 'prive-appareil', label: titreBase, config: { variante } }).texte;
   const petit = format.w < 4, grand = format.h >= 4;
   const badge = el('small', { classe: 'enedis-demo', texte: 'Démo', hidden: true });
   const etat = el('small', { classe: 'enedis-alerte', role: 'status' });
   const corps = el('div', { classe: 'enedis-corps', role: 'status', texte: 'Chargement…' });
   const carte = el('article', { classe: 'carte verre-reflet widget-enedis', 'data-variante': variante, 'data-format': petit ? 'petit' : grand ? 'grand' : 'moyen' },
-    el('header', {}, el('h3', {}, iconeMono('activite'), tenirSurUneLigne(el('span', { classe: 'enedis-titre', texte: titre, title: titre }))), badge, etat), corps);
+    el('header', {}, el('h3', {}, tenirSurUneLigne(el('span', { classe: 'enedis-titre', texte: titre, title: titre }))), badge, etat), corps);
 
   function afficher(d) {
     badge.hidden = !d.demo;

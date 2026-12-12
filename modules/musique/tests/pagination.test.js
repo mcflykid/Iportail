@@ -186,7 +186,7 @@ test('Musique : widgets publics et privés en session, trois tailles et ouvertur
   await setImmediate();
   assert.deepEqual(chemins, [...Array(3).fill('/api/musique/recents'), '/admin/api/prive/musique/recents']);
   for (const [i, noeud] of [...publiques, privee].entries()) {
-    assert.equal(noeud.querySelector('h3').querySelector('span').textContent, 'Ajouts récents Musique');
+    assert.equal(noeud.querySelector('h3').querySelector('span').textContent, 'Musique - Ajouts récents');
     assert.equal(noeud.querySelector('[aria-label="Lecture aléatoire"]'), null);
     assert.ok(noeud.querySelectorAll('button').every(bouton => !bouton.children.includes('Lecture aléatoire')));
     assert.equal(noeud.querySelector('.mus-w-lecture'), null);

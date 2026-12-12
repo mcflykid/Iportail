@@ -122,7 +122,7 @@ async function widget({ navigateur, ecran, theme, origine, etiquette }) {
     await expect(fenetre).toHaveCount(0);
 
     for (const carte of [petit, moyen, grand]) {
-      await expect(carte.locator('h3')).toHaveText('Ajouts récents Musique');
+      await expect(carte.locator('h3')).toHaveText('Musique - Ajouts récents');
       await expect(carte.getByRole('button', { name: 'Lecture aléatoire' })).toHaveCount(0);
     }
     // La lecture privée se lance depuis l’app et les widgets gardent leurs albums.

@@ -24,7 +24,7 @@ export function monter(noeud, _widget, it) {
   let albums = [], page = 0, message = 'Chargement…';
 
   // --- En-tête ---------------------------------------------------------------------------------------------------------
-  const titre = 'Ajouts récents Musique';
+  const titre = 'Musique - Ajouts récents';
   const precedent = el('button', { type: 'button', classe: 'nav mus-w-precedent', 'aria-label': 'Albums précédents', texte: '‹', onclick: () => { page--; dessinerAlbums(); } });
   const suivant = el('button', { type: 'button', classe: 'nav mus-w-suivant', 'aria-label': 'Albums suivants', texte: '›', onclick: () => { page++; dessinerAlbums(); } });
   const entete = el('header', {}, el('h3', {}, el('span', { texte: titre, title: titre })), el('span', { classe: 'espace' }), precedent, suivant);

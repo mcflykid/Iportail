@@ -1,4 +1,4 @@
-import { el, formatMesure as formater, iconeMono, lireSource, surveillerSource, svg } from '/app/socle.js';
+import { el, formatMesure as formater, lireSource, surveillerSource, svg } from '/app/socle.js';
 
 const NOMS_DEBITS = ['Descendant', 'Montant'];
 const SERIES = NOMS_DEBITS.map((nom) => ({ nom, unite: 'o/s' }));
@@ -75,10 +75,9 @@ export function monter(carte, w, format) {
   const etat = el('span', { classe: 'freebox-statut', role: 'status', texte: 'Chargement…' });
   const badge = el('small', { classe: 'freebox-demo', texte: 'Démo', hidden: true });
   const corps = el('div', { classe: 'freebox-contenu' });
-  const marque = iconeMono('freebox');   // silhouette de la Freebox Delta (plus le « F » rouge), même famille que les autres icônes d'en-tête
   carte.classList.add('widget-freebox');
   carte.dataset.format = petit ? 'petit' : grand ? 'grand' : 'moyen';
-  carte.append(el('header', {}, el('h3', {}, marque, el('span', { texte: titre, title: titre })), badge, petit ? null : etat),
+  carte.append(el('header', {}, el('h3', {}, el('span', { texte: titre, title: titre })), badge, petit ? null : etat),
     corps);
   if (petit) carte.append(etat);
 

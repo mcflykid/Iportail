@@ -5,5 +5,3 @@
 .appareil-multimedia[data-marque='xbox'][data-format='moyen'] .appareil-entete-contenu > :only-child { grid-column: 1 / -1; }
 .appareil-multimedia[data-marque='xbox'][data-format='grand'] .appareil-distinctions b,
 .appareil-multimedia[data-marque='xbox'][data-format='vertical'] .appareil-distinctions b { color: var(--console-accent); font-size: 21px; }
-body .carte.appareil-multimedia[data-marque='xbox'] .console-logo { width: 16px; }
-body .carte.appareil-multimedia[data-marque='xbox'][data-format='petit'] .console-logo { width: 16px; }

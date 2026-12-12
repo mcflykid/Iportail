@@ -77,3 +77,49 @@ export const villeDuFuseau = (fuseau) => fuseau.split('/').at(-1).replaceAll('_'
 export function widgetPropose(type, energieMaison) {
   return type !== 'prive-consommation' || mesuresConsommation(energieMaison).length > 0;
 }
+
+const titresFixes = {
+  'media-recents': ['Plex - Ajouts récents', 'Ajouts récents Plex'],
+  'media-livres': ['Kavita - Ajouts récents', 'Ajouts récents Kavita'],
+  musique: ['Musique - Ajouts récents', 'Musique', 'Ajouts récents Musique'],
+  'media-historique': ['Plex - Activité', 'Activité Plex'],
+  lecture: ['Plex - Diffusion', 'Plex', 'En cours sur Plex'],
+  'media-classement': ['Plex - Classement annuel', 'Classement annuel'],
+  sorties: ['Plex - Prochaines sorties', 'Sorties', 'Prochaines sorties'],
+  actualites: ['Actualités - À la une', 'Actualités', 'À la une'],
+  'prive-stats-freebox': ['Freebox - Débits', 'Débits Freebox', 'Freebox · Débits'],
+};
+const titresMachine = {
+  'prive-stats-cpu': ['Utilisation CPU', 'CPU', 'CPU du serveur', 'Statistiques CPU'],
+  'prive-stats-memoire': ['Utilisation RAM', 'RAM', 'Mémoire du serveur', 'Mémoire'],
+  'prive-stats-reseau': ['Utilisation LAN', 'LAN', 'Réseau du serveur', 'Statistiques réseau'],
+  'prive-stats-disques': ['E/S des disques', 'Disque E/S', 'Disque', 'Disques', 'Statistiques disques'],
+  'prive-stats-temperatures': ['Température des disques', 'Disque température', 'Température', 'Températures', 'Températures du serveur', 'Statistiques températures'],
+  'prive-stats-temperature-cpu': ['Température CPU'],
+  'prive-conteneurs-sante': ['Conteneurs', 'Docker', 'DOCKER', 'Santé des conteneurs'],
+  disques: ['État des disques', 'Disques', 'Disques du serveur', 'Disques Synology'],
+};
+
+// Ne jamais réécrire un nom personnalisé ni la disposition enregistrée.
+export function titreWidget({ type, label, config = {} }, nomServeur) {
+  const nom = (label?.trim() || '').replace(/^Débits Freebox · (24 h|7 jours|30 jours)$/, 'Débits Freebox');
+  const fixes = titresFixes[type], machine = titresMachine[type];
+  let texte = nom;
+  if (fixes && (!nom || fixes.includes(nom))) texte = fixes[0];
+  if (machine) {
+    const [ancien, hote] = nom.split(/ · | - Serveur /);
+    if (!nom || machine.includes(ancien) || nom === 'Serveur - ' + machine[0]) {
+      const source = (hote !== 'Serveur' && hote) || nomServeur?.trim() || (config.source === 'synology' || nom === 'Disques Synology' ? NOMS_SERVEURS.synology : 'Serveur');
+      texte = source + ' - ' + machine[0];
+    }
+  }
+  const v = config.variante;
+  const modele = varianteWidget('prive-appareil', v);
+  if (modele && ['prive-appareil', 'prive-serveur'].includes(type)) {
+    const source = modele.appareil === 'enedis' ? 'Enedis' : NOMS_SERVEURS[modele.appareil];
+    if (source && (!nom || [modele.nom, source, 'Électricité', source + ' · ' + modele.nom, 'Électricité · ' + modele.nom].includes(nom))) {
+      texte = source + ' - ' + (v === 'enedis-resume' ? 'Électricité' : modele.nom);
+    }
+  }
+  return { texte, title: texte };
+}

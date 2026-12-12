@@ -1,5 +1,5 @@
 import { surveillerSource } from './rafraichissement.js';
-import { el, iconeMono } from './dom.js';
+import { el } from './dom.js';
 import { mesurePresente } from './mesures-widget.js';
 
 const ETATS = {
@@ -21,13 +21,13 @@ function dureeCourte(secondes) {
   return secondes + ' s';
 }
 
-function carteRiche(w, { w: largeur, h }, classe, icone, docker) {
+function carteRiche(w, { w: largeur, h }, classe, docker) {
   const resume = el('span', { classe: 'resume' });
   const corps = el('div', { classe: 'riche-corps' }, message('Chargement…'));
   const dimensions = (largeur >= 4 ? ' large' : ' petit') + (h >= 4 ? ' haut' : '') + (h >= 6 ? ' enorme' : '');
   const noeud = el('article', { classe: 'carte verre-reflet prive-carte conteneur carte-riche ' + classe + dimensions
     + (docker ? ' avec-mesures-conteneur' : '') },
-    el('header', {}, el('h3', {}, icone, texteLigne('span', w.label)), resume, docker?.pastille), docker?.grille, corps);   // CPU, RAM, RX, TX sur la première ligne, puis les valeurs du service
+    el('header', {}, el('h3', {}, texteLigne('span', w.label)), resume, docker?.pastille), docker?.grille, corps);   // CPU, RAM, RX, TX sur la première ligne, puis les valeurs du service
   docker?.suivre(noeud);
   const remplir = (donnees, contenu) => {
     resume.textContent = donnees.demo ? 'démonstration' : '';
@@ -133,7 +133,7 @@ export function carteServiceRiche(w, it, outils, exemple) {
   const nom = w.config.service, petit = it.w < 4;
   const sonarr = nom === 'sonarr';
   const compteursSonarr = sonarr && !petit;
-  const carte = carteRiche(w, it, 'carte-service-riche' + (sonarr ? ' carte-sonarr' : ''), outils.icone, outils.docker);
+  const carte = carteRiche(w, it, 'carte-service-riche' + (sonarr ? ' carte-sonarr' : ''), outils.docker);
   const afficherCompteurs = nom === 'prowlarr' || it.w === 4 && it.h === 2;
   const afficher = (donnees) => {
     if (compteursSonarr) {
@@ -165,7 +165,7 @@ export const statutEnFrancais = (valeur) => (typeof valeur === 'string' && STATU
 
 export function carteServiceMoyen(w, it, outils, exemple) {
   const service = w.config.service;
-  const carte = carteRiche(w, it, 'carte-service-moyen', outils.icone, outils.docker);
+  const carte = carteRiche(w, it, 'carte-service-moyen', outils.docker);
   // Une tuile qui ne tient pas en entier dans la carte est masquée plutôt que coupée (Gluetun en 4 × 2 : « Pays » et « Port ouvert »
   // sortaient du widget, signalé le 25 novembre 2026).
   let grille = null;
@@ -237,7 +237,7 @@ function contenuMachine(machine, courbe, h, outils) {
 }
 
 export function carteMachines(w, it, outils, exemple) {
-  const carte = carteRiche(w, it, '', iconeMono('activite'));
+  const carte = carteRiche(w, it, '');
   carte.noeud.classList.add('carte-machines');
   const afficher = (donnees) => carte.remplir(donnees, el('div', { classe: 'riches-machines' },
     donnees.machines.map((machine) => contenuMachine(machine, donnees.courbes?.[machine.id], it.h, outils))));

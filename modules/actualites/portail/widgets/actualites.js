@@ -1,5 +1,5 @@
 import { rubriquesActualites } from '../rubriques-widget.js';
-import { RELEVE, sujetsActualites, ageEvenement, attendreListe, el, enteteWidget, etatWidget, iconeWidget, imageSiDisponible, lienSur, lireSource,
+import { RELEVE, titreWidget, sujetsActualites, ageEvenement, attendreListe, el, enteteWidget, etatWidget, imageSiDisponible, lienSur, lireSource,
   marquerReleve, moduleDisponible, montrerEtat, remplirListe, surveillerSource } from '/app/socle.js';
 import { EVENEMENT_AFFICHAGE, lireAffichage } from '../actualites-affichage.js';
 
@@ -20,12 +20,11 @@ export function monter(noeud, w, it) {
   const onglets = grand ? el('div', { classe: 'actu-onglets', role: 'group', 'aria-label': 'Section' }) : null;
   const lecturePrivee = Boolean(it.pagePrivee && document.body.classList.contains('session-ouverte'));
   if (sujet && !lecturePrivee) return;
-  const libelle = w.label || 'Actualités';
-  const titre = el('span', { texte: libelle });
-  const boutonApp = el('button', { type: 'button', classe: 'actu-app', 'aria-label': 'Ouvrir l’app Actualités', texte: libelle, hidden: true });
+  const libelle = titreWidget({ ...w, type: 'actualites' }).texte;
+  const titre = el('span', { texte: libelle, title: libelle });
+  const boutonApp = el('button', { type: 'button', classe: 'actu-app', 'aria-label': 'Ouvrir l’app Actualités', texte: libelle, title: libelle, hidden: true });
   noeud.classList.add('actu', 'avec-age-collecte');
-  noeud.append(enteteWidget(iconeWidget(['M5 4h12v16H7a2 2 0 01-2-2z', 'M17 8h2v10a2 2 0 01-2 2', 'M8 8h6M8 12h6M8 16h4']),
-    [titre, boutonApp], onglets), liste, etat);
+  noeud.append(enteteWidget([titre, boutonApp], onglets), liste, etat);
   // La page privée est rendue uniquement pour une session ouverte.
   const prive = () => noeud.isConnected && noeud.closest('.page.privee') && document.body.classList.contains('session-ouverte');
   const autorise = () => Boolean(prive() && !document.body.classList.contains('edition'));
@@ -99,7 +98,7 @@ export function monter(noeud, w, it) {
       if (sujet && prive()) {
         const choix = sujetsActualites(donnees);
         const cible = w.config.sujet ? choix.find(([id]) => id === w.config.sujet) : choix[0];
-        titre.textContent = boutonApp.textContent = cible?.[1] || 'Sujet';
+        titre.title = boutonApp.title = titre.textContent = boutonApp.textContent = cible?.[1] || 'Sujet';
         let elements = [];
         if (cible) {
           const cle = cible[0].startsWith('source:') ? 'source' : 'categorie';

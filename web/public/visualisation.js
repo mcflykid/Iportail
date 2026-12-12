@@ -126,11 +126,7 @@ export function etat(niveau, mot) {
 
 // Cadre : la carte de verre commune à tous les widgets. L’app y ajoute sa classe, puis son en-tête et son contenu.
 export const cadreWidget = (classe, ...contenu) => el('article', { classe: 'carte verre-reflet ' + classe }, ...contenu);
-// Icône monochrome du titre, à partir de tracés 24 × 24.
-export const iconeWidget = (traces) => svg('svg', { viewBox: '0 0 24 24', class: 'ctr-icone ctr-icone-defaut', 'aria-hidden': 'true' },
-  traces.map((d) => svg('path', { d })));
-// Titre : icône puis libellé, et à la suite ce que l’en-tête porte en plus (onglets, boutons).
-export const enteteWidget = (icone, libelle, ...suite) => el('header', {}, el('h3', {}, icone, ...[libelle].flat()), ...suite);
+export const enteteWidget = (libelle, ...suite) => el('header', {}, el('h3', {}, ...[libelle].flat()), ...suite);
 
 // États : chargement, sans données, erreur (avec « Réessayer » si l’app sait relancer la lecture) ; « ok » n’affiche
 // que le texte donné.

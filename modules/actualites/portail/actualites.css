@@ -310,7 +310,6 @@ body:is(.transparence-reduite, .contraste) .actualites-verre { background: var(-
 .carte.actu { padding: var(--widget-marge-bloc) var(--widget-marge-laterale); }
 .actu header { min-height: 18px; }
 .actu h3 { min-width: 0; }
-.actu h3 svg { flex: 0 0 16px; width: 16px; height: 16px; }
 .actu h3 > span, .actu-app { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actu-app { border: 0; background: transparent; color: inherit; font: inherit; padding: 0; cursor: pointer; }
 .actu-app:hover { text-decoration: underline; }
