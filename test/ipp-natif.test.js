@@ -283,3 +283,40 @@ test('la pastille HP réutilise le relevé imprimante quand l’interface Web ne
   assert.equal(ippLus, 1, 'l’état de l’imprimante est partagé avec le widget');
   assert.equal(webLus, 0, 'une interface Web indisponible ne rend pas le relevé IPP invalide');
 });
+
+for (const [raisons, etat] of [[['none'], 'Au repos'], [['power-save-report'], 'En veille']]) {
+  test(`HP : encre seule et coupure du chemin racine, premier relevé « ${etat} »`, async () => {
+    const chemins = [];
+    const lire = creerImprimanteIPP({ ...CONFIG, HP_DESKJET_URL: CONFIG.IMPRIMANTE_URL }, async (url, options) => {
+      if (options.method !== 'POST') {
+        return new Response(url.pathname.includes('Consumable') ? LEDM_NOIR : '<ProductStatusDyn />',
+          { headers: { 'Content-Type': 'text/xml' } });
+      }
+      chemins.push(url.pathname);
+      if (url.pathname === '/') throw new TypeError('lecture interrompue');
+      return ipp(trameHP({ raisons }));
+    });
+    const attendu = [['État', etat], ['Encre N.', 39, '%'], ['Encre coul', 52, '%'], ['Connexion', 'En ligne']];
+    assert.deepEqual(await lire(), attendu);
+    assert.deepEqual(chemins, ['/', '/ipp/print']);
+    chemins.length = 0;
+    assert.deepEqual(await lire(), attendu);
+    assert.deepEqual(chemins, ['/ipp/print']);
+  });
+}
+
+test('HP : le repos IPP ne masque ni le capot ouvert ni la veille indiqués par LEDM', async () => {
+  for (const [categorie, etat, motif] of [['closeDoorOrCover', 'Arrêtée', 'Porte ou capot ouvert'], ['inPowerSave', 'En veille']]) {
+    const lire = creerImprimanteIPP({ ...CONFIG, HP_DESKJET_URL: CONFIG.IMPRIMANTE_URL }, async (url, options) => {
+      if (options.method === 'POST') return ipp(trameHP());
+      if (!url.pathname.includes('Status')) return new Response(null, { status: 404 });
+      return new Response(`<ProductStatusDyn><StatusCategory>${categorie}</StatusCategory></ProductStatusDyn>`,
+        { headers: { 'Content-Type': 'text/xml' } });
+    });
+    const mesures = new Map(await lire());
+    assert.equal(mesures.get('État'), etat);
+    assert.equal(mesures.get('Motif'), motif);
+    assert.equal(mesures.get('Encre N.'), 87);
+    assert.equal(mesures.get('Encre coul'), 52);
+  }
+});

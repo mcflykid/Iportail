@@ -7,9 +7,9 @@ const niveau = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v
 const mot = (v) => typeof v === 'string' && v.trim() ? v : null;
 
 // Traduit les mesures en un état unique : [ton, titre, conseil].
-function resumer(lire, horsLigne) {
+function resumer(lire, encreLue) {
   const etat = mot(lire('État'));
-  if (horsLigne) return ['veille', 'En veille ou éteinte', null];
+  if (lire('Connexion') === 'Hors ligne') return ['veille', 'En veille ou éteinte', null];
   if (etat === 'Arrêtée' && lire('Papier') === 'Bourrage') return ['erreur', 'Bourrage papier', 'Retirez la feuille coincée, puis actualisez.'];
   if ((etat === 'Arrêtée' && lire('Bac')) || etat === 'Papier requis') return ['erreur', 'Papier requis', 'Ajoutez du papier dans le bac, puis actualisez.'];
   if (etat === 'Arrêtée') return ['erreur', 'Erreur', mot(lire('Motif')) ?? 'Regardez l’écran ou les voyants de l’imprimante.'];
@@ -17,7 +17,7 @@ function resumer(lire, horsLigne) {
   if (etat === 'En veille') return ['veille', 'En veille', null];
   if (etat === 'Impression') return ['occupee', 'Impression en cours', null];
   if (etat && !['Inconnu', 'État non communiqué'].includes(etat)) return ['occupee', etat + '…', null];
-  if (lire('Connexion') === 'En ligne') return ['veille', 'Imprimante joignable', null];
+  if (lire('Connexion') === 'En ligne' || encreLue) return ['veille', 'Imprimante joignable', null];
   return ['veille', 'État inconnu', null];
 }
 
@@ -114,11 +114,10 @@ export async function ouvrirHP({ autorise = () => document.body.classList.contai
 
   function afficher(valeurs, { demo, erreur } = {}) {
     const lire = (libelle) => valeurs.find((v) => v.libelle === libelle)?.valeur;
-    const horsLigne = lire('Connexion') === 'Hors ligne';
-    const [ton, libelle, conseil] = erreur ? ['erreur', 'Lecture impossible', 'Le portail n’a pas pu lire l’imprimante. Actualisez dans un instant.'] : resumer(lire, horsLigne);
     const noir = niveau(lire('Encre N.'));
     const couleur = niveau(lire('Encre coul'));
     const heure = mot(lire('Dernier relevé'));
+    const [ton, libelle, conseil] = erreur ? ['erreur', 'Lecture impossible', 'Le portail n’a pas pu lire l’imprimante. Actualisez dans un instant.'] : resumer(lire, !heure && (noir !== null || couleur !== null));
     const basses = [noir !== null && noir <= SEUIL_BAS && 'noire', couleur !== null && couleur <= SEUIL_BAS && 'couleur'].filter(Boolean);
     principale.dataset.ton = ton;
     etat.textContent = libelle;
