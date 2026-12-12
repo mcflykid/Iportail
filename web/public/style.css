@@ -508,7 +508,7 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) :is(.carte, #dock
     backdrop-filter: var(--verre-surface);
     -webkit-backdrop-filter: var(--verre-surface);
   }
-  body.verre-renforce:not(.transparence-reduite):not(.contraste) :is(.carte, #dock, #cadenas, .dossier-panneau, .recherche-rapide)::after { content: none; }   /* la barre de reflet en haut des cartes et du dock est supprimée */
+  body.verre-renforce:not(.transparence-reduite):not(.contraste) :is(.carte, #dock, .dossier-panneau, .recherche-rapide)::after { content: none; }   /* la barre de reflet en haut des cartes et du dock est supprimée */
 }
 /* Bibliothèque d'apps : marges, titres aérés, noms complets sur deux lignes (plus de « Administrati… ») */
 .page.bibliotheque { padding: 64px 32px 130px; }
@@ -973,11 +973,11 @@ body.reduire-animations .lumiere { transition: none; }
 .carte.cliquable:focus-visible { outline: 2px solid #0a84ff; outline-offset: 2px; }
 
 /* Caméra : aperçu flou par défaut (protection de la vie privée) ; le direct net n'existe que dans la fenêtre ouverte au clic. */
-.carte.camera { padding: 0; cursor: pointer; overflow: hidden; }
-.camera-cadre { position: relative; overflow: hidden; width: 100%; flex: 1; min-height: 0; background: #111; }
+.carte.camera { padding: 0; padding-inline: var(--widget-marge-laterale); cursor: pointer; overflow: hidden; }
+.camera-cadre { position: relative; overflow: hidden; width: calc(100% + 2 * var(--widget-marge-laterale)); margin-inline: calc(0px - var(--widget-marge-laterale)); flex: 1; min-height: 0; background: #111; }
 .camera-apercu { position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px); object-fit: cover; filter: var(--media-flou-apercu); transform: scale(1.1); }
 .camera-voile { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; color: #fff; }
-.camera > header { position: absolute; inset: 13px 15px auto; z-index: 1; display: flex; }
+.camera > header { position: absolute; inset: 13px var(--widget-marge-laterale) auto; z-index: 1; display: flex; }
 .camera-voile small { padding: 6px 12px; border-radius: var(--rayon-pilule); background: var(--voile-texte); font-size: 13px; }
 .camera-direct { width: min(480px, calc(100vw - 24px)); padding: 0; border: 0; border-radius: 18px; overflow: hidden; background: #000; }
 .camera-direct::backdrop { background: rgb(0 0 0 / .6); backdrop-filter: var(--verre-voile); }

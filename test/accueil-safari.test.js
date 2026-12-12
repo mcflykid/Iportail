@@ -79,3 +79,16 @@ test('la vitrine aligne le titre, la courbe et les valeurs sur les marges commun
     assert.match(bloc, /margin: \d+px 0 (?:0|\d+px);/);
   }
 });
+
+test('la cible tactile du cadenas reste active avec le verre renforcé', () => {
+  const css = publicWeb('style.css');
+  assert.match(css, /:is\(#cadenas, [^)]+\)::after\s*\{[^}]*inset: var\(--bord-commande\)/);
+  assert.doesNotMatch(css, /verre-renforce[^{]*#cadenas[^{]*::after\s*\{[^}]*content: none/);
+});
+
+test('la caméra aligne son titre sans réduire la largeur de l’image', () => {
+  const css = publicWeb('style.css');
+  assert.match(css, /\.carte\.camera\s*\{[^}]*padding-inline: var\(--widget-marge-laterale\)/);
+  assert.match(css, /\.camera > header\s*\{[^}]*inset: [\d.]+px var\(--widget-marge-laterale\) auto/);
+  assert.match(css, /\.camera-cadre\s*\{[^}]*margin-inline: calc\(0px - var\(--widget-marge-laterale\)\)/);
+});
