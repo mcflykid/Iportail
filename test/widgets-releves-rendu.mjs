@@ -123,7 +123,9 @@ try {
         await carte(1).locator(':scope > .widget-releve').waitFor();
         assert.equal(await carte(0).locator(':scope > .widget-releve').count(), 1, 'une mention par carte');
         assert.match(await carte(0).locator(':scope > .widget-releve').getAttribute('datetime'), /^\d{4}-\d\d-\d\dT/);
-        const pied = await carte(0).locator(':scope > .widget-releve').evaluate((n) => {
+        // Le relevé frais reste accessible sans prendre de place. Seule l’alerte occupe une ligne.
+        assert.equal(await carte(0).locator(':scope > .widget-releve').evaluate(n => getComputedStyle(n).clipPath), 'inset(50%)');
+        const pied = await carte(1).locator(':scope > .widget-releve').evaluate((n) => {
           const carte = n.parentElement, style = getComputedStyle(n), r = n.getBoundingClientRect(), c = carte.getBoundingClientRect();
           const contenu = [...carte.querySelectorAll('.vitrine dd')].filter((x) => x.getClientRects().length)
             .map((x) => x.getBoundingClientRect().bottom);
@@ -144,7 +146,7 @@ try {
             contenus: contenu.length, contenuBas: Math.max(0, ...contenu), piedHaut: r.top, contraste };
         });
         assert.match(pied.texte, /^\d+ (?:s|min|h|j)$/, 'seule la durée relative reste visible');
-        const mention = carte(0).locator(':scope > .widget-releve');
+        const mention = carte(1).locator(':scope > .widget-releve');
         assert.equal(await mention.locator('button').count(), 0, 'le pied n’est pas une commande');
         assert.equal(await mention.locator('[popover], [title]').count(), 0, 'aucune infobulle ni date absolue');
         assert.equal(await carte(0).locator(':scope > .widget-releve-date').count(), 0);
