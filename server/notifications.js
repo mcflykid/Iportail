@@ -76,6 +76,7 @@ const MESURES = {
 };
 const MINUTE = 60_000;
 const FENETRES = {
+  '1h': { pasMs: PAS, nombre: 12 },
   '24h': { pasMs: PAS, nombre: 288 },
   '7j': { pasMs: 60 * MINUTE, nombre: 168 },
   '30j': { pasMs: 180 * MINUTE, nombre: 240 },
@@ -162,7 +163,7 @@ export function cpuConteneursDepuis(reponse) {
 export function lireCourbe(db, mesure, fenetre, date, disques = []) {
   const detailles = mesure === 'disques' && disques.length > 0;
   const capteurs = mesure === 'capteurs';
-  const dateDsm = mesure === 'nas' && fenetre === '24h';
+  const dateDsm = mesure === 'nas' && (fenetre === '1h' || fenetre === '24h');
   const champs = capteurs ? db.prepare(`
     SELECT capteur.key AS id, json_extract(capteur.value, '$[0]') AS nom, MAX(date) AS dernier
     FROM mesures, json_each(mesures.valeurs, '$.hwmon') AS capteur

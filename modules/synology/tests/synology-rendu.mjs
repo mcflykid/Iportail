@@ -142,6 +142,18 @@ try {
       const onglet = dialogue.getByRole('tab', { name: nom });
       await activer(onglet);
       assert.equal(await onglet.getAttribute('aria-selected'), 'true');
+      if (nom === 'Activité') {
+        const ecarts = await dialogue.locator('.vm-periodes button').evaluateAll((boutons) => boutons.map((bouton) => {
+          const cadre = bouton.getBoundingClientRect();
+          const plage = document.createRange();
+          plage.selectNodeContents(bouton);
+          const texte = plage.getBoundingClientRect();
+          return Math.max(Math.abs(texte.left + texte.right - cadre.left - cadre.right),
+            Math.abs(texte.top + texte.bottom - cadre.top - cadre.bottom)) / 2;
+        }));
+        assert.equal(ecarts.length, 3);
+        assert.ok(ecarts.every((ecart) => ecart <= 1), `centrage des périodes à ${format} : ${ecarts}`);
+      }
       const m = await mesurer(dialogue);
       await capturer(page, `${width}x${height}-${colorScheme}-${nom.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()}`);
       assert.ok(m.large, `${nom} sans débordement horizontal à ${format}`);
