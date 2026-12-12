@@ -15,7 +15,8 @@ const dossier = await mkdtemp(join(tmpdir(), 'iportail-actu-attente-'));
 const motDePasse = 'mot-de-passe-fixture';
 const chemins = ['/api/actualites', '/admin/api/prive/actualites'];
 const date = new Date('2026-12-04T12:00:00Z');
-const formats = [{ nom: 'Petit', w: 2, h: 2 }, { nom: 'Moyen', w: 4, h: 2 }];
+// L’ancien Petit est migré en Moyen. Le rendu direct 2 × 2 reste couvert dans widgets-actualites-chargement.test.js.
+const formats = [{ nom: 'Petit migré', w: 2, h: 2 }, { nom: 'Moyen', w: 4, h: 2 }];
 let application, navigateur, code;
 try {
   await writeFile(join(dossier, 'disposition.json'), JSON.stringify({
@@ -39,7 +40,7 @@ try {
   navigateur = await playwright[moteur].launch({ args: moteur === 'chromium' ? argumentsChromium() : [] });
 
   for (const [i, { nom }] of formats.entries()) {
-    for (const surface of ['accueil', 'galerie']) {
+    for (const surface of i === 0 ? ['accueil'] : ['accueil', 'galerie']) {
       const page = await navigateur.newPage({ viewport, colorScheme, reducedMotion: 'reduce', serviceWorkers: 'block' });
       try {
         await page.clock.install({ time: date });
@@ -98,16 +99,15 @@ try {
             const panneau = page.locator('#panneau');
             await panneau.locator('.galerie-ligne').filter({ hasText: 'Actualités' }).click();
             const slide = panneau.locator('.galerie-slide[aria-hidden="false"]');
-            if (i) {
-              await panneau.locator('.galerie-piste').evaluate(piste => piste.scrollTo({ left: piste.clientWidth, behavior: 'instant' }));
-            }
+            await panneau.getByRole('button', { name: 'Taille Moyen', exact: true }).waitFor();
             await slide.and(panneau.locator(`[aria-label*="· ${nom} ·"]`)).waitFor();
             carte = slide.locator('.galerie-widget-apercu > .carte.actu');
             erreur = slide.locator('.galerie-etat-source');
             commande = panneau.getByRole('button', { name: 'Fermer' });
           }
           await carte.locator('.actu-liste[aria-busy="true"]').waitFor();
-          assert.equal(await carte.locator('.actu-attente').count(), i ? 3 : 1);
+          await carte.and(page.locator('.actu-moyen')).waitFor();
+          assert.equal(await carte.locator('.actu-attente').count(), 3);
           assert.equal(await carte.locator('.actu-attente :is(a, button, [tabindex])').count(), 0);
           await commande.focus();
           const focus = () => commande.evaluate(element => element === document.activeElement);
