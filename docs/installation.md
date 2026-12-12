@@ -370,7 +370,7 @@ Activez l’[option de réseau média](#réinstaller-avec-un-réseau-média-exis
 
 Dans `.env`, renseignez `IPORTAIL_MESURES_HOTE=1`, vérifiez avec `docker compose config --quiet` puis lancez `docker compose up -d`. Cette option active la collecte et monte en lecture seule les sources Linux nécessaires au CPU, à la mémoire, au réseau et aux disques. Les historiques sont accumulés dans le volume Iportail. La première mesure de débit nécessite deux relevés.
 
-Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans le fichier local `iportail.env` pour sélectionner une interface ou un disque précis. Les capteurs disponibles dépendent de l’hôte. L’état des grappes RAID logicielles (Linux md) est lu dans `/sys/block`, déjà monté par cette option.
+Les débits réseau sont lus dans les compteurs de `/sys/devices` (déjà monté) : l’option ne monte plus `/proc/1/net/dev`, que les noyaux Linux récents refusent et qui empêchait alors le conteneur de démarrer. Déclarez `SUPERVISION_INTERFACE` et, si nécessaire, `SUPERVISION_DISQUE` dans le fichier local `iportail.env` pour sélectionner une interface ou un disque précis. Les capteurs disponibles dépendent de l’hôte. L’état des grappes RAID logicielles (Linux md) est lu dans `/sys/block`, déjà monté par cette option.
 
 ### Mesurer l’espace des volumes
 
