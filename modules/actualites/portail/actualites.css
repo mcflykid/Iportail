@@ -23,8 +23,8 @@
 .actualites-feuille h2 { margin: 6px 8px; color: var(--actu-discret); font-size: .85rem; font-weight: 600; }
 .actualites-fenetre .actualites-feuille button { min-height: 50px; border: 0; border-radius: var(--rayon-pilule); color: var(--actu-accent); background: var(--actu-volet); font-weight: 600; }
 
-/* Actualités : le titre à la une se lit en entier dans les cas courants. */
-.actualites-fenetre .actualites-une strong { -webkit-line-clamp: 6; }
+/* Actualités : le titre complet reste accessible dans le lecteur et au survol. */
+.actualites-fenetre .actualites-une strong { -webkit-line-clamp: 2; line-clamp: 2; }
 
 /* Actualités : fenêtre de l’app et widget d’aperçu : la feuille de l’app, chargée avec elle, jamais dans style.css (fiche 889).
    Valeurs propres à l’identité d’Actualités : jetons --actualites-* de web/public/jetons.css. */
@@ -155,7 +155,29 @@ body[data-icones="sombre"] :where(#pages) .actu-source { color: var(--actualites
   padding: 0; margin: 0 0 22px; list-style: none; display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15em), 1fr)); gap: clamp(14px, 2cqi, 24px);
 }
-.actualites-une { grid-column: 1 / -1; }
+.actualites-liste { container: titres / inline-size; }
+.actualites-grille:has(.actualites-une) { grid-template-columns: minmax(0, 1fr); }
+@container titres (min-width: 520px) {
+  .actualites-grille:has(.actualites-une) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .actualites-grille:has(.actualites-une) > li { grid-column: span 2; }
+  .actualites-grille:has(.actualites-une) > li.actualites-une { grid-column: span 3; }
+}
+.actualites-date { color: var(--actu-discret); font-size: .68em; font-weight: 500; }
+.actualites-rubrique { color: var(--actu-accent); font-size: var(--texte-titre); }
+.actualites-menu { position: relative; margin-inline-start: auto; }
+.actualites-fenetre button.actualites-plus {
+  display: grid; place-items: center; padding: 0; width: 44px; height: 44px; border-radius: 50%;
+}
+.actualites-options:not([hidden]) {
+  display: grid; gap: 6px; position: absolute; z-index: 6; inset: calc(100% + 6px) 0 auto auto;
+  width: min(260px, 85cqi); padding: 10px; background: var(--actu-fond); border-radius: var(--rayon-feuille);
+  box-shadow: var(--ombre-flottante); border: 1px solid var(--actu-bord);
+}
+.actualites-rubriques summary { cursor: pointer; color: var(--actu-discret); padding: 12px 8px; font-weight: 650; }
+.actualites-edition { display: grid; grid-template-columns: 44px 1fr 44px; gap: 4px; margin-block: 10px; }
+.actualites-edition strong { grid-column: 1 / -1; }
+.actualites-fenetre .actualites-edition button { display: grid; place-items: center; min-height: 44px; padding: 0; }
+.actualites-maj { justify-self: start; padding: .3em .7em; color: var(--actu-accent); background: var(--actu-selection); font-weight: 700; }
 .actualites-grille li { min-width: 0; }
 .actualites-grille .actualites-article {
   display: grid; align-content: start; width: 100%; height: 100%; padding: 0; overflow: hidden; text-align: start;
@@ -220,11 +242,6 @@ body:is(.transparence-reduite, .contraste) :is(.actualites-ligne .actualites-act
 .actualites-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2em .6em; color: var(--actu-discret); font-size: .8em; overflow-wrap: anywhere; }
 .actualites-meta span { font-weight: 650; }
 .actualites-une strong { font: 700 clamp(1.4em, 3.2cqi, 2.7em) / 1.13 Georgia, serif; }
-@container actualites (min-width: 760px) {
-  .actualites-une .actualites-article { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-content: stretch; }
-  .actualites-une .actualites-visuel { aspect-ratio: 2 / 1; align-self: stretch; }
-  .actualites-une .actualites-legende { padding: clamp(1em, 2.5cqi, 2em); }
-}
 .actualites-lecteur { max-width: 680px; margin-inline: auto; overflow-wrap: anywhere; }
 .actualites-lecteur h2 { margin: .35em 0 .65em; font: 700 clamp(1.5em, 2.9cqi, 2.25em) / 1.13 Georgia, serif; }
 .actualites-lecteur p { font-size: 1.125em; line-height: 1.6; white-space: pre-line; }

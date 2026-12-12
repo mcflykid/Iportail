@@ -33,6 +33,8 @@ try {
           const url = new URL(requete.url());
           const chemin = url.pathname;
           if (url.origin !== origine) return route.abort();
+          if (chemin === '/app/modules/resume/resume.js') return route.fulfill({ contentType: 'text/javascript',
+            body: 'export function ouvrirAction(contexte, sujet, bouton) { bouton.dataset.resultat = contexte + sujet.articles.length; }' });
           if (chemin === '/') return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="fr"><meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
             ${['jetons', 'style', 'apps-apparence'].map((n) => `<link rel="stylesheet" href="/app/${n}.css">`).join('')}
@@ -58,17 +60,38 @@ try {
         });
         await page.goto(origine);
         await page.evaluate(async () => {
+          const { setCsrf } = await import('/app/connexion.js');
+          const { definirModules } = await import('/app/modules-apps.js');
+          const { definirExtensionsModules } = await import('/app/extensions-modules.js');
+          setCsrf('jeton-fictif');
+          definirModules(['resume']);
+          definirExtensionsModules({ resume: { actions: { titres: 'Résumer les titres' } } });
           const { ouvrirActualites } = await import('/app/modules/actualites/actualites.js');
           ouvrirActualites({ autorise: () => true });
         });
         const app = page.locator('.actualites-fenetre[open]');
         await expect(app.locator('[data-article]')).toHaveCount(3);
-        // Aucune ligne masquée par la limite de lignes : les jambages d’une police peuvent dépasser la boîte de quelques
-        // pixels (Inter, police commune des recettes, #885) sans qu’une ligne du titre soit coupée.
-        const masquees = await app.locator('.actualites-une strong').evaluate((n) =>
-          Math.round((n.scrollHeight - n.clientHeight) / Number.parseFloat(getComputedStyle(n).lineHeight)));
-        assert.equal(masquees, 0, `${format} : titre à la une entier`);
-
+        const unes = app.locator('.actualites-une strong');
+        await expect(unes).toHaveCount(2);
+        for (const [i, titre] of titres.slice(0, 2).entries()) {
+          await expect(unes.nth(i)).toHaveText(titre);
+          await expect(unes.nth(i)).toHaveAttribute('title', titre);
+          assert.ok(await unes.nth(i).evaluate(n => n.clientHeight <= 2 * parseFloat(getComputedStyle(n).lineHeight) + 1));
+        }
+        const [a, b] = await app.locator('.actualites-une').evaluateAll(l => l.map(n => n.getBoundingClientRect()));
+        assert.ok(format === 'telephone' ? b.top >= a.bottom : Math.abs(a.top - b.top) <= 1 && b.left >= a.right);
+        const plus = app.locator('.actualites-plus');
+        assert.ok(await plus.evaluate(n => {
+          const r = n.getBoundingClientRect(), i = n.querySelector('svg').getBoundingClientRect();
+          return ['x', 'y'].every((axe, j) => {
+            const taille = j ? 'height' : 'width';
+            return Math.abs(r[axe] - i[axe] + (r[taille] - i[taille]) / 2) <= 1;
+          });
+        }));
+        await plus.click();
+        const resume = app.getByRole('button', { name: 'Résumer les titres' });
+        await resume.click();
+        await expect(resume).toHaveAttribute('data-resultat', 'titres3');
         // La confirmation : « Annuler » n’écrit rien et rend le focus, « Tout marquer comme lu » écrit une fois.
         const toutLire = app.getByRole('button', { name: 'Tout marquer comme lu' });
         await toutLire.click();
@@ -79,6 +102,7 @@ try {
         await expect(toutLire).toBeFocused();
         assert.deepEqual(marquages, []);
 
+        await plus.click();
         await app.locator('[data-article="article-0"]').click();
         const titre = app.locator('.actualites-lecteur h2');
         await expect(titre).toHaveText(titres[0]);
@@ -108,6 +132,8 @@ try {
         // Les deux derniers restent non lus si on n’en a lu qu’un : ici tous ont été ouverts, on en remet un à lire.
         articles[2].lu = false;
         await app.locator('[data-choix="tous"]').dispatchEvent('click');
+        await expect(app.locator('.actualites-options')).toBeHidden();
+        await plus.click();
         await toutLire.click();
         await page.locator('.actualites-feuille').getByRole('button', { name: 'Tout marquer comme lu' }).click();
         await expect.poll(() => marquages).toEqual(['POST']);
