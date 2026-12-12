@@ -62,6 +62,21 @@ test('la barre latérale de Réglages suit la grammaire validée', { skip: !chro
       // même sur iPad en paysage (820 px de haut) : espaces resserrés, lignes de 44 px intactes.
       const trop = await evaluer('(() => { const c = document.querySelector(".ios-liste-col"); return c.scrollHeight - c.clientHeight; })()');
       assert.ok(trop <= 1, `la barre latérale tient sans défiler à ${largeur} × ${hauteur} (${trop} px de trop)`);
+      await attendre(`document.querySelector('#reglages .ios-fenetre').getAnimations().every(a => a.playState === 'finished')`);
+      const recherche = await evaluer(`(() => {
+        const cadre = document.querySelector('.ios-liste-col .ios-recherche-cadre');
+        const zone = cadre.getBoundingClientRect();
+        const icone = cadre.querySelector('.ios-pict').getBoundingClientRect();
+        const loupe = cadre.querySelector('svg').getBoundingClientRect();
+        const x = loupe.left + loupe.width / 2, y = zone.top + zone.height / 2;
+        const atteint = ecart => cadre.contains(document.elementFromPoint(x, y + ecart));
+        const cible = Array.from({ length: 44 }, (_, i) => i - 21.5).every(atteint);
+        const dx = Math.abs(x - icone.left - icone.width / 2);
+        const dy = Math.abs(loupe.top + loupe.height / 2 - y);
+        return { cible, dx, dy };
+      })()`);
+      assert.ok(recherche.cible, '44 px de hauteur active autour de la loupe');
+      assert.ok(recherche.dx <= 1 && recherche.dy <= 1, 'loupe centrée dans son emplacement');
       // Reflet de verre commun sur la barre et sur les groupes du contenu.
       assert.ok(await evaluer('document.querySelector(".ios-liste-col").classList.contains("verre-reflet") && !!document.querySelector(".ios-detail-col .ios-liste.verre-reflet")'), 'reflet de verre');
       // Les cartes du contenu sont en « reflet-seul » : opaques, sans flou d’arrière-plan (WebKit les peignait mal).
@@ -111,6 +126,10 @@ test('la barre latérale de Réglages suit la grammaire validée', { skip: !chro
     await appeler('Emulation.setDeviceMetricsOverride', { width: 420, height: 900, deviceScaleFactor: 1, mobile: true });
     await evaluer('document.querySelector(\'.ios-liste-col button.compte-portail[data-destination="securite"]\').click()');
     await attendre('document.querySelector("#reglages .ios-titre-barre")?.textContent === "Compte et sécurité"');
+    assert.ok(await evaluer(`(() => {
+      const retour = document.querySelector('#reglages .ios-retour');
+      return retour.offsetHeight >= 44 && retour.offsetWidth >= 44;
+    })()`), 'Retour conserve une cible de 44 px');
     await evaluer('document.querySelector("#reglages .ios-retour").click()');
     await attendre('!!document.querySelector(\'.ios-liste-col button.compte-portail\')');
     assert.equal(await evaluer('document.activeElement?.dataset.destination'), 'securite', 'retour de focus sur la carte');

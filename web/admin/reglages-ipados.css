@@ -16,7 +16,13 @@
   /* Toute la liste tient sur un iPad en paysage (820 px de haut) : on resserre les espaces, la carte et le champ,
      jamais les lignes (cible de 44 px). */
   .ios-surface .ios-fenetre .ios-liste-col { padding-block-end: 4px; }
-  .ios-surface .ios-fenetre .ios-liste-col .ios-recherche-cadre { padding-block: 0; min-block-size: 36px; margin-block-end: 6px; }
+  /* Les bords du libellé complètent les 36 px visibles sans recouvrir le champ de saisie. */
+  .ios-surface .ios-fenetre .ios-liste-col .ios-recherche-cadre { position: relative; padding-block: 0; min-block-size: 36px; margin-block-end: 6px; }
+  .ios-liste-col .ios-recherche-cadre::before, .ios-liste-col .ios-recherche-cadre::after {
+    content: ''; position: absolute; inset-inline: 0; block-size: max(0px, 22px - 50%);
+  }
+  .ios-liste-col .ios-recherche-cadre::before { inset-block-end: 100%; }
+  .ios-liste-col .ios-recherche-cadre::after { inset-block-start: 100%; }
   .ios-surface .ios-fenetre .ios-liste-col .compte-bloc { margin-block: 4px 8px; }
   .ios-surface .ios-fenetre .ios-liste-col button.compte-portail { min-block-size: 0; padding-block: 6px; }
   .ios-surface .ios-fenetre .ios-liste-col .compte-bloc > .compte-portail .compte-avatar { inline-size: 48px; block-size: 48px; }
