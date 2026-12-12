@@ -72,7 +72,7 @@ function liste(titre, elements, parPage, vide, creer, pages = true) {
 }
 
 const tuiles = (mesures, outils, grille) => el('div', { classe: 'metriques metriques-service riche-mesures', 'data-grille': grille },
-  mesures.filter(([, valeur]) => grille === 'machine' || mesurePresente(valeur)).map(([libelle, valeur, unite]) => outils.cellule(libelle, outils.formater(valeur, unite), outils.docker ? 12 : undefined)));
+  mesures.filter(([, valeur]) => grille === 'machine' || grille === 'sonarr' || mesurePresente(valeur)).map(([libelle, valeur, unite]) => outils.cellule(libelle, outils.formater(valeur, unite), outils.docker ? 12 : undefined)));
 
 function contenuArr(donnees, nom, h, petit, outils, afficherCompteurs) {
   const { sante, file, sorties, compteurs } = donnees;
@@ -138,7 +138,7 @@ export function carteServiceRiche(w, it, outils, exemple) {
   const afficher = (donnees) => {
     if (compteursSonarr) {
       const mesures = new Map(donnees.compteurs ?? []);
-      carte.remplir(donnees, mesures.size ? tuiles(COMPTEURS_SONARR.map((libelle) => [libelle, mesures.get(libelle)]), outils)
+      carte.remplir(donnees, mesures.size ? tuiles(COMPTEURS_SONARR.map((libelle) => [libelle, mesures.get(libelle) ?? '—']), outils, 'sonarr')
         : message(INDISPONIBLE));
     } else {
       carte.remplir(donnees, nom === 'seerr' ? contenuSeerr(donnees, it.h, petit, outils)
