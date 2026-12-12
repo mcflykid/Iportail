@@ -109,8 +109,10 @@ try {
         const precedent = app.getByRole('button', { name: 'Article précédent' });
         const suivant = app.getByRole('button', { name: 'Article suivant' });
         await expect(precedent).toBeDisabled();
+        await expect(app.locator('.actualites-verre [data-actions-module="article"]')).toBeHidden();
+        await expect(app.locator('.actualites-verre > :not([hidden])')).toHaveCount(6);
         const lignes = await app.locator('.actualites-verre').evaluate((n) =>
-          new Set([...n.children].map((c) => Math.round(c.getBoundingClientRect().top))).size);
+          new Set([...n.children].filter(c => !c.hidden).map((c) => Math.round(c.getBoundingClientRect().top))).size);
         assert.equal(lignes, 1, `${format} : barre de lecture sur une ligne`);
         for (const nom of ['Retour aux articles', 'Article suivant']) {
           const boite = await app.getByRole('button', { name: nom }).boundingBox();
