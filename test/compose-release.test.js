@@ -137,8 +137,9 @@ test('le bloc du README est le compose.yaml du dépôt, épinglé sur la version
 test('les deux compositions de supervision lisent le réseau de l’hôte', async t => {
   const dossier = await produireLot(t);
   const supervision = await readFile(join(dossier, 'compose.supervision-hote.yaml'), 'utf8');
-  assert.match(supervision, /^\s+- \/proc\/1\/net\/dev:\/lecture\/supervision\/proc\/net\/dev:ro$/m);
-  assert.doesNotMatch(supervision, /\/proc\/net\/dev:\/lecture\/supervision\/proc\/net\/dev:/);
+  // Le réseau est lu dans /sys/devices : les noyaux récents refusent le montage de /proc/1/net/dev (#956).
+  assert.match(supervision, /^\s+- \/sys\/devices:\/lecture\/sys\/devices:ro$/m);
+  assert.doesNotMatch(supervision, /^\s+- \/proc\/(1\/)?net/m);
 });
 
 test('chaque combinaison d’options du .env donne la configuration du dépôt', {
