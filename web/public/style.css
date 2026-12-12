@@ -4343,16 +4343,13 @@ body.verre-renforce:not(.transparence-reduite):not(.contraste) .appareil-multime
 }
 .carte-riche.avec-mesures-conteneur:not(.haut) .riche-seerr > .riche-mesures { flex: 1; }
 
-/* Boutons du coin haut-droit plus petits (signalé le 25 novembre 2026 : ils mordaient sur le widget du haut). 30 px au lieu de 44 px,
-   alignés sur les boutons de la barre d'édition (haut à 12 px), espacés de 8 px : de droite à gauche cadenas, recherche,
-   centre de contrôle (la cloche est retirée le 25 novembre 2026). Une zone tactile de 44 px est conservée autour de chacun. */
-body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle) { width: 30px; height: 30px; }
+body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle) { top: var(--haut-commande); width: 30px; height: 30px; }
 body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle) svg { width: 18px; height: 18px; }
-body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle)::after { content: ''; position: absolute; inset: -7px; }
-body #cadenas { top: 12px; right: var(--marge-accueil-droite); }
-body #ouvrir-recherche { top: 12px; right: var(--marge-accueil-droite); }
-body.session-ouverte #ouvrir-recherche { right: calc(var(--marge-accueil-droite) + 38px); }
-body #bouton-centre-controle { inset: 12px calc(var(--marge-accueil-droite) + 76px) auto auto; }
+body :is(#cadenas, #ouvrir-recherche, #bouton-centre-controle)::after { content: ''; position: absolute; inset: var(--bord-commande); }
+body #cadenas { right: var(--marge-accueil-droite); }
+body #ouvrir-recherche { right: var(--marge-accueil-droite); }
+body.session-ouverte #ouvrir-recherche { right: calc(var(--marge-accueil-droite) + var(--pas-commande)); }
+body #bouton-centre-controle { right: calc(var(--marge-accueil-droite) + 2 * var(--pas-commande)); }
 
 /* Widgets serveur en grand : la place gagnée va aux courbes (elles s'étirent) au lieu de laisser du vide en bas (25 novembre 2026). */
 .serveur-variante[data-format="grand"] .serveur-corps { display: flex; flex-direction: column; }

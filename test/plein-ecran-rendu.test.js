@@ -85,6 +85,17 @@ test('en plein écran, l’accueil passe sous la barre système sans doubler l�
         racine: un('html'), ecran: innerHeight, fond: Math.min(un('#fond').bas, un('#ecran').bas),
         defilement: document.documentElement.scrollHeight - innerHeight,
         libelle: document.querySelector('#bouton-notifications').getAttribute('aria-label') };
+      if (${pleinEcran}) {
+        const commandes = ['bouton-notifications', 'bouton-centre-controle', 'ouvrir-recherche', 'cadenas'];
+        const cibles = commandes.map(id => {
+          const bouton = document.getElementById(id);
+          const r = bouton.getBoundingClientRect();
+          const x = r.left + r.width / 2, y = r.top + r.height / 2;
+          return [[-21.5, 0], [21.5, 0], [0, -21.5], [0, 21.5]].every(([dx, dy]) =>
+            bouton.contains(document.elementFromPoint(x + dx, y + dy)));
+        });
+        accueil.cibles = commandes.filter((_, i) => !cibles[i]);
+      }
       if (${FORMATS_IPAD.includes(dimensions)}) {
         const feuille = document.querySelector('link[href^="/app/style.css"]').sheet;
         // Simuler la zone raccourcie qu’iPadOS donne aux éléments positionnés par inset.
@@ -123,6 +134,7 @@ test('en plein écran, l’accueil passe sous la barre système sans doubler l�
       assert.ok(m.fond >= m.ecran - 1, `${format}, ${nom} : le fond atteint le bas (${m.fond} px sur ${m.ecran})`);
     }
 
+    assert.deepEqual(plein.cibles, [], `${format} : chaque commande répond aux quatre bords de sa cible de 44 px`);
     assert.equal(plein.heure, null, `${format} : pas d’heure en double`);
     assert.equal(plein.date, null, `${format} : pas de date en double`);
     assert.ok(plein.libelle, `${format} : le bouton des notifications garde son libellé`);
