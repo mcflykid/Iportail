@@ -56,6 +56,18 @@ test('Général : Informations en sous-page, langue et région, à propos et ré
     await attendre(`!!${feuille}`);
     assert.equal(await evaluer(`${feuille}.querySelector('button.rouge').textContent`), 'Réinitialiser');
     assert.equal(await evaluer('document.activeElement.textContent'), 'Annuler');
+    const mesures = await evaluer(`(() => {
+      const dialogue = ${feuille};
+      const boutons = [...dialogue.querySelectorAll('button')].map(b => b.getBoundingClientRect());
+      return {
+        espace: boutons[0].top - dialogue.querySelector('p').getBoundingClientRect().bottom,
+        hauteur: Math.min(...boutons.map(b => b.height)),
+        debordement: dialogue.scrollWidth - dialogue.clientWidth,
+      };
+    })()`);
+    assert.ok(mesures.espace >= 8, 'le texte est séparé du premier bouton');
+    assert.ok(mesures.hauteur >= 44, 'les deux actions restent faciles à toucher');
+    assert.equal(mesures.debordement, 0);
     await evaluer('document.activeElement.click()');
     await attendre(`!${feuille} && document.activeElement === ${remise}`);
 

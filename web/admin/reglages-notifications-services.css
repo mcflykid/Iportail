@@ -235,6 +235,7 @@ body.sombre .ios-feuille-actions {
 .ios-feuille-actions::backdrop { background: rgb(10 12 20 / .52); overflow: hidden; overscroll-behavior: contain; }
 .ios-feuille-actions h1 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
 .ios-feuille-actions p { color: var(--action-note); font-size: .875rem; }
+.ios-feuille-actions > h1 + p:has(+ form[method="dialog"]) { margin-block: 8px 16px; }
 .ios-feuille-actions form { display: grid; gap: 8px; }
 .ios-feuille-actions button {
   min-height: 44px; padding: 8px 12px; border: 0; border-radius: 14px;
