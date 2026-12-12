@@ -1,7 +1,7 @@
 import { cheminsDonnees } from './chemins-donnees.js';
 import { FOND_ARDOISE } from '../web/public/fonds-livres.js';
 import { FORMATS_WIDGETS } from '../web/public/formats-widgets.js';
-import { FUSEAU_DEFAUT, varianteWidget } from '../web/public/widgets-variantes.js';
+import { FUSEAU_DEFAUT, varianteWidget, configurationVarianteValide } from '../web/public/widgets-variantes.js';
 import { fuseauIanaValide, fuseauValide, LOCALES_FORMAT } from '../web/public/region.js';
 // Disposition du portail : validation stricte, enregistrement atomique, sauvegardes.
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, readdirSync, unlinkSync, copyFileSync, statSync } from 'node:fs';
@@ -451,9 +451,8 @@ export function valider(brut, { aliasSupervision, lectureHistorique = false, man
     const cfg = {};
     const c = w.config && typeof w.config === 'object' && !Array.isArray(w.config) ? w.config : {};
     if (Object.hasOwn(c, 'variante')) {
-      if (typeof c.variante !== 'string' || !varianteWidget(w.type, c.variante)) {
-        e(`widget ${id} : variante invalide.`); continue;
-      }
+      if (!configurationVarianteValide(w.type, c)) { e(`widget ${id} : variante invalide.`); continue; }
+      if (w.type === 'actualites' && c.variante === 'sujet' && c.sujet !== undefined) cfg.sujet = c.sujet;
       cfg.variante = c.variante;
     }
     if (TYPES_STATS.has(w.type)) {

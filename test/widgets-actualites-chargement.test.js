@@ -10,7 +10,13 @@ const { monter } = await import('/app/modules/actualites/widgets/actualites.js')
 function element(localName) {
   return {
     localName, children: [], attributs: {}, isConnected: true,
-    classList: { add() {}, remove() {} },
+    classList: {
+      valeurs: new Set(),
+      add(...classes) { for (const nom of classes) this.valeurs.add(nom); },
+      remove(nom) { this.valeurs.delete(nom); },
+      toggle(nom, actif) { if (actif) this.add(nom); else this.remove(nom); },
+      contains(nom) { return this.valeurs.has(nom); },
+    },
     append(...enfants) { this.children.push(...enfants); },
     replaceChildren(...enfants) { this.children = enfants; },
     setAttribute(nom, valeur) { this.attributs[nom] = valeur; },
@@ -67,4 +73,33 @@ test('Actualités réserve ses lignes jusqu’au premier résultat exploitable',
   assert.equal(listeEnPanne.attributs['aria-busy'], undefined);
   assert.deepEqual(listeEnPanne.children, []);
   assert.equal(etatEnPanne.textContent, 'Actualités indisponibles');
+});
+
+test('Sujet charge seulement le choix connu et conserve un état vide si la chaîne a disparu', async t => {
+  const precedent = globalThis.document;
+  globalThis.document = {
+    createElement: element, createElementNS: (_, nom) => element(nom),
+    body: { classList: { contains: classe => classe === 'session-ouverte' } },
+  };
+  t.after(() => { globalThis.document = precedent; viderSourcesPrivees(); });
+  const demandes = [];
+  t.mock.method(globalThis, 'fetch', async chemin => {
+    demandes.push(chemin);
+    return Response.json({ categories: ['Art & nature'], sources: [{ id: 2, titre: 'Journal' }],
+      articles: [{ titre: 'Les jardins', source: 'Journal', lu: false }] });
+  });
+  const chemin = '/admin/api/prive/actualites/articles';
+  for (const [sujet, filtre] of [[undefined, '?categorie=Art+%26+nature'], ['source:2', '?source=2'], ['source:3', '']]) {
+    viderSourcesPrivees();
+    demandes.length = 0;
+    const cadre = element('article');
+    monter(cadre, { config: { variante: 'sujet', sujet } }, { w: 4, h: 4, pagePrivee: true, rafraichir: false });
+    await setImmediate();
+    assert.deepEqual(demandes, filtre ? [chemin, chemin + filtre] : [chemin]);
+    const liste = cadre.children[1];
+    if (filtre) {
+      assert.ok(liste.classList.contains('actu-rubriques'));
+      assert.equal(liste.children[0].children[0].textContent, 'À la une');
+    } else assert.equal(liste.children[0].textContent, 'Aucun article');
+  }
 });

@@ -428,3 +428,15 @@ html body .barre-app .actualites-selection-mode[hidden] { display: none; }
 .actualites-selection-pied p { margin: 0; }
 .actualites-selection-pied p[role="status"] { margin-inline-end: auto; font-variant-numeric: tabular-nums; }
 .actualites-selection-pied p[role="alert"] { flex-basis: 100%; }
+
+/* Le format Grand partage la place restante entre les deux rubriques. */
+.actu .actu-rubriques { overflow: hidden; gap: 0; }
+.actu-rubrique { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.actu-rubrique + .actu-rubrique { border-top: 1px solid var(--actualites-onglet); padding-top: 5px; }
+.actu-rubrique h4 { margin: 0; color: var(--actualites-rouge); font-size: 15px; }
+:is(body.sombre, body[data-icones="sombre"]) .actu-rubrique h4 { color: var(--actualites-rouge-sombre); }
+.actu-rubrique ul { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-rows: minmax(0, 1fr); }
+.actu-rubrique ul li { align-content: center; min-height: 0; }
+.actu-rubriques .actu-titre { display: -webkit-box; white-space: normal; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.actu-rubriques .actu-miniature { grid-column: 2; place-self: center; }
+.actu-moyen .actu-vide { grid-row: 1 / -1; place-self: center; }

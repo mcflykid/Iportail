@@ -1,8 +1,8 @@
 import { libelleTaille } from '/app/formats-widgets.js';
-import { FUSEAU_DEFAUT, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/app/widgets-variantes.js';
+import { sujetsActualites, FUSEAU_DEFAUT, VILLES_DEFAUT, varianteWidget, villeDuFuseau } from '/app/widgets-variantes.js';
 import { configPourVariante, tailleAdaptee, variantesDuWidget } from '/app/variantes-widgets.js';
 import { serviceSansDocker, MESURES_WIDGET, MESURES_WIDGET_DEFAUT, SERVICES_DOCKER_SEUL, modeReseauWidget } from '/app/services-modele.js';
-import { el, svg } from '/app/dom.js';
+import { el, svg, jsonGet } from '/app/dom.js';
 import { $ } from '/app/affichage.js';
 import { imageIconeApp } from '/app/icones-apps.js';
 import { interrupteur, segmente } from './composants-ios.js';
@@ -367,6 +367,20 @@ export function creerPanneauxWidgets({ F, panneau, feuille, msg, annonce, marque
     const contenu = [champ('Nom', nom)];
     let extra = () => {};
     let choixVariante = null, validerConfiguration = () => '';
+    if (type === 'widget' && objet.type === 'actualites' && objet.config.variante === 'sujet') {
+      const choix = el('select', { disabled: true }, el('option', { texte: 'Chargement…' }));
+      contenu.push(champ('Sujet ou chaîne', choix));
+      void jsonGet('/admin/api/prive/actualites/articles').then(data => {
+        const liste = sujetsActualites(data);
+        choix.replaceChildren(...liste.map(([value, texte]) => el('option', { value, texte })));
+        if (!liste.length) choix.append(el('option', { texte: 'Aucun sujet' }));
+        else {
+          choix.disabled = false;
+          if (liste.some(([id]) => id === objet.config.sujet)) choix.value = objet.config.sujet;
+        }
+      }).catch(() => choix.replaceChildren(el('option', { texte: 'Sujets indisponibles' })));
+      extra = () => { if (!choix.disabled) objet.config = { ...objet.config, sujet: choix.value }; };
+    }
     if (type === 'widget' && objet.type === 'meteo') {
       const ville = el('input', { type: 'text', value: objet.config.ville }), lat = el('input', { type: 'number', step: 'any', value: objet.config.lat }), lon = el('input', { type: 'number', step: 'any', value: objet.config.lon });
       contenu.push(champ('Ville', ville), champ('Latitude', lat), champ('Longitude', lon));

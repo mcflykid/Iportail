@@ -209,7 +209,7 @@ export function creerMoteur({ persistance, horloge = Date.now, telecharger = tel
       return { demo: false, sections: [['non-lus', 'Non lus'], ['favoris', 'Favoris'], ['recents', 'Récents']].map(([id, titre]) => ({
         // « Récents » : les derniers articles, lus ou non (repli quand il n'y a rien de non lu).
         id, titre, elements: base.lister({ filtre: id === 'recents' ? 'tous' : id }, 12, 0).map((a) =>
-          ({ titre: a.titre, source: a.source, quand: new Date(a.date).toISOString(), lien: a.lien, lu: a.lu })),
+          ({ imageId: publication.identifiantPrive(a), titre: a.titre, source: a.source, quand: new Date(a.date).toISOString(), lien: a.lien, lu: a.lu })),
       })) };
     },
     collecter,

@@ -282,6 +282,7 @@ export function creerGalerie({ F, cfg, panneau, feuille, pageEstPrivee, widgetEx
           config: v.id ? { variante: v.id } : {} })) : VARIANTES_WIDGETS[t] ? Object.entries(VARIANTES_WIDGETS[t]).filter(([v]) => !VARIANTES_MASQUEES.has(t + ':' + v)).map(([v, modele]) =>
           { return { ...modele, config: configurationVariante(t, v) }; })
           : [];
+        if (t === 'actualites') variantes.unshift({ nom: NOMS_TYPES.actualites, tailles: TAILLES_AUTORISEES.actualites, config: {} });
         if (t === 'horloge') variantes.unshift({ nom: NOMS_TYPES.horloge, tailles: TAILLES_AUTORISEES.horloge, config: { style: 'analogique' } });
         if (!variantes.length) variantes.push({ nom: NOMS_TYPES[t], tailles: TAILLES_AUTORISEES[t], config: configParDefaut(t) });
         for (const { nom: n, tailles, config } of variantes) {

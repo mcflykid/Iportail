@@ -14,6 +14,7 @@ export const NOMS_SERVEURS = Object.freeze({ nexus: 'Serveur', synology: 'Synolo
 const large = [6, 4];
 
 export const VARIANTES_WIDGETS = Object.freeze({
+  actualites: { sujet: { nom: 'Sujet', tailles: FORMATS_WIDGETS.actualites } },
   horloge: {
     analogique: { nom: 'Cadran clair', tailles: [petit] },
     'analogique-sombre': { nom: 'Cadran sombre', tailles: [petit] },
@@ -53,6 +54,16 @@ export const VARIANTES_WIDGETS = Object.freeze({
     smart: { nom: 'Santé des disques', tailles: [petit, moyen] },   // santé SMART, widget privé (#753)
   },
 });
+
+export function configurationVarianteValide(type, { variante, sujet }) {
+  if (typeof variante !== 'string' || !varianteWidget(type, variante)) return false;
+  if (type !== 'actualites' || variante !== 'sujet' || sujet === undefined) return true;
+  return typeof sujet === 'string' && /^(?:source:[1-9]\d{0,8}|categorie:.{1,100})$/.test(sujet);
+}
+
+export function sujetsActualites({ categories = [], sources = [] }) {
+  return [...categories.map(nom => ['categorie:' + nom, nom]), ...sources.map(s => ['source:' + s.id, s.titre])];
+}
 
 export function varianteWidget(type, variante) {
   const variantes = VARIANTES_WIDGETS[type];

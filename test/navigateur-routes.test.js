@@ -62,7 +62,7 @@ const exceptions = {
     'api(CHEMIN + chemin)',
   ],
   // L’article public de démonstration est sondé. La fixture ne contient aucune image d’article.
-  'modules/actualites/portail/widgets/actualites.js': ['GET /api/actualites/image/{segment}'],
+  'modules/actualites/portail/widgets/actualites.js': ['GET /admin/api/prive/actualites/image/{segment}', 'GET /api/actualites/image/{segment}'],
   // Le relais vérifie encore l’activation de Maison avant chaque appel, y compris lors de l’annulation.
   'modules/assistant/portail/commande.js': ['api(chemin)'],
   // L’adresse d’aperçu passe par une fonction, le préfixe global est résolu aux points d’import.
