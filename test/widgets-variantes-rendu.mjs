@@ -243,13 +243,13 @@ try {
         await expect(consoleMoyen.locator('.console-infos')).toContainText('Aujourd’hui');
         await expect(consoleMoyen.locator('.appareil-details time').first()).toHaveAttribute('aria-label', /Dernière connexion/);
         await expect(consoleMoyen.locator('header h3')).toHaveText('PlayStation');
-        const iconePlayStation = await consoleMoyen.locator('header h3').evaluate((e) => {
-          const icone = getComputedStyle(e, '::before');
-          return { largeur: icone.width, hauteur: icone.height, image: icone.backgroundImage };
-        });
-        assert.ok(Math.abs(parseFloat(iconePlayStation.largeur) - 18) < .1
-          && Math.abs(parseFloat(iconePlayStation.hauteur) - 18) < .1 && iconePlayStation.image !== 'none',
-          'le titre conserve le nom accessible avec l’icône couleur de PlayStation: ' + JSON.stringify(iconePlayStation));
+        const entete = consoleMoyen.locator('header h3');
+        await expect(entete).toHaveAccessibleName('PlayStation');
+        await expect(entete.locator('img, svg')).toHaveCount(0);
+        assert.deepEqual(await entete.evaluate(e => {
+          const avant = getComputedStyle(e, '::before');
+          return [avant.content, avant.backgroundImage];
+        }), ['none', 'none'], 'aucun pictogramme ne précède le titre PlayStation');
         await expect(page.locator('[data-id="xbox"] .appareil-historique')).toBeVisible();
         await expect(page.locator('[data-id="tv"] .appareil-titre')).toHaveText('Vidéo de démonstration');
         for (const carte of [consoleMoyen]) {
