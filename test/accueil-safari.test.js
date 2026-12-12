@@ -68,3 +68,14 @@ test('Grand réserve la largeur de la colonne, même avec une légende courte', 
   const style = publicWeb('accueil-grille.css').match(/\.media\[data-format="grand"\] \.piste figure \{([^}]+)\}/)?.[1];
   assert.match(style, /grid-template-columns: minmax\(0, 1fr\)/);
 });
+
+test('la vitrine aligne le titre, la courbe et les valeurs sur les marges communes', () => {
+  const css = publicWeb('style.css');
+  const regles = css.match(/\.carte\.vitrine\s*(?:,[^{]+)?\{[^}]+\}/)?.[0] ?? '';
+  assert.match(regles, /padding-block-start: var\(--widget-marge-bloc\)/);
+  assert.match(regles, /padding-inline: var\(--widget-marge-laterale\)/);
+  for (const nom of ['graphe', 'valeurs']) {
+    const bloc = css.split('.vitrine-' + nom + ' {')[1].split('}')[0];
+    assert.match(bloc, /margin: \d+px 0 (?:0|\d+px);/);
+  }
+});
