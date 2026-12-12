@@ -20,6 +20,8 @@ const fichiers = new Map([
   ['/app/modules/freebox/freebox-resume.js', lire('modules/freebox/portail/freebox-resume.js')],
   ['/app/feuilles.js', lire('web/public/feuilles.js')],
   ['/app/connexion.js', lire('web/public/connexion.js')],
+  ['/app/bibliotheque.js', lire('web/public/bibliotheque.js')],
+  ['/app/historique-recherche.js', lire('web/public/historique-recherche.js')],
   ['/app/memoire-widgets.js', lire('web/public/memoire-widgets.js')],   // importé par connexion.js
   ['/app/historique-courbes.js', lire('web/public/historique-courbes.js')],
   ['/app/contexte-app.js', lire('web/public/contexte-app.js')],
