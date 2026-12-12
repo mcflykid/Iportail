@@ -255,17 +255,13 @@ try {
         for (const carte of [consoleMoyen]) {
           const mesure = await carte.evaluate((e) => ({
             titre: getComputedStyle(e.querySelector('h3')).fontSize,
-            icone: (() => {
-              const style = getComputedStyle(e.querySelector('h3'), '::before');
-              return { largeur: style.width, hauteur: style.height, image: style.backgroundImage };
-            })(),
+            marge: Math.abs(e.querySelector('h3').getBoundingClientRect().left - e.getBoundingClientRect().left
+              - e.clientLeft - parseFloat(getComputedStyle(e).paddingLeft)),
             contenu: e.querySelector('.appareil-corps').getBoundingClientRect().bottom,
             limite: e.getBoundingClientRect().bottom,
           }));
           assert.ok(parseFloat(mesure.titre) >= 11 && parseFloat(mesure.titre) <= 15);
-          assert.ok(Math.abs(parseFloat(mesure.icone.largeur) - 18) < .1
-            && Math.abs(parseFloat(mesure.icone.hauteur) - 18) < .1, JSON.stringify(mesure.icone));
-          assert.notEqual(mesure.icone.image, 'none');
+          assert.ok(mesure.marge <= 1, JSON.stringify(mesure));
           assert.ok(mesure.contenu <= mesure.limite, JSON.stringify(mesure));
         }
         await page.screenshot({ animations: 'disabled', path: join(images, nom + '-appareils.png') });
@@ -304,9 +300,9 @@ try {
         const galeriePrivee = page.locator('#panneau');
         await galeriePrivee.getByRole('button', { name: /^Freebox :/ }).click();
         const apercuActif = galeriePrivee.locator('.galerie-slide[aria-hidden="false"]');
-        await expect(apercuActif.locator('.galerie-nom')).toHaveText('Débits Freebox');
+        await expect(apercuActif.locator('.galerie-nom')).toHaveText('Freebox - Débits');
         await galeriePrivee.getByRole('button', { name: 'Widget suivant' }).click();
-        await expect(apercuActif.locator('.galerie-nom')).toHaveText('Débits');
+        await expect(apercuActif.locator('.galerie-nom')).toHaveText('Freebox - Débits');
         await expect(apercuActif.locator('.galerie-widget-apercu > *')).toHaveCount(1);
         await galeriePrivee.getByRole('button', { name: 'Taille Moyen' }).click();
         const miniDebits = apercuActif.locator('.galerie-widget-apercu .viz-duo .viz-courbe');
@@ -315,7 +311,7 @@ try {
         assert.match(await miniDebits.nth(1).getAttribute('aria-label'), /Montant/);
         await galeriePrivee.getByRole('button', { name: 'Taille Grand' }).click();
         await expect(apercuActif.locator('.serveur-courbe h4')).toHaveText('Trafic · 1 h');
-        for (const [groupe, titre, taille] of [['Synology', 'Résumé'], ['Imprimante', 'Imprimante'],
+        for (const [groupe, titre, taille] of [['Synology', 'Synology - Résumé'], ['Imprimante', 'Imprimante'],
           ['PlayStation', 'PlayStation'], ['Xbox', 'Xbox', 'Énorme']]) {
           await galeriePrivee.getByRole('button', { name: new RegExp('^' + groupe + ' :') }).click();
           await expect(apercuActif.locator('.galerie-widget-apercu > *')).toHaveCount(1);
@@ -347,7 +343,7 @@ try {
         await galerie.getByRole('button', { name: 'Widget suivant' }).click();
         await expect(actif.locator('.m-jour')).toHaveCount(5);
         await galerie.getByRole('button', { name: /Disques :/ }).click();
-        await expect(actif.locator('.galerie-nom')).toHaveText('Disques du serveur');
+        await expect(actif.locator('.galerie-nom')).toHaveText('Serveur - État des disques');
         await galerie.getByRole('button', { name: 'Widget suivant' }).click();   // variante SMART (#753)
         await expect(actif.locator('.galerie-nom')).toHaveText('Santé des disques');
         await galerie.getByRole('button', { name: /Horloge :/ }).click();
@@ -377,7 +373,7 @@ try {
         await page.locator('#barre').getByRole('button', { name: 'Modifier l’écran d’accueil', exact: true }).click();
         await page.locator('#menu-personnaliser').getByRole('button', { name: 'Ajouter un widget', exact: true }).click();
         await galerie.getByRole('button', { name: /^Électricité :/ }).click();
-        for (const [titre, unite] of [['Puissance', /en kW\b/], ['Heure par heure', /en kWh/]]) {
+        for (const [titre, unite] of [['Enedis - Puissance', /en kW\b/], ['Enedis - Heure par heure', /en kWh/]]) {
           await galerie.getByRole('button', { name: 'Widget suivant' }).click();
           await expect(actif.locator('.galerie-nom')).toHaveText(titre);
           await expect(actif.locator('.galerie-description')).toHaveText(unite);

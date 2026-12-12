@@ -206,18 +206,18 @@ try {
           for (const [machine, titre] of Object.entries(NOMS_SERVEURS).filter(([id]) => id !== 'nexus')) {
             const nomEchappe = titre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             await panneau.getByRole('button', { name: new RegExp('^' + nomEchappe + ' : \\d+ widgets$') }).click();
-            const titres = [...new Set(await panneau.locator('.galerie-slide .galerie-nom').allTextContents())];
-            let rang = 0;
+            // Le débit historique et le débit de la box ont le même titre. Les flèches changent de widget.
+            if (machine === 'freebox') {
+              assert.equal(await actif.locator('.galerie-nom').textContent(), 'Freebox - Débits');
+              await panneau.getByRole('button', { name: 'Widget suivant' }).click();
+            }
+            let premier = true;
             for (const [id, v] of Object.entries(variantes).filter(([, fiche]) => fiche.appareil === machine)) {
-              const cible = titres.indexOf(v.nom);
-              assert.ok(cible >= rang, v.nom);
-              while (rang < cible) {
-                await panneau.getByRole('button', { name: 'Widget suivant' }).click();
-                rang++;
-              }
-              await actif.locator('.galerie-nom').getByText(v.nom, { exact: true }).waitFor();
+              if (!premier) await panneau.getByRole('button', { name: 'Widget suivant' }).click();
+              premier = false;
               const apercu = actif.locator(`[data-variante="${id}"]`);
               await apercu.locator('.serveur-corps > :first-child').first().waitFor();
+              assert.equal(await actif.locator('.galerie-nom').textContent(), titre + ' - ' + v.nom);
               assert.equal(await apercu.getByText('Chargement…', { exact: true }).count(), 0);
               const tailles = panneau.locator('.galerie-points button');
               for (const [index, [w, h]] of v.tailles.entries()) {
