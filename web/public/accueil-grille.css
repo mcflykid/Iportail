@@ -36,6 +36,15 @@
   justify-content: start;
   overflow: hidden auto;
 }
+/* La piste horizontale coupe aussi ses débordements verticaux. Le retrait supplémentaire
+   agrandit les deux zones de découpe et laisse les pistes de la grille à leur place. */
+#ecran.grille-placee:not(.grille-compacte, :has(.bibliotheque-active)) #pages {
+  --reserve-ombre: calc(32px * var(--zoom-el, 1));
+  bottom: calc(var(--bas-points) + var(--hauteur-points) - var(--reserve-ombre));
+}
+#ecran.grille-placee:not(.grille-compacte, :has(.bibliotheque-active)) #pages > .page-grille {
+  padding-bottom: calc(var(--retrait-grille) + var(--reserve-ombre));
+}
 #ecran.grille-compacte #pages > .page-grille {
   --piste-min: calc(56px / var(--zoom-page, 1));
   overflow: auto;
@@ -83,3 +92,8 @@ body:not(.sans-etiquettes, .grandes-icones) #ecran:not(.grille-compacte) .page-g
     inset: calc(-4px / var(--zoom-page, 1));
   }
 }
+
+/* En Grand, l'affiche remplit la piste après la légende. Sur une colonne étroite,
+   object-fit recadre l'image sans faire dépendre sa hauteur de sa largeur. */
+.media[data-format="grand"] .piste figure { container-type: normal; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; }
+.media[data-format="grand"] .piste .affiche { width: auto; height: 100%; }

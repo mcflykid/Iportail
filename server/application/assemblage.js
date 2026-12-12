@@ -290,7 +290,8 @@ export function assembler(opts = {}) {
     return { instant: Math.floor(maintenant / 1000), jour: jourCivil(maintenant, lireFuseau()) };
   };
   const sources = opts.sources || creerSources({ env, journal, lireFuseau, observerIntegration: coffre ? undefined : diagnostic.integration });
-  const sourcesWidgetsPrives = coffre && (opts.sources || creerSources({ env: envSources, journal, lireFuseau, observerIntegration: diagnostic.integration }));
+  const sourcesWidgetsPrives = coffre && (opts.sources || creerSources({ env: envSources, journal, lireFuseau,
+    fichierImagesClassement: join(dirname(chemins.coffre), 'widget-images.json'), observerIntegration: diagnostic.integration }));
   const visiteur = creerSourcesVisiteur({ lireDisposition: () => stockage.lire(), projeter: dispositionPublique, medias, mediasCoffre: lireMediasPrives, sources, sourcesCoffre: sourcesWidgetsPrives });
   if (!opts.sources) (sourcesWidgetsPrives ?? sources).prechauffer({ synology: role !== 'public' });
   let activite = null;

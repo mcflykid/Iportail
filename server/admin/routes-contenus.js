@@ -18,9 +18,11 @@ export function creerRoutesContenus(app) {
     if (widgetPrive || imageWidgetPrive) {
       if (!sessionReelle) return repondreErreur(res, 401);
       if (ecriture) return repondreErreur(res, 405);
-      if (widgetPrive) return servirSourceWidget(res, widgetPrive, sourcesWidgetsPrives, 'private, no-store');
+      if (widgetPrive) return servirSourceWidget(res, widgetPrive, {
+        lire: (nom, arg) => sourcesWidgetsPrives.lire(nom, arg, { prive: true }),
+      }, 'private, no-store');
       try {
-        const image = await sourcesWidgetsPrives.image(imageWidgetPrive[1]);
+        const image = await sourcesWidgetsPrives.image(imageWidgetPrive[1], { prive: true });
         if (!image) return repondreErreur(res, 404);
         enTetesSecurite(res, { cache: 'private, no-store' });
         res.writeHead(200, { 'Content-Type': image.type, 'Content-Length': image.octets.length });

@@ -18,7 +18,7 @@ import { formatMesure, mesurePresente, nombreMetrique, valeurEquipement } from '
 import { carteEnedis } from './widget-enedis.js';
 import { fermerLecteurCamera, lecteurCameraOuvert, ouvrirLecteurCamera } from './lecteur-camera.js';
 import { ICONES_APPS, cheminsIconeApp, imageIconeApp } from './icones-apps.js';
-import { affiche, barreCapacite, cadreWidget as carte, chiffreHeros, etat, figureAffiche, miniCourbe, niveauRatio } from './visualisation.js';
+import { afficheClassement, barreCapacite, cadreWidget as carte, chiffreHeros, etat, figureAffiche, miniCourbe, niveauRatio } from './visualisation.js';
 // Widgets du portail. Chacun reçoit son bloc et se remplit lui-même (sans innerHTML).
 import { auNettoyage, el, svg, lireReponsePortail, joindreReleve, planifier, lienSur, tenirSurUneLigne, iconeMono, sansDonnees, RELEVE } from './dom.js';
 import { lectureIOS } from './widget-lecture.js';
@@ -191,7 +191,7 @@ function classement(w, it) {
       if (requete !== derniereRequete) return;
       nav.hidden = !Number.isInteger(d.numero);          // les flèches n'apparaissent que si la source sait servir un mois précis (champ `numero`)
       mois.textContent = d.mois + (d.demo ? ' · données de démonstration' : '');
-      liste.replaceChildren(...d.elements.slice(0, it.h <= 2 ? 3 : it.h === 4 ? 5 : 6).map((e) => el('li', {}, affiche({ titre: e.titre, imageId: e.imageId }, cheminImageWidget(it)),
+      liste.replaceChildren(...d.elements.slice(0, it.h <= 2 ? 3 : it.h === 4 ? 5 : 6).map((e) => el('li', {}, afficheClassement(e, cheminImageWidget(it)),
         el('div', {}, el('strong', { texte: e.titre, title: e.titre }), el('span', { texte: e.detail, title: e.detail })))));
       noeud.classList.remove('hors-ligne', 'en-chargement'); sansDonnees(noeud, false);
     } catch (e) {

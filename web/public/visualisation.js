@@ -1,3 +1,4 @@
+import { imageSiDisponible } from './images.js';
 // Socle de visualisation des widgets (choix du propriétaire, 1er décembre 2026 : planche d’idées 1 à 9).
 // Petits composants en SVG et CSS, sans bibliothèque. Règles communes :
 // - une seule teinte pour les grandeurs (l’accent), du gris pour le contexte, les couleurs d’état réservées aux états ;
@@ -165,6 +166,12 @@ export function affiche(e, cheminImage = '/api/image/') {
   const p = el('div', { classe: 'affiche vide', 'aria-hidden': 'true' }, el('span', { texte: [...e.titre][0] || '?' }));
   p.style.setProperty('--t', teinte(e.titre));
   return p;
+}
+export function afficheClassement({ imageId }, cheminImage) {
+  const repli = () => el('span', { classe: 'affiche', 'aria-hidden': 'true' });
+  return (imageId && imageSiDisponible(cheminImage + imageId, { classe: 'affiche', loading: 'lazy' }, {
+    auEchec: image => image.replaceWith(repli()), memoriserEchec: false,
+  })) || repli();
 }
 export const figureAffiche = (e, { cheminImage, sousTitre = true } = {}) => el('figure', {}, affiche(e, cheminImage),
   el('figcaption', {}, el('strong', { texte: e.titre, title: e.titre }),

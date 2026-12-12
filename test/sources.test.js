@@ -11,6 +11,7 @@ import { creerApplication } from './serveur-fixture.mjs';
 import { creerSondeVpn } from '../server/prive/sources/vpn.js';
 import { creerSources, versPublic } from '../server/sources/index.js';
 import { DELAIS_TAUTULLI } from '../server/sources/tautulli.js';
+import { viaMemoire } from './maison-http-memoire.mjs';
 
 const CLE = 'cle-fictive-pour-tests';
 const IMAGE = Buffer.from([255, 216, 255, 217]);
@@ -459,6 +460,58 @@ test('les données et images sont accessibles par les routes publiques prévues'
   assert.equal(moisPasse.status, 200);
   assert.equal((await moisPasse.json()).mois, 'octobre 2026');
   assert.equal((await fetch(base + '/api/widget/classement/12')).status, 404);
+});
+
+test('#946 : widget-image sert la même affiche collectée après expiration et redémarrage', async (t) => {
+  const maintenant = new Date('2026-11-23T12:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now: maintenant });
+  const plex = await fauxService(t, (url, res) => {
+    if (url.pathname !== '/photo/:/transcode') return { MediaContainer: { Metadata: [] } };
+    assert.equal(url.searchParams.get('url'), '/library/metadata/42/thumb');
+    res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(IMAGE);
+  });
+  const tautulli = await fauxService(t, () => ({
+    response: { result: 'success', data: { recordsFiltered: 1, data: [
+      { media_type: 'movie', title: 'Film fictif', rating_key: '42', date: +maintenant / 1000, duration: 3600 },
+    ] } },
+  }));
+  const dossierDonnees = await dossier(t);
+  const env = { DEV: '1', PLEX_URL: plex.adresse, PLEX_TOKEN_FILE: plex.fichier,
+    TAUTULLI_URL: tautulli.adresse, TAUTULLI_API_KEY_FILE: tautulli.fichier };
+  const demarrer = () => creerApplication({ dossierDonnees, env, modulesActifs: [],
+    journal() {} });
+  let app = demarrer();
+  t.after(() => app.fermer());
+  let cookie;
+  function ouvrirSession() { cookie = app.auth.nomCookie + '=' + app.auth.creerSession().jeton; }
+  const lire = (chemin, method) => viaMemoire(app.admin, '/admin/api/prive/' + chemin, { method, headers: { cookie } });
+  ouvrirSession();
+  const classement = await lire('widget/classement');
+  assert.equal(classement.statut, 200);
+  const [{ imageId }] = JSON.parse(classement.corps).elements;
+  assert.match(imageId, /^[a-f0-9]{24}$/);
+  const chemin = 'widget-image/' + imageId;
+  async function verifierImage(etape) {
+    const reponse = await lire(chemin);
+    assert.equal(reponse.statut, 200, etape);
+    assert.equal(reponse.entetes['cache-control'], 'private, no-store');
+    assert.deepEqual(reponse.corps, IMAGE);
+  }
+  await verifierImage('après collecte');
+  t.mock.timers.tick(300_001);
+  await verifierImage('après expiration du cache');
+  await app.fermer();
+  app = demarrer();
+  ouvrirSession();
+  await verifierImage('après redémarrage sans redemander le classement');
+  assert.equal(plex.appels.filter(({ url }) => url.pathname === '/photo/:/transcode').length, 3, 'les octets sont rechargés après expiration et redémarrage');
+  const entetes = await lire(chemin, 'HEAD');
+  assert.equal(entetes.statut, 200);
+  assert.equal(entetes.corps.length, 0);
+  assert.equal((await viaMemoire(app.admin, '/admin/api/prive/' + chemin)).statut, 401);
+  assert.equal((await viaMemoire(app.publique, '/admin/api/prive/' + chemin, { headers: { cookie } })).statut, 404);
+  assert.equal((await viaMemoire(app.publique, '/api/image/' + imageId)).statut, 404);
+  assert.equal((await lire('widget-image/' + '0'.repeat(24))).statut, 404);
 });
 
 test('les réponses hors limites ou hors types autorisés échouent sans révéler de données', async (t) => {
