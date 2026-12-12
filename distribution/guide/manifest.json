@@ -4,6 +4,7 @@
   "nom": "Guide Iportail",
   "libelle": "Guide Iportail",
   "portee": "privee",
+  "sessionReelle": true,
   "categorie": "Utilitaires",
   "description": "Mode d’emploi intégré : catalogue d’apps, raccourcis, widgets et navigation d’Iportail.",
   "version": "1.1.0",

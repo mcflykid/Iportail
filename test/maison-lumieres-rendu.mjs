@@ -11,7 +11,7 @@ const { chromium, webkit } = PLAYWRIGHT;
 const [captures] = process.argv.slice(2);
 const dossier = await mkdtemp(join(tmpdir(), 'maison-lumieres-rendu-'));
 const app = creerApplication({ modulesActifs: ['maison'], dossierDonnees: dossier, role: 'prive',
-  env: { AUTH_DESACTIVEE: '1' }, journal() {}, sourcesPrivees: { lire: async () => ({ elements: [] }) } });
+  env: {}, journal() {}, sourcesPrivees: { lire: async () => ({ elements: [] }) } });
 const lampes = ['Bureau', 'Chambre', 'Cuisine', 'Salon'].flatMap((piece, i) =>
   [1, 2].map(n => ({ id: 'lampe-' + i + '-' + n, nom: `Lampe ${piece} ${n}`, piece,
     etat: n === 1 ? 'on' : 'off', luminosite: 45, capacites: { luminosite: true } })));
@@ -24,6 +24,7 @@ try {
     app.admin.listen(0, '127.0.0.1', ok);
   });
   const origine = 'http://127.0.0.1:' + app.admin.address().port;
+  const session = app.auth.creerSession();
   for (const [moteur, navigateur] of Object.entries({ chromium, webkit })) {
     const instance = await navigateur.launch();
     try {
@@ -36,6 +37,7 @@ try {
             '<link rel="stylesheet" href="/app/jetons.css"><link rel="stylesheet" href="/app/style.css">' +
             '<body class="session-ouverte"><main id="ecran"></main></body></html>' }));
           await page.route('**/admin/api/prive/lumieres', route => route.fulfill({ json: { elements: lampes } }));
+          await page.context().addCookies([{ name: app.auth.nomCookie, value: session.jeton, url: origine, httpOnly: true }]);
           await page.goto(origine + '/recette-lumieres');
           await page.evaluate(async (sombre) => {
             document.body.classList.toggle('sombre', sombre);

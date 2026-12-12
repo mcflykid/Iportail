@@ -4,6 +4,8 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { creerApplication } from './serveur-fixture.mjs';
+import { ecrireCatalogueCoffre } from '../server/prive/catalogue-coffre.js';
+import { creerCoffre } from '../server/prive/coffre.js';
 import { creerModules } from '../server/prive/modules.js';
 import { definirModules, moduleDisponible, redirigerElectriciteHistorique, avecEquipementsNatifs } from '../web/public/modules-apps.js';
 import { appsNativesVisibles } from '../web/public/affichage.js';
@@ -457,4 +459,57 @@ test('l’Apple TV n’a plus d’icône d’app, même pour une session privée
   definirModules(['appletv', 'xbox']);
   const ids = appsNativesVisibles({ session: true, privees: true }).map(([id]) => id);
   assert.deepEqual(ids.filter((id) => /appletv|xbox/.test(id)), ['systeme:xbox']);
+});
+
+const appsPrivees = ['fichiers', 'maison', 'guide'];
+
+async function ouvrirAvecGuide(t, env) {
+  const dossier = await mkdtemp(join(tmpdir(), 'session-ressources-'));
+  ecrireCatalogueCoffre(creerCoffre({ dossier, env }), dossier,
+    { version: 1, rev: 1, installes: ['guide'], desactives: [], migrations: ['hp-optionnel'] });
+  const app = creerApplication({ role: 'tout', dossierDonnees: dossier, env, journal() {} });
+  t.after(async () => {
+    await app.fermer({ ecoutes: [app.admin, app.publique] });
+    await rm(dossier, { recursive: true, force: true });
+  });
+  const ecouter = async serveur => {
+    await new Promise(ok => serveur.listen(0, '127.0.0.1', ok));
+    return 'http://127.0.0.1:' + serveur.address().port;
+  };
+  const admin = await ecouter(app.admin);
+  const publique = await ecouter(app.publique);
+  const session = app.auth.creerSession();
+  return { admin, publique, cookie: { cookie: app.auth.nomCookie + '=' + session.jeton } };
+}
+
+async function verifierAccesModules(base, catalogue, headers, statut) {
+  const reponse = await fetch(base + catalogue, { headers });
+  assert.equal(reponse.status, 200);
+  const { modules } = await reponse.json();
+  assert.ok(modules.includes('calendrier'));
+  assert.equal((await fetch(base + '/app/modules/calendrier/calendrier.js', { headers })).status, 200);
+  for (const id of appsPrivees) {
+    assert.equal(modules.includes(id), statut === 200, id + ' dans le catalogue');
+    const script = await fetch(base + '/app/modules/' + id + '/' + id + '.js', { headers });
+    assert.equal(script.status, statut, id + ' sur ' + catalogue);
+  }
+}
+
+test('la démo locale garde les ressources privées hors du catalogue et exige une session', async t => {
+  const { admin } = await ouvrirAvecGuide(t, { AUTH_DESACTIVEE: '1' });
+  assert.equal((await (await fetch(admin + '/admin/api/etat')).json()).sansAuth, true);
+  await verifierAccesModules(admin, '/admin/api/prive/modules', {}, 401);
+});
+
+test('la session donne accès aux apps privées sur le seul serveur privé', async t => {
+  const { admin, publique, cookie } = await ouvrirAvecGuide(t, {});
+  for (const headers of [{}, cookie]) await verifierAccesModules(publique, '/api/modules', headers, 404);
+  assert.equal((await fetch(admin + '/admin/api/prive/modules')).status, 401);
+  for (const id of appsPrivees) assert.equal((await fetch(admin + '/app/modules/' + id + '/' + id + '.js')).status, 401, id);
+  await verifierAccesModules(admin, '/admin/api/prive/modules', cookie, 200);
+});
+
+test('une session ne réactive pas les apps désactivées, y compris le Guide installé', async t => {
+  const { admin, cookie } = await ouvrirAvecGuide(t, { MODULES_DESACTIVES: appsPrivees.join(',') });
+  await verifierAccesModules(admin, '/admin/api/prive/modules', cookie, 404);
 });
