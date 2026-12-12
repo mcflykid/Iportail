@@ -4844,8 +4844,12 @@ button.cal-evenement span span { color: var(--cal-secondaire); font-size: .83rem
 .carte.prive-stats.supervision-compacte .viz-duo .viz-heros-valeur { font-size: min(1.25rem, 13cqi); }
 .supervision-compacte .viz-duo .viz-heros-libelle { flex: none; font-size: min(1rem, 11cqi); line-height: 1; overflow: visible; }
 .supervision-compacte .viz-heros-unite { font-size: .7em; white-space: nowrap; }
-/* Titre réduit jusqu’à tenir sur une ligne (widgets.js) ; le pixel de marge garde la dernière lettre entière malgré l’arrondi de la mesure. */
+/* Si le titre ne tient plus à 9 px, préserver la mesure sur une seconde ligne. */
+.carte.supervision-compacte header h3 { container-type: inline-size; }
 .carte.supervision-compacte header h3 > .titre-serveur { min-width: 0; padding-inline-end: 1px; white-space: nowrap; }
+@container (max-width: 132px) {
+  .carte.supervision-compacte header h3 > .titre-serveur { white-space: normal; text-wrap: balance; line-height: 1.1; font-size: clamp(9px, 10cqi, 1em); }
+}
 /* Le rem suit déjà le réglage de taille de texte appliqué à la racine. */
 .carte:is(.supervision-compacte, .sante-petit) > .widget-releve { font-size: .625rem; }
 .viz-resume { margin: 0; color: var(--texte-2, var(--texte-secondaire)); font-size: calc(12px * var(--echelle-texte, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
